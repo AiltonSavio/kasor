@@ -105,7 +105,7 @@ const PAGE = `(() => {
 // Connect wallet is the dialog reachable without a wallet. The borrow sheet needs a funded wallet holding a Card, so
 // it is checked by hand (see the ticket) and by e2e flows rather than here.
 const OPENERS = {
-  "Connect wallet": `document.querySelector(".topbar .btn.chip")`,
+  "Connect wallet": `document.querySelector(".topbar button[aria-haspopup=dialog]")`,
 };
 
 await send("Page.enable");
@@ -183,6 +183,86 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   await checkInfoBoxes("loan", "/dev/forfeit/live", viewport);
   await checkInfoBoxes("loan-overdue", "/dev/forfeit/overdue", viewport);
 }
+/**
+ * One dialog, opened by `opener` (an expression for the element that opens it): modal and labelled, focus inside, fits the
+ * window (a centred modal on a desktop), the page behind still, Tab kept inside, Escape and the backdrop close it and focus
+ * goes back, and on a phone the sheet drags by its heading.
+ */
+async function checkDialog(tag, opener, mobile) {
+  const before = await js(PAGE);
+  await js(`(${opener}).focus()`);
+  await js(`(${opener}).click()`);
+  const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+  check(`${tag}: opens as one modal dialog`, opened);
+  if (!opened) return;
+  await sleep(500);
+  const st = JSON.parse(
+    await js(`(() => { const d = document.querySelector("dialog[open]"); const r = d.getBoundingClientRect(); const b = d.querySelector(".dialog-body");
+      return JSON.stringify({ top: r.top, bottom: r.bottom, left: r.left, right: r.right, vh: innerHeight, vw: innerWidth, modal: d.matches(":modal"), inside: d.contains(document.activeElement), htmlOverflow: getComputedStyle(document.documentElement).overflow, bodyScrolls: b.scrollHeight > b.clientHeight, label: d.getAttribute("aria-label") }); })()`),
+  );
+  check(`${tag}: is modal and labelled`, st.modal && Boolean(st.label), st.label);
+  check(`${tag}: focus starts inside`, st.inside);
+  check(`${tag}: fits the window`, st.top >= 0 && st.bottom <= st.vh + 0.5 && st.left >= 0 && st.right <= st.vw + 0.5, `top ${Math.round(st.top)} bottom ${Math.round(st.bottom)} of ${st.vh}${st.bodyScrolls ? ", body scrolls inside" : ""}`);
+  if (!mobile) {
+    const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
+    const centred = Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0;
+    check(`${tag}: on a desktop it is a centred modal, not a side panel`, centred, `${Math.round(m.width)}px wide, ${Math.round(m.left)}px from the left, ${Math.round(m.vw - m.right)}px from the right`);
+  }
+  check(`${tag}: page behind does not scroll`, st.htmlOverflow === "hidden", `overflow ${st.htmlOverflow}`);
+  await shot(`dialog-${tag.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`);
+  // focus stays inside through a full Tab cycle and a Shift+Tab
+  let stayed = true;
+  for (let i = 0; i < 14; i++) {
+    await key("Tab", 9);
+    stayed &&= await js(`document.querySelector("dialog[open]").contains(document.activeElement)`);
+  }
+  check(`${tag}: Tab cannot leave the dialog`, stayed);
+  const during = await js(PAGE);
+  check(`${tag}: nothing in the page behind moves while it is open`, during === before, during === before ? "" : `${before} -> ${during}`);
+  // Escape closes and gives focus back
+  await key("Escape", 27);
+  const closedByEscape = await waitFor(`document.querySelectorAll("dialog[open]").length === 0`);
+  check(`${tag}: Escape closes it`, closedByEscape);
+  check(`${tag}: focus goes back to what opened it`, await js(`document.activeElement === (${opener})`));
+  check(`${tag}: the page is where it was`, (await js(PAGE)) === before);
+  // a click on the backdrop closes it
+  await js(`(${opener}).click()`);
+  await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+  await sleep(700);
+  const open1 = await js(`document.querySelectorAll("dialog[open]").length`);
+  await click(mobile ? 195 : 40, mobile ? 20 : 40);
+  check(`${tag}: a click on the backdrop closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`), `open before the click: ${open1}`);
+  await sleep(300);
+  if (mobile) {
+    // a bottom sheet drags by its heading: a short drag snaps back, a long one closes it
+    const drag = async (dy) => {
+      const y0 = await js(`(() => { const r = document.querySelector("dialog[open] .dialog-head").getBoundingClientRect(); return r.top + r.height / 2; })()`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 150, y: y0 });
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 150, y: y0, button: "left", clickCount: 1 });
+      for (let i = 1; i <= 6; i++) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 150, y: y0 + (dy * i) / 6, buttons: 1 });
+      await sleep(400);
+      const moved = await js(`document.querySelector("dialog[open]").style.transform`);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 150, y: y0 + dy, button: "left", clickCount: 1 });
+      return moved;
+    };
+    await js(`(${opener}).click()`);
+    await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+    await sleep(700);
+    const moved = await drag(40);
+    await sleep(500);
+    check(`${tag}: the sheet follows a drag on its heading`, /translateY\(/.test(moved), moved);
+    check(`${tag}: a short drag snaps back`, await js(`document.querySelectorAll("dialog[open]").length === 1 && document.querySelector("dialog[open]").getBoundingClientRect().bottom <= innerHeight + 0.5`));
+    await key("Escape", 27);
+    await waitFor(`document.querySelectorAll("dialog[open]").length === 0`);
+    await js(`(${opener}).click()`);
+    await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
+    await sleep(700);
+    const movedFar = await drag(320);
+    check(`${tag}: a long drag down closes the sheet`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 4000), movedFar);
+    await sleep(300);
+  }
+}
+
 await send("Page.removeScriptToEvaluateOnNewDocument", capabilitiesFixture);
 for (const [width, height] of [[1896, 943], [390, 844]]) {
   const tag = `${width}x${height} sale confirmation`;
@@ -208,81 +288,27 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   // What is measured is the page behind a dialog, so it is measured once the page is ready: hydrated (the header's button answers
   // a click), the pack's real content in place of its skeleton, and its entrance finished. The skeleton-to-content swap is not
   // this check's business (ticket 59 covers the first paint).
-  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar .btn.chip")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
-  for (const [name, opener] of Object.entries(OPENERS)) {
-    const tag = `${label} ${name}`;
-    const before = await js(PAGE);
-    await js(`(${opener}).focus()`);
-    await js(`(${opener}).click()`);
-    const opened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
-    check(`${tag}: opens as one modal dialog`, opened);
-    if (!opened) continue;
-    await sleep(500);
-    const st = JSON.parse(
-      await js(`(() => { const d = document.querySelector("dialog[open]"); const r = d.getBoundingClientRect(); const b = d.querySelector(".dialog-body");
-        return JSON.stringify({ top: r.top, bottom: r.bottom, left: r.left, right: r.right, vh: innerHeight, vw: innerWidth, modal: d.matches(":modal"), inside: d.contains(document.activeElement), htmlOverflow: getComputedStyle(document.documentElement).overflow, bodyScrolls: b.scrollHeight > b.clientHeight, label: d.getAttribute("aria-label") }); })()`),
+  if (!(await must(`${label}: the page hydrates, shows its first pack and settles`, `${hydrated(".topbar button[aria-haspopup=dialog]")} && (document.querySelector(".pack-title")?.textContent ?? "").length > 0 && document.querySelector(".pack-info")?.getAnimations().length === 0`, 45000))) continue;
+  for (const [name, opener] of Object.entries(OPENERS)) await checkDialog(`${label} ${name}`, opener, mobile);
+}
+
+// A market's own screen (ticket 99): on a phone the bet sheet opens from Yes like every dialog; on a wide screen the trade
+// panel stands beside the market instead, with no bar and no sheet
+{
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await send("Page.navigate", { url: `${BASE}/dev/screens/market` });
+  if (await must("390x844 bet sheet: the market's screen hydrates", hydrated(".ms-bar button"), 45000))
+    await checkDialog("390x844 bet sheet", `document.querySelector(".ms-bar button")`, true);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${BASE}/dev/screens/market` });
+  if (await must("1440x900 trade panel: the market's screen hydrates", hydrated(".ms-panel .bs-place"), 45000)) {
+    const wide = JSON.parse(
+      await js(`(() => { const p = document.querySelector(".ms-panel").getBoundingClientRect(); const m = document.querySelector(".ms-main").getBoundingClientRect(); return JSON.stringify({ beside: p.left >= m.right, top: p.top, bottom: p.bottom, vh: innerHeight, bar: !!document.querySelector(".ms-bar")?.getClientRects().length, dialogs: document.querySelectorAll("dialog[open]").length }); })()`),
     );
-    check(`${tag}: is modal and labelled`, st.modal && Boolean(st.label), st.label);
-    check(`${tag}: focus starts inside`, st.inside);
-    check(`${tag}: fits the window`, st.top >= 0 && st.bottom <= st.vh + 0.5 && st.left >= 0 && st.right <= st.vw + 0.5, `top ${Math.round(st.top)} bottom ${Math.round(st.bottom)} of ${st.vh}${st.bodyScrolls ? ", body scrolls inside" : ""}`);
-    if (!mobile) {
-      const m = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ left: r.left, right: r.right, width: r.width, vw: innerWidth }); })()`));
-      const centred = Math.abs(m.left - (m.vw - m.right)) <= 20 && m.width <= 560 && m.left > 0;
-      check(`${tag}: on a desktop it is a centred modal, not a side panel`, centred, `${Math.round(m.width)}px wide, ${Math.round(m.left)}px from the left, ${Math.round(m.vw - m.right)}px from the right`);
-    }
-    check(`${tag}: page behind does not scroll`, st.htmlOverflow === "hidden", `overflow ${st.htmlOverflow}`);
-    await shot(`dialog-${name.toLowerCase().replace(/[^a-z]+/g, "-")}-${label}.png`);
-    // focus stays inside through a full Tab cycle and a Shift+Tab
-    let stayed = true;
-    for (let i = 0; i < 14; i++) {
-      await key("Tab", 9);
-      stayed &&= await js(`document.querySelector("dialog[open]").contains(document.activeElement)`);
-    }
-    check(`${tag}: Tab cannot leave the dialog`, stayed);
-    const during = await js(PAGE);
-    check(`${tag}: nothing in the page behind moves while it is open`, during === before, during === before ? "" : `${before} -> ${during}`);
-    // Escape closes and gives focus back
-    await key("Escape", 27);
-    const closedByEscape = await waitFor(`document.querySelectorAll("dialog[open]").length === 0`);
-    check(`${tag}: Escape closes it`, closedByEscape);
-    check(`${tag}: focus goes back to what opened it`, await js(`document.activeElement === (${opener})`));
-    check(`${tag}: the page is where it was`, (await js(PAGE)) === before);
-    // a click on the backdrop closes it
-    await js(`(${opener}).click()`);
-    await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
-    await sleep(700);
-    const open1 = await js(`document.querySelectorAll("dialog[open]").length`);
-    await click(mobile ? 195 : 40, mobile ? 20 : 40);
-    check(`${tag}: a click on the backdrop closes it`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`), `open before the click: ${open1}`);
-    await sleep(300);
-    if (mobile) {
-      // a bottom sheet drags by its heading: a short drag snaps back, a long one closes it
-      const drag = async (dy) => {
-        const y0 = await js(`(() => { const r = document.querySelector("dialog[open] .dialog-head").getBoundingClientRect(); return r.top + r.height / 2; })()`);
-        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 150, y: y0 });
-        await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 150, y: y0, button: "left", clickCount: 1 });
-        for (let i = 1; i <= 6; i++) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 150, y: y0 + (dy * i) / 6, buttons: 1 });
-        await sleep(400);
-        const moved = await js(`document.querySelector("dialog[open]").style.transform`);
-        await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 150, y: y0 + dy, button: "left", clickCount: 1 });
-        return moved;
-      };
-      await js(`(${opener}).click()`);
-      await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
-      await sleep(700);
-      const moved = await drag(40);
-      await sleep(500);
-      check(`${tag}: the sheet follows a drag on its heading`, /translateY\(/.test(moved), moved);
-      check(`${tag}: a short drag snaps back`, await js(`document.querySelectorAll("dialog[open]").length === 1 && document.querySelector("dialog[open]").getBoundingClientRect().bottom <= innerHeight + 0.5`));
-      await key("Escape", 27);
-      await waitFor(`document.querySelectorAll("dialog[open]").length === 0`);
-      await js(`(${opener}).click()`);
-      await waitFor(`document.querySelectorAll("dialog[open]").length === 1`);
-      await sleep(700);
-      const movedFar = await drag(320);
-      check(`${tag}: a long drag down closes the sheet`, await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 4000), movedFar);
-      await sleep(300);
-    }
+    check("1440x900 trade panel: beside the market, inside the window", wide.beside && wide.top >= 0 && wide.bottom <= wide.vh, JSON.stringify(wide));
+    check("1440x900 trade panel: no Yes and No bar and no sheet", !wide.bar && wide.dialogs === 0, JSON.stringify(wide));
+    await shot("market-panel-1440x900.png");
   }
 }
 
@@ -448,10 +474,16 @@ for (const [w, h, mobile, label] of BAR_SIZES) {
     const pad = JSON.parse(await js(`JSON.stringify({ padding: parseFloat(getComputedStyle(document.body).paddingBottom), bar: document.querySelector(".pinned-bar").getBoundingClientRect().height, fixed: getComputedStyle(document.querySelector(".pinned-bar")).position === "fixed" })`));
     check(`${label} ${name}: the page's bottom padding is at least the bar's height`, !pad.fixed || pad.padding >= pad.bar, `${pad.padding}px for a ${pad.bar}px bar`);
     if (w >= 900) {
-      const fixedBar = await js(`(() => { const s = getComputedStyle(document.querySelector(".pinned-bar")); return s.position === "fixed" && s.display !== "none"; })()`);
-      check(`${label} ${name}: on a wide window its actions end the panel, no fixed band covers or cuts the page`, fixedBar === false);
-      const fixedBands = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll("body *")].filter((el) => getComputedStyle(el).position === "fixed" && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && !el.closest("dialog") && !el.closest("nextjs-portal")).map((el) => el.className || el.tagName))`));
-      check(`${label} ${name}: nothing fixed covers the page on a wide window`, fixedBands.length === 0, fixedBands.join(", "));
+      const fixedBands = await js(`[...document.querySelectorAll("body *")].filter(el =>
+        getComputedStyle(el).position === "fixed" && el.getBoundingClientRect().width > 0 &&
+        el.getBoundingClientRect().height > 0 && !el.closest("dialog, nextjs-portal")
+      ).map(el => el.className || el.tagName)`);
+      if (name === "pack screen") {
+        check(`${label} ${name}: only the Rip bar stays fixed on desktop`,
+          fixedBands.length === 1 && fixedBands[0] === "pinned-bar rip-bar", fixedBands.join(", "));
+      } else {
+        check(`${label} ${name}: nothing fixed covers the page on a wide window`, fixedBands.length === 0, fixedBands.join(", "));
+      }
     }
     if (name === "pack screen") continue;
     await js(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);

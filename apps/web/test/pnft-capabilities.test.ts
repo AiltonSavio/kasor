@@ -95,6 +95,7 @@ describe("capabilities pnft", () => {
       email: false,
       borrowing: true,
       pnft: true,
+      legacy: false,
       pnftTable: TABLE,
     });
   });
@@ -106,6 +107,7 @@ describe("capabilities pnft", () => {
       email: false,
       borrowing: true,
       pnft: false,
+      legacy: false,
       pnftTable: TABLE,
     });
   });
@@ -134,6 +136,7 @@ describe("capabilities pnft", () => {
       email: false,
       borrowing: true,
       pnft: false,
+      legacy: false,
       pnftTable: TABLE,
     });
   });
@@ -153,6 +156,7 @@ describe("capabilities pnft", () => {
       email: false,
       borrowing: true,
       pnft: false,
+      legacy: false,
       pnftTable: TABLE,
     });
     resetAttestorDepsForTests();

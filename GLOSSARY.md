@@ -37,8 +37,9 @@ One term per thing.
 | Treasury | The one wallet named in the Config that receives every forfeited Card, never the caller. |
 | Receipt account | The Custody's own USDC account, where `cc_buyback` pays a Settle and which the same instruction sweeps and closes. USDC sent there from outside a Settle reduces no debt and goes to the Player of whichever Loan next sweeps it. |
 | pNFT | A programmable NFT (Token Metadata `ProgrammableNonFungible`) of Collector Crypt's verified collection, a Card of the second standard. Its Loan has `standard` 1 and its mint is the Loan's Card. |
-| Payer | The plain wallet that signs a pNFT transfer, pays for the accounts it creates and receives the TokenRecord and token account it closes. At a Deposit it is the Player; at the other instructions it is a separate signer. |
-| Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT token account in a Settle. |
+| Legacy NFT | A plain Token Metadata NFT (token standard 0, `NonFungible`: an SPL Token mint whose mint and freeze authority are its MasterEdition, with no TokenRecord and no rule set) of Collector Crypt's verified collection, a Card of the third standard. Its Loan has `standard` 2 and its mint is the Loan's Card. Collector Crypt's winners feed calls it `nft`. |
+| Payer | The plain wallet that signs a pNFT or legacy NFT transfer, pays for the accounts it creates and receives what it closes (a pNFT's TokenRecord, the emptied token account). At a Deposit it is the Player; at the other instructions it is a separate signer. |
+| Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT or legacy NFT token account in a Settle. |
 
 | Pack Split | Two to six Players share the price of one Pack. Each holds one Answer to a question about the Card that comes out; the Pack is bought only when every Answer is taken, and the Card goes to the holder of the true Answer (ticket 77, ADR 0006). |
 | Answer | One of a Pack Split's choices ("Gen 1 Pokémon", "PSA 10"). Its price is its share of the value the machine's last 1,000 mainnet pulls carried for it, in whole cents; the prices add up to the Pack's price. |

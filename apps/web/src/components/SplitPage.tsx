@@ -278,7 +278,7 @@ export function SplitPage({ split: address }: { split: string }) {
         {MONEY_BACK[screen.stage] ? (
           <p className="split-money-back">{MONEY_BACK[screen.stage]}</p>
         ) : screen.stage === "filling" ? (
-          <Button variant="primary" className="split-invite" onClick={() => void invite()}>
+          <Button variant="primary" className="split-invite" sweep onClick={() => void invite()}>
             <svg
               className="split-invite-icon"
               width="18"

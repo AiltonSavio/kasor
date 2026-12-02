@@ -5,7 +5,7 @@ export const CORE_SHARE_MIN = 0.9;
 /** The pulls' own standard is trusted only when at least this many of the last 50 state it. */
 export const MIN_STATED_PULLS = 20;
 
-/** Pulls by whether the program can hold them: `supported` is a Core asset or a pNFT, `unsupported` is anything else (a compressed NFT, say). */
+/** Pulls by whether the program can hold them: `supported` is a Core asset, a pNFT or a legacy NFT it lends against now, `unsupported` is anything else (a compressed NFT, say). */
 export type PullCounts = {
   supported: number;
   unsupported: number;
@@ -33,7 +33,7 @@ export type CoreVerdict = {
 
 /**
  * Whether a machine's pulls are mostly Cards we can hold. First by its last real pulls (`nft_standard` from the winners
- * feed, "core" and "pnft" both counting; a pull whose standard is not stated counts neither way), when at least 20 of them state it. Otherwise by the
+ * feed, "core", "pnft" and "nft" counting when lending against them is on; a pull whose standard is not stated counts neither way), when at least 20 of them state it. Otherwise by the
  * share of a sample of cards that are supported in each tier, read on chain, weighted by the machine's published tier odds (a tier
  * with no sample is left out and the rest renormalised). With neither, the answer is unknown, never a guess.
  * The app and `scripts/pack-core-report.ts` both decide with this function.

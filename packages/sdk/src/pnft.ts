@@ -31,7 +31,7 @@ export const FOUNDATION_RULE_SET_ADDRESS = address("eBJLFYPxJmMGKuFwpDWkzxZeUrad
 export const COLLECTOR_CRYPT_PNFT_COLLECTION = address("CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf");
 const CC_BUYBACK_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 
-/** `Loan.standard`: 0 is a Metaplex Core asset, 1 a programmable NFT. */
+/** `Loan.standard`: 0 is a Metaplex Core asset, 1 a programmable NFT, 2 a legacy NFT (`STANDARD_LEGACY`). */
 export const STANDARD_CORE = 0;
 export const STANDARD_PNFT = 1;
 
@@ -136,6 +136,8 @@ export interface PnftMetadata {
   mint: Address;
   tokenStandard: number | null;
   collection: { verified: boolean; key: Address } | null;
+  /** Collection details are present: the Metadata is a collection's own NFT, not a member's. */
+  hasCollectionDetails: boolean;
   hasProgrammableConfig: boolean;
   ruleSet: Address | null;
 }
@@ -242,23 +244,30 @@ export function decodePnftMetadata(data: Uint8Array): PnftMetadata | null {
     const method = r.u8();
     if (method === null || method > 2 || !r.take(16)) return null;
   }
-  const details = r.flag();
-  if (details === null) return null;
-  if (details) {
+  const hasCollectionDetails = r.flag();
+  if (hasCollectionDetails === null) return null;
+  if (hasCollectionDetails) {
     const variant = r.u8();
     if (variant === null || variant > 1 || !r.take(8)) return null;
   }
   const config = r.flag();
   if (config === null) return null;
   if (!config) {
-    return { mint, tokenStandard, collection, hasProgrammableConfig: false, ruleSet: null };
+    return {
+      mint,
+      tokenStandard,
+      collection,
+      hasCollectionDetails,
+      hasProgrammableConfig: false,
+      ruleSet: null,
+    };
   }
   if (r.u8() !== 0) return null;
   const ruleSetSome = r.flag();
   if (ruleSetSome === null) return null;
   const ruleSet = ruleSetSome ? r.key() : null;
   if (ruleSetSome && !ruleSet) return null;
-  return { mint, tokenStandard, collection, hasProgrammableConfig: true, ruleSet };
+  return { mint, tokenStandard, collection, hasCollectionDetails, hasProgrammableConfig: true, ruleSet };
 }
 
 /** What a Metadata names as its rule set, read leniently for an exit. */

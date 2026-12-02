@@ -77,14 +77,42 @@ function contrast(a: Rgb, b: Rgb): number {
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 }
 
+/** The font size (px) and weight a button block sets, read from its plain declarations. */
+function type(selector: string): { size: number; weight: number } {
+  const block =
+    css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  return {
+    size: Number(block.match(/(?:^|\s)font-size:\s*([\d.]+)px/)?.[1] ?? 0),
+    weight: Number(block.match(/(?:^|\s)font-weight:\s*(\d+)/)?.[1] ?? 0),
+  };
+}
+
+// WCAG's large text (at least 24 px, or 18.66 px bold) reads at 3:1; anything smaller needs 4.5:1.
+const minimum = ({ size, weight }: { size: number; weight: number }) =>
+  size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5;
+
 describe("disabled buttons stay readable", () => {
   const base = declarations(".btn");
-  for (const selector of [".btn.primary", ".btn.destructive", ".btn.up", ".btn.down"]) {
-    it(`${selector}: --btn-ink-disabled on --btn-fill-disabled is at least 4.5:1`, () => {
-      const scope = new Map([...base, ...declarations(selector)]);
+  for (const selector of [".btn.primary", ".btn.primary.small", ".btn.destructive", ".btn.up", ".btn.down"]) {
+    it(`${selector}: --btn-ink-disabled on --btn-fill-disabled reads at its size`, () => {
+      const scope = new Map([
+        ...base,
+        ...declarations(selector.replace(".small", "")),
+        ...declarations(selector),
+      ]);
       const fill = resolve(scope.get("--btn-fill-disabled") ?? "", scope);
       const ink = resolve(scope.get("--btn-ink-disabled") ?? "", scope);
-      expect(contrast(ink, fill), `${selector} disabled label`).toBeGreaterThanOrEqual(4.5);
+      const at = selector.endsWith(".small") ? type(".btn.small") : { ...type(".btn"), ...type(selector) };
+      expect(contrast(ink, fill), `${selector} disabled label`).toBeGreaterThanOrEqual(minimum(at));
     });
   }
+
+  // Ailton, 2026-12-02: on "Need $200 more" the dimmed fill was right but its words, full brass, looked brighter than the
+  // button that can be pressed. A disabled primary's label is a quieter brass than the live fill.
+  it(".btn.primary: the disabled label is dimmer than the live brass", () => {
+    const scope = new Map([...base, ...declarations(".btn.primary")]);
+    const ink = resolve(scope.get("--btn-ink-disabled") ?? "", scope);
+    const live = resolve(scope.get("--btn-fill") ?? "", scope);
+    expect(luminance(ink)).toBeLessThan(luminance(live) * 0.75);
+  });
 });

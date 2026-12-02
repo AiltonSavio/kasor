@@ -20,6 +20,7 @@ describe("the gates from the environment, for every server that signs Draws", ()
       allowanceCheck: TREASURY,
       email: "off",
       pnft: "off",
+      legacy: "off",
     });
   });
 
@@ -35,12 +36,19 @@ describe("the gates from the environment, for every server that signs Draws", ()
 
   it("says off for the allowance and the email only when they are off, and everyone only for a star", () => {
     const gate = attestorGateFromEnv({ ALLOWED_PLAYERS: "*", CC_ALLOWANCE_CHECK: "off" });
-    expect(gate).toEqual({ allowedPlayers: "everyone", allowance: "off", emails: "off", pnft: "off" });
+    expect(gate).toEqual({
+      allowedPlayers: "everyone",
+      allowance: "off",
+      emails: "off",
+      pnft: "off",
+      legacy: "off",
+    });
     expect(describeGate(gate)).toEqual({
       allowedPlayers: "everyone",
       allowanceCheck: "off",
       email: "off",
       pnft: "off",
+      legacy: "off",
     });
   });
 
@@ -59,6 +67,24 @@ describe("the gates from the environment, for every server that signs Draws", ()
       expect(() => attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: bad })).toThrow(
         /PNFT_REVIEWED_RULE_SET_REVISION/,
       );
+    }
+  });
+
+  it("keeps legacy NFT Draws off unless LEGACY_NFT_ENABLED is on, and then only with the cc_buyback hash", () => {
+    const hash = "cd".repeat(32);
+    const base = { ALLOWED_PLAYERS: "*", CC_ALLOWANCE_CHECK: "off" };
+    expect(attestorGateFromEnv(base).legacy).toBe("off");
+    expect(attestorGateFromEnv({ ...base, LEGACY_NFT_ENABLED: "off" }).legacy).toBe("off");
+    const on = attestorGateFromEnv({ ...base, LEGACY_NFT_ENABLED: "on", CC_BUYBACK_PROGRAM_HASH: hash });
+    expect(on.legacy).toEqual({ ccBuybackHash: hash });
+    expect(describeGate(on).legacy).toBe("on");
+    expect(() => attestorGateFromEnv({ ...base, LEGACY_NFT_ENABLED: "on" })).toThrow(
+      /CC_BUYBACK_PROGRAM_HASH is required/,
+    );
+    for (const bad of ["1", "true", "yes", "ON"]) {
+      expect(() =>
+        attestorGateFromEnv({ ...base, LEGACY_NFT_ENABLED: bad, CC_BUYBACK_PROGRAM_HASH: hash }),
+      ).toThrow(/LEGACY_NFT_ENABLED must be on or off/);
     }
   });
 

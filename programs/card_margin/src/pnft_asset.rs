@@ -21,7 +21,7 @@ pub const COLLECTOR_CRYPT_PNFT_COLLECTION: Pubkey =
     pubkey!("CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf");
 
 const KEY_METADATA_V1: u8 = 4;
-const KEY_MASTER_EDITION_V2: u8 = 6;
+pub(crate) const KEY_MASTER_EDITION_V2: u8 = 6;
 const KEY_TOKEN_RECORD: u8 = 11;
 const TOKEN_STANDARD_PROGRAMMABLE_NFT: u8 = 4;
 const TOKEN_STATE_UNLOCKED: u8 = 0;
@@ -33,8 +33,8 @@ const MAX_SYMBOL_LEN: usize = 10;
 const MAX_URI_LEN: usize = 200;
 const MAX_CREATORS: usize = 5;
 const CREATOR_LEN: usize = 34;
-const MINT_LEN: usize = 82;
-const TOKEN_ACCOUNT_LEN: usize = 165;
+pub(crate) const MINT_LEN: usize = 82;
+pub(crate) const TOKEN_ACCOUNT_LEN: usize = 165;
 const TOKEN_RECORD_LEN: usize = 80;
 const TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER: usize = 47;
 
@@ -106,6 +106,8 @@ pub struct MetadataFacts {
     pub token_standard: Option<u8>,
     /// The verified flag and the key of the collection.
     pub collection: Option<(bool, Pubkey)>,
+    /// Whether collection details are present: the Metadata is a collection's own NFT, not a member's.
+    pub has_collection_details: bool,
     /// Whether a programmable configuration is present, and the rule set it names.
     pub has_programmable_config: bool,
     pub rule_set: Option<Pubkey>,
@@ -162,7 +164,8 @@ pub fn decode_metadata(data: &[u8]) -> Option<MetadataFacts> {
         }
         r.take(16)?; // remaining and total
     }
-    if r.some()? {
+    let has_collection_details = r.some()?;
+    if has_collection_details {
         let variant = r.u8()?;
         if variant > 1 {
             return None;
@@ -181,6 +184,7 @@ pub fn decode_metadata(data: &[u8]) -> Option<MetadataFacts> {
         mint,
         token_standard,
         collection,
+        has_collection_details,
         has_programmable_config,
         rule_set,
     })
@@ -273,7 +277,7 @@ pub fn token_record_address(mint: &Pubkey, token: &Pubkey) -> Pubkey {
 }
 
 /// Reads a classic SPL `COption<Pubkey>` at `at`: a `u32` tag of 0 or 1, then the key.
-fn coption(data: &[u8], at: usize) -> Option<Option<Pubkey>> {
+pub(crate) fn coption(data: &[u8], at: usize) -> Option<Option<Pubkey>> {
     let key_start = at.checked_add(4)?;
     let key_end = at.checked_add(36)?;
     let tag = u32::from_le_bytes(data.get(at..key_start)?.try_into().ok()?);

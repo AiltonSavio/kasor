@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { createCoinGecko } from "@/server/coingecko";
+import { createVerdictsRoute } from "@/server/tokenVerdictsRoute";
+import { coinGeckoFake } from "./support/coingeckoFake";
+
+const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
+const ANA = "6YydC5X7HdL6rSEZ4SXD8cj3qTHL2QNtR51mYXRoSXdA";
+const emptyWallet = async (method: string) => ({
+  context: { slot: 1 },
+  value: method === "getBalance" ? 0 : [],
+});
+
+function route(
+  over: { keys?: { pro?: string; demo?: string }; perMinute?: number; rpc?: typeof emptyWallet } = {},
+) {
+  const fake = coinGeckoFake();
+  return createVerdictsRoute({
+    coingecko: () =>
+      createCoinGecko({ keys: over.keys ?? { demo: "d" }, fetch: fake.fetch, now: () => RECORDED_AT }),
+    rpc: over.rpc ?? emptyWallet,
+    now: () => RECORDED_AT,
+    perMinute: over.perMinute ?? 10,
+  });
+}
+
+const ask = (handler: ReturnType<typeof route>, query: string, ip = "1.2.3.4") =>
+  handler(
+    new Request(`http://localhost/api/tokens/verdicts?${query}`, { headers: { "x-forwarded-for": ip } }),
+  );
+
+describe("GET /api/tokens/verdicts", () => {
+  it("answers a wallet and an amount due with the verdicts, in the asked currency", async () => {
+    const res = await ask(route(), `wallet=${ANA}&due=20200000&currency=BRL&locale=pt-BR`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toMatchObject({
+      wallet: ANA,
+      short: "20200000",
+      gap: "R$ 112,92",
+      currency: "brl",
+    });
+  });
+
+  it("shows dollars when no currency or locale is asked", async () => {
+    const res = await ask(route(), `wallet=${ANA}&due=1000000`);
+    expect(await res.json()).toMatchObject({ gap: "$1.00", currency: "usd" });
+  });
+
+  it("refuses a wallet that is not an address, an amount that is not whole USDC base units, or an unknown currency", async () => {
+    const notAWallet = "That is not a Solana wallet address.";
+    const badAmount = "The amount due must be whole USDC base units, at most 100,000 USDC.";
+    const badCurrency = "That currency is not one CoinGecko prices.";
+    for (const [query, error] of [
+      ["wallet=nope&due=1", notAWallet],
+      [`wallet=${ANA}`, badAmount],
+      [`wallet=${ANA}&due=-5`, badAmount],
+      [`wallet=${ANA}&due=1.5`, badAmount],
+      [`wallet=${ANA}&due=100000000001`, badAmount],
+      [`wallet=${ANA}&due=1&currency=btc`, badCurrency],
+    ]) {
+      const res = await ask(route(), query);
+      expect(res.status, query).toBe(400);
+      expect(await res.json(), query).toEqual({ error });
+    }
+  });
+
+  it("falls back to en-US for a locale it cannot use", async () => {
+    const res = await ask(route(), `wallet=${ANA}&due=1000000&locale=not_a_locale!`);
+    expect(res.status).toBe(200);
+  });
+
+  it("says token prices can't be read when CoinGecko has no key or refuses both", async () => {
+    const res = await ask(route({ keys: {} }), `wallet=${ANA}&due=1000000`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: "Token prices can't be read right now. Try again in a minute.",
+    });
+  });
+
+  it("says the wallet can't be read when Solana RPC fails", async () => {
+    const res = await ask(
+      route({
+        rpc: async () => {
+          throw new Error("rpc down");
+        },
+      }),
+      `wallet=${ANA}&due=1000000`,
+    );
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      error: "This wallet's tokens can't be read right now. Try again in a minute.",
+    });
+  });
+
+  it("limits each address to a few asks a minute", async () => {
+    const handler = route({ perMinute: 2 });
+    expect((await ask(handler, `wallet=${ANA}&due=1`)).status).toBe(200);
+    expect((await ask(handler, `wallet=${ANA}&due=1`)).status).toBe(200);
+    const third = await ask(handler, `wallet=${ANA}&due=1`);
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBe("60");
+    expect((await ask(handler, `wallet=${ANA}&due=1`, "5.6.7.8")).status).toBe(200);
+  });
+});

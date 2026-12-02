@@ -209,6 +209,7 @@ export const OPEN_GATES = {
   allowance: "off",
   emails: "off",
   pnft: "off",
+  legacy: "off",
 } as const;
 
 /** Puts the Pool's USDC token account in the fake chain holding `amount`. */

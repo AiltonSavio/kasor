@@ -799,3 +799,38 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
         .unwrap();
     assert_eq!(s.w.h.card_owner(), treasury);
 }
+
+/// Ticket 116: a pack can hand out a legacy Token Metadata NFT (mainnet `pokemon_25`, `_50`, `_500`, `_1000`). The split
+/// moves only a Core asset (ADR 0006), so a legacy pull lands in the split's token account and is never confirmed: the
+/// program refuses it as not a Core asset, the Players are reimbursed from Kasor's pool when the decide window closes, and
+/// the Card stays with the split, as a pNFT pull does. The server's runner raises `split-card-not-core` for it.
+#[test]
+fn a_legacy_pull_is_never_confirmed() {
+    let (mut s, players) = paid(attested_terms());
+    let ben = players[1].pubkey();
+    let (mint, _, _) = place_legacy_card(&mut s.w.h);
+    let split = split_address(0);
+    set_token_account(&mut s.w.h.svm, &ata(&split, &mint), &mint, &split, 1);
+    let server = s.server.pubkey();
+    let mut ix = confirm_delivery_ix(&server, 0, &ben, 1, None, 0);
+    let at = ix
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == pk(CARD))
+        .unwrap();
+    ix.accounts[at].pubkey = mint;
+    refused(
+        s.w.h.send(&s.server, &[], &[ix]),
+        "NotACoreAsset",
+        "the legacy Card's mint as the delivered Card",
+    );
+    assert_eq!(
+        pack_split(&s.w, 0).state,
+        card_margin::state::SplitState::Paid
+    );
+    assert_eq!(
+        s.w.h.token_balance(&ata(&split, &mint)),
+        1,
+        "the Card stays with the split"
+    );
+}

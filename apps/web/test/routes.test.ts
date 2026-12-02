@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardPath, packPath, parseRoute, splitPackPath } from "../src/lib/routes";
+import { cardPath, marketPath, packPath, parseRoute, splitPackPath } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {
@@ -18,6 +18,14 @@ describe("the app's addresses", () => {
     expect(splitPackPath("pokemon_25")).toBe("/packs/pokemon_25/split");
     expect(parseRoute(splitPackPath("pokemon_25"))).toEqual({ name: "split-pack", code: "pokemon_25" });
     expect(parseRoute("/packs/pokemon_25/split/more")).toEqual({ name: "unknown" });
+  });
+
+  it("gives each market its own screen under Predictions, so a reload or a shared link opens it (ticket 99)", () => {
+    const market = "63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp";
+    expect(marketPath(market)).toBe(`/predictions/${market}`);
+    expect(parseRoute(marketPath(market))).toEqual({ name: "market", market });
+    expect(parseRoute(`/predictions/${market}/?side=no`)).toEqual({ name: "market", market });
+    expect(parseRoute(`/predictions/${market}/more`)).toEqual({ name: "unknown" });
   });
 
   it("round-trips a path built from a pack code or a Card address", () => {
