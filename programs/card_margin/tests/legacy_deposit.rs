@@ -168,6 +168,11 @@ fn a_refusal_logs_the_line_of_its_check_and_both_keys() {
         .expect("the check in legacy_asset.rs")
         + 1;
     let code = card_margin::errors::CardMarginError::WrongLegacyAccount;
+    let returned = error.lines().next().unwrap_or_default();
+    assert!(
+        returned.ends_with(&format!("Custom({}))", u32::from(code))),
+        "the transaction fails with the error's code: {returned}"
+    );
     let expected = [
         format!(
             "Program log: AnchorError thrown in programs/card_margin/src/legacy_asset.rs:{line}. \
