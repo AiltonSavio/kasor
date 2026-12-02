@@ -9237,18 +9237,19 @@ html[data-unpinned] .tabbar {
     font-weight: 400;
   }
 
-  /* the page is two columns: the list and the positions on the left, the ticket on the right */
-  .mk:not(.lead) {
+  /* the page is two columns: the list and the positions on the left, the ticket on the right; a card wide enough puts Yes and
+     No beside its words, which the first screen's narrower cards (.home-markets-list) never are */
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
     padding-bottom: 14px;
   }
 
-  .mk:not(.lead) .mk-odds {
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-odds {
     grid-column: 3;
   }
 
-  .mk:not(.lead) .mk-sides {
+  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-sides {
     grid-column: 4;
     grid-row: 1 / 3;
     align-self: center;
@@ -11025,4 +11026,56 @@ body.borrow-arrived .card-wait .card-wait-card {
   min-height: 44px;
   color: var(--muted);
   text-decoration: none;
+}
+
+/* ---- the first screen under the Split card (ticket 123, mockup H1): the pack's odds, then Predictions ---- */
+.packs-main > .inside,
+.sk-packs > .inside,
+.home-markets {
+  width: 100%;
+  max-width: 1200px;
+}
+
+.home-markets {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.home-markets-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home-markets-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--ivory);
+}
+
+/* a phone shows four markets; the two more a wide screen shows keep their place in the list, unseen */
+@media (max-width: 1023px) {
+  .home-markets-list > :nth-child(n + 5) {
+    display: none;
+  }
+}
+
+@media (min-width: 700px) {
+  .home-markets-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* after the Predictions list's own two columns at this width, which the same list class would otherwise keep */
+@media (min-width: 1024px) {
+  .home-markets-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

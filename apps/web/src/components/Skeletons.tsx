@@ -178,7 +178,7 @@ function PackInfoSkeleton() {
 
 /**
  * The first screen while the packs are read: the carousel with the spotlight on its centre pack and the next one peeking in,
- * the pack's name, facts and Rip button, then the tabs with their tiles and cards, all where they will be.
+ * the pack's name, facts and Rip button, then the odds tiles, all where they will be.
  */
 export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   return (
@@ -202,7 +202,7 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
         </div>
       </VaultStage>
       <PackInfoSkeleton />
-      <PackTabsSkeleton />
+      <OddsSkeleton />
     </Busy>
   );
 }

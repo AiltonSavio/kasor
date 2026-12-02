@@ -6,9 +6,8 @@ import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
 import { HOME } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
-import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
+import { ChipGlyph, MarketCard, MarketCardSkeleton, MarketChips } from "./MarketCard";
 import { useMarkets, useSecondTick } from "./PmMarkets";
-import { Skeleton, SkLine } from "./Skeletons";
 
 /** The page's title with the wallet's USDC beside it. */
 export function PredictionsTitle({ balance }: { balance: bigint | undefined }) {
@@ -54,27 +53,7 @@ export function MarketsSkeleton() {
       </div>
       <div className="pb-list">
         {[0, 1, 2].map((i) => (
-          <div className={i === 0 ? "mk lead" : "mk"} key={i}>
-            <span className="mk-open">
-              <Skeleton className="mk-pic" />
-              <span className="mk-title">
-                <SkLine width={i === 0 ? "88%" : "76%"} />
-                <SkLine width={i === 0 ? "62%" : "48%"} />
-              </span>
-              <span className="mk-meta">
-                <SkLine width="40%" />
-              </span>
-            </span>
-            <span className="mk-odds">
-              <span className="mk-chance">
-                <SkLine width="2.2em" />
-              </span>
-            </span>
-            <span className="mk-sides">
-              <span className={buttonClass({ size: "small", className: "sk" })} />
-              <span className={buttonClass({ size: "small", className: "sk" })} />
-            </span>
-          </div>
+          <MarketCardSkeleton key={i} lead={i === 0} />
         ))}
       </div>
     </section>

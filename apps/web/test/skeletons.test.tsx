@@ -97,7 +97,7 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
   const classes = (html: string) =>
     new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1]?.split(" ") ?? []));
 
-  it("the main page: carousel, pack info, Rip button, tabs, odds tiles and the card grid", () => {
+  it("the main page: carousel, pack info, Rip button and odds tiles, with no tabs and no cards (ticket 123)", () => {
     const c = classes(renderToStaticMarkup(<PacksSkeleton />));
     for (const name of [
       "chips-row",
@@ -114,17 +114,11 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     ]) {
       expect(c).toContain(name);
     }
-    for (const name of [
-      "rip",
-      "pack-tabs",
-      "tabs",
-      "inside-line",
-      "odds-tile",
-      "odds-pct",
-      "card-grid",
-      "grid-slab",
-    ]) {
+    for (const name of ["rip", "inside-line", "odds-tile", "odds-pct"]) {
       expect(c).toContain(name);
+    }
+    for (const name of ["pack-tabs", "tabs", "card-grid", "grid-slab"]) {
+      expect(c).not.toContain(name);
     }
   });
 
