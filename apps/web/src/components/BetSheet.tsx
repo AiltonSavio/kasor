@@ -174,6 +174,7 @@ export function BetSheet({
           <Button
             variant="primary"
             className="bs-place"
+            sweep
             disabled={check.kind !== "ok" || !terms}
             pending={busy}
             onClick={place}

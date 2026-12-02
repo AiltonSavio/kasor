@@ -418,7 +418,7 @@ export function TradeTicket({
     </Info>
   );
   const betButton = (
-    <Button variant="primary" className="place-bet" disabled={!canBet} onClick={placeBet}>
+    <Button variant="primary" className="place-bet" sweep disabled={!canBet} onClick={placeBet}>
       {/* the amount is named only on a button that can be pressed: before a pick there is no amount yet */}
       {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
     </Button>

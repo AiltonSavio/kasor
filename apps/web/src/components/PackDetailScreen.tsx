@@ -79,7 +79,13 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
           <PinnedBar className="rip-bar">
             <RipRefusal error={error} offer={offer} />
             {rip.hint}
-            <Button variant="primary" className="rip" disabled={rip.disabled} onClick={() => rip.onRip(pack)}>
+            <Button
+              variant="primary"
+              className="rip"
+              sweep
+              disabled={rip.disabled}
+              onClick={() => rip.onRip(pack)}
+            >
               {rip.label}
             </Button>
           </PinnedBar>

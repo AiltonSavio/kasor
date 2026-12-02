@@ -19,6 +19,7 @@ import { useMarkets, useSecondTick } from "./PmMarkets";
 import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
+import { SweepText } from "./SweepText";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
@@ -173,7 +174,9 @@ export function MarketView({
       <h1 className="ms-title">{short}</h1>
       {open ? (
         <p className="ms-chance">
-          <span className="ms-chance-figure">{chancePercent(yes)}</span>
+          <span className="ms-chance-figure">
+            <SweepText>{chancePercent(yes)}</SweepText>
+          </span>
           <span className="ms-chance-word">Yes</span>
         </p>
       ) : (
