@@ -43,6 +43,8 @@ type Props = {
   /** The borrow's transaction, when this browser kept it. */
   receipt?: Receipt;
   onReclaim: () => void;
+  /** A line under Repay (ticket 113: any token pays the rest). */
+  repayNote?: React.ReactNode;
   onGiveUp: () => void;
 };
 
@@ -185,6 +187,7 @@ export function PerpLoan(p: Props) {
             >
               {p.busy === "reclaim" ? "Repaying" : `Repay with USDC (${formatOwed(owed)})`}
             </Button>
+            {p.repayNote}
             <Button
               variant="destructive"
               disabled={!p.isPlayer || p.busy !== undefined}

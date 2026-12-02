@@ -69,3 +69,21 @@ export async function loadMarketTable(table: string): Promise<Record<Address, Ad
   if (deactivation !== ACTIVE) throw new Error(TABLE_UNREADABLE);
   return { [at]: parseLookupTable(data) };
 }
+
+/**
+ * Lookup tables another service named (Jupiter's, for a swap put in front of a Repay), read from the chain at finalized: the
+ * transaction is compressed against what the chain holds, never against a list in someone's answer.
+ */
+export async function loadLookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
+  if (tables.length === 0) return {};
+  const { value } = await rpc
+    .getMultipleAccounts(tables, { commitment: "finalized", encoding: "base64" })
+    .send();
+  const out: Record<Address, Address[]> = {};
+  tables.forEach((table, i) => {
+    const account = value[i];
+    if (!account || account.owner !== ALT_PROGRAM) throw new Error(TABLE_UNREADABLE);
+    out[table] = parseLookupTable(fromBase64(account.data[0]));
+  });
+  return out;
+}

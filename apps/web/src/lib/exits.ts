@@ -11,9 +11,11 @@ import { fromBase64, rpc, sendAndConfirm } from "./chain";
 import { USDC_MINT } from "./config";
 import { requestCustodyQuote } from "./draw";
 import type { OpenLoan } from "./loans";
-import { loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
+import { loadLookupTables, loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
 import { buildForRuleSet } from "./ruleSet";
 import { POLICY_UNREADABLE, reclaimInstructions, settleInstructions } from "./standardTx";
+import { mergeComputeBudget } from "./swapRepay";
+import { type SwapQuote, swapInstructions } from "./tokenSwap";
 import { exitTransaction, unsignedTransaction } from "./txs";
 import type { AppWallet } from "./wallet/types";
 
@@ -43,6 +45,34 @@ export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promis
     ),
   );
   return sendAndConfirm(await wallet.signTransaction(bytes));
+}
+
+/**
+ * Repay with a token the Player holds (ticket 113): Jupiter's swap into USDC, then the Repay, as one unsigned transaction on the
+ * swap's lookup tables and, where it can be read, ours for the Card's kind. Throws TransactionTooLarge when it does not fit, before any wallet is asked.
+ */
+export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: SwapQuote): Promise<Uint8Array> {
+  const swap = await swapInstructions(quote, player);
+  // Our table only helps it fit: where it cannot be read (Kasor's Core table is on devnet only), the size check decides.
+  const [theirs, ours] = await Promise.all([
+    loadLookupTables(swap.tables),
+    (loan.standard === "pnft" || loan.standard === "legacy"
+      ? loadPnftLookupTable()
+      : loadSettleLookupTable()
+    ).catch(() => ({})),
+  ]);
+  return exitBytes(loan, async (ruleSet) =>
+    unsignedTransaction(
+      player,
+      mergeComputeBudget(swap, await reclaimInstructions({ loan, player, ruleSet })),
+      { ...theirs, ...ours },
+    ),
+  );
+}
+
+/** One approval: the swap and the Repay land together or not at all. */
+export async function repayWithSwap(wallet: AppWallet, loan: OpenLoan, quote: SwapQuote): Promise<string> {
+  return sendAndConfirm(await wallet.signTransaction(await swapRepayBytes(loan, wallet.address, quote)));
 }
 
 /** Where Collector Crypt's policy says the closed token account's rent goes, read as the policy stands now. */

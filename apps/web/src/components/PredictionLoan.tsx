@@ -36,6 +36,8 @@ type Props = {
   facts?: React.ReactNode;
   onClaim: () => void;
   onReclaim: () => void;
+  /** A line under Repay (ticket 113: any token pays the rest). */
+  repayNote?: React.ReactNode;
   onGiveUp: () => void;
 };
 
@@ -146,6 +148,7 @@ export function PredictionLoan(p: Props) {
             >
               {p.busy === "reclaim" ? "Repaying" : `Repay with USDC (${formatOwed(owed)})`}
             </Button>
+            {p.repayNote}
             <Button
               variant="destructive"
               disabled={!p.isPlayer || p.busy !== undefined}

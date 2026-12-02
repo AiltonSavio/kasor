@@ -1,4 +1,4 @@
-import { type Address, getTransactionDecoder } from "@solana/kit";
+import { AccountRole, type Address, address, getTransactionDecoder, type Instruction } from "@solana/kit";
 import { fromBase64 } from "./chain";
 import { NETWORKS } from "./config";
 
@@ -71,13 +71,21 @@ const turnedAway = (status: number) => status === 429 || status >= 500;
  * gap) and 3% more, raised until the least it pays covers the gap.
  */
 export async function quoteSwap(
-  input: { inputMint: string; spendable: bigint; short: bigint; estimate: bigint },
+  input: {
+    inputMint: string;
+    spendable: bigint;
+    short: bigint;
+    estimate: bigint;
+    /** The most accounts the route may touch, so the swap leaves room for what follows it in one transaction. */
+    maxAccounts?: number;
+  },
   get: JupiterGet = jupiterGet,
 ): Promise<SwapQuote> {
   const ask = (mode: SwapQuote["mode"], amount: bigint) =>
     get(
       `${JUPITER_SWAP}/quote?inputMint=${input.inputMint}&outputMint=${USDC}&amount=${amount}` +
-        `&swapMode=${mode}&slippageBps=${SWAP_RULES.slippageBps}`,
+        `&swapMode=${mode}&slippageBps=${SWAP_RULES.slippageBps}` +
+        (input.maxAccounts ? `&maxAccounts=${input.maxAccounts}` : ""),
     );
   const accept = (mode: SwapQuote["mode"], q: RawQuote): SwapQuote => {
     const impact = Number(q.priceImpactPct);
@@ -163,4 +171,94 @@ export async function swapTransaction(
   }
   if (signers.length !== 1 || signers[0] !== player) throw new SwapRefused(NOT_BUILT);
   return { transaction, lastValidBlockHeight: BigInt(body.lastValidBlockHeight) };
+}
+
+const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+
+/** The swap as instructions to put in front of another instruction in one transaction (ticket 113: swap, then Repay). */
+export type SwapInstructions = {
+  /** Its instructions in order (setup, the swap, cleanup), without its compute budget. */
+  instructions: Instruction[];
+  /** The compute units Jupiter measured the swap at. */
+  computeUnits: number;
+  /** The priority price Jupiter set, in micro-lamports a unit (0 for none). */
+  unitPrice: bigint;
+  /** The lookup tables its accounts are compressed with; their contents are read from the chain, not from the answer. */
+  tables: Address[];
+};
+
+type RawInstruction = {
+  programId: string;
+  accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[];
+  data: string;
+};
+
+const toInstruction = (ix: RawInstruction): Instruction => ({
+  programAddress: address(ix.programId),
+  accounts: ix.accounts.map((a) => ({
+    address: address(a.pubkey),
+    role: a.isSigner
+      ? a.isWritable
+        ? AccountRole.WRITABLE_SIGNER
+        : AccountRole.READONLY_SIGNER
+      : a.isWritable
+        ? AccountRole.WRITABLE
+        : AccountRole.READONLY,
+  })),
+  data: fromBase64(ix.data),
+});
+
+/** The unit price a SetComputeUnitPrice instruction (tag 3, u64 little-endian) sets; undefined for another instruction. */
+function unitPriceOf(ix: RawInstruction): bigint | undefined {
+  const data = fromBase64(ix.data);
+  if (data[0] !== 3 || data.length < 9) return undefined;
+  return new DataView(data.buffer, data.byteOffset + 1, 8).getBigUint64(0, true);
+}
+
+/**
+ * Jupiter's swap for the quote as instructions, built for `player`. Refused unless every account that must sign is the
+ * Player: nothing else may be asked of the wallet, and Kasor signs nothing.
+ */
+export async function swapInstructions(
+  quote: SwapQuote,
+  player: Address,
+  post: JupiterPost = jupiterPost,
+): Promise<SwapInstructions> {
+  const answer = await post(`${JUPITER_SWAP}/swap-instructions`, {
+    quoteResponse: quote.raw,
+    userPublicKey: player,
+    wrapAndUnwrapSol: true,
+    dynamicComputeUnitLimit: true,
+    prioritizationFeeLamports: {
+      priorityLevelWithMaxLamports: { maxLamports: MAX_PRIORITY_LAMPORTS, priorityLevel: "high" },
+    },
+  });
+  const b = answer.body as
+    | {
+        computeBudgetInstructions?: RawInstruction[];
+        setupInstructions?: RawInstruction[];
+        swapInstruction?: RawInstruction;
+        cleanupInstruction?: RawInstruction | null;
+        otherInstructions?: RawInstruction[];
+        addressLookupTableAddresses?: string[];
+        computeUnitLimit?: number;
+      }
+    | undefined;
+  if (answer.status !== 200 || !b?.swapInstruction || typeof b.computeUnitLimit !== "number")
+    throw new SwapRefused(NOT_BUILT);
+  const raw = [
+    ...(b.setupInstructions ?? []),
+    b.swapInstruction,
+    ...(b.cleanupInstruction ? [b.cleanupInstruction] : []),
+    ...(b.otherInstructions ?? []),
+  ].filter((ix) => ix.programId !== COMPUTE_BUDGET);
+  if (raw.some((ix) => ix.accounts.some((a) => a.isSigner && a.pubkey !== player)))
+    throw new SwapRefused(NOT_BUILT);
+  const prices = (b.computeBudgetInstructions ?? []).map(unitPriceOf).filter((p) => p !== undefined);
+  return {
+    instructions: raw.map(toInstruction),
+    computeUnits: b.computeUnitLimit,
+    unitPrice: prices[0] ?? 0n,
+    tables: (b.addressLookupTableAddresses ?? []).map((t) => address(t)),
+  };
 }

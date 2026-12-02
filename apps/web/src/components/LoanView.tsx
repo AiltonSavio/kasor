@@ -7,7 +7,7 @@ import { readClaimBalance } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
-import { playerSettle, reclaimWithDebt } from "@/lib/exits";
+import { playerSettle, reclaimWithDebt, repayWithSwap, swapRepayBytes } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { browserStore, recordSold, saleRecordFromExit, soldRecord } from "@/lib/history";
 import { type LoanRef, lastLoan, loanKey, refOf } from "@/lib/loanRef";
@@ -33,11 +33,14 @@ import { type BetRead, loadBet, nextPollDelayMs, readBetState, runClaim } from "
 import { type Candle, chartPoints, fetchCandles } from "@/lib/priceHistory";
 import { saveLoanReceipt } from "@/lib/receipts";
 import { ofLoan } from "@/lib/receiptText";
+import { repayPlan } from "@/lib/repayPlan";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { offerExpired, prepareSale, singleFlight } from "@/lib/sale";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { SIMULATED_TAG } from "@/lib/simulated";
+import { fitSwapRepay } from "@/lib/swapRepay";
+import { quoteSwap, type SwapQuote } from "@/lib/tokenSwap";
 import {
   closeTrade,
   fetchMarketPrice,
@@ -71,6 +74,7 @@ import { ShareCardButton } from "./ShareCardButton";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
+import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
 import {
   guardWallet,
   RunLeft,
@@ -128,7 +132,7 @@ export function LoanView({
   /** The Loan has just paid out on this screen (and the exit chosen on the wait, if any): it is open, whatever a lagging read says. */
   opened?: { then?: "repay" | "giveup" };
 }) {
-  const { wallet } = useWallet();
+  const { wallet, fundedTick } = useWallet();
   const [loan, setLoan] = useState<OpenLoan | null>();
   const [info, setInfo] = useState<CardInfo>();
   const nameOf = useCardNames(info ? [{ card, name: info.name }] : []);
@@ -416,6 +420,23 @@ export function LoanView({
   }, [loan, refreshClaim]);
 
   const isPlayer = wallet !== undefined && loan?.player === wallet.address;
+
+  // Ticket 113: the Player's USDC, read for the line under Repay and to know whether Repay opens the token sheet. Mainnet only.
+  const [usdcHeld, setUsdcHeld] = useState<bigint>();
+  const holder = isPlayer ? wallet?.address : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a confirmed transaction (fundedTick) reads the balance again
+  useEffect(() => {
+    setUsdcHeld(undefined);
+    if (NETWORK !== "mainnet" || !holder) return;
+    let current = true;
+    void usdcBalance(holder).then(
+      (amount) => current && setUsdcHeld(amount),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [holder, fundedTick]);
   // A closed real trade's result is what it gave back, fees and all; anything else is marked at a price.
   const back = trade ? realBack(trade) : undefined;
   const mark =
@@ -534,7 +555,7 @@ export function LoanView({
    * Repay: the same wait as Borrow. The result is read from the chain before the receipt takes over. With `winnings` (ticket 46)
    * the bet's winnings are collected in the same approval, first, and pay what they can of the debt.
    */
-  const runRepay = (winnings?: bigint) => {
+  const runRepay = (winnings?: bigint, swap?: SwapQuote) => {
     if (!wallet || !loan || action.wait) return;
     const owed = loan.principal + loan.fee;
     const bet = winnings !== undefined && pm && ref ? { position: pm, ref, winnings } : undefined;
@@ -550,7 +571,7 @@ export function LoanView({
         setError(undefined);
         try {
           const balance = await usdcBalance(wallet.address);
-          if (balance + (bet?.winnings ?? 0n) < owed) {
+          if (balance + (bet?.winnings ?? 0n) + (swap?.receiveMin ?? 0n) < owed) {
             throw new Error(
               bet
                 ? `You need ${formatOwed(owed - bet.winnings)} of USDC in this wallet besides the winnings to take the Card back. Or sell the Card: the winnings stay yours to take once its Loan is closed.`
@@ -569,6 +590,9 @@ export function LoanView({
               shown: bet.winnings,
             });
             rememberPosition(bet.ref, { ...bet.position, claim: signature });
+          } else if (swap) {
+            // Ticket 113: the swap into USDC and the Repay as one transaction, one approval.
+            signature = await repayWithSwap(watchApproval(wallet, report), loan, swap);
           } else {
             signature = await reclaimWithDebt(watchApproval(wallet, report), loan);
           }
@@ -588,8 +612,29 @@ export function LoanView({
       },
     });
   };
+  // Short of the debt on mainnet: the sheet fits a swap of a token the wallet holds in front of the Repay (ticket 113).
+  const tokenPay = useTokenPay({
+    wallet,
+    purpose: "loan",
+    quote: async (input) => {
+      if (!wallet || !loan) throw new Error(LOAN_CLOSED);
+      const fitted = await fitSwapRepay({
+        quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }),
+        build: (quote) => swapRepayBytes(loan, wallet.address, quote),
+      });
+      return fitted.quote;
+    },
+    confirm: (quote) => runRepay(undefined, quote),
+  });
+  const owedNow = loan ? loan.principal + loan.fee : undefined;
+  const plan =
+    owedNow === undefined
+      ? "usdc"
+      : repayPlan({ owed: owedNow, balance: usdcHeld, swaps: NETWORK === "mainnet" });
+  const repayNote =
+    plan === "token" && usdcHeld !== undefined && isPlayer ? <AnyTokenLine held={usdcHeld} /> : undefined;
   /** Repay alone, for buttons: it takes no argument, so a click's event can never be read as winnings. */
-  const repay = () => runRepay();
+  const repay = () => (plan === "token" && owedNow !== undefined ? tokenPay.show(owedNow) : runRepay());
 
   /**
    * Give up the Card, first step: nothing is sold. Collector Crypt is asked what it pays now and the Player is shown that
@@ -930,6 +975,7 @@ export function LoanView({
   const saleDialog = (
     <>
       {actionLayer}
+      {tokenPay.sheet}
       <SaleConfirm
         // a modal dialog sits above everything: while the wait is up the question steps aside, and is there again on Back
         ask={action.wait ? undefined : sale}
@@ -956,6 +1002,7 @@ export function LoanView({
           facts={<CardData card={card} />}
           onClaim={claimWinnings}
           onReclaim={repay}
+          repayNote={repayNote}
           onGiveUp={openSale}
         />
         {saleDialog}
@@ -998,6 +1045,7 @@ export function LoanView({
         phoenix={phoenixPanel(loan.principal + loan.fee)}
         facts={<CardData card={card} />}
         onReclaim={repay}
+        repayNote={repayNote}
         onGiveUp={openSale}
       />
       {saleDialog}
