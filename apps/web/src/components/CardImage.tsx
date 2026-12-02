@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import {
   forgetPicture,
   gaveUp,
@@ -57,10 +57,11 @@ export function CardPicture({
     }
   };
   // An image already loaded (cached, or finished before this component hydrated) never fires onLoad again. Each address
-  // and each round is a new element (the key below), so this runs for every one of them.
+  // and each round is a new element (the key below), so this runs for every one of them. Before the paint: a picture the
+  // browser already holds is shown on the slab's first frame, never after a frame of the empty outline.
   const element = src === undefined ? undefined : `${src}|${state.round}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new image element
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (src !== undefined && img.current?.complete) settle(img.current, src);
   }, [element]);
 

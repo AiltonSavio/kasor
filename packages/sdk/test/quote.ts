@@ -23,8 +23,11 @@ export async function testQuote(
   expiresAt: bigint,
   quoteId = 4242n,
   memoLength?: number,
+  /** Mainnet's allow-listed destination and treasury, for the tests on mainnet's `cc_buyback`. */
+  mainnet?: { destinationOwner: Address; treasury: Address },
 ): Promise<CollectorCryptSettleQuote> {
-  const destinationOwner = address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
+  const destinationOwner =
+    mainnet?.destinationOwner ?? address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
   const base = `sdk-test-${quoteId}:buyback`;
   const memo = memoLength === undefined ? base : base.padEnd(memoLength, "x");
   const digest = createHash("sha256")
@@ -62,7 +65,7 @@ export async function testQuote(
     quoteId: quoteId.toString(),
     destinationOwner,
     memo,
-    treasury: fixtureAccount("lane_treasury").address,
+    treasury: mainnet?.treasury ?? fixtureAccount("lane_treasury").address,
     rentVault: fixtureAccount("rent_vault").address,
     quoteMarker,
     ed25519Instruction: {

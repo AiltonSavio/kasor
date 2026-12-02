@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { DECLARED_LIMITS, type Limits, SPEC_LIMITS } from "../src/lib/borrow";
 import { NETWORKS } from "../src/lib/config";
 import { centreOffset } from "../src/lib/guideCentre";
-import { createGuide, guideStepper, guideSwipe, runWithGuide, sidewaysMove } from "../src/lib/guideState";
+import {
+  createGuide,
+  guideStepper,
+  guideSwipe,
+  guideTap,
+  isTap,
+  runWithGuide,
+  sidewaysMove,
+} from "../src/lib/guideState";
 import { GUIDE_STEPS, guideSteps } from "../src/lib/guideSteps";
 
 const memory = () => {
@@ -247,6 +255,61 @@ describe("swiping between steps", () => {
     expect(guideSwipe(-30, 0)).toBeUndefined();
     expect(guideSwipe(-80, 70)).toBeUndefined();
     expect(guideSwipe(0, 200)).toBeUndefined();
+  });
+});
+
+describe("one story per feature, each offered once (ticket 103)", () => {
+  it("remembers each story on its own: seeing the Borrow story does not count as seeing the others", () => {
+    const store = memory();
+    createGuide(store, "borrow").markSeen();
+    expect(createGuide(store, "borrow").shouldShow()).toBe(false);
+    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
+    expect(createGuide(store, "split").shouldShow()).toBe(true);
+    createGuide(store, "split").markSeen();
+    expect(createGuide(store, "split").shouldShow()).toBe(false);
+    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
+  });
+  it("a device that saw the guide before there were stories is not offered the Borrow story again", () => {
+    const store = memory();
+    store.setItem("card-margin:guide-seen", "1");
+    expect(createGuide(store, "borrow").shouldShow()).toBe(false);
+    expect(createGuide(store).shouldShow()).toBe(false);
+    expect(createGuide(store, "predictions").shouldShow()).toBe(true);
+  });
+});
+
+describe("tapping a side of the guide (ticket 103)", () => {
+  it("a tap on the left third of the screen is Back, anywhere else is Next", () => {
+    expect(guideTap(0, 390)).toBe("back");
+    expect(guideTap(129, 390)).toBe("back");
+    expect(guideTap(131, 390)).toBe("next");
+    expect(guideTap(200, 390)).toBe("next");
+    expect(guideTap(389, 390)).toBe("next");
+  });
+  it("a finger that barely moves is a tap; one that travels is a swipe or a scroll", () => {
+    const still = { heldMs: 90, sinceScrollMs: Number.POSITIVE_INFINITY };
+    expect(isTap({ dx: 0, dy: 0, ...still })).toBe(true);
+    expect(isTap({ dx: 6, dy: -5, ...still })).toBe(true);
+    expect(isTap({ dx: 20, dy: 0, ...still })).toBe(false);
+    expect(isTap({ dx: 2, dy: 30, ...still })).toBe(false);
+  });
+  it("a finger that stops a step's scroll, or is held down, is not a tap", () => {
+    expect(isTap({ dx: 0, dy: 0, heldMs: 90, sinceScrollMs: 40 })).toBe(false);
+    expect(isTap({ dx: 0, dy: 0, heldMs: 90, sinceScrollMs: 400 })).toBe(true);
+    expect(isTap({ dx: 0, dy: 0, heldMs: 800, sinceScrollMs: Number.POSITIVE_INFINITY })).toBe(false);
+  });
+  it("a tap or a swipe moves one step but never finishes the guide: on the last step only Got it does", () => {
+    const s = guideStepper(3);
+    expect(s.go("back")).toBe(false);
+    expect(s.index).toBe(0);
+    expect(s.go("next")).toBe(true);
+    expect(s.go("next")).toBe(true);
+    expect(s.index).toBe(2);
+    expect(s.go("next")).toBe(false);
+    expect(s.index).toBe(2);
+    expect(s.done).toBeUndefined();
+    expect(s.go("back")).toBe(true);
+    expect(s.index).toBe(1);
   });
 });
 

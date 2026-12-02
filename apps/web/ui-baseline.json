@@ -27,13 +27,37 @@
       "path": "/dev/screens/direct-bets"
     },
     {
-      "name": "direct-bets-chosen",
-      "path": "/dev/screens/direct-bets-chosen",
-      "waitFor": ".pb-ticket .place-bet:not(:disabled)"
+      "name": "direct-bets-no-wallet",
+      "path": "/dev/screens/direct-bets-no-wallet"
     },
     {
-      "name": "direct-bets-empty",
-      "path": "/dev/screens/direct-bets-empty"
+      "name": "direct-bets-loading",
+      "path": "/dev/screens/direct-bets-loading"
+    },
+    {
+      "name": "direct-bets-none",
+      "path": "/dev/screens/direct-bets-none"
+    },
+    {
+      "name": "market",
+      "path": "/dev/screens/market"
+    },
+    {
+      "name": "market-closed",
+      "path": "/dev/screens/market-closed"
+    },
+    {
+      "name": "market-sheet",
+      "path": "/dev/screens/market-sheet",
+      "waitFor": ".bs-place:not(:disabled)"
+    },
+    {
+      "name": "market-sheet-short",
+      "path": "/dev/screens/market-sheet-short"
+    },
+    {
+      "name": "yours-no-wallet",
+      "path": "/dev/screens/yours-no-wallet"
     },
     {
       "name": "predict-list",
@@ -199,6 +223,11 @@
     {
       "name": "pack-page-offer",
       "path": "/dev/screens/pack-page-offer"
+    },
+    {
+      "name": "sweep",
+      "path": "/dev/screens/sweep",
+      "waitFor": ".sweep-text"
     },
     {
       "name": "pouches",

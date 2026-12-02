@@ -1,18 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDeadline } from "@/lib/borrow";
 import { loadCardInfo } from "@/lib/cardData";
 import { hexToRgb } from "@/lib/carousel";
 import { getSplit, joinSplitWithWallet } from "@/lib/packSplit/client";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { formatPrice, formatWait, type Seat, type SplitStage, splitScreen } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardPath, packPath } from "@/lib/routes";
+import { cardPath, splitPackPath } from "@/lib/routes";
 import type { CardInfo } from "@/lib/useYours";
 import { Button } from "./Button";
-import { CardImage } from "./CardImage";
+import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";
+import { SeatOrbit } from "./SeatOrbit";
 import { SiteHeader } from "./SiteHeader";
+import { SplitPageSkeleton } from "./Skeletons";
+import { SplitRip, splitRipSeen } from "./SplitRip";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
 
@@ -84,7 +88,20 @@ export function SplitPage({ split: address }: { split: string }) {
     void loadCardInfo(decided).then(setCard, () => undefined);
   }, [decided]);
 
-  if (split === undefined) return <Shell busy />;
+  // a holder sees the Card come out of the pack once, as a rip shows it; the result's words follow it onto the stage
+  const [rip, setRip] = useState<"on" | "handed" | "done">();
+  const holderResult = decided !== undefined && (screen?.stage === "won" || screen?.stage === "lost");
+  useEffect(() => {
+    if (holderResult && rip === undefined) setRip(splitRipSeen(address) ? "done" : "on");
+  }, [holderResult, rip, address]);
+
+  if (split === undefined) {
+    return (
+      <Shell busy kind="running">
+        <SplitPageSkeleton />
+      </Shell>
+    );
+  }
   if (split === null || !screen) {
     return (
       <Shell>
@@ -129,44 +146,59 @@ export function SplitPage({ split: address }: { split: string }) {
           ? "Not this time"
           : `${truth?.holder ?? "Its holder"}'s`;
     return (
-      <Shell>
+      <Shell kind="result">
+        {rip === "on" && pack && screen.card ? (
+          <SplitRip
+            split={address}
+            pack={pack}
+            card={screen.card}
+            info={card}
+            onHandOver={() => {
+              // the result starts at its top, as the Card lands on its slab, whatever the page scrolled to before
+              window.scrollTo({ top: 0 });
+              setRip("handed");
+            }}
+            onDone={() => setRip("done")}
+          />
+        ) : null}
         <VaultStage className="split-reveal" glow={hexToRgb(accentFor(pack?.price ?? 25))}>
           <div className="split-reveal-card">
-            <CardImage card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} />
+            <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} ring />
           </div>
         </VaultStage>
-        <p className="split-truth">
-          <span>{truth?.label}</span>
-          <span className="split-truth-mark">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
-              <path d="M7.5 12.5l3 3 6-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            True
-          </span>
-        </p>
-        <h1 className="split-verdict">{verdict}</h1>
-        {/* a Card's name on chain is cut at 32 characters; the slab shows the whole one, so a cut name is left out */}
-        {card && card.name.length < 32 ? <p className="split-card-name">{card.name}</p> : null}
-        <div className="split-actions">
-          {screen.stage === "won" ? (
-            <>
-              <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
-                Borrow against it
+        <div className={`split-result${rip === "on" ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
+          <p className="split-truth">
+            <span>{truth?.label}</span>
+            <span className="split-truth-mark">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M7.5 12.5l3 3 6-6.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              True
+            </span>
+          </p>
+          <h1 className="split-verdict">{verdict}</h1>
+          {/* a Card's name on chain is cut at 32 characters; the slab shows the whole one, so a cut name is left out */}
+          {card && card.name.length < 32 ? <p className="split-card-name">{card.name}</p> : null}
+          <div className="split-actions">
+            {screen.stage === "won" ? (
+              <>
+                <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
+                  Borrow against it
+                </Button>
+                <Button href={cardPath(screen.card)}>See your Card</Button>
+              </>
+            ) : machine ? (
+              <Button variant="primary" href={splitPackPath(machine)}>
+                Split another pack
               </Button>
-              <Button href={cardPath(screen.card)}>See your Card</Button>
-            </>
-          ) : machine ? (
-            <Button variant="primary" href={`${packPath(machine)}?split`}>
-              Split another pack
-            </Button>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </Shell>
     );
   }
 
-  const half = Math.ceil(screen.seats.length / 2);
   const seat = (s: Seat, i: number) => (
     <SeatTile
       key={s.label}
@@ -192,42 +224,84 @@ export function SplitPage({ split: address }: { split: string }) {
       ? `${screen.taken} of ${screen.of} taken  |  Fills in ${formatWait(screen.fillsIn)}`
       : `${screen.taken} of ${screen.of} taken`;
   const stepAt = STEPS.findIndex((s) => s.stage === screen.stage);
+  const steps = (className: string) => (
+    <ol className={className}>
+      {STEPS.map((s, i) => (
+        <li
+          key={s.stage}
+          className={i === stepAt ? "split-step now" : i < stepAt ? "split-step done" : "split-step"}
+        >
+          {s.label}
+        </li>
+      ))}
+    </ol>
+  );
+  // full: the pack is being bought and opened, and on a phone the steps stand over it while the seats and the pack blur
+  const full = screen.stage === "buying" || screen.stage === "opening";
   return (
-    <Shell>
-      {pack ? <p className="split-pack-name">{pack.name}</p> : null}
-      <h1 className="split-title">{screen.title}</h1>
-      <p className="split-status">{status}</p>
-      <div className="split-seats">{screen.seats.slice(0, half).map((s, i) => seat(s, i))}</div>
-      <VaultStage className="split-stage" spotlight={false} glow={hexToRgb(accentFor(pack?.price ?? 25))}>
-        <div className="split-pack-art">
-          {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
-        </div>
-      </VaultStage>
-      <div className="split-seats">{screen.seats.slice(half).map((s, i) => seat(s, i + half))}</div>
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {MONEY_BACK[screen.stage] ? (
-        <p className="split-money-back">{MONEY_BACK[screen.stage]}</p>
-      ) : screen.stage === "filling" ? (
-        <Button variant="primary" className="split-invite" onClick={() => void invite()}>
-          {copied ? "Link copied" : "Share invite"}
-        </Button>
-      ) : null}
-      {MONEY_BACK[screen.stage] ? null : (
-        <ol className="split-steps">
-          {STEPS.map((s, i) => (
-            <li
-              key={s.stage}
-              className={i === stepAt ? "split-step now" : i < stepAt ? "split-step done" : "split-step"}
+    <Shell kind="running" full={full}>
+      <div className="split-head">
+        {pack ? <p className="split-pack-name">{pack.name}</p> : null}
+        <h1 className="split-title">{screen.title}</h1>
+        <p className="split-status">{status}</p>
+      </div>
+      <div className="split-stage-block">
+        <SeatOrbit
+          pack={
+            <VaultStage
+              className="split-stage"
+              spotlight={false}
+              glow={hexToRgb(accentFor(pack?.price ?? 25))}
             >
-              {s.label}
-            </li>
-          ))}
-        </ol>
-      )}
+              <div className="split-pack-art">
+                {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : null}
+              </div>
+            </VaultStage>
+          }
+          seats={screen.seats.map((s, i) => seat(s, i))}
+        />
+        {full ? steps("split-steps split-steps-over") : null}
+      </div>
+      <div className="split-side">
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {MONEY_BACK[screen.stage] ? (
+          <p className="split-money-back">{MONEY_BACK[screen.stage]}</p>
+        ) : screen.stage === "filling" ? (
+          <Button variant="primary" className="split-invite" sweep onClick={() => void invite()}>
+            <svg
+              className="split-invite-icon"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+              <path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
+            </svg>
+            {copied ? "Link copied" : "Share invite"}
+          </Button>
+        ) : null}
+        {MONEY_BACK[screen.stage] ? null : steps("split-steps split-steps-side")}
+        {screen.stage === "filling" ? (
+          <p className="split-page-rule">Bought when every answer is taken. Refunded if not in 30 min.</p>
+        ) : null}
+        {screen.paidBackBy !== undefined ? (
+          // the Card may come out in a shape the rules cannot decide: the Players know what happens then, and when
+          <p className="split-waiting">
+            Usually a minute or two. If the Card cannot be decided, everyone is paid back by{" "}
+            {formatDeadline(BigInt(screen.paidBackBy))}.
+          </p>
+        ) : null}
+      </div>
     </Shell>
   );
 }
@@ -255,11 +329,26 @@ function SeatTile({
   );
 }
 
-function Shell({ children, busy }: { children?: React.ReactNode; busy?: boolean }) {
+/** `kind`: the seats while the split runs, or its result; wide screens lay each out in two columns (mockup B1). */
+function Shell({
+  children,
+  busy,
+  kind,
+  full = false,
+}: {
+  children?: React.ReactNode;
+  busy?: boolean;
+  kind?: "running" | "result";
+  /** The split is full: its pack is being bought and opened. */
+  full?: boolean;
+}) {
   return (
     <div className="page split-page-root">
       <SiteHeader />
-      <main className="split-page" aria-busy={busy || undefined}>
+      <main
+        className={`split-page${kind ? ` split-page-${kind}` : ""}${full ? " full" : ""}`}
+        aria-busy={busy || undefined}
+      >
         {children}
       </main>
     </div>

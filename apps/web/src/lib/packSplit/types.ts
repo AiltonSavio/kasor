@@ -1,6 +1,15 @@
 // What the Pack Split routes return to the app (ticket 77). Amounts are micro-USDC as strings; times are unix seconds.
 
-export type SplitQuestionId = "tier" | "beat-the-pack" | "grade" | "gen1";
+export const SPLIT_QUESTION_IDS = ["tier", "beat-the-pack", "grade", "gen1"] as const;
+export type SplitQuestionId = (typeof SPLIT_QUESTION_IDS)[number];
+
+/**
+ * The seat a Loan pays for: an answer free in a split that is filling (one approval: the Draw and the join), or an answer in
+ * a new split (two approvals: the Draw to the Player's wallet, then the Player opens the split).
+ */
+export type SeatTarget =
+  | { split: string; answer: number }
+  | { machine: string; question: SplitQuestionId; answer: number };
 
 /** One question as a pack asks it today: its answers' fresh prices and their share of the pack's recent pulls. */
 export type QuestionPrices = {

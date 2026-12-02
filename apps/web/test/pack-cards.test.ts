@@ -573,6 +573,7 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
     expect(parsePullCounts(winnersWith(3, 2, 4, 5))).toEqual({
       supported: 3,
       pnft: 5,
+      legacy: 0,
       unsupported: 2,
       compressed: 2,
       unknown: 4,
@@ -581,7 +582,13 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
   });
 
   it("reads the real devnet winners response: 20 stated Core, 4 unstated", () => {
-    expect(parsePullCounts(winners)).toEqual({ supported: 20, pnft: 0, unsupported: 0, unknown: 4 });
+    expect(parsePullCounts(winners)).toEqual({
+      supported: 20,
+      pnft: 0,
+      legacy: 0,
+      unsupported: 0,
+      unknown: 4,
+    });
   });
 });
 

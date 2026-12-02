@@ -1,4 +1,4 @@
-import { type Address, address } from "@solana/kit";
+import { type Address, address, type Signature } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
@@ -8,6 +8,7 @@ import {
   fromBase64,
   type LimitsRead,
   NotSent,
+  rpc,
   sendAndConfirm,
   transactionSignature,
 } from "./chain";
@@ -23,9 +24,12 @@ import {
 import { checkDrawTransaction, DRAW_TERMS_VERSION, type DrawCheckDeps, loadDrawCheckDeps } from "./drawCheck";
 import { readEmail } from "./emailField";
 import { describeError, type Reveal } from "./flow";
-import { fetchLoanForCard } from "./loans";
+import { type CardStandard, fetchLoanForCard } from "./loans";
 import { loadMarketTable } from "./lookupTable";
 import { formatUsdc } from "./money";
+import { prepareOpenSplit } from "./packSplit/client";
+import type { SeatTarget } from "./packSplit/types";
+import { formatPrice } from "./packSplit/view";
 import { openPerpTrade, type PerpChoiceTerms } from "./perpOpen";
 import { fetchPhoenixTraderState, phoenixTradeDeps } from "./phoenixDeps";
 import { phoenixRefusal, placePhoenixTrade } from "./phoenixTrade";
@@ -64,6 +68,8 @@ export type BorrowOutcome =
       ok: true;
       betFailed: string;
       retry?: { loanNumber: bigint; pick: BetPick; title: string };
+      /** Ticket 77: the new split the Loan was for, to open again from the wallet. */
+      retrySeat?: SeatOpen;
       /** Said on the wait in place of its own sentence: the swap may have landed. */
       words?: FailedWords;
       /** A Phoenix order that was refused: what placing it again needs. */
@@ -141,7 +147,6 @@ export function continueAfter(outcome: BorrowOutcome): "run-again" | "new-terms"
   return outcome.termsChanged ? "new-terms" : "run-again";
 }
 
-/** A borrow and bet that was sent but not confirmed: it may have landed, and the Card's screen finds out from Solana. */
 /** A seat's Draw that did not land (ticket 77): nothing was borrowed, and the seat was most likely taken meanwhile. */
 export const SEAT_NOT_TAKEN =
   "The seat was not taken, so nothing was borrowed: someone may have taken it first. Go back and pick another.";
@@ -150,8 +155,128 @@ export const SEAT_NOT_TAKEN =
 export const SEAT_UNCONFIRMED =
   "We could not confirm your borrow and seat. They may have gone through: your Card checks with Solana and shows what happened.";
 
+/** The Loan paid out to the wallet and the new split it was for was not opened (ticket 77). */
+export const SPLIT_NOT_OPENED = "The split was not opened. What you borrowed is in your wallet.";
+
+/** A borrow and bet that was sent but not confirmed: it may have landed, and the Card's screen finds out from Solana. */
 export const BUNDLE_UNCONFIRMED =
   "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.";
+
+type NewSeat = Extract<SeatTarget, { machine: string }>;
+
+/**
+ * An open that was sent and whose answer was lost: its own signature (two Players can prepare the same split address, so only
+ * the signature says whose open landed), the split it makes, and the block height after which it cannot land.
+ */
+export type OpenAttempt = { split: string; signature: string; lastValidBlockHeight: bigint };
+
+/**
+ * A new split for the Loan's money: `maxPrice` is the most the wallet is asked for without the Player seeing it (first the
+ * Loan's principal, then a dearer price the Player was shown), `attempt` an open to settle before another is offered.
+ */
+export type SeatOpen = NewSeat & { maxPrice: bigint; attempt?: OpenAttempt };
+
+/** An open whose answer was lost (ticket 77): it may have landed, and opening again checks Solana before it pays. */
+export const OPEN_UNCONFIRMED =
+  "Open the split again: it checks with Solana first and never pays twice. What you borrowed is in your wallet or in the split.";
+
+/** The new split's Draw whose answer was lost: the Loan may be open, its money in the wallet. */
+export const OPEN_BORROW_UNCONFIRMED =
+  "We could not confirm your borrow. If it went through, the money is in your wallet: your Card checks with Solana, and the split screen takes the seat from your wallet.";
+
+type SignatureStatus = { err: unknown; confirmed: boolean } | undefined;
+
+async function readStatus(signature: string): Promise<SignatureStatus> {
+  // from the history too: an open that landed may have left the RPC's recent cache by the time the Player tries again
+  const [s] = (
+    await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send()
+  ).value;
+  if (!s) return undefined;
+  return {
+    err: s.err,
+    confirmed: s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized",
+  };
+}
+
+/**
+ * Ticket 77, a Loan for a new split: the Loan has paid out to the Player's wallet, and the wallet opens the split holding the
+ * answer (the second approval). The Loan stays whatever happens. The wallet is never asked for more than `maxPrice`. An
+ * earlier open whose answer was lost is settled by its signature, from the transaction history, first: confirmed, it is the
+ * split; confirmed failed, or unseen past its last block (asked twice, so one landing at the edge is seen), a fresh open is
+ * safe; otherwise nothing is opened yet.
+ */
+export async function openBorrowedSeat(input: {
+  wallet: AppWallet;
+  open: SeatOpen;
+  onProgress: (progress: WaitProgress) => void;
+  deps?: {
+    prepare?: typeof prepareOpenSplit;
+    send?: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
+    status?: (signature: string) => Promise<SignatureStatus>;
+    height?: () => Promise<bigint>;
+  };
+}): Promise<BorrowOutcome> {
+  const { wallet, open } = input;
+  const prepare = input.deps?.prepare ?? prepareOpenSplit;
+  const send = input.deps?.send ?? sendAndConfirm;
+  const status = input.deps?.status ?? readStatus;
+  const height = input.deps?.height ?? (() => rpc.getBlockHeight({ commitment: "confirmed" }).send());
+  const seat = { machine: open.machine, question: open.question, answer: open.answer };
+  const again = (words: FailedWords, retry: Partial<SeatOpen> = {}): BorrowOutcome => ({
+    ok: true,
+    betFailed: words.hint,
+    words,
+    retrySeat: { ...seat, maxPrice: open.maxPrice, ...retry },
+  });
+  const failed = (e: unknown) =>
+    again({ line: "The split was not opened", hint: `${describeError(e)} ${SPLIT_NOT_OPENED}` });
+  const unsure = (attempt: OpenAttempt) =>
+    again({ line: "We could not confirm the split opened", hint: OPEN_UNCONFIRMED }, { attempt });
+  if (open.attempt) {
+    const { attempt } = open;
+    try {
+      let seen = await status(attempt.signature);
+      if (!seen && (await height()) > attempt.lastValidBlockHeight) seen = await status(attempt.signature);
+      else if (!seen) return unsure(attempt);
+      // only a confirmed answer is final: a failure seen at processed may be a fork that is dropped
+      if (seen && !seen.confirmed) return unsure(attempt);
+      if (seen && !seen.err) return { ok: true, seat: attempt.split };
+    } catch {
+      return unsure(attempt);
+    }
+  }
+  let prepared: Awaited<ReturnType<typeof prepareOpenSplit>>;
+  try {
+    prepared = await prepare(wallet, seat);
+  } catch (e) {
+    return failed(e);
+  }
+  if (prepared.price > open.maxPrice) {
+    const words = {
+      line: "The seat's price went up",
+      hint: `This seat now costs ${formatPrice(prepared.price)}, not ${formatPrice(open.maxPrice)}. ${SPLIT_NOT_OPENED} Open the split again to pay ${formatPrice(prepared.price)}.`,
+    };
+    return { ok: true, betFailed: words.hint, words, retrySeat: { ...seat, maxPrice: prepared.price } };
+  }
+  input.onProgress({ step: "place", approving: true });
+  let signed: Uint8Array;
+  try {
+    signed = await wallet.signTransaction(fromBase64(prepared.transaction));
+  } catch (e) {
+    return failed(e);
+  }
+  try {
+    await send(signed, prepared.lastValidBlockHeight);
+    return { ok: true, seat: prepared.split };
+  } catch (e) {
+    if (e instanceof NotSent || definitelyNotLanded(e)) return failed(e);
+    return unsure({
+      split: prepared.split,
+      signature: transactionSignature(signed),
+      lastValidBlockHeight: prepared.lastValidBlockHeight,
+    });
+  }
+}
 
 /** How many times a run asks Collector Crypt for the Custody's Quote before it goes on with the last one. */
 const QUOTE_ASKS = 4;
@@ -171,7 +296,7 @@ export const BORROWING_UNAVAILABLE =
   "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.";
 
 type Preflight =
-  | { ok: true; deps: DrawCheckDeps; windowEnd: bigint; standard: "core" | "pnft"; ruleSet: Address | null }
+  | { ok: true; deps: DrawCheckDeps; windowEnd: bigint; standard: CardStandard; ruleSet: Address | null }
   | { ok: false; message: string; cannotBorrow?: boolean };
 
 /**
@@ -185,7 +310,7 @@ export async function preflight(input: {
   reveal: Reveal;
   choice: TicketChoice;
   now?: bigint;
-  loadDeps?: (card: Address, standard: "core" | "pnft") => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address, standard: CardStandard) => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   /** The end of the Card's Buyback Window, fetched when the Reveal in hand does not carry it. */
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
@@ -329,7 +454,7 @@ export async function runBorrow(input: {
   choice: TicketChoice;
   /** The step the run is on and whether the wallet is asked right now: the wait's three dots follow it. */
   onProgress: (progress: WaitProgress) => void;
-  loadDeps?: (card: Address, standard: "core" | "pnft") => Promise<DrawCheckDeps>;
+  loadDeps?: (card: Address, standard: CardStandard) => Promise<DrawCheckDeps>;
   ask?: typeof askPreflight;
   fetchWindowEnd?: (card: string) => Promise<Date | undefined>;
   readCard?: (card: Address) => Promise<CardInfo>;
@@ -457,7 +582,8 @@ export async function runBorrow(input: {
       ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
       ...(SEAT_GONE.has(attested.reason) ? { seatGone: true } : {}),
     });
-    const seat = "seat" in choice ? choice.seat : undefined;
+    // a seat in a split that is filling rides in the Draw's own transaction; a new split is opened after it, from the wallet
+    const seat = "seat" in choice && "split" in choice.seat ? choice.seat : undefined;
     const shownDraw = {
       player: address(wallet.address),
       card,
@@ -555,7 +681,17 @@ export async function runBorrow(input: {
     if (!verdict.ok) throw new Error(verdict.message);
     onProgress({ step: "borrow", approving: true });
     let borrowSignature: string;
-    if (seat) {
+    if ("seat" in choice && "machine" in choice.seat) {
+      // ticket 77, a new split: the Draw pays the wallet. Nothing sent, or a transaction that cannot have landed, is an
+      // ordinary failure; any other error may follow a Loan that is open, so the Card's screen asks the chain.
+      const signed = await signDraw(wallet, attested.transaction);
+      try {
+        borrowSignature = await sendDraw(signed, BigInt(attested.lastValidBlockHeight));
+      } catch (e) {
+        if (e instanceof NotSent || definitelyNotLanded(e)) throw e;
+        return { ok: false, deposited, message: OPEN_BORROW_UNCONFIRMED, unconfirmed: true };
+      }
+    } else if (seat) {
       // ticket 77: the Draw and the seat are one transaction. The wallet saying no sent nothing. After the send, only a
       // transaction that cannot have landed means nothing was borrowed (its seat most likely went meanwhile); any other
       // error may follow a transaction that landed, so the Card's screen asks the chain.
@@ -577,7 +713,14 @@ export async function runBorrow(input: {
     }
     saveLoanReceipt(ref, "borrow", borrowSignature);
     // ticket 77: the Loan took the seat in the same transaction; the split's own page follows it from here
-    if ("seat" in choice) return { ok: true, seat: choice.seat.split };
+    if ("seat" in choice) {
+      if ("split" in choice.seat) return { ok: true, seat: choice.seat.split };
+      return await openBorrowedSeat({
+        wallet,
+        open: { ...choice.seat, maxPrice: choice.principal },
+        onProgress,
+      });
+    }
     if ("pick" in choice) {
       // The Loan has paid out. The bet is what the Player borrowed for; if it cannot be placed the Loan stays open, the Card says so
       // and offers the Loan's own exits.

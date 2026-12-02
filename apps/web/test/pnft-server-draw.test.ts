@@ -93,6 +93,7 @@ async function serverDraw() {
       now: () => NOW,
       ...OPEN_GATES,
       pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION },
+      legacy: "off",
       lookupTables: t.core,
       pnftLookupTables: t.ours,
       alert: () => undefined,

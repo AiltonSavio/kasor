@@ -56,3 +56,19 @@ export function niceName(name: string): string {
       .replace(/(^|-)([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
   });
 }
+
+/**
+ * A Card's name for a small tile: "2021 #183 Fa / Blissey V PSA 9" reads "Fa / Blissey V" over "PSA 9". The year and the set
+ * number go, and a grader with its grade, wherever it stands, is the grade. A name of another shape stays whole.
+ */
+export function tileName(full: string): { name: string; grade?: string } {
+  const nice = niceName(full)
+    .trim()
+    .replace(/^\d{4}\s+#\S+\s+/, "");
+  const graded = /\s+((?:PSA|BGS|CGC|SGC)\s+\d+(?:\.\d)?)(?=\s|$)/.exec(nice);
+  if (!graded?.[1]) return { name: nice };
+  return {
+    name: `${nice.slice(0, graded.index)}${nice.slice(graded.index + graded[0].length)}`.trim(),
+    grade: graded[1],
+  };
+}

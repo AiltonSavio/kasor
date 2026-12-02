@@ -28,6 +28,7 @@ import {
   FUNDS_LOST,
   GENERIC_FAILURE,
   NETWORK_BUSY,
+  phoneWalletFailureWords,
   rpcTurnedAway,
   SendMaybeLanded,
   walletDeclined,
@@ -443,6 +444,8 @@ export function describeError(error: unknown): string {
   if (error instanceof NotSent) return describeError(error.cause);
   if (error instanceof SendMaybeLanded) return error.message;
   if (walletDeclined(error)) return DECLINED;
+  const phoneWords = phoneWalletFailureWords(error);
+  if (phoneWords) return phoneWords;
   if (error instanceof CcError && error.machineEmpty) return "The pack machine is empty. Try again later.";
   if (rpcTurnedAway(error)) return NETWORK_BUSY;
   if (connectionLost(error)) return CONNECTION_LOST;

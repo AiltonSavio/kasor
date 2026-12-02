@@ -13,6 +13,7 @@ import { PackTabs } from "./PackTabs";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
 import { PacksSkeleton } from "./Skeletons";
+import { SplitCard } from "./SplitCard";
 
 export type PackScreenProps = {
   /** The packs the chosen chip shows; undefined while the list loads. */
@@ -92,12 +93,14 @@ export function PackScreen(p: PackScreenProps) {
               <Button
                 variant="primary"
                 className="rip"
+                sweep
                 disabled={p.rip.disabled}
                 onClick={() => p.rip.onRip(pack)}
               >
                 {p.rip.label}
               </Button>
               {p.rip.hint}
+              <SplitCard pack={pack} />
             </div>
             <PackTabs pack={pack} key={`tabs-${pack.code}`} />
           </>

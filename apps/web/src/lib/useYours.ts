@@ -5,6 +5,7 @@ import type { Address } from "@solana/kit";
 import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { useCallback, useEffect, useState } from "react";
+import { fetchLegacyLending } from "./capabilities";
 import { keptPicture } from "./cardPicture";
 import {
   type BulkBuyback,
@@ -19,13 +20,13 @@ import {
 import { fromBase64, rpc } from "./chain";
 import { CORE_PROGRAM } from "./config";
 import type { Reveal } from "./flow";
-import { fetchPlayerLoans, type OpenLoan } from "./loans";
-import { chainReaders, readPnftCard, readTokenHolding } from "./pnftCards";
+import { type CardStandard, fetchPlayerLoans, type OpenLoan } from "./loans";
+import { chainReaders, readLegacyCard, readPnftCard, readTokenHolding } from "./pnftCards";
 
 export type CardInfo = {
-  /** What the Card is on chain: a Core asset, a Collector Crypt pNFT, or something the program cannot hold. */
-  standard: "core" | "pnft" | "unsupported";
-  /** The Card can be borrowed against: a Core asset, or a pNFT under a rule set the program accepts. */
+  /** What the Card is on chain: a Core asset, a Collector Crypt pNFT or legacy NFT, or something the program cannot hold. */
+  standard: CardStandard | "unsupported";
+  /** The Card can be borrowed against: a Core asset, a pNFT under a rule set the program accepts, or a legacy NFT while those Draws are open. */
   borrowable: boolean;
   address: string;
   name: string;
@@ -62,6 +63,8 @@ export type CardInfoReaders = {
   cached?: (uri: string) => string | undefined;
   /** The picture address Collector Crypt's record of the Card names. */
   record?: (card: Address) => Promise<string | undefined>;
+  /** Whether new Draws against legacy NFT Cards are open now; absent reads as no. */
+  legacyLending?: () => Promise<boolean>;
 };
 
 /**
@@ -193,6 +196,7 @@ const chainCardReaders: CardInfoReaders = {
   kept: keptPicture,
   cached: cachedCardImage,
   record: fetchRecordPicture,
+  legacyLending: () => fetchLegacyLending(),
 };
 
 /**
@@ -231,6 +235,22 @@ export async function readCardInfo(
     const holder = readers.holder(card, viewer);
     holder.catch(() => undefined);
     const metadata = await readers.metadata(card);
+    const legacy = metadata ? readLegacyCard(metadata) : undefined;
+    if (legacy && legacy.mint === card) {
+      const [imageUrl, owner, lending] = await Promise.all([
+        findCardPicture(card, legacy.uri, readers),
+        holder,
+        readers.legacyLending?.().catch(() => false) ?? false,
+      ]);
+      return {
+        standard: "legacy",
+        borrowable: lending,
+        address: card,
+        name: legacy.name,
+        imageUrl,
+        owner,
+      };
+    }
     const pnft = metadata ? readPnftCard(metadata) : undefined;
     if (!pnft || pnft.mint !== card) return unsupported;
     const [imageUrl, owner] = await Promise.all([findCardPicture(card, pnft.uri, readers), holder]);

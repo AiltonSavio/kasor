@@ -10,6 +10,8 @@ import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
+import { formatUsdc } from "@/lib/money";
+import { claimPress, type Press, peekPress } from "@/lib/packSplit/seatPress";
 import { type Position, remembered } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { readMayLand } from "@/lib/readLanding";
@@ -19,9 +21,11 @@ import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { readSalePayout } from "@/lib/soldOnChain";
 import { parseTicketSelection } from "@/lib/ticketAddress";
 import { fetchCardInfo } from "@/lib/useYours";
+import { startWait } from "@/lib/wait";
 import { CardBets } from "./BetReceipt";
 import { Button } from "./Button";
 import { CardData } from "./CardData";
+import { CardWait } from "./CardWait";
 import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
@@ -49,22 +53,119 @@ type Loaded =
  */
 export function CardScreen({ card }: { card: string }) {
   const { wallet, restoring } = useWallet();
+  const [press, pressUsed] = useArrivalPress(card);
+  const pressedAt = press?.price;
   return (
-    <CardForViewer
-      key={wallet?.address ?? "disconnected"}
-      card={card}
-      viewer={wallet?.address}
-      restoring={restoring}
-    />
+    <>
+      <CardForViewer
+        key={wallet?.address ?? "disconnected"}
+        card={card}
+        viewer={wallet?.address}
+        restoring={restoring}
+        pressedAt={pressedAt}
+        onPressUsed={pressUsed}
+      />
+      {press !== undefined ? (
+        // ticket 77: Borrow & take lands straight on the borrow's wait; the Card's screen and its seat ticket load beneath and
+        // take over (the same wait) once the borrow starts, or show themselves when it cannot
+        <CardWait
+          arrival
+          state={startWait(false)}
+          kind="seat"
+          amount={formatUsdc(press.price)}
+          walletName={wallet?.name ?? ""}
+          card={{ address: card, imageUrl: press.imageUrl, name: press.name }}
+          actions={[]}
+        />
+      ) : null}
+    </>
   );
 }
 
-function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Address; restoring: boolean }) {
+/** How long the arrival's wait looks for the borrow's own wait before it lets the screen beneath show (a ticket, say). */
+const NO_WAIT_MS = 400;
+/** The longest the arrival's wait stays over a borrow's wait whose picture is still loading. */
+const HAND_OVER_LIMIT_MS = 3_000;
+
+/** The borrow's own wait, ready to take over: faded in, and its Card's picture drawn. */
+function borrowWaitReady(): boolean | undefined {
+  const real = document.querySelector<HTMLElement>(".card-wait:not(.arrival)");
+  if (!real) return undefined;
+  // fully opaque (a fade that has not started yet shows no running animation, so the opacity itself is read)
+  const faded =
+    getComputedStyle(real).opacity === "1" && real.getAnimations().every((a) => a.playState === "finished");
+  const picture = real.querySelector("img");
+  return faded && (!picture || (picture.complete && picture.naturalWidth > 0));
+}
+
+/**
+ * Ticket 77: the split screen's Borrow & take, claimed the moment this screen arrives (outside the per-wallet screen, which a
+ * restoring wallet mounts again), so leaving forgets it and only this arrival presses the seat ticket.
+ */
+function useArrivalPress(card: string): [Press | undefined, () => void] {
+  const trade = useSelectedLayoutSegment() === "trade";
+  const query = useSearchParams();
+  const claimed = useRef(false);
+  const selectionNow = () => (trade ? parseTicketSelection(query) : undefined);
+  // read (not taken) for the first frame, so the wait is on screen from the start; the effect below takes it
+  const [press, setPress] = useState<Press | undefined>(() => {
+    const s = selectionNow();
+    return s?.tab === "seat" ? peekPress(card, s) : undefined;
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: claimed once, on arrival
+  useEffect(() => {
+    if (claimed.current) return;
+    claimed.current = true;
+    const selection = selectionNow();
+    const taken = selection?.tab === "seat" ? claimPress(card, selection) : undefined;
+    setPress(taken);
+    if (!taken) return;
+    // the borrow's own wait is see-through, and the Card's screen beneath it changes as the borrow starts: after Borrow &
+    // take, nothing beneath it is the Player's to see, so the wait stays solid until this screen goes
+    document.body.classList.add("borrow-arrived");
+    return () => document.body.classList.remove("borrow-arrived");
+  }, []);
+  // The arrival's wait stands above the borrow's own and goes only once that one has faded in with its Card drawn beneath
+  // it: the two are the same picture, so the swap shows nothing. With no borrow's wait (the ticket shows why), it goes soon.
+  const used = useCallback(() => {
+    const from = performance.now();
+    let readyFrames = 0;
+    const look = () => {
+      const ready = borrowWaitReady();
+      const waited = performance.now() - from;
+      // ready on two frames running: the first may be read before the fade has begun
+      readyFrames = ready ? readyFrames + 1 : 0;
+      if (readyFrames >= 2 || (ready === undefined && waited > NO_WAIT_MS) || waited > HAND_OVER_LIMIT_MS)
+        setPress(undefined);
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }, []);
+  return [press, used];
+}
+
+function CardForViewer({
+  card,
+  viewer,
+  restoring,
+  pressedAt,
+  onPressUsed,
+}: {
+  card: string;
+  viewer?: Address;
+  restoring: boolean;
+  pressedAt?: bigint;
+  onPressUsed: () => void;
+}) {
   const trade = useSelectedLayoutSegment() === "trade";
   const query = useSearchParams();
   const router = useRouter();
   const [checkedForTicket, setCheckedForTicket] = useState(false);
   const [loaded, setLoadedNow] = useState<Loaded>();
+  // a press that this screen will not hand to a seat ticket (the Card is not the viewer's to borrow against here) is let go
+  useEffect(() => {
+    if (pressedAt !== undefined && loaded && (loaded.kind !== "owned" || !trade)) onPressUsed();
+  }, [pressedAt, loaded, trade, onPressUsed]);
   useScrollTopOnChange(loaded?.kind);
   const [failed, setFailed] = useState(false);
 
@@ -267,6 +368,8 @@ function CardForViewer({ card, viewer, restoring }: { card: string; viewer?: Add
         <OwnedCard
           checkingTicket={trade && (!lastTrade.current || !checkedForTicket)}
           selection={trade ? parseTicketSelection(query) : undefined}
+          pressedAt={pressedAt}
+          onPressUsed={onPressUsed}
           reveal={loaded.reveal}
           resume={loaded.resume}
           borrowable={loaded.borrowable}

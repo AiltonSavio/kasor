@@ -14,13 +14,17 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import {
   CARD_MARGIN_PROGRAM_ADDRESS,
   DRAW_DISCRIMINATOR,
+  DRAW_LEGACY_DISCRIMINATOR,
   DRAW_PNFT_DISCRIMINATOR,
   getDrawInstructionAsync,
   getDrawInstructionDataDecoder,
+  getDrawLegacyInstructionAsync,
+  getDrawLegacyInstructionDataDecoder,
   getDrawPnftInstructionAsync,
   getDrawPnftInstructionDataDecoder,
   getJoinSplitInstructionAsync,
 } from "./generated";
+import { findLegacyAddresses, STANDARD_LEGACY } from "./legacy";
 import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
 import { findPnftAddresses, type STANDARD_CORE, STANDARD_PNFT } from "./pnft";
 import { findClaimTokenAddress, findPoolTokenAddress } from "./pool";
@@ -33,12 +37,14 @@ const SET_COMPUTE_UNIT_LIMIT = 2;
 /**
  * What the Player was shown and the accounts the page derives itself; the Draw must say exactly this. The Card's standard
  * decides which instruction it must be: a Core Card (`standard` 0 or left out) is drawn with `draw` and its `collection`, a
- * pNFT (`standard` 1) with `draw_pnft`, whose Card-specific accounts are all derived from the mint.
+ * pNFT (`standard` 1) with `draw_pnft` and a legacy NFT (`standard` 2) with `draw_legacy`, whose Card-specific accounts are
+ * all derived from the mint.
  */
 export type ExpectedDraw = ExpectedDrawCommon &
   (
     | { standard?: typeof STANDARD_CORE; collection: Address }
     | { standard: typeof STANDARD_PNFT; collection?: undefined }
+    | { standard: typeof STANDARD_LEGACY; collection?: undefined }
   );
 
 type ExpectedDrawCommon = {
@@ -210,13 +216,26 @@ export async function verifyDrawTransaction(
   }
 
   const data = draw.data ?? new Uint8Array();
-  const pnft = expected.standard === STANDARD_PNFT;
-  if (!startsWith(data, pnft ? DRAW_PNFT_DISCRIMINATOR : DRAW_DISCRIMINATOR)) {
-    return no("instructions", `the last instruction is not a ${pnft ? "draw_pnft" : "draw"}`);
+  const kind =
+    expected.standard === STANDARD_PNFT
+      ? {
+          name: "draw_pnft",
+          discriminator: DRAW_PNFT_DISCRIMINATOR,
+          decoder: getDrawPnftInstructionDataDecoder(),
+        }
+      : expected.standard === STANDARD_LEGACY
+        ? {
+            name: "draw_legacy",
+            discriminator: DRAW_LEGACY_DISCRIMINATOR,
+            decoder: getDrawLegacyInstructionDataDecoder(),
+          }
+        : { name: "draw", discriminator: DRAW_DISCRIMINATOR, decoder: getDrawInstructionDataDecoder() };
+  if (!startsWith(data, kind.discriminator)) {
+    return no("instructions", `the last instruction is not a ${kind.name}`);
   }
   let args: ReturnType<ReturnType<typeof getDrawInstructionDataDecoder>["decode"]>;
   try {
-    args = (pnft ? getDrawPnftInstructionDataDecoder() : getDrawInstructionDataDecoder()).decode(data);
+    args = kind.decoder.decode(data);
   } catch {
     return no("instructions", "the draw's data could not be read");
   }
@@ -297,6 +316,14 @@ export async function verifyDrawTransaction(
       metadata: a.metadata,
       custodyToken: a.custodyToken,
       custodyRecord: a.custodyRecord,
+    });
+  } else if (expected.standard === STANDARD_LEGACY) {
+    const a = await findLegacyAddresses({ card: expected.card, player: expected.player });
+    derived = await getDrawLegacyInstructionAsync({
+      ...common,
+      metadata: a.metadata,
+      edition: a.edition,
+      custodyToken: a.custodyToken,
     });
   } else {
     derived = await getDrawInstructionAsync({ ...common, collection: expected.collection });

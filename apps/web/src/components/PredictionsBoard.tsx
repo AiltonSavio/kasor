@@ -1,130 +1,21 @@
 "use client";
 
-import { type ReactNode, useSyncExternalStore } from "react";
-import { formatDeadline } from "@/lib/borrow";
-import { formatOwed, formatUsdc } from "@/lib/money";
-import { closesCountdown } from "@/lib/pm/bets";
-import { type Market, marketQuote, type PmPick, yesPrice } from "@/lib/pm/market";
-import type { TicketSelection } from "@/lib/ticketAddress";
-import { BetPayout } from "./BetPayout";
-import { Button } from "./Button";
-import { RuleLine } from "./PmMarkets";
-import { AnswerKey } from "./PredictionPanel";
-import { SkLine } from "./Skeletons";
+import { useState } from "react";
+import { formatUsdc } from "@/lib/money";
+import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
+import { type Market, openAt } from "@/lib/pm/market";
+import { HOME } from "@/lib/routes";
+import { Button, buttonClass } from "./Button";
+import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
+import { useMarkets, useSecondTick } from "./PmMarkets";
+import { Skeleton, SkLine } from "./Skeletons";
 
-type Selection = Extract<TicketSelection, { tab: "predictions" }>;
-const cents = (price: number) => `${(price * 100).toFixed(1)}¢`;
-const WIDE = "(min-width: 1024px)";
-
-/** Whether the window has room for the ticket beside the list. The server and the first paint say no. */
-function useWide() {
-  return useSyncExternalStore(
-    (notify) => {
-      const query = window.matchMedia(WIDE);
-      query.addEventListener("change", notify);
-      return () => query.removeEventListener("change", notify);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
-}
-
-function Chevron({ up }: { up?: boolean }) {
+/** The page's title with the wallet's USDC beside it. */
+export function PredictionsTitle({ balance }: { balance: bigint | undefined }) {
   return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="predict-chevron"
-      style={{ transform: up ? "rotate(-90deg)" : "rotate(90deg)" }}
-    >
-      <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-const closes = (m: Market, now: number) =>
-  `Closes in ${closesCountdown(m.end, now)} · ${formatDeadline(BigInt(m.end))}`;
-
-/** The chosen market's bet: Yes and No, the wallet's balance, the amount, what it pays and costs, and Place bet. */
-function Ticket({
-  market,
-  side,
-  now,
-  balance,
-  amount,
-  amountArea,
-  busy,
-  disabled,
-  onSelect,
-  onBuy,
-}: {
-  market: Market;
-  side: "yes" | "no" | undefined;
-  now: number;
-  balance: bigint | undefined;
-  amount: bigint | undefined;
-  amountArea: ReactNode;
-  busy: boolean;
-  disabled: boolean;
-  onSelect: (side: "yes" | "no") => void;
-  onBuy: (pick: PmPick) => void;
-}) {
-  const yes = yesPrice(market, now);
-  let terms: ReturnType<typeof marketQuote> | undefined;
-  if (side && amount !== undefined) {
-    try {
-      terms = marketQuote(market, side, Number(amount), now);
-    } catch {
-      terms = undefined;
-    }
-  }
-  const label = side === "yes" ? "Yes" : "No";
-  return (
-    <div className="pb-ticket">
-      <fieldset className="answer-keys" aria-label="Your answer">
-        {(["yes", "no"] as const).map((s) => (
-          <AnswerKey
-            key={s}
-            label={s === "yes" ? "Yes" : "No"}
-            price={cents(s === "yes" ? yes : 1 - yes)}
-            on={side === s}
-            disabled={busy}
-            onClick={() => onSelect(s)}
-          />
-        ))}
-      </fieldset>
-      {balance !== undefined && <p className="pb-balance-line">Balance {formatUsdc(balance)}</p>}
-      {amountArea}
-      <div className="pb-receipt" aria-live="polite">
-        <span className="pb-pays">
-          {terms ? (
-            <BetPayout label={label} payout={BigInt(terms.payout)} minimum={BigInt(terms.minimum)} />
-          ) : (
-            side && amount !== undefined && "A payout is unavailable for this amount."
-          )}
-        </span>
-        {terms && <span className="pb-fee">Fee {formatOwed(BigInt(terms.fee))}</span>}
-      </div>
-      <Button
-        variant="primary"
-        className="place-bet"
-        disabled={disabled || !side || !terms}
-        onClick={() => {
-          if (side && terms)
-            onBuy({
-              market: market.market,
-              side,
-              minimum: terms.minimum,
-              title: market.title,
-              end: market.end,
-            });
-        }}
-      >
-        {amount !== undefined ? `Place bet · ${formatUsdc(amount)}` : "Place bet"}
-      </Button>
+    <div className="predictions-head">
+      <h1 className="terms-title">Predictions</h1>
+      {balance !== undefined && <span className="predictions-balance">{formatUsdc(balance)} USDC</span>}
     </div>
   );
 }
@@ -140,129 +31,138 @@ export function MarketsFailed({ retry }: { retry: () => void }) {
   );
 }
 
-/** The list's rows as bars, for as long as the markets are being read. */
+/**
+ * The list as blocks for as long as the markets are being read: the chips' row, a leading card and two more, each block in the
+ * loaded card's own cell, so nothing moves when the markets arrive.
+ */
 export function MarketsSkeleton() {
   return (
-    <section aria-busy="true" aria-label="Loading markets" className="pb-list">
-      {["78%", "64%", "85%"].map((width) => (
-        <div className="pb-row" key={width}>
-          <SkLine width={width} />
-          <SkLine width="45%" />
+    <section aria-busy="true" aria-label="Loading markets" className="pb-main mk-skeleton">
+      <div className="chips-row mk-chips" aria-hidden="true">
+        <div className="chips">
+          {MARKET_CHIPS.map((c) => (
+            <span key={c.id} className={buttonClass({ size: "chip", className: "sk" })}>
+              {c.id === "all" ? null : (
+                <span className="mk-chip-sk-label">
+                  <ChipGlyph chip={c.id} />
+                </span>
+              )}
+              <span className="mk-chip-sk-label">{c.label}</span>
+            </span>
+          ))}
         </div>
-      ))}
+      </div>
+      <div className="pb-list">
+        {[0, 1, 2].map((i) => (
+          <div className={i === 0 ? "mk lead" : "mk"} key={i}>
+            <span className="mk-open">
+              <Skeleton className="mk-pic" />
+              <span className="mk-title">
+                <SkLine width={i === 0 ? "88%" : "76%"} />
+                <SkLine width={i === 0 ? "62%" : "48%"} />
+              </span>
+              <span className="mk-meta">
+                <SkLine width="40%" />
+              </span>
+            </span>
+            <span className="mk-odds">
+              <span className="mk-chance">
+                <SkLine width="2.2em" />
+              </span>
+            </span>
+            <span className="mk-sides">
+              <span className={buttonClass({ size: "small", className: "sk" })} />
+              <span className={buttonClass({ size: "small", className: "sk" })} />
+            </span>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
 
+function NoMarkets() {
+  return (
+    <div className="cards-empty mk-empty">
+      {/* Astra's art (2026-12-02, option E3 of three): the floor closed behind a velvet rope */}
+      {/* biome-ignore lint/performance/noImgElement: static art, sized by its container */}
+      <img className="mk-empty-art" src="/predictions/empty.webp" alt="" draggable={false} />
+      <p className="empty-line" role="status">
+        No markets are open right now.
+      </p>
+      <Button variant="primary" className="empty-cta" href={HOME}>
+        Rip a pack
+      </Button>
+    </div>
+  );
+}
+
+/** What a chip with no market says; All always has one, since an empty list says so before the chips. */
+const NONE_UNDER: Record<Exclude<MarketChip, "all">, string> = {
+  closing: "No market closes in the next few hours.",
+  sales: "No sales markets right now.",
+  packs: "No packs markets right now.",
+  new: "No new markets right now.",
+};
+
 /**
- * The Predictions page's markets (mockup option B). A phone shows one list: the chosen market expands in place into its
- * ticket and the others stay as rows. A wide window keeps the list whole and puts the ticket in a panel beside it.
+ * The Predictions page's markets (ticket 98, mockup L2r): filter chips over a feed of market cards, the first one leading.
+ * Each card opens its market's own screen (ticket 99), Yes and No with that side's bet ready. A refresh keeps every card in
+ * its place.
  */
 export function PredictionsBoard({
   markets,
   failed,
   retry,
   now,
-  selection,
-  onSelect,
-  balance,
-  amount,
-  amountArea,
-  busy,
-  disabled,
-  onBuy,
 }: {
   /** The markets open now; undefined while they are being read. */
   markets: Market[] | undefined;
   failed: boolean;
   retry: () => void;
   now: number;
-  selection: Selection;
-  onSelect: (next: Selection) => void;
-  balance: bigint | undefined;
-  amount: bigint | undefined;
-  amountArea: ReactNode;
-  busy: boolean;
-  disabled: boolean;
-  onBuy: (pick: PmPick) => void;
 }) {
-  const wide = useWide();
+  // a chip is judged when it is tapped, so the clock never takes a card out of the list the Player is reading
+  const [filter, setFilter] = useState<{ chip: MarketChip; at: number }>({ chip: "all", at: now });
+  const choose = (chip: MarketChip) => setFilter({ chip, at: now });
   if (!markets) return failed ? <MarketsFailed retry={retry} /> : <MarketsSkeleton />;
-  if (markets.length === 0) return <p role="status">No markets are open.</p>;
-  const chosen = markets.find((m) => m.market === selection.market) ?? markets[0];
-  if (!chosen) return null;
-  const ticket = (
-    <Ticket
-      market={chosen}
-      side={selection.side}
-      now={now}
-      balance={balance}
-      amount={amount}
-      amountArea={amountArea}
-      busy={busy}
-      disabled={disabled}
-      onSelect={(side) => onSelect({ tab: "predictions", market: chosen.market, side })}
-      onBuy={onBuy}
-    />
-  );
+  if (markets.length === 0) return <NoMarkets />;
+  const { chip } = filter;
+  const shown = marketsFor(chip, markets, filter.at);
   return (
     <div className="pb">
-      <div className="pb-main">
-        {failed && (
-          <p role="alert">
-            We could not refresh the market prices.{" "}
-            <Button size="small" onClick={retry}>
-              Try again
-            </Button>
-          </p>
-        )}
-        <h2 className="predict-heading pb-heading">Open markets</h2>
+      {failed && (
+        <p role="alert">
+          We could not refresh the market prices.{" "}
+          <Button size="small" onClick={retry}>
+            Try again
+          </Button>
+        </p>
+      )}
+      <MarketChips chosen={chip} onChoose={choose} />
+      {shown.length === 0 && chip !== "all" ? (
+        <p className="mk-none-under" role="status">
+          {NONE_UNDER[chip]}{" "}
+          <Button variant="quiet" size="text" onClick={() => choose("all")}>
+            Show all
+          </Button>
+        </p>
+      ) : (
         <ul className="pb-list">
-          {markets.map((m) => {
-            const on = m.market === chosen.market;
-            if (on && !wide)
-              return (
-                <li key={m.market} className="pb-row on">
-                  <div className="pb-open-head">
-                    <h3 className="predict-question">{m.title}</h3>
-                    <Chevron up />
-                  </div>
-                  <p className="predict-subline">{closes(m, now)}</p>
-                  <RuleLine market={m} sourceInfo />
-                  {ticket}
-                </li>
-              );
-            const yes = yesPrice(m, now);
-            return (
-              <li key={m.market} className={on ? "pb-row on" : "pb-row"}>
-                <button
-                  type="button"
-                  className="pb-row-btn"
-                  aria-pressed={on}
-                  disabled={busy}
-                  onClick={() => onSelect({ tab: "predictions", market: m.market })}
-                >
-                  <span className="pb-q">{m.title}</span>
-                  <Chevron up={on} />
-                  <span className="pb-closes">{closes(m, now)}</span>
-                  <span className="pb-prices">
-                    <span className="tone-profit">Yes {cents(yes)}</span>
-                    <span className="tone-loss">No {cents(1 - yes)}</span>
-                  </span>
-                </button>
-                <RuleLine market={m} sourceInfo />
-              </li>
-            );
-          })}
+          {shown.map((m, i) => (
+            <MarketCard key={m.market} market={m} now={now} lead={i === 0} />
+          ))}
         </ul>
-      </div>
-      {wide && (
-        <aside className="pb-panel" aria-label="Bet">
-          <h3 className="predict-question">{chosen.title}</h3>
-          <p className="predict-subline">{closes(chosen, now)}</p>
-          {ticket}
-        </aside>
       )}
     </div>
   );
+}
+
+/** The open markets, read and refreshed every few seconds, as the feed; a fixture keeps the markets and time it is given. */
+export function MarketFeed({ fixture }: { fixture?: { markets: Market[]; now: number } }) {
+  useSecondTick(!fixture);
+  const { feed, failed, retry } = useMarkets(fixture?.markets);
+  const now = fixture?.now ?? Math.floor(Date.now() / 1000);
+  const open = feed && openAt(feed.markets, now);
+  return <PredictionsBoard markets={open} failed={failed} retry={retry} now={now} />;
 }

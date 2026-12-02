@@ -12,7 +12,7 @@ describe("the Attestor's dependencies", () => {
       signer,
       rpcUrl: "https://api.devnet.solana.com",
       ccApiBase: "https://dev-gacha.collectorcrypt.com",
-      gate: { allowedPlayers: "everyone", allowance: "off", emails: "off", pnft: "off" },
+      gate: { allowedPlayers: "everyone", allowance: "off", emails: "off", pnft: "off", legacy: "off" },
       loadTable: async (_rpc, table) => {
         asked.push(table);
         return { [table]: [] };
@@ -29,6 +29,7 @@ describe("the Attestor's dependencies", () => {
       allowance: "off" as const,
       emails: "off" as const,
       pnft: "off" as const,
+      legacy: "off" as const,
     };
     const deps = await createAttestorDeps({
       signer,
@@ -51,6 +52,7 @@ describe("the Attestor's dependencies", () => {
         allowance: "off" as const,
         emails: "off" as const,
         pnft: "off" as const,
+        legacy: "off" as const,
       },
       loadTable: async () => ({}),
     };
@@ -69,6 +71,7 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
     allowance: "off" as const,
     emails: "off" as const,
     pnft: { reviewedRuleSetRevision: 2 },
+    legacy: "off" as const,
   };
   const base = {
     signer,

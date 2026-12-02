@@ -29,7 +29,7 @@ import {
   tooLittleToBorrow,
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
-import { type Capabilities, fetchCapabilities } from "@/lib/capabilities";
+import { type Capabilities, fetchCapabilities, UNASKED } from "@/lib/capabilities";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
@@ -38,6 +38,7 @@ import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
+import type { SeatTarget } from "@/lib/packSplit/types";
 import type { Market, Network, PmPick } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
@@ -106,7 +107,7 @@ export type PredictionChoice = ChoiceBase & {
 };
 
 /** Ticket 77: the Loan pays for a Pack Split seat, its principal the seat's price. */
-export type SeatChoice = ChoiceBase & { seat: { split: string; answer: number }; label: string };
+export type SeatChoice = ChoiceBase & { seat: SeatTarget; label: string };
 
 export type TicketChoice = PerpChoice | PredictionChoice | (ChoiceBase & { pm: PmPick }) | SeatChoice;
 
@@ -224,7 +225,7 @@ export function TradeTicket({
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
-  const [capabilities, setCapabilities] = useState<Capabilities>({ email: false, borrowing: true });
+  const [capabilities, setCapabilities] = useState<Capabilities>(UNASKED);
   useEffect(() => {
     let cancelled = false;
     if (preview || pmFixture) return;
@@ -417,7 +418,7 @@ export function TradeTicket({
     </Info>
   );
   const betButton = (
-    <Button variant="primary" className="place-bet" disabled={!canBet} onClick={placeBet}>
+    <Button variant="primary" className="place-bet" sweep disabled={!canBet} onClick={placeBet}>
       {/* the amount is named only on a button that can be pressed: before a pick there is no amount yet */}
       {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
     </Button>

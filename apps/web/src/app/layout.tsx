@@ -6,9 +6,11 @@ import { ConnectDialog } from "@/components/ConnectDialog";
 import { DevnetStrip } from "@/components/DevnetStrip";
 import { GuideLink } from "@/components/GuideLink";
 import { GuideProvider } from "@/components/GuideProvider";
+import { TabBar } from "@/components/Navigation";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { RipProvider } from "@/components/RipProvider";
 import { RouteTransition } from "@/components/RouteTransition";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { PRODUCT_NAME } from "@/lib/brand";
@@ -48,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <RipProvider>
                 <RouteTransition />
                 <ReferralCapture />
+                <ServiceWorker />
                 {children}
                 <footer className="site-foot">
                   <DevnetStrip />
@@ -59,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     </>
                   ) : null}
                 </footer>
+                <TabBar />
                 <ConnectDialog />
                 <AccountDialog />
               </RipProvider>

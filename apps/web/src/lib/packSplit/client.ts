@@ -44,23 +44,42 @@ export async function getSplit(split: string): Promise<SplitSummary | undefined>
   return ((await res.json()) as { split: SplitSummary }).split;
 }
 
-/** Opens a split holding the Player's answer and returns its address once the transaction landed. */
-export async function openSplitWithWallet(
-  wallet: AppWallet,
-  input: { machine: string; question: SplitQuestionId; answer: number },
-): Promise<string> {
+export type NewSplitInput = { machine: string; question: SplitQuestionId; answer: number };
+
+/** The server's open of a split, co-signed and not yet signed by the Player: the new split's address and the answer's price. */
+export type PreparedOpen = {
+  transaction: string;
+  lastValidBlockHeight: bigint;
+  split: string;
+  price: bigint;
+};
+
+export async function prepareOpenSplit(wallet: AppWallet, input: NewSplitInput): Promise<PreparedOpen> {
   const res = await fetch("/api/split/open", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ player: wallet.address, ...input }),
   });
   const reply = (await res.json().catch(() => ({}))) as
-    | { ok: true; transaction: string; lastValidBlockHeight: string; split: string }
+    | { ok: true; transaction: string; lastValidBlockHeight: string; split: string; prices: string[] }
     | { ok: false; message?: string };
   if (!reply.ok) throw new Error(reply.message ?? "The split could not be opened.");
-  const signed = await wallet.signTransaction(fromBase64(reply.transaction));
-  await sendAndConfirm(signed, BigInt(reply.lastValidBlockHeight));
-  return reply.split;
+  const price = reply.prices[input.answer];
+  if (price === undefined) throw new Error("The split could not be opened.");
+  return {
+    transaction: reply.transaction,
+    lastValidBlockHeight: BigInt(reply.lastValidBlockHeight),
+    split: reply.split,
+    price: BigInt(price),
+  };
+}
+
+/** Opens a split holding the Player's answer and returns its address once the transaction landed. */
+export async function openSplitWithWallet(wallet: AppWallet, input: NewSplitInput): Promise<string> {
+  const prepared = await prepareOpenSplit(wallet, input);
+  const signed = await wallet.signTransaction(fromBase64(prepared.transaction));
+  await sendAndConfirm(signed, prepared.lastValidBlockHeight);
+  return prepared.split;
 }
 
 /** Takes a free answer of a split at the split's own price. */

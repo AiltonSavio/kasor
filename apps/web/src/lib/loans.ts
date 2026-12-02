@@ -4,15 +4,20 @@ import {
   getLoanDecoder,
   LOAN_DISCRIMINATOR,
   LoanState,
+  STANDARD_LEGACY,
+  STANDARD_PNFT,
 } from "@card-margin/sdk";
 import { type Address, address, getBase58Decoder } from "@solana/kit";
 import { fromBase64, rpc } from "./chain";
 
+/** What a Card the program can hold is: a Core asset, a programmable NFT, or a legacy Token Metadata NFT. */
+export type CardStandard = "core" | "pnft" | "legacy";
+
 export type OpenLoan = {
   address: Address;
   state: "deposited" | "drawn";
-  /** What the Card is: the Loan's own byte, 0 for a Core asset and 1 for a programmable NFT. */
-  standard: "core" | "pnft" | "unsupported";
+  /** What the Card is: the Loan's own byte, 0 for a Core asset, 1 for a programmable NFT and 2 for a legacy NFT. */
+  standard: CardStandard | "unsupported";
   card: Address;
   player: Address;
   loanNumber: bigint;
@@ -30,12 +35,18 @@ export type OpenLoan = {
 /** Where the Player's address sits in a Loan account: 8 discriminator, 5 single bytes, 8 loan number, 32 pool. */
 export const PLAYER_OFFSET = 53n;
 
+const STANDARD_OF: Record<number, CardStandard> = {
+  0: "core",
+  [STANDARD_PNFT]: "pnft",
+  [STANDARD_LEGACY]: "legacy",
+};
+
 export function decodeLoanAccount(loanAddress: Address, data: Uint8Array): OpenLoan {
   const loan = getLoanDecoder().decode(data);
   return {
     address: loanAddress,
     state: loan.state === LoanState.Drawn ? "drawn" : "deposited",
-    standard: loan.standard === 0 ? "core" : loan.standard === 1 ? "pnft" : "unsupported",
+    standard: STANDARD_OF[loan.standard] ?? "unsupported",
     card: loan.card,
     player: loan.player,
     loanNumber: loan.loanNumber,

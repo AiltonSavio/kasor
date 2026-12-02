@@ -1,0 +1,11 @@
+{
+ "url": "https://api.coingecko.com/api/v3/ping",
+ "recordedAt": "2026-12-02T02:41:20.685Z",
+ "askedBefore": 2,
+ "status": 429,
+ "headers": {
+  "cache-control": "private, max-age=0, no-store, no-cache, must-revalidate, post-check=0, pre-check=0",
+  "retry-after": "60"
+ },
+ "body": "{\"status\":{\"error_code\":429,\"error_message\":\"You've exceeded the Rate Limit. Please visit https://www.coingecko.com/en/api/pricing to subscribe to our API plans for higher rate limits.\"}}"
+}

@@ -7,6 +7,7 @@ import {
   createChain,
   describeGate,
   jsonLogger,
+  legacyLendable,
   loadOurPnftTable,
   loadSigner,
   type PreflightOutcome,
@@ -209,35 +210,46 @@ function getDeps(keyFile: string): Promise<Deps> {
   return deps;
 }
 
-/** How long a yes or a no about pNFT lending is kept: it reads the chain, and a sheet asks often. */
+/** How long a yes or a no about lending is kept: it reads the chain, and a sheet asks often. */
 const LENDABLE_KEPT_MS = 30_000;
 const lendings = definiteCache<"yes" | "no">(LENDABLE_KEPT_MS);
 
 class Unread extends Error {}
 
 /**
- * Whether pNFT Draws would be signed right now: the gate is on, the Attestor's dependencies build (our lookup table is ours,
- * the webhook is set), the rule set is at the reviewed revision and the deployed `cc_buyback` is the tested one. The service
- * answers yes, no (a definite refusal) or unknown (a read that failed); yes and no are kept for a short time, unknown never,
- * and unknown reads as false for now.
+ * Whether Draws of one kind would be signed right now, as the service answers yes, no (a definite refusal) or unknown (a
+ * read that failed); yes and no are kept for a short time, unknown never, and unknown reads as false for now.
  */
-async function pnftLending(keyFile: string): Promise<boolean> {
+async function lending(
+  name: "pnft" | "legacy",
+  keyFile: string,
+  lendable: (deps: Deps) => Promise<"yes" | "no" | "unknown">,
+): Promise<boolean> {
   try {
-    const answer = await lendings.get("lending", async () => {
-      const result = await pnftLendable(await getDeps(keyFile));
+    const answer = await lendings.get(name, async () => {
+      const result = await lendable(await getDeps(keyFile));
       if (result === "unknown") throw new Unread();
       return result;
     });
     return answer === "yes";
   } catch (error) {
     if (!(error instanceof Unread) && !isConfigError(error)) {
-      jsonLogger().error("pnft-lending-unavailable", {
+      jsonLogger().error(`${name}-lending-unavailable`, {
         problem: error instanceof Error ? error.message : String(error),
       });
     }
     return false;
   }
 }
+
+/**
+ * Whether pNFT Draws would be signed right now: the gate is on, the Attestor's dependencies build (our lookup table is ours,
+ * the webhook is set), the rule set is at the reviewed revision and the deployed `cc_buyback` is the tested one.
+ */
+const pnftLending = (keyFile: string) => lending("pnft", keyFile, pnftLendable);
+
+/** Whether legacy NFT Draws would be signed right now: the gate is on and the deployed `cc_buyback` is the tested one. */
+const legacyLending = (keyFile: string) => lending("legacy", keyFile, legacyLendable);
 
 /**
  * The address of our pNFT lookup table when it is set and is the table it must be (ours, frozen, active), whether or not new
@@ -260,12 +272,15 @@ async function usablePnftTable(): Promise<string | undefined> {
  * What the sheet may offer: `pnft` is whether new pNFT loans can be made now. `pnftTable` is the address of our lookup table
  * whenever it is set and sound, independent of `pnft`: the browser has no setting of its own for it, and it needs it to give up a
  * pNFT Loan that is already open. The email field only when a store is configured and the gates parse; `borrowing` is whether
- * this server can sign a Draw at all.
+ * this server can sign a Draw at all. `legacy` is whether new legacy NFT loans can be made now: borrowing is on, the gate's legacy
+ * is on, the service says the deployed `cc_buyback` is the tested one and our lookup table is usable (a legacy Settle does not
+ * fit in a packet without it).
  */
 export async function attestorCapabilities(): Promise<{
   email: boolean;
   borrowing: boolean;
   pnft: boolean;
+  legacy: boolean;
   pnftTable?: string;
 }> {
   const pnftTable = await usablePnftTable().catch(() => undefined);
@@ -275,7 +290,12 @@ export async function attestorCapabilities(): Promise<{
     const keyFile = process.env.ATTESTOR_KEY_FILE;
     const borrowing = Boolean(keyFile);
     const pnft = borrowing && gate.pnft !== "off" && (await pnftLending(keyFile as string));
-    return withTable({ email: gate.emails !== "off", borrowing, pnft });
+    const legacy =
+      borrowing &&
+      gate.legacy !== "off" &&
+      pnftTable !== undefined &&
+      (await legacyLending(keyFile as string));
+    return withTable({ email: gate.emails !== "off", borrowing, pnft, legacy });
   } catch (error) {
     // Absent or malformed settings: the sheet is told plainly that borrowing is not on, and the cause is logged once.
     if (isConfigError(error)) notConfigured(error);
@@ -283,7 +303,7 @@ export async function attestorCapabilities(): Promise<{
       console.error(
         JSON.stringify({ level: "error", event: "attestor-capabilities-failed", problem: String(error) }),
       );
-    return withTable({ email: false, borrowing: false, pnft: false });
+    return withTable({ email: false, borrowing: false, pnft: false, legacy: false });
   }
 }
 
@@ -381,7 +401,7 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
   }
   // A pNFT cannot be borrowed against with a table that is not ours: say so before the Deposit, name the real problem in the
   // operator's log, and tell the Player only that this kind of Card is not open yet.
-  if (gate.pnft !== "off" && input.card) {
+  if ((gate.pnft !== "off" || gate.legacy !== "off") && input.card) {
     const account = await deps.chain.getAccount(address(input.card)).catch(() => null);
     if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
       let problem: string | undefined;

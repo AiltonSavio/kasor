@@ -45,6 +45,7 @@ export function readMarket(key: PublicKey, account: MarketAccount): Market {
     yes: i80f48ToNumber(account.reserveYes),
     no: i80f48ToNumber(account.reserveNo),
     winner: account.winningSide,
+    seed: account.initialPriceBps ? account.initialPriceBps / 10_000 : 0.5,
   };
 }
 export type Order = {
@@ -118,11 +119,24 @@ export async function orderTransaction(client: PmAmmClient, network: Network, bu
   return tx;
 }
 
+/** A standalone market in the app's currency: the only kind the app lists or bets on. */
+const ours = (client: PmAmmClient, account: MarketAccount) =>
+  account.group.equals(PublicKey.default) && account.collateralMint.equals(client.collateralMint);
+
 /** Include closed markets so an unclaimed position stays discoverable after its Loan ends. */
 export async function creatorMarkets(client: PmAmmClient, creator: string) {
   const rows = await client.program.account.market.all([{ memcmp: { offset: 8, bytes: creator } }]);
-  return rows.filter(
-    ({ account }) =>
-      account.group.equals(PublicKey.default) && account.collateralMint.equals(client.collateralMint),
-  );
+  return rows.filter(({ account }) => ours(client, account));
+}
+
+/** One market of the creator, open or closed; undefined for any other account. */
+export async function creatorMarket(
+  client: PmAmmClient,
+  key: PublicKey,
+  creator: string,
+): Promise<Market | undefined> {
+  const account = await client.program.account.market.fetchNullable(key);
+  if (!account || !ours(client, account)) return undefined;
+  const market = readMarket(key, account);
+  return market.creator === creator ? market : undefined;
 }

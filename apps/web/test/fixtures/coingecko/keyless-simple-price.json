@@ -1,0 +1,31 @@
+{
+ "url": "https://api.coingecko.com/api/v3/simple/price?ids=usd-coin,solana&vs_currencies=usd,brl,eur,gbp,jpy,idr,php&include_last_updated_at=true",
+ "recordedAt": "2026-12-02T02:39:55.475Z",
+ "status": 200,
+ "headers": {
+  "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+  "cf-cache-status": "MISS"
+ },
+ "body": {
+  "usd-coin": {
+   "usd": 0.999575,
+   "brl": 5.59,
+   "eur": 0.920938,
+   "gbp": 0.768073,
+   "jpy": 160.68,
+   "idr": 18393.13,
+   "php": 63.94,
+   "last_updated_at": 1796179187
+  },
+  "solana": {
+   "usd": 72.31,
+   "brl": 404.52,
+   "eur": 66.62,
+   "gbp": 55.56,
+   "jpy": 11622.74,
+   "idr": 1330485,
+   "php": 4624.93,
+   "last_updated_at": 1796179187
+  }
+ }
+}

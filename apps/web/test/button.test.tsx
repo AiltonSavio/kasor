@@ -41,6 +41,19 @@ describe("the Button", () => {
     expect(html).toMatch(/<svg class="btn-spinner"[^>]*aria-hidden="true"[\s\S]*<\/svg>Rip · \$100/);
   });
 
+  it("the main action of a screen takes the light sweep; no other variant does (ticket 101)", () => {
+    expect(
+      renderToStaticMarkup(
+        <Button variant="primary" className="rip" sweep>
+          Rip · $25
+        </Button>,
+      ),
+    ).toContain('class="btn primary rip sweep"');
+    // @ts-expect-error only a primary button takes the sweep
+    buttonClass({ variant: "secondary", sweep: true });
+    expect(buttonClass({ variant: "primary" })).toBe("btn primary");
+  });
+
   it("with an href, is a link that looks the same", () => {
     expect(
       renderToStaticMarkup(

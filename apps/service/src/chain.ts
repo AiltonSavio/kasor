@@ -15,6 +15,7 @@ import {
   LoanState,
   RECLAIMED_EVENT_DISCRIMINATOR,
   SETTLED_EVENT_DISCRIMINATOR,
+  STANDARD_LEGACY,
   STANDARD_PNFT,
   TransactionTooLargeError,
 } from "@card-margin/sdk";
@@ -262,7 +263,9 @@ export function createChain(options: {
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
   const base58 = getBase58Decoder();
   const tablesFor = (standard: number) =>
-    standard === STANDARD_PNFT ? options.pnftLookupTables : options.lookupTables;
+    standard === STANDARD_PNFT || standard === STANDARD_LEGACY
+      ? options.pnftLookupTables
+      : options.lookupTables;
 
   const getAccount = async (address: Address, read?: { finalized?: boolean }): Promise<RawAccount | null> => {
     const account = await fetchEncodedAccount(rpc, address, {

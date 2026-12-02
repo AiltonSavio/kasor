@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
   sendError: undefined as Error | undefined,
+  openError: undefined as Error | undefined,
+  opened: [] as unknown[],
   signError: undefined as Error | undefined,
   asked: [] as unknown[],
   checked: [] as unknown[],
@@ -40,6 +42,10 @@ vi.mock("../src/lib/draw", async (importActual) => ({
     if (hoisted.sendError) throw hoisted.sendError;
     return "BorrowSig";
   }),
+  signAndSendDraw: vi.fn(async () => {
+    if (hoisted.sendError) throw hoisted.sendError;
+    return "BorrowSig";
+  }),
 }));
 vi.mock("../src/lib/drawCheck", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/drawCheck")>()),
@@ -47,6 +53,23 @@ vi.mock("../src/lib/drawCheck", async (importActual) => ({
     hoisted.checked.push(shown);
     return { ok: true };
   }),
+}));
+vi.mock("../src/lib/packSplit/client", () => ({
+  prepareOpenSplit: vi.fn(async (_wallet: unknown, input: unknown) => {
+    hoisted.opened.push(input);
+    if (hoisted.openError) throw hoisted.openError;
+    return {
+      transaction: "dHg=",
+      lastValidBlockHeight: 200n,
+      split: "NewSplit11111111111111111111111111111111111",
+      price: 10_040_000n,
+    };
+  }),
+  getSplit: vi.fn(async () => undefined),
+}));
+vi.mock("../src/lib/chain", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/chain")>()),
+  sendAndConfirm: vi.fn(async () => "OpenSig"),
 }));
 vi.mock("../src/lib/receipts", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/receipts")>()),
@@ -62,9 +85,13 @@ const CARD = "So11111111111111111111111111111111111111112";
 const PLAYER = "11111111111111111111111111111111";
 const SPLIT = "EPUwTH2ZB1Tnr4uCnNtbMHztFyXbqBetvPzXian4pYmE";
 
-const run = () =>
+const run = (seat: unknown = { split: SPLIT, answer: 0 }) =>
   runBorrow({
-    wallet: { name: "Demo wallet", address: PLAYER as never, signTransaction: vi.fn() } as never,
+    wallet: {
+      name: "Demo wallet",
+      address: PLAYER as never,
+      signTransaction: vi.fn(async () => new Uint8Array([1])),
+    } as never,
     limits: { limits: SPEC_LIMITS, source: "chain" },
     reveal: {
       card: { address: CARD, name: "Shanks", imageUrl: "", insuredValue: 150, rarity: "Common" },
@@ -73,7 +100,7 @@ const run = () =>
       packType: "onepiece_25",
     } as never,
     resume: true,
-    choice: { principal: 10_040_000n, minDeadline: 0n, seat: { split: SPLIT, answer: 0 } } as never,
+    choice: { principal: 10_040_000n, minDeadline: 0n, seat } as never,
     onProgress: () => {},
     ask: async () => ({ refused: false }),
     loadDeps: async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never }),
@@ -86,6 +113,8 @@ beforeEach(() => {
   hoisted.checked.length = 0;
   hoisted.answer = { ok: true, transaction: "dHg=", lastValidBlockHeight: "100" };
   hoisted.sendError = undefined;
+  hoisted.openError = undefined;
+  hoisted.opened.length = 0;
   hoisted.signError = undefined;
 });
 
@@ -144,5 +173,31 @@ describe("a Borrow that pays for a Pack Split seat", () => {
     expect(out).toMatchObject({ ok: false });
     expect(out).not.toMatchObject({ unconfirmed: true });
     expect(out).not.toMatchObject({ seatGone: true });
+  });
+});
+
+describe("a Borrow that opens a new Pack Split (two approvals)", () => {
+  const OPEN = { machine: "pokemon_25", question: "gen1", answer: 0 };
+
+  it("borrows to the wallet with a plain Draw, then opens the split holding the answer", async () => {
+    const out = await run(OPEN);
+    expect(hoisted.asked).toEqual([expect.not.objectContaining({ split: expect.anything() })]);
+    expect(hoisted.checked).toEqual([expect.not.objectContaining({ split: expect.anything() })]);
+    expect(hoisted.opened).toEqual([OPEN]);
+    expect(out).toEqual({ ok: true, seat: "NewSplit11111111111111111111111111111111111" });
+  });
+
+  it("keeps the Loan and offers opening again when the split could not be opened", async () => {
+    hoisted.openError = new Error("User rejected the request.");
+    const out = await run(OPEN);
+    expect(out).toMatchObject({ ok: true, retrySeat: { ...OPEN, maxPrice: 10_040_000n } });
+    expect((out as { betFailed: string }).betFailed).toMatch(/in your wallet/i);
+  });
+
+  it("leaves a Draw whose answer was lost unconfirmed: the Loan may be open, its money in the wallet", async () => {
+    hoisted.sendError = new Error("RPC answered 502");
+    const out = await run(OPEN);
+    expect(out).toMatchObject({ ok: false, unconfirmed: true });
+    expect(hoisted.opened).toEqual([]);
   });
 });

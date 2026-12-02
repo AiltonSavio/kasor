@@ -2,12 +2,15 @@ import {
   BUNDLE_COMPUTE_UNIT_LIMIT,
   type CollectorCryptQuote,
   type Config,
+  decodePnftMetadata,
   drawCeiling,
   FOUNDATION_RULE_SET_ADDRESS,
   findCardMarginPda,
   findPnftMetadataAddress,
+  findPnftTokenAddress,
   findPoolTokenAddress,
   getDrawInstructions,
+  getDrawLegacyInstructions,
   getDrawPnftInstructions,
   getJoinSplitInstructionAsync,
   getPmSwapInstructions,
@@ -15,8 +18,10 @@ import {
   openAllowance,
   PNFT_SETTLE_MEMO_MAX_LEN,
   STANDARD_CORE,
+  STANDARD_LEGACY,
   STANDARD_PNFT,
   TERMS_VERSION,
+  TOKEN_STANDARD_NON_FUNGIBLE,
   totalAllowance,
   verifyDrawTransaction,
 } from "@card-margin/sdk";
@@ -43,6 +48,12 @@ import type { CollectorCrypt } from "./cc";
 import type { Chain } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { type EmailStore, isEmail } from "./email";
+import {
+  type LegacyProblem,
+  QUOTE_STANDARD_LEGACY,
+  readLegacyHolding,
+  readLegacyMetadata,
+} from "./legacy-asset";
 import {
   type PmSettings,
   parseSwap,
@@ -138,6 +149,12 @@ export interface AttestDeps {
    * could make a Card in our Custody impossible to move.
    */
   pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
+  /**
+   * Legacy Token Metadata NFTs (Loan standard 2), required so it cannot be left out. `off` refuses every legacy Draw plainly
+   * (the default until the switch-on condition of ticket 116 holds); on, with the `cc_buyback` hash the legacy Settle was
+   * tested against, a Draw is signed only while the deployed program is that one.
+   */
+  legacy: { ccBuybackHash?: string } | "off";
   /** pm-AMM bets bundled with their Draw: our market creator and the lookup table of its markets. Absent, none is bundled. */
   pm?: PmSettings;
   /** Unix seconds for the minutes the `cc_buyback` hash is kept; the wall clock when absent. For tests. */
@@ -148,7 +165,7 @@ export interface AttestDeps {
 
 /** An event the Attestor raises for a person, besides refusing the Draw it came with. */
 export interface AttestorAlert {
-  event: "rule-set-revision-unreviewed" | "cc-buyback-changed";
+  event: "rule-set-revision-unreviewed" | "cc-buyback-changed" | "legacy-card-frozen";
   text: string;
 }
 
@@ -185,7 +202,9 @@ export type RefusalReason =
   | "draw-too-large"
   | "unsupported-standard"
   | "pnft-not-enabled"
+  | "legacy-not-enabled"
   | "card-not-a-pnft"
+  | "card-not-a-legacy-nft"
   | "card-not-collector-crypts"
   | "card-encumbered"
   | "card-not-held"
@@ -528,7 +547,10 @@ export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<Atte
  */
 export async function preflightDraw(
   request: PreflightRequest,
-  deps: Pick<AttestDeps, "chain" | "allowedPlayers" | "allowance" | "pnft" | "alert" | "hashClock">,
+  deps: Pick<
+    AttestDeps,
+    "chain" | "allowedPlayers" | "allowance" | "pnft" | "legacy" | "alert" | "hashClock"
+  >,
 ): Promise<PreflightOutcome> {
   let player: Address;
   try {
@@ -573,14 +595,16 @@ export async function preflightDraw(
         const [loanAddress] = await findCardMarginPda("loan", card);
         const loan = await deps.chain.getLoan(loanAddress);
         const resumed =
-          loan?.standard === STANDARD_PNFT && loan.state === LoanState.Deposited && loan.player === player;
+          (loan?.standard === STANDARD_PNFT || loan?.standard === STANDARD_LEGACY) &&
+          loan.state === LoanState.Deposited &&
+          loan.player === player;
         const [custody] = await findCardMarginPda("custody", card);
-        const refusal = await pnftRefusal(
-          deps,
-          resumed
-            ? { card, custody, ccProgram: config.ccProgram }
-            : { card, player, ccProgram: config.ccProgram },
-        );
+        const input = resumed
+          ? { card, custody, ccProgram: config.ccProgram }
+          : { card, player, ccProgram: config.ccProgram };
+        // The kind comes from the Loan when there is one, else from what the Token Metadata says.
+        const legacy = loan ? loan.standard === STANDARD_LEGACY : await isLegacyKind(deps.chain, card);
+        const refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
         if (refusal) return result(refusal);
       } else if (account?.owner !== CORE_PROGRAM) {
         return result(
@@ -639,8 +663,13 @@ const PNFT_OFF = refuse(
   "pnft-not-enabled",
   "This service does not lend against programmable NFTs on this network yet.",
 );
+const LEGACY_OFF = refuse(
+  "legacy-not-enabled",
+  "This service does not lend against legacy NFT Cards on this network yet.",
+);
 
 type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert" | "hashClock">;
+type LegacyDeps = Pick<AttestDeps, "chain" | "legacy" | "alert" | "hashClock">;
 
 const HASH_KEPT_SECS = 300;
 /**
@@ -659,11 +688,14 @@ export function resetProgramHashCacheForTests() {
  * Whether the deployed `cc_buyback` is the program the pNFT Settle was tested against: `yes`, `no` (a different program) or
  * `unknown` (it could not be read). No alert; the caller decides what to do with each.
  */
-async function ccBuybackState(deps: PnftDeps, ccProgram: Address): Promise<"yes" | "no" | "unknown"> {
-  const setting = deps.pnft;
-  if (setting === "off" || setting.ccBuybackHash === undefined) return "yes";
+async function ccBuybackState(
+  deps: Pick<AttestDeps, "chain" | "hashClock">,
+  ccProgram: Address,
+  expectedHash: string | undefined,
+): Promise<"yes" | "no" | "unknown"> {
+  if (expectedHash === undefined) return "yes";
   const now = deps.hashClock?.() ?? Date.now() / 1_000;
-  const cacheKey = `${ccProgram}:${setting.ccBuybackHash}`;
+  const cacheKey = `${ccProgram}:${expectedHash}`;
   let kept: { at: number; hash: string } | undefined = programHashes.get(cacheKey);
   if (kept && !(now - kept.at >= 0 && now - kept.at <= HASH_KEPT_SECS)) kept = undefined;
   if (!kept) {
@@ -674,23 +706,28 @@ async function ccBuybackState(deps: PnftDeps, ccProgram: Address): Promise<"yes"
       return "unknown";
     }
   }
-  return kept.hash === setting.ccBuybackHash ? "yes" : "no";
+  return kept.hash === expectedHash ? "yes" : "no";
 }
 
 /**
- * Whether a pNFT Draw may be signed as far as `cc_buyback` goes. The Bot sells nothing for a pNFT while the program differs,
- * so no new pNFT is lent against meanwhile; unreadable counts as different, and either raises an alert.
+ * Whether a Draw of a kind that depends on the tested `cc_buyback` may be signed as far as `cc_buyback` goes. The Bot sells
+ * nothing for such a Card while the program differs, so no new one is lent against meanwhile; unreadable counts as different,
+ * and either raises an alert.
  */
-async function ccBuybackAsTested(deps: PnftDeps, ccProgram: Address): Promise<boolean> {
-  const state = await ccBuybackState(deps, ccProgram);
+async function ccBuybackAsTested(
+  deps: Pick<AttestDeps, "chain" | "alert" | "hashClock">,
+  ccProgram: Address,
+  setting: { ccBuybackHash?: string } | "off",
+  kind: "pNFT" | "legacy NFT",
+): Promise<boolean> {
+  const state = await ccBuybackState(deps, ccProgram, setting === "off" ? undefined : setting.ccBuybackHash);
   if (state === "yes") return true;
-  const setting = deps.pnft;
   if (setting === "off") return false;
   const kept = state === "no" ? programHashes.get(`${ccProgram}:${setting.ccBuybackHash}`) : undefined;
   const text =
     kept === undefined
-      ? "Card Margin: the deployed cc_buyback program could not be read, so no pNFT Draw is signed: the Bot would not be known to sell it."
-      : `Card Margin: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the pNFT Settle was tested against (${setting.ccBuybackHash}). No new pNFT Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+      ? `Card Margin: the deployed cc_buyback program could not be read, so no ${kind} Draw is signed: the Bot would not be known to sell it.`
+      : `Card Margin: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the ${kind} Settle was tested against (${setting.ccBuybackHash}). No new ${kind} Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
   Promise.resolve()
     .then(() => deps.alert?.({ event: "cc-buyback-changed", text }))
     .catch(() => undefined);
@@ -708,7 +745,7 @@ async function pnftRefusal(
   input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
 ): Promise<Extract<AttestOutcome, { ok: false }> | null> {
   if (deps.pnft === "off") return PNFT_OFF;
-  if (!(await ccBuybackAsTested(deps, input.ccProgram))) return PNFT_OFF;
+  if (!(await ccBuybackAsTested(deps, input.ccProgram, deps.pnft, "pNFT"))) return PNFT_OFF;
   const { chain } = deps;
   const metadataAddress = await findPnftMetadataAddress(input.card);
   const decide = (problem: PnftProblem, detail: string) => {
@@ -747,6 +784,88 @@ async function pnftRefusal(
     if (!held.ok) return decide(held.problem, held.detail);
   }
   return null;
+}
+
+const LEGACY_REFUSALS: Record<LegacyProblem, Refusal> = {
+  "metadata-unreadable": {
+    reason: "card-not-a-legacy-nft",
+    message: "The Card's Token Metadata could not be read, so it cannot be lent against.",
+  },
+  "not-a-legacy-nft": {
+    reason: "card-not-a-legacy-nft",
+    message: "The Card is not a plain Token Metadata NFT of the kind this service lends against.",
+  },
+  "not-collector-crypts": {
+    reason: "card-not-collector-crypts",
+    message: "The Card is not in Collector Crypt's verified collection.",
+  },
+  "not-in-custody": { reason: "card-not-in-custody", message: "The Card is not held by its Custody." },
+  frozen: {
+    reason: "card-encumbered",
+    message: "The Card's token account is frozen, so it could not be sold or returned.",
+  },
+  encumbered: {
+    reason: "card-encumbered",
+    message:
+      "The Card in the Custody has a delegate or a close authority, so it could not be sold or returned.",
+  },
+};
+
+/**
+ * Every check on a legacy NFT that needs no Loan and no Quote, for the Draw and the preflight: the service is switched on for
+ * legacy Cards, the deployed `cc_buyback` is the tested one, the Metadata is a plain `NonFungible` of Collector Crypt's
+ * verified collection, and the holder (the Custody, or the Player before the Deposit) keeps it in an unfrozen token account
+ * with no delegate and no close authority. Throws when the chain cannot be read.
+ */
+async function legacyRefusal(
+  deps: LegacyDeps,
+  input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
+): Promise<Extract<AttestOutcome, { ok: false }> | null> {
+  if (deps.legacy === "off") return LEGACY_OFF;
+  if (!(await ccBuybackAsTested(deps, input.ccProgram, deps.legacy, "legacy NFT"))) return LEGACY_OFF;
+  const { chain, alert } = deps;
+  const decide = (problem: LegacyProblem, detail: string) => {
+    if (problem === "frozen" && input.custody) {
+      const text = `Card Margin: the Card ${input.card} was refused because ${detail} in Custody. Token Metadata may have changed it; a person must look.`;
+      Promise.resolve()
+        .then(() => alert?.({ event: "legacy-card-frozen", text }))
+        .catch(() => undefined);
+    }
+    if (input.player && problem === "not-in-custody")
+      return refuse(
+        "card-not-held",
+        "The Card is not in your wallet's own token account, so it cannot be deposited from here.",
+      );
+    if (input.player && (problem === "frozen" || problem === "encumbered"))
+      return refuse(
+        "card-encumbered",
+        "The Card is frozen or has a delegate in your wallet, for example while it is listed for sale. Take it off the listing first.",
+      );
+    const refusal = LEGACY_REFUSALS[problem];
+    return refuse(refusal.reason, refusal.message);
+  };
+  const metadata = readLegacyMetadata(
+    input.card,
+    await chain.getAccount(await findPnftMetadataAddress(input.card)),
+  );
+  if (!metadata.ok) return decide(metadata.problem, metadata.detail);
+  const holder = (input.custody ?? input.player) as Address;
+  const expectedAddress = await findPnftTokenAddress(holder, input.card);
+  const held = readLegacyHolding({
+    card: input.card,
+    holder,
+    expectedAddress,
+    token: await chain.getAccount(expectedAddress),
+  });
+  if (!held.ok) return decide(held.problem, held.detail);
+  return null;
+}
+
+/** Whether a mint's Token Metadata says `NonFungible` (a legacy Card) rather than a programmable NFT; unreadable counts as not. */
+async function isLegacyKind(chain: Chain, card: Address): Promise<boolean> {
+  const metadata = await chain.getAccount(await findPnftMetadataAddress(card));
+  const facts = metadata ? decodePnftMetadata(metadata.data) : null;
+  return facts?.mint === card && facts.tokenStandard === TOKEN_STANDARD_NON_FUNGIBLE;
 }
 
 async function attest(
@@ -788,11 +907,24 @@ async function attest(
 
   if (!loan) {
     // A mint with no Loan on a network whose program has no pNFT instructions: say so plainly instead of "deposit it first".
-    if (deps.pnft === "off" && cardAccount?.owner === TOKEN_PROGRAM_ADDRESS) return PNFT_OFF;
+    if (cardAccount?.owner === TOKEN_PROGRAM_ADDRESS) {
+      if (deps.pnft === "off" || deps.legacy === "off") {
+        // One kind or both are off: the Token Metadata says which kind this mint is, and that kind's switch decides.
+        let legacyKind: boolean;
+        try {
+          legacyKind = await isLegacyKind(deps.chain, card);
+        } catch (error) {
+          return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+        }
+        if (legacyKind && deps.legacy === "off") return LEGACY_OFF;
+        if (!legacyKind && deps.pnft === "off") return PNFT_OFF;
+      }
+    }
     return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
   }
   if (loan.standard === STANDARD_PNFT && deps.pnft === "off") return PNFT_OFF;
-  if (loan.standard !== STANDARD_CORE && loan.standard !== STANDARD_PNFT)
+  if (loan.standard === STANDARD_LEGACY && deps.legacy === "off") return LEGACY_OFF;
+  if (loan.standard !== STANDARD_CORE && loan.standard !== STANDARD_PNFT && loan.standard !== STANDARD_LEGACY)
     return refuse("unsupported-standard", "This Card's kind is not one this service lends against.");
   if (loan.state !== LoanState.Deposited)
     return refuse("loan-already-drawn", "This Loan has already been drawn.");
@@ -807,15 +939,18 @@ async function attest(
     );
   }
   const pnft = loan.standard === STANDARD_PNFT;
-  const held = pnft
-    ? null
-    : cardAccount && cardAccount.owner === CORE_PROGRAM
-      ? parseCoreAsset(cardAccount.data)
-      : null;
-  if (pnft) {
+  const legacy = loan.standard === STANDARD_LEGACY;
+  const held =
+    pnft || legacy
+      ? null
+      : cardAccount && cardAccount.owner === CORE_PROGRAM
+        ? parseCoreAsset(cardAccount.data)
+        : null;
+  if (pnft || legacy) {
     let refusal: Extract<AttestOutcome, { ok: false }> | null;
     try {
-      refusal = await pnftRefusal(deps, { card, custody, ccProgram: config.ccProgram });
+      const input = { card, custody, ccProgram: config.ccProgram };
+      refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
     } catch (error) {
       return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
     }
@@ -871,8 +1006,17 @@ async function attest(
     );
   }
 
-  // A pNFT Settle refuses a memo over 100 bytes, so a Card drawn against such a Quote could not be sold or forfeited-for-sale.
-  if (pnft && new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
+  // Collector Crypt's name for the Card's kind is not covered by the Quote's signature, so it is only a sanity check: a Quote
+  // that names another kind is not for this Card.
+  if (legacy && quote.standard !== undefined && quote.standard !== QUOTE_STANDARD_LEGACY) {
+    return refuse(
+      "quote-does-not-match",
+      `The Quote says it is for a "${quote.standard}" Card, not a legacy NFT: ask Collector Crypt for a new Quote.`,
+    );
+  }
+
+  // A pNFT or legacy Settle refuses a memo over 100 bytes, so a Card drawn against such a Quote could not be sold or forfeited-for-sale.
+  if ((pnft || legacy) && new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
     return refuse(
       "quote-memo-too-long",
       `The Quote's memo is over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, so this Card could not be sold back: ask Collector Crypt for a new Quote.`,
@@ -935,13 +1079,15 @@ async function attest(
     windowEnd,
     ...(bet || seat ? { computeUnitLimit: BUNDLE_COMPUTE_UNIT_LIMIT } : {}),
   };
-  const drawInstructions = pnft
-    ? await getDrawPnftInstructions(drawInputs)
-    : await getDrawInstructions({
-        ...drawInputs,
-        collection: (held as NonNullable<typeof held>).collection,
-        poolToken: await findPoolTokenAddress(config.usdcMint),
-      });
+  const drawInstructions = legacy
+    ? await getDrawLegacyInstructions(drawInputs)
+    : pnft
+      ? await getDrawPnftInstructions(drawInputs)
+      : await getDrawInstructions({
+          ...drawInputs,
+          collection: (held as NonNullable<typeof held>).collection,
+          poolToken: await findPoolTokenAddress(config.usdcMint),
+        });
   const instructions = bet
     ? [
         ...drawInstructions,
@@ -957,7 +1103,8 @@ async function attest(
     : seat
       ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
       : drawInstructions;
-  const drawTables = pnft ? deps.pnftLookupTables : deps.lookupTables;
+  // A pNFT or legacy Draw is compressed with our own table alone: neither fits in a packet otherwise.
+  const drawTables = pnft || legacy ? deps.pnftLookupTables : deps.lookupTables;
   const tables = bet ? { ...drawTables, [bet.table.address]: bet.table.addresses } : drawTables;
   const unsigned = compileTransaction(
     pipe(
@@ -988,7 +1135,11 @@ async function attest(
   }
   // The bytes about to be signed are checked by the one function the browser runs on the same transaction.
   const verdict = await verifyDrawTransaction(unsigned, {
-    ...(pnft ? { standard: STANDARD_PNFT } : { collection: (held as NonNullable<typeof held>).collection }),
+    ...(legacy
+      ? { standard: STANDARD_LEGACY }
+      : pnft
+        ? { standard: STANDARD_PNFT }
+        : { collection: (held as NonNullable<typeof held>).collection }),
     player,
     attestor: deps.attestor.address,
     card,
@@ -1065,7 +1216,7 @@ export async function pnftLendable(
   if (deps.pnft === "off") return "no";
   try {
     const config = await deps.chain.getConfig();
-    const hash = await ccBuybackState(deps, config.ccProgram);
+    const hash = await ccBuybackState(deps, config.ccProgram, deps.pnft.ccBuybackHash);
     if (hash === "no") return "no";
     const account = await deps.chain.getAccount(FOUNDATION_RULE_SET_ADDRESS);
     const revision = checkRuleSetRevision(
@@ -1075,6 +1226,22 @@ export async function pnftLendable(
     );
     if (!revision.ok) return revision.latest === undefined ? "unknown" : "no";
     return hash === "yes" ? "yes" : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Whether new legacy NFT Draws can be made now: the gate is on and the deployed `cc_buyback` is the program the legacy
+ * Settle was tested against. `unknown` when the chain could not be read.
+ */
+export async function legacyLendable(
+  deps: Pick<AttestDeps, "chain" | "legacy" | "hashClock">,
+): Promise<"yes" | "no" | "unknown"> {
+  if (deps.legacy === "off") return "no";
+  try {
+    const config = await deps.chain.getConfig();
+    return await ccBuybackState(deps, config.ccProgram, deps.legacy.ccBuybackHash);
   } catch {
     return "unknown";
   }

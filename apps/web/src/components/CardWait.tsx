@@ -10,6 +10,7 @@ import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 import { Seal } from "./Seal";
+import { useFullScreenFlow } from "./useNav";
 
 /** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down); `destructive` is the one that costs the Player the Card. */
 export type WaitAction = {
@@ -45,6 +46,7 @@ export function CardWait({
   actions,
   onFreshPrice,
   onLeave,
+  arrival = false,
 }: {
   /** The borrow run's state, or the state of a Sell, Repay, Give up or Collect run: the same screen for all of them. */
   state: WaitState | RunState;
@@ -68,7 +70,10 @@ export function CardWait({
   onFreshPrice?: () => void;
   /** Leaves a run that waits for the wallet and has waited long (the sign never settles): a quiet Back, claiming nothing. */
   onLeave?: () => void;
+  /** Ticket 77: the wait Borrow & take lands on, standing in for the borrow's own until that one is on screen. */
+  arrival?: boolean;
 }) {
+  useFullScreenFlow("approval");
   const borrow = isRunState(state) ? undefined : state;
   const freshPriceAt = borrow && borrow.phase !== "done" ? borrow.freshPriceAt : undefined;
   const now = useSecondTick(freshPriceAt !== undefined);
@@ -105,7 +110,7 @@ export function CardWait({
     <div
       ref={layer}
       tabIndex={-1}
-      className={`card-wait ${state.phase}`}
+      className={`card-wait ${state.phase}${arrival ? " arrival" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={waitLabel(state, borrowKind)}

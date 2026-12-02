@@ -5,6 +5,7 @@ import {
   findPnftMetadataAddress,
   type Loan,
   LoanState,
+  STANDARD_LEGACY,
   STANDARD_PNFT,
 } from "@card-margin/sdk";
 import {
@@ -27,6 +28,7 @@ import { type LogRecord, recordingLogger } from "../src/log";
 import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
+import { LEGACY_METADATA, LEGACY_MINT } from "./legacy-fixtures";
 import { FOUNDATION_RULE_SET_ADDRESS, PNFT_METADATA, PNFT_MINT, PNFT_RULE_SET } from "./pnft-fixtures";
 import {
   CARD,
@@ -58,7 +60,7 @@ export const SETTINGS: BotSettings = {
 export class Harness {
   now = T0;
   loans = new Map<Address, Loan>();
-  sent: { feePayer: TransactionSigner; instructions: Instruction[] }[] = [];
+  sent: { feePayer: TransactionSigner; instructions: Instruction[]; standard?: number }[] = [];
   quoteCalls = 0;
   discoveryCalls = 0;
   getLoanCalls = 0;
@@ -236,6 +238,34 @@ export class Harness {
     return h;
   }
 
+  /**
+   * A Bot with a legacy NFT Loan: the real mainnet Card's Metadata is served, and the Loan is of the legacy standard. Its
+   * Quotes say `nft`.
+   */
+  static async createLegacy(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
+    const h = new Harness();
+    h.quoteKey = await generateKeyPair();
+    h.signer = await generateKeyPairSigner();
+    h.loanAddr = await loanAddress(LEGACY_MINT);
+    h.player = (await generateKeyPairSigner()).address;
+    h.loans.set(
+      h.loanAddr,
+      drawnLoan(h.player, { card: LEGACY_MINT, standard: STANDARD_LEGACY, ...loanOverrides }),
+    );
+    h.cards.set(LEGACY_MINT, h.loanAddr);
+    h.accounts.set(await findPnftMetadataAddress(LEGACY_MINT), LEGACY_METADATA);
+    h.quote = () => ({
+      kind: "quote",
+      quote: {
+        ...REAL_QUOTE,
+        price: "28050000",
+        standard: "nft",
+      } as unknown as CollectorCryptSettleQuote,
+    });
+    h.bot = h.build(settings);
+    return h;
+  }
+
   /** Deploys `elf` as cc_buyback on the chain the Bot reads and tells the Bot that this is the program it was tested against. */
   installCcBuyback(elf: Uint8Array, tested: Uint8Array = elf, settings: Partial<BotSettings> = {}) {
     const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
@@ -278,7 +308,8 @@ export class Harness {
         const served = this.accounts.get(a);
         if (served) return served;
         if (a === POLICY) return this.policyMissing ? null : this.policyAccount();
-        const core = this.loans.get(this.cards.get(a) as Address)?.standard === STANDARD_PNFT;
+        const standard = this.loans.get(this.cards.get(a) as Address)?.standard;
+        const core = standard === STANDARD_PNFT || standard === STANDARD_LEGACY;
         return this.cards.has(a) && !core ? coreAsset(CUSTODY) : null;
       },
       getLatestBlockhash: async () => ({ blockhash: "x" as never, lastValidBlockHeight: 1n }),

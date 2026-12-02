@@ -2,7 +2,7 @@ import type { RipCard } from "@/components/rip3d/Rip3D";
 import { fetchCardData } from "./cardDataClient";
 import { tierOf } from "./rarity";
 
-type Fact = { label: string; value: string };
+export type Fact = { label: string; value: string };
 
 /**
  * The three details the rip shows, in order, only for what is known: Year and Grade from the Card's own record (read while the

@@ -1,0 +1,154 @@
+import type { Market, Safety } from "@/lib/tokenVerdict";
+import { definiteCache } from "./definiteCache";
+
+/**
+ * CoinGecko's API, from the server only: the keys never reach the browser (`scripts/check-client-secrets.mjs` fails a build
+ * that carries them). The Analyst key (`COINGECKO_PRO_API_KEY`) is asked first; when it is missing, refused, over its limit
+ * or down, the free Demo key (`COINGECKO_DEMO_API_KEY`) is asked instead. CoinGecko's on-chain endpoints refuse requests
+ * with no key at all (ticket 110), so with neither key every read fails as `CoinGeckoUnavailable`.
+ *
+ * Answers are kept briefly (CoinGecko's own `max-age` is 30 s, `s-maxage` 60 s): prices and markets for a minute, safety
+ * checks for five. A failed read is never kept.
+ */
+export type CoinGeckoKeys = { pro?: string; demo?: string };
+
+export function coinGeckoKeys(env: Record<string, string | undefined>): CoinGeckoKeys {
+  const pro = env.COINGECKO_PRO_API_KEY?.trim();
+  const demo = env.COINGECKO_DEMO_API_KEY?.trim();
+  return { ...(pro ? { pro } : {}), ...(demo ? { demo } : {}) };
+}
+
+export class CoinGeckoUnavailable extends Error {
+  constructor() {
+    super("CoinGecko could not be read");
+  }
+}
+
+const PLANS = [
+  { plan: "pro", base: "https://pro-api.coingecko.com/api/v3", header: "x-cg-pro-api-key" },
+  { plan: "demo", base: "https://api.coingecko.com/api/v3", header: "x-cg-demo-api-key" },
+] as const;
+
+export const MARKET_TTL_MS = 60_000;
+export const SAFETY_TTL_MS = 300_000;
+/** CoinGecko's `tokens/multi` takes 30 addresses a request on the Demo plan. */
+const MULTI_MAX = 30;
+const TIMEOUT_MS = 8_000;
+/** Past this many mints, each new batch first drops the expired ones. */
+const MARKETS_PRUNE_AT = 5_000;
+
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw | undefined => (v && typeof v === "object" ? (v as Raw) : undefined);
+const num = (v: unknown): number | undefined => {
+  const n = typeof v === "string" || typeof v === "number" ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/** One token's market from a `tokens/multi` answer; undefined without a price. */
+function parseMarket(token: Raw): Market | undefined {
+  const a = obj(token.attributes);
+  const priceUsd = num(a?.price_usd);
+  if (!a || priceUsd === undefined || priceUsd <= 0) return undefined;
+  return { symbol: String(a.symbol ?? ""), priceUsd, reserveUsd: num(a.total_reserve_in_usd) ?? 0 };
+}
+
+/** The flags from `/info` and, from `/pools` (its 20 deepest), when the oldest pool opened. */
+function parseSafety(info: unknown, pools: unknown): Safety {
+  const a = obj(obj(obj(info)?.data)?.attributes);
+  const top10Pct = num(obj(obj(a?.holders)?.distribution_percentage)?.top_10);
+  const list = obj(pools)?.data;
+  const opened = (Array.isArray(list) ? list : [])
+    .map((p) => Date.parse(String(obj(obj(p)?.attributes)?.pool_created_at ?? "")))
+    .filter(Number.isFinite);
+  return {
+    honeypot: a?.is_honeypot === "yes",
+    ...(top10Pct === undefined ? {} : { top10Pct }),
+    ...(opened.length > 0 ? { firstPoolAt: Math.min(...opened) } : {}),
+  };
+}
+
+export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetch; now?: () => number }) {
+  const fetchFn = deps.fetch ?? fetch;
+  const now = deps.now ?? Date.now;
+  const plans = PLANS.filter((p) => deps.keys[p.plan]);
+
+  /** The body of a 200 or a 404 (`found: false`) from the first plan that answers; anything else tries the next plan. */
+  async function ask(path: string): Promise<{ found: boolean; body: unknown }> {
+    for (const p of plans) {
+      try {
+        const res = await fetchFn(`${p.base}${path}`, {
+          headers: { [p.header]: deps.keys[p.plan] as string },
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (res.status === 404) return { found: false, body: undefined };
+        if (res.ok) return { found: true, body: await res.json() };
+      } catch {
+        // the next plan is asked
+      }
+    }
+    throw new CoinGeckoUnavailable();
+  }
+
+  // Markets are kept per mint, so a second wallet asks only for the tokens not yet known; `tokens/multi` reads them in
+  // batches, which `definiteCache` (one read per key) cannot do.
+  const markets = new Map<string, { at: number; market: Market | undefined }>();
+  const safeties = definiteCache<Safety | undefined>(SAFETY_TTL_MS, now);
+  const prices = definiteCache<{ usd: number; local: number }>(MARKET_TTL_MS, now);
+
+  return {
+    /** Each mint's market; a mint CoinGecko has no priced market for is left out. */
+    async markets(mints: string[]): Promise<Map<string, Market>> {
+      const fresh = (m: string) => {
+        const hit = markets.get(m);
+        return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
+      };
+      const missing = [...new Set(mints)].filter((m) => !fresh(m));
+      for (let i = 0; i < missing.length; i += MULTI_MAX) {
+        const chunk = missing.slice(i, i + MULTI_MAX);
+        const { body } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
+        const found = new Map<string, Market>();
+        const data = obj(body)?.data;
+        for (const t of Array.isArray(data) ? data : []) {
+          const token = obj(t);
+          const address = obj(token?.attributes)?.address;
+          const market = token && parseMarket(token);
+          if (typeof address === "string" && market) found.set(address, market);
+        }
+        const at = now();
+        if (markets.size >= MARKETS_PRUNE_AT)
+          for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
+        for (const m of chunk) markets.set(m, { at, market: found.get(m) });
+      }
+      const out = new Map<string, Market>();
+      for (const m of mints) {
+        const market = fresh(m)?.market;
+        if (market) out.set(m, market);
+      }
+      return out;
+    },
+
+    /** The mint's safety checks, or undefined when CoinGecko does not know it. */
+    safety(mint: string): Promise<Safety | undefined> {
+      return safeties.get(mint, async () => {
+        const base = `/onchain/networks/solana/tokens/${mint}`;
+        const [info, pools] = await Promise.all([ask(`${base}/info`), ask(`${base}/pools?page=1`)]);
+        return info.found ? parseSafety(info.body, pools.body) : undefined;
+      });
+    },
+
+    /** USDC's price in dollars and in `currency` (a code `fiatCode` accepted). */
+    usdcPrice(currency: string): Promise<{ usd: number; local: number }> {
+      return prices.get(currency, async () => {
+        const vs = currency === "usd" ? "usd" : `usd,${currency}`;
+        const { body } = await ask(`/simple/price?ids=usd-coin&vs_currencies=${vs}`);
+        const usdc = obj(obj(body)?.["usd-coin"]);
+        const usd = num(usdc?.usd);
+        const local = num(usdc?.[currency]);
+        if (!usd || !local) throw new CoinGeckoUnavailable();
+        return { usd, local };
+      });
+    },
+  };
+}
+
+export type CoinGecko = ReturnType<typeof createCoinGecko>;

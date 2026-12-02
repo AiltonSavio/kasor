@@ -7,15 +7,18 @@ import {
   findCardMarginPda,
   findPnftMetadataAddress,
   forfeitStart,
+  getForfeitLegacyInstructions,
   getForfeitLoanInstruction,
   getForfeitPnftInstructions,
   getSettleInstructions,
+  getSettleLegacyInstructions,
   getSettlePnftInstructions,
   type Loan,
   LoanState,
   PNFT_SETTLE_MEMO_MAX_LEN,
   policyRentDestination,
   STANDARD_CORE,
+  STANDARD_LEGACY,
   STANDARD_PNFT,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@card-margin/sdk";
@@ -25,6 +28,7 @@ import type { CollectorCrypt, QuoteFailure } from "./cc";
 import { type BotChain, TRANSACTION_TOO_LARGE } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
+import { QUOTE_STANDARD_LEGACY } from "./legacy-asset";
 import type { Logger } from "./log";
 import { checkRuleSetRevision } from "./pnft-asset";
 import { readProgramHash } from "./program-hash";
@@ -86,6 +90,7 @@ export type AlertEvent =
   | "quote-standard-unexpected"
   | "unsupported-standard"
   | "pnft-not-configured"
+  | "legacy-card-frozen"
   | "transaction-too-large"
   | "card-unreadable"
   | "cc-buyback-changed"
@@ -126,8 +131,8 @@ export interface BotDeps {
   /** Where a Settle that was sent is written down before it is broadcast, so its outcome is never lost. */
   settleState: SettleStateStore;
   /**
-   * Whether the chain this Bot sends to was given our own lookup table for programmable NFTs. Without it a pNFT Loan is
-   * alerted, not settled and not forfeited: neither transaction fits in a packet without the table.
+   * Whether the chain this Bot sends to was given our own lookup table for programmable and legacy NFTs. Without it such a
+   * Loan is alerted, not settled and not forfeited: neither transaction fits in a packet without the table.
    */
   pnftLookupTable: boolean;
   /**
@@ -140,9 +145,9 @@ export interface BotDeps {
     notify: (notice: { event: "rule-set-revision-unreviewed"; text: string }) => Promise<void>;
   };
   /**
-   * The SHA-256 of the `cc_buyback` program the pNFT Settle was tested against. The Bot reads the rent destination from
+   * The SHA-256 of the `cc_buyback` program the pNFT and legacy NFT Settle was tested against. The Bot reads the rent destination from
    * the policy at a fixed place, and an upgrade can change what those bytes mean without changing the account's size: while
-   * the deployed program's hash differs (or has not been read yet), nothing is sent for a pNFT Loan, not even a
+   * the deployed program's hash differs (or has not been read yet), nothing is sent for a pNFT or legacy Loan, not even a
    * forfeiture, and a person is told. Core Loans are not affected. Absent: not checked.
    */
   ccBuybackWatch?: {
@@ -154,7 +159,8 @@ export interface BotDeps {
 /** What the Bot needs from a Card, by its standard: a Core asset's collection, a pNFT's rule set as its Metadata names it now. */
 type CardTarget =
   | { standard: typeof STANDARD_CORE; collection: Address }
-  | { standard: typeof STANDARD_PNFT; ruleSet: Address | null | typeof RULE_SET_UNKNOWN };
+  | { standard: typeof STANDARD_PNFT; ruleSet: Address | null | typeof RULE_SET_UNKNOWN }
+  | { standard: typeof STANDARD_LEGACY };
 
 /** The programs whose refusal of a transfer says something about the rule set passed to it. */
 const RULE_SET_JUDGES = new Set<Address>([TOKEN_METADATA_PROGRAM_ADDRESS, AUTH_RULES_PROGRAM_ADDRESS]);
@@ -163,7 +169,17 @@ const RULE_SET_JUDGES = new Set<Address>([TOKEN_METADATA_PROGRAM_ADDRESS, AUTH_R
 const RULE_SET_UNKNOWN = "unknown" as const;
 
 /** The kind of Card Collector Crypt names in a Quote; a Quote that does not say is read as Core only where that was always so. */
-const QUOTE_STANDARD: Record<number, string> = { [STANDARD_CORE]: "core", [STANDARD_PNFT]: "pnft" };
+const QUOTE_STANDARD: Record<number, string> = {
+  [STANDARD_CORE]: "core",
+  [STANDARD_PNFT]: "pnft",
+  [STANDARD_LEGACY]: QUOTE_STANDARD_LEGACY,
+};
+
+/** The program's error for a legacy Card whose token account is frozen in Custody. */
+const LEGACY_CARD_FROZEN = "LegacyCardFrozen";
+const LEGACY_CARD_FROZEN_REASON = "legacy-card-frozen";
+const legacyFrozenText = (loan: Address) =>
+  `Card Margin: the Card's token account is frozen in Custody (Loan ${loan}): Token Metadata may have changed; a person must look. Nothing more is sent for it, not even a forfeiture, until then.`;
 
 interface Tracked {
   address: Address;
@@ -563,7 +579,11 @@ export class SettleBot {
 
     if (entry.stateUnreadable) await this.rereadSettleState(entry);
     const fields = { loan: entry.address, card: loan.card, attempt: entry.attempts + 1 };
-    if (loan.standard !== STANDARD_CORE && loan.standard !== STANDARD_PNFT) {
+    if (
+      loan.standard !== STANDARD_CORE &&
+      loan.standard !== STANDARD_PNFT &&
+      loan.standard !== STANDARD_LEGACY
+    ) {
       logger.error("unsupported-standard", { ...fields, standard: loan.standard });
       return this.cannotAct(
         entry,
@@ -571,20 +591,24 @@ export class SettleBot {
         `Card Margin: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
       );
     }
-    if (loan.standard === STANDARD_PNFT && !this.deps.pnftLookupTable) {
+    // A pNFT and a legacy NFT share both conditions: our own lookup table (neither transaction fits without it) and the tested
+    // cc_buyback (the rent destination is read from the policy at a fixed place). LEGACY_NFT_ENABLED is not one of them: it
+    // stops new Draws only.
+    const kind = loan.standard === STANDARD_PNFT ? "a programmable NFT" : "a legacy NFT";
+    if (loan.standard !== STANDARD_CORE && !this.deps.pnftLookupTable) {
       logger.error("pnft-not-configured", fields);
       return this.cannotAct(
         entry,
         "pnft-not-configured",
-        `Card Margin: Loan ${entry.address} is a programmable NFT and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Nothing is sent for it, not even a forfeiture, until it has.`,
+        `Card Margin: Loan ${entry.address} is ${kind} and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Nothing is sent for it, not even a forfeiture, until it has.`,
       );
     }
-    if (loan.standard === STANDARD_PNFT && this.deps.ccBuybackWatch && !this.ccBuybackAsTested) {
+    if (loan.standard !== STANDARD_CORE && this.deps.ccBuybackWatch && !this.ccBuybackAsTested) {
       logger.error("cc-buyback-not-as-tested", fields);
       return this.cannotAct(
         entry,
         "cc-buyback-changed",
-        `Card Margin: Loan ${entry.address} is a programmable NFT and the deployed cc_buyback is not (or not yet known to be) the program the pNFT Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.`,
+        `Card Margin: Loan ${entry.address} is ${kind} and the deployed cc_buyback is not (or not yet known to be) the program its Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.`,
       );
     }
     const config = await chain.getConfig();
@@ -738,7 +762,7 @@ export class SettleBot {
     }
 
     let instructions: Instruction[];
-    if (target.standard === STANDARD_PNFT) {
+    if (target.standard !== STANDARD_CORE) {
       // The key `cc_buyback` wants the emptied token account's rent sent to is read from the policy at every sale.
       let rentDestination: Address;
       try {
@@ -760,26 +784,40 @@ export class SettleBot {
         await this.raise(
           entry,
           "settle-failed",
-          `Card Margin: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
+          `Card Margin: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT or legacy Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
         );
         return { kind: "failed", reason: "quote-memo-too-long" };
       }
-      const found = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
-        getSettlePnftInstructions({
+      if (target.standard === STANDARD_LEGACY) {
+        instructions = await getSettleLegacyInstructions({
           caller: this.deps.bot,
           payer: this.deps.bot,
           player: loan.player,
           card: loan.card,
-          ruleSet,
           ccPolicy: config.ccPolicy,
           rentDestination,
           usdcMint: config.usdcMint,
           expectedLoanNumber: entry.loanNumber,
           quote,
-        }),
-      );
-      if (!found) return { kind: "failed", reason: "rule-set-unusable" };
-      instructions = found;
+        });
+      } else {
+        const found = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
+          getSettlePnftInstructions({
+            caller: this.deps.bot,
+            payer: this.deps.bot,
+            player: loan.player,
+            card: loan.card,
+            ruleSet,
+            ccPolicy: config.ccPolicy,
+            rentDestination,
+            usdcMint: config.usdcMint,
+            expectedLoanNumber: entry.loanNumber,
+            quote,
+          }),
+        );
+        if (!found) return { kind: "failed", reason: "rule-set-unusable" };
+        instructions = found;
+      }
     } else {
       instructions = await getSettleInstructions({
         caller: this.deps.bot,
@@ -825,6 +863,14 @@ export class SettleBot {
     }
     if (!(await this.stillOpen(entry))) return { kind: "settled" };
     logger.warn("settle-failed", { ...fields, error: result.error, programError: result.programError });
+    if (result.programError === LEGACY_CARD_FROZEN) {
+      // A frozen token account in Custody means Token Metadata changed the Card. Sending again changes nothing, and a
+      // forfeiture would be refused the same way: one alert, a look again in an hour, nothing else sent.
+      entry.lastReason = LEGACY_CARD_FROZEN_REASON;
+      await this.raise(entry, "legacy-card-frozen", legacyFrozenText(entry.address));
+      entry.nextAt = now + Math.min(this.deps.settings.graceRetrySecs, 3_600);
+      return { kind: "stopped", reason: LEGACY_CARD_FROZEN_REASON };
+    }
     await this.checkBalance("after-failed-send");
     const reason = `settle-failed${result.programError ? `:${result.programError}` : ""}`;
     const tooLarge = result.programError === TRANSACTION_TOO_LARGE;
@@ -883,6 +929,14 @@ export class SettleBot {
         return { standard: STANDARD_PNFT, ruleSet: RULE_SET_UNKNOWN };
       }
       return { standard: STANDARD_PNFT, ruleSet: named.kind === "some" ? named.key : null };
+    }
+    if (loan.standard === STANDARD_LEGACY) {
+      // The exits read little: Token Metadata checks the Card and the program the Custody's token account. The Bot needs only
+      // to know there is a Metadata, so a Card that was burned shows as unreadable instead of as a failed send.
+      const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
+      return metadata && metadata.owner === TOKEN_METADATA_PROGRAM_ADDRESS
+        ? { standard: STANDARD_LEGACY }
+        : null;
     }
     const card = await chain.getAccount(loan.card);
     const asset = card?.owner === CORE_PROGRAM ? parseCoreAsset(card.data) : null;
@@ -994,6 +1048,12 @@ export class SettleBot {
         return;
       }
       logger.error("forfeit-failed", { ...fields, error, programError });
+      if (programError === LEGACY_CARD_FROZEN) {
+        entry.lastReason = LEGACY_CARD_FROZEN_REASON;
+        await this.raise(entry, "legacy-card-frozen", legacyFrozenText(entry.address));
+        entry.nextAt = retryAt;
+        return;
+      }
       await this.raise(
         entry,
         programError === TRANSACTION_TOO_LARGE ? "transaction-too-large" : "forfeit-failed",
@@ -1005,7 +1065,16 @@ export class SettleBot {
     };
     if (config.treasury === UNSET_TREASURY) return fail("the Config names no Treasury", "TreasuryNotSet");
     let instructions: Instruction[] | null;
-    if (target.standard === STANDARD_PNFT) {
+    if (target.standard === STANDARD_LEGACY) {
+      instructions = await getForfeitLegacyInstructions({
+        caller: this.deps.bot,
+        player: loan.player,
+        card: loan.card,
+        treasury: config.treasury,
+        usdcMint: config.usdcMint,
+        expectedLoanNumber: entry.loanNumber,
+      });
+    } else if (target.standard === STANDARD_PNFT) {
       instructions = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
         getForfeitPnftInstructions({
           caller: this.deps.bot,

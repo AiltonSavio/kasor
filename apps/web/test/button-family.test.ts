@@ -120,9 +120,19 @@ describe("one button family (ticket 48)", () => {
     ).toEqual([]);
   });
 
-  it("the family itself has no gradient, no pill and no shadow", () => {
+  it("the family itself has no pill and no shadow", () => {
     const block = css.match(family)?.[0] ?? "";
-    expect(block).not.toMatch(/linear-gradient|box-shadow|radius-pill|999px|border-radius:\s*50%/);
+    expect(block).not.toMatch(/box-shadow|radius-pill|999px|border-radius:\s*50%/);
+  });
+
+  it("the family's one gradient is the light sweep's foil (ticket 101); every other button is flat", () => {
+    const block = css.match(family)?.[0] ?? "";
+    const painted = [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => GRADIENT.test(m[2] ?? ""))
+      .map((m) => (m[1] ?? "").split("*/").pop()?.trim());
+    expect(painted, "A gradient on a button: buttons are flat, only <Button sweep> shimmers").toEqual([
+      ".btn.primary.sweep::before",
+    ]);
   });
 });
 
@@ -191,10 +201,6 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "an event row of a list, with its own layout",
   },
-  "components/PredictionsBoard.tsx pb-row-btn": {
-    count: 1,
-    reason: "a market row of the Predictions list that expands into its ticket, with its own layout",
-  },
   "components/PredictionPanel.tsx outcome-btn": {
     count: 1,
     reason: "an outcome key of a bet, coloured by its tone",
@@ -202,6 +208,11 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
   "components/SplitPanel.tsx split-answer": {
     count: 1,
     reason: "an answer key of a Pack Split, its price and odds in columns, like a bet's outcome key",
+  },
+  "components/SplitPanel.tsx split-pay-source": {
+    count: 2,
+    reason:
+      "a way to pay for a Pack Split seat: the wallet row with its balance, or a Card tile with its picture and limit",
   },
   "components/Receipt.tsx rcpt-name": {
     count: 1,

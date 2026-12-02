@@ -1,4 +1,4 @@
-// What the pack page's Split tab offers for one question (ticket 77): join a split that is filling with an answer free, at
+// What the split screen offers for one question (ticket 77): join a split that is filling with an answer free, at
 // that split's own prices, or open a new one at today's prices. Joining first means no Player waits alone in a split
 // while another waits in a second one for the same question.
 import type { QuestionPrices, SplitSummary } from "./types";

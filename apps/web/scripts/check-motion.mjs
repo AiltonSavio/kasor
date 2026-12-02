@@ -5,6 +5,9 @@
 //     animation, so it neither moves nor fades;
 //   - the carousel: the chosen pack still bobs, and every position it takes is a whole number of device pixels (at a
 //     part-pixel offset the browser redraws the pack blended between two rows of pixels, and its fine lines shimmer);
+//   - the light sweep (ticket 101): on the packs screen one main action sweeps (Rip) and its foil moves, and is flat under an
+//     open dialog; the pack page's Rip and the Card's Borrow each sweep alone on their screen, a market's chance sweeps on its screen and the bet sheet's Place bet over it; on /dev/screens/sweep a disabled and a busy button are flat, the market's chance moves, and under reduced
+//     motion both hold a still frame;
 //   - WITH_RIP=1: a rip moves to the Card's address without a View Transition while the rip covers the window.
 //   - RIP_STAGE=1 (ticket 64, on the dev rip screen, no purchase): at 1440x900 and 390x844 the stage covers the window with the
 //     art drawn for its shape while the Pack waits; after the burst, and after Skip, the stage layer is blurred and the Card's
@@ -91,6 +94,12 @@ const WATCH = `(() => {
           new: part("::view-transition-new(site-header)").animationName,
           newOpacity: part("::view-transition-new(site-header)").opacity,
         };
+        entry.tabbar = {
+          name: getComputedStyle(document.querySelector(".tabbar")).viewTransitionName,
+          group: part("::view-transition-group(tabbar)").animationName,
+          old: part("::view-transition-old(tabbar)").display,
+          new: part("::view-transition-new(tabbar)").animationName,
+        };
       }, () => undefined);
       return transition;
     };
@@ -160,7 +169,7 @@ await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
 await tab.js(`localStorage.setItem("card-margin:wallet", "demo"); localStorage.setItem("card-margin:demo-wallet", JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))))); 1`);
 await tab.send("Page.reload");
 check("the remembered demo wallet comes back", await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_000));
-await reload("reload, remembered wallet", ["Your Cards", "…"]);
+await reload("reload, remembered wallet", ["…"]);
 await shot("reload-wallet.png");
 await heldIsFinal("first paint, remembered wallet", "header-wallet");
 await tab.send("Page.navigate", { url: `${BASE}/` });
@@ -168,12 +177,14 @@ await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_0
 
 // ---- three page changes: the page cross-fades, the header stands still ----
 const changes = [
-  ["to Your Cards", `document.querySelector(".site-header a.header-cards")`, "/cards"],
+  ["to Your Cards", `document.querySelector('.tabbar a[href="/cards"]')`, "/cards"],
   ["back to the packs", `document.querySelector(".site-header a.wordmark")`, "/"],
-  ["to Your Cards again", `document.querySelector(".site-header a.header-cards")`, "/cards"],
+  ["to Predictions", `document.querySelector('.tabbar a[href="/predictions"]')`, "/predictions"],
+  ["to Your Cards again", `document.querySelector('.tabbar a[href="/cards"]')`, "/cards"],
 ];
 // each page is compiled before the change is timed (a dev server compiles a page on its first request)
 await fetch(`${BASE}/cards`).catch(() => undefined);
+await fetch(`${BASE}/predictions`).catch(() => undefined);
 for (const [label, link, path] of changes) {
   const before = (await motion()).transitions.length;
   await tab.tap(link);
@@ -188,6 +199,13 @@ for (const [label, link, path] of changes) {
     t?.header?.name === "site-header" && t.header.group === "none" && t.header.new === "none" && t.header.old === "none" && t.header.newOpacity === "1" && !(t.animated ?? []).some((p) => p.includes("site-header")),
     JSON.stringify(t?.header),
   );
+  check(
+    `page change ${label}: the tab bar has its own part in it, with no animation`,
+    t?.tabbar?.name === "tabbar" && t.tabbar.group === "none" && t.tabbar.new === "none" && t.tabbar.old === "none" && !(t.animated ?? []).some((p) => p.includes("tabbar")),
+    JSON.stringify(t?.tabbar),
+  );
+  const marked = await tab.js(`[...document.querySelectorAll(".tabbar a[aria-current]")].map((a) => a.getAttribute("href")).join()`);
+  check(`page change ${label}: the tab bar marks where the Player is`, marked === path, marked);
   const bad = unsettled(header.filter((f) => f.t >= (t?.t ?? 0)));
   check(`page change ${label}: the header's controls keep their place and look`, bad.length === 0, bad.length ? `first ${describe(bad[0])}` : "");
 }
@@ -219,14 +237,103 @@ const reduced = JSON.parse(await tab.js(names(true)));
 check("carousel: no pack floats under reduced motion", reduced.chosen === "none", JSON.stringify(reduced));
 await tab.send("Emulation.setEmulatedMedia", { features: [] });
 
+// ---- the light sweep (ticket 101): the one main action moves; disabled, busy and reduced motion hold still ----
+// What each sweep shows now: its foil's transform (a button) or its background's position (words), and whether it runs.
+const SWEEPS = `JSON.stringify([...document.querySelectorAll(".btn.primary.sweep, .sweep-text")]
+  .filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().bottom > 0 && el.getBoundingClientRect().top < innerHeight)
+  .map((el) => {
+    const words = el.classList.contains("sweep-text");
+    const s = getComputedStyle(el, words ? null : "::before");
+    return { label: el.textContent.trim(), words, foil: words || s.content !== "none", at: words ? s.backgroundPosition : s.transform, state: s.animationPlayState, name: s.animationName };
+  }))`;
+const sweepsOver = async (ms) => {
+  const a = JSON.parse(await tab.js(SWEEPS));
+  await sleep(ms);
+  const b = JSON.parse(await tab.js(SWEEPS));
+  return a.map((s, i) => ({ ...s, moved: s.at !== b[i]?.at }));
+};
+const list = (sweeps) => sweeps.map((s) => `"${s.label}" ${s.moved ? "moves" : "still"}${s.foil ? "" : " (flat)"}`).join(", ");
+
+await tab.js(`localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); 1`);
+await tab.send("Page.navigate", { url: `${BASE}/` });
+await tab.waitFor(`!!document.querySelector(".btn.rip") && document.querySelector(".site-header button.btn.chip")?.textContent === "Connect wallet"`, 60_000);
+await sleep(500);
+let home = await sweepsOver(700);
+check("sweep, packs: one main action sweeps, and it is Rip", home.length === 1 && /^Rip/.test(home[0].label), list(home));
+check("sweep, packs: Rip's foil moves", home.length === 1 && home[0].moved && home[0].name === "sweep-foil", JSON.stringify(home[0]));
+await shot("sweep-packs.png");
+// a dialog over the page: the page's sweep holds still under it
+await tab.js(`document.querySelector(".site-header button.btn.chip").click()`);
+await tab.waitFor(`!!document.querySelector("dialog[open]")`);
+await sleep(300);
+const under = await sweepsOver(700);
+check("sweep, packs: under an open dialog, Rip is flat (the dialog takes the sweep)", under.length === 1 && !under[0].foil, list(under));
+await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+await tab.waitFor(`!document.querySelector("dialog[open]")`);
+await sleep(300);
+home = await sweepsOver(700);
+check("sweep, packs: the dialog closed, Rip's foil moves again", home.length === 1 && home[0].moved, list(home));
+
+// the other main actions, each alone on its screen
+for (const [label, path, wanted] of [
+  ["pack page", "/packs/pokemon_25", /^Rip/],
+  ["Card", "/dev/screens/owned", /^Borrow/],
+]) {
+  await tab.send("Page.navigate", { url: `${BASE}${path}` });
+  const shown = `[...document.querySelectorAll(".btn.primary.sweep:not(:disabled)")].find((b) => b.getClientRects().length)`;
+  if (!(await tab.waitFor(`!!${shown}`, 60_000))) {
+    check(`sweep, ${label}: its main action is shown`, false, path);
+    continue;
+  }
+  await tab.js(`${shown}.scrollIntoView({ block: "center" }); 1`);
+  await sleep(500);
+  const seen = await sweepsOver(700);
+  check(`sweep, ${label}: one main action sweeps, and it moves`, seen.length === 1 && wanted.test(seen[0].label) && seen[0].foil && seen[0].moved, list(seen));
+}
+
+// a market's own screen (ticket 99): its chance is the one sweep; with the bet sheet open, Place bet sweeps and the chance
+// under the sheet holds still
+await tab.send("Page.navigate", { url: `${BASE}/dev/screens/market` });
+if (await tab.waitFor(`!!document.querySelector(".ms-chance .sweep-text")`, 60_000)) {
+  await sleep(500);
+  const market = await sweepsOver(700);
+  check("sweep, market: the chance is the one sweep, and it moves", market.length === 1 && market[0].words && market[0].moved, list(market));
+} else check("sweep, market: the chance is shown", false);
+await tab.send("Page.navigate", { url: `${BASE}/dev/screens/market-sheet` });
+if (await tab.waitFor(`!!document.querySelector("dialog[open] .btn.primary.sweep:not(:disabled)")`, 60_000)) {
+  await sleep(700);
+  const sheet = await sweepsOver(700);
+  const place = sheet.find((s) => /^Place bet/.test(s.label));
+  const chance = sheet.find((s) => s.words);
+  check("sweep, bet sheet: Place bet sweeps and moves", !!place?.foil && !!place?.moved, list(sheet));
+  check("sweep, bet sheet: the chance under the sheet holds still", !chance || !chance.moved, list(sheet));
+} else check("sweep, bet sheet: Place bet is shown", false);
+
+await tab.send("Page.navigate", { url: `${BASE}/dev/screens/sweep` });
+await tab.waitFor(`!!document.querySelector(".sweep-text")`, 60_000);
+await sleep(500);
+const gallery = await sweepsOver(700);
+const [rest, disabled, busy, chance] = gallery;
+check("sweep, gallery: a main action at rest moves", !!rest?.foil && rest.moved, list(gallery));
+check("sweep, gallery: a disabled and a busy one are flat and still", !!disabled && !!busy && !disabled.foil && !busy.foil, list(gallery));
+check("sweep, gallery: the market's chance moves", !!chance?.words && chance.moved && chance.name === "sweep-foil-text", list(gallery));
+await shot("sweep-gallery.png");
+await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await sleep(300);
+const still = await sweepsOver(700);
+check("sweep, reduced motion: the button and the words hold a still frame", still.length === 4 && still.every((s) => !s.moved && s.name === "none"), list(still));
+check("sweep, reduced motion: the button's foil is still drawn", still[0]?.foil === true && still[0].at !== "none", JSON.stringify(still[0]));
+await shot("sweep-gallery-reduced.png");
+await tab.send("Emulation.setEmulatedMedia", { features: [] });
+
 // ---- a rip: the address changes to the Card's while the rip covers the window, with no View Transition ----
 if (process.env.WITH_RIP) {
   await tab.js(`localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); localStorage.setItem("card-margin:guide-seen", "1"); 1`);
   await tab.send("Page.navigate", { url: `${BASE}/` });
   await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
   // the real Connect wallet button, not the held one of the first moments
-  await tab.waitFor(`document.querySelector(".site-header button.btn.chip:not(.header-cards)")?.textContent === "Connect wallet"`);
-  await tab.js(`document.querySelector(".site-header button.btn.chip:not(.header-cards)").click()`);
+  await tab.waitFor(`document.querySelector(".site-header button.btn.chip")?.textContent === "Connect wallet"`);
+  await tab.js(`document.querySelector(".site-header button.btn.chip").click()`);
   await tab.waitFor(`[...document.querySelectorAll("dialog[open] .btn")].some((b) => b.textContent.includes("demo wallet"))`);
   await tab.js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
   // funded when the wallet is connected and the chosen pack can be ripped: Rip names its price, no longer what is missing

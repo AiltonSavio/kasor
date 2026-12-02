@@ -1,0 +1,111 @@
+//! Ticket 116: each entry point serves one standard of Card. Every legacy instruction refuses a Core or pNFT Loan, and the
+//! pNFT and Core exits refuse a legacy Loan, by name (`WrongCardStandard`) and before any Card or USDC moves. The Draws are
+//! covered in `legacy_draw.rs` and the pNFT Settle in `legacy_settle.rs`.
+mod common;
+
+use common::*;
+use solana_sdk::signature::{Keypair, Signer};
+
+fn legacy_keys_for(
+    mint: solana_sdk::pubkey::Pubkey,
+    player: &solana_sdk::pubkey::Pubkey,
+) -> LegacyKeys {
+    let metadata = card_margin::pnft_asset::metadata_address(&mint);
+    let edition = card_margin::pnft_asset::edition_address(&mint);
+    LegacyKeys::new(mint, metadata, edition, player)
+}
+
+#[test]
+fn the_legacy_exits_refuse_a_pnft_loan() {
+    let mut p = pnft_drawn();
+    let k = LegacyKeys::new(p.k.mint, p.k.metadata, p.k.edition, &p.player.pubkey());
+    let player = p.player_key();
+    let reclaim = reclaim_legacy_ix(&k, &player.pubkey(), 1, Some(&p.player_usdc));
+    assert_refused(
+        p.w.h.send_logs(&player, &[], &[budget(), reclaim]),
+        "WrongCardStandard",
+        "reclaim_legacy of a pNFT Loan",
+    );
+
+    let sale = p.sale_by_player(50 * USDC);
+    let mut ixs = p.settle_ixs(&sale);
+    let quote = sale.quote();
+    let keys = SettleKeys {
+        caller: player.pubkey(),
+        payer: player.pubkey(),
+        player: player.pubkey(),
+        destination_owner: quote.destination_owner,
+        rent_destination: p.rent_destination,
+        quote_marker: ixs[2].accounts[23].pubkey,
+        player_destination: Some(p.player_usdc),
+    };
+    ixs[2] = settle_legacy_ix(&k, &keys, 1, &quote);
+    assert_refused(
+        p.w.h.send_logs(&player, &[], &ixs),
+        "WrongCardStandard",
+        "settle_legacy of a pNFT Loan",
+    );
+
+    let at = p.opening();
+    p.w.h.set_time(at);
+    let caller = p.funded(1_000_000_000);
+    let forfeit = forfeit_legacy_ix(&k, &caller.pubkey(), &p.w.treasury.pubkey(), 1);
+    assert_refused(
+        p.w.h.send_logs(&caller, &[], &[budget(), forfeit]),
+        "WrongCardStandard",
+        "forfeit_legacy of a pNFT Loan",
+    );
+    assert!(p.loan().is_some(), "the pNFT Loan is still open");
+}
+
+#[test]
+fn the_pnft_exits_refuse_a_legacy_loan() {
+    let mut s = legacy_drawn();
+    let mut keys = Keys::new(s.k.mint, s.k.metadata, s.k.edition, &s.player.pubkey());
+    keys.rule_set = None;
+    let player = s.player_key();
+    let reclaim = reclaim_pnft_ix(&keys, &player.pubkey(), 1, Some(&s.player_usdc));
+    assert_refused(
+        s.w.h.send_logs(&player, &[], &[budget(), reclaim]),
+        "WrongCardStandard",
+        "reclaim_pnft of a legacy Loan",
+    );
+
+    let at = s.opening();
+    s.w.h.set_time(at);
+    let caller = s.funded(1_000_000_000);
+    let forfeit = forfeit_pnft_ix(&keys, &caller.pubkey(), &s.w.treasury.pubkey(), 1);
+    assert_refused(
+        s.w.h.send_logs(&caller, &[], &[budget(), forfeit]),
+        "WrongCardStandard",
+        "forfeit_pnft of a legacy Loan",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1, "the Card stays in Custody");
+}
+
+#[test]
+fn the_core_reclaim_refuses_a_legacy_loan_and_the_legacy_reclaim_a_core_loan() {
+    let mut s = legacy_deposited();
+    let player = s.player_key();
+    let ix = reclaim_ix(&player.pubkey(), &s.k.mint, &pk(COLLECTION), 1);
+    assert_refused(
+        s.w.h.send_logs(&player, &[], &[budget(), ix]),
+        "WrongCardStandard",
+        "the Core reclaim of a legacy Loan",
+    );
+    assert_eq!(s.card_balance(&s.k.custody), 1);
+
+    let mut core = setup();
+    let core_player = Keypair::from_bytes(&core.player.to_bytes()).unwrap();
+    let k = legacy_keys_for(core.card, &core_player.pubkey());
+    let ix = reclaim_legacy_ix(&k, &core_player.pubkey(), 1, None);
+    assert_refused(
+        core.w.h.send_logs(&core_player, &[], &[budget(), ix]),
+        "WrongCardStandard",
+        "reclaim_legacy of a Core Loan",
+    );
+    assert!(
+        loan(&core.w, &core.card).is_some(),
+        "the Core Loan is still open"
+    );
+}

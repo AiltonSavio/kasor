@@ -1,7 +1,7 @@
 // Ticket 77: what a split's page shows (2A while it fills and runs, 3A once the Card is decided), for the Player looking at it.
 import { describe, expect, it } from "vitest";
 import type { SplitSummary } from "../src/lib/packSplit/types";
-import { formatPrice, formatWait, splitScreen } from "../src/lib/packSplit/view";
+import { formatPrice, formatWait, splitCard, splitScreen } from "../src/lib/packSplit/view";
 
 const NOW = 1_800_000_000;
 const ME = "Me11111111111111111111111111111111111111111";
@@ -47,6 +47,11 @@ describe("a split's page", () => {
     });
   });
 
+  it("says, while it opens, when everyone is paid back if the Card cannot be decided", () => {
+    const split = grade({ state: "Paid" });
+    expect(splitScreen(split, ME, NOW)).toMatchObject({ stage: "opening", paidBackBy: split.decideDeadline });
+  });
+
   it("names the steps after it fills: buying, then opening", () => {
     expect(splitScreen(grade({ state: "Full" }), ME, NOW).stage).toBe("buying");
     expect(splitScreen(grade({ state: "Paid" }), ME, NOW).stage).toBe("opening");
@@ -85,5 +90,45 @@ describe("a split's prices", () => {
     expect(formatPrice(15_002_858n)).toBe("$15.00");
     expect(formatPrice(9_997_142n)).toBe("$10.00");
     expect(formatPrice(2_830_000n)).toBe("$2.83");
+  });
+});
+
+describe("the split card under Rip (ticket 77, mockup M4)", () => {
+  const prices = [
+    {
+      id: "gen1",
+      title: "Is it a Gen 1 Pokémon?",
+      answers: [
+        { label: "Gen 1 Pokémon", price: "10570000", odds: 38 },
+        { label: "Anything else", price: "14430000", odds: 62 },
+      ],
+    },
+    {
+      id: "tier",
+      title: "Which tier?",
+      answers: [
+        { label: "Common", price: "14840000", odds: 75 },
+        { label: "Epic", price: "1430000", odds: 1 },
+      ],
+    },
+  ] as never;
+  const filling = (holders: (string | undefined)[], state = "Open") =>
+    ({ state, answers: holders.map((holder) => ({ label: "x", price: "1", holder })) }) as never;
+
+  it("names the cheapest seat on the pack and how many splits are filling, with a dot for each Player in them", () => {
+    expect(splitCard(prices, [filling(["A", undefined]), filling(["B", "C", undefined, undefined])])).toEqual(
+      {
+        line: "2 splits filling · seats from $1.43",
+        players: 3,
+      },
+    );
+  });
+
+  it("says one split, and only the cheapest seat when none is filling", () => {
+    expect(splitCard(prices, [filling(["A", undefined])]).line).toBe("1 split filling · seats from $1.43");
+    expect(splitCard(prices, [filling(["A", "B"], "Full")])).toEqual({
+      line: "Seats from $1.43",
+      players: 0,
+    });
   });
 });
