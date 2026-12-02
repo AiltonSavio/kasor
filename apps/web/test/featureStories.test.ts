@@ -16,16 +16,26 @@ describe("the Predictions story", () => {
       "Pick a side",
       "Pay its price",
       "Right pays $1 a share",
-      "Claim when it settles",
+      "Claim your winnings",
     ]);
   });
-  it("one worked example: 10 Yes shares at 62¢ cost $6.20 and pay $10 if Yes, $0 if No", () => {
+  it("states its figures per share, exactly: Yes at 62¢, No at 38¢, $1 a share if right and $0 if wrong", () => {
     const [, price, payout, claim] = steps.map((s) => s.figure) as GuideFigure[];
     const p = figure(price as GuideFigure, "coins");
-    expect([p.yes.price, p.no.price, p.caption]).toEqual(["62¢", "38¢", "$6.20 buys 10 Yes shares"]);
+    expect([p.yes.price, p.no.price, p.caption]).toEqual(["62¢", "38¢", "One Yes share costs 62¢"]);
     const o = figure(payout as GuideFigure, "coins");
-    expect([o.yes.under, o.no.under, o.no.dim]).toEqual(["$10 if Yes", "$0 if No", true]);
-    expect(figure(claim as GuideFigure, "claim").amount).toBe("$10");
+    expect([o.yes.under, o.no.under, o.no.dim]).toEqual(["$1 if Yes", "$0 if No", true]);
+    const c = figure(claim as GuideFigure, "claim");
+    expect([c.amount, c.caption]).toEqual(["$10", "claimed for 10 Yes shares"]);
+  });
+  it("says the fee and the price's move come out of a bet, since the per-share price alone overstates what it buys", () => {
+    expect(steps[1]?.detail).toMatch(/fee/);
+    expect(steps[1]?.detail).toMatch(/moves the price/);
+  });
+  it("uses the app's own words for a market's end: its result is in (Settle is a Card's sale), and no wallet promise", () => {
+    const text = JSON.stringify(steps);
+    expect(text).not.toMatch(/settle/i);
+    expect(text).not.toMatch(/wallet/i);
   });
   it("never offers to sell a bet: the app has no way to", () => {
     expect(JSON.stringify(steps)).not.toMatch(/sell (it|your|a bet|any|before)|can sell/i);
@@ -47,7 +57,10 @@ describe("the Pack Split story", () => {
     const answers = figure(steps[1]?.figure as GuideFigure, "answers");
     expect(answers.answers.map((a) => a.price)).toEqual(["$9", "$7", "$5", "$4"]);
     expect(answers.answers[answers.picked]?.label).toBe("PSA 10");
-    expect(figure(steps[3]?.figure as GuideFigure, "won").caption).toBe("PSA 10 · yours");
+    expect(figure(steps[3]?.figure as GuideFigure, "repay")).toEqual({
+      kind: "repay",
+      caption: "PSA 10 · yours",
+    });
     expect(figure(steps[0]?.figure as GuideFigure, "seats").caption).toBe("$25 pack → 4 answers");
   });
   it("one key is taken when the Player picks, all four when it is bought", () => {

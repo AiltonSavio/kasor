@@ -4,16 +4,14 @@ import { FILL_MINUTES } from "./packSplit/view";
 
 // The words and figures of the Predictions and Pack Split stories of "How it works" (ticket 104), in the Borrow story's format:
 // one object under the spotlight with its numbers, a one-line title and at most one short line. Each story's numbers are one
-// example: a Yes share at 62¢ bought ten times, and a $25 pack split four ways on the grade of its Card.
+// example: a Yes share at 62¢, and a $25 pack split four ways on the grade of its Card. A prediction's figures are per share:
+// what a bet buys also depends on the fee and on how far it moves the price, which the bet screen shows before approval.
 
-const CENTS = 10_000n; // micro-USDC in a cent
-const YES_CENTS = 62n;
-const SHARES = 10n;
+const YES_CENTS = 62;
+const SHARES = 10;
 
-/** Predictions: pick a side, pay its price, $1 a share if right and $0 if wrong, Claim when it settles. */
+/** Predictions: pick a side, pay its price, $1 a share if right and $0 if wrong, claim once the result is in. */
 export function predictionSteps(): GuideStep[] {
-  const cost = formatUsdc(YES_CENTS * SHARES * CENTS);
-  const payout = formatUsdc(SHARES * 100n * CENTS);
   return [
     {
       title: "Pick a side",
@@ -30,23 +28,29 @@ export function predictionSteps(): GuideStep[] {
       figure: {
         kind: "coins",
         yes: { face: "Yes", price: `${YES_CENTS}¢` },
-        no: { face: "No", price: `${100n - YES_CENTS}¢` },
-        caption: `${cost} buys ${SHARES} Yes shares`,
+        no: { face: "No", price: `${100 - YES_CENTS}¢` },
+        caption: `One Yes share costs ${YES_CENTS}¢`,
       },
+      detail:
+        "A small fee comes out of each bet, and a large bet moves the price as it buys. The bet screen shows what yours pays before you approve it.",
     },
     {
       title: "Right pays $1 a share",
       line: "Wrong pays $0.",
       figure: {
         kind: "coins",
-        yes: { face: "Yes", under: `${payout} if Yes` },
+        yes: { face: "Yes", under: "$1 if Yes" },
         no: { face: "No", under: "$0 if No", dim: true },
       },
     },
     {
-      title: "Claim when it settles",
-      line: "After the market closes and settles, claim to your wallet.",
-      figure: { kind: "claim", amount: payout, caption: "claimed" },
+      title: "Claim your winnings",
+      line: "Once the market closes and its result is in.",
+      figure: {
+        kind: "claim",
+        amount: formatUsdc(BigInt(SHARES) * 1_000_000n),
+        caption: `claimed for ${SHARES} Yes shares`,
+      },
     },
   ];
 }
@@ -74,7 +78,8 @@ export function splitSteps(): GuideStep[] {
     {
       title: "Pay your share",
       line: `Together the answers pay the $${PACK_PRICE}.`,
-      detail: `Each answer's price is its share of the value the pack's last 1,000 pulls carried for it, in whole cents. The prices add up to the pack's price.`,
+      detail:
+        "Each answer's price follows what the machine's recent pulls were worth for it, in whole cents, with a small minimum. The prices add up to the pack's price.",
       figure: {
         kind: "answers",
         question: "What grade?",
@@ -90,7 +95,7 @@ export function splitSteps(): GuideStep[] {
     {
       title: "The true answer wins",
       line: "The Card goes to the Player holding it.",
-      figure: { kind: "won", caption: `${mine.label} · yours` },
+      figure: { kind: "repay", caption: `${mine.label} · yours` },
     },
     {
       title: "Not full? Money back",

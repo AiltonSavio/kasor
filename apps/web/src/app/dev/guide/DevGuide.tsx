@@ -1,5 +1,5 @@
 // DEV ONLY: How it works open on one step of one story (Borrow at /dev/guide/<n>, the others at /dev/guide/<story>/<n>; ticket
-// 104) as before a first purchase, for the approved screenshots, the layout check
+// 104), Borrow as before a first purchase and the others as offered on a first visit, for the approved screenshots, the layout check
 // (scripts/check-guide.mjs) and the phone. `?measure` walks every step of the story from the one given and then lists, per step, how
 // far its content sits from the middle of the space between the progress bar and Next (ticket 50 allows 24 px), or, for a step
 // taller than that space, whether it scrolls with both its ends reachable. The figures
@@ -144,5 +144,14 @@ export function DevGuide({ story, params }: { story: StoryId; params: Promise<{ 
       </main>
     );
   if (ended) return <p id="guide-ended">{ended}</p>;
-  return <GuideStory story={story} purchase startAt={at} limits={DECLARED_LIMITS} onEnd={setEnded} />;
+  // Borrow is shown as before a first purchase (with Skip); the other stories as offered on a first visit (no Skip)
+  return (
+    <GuideStory
+      story={story}
+      purchase={story === "borrow"}
+      startAt={at}
+      limits={DECLARED_LIMITS}
+      onEnd={setEnded}
+    />
+  );
 }

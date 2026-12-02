@@ -64,40 +64,40 @@ const STORIES = [
 for (const [w, h] of VIEWPORTS) {
   await viewport(w, h);
   for (const story of STORIES) {
-  const size = `${w}x${h} ${story.name}`;
-  await load(`/dev/guide/${story.at}1?measure`);
-  const done = await waitFor(`!!document.querySelector("#guide-measure-json")`, 60_000);
-  check(`${size}: every step measured`, done);
-  if (!done) continue;
-  const rows = JSON.parse(await js(`document.querySelector("#guide-measure-json").textContent`));
-  check(`${size}: ${story.steps} steps`, rows.length === story.steps, `${rows.length}`);
-  for (const r of rows) {
-    if (r.overflows) {
-      check(`${size} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
-    } else {
-      check(`${size} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
-      check(`${size} step ${r.step}: nothing reaches the head row or Next`, r.clear);
+    const size = `${w}x${h} ${story.name}`;
+    await load(`/dev/guide/${story.at}1?measure`);
+    const done = await waitFor(`!!document.querySelector("#guide-measure-json")`, 60_000);
+    check(`${size}: every step measured`, done);
+    if (!done) continue;
+    const rows = JSON.parse(await js(`document.querySelector("#guide-measure-json").textContent`));
+    check(`${size}: ${story.steps} steps`, rows.length === story.steps, `${rows.length}`);
+    for (const r of rows) {
+      if (r.overflows) {
+        check(`${size} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+      } else {
+        check(`${size} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+        check(`${size} step ${r.step}: nothing reaches the head row or Next`, r.clear);
+      }
+      check(`${size} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
+      check(`${size} step ${r.step}: the title fits the width`, r.titleFits);
     }
-    check(`${size} step ${r.step}: the title is one line`, r.titleLines === 1, `${r.titleLines} lines`);
-    check(`${size} step ${r.step}: the title fits the width`, r.titleFits);
-  }
-  const tops = new Set(rows.map((r) => r.nextTop));
-  check(`${size}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));
-  if (w < h && story.at === "") {
-    await load("/dev/guide/2");
-    await waitFor(`!!document.documentElement.dataset.guideReady`);
-    const lines = await js(`new Set([...document.querySelectorAll(".g-labels li")].map((l) => Math.round(l.getBoundingClientRect().top))).size`);
-    check(`${w}x${h}: Keep, Sell for $51 and Borrow on one line`, lines === 1, `${lines} lines`);
-  }
-  if (SHOTS) {
-    for (let i = 1; i <= story.steps; i++) {
-      await load(`/dev/guide/${story.at}${i}`);
-      await waitFor(`!!document.querySelector("dialog.story[open]")`);
-      await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
-      await settle();
-      await tab.shot(join(SHOTS, `guide-${story.at.replace("/", "-")}${i}-${w}x${h}.png`));
+    const tops = new Set(rows.map((r) => r.nextTop));
+    check(`${size}: Next at the same height on every step`, tops.size === 1, [...tops].join(", "));
+    if (w < h && story.at === "") {
+      await load("/dev/guide/2");
+      await waitFor(`!!document.documentElement.dataset.guideReady`);
+      const lines = await js(`new Set([...document.querySelectorAll(".g-labels li")].map((l) => Math.round(l.getBoundingClientRect().top))).size`);
+      check(`${w}x${h}: Keep, Sell for $51 and Borrow on one line`, lines === 1, `${lines} lines`);
     }
-  }
+    if (SHOTS) {
+      for (let i = 1; i <= story.steps; i++) {
+        await load(`/dev/guide/${story.at}${i}`);
+        await waitFor(`!!document.querySelector("dialog.story[open]")`);
+        await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
+        await settle();
+        await tab.shot(join(SHOTS, `guide-${story.at.replace("/", "-")}${i}-${w}x${h}.png`));
+      }
+    }
   }
 }
 
@@ -105,25 +105,26 @@ for (const [w, h] of VIEWPORTS) {
 // keeps its X on screen, and a step fits centred or scrolls with both ends reachable; nothing is cut off or overlaps
 for (const [w, h] of VIEWPORTS) {
   await viewport(w, h);
-  for (const story of STORIES)
-  for (let i = 1; i <= story.steps; i++) {
-    await load(`/dev/guide/${story.at}${i}`);
-    await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
-    await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
-    await settle();
-    await js(SCALE_TEXT);
-    await settle();
-    const r = await js(`window.measureGuide()`);
-    const x = await js(`(() => { const r = document.querySelector(".story-x").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; })()`);
-    const tag = `${w}x${h} ${story.name} at 120% text, step ${i}`;
-    check(`${tag}: the X stays on screen`, x);
-    check(`${tag}: the title fits the width in at most two lines`, r.titleFits && r.titleLines <= 2, `${r.titleLines} lines`);
-    if (r.overflows) check(`${tag}: taller than the space, it scrolls with both ends reachable`, r.reachable);
-    else {
-      check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
-      check(`${tag}: nothing reaches the head row or Next`, r.clear);
+  for (const story of STORIES) {
+    for (let i = 1; i <= story.steps; i++) {
+      await load(`/dev/guide/${story.at}${i}`);
+      await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+      await js(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))`);
+      await settle();
+      await js(SCALE_TEXT);
+      await settle();
+      const r = await js(`window.measureGuide()`);
+      const x = await js(`(() => { const r = document.querySelector(".story-x").getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; })()`);
+      const tag = `${w}x${h} ${story.name} at 120% text, step ${i}`;
+      check(`${tag}: the X stays on screen`, x);
+      check(`${tag}: the title fits the width in at most two lines`, r.titleFits && r.titleLines <= 2, `${r.titleLines} lines`);
+      if (r.overflows) check(`${tag}: taller than the space, it scrolls with both ends reachable`, r.reachable);
+      else {
+        check(`${tag}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
+        check(`${tag}: nothing reaches the head row or Next`, r.clear);
+      }
+      if (SHOTS && (w === 360 || w === 740)) await tab.shot(join(SHOTS, `guide-${story.at.replace("/", "-")}${i}-${w}x${h}-text120.png`));
     }
-    if (SHOTS && (w === 360 || w === 740)) await tab.shot(join(SHOTS, `guide-${story.at.replace("/", "-")}${i}-${w}x${h}-text120.png`));
   }
 }
 
@@ -277,6 +278,26 @@ check("740x360 step 3: once still, a tap on the right moves on", (await step())?
 await viewport(400, 850);
 await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
+// 2c. tap to move in a story offered on a first visit (ticket 104): the same zones, and no Skip in its head row
+await viewport(390, 844);
+await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+await load("/dev/guide/predictions/2");
+await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+check("Predictions: no Skip when offered on a first visit", await js(`!document.querySelector("dialog.story .story-skip")`));
+await tapAt(60, 300);
+await settle();
+check("Predictions 390x844: a tap on the left third goes back (step 2 to 1)", (await step())?.startsWith("Step 1 of 4"), await step());
+await tapAt(330, 300);
+await settle();
+check("Predictions 390x844: a tap on the right goes on (step 1 to 2)", (await step())?.startsWith("Step 2 of 4"), await step());
+await load("/dev/guide/split/5");
+await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
+await tapAt(330, 300);
+await settle();
+check("Pack Split 390x844: a tap on the right of the last step does not finish it", (await step())?.startsWith("Step 5 of 5") && (await ended()) === null, await step());
+await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+await viewport(400, 850);
+
 // 3. reduced motion: only a short fade, nothing that moves
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 await load("/dev/guide/1");
@@ -307,6 +328,18 @@ for (const [path, title, key] of [
   await sleep(2500);
   check(`second visit to ${path}: no story`, !(await js(`!!document.querySelector("dialog.story[open]")`)));
 }
+// an offered story closes when the Player goes back, and counts as seen
+await load("/cards");
+await sleep(1500);
+await js(`localStorage.removeItem("card-margin:guide-seen:predictions"); 1`);
+await js(`document.querySelector('a[href="/predictions"]').click()`);
+check("a first visit to /predictions by its link: the story opens", await storyShown());
+await js(`history.back()`);
+await sleep(1500);
+check(
+  "Back from it: the story closes and is not offered again",
+  !(await js(`!!document.querySelector("dialog.story[open]")`)) && (await js(`localStorage.getItem("card-margin:guide-seen:predictions")`)) === "1",
+);
 await js(`localStorage.clear(); 1`);
 await load("/cards");
 await sleep(2500);

@@ -8292,8 +8292,7 @@ dialog.story::backdrop {
 /* ---- the Predictions story (ticket 104, cover C1): the Yes and No coins, their words engraved on blank enamel by code ---- */
 .g-coins,
 .g-claim,
-.g-seats,
-.g-answers {
+.g-seats {
   position: relative;
 }
 

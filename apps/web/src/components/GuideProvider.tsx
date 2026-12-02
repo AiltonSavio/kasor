@@ -67,10 +67,13 @@ const K_SEAL = "/guide/seal-k.webp";
 const NODE = "/guide/node.webp";
 const COIN = { yes: "/guide/coin-yes.webp", no: "/guide/coin-no.webp" };
 const KEY = { gold: "/guide/key-gold.webp", brass: "/guide/key-brass.webp" };
-/** The sample pack of the Pack Split story: the $25 Pokémon pouch. */
-const SPLIT_POUCH = packArtFor({ name: "", price: 25, category: "Pokémon" });
+/** The pouch a Pack Split figure stands around: its pack's own. */
+const pouchOf = (figure: { price: number; category: string }) =>
+  packArtFor({ name: "", price: figure.price, category: figure.category });
 
 /** The art each step shows: the next step's is fetched while this one is read. */
+const artOf = (figure: GuideFigure): string[] =>
+  figure.kind === "seats" ? [pouchOf(figure), ...ART.seats] : ART[figure.kind];
 const ART: Record<GuideFigure["kind"], string[]> = {
   pack: [TORN_PACK, SLAB],
   choices: [SLAB],
@@ -80,9 +83,8 @@ const ART: Record<GuideFigure["kind"], string[]> = {
   timeline: [NODE],
   coins: [COIN.yes, COIN.no],
   claim: [COIN.yes, SEAL],
-  seats: [SPLIT_POUCH, KEY.gold, KEY.brass],
+  seats: [KEY.gold, KEY.brass],
   answers: [KEY.gold],
-  won: [SLAB, SEAL],
 };
 
 /** The sample Card in its slab, on the vault's floor; marked Example where it could read as the Player's own. */
@@ -243,10 +245,12 @@ function Figure({ figure }: { figure: GuideFigure }) {
               {figure.caption}
             </span>
           </Slab>
-          <p className="g-big g-paid">
-            {figure.amount}
-            <span className="g-big-label">paid back</span>
-          </p>
+          {figure.amount ? (
+            <p className="g-big g-paid">
+              {figure.amount}
+              <span className="g-big-label">paid back</span>
+            </p>
+          ) : null}
         </div>
       );
     case "split":
@@ -312,7 +316,7 @@ function Figure({ figure }: { figure: GuideFigure }) {
           <div className="g-seats-stage">
             <PackFace
               className="g-seats-pack"
-              src={SPLIT_POUCH}
+              src={pouchOf(figure)}
               price={figure.price}
               category={figure.category}
             />
@@ -347,17 +351,6 @@ function Figure({ figure }: { figure: GuideFigure }) {
               </li>
             ))}
           </ul>
-        </div>
-      );
-    case "won":
-      return (
-        <div className="story-fig g-repay g-won">
-          <Slab example>
-            <span className="g-plaque">
-              <Check />
-              {figure.caption}
-            </span>
-          </Slab>
         </div>
       );
   }
@@ -428,7 +421,7 @@ export function GuideStory({
   }, [shown]);
   const last = s.index === steps.length - 1;
   const coming = steps[s.index + 1];
-  if (coming) for (const src of ART[coming.figure.kind]) preload(src, { as: "image" });
+  if (coming) for (const src of artOf(coming.figure)) preload(src, { as: "image" });
   const close = () => onEnd(purchase ? "cancelled" : "skipped");
   const next = () => {
     if (s.next() === "finished") onEnd("finished");
@@ -595,7 +588,6 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     [show, guideFor],
   );
 
-  // The browser's Back (or any move to another page) while the guide is open for a purchase cancels it.
   const pathname = usePathname();
   // The first time the Player opens Predictions or Pack Split, that feature's story is offered once (ticket 104).
   useEffect(() => {
@@ -603,13 +595,15 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     const offer = storyToOffer(pathname, (id) => !guideFor(id).shouldShow());
     if (offer) void show(offer, false);
   }, [pathname, open, guideFor, show]);
+
+  // The browser's Back (or any move to another page) closes an open story: before a purchase it cancels the purchase.
   const openedAt = useRef(pathname);
   useEffect(() => {
     if (!open) {
       openedAt.current = pathname;
       return;
     }
-    if (purchase && pathname !== openedAt.current) end("cancelled");
+    if (pathname !== openedAt.current) end(purchase ? "cancelled" : "skipped");
     // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of page matters
   }, [pathname, purchase, open, end]);
 

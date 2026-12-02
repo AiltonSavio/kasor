@@ -23,8 +23,8 @@ export type GuideFigure =
       fill: number;
       notes: [string, string];
     }
-  /** What is paid back, and the Card staying. */
-  | { kind: "repay"; amount: string; caption: string }
+  /** The sample Card with a plaque on it (what it now is), and what was paid back when there is an amount. */
+  | { kind: "repay"; amount?: string; caption: string }
   /** The Buyback Price's seal split into the Loan and what is left. */
   | { kind: "split"; price: string; loan: string; rest: string; fraction: number }
   /** A short timeline of three points. */
@@ -36,9 +36,7 @@ export type GuideFigure =
   /** A pack's pouch with one key per answer around it, the taken ones gold. */
   | { kind: "seats"; price: number; category: string; taken: number; of: number; caption: string }
   /** A Pack Split's question with its answers and their prices, the Player's one marked. */
-  | { kind: "answers"; question: string; answers: { label: string; price: string }[]; picked: number }
-  /** The sample Card with the true answer on its plaque. */
-  | { kind: "won"; caption: string };
+  | { kind: "answers"; question: string; answers: { label: string; price: string }[]; picked: number };
 
 /** One coin of a prediction: the word on its face, an optional price under the word and a figure under the coin. */
 export type GuideCoin = { face: string; price?: string; under?: string; dim?: boolean };
