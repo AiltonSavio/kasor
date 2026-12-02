@@ -46,7 +46,7 @@
   --tab-h: 58px;
   --floor: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px));
   /* the window's height a screen has to itself: the first screen of a page is laid out in it */
-  --screen-h: calc(100svh - var(--tab-h));
+  --screen-h: calc(100svh - var(--floor));
   color-scheme: dark;
 }
 
@@ -2280,7 +2280,7 @@ p > .btn.text:first-child {
   min-width: 220px;
 }
 
-/* the visitor with no wallet: one quiet line under the way to the packs */
+/* a Player with no wallet: one quiet line under the way to the packs */
 .empty-connect {
   margin: 0;
   color: var(--steel);
@@ -8544,10 +8544,10 @@ button.rcpt-name::after {
 /* the buttons stay in view at the bottom; they sit last in the page, so scrolled to the end every row is above them */
 .rcpt-screen .actions {
   position: sticky;
-  bottom: var(--tab-h);
+  bottom: var(--floor);
   z-index: 1;
   margin-top: auto;
-  padding: 14px 0 calc(16px + env(safe-area-inset-bottom));
+  padding: 14px 0 16px;
   background: linear-gradient(to bottom, transparent, var(--ground) 18%);
 }
 

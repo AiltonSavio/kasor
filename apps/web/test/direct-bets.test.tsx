@@ -164,19 +164,11 @@ describe("a wallet betting its own USDC", () => {
   });
 });
 
-describe("a visitor with no wallet (ticket 97: Predictions is reachable before connecting)", () => {
+describe("a Player with no wallet (ticket 97: Predictions is reachable before connecting)", () => {
   it("sees the open markets and their prices, and the bet's button connects a wallet", async () => {
     const connect = vi.fn();
-    const onBet = vi.fn();
     await act(async () =>
-      root.render(
-        <DirectBets
-          fixture={{ markets: [market], now: NOW }}
-          balance={undefined}
-          onBet={onBet}
-          connect={connect}
-        />,
-      ),
+      root.render(<DirectBets fixture={{ markets: [market], now: NOW }} connect={connect} />),
     );
     expect(node.textContent).toContain("Will it be even?");
     await click("Will it be even?");
@@ -185,6 +177,5 @@ describe("a visitor with no wallet (ticket 97: Predictions is reachable before c
     expect(node.textContent).not.toContain("Place bet");
     await click("Connect wallet to bet");
     expect(connect).toHaveBeenCalledTimes(1);
-    expect(onBet).not.toHaveBeenCalled();
   });
 });

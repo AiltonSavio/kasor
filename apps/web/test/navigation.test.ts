@@ -168,8 +168,8 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/screens/owned")).toBe("cards");
     expect(tab("/dev/forfeit/live")).toBe("cards");
     expect(tab("/dev/predict/open")).toBe("cards");
-    expect(tab("/dev/screens/direct-bets-visitor")).toBe("predictions");
-    expect(tab("/dev/screens/yours-visitor")).toBe("cards");
+    expect(tab("/dev/screens/direct-bets-no-wallet")).toBe("predictions");
+    expect(tab("/dev/screens/yours-no-wallet")).toBe("cards");
   });
 
   it("a gallery, a full-screen flow and a real address stand for nothing", () => {

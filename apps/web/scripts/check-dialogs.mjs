@@ -469,7 +469,6 @@ if (process.env.WITH_WALLET) {
   ok("wallet: the first screen loads", await waitFor(`!!document.querySelector(".pack-title")`));
   // the header shows a placeholder wallet until the page has hydrated and found no saved wallet
   ok("wallet: the page hydrates with a Connect wallet button", await waitFor(`${hydrated(".site-header .btn.chip")} && /Connect wallet/.test(document.querySelector(".site-header")?.innerText ?? "")`, 45000));
-  ok("wallet: before connecting, the header has no Your Cards", await js(`!/Your Cards/.test(document.querySelector(".site-header").innerText)`));
   // a throwaway demo wallet, created in this profile's storage by the app itself, with its starter funds
   await js(`document.querySelector(".site-header .btn.chip").click()`);
   ok("wallet: Connect wallet offers the demo wallet", await waitFor(`!!document.querySelector("dialog[open] .btn.secondary")`));

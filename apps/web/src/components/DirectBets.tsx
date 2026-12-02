@@ -37,15 +37,23 @@ export function DirectBets({
   initial,
   connect,
 }: {
-  /** The wallet's USDC; unknown while it is being read. */
-  balance: bigint | undefined;
-  onBet: (pick: PmPick, amount: bigint) => Promise<DirectResult>;
   fixture?: { markets: Market[]; now: number };
-  /** No wallet is connected: the markets and their prices are shown, and the bet's button connects one. */
-  connect?: () => void;
   /** Where the ticket starts, for the fixture screens. */
   initial?: Extract<TicketSelection, { tab: "predictions" }>;
-}) {
+} & (
+  | {
+      /** The wallet's USDC; unknown while it is being read. */
+      balance: bigint | undefined;
+      onBet: (pick: PmPick, amount: bigint) => Promise<DirectResult>;
+      connect?: undefined;
+    }
+  | {
+      /** No wallet is connected: the markets and their prices are shown, and the bet's button connects one. */
+      connect: () => void;
+      balance?: undefined;
+      onBet?: undefined;
+    }
+)) {
   const [selection, setSelection] = useState<Extract<TicketSelection, { tab: "predictions" }>>(
     initial ?? defaultPredictions,
   );
@@ -128,7 +136,7 @@ export function DirectBets({
         disabled={busy || !inRange}
         connect={connect}
         onBuy={async (pick) => {
-          if (!inRange || typed === undefined) return;
+          if (!onBet || !inRange || typed === undefined) return;
           setBusy(true);
           setDone(undefined);
           try {

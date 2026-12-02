@@ -22,32 +22,27 @@ export function PredictionsScreen() {
       <SiteHeader />
       <main className="cards-screen predictions-screen">
         <PredictionsTitle balance={balance} />
-        {!wallet ? (
-          restoring ? (
-            <MarketsSkeleton />
-          ) : (
-            // a visitor looks before connecting: the markets and their prices, with the bet's button connecting a wallet
-            <DirectBets
-              balance={undefined}
-              connect={openConnect}
-              onBet={async () => ({ placed: false, maybe: false })}
-            />
-          )
+        {!wallet && restoring ? (
+          <MarketsSkeleton />
         ) : (
           <>
+            {/* one list before and after connecting, so the market and side a Player picked while looking are kept */}
             <DirectBets
-              key={wallet.address}
-              balance={balance}
-              onBet={async (pick, amount) => {
-                const result = await betWithOwnUsdc(wallet, pick, amount);
-                if (result.placed || result.maybe) {
-                  setPlaced((n) => n + 1);
-                  notifyFunded();
-                }
-                return result;
-              }}
+              {...(wallet
+                ? {
+                    balance,
+                    onBet: async (pick, amount) => {
+                      const result = await betWithOwnUsdc(wallet, pick, amount);
+                      if (result.placed || result.maybe) {
+                        setPlaced((n) => n + 1);
+                        notifyFunded();
+                      }
+                      return result;
+                    },
+                  }
+                : { connect: openConnect })}
             />
-            <PmWalletPositions rows key={`${wallet.address}:${placed}`} owner={wallet.address} />
+            {wallet && <PmWalletPositions rows key={`${wallet.address}:${placed}`} owner={wallet.address} />}
           </>
         )}
       </main>

@@ -228,21 +228,21 @@ function PmTicketFixture({
 }
 
 /** A wallet's own bets: the list of markets, a chosen market, and a wallet with no USDC. */
-function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" | "visitor" }) {
-  const balance = view === "visitor" ? undefined : view === "empty" ? 0n : 48_200_000n;
+function DirectBetsFixture({ view }: { view: "list" | "chosen" | "empty" | "no-wallet" }) {
+  const balance = view === "no-wallet" ? undefined : view === "empty" ? 0n : 48_200_000n;
   return (
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
         <PredictionsTitle balance={balance} />
         <DirectBets
-          balance={balance}
           fixture={{ markets: PM_MARKETS, now: PM_NOW }}
           initial={
             view === "chosen" ? { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" } : undefined
           }
-          {...(view === "visitor" ? { connect: () => {} } : {})}
-          onBet={async () => ({ placed: false, maybe: false })}
+          {...(view === "no-wallet"
+            ? { connect: () => {} }
+            : { balance, onBet: async () => ({ placed: false, maybe: false }) })}
         />
         {(view === "list" || view === "chosen") && (
           <section className="pos-section" aria-labelledby="pos-heading">
@@ -434,9 +434,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "direct-bets") return <DirectBetsFixture view="list" />;
   if (name === "direct-bets-chosen") return <DirectBetsFixture view="chosen" />;
   if (name === "direct-bets-empty") return <DirectBetsFixture view="empty" />;
-  // ticket 97: the two tabs a visitor opens before connecting a wallet
-  if (name === "direct-bets-visitor") return <DirectBetsFixture view="visitor" />;
-  if (name === "yours-visitor") {
+  // ticket 97: the two tabs a Player opens before connecting a wallet
+  if (name === "direct-bets-no-wallet") return <DirectBetsFixture view="no-wallet" />;
+  if (name === "yours-no-wallet") {
     return (
       <div className="page">
         <SiteHeader />

@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountMenu } from "../src/components/AccountMenu";
 import { HeaderLinks, TabBar } from "../src/components/Navigation";
 import { SiteHeader } from "../src/components/SiteHeader";
-import { navState } from "../src/lib/navigation";
 
 const state = vi.hoisted(() => ({
   path: "/",
@@ -76,16 +75,15 @@ describe("the phone's tab bar", () => {
     ]);
   });
 
-  it("is put away, out of reach of taps, keys and screen readers, while a full-screen flow is up", () => {
-    const leave = navState.enter("rip");
-    try {
-      const html = renderToStaticMarkup(<TabBar />);
-      expect(html).toMatch(/^<nav class="tabbar" aria-label="Main" inert=""/);
-    } finally {
-      leave();
-    }
-    expect(renderToStaticMarkup(<TabBar />)).not.toContain("inert");
+  it("is put away by its look as well as its reach", () => {
     expect(css).toMatch(/\.tabbar\[inert\] \{\s*visibility: hidden;/);
+  });
+
+  it("each full-screen flow says it is up from the component that takes the window", () => {
+    const src = (file: string) => readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
+    expect(src("rip3d/Rip3D.tsx")).toMatch(/export function Rip3D\([^)]*\) \{\s*useFullScreenFlow\("rip"\);/);
+    expect(src("GuideProvider.tsx")).toMatch(/function StoryDialog\([\s\S]*?useFullScreenFlow\("guide"\);/);
+    expect(src("CardWait.tsx")).toMatch(/export function CardWait\([\s\S]*?useFullScreenFlow\("approval"\);/);
   });
 
   it("is on every screen: the layout draws it once, beside the pages", () => {

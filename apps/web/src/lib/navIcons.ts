@@ -1,12 +1,10 @@
 /**
  * The navigation's icons, in the chip icons' two tones (`categoryIcon.ts`): the outline in `currentColor` and one brass
- * accent, in the same 240 view. Plain drawings until the tab bar's look is picked (ticket 96).
+ * accent, in the same 240 view.
  */
-import { cardsIcon } from "./cardsIcon";
+import { BRASS, cardsIcon } from "./cardsIcon";
 import { circle, type IconShape } from "./categoryIcon";
 import type { Tab } from "./navigation";
-
-const BRASS = "#C9A55C";
 
 /** A sealed pack: its crimped top edge, the pouch and the seal on its face. */
 const packIcon = (): IconShape[] => [

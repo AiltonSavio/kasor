@@ -12,12 +12,12 @@ export function useNavItems(): NavItem[] {
 }
 
 export function useBarHidden(): boolean {
-  return useSyncExternalStore(navState.subscribe, navState.barHidden, navState.barHidden);
+  return useSyncExternalStore(navState.subscribe, navState.barHidden, () => false);
 }
 
 /** A full-screen flow says it is up: the tab bar is put away until it ends. */
-export function useFullScreenFlow(flow: Flow, up = true): void {
-  useEffect(() => (up ? navState.enter(flow) : undefined), [flow, up]);
+export function useFullScreenFlow(flow: Flow): void {
+  useEffect(() => navState.enter(flow), [flow]);
 }
 
 /** A fixture screen says which real screen it shows, so the navigation marks that screen's tab. */

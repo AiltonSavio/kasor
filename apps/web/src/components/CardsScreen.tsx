@@ -45,7 +45,7 @@ import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
 /**
- * The invitation of an empty Your Cards: the packs, one line and the way to them. A visitor with no wallet gets the same,
+ * The invitation of an empty Your Cards: the packs, one line and the way to them. A Player with no wallet gets the same,
  * and a way to connect the wallet that holds their Cards.
  */
 export function NoCards({ connect }: { connect?: () => void }) {
