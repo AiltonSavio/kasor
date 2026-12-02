@@ -238,14 +238,33 @@ export function MarketsSkeleton() {
   );
 }
 
-/** No market is open: one sentence and a way to the packs. */
+/** One of the empty list's coins: the blank enamel art with its side's word engraved by code, as How it works draws them. */
+function EmptyCoin({ side }: { side: "yes" | "no" }) {
+  return (
+    <span className={`mk-empty-coin mk-empty-coin-${side}`}>
+      {/* biome-ignore lint/performance/noImgElement: static coin art */}
+      <img className="mk-empty-art" src={`/guide/coin-${side}.webp`} alt="" draggable={false} />
+      <svg className="mk-empty-art" viewBox="0 0 100 100" aria-hidden="true">
+        <text className="mk-empty-word" x="50" y="61" textAnchor="middle">
+          {side === "yes" ? "Yes" : "No"}
+        </text>
+      </svg>
+    </span>
+  );
+}
+
+/** No market is open: the Yes and No coins, one sentence and the main way to the packs, as Your Cards says it has none. */
 function NoMarkets() {
   return (
-    <div className="mk-none">
-      <p className="mk-none-line" role="status">
+    <div className="cards-empty mk-empty">
+      <div className="mk-empty-coins" aria-hidden="true">
+        <EmptyCoin side="no" />
+        <EmptyCoin side="yes" />
+      </div>
+      <p className="empty-line" role="status">
         No markets are open right now.
       </p>
-      <Button href={HOME} size="compact">
+      <Button variant="primary" className="empty-cta" href={HOME}>
         Rip a pack
       </Button>
     </div>
