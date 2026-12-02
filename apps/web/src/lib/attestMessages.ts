@@ -19,6 +19,7 @@ const CANNOT_BORROW = new Set([
   "pnft-not-enabled",
   "legacy-not-enabled",
   "card-not-a-pnft",
+  "card-not-a-legacy-nft",
   "card-not-collector-crypts",
   "card-encumbered",
   "card-not-held",
@@ -84,6 +85,7 @@ export const PLAIN: Record<string, string> = {
   "pnft-not-enabled": "Borrowing against this kind of Card is not open yet.",
   "legacy-not-enabled": "Borrowing against this kind of Card is not open yet.",
   "card-not-a-pnft": "We could not read this Card's details, so we cannot lend against it.",
+  "card-not-a-legacy-nft": "We could not read this Card's details, so we cannot lend against it.",
   "card-not-collector-crypts": "This Card is not one we can lend against.",
   "card-encumbered":
     "This Card is locked, or someone else has a permission on it, so we cannot lend against it.",
@@ -134,6 +136,7 @@ export const CARD_TAIL_REASONS = new Set([
   "pnft-not-enabled",
   "legacy-not-enabled",
   "card-not-a-pnft",
+  "card-not-a-legacy-nft",
   "card-not-collector-crypts",
   "card-encumbered",
   "card-not-held",

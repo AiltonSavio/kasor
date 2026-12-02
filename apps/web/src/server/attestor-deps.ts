@@ -108,6 +108,7 @@ export function createPreflightDeps(input: {
     allowedPlayers: input.gate.allowedPlayers,
     allowance: input.gate.allowance,
     pnft: input.gate.pnft,
+    legacy: input.gate.legacy,
     alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
   };
 }
