@@ -937,17 +937,20 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     let before = snapshot(&f);
     let error = forfeit(&mut f, 1).expect_err("frozen Card");
     let lines: Vec<&str> = error.lines().collect();
-    let closed_at = lines
-        .iter()
-        .position(|l| l.ends_with("Instruction: CloseAccount"))
-        .expect("the receipt account was closed before the Card moved");
     let failed_at = lines
         .iter()
         .position(|l| l.starts_with(&format!("Program {CORE_PROGRAM} failed")))
         .expect("Metaplex Core's transfer failed");
-    assert!(
-        failed_at > closed_at,
-        "the Core failure came after the sweep: {error}"
+    // p-token, mainnet's token program, logs no instruction names. The sweep is the forfeiture's only token calls: the
+    // receipt's transfer, then its close.
+    let token_done = format!("Program {} success", anchor_spl::token::ID);
+    assert_eq!(
+        lines[..failed_at]
+            .iter()
+            .filter(|l| **l == token_done)
+            .count(),
+        2,
+        "the receipt was swept and closed before the Card moved: {error}"
     );
     assert_eq!(
         lines[failed_at],

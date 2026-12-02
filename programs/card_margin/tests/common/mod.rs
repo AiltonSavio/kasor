@@ -323,6 +323,11 @@ impl Harness {
         if !self.held_blockhash {
             self.svm.expire_blockhash();
         }
+        if std::env::var_os("CU_REPORT").is_some() {
+            if let Ok(landed) = &result {
+                report_cu(&landed.logs);
+            }
+        }
         result
             .map(|meta| meta.logs)
             .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
@@ -477,10 +482,11 @@ pub fn set_token_account(
     data[32..64].copy_from_slice(&owner.to_bytes());
     data[64..72].copy_from_slice(&amount.to_le_bytes());
     data[108] = 1;
+    let lamports = svm.minimum_balance_for_rent_exemption(data.len());
     svm.set_account(
         *address,
         Account {
-            lamports: 2_039_280,
+            lamports,
             data,
             owner: anchor_spl::token::ID,
             executable: false,
@@ -497,6 +503,26 @@ pub fn program_cu(logs: &[String]) -> u64 {
         .filter_map(|l| l.split("consumed ").nth(1)?.split(' ').next()?.parse().ok())
         .next_back()
         .expect("a compute unit line from card_margin")
+}
+
+/// With `CU_REPORT` set, prints `CU_REPORT <instruction> <units>` for each card_margin instruction a landed transaction
+/// ran, to compare builds (run with `--nocapture`).
+fn report_cu(logs: &[String]) {
+    let (invoked, consumed) = (
+        format!("Program {} invoke [1]", card_margin::ID),
+        format!("Program {} consumed ", card_margin::ID),
+    );
+    let mut name = None;
+    for line in logs {
+        if *line == invoked {
+            name = None;
+        } else if let Some(n) = line.strip_prefix("Program log: Instruction: ") {
+            name = name.or(Some(n));
+        } else if let Some(rest) = line.strip_prefix(consumed.as_str()) {
+            let units = rest.split(' ').next().unwrap_or("?");
+            println!("CU_REPORT {} {units}", name.unwrap_or("?"));
+        }
+    }
 }
 
 /// A fixed key, so the figures that depend on address searches are the same in every run.

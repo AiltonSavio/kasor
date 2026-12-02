@@ -10,14 +10,6 @@ use solana_sdk::{
 
 pub struct Svm(litesvm::LiteSVM);
 
-/// Mainnet features held back, so the tests run as they did on LiteSVM 0.6: SPL Token rather than p-token, and rent at
-/// 6,960 lamports a byte rather than SIMD-0437's 5,080.
-const HELD_BACK: [solana_address::Address; 3] = [
-    agave_feature_set::replace_spl_token_with_p_token::id(),
-    agave_feature_set::set_lamports_per_byte_to_6333::id(),
-    agave_feature_set::set_lamports_per_byte_to_5080::id(),
-];
-
 /// A landed transaction: its logs.
 pub struct Landed {
     pub logs: Vec<String>,
@@ -34,25 +26,10 @@ fn address(key: &Pubkey) -> solana_address::Address {
 }
 
 impl Svm {
-    /// What `litesvm::LiteSVM::new()` builds (mainnet's active features, builtins, sysvars, the SPL programs, signature
-    /// and blockhash checks), plus the precompiles, without the features in `HELD_BACK`.
+    /// Mainnet as it runs: its active features (p-token as the token program, rent at SIMD-0437's current step), its
+    /// builtins, sysvars, SPL programs and precompiles, with signature and blockhash checks.
     pub fn new() -> Self {
-        let mut features = litesvm::LiteSVM::mainnet_feature_set();
-        for feature in HELD_BACK {
-            features.deactivate(&feature);
-        }
-        Self(
-            litesvm::LiteSVM::default()
-                .with_feature_set(features)
-                .with_builtins()
-                .with_lamports(1_000_000 * 1_000_000_000)
-                .with_sysvars()
-                .with_feature_accounts()
-                .with_default_programs()
-                .with_sigverify(true)
-                .with_blockhash_check(true)
-                .with_precompiles(),
-        )
+        Self(litesvm::LiteSVM::new())
     }
 
     pub fn add_program(&mut self, id: Pubkey, elf: &[u8]) {

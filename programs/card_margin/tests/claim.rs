@@ -43,7 +43,7 @@ fn a_draw_creates_the_claim_account_and_the_player_pays_its_rent_once() {
     );
     let after_first = s.w.h.svm.get_account(&s.player.pubkey()).unwrap().lamports;
     assert!(
-        before - after_first >= 2_039_280,
+        before - after_first >= TOKEN_ACCOUNT_RENT,
         "the Player paid the rent"
     );
 
@@ -51,7 +51,7 @@ fn a_draw_creates_the_claim_account_and_the_player_pays_its_rent_once() {
     let _ = second;
     let after_second = s.w.h.svm.get_account(&s.player.pubkey()).unwrap().lamports;
     assert!(
-        after_first - after_second < 2_039_280 + 2_000_000,
+        after_first - after_second < TOKEN_ACCOUNT_RENT + 2_000_000,
         "a second Draw does not pay for the Claim account again"
     );
 }
