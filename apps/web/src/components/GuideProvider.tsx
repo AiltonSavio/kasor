@@ -30,7 +30,7 @@ import {
   sidewaysMove,
 } from "@/lib/guideState";
 import type { GuideFigure } from "@/lib/guideSteps";
-import { storySteps } from "@/lib/guideStories";
+import { storySteps, storyToOffer } from "@/lib/guideStories";
 import { packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
@@ -66,7 +66,8 @@ const K_SEAL = "/guide/seal-k.webp";
 const NODE = "/guide/node.webp";
 
 /** The art each step shows: the next step's is fetched while this one is read. */
-const ART: Record<GuideFigure["kind"], string[]> = {
+const artOf = (figure: GuideFigure): string[] => (figure.kind === "scene" ? [figure.art] : ART[figure.kind]);
+const ART: Record<Exclude<GuideFigure["kind"], "scene">, string[]> = {
   pack: [TORN_PACK, SLAB],
   choices: [SLAB],
   borrow: [SLAB, SEAL],
@@ -131,7 +132,7 @@ function Seal({ children }: { children?: ReactNode }) {
 }
 
 /** The one object of a step under the spotlight, with its numbers. Never a button: nothing here is pressed. */
-function Figure({ figure }: { figure: GuideFigure }) {
+function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
   switch (figure.kind) {
     case "pack":
       return (
@@ -242,6 +243,22 @@ function Figure({ figure }: { figure: GuideFigure }) {
           ))}
         </ol>
       );
+    case "scene":
+      // the scene itself is the screen's plate (GuideStory); the step's own figure is its caption, which carries the step's
+      // (i) since a scene step has only a caption and a title, as on its accepted cover
+      return (
+        <div className="story-fig g-scene">
+          <p className="g-caption">
+            {detail ? (
+              <InfoTail text={figure.caption}>
+                <Info label="how it works">{detail}</Info>
+              </InfoTail>
+            ) : (
+              figure.caption
+            )}
+          </p>
+        </div>
+      );
   }
 }
 
@@ -310,7 +327,7 @@ export function GuideStory({
   }, [shown]);
   const last = s.index === steps.length - 1;
   const coming = steps[s.index + 1];
-  if (coming) for (const src of ART[coming.figure.kind]) preload(src, { as: "image" });
+  if (coming) for (const src of artOf(coming.figure)) preload(src, { as: "image" });
   const close = () => onEnd(purchase ? "cancelled" : "skipped");
   const next = () => {
     if (s.next() === "finished") onEnd("finished");
@@ -373,7 +390,8 @@ export function GuideStory({
           <span className="visually-hidden" aria-live="polite">
             {s.counter}: {step.title}
           </span>
-          {purchase ? (
+          {/* the Predictions and Pack Split stories carry Skip as their accepted covers do (ticket 104) */}
+          {purchase || story !== "borrow" ? (
             <Button variant="quiet" size="text" className="story-skip" onClick={() => onEnd("skipped")}>
               Skip
             </Button>
@@ -385,10 +403,15 @@ export function GuideStory({
           </button>
         </div>
       </div>
-      <div className="story-beam" aria-hidden="true" />
+      {step.figure.kind === "scene" ? (
+        // biome-ignore lint/performance/noImgElement: the step's scene plate, a static image
+        <img key={step.figure.art} className="story-scene" src={step.figure.art} alt="" draggable={false} />
+      ) : (
+        <div className="story-beam" aria-hidden="true" />
+      )}
       <div
         ref={body}
-        className="story-body guide"
+        className={step.figure.kind === "scene" ? "story-body guide scene" : "story-body guide"}
         onScroll={(e) => {
           scrolledAt.current = e.timeStamp;
         }}
@@ -396,7 +419,7 @@ export function GuideStory({
       >
         <div className={`story-block g-step-${s.index + 1}`} key={s.index}>
           <div className="story-figure">
-            <Figure figure={step.figure} />
+            <Figure figure={step.figure} detail={step.detail} />
           </div>
           <h3 className="story-title">{step.title}</h3>
           {step.line ? (
@@ -427,7 +450,10 @@ export function GuideStory({
   );
 }
 
-/** Mounted once in the layout: opens a story from "How it works", and the Borrow story before a first purchase. */
+/**
+ * Mounted once in the layout: opens a story from "How it works", the Borrow story before a first purchase, and the Predictions
+ * and Pack Split stories the first time their screens are opened.
+ */
 export function GuideProvider({ children }: { children: ReactNode }) {
   // each story's first-time offer is remembered on its own
   const guides = useRef<Partial<Record<StoryId, ReturnType<typeof createGuide>>>>({});
@@ -474,15 +500,22 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     [show, guideFor],
   );
 
-  // The browser's Back (or any move to another page) while the guide is open for a purchase cancels it.
   const pathname = usePathname();
+  // The first time the Player opens Predictions or Pack Split, that feature's story is offered once (ticket 104).
+  useEffect(() => {
+    if (open) return;
+    const offer = storyToOffer(pathname, (id) => !guideFor(id).shouldShow());
+    if (offer) void show(offer, false);
+  }, [pathname, open, guideFor, show]);
+
+  // The browser's Back (or any move to another page) closes an open story: before a purchase it cancels the purchase.
   const openedAt = useRef(pathname);
   useEffect(() => {
     if (!open) {
       openedAt.current = pathname;
       return;
     }
-    if (purchase && pathname !== openedAt.current) end("cancelled");
+    if (pathname !== openedAt.current) end(purchase ? "cancelled" : "skipped");
     // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of page matters
   }, [pathname, purchase, open, end]);
 

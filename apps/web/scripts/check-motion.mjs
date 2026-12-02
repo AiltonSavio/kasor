@@ -22,7 +22,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { attachTab, openTab, sleep, startChromium } from "./cdp.mjs";
+import { attachTab, openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
@@ -166,7 +166,7 @@ await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
 
 // ---- a reload with a remembered wallet: a throwaway demo wallet made in this profile ----
-await tab.js(`localStorage.setItem("card-margin:wallet", "demo"); localStorage.setItem("card-margin:demo-wallet", JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))))); 1`);
+await tab.js(`${STORIES_SEEN} localStorage.setItem("card-margin:wallet", "demo"); localStorage.setItem("card-margin:demo-wallet", JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))))); 1`);
 await tab.send("Page.reload");
 check("the remembered demo wallet comes back", await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_000));
 await reload("reload, remembered wallet", ["…"]);
@@ -328,7 +328,7 @@ await tab.send("Emulation.setEmulatedMedia", { features: [] });
 
 // ---- a rip: the address changes to the Card's while the rip covers the window, with no View Transition ----
 if (process.env.WITH_RIP) {
-  await tab.js(`localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); localStorage.setItem("card-margin:guide-seen", "1"); 1`);
+  await tab.js(`localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); ${STORIES_SEEN} 1`);
   await tab.send("Page.navigate", { url: `${BASE}/` });
   await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
   // the real Connect wallet button, not the held one of the first moments
