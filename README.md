@@ -59,15 +59,18 @@ pnpm --filter @kasor/service test
 
 Without keys the app shows Packs, markets and every fixture screen under `/dev`. Borrowing needs an Attestor key that the program's Config names; [`apps/service/README.md`](apps/service/README.md) lists every setting.
 
-Run a Settle Bot against devnet with a funded key of your own:
+Run a Settle Bot against devnet with a key of your own (`solana-keygen new -o bot-key.json`). With `DRY_RUN=1` it simulates every Settle and sends nothing, so the key needs no SOL:
 
 ```sh
 RPC_URL=https://api.devnet.solana.com \
   PROGRAM_ID=DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh \
   CC_API_BASE=https://dev-gacha.collectorcrypt.com \
-  BOT_KEY_FILE=./bot-key.json DRY_RUN=1 \
+  LOOKUP_TABLE=Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs \
+  BOT_KEY_FILE="$PWD/bot-key.json" BOT_STATE_DIR="$PWD/bot-state" DRY_RUN=1 \
   pnpm --filter @kasor/service bot
 ```
+
+It logs `bot-started`, then one JSON line per event. Solana's public devnet endpoint rate-limits; a provider's URL in `RPC_URL` is steadier.
 
 <details>
 <summary><b>Building and testing the program</b></summary>
