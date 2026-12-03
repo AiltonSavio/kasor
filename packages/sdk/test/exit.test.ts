@@ -395,6 +395,7 @@ describe("the six callers", () => {
       standard: "core",
       ruleSet: { kind: "none" },
       lookupTable: { state: "used" },
+      repays: true,
     });
     expect(lookupsOf(exit.transaction)).toEqual([CORE_TABLE]);
     expect(w.tablesAsked).toEqual(["core"]);
@@ -412,6 +413,7 @@ describe("the six callers", () => {
     });
     expect(w.instructionsOf(exit.transaction).map(shape)).toEqual([shape(expected)]);
     expect(w.read).not.toContain(w.configAddress);
+    expect(exit.notes.repays).toBe(false);
   });
 
   it("a Player settles a Legacy NFT Loan: her USDC account is created first and receives her share", async () => {

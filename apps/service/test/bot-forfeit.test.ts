@@ -111,6 +111,19 @@ describe("forfeiting an unpaid Loan", () => {
     expect(h.loans.size).toBe(1);
   });
 
+  it("an Exit the Bot cannot sign is a failed forfeiture, never a half-signed send", async () => {
+    const h = await discovered();
+    h.signer = { ...h.signer, signTransactions: async () => [{}] } as never;
+    h.bot = h.build(BIG);
+    await h.bot.tick();
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.events("loan-job-failed")).toEqual([]);
+    expect(h.events("forfeit-failed")[0]?.fields.error).toMatch(/is not signed by .*: it was not sent/);
+    expect(h.alerts.map((a) => a.event)).toContain("forfeit-failed");
+  });
+
   it("moves the Card to the Config's Treasury with the Bot as caller, paying nothing and naming no buyer", async () => {
     const h = await discovered();
     h.now = SEND;

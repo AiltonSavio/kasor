@@ -3,7 +3,7 @@ import { type Address, address } from "@solana/kit";
 import type { CustodyQuote } from "./cc";
 import { sendAndConfirm } from "./chain";
 import { requestCustodyQuote } from "./draw";
-import { buildPlayerExit, exitToSign, tableErrorOf } from "./exitChain";
+import { buildPlayerExit, exitToSign, LOAN_CHANGED, tableErrorOf } from "./exitChain";
 import { fetchLoanForCard, type OpenLoan } from "./loans";
 import { loadLookupTables, TABLE_UNREADABLE } from "./lookupTable";
 import { type SwapQuote, SwapRefused, swapInstructions } from "./tokenSwap";
@@ -21,17 +21,17 @@ async function signAndSend(wallet: AppWallet, exit: Exit): Promise<string> {
   return sendAndConfirm(await wallet.signTransaction(bytes));
 }
 
-function takeBackCard(wallet: AppWallet, loan: Pick<OpenLoan, "card" | "loanNumber">): Promise<string> {
+export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promise<string> {
   return signAndSend(wallet, { kind: "reclaim", ...exitOf(loan, address(wallet.address)) });
 }
 
-export const reclaimWithDebt = (wallet: AppWallet, loan: OpenLoan): Promise<string> =>
-  takeBackCard(wallet, loan);
-
+/** Takes back a Card that was only deposited. A Loan drawn since the screen read it is refused: this never pays. */
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");
-  return takeBackCard(wallet, loan);
+  const built = await buildPlayerExit({ kind: "reclaim", ...exitOf(loan, address(wallet.address)) });
+  if (built.ok && built.notes.repays && loan.state !== "drawn") throw new Error(LOAN_CHANGED);
+  return sendAndConfirm(await wallet.signTransaction(exitToSign(built)));
 }
 
 export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: SwapQuote): Promise<Uint8Array> {
@@ -49,7 +49,8 @@ export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: Swa
       lookupTables,
     },
   });
-  if (!built.ok && built.reason === "does-not-fit") throw new TransactionTooLarge(tableErrorOf(built));
+  if (!built.ok && built.reason === "does-not-fit")
+    throw new TransactionTooLarge(built.standard === "core" ? undefined : tableErrorOf(built));
   return exitToSign(built);
 }
 

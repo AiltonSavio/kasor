@@ -111,7 +111,13 @@ export type ExitLookupTable =
   | { state: "not-needed" }
   | { state: "unloadable"; error?: unknown };
 
-export type ExitNotes = { standard: CardStandard; ruleSet: ExitRuleSet; lookupTable: ExitLookupTable };
+export type ExitNotes = {
+  standard: CardStandard;
+  ruleSet: ExitRuleSet;
+  lookupTable: ExitLookupTable;
+  /** The Exit takes the debt from the Player's USDC account: a Reclaim of a drawn Loan. */
+  repays: boolean;
+};
 
 export type BuiltExit = {
   ok: true;
@@ -428,7 +434,7 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
       ok: true,
       transaction,
       lastValidBlockHeight: lifetime.lastValidBlockHeight,
-      notes: { standard: card.standard, ruleSet, lookupTable },
+      notes: { standard: card.standard, ruleSet, lookupTable, repays: exit.kind === "reclaim" && drawn },
     });
 
     try {

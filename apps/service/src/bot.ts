@@ -718,17 +718,30 @@ export class SettleBot {
     return { kind: "failed", reason };
   }
 
-  private async sendSettle(entry: Tracked, built: BuiltExit): Promise<SendResult> {
-    const { chain, settleState } = this.deps;
-    const transaction = await signExit(built, [this.deps.bot]);
+  /** An Exit the Bot could not sign is a send that failed: nothing was broadcast and nothing is written down. */
+  private async signAndSend(
+    built: BuiltExit,
+    beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>,
+  ): Promise<SendResult> {
+    let transaction: BuiltExit["transaction"];
     try {
-      return await chain.sendTransaction({
-        transaction,
-        lastValidBlockHeight: built.lastValidBlockHeight,
-        beforeBroadcast: async (pending) => {
-          await settleState.put(entry.loan.card, entry.loanNumber, pending);
-          entry.pendingSettle = pending;
-        },
+      transaction = await signExit(built, [this.deps.bot]);
+    } catch (error) {
+      return { ok: false, error: describe(error), programError: programErrorName(error) };
+    }
+    return this.deps.chain.sendTransaction({
+      transaction,
+      lastValidBlockHeight: built.lastValidBlockHeight,
+      beforeBroadcast,
+    });
+  }
+
+  private async sendSettle(entry: Tracked, built: BuiltExit): Promise<SendResult> {
+    const { settleState } = this.deps;
+    try {
+      return await this.signAndSend(built, async (pending) => {
+        await settleState.put(entry.loan.card, entry.loanNumber, pending);
+        entry.pendingSettle = pending;
       });
     } catch (error) {
       if (entry.pendingSettle) {
@@ -832,7 +845,7 @@ export class SettleBot {
   }
 
   private async forfeit(entry: Tracked, config: Awaited<ReturnType<BotChain["getConfig"]>>) {
-    const { chain, logger, settings } = this.deps;
+    const { logger, settings } = this.deps;
     const loan = entry.loan;
     const now = this.deps.now();
     const fields = { loan: entry.address, card: loan.card, loanNumber: entry.loanNumber };
@@ -866,12 +879,7 @@ export class SettleBot {
       entry.nextAt = retryAt;
       return;
     }
-    const result = built.ok
-      ? await chain.sendTransaction({
-          transaction: await signExit(built, [this.deps.bot]),
-          lastValidBlockHeight: built.lastValidBlockHeight,
-        })
-      : notSent(built);
+    const result = built.ok ? await this.signAndSend(built) : notSent(built);
     if (result.ok) {
       this.tracked.delete(entry.address);
       await this.forgetEmail(entry);

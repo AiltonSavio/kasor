@@ -258,3 +258,14 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     expect(hoisted.sent).toHaveLength(0);
   });
 });
+
+describe("Take back never pays", () => {
+  it("refuses, before anything is signed, a Loan that was drawn after the screen read it as only deposited", async () => {
+    hoisted.metadata = real;
+    hoisted.state = "drawn";
+    const { reclaimUndrawn } = await import("../src/lib/exits");
+    const { LOAN_CHANGED } = await import("../src/lib/exitChain");
+    await expect(reclaimUndrawn(wallet, MINT)).rejects.toThrow(LOAN_CHANGED);
+    expect(hoisted.sent).toHaveLength(0);
+  });
+});

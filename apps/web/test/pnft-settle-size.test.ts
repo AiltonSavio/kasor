@@ -82,6 +82,7 @@ async function size(memo: string): Promise<number> {
     standard: "pnft",
     ruleSet: { kind: "named", ruleSet: FOUNDATION_RULE_SET_ADDRESS },
     lookupTable: { state: "used" },
+    repays: false,
   });
   return transactionSize(built.transaction);
 }
