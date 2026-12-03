@@ -98,6 +98,19 @@ describe("waitForConfirmation", () => {
     ).resolves.toBeUndefined();
     expect(calls).toBe(4);
   });
+  it("keeps watching the status when only the block height cannot be read: that does not show the blockhash expired", async () => {
+    let looks = 0;
+    const noHeight: ConfirmDeps = {
+      status: async () => (looks++ < 20 ? undefined : { status: "landed" }),
+      blockHeight: async () => {
+        throw new Error("HTTP error (429): Too Many Requests");
+      },
+      sleep: async () => {},
+    };
+    await expect(
+      waitForConfirmation(noHeight, { signature: "SIG", lastValidBlockHeight: 150n }),
+    ).resolves.toBeUndefined();
+  });
   it("gives up when the reads keep failing, and says the transaction may have landed", async () => {
     const down: ConfirmDeps = {
       status: async () => {

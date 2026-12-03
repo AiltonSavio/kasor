@@ -105,11 +105,9 @@ export function createDripChain(options: { rpcUrl: string; funderKeyFile: string
           preflightCommitment: "confirmed",
         })
         .send();
-      const decided = await waitForAttempt(
-        { signature, lastValidBlockHeight: blockhash.lastValidBlockHeight },
-        rpcAttemptChain(rpc, "recent"),
-        { more: (looks) => looks < 40 },
-      );
+      const decided = await waitForAttempt({ signature }, rpcAttemptChain(rpc, "recent"), {
+        more: (looks) => looks < 40,
+      });
       if (decided.outcome === "landed") return signature;
       if (decided.outcome === "not-landed") throw new Error("the drip transaction failed");
       throw new Error("the drip transaction did not confirm");

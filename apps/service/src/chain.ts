@@ -462,10 +462,16 @@ export function createChain(options: {
       }
       try {
         const deadline = Date.now() + confirmTimeoutMs;
-        const decided = await waitForAttempt({ signature, lastValidBlockHeight }, justSent, {
+        const waited = await waitForAttempt({ signature, lastValidBlockHeight }, justSent, {
           more: () => Date.now() < deadline,
           sleep: options.sleep,
         });
+        // The wait reads the node's recent statuses only. Before the send is called expired or unknown, the history is asked
+        // once: a wrong "expired" would have the Bot clear a Settle that landed and send another.
+        const decided =
+          waited.outcome === "landed" || (waited.outcome === "not-landed" && waited.why === "refused")
+            ? waited
+            : await resolveAttempt({ signature, lastValidBlockHeight }, sentEarlier);
         if (decided.outcome === "landed") return { ok: true, signature };
         if (decided.outcome === "not-landed" && decided.why === "refused") {
           return {

@@ -3,6 +3,7 @@ import {
   type Attempt,
   type AttemptChain,
   resolveAttempt,
+  rpcAttemptChain,
   type SeenStatus,
   seenStatus,
   waitForAttempt,
@@ -161,5 +162,31 @@ describe("waiting for a send to be decided", () => {
     const w = { ...wait(10), failedLooks: { most: 3, everyMs: 2000 } };
     await expect(waitForAttempt(attempt, flaky(3), w)).rejects.toThrow(/429/);
     expect(w.slept).toEqual([2000, 2000]);
+  });
+});
+
+describe("the chain's two reads on an RPC", () => {
+  const rpc = () => {
+    const asked: unknown[] = [];
+    const fake = {
+      getSignatureStatuses: (signatures: string[], options: unknown) => ({
+        send: async () => {
+          asked.push([signatures, options]);
+          return { value: [{ err: null, confirmationStatus: "finalized" }] };
+        },
+      }),
+      getBlockHeight: () => ({ send: async () => 7n }),
+    };
+    return { asked, fake: fake as never };
+  };
+
+  it("searches the ledger for an attempt sent earlier, and only the recent statuses for one just sent", async () => {
+    const earlier = rpc();
+    expect(await rpcAttemptChain(earlier.fake, "history").status("SIG")).toEqual(landed);
+    expect(earlier.asked).toEqual([[["SIG"], { searchTransactionHistory: true }]]);
+    const just = rpc();
+    await rpcAttemptChain(just.fake, "recent").status("SIG");
+    expect(just.asked).toEqual([[["SIG"], { searchTransactionHistory: false }]]);
+    expect(await rpcAttemptChain(just.fake, "recent").blockHeight()).toBe(7n);
   });
 });

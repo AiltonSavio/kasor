@@ -358,6 +358,26 @@ describe("what became of a transaction that was sent", () => {
     expect(sent.ok).toBe(true);
   });
 
+  it("a send its node's recent statuses never showed asks the history before calling it expired, and finds it landed", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const rpc = {
+      ...rpcWith([null], 101n),
+      getSignatureStatuses: (_: unknown, options?: { searchTransactionHistory?: boolean }) => ({
+        send: async () => ({ value: [options?.searchTransactionHistory ? confirmed : null] }),
+      }),
+    };
+    const chain = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpc as never, sleep: async () => {} });
+    const sent = await chain.send({
+      feePayer: await generateKeyPairSigner(),
+      standard: STANDARD_CORE,
+      instructions: [
+        { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
+      ],
+    });
+    expect(sent.ok).toBe(true);
+  });
+
   it("a send whose wait runs out with the refusal still unconfirmed is uncertain, not failed, and names what to ask about later", async () => {
     const { generateKeyPairSigner } = await import("@solana/kit");
     const { createChain } = await import("../src/chain");

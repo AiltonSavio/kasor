@@ -230,9 +230,11 @@ export type ConfirmDeps = AttemptChain & { sleep?: (ms: number) => Promise<void>
  * `TransactionExpired` once the chain has passed its last valid block height without the transaction landing.
  */
 async function settle(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
+  // A block height that cannot be read does not show the blockhash expired: the status is still watched.
+  const chain: AttemptChain = { status: deps.status, blockHeight: () => deps.blockHeight().catch(() => 0n) };
   let decided: AttemptOutcome;
   try {
-    decided = await waitForAttempt(attempt, deps, {
+    decided = await waitForAttempt(attempt, chain, {
       more: (looks) => looks < 90,
       // A read the network refuses (the public RPC rate-limits) says nothing about the transaction, which may already have
       // landed: wait and ask again, and give up only when the reads keep failing.
