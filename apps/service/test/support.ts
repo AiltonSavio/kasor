@@ -13,6 +13,18 @@ import { CORE_PROGRAM } from "../src/core";
 import availableFixture from "./fixtures/available.json";
 import quoteFixture from "./fixtures/quote-custody.json";
 
+export const SERVICE_ENV = {
+  RPC_URL: "https://api.devnet.solana.com",
+  PROGRAM_ID: KASOR_PROGRAM_ADDRESS,
+  CC_API_BASE: "https://dev-gacha.collectorcrypt.com",
+};
+export const BOT_ENV = {
+  ...SERVICE_ENV,
+  BOT_KEY_FILE: "/keys/bot.json",
+  BOT_STATE_DIR: "/var/lib/kasor/bot-state",
+  LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
+};
+
 export const USDC = 1_000_000n;
 export const TREASURY_WALLET = address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
 export const UNSET_TREASURY = address("11111111111111111111111111111111");

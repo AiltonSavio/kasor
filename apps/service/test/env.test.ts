@@ -1,12 +1,8 @@
-import { KASOR_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadAttestorConfig, loadBotConfig } from "../src/env";
+import { BOT_ENV, SERVICE_ENV } from "./support";
 
-const common = {
-  RPC_URL: "https://api.devnet.solana.com",
-  PROGRAM_ID: KASOR_PROGRAM_ADDRESS,
-  CC_API_BASE: "https://dev-gacha.collectorcrypt.com",
-};
+const common = SERVICE_ENV;
 const attestorEnv = {
   ...common,
   CC_TREASURY_ACCOUNT: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
@@ -14,12 +10,7 @@ const attestorEnv = {
   ATTESTOR_KEY_FILE: "/keys/attestor.json",
   LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
 };
-const botEnv = {
-  ...common,
-  BOT_KEY_FILE: "/keys/bot.json",
-  BOT_STATE_DIR: "/var/lib/kasor/bot-state",
-  LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
-};
+const botEnv = BOT_ENV;
 
 const problems = (fn: () => unknown) => {
   try {
