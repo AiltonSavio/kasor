@@ -217,6 +217,24 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     await expect(playerSettle(wallet, LOAN("drawn"))).resolves.toMatchObject({ signature: "sig" });
   });
 
+  it("a failure that is not Token Metadata's or Auth Rules' is not the rule set's: Repay, Give up and Take back go on with the Foundation's build", async () => {
+    hoisted.failingProgram = "6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq";
+    hoisted.acceptCall = -1;
+    const { reclaimWithDebt, playerSettle } = await import("../src/lib/exits");
+    const { reclaimUndrawn } = await import("../src/lib/txs");
+    for (const run of [
+      () => reclaimWithDebt(wallet, LOAN("drawn")),
+      () => playerSettle(wallet, LOAN("drawn")),
+      () => reclaimUndrawn(wallet, MINT),
+    ]) {
+      hoisted.simulated = [];
+      hoisted.sent = [];
+      await expect(run()).resolves.toBeTruthy();
+      expect(hoisted.simulated).toHaveLength(1);
+      expect(hoisted.sent).toHaveLength(1);
+    }
+  });
+
   it("an error from the network while simulating is a plain sentence, not the network's own text", async () => {
     hoisted.simulateThrows = true;
     const { reclaimWithDebt } = await import("../src/lib/exits");

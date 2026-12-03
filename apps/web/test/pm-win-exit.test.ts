@@ -147,7 +147,7 @@ describe("taking winnings and repaying, as sent", () => {
         if (options.noTable) throw new Error("capabilities unreachable");
         return { T: [] };
       }),
-      forRuleSet: vi.fn(async (_card: Address, build: (ruleSet: Address | null) => Promise<Uint8Array>) =>
+      pnftExitBytes: vi.fn(async (_card: Address, build: (ruleSet: Address | null) => Promise<Uint8Array>) =>
         build(player),
       ),
       send: vi.fn(async () => "SIG"),

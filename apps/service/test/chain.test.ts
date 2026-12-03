@@ -274,17 +274,3 @@ describe("the lookup table a transaction is compressed with follows the Card's s
     expect(wires.map(tablesOf)).toEqual([[PNFT], [PNFT], [CORE], [CORE]]);
   });
 });
-
-describe("which program a simulation failed in", () => {
-  it("names the innermost failing program, the one whose line comes first", async () => {
-    const { failedProgramFromLogs } = await import("../src/chain");
-    const logs = [
-      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh invoke [1]",
-      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s invoke [2]",
-      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s failed: custom program error: 0x1",
-      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh failed: custom program error: 0x1",
-    ];
-    expect(failedProgramFromLogs(logs)).toBe("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
-    expect(failedProgramFromLogs(["Program x invoke [1]", "Program x success"])).toBeUndefined();
-  });
-});

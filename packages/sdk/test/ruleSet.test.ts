@@ -10,6 +10,7 @@ import {
   chooseRuleSet,
   decodeNamedRuleSet,
   FOUNDATION_RULE_SET_ADDRESS,
+  failedProgramFromLogs,
   KASOR_PROGRAM_ADDRESS,
   type RuleSetSimulation,
   TOKEN_METADATA_PROGRAM_ADDRESS,
@@ -41,18 +42,18 @@ function namingNone(): Uint8Array {
   return d;
 }
 
-/** The real Metadata with a token standard Metaplex does not define: the reader cannot place it. */
+/** The real Metadata with token standard 9, which Metaplex does not define: the reader cannot place it. */
 function unknownShape(): Uint8Array {
-  const d = new Uint8Array(REAL);
-  const view = new DataView(d.buffer);
-  let o = 1 + 32 + 32;
-  for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
-  o += 2;
-  o += d[o] === 1 ? 1 + 4 + view.getUint32(o + 1, true) * 34 : 1;
-  o += 2;
-  o += d[o] === 1 ? 2 : 1;
-  d[o + 1] = 9;
-  return d;
+  const data = new Uint8Array(REAL);
+  const view = new DataView(data.buffer);
+  let at = 1 + 32 + 32; // key, update authority, mint
+  for (let i = 0; i < 3; i++) at += 4 + view.getUint32(at, true); // name, symbol, uri
+  at += 2; // seller fee
+  at += data[at] === 1 ? 1 + 4 + view.getUint32(at + 1, true) * 34 : 1; // creators
+  at += 2; // primary sale happened, is mutable
+  at += data[at] === 1 ? 2 : 1; // edition nonce
+  data[at + 1] = 9; // token standard, after its option flag
+  return data;
 }
 
 const refusedBy = (failedProgram?: Address): RuleSetSimulation => ({
@@ -65,12 +66,10 @@ const refusedBy = (failedProgram?: Address): RuleSetSimulation => ({
 /** Builds a stand-in transaction naming its rule set, and records what was built and simulated. */
 function world(metadata: Uint8Array | null, simulate: (ruleSet: Address | null) => RuleSetSimulation) {
   const built: (Address | null)[] = [];
-  const simulated: (Address | null)[] = [];
   const simulatedTxs: { ruleSet: Address | null }[] = [];
   const port = {
     readMetadata: async (card: Address) => (card === CARD ? metadata : null),
     simulate: async (tx: { ruleSet: Address | null }) => {
-      simulated.push(tx.ruleSet);
       simulatedTxs.push(tx);
       return simulate(tx.ruleSet);
     },
@@ -79,7 +78,16 @@ function world(metadata: Uint8Array | null, simulate: (ruleSet: Address | null) 
     built.push(ruleSet);
     return { ruleSet };
   };
-  return { port, build, built, simulated, simulatedTxs, choose: () => chooseRuleSet(CARD, build, port) };
+  return {
+    port,
+    build,
+    built,
+    get simulated() {
+      return simulatedTxs.map((tx) => tx.ruleSet);
+    },
+    simulatedTxs,
+    choose: () => chooseRuleSet(CARD, build, port),
+  };
 }
 
 describe("the fixtures", () => {
@@ -195,5 +203,18 @@ describe("a Card with no Metadata", () => {
     const w = world(null, () => ({ ok: true }));
     expect(await w.choose()).toEqual({ kind: "no-metadata" });
     expect(w.built).toEqual([]);
+  });
+});
+
+describe("which program a simulation failed in", () => {
+  it("names the innermost failing program, the one whose line comes first", () => {
+    const logs = [
+      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh invoke [1]",
+      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s invoke [2]",
+      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s failed: custom program error: 0x1",
+      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh failed: custom program error: 0x1",
+    ];
+    expect(failedProgramFromLogs(logs)).toBe("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
+    expect(failedProgramFromLogs(["Program x invoke [1]", "Program x success"])).toBeUndefined();
   });
 });

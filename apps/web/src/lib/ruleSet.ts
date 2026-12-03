@@ -1,4 +1,4 @@
-import { chooseRuleSet, type RuleSetPort } from "@kasor/sdk";
+import { chooseRuleSet, failedProgramFromLogs, type RuleSetPort } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { rpc, toBase64 } from "./chain";
 import { chainReaders } from "./pnftCards";
@@ -15,15 +15,6 @@ export const COULD_NOT_CHECK =
 export const DETAILS_UNREADABLE =
   "We could not read this Card's details from the Solana network. Try again in a moment.";
 
-/** The innermost program that failed in a transaction's logs: the first `Program <id> failed` line. */
-function failedProgram(logs: readonly string[]): Address | undefined {
-  for (const line of logs) {
-    const m = /^Program (\w{32,44}) failed/.exec(line);
-    if (m?.[1]) return m[1] as Address;
-  }
-  return undefined;
-}
-
 /** The Card's Metadata read now, and the network asked to run an unsigned transaction. */
 const chainPort: RuleSetPort<Uint8Array> = {
   readMetadata: async (card) => (await chainReaders.readMetadata([card]))[0] ?? null,
@@ -36,7 +27,11 @@ const chainPort: RuleSetPort<Uint8Array> = {
       })
       .send();
     if (value.err === null) return { ok: true };
-    return { ok: false, error: JSON.stringify(value.err), failedProgram: failedProgram(value.logs ?? []) };
+    return {
+      ok: false,
+      error: JSON.stringify(value.err),
+      failedProgram: failedProgramFromLogs(value.logs ?? []),
+    };
   },
 };
 

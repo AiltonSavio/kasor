@@ -189,6 +189,60 @@ describe("a pNFT Loan at its Deadline", () => {
       }
     });
 
+    it("logs what it found, what failed elsewhere and what cannot be moved, with the Loan and the Card", async () => {
+      const logged = (h: Harness, events: string[]) =>
+        h.logger.records
+          .filter((r) => events.includes(r.event))
+          .map(({ level, event, fields }) => ({ level, event, fields }));
+      const loan = expect.any(String);
+      const found = await unreadable();
+      found.simulateResult = refusesFoundation;
+      found.at(603);
+      await found.bot.tick();
+      expect(logged(found, ["rule-set-unreadable", "rule-set-found-by-simulation"])).toEqual([
+        { level: "warn", event: "rule-set-unreadable", fields: { loan: PNFT_MINT } },
+        {
+          level: "info",
+          event: "rule-set-found-by-simulation",
+          fields: { loan, card: PNFT_MINT, ruleSet: null },
+        },
+      ]);
+      const elsewhere = await unreadable();
+      elsewhere.simulateResult = () => ({ ok: false, error: "refused", failedProgram: CC_PROGRAM });
+      elsewhere.at(603);
+      await elsewhere.bot.tick();
+      expect(logged(elsewhere, ["simulation-failed-elsewhere"])).toEqual([
+        {
+          level: "warn",
+          event: "simulation-failed-elsewhere",
+          fields: { loan, card: PNFT_MINT, error: "refused", failedProgram: CC_PROGRAM },
+        },
+      ]);
+      const stuck = await unreadable();
+      stuck.simulateResult = (input: { instructions: Instruction[] }) =>
+        foundationIn(input.instructions)
+          ? {
+              ok: false,
+              error: "no",
+              failedProgram: AUTH_RULES_PROGRAM_ADDRESS,
+              programError: "RuleSetMismatch",
+            }
+          : { ok: false, error: "no", failedProgram: TOKEN_METADATA_PROGRAM_ADDRESS };
+      stuck.at(603);
+      await stuck.bot.tick();
+      expect(logged(stuck, ["card-cannot-be-moved"])).toEqual([
+        {
+          level: "error",
+          event: "card-cannot-be-moved",
+          fields: {
+            loan,
+            card: PNFT_MINT,
+            failures: [`${FOUNDATION_RULE_SET_ADDRESS}: RuleSetMismatch`, "no rule set: no"],
+          },
+        },
+      ]);
+    });
+
     it("applies the same choice to a forfeiture", async () => {
       const h = await unreadable();
       h.simulateResult = refusesFoundation;

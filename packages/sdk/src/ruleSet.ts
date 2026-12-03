@@ -10,6 +10,15 @@ import {
 export type RuleSetSimulation =
   | { ok: true }
   | { ok: false; error: string; programError?: string; failedProgram?: Address };
+
+/** The innermost program that failed in a transaction's logs: the first `Program <id> failed` line. */
+export function failedProgramFromLogs(logs: readonly string[]): Address | undefined {
+  for (const line of logs) {
+    const m = /^Program (\w{32,44}) failed/.exec(line);
+    if (m?.[1]) return m[1] as Address;
+  }
+  return undefined;
+}
 type SimulationFailure = Extract<RuleSetSimulation, { ok: false }>;
 
 /** The programs whose refusal of a transfer says something about the rule set passed to it. */

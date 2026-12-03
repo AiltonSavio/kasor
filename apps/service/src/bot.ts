@@ -906,8 +906,8 @@ export class SettleBot {
   }
 
   /**
-   * What the exit instructions need from the Card, by its standard: a Core asset's collection, or the rule set a pNFT's
-   * Metadata names right now. Whatever the Metadata names is passed, so Token Metadata decides whether the transfer is
+   * What the exit instructions need from the Card, by its standard: a Core asset's collection, or a pNFT's Metadata as it
+   * stands now, from which `pnftExit` takes the rule set. Whatever the Metadata names is passed, so Token Metadata decides whether the transfer is
    * allowed; the allow-list is the Attestor's, at the Draw. `null` when the account cannot be read.
    */
   private async readTarget(loan: Loan): Promise<CardTarget | null> {
@@ -951,7 +951,7 @@ export class SettleBot {
         chain.simulate({ feePayer: this.deps.bot, instructions, standard: STANDARD_PNFT }),
     });
     if (choice.kind === "named") return choice.built;
-    if (choice.kind === "no-metadata") return null;
+    if (choice.kind === "no-metadata") throw new Error(`no Metadata given for Card ${entry.loan.card}`);
     const fields = { loan: entry.address, card: entry.loan.card };
     await this.raise(
       entry,
@@ -963,8 +963,6 @@ export class SettleBot {
         logger.info("rule-set-found-by-simulation", { ...fields, ruleSet: choice.ruleSet });
         return choice.built;
       case "failed-elsewhere":
-        // Only Token Metadata or Auth Rules refusing says something about the rule set. Anything else (Collector Crypt's
-        // program, our own, the RPC) is an ordinary failure, handled where a send of these instructions fails.
         logger.warn("simulation-failed-elsewhere", {
           ...fields,
           error: choice.failure.error,
