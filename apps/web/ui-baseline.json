@@ -14,6 +14,12 @@
       "screen": "^split-buying-",
       "match": "split-seat",
       "why": "once a split is full, on a phone its seats blur back behind the steps panel (ticket 77): a backdrop dimmed on purpose"
+    },
+    {
+      "rule": "axe/scrollable-region-focusable",
+      "screen": "^wait-",
+      "match": "card-wait",
+      "why": "Found 2026-12-03 when ticket 140 first put the waits under ui-baseline: the wait layer scrolls on a short phone and is focusable only by script (tabIndex -1), on main as on the ticket's branch. Open on ticket 140 for Ailton; remove this entry once it is fixed."
     }
   ],
   "clockRuns": "^split-(filling|refunded|buying)",
@@ -122,6 +128,186 @@
     {
       "name": "owned",
       "path": "/dev/screens/owned"
+    },
+    {
+      "name": "wait-fresh-trade",
+      "path": "/dev/screens/wait-fresh-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-fresh-bet",
+      "path": "/dev/screens/wait-fresh-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-spent-trade",
+      "path": "/dev/screens/wait-spent-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-spent-bet",
+      "path": "/dev/screens/wait-spent-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-secure-trade",
+      "path": "/dev/screens/wait-secure-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-secure-bet",
+      "path": "/dev/screens/wait-secure-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-borrow-trade",
+      "path": "/dev/screens/wait-borrow-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-borrow-bet",
+      "path": "/dev/screens/wait-borrow-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-place-trade",
+      "path": "/dev/screens/wait-place-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-place-bet",
+      "path": "/dev/screens/wait-place-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-done-trade",
+      "path": "/dev/screens/wait-done-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-done-bet",
+      "path": "/dev/screens/wait-done-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-failed-trade",
+      "path": "/dev/screens/wait-failed-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-failed-bet",
+      "path": "/dev/screens/wait-failed-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-lost-trade",
+      "path": "/dev/screens/wait-lost-trade",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-lost-bet",
+      "path": "/dev/screens/wait-lost-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-sell-running",
+      "path": "/dev/screens/wait-sell-running",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-sell-paying",
+      "path": "/dev/screens/wait-sell-paying",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-sell-done",
+      "path": "/dev/screens/wait-sell-done",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-sell-failed",
+      "path": "/dev/screens/wait-sell-failed",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-repay-running",
+      "path": "/dev/screens/wait-repay-running",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-repay-paying",
+      "path": "/dev/screens/wait-repay-paying",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-repay-done",
+      "path": "/dev/screens/wait-repay-done",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-repay-failed",
+      "path": "/dev/screens/wait-repay-failed",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-giveup-running",
+      "path": "/dev/screens/wait-giveup-running",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-giveup-paying",
+      "path": "/dev/screens/wait-giveup-paying",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-giveup-done",
+      "path": "/dev/screens/wait-giveup-done",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-giveup-failed",
+      "path": "/dev/screens/wait-giveup-failed",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-collect-running",
+      "path": "/dev/screens/wait-collect-running",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-collect-paying",
+      "path": "/dev/screens/wait-collect-paying",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-collect-done",
+      "path": "/dev/screens/wait-collect-done",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-collect-failed",
+      "path": "/dev/screens/wait-collect-failed",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-close-running",
+      "path": "/dev/screens/wait-close-running",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-close-paying",
+      "path": "/dev/screens/wait-close-paying",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-close-done",
+      "path": "/dev/screens/wait-close-done",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-close-failed",
+      "path": "/dev/screens/wait-close-failed",
+      "waitFor": ".card-wait"
     },
     {
       "name": "pm-ticket",
