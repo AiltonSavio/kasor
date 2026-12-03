@@ -28,18 +28,17 @@ import {
   summarise,
   tooLittleToBorrow,
 } from "@/lib/borrow";
-import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
+import { BORROWING_UNAVAILABLE } from "@/lib/borrowSession/run";
 import { type Capabilities, fetchCapabilities, UNASKED } from "@/lib/capabilities";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
 import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
 import { changeText, type Stats, statsChange } from "@/lib/marketStats";
-import { DEFAULT_MARKET, MARKET_KEYS, type MarketKey } from "@/lib/markets";
+import { DEFAULT_MARKET, MARKET_KEYS } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
-import type { SeatTarget } from "@/lib/packSplit/types";
-import type { Market, Network, PmPick } from "@/lib/pm/market";
+import type { Market, Network } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
 import { roundWindow } from "@/lib/predict/question";
@@ -47,11 +46,11 @@ import { placeSimulatedBet } from "@/lib/predict/sim";
 import { gapSecondsFor } from "@/lib/predict/switches";
 import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
 import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
-import type { BetPick } from "@/lib/predictRun";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
 import { termsAvailable } from "@/lib/termsText";
 import { defaultPerps, defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
+import type { TicketChoice } from "@/lib/ticketChoice";
 import { tradeQuote } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
 import { useMarketPrices } from "@/lib/useMarketPrices";
@@ -81,27 +80,6 @@ import { useWallet } from "./WalletContext";
 type Tab = "perps" | "predictions";
 export type TradeSelection = Exclude<TicketSelection, { tab: "seat" }>;
 const PANEL_OUT_MS = 120;
-
-type ChoiceBase = {
-  principal: bigint;
-  minDeadline: bigint;
-  email?: string;
-};
-
-export type PerpChoice = ChoiceBase & {
-  market: MarketKey;
-  side: Side;
-  leverage: Leverage;
-};
-
-export type PredictionChoice = ChoiceBase & {
-  pick: BetPick;
-  title: string;
-};
-
-export type SeatChoice = ChoiceBase & { seat: SeatTarget; label: string };
-
-export type TicketChoice = PerpChoice | PredictionChoice | (ChoiceBase & { pm: PmPick }) | SeatChoice;
 
 const DEFAULT_LEVERAGE: Leverage = 3;
 const RANGES: ChartRange[] = ["1H", "1D", "1W"];
@@ -328,6 +306,7 @@ export function TradeTicket({
     if (!canBet || principal === undefined || !selected || !chosen || !chosenOption || !summary?.deadline.ok)
       return;
     onBorrow({
+      kind: "predict",
       principal,
       minDeadline: summary.deadline.deadline,
       title: selected.title,
@@ -356,6 +335,7 @@ export function TradeTicket({
   const start = (side: Side) => {
     if (principal !== undefined && canAct && summary?.deadline.ok) {
       onBorrow({
+        kind: "perps",
         principal,
         market,
         side,
@@ -639,6 +619,7 @@ export function TradeTicket({
                 onBuy={(pm) => {
                   if (principal !== undefined && summary?.deadline.ok)
                     onBorrow({
+                      kind: "pm",
                       pm,
                       principal,
                       minDeadline: summary.deadline.deadline,

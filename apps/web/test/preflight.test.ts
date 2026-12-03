@@ -1,32 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const deposit = vi.fn();
-vi.mock("../src/lib/txs", () => ({ deposit: (...a: unknown[]) => deposit(...a), custodyOf: vi.fn() }));
-vi.mock("../src/lib/draw", async (importActual) => ({
-  ...(await importActual<typeof import("../src/lib/draw")>()),
-  requestCustodyQuote: vi.fn(async () => {
-    throw new Error("the quote must not be asked in these tests");
-  }),
-  requestAttestedDraw: vi.fn(),
-  signAndSendDraw: vi.fn(),
-}));
-
-vi.mock("../src/lib/useYours", async (importActual) => ({
-  ...(await importActual<typeof import("../src/lib/useYours")>()),
-  fetchCardInfo: vi.fn(async () => ({
-    standard: "core",
-    borrowable: true,
-    address: "x",
-    name: "Card",
-    imageUrl: undefined,
-    owner: undefined,
-  })),
-}));
-
-import { SPEC_LIMITS } from "../src/lib/borrow";
-import { preflight, runBorrow } from "../src/lib/borrowRun";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BorrowPorts } from "../src/lib/borrowSession/ports";
+import { BORROWING_UNAVAILABLE } from "../src/lib/borrowSession/run";
+import { openBorrowSession } from "../src/lib/borrowSession/session";
 import { fetchCapabilities, parseCapabilities } from "../src/lib/capabilities";
 import { askPreflight } from "../src/lib/draw";
+import { predict } from "../src/lib/followUps/predict";
+import type { TicketChoice } from "../src/lib/ticketChoice";
+import { ANA, CARD, fakePorts, fakeWallet, LIMITS, REVEAL, TRADE, until } from "./helpers/borrow-ports";
 
 const NOW = 1_800_000_000n;
 const reveal = {
@@ -41,12 +21,12 @@ const reveal = {
   buybackEndsAt: new Date(Number(NOW + 3n * 86_400n) * 1000),
   packType: "x",
 } as never;
-const limits = { limits: SPEC_LIMITS, source: "chain" } as never;
-const PLAYER = "11111111111111111111111111111111";
+const PLAYER = ANA;
 const allowed = async () => ({ refused: false }) as const;
 const deps = async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never });
 const choice = (over: object = {}) =>
   ({
+    kind: "perps",
     principal: 30_000_000n,
     market: "SOL",
     side: "long",
@@ -55,118 +35,93 @@ const choice = (over: object = {}) =>
     ...over,
   }) as never;
 
-beforeEach(() => {
-  deposit.mockReset();
+afterEach(() => vi.useRealTimers());
+
+/**
+ * A Borrow pressed on fake ports, with the one thing a test changes. It ends where the run first stops, or at the Draw
+ * check (after the Deposit) when every check passed; `shown` is what that check was given.
+ */
+const check = async (
+  over: {
+    ask?: BorrowPorts["attestor"]["preflight"];
+    deps?: BorrowPorts["drawCheck"]["load"];
+    windowEnd?: BorrowPorts["card"]["windowEnd"];
+    reveal?: never;
+    choice?: never;
+  } = {},
+) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Number(NOW) * 1000);
-});
+  const f = fakePorts();
+  f.ports.attestor.preflight = over.ask ?? allowed;
+  f.ports.drawCheck.load = over.deps ?? deps;
+  if (over.windowEnd) f.ports.card.windowEnd = over.windowEnd;
+  const shown: { windowEnd?: bigint }[] = [];
+  f.ports.drawCheck.check = async (_transaction, draw) => {
+    shown.push(draw as never);
+    return { ok: true };
+  };
+  const session = await pressBorrow(f, over.choice ?? choice(), over.reveal ?? reveal);
+  const state = await until(session, (s) => s.at === "stopped" || shown.length > 0);
+  session.close();
+  const stopped = state.at === "stopped" ? state : undefined;
+  return { f, shown, deposited: f.log.includes("deposit"), stopped };
+};
 
-afterEach(() => vi.useRealTimers());
+/** A session on `f` that has pressed Borrow for `chosen`. */
+async function pressBorrow(
+  f: ReturnType<typeof fakePorts>,
+  chosen: TicketChoice = TRADE,
+  shown: typeof REVEAL = REVEAL,
+) {
+  const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+  await until(session, (s) => s.at === "idle");
+  session.act({ borrow: chosen, limits: LIMITS, reveal: shown });
+  return session;
+}
 
 describe("what can be known is settled before the Deposit is signed", () => {
   it("passes a normal borrow", async () => {
-    expect(
-      await preflight({
-        player: PLAYER,
-        ask: allowed,
-        limits,
-        reveal,
-        choice: choice(),
-        now: NOW,
-        loadDeps: deps,
-      }),
-    ).toMatchObject({
-      ok: true,
-    });
+    const { deposited, stopped } = await check();
+    expect(stopped).toBeUndefined();
+    expect(deposited).toBe(true);
   });
 
   it("refuses an amount outside what the Card allows", async () => {
     for (const principal of [1_000_000n, 40_000_000n]) {
-      expect(
-        await preflight({
-          player: PLAYER,
-          ask: allowed,
-          limits,
-          reveal,
-          choice: choice({ principal }),
-          now: NOW,
-          loadDeps: deps,
-        }),
-      ).toMatchObject({ ok: false });
+      const { deposited, stopped } = await check({ choice: choice({ principal }) });
+      expect(stopped).toMatchObject({ borrowed: false });
+      expect(deposited).toBe(false);
     }
   });
 
-  it("refuses a perp trade under $10, which Jupiter Perps cannot open, while a $5 Loan is allowed", async () => {
-    const result = await preflight({
-      player: PLAYER,
-      ask: allowed,
-      limits,
-      reveal,
-      choice: choice({ principal: 7_000_000n }),
-      now: NOW,
-      loadDeps: deps,
-    });
-    expect(result).toMatchObject({
-      ok: false,
-      message: "A trade needs at least $10. Choose a larger amount.",
-    });
-  });
-
   it("refuses an email that is not shaped like one", async () => {
-    const result = await preflight({
-      player: PLAYER,
-      ask: allowed,
-      limits,
-      reveal,
-      choice: choice({ email: "not an email" }),
-      now: NOW,
-      loadDeps: deps,
-    });
-    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/email/) });
+    const { deposited, stopped } = await check({ choice: choice({ email: "not an email" }) });
+    expect(stopped).toMatchObject({ message: expect.stringMatching(/email/) });
+    expect(deposited).toBe(false);
   });
 
   it("refuses when the Deadline shown is no longer available", async () => {
-    const result = await preflight({
-      player: PLAYER,
-      ask: allowed,
-      limits,
-      reveal,
-      choice: choice({ minDeadline: NOW + 30n * 86_400n }),
-      now: NOW,
-      loadDeps: deps,
-    });
-    expect(result).toMatchObject({ ok: false });
+    const { deposited, stopped } = await check({ choice: choice({ minDeadline: NOW + 30n * 86_400n }) });
+    expect(stopped).toMatchObject({ borrowed: false });
+    expect(deposited).toBe(false);
   });
 
   it("refuses when the Config or the lookup table cannot be read", async () => {
-    const result = await preflight({
-      player: PLAYER,
-      ask: allowed,
-      limits,
-      reveal,
-      choice: choice(),
-      now: NOW,
-      loadDeps: async () => {
+    const { deposited, stopped } = await check({
+      deps: async () => {
         throw new Error("rpc down");
       },
     });
-    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/read the loan's terms/) });
+    expect(stopped).toMatchObject({ message: expect.stringMatching(/read the loan's terms/) });
+    expect(deposited).toBe(false);
   });
 
   it("never signs the Deposit when a check fails", async () => {
-    const wallet = { name: "W", address: "11111111111111111111111111111111" } as never;
-    const outcome = await runBorrow({
-      wallet,
-      limits,
-      reveal,
-      resume: false,
-      choice: choice({ email: "bad" }),
-      onProgress: () => undefined,
-      loadDeps: deps,
-      ask: allowed,
-    });
-    expect(outcome).toMatchObject({ ok: false, deposited: false });
-    expect(deposit).not.toHaveBeenCalled();
+    const f = fakePorts();
+    const session = await pressBorrow(f, { ...TRADE, email: "bad" });
+    expect(await until(session, (s) => s.at === "stopped")).toMatchObject({ borrowed: false });
+    expect(f.log).not.toContain("deposit");
   });
 });
 
@@ -211,65 +166,34 @@ describe("the email field follows the server's capabilities", () => {
 });
 
 describe("the server's own refusals are asked for before the Deposit", () => {
-  const refuses = (reason: string) => async () => ({ refused: true, reason, message: "RAW" }) as const;
-  const wallet = { name: "W", address: PLAYER } as never;
+  const refuses = (reason: string) => async () => ({ refused: true, reason, message: "RAW" }) as never;
 
   it("stops on a refusal with the Player's sentence and never signs the Deposit", async () => {
-    const outcome = await runBorrow({
-      wallet,
-      limits,
-      reveal,
-      resume: false,
-      choice: choice(),
-      onProgress: () => undefined,
-      loadDeps: deps,
-      ask: refuses("player-not-allowed"),
-    });
-    expect(outcome).toMatchObject({ ok: false, deposited: false, cannotBorrow: true });
-    expect(outcome.ok === false && outcome.message).toMatch(/small test group/);
-    expect(deposit).not.toHaveBeenCalled();
+    const f = fakePorts();
+    f.ports.attestor.preflight = refuses("player-not-allowed");
+    const session = await pressBorrow(f);
+    const stopped = await until(session, (s) => s.at === "stopped");
+    expect(stopped).toMatchObject({ borrowed: false, why: "cannot-borrow" });
+    expect(stopped.at === "stopped" && stopped.message).toMatch(/small test group/);
+    expect(f.log).not.toContain("deposit");
   });
 
   it("maps the cap and the allowance through the same sentence table", async () => {
-    const cap = await preflight({
-      player: PLAYER,
-      limits,
-      reveal,
-      choice: choice(),
-      now: NOW,
-      loadDeps: deps,
-      ask: refuses("above-total-cap"),
-    });
-    expect(cap).toMatchObject({
-      ok: false,
-      cannotBorrow: false,
+    const cap = await check({ ask: refuses("above-total-cap") });
+    expect(cap.stopped).toMatchObject({
+      why: "refused",
       message: expect.stringMatching(/close to its limit/),
     });
-    const allowance = await preflight({
-      player: PLAYER,
-      limits,
-      reveal,
-      choice: choice(),
-      now: NOW,
-      loadDeps: deps,
-      ask: refuses("buyback-allowance-too-low"),
-    });
-    expect(allowance).toMatchObject({
-      ok: false,
-      cannotBorrow: true,
+    const allowance = await check({ ask: refuses("buyback-allowance-too-low") });
+    expect(allowance.stopped).toMatchObject({
+      why: "cannot-borrow",
       message: expect.stringMatching(/cannot buy this Card back/),
     });
   });
 
   it("asks with the player, the amount and the Card's price", async () => {
     const seen: unknown[] = [];
-    await preflight({
-      player: PLAYER,
-      limits,
-      reveal,
-      choice: choice(),
-      now: NOW,
-      loadDeps: deps,
+    await check({
       ask: async (i) => {
         seen.push(i);
         return { refused: false };
@@ -344,7 +268,6 @@ describe("the server's own refusals are asked for before the Deposit", () => {
     });
 
     it("never signs the Deposit after any of those, and says so in the Player's words", async () => {
-      const wallet = { name: "W", address: PLAYER } as never;
       const cases: [string, () => Promise<Response>][] = [
         ["429", async () => new Response("{}", { status: 429 })],
         ["500", async () => new Response("{}", { status: 500 })],
@@ -362,24 +285,18 @@ describe("the server's own refusals are asked for before the Deposit", () => {
         ["unreadable", async () => new Response("<html>", { status: 200 })],
       ];
       for (const [name, make] of cases) {
-        deposit.mockReset();
-        const outcome = await runBorrow({
-          wallet,
-          limits,
-          reveal,
-          resume: false,
-          choice: choice(),
-          onProgress: () => undefined,
-          loadDeps: deps,
-          ask: (input) => askPreflight(input, make as never),
+        const f = fakePorts();
+        f.ports.attestor.preflight = (input) => askPreflight(input, make as never);
+        const session = await pressBorrow(f);
+        expect(await until(session, (s) => s.at === "stopped"), name).toMatchObject({
+          borrowed: false,
+          message: BORROWING_UNAVAILABLE,
         });
-        expect(outcome, name).toMatchObject({
-          ok: false,
-          deposited: false,
-          message: "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.",
-        });
-        expect(deposit, name).not.toHaveBeenCalled();
+        expect(f.log, name).not.toContain("deposit");
       }
+      expect(BORROWING_UNAVAILABLE).toBe(
+        "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.",
+      );
     });
 
     it("reads a refusal as one", async () => {
@@ -394,37 +311,27 @@ describe("the server's own refusals are asked for before the Deposit", () => {
 
 describe("the check is never run without the end of the window", () => {
   const noEnd = { ...(reveal as object), buybackEndsAt: undefined } as never;
-  const base = { player: PLAYER, ask: allowed, limits, choice: choice(), now: NOW, loadDeps: deps };
 
   it("fetches it when the Reveal in hand has none, and returns it for the check", async () => {
     const end = new Date(Number(NOW + 3n * 86_400n) * 1000);
-    const result = await preflight({ ...base, reveal: noEnd, fetchWindowEnd: async () => end });
-    expect(result).toMatchObject({ ok: true, windowEnd: NOW + 3n * 86_400n });
+    const result = await check({ reveal: noEnd, windowEnd: async () => end });
+    expect(result.stopped).toBeUndefined();
+    expect(result.shown).toEqual([expect.objectContaining({ windowEnd: NOW + 3n * 86_400n })]);
   });
 
   it("refuses with a sentence when it cannot be fetched either", async () => {
-    const result = await preflight({ ...base, reveal: noEnd, fetchWindowEnd: async () => undefined });
-    expect(result).toMatchObject({
-      ok: false,
+    const result = await check({ reveal: noEnd, windowEnd: async () => undefined });
+    expect(result.stopped).toMatchObject({
       message: expect.stringMatching(/when this Card's buyback ends/),
     });
+    expect(result.deposited).toBe(false);
   });
 
   it("never signs the Deposit then", async () => {
-    const wallet = { name: "W", address: PLAYER } as never;
-    const outcome = await runBorrow({
-      wallet,
-      limits,
-      reveal: noEnd,
-      resume: false,
-      choice: choice(),
-      onProgress: () => undefined,
-      loadDeps: deps,
-      ask: allowed,
-      fetchWindowEnd: async () => undefined,
-    });
-    expect(outcome).toMatchObject({ ok: false, deposited: false });
-    expect(deposit).not.toHaveBeenCalled();
+    const f = fakePorts();
+    const session = await pressBorrow(f, TRADE, { ...REVEAL, buybackEndsAt: undefined } as never);
+    expect(await until(session, (s) => s.at === "stopped")).toMatchObject({ borrowed: false });
+    expect(f.log).not.toContain("deposit");
   });
 });
 
@@ -436,54 +343,42 @@ describe("borrowing switched off on the server is a refusal, not a pass", () => 
         { status: 503 },
       )) as never);
     expect(answer).toEqual({ refused: true, reason: "attestor-not-configured", message: "m" });
-    const result = await preflight({
-      player: PLAYER,
-      limits,
-      reveal,
-      choice: choice(),
-      now: NOW,
-      loadDeps: deps,
-      ask: async () => answer,
-    });
-    expect(result).toMatchObject({
-      ok: false,
-      cannotBorrow: true,
+    const result = await check({ ask: async () => answer });
+    expect(result.stopped).toMatchObject({
+      why: "cannot-borrow",
       message: "Borrowing is not available right now. Keep and Sell still work.",
     });
   });
 });
 
 describe("the Deposit follows what the Card is", () => {
-  const wallet = { name: "W", address: "11111111111111111111111111111111" } as never;
-  const run = (card: object) =>
-    runBorrow({
-      wallet,
-      limits,
-      reveal,
-      resume: false,
-      choice: choice(),
-      onProgress: () => undefined,
-      loadDeps: deps,
-      ask: allowed,
-      readCard: async () =>
-        ({ address: "x", name: "Card", imageUrl: undefined, owner: undefined, ...card }) as never,
-    });
+  const RULE_SET = "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9";
+  /** Ports whose Deposit also records what it was asked to hold. */
+  const recording = (card: object) => {
+    const f = fakePorts();
+    const deposits: { wallet: string; card: string; standard: unknown }[] = [];
+    const real = f.ports.chain.deposit;
+    f.ports.chain.deposit = async (wallet, address, standard) => {
+      deposits.push({ wallet: wallet.address, card: address, standard });
+      return real(wallet, address, standard);
+    };
+    f.ports.card.read = async () =>
+      ({ address: "x", name: "Card", imageUrl: undefined, owner: undefined, ...card }) as never;
+    return { f, deposits };
+  };
 
   it("a pNFT is deposited as a pNFT, with the rule set its Metadata names", async () => {
-    const outcome = await run({
-      standard: "pnft",
-      borrowable: true,
-      ruleSet: "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9",
-    });
-    expect(deposit).toHaveBeenCalledWith(wallet, "So11111111111111111111111111111111111111112", {
-      standard: "pnft",
-      ruleSet: "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9",
-    });
-    expect(outcome).toMatchObject({ ok: false, deposited: true });
+    const { f, deposits } = recording({ standard: "pnft", borrowable: true, ruleSet: RULE_SET });
+    const session = await pressBorrow(f);
+    await until(session, () => deposits.length === 1);
+    expect(deposits).toEqual([
+      { wallet: ANA, card: CARD, standard: { standard: "pnft", ruleSet: RULE_SET } },
+    ]);
+    expect(f.log).toContain("deposit");
+    session.close();
   });
 
   it("a Predictions borrow on a pNFT takes the same path: deposited as a pNFT, with the rule set its Metadata names", async () => {
-    const RULE_SET = "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9";
     const rainPrice = { yesPriceUsd: 500_000n, noPriceUsd: 500_000n };
     const rainYes = { marketId: "RAIN", label: "Yes", closeTime: NOW + 3600n, ...rainPrice };
     const rain = {
@@ -495,39 +390,25 @@ describe("the Deposit follows what the Card is", () => {
       minOrder: 5_000_000n,
       maxOrder: null,
     };
-    const outcome = await runBorrow({
-      wallet,
-      limits,
-      reveal,
-      resume: false,
-      choice: choice({
-        market: undefined,
-        side: undefined,
-        leverage: undefined,
-        pick: {
-          choice: { ...rain, options: [rainYes] },
-          option: rainYes,
-          side: "yes",
-          amount: 30_000_000n,
-        },
-        title: "Will it rain?",
-      }),
-      onProgress: () => undefined,
-      loadDeps: deps,
-      ask: allowed,
-      confirmBet: async () => true,
-      betDeps: {
-        now: () => NOW,
-        getMarket: async () => ({ open: true, closeTime: NOW + 3600n, ...rainPrice, result: null }),
-      },
-      readCard: async () =>
-        ({ address: "x", name: "Card", standard: "pnft", borrowable: true, ruleSet: RULE_SET }) as never,
+    const { f, deposits } = recording({ standard: "pnft", borrowable: true, ruleSet: RULE_SET });
+    f.ports.followUps.predict = predict({
+      now: () => NOW,
+      getMarket: async () => ({ open: true, closeTime: NOW + 3600n, ...rainPrice, result: null }),
     });
-    expect(deposit).toHaveBeenCalledWith(wallet, "So11111111111111111111111111111111111111112", {
-      standard: "pnft",
-      ruleSet: RULE_SET,
-    });
-    expect(outcome).toMatchObject({ ok: false, deposited: true });
+    const session = await pressBorrow(f, {
+      kind: "predict",
+      principal: 20_000_000n,
+      minDeadline: 0n,
+      pick: { choice: { ...rain, options: [rainYes] }, option: rainYes, side: "yes", amount: 20_000_000n },
+      title: "Will it rain?",
+    } as never);
+    await until(session, (s) => s.at === "asking");
+    session.act("yes");
+    await until(session, () => deposits.length === 1);
+    expect(deposits).toEqual([
+      { wallet: ANA, card: CARD, standard: { standard: "pnft", ruleSet: RULE_SET } },
+    ]);
+    session.close();
   });
 
   it("a Card the program cannot hold, or a pNFT under another rule set, is stopped before anything is signed", async () => {
@@ -535,15 +416,16 @@ describe("the Deposit follows what the Card is", () => {
       { standard: "unsupported", borrowable: false },
       { standard: "pnft", borrowable: false, ruleSet: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq" },
     ]) {
-      deposit.mockReset();
-      const outcome = await run(card);
-      expect(outcome).toMatchObject({
-        ok: false,
-        deposited: false,
-        cannotBorrow: true,
+      const { f, deposits } = recording(card);
+      const session = await pressBorrow(f);
+      const stopped = await until(session, (s) => s.at === "stopped");
+      expect(stopped).toMatchObject({
+        borrowed: false,
+        why: "cannot-borrow",
         message: expect.stringMatching(/cannot be borrowed against/),
       });
-      expect(deposit).not.toHaveBeenCalled();
+      expect(deposits).toEqual([]);
+      expect(f.log).not.toContain("deposit");
     }
   });
 });

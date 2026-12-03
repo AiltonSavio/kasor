@@ -10,9 +10,12 @@ import {
   PNFT_RULE_SET,
 } from "../../service/test/pnft-fixtures";
 import { ata, loanAddress, loanFor, NOW, world } from "../../service/test/support";
+import { openBorrowSession } from "../src/lib/borrowSession/session";
+import type { PreflightAnswer } from "../src/lib/draw";
+import { borrow, fakePorts, fakeWallet, until } from "./helpers/borrow-ports";
 import { deployCcBuyback, ELF, hashOf } from "./helpers/cc-buyback";
 
-const hoisted = vi.hoisted(() => ({ world: undefined as unknown, deposit: vi.fn(), quoteAsked: vi.fn() }));
+const hoisted = vi.hoisted(() => ({ world: undefined as unknown }));
 
 vi.mock("@kasor/service", async (importOriginal) => {
   const original = await importOriginal<typeof import("@kasor/service")>();
@@ -23,18 +26,6 @@ vi.mock("@kasor/service", async (importOriginal) => {
     createChain: () => support.fakeChain((hoisted.world as { state: never }).state),
   };
 });
-vi.mock("../src/lib/txs", () => ({ deposit: hoisted.deposit, custodyOf: vi.fn() }));
-vi.mock("../src/lib/draw", async (importActual) => ({
-  ...(await importActual<typeof import("../src/lib/draw")>()),
-  requestCustodyQuote: async (...args: unknown[]) => {
-    hoisted.quoteAsked(...args);
-    throw new Error("REACHED_THE_QUOTE");
-  },
-}));
-
-import { SPEC_LIMITS } from "../src/lib/borrow";
-import { runBorrow } from "../src/lib/borrowRun";
-import type { PreflightAnswer } from "../src/lib/draw";
 
 const { preflight } = await import("../src/server/attestor");
 const { resetAttestorDepsForTests } = await import("../src/server/attestor");
@@ -69,8 +60,6 @@ beforeEach(async () => {
   ]);
   deployCcBuyback(w.state);
   hoisted.world = w;
-  hoisted.deposit.mockReset();
-  hoisted.quoteAsked.mockReset();
   resetAttestorDepsForTests();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Number(NOW) * 1000);
@@ -102,37 +91,46 @@ describe("continuing a pNFT borrow after the Deposit", () => {
         ? { refused: false }
         : { refused: true, reason: answer.reason, message: answer.message };
     };
-    const outcome = await runBorrow({
-      wallet: { name: "W", address: w.player.address } as never,
-      limits: { limits: SPEC_LIMITS, source: "chain" } as never,
-      reveal: {
-        card: { address: PNFT_MINT, name: "Card", imageUrl: "", insuredValue: 50, rarity: "Common" },
-        buyback: 51_000_000n,
-        buybackEndsAt: new Date(Number(NOW + 3n * 86_400n) * 1000),
-        packType: "x",
-      } as never,
-      resume: true,
-      choice: {
-        principal: 30_000_000n,
-        market: "SOL",
-        side: "long",
-        leverage: 3,
-        minDeadline: NOW + 2n * 86_400n,
-      } as never,
-      onProgress: () => undefined,
-      ask,
-      loadDeps: async () => ({ config: {} as never, lookupTables: {}, collection: PNFT_MINT }),
-      readCard: async () =>
-        ({
-          address: PNFT_MINT,
-          name: "Card",
-          standard: "pnft",
-          borrowable: true,
-          ruleSet: FOUNDATION_RULE_SET_ADDRESS,
-        }) as never,
+    const f = fakePorts({ loan: { state: "deposited", player: w.player.address, loanNumber: 7n } as never });
+    let quotesAsked = 0;
+    f.ports.attestor.preflight = ask;
+    f.ports.card.read = async () =>
+      ({
+        address: PNFT_MINT,
+        name: "Card",
+        standard: "pnft",
+        borrowable: true,
+        ruleSet: FOUNDATION_RULE_SET_ADDRESS,
+      }) as never;
+    f.ports.custody.quote = async () => {
+      quotesAsked++;
+      throw new Error("REACHED_THE_QUOTE");
+    };
+    const reveal = {
+      card: { address: PNFT_MINT, name: "Card", imageUrl: "", insuredValue: 50, rarity: "Common" },
+      buyback: 51_000_000n,
+      buybackEndsAt: new Date(Number(NOW + 3n * 86_400n) * 1000),
+      packType: "x",
+    } as never;
+    const choice = {
+      kind: "perps",
+      principal: 30_000_000n,
+      market: "SOL",
+      side: "long",
+      leverage: 3,
+      minDeadline: NOW + 2n * 86_400n,
+    } as never;
+    const session = openBorrowSession(PNFT_MINT, f.ports, fakeWallet(w.player.address).wallet);
+    await until(session, (s) => s.at === "idle");
+    expect(session.state).toEqual({ at: "idle", deposited: true });
+    session.act({ ...borrow(choice), reveal });
+    const outcome = await until(session, (s) => s.at === "stopped");
+    expect(outcome).toMatchObject({
+      at: "stopped",
+      borrowed: false,
+      message: expect.stringContaining("REACHED_THE_QUOTE"),
     });
-    expect(outcome).toMatchObject({ ok: false, message: expect.stringContaining("REACHED_THE_QUOTE") });
-    expect(hoisted.quoteAsked).toHaveBeenCalledOnce();
-    expect(hoisted.deposit).not.toHaveBeenCalled();
+    expect(quotesAsked).toBe(1);
+    expect(f.log).not.toContain("deposit");
   });
 });

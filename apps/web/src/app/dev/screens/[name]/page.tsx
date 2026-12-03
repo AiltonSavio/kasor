@@ -10,6 +10,7 @@ import { App } from "@/components/App";
 import { BetConfirm } from "@/components/BetConfirm";
 import { BetSheet } from "@/components/BetSheet";
 import { Button } from "@/components/Button";
+import { borrowWords, type WaitingState } from "@/components/borrowWords";
 import { CardData } from "@/components/CardData";
 import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
@@ -44,6 +45,7 @@ import { useWallet } from "@/components/WalletContext";
 import { YoursList } from "@/components/YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { SPEC_LIMITS } from "@/lib/borrow";
+import type { About } from "@/lib/borrowSession/session";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
 import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
@@ -67,7 +69,7 @@ import { type RunEvent, type RunKind, runReduce, startRun } from "@/lib/runWait"
 import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
-import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
+import type { SimulatedTrade } from "@/lib/trade";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 import type { AppWallet } from "@/lib/wallet/types";
 import type { OwnedRow } from "@/lib/yoursSections";
@@ -774,35 +776,69 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   }
   if (name.startsWith("wait-")) {
     const [, at, kindWord] = name.split("-");
-    const kind = kindWord === "bet" ? "bet" : "trade";
-    const events: WaitEvent[] =
-      at === "fresh"
-        ? [{ type: "progress", step: "secure", approving: false, freshPriceAt: fixtureNow + 42_000 }]
-        : at === "spent"
-          ? [
-              { type: "progress", step: "borrow", approving: false },
-              {
-                type: "failed",
-                borrowed: false,
-                message: "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
-                freshPriceAt: fixtureNow + 42_000,
-              },
-            ]
-          : at === "secure"
-            ? [{ type: "progress", step: "secure", approving: true }]
-            : at === "borrow"
-              ? [{ type: "progress", step: "borrow", approving: false }]
-              : at === "place"
-                ? [{ type: "progress", step: "place", approving: true }]
-                : at === "done"
-                  ? [{ type: "progress", step: "place", approving: false }, { type: "done" }]
-                  : at === "failed"
-                    ? [{ type: "failed", borrowed: false, message: "You declined in your wallet." }]
-                    : [
-                        { type: "progress", step: "place", approving: true },
-                        { type: "failed", borrowed: true, message: "" },
-                      ];
-    const state = events.reduce(waitReduce, startWait(false));
+    const about: About = {
+      choice:
+        kindWord === "bet"
+          ? {
+              kind: "predict",
+              principal: 15_610_000n,
+              minDeadline: 0n,
+              title: "SOL up or down",
+              pick: {
+                option: { label: "Up" },
+                outcomeLabel: "Up",
+                side: "yes",
+                amount: 15_610_000n,
+              } as never,
+            }
+          : {
+              kind: "perps",
+              principal: 15_610_000n,
+              minDeadline: 0n,
+              market: "SOL",
+              side: "long",
+              leverage: 3,
+            },
+      owed: 15_760_000n,
+    };
+    const result =
+      kindWord === "bet"
+        ? { bet: { kind: "order", label: "Up", contractsMicro: 24_140_000n } as StoredBet }
+        : {
+            trade: {
+              entryPrice: 71_210_000n,
+              simulated: false,
+              phoenix: { liquidation: "47470000" },
+            } as unknown as SimulatedTrade,
+          };
+    const states: Record<string, WaitingState> = {
+      fresh: { at: "running", about, step: "secure", wallet: false, freshPriceAt: fixtureNow + 42_000 },
+      spent: {
+        at: "stopped",
+        about,
+        step: "borrow",
+        borrowed: false,
+        why: "price-spent",
+        message: "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
+        again: true,
+        freshPriceAt: fixtureNow + 42_000,
+      },
+      secure: { at: "running", about, step: "secure", wallet: true },
+      borrow: { at: "running", about, step: "borrow", wallet: false },
+      place: { at: "running", about, step: "place", wallet: true },
+      done: { at: "done", about, result },
+      failed: {
+        at: "stopped",
+        about,
+        step: "secure",
+        borrowed: false,
+        why: "failed",
+        message: "You declined in your wallet.",
+        again: false,
+      },
+      lost: { at: "stopped", about, step: "place", borrowed: true, why: "failed", message: "", again: false },
+    };
+    const view = borrowWords(states[at] ?? states.failed, { walletName: "Phantom", now: fixtureNow });
     return (
       <>
         <TradeTicket
@@ -814,35 +850,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           onBack={() => {}}
         />
         <CardWait
-          state={state}
-          kind={kind}
-          amount="$15.61"
-          walletName="Phantom"
+          borrow={view}
           card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
-          plate={kind === "bet" ? "Up · $15.61" : "Long SOL · 3x · $15.61"}
-          plateTone={kind === "bet" ? "profit" : undefined}
-          figures={kind === "bet" ? ["Pays $24.14 on Up"] : ["Entry $71.21", "Liquidation $47.47"]}
-          owedSplit={at === "lost" ? "$15.61 borrowed + $0.15 fee" : undefined}
-          actions={
-            at === "done"
-              ? [{ label: "See your Card", onClick: () => {} }]
-              : at === "lost"
-                ? [
-                    { label: "Repay ($15.76)", onClick: () => {} },
-                    { label: "Sell Card to repay", onClick: () => {} },
-                    { label: "Not now", onClick: () => {}, link: true },
-                  ]
-                : at === "fresh"
-                  ? [{ label: "Back", onClick: () => {}, link: true }]
-                  : at === "failed"
-                    ? [{ label: "Back", onClick: () => {} }]
-                    : at === "spent"
-                      ? [
-                          { label: "Continue", onClick: () => {} },
-                          { label: "Back", onClick: () => {} },
-                        ]
-                      : []
-          }
+          actions={view.buttons.map(({ move: _, ...button }) => ({ ...button, onClick: () => {} }))}
         />
       </>
     );

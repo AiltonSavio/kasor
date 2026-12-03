@@ -5,48 +5,9 @@
 // hold the Card yet, so the Quote cannot be asked for before the Deposit: the run waits out a Quote it knows is nearly spent
 // before the Deposit, and any Quote it is handed after it that is nearly spent, then goes on with a fresh one.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const hoisted = vi.hoisted(() => ({
-  log: [] as string[],
-  quotes: [] as number[],
-  attest: vi.fn(),
-  depositError: undefined as unknown,
-}));
-
-vi.mock("../src/lib/txs", () => ({
-  deposit: vi.fn(async () => {
-    if (hoisted.depositError) throw hoisted.depositError;
-    hoisted.log.push("deposit");
-  }),
-  custodyOf: vi.fn(async () => "11111111111111111111111111111111"),
-}));
-vi.mock("../src/lib/loans", () => ({
-  fetchLoanForCard: vi.fn(async () => ({
-    state: "deposited",
-    player: "11111111111111111111111111111111",
-    loanNumber: 7n,
-  })),
-}));
-vi.mock("../src/lib/draw", async (importActual) => ({
-  ...(await importActual<typeof import("../src/lib/draw")>()),
-  requestCustodyQuote: vi.fn(async () => {
-    const expiresAt = hoisted.quotes.shift();
-    if (expiresAt === undefined) throw new Error("NO_MORE_QUOTES");
-    hoisted.log.push(`quote ${expiresAt}`);
-    return {
-      price: "100000000",
-      expiresAt,
-      quoteId: "1",
-      destinationOwner: "x",
-      memo: "",
-      ed25519Instruction: { programId: "x", data: "" },
-    };
-  }),
-  requestAttestedDraw: (...args: unknown[]) => hoisted.attest(...args),
-}));
-
-import { SPEC_LIMITS } from "../src/lib/borrow";
-import { type BorrowOutcome, runBorrow } from "../src/lib/borrowRun";
+import type { BorrowState } from "../src/lib/borrowSession/session";
+import { openBorrowSession } from "../src/lib/borrowSession/session";
+import type { CustodyQuote } from "../src/lib/cc";
 import { NETWORK } from "../src/lib/config";
 import {
   ATTESTOR_QUOTE_FLOOR_SECS,
@@ -60,67 +21,73 @@ import {
   serverClockOffset,
 } from "../src/lib/quoteWait";
 import { DECLINED } from "../src/lib/rpcRetry";
-import type { WaitProgress } from "../src/lib/wait";
+import { ANA, borrow, CARD, fakePorts, fakeWallet, flush, manualClock, until } from "./helpers/borrow-ports";
 
-const CARD = "So11111111111111111111111111111111111111112";
-const PLAYER = "11111111111111111111111111111111";
+const PLAYER = ANA;
 const T0 = 1_800_000_000;
 
-let nowMs = T0 * 1000;
-let offset = 0;
-const clock = {
-  now: () => nowMs,
-  offsetMs: () => offset,
-  sleep: vi.fn(async (ms: number, signal?: AbortSignal) => {
-    if (signal?.aborted) throw new DOMException("stopped", "AbortError");
-    hoisted.log.push(`sleep ${ms}`);
-    nowMs += ms;
-  }),
-};
+/**
+ * A Borrow session over fake ports where Collector Crypt hands back the queued Quotes, the Attestor stops every run at
+ * its door, and the clock moves by itself when a run sleeps. `steps()` is what the run did that this file cares about.
+ */
+function world(opts: { resume?: boolean; offsetMs?: number; quotes?: number[] } = {}) {
+  const f = fakePorts(
+    opts.resume ? { loan: { state: "deposited", player: ANA, loanNumber: 7n } as never } : {},
+  );
+  let nowMs = T0 * 1000;
+  const quotes = [...(opts.quotes ?? [])];
+  const sleeps: number[] = [];
+  f.ports.clock = {
+    now: () => nowMs,
+    offsetMs: () => opts.offsetMs ?? 0,
+    sleep: async (ms, signal) => {
+      if (signal?.aborted) throw new DOMException("stopped", "AbortError");
+      f.log.push(`sleep ${ms}`);
+      sleeps.push(ms);
+      nowMs += ms;
+    },
+  };
+  f.ports.custody.keptExpiry = keptCustodyQuoteExpiry;
+  f.ports.custody.quote = async () => {
+    const expiresAt = quotes.shift();
+    if (expiresAt === undefined) throw new Error("NO_MORE_QUOTES");
+    f.log.push(`quote ${expiresAt}`);
+    return quote(expiresAt);
+  };
+  f.ports.attestor.attest = async (ask) => {
+    f.log.push(`attest ${ask.quote.expiresAt}`);
+    return { ok: false, kind: "refused", reason: "paused", message: "STOP_AT_ATTEST" } as never;
+  };
+  const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+  const states: BorrowState[] = [];
+  session.watch(() => states.push(session.state));
+  const running = () => states.filter((s) => s.at === "running");
+  const steps = () => f.log.filter((l) => /^(sleep|quote|attest|deposit)/.test(l));
+  const start = async () => {
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow());
+  };
+  /** One whole run: it ends stopped, at the Attestor's door. */
+  const runToTheDoor = async () => {
+    await start();
+    return until(session, (s) => s.at === "stopped");
+  };
+  return { f, session, states, running, steps, sleeps, quotes, start, runToTheDoor };
+}
 
-const reveal = () =>
-  ({
-    card: { address: CARD, name: "Shanks", imageUrl: "", insuredValue: 150, rarity: "Common" },
-    buyback: 150_000_000n,
-    buybackEndsAt: new Date(Date.now() + 3 * 86_400_000),
-    packType: "onepiece_25",
-  }) as never;
+const quote = (expiresAt: number): CustodyQuote => ({
+  price: "100000000",
+  expiresAt,
+  quoteId: "1",
+  destinationOwner: "x",
+  memo: "",
+  ed25519Instruction: { programId: "x", data: "" },
+});
 
-const run = (
-  opts: {
-    resume?: boolean;
-    progress?: WaitProgress[];
-    signal?: AbortSignal;
-    ask?: () => Promise<never>;
-  } = {},
-) =>
-  runBorrow({
-    wallet: { name: "Demo wallet", address: PLAYER as never, signTransaction: vi.fn() } as never,
-    limits: { limits: SPEC_LIMITS, source: "chain" },
-    reveal: reveal(),
-    resume: opts.resume ?? false,
-    choice: { principal: 10_000_000n, minDeadline: 0n, market: "SOL", side: "long", leverage: 3 } as never,
-    onProgress: (p) => opts.progress?.push(p),
-    ask: opts.ask ?? (async () => ({ refused: false })),
-    loadDeps: async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never }),
-    readCard: async () =>
-      ({ standard: "pnft", borrowable: true, address: CARD, name: "Shanks", owner: PLAYER }) as never,
-    clock,
-    signal: opts.signal,
-  });
+/** A clock that moves only when the test says so, on the browser's own time. */
+const manualAtT0 = (offsetMs = 0) => ({ ...manualClock(T0 * 1000), offsetMs: () => offsetMs });
 
 beforeEach(() => {
-  hoisted.log.length = 0;
-  hoisted.quotes.length = 0;
-  hoisted.attest.mockReset();
-  hoisted.attest.mockImplementation(async (input: { quote: { expiresAt: number } }) => {
-    hoisted.log.push(`attest ${input.quote.expiresAt}`);
-    return { ok: false, kind: "refused", reason: "paused", message: "STOP_AT_ATTEST" };
-  });
-  clock.sleep.mockClear();
-  hoisted.depositError = undefined;
-  offset = 0;
-  nowMs = T0 * 1000;
   localStorage.clear();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -136,84 +103,93 @@ describe("the waits follow the Attestor's floor", () => {
 describe("a Quote this browser knows is nearly spent is waited out before the Deposit", () => {
   it("borrow, repay, borrow again 9.5 minutes later: the run waits until the old Quote has expired, then deposits", async () => {
     keepCustodyQuote(CARD, T0 + 44);
-    hoisted.quotes.push(T0 + 46 + 600);
-    const progress: WaitProgress[] = [];
-    await run({ progress });
+    const w = world({ quotes: [T0 + 46 + 600] });
+    await w.runToTheDoor();
     const waitMs = (44 + FRESH_AFTER_SECS) * 1000;
-    expect(hoisted.log).toEqual([`sleep ${waitMs}`, "deposit", `quote ${T0 + 646}`, `attest ${T0 + 646}`]);
-    expect(progress[0]).toEqual({ step: "secure", approving: false, freshPriceAt: (T0 + 46) * 1000 });
-    expect(progress[1]).toEqual({ step: "secure", approving: false });
-    expect(progress[2]).toEqual({ step: "secure", approving: true });
+    expect(w.steps()).toEqual([`sleep ${waitMs}`, "deposit", `quote ${T0 + 646}`, `attest ${T0 + 646}`]);
+    const [first, second, third] = w.running().filter((s) => s.at === "running" && s.step === "secure");
+    expect(first).toMatchObject({ wallet: false });
+    expect(second).toMatchObject({ step: "secure", wallet: false, freshPriceAt: (T0 + 46) * 1000 });
+    expect(third).toMatchObject({ step: "secure", wallet: false });
+    expect(third).not.toHaveProperty("freshPriceAt");
+    expect(w.running().find((s) => s.at === "running" && s.wallet)).toMatchObject({ step: "secure" });
   });
 
   it("a kept Quote with enough left for the Deposit and the loan goes on at once", async () => {
     keepCustodyQuote(CARD, T0 + QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS);
-    hoisted.quotes.push(T0 + QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS);
-    await run();
-    expect(hoisted.log[0]).toBe("deposit");
-    expect(clock.sleep).not.toHaveBeenCalled();
+    const w = world({ quotes: [T0 + QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS] });
+    await w.runToTheDoor();
+    expect(w.steps()[0]).toBe("deposit");
+    expect(w.sleeps).toEqual([]);
   });
 
   it("a kept Quote one second short of that waits", async () => {
     keepCustodyQuote(CARD, T0 + QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS - 1);
-    hoisted.quotes.push(T0 + 800);
-    await run();
-    expect(hoisted.log[0]).toMatch(/^sleep /);
-    expect(hoisted.log[1]).toBe("deposit");
+    const w = world({ quotes: [T0 + 800] });
+    await w.runToTheDoor();
+    expect(w.steps()[0]).toMatch(/^sleep /);
+    expect(w.steps()[1]).toBe("deposit");
   });
 
   it("an expired kept Quote is forgotten and nothing waits", async () => {
     keepCustodyQuote(CARD, T0 - 5);
-    hoisted.quotes.push(T0 + 600);
-    await run();
-    expect(clock.sleep).not.toHaveBeenCalled();
+    const w = world({ quotes: [T0 + 600] });
+    await w.runToTheDoor();
+    expect(w.sleeps).toEqual([]);
     expect(localStorage.getItem(custodyQuoteKey(CARD))).toBeNull();
   });
 
   it("Back during the wait stops the run: nothing is deposited", async () => {
     keepCustodyQuote(CARD, T0 + 30);
-    const stop = new AbortController();
-    stop.abort();
-    const out = await run({ signal: stop.signal });
-    expect(hoisted.log).not.toContain("deposit");
-    expect(out).toMatchObject({ ok: false, deposited: false, stopped: true });
+    const w = world();
+    const clock = manualAtT0();
+    w.f.ports.clock = clock;
+    await w.start();
+    await until(w.session, () => clock.sleeping() === 1);
+    w.session.act("leave");
+    // Back while the fresh price is awaited leaves the Player on the Card, as the screen always did.
+    expect(w.session.state).toEqual({ at: "gone", to: { to: "card" }, deposited: false });
+    await clock.advance(600_000);
+    expect(w.f.log).not.toContain("deposit");
+    expect(w.session.state.at).toBe("gone");
   });
 
   it("a run stopped before it reaches the Deposit deposits nothing, with or without a wait", async () => {
-    const stop = new AbortController();
-    stop.abort();
-    hoisted.quotes.push(T0 + 600);
-    const out = await run({ signal: stop.signal });
-    expect(hoisted.log).toEqual([]);
-    expect(out).toMatchObject({ ok: false, deposited: false, stopped: true });
+    const w = world({ quotes: [T0 + 600] });
+    await w.start();
+    w.session.act("leave");
+    await flush();
+    expect(w.steps()).toEqual([]);
+    expect(w.session.state).toEqual({ at: "gone", to: { to: "ticket" }, deposited: false });
   });
 });
 
 describe("a Quote handed back after the Deposit with under 90 s left is waited out", () => {
   it("the run waits until it expires, asks again and goes on with the fresh one", async () => {
-    hoisted.quotes.push(T0 + 44, T0 + 46 + 600);
-    const progress: WaitProgress[] = [];
-    await run({ progress });
-    expect(hoisted.log).toEqual([
+    const w = world({ quotes: [T0 + 44, T0 + 46 + 600] });
+    await w.runToTheDoor();
+    expect(w.steps()).toEqual([
       "deposit",
       `quote ${T0 + 44}`,
       `sleep ${(44 + FRESH_AFTER_SECS) * 1000}`,
       `quote ${T0 + 646}`,
       `attest ${T0 + 646}`,
     ]);
-    expect(progress).toContainEqual({ step: "borrow", approving: false, freshPriceAt: (T0 + 46) * 1000 });
+    expect(w.running()).toContainEqual(
+      expect.objectContaining({ step: "borrow", wallet: false, freshPriceAt: (T0 + 46) * 1000 }),
+    );
   });
 
   it("a Quote with exactly 90 s left goes on", async () => {
-    hoisted.quotes.push(T0 + QUOTE_READY_SECS);
-    await run();
-    expect(hoisted.log).toEqual(["deposit", `quote ${T0 + 90}`, `attest ${T0 + 90}`]);
+    const w = world({ quotes: [T0 + QUOTE_READY_SECS] });
+    await w.runToTheDoor();
+    expect(w.steps()).toEqual(["deposit", `quote ${T0 + 90}`, `attest ${T0 + 90}`]);
   });
 
   it("continuing a borrow whose Card is already in its Custody waits the same way", async () => {
-    hoisted.quotes.push(T0 + 20, T0 + 620);
-    await run({ resume: true });
-    expect(hoisted.log).toEqual([
+    const w = world({ resume: true, quotes: [T0 + 20, T0 + 620] });
+    await w.runToTheDoor();
+    expect(w.steps()).toEqual([
       `quote ${T0 + 20}`,
       `sleep ${(20 + FRESH_AFTER_SECS) * 1000}`,
       `quote ${T0 + 620}`,
@@ -222,19 +198,17 @@ describe("a Quote handed back after the Deposit with under 90 s left is waited o
   });
 
   it("a Quote still handed back after its own expiry is asked for again a few seconds later, a bounded number of times", async () => {
-    hoisted.quotes.push(T0 - 1, T0 - 1, T0 - 1, T0 - 1, T0 - 1, T0 - 1);
-    const out = await run({ resume: true });
-    const asked = hoisted.log.filter((l) => l.startsWith("quote")).length;
+    const w = world({ resume: true, quotes: [T0 - 1, T0 - 1, T0 - 1, T0 - 1, T0 - 1, T0 - 1] });
+    const out = await w.runToTheDoor();
+    const asked = w.f.log.filter((l) => l.startsWith("quote")).length;
     expect(asked).toBeGreaterThan(1);
     expect(asked).toBeLessThanOrEqual(5);
-    for (const l of hoisted.log.filter((x) => x.startsWith("sleep"))) {
-      expect(Number(l.split(" ")[1])).toBeGreaterThanOrEqual(3000);
-    }
-    expect(out.ok).toBe(false);
+    for (const ms of w.sleeps) expect(ms).toBeGreaterThanOrEqual(3000);
+    expect(out.at).toBe("stopped");
   });
 
   it("every Quote the run is handed is kept for the next borrow of this Card", async () => {
-    const quote = {
+    const handed = {
       price: "1",
       expiresAt: T0 + 600,
       quoteId: "9",
@@ -244,45 +218,64 @@ describe("a Quote handed back after the Deposit with under 90 s left is waited o
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ quote }), { status: 200 })),
+      vi.fn(async () => new Response(JSON.stringify({ quote: handed }), { status: 200 })),
     );
-    const actual = await vi.importActual<typeof import("../src/lib/draw")>("../src/lib/draw");
-    await actual.requestCustodyQuote(CARD as never);
+    const { requestCustodyQuote } = await import("../src/lib/draw");
+    await requestCustodyQuote(CARD as never);
     expect(keptCustodyQuoteExpiry(CARD, T0)).toBe(T0 + 600);
   });
 });
 
 describe("a refusal for a spent Quote says when a fresh one is ready", () => {
   it("carries the moment the fresh price is ready, and a sentence that names Continue", async () => {
-    hoisted.quotes.push(T0 + 120);
-    hoisted.attest.mockImplementation(async () => {
-      nowMs += 70_000;
+    const w = world({ quotes: [T0 + 120] });
+    const clock = manualAtT0();
+    w.f.ports.clock = clock;
+    w.f.ports.attestor.attest = async () => {
+      await clock.advance(70_000);
       return { ok: false, kind: "refused", reason: "quote-expired", message: "RAW" };
-    });
-    const out = (await run()) as Extract<BorrowOutcome, { ok: false }>;
+    };
+    const out = await w.runToTheDoor();
     expect(out).toMatchObject({
-      ok: false,
-      deposited: true,
+      at: "stopped",
+      why: "price-spent",
+      borrowed: false,
       freshPriceAt: (T0 + 120 + FRESH_AFTER_SECS) * 1000,
     });
-    expect(out.message).toMatch(/Continue/);
-    expect(out.message).not.toMatch(/Borrow again/);
+    expect(w.f.log).toContain("deposit");
+    expect(out.at === "stopped" && out.message).toMatch(/Continue/);
+    expect(out.at === "stopped" && out.message).not.toMatch(/Borrow again/);
+    w.session.close();
   });
 });
 
 describe("only Back stops a run", () => {
   it("a wallet that declines the Deposit (an AbortError) is a decline, not Back: the wait shows it with its buttons", async () => {
-    hoisted.depositError = new DOMException("The user rejected the request.", "AbortError");
-    hoisted.quotes.push(T0 + 600);
-    const out = await run();
-    expect(out).toEqual({ ok: false, deposited: false, message: DECLINED });
+    const w = world({ quotes: [T0 + 600] });
+    w.f.ports.chain.deposit = async () => {
+      throw new DOMException("The user rejected the request.", "AbortError");
+    };
+    const out = await w.runToTheDoor();
+    expect(out).toMatchObject({
+      at: "stopped",
+      borrowed: false,
+      why: "failed",
+      message: DECLINED,
+      again: false,
+    });
   });
 
   it("the same error after Back has aborted the run is Back", async () => {
-    const stop = new AbortController();
-    keepCustodyQuote(CARD, T0 + 30);
-    stop.abort();
-    expect(await run({ signal: stop.signal })).toMatchObject({ stopped: true });
+    const w = world();
+    let decline: (e: unknown) => void = () => {};
+    w.f.ports.chain.deposit = () => new Promise((_, reject) => (decline = reject));
+    await w.start();
+    await until(w.session, () => w.f.log.includes("read loan") && w.session.state.at === "running");
+    await flush();
+    w.session.act("leave");
+    decline(new DOMException("The user rejected the request.", "AbortError"));
+    await flush();
+    expect(w.session.state).toEqual({ at: "gone", to: { to: "ticket" }, deposited: false });
   });
 });
 
@@ -294,49 +287,46 @@ describe("the server's clock, not this browser's, decides how long a Quote has l
   });
 
   it("a browser 30 s behind waits before the Deposit for a kept Quote its own clock thinks has 130 s left", async () => {
-    offset = 30_000;
     keepCustodyQuote(CARD, T0 + 30 + 100);
-    hoisted.quotes.push(T0 + 900);
-    await run();
-    expect(hoisted.log[0]).toBe(`sleep ${(100 + FRESH_AFTER_SECS) * 1000}`);
+    const w = world({ offsetMs: 30_000, quotes: [T0 + 900] });
+    await w.runToTheDoor();
+    expect(w.steps()[0]).toBe(`sleep ${(100 + FRESH_AFTER_SECS) * 1000}`);
   });
 
   it("and after the Deposit for a Quote with 85 s left on the server's clock", async () => {
-    offset = 30_000;
-    hoisted.quotes.push(T0 + 30 + 85, T0 + 900);
-    await run({ resume: true });
-    expect(hoisted.log[1]).toBe(`sleep ${(85 + FRESH_AFTER_SECS) * 1000}`);
+    const w = world({ resume: true, offsetMs: 30_000, quotes: [T0 + 30 + 85, T0 + 900] });
+    await w.runToTheDoor();
+    expect(w.steps()[1]).toBe(`sleep ${(85 + FRESH_AFTER_SECS) * 1000}`);
   });
 
   it("a browser 30 s ahead does not wait for a Quote with 100 s left on the server's clock", async () => {
-    offset = -30_000;
-    hoisted.quotes.push(T0 - 30 + 100);
-    await run({ resume: true });
-    expect(clock.sleep).not.toHaveBeenCalled();
+    const w = world({ resume: true, offsetMs: -30_000, quotes: [T0 - 30 + 100] });
+    await w.runToTheDoor();
+    expect(w.sleeps).toEqual([]);
   });
 });
 
 describe("the server is asked again after the wait before the Deposit", () => {
   it("borrowing paused during the wait stops the run before the Deposit", async () => {
     keepCustodyQuote(CARD, T0 + 30);
+    const w = world();
     let asked = 0;
-    const ask = async () =>
-      (++asked === 1 ? { refused: false } : { refused: true, reason: "paused", message: "RAW" }) as never;
-    const out = await run({ ask });
+    w.f.ports.attestor.preflight = async () =>
+      ++asked === 1 ? { refused: false } : { refused: true, reason: "paused", message: "RAW" };
+    const out = await w.runToTheDoor();
     expect(asked).toBe(2);
-    expect(hoisted.log).not.toContain("deposit");
-    expect(out).toMatchObject({ ok: false, deposited: false });
+    expect(w.f.log).not.toContain("deposit");
+    expect(out).toMatchObject({ at: "stopped", borrowed: false, again: false });
   });
 
   it("with no wait it is asked once", async () => {
+    const w = world({ quotes: [T0 + 600] });
     let asked = 0;
-    hoisted.quotes.push(T0 + 600);
-    await run({
-      ask: async () => {
-        asked++;
-        return { refused: false } as never;
-      },
-    });
+    w.f.ports.attestor.preflight = async () => {
+      asked++;
+      return { refused: false };
+    };
+    await w.runToTheDoor();
     expect(asked).toBe(1);
   });
 });

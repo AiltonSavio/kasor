@@ -2,9 +2,9 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { borrowWords } from "../src/components/borrowWords";
 import { CardWait } from "../src/components/CardWait";
-import { startRun } from "../src/lib/runWait";
-import { startWait, waitReduce } from "../src/lib/wait";
+import { type RunState, startRun } from "../src/lib/runWait";
 
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 
@@ -18,16 +18,16 @@ afterEach(() => {
 });
 
 const buttons = () => [...document.querySelectorAll(".card-wait button")].map((b) => b.textContent?.trim());
-const mount = (state: Parameters<typeof CardWait>[0]["state"], onLeave = vi.fn()) => {
+const mount = (
+  shows: { state: RunState } | { borrow: ReturnType<typeof borrowWords> },
+  onLeave = vi.fn(),
+) => {
   const host = document.createElement("div");
   document.body.append(host);
   act(() => {
     createRoot(host).render(
       <CardWait
-        state={state}
-        kind="trade"
-        amount="$5"
-        walletName="Phantom"
+        {...("state" in shows ? { ...shows, amount: "$5", walletName: "Phantom" } : shows)}
         card={{ address: "A", name: "Card" }}
         actions={[]}
         onLeave={onLeave}
@@ -39,7 +39,7 @@ const mount = (state: Parameters<typeof CardWait>[0]["state"], onLeave = vi.fn()
 
 describe("Back while the wallet does not answer", () => {
   it("a single action: no Back at first, a quiet Back after 20 s of waiting for the wallet, and it leaves", () => {
-    const leave = mount({ run: "sell", phase: "running", step: 0, approving: true });
+    const leave = mount({ state: { run: "sell", phase: "running", step: 0, approving: true } });
     expect(buttons()).toEqual([]);
     act(() => vi.advanceTimersByTime(19_000));
     expect(buttons()).toEqual([]);
@@ -50,13 +50,29 @@ describe("Back while the wallet does not answer", () => {
   });
 
   it("Borrow's wait has the same", () => {
-    mount(waitReduce(startWait(false), { type: "progress", step: "secure", approving: true }));
+    const about = {
+      choice: {
+        kind: "perps",
+        principal: 5_000_000n,
+        minDeadline: 0n,
+        market: "SOL",
+        side: "long",
+        leverage: 3,
+      },
+      owed: 5_050_000n,
+    } as const;
+    mount({
+      borrow: borrowWords(
+        { at: "running", about, step: "secure", wallet: true },
+        { walletName: "Phantom", now: 0 },
+      ),
+    });
     act(() => vi.advanceTimersByTime(21_000));
     expect(buttons()).toEqual(["Back"]);
   });
 
   it("a run that is not waiting for the wallet never shows it", () => {
-    mount(startRun("sell"));
+    mount({ state: startRun("sell") });
     act(() => vi.advanceTimersByTime(60_000));
     expect(buttons()).toEqual([]);
   });

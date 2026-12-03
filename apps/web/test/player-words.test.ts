@@ -22,6 +22,7 @@ const NOT_SHOWN = new Set([
   '"draw-preflight-refused"',
   '"above-total-cap-forfeited-principal"',
   '"./draw"',
+  '"../draw"',
   '"@/lib/simulated"',
   '"simulated-trade"',
 ]);
