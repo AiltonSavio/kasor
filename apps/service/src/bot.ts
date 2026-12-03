@@ -671,6 +671,10 @@ export class SettleBot {
         case "PriceDoesNotCoverDebt":
           logger.warn("price-below-debt", { ...fields, price: quote.price, debt });
           return { kind: "no-covering-quote", reason: "price-below-debt" };
+        default: {
+          const unmapped: never = allowed.error;
+          return { kind: "failed", reason: `settle-refused:${unmapped}` };
+        }
       }
     }
 

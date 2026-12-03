@@ -5,7 +5,6 @@
  */
 
 export type SettleRuleInput = {
-  /** The Loan's Player is the caller. */
   callerIsPlayer: boolean;
   now: bigint;
   deadline: bigint;

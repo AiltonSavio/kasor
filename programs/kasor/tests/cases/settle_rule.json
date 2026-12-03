@@ -78,6 +78,31 @@
       "expect": {"ok": true}
     },
     {
+      "name": "Ana at her Deadline sells at the debt",
+      "given": {"callerIsPlayer": true, "now": 1800165600, "price": 20200000},
+      "expect": {"ok": true}
+    },
+    {
+      "name": "Ana one micro-USDC under the debt between the Deadline and the Recovery Time is refused",
+      "given": {"callerIsPlayer": true, "now": 1800165601, "price": 20199999},
+      "expect": {"error": "PriceBelowDebt"}
+    },
+    {
+      "name": "Ana at the Recovery Time sells at the debt",
+      "given": {"callerIsPlayer": true, "now": 1800176400, "price": 20200000},
+      "expect": {"ok": true}
+    },
+    {
+      "name": "Ana long after the Recovery Time sells at the debt",
+      "given": {"callerIsPlayer": true, "now": 1800262800, "price": 20200000},
+      "expect": {"ok": true}
+    },
+    {
+      "name": "the Settle Bot above the Floor one second before the Recovery Time sells",
+      "given": {"now": 1800176399, "price": 38000001},
+      "expect": {"ok": true}
+    },
+    {
       "name": "Ana one micro-USDC under the debt after the Recovery Time is refused",
       "given": {"callerIsPlayer": true, "now": 1800176401, "price": 20199999},
       "expect": {"error": "PriceBelowDebt"}
