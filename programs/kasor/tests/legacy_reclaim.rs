@@ -34,66 +34,7 @@ fn an_undrawn_loan_gives_the_card_back_and_closes_everything() {
 }
 
 #[test]
-fn a_drawn_loan_repays_the_pool_before_the_card_leaves() {
-    let mut s = legacy_drawn();
-    let (mint, usdc) = (pk(USDC_MINT), s.player_usdc);
-    let player = s.player.pubkey();
-    set_token_account(&mut s.w.h.svm, &usdc, &mint, &player, 40 * USDC);
-    let pool_before = s.w.h.token_balance(&pool_token());
-    let payer = s.player_key();
-    let logs = s.reclaim(&payer, 1).expect("the paid Reclaim");
-    assert_eq!(
-        s.w.h.token_balance(&pool_token()),
-        pool_before + 30_300_000,
-        "principal and fee"
-    );
-    assert_eq!(s.w.h.token_balance(&s.player_usdc), 40 * USDC - 30_300_000);
-    assert_eq!(s.card_balance(&s.k.player), 1);
-    assert_eq!(config(&s.w).outstanding_principal, 0);
-    println!(
-        "reclaim_legacy (drawn): {} compute units",
-        program_cu(&logs)
-    );
-}
-
-#[test]
-fn a_drawn_loan_without_the_repayment_or_the_usdc_keeps_the_card() {
-    let mut s = legacy_drawn();
-    let ix = reclaim_legacy_ix(&s.k, &s.player.pubkey(), 1, None);
-    let player = s.player_key();
-    assert_refused(
-        s.w.h.send_logs(&player, &[], &[budget(), ix]),
-        "RepaymentAccountsMissing",
-        "no repayment accounts",
-    );
-    let payer = s.player_key();
-    // SPL Token's `InsufficientFunds`: the Player's USDC account holds the 30 USDC drawn, not the 30.3 owed.
-    assert_refused(
-        s.reclaim(&payer, 1),
-        "Error: insufficient funds",
-        "too little USDC to repay",
-    );
-    assert_eq!(s.card_balance(&s.k.custody), 1);
-}
-
-#[test]
-fn only_the_loans_player_reclaims() {
-    let mut s = legacy_deposited();
-    let mut k = s.k.clone();
-    let thief = s.funded(1_000_000_000);
-    k.player = thief.pubkey();
-    k.player_token = ata(&thief.pubkey(), &k.mint);
-    let ix = reclaim_legacy_ix(&k, &thief.pubkey(), 1, None);
-    assert_refused(
-        s.w.h.send_logs(&thief, &[], &[budget(), ix]),
-        "NotLoanPlayer",
-        "a stranger",
-    );
-    assert_eq!(s.card_balance(&s.k.custody), 1);
-}
-
-#[test]
-fn a_frozen_custody_account_a_frozen_destination_and_a_wrong_loan_number_are_refused() {
+fn a_frozen_custody_account_and_a_frozen_destination_are_refused() {
     let mut s = legacy_deposited();
     let t = s.k.custody_token;
     // PATCHED: frozen.
@@ -117,13 +58,6 @@ fn a_frozen_custody_account_a_frozen_destination_and_a_wrong_loan_number_are_ref
         "a frozen destination",
     );
 
-    let mut s = legacy_deposited();
-    let payer = s.player_key();
-    assert_refused(
-        s.reclaim(&payer, 2),
-        "LoanNumberMismatch",
-        "another Loan's number",
-    );
     assert_eq!(s.card_balance(&s.k.custody), 1);
 }
 

@@ -149,7 +149,7 @@ fn token_metadata_refuses_a_new_token_standard_from_the_update_authority() {
 fn a_card_edited_by_its_update_authority_in_the_custody_still_settles() {
     use mpl_token_metadata::instructions::UpdateAsUpdateAuthorityV2Builder;
     let (mut s, authority) = deposited_with_update_authority();
-    s.draw(&LegacyDraw::valid()).expect("the Draw");
+    s.draw(&CardDraw::valid()).expect("the Draw");
     let key = |k: Pubkey| k.to_bytes().into();
     let ix = sdk!(UpdateAsUpdateAuthorityV2Builder::new()
         .authority(key(authority.pubkey()))

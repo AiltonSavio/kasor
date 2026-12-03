@@ -1,0 +1,687 @@
+//! A Card under test: the verbs every Card standard offers (deposit, Draw, Reclaim, Settle, Forfeit), one adapter per
+//! standard over its own fixture. A test written against `CardUnderTest` and emitted by `for_every_standard!` proves an
+//! engine rule for a Core Card, a pNFT and a Legacy NFT at once.
+
+use super::*;
+use kasor::state::Loan;
+use solana_sdk::{
+    instruction::Instruction,
+    pubkey::Pubkey,
+    signature::{Keypair, Signer},
+};
+
+/// The terms the Player's Draw promises the Attestor's numbers will keep.
+#[derive(Clone, Copy)]
+pub struct DrawTerms {
+    pub version: u8,
+    pub max_fee: u64,
+    pub min_deadline: i64,
+}
+
+impl Default for DrawTerms {
+    fn default() -> Self {
+        DrawTerms {
+            version: kasor::state::LOAN_VERSION,
+            max_fee: u64::MAX,
+            min_deadline: i64::MIN,
+        }
+    }
+}
+
+/// A Draw: the principal, the Quote's price and id, the window, the Loan number sent.
+#[derive(Clone)]
+pub struct CardDraw {
+    pub principal: u64,
+    pub price: u64,
+    pub quote_id: u64,
+    pub window_end: i64,
+    pub loan_number: Option<u64>,
+    pub signed_asset: Option<Pubkey>,
+    pub expires_at: Option<i64>,
+    pub destination_owner: Option<Pubkey>,
+    /// Pads the Quote's memo to this many bytes.
+    pub memo_len: Option<usize>,
+    pub terms_version: Option<u8>,
+    pub max_fee: Option<u64>,
+    pub min_deadline: Option<i64>,
+}
+
+impl CardDraw {
+    /// 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
+    pub fn valid() -> Self {
+        CardDraw {
+            principal: 30 * USDC,
+            price: 50 * USDC,
+            quote_id: 7,
+            window_end: NOW + 72 * HOUR,
+            loan_number: None,
+            signed_asset: None,
+            expires_at: None,
+            destination_owner: None,
+            memo_len: None,
+            terms_version: None,
+            max_fee: None,
+            min_deadline: None,
+        }
+    }
+
+    pub fn quote(&self) -> kasor::quote::QuoteArgs {
+        let mut quote = quote_args(self.price);
+        quote.quote_id = self.quote_id;
+        if let Some(at) = self.expires_at {
+            quote.expires_at = at;
+        }
+        if let Some(owner) = self.destination_owner {
+            quote.destination_owner = owner;
+        }
+        if let Some(len) = self.memo_len {
+            quote.memo.push_str(&"x".repeat(len - quote.memo.len()));
+        }
+        quote
+    }
+
+    pub fn terms(&self) -> DrawTerms {
+        let default = DrawTerms::default();
+        DrawTerms {
+            version: self.terms_version.unwrap_or(default.version),
+            max_fee: self.max_fee.unwrap_or(default.max_fee),
+            min_deadline: self.min_deadline.unwrap_or(default.min_deadline),
+        }
+    }
+}
+
+/// A Settle: who calls, who pays, the Quote's price and id.
+pub struct CardSale {
+    pub caller: Keypair,
+    pub payer: Keypair,
+    pub price: u64,
+    pub quote_id: u64,
+    pub loan_number: Option<u64>,
+    pub rent_destination: Option<Pubkey>,
+    /// The price the Quote's signature covers, when it differs from the one sent (`authorize_and_pay` then refuses).
+    pub signed_price: Option<u64>,
+    pub signed_asset: Option<Pubkey>,
+    pub player_destination: Option<Option<Pubkey>>,
+    /// The payer is the transaction's fee payer, so the caller pays no fee (the caller then only signs).
+    pub payer_pays_fee: bool,
+    /// Pads the Quote's memo to this many bytes.
+    pub memo_len: Option<usize>,
+    /// Goes before the Quote's memo: `cc_stub` reads its instruction there (`short:`, `long:`, `none:`, `debit:`,
+    /// `exact:`).
+    pub memo_prefix: String,
+}
+
+impl CardSale {
+    pub fn new(caller: Keypair, payer: Keypair, price: u64) -> Self {
+        CardSale {
+            caller,
+            payer,
+            price,
+            quote_id: 11,
+            loan_number: None,
+            rent_destination: None,
+            signed_price: None,
+            signed_asset: None,
+            player_destination: None,
+            payer_pays_fee: false,
+            memo_len: None,
+            memo_prefix: String::new(),
+        }
+    }
+
+    pub fn quote(&self) -> kasor::quote::QuoteArgs {
+        kasor::quote::QuoteArgs {
+            price: self.price,
+            expires_at: NOW + 600 + 40 * 86_400,
+            quote_id: self.quote_id,
+            destination_owner: pk(DESTINATION_OWNER),
+            memo: {
+                let mut memo = format!("{}settle-{}:buyback", self.memo_prefix, self.quote_id);
+                if let Some(len) = self.memo_len {
+                    memo.push_str(&"x".repeat(len - memo.len()));
+                }
+                memo
+            },
+        }
+    }
+}
+
+/// Another handle on the same key, for a call that takes one by value.
+pub fn copy_keypair(key: &Keypair) -> Keypair {
+    Keypair::from_bytes(&key.to_bytes()).unwrap()
+}
+
+/// `owner`'s USDC account, holding the debt of the valid Draw.
+fn usdc_holding_the_debt(w: &mut World, owner: &Pubkey) -> Pubkey {
+    let token = player_token_for(w, owner);
+    w.h.set_token_amount(&token, DEBT);
+    token
+}
+
+/// One Card of one standard and its Player, in a World with a funded Pool and a Treasury.
+pub trait CardUnderTest: Sized {
+    /// The Loan's `standard` byte.
+    const STANDARD: u8;
+
+    /// A Card in the Player's wallet, not yet deposited.
+    fn held() -> Self;
+    fn world(&self) -> &World;
+    fn world_mut(&mut self) -> &mut World;
+    fn player(&self) -> Keypair;
+    /// The Player's USDC account: where a Draw pays and a Reclaim repays from.
+    fn player_usdc(&self) -> Pubkey;
+    /// The Card's address, which the Loan and the Custody are derived from.
+    fn card(&self) -> Pubkey;
+    /// Whether `owner` holds the Card now.
+    fn holds_card(&self, owner: &Pubkey) -> bool;
+    /// The owner the Settle's Quote names as the Card's destination.
+    fn destination(&self) -> Pubkey;
+
+    fn deposit(&mut self) -> Result<Vec<String>, String>;
+    /// The Draw's Quote as this standard's fixture writes it.
+    fn draw_quote(&self, d: &CardDraw) -> kasor::quote::QuoteArgs {
+        d.quote()
+    }
+    /// The Draw's instructions; the last is the Draw and the one before it the Ed25519 verification of the Quote.
+    fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction>;
+    /// The Player's Reclaim, which the Player pays for; `repay_from` names the USDC account that repays a debt, and
+    /// without it the repayment accounts are left out.
+    fn reclaim_ixs(&self, loan_number: u64, repay_from: Option<Pubkey>) -> Vec<Instruction>;
+    /// Reclaim by `thief`, who names itself as the Player with its own token accounts; when the Loan is drawn, its own
+    /// USDC account holds the debt.
+    fn reclaim_as(&mut self, thief: &Keypair) -> Result<Vec<String>, String>;
+    /// The Sale's instructions; the last is this standard's Settle.
+    fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction>;
+    /// Sends Settle instructions (possibly changed by the test), signed by the Sale's caller and payer.
+    fn send_settle(&mut self, sale: &CardSale, ixs: &[Instruction]) -> Result<Vec<String>, String>;
+    /// A forfeiture by `caller` that names `treasury` as the Card's recipient; the last instruction is the forfeiture.
+    fn forfeit_ixs(&self, caller: &Pubkey, treasury: &Pubkey, loan_number: u64)
+        -> Vec<Instruction>;
+
+    fn settle(&mut self, sale: &CardSale) -> Result<Vec<String>, String> {
+        let ixs = self.settle_ixs(sale);
+        self.send_settle(sale, &ixs)
+    }
+
+    fn forfeit_to(
+        &mut self,
+        caller: &Keypair,
+        treasury: &Pubkey,
+        loan_number: u64,
+    ) -> Result<Vec<String>, String> {
+        let ixs = self.forfeit_ixs(&caller.pubkey(), treasury, loan_number);
+        self.world_mut().h.send_logs(caller, &[], &ixs)
+    }
+
+    fn forfeit(&mut self, caller: &Keypair, loan_number: u64) -> Result<Vec<String>, String> {
+        let treasury = self.world().treasury.pubkey();
+        self.forfeit_to(caller, &treasury, loan_number)
+    }
+
+    fn deposited() -> Self {
+        let mut c = Self::held();
+        c.deposit().expect("a clean Card deposits");
+        c
+    }
+
+    fn drawn() -> Self {
+        let mut c = Self::deposited();
+        c.draw(&CardDraw::valid()).expect("a valid Draw");
+        c
+    }
+
+    fn draw(&mut self, d: &CardDraw) -> Result<Vec<String>, String> {
+        let ixs = self.draw_ixs(d);
+        let (player, attestor) = (self.player(), copy_keypair(&self.world().attestor_key));
+        self.world_mut().h.send_logs(&player, &[&attestor], &ixs)
+    }
+
+    /// Reclaim by the Player, who pays, repaying the debt from `player_usdc` when the Loan is drawn.
+    fn reclaim(&mut self, loan_number: u64) -> Result<Vec<String>, String> {
+        let drawn = self.loan().is_some_and(|l| l.principal > 0);
+        let ixs = self.reclaim_ixs(loan_number, drawn.then(|| self.player_usdc()));
+        let player = self.player();
+        self.world_mut().h.send_logs(&player, &[], &ixs)
+    }
+
+    fn custody(&self) -> Pubkey {
+        custody_address(&self.card())
+    }
+
+    /// The Custody's USDC account, which a Settle receives the price in.
+    fn receipt(&self) -> Pubkey {
+        custody_token_address(&self.card())
+    }
+
+    fn loan(&self) -> Option<Loan> {
+        loan(self.world(), &self.card())
+    }
+
+    fn loan_number(&self) -> u64 {
+        self.loan().map_or(1, |l| l.loan_number)
+    }
+
+    /// PATCHED: one byte of the Loan account.
+    fn patch_loan(&mut self, at: usize, value: u8) {
+        let address = loan_address(&self.card());
+        self.world_mut().h.patch(&address, |d| d[at] = value);
+    }
+
+    fn set_time(&mut self, at: i64) {
+        self.world_mut().h.set_time(at);
+    }
+
+    fn funded(&mut self, lamports: u64) -> Keypair {
+        let who = Keypair::new();
+        self.world_mut().h.fund(&who.pubkey(), lamports);
+        who
+    }
+
+    fn lamports(&self, key: &Pubkey) -> u64 {
+        lamports_of(&self.world().h, key)
+    }
+
+    fn usdc(&self, token: &Pubkey) -> u64 {
+        self.world().h.token_balance_or_zero(token)
+    }
+
+    fn claim_balance(&self) -> u64 {
+        self.usdc(&claim_token_address(&self.player().pubkey()))
+    }
+
+    fn pause(&mut self) {
+        let w = self.world_mut();
+        let ix = set_paused_ix(&w.admin.pubkey(), true);
+        let admin = copy_keypair(&w.admin);
+        w.h.send(&admin, &[], &[ix]).unwrap();
+    }
+
+    fn sale_by_player(&self, price: u64) -> CardSale {
+        CardSale::new(self.player(), self.player(), price)
+    }
+
+    /// A Sale by a funded stranger who also pays, at the current time.
+    fn sale_by_stranger_now(&mut self, price: u64) -> CardSale {
+        let stranger = self.funded(5_000_000_000);
+        CardSale::new(copy_keypair(&stranger), stranger, price)
+    }
+
+    /// A Sale by a stranger who also pays, after the Deadline has passed.
+    fn sale_by_stranger(&mut self, price: u64) -> CardSale {
+        let at = self.loan().unwrap().deadline;
+        self.set_time(at);
+        self.sale_by_stranger_now(price)
+    }
+
+    /// The time a forfeiture of this Loan opens.
+    fn opening(&self) -> i64 {
+        let l = self.loan().unwrap();
+        l.window_end.max(l.drawn_at + 259_200) + 604_800
+    }
+}
+
+/// Emits each test once per Card standard, as `<test>::core`, `<test>::pnft` and `<test>::legacy_nft`, from one body
+/// written against `C: CardUnderTest`. Attributes on a test (its doc, an `#[ignore]`) go on all three.
+#[macro_export]
+macro_rules! for_every_standard {
+    ($($(#[$meta:meta])* fn $name:ident<$card:ident>() $body:block)*) => {$(
+        mod $name {
+            #[allow(unused_imports)]
+            use super::*;
+
+            fn rule<$card: CardUnderTest>() $body
+
+            $(#[$meta])*
+            #[test]
+            fn core() {
+                rule::<CoreCard>()
+            }
+
+            $(#[$meta])*
+            #[test]
+            fn pnft() {
+                rule::<PnftCard>()
+            }
+
+            $(#[$meta])*
+            #[test]
+            fn legacy_nft() {
+                rule::<LegacyCard>()
+            }
+        }
+    )*};
+}
+
+// ---------------------------------------------------------------- Core
+
+/// A Metaplex Core Card, over `flow.rs`'s `Setup`.
+pub struct CoreCard(pub Setup);
+
+impl CardUnderTest for CoreCard {
+    const STANDARD: u8 = kasor::state::STANDARD_CORE;
+
+    fn held() -> Self {
+        CoreCard(held_with_player(Keypair::new()))
+    }
+
+    fn world(&self) -> &World {
+        &self.0.w
+    }
+
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.0.w
+    }
+
+    fn player(&self) -> Keypair {
+        copy_keypair(&self.0.player)
+    }
+
+    fn player_usdc(&self) -> Pubkey {
+        self.0.player_token
+    }
+
+    fn card(&self) -> Pubkey {
+        self.0.card
+    }
+
+    fn holds_card(&self, owner: &Pubkey) -> bool {
+        self.0.w.h.card_owner_of(&self.0.card) == *owner
+    }
+
+    fn destination(&self) -> Pubkey {
+        pk(DESTINATION_OWNER)
+    }
+
+    fn deposit(&mut self) -> Result<Vec<String>, String> {
+        let s = &mut self.0;
+        let ix = deposit_card_ix(&s.player.pubkey(), &s.card, &s.collection);
+        let player = copy_keypair(&s.player);
+        s.w.h.send_logs(&player, &[], &[ix])
+    }
+
+    fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction> {
+        let s = &self.0;
+        let mut a = Attempt::valid(s).priced(d.price);
+        a.principal = d.principal;
+        a.window_end = d.window_end;
+        a.quote = d.quote();
+        a.signed.quote = d.quote();
+        if let Some(asset) = d.signed_asset {
+            a.signed.asset = asset;
+        }
+        a.loan_number = Some(d.loan_number.unwrap_or_else(|| self.loan_number()));
+        let terms = d.terms();
+        a.terms_version = Some(terms.version);
+        a.max_fee = Some(terms.max_fee);
+        a.min_deadline = Some(terms.min_deadline);
+        build(s, &a)
+    }
+
+    fn reclaim_ixs(&self, loan_number: u64, repay_from: Option<Pubkey>) -> Vec<Instruction> {
+        let s = &self.0;
+        let player = s.player.pubkey();
+        vec![match repay_from {
+            Some(usdc) => reclaim_paid_ix(&player, &s.card, &s.collection, loan_number, &usdc),
+            None => reclaim_ix(&player, &s.card, &s.collection, loan_number),
+        }]
+    }
+
+    fn reclaim_as(&mut self, thief: &Keypair) -> Result<Vec<String>, String> {
+        let drawn = self.loan().is_some_and(|l| l.principal > 0);
+        let s = &mut self.0;
+        let ix = if drawn {
+            let usdc = usdc_holding_the_debt(&mut s.w, &thief.pubkey());
+            reclaim_paid_ix(&thief.pubkey(), &s.card, &s.collection, 1, &usdc)
+        } else {
+            reclaim_ix(&thief.pubkey(), &s.card, &s.collection, 1)
+        };
+        s.w.h.send_logs(thief, &[], &[ix])
+    }
+
+    fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction> {
+        let quote = sale.quote();
+        let s = &self.0;
+        let digest = quote_digest_for(
+            &pk(CC_PROGRAM),
+            &pk(USDC_MINT),
+            &s.custody,
+            &sale.signed_asset.unwrap_or(s.card),
+            &quote.destination_owner,
+            sale.signed_price.unwrap_or(quote.price),
+            quote.expires_at,
+            quote.quote_id,
+            &quote.memo,
+        );
+        let signer = copy_keypair(&s.w.h.quote_signer);
+        let signature: [u8; 64] = signer.sign_message(&digest).as_ref().try_into().unwrap();
+        let verify =
+            Ed25519Spec::standard(signer.pubkey(), signature, digest.to_vec()).instruction();
+        let marker = Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0;
+        let by_player = sale.caller.pubkey() == s.player.pubkey();
+        let ix = settle_ix(
+            &SettleAccounts {
+                caller: sale.caller.pubkey(),
+                player: s.player.pubkey(),
+                card: s.card,
+                collection: s.collection,
+                destination: quote.destination_owner,
+                quote_marker: marker,
+                player_destination: sale
+                    .player_destination
+                    .unwrap_or(by_player.then_some(s.player_token)),
+            },
+            sale.loan_number
+                .unwrap_or_else(|| loan(&s.w, &s.card).map_or(1, |l| l.loan_number)),
+            quote,
+        );
+        vec![compute_budget_ix(400_000), verify, ix]
+    }
+
+    fn send_settle(&mut self, sale: &CardSale, ixs: &[Instruction]) -> Result<Vec<String>, String> {
+        assert_eq!(
+            sale.caller.pubkey(),
+            sale.payer.pubkey(),
+            "a Core Settle has no separate payer"
+        );
+        let caller = copy_keypair(&sale.caller);
+        self.0.w.h.send_logs(&caller, &[], ixs)
+    }
+
+    fn forfeit_ixs(
+        &self,
+        caller: &Pubkey,
+        treasury: &Pubkey,
+        loan_number: u64,
+    ) -> Vec<Instruction> {
+        let s = &self.0;
+        vec![forfeit_ix(
+            caller,
+            &s.player.pubkey(),
+            &s.card,
+            &s.collection,
+            treasury,
+            loan_number,
+        )]
+    }
+}
+
+// ---------------------------------------------------------------- pNFT
+
+/// A programmable NFT Card, over `pnft.rs`'s `PnftSetup`.
+pub struct PnftCard(pub PnftSetup);
+
+impl CardUnderTest for PnftCard {
+    const STANDARD: u8 = kasor::state::STANDARD_PNFT;
+
+    fn held() -> Self {
+        PnftCard(pnft_setup())
+    }
+
+    fn world(&self) -> &World {
+        &self.0.w
+    }
+
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.0.w
+    }
+
+    fn player(&self) -> Keypair {
+        self.0.player_key()
+    }
+
+    fn player_usdc(&self) -> Pubkey {
+        self.0.player_usdc
+    }
+
+    fn card(&self) -> Pubkey {
+        self.0.k.mint
+    }
+
+    fn holds_card(&self, owner: &Pubkey) -> bool {
+        self.0
+            .w
+            .h
+            .token_balance_or_zero(&ata(owner, &self.0.k.mint))
+            == 1
+    }
+
+    fn destination(&self) -> Pubkey {
+        pk(DESTINATION_OWNER)
+    }
+
+    fn deposit(&mut self) -> Result<Vec<String>, String> {
+        self.0.deposit()
+    }
+
+    fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction> {
+        self.0.draw_ixs(d)
+    }
+
+    fn reclaim_ixs(&self, loan_number: u64, repay_from: Option<Pubkey>) -> Vec<Instruction> {
+        let k = &self.0.k;
+        vec![
+            budget(),
+            reclaim_pnft_ix(k, &k.player, loan_number, repay_from.as_ref()),
+        ]
+    }
+
+    fn reclaim_as(&mut self, thief: &Keypair) -> Result<Vec<String>, String> {
+        let drawn = self.loan().is_some_and(|l| l.principal > 0);
+        let s = &mut self.0;
+        let usdc = drawn.then(|| usdc_holding_the_debt(&mut s.w, &thief.pubkey()));
+        let mut k = Keys::new(s.k.mint, s.k.metadata, s.k.edition, &thief.pubkey());
+        k.rule_set = s.k.rule_set;
+        let ix = reclaim_pnft_ix(&k, &thief.pubkey(), 1, usdc.as_ref());
+        s.w.h.send_logs(thief, &[], &[budget(), ix])
+    }
+
+    fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction> {
+        self.0.settle_ixs(sale)
+    }
+
+    fn send_settle(&mut self, sale: &CardSale, ixs: &[Instruction]) -> Result<Vec<String>, String> {
+        self.0.send_settle(sale, ixs)
+    }
+
+    fn forfeit_ixs(
+        &self,
+        caller: &Pubkey,
+        treasury: &Pubkey,
+        loan_number: u64,
+    ) -> Vec<Instruction> {
+        vec![
+            budget(),
+            forfeit_pnft_ix(&self.0.k, caller, treasury, loan_number),
+        ]
+    }
+}
+
+// ---------------------------------------------------------------- Legacy NFT
+
+/// A Legacy NFT Card on mainnet's programs, over `legacy.rs`'s `LegacySetup`.
+pub struct LegacyCard(pub LegacySetup);
+
+impl CardUnderTest for LegacyCard {
+    const STANDARD: u8 = kasor::state::STANDARD_LEGACY;
+
+    fn held() -> Self {
+        LegacyCard(legacy_setup())
+    }
+
+    fn world(&self) -> &World {
+        &self.0.w
+    }
+
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.0.w
+    }
+
+    fn player(&self) -> Keypair {
+        self.0.player_key()
+    }
+
+    fn player_usdc(&self) -> Pubkey {
+        self.0.player_usdc
+    }
+
+    fn card(&self) -> Pubkey {
+        self.0.k.mint
+    }
+
+    fn holds_card(&self, owner: &Pubkey) -> bool {
+        self.0.card_balance(owner) == 1
+    }
+
+    fn destination(&self) -> Pubkey {
+        pk(MAINNET_DESTINATION)
+    }
+
+    fn deposit(&mut self) -> Result<Vec<String>, String> {
+        self.0.deposit()
+    }
+
+    fn draw_quote(&self, d: &CardDraw) -> kasor::quote::QuoteArgs {
+        self.0.draw_quote(d)
+    }
+
+    fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction> {
+        self.0.draw_ixs(d)
+    }
+
+    fn reclaim_ixs(&self, loan_number: u64, repay_from: Option<Pubkey>) -> Vec<Instruction> {
+        let k = &self.0.k;
+        vec![
+            budget(),
+            reclaim_legacy_ix(k, &k.player, loan_number, repay_from.as_ref()),
+        ]
+    }
+
+    fn reclaim_as(&mut self, thief: &Keypair) -> Result<Vec<String>, String> {
+        let drawn = self.loan().is_some_and(|l| l.principal > 0);
+        let s = &mut self.0;
+        let usdc = drawn.then(|| usdc_holding_the_debt(&mut s.w, &thief.pubkey()));
+        let k = LegacyKeys::new(s.k.mint, s.k.metadata, s.k.edition, &thief.pubkey());
+        let ix = reclaim_legacy_ix(&k, &thief.pubkey(), 1, usdc.as_ref());
+        s.w.h.send_logs(thief, &[], &[budget(), ix])
+    }
+
+    fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction> {
+        self.0.settle_ixs(sale)
+    }
+
+    fn send_settle(&mut self, sale: &CardSale, ixs: &[Instruction]) -> Result<Vec<String>, String> {
+        self.0.send_settle(sale, ixs)
+    }
+
+    fn forfeit_ixs(
+        &self,
+        caller: &Pubkey,
+        treasury: &Pubkey,
+        loan_number: u64,
+    ) -> Vec<Instruction> {
+        vec![
+            budget(),
+            forfeit_legacy_ix(&self.0.k, caller, treasury, loan_number),
+        ]
+    }
+}

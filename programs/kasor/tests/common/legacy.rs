@@ -297,6 +297,7 @@ pub fn draw_legacy_ix(
     attestor: &Pubkey,
     player_usdc: &Pubkey,
     loan_number: u64,
+    terms: DrawTerms,
     principal: u64,
     quote: &kasor::quote::QuoteArgs,
     window_end: i64,
@@ -304,9 +305,9 @@ pub fn draw_legacy_ix(
 ) -> Instruction {
     let mut args = Vec::new();
     args.extend_from_slice(&loan_number.to_le_bytes());
-    args.push(kasor::state::LOAN_VERSION);
-    args.extend_from_slice(&u64::MAX.to_le_bytes());
-    args.extend_from_slice(&i64::MIN.to_le_bytes());
+    args.push(terms.version);
+    args.extend_from_slice(&terms.max_fee.to_le_bytes());
+    args.extend_from_slice(&terms.min_deadline.to_le_bytes());
     args.extend_from_slice(&principal.to_le_bytes());
     args.extend_from_slice(&borsh(quote));
     args.extend_from_slice(&window_end.to_le_bytes());
@@ -448,43 +449,6 @@ pub fn forfeit_legacy_ix(
     }
 }
 
-/// A Draw of a legacy Card: the principal, the Quote's price and id, the window, the Loan number sent.
-#[derive(Clone)]
-pub struct LegacyDraw {
-    pub principal: u64,
-    pub price: u64,
-    pub quote_id: u64,
-    pub window_end: i64,
-    pub loan_number: Option<u64>,
-    pub signed_asset: Option<Pubkey>,
-    pub memo_len: Option<usize>,
-}
-
-impl LegacyDraw {
-    /// 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
-    pub fn valid() -> Self {
-        LegacyDraw {
-            principal: 30 * USDC,
-            price: 50 * USDC,
-            quote_id: 7,
-            window_end: NOW + 72 * HOUR,
-            loan_number: None,
-            signed_asset: None,
-            memo_len: None,
-        }
-    }
-
-    pub fn quote(&self) -> kasor::quote::QuoteArgs {
-        let mut quote = quote_args(self.price);
-        quote.quote_id = self.quote_id;
-        quote.destination_owner = pk(MAINNET_DESTINATION);
-        if let Some(len) = self.memo_len {
-            quote.memo.push_str(&"x".repeat(len - quote.memo.len()));
-        }
-        quote
-    }
-}
-
 impl LegacySetup {
     pub fn deposit(&mut self) -> Result<Vec<String>, String> {
         let ix = deposit_legacy_ix(&self.k);
@@ -525,14 +489,24 @@ impl LegacySetup {
         )
     }
 
-    pub fn draw_ixs(&self, d: &LegacyDraw) -> Vec<Instruction> {
-        let quote = d.quote();
+    /// The Draw's Quote: a legacy Card is bought back to mainnet's destination.
+    pub fn draw_quote(&self, d: &CardDraw) -> kasor::quote::QuoteArgs {
+        let mut quote = d.quote();
+        if d.destination_owner.is_none() {
+            quote.destination_owner = pk(MAINNET_DESTINATION);
+        }
+        quote
+    }
+
+    pub fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction> {
+        let quote = self.draw_quote(d);
         let (verify, _) = self.signed(&d.signed_asset.unwrap_or(self.k.mint), &quote, quote.price);
         let draw = draw_legacy_ix(
             &self.k,
             &self.w.attestor,
             &self.player_usdc,
             d.loan_number.unwrap_or_else(|| self.loan_number()),
+            d.terms(),
             d.principal,
             &quote,
             d.window_end,
@@ -541,7 +515,7 @@ impl LegacySetup {
         vec![budget(), verify, draw]
     }
 
-    pub fn draw(&mut self, d: &LegacyDraw) -> Result<Vec<String>, String> {
+    pub fn draw(&mut self, d: &CardDraw) -> Result<Vec<String>, String> {
         let ixs = self.draw_ixs(d);
         let (player, attestor) = (
             self.player_key(),
@@ -566,15 +540,32 @@ impl LegacySetup {
         self.w.h.send_logs(payer, &[&player], &[budget(), ix])
     }
 
-    pub fn settle_ixs(&self, sale: &PnftSale) -> Vec<Instruction> {
+    /// The Sale's Quote: a legacy Card is bought back to mainnet's destination.
+    pub fn sale_quote(&self, sale: &CardSale) -> kasor::quote::QuoteArgs {
         let mut quote = sale.quote();
         quote.destination_owner = pk(MAINNET_DESTINATION);
-        let (verify, digest) = self.signed(
+        quote
+    }
+
+    fn signed_sale(&self, sale: &CardSale) -> (Instruction, [u8; 32]) {
+        let quote = self.sale_quote(sale);
+        self.signed(
             &sale.signed_asset.unwrap_or(self.k.mint),
             &quote,
             sale.signed_price.unwrap_or(quote.price),
-        );
-        let marker = Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0;
+        )
+    }
+
+    /// The account `cc_buyback` creates for the Sale's Quote, so a Quote is used once.
+    pub fn quote_marker(&self, sale: &CardSale) -> Pubkey {
+        let (_, digest) = self.signed_sale(sale);
+        Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0
+    }
+
+    pub fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction> {
+        let quote = self.sale_quote(sale);
+        let (verify, _) = self.signed_sale(sale);
+        let marker = self.quote_marker(sale);
         let by_player = sale.caller.pubkey() == self.player.pubkey();
         let keys = SettleKeys {
             caller: sale.caller.pubkey(),
@@ -596,7 +587,7 @@ impl LegacySetup {
         vec![budget(), verify, ix]
     }
 
-    pub fn settle(&mut self, sale: &PnftSale) -> Result<Vec<String>, String> {
+    pub fn settle(&mut self, sale: &CardSale) -> Result<Vec<String>, String> {
         let ixs = self.settle_ixs(sale);
         self.send_settle(sale, &ixs)
     }
@@ -604,7 +595,7 @@ impl LegacySetup {
     /// Sends settle instructions (possibly changed by the test) signed by the sale's caller and payer.
     pub fn send_settle(
         &mut self,
-        sale: &PnftSale,
+        sale: &CardSale,
         ixs: &[Instruction],
     ) -> Result<Vec<String>, String> {
         let caller = Keypair::from_bytes(&sale.caller.to_bytes()).unwrap();
@@ -616,17 +607,17 @@ impl LegacySetup {
         }
     }
 
-    pub fn sale_by_player(&self, price: u64) -> PnftSale {
-        PnftSale::new(self.player_key(), self.player_key(), price)
+    pub fn sale_by_player(&self, price: u64) -> CardSale {
+        CardSale::new(self.player_key(), self.player_key(), price)
     }
 
     /// A Sale by a stranger who also pays, after the Deadline has passed.
-    pub fn sale_by_stranger(&mut self, price: u64) -> PnftSale {
+    pub fn sale_by_stranger(&mut self, price: u64) -> CardSale {
         let stranger = self.funded(5_000_000_000);
         let again = Keypair::from_bytes(&stranger.to_bytes()).unwrap();
         let at = self.loan().unwrap().deadline;
         self.w.h.set_time(at);
-        PnftSale::new(stranger, again, price)
+        CardSale::new(stranger, again, price)
     }
 
     pub fn forfeit(&mut self, caller: &Keypair, loan_number: u64) -> Result<Vec<String>, String> {
@@ -636,8 +627,7 @@ impl LegacySetup {
             &self.w.treasury.pubkey(),
             loan_number,
         );
-        let caller = Keypair::from_bytes(&caller.to_bytes()).unwrap();
-        self.w.h.send_logs(&caller, &[], &[budget(), ix])
+        self.w.h.send_logs(caller, &[], &[budget(), ix])
     }
 
     /// The time a forfeiture of this Loan opens.
@@ -700,7 +690,7 @@ pub fn legacy_deposited() -> LegacySetup {
 
 pub fn legacy_drawn() -> LegacySetup {
     let mut s = legacy_deposited();
-    s.draw(&LegacyDraw::valid()).expect("a valid legacy Draw");
+    s.draw(&CardDraw::valid()).expect("a valid legacy Draw");
     s
 }
 
