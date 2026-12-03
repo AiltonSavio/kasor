@@ -1,14 +1,15 @@
 import type { CollectorCryptSettleQuote, Exit } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import type { CustodyQuote } from "./cc";
-import { sendAndConfirm } from "./chain";
 import { requestCustodyQuote } from "./draw";
-import { buildPlayerExit, exitToSign, LOAN_CHANGED, tableErrorOf } from "./exitChain";
+import { buildPlayerExit, exitToSign, LOAN_CHANGED, sendExit, tableErrorOf } from "./exitChain";
 import { fetchLoanForCard, type OpenLoan } from "./loans";
 import { loadLookupTables, TABLE_UNREADABLE } from "./lookupTable";
 import { type SwapQuote, SwapRefused, swapInstructions } from "./tokenSwap";
 import { TransactionTooLarge } from "./txs";
 import type { AppWallet } from "./wallet/types";
+
+export { warmExit } from "./exitChain";
 
 const exitOf = (loan: Pick<OpenLoan, "card" | "loanNumber">, by: Address) => ({
   card: loan.card,
@@ -18,7 +19,7 @@ const exitOf = (loan: Pick<OpenLoan, "card" | "loanNumber">, by: Address) => ({
 
 async function signAndSend(wallet: AppWallet, exit: Exit): Promise<string> {
   const bytes = exitToSign(await buildPlayerExit(exit));
-  return sendAndConfirm(await wallet.signTransaction(bytes));
+  return sendExit(await wallet.signTransaction(bytes));
 }
 
 export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promise<string> {
@@ -31,7 +32,7 @@ export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<
   if (!loan) throw new Error("This Card has no Loan to take back.");
   const built = await buildPlayerExit({ kind: "reclaim", ...exitOf(loan, address(wallet.address)) });
   if (built.ok && built.notes.repays) throw new Error(LOAN_CHANGED);
-  return sendAndConfirm(await wallet.signTransaction(exitToSign(built)));
+  return sendExit(await wallet.signTransaction(exitToSign(built)));
 }
 
 export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: SwapQuote): Promise<Uint8Array> {
@@ -61,7 +62,7 @@ export async function repayWithSwap(
   deps: {
     build: typeof swapRepayBytes;
     send: (signed: Uint8Array) => Promise<string>;
-  } = { build: swapRepayBytes, send: sendAndConfirm },
+  } = { build: swapRepayBytes, send: sendExit },
 ): Promise<string> {
   return deps.send(await wallet.signTransaction(await deps.build(loan, wallet.address, quote)));
 }
