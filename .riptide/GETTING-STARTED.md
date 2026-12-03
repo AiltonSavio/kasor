@@ -15,7 +15,8 @@ Needs the Solana toolchain (`cargo build-sbf`, platform tools v1.58), rustc 1.97
 It builds `target/deploy/kasor.so` (`./scripts/build.sh --program-only`; `SKIP_BUILD=1` reuses it) and prints its
 sha256, runs the sweep and fails if any run errored or panicked, then rebuilds the risk surface and the assessment.
 `riptide assess` refuses to overwrite an `assessment.json` or `assessment.md` whose bytes differ from what it renders,
-so a clean exit means the committed report was reproduced.
+so a clean exit means the committed report was reproduced. `brief.pdf` is outside that check and carries its render
+date, so every run rewrites it.
 
 ## The campaign
 
@@ -24,7 +25,8 @@ so a clean exit means the committed report was reproduced.
   principal, 0.342 USDC fee, 34.542 USDC debt.
 - The axis is `buyback_price_drop_bps`, 0 to 1500 in steps of 100, three seeds each (48 runs).
 - The sim runs on `riptide-sim` 247845a (LiteSVM 0.18.3, mainnet's active features), which loads the sBPF v3 build.
-  LiteSVM before 0.18 refuses that format.
+  LiteSVM before 0.18 refuses that format. The committed report was rendered by the `riptide` CLI 0.12.0 from source
+  f5eb65c; another CLI may render different bytes, and `riptide assess` then refuses to overwrite the report.
 
 ## Layout
 

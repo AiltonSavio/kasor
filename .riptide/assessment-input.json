@@ -2,7 +2,7 @@
   "verdict": "ready_to_send",
   "riskPlan": {
     "protocol_class": "lending.v1",
-    "target_claim": "The smallest buyback price drop at which the Pool fails to recover its principal is 10%: a Loan of 34.20 USDC (the 90% launch share of a 38.00 USDC Buyback Price, under the 35 USDC cap) owes 34.542 USDC with its 0.342 USDC fee, a 10% drop leaves the Card's buyback at 34.20 USDC, settle is refused with PriceBelowDebt (6040) in 3/3 runs, and forfeit sends the Card to the Treasury with the 34.20 USDC principal recorded in forfeited_unpaid until the Card is sold and the admin calls repay_forfeited. At a 9% drop (34.58 USDC) the same Loan settles at recovery_at, the Pool gets back its 34.542 USDC and the Player claims 0.038 USDC (3/3 runs); the onset is any drop above 9.09%, where the price falls below the debt. What held across all 48 runs (16 drop levels from 0% to 15% in 1% steps x 3 seeds) on the sBPF v3 launch binary kasor.so (636,848 bytes, sha256 360eef7e6d18e3bba191eebfd941010cf0fe6d2f5e2d8f8763eee90b27535721, the build devnet runs since 2026-12-03) with the real cc_buyback.so and mpl_core.so: no program rule broke (no wrong payout, no action refused that should pass or passed that should be refused), Pool accounting was conserved exactly (pool USDC + outstanding_principal + forfeited_unpaid = 100 USDC + realized fees), every Loan ended by exactly one of settle or forfeit with its Loan account closed and the Card with the buyer or the Treasury, every Claim paid exactly price - 34.542 USDC, and the three negative controls refused with their exact error in 48/48 runs. The onset is a fact about the 90% share's cushion (100% - 90.9% of the Buyback Price), not a fault in the program.",
+    "target_claim": "The smallest buyback price drop at which the Pool fails to recover its principal is 10%: a Loan of 34.20 USDC (the 90% launch draw share of a 38.00 USDC Buyback Price, under the 35 USDC cap) owes 34.542 USDC with its 0.342 USDC fee, a 10% drop leaves the Card's buyback at 34.20 USDC, the Settle at the Recovery Time is refused with PriceBelowDebt (6040) in 3/3 runs, and the Forfeit after the Grace Period sends the Card to the Treasury with the 34.20 USDC principal recorded in forfeited_unpaid until the Card is sold and the admin calls repay_forfeited. At a 9% drop (34.58 USDC) the same Loan settles at the Recovery Time, the Pool gets back its 34.542 USDC and the Player Collects 0.038 USDC from the Claim account (3/3 runs); the onset is any drop above 9.1%, where the price falls below the debt (38.00 x 0.909 = 34.542). What held across all 48 runs (16 drop levels from 0% to 15% in 1% steps x 3 seeds) on the sBPF v3 launch binary kasor.so (636,848 bytes, sha256 360eef7e6d18e3bba191eebfd941010cf0fe6d2f5e2d8f8763eee90b27535721, the build devnet runs since its upgrade at slot 528855971) with the real cc_buyback.so and mpl_core.so: no program rule broke (no wrong payout, no action refused that should pass or passed that should be refused), Pool accounting was conserved exactly (pool USDC + outstanding_principal + forfeited_unpaid = 100 USDC + realized fees), every Loan ended by exactly one of Settle or Forfeit with its Loan account closed and the Card with the buyer or the Treasury, every Claim account received exactly the price minus 34.542 USDC, and the three negative controls refused with their exact error in 48/48 runs. The onset is a fact about the 90% draw share's cushion (100% - 90.9% of the Buyback Price), not a fault in the program.",
     "evidence_profile": [
       "ci-regression"
     ],
@@ -15,15 +15,15 @@
     ],
     "p1_flows": [],
     "expected_failure_modes": [
-      "The Card's buyback price drops more than 9.09% between Draw and settlement: settle is refused with PriceBelowDebt (6040), the Loan is forfeited after the Grace Period and its principal is held in forfeited_unpaid against the cap until the Card is sold off-chain and repay_forfeited is called.",
-      "A stranger settles before the Deadline (refused: OnlyPlayerBeforeDeadline, 6039) or between the Deadline and recovery_at below the Floor (refused: PriceBelowFloor, 6041).",
+      "The Card's buyback price drops more than 9.1% between Draw and settlement: settle is refused with PriceBelowDebt (6040), the Loan is forfeited after the Grace Period and its principal is held in forfeited_unpaid against the cap until the Card is sold off-chain and repay_forfeited is called.",
+      "A stranger settles before the Deadline (refused: OnlyPlayerBeforeDeadline, 6039) or between the Deadline and the Recovery Time below the Floor (refused: PriceBelowFloor, 6041).",
       "Anyone forfeits before the Grace Period ends (refused: ForfeitNotOpen, 6058)."
     ],
     "guided_sim_boundaries": [
-      "Program under test: kasor.so built by ./scripts/build.sh --program-only from main f55d23c (sBPF v3, platform tools v1.58), 636,848 bytes, sha256 360eef7e6d18e3bba191eebfd941010cf0fe6d2f5e2d8f8763eee90b27535721, run with the checked-in real cc_buyback.so and mpl_core.so on LiteSVM 0.18.3 with mainnet's active features (p-token, SIMD-0437 rent) through riptide-sim 247845a41807abf9657cd9a9c01f7f644c4c256b.",
-      "Launch settings, held fixed: a 100 USDC Pool, max_outstanding 100 USDC, max_loan 35 USDC, max_draw_bps 9000, fee_bps 100, a 72-hour Buyback Window with a 4-hour buffer, recovery_at 1 hour before the window ends, and forfeit 7 days after it.",
+      "Program under test: kasor.so built from the program sources of main f55d23c (unchanged on this branch) as sBPF v3 with platform tools v1.58 (./scripts/build.sh --program-only), 636,848 bytes, sha256 360eef7e6d18e3bba191eebfd941010cf0fe6d2f5e2d8f8763eee90b27535721, run with the checked-in real cc_buyback.so and mpl_core.so on LiteSVM 0.18.3 with mainnet's active features (p-token, SIMD-0437 rent) through riptide-sim 247845a41807abf9657cd9a9c01f7f644c4c256b; the riptide CLI that ran the sweep and rendered this report is 0.12.0 from source f5eb65c.",
+      "Launch settings, held fixed: a 100 USDC Pool, max_outstanding 100 USDC, max_loan 35 USDC, max_draw_bps 9000, fee_bps 100, a 72-hour Buyback Window with a 4-hour buffer, the Recovery Time 1 hour before the window ends, and the Grace Period ending 7 days after it.",
       "One Core Card Loan drawn at the full share: 38.00 USDC Buyback Price, 34.20 USDC principal, 0.342 USDC fee, 34.542 USDC debt. A Card whose 90% share is above the 35 USDC cap borrows a smaller part of its price and has a larger cushion (a 50 USDC Card borrows 35, owes 35.35 and is covered down to a 29.3% drop); that case was not run.",
-      "One exogenous axis: buyback_price_drop_bps in 0..1500 in steps of 100, applied to the Quote at settlement; timing is fixed (stranger settle at the Deadline, then at recovery_at, then forfeit when it opens).",
+      "One exogenous axis: buyback_price_drop_bps in 0..1500 in steps of 100, applied to the Quote at settlement; timing is fixed (a stranger's Settle at the Deadline, then at the Recovery Time, then Forfeit when the Grace Period ends).",
       "Collector Crypt's Quotes are signed by a local Ed25519 key written into the checked-in cc_buyback policy at offset 72; Collector Crypt's quoting, its USDC allowance, the Attestor's availability and the off-chain sale of a forfeited Card are out of scope.",
       "Simulation evidence over this declared, fixed-seed region only: not a mainnet prediction and not audit signoff."
     ],
@@ -89,7 +89,7 @@
         ".riptide/sim/artifacts/buyback-drop-sweep/guided-sim-run.json",
         ".riptide/assess-root/risk-surface.json"
       ],
-      "notes": "HELD in 30/30 runs where the price covered the debt: at 0% the stranger settled at the Deadline at the 38.00 USDC Floor (3/3); at 1% to 9% (37.62 to 34.58 USDC) the stranger settled at recovery_at (27/27); the Pool got back exactly 34.542 USDC each time. ONSET: at 10% to 15% (34.20 to 32.30 USDC) settle at recovery_at was refused with PriceBelowDebt (6040) in 18/18 runs."
+      "notes": "HELD in 30/30 runs where the price covered the debt: at 0% the stranger settled at the Deadline at the 38.00 USDC Floor (3/3); at 1% to 9% (37.62 to 34.58 USDC) the stranger settled at the Recovery Time (27/27); the Pool got back exactly 34.542 USDC each time. ONSET: at 10% to 15% (34.20 to 32.30 USDC) the Settle at the Recovery Time was refused with PriceBelowDebt (6040) in 18/18 runs."
     },
     {
       "priority": "P0",
@@ -103,7 +103,7 @@
         ".riptide/sim/artifacts/buyback-drop-sweep/guided-sim-run.json",
         ".riptide/assess-root/risk-surface.json"
       ],
-      "notes": "HELD + FINDING: in 18/18 runs at a 10% to 15% drop the forfeit, sent when the Grace Period ended, moved the Card to the Treasury, closed the Loan and moved 34.20 USDC from outstanding_principal to forfeited_unpaid, leaving 65.80 USDC in the Pool (this fires pool_unrecovered_principal)."
+      "notes": "HELD + FINDING: in 18/18 runs at a 10% to 15% drop the Forfeit, sent when the Grace Period ended, moved the Card to the Treasury, closed the Loan and moved 34.20 USDC from outstanding_principal to forfeited_unpaid, leaving 65.80 USDC in the Pool (this fires pool_unrecovered_principal)."
     },
     {
       "priority": "P0",
@@ -116,7 +116,7 @@
       "artifacts": [
         ".riptide/sim/artifacts/buyback-drop-sweep/guided-sim-run.json"
       ],
-      "notes": "HELD: in 30/30 settled runs the Player claimed exactly the price minus 34.542 USDC, from 3.458 USDC at 0% down to 0.038 USDC at 9%."
+      "notes": "HELD: in 30/30 settled runs the Claim account received exactly the price minus 34.542 USDC and the Player Collected all of it with claim, from 3.458 USDC at 0% down to 0.038 USDC at 9%."
     },
     {
       "priority": "P0",
@@ -186,6 +186,17 @@
   ],
   "simulations": [
     {
+      "kind": "calibration",
+      "objective": "Build the program under test",
+      "command": "./scripts/build.sh --program-only && sha256sum target/deploy/kasor.so",
+      "result": "last line: 360eef7e6d18e3bba191eebfd941010cf0fe6d2f5e2d8f8763eee90b27535721  target/deploy/kasor.so",
+      "retained_evidence": null,
+      "hashes": [
+        "kasor.so sha256 360eef7e6d18e3bba191eebfd941010cf0fe6d2f5e2d8f8763eee90b27535721"
+      ],
+      "notes": "636,848 bytes, ELF flags 0x3 (sBPF v3)."
+    },
+    {
       "kind": "guided sim",
       "objective": "Where the Pool stops recovering a 90%-share Loan's principal as Collector Crypt's buyback price drops between Draw and settlement",
       "command": "riptide sim run .riptide/sim --flows 9 --out .riptide/sim/artifacts/buyback-drop-sweep",
@@ -205,6 +216,15 @@
       "retained_evidence": ".riptide/assess-root/risk-surface.json",
       "hashes": [],
       "notes": "18 of 48 runs fired pool_unrecovered_principal, all at a 10% drop or more."
+    },
+    {
+      "kind": "guided sim",
+      "objective": "This report",
+      "command": "riptide assess .riptide/assess-root --input .riptide/assessment-input.json --protocol-name Kasor --brief",
+      "result": "execution-honesty gates: pass; last line: Simulation evidence over the campaign's declared, fixed-seed region — not audit signoff, formal verification, complete protocol safety, or a mainnet prediction.",
+      "retained_evidence": ".riptide/assess-root/assessment.json",
+      "hashes": [],
+      "notes": "riptide assess refuses to overwrite assessment.json or assessment.md when its rendering differs, so .riptide/rerun.sh exits non-zero unless it reproduced them; brief.html and brief.pdf are outside that check."
     }
   ]
 }

@@ -1,8 +1,5 @@
 #!/bin/sh
-# Reproduces the Riptide campaign from a fresh clone: builds the program, runs the buyback price drop sweep, refuses
-# any errored or panicked run, then rebuilds the risk surface and the assessment. `riptide assess` refuses to overwrite
-# an assessment.json or assessment.md whose bytes differ from the ones it renders, so a clean exit means the committed
-# report was reproduced. SKIP_BUILD=1 reuses target/deploy/kasor.so.
+# Reproduces the Riptide campaign from a fresh clone; see GETTING-STARTED.md. SKIP_BUILD=1 reuses target/deploy/kasor.so.
 set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
