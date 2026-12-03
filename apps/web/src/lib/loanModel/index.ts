@@ -26,6 +26,14 @@ export {
   type Snapshot,
   type Write,
 } from "./facts";
-export type { Clock, KeyValue, LoanChain, LoanPorts, Network, VenueReads } from "./ports";
+export {
+  type Clock,
+  type KeyValue,
+  type LoanChain,
+  type LoanPorts,
+  type Network,
+  systemClock,
+  type VenueReads,
+} from "./ports";
 export type { ExitKind, Offer, VenueKey, VenueView } from "./venue";
 export { none, PLACING_READ, VENUES, venueOf } from "./venues";

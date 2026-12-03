@@ -11,7 +11,7 @@ import { readBetState } from "../predictRun";
 import { fetchCandles } from "../priceHistory";
 import { fetchMarketPrice } from "../trade";
 import { fetchCardInfo } from "../useYours";
-import type { KeyValue, LoanPorts } from "./ports";
+import { type KeyValue, type LoanPorts, systemClock } from "./ports";
 
 const NO_STORAGE: KeyValue = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 
@@ -33,13 +33,7 @@ function browserStore(): KeyValue {
 export function browserLoanPorts(): LoanPorts {
   return {
     network: NETWORK === "mainnet" ? "mainnet" : "devnet",
-    clock: {
-      now: () => Date.now(),
-      after: (ms, run) => {
-        const timer = setTimeout(run, ms);
-        return () => clearTimeout(timer);
-      },
-    },
+    clock: systemClock,
     chain: {
       loan: async (card) => (await fetchLoanForCard(address(card))) ?? null,
       card: (card, viewer) => fetchCardInfo(address(card), viewer ? address(viewer) : undefined),

@@ -45,6 +45,15 @@ export type KeyValue = Pick<Storage, "getItem" | "setItem" | "removeItem"> & {
 
 export type Clock = { now(): number; after(ms: number, run: () => void): () => void };
 
+/** Date and setTimeout, looked up on each call (so a test's fake timers apply). */
+export const systemClock: Clock = {
+  now: () => Date.now(),
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
 export type LoanPorts = {
   network: Network;
   clock: Clock;
