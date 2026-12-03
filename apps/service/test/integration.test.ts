@@ -45,6 +45,7 @@ import type { BotChain, SendResult } from "../src/chain";
 import { recordingLogger } from "../src/log";
 import { memorySettleState } from "../src/settle-state";
 import { CC_PROGRAM, OPEN_GATES, POLICY, USDC, USDC_MINT } from "./support";
+import { svmTransactions } from "./svm-chain";
 
 const sdkTest = (name: string) =>
   fileURLToPath(new URL(`../../../packages/sdk/test/${name}`, import.meta.url));
@@ -180,6 +181,7 @@ function svmBotChain(
       }
       return { ok: true, signature: "litesvm" };
     },
+    ...svmTransactions(svm, lookupTables),
   };
 }
 

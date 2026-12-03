@@ -384,3 +384,134 @@ describe("what became of a transaction that was sent", () => {
     });
   });
 });
+
+describe("a compiled transaction through the chain", () => {
+  const BLOCKHASH = {
+    blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
+    lastValidBlockHeight: 10n,
+  };
+  const memo = [
+    { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
+  ];
+  const TOKEN_METADATA = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
+
+  async function world(options: { dryRun?: boolean; simulation?: unknown; simulateThrows?: boolean } = {}) {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { buildSignedTransaction } = await import("@kasor/sdk");
+    const { createChain } = await import("../src/chain");
+    const feePayer = await generateKeyPairSigner();
+    const calls: string[] = [];
+    const rpc = {
+      sendTransaction: () => ({
+        send: async () => {
+          calls.push("send");
+        },
+      }),
+      simulateTransaction: (_wire: string, config: { sigVerify?: boolean }) => ({
+        send: async () => {
+          calls.push(`simulate sigVerify=${config.sigVerify}`);
+          if (options.simulateThrows) throw new Error("fetch failed");
+          return { value: options.simulation ?? { err: null, logs: [], unitsConsumed: 1_234n } };
+        },
+      }),
+      getSignatureStatuses: () => ({ send: async () => ({ value: [{ confirmationStatus: "confirmed" }] }) }),
+    };
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpc as never,
+      dryRun: options.dryRun,
+      sleep: async () => {},
+    });
+    const signed = await buildSignedTransaction({ feePayer, instructions: memo, blockhash: BLOCKHASH });
+    return { chain, calls, signed, feePayer };
+  }
+
+  it("is broadcast as it was signed, after its signature was handed to the callback", async () => {
+    const { getSignatureFromTransaction } = await import("@solana/kit");
+    const w = await world();
+    const pending: unknown[] = [];
+    const sent = await w.chain.sendTransaction({
+      transaction: w.signed,
+      lastValidBlockHeight: 10n,
+      beforeBroadcast: async (p) => {
+        pending.push(p);
+        w.calls.push("written");
+      },
+    });
+    const signature = getSignatureFromTransaction(w.signed);
+    expect(sent).toEqual({ ok: true, signature });
+    expect(pending).toEqual([{ signature, lastValidBlockHeight: 10n }]);
+    expect(w.calls).toEqual(["written", "send"]);
+  });
+
+  it("is only simulated on a dry run, and nothing is written down", async () => {
+    const w = await world({ dryRun: true });
+    let written = 0;
+    const sent = await w.chain.sendTransaction({
+      transaction: w.signed,
+      lastValidBlockHeight: 10n,
+      beforeBroadcast: async () => {
+        written++;
+      },
+    });
+    expect(sent.ok === false && sent.error).toBe(
+      "dry run, not sent: simulation succeeded (1234 compute units)",
+    );
+    expect(written).toBe(0);
+    expect(w.calls).toEqual(["simulate sigVerify=false"]);
+  });
+
+  it("is simulated unsigned, and a failure names the innermost program that failed", async () => {
+    const w = await world({
+      simulation: {
+        err: { InstructionError: [0, { Custom: 6007 }] },
+        logs: [
+          `Program ${TOKEN_METADATA} failed: custom program error: 0x65`,
+          "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh failed: custom program error: 0x65",
+        ],
+      },
+    });
+    const unsigned = { ...w.signed, signatures: { [w.feePayer.address]: null } };
+    expect(await w.chain.simulateTransaction(unsigned as never)).toEqual({
+      ok: false,
+      error: 'simulation failed {"InstructionError":[0,{"Custom":6007}]}',
+      programError: "custom-error-101",
+      failedProgram: TOKEN_METADATA,
+    });
+    const clean = await world();
+    expect(await clean.chain.simulateTransaction(unsigned as never)).toEqual({ ok: true });
+  });
+
+  it("a simulation the node could not answer is a failure that names no program", async () => {
+    const w = await world({ simulateThrows: true });
+    expect(await w.chain.simulateTransaction(w.signed)).toEqual({
+      ok: false,
+      error: "fetch failed",
+      programError: undefined,
+    });
+  });
+});
+
+describe("our lookup table for a Card standard", () => {
+  it("is the Core table for a Core Card and the pNFT table for a pNFT and a Legacy NFT", async () => {
+    const { createChain } = await import("../src/chain");
+    const core = { [address("9xQeWvG8dTXLtwLMsmCgUdZQCaZtTAHQq5oZVSGeMGKk")]: [] };
+    const pnft = { [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: [] };
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: {} as never,
+      lookupTables: core,
+      pnftLookupTables: pnft,
+    });
+    expect(await chain.lookupTableFor("core")).toBe(core);
+    expect(await chain.lookupTableFor("pnft")).toBe(pnft);
+    expect(await chain.lookupTableFor("legacy")).toBe(pnft);
+  });
+
+  it("is none when the Bot was started without it", async () => {
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: {} as never });
+    expect(await chain.lookupTableFor("core")).toBeNull();
+    expect(await chain.lookupTableFor("pnft")).toBeNull();
+  });
+});

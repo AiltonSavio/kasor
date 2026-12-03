@@ -296,6 +296,9 @@ export class Harness {
         this.simulated.push(input);
         return this.simulateResult(input, this.simulated.length);
       },
+      simulateTransaction: async () => ({ ok: true }),
+      lookupTableFor: async () => null,
+      sendTransaction: async () => ({ ok: true, signature: "SIG" }),
       send: async (input) => {
         this.sent.push(input);
         const pending = { signature: `BROADCAST${this.sent.length}`, lastValidBlockHeight: 5n };

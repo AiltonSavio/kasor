@@ -2,18 +2,59 @@ import {
   buildSignedTransaction,
   decodeConfig,
   decodeLoan,
+  failedProgramFromLogs,
   findConfigPda,
   findKasorPda,
   LoanState,
   TransactionTooLargeError,
   transactionSize,
 } from "@kasor/sdk";
-import type { Address, TransactionSigner } from "@solana/kit";
+import type { Address, Transaction, TransactionSigner } from "@solana/kit";
 import { decodeAddressLookupTable } from "@solana-program/address-lookup-table";
 import { FailedTransactionMetadata, type LiteSVM } from "litesvm";
 import type { BotChain, SendResult } from "../src/chain";
 import { PACKET_LIMIT, programErrorName, TRANSACTION_TOO_LARGE } from "../src/chain";
 import type { TableCluster } from "../src/pnft-table";
+
+/** The compiled-transaction half of a chain over LiteSVM: one table for every Card standard, none when it is empty. */
+export function svmTransactions(
+  svm: LiteSVM,
+  lookupTables: Record<Address, Address[]>,
+  sends: { size: number }[] = [],
+): Pick<BotChain, "simulateTransaction" | "lookupTableFor" | "sendTransaction"> {
+  return {
+    async simulateTransaction(transaction) {
+      svm.withSigverify(false);
+      const result = svm.simulateTransaction(transaction as never);
+      svm.withSigverify(true);
+      if (!(result instanceof FailedTransactionMetadata)) return { ok: true };
+      const logs = result.meta().logs();
+      return {
+        ok: false,
+        error: `${result.err()}`,
+        programError: programErrorName({ logs }),
+        failedProgram: failedProgramFromLogs(logs),
+      };
+    },
+    async lookupTableFor() {
+      return Object.keys(lookupTables).length > 0 ? lookupTables : null;
+    },
+    async sendTransaction({ transaction }: { transaction: Transaction }): Promise<SendResult> {
+      sends.push({ size: transactionSize(transaction) });
+      const result = svm.sendTransaction(transaction as never);
+      svm.expireBlockhash();
+      if (result instanceof FailedTransactionMetadata) {
+        const logs = result.meta().logs();
+        return {
+          ok: false,
+          error: `${result.err()}\n${logs.join("\n")}`,
+          programError: programErrorName({ logs }),
+        };
+      }
+      return { ok: true, signature: "litesvm" };
+    },
+  };
+}
 
 export function svmChain(
   svm: LiteSVM,
@@ -101,6 +142,7 @@ export function svmChain(
       }
       return { ok: true, signature: "litesvm" };
     },
+    ...svmTransactions(svm, lookupTables, sends),
   };
 }
 
