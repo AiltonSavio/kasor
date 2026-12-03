@@ -17,7 +17,7 @@ The Kasor name and seal (`apps/web/public/brand`, `apps/web/src/app/icon.svg`, `
 | Collector Crypt `cc_buyback` program | `programs/kasor/tests/fixtures`, `cc_buyback*.so` | Collector Crypt. A copy of the deployed program, read from the chain, used only by the tests |
 | Recorded accounts and API responses | `programs/kasor/tests/fixtures`, `apps/service/test/fixtures`, `apps/web/test/fixtures`, `packages/sdk/test` | Public chain data and public responses from Collector Crypt, CoinGecko, Coinbase, Jupiter, Phoenix and Polymarket, recorded for tests. They belong to their sources |
 | Pokémon species names and generations | `apps/web/src/server/packSplit/pokemonSpecies.json` | Read from PokéAPI (pokeapi.co). Pokémon names are trademarks of their owners |
-| Screenshots | `apps/web/ui-baselines` | Screens of the Kasor app. Trading cards and the names and marks on them belong to their owners |
+| Screenshots | `apps/web/ui-baselines`, `docs/images/*.webp` | Screens of the Kasor app. Trading cards and the names and marks on them belong to their owners |
 
 Kasor is operated independently. It is not endorsed by Collector Crypt, Metaplex, Phoenix, Jupiter, CoinGecko, Coinbase or any card publisher.
 

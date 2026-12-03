@@ -2,6 +2,16 @@
   <img src="docs/images/banner.png" alt="Kasor: risk the Card, not your cash" width="100%">
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Solana-devnet-9945FF?style=flat-square&logo=solana&logoColor=white" alt="Solana devnet">
+  <img src="https://img.shields.io/badge/Anchor-0.31-1E1E1E?style=flat-square" alt="Anchor 0.31">
+  <img src="https://img.shields.io/badge/Rust-sBPF%20v3-DEA584?style=flat-square&logo=rust&logoColor=black" alt="Rust, sBPF v3">
+  <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16">
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7">
+  <img src="https://img.shields.io/badge/LiteSVM-0.18-4B5563?style=flat-square" alt="LiteSVM 0.18">
+</p>
+
 **Kasor lets a Player borrow USDC against a Collector Crypt Card the moment it is pulled, and put that USDC on a prediction market or a perp trade without selling the Card.** Risk the Card, not your cash: repay and the Card comes back; do nothing and Collector Crypt's buyback repays the Loan.
 
 > **Devnet today.** The program is deployed on Solana devnet as `DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh`. Keys, RPC endpoints and API keys are supplied by whoever runs each part; none are in this repository.
@@ -14,6 +24,15 @@
 4. **Exit.** Ana **Reclaims** by repaying the debt and the Card returns to her wallet. Or the Card is sold: a **Settle** sells it to Collector Crypt, repays the Pool and pays Ana what is left. She can Settle at any time; after the Deadline anyone can, and the **Settle Bot** does. If the buyback fails past the **Grace Period**, anyone can **Forfeit** the Loan and the Card goes to the Treasury.
 
 Reveal, Card, Custody, Draw, Deadline and the other terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and used the same way in the code and the app.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/images/rip-a-pack.webp" alt="Rip a Pack"></td>
+    <td width="25%"><img src="docs/images/reveal.webp" alt="The Reveal: keep, sell, or borrow and trade"></td>
+    <td width="25%"><img src="docs/images/loan.webp" alt="A Loan with a perp trade open"></td>
+    <td width="25%"><img src="docs/images/market.webp" alt="A prediction market"></td>
+  </tr>
+</table>
 
 ## Built during the hackathon
 
