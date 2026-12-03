@@ -2,7 +2,7 @@
 // becoming ours), decoded from the chain's own logs.
 //   pnpm exec tsx scripts/decode-exit.ts <card address> [out.json]
 import { writeFileSync } from "node:fs";
-import { findLoanPda } from "@card-margin/sdk";
+import { findLoanPda } from "@kasor/sdk";
 import { address, type Signature } from "@solana/kit";
 import { rpc } from "../src/lib/chain";
 import { exitFromLogs } from "../src/lib/exit";

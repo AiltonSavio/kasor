@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dumps the real devnet programs and accounts the LiteSVM harness loads. Needs the Solana CLI and network access.
 set -euo pipefail
-cd "$(dirname "$0")/../programs/card_margin/tests/fixtures"
+cd "$(dirname "$0")/../programs/kasor/tests/fixtures"
 mkdir -p programs accounts
 URL=${SOLANA_URL:-https://api.devnet.solana.com}
 dump_program() { solana program dump --url "$URL" "$1" "programs/$2.so"; }

@@ -1,6 +1,6 @@
 import { AccountRole, type Address, type TransactionSigner } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { CARD_MARGIN_PROGRAM_ADDRESS, findConfigPda, getReclaimInstructionAsync } from "./generated";
+import { findConfigPda, getReclaimInstructionAsync, KASOR_PROGRAM_ADDRESS } from "./generated";
 import { findPoolTokenAddress } from "./pool";
 
 /**
@@ -45,12 +45,12 @@ export async function getReclaimUndrawnInstruction(input: {
   collection: Address;
   expectedLoanNumber: bigint;
 }) {
-  const instruction = await getReclaimInstructionAsync({ ...input, config: CARD_MARGIN_PROGRAM_ADDRESS });
+  const instruction = await getReclaimInstructionAsync({ ...input, config: KASOR_PROGRAM_ADDRESS });
   // The slot holds the program's own address, which a transaction cannot carry as a writable account.
   return {
     ...instruction,
     accounts: instruction.accounts.map((meta) =>
-      meta.address === CARD_MARGIN_PROGRAM_ADDRESS ? { ...meta, role: AccountRole.READONLY } : meta,
+      meta.address === KASOR_PROGRAM_ADDRESS ? { ...meta, role: AccountRole.READONLY } : meta,
     ),
   } as typeof instruction;
 }

@@ -15,7 +15,7 @@ const SCREEN = `${BASE}/dev/screens/owned`;
 const CARD = "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V";
 const NAMED = `${BASE}/slab-glimmer-otter.webp`;
 const KEPT = "https://dq63y5568o1bp.cloudfront.net/yvK9fkLGPOo5HK7OpVgMznscrqTBarIttBwPdJsvo10";
-const KEY = `card-margin:picture:${CARD}`;
+const KEY = `kasor:picture:${CARD}`;
 
 // its own browser on a free port, with a profile that is removed when the script ends (see startChromium)
 const chromium = await startChromium({ name: "picture-wiring" });

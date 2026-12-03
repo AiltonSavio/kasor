@@ -5,7 +5,7 @@
 const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
-import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
+import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { notFound } from "next/navigation";
 import { use, useEffect, useState } from "react";

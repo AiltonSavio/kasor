@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { findCustodyPda } from "@card-margin/sdk";
+import { findCustodyPda } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, it, vi } from "vitest";
@@ -15,9 +15,7 @@ import {
   readCardInfo,
 } from "../src/lib/useYours";
 
-const fixtures = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
-);
+const fixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
 const real = (file: string) => {
   const flat = JSON.parse(readFileSync(`${fixtures}${file}.json`, "utf8")) as {
     pubkey: string;

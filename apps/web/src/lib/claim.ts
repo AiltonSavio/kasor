@@ -1,4 +1,4 @@
-import { findClaimTokenAddress, getClaimToWalletInstruction } from "@card-margin/sdk";
+import { findClaimTokenAddress, getClaimToWalletInstruction } from "@kasor/sdk";
 import {
   type Address,
   appendTransactionMessageInstructions,

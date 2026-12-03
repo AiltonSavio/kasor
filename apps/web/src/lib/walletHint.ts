@@ -2,7 +2,7 @@
 // wallet) is reopened by the app, which takes a moment; its address is remembered here so the page can draw the header's
 // wallet button as it will be from the first paint, instead of a placeholder that is swapped later.
 
-export const WALLET_ADDRESS_KEY = "card-margin:wallet-address";
+export const WALLET_ADDRESS_KEY = "kasor:wallet-address";
 
 /** Remembers the address of a wallet that comes back after a reload, or forgets it (`undefined`). */
 export function rememberWalletAddress(address: string | undefined): void {
@@ -21,5 +21,5 @@ export function rememberWalletAddress(address: string | undefined): void {
  * reopens, as `WalletProvider` does.
  */
 export function headerHintScript(build: { demo: boolean; dev: boolean }): string {
-  return `(function(){try{var r=document.documentElement,s=localStorage,k=s.getItem("card-margin:wallet"),a=s.getItem(${JSON.stringify(WALLET_ADDRESS_KEY)}),b=(${build.demo}&&k==="demo"&&!!s.getItem("card-margin:demo-wallet"))||(${build.dev}&&k==="dev");if(!b)r.dataset.wallet="none";else if(a){r.dataset.wallet="back";r.style.setProperty("--wallet-short",JSON.stringify(a.slice(0,4)+"\\u2026"+a.slice(-4)))}}catch(e){}})()`;
+  return `(function(){try{var r=document.documentElement,s=localStorage,k=s.getItem("kasor:wallet"),a=s.getItem(${JSON.stringify(WALLET_ADDRESS_KEY)}),b=(${build.demo}&&k==="demo"&&!!s.getItem("kasor:demo-wallet"))||(${build.dev}&&k==="dev");if(!b)r.dataset.wallet="none";else if(a){r.dataset.wallet="back";r.style.setProperty("--wallet-short",JSON.stringify(a.slice(0,4)+"\\u2026"+a.slice(-4)))}}catch(e){}})()`;
 }

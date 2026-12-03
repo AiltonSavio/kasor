@@ -32,8 +32,8 @@ open_as() { # session key-file url
 import json, sys
 with open(sys.argv[1]) as key:
     seed = json.dumps(json.load(key)[:32])
-print(f"localStorage.setItem('card-margin:demo-wallet', '{seed}');")
-print("localStorage.setItem('card-margin:wallet', 'demo');")
+print(f"localStorage.setItem('kasor:demo-wallet', '{seed}');")
+print("localStorage.setItem('kasor:wallet', 'demo');")
 print(sys.argv[2], "'ok'")
 PYTHON
   $b open "$3" >/dev/null

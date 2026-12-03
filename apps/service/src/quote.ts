@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CollectorCryptQuote } from "@card-margin/sdk";
+import type { CollectorCryptQuote } from "@kasor/sdk";
 import {
   type Address,
   address,

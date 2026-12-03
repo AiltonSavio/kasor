@@ -1,4 +1,4 @@
-import { CARD_MARGIN_PROGRAM_ADDRESS } from "@card-margin/sdk";
+import { KASOR_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { AccountRole, address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { undrawnReclaimInstruction } from "../src/lib/txs";
@@ -11,7 +11,7 @@ describe("taking back a Card that was only deposited", () => {
       card,
       7n,
     );
-    const config = instruction.accounts.filter((a) => a.address === CARD_MARGIN_PROGRAM_ADDRESS);
+    const config = instruction.accounts.filter((a) => a.address === KASOR_PROGRAM_ADDRESS);
     expect(config.length).toBeGreaterThan(0);
     for (const slot of config) expect(slot.role).toBe(AccountRole.READONLY);
     expect(instruction.accounts.some((a) => a.address === card)).toBe(true);

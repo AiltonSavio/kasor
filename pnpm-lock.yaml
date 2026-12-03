@@ -14,7 +14,7 @@ importers:
 
   apps/service:
     dependencies:
-      '@card-margin/sdk':
+      '@kasor/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       '@solana-program/address-lookup-table':
@@ -54,15 +54,15 @@ importers:
       '@anchor-lang/core':
         specifier: 1.0.1
         version: 1.0.1(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0)
-      '@card-margin/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-      '@card-margin/service':
-        specifier: workspace:*
-        version: link:../service
       '@ellipsis-labs/rise':
         specifier: 0.10.0
         version: 0.10.0(@types/react@19.3.0)(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(react@19.3.1)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      '@kasor/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@kasor/service':
+        specifier: workspace:*
+        version: link:../service
       '@pm-amm/sdk':
         specifier: 0.2.0
         version: 0.2.0(@anchor-lang/core@1.0.1(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0))(@solana/spl-token@0.4.14(@solana/web3.js@1.98.4(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0))(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))(@solana/web3.js@1.98.4(bufferutil@4.2.0)(typescript@7.0.2)(utf-8-validate@6.1.0))

@@ -2,10 +2,10 @@
 // question the machine's history can price. The tests decode the transaction the server signed.
 import { createHash } from "node:crypto";
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   getOpenSplitInstructionDataDecoder,
+  KASOR_PROGRAM_ADDRESS,
   OPEN_SPLIT_DISCRIMINATOR,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   address,
   type Blockhash,
@@ -70,7 +70,7 @@ async function signedOpen(transaction: string) {
   const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
   if (!("instructions" in message)) throw new Error("not a v0 message");
   const ix = message.instructions.find(
-    (i) => message.staticAccounts[i.programAddressIndex] === CARD_MARGIN_PROGRAM_ADDRESS,
+    (i) => message.staticAccounts[i.programAddressIndex] === KASOR_PROGRAM_ADDRESS,
   );
   if (!ix?.data) throw new Error("no open_split instruction");
   const expected = await signBytes(server.keyPair.privateKey, tx.messageBytes);

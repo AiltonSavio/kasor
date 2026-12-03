@@ -10,9 +10,9 @@ import {
   buildSignedTransaction,
   decodeConfig,
   decodeLoan,
-  findCardMarginPda,
   findClaimTokenAddress,
   findConfigPda,
+  findKasorPda,
   findPoolTokenAddress,
   findProgramDataAddress,
   forfeitStart,
@@ -96,7 +96,7 @@ describe("Draw, Settle and Claim transactions", () => {
       await send(svm, admin, [fund]);
       await send(svm, player, [await getDepositCardInstructionAsync({ player, card, collection })]);
 
-      const [custody] = await findCardMarginPda("custody", card);
+      const [custody] = await findKasorPda("custody", card);
       const now = svm.getClock().unixTimestamp;
       const quote = await testQuote(quoteKeys, custody, card, 50n * USDC, now + 600n);
       const draw = await getDrawInstructions({
@@ -154,7 +154,7 @@ describe("Draw, Settle and Claim transactions", () => {
       const { result } = await send(svm, player, draw, lookupTables);
       console.log(`Draw compute units: ${result.computeUnitsConsumed()}`);
       expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
-      const [loanAddress] = await findCardMarginPda("loan", card);
+      const [loanAddress] = await findKasorPda("loan", card);
       const loan = svm.getAccount(loanAddress);
       if (!loan.exists) throw new Error("no Loan");
       const decoded = decodeLoan(loan).data;

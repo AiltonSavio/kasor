@@ -36,7 +36,7 @@ try {
   const stored = await tab.js(`Object.keys(localStorage).length`);
   check("the profile is fresh: nothing in its storage", stored === 0, `${stored} keys`);
   await tab.js(
-    `localStorage.setItem("card-margin:wallet", "demo"); localStorage.setItem("card-margin:demo-wallet", ${JSON.stringify(JSON.stringify(seed))}); localStorage.setItem("card-margin:guide-seen", "1"); 1`,
+    `localStorage.setItem("kasor:wallet", "demo"); localStorage.setItem("kasor:demo-wallet", ${JSON.stringify(JSON.stringify(seed))}); localStorage.setItem("kasor:guide-seen", "1"); 1`,
   );
   await tab.js(`location.href = ${JSON.stringify(`${BASE}/cards`)}; 1`);
   await tab.waitFor(`location.pathname === "/cards" && !!document.querySelector(".site-header .account-menu")`, 60_000);

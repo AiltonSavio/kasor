@@ -7,7 +7,7 @@ import {
   LoanState,
   STANDARD_CORE,
   STANDARD_PNFT,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { exitFromHistory, exitFromLogs, LOAN_STATE_OFFSET, programErrorName } from "../src/chain";
@@ -30,7 +30,7 @@ describe("naming a failed transaction's program error", () => {
       context: {
         logs: [
           "Program DApmD54m... invoke [1]",
-          "Program log: AnchorError thrown in programs/card_margin/src/instructions/settle.rs:112. Error Code: LoanNotDrawn. Error Number: 6038. Error Message: The Loan has not been drawn.",
+          "Program log: AnchorError thrown in programs/kasor/src/instructions/settle.rs:112. Error Code: LoanNotDrawn. Error Number: 6038. Error Message: The Loan has not been drawn.",
         ],
       },
     };

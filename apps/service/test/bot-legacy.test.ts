@@ -7,7 +7,7 @@ import {
   forfeitStart,
   SETTLE_LEGACY_DISCRIMINATOR,
   SETTLE_PNFT_DISCRIMINATOR,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, address, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";

@@ -66,7 +66,7 @@ import {
 import { testQuote } from "./quote";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const pnftFixtures = here("../../../programs/card_margin/tests/fixtures/pnft/");
+const pnftFixtures = here("../../../programs/kasor/tests/fixtures/pnft/");
 const cluster = process.env.PNFT_CLUSTER ?? "devnet";
 
 interface FlatAccount {

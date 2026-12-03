@@ -2,8 +2,8 @@ import { generateKeyPairSigner, getAddressEncoder, lamports } from "@solana/kit"
 import { describe, expect, it } from "vitest";
 import {
   decodeLoan,
-  findCardMarginPda,
   findConfigPda,
+  findKasorPda,
   findPoolTokenAddress,
   findProgramDataAddress,
   getDepositCardInstructionAsync,
@@ -51,7 +51,7 @@ async function depositedLoanOnAnUnmigratedConfig() {
   await send(svm, admin, [initialize]);
   await send(svm, player, [await getDepositCardInstructionAsync({ player, card, collection })]);
 
-  const [loanAddress] = await findCardMarginPda("loan", card);
+  const [loanAddress] = await findKasorPda("loan", card);
   const loanAccount = svm.getAccount(loanAddress);
   if (!loanAccount.exists) throw new Error("no Loan");
   const loanData = new Uint8Array(loanAccount.data);
@@ -79,7 +79,7 @@ describe("a Deposited Loan's Reclaim on a Config nobody has migrated", () => {
       expectedLoanNumber: 1n,
     });
     await send(svm, player, [reclaim]);
-    const [loan] = await findCardMarginPda("loan", card);
+    const [loan] = await findKasorPda("loan", card);
     expect(svm.getAccount(loan).exists).toBe(false);
     const cardAccount = svm.getAccount(card);
     if (!cardAccount.exists) throw new Error("no Card");

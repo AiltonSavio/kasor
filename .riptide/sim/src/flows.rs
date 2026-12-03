@@ -1,6 +1,6 @@
-//! Card Margin guided-simulation flows (`lending.v1`).
+//! Kasor guided-simulation flows (`lending.v1`).
 //!
-//! Runs the full Core Card lending lifecycle on the real `card_margin.so`,
+//! Runs the full Core Card lending lifecycle on the real `kasor.so`,
 //! real `cc_buyback.so`, and real `mpl_core.so` in LiteSVM:
 //!   0. initialize (upgradeable program_data + Config + Pool)
 //!   1. set_treasury + fund_pool (300 USDC)
@@ -55,16 +55,16 @@ pub const PRINCIPAL: u64 = 37_500_000; // 75% of 50 USDC (exact max_draw_bps = 7
 pub const EXPECTED_FEE: u64 = 375_000; // 1% of 37.50 USDC (fee_bps = 100)
 pub const EXPECTED_DEBT: u64 = PRINCIPAL + EXPECTED_FEE; // 37.875 USDC
 
-// Exact Anchor error codes from packages/sdk/idl/card_margin.json & programs/card_margin/src/errors.rs.
+// Exact Anchor error codes from packages/sdk/idl/kasor.json & programs/kasor/src/errors.rs.
 pub const ERR_ONLY_PLAYER_BEFORE_DEADLINE: u32 = 6039;
 pub const ERR_PRICE_BELOW_DEBT: u32 = 6040;
 pub const ERR_PRICE_BELOW_FLOOR: u32 = 6041;
 pub const ERR_FORFEIT_NOT_OPEN: u32 = 6058;
 
-/// Resolve `target/deploy/card_margin.so` relative to this crate's manifest directory
-/// (`.riptide/sim` -> `../../target/deploy/card_margin.so`) without hardcoded checkout paths.
-pub fn card_margin_so_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/card_margin.so")
+/// Resolve `target/deploy/kasor.so` relative to this crate's manifest directory
+/// (`.riptide/sim` -> `../../target/deploy/kasor.so`) without hardcoded checkout paths.
+pub fn kasor_so_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/kasor.so")
 }
 
 fn assert_anchor_error(outcome: &TxOutcome, code: u32, name: &str, label: &str) -> Result<()> {
@@ -186,7 +186,7 @@ pub struct Scenario {
 }
 
 fn make_upgradeable(world: &mut World, program_id: Pubkey, upgrade_authority: &Pubkey) -> Result<()> {
-    let so_path = card_margin_so_path();
+    let so_path = kasor_so_path();
     let elf = std::fs::read(&so_path)?;
     let loader = pk(BPF_LOADER_UPGRADEABLE);
     let (program_data, _) = Pubkey::find_program_address(&[program_id.as_ref()], &loader);

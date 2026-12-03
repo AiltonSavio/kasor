@@ -12,7 +12,7 @@
 # Stale build output: cargo rebuilds a crate only when a source file is newer than its last build, and a tree copied with
 # preserved modification times (rsync -a, git checkout) can carry sources older than the `target/` directory of an earlier
 # commit, so a build could reuse a binary that does not contain the sources under test. Before the clean run every source
-# under programs/ gets a fresh modification time and the built program files (card_margin.so, cc_stub.so and the IDL, by name;
+# under programs/ gets a fresh modification time and the built program files (kasor.so, cc_stub.so and the IDL, by name;
 # never the directory, which may hold a program keypair) are removed, so the clean run and the
 # first mutant build from the files on disk. Each mutant file is touched when it is changed and when it is restored.
 # A mutant is killed only when cargo prints `test result: FAILED` and names a test under `failures:`. The run stops at
@@ -22,7 +22,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
-S=programs/card_margin/src
+S=programs/kasor/src
 LOG=${TMPDIR:-/tmp}/recheck
 status=0
 selected=0
@@ -81,7 +81,7 @@ run_mutant() {
     if ./scripts/build.sh >"$LOG-$name-build.log" 2>&1; then
       if [ "$expect" = build ]; then echo "$name: MISSED (it should not have built)"; status=1
       else
-        cargo test -q -p card_margin --no-fail-fast >"$LOG-$name-test.log" 2>&1
+        cargo test -q -p kasor --no-fail-fast >"$LOG-$name-test.log" 2>&1
         rc=$?
         # A name counts only when it is listed under a `failures:` heading, after cargo printed `test result: FAILED`.
         failed=$(awk '/^failures:$/{in_list=1; next} /^$/{in_list=0} in_list && /^    [a-z_0-9]+$/{gsub(/ /,""); print}' "$LOG-$name-test.log" | sort -u | tr '\n' ' ')
@@ -113,8 +113,8 @@ if [ "${CHECK_ONLY:-}" != 1 ]; then
   if in_git && [ -n "$(git status --porcelain -- programs/)" ]; then echo "programs/ has uncommitted changes; refusing to start"; exit 1; fi
   start_snapshot=$(snapshot) || stop "taking the starting snapshot failed"
   find programs -type f -not -path '*/target/*' -exec touch {} + || { echo "touching the sources failed"; exit 1; }
-  rm -f target/deploy/card_margin.so target/deploy/cc_stub.so target/idl/card_margin.json || { echo "removing the old build output failed"; exit 1; }
-  [ ! -e target/deploy/card_margin.so ] && [ ! -e target/deploy/cc_stub.so ] && [ ! -e target/idl/card_margin.json ] || { echo "old build output is still there"; exit 1; }
+  rm -f target/deploy/kasor.so target/deploy/cc_stub.so target/idl/kasor.json || { echo "removing the old build output failed"; exit 1; }
+  [ ! -e target/deploy/kasor.so ] && [ ! -e target/deploy/cc_stub.so ] && [ ! -e target/idl/kasor.json ] || { echo "old build output is still there"; exit 1; }
   echo "clean run first: ./scripts/test.sh"
   if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
   echo "clean run passes"
@@ -131,23 +131,23 @@ run_mutant current-version-missing-from-list build $S/state.rs "$VERSIONS" "[VER
 run_mutant current-version-raised-past-the-list build $S/state.rs "pub const LOAN_VERSION: u8 = 3;" "pub const LOAN_VERSION: u8 = 4;"
 run_mutant receipt-fix-reverted test $S/engine.rs \
   "if view.frozen || (view.amount > 0 && !claim_can_receive) {" "if view.frozen || !claim_can_receive {"
-run_mutant version-check-removed test $S/engine.rs "VERSION_WITHOUT_FORFEIT => return err!(CardMarginError::ForfeitNeedsVersion3)," "VERSION_WITHOUT_FORFEIT => {}"
-run_mutant opening-time-removed test $S/engine.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" ""
-run_mutant opening-time-off-by-one test $S/engine.rs "require!(now >= start, CardMarginError::ForfeitNotOpen);" "require!(now > start, CardMarginError::ForfeitNotOpen);"
+run_mutant version-check-removed test $S/engine.rs "VERSION_WITHOUT_FORFEIT => return err!(KasorError::ForfeitNeedsVersion3)," "VERSION_WITHOUT_FORFEIT => {}"
+run_mutant opening-time-removed test $S/engine.rs "require!(now >= start, KasorError::ForfeitNotOpen);" ""
+run_mutant opening-time-off-by-one test $S/engine.rs "require!(now >= start, KasorError::ForfeitNotOpen);" "require!(now > start, KasorError::ForfeitNotOpen);"
 run_mutant forfeit-without-treasury-check test $S/engine.rs "config.treasury != Pubkey::default(),
-        CardMarginError::TreasuryNotSet
+        KasorError::TreasuryNotSet
     );
     let start" "true,
-        CardMarginError::TreasuryNotSet
+        KasorError::TreasuryNotSet
     );
     let start"
 run_mutant card-to-caller test $S/instructions/forfeit.rs "new_owner: &a.treasury," "new_owner: &a.caller,"
-run_mutant treasury-unchecked test $S/instructions/forfeit.rs "#[account(address = config.treasury @ CardMarginError::WrongTreasury)]" ""
+run_mutant treasury-unchecked test $S/instructions/forfeit.rs "#[account(address = config.treasury @ KasorError::WrongTreasury)]" ""
 run_mutant forfeited-total-not-moved test $S/engine.rs ".checked_add(loan.principal)" ".checked_add(0)"
 run_mutant open-total-not-reduced test $S/engine.rs ".checked_sub(loan.principal)
-        .ok_or(CardMarginError::PayoutMismatch)?;
+        .ok_or(KasorError::PayoutMismatch)?;
     config.forfeited_unpaid = config" ".checked_sub(0)
-        .ok_or(CardMarginError::PayoutMismatch)?;
+        .ok_or(KasorError::PayoutMismatch)?;
     config.forfeited_unpaid = config"
 run_mutant player-rent-not-returned test $S/instructions/forfeit.rs "close = player," ""
 run_mutant loan-number-check-removed test $S/engine.rs "pub fn check_forfeit(config: &Config, loan: &Loan, expected_loan_number: u64) -> Result<()> {
@@ -157,11 +157,11 @@ run_mutant loan-number-check-removed test $S/engine.rs "pub fn check_forfeit(con
         true,"
 run_mutant treasury-can-be-reset test $S/instructions/set_treasury.rs "config.treasury == Pubkey::default()," "true,"
 run_mutant draw-without-treasury test $S/engine.rs "config.treasury != Pubkey::default(),
-        CardMarginError::TreasuryNotSet
+        KasorError::TreasuryNotSet
     );
     require!(
         loan.state == LoanState::Deposited," "true,
-        CardMarginError::TreasuryNotSet
+        KasorError::TreasuryNotSet
     );
     require!(
         loan.state == LoanState::Deposited,"
@@ -176,22 +176,22 @@ run_mutant repay-total-not-lowered test $S/instructions/repay_forfeited.rs ".che
 run_mutant migrate-any-signer test $S/instructions/migrate_config.rs "    require_keys_eq!(
         old.admin,
         ctx.accounts.admin.key(),
-        CardMarginError::NotAdmin
+        KasorError::NotAdmin
     );" ""
 run_mutant migrate-in-place-version-bump test $S/instructions/migrate_config.rs "data[8..].fill(0);" "" \
   $S/instructions/migrate_config.rs "migrated.serialize(&mut &mut data[8..])?;" "data[8] = CONFIG_VERSION;"
 run_mutant migrate-tail-not-zeroed test $S/instructions/migrate_config.rs "data[8..].fill(0);" "data[8..].fill(1);"
-run_mutant fee-check-removed test $S/engine.rs "require!(fee <= request.max_fee, CardMarginError::FeeAboveMax);" ""
+run_mutant fee-check-removed test $S/engine.rs "require!(fee <= request.max_fee, KasorError::FeeAboveMax);" ""
 run_mutant min-deadline-removed test $S/engine.rs \
   "require!(
         deadline >= request.min_deadline,
-        CardMarginError::DeadlineBelowMin
+        KasorError::DeadlineBelowMin
     );" ""
 run_mutant forfeit-drawn-check-removed test $S/engine.rs "loan.state == LoanState::Drawn,
-        CardMarginError::LoanNotDrawn
+        KasorError::LoanNotDrawn
     );
     match loan.version" "true,
-        CardMarginError::LoanNotDrawn
+        KasorError::LoanNotDrawn
     );
     match loan.version"
 run_mutant draw-version-not-written test $S/engine.rs "loan.version = LOAN_VERSION;
@@ -229,32 +229,32 @@ run_mutant pnft-collection-verified-flag-ignored test $S/pnft_asset.rs "facts.co
 run_mutant pnft-rule-set-allow-list-removed test $S/pnft_asset.rs "facts.rule_set.is_none() || facts.rule_set == Some(FOUNDATION_RULE_SET)," "true,"
 run_mutant pnft-rule-set-passed-unchecked test $S/pnft_asset.rs "passed.map(|account| account.key()) == facts.rule_set," "true,"
 run_mutant pnft-token-standard-unchecked test $S/pnft_asset.rs "facts.token_standard == Some(TOKEN_STANDARD_PROGRAMMABLE_NFT)," "true,"
-run_mutant pnft-metadata-mint-unchecked test $S/pnft_asset.rs "require_keys_eq!(facts.mint, mint.key(), CardMarginError::WrongPnftAccount);" ""
+run_mutant pnft-metadata-mint-unchecked test $S/pnft_asset.rs "require_keys_eq!(facts.mint, mint.key(), KasorError::WrongPnftAccount);" ""
 run_mutant pnft-metadata-address-unchecked test $S/pnft_asset.rs "        metadata.key(),
         metadata_address(&mint.key()),
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     require_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     let facts" "        metadata.key(),
         metadata.key(),
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     require_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     let facts"
 run_mutant pnft-freeze-authority-unchecked test $S/pnft_asset.rs "if coption(&data, 46).flatten() != Some(edition.key()) {" "if false {"
 run_mutant pnft-supply-unchecked test $S/pnft_asset.rs "if supply != 1 || data[44] != 0 {" "if false {"
 run_mutant pnft-amount-unchecked test $S/pnft_asset.rs "facts.mint == *mint && facts.owner == *owner && facts.amount == 1," "facts.mint == *mint && facts.owner == *owner,"
 run_mutant pnft-holder-delegate-unchecked test $S/pnft_asset.rs "!facts.has_delegate && !facts.has_close_authority,
-        CardMarginError::PnftEncumbered" "true,
-        CardMarginError::PnftEncumbered"
+        KasorError::PnftEncumbered" "true,
+        KasorError::PnftEncumbered"
 run_mutant pnft-record-state-unchecked test $S/pnft_asset.rs "    facts.state == TOKEN_STATE_UNLOCKED
         && facts.delegate.is_none()" "    facts.delegate.is_none()"
 run_mutant pnft-destination-delegate-unchecked test $S/pnft_asset.rs "            && !facts.has_delegate
@@ -268,8 +268,8 @@ run_mutant pnft-destination-owner-unchecked test $S/pnft_asset.rs "facts.mint ==
 run_mutant pnft-policy-rent-offset-is-the-signer test $S/quote.rs "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 1_676;" "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 72;"
 run_mutant pnft-policy-rent-offset-is-104 test $S/quote.rs "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 1_676;" "pub const POLICY_RENT_DESTINATION_OFFSET: usize = 104;"
 run_mutant pnft-rent-destination-unchecked test $S/instructions/settle_pnft.rs "        a.rent_destination.key(),
-        CardMarginError::WrongRentDestination" "        policy_rent_destination(&a.cc_policy, &a.config.cc_program)?,
-        CardMarginError::WrongRentDestination"
+        KasorError::WrongRentDestination" "        policy_rent_destination(&a.cc_policy, &a.config.cc_program)?,
+        KasorError::WrongRentDestination"
 run_mutant pnft-settle-closes-to-the-caller test $S/instructions/settle_pnft.rs "        &a.custody_token,
         &a.rent_destination," "        &a.custody_token,
         &a.caller,"
@@ -293,42 +293,42 @@ run_mutant pnft-draw-custody-hold-unchecked test $S/instructions/draw_pnft.rs " 
         &a.custody_token,
         &a.card.key(),
         &a.custody.key(),
-        CardMarginError::PnftNotInCustody,
+        KasorError::PnftNotInCustody,
     )?;" ""
 run_mutant pnft-deposit-collection-unchecked test $S/instructions/deposit_pnft.rs "    require_collector_crypt_collection(&facts)?;" ""
 run_mutant pnft-deposit-player-hold-unchecked test $S/instructions/deposit_pnft.rs "    require_held_by(
         &a.player_token,
         &mint,
         &a.player.key(),
-        CardMarginError::PnftNotHeldByPlayer,
+        KasorError::PnftNotHeldByPlayer,
     )?;" ""
 run_mutant pnft-deposit-record-unchecked test $S/instructions/deposit_pnft.rs "    require_clean_record(&a.player_record, &mint, &a.player_token.key())?;" ""
 run_mutant pnft-deposit-post-check-removed test $S/instructions/deposit_pnft.rs "    require_held_by(
         &a.custody_token,
         &mint,
         &custody.key(),
-        CardMarginError::PnftNotInCustody,
+        KasorError::PnftNotInCustody,
     )?;" ""
 run_mutant pnft-reclaim-destination-unchecked test $S/instructions/reclaim_pnft.rs "        require_usable_destination(
             &a.player_token,
             &a.player_record,
             &a.card.key(),
             &a.player.key(),
-            CardMarginError::WrongDestinationToken,
+            KasorError::WrongDestinationToken,
         )?;" ""
 run_mutant pnft-forfeit-treasury-token-unchecked test $S/instructions/forfeit_pnft.rs "    require_usable_destination(
         &a.treasury_token,
         &a.treasury_record,
         &mint,
         &a.treasury.key(),
-        CardMarginError::WrongTreasuryToken,
+        KasorError::WrongTreasuryToken,
     )?;" ""
 run_mutant pnft-settle-destination-unchecked test $S/instructions/settle_pnft.rs "    require_usable_destination(
         &a.destination_token,
         &a.destination_record,
         &mint,
         &a.destination_owner.key(),
-        CardMarginError::WrongDestinationToken,
+        KasorError::WrongDestinationToken,
     )?;" ""
 run_mutant pnft-settle-rule-set-passed-removed test $S/instructions/settle_pnft.rs "    require_exit_rule_set(named, rule_set.as_ref())?;" ""
 run_mutant pnft-forfeit-rule-set-passed-removed test $S/instructions/forfeit_pnft.rs "    require_exit_rule_set(named, rule_set.as_ref())?;" ""
@@ -340,21 +340,21 @@ run_mutant pnft-exit-named-account-unchecked test $S/pnft_asset.rs "NamedRuleSet
 run_mutant pnft-exit-unknown-shape-refused test $S/pnft_asset.rs "NamedRuleSet::Unknown => true," "NamedRuleSet::Unknown => false,"
 run_mutant pnft-exit-metadata-address-unchecked test $S/pnft_asset.rs "        metadata.key(),
         metadata_address(&mint.key()),
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     require_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     Ok(decode_named_rule_set" "        metadata.key(),
         metadata.key(),
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     require_keys_eq!(
         *metadata.owner,
         TOKEN_METADATA,
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     Ok(decode_named_rule_set"
 run_mutant pnft-reclaim-plain-wallet-unchecked test $S/instructions/reclaim_pnft.rs "    require_plain_wallet(&ctx.accounts.payer)?;" ""
@@ -370,7 +370,7 @@ run_mutant pnft-settle-memo-bound-removed test $S/instructions/settle_pnft.rs " 
 run_mutant pnft-settle-memo-bound-off-by-one test $S/quote.rs "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;" "pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 101;"
 run_mutant pnft-transfer-owner-flagged-signer test $S/pnft_asset.rs "            meta(k.token_owner, false, false)," "            meta(k.token_owner, false, true),"
 run_mutant pnft-transfer-payer-not-writable test $S/pnft_asset.rs "            meta(k.payer, true, true)," "            meta(k.payer, false, true),"
-run_mutant pnft-mint-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(*mint.owner, token::ID, CardMarginError::WrongPnftAccount);
+run_mutant pnft-mint-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(*mint.owner, token::ID, KasorError::WrongPnftAccount);
     {
         let data = mint.try_borrow_data()?;" "    {
         let data = mint.try_borrow_data()?;"
@@ -383,7 +383,7 @@ run_mutant pnft-edition-address-unchecked test $S/pnft_asset.rs "        edition
 run_mutant pnft-edition-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(
         *edition.owner,
         TOKEN_METADATA,
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
 " ""
 run_mutant pnft-edition-key-unchecked test $S/pnft_asset.rs "    if edition.try_borrow_data()?.first() != Some(&KEY_MASTER_EDITION_V2) {" "    if false {"
@@ -393,7 +393,7 @@ run_mutant pnft-record-address-unchecked test $S/pnft_asset.rs "        record.k
 run_mutant pnft-record-owner-unchecked test $S/pnft_asset.rs "    require_keys_eq!(
         *record.owner,
         TOKEN_METADATA,
-        CardMarginError::WrongPnftAccount
+        KasorError::WrongPnftAccount
     );
     let facts = decode_token_record" "    let facts = decode_token_record"
 run_mutant pnft-record-locked-transfer-unchecked test $S/pnft_asset.rs "        && facts.delegate_role.is_none()
@@ -403,9 +403,9 @@ run_mutant pnft-record-locked-transfer-unchecked test $S/pnft_asset.rs "        
 run_mutant pnft-record-47-refused test $S/pnft_asset.rs "    if data.len() != TOKEN_RECORD_LEN && data.len() != TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER {" "    if data.len() != TOKEN_RECORD_LEN {"
 run_mutant pnft-held-associated-address-unchecked test $S/pnft_asset.rs "        token.key(),
         get_associated_token_address(owner, mint),
-        CardMarginError::WrongPnftAccount" "        token.key(),
+        KasorError::WrongPnftAccount" "        token.key(),
         token.key(),
-        CardMarginError::WrongPnftAccount"
+        KasorError::WrongPnftAccount"
 run_mutant pnft-destination-record-state-unchecked test $S/pnft_asset.rs "        ensure(is_clean_record(&record_facts), wrong)?;" "        ensure(
             record_facts.delegate.is_none()
                 && record_facts.delegate_role.is_none()
@@ -442,11 +442,11 @@ run_mutant pnft-forfeit-close-removed test $S/instructions/forfeit_pnft.rs "    
 run_mutant pnft-deposit-payer-is-the-custody test $S/instructions/deposit_pnft.rs "        payer: &player," "        payer: &custody,"
 run_mutant pnft-clean-record-ignores-the-delegate-role test $S/pnft_asset.rs "        && facts.delegate_role.is_none()
 " ""
-run_mutant pnft-player-record-ignores-the-delegate-role test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+run_mutant pnft-player-record-ignores-the-delegate-role test $S/pnft_asset.rs "    require!(is_clean_record(&facts), KasorError::PnftEncumbered);" "    require!(
         facts.state == TOKEN_STATE_UNLOCKED
             && facts.delegate.is_none()
             && facts.locked_transfer.is_none(),
-        CardMarginError::PnftEncumbered
+        KasorError::PnftEncumbered
     );"
 run_mutant pnft-destination-record-ignores-the-delegate-role test $S/pnft_asset.rs "        ensure(is_clean_record(&record_facts), wrong)?;" "        ensure(
             record_facts.state == TOKEN_STATE_UNLOCKED
@@ -456,23 +456,23 @@ run_mutant pnft-destination-record-ignores-the-delegate-role test $S/pnft_asset.
         )?;"
 run_mutant pnft-clean-record-ignores-the-delegate-address test $S/pnft_asset.rs "        && facts.delegate.is_none()
         && facts.delegate_role.is_none()" "        && facts.delegate_role.is_none()"
-run_mutant pnft-player-record-state-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+run_mutant pnft-player-record-state-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), KasorError::PnftEncumbered);" "    require!(
         facts.delegate.is_none()
             && facts.delegate_role.is_none()
             && facts.locked_transfer.is_none(),
-        CardMarginError::PnftEncumbered
+        KasorError::PnftEncumbered
     );"
-run_mutant pnft-player-record-delegate-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+run_mutant pnft-player-record-delegate-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), KasorError::PnftEncumbered);" "    require!(
         facts.state == TOKEN_STATE_UNLOCKED
             && facts.delegate_role.is_none()
             && facts.locked_transfer.is_none(),
-        CardMarginError::PnftEncumbered
+        KasorError::PnftEncumbered
     );"
-run_mutant pnft-player-record-locked-transfer-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), CardMarginError::PnftEncumbered);" "    require!(
+run_mutant pnft-player-record-locked-transfer-unchecked test $S/pnft_asset.rs "    require!(is_clean_record(&facts), KasorError::PnftEncumbered);" "    require!(
         facts.state == TOKEN_STATE_UNLOCKED
             && facts.delegate.is_none()
             && facts.delegate_role.is_none(),
-        CardMarginError::PnftEncumbered
+        KasorError::PnftEncumbered
     );"
 run_mutant pnft-deposit-player-plain-wallet-unchecked test $S/instructions/deposit_pnft.rs "    require_plain_wallet(&a.player)?;
 " ""
@@ -480,7 +480,7 @@ run_mutant pnft-settle-stranger-payer-unchecked test $S/instructions/settle_pnft
         require_keys_eq!(
             a.payer.key(),
             a.caller.key(),
-            CardMarginError::PayerNotCaller
+            KasorError::PayerNotCaller
         );
     }
 " ""
@@ -490,7 +490,7 @@ run_mutant pnft-draw-claim-payer-unchecked test $S/instructions/draw_pnft.rs "  
 " ""
 run_mutant pnft-draw-memo-bound-removed test $S/instructions/draw_pnft.rs "    require!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
-        CardMarginError::MemoTooLong
+        KasorError::MemoTooLong
     );
 " ""
 run_mutant pnft-plain-wallet-data-unchecked test $S/pnft_asset.rs "        && !account.executable

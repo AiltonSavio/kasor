@@ -100,7 +100,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     // (`headerHintScript`): left in place, every load would draw Your Cards and the address, then drop to Connect wallet.
     const gone = () => {
       try {
-        localStorage.removeItem("card-margin:wallet");
+        localStorage.removeItem("kasor:wallet");
       } catch {
         // storage can be blocked
       }
@@ -108,7 +108,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       done();
     };
     try {
-      const remembered = localStorage.getItem("card-margin:wallet");
+      const remembered = localStorage.getItem("kasor:wallet");
       if (process.env.NEXT_PUBLIC_NETWORK !== "mainnet" && remembered === "demo") {
         import("@/lib/wallet/demo").then((m) => {
           if (!m.hasDemoWallet()) return gone();
@@ -135,9 +135,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (left && left !== w) void left.disconnect?.().catch(() => undefined);
     setWallet(w);
     try {
-      if (w?.name === "Dev wallet") localStorage.setItem("card-margin:wallet", "dev");
-      else if (w?.name === "Demo wallet") localStorage.setItem("card-margin:wallet", "demo");
-      else localStorage.removeItem("card-margin:wallet");
+      if (w?.name === "Dev wallet") localStorage.setItem("kasor:wallet", "dev");
+      else if (w?.name === "Demo wallet") localStorage.setItem("kasor:wallet", "demo");
+      else localStorage.removeItem("kasor:wallet");
     } catch {
       // storage can be blocked
     }

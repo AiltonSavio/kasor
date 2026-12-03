@@ -1,10 +1,9 @@
 import {
   AUTH_RULES_PROGRAM_ADDRESS,
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
   decodeNamedRuleSet,
   FOUNDATION_RULE_SET_ADDRESS,
-  findCardMarginPda,
+  findKasorPda,
   findPnftMetadataAddress,
   forfeitStart,
   getForfeitLegacyInstructions,
@@ -13,6 +12,7 @@ import {
   getSettleInstructions,
   getSettleLegacyInstructions,
   getSettlePnftInstructions,
+  KASOR_PROGRAM_ADDRESS,
   type Loan,
   LoanState,
   PNFT_SETTLE_MEMO_MAX_LEN,
@@ -21,7 +21,7 @@ import {
   STANDARD_LEGACY,
   STANDARD_PNFT,
   TOKEN_METADATA_PROGRAM_ADDRESS,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import type { Address, Instruction, TransactionSigner } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import type { CollectorCrypt, QuoteFailure } from "./cc";
@@ -179,7 +179,7 @@ const QUOTE_STANDARD: Record<number, string> = {
 const LEGACY_CARD_FROZEN = "LegacyCardFrozen";
 const LEGACY_CARD_FROZEN_REASON = "legacy-card-frozen";
 const legacyFrozenText = (loan: Address) =>
-  `Card Margin: the Card's token account is frozen in Custody (Loan ${loan}): Token Metadata may have changed; a person must look. Nothing more is sent for it, not even a forfeiture, until then.`;
+  `Kasor: the Card's token account is frozen in Custody (Loan ${loan}): Token Metadata may have changed; a person must look. Nothing more is sent for it, not even a forfeiture, until then.`;
 
 interface Tracked {
   address: Address;
@@ -291,7 +291,7 @@ export class SettleBot {
       await this.raise(
         entry,
         "loan-job-failed",
-        `Card Margin: looking at Loan ${entry.address} fails (${error instanceof Error ? error.name : "error"}). The other Loans are not affected; this one is retried with a growing wait.`,
+        `Kasor: looking at Loan ${entry.address} fails (${error instanceof Error ? error.name : "error"}). The other Loans are not affected; this one is retried with a growing wait.`,
       );
     }
   }
@@ -331,7 +331,7 @@ export class SettleBot {
     }
     if (this.toldRevision === latest) return;
     this.toldRevision = latest;
-    const text = `Card Margin: the Metaplex Foundation rule set that governs every pNFT in a Custody is not at the revision we reviewed: ${detail}. Cards already held could become impossible to move; no new pNFT is lent against until it is reviewed again.`;
+    const text = `Kasor: the Metaplex Foundation rule set that governs every pNFT in a Custody is not at the revision we reviewed: ${detail}. Cards already held could become impossible to move; no new pNFT is lent against until it is reviewed again.`;
     logger.error("rule-set-revision-unreviewed", { reviewed: watch.reviewedRevision, latest });
     try {
       await watch.notify({ event: "rule-set-revision-unreviewed", text });
@@ -367,8 +367,8 @@ export class SettleBot {
     logger.error("cc-buyback-changed", { expected: watch.expectedHash, found });
     const text =
       found === "unreadable"
-        ? "Card Margin: the deployed cc_buyback program could not be read, so the Bot cannot tell whether it is the one the pNFT and legacy Settles were tested against. No pNFT or legacy Loan is settled or forfeited until it can."
-        : `Card Margin: the deployed cc_buyback program (SHA-256 ${found}) is not the one the pNFT and legacy Settles were tested against (${watch.expectedHash}). Its policy layout may have changed. No pNFT or legacy Loan is settled or forfeited until the layout is re-checked, both Settles are re-run against it and CC_BUYBACK_PROGRAM_HASH is updated.`;
+        ? "Kasor: the deployed cc_buyback program could not be read, so the Bot cannot tell whether it is the one the pNFT and legacy Settles were tested against. No pNFT or legacy Loan is settled or forfeited until it can."
+        : `Kasor: the deployed cc_buyback program (SHA-256 ${found}) is not the one the pNFT and legacy Settles were tested against (${watch.expectedHash}). Its policy layout may have changed. No pNFT or legacy Loan is settled or forfeited until the layout is re-checked, both Settles are re-run against it and CC_BUYBACK_PROGRAM_HASH is updated.`;
     try {
       await watch.notify({ event: "cc-buyback-changed", text });
     } catch (error) {
@@ -588,7 +588,7 @@ export class SettleBot {
       return this.cannotAct(
         entry,
         "unsupported-standard",
-        `Card Margin: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
+        `Kasor: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
       );
     }
     // A pNFT or legacy NFT Loan is held whole while the deployed cc_buyback is not the tested one (the rent destination is read
@@ -602,7 +602,7 @@ export class SettleBot {
       await this.raise(
         entry,
         "pnft-not-configured",
-        `Card Margin: Loan ${entry.address} is ${kind} and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Its Settle does not fit without it, so it is not settled until the table is set; a forfeiture that fits is still sent when it is due.`,
+        `Kasor: Loan ${entry.address} is ${kind} and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Its Settle does not fit without it, so it is not settled until the table is set; a forfeiture that fits is still sent when it is due.`,
       );
     }
     if (loan.standard !== STANDARD_CORE && this.deps.ccBuybackWatch && !this.ccBuybackAsTested) {
@@ -610,7 +610,7 @@ export class SettleBot {
       return this.cannotAct(
         entry,
         "cc-buyback-changed",
-        `Card Margin: Loan ${entry.address} is ${kind} and the deployed cc_buyback is not (or not yet known to be) the program its Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.`,
+        `Kasor: Loan ${entry.address} is ${kind} and the deployed cc_buyback is not (or not yet known to be) the program its Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.`,
       );
     }
     const config = await chain.getConfig();
@@ -622,7 +622,7 @@ export class SettleBot {
       await this.raise(
         entry,
         "card-unreadable",
-        `Card Margin: the Card of Loan ${entry.address} (${loan.card}) cannot be read: its account is missing or not the kind this Bot expects. Nothing is sent for it, not even a forfeiture; it needs a look.`,
+        `Kasor: the Card of Loan ${entry.address} (${loan.card}) cannot be read: its account is missing or not the kind this Bot expects. Nothing is sent for it, not even a forfeiture; it needs a look.`,
       );
       outcome = { kind: "failed", reason: "card-unreadable" };
     } else {
@@ -650,7 +650,7 @@ export class SettleBot {
         await this.raise(
           entry,
           "forfeit-held-covering-quote",
-          `Card Margin: the forfeiture time of Loan ${entry.address} has passed, and a covering Quote exists whose Settle keeps failing (${outcome.reason}). It is not forfeited; a person should look.`,
+          `Kasor: the forfeiture time of Loan ${entry.address} has passed, and a covering Quote exists whose Settle keeps failing (${outcome.reason}). It is not forfeited; a person should look.`,
         );
       }
       if (outcome.kind === "unknown-quote") {
@@ -666,7 +666,7 @@ export class SettleBot {
         await this.raise(
           entry,
           "forfeit-held-unknown-quote",
-          `Card Margin: the forfeiture time of Loan ${entry.address} has passed and Collector Crypt gave no clear answer about buying the Card back (${outcome.reason}). It is not forfeited: that needs a clear refusal, or the operator's switch.`,
+          `Kasor: the forfeiture time of Loan ${entry.address} has passed and Collector Crypt gave no clear answer about buying the Card back (${outcome.reason}). It is not forfeited: that needs a clear refusal, or the operator's switch.`,
           undefined,
           86_400,
         );
@@ -687,11 +687,11 @@ export class SettleBot {
     const { chain, cc, logger } = this.deps;
     const loan = entry.loan;
     const now = this.deps.now();
-    const [custody] = await findCardMarginPda("custody", loan.card);
+    const [custody] = await findKasorPda("custody", loan.card);
     const outcome = await cc.requestQuote({
       card: loan.card,
       custody,
-      sellerProgram: CARD_MARGIN_PROGRAM_ADDRESS,
+      sellerProgram: KASOR_PROGRAM_ADDRESS,
     });
     if (outcome.kind === "unavailable") {
       const detail = { ...fields, cause: outcome.cause, status: outcome.status, detail: outcome.detail };
@@ -712,7 +712,7 @@ export class SettleBot {
       await this.raise(
         entry,
         "quote-standard-unexpected",
-        `Card Margin: Collector Crypt's Quote for Loan ${entry.address} says it is for "${String(said)}" and the Loan's Card is "${wanted}". The Bot goes by the Loan and the Quote's signed fields; this is the first Quote seen with this difference and needs a look.`,
+        `Kasor: Collector Crypt's Quote for Loan ${entry.address} says it is for "${String(said)}" and the Loan's Card is "${wanted}". The Bot goes by the Loan and the Quote's signed fields; this is the first Quote seen with this difference and needs a look.`,
       );
     }
     // Only a Quote that could have been settled on says anything: it names this Custody and Card, is signed by the policy's
@@ -743,7 +743,7 @@ export class SettleBot {
         await this.raise(
           entry,
           "quote-invalid",
-          `Card Margin: a Quote for Loan ${entry.address} could not be validated (${problem}). If its price covers the debt the Bot still settles on it, because cc_buyback checks the Quote itself; a Quote below the debt is not treated as a refusal.`,
+          `Kasor: a Quote for Loan ${entry.address} could not be validated (${problem}). If its price covers the debt the Bot still settles on it, because cc_buyback checks the Quote itself; a Quote below the debt is not treated as a refusal.`,
         );
       }
       // Below the debt it says nothing about whether Collector Crypt will buy: unknown, never a forfeit. At or above the debt
@@ -775,7 +775,7 @@ export class SettleBot {
         await this.raise(
           entry,
           "settle-failed",
-          `Card Margin: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's policy account cannot be read for the rent destination (${describe(error)}). It is not forfeited for that; it needs a look.`,
+          `Kasor: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's policy account cannot be read for the rent destination (${describe(error)}). It is not forfeited for that; it needs a look.`,
         );
         return { kind: "failed", reason: "policy-unreadable" };
       }
@@ -786,7 +786,7 @@ export class SettleBot {
         await this.raise(
           entry,
           "settle-failed",
-          `Card Margin: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT or legacy Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
+          `Kasor: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT or legacy Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
         );
         return { kind: "failed", reason: "quote-memo-too-long" };
       }
@@ -857,7 +857,7 @@ export class SettleBot {
       await this.raise(
         entry,
         "settle-not-confirmed",
-        `Card Margin: a Settle of Loan ${entry.address} was sent (signature ${result.uncertain.signature}) and has not been seen to confirm. No forfeit is sent for it until that is known.`,
+        `Kasor: a Settle of Loan ${entry.address} was sent (signature ${result.uncertain.signature}) and has not been seen to confirm. No forfeit is sent for it until that is known.`,
         result.uncertain.signature,
       );
       entry.nextAt = now + this.deps.settings.retryBaseSecs;
@@ -880,8 +880,8 @@ export class SettleBot {
       entry,
       tooLarge ? "transaction-too-large" : "settle-failed",
       tooLarge
-        ? `Card Margin: the Settle of Loan ${entry.address} does not fit in one transaction (${result.error}) and was not sent. It is not forfeited for that; it needs a look.`
-        : `Card Margin: the Settle of Loan ${entry.address} failed with a covering Quote (${reason}). It is not forfeited for that; it needs a look.`,
+        ? `Kasor: the Settle of Loan ${entry.address} does not fit in one transaction (${result.error}) and was not sent. It is not forfeited for that; it needs a look.`
+        : `Kasor: the Settle of Loan ${entry.address} failed with a covering Quote (${reason}). It is not forfeited for that; it needs a look.`,
     );
     return { kind: "failed", reason };
   }
@@ -962,7 +962,7 @@ export class SettleBot {
     await this.raise(
       entry,
       "rule-set-unreadable",
-      `Card Margin: the Metadata of Card ${entry.loan.card} (Loan ${entry.address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
+      `Kasor: the Metadata of Card ${entry.loan.card} (Loan ${entry.address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
     );
     const failures: string[] = [];
     let foundation: Instruction[] | null = null;
@@ -991,7 +991,7 @@ export class SettleBot {
     await this.raise(
       entry,
       "card-cannot-be-moved",
-      `Card Margin: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
+      `Kasor: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
     );
     return null;
   }
@@ -1016,7 +1016,7 @@ export class SettleBot {
     await this.raise(
       entry,
       "settle-state-unreadable",
-      `Card Margin: the file that says whether a Settle of Loan ${entry.address} is pending cannot be read. The Loan is not forfeited until a person repairs or removes it.`,
+      `Kasor: the file that says whether a Settle of Loan ${entry.address} is pending cannot be read. The Loan is not forfeited until a person repairs or removes it.`,
     );
   }
 
@@ -1060,8 +1060,8 @@ export class SettleBot {
         entry,
         programError === TRANSACTION_TOO_LARGE ? "transaction-too-large" : "forfeit-failed",
         programError === TRANSACTION_TOO_LARGE
-          ? `Card Margin: the forfeiture of Loan ${entry.address} (Card ${loan.card}) does not fit in one transaction (${error}) and was not sent. It is tried again later.`
-          : `Card Margin: forfeiting Loan ${entry.address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
+          ? `Kasor: the forfeiture of Loan ${entry.address} (Card ${loan.card}) does not fit in one transaction (${error}) and was not sent. It is tried again later.`
+          : `Kasor: forfeiting Loan ${entry.address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
       );
       entry.nextAt = retryAt;
     };
@@ -1115,7 +1115,7 @@ export class SettleBot {
       await this.raise(
         entry,
         "forfeit-sent",
-        `Card Margin: Loan ${entry.address} (Card ${loan.card}) was forfeited to the Treasury (signature ${result.signature}).`,
+        `Kasor: Loan ${entry.address} (Card ${loan.card}) was forfeited to the Treasury (signature ${result.signature}).`,
         result.signature,
       );
       return;
@@ -1165,7 +1165,7 @@ export class SettleBot {
       this.raise(
         entry,
         "email-send-unresolved",
-        `Card Margin: the one message for Loan ${entry.address} may or may not have been sent; it is not sent again.`,
+        `Kasor: the one message for Loan ${entry.address} may or may not have been sent; it is not sent again.`,
       );
     if (record.sendingAt !== undefined) return unresolved();
     try {
@@ -1235,7 +1235,7 @@ export class SettleBot {
     const now = this.deps.now();
     for (const record of records) {
       try {
-        const [loanAddress] = await findCardMarginPda("loan", record.card);
+        const [loanAddress] = await findKasorPda("loan", record.card);
         const loan = await chain.getLoan(loanAddress);
         if (!loan || loan.loanNumber !== record.loanNumber) {
           await emails.delete(record);
@@ -1303,7 +1303,7 @@ export class SettleBot {
     await this.raise(
       entry,
       "unsettled-at-window-end",
-      `Card Margin: Loan ${entry.address} (Card ${entry.loan.card}) was not settled before the end of its Buyback Window. Last reason: ${entry.lastReason}.`,
+      `Kasor: Loan ${entry.address} (Card ${entry.loan.card}) was not settled before the end of its Buyback Window. Last reason: ${entry.lastReason}.`,
     );
   }
 

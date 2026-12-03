@@ -1,7 +1,7 @@
 import type { Address, TransactionSigner } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { getForfeitInstructionAsync } from "./generated";
-import { findCardMarginPda, findClaimTokenAddress } from "./pool";
+import { findClaimTokenAddress, findKasorPda } from "./pool";
 
 /** The constants of terms version 3; changing one means version 4. */
 export const STANDARD_WINDOW_SECS = 259_200n;
@@ -40,7 +40,7 @@ export async function getForfeitLoanInstruction(input: {
   usdcMint: Address;
   expectedLoanNumber: bigint;
 }) {
-  const [custody] = await findCardMarginPda("custody", input.card);
+  const [custody] = await findKasorPda("custody", input.card);
   const [custodyToken] = await findAssociatedTokenPda({
     owner: custody,
     tokenProgram: TOKEN_PROGRAM_ADDRESS,

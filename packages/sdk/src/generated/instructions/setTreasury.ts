@@ -9,13 +9,13 @@
 import { combineCodec, fixDecoderSize, fixEncoderSize, getBytesDecoder, getBytesEncoder, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount } from '@solana/kit';
 import { getAccountMetaFactory, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findConfigPda } from '../pdas';
-import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
+import { KASOR_PROGRAM_ADDRESS } from '../programs';
 
 export const SET_TREASURY_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([57, 97, 196, 95, 195, 206, 106, 136]);
 
 export function getSetTreasuryDiscriminatorBytes(): ReadonlyUint8Array { return fixEncoderSize(getBytesEncoder(), 8).encode(SET_TREASURY_DISCRIMINATOR); }
 
-export type SetTreasuryInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountTreasury extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
+export type SetTreasuryInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountTreasury extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountAdmin extends string ? ReadonlySignerAccount<TAccountAdmin> & AccountSignerMeta<TAccountAdmin> : TAccountAdmin, TAccountTreasury extends string ? ReadonlySignerAccount<TAccountTreasury> & AccountSignerMeta<TAccountTreasury> : TAccountTreasury, TAccountConfig extends string ? WritableAccount<TAccountConfig> : TAccountConfig, ...TRemainingAccounts]>;
 
 export type SetTreasuryInstructionData = { discriminator: ReadonlyUint8Array;  };
@@ -41,9 +41,9 @@ treasury: TAccountTreasury;
 config?: TAccountConfig;
 }
 
-export async function getSetTreasuryInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountTreasury extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: SetTreasuryAsyncInput<TAccountAdmin, TAccountTreasury, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<SetTreasuryInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountTreasury, InstructionAccountInputAddress<TAccountTreasury>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>> {
+export async function getSetTreasuryInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountTreasury extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: SetTreasuryAsyncInput<TAccountAdmin, TAccountTreasury, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<SetTreasuryInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountTreasury, InstructionAccountInputAddress<TAccountTreasury>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -69,9 +69,9 @@ treasury: TAccountTreasury;
 config: TAccountConfig;
 }
 
-export function getSetTreasuryInstruction<TAccountAdmin extends InstructionSignerInput, TAccountTreasury extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: SetTreasuryInput<TAccountAdmin, TAccountTreasury, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): SetTreasuryInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountTreasury, InstructionAccountInputAddress<TAccountTreasury>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>> {
+export function getSetTreasuryInstruction<TAccountAdmin extends InstructionSignerInput, TAccountTreasury extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: SetTreasuryInput<TAccountAdmin, TAccountTreasury, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): SetTreasuryInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountTreasury, InstructionAccountInputAddress<TAccountTreasury>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -87,7 +87,7 @@ const accounts = originalAccounts as Record<keyof typeof originalAccounts, Resol
 return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("treasury", accounts.treasury), getAccountMeta("config", accounts.config)], data: getSetTreasuryInstructionDataEncoder().encode({}), programAddress } as SetTreasuryInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountTreasury, InstructionAccountInputAddress<TAccountTreasury>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>);
 }
 
-export type ParsedSetTreasuryInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
+export type ParsedSetTreasuryInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
 accounts: {
 admin: TAccountMetas[0];
 /** The wallet that will receive every forfeited Card. It signs, so an address nobody holds the key to cannot be set. */

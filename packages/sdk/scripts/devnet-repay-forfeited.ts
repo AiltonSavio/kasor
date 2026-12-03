@@ -2,7 +2,7 @@
 // admin expects (EXPECTED_UNPAID_USDC) and the program refuses unless the Config holds exactly that when it runs, so a
 // second payment built from the same command fails on chain once the first has landed. This script only reads the
 // Config, prints what it is about to do, and sends.
-//   ADMIN_KEY=admin.json AMOUNT_USDC=30 EXPECTED_UNPAID_USDC=100 pnpm --filter @card-margin/sdk devnet-repay-forfeited
+//   ADMIN_KEY=admin.json AMOUNT_USDC=30 EXPECTED_UNPAID_USDC=100 pnpm --filter @kasor/sdk devnet-repay-forfeited
 import {
   fetchEncodedAccount,
   getBase64EncodedWireTransaction,

@@ -3,7 +3,7 @@
 // the network accepts. The strict decoder stopped the Player here before.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { decodePnftMetadata, FOUNDATION_RULE_SET_ADDRESS } from "@card-margin/sdk";
+import { decodePnftMetadata, FOUNDATION_RULE_SET_ADDRESS } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenLoan } from "../src/lib/loans";
@@ -66,14 +66,14 @@ vi.mock("../src/lib/chain", async (importActual) => {
   };
 });
 vi.mock("../src/lib/lookupTable", async () => {
-  const { getPnftLookupTableAddresses } = await import("@card-margin/sdk");
+  const { getPnftLookupTableAddresses } = await import("@kasor/sdk");
   const { USDC_MINT } = await import("../src/lib/config");
   const { parseLookupTable } =
     await vi.importActual<typeof import("../src/lib/lookupTable")>("../src/lib/lookupTable");
   const table = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
   const cc = JSON.parse(
     readFileSync(
-      `${fileURLToPath(new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url))}cc_lookup_table.devnet.json`,
+      `${fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url))}cc_lookup_table.devnet.json`,
       "utf8",
     ),
   ).data;
@@ -88,8 +88,8 @@ vi.mock("../src/lib/lookupTable", async () => {
     loadSettleLookupTable: async () => ({}),
   };
 });
-vi.mock("@card-margin/sdk", async (importActual) => ({
-  ...(await importActual<typeof import("@card-margin/sdk")>()),
+vi.mock("@kasor/sdk", async (importActual) => ({
+  ...(await importActual<typeof import("@kasor/sdk")>()),
   policyRentDestination: () => "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
 }));
 vi.mock("../src/lib/draw", () => ({
@@ -116,9 +116,7 @@ vi.mock("../src/lib/loans", async (importActual) => ({
 const holds = (bytes: Uint8Array, key: Address) =>
   Buffer.from(bytes).includes(Buffer.from(getAddressEncoder().encode(key)));
 
-const fixtures = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
-);
+const fixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
 const real = new Uint8Array(
   Buffer.from(JSON.parse(readFileSync(`${fixtures}pnft_metadata.devnet.json`, "utf8")).data, "base64"),
 );

@@ -7,7 +7,7 @@ import { formatUsdc } from "../src/lib/money";
 import { MAINNET_RISKS, mainnetTerms } from "../src/lib/termsText";
 
 const names = {
-  product: "Card Margin",
+  product: "Kasor",
   operator: "Operator",
   email: "hello@example.com",
   vault: "Collector Crypt",

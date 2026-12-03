@@ -1,16 +1,16 @@
 // Ticket 113: swap a held token into USDC, then Repay, in ONE transaction, built by the app's own path (fitSwapRepay over
 // quoteSwap and swapRepayBytes, the function the Loan screen signs) and run on a local mainnet fork,
-// because card_margin is not on mainnet. The fork gets the program devnet runs, devnet's Config with mainnet USDC, a devnet Loan
+// because kasor is not on mainnet. The fork gets the program devnet runs, devnet's Config with mainnet USDC, a devnet Loan
 // rewritten to Drawn owing 20.20 with its Core Card, and a Player holding 8 USDC and SOL. Nothing touches mainnet: the fork only
 // reads from it, and the transaction is simulated with signature checks off.
 //
 //   1. a fork on :8899: devserve --name repay-token-fork --port 8899 --mem 700M -- surfpool start --network mainnet --no-tui \
 //        --no-deploy --no-studio --port 8899 --ws-port 8900 -y
-//   2. PROGRAM_SO=<card_margin .so devnet runs (solana program dump … --url devnet)> NEXT_PUBLIC_NETWORK=mainnet \
+//   2. PROGRAM_SO=<kasor .so devnet runs (solana program dump … --url devnet)> NEXT_PUBLIC_NETWORK=mainnet \
 //        NEXT_PUBLIC_RPC_URL=http://127.0.0.1:8899 pnpm exec tsx scripts/check-swap-repay-fork.ts
 import fs from "node:fs";
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
+  KASOR_PROGRAM_ADDRESS,
   findConfigPda,
   findPoolAuthorityPda,
   findPoolTokenAddress,
@@ -18,7 +18,7 @@ import {
   getConfigCodec,
   getLoanCodec,
   LoanState,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   address,
   getAddressDecoder,
@@ -55,7 +55,7 @@ if (process.env.NEXT_PUBLIC_NETWORK !== "mainnet") throw new Error("run with NEX
 // the app's own reads (blockhash, lookup tables) go to the fork, which reads mainnet for what it does not hold
 if (process.env.NEXT_PUBLIC_RPC_URL !== FORK) throw new Error(`run with NEXT_PUBLIC_RPC_URL=${FORK}`);
 const so = process.env.PROGRAM_SO;
-if (!so) throw new Error("PROGRAM_SO=<the card_margin .so devnet runs> is required");
+if (!so) throw new Error("PROGRAM_SO=<the kasor .so devnet runs> is required");
 
 async function call<T>(url: string, method: string, params: unknown[]): Promise<T> {
   const res = await fetch(url, {
@@ -86,7 +86,7 @@ await setAccount(programData, {
   data: hex(Buffer.concat([header, fs.readFileSync(so)])),
 });
 const pointer = Buffer.concat([Buffer.from([2, 0, 0, 0]), Buffer.from(getAddressEncoder().encode(programData))]);
-await setAccount(CARD_MARGIN_PROGRAM_ADDRESS, { lamports: 1_141_440, owner: LOADER, executable: true, data: hex(pointer) });
+await setAccount(KASOR_PROGRAM_ADDRESS, { lamports: 1_141_440, owner: LOADER, executable: true, data: hex(pointer) });
 
 // --- Config: devnet's, with mainnet USDC and this one Loan outstanding
 const [config] = await findConfigPda();
@@ -95,7 +95,7 @@ if (!devConfig) throw new Error("devnet Config not found");
 const cfg = getConfigCodec().decode(b64(devConfig.data[0]));
 const cfgBytes = new Uint8Array(b64(devConfig.data[0]).length);
 cfgBytes.set(getConfigCodec().encode({ ...cfg, usdcMint: address(USDC), paused: false, outstandingPrincipal: PRINCIPAL }));
-await setAccount(config, { lamports: devConfig.lamports, owner: CARD_MARGIN_PROGRAM_ADDRESS, data: hex(cfgBytes) });
+await setAccount(config, { lamports: devConfig.lamports, owner: KASOR_PROGRAM_ADDRESS, data: hex(cfgBytes) });
 
 // --- the Loan, Drawn and owing 20.20, and its Core Card
 const devLoan = await read(DEVNET, DEVNET_LOAN);
@@ -115,7 +115,7 @@ const drawn = getLoanCodec().encode({
 });
 await setAccount(DEVNET_LOAN, {
   lamports: devLoan.lamports,
-  owner: CARD_MARGIN_PROGRAM_ADDRESS,
+  owner: KASOR_PROGRAM_ADDRESS,
   data: hex(new Uint8Array(drawn)),
 });
 const devCard = await read(DEVNET, loan.card);

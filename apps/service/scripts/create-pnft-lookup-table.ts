@@ -5,7 +5,7 @@
 // Collector Crypt's table is HKv5pvGE…H9B8 on devnet and HbtcHZ3G…vY6M on mainnet; its rent vault is the `rentVault` of any
 // Quote. The USDC mint is read from the program's Config unless `USDC_MINT` is set. The key pays and is the table's
 // authority until it freezes the table in the last step; a table that fails before that still has the key as authority.
-import { buildSignedTransaction, decodeConfig, findConfigPda } from "@card-margin/sdk";
+import { buildSignedTransaction, decodeConfig, findConfigPda } from "@kasor/sdk";
 import { type Address, address, fetchEncodedAccount } from "@solana/kit";
 import { decodeAddressLookupTable, fetchAddressLookupTable } from "@solana-program/address-lookup-table";
 import { createFrozenPnftLookupTable, planPnftTable, type TableCluster } from "../src/pnft-table";

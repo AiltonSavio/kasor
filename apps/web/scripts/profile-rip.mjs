@@ -52,7 +52,7 @@ if (!(await waitFor(`(() => { const b = ${RIP}; return !!b && !b.disabled && /^R
   await fail("the pack's page did not offer Rip (is a funded demo wallet connected in this browser?)");
 }
 // the guide of a first purchase is not what is measured
-await js(`localStorage.setItem("card-margin:guide-seen", "1")`);
+await js(`localStorage.setItem("kasor:guide-seen", "1")`);
 if (!(await waitFor(`(() => { const b = ${RIP}; return b && !b.disabled && /Rip/.test(b.textContent); })()`, 30_000))) {
   await fail(`Rip cannot be pressed: ${await js(`${RIP}?.textContent`)}`);
 }

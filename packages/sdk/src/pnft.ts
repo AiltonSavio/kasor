@@ -12,7 +12,6 @@ import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budge
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { type CollectorCryptQuote, type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   findConfigPda,
   findPoolAuthorityPda,
   getDepositPnftInstructionAsync,
@@ -20,8 +19,9 @@ import {
   getForfeitPnftInstructionAsync,
   getReclaimPnftInstructionAsync,
   getSettlePnftInstructionAsync,
+  KASOR_PROGRAM_ADDRESS,
 } from "./generated";
-import { findCardMarginPda, findClaimTokenAddress, findPoolTokenAddress } from "./pool";
+import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 
 export const TOKEN_METADATA_PROGRAM_ADDRESS = address("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 export const AUTH_RULES_PROGRAM_ADDRESS = address("auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg");
@@ -113,8 +113,8 @@ async function holding(owner: Address, mint: Address) {
 /** Every address a pNFT instruction derives from the mint and the Player. */
 export async function findPnftAddresses(input: { card: Address; player: Address }) {
   const { card, player } = input;
-  const [custody] = await findCardMarginPda("custody", card);
-  const [loan] = await findCardMarginPda("loan", card);
+  const [custody] = await findKasorPda("custody", card);
+  const [loan] = await findKasorPda("loan", card);
   const custodyHolding = await holding(custody, card);
   const playerHolding = await holding(player, card);
   return {
@@ -502,12 +502,12 @@ export async function getReclaimPnftInstructions(input: {
     // The program's own address in the Config's slot means "not passed"; a transaction cannot carry it as writable.
     const instruction = await getReclaimPnftInstructionAsync({
       ...common,
-      config: CARD_MARGIN_PROGRAM_ADDRESS,
+      config: KASOR_PROGRAM_ADDRESS,
     });
     reclaim = {
       ...instruction,
       accounts: instruction.accounts.map((meta) =>
-        meta.address === CARD_MARGIN_PROGRAM_ADDRESS ? { ...meta, role: AccountRole.READONLY } : meta,
+        meta.address === KASOR_PROGRAM_ADDRESS ? { ...meta, role: AccountRole.READONLY } : meta,
       ),
     } as typeof instruction;
   }
@@ -650,7 +650,7 @@ export async function getPnftLookupTableAddresses(input: {
   rentVault: Address;
   programAddress?: Address;
 }): Promise<Address[]> {
-  const programAddress = input.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+  const programAddress = input.programAddress ?? KASOR_PROGRAM_ADDRESS;
   const [[config], [poolAuthority]] = await Promise.all([
     findConfigPda({ programAddress }),
     findPoolAuthorityPda({ programAddress }),

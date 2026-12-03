@@ -12,7 +12,6 @@ import {
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   DRAW_DISCRIMINATOR,
   DRAW_LEGACY_DISCRIMINATOR,
   DRAW_PNFT_DISCRIMINATOR,
@@ -23,6 +22,7 @@ import {
   getDrawPnftInstructionAsync,
   getDrawPnftInstructionDataDecoder,
   getJoinSplitInstructionAsync,
+  KASOR_PROGRAM_ADDRESS,
 } from "./generated";
 import { findLegacyAddresses, STANDARD_LEGACY } from "./legacy";
 import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
@@ -190,9 +190,7 @@ export async function verifyDrawTransaction(
     }
   }
   const programs = instructions.map((ix) => staticAccounts[ix.programAddressIndex] as Address);
-  if (
-    !sameList(programs.slice(0, 3), [COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, CARD_MARGIN_PROGRAM_ADDRESS])
-  ) {
+  if (!sameList(programs.slice(0, 3), [COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, KASOR_PROGRAM_ADDRESS])) {
     return no("instructions", `the programs are ${programs.join(", ")}`);
   }
 

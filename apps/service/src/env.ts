@@ -1,4 +1,4 @@
-import { CARD_MARGIN_PROGRAM_ADDRESS } from "@card-margin/sdk";
+import { KASOR_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import type { PmSettings } from "./pm-swap";
 import { QUOTE_MIN_LIFETIME_SECS } from "./quote";
@@ -157,10 +157,8 @@ function common(r: Reader): CommonConfig {
   const rpcUrl = r.url("RPC_URL", true) ?? "";
   const programId = r.address("PROGRAM_ID");
   // The SDK's builders derive every address from its own program id, so the service can only serve that program.
-  if (programId && programId !== CARD_MARGIN_PROGRAM_ADDRESS) {
-    r.problems.push(
-      `PROGRAM_ID is ${programId} but this build of the SDK targets ${CARD_MARGIN_PROGRAM_ADDRESS}`,
-    );
+  if (programId && programId !== KASOR_PROGRAM_ADDRESS) {
+    r.problems.push(`PROGRAM_ID is ${programId} but this build of the SDK targets ${KASOR_PROGRAM_ADDRESS}`);
   }
   return {
     rpcUrl,

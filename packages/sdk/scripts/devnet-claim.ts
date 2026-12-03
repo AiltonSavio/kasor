@@ -1,5 +1,5 @@
 // Moves everything in the Player's Claim account to a USDC account the Player owns.
-//   PLAYER_KEY=player.json DESTINATION=<token account> pnpm --filter @card-margin/sdk devnet-claim
+//   PLAYER_KEY=player.json DESTINATION=<token account> pnpm --filter @kasor/sdk devnet-claim
 import { address } from "@solana/kit";
 import { getClaimToWalletInstruction } from "../src";
 import { send, signerFrom, USDC_MINT } from "./devnet";

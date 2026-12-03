@@ -41,7 +41,7 @@ describe("a Loan's borrow receipt on its open screen", () => {
     act(() => root.render(<Probe />));
     saveLoanReceipt(ref, "borrow", SIG);
     act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: "card-margin:tx-borrow:card:237" }));
+      window.dispatchEvent(new StorageEvent("storage", { key: "kasor:tx-borrow:card:237" }));
     });
     expect(seen).toBe(SIG);
   });

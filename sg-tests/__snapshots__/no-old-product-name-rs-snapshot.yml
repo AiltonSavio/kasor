@@ -1,0 +1,26 @@
+id: no-old-product-name-rs
+snapshots:
+  // Card Margin lends against a Card.:
+    labels:
+    - source: // Card Margin lends against a Card.
+      style: primary
+      start: 0
+      end: 36
+  "fn f() -> Result<()> { Err(fail(CardMarginError::ZeroAmount)) }":
+    labels:
+    - source: CardMarginError
+      style: primary
+      start: 32
+      end: 47
+  let so = "target/deploy/card_margin.so";:
+    labels:
+    - source: target/deploy/card_margin.so
+      style: primary
+      start: 10
+      end: 38
+  "use card_margin::state::Config;":
+    labels:
+    - source: card_margin
+      style: primary
+      start: 4
+      end: 15

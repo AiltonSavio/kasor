@@ -112,7 +112,7 @@ export function parseCardImage(metadata: unknown): string | undefined {
 
 /** How long a Card's metadata may take before its row is drawn without a picture. */
 export const CARD_IMAGE_TIMEOUT_MS = 6_000;
-const IMAGE_OF = (uri: string) => `card-margin:image:${uri}`;
+const IMAGE_OF = (uri: string) => `kasor:image:${uri}`;
 
 type ImageStorage = Pick<Storage, "getItem" | "setItem">;
 /** Only an address that names its own content is remembered: what another host serves at an address can change. */

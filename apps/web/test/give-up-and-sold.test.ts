@@ -1,4 +1,4 @@
-import { getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
+import { getReclaimedEventEncoder, getSettledEventEncoder } from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { showsNoCards } from "../src/lib/giveUp";

@@ -1,12 +1,12 @@
-# Card Margin
+# Kasor
 
-Risk the card, not your cash. At the moment a Player pulls a Collector Crypt card, Card Margin offers a third choice beside keep and sell: borrow USDC against the card's buyback price and trade a perp with it.
+Risk the card, not your cash. At the moment a Player pulls a Collector Crypt card, Kasor offers a third choice beside keep and sell: borrow USDC against the card's buyback price and trade a perp with it.
 
-One Solana program (`card_margin`), a TypeScript SDK and the Settle Bot, which anyone can run to Settle a Loan after its Deadline. Terms are in [GLOSSARY.md](GLOSSARY.md).
+One Solana program (`kasor`), a TypeScript SDK and the Settle Bot, which anyone can run to Settle a Loan after its Deadline. Terms are in [GLOSSARY.md](GLOSSARY.md).
 
 | Path | What it is | Licence |
 |---|---|---|
-| `programs/card_margin` | Anchor program: Config, Pool, Loans, Custody | Business Source License 1.1 ([programs/LICENSE](programs/LICENSE)) |
+| `programs/kasor` | Anchor program: Config, Pool, Loans, Custody | Business Source License 1.1 ([programs/LICENSE](programs/LICENSE)) |
 | `programs/cc_stub` | Test double for Collector Crypt's buyback program; never deployed | Business Source License 1.1 |
 | `packages/sdk` | TypeScript client generated from the IDL, plus transaction builders | MIT ([packages/sdk/LICENSE](packages/sdk/LICENSE)) |
 | `apps/service` | The Settle Bot | MIT |
@@ -27,7 +27,7 @@ Program builds and the LiteSVM suite need the Solana toolchain (Agave 2.3 with p
 ./scripts/lint.sh    # rustfmt and clippy, warnings denied
 ```
 
-The test fixtures (devnet program binaries and accounts) are committed under `programs/card_margin/tests/fixtures`; `./scripts/dump-fixtures.sh` regenerates them.
+The test fixtures (devnet program binaries and accounts) are committed under `programs/kasor/tests/fixtures`; `./scripts/dump-fixtures.sh` regenerates them.
 
 `pnpm install` turns on the git hooks in `.githooks`, which run the checks listed in [`lefthook.yml`](lefthook.yml) and need [lefthook](https://lefthook.dev/install) on your `PATH`. A commit is refused when a package with staged changes, or one that imports it, fails Biome or the type check, or when staged Rust is not formatted. A merge commit, with or without conflicts, is refused when the merged tree fails those checks or the web app's and the service's tests, or when the checkout holds files that are not part of the merge. A fast-forward merge, a rebase and a cherry-pick run no hook, so merge with `--no-ff`. The commit checks read the files on disk, so they can miss a file that was never staged.
 

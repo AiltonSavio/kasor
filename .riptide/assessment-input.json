@@ -3,7 +3,7 @@
   "riskPlan": {
     "protocol_class": "lending.v1",
     "evidence_profile": "ci-regression",
-    "target_claim": "What held: across all 24 deterministic guided-sim runs (8 buyback-price-drop levels x 3 seeds) on the real card_margin.so, cc_buyback.so, and mpl_core.so binaries, pool solvency and exact USDC accounting conservation (pool_usdc + outstanding_principal + forfeited_unpaid == 300 USDC + realized_fees) held with zero trapped custody, zero unexpected errors, and zero panics, and all three negative controls rejected with their exact Anchor error code and name in 24/24 runs (early stranger settle -> OnlyPlayerBeforeDeadline/6039, early forfeit -> ForfeitNotOpen/6058, below-floor settle at deadline -> PriceBelowFloor/6041, probing floor - 1 on the 3 zero-drop runs before settling at the 50 USDC floor and the dropped quote on all 21 drop > 0 runs). Surface finding (inherent economic onset, not an accounting bug): at max_draw_bps = 7500 (37.50 USDC principal) and fee_bps = 100 (0.375 USDC fee, 37.875 USDC total debt) against a 50 USDC opening quote, the two-tier settlement design absorbs exogenous buyback quote drops up to 2000 bps (20% drop -> 40.00 USDC) cleanly during the recovery_at window with 0 USDC unrecovered principal and exact surplus routed to the player's Claim account; the onset of unrecovered pool principal sits at buyback_price_drop_bps = 2500 (analytically >24.25% drop, where quote < 37.875 USDC debt), at which point permissionless settle rejects with exact Anchor error PriceBelowDebt/6040 (9/9 runs >= 2500 bps) and the loan falls through to the 10-day forfeit_start path, moving the card to treasury and locking 37.50 USDC in config.forfeited_unpaid against the pool cap until off-chain card liquidation and admin repay_forfeited.",
+    "target_claim": "What held: across all 24 deterministic guided-sim runs (8 buyback-price-drop levels x 3 seeds) on the real kasor.so, cc_buyback.so, and mpl_core.so binaries, pool solvency and exact USDC accounting conservation (pool_usdc + outstanding_principal + forfeited_unpaid == 300 USDC + realized_fees) held with zero trapped custody, zero unexpected errors, and zero panics, and all three negative controls rejected with their exact Anchor error code and name in 24/24 runs (early stranger settle -> OnlyPlayerBeforeDeadline/6039, early forfeit -> ForfeitNotOpen/6058, below-floor settle at deadline -> PriceBelowFloor/6041, probing floor - 1 on the 3 zero-drop runs before settling at the 50 USDC floor and the dropped quote on all 21 drop > 0 runs). Surface finding (inherent economic onset, not an accounting bug): at max_draw_bps = 7500 (37.50 USDC principal) and fee_bps = 100 (0.375 USDC fee, 37.875 USDC total debt) against a 50 USDC opening quote, the two-tier settlement design absorbs exogenous buyback quote drops up to 2000 bps (20% drop -> 40.00 USDC) cleanly during the recovery_at window with 0 USDC unrecovered principal and exact surplus routed to the player's Claim account; the onset of unrecovered pool principal sits at buyback_price_drop_bps = 2500 (analytically >24.25% drop, where quote < 37.875 USDC debt), at which point permissionless settle rejects with exact Anchor error PriceBelowDebt/6040 (9/9 runs >= 2500 bps) and the loan falls through to the 10-day forfeit_start path, moving the card to treasury and locking 37.50 USDC in config.forfeited_unpaid against the pool cap until off-chain card liquidation and admin repay_forfeited.",
     "p0_flows": [
       "deposit_card",
       "draw",
@@ -22,7 +22,7 @@
       "Simulation evidence covers the declared fixed-seed region only, not a mainnet prediction or audit signoff."
     ],
     "known_coverage_limits": [
-      "pNFT instructions (deposit_pnft, draw_pnft, reclaim_pnft, settle_pnft, forfeit_pnft), player reclaim, admin repay_forfeited/withdraw_pool/set_paused/migrate_config, and cc_stub short-pay adversarial payouts are outside this single-axis Riptide surface and are exercised by Card Margin's LiteSVM integration and stateful proptest suites."
+      "pNFT instructions (deposit_pnft, draw_pnft, reclaim_pnft, settle_pnft, forfeit_pnft), player reclaim, admin repay_forfeited/withdraw_pool/set_paused/migrate_config, and cc_stub short-pay adversarial payouts are outside this single-axis Riptide surface and are exercised by Kasor's LiteSVM integration and stateful proptest suites."
     ]
   },
   "coverage": [
@@ -102,7 +102,7 @@
       "evidence_tier": "none",
       "commands": [],
       "artifacts": [],
-      "notes": "Out of scope for this single-axis Riptide Core lending surface; covered by Card Margin's LiteSVM integration and stateful proptest suites."
+      "notes": "Out of scope for this single-axis Riptide Core lending surface; covered by Kasor's LiteSVM integration and stateful proptest suites."
     }
   ]
 }

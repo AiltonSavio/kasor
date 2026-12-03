@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 port=3179
 origin="http://127.0.0.1:$port"
 trace="bombadil/run-$(date +%Y%m%d-%H%M%S)-$$.bin"
-spec=${1:-bombadil/card-margin.spec.ts}
+spec=${1:-bombadil/kasor.spec.ts}
 app=$(mktemp -d ../bombadil-web-XXXXXX)
 server=
 browser=

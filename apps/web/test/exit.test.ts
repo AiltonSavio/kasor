@@ -1,4 +1,4 @@
-import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@card-margin/sdk";
+import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { claimNote, exitForPlayer, exitFromLogs, exitMessage, exitTitle } from "../src/lib/exit";

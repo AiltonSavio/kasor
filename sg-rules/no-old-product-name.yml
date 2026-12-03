@@ -1,0 +1,122 @@
+# Keeps the working title out of code: scripts/lint.sh checks the files ast-grep does not read.
+id: no-old-product-name-rs
+language: rust
+severity: error
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "**/.next/**"
+message: >-
+  The product is Kasor (ticket 128). Write `kasor` for the crate, the `@kasor/` packages and
+  storage keys, `Kasor` for types and prose, `KASOR` for constants. Code never carries the old
+  name: a folder or service outside the repository that still does is named in a README, and
+  scripts/lint.sh lists it in OLD_NAME_KEPT.
+rule:
+  # Names, strings and comments: the nodes that hold words. Each is a leaf, or a comment
+  # that holds no matching leaf, so a name is reported once.
+  all:
+    - any:
+        - kind: identifier
+        - kind: type_identifier
+        - kind: field_identifier
+        - kind: shorthand_field_identifier
+        - kind: string_content
+        - kind: doc_comment
+        - kind: line_comment
+        - kind: block_comment
+    - regex: "(?i)card[ _-]?margin"
+    - not:
+        has:
+          regex: "(?i)card[ _-]?margin"
+          stopBy: end
+---
+id: no-old-product-name-ts
+language: typescript
+severity: error
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "**/.next/**"
+message: >-
+  The product is Kasor (ticket 128). Write `kasor` for the crate, the `@kasor/` packages and
+  storage keys, `Kasor` for types and prose, `KASOR` for constants. Code never carries the old
+  name: a folder or service outside the repository that still does is named in a README, and
+  scripts/lint.sh lists it in OLD_NAME_KEPT.
+rule:
+  # Names, strings and comments: the nodes that hold words. Each is a leaf, or a comment
+  # that holds no matching leaf, so a name is reported once.
+  all:
+    - any:
+        - kind: identifier
+        - kind: property_identifier
+        - kind: type_identifier
+        - kind: shorthand_property_identifier
+        - kind: shorthand_property_identifier_pattern
+        - kind: string_fragment
+        - kind: comment
+    - regex: "(?i)card[ _-]?margin"
+    - not:
+        has:
+          regex: "(?i)card[ _-]?margin"
+          stopBy: end
+---
+id: no-old-product-name-tsx
+language: tsx
+severity: error
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "**/.next/**"
+message: >-
+  The product is Kasor (ticket 128). Write `kasor` for the crate, the `@kasor/` packages and
+  storage keys, `Kasor` for types and prose, `KASOR` for constants. Code never carries the old
+  name: a folder or service outside the repository that still does is named in a README, and
+  scripts/lint.sh lists it in OLD_NAME_KEPT.
+rule:
+  # Names, strings and comments: the nodes that hold words. Each is a leaf, or a comment
+  # that holds no matching leaf, so a name is reported once.
+  all:
+    - any:
+        - kind: identifier
+        - kind: property_identifier
+        - kind: type_identifier
+        - kind: shorthand_property_identifier
+        - kind: shorthand_property_identifier_pattern
+        - kind: string_fragment
+        - kind: comment
+        - kind: jsx_text
+    - regex: "(?i)card[ _-]?margin"
+    - not:
+        has:
+          regex: "(?i)card[ _-]?margin"
+          stopBy: end
+---
+id: no-old-product-name-js
+language: javascript
+severity: error
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "**/.next/**"
+message: >-
+  The product is Kasor (ticket 128). Write `kasor` for the crate, the `@kasor/` packages and
+  storage keys, `Kasor` for types and prose, `KASOR` for constants. Code never carries the old
+  name: a folder or service outside the repository that still does is named in a README, and
+  scripts/lint.sh lists it in OLD_NAME_KEPT.
+rule:
+  # Names, strings and comments: the nodes that hold words. Each is a leaf, or a comment
+  # that holds no matching leaf, so a name is reported once.
+  all:
+    - any:
+        - kind: identifier
+        - kind: property_identifier
+        - kind: shorthand_property_identifier
+        - kind: shorthand_property_identifier_pattern
+        - kind: string_fragment
+        - kind: comment
+        - kind: jsx_text
+    - regex: "(?i)card[ _-]?margin"
+    - not:
+        has:
+          regex: "(?i)card[ _-]?margin"
+          stopBy: end

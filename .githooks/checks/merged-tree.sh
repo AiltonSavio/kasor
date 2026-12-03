@@ -15,7 +15,7 @@ if ! pnpm -r lint; then
   echo "merge check: merge blocked, the merged tree does not pass lint or the type check. Fix it on the branch, then merge again."
   exit 1
 fi
-if ! pnpm --filter @card-margin/web --filter @card-margin/service test; then
+if ! pnpm --filter @kasor/web --filter @kasor/service test; then
   echo "merge check: merge blocked, the merged tree fails its tests. Fix it on the branch, then merge again."
   exit 1
 fi

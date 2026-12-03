@@ -10,7 +10,7 @@ import {
   getSettleInstructions,
   getSettleLegacyInstructions,
   getSettlePnftInstructions,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, createNoopSigner, type Instruction } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { COLLECTION, USDC_MINT } from "./config";

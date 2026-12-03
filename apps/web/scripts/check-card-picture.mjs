@@ -107,7 +107,7 @@ async function oneRun(n) {
   await send("Page.navigate", { url: `${BASE}/packs/${PACK}` });
   await must("the pack's page", `!!${RIP}`, 90_000);
   await js(RECORDER);
-  await js(`localStorage.setItem("card-margin:guide-seen", "1")`);
+  await js(`localStorage.setItem("kasor:guide-seen", "1")`);
   // the header says which it is once the page has read the browser's wallet
   await must("a wallet or Connect wallet", `/Balance \\$/.test(document.body.innerText) || !!${button("Connect wallet")}`, 30_000);
   await sleep(500);
@@ -146,7 +146,7 @@ async function oneRun(n) {
     await look("5-your-cards", row, 4000);
     const seen = JSON.parse(await js(`JSON.stringify(window.__pic ?? {})`));
     // the address this browser now keeps for the Card: the one every later screen asks for first
-    const kept = await js(`localStorage.getItem("card-margin:picture:${card}")`);
+    const kept = await js(`localStorage.getItem("kasor:picture:${card}")`);
     return { kept, requests: seen.fetches, images: seen.images };
   };
   // A Card that cannot be borrowed against has no borrow to check: its picture is looked for on its screen and in Your Cards.

@@ -1,12 +1,12 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type ExpectedDraw,
   findClaimTokenAddress,
   findPoolTokenAddress,
   getDrawInstructionDataDecoder,
   getDrawInstructions,
+  KASOR_PROGRAM_ADDRESS,
   verifyDrawTransaction,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   AccountRole,
   type Address,
@@ -115,7 +115,7 @@ describe("the transaction the Attestor builds", () => {
     );
 
     const programs = message.instructions.map((i) => message.staticAccounts[i.programAddressIndex]);
-    expect(programs).toEqual([COMPUTE_BUDGET, ED25519, CARD_MARGIN_PROGRAM_ADDRESS]);
+    expect(programs).toEqual([COMPUTE_BUDGET, ED25519, KASOR_PROGRAM_ADDRESS]);
     // The Ed25519 verification is Collector Crypt's own, byte for byte.
     expect(Buffer.from(message.instructions[1]?.data ?? []).toString("base64")).toBe(
       REAL_QUOTE.ed25519Instruction.data,

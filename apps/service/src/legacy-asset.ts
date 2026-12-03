@@ -8,7 +8,7 @@ import {
   isCollectorCryptLegacyCard,
   TOKEN_METADATA_PROGRAM_ADDRESS,
   TOKEN_STANDARD_NON_FUNGIBLE,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { RawAccount } from "./chain";

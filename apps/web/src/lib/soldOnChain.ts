@@ -1,4 +1,4 @@
-import { findClaimTokenAddress } from "@card-margin/sdk";
+import { findClaimTokenAddress } from "@kasor/sdk";
 import type { Address, Signature } from "@solana/kit";
 import { rpc } from "./chain";
 import { readWalletPayout } from "./claim";

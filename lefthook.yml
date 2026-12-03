@@ -13,21 +13,21 @@ pre-commit:
       skip:
         - merge
         - run: git diff --cached --quiet -- packages/sdk
-      run: pnpm --filter @card-margin/sdk lint
+      run: pnpm --filter @kasor/sdk lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
     - name: service
       skip:
         - merge
         - run: git diff --cached --quiet -- apps/service packages/sdk
-      run: pnpm --filter @card-margin/service lint
+      run: pnpm --filter @kasor/service lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
     - name: web
       skip:
         - merge
         - run: git diff --cached --quiet -- apps/web apps/service packages/sdk
-      run: pnpm --filter @card-margin/web lint
+      run: pnpm --filter @kasor/web lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
     - name: rust-format

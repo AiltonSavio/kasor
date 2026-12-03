@@ -1,5 +1,5 @@
-import { fetchMaybeConfig, findConfigPda, findPoolTokenAddress } from "@card-margin/sdk";
-import { createRetryingRpc } from "@card-margin/service/rpc-retry";
+import { fetchMaybeConfig, findConfigPda, findPoolTokenAddress } from "@kasor/sdk";
+import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
   AccountRole,
   type Address,

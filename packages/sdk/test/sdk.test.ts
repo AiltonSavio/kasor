@@ -12,7 +12,6 @@ import type { LiteSVM } from "litesvm";
 import { describe, expect, it } from "vitest";
 import {
   buildSignedTransaction,
-  CARD_MARGIN_PROGRAM_ADDRESS,
   decodeConfig,
   findConfigPda,
   findPoolAuthorityPda,
@@ -24,6 +23,7 @@ import {
   getLookupTableAddresses,
   getSetPausedInstruction,
   getSetTreasuryInstructionAsync,
+  KASOR_PROGRAM_ADDRESS,
   transactionSize,
 } from "../src";
 import {
@@ -134,7 +134,7 @@ async function drawShapedInstructions(
   });
   const readonly = (a: Address) => ({ address: a, role: 0 as const });
   const draw: Instruction = {
-    programAddress: CARD_MARGIN_PROGRAM_ADDRESS,
+    programAddress: KASOR_PROGRAM_ADDRESS,
     accounts: [
       { address: player.address, role: 3 as const, signer: player } as AccountSignerMeta,
       { address: attestor.address, role: 2 as const, signer: attestor } as AccountSignerMeta,
@@ -143,7 +143,7 @@ async function drawShapedInstructions(
       { address: poolToken, role: 1 as const },
       ...perCard.map((k) => ({ address: k.address, role: 1 as const })),
       ...shared
-        .filter((a) => ![CARD_MARGIN_PROGRAM_ADDRESS, config, poolAuthority, poolToken].includes(a))
+        .filter((a) => ![KASOR_PROGRAM_ADDRESS, config, poolAuthority, poolToken].includes(a))
         .map(readonly),
     ],
     data: new Uint8Array(40),

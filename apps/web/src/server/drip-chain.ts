@@ -1,8 +1,8 @@
 // The funder side of the starter drip: reads the funder's key file (named in the server's environment) once, and sends
 // one transaction per wallet: devnet SOL, plus devnet USDC from the faucet program the Collector Crypt docs name.
 // The key is never logged or returned.
-import { loadSigner } from "@card-margin/service";
-import { createRetryingRpc } from "@card-margin/service/rpc-retry";
+import { loadSigner } from "@kasor/service";
+import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
   AccountRole,
   address,

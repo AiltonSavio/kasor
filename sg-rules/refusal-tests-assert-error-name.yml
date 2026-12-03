@@ -2,13 +2,13 @@ id: refusal-tests-assert-error-name
 language: rust
 severity: error
 files:
-  - programs/card_margin/tests/**/*.rs
+  - programs/kasor/tests/**/*.rs
 ignores:
   # Metaplex decoder parity tests compare `Option::None` against Metaplex's `from_bytes().is_err()`.
-  - programs/card_margin/tests/pnft_decode.rs
+  - programs/kasor/tests/pnft_decode.rs
 message: >-
   Every refusal test must assert the expected error name/code
-  (e.g. `assert_refused(...)` or `error.contains("CardMarginErrorName")`), not
+  (e.g. `assert_refused(...)` or `error.contains("KasorErrorName")`), not
   just failure via bare `assert!(...is_err())` or discarded `.unwrap_err();` /
   `.expect_err(...);`.
 rule:

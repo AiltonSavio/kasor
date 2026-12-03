@@ -6,7 +6,7 @@ import {
   getSettledEventDecoder,
   RECLAIMED_EVENT_DISCRIMINATOR,
   SETTLED_EVENT_DISCRIMINATOR,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, getBase64Encoder, type Signature } from "@solana/kit";
 import { rpc } from "./chain";
 import { formatOwed, formatUsdc } from "./money";

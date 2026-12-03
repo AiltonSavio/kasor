@@ -1,4 +1,4 @@
-import { type DrawBinding, type DrawTotals, drawCeiling } from "@card-margin/sdk";
+import { type DrawBinding, type DrawTotals, drawCeiling } from "@kasor/sdk";
 import { NET, NETWORKS } from "./config";
 import { BPS } from "./money";
 

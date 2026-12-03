@@ -87,7 +87,7 @@ const read = (state: BetState, pnlUsd: bigint | null = null): BetRead => ({
 });
 const storageOf = (bets: StoredBet[], extra: Record<string, string> = {}) => {
   const entries = [
-    ...bets.map((b) => [`card-margin:prediction:${b.card}:${b.loanNumber}`, encodeBet(b)] as const),
+    ...bets.map((b) => [`kasor:prediction:${b.card}:${b.loanNumber}`, encodeBet(b)] as const),
     ...Object.entries(extra),
   ];
   return {
@@ -257,7 +257,7 @@ describe("3. a bet stays findable after its Loan is repaid or its Card is sold",
         { ...down, loanNumber: 4n, owner: "Someone else" },
         { kind: "failed", card: SHANKS, loanNumber: 5n, owner: OWNER, message: "x" },
       ],
-      { "card-margin:prediction:OldCard": '{"kind":"stand-in"}', "card-margin:sold:x": "[]" },
+      { "kasor:prediction:OldCard": '{"kind":"stand-in"}', "kasor:sold:x": "[]" },
     );
     expect(listBets(OWNER, store).map((b) => `${b.label}:${b.loanNumber}`)).toEqual([
       "UC Davis Aggies:9",

@@ -19,7 +19,7 @@ export async function requestCustodyQuote(card: Address): Promise<CustodyQuote> 
     body: JSON.stringify({
       playerAddress: await custodyOf(card),
       nftAddress: card,
-      sellerProgram: "card-margin",
+      sellerProgram: "kasor",
     }),
   });
   // our own route answers in the browser: its clock is the Attestor's, which counts the Quote's floor

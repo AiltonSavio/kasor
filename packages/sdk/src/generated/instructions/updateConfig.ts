@@ -9,14 +9,14 @@
 import { combineCodec, fixDecoderSize, fixEncoderSize, getAddressDecoder, getAddressEncoder, getBytesDecoder, getBytesEncoder, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type Codec, type Decoder, type Encoder, type HasAddress, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount } from '@solana/kit';
 import { getAccountMetaFactory, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findConfigPda } from '../pdas';
-import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
+import { KASOR_PROGRAM_ADDRESS } from '../programs';
 import { getLimitsDecoder, getLimitsEncoder, type Limits, type LimitsArgs } from '../types';
 
 export const UPDATE_CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([29, 158, 252, 191, 10, 83, 219, 99]);
 
 export function getUpdateConfigDiscriminatorBytes(): ReadonlyUint8Array { return fixEncoderSize(getBytesEncoder(), 8).encode(UPDATE_CONFIG_DISCRIMINATOR); }
 
-export type UpdateConfigInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
+export type UpdateConfigInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountAdmin extends string ? ReadonlySignerAccount<TAccountAdmin> & AccountSignerMeta<TAccountAdmin> : TAccountAdmin, TAccountConfig extends string ? WritableAccount<TAccountConfig> : TAccountConfig, ...TRemainingAccounts]>;
 
 export type UpdateConfigInstructionData = { discriminator: ReadonlyUint8Array; attestor: Address; limits: Limits;  };
@@ -42,9 +42,9 @@ attestor: UpdateConfigInstructionDataArgs["attestor"];
 limits: UpdateConfigInstructionDataArgs["limits"];
 }
 
-export async function getUpdateConfigInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: UpdateConfigAsyncInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<UpdateConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>> {
+export async function getUpdateConfigInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: UpdateConfigAsyncInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<UpdateConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -74,9 +74,9 @@ attestor: UpdateConfigInstructionDataArgs["attestor"];
 limits: UpdateConfigInstructionDataArgs["limits"];
 }
 
-export function getUpdateConfigInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: UpdateConfigInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): UpdateConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>> {
+export function getUpdateConfigInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: UpdateConfigInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): UpdateConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -96,7 +96,7 @@ const args = { ...input,  };
 return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("config", accounts.config)], data: getUpdateConfigInstructionDataEncoder().encode(args as UpdateConfigInstructionDataArgs), programAddress } as UpdateConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>);
 }
 
-export type ParsedUpdateConfigInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
+export type ParsedUpdateConfigInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
 accounts: {
 admin: TAccountMetas[0];
 config: TAccountMetas[1];

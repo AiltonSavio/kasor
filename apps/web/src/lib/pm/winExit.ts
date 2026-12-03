@@ -1,4 +1,4 @@
-import { getPmClaimWinningsInstruction, type PmMarket } from "@card-margin/sdk";
+import { getPmClaimWinningsInstruction, type PmMarket } from "@kasor/sdk";
 import { type Address, address, type Instruction } from "@solana/kit";
 import { sendAndConfirm, tokenBalance } from "../chain";
 import type { OpenLoan } from "../loans";

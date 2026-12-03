@@ -5,15 +5,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   DEPOSIT_LEGACY_DISCRIMINATOR,
   decodePnftMetadata,
   getLoanEncoder,
+  KASOR_PROGRAM_ADDRESS,
   LoanState,
   RECLAIM_LEGACY_DISCRIMINATOR,
   SETTLE_LEGACY_DISCRIMINATOR,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, address, getAddressEncoder, type Instruction } from "@solana/kit";
 import { describe, expect, it, vi } from "vitest";
 import { plainAttestMessage } from "../src/lib/attestMessages";
@@ -38,9 +38,7 @@ vi.mock("../src/lib/chain", async (importActual) => ({
   },
 }));
 
-const fixtures = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/legacy/", import.meta.url),
-);
+const fixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/legacy/", import.meta.url));
 const real = (file: string) => {
   const flat = JSON.parse(readFileSync(`${fixtures}${file}.json`, "utf8")) as {
     pubkey: string;
@@ -56,7 +54,7 @@ const real = (file: string) => {
 const METADATA = real("legacy_metadata.mainnet");
 const MINT = decodePnftMetadata(METADATA.data)?.mint as Address;
 const PNFT_METADATA = readFileSync(
-  new URL("../../../programs/card_margin/tests/fixtures/pnft/pnft_metadata.devnet.json", import.meta.url),
+  new URL("../../../programs/kasor/tests/fixtures/pnft/pnft_metadata.devnet.json", import.meta.url),
   "utf8",
 );
 const PNFT_DATA = new Uint8Array(Buffer.from(JSON.parse(PNFT_METADATA).data as string, "base64"));
@@ -253,7 +251,7 @@ const loan = (state: "deposited" | "drawn") => ({
 });
 const programCalls = (instructions: Instruction[]) =>
   instructions
-    .filter((i) => i.programAddress === CARD_MARGIN_PROGRAM_ADDRESS)
+    .filter((i) => i.programAddress === KASOR_PROGRAM_ADDRESS)
     .map((i) => Array.from((i.data ?? []).slice(0, 8)));
 
 describe("the transactions of a legacy Loan, built from the SDK (none of them reads the capability)", () => {
@@ -319,10 +317,8 @@ describe("the transactions of a legacy Loan, built from the SDK (none of them re
 });
 
 describe("a legacy exit's transaction", () => {
-  const small = [{ programAddress: CARD_MARGIN_PROGRAM_ADDRESS, data: new Uint8Array(8) }] as Instruction[];
-  const huge = [
-    { programAddress: CARD_MARGIN_PROGRAM_ADDRESS, data: new Uint8Array(1_300) },
-  ] as Instruction[];
+  const small = [{ programAddress: KASOR_PROGRAM_ADDRESS, data: new Uint8Array(8) }] as Instruction[];
+  const huge = [{ programAddress: KASOR_PROGRAM_ADDRESS, data: new Uint8Array(1_300) }] as Instruction[];
 
   it("is built without a table when it fits, so an unreachable table never stops a Take back", async () => {
     const tables = vi.fn(async () => ({}));

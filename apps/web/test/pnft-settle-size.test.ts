@@ -6,7 +6,7 @@ import {
   getPnftLookupTableAddresses,
   PACKET_LIMIT,
   PNFT_SETTLE_MEMO_MAX_LEN,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   address,
   appendTransactionMessageInstructions,
@@ -31,9 +31,7 @@ import { parseLookupTable } from "../src/lib/lookupTable";
 import { settleInstructions } from "../src/lib/standardTx";
 import { assertFits } from "../src/lib/txs";
 
-const fixtures = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
-);
+const fixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
 const flat = (file: string) =>
   JSON.parse(readFileSync(`${fixtures}${file}.json`, "utf8")) as { pubkey: string; data: string };
 

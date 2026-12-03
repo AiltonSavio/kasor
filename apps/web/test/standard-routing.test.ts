@@ -1,13 +1,13 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   DEPOSIT_CARD_DISCRIMINATOR,
   DEPOSIT_PNFT_DISCRIMINATOR,
   FOUNDATION_RULE_SET_ADDRESS,
+  KASOR_PROGRAM_ADDRESS,
   RECLAIM_DISCRIMINATOR,
   RECLAIM_PNFT_DISCRIMINATOR,
   SETTLE_DISCRIMINATOR,
   SETTLE_PNFT_DISCRIMINATOR,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { AccountRole, address, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { OpenLoan } from "../src/lib/loans";
@@ -37,7 +37,7 @@ const loan = (standard: "core" | "pnft", state: "deposited" | "drawn"): OpenLoan
 
 const programCalls = (instructions: Instruction[]) =>
   instructions
-    .filter((i) => i.programAddress === CARD_MARGIN_PROGRAM_ADDRESS)
+    .filter((i) => i.programAddress === KASOR_PROGRAM_ADDRESS)
     .map((i) => Array.from((i.data ?? []).slice(0, 8)));
 
 describe("Deposit follows the Card's standard", () => {
@@ -54,7 +54,7 @@ describe("Deposit follows the Card's standard", () => {
       ruleSet: FOUNDATION_RULE_SET_ADDRESS,
     });
     expect(programCalls(ix)).toEqual([Array.from(DEPOSIT_PNFT_DISCRIMINATOR)]);
-    const deposit = ix.find((i) => i.programAddress === CARD_MARGIN_PROGRAM_ADDRESS);
+    const deposit = ix.find((i) => i.programAddress === KASOR_PROGRAM_ADDRESS);
     expect(deposit?.accounts?.find((a) => a.address === PLAYER)?.role).toBe(AccountRole.WRITABLE_SIGNER);
   });
 
@@ -78,7 +78,7 @@ describe("Repay and Take back follow the Loan's standard", () => {
       ruleSet: FOUNDATION_RULE_SET_ADDRESS,
     });
     expect(programCalls(ix)).toEqual([Array.from(RECLAIM_PNFT_DISCRIMINATOR)]);
-    const reclaim = ix.find((i) => i.programAddress === CARD_MARGIN_PROGRAM_ADDRESS);
+    const reclaim = ix.find((i) => i.programAddress === KASOR_PROGRAM_ADDRESS);
     const signers = reclaim?.accounts?.filter(
       (a) => a.role === AccountRole.WRITABLE_SIGNER || a.role === AccountRole.READONLY_SIGNER,
     );
@@ -87,8 +87,8 @@ describe("Repay and Take back follow the Loan's standard", () => {
 
   it("taking back a pNFT that was only deposited passes no Config", async () => {
     const ix = await reclaimInstructions({ loan: loan("pnft", "deposited"), player: PLAYER, ruleSet: null });
-    const reclaim = ix.find((i) => i.programAddress === CARD_MARGIN_PROGRAM_ADDRESS);
-    for (const slot of reclaim?.accounts?.filter((a) => a.address === CARD_MARGIN_PROGRAM_ADDRESS) ?? []) {
+    const reclaim = ix.find((i) => i.programAddress === KASOR_PROGRAM_ADDRESS);
+    for (const slot of reclaim?.accounts?.filter((a) => a.address === KASOR_PROGRAM_ADDRESS) ?? []) {
       expect(slot.role).toBe(AccountRole.READONLY);
     }
   });

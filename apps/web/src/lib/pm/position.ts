@@ -80,7 +80,7 @@ export function settleAttempt(ref: LoanRef, signature: string, next: Position | 
 }
 export function positionsFor(owner: string) {
   const rows: { ref: LoanRef; position: Position }[] = [];
-  const prefix = `card-margin:pm-${NETWORK}:`;
+  const prefix = `kasor:pm-${NETWORK}:`;
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);

@@ -1,12 +1,12 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   decodePmMarket,
   type ExpectedDraw,
+  KASOR_PROGRAM_ADDRESS,
   PM_AMM_PROGRAM_ADDRESS,
   PM_PROTOCOL_DAO,
   pmMarketTableAddresses,
   verifyDrawTransaction,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -190,7 +190,7 @@ describe("a Draw that carries the Player's bet", () => {
     expect(programs).toEqual([
       COMPUTE_BUDGET,
       ED25519,
-      CARD_MARGIN_PROGRAM_ADDRESS,
+      KASOR_PROGRAM_ADDRESS,
       ATA_PROGRAM,
       ATA_PROGRAM,
       PM_AMM_PROGRAM_ADDRESS,

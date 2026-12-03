@@ -217,7 +217,7 @@ describe("the message", () => {
 
   it("says what is owed, the date the Card becomes ours and the two things the Player can do", () => {
     const message = dueSettleMessage(input);
-    expect(message.subject).toMatch(/Card Margin/);
+    expect(message.subject).toMatch(/Kasor/);
     expect(message.text).toContain("$30.30");
     expect(message.text).toContain("4 December 2026");
     expect(message.text).toMatch(/repay/i);

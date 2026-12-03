@@ -290,7 +290,7 @@ export function dueSettleMessage(input: { owedUsdc: string; forfeitDate: Date; c
 } {
   const date = `${input.forfeitDate.getUTCDate()} ${MONTHS[input.forfeitDate.getUTCMonth()]} ${input.forfeitDate.getUTCFullYear()}`;
   return {
-    subject: "Card Margin: your Card has not been sold back yet",
+    subject: "Kasor: your Card has not been sold back yet",
     text: [
       `Your Loan against ${input.card} has not been repaid, and our automatic sale back to Collector Crypt has not gone through.`,
       "",

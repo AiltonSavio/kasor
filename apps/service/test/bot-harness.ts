@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import {
   type CollectorCryptSettleQuote,
-  findCardMarginPda,
+  findKasorPda,
   findPnftMetadataAddress,
   type Loan,
   LoanState,
   STANDARD_LEGACY,
   STANDARD_PNFT,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -290,7 +290,7 @@ export class Harness {
 
   /** A second Loan against another Card, drawn by the same Player. */
   async addLoan(card: Address, overrides: Partial<Loan> = {}) {
-    const [loanAddr] = await findCardMarginPda("loan", card);
+    const [loanAddr] = await findKasorPda("loan", card);
     this.loans.set(loanAddr, drawnLoan(this.player, { card, loanNumber: 50n, ...overrides }));
     this.cards.set(card, loanAddr);
     return loanAddr;

@@ -7,7 +7,7 @@ export type ReceiptKind = "purchase" | "sale" | "collect";
 export type LoanReceiptKind = "borrow" | "repay" | "giveup" | "takeback";
 export type Receipt = { signature: string; network: "mainnet" | "devnet" };
 
-const key = (card: string, kind: ReceiptKind) => `card-margin:tx:${card}:${kind}`;
+const key = (card: string, kind: ReceiptKind) => `kasor:tx:${card}:${kind}`;
 
 /** Remembers a confirmed transaction's signature in this browser, for the screen that shows its result. A stand-in has none and saves nothing. */
 export function saveReceipt(

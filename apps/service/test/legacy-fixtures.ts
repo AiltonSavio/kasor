@@ -2,14 +2,14 @@
 // program's tests use, read as the flat JSON the fixtures are in, and the token accounts a holder of it has.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { COLLECTOR_CRYPT_PNFT_COLLECTION, findPnftTokenAddress } from "@card-margin/sdk";
+import { COLLECTOR_CRYPT_PNFT_COLLECTION, findPnftTokenAddress } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder, getBase64Encoder } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { RawAccount } from "../src/chain";
 import { collectionKeyAt } from "./pnft-fixtures";
 
 export const legacyFixtureDir = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/legacy/", import.meta.url),
+  new URL("../../../programs/kasor/tests/fixtures/legacy/", import.meta.url),
 );
 
 interface Flat {

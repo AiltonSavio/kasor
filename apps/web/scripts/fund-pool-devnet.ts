@@ -2,8 +2,8 @@
 // Mints the missing devnet USDC for the admin first, through the faucet the Collector Crypt docs name.
 //
 //   ADMIN_KEY_FILE=<admin key file> TARGET_USDC=1000 pnpm exec tsx scripts/fund-pool-devnet.ts
-import { findPoolTokenAddress, getFundPoolInstructionAsync } from "@card-margin/sdk";
-import { loadSigner } from "@card-margin/service";
+import { findPoolTokenAddress, getFundPoolInstructionAsync } from "@kasor/sdk";
+import { loadSigner } from "@kasor/service";
 import {
   appendTransactionMessageInstructions,
   createSolanaRpc,

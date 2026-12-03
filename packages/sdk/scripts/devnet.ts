@@ -12,9 +12,9 @@ import {
 } from "@solana/kit";
 import {
   buildSignedTransaction,
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
-  findCardMarginPda,
+  findKasorPda,
+  KASOR_PROGRAM_ADDRESS,
   transactionSize,
 } from "../src";
 
@@ -96,14 +96,14 @@ export async function windowEnd(card: Address): Promise<bigint> {
 
 /** A fresh Quote naming the Card's Custody as the seller. */
 export async function quoteFor(card: Address): Promise<CollectorCryptSettleQuote> {
-  const [custody] = await findCardMarginPda("custody", card);
+  const [custody] = await findKasorPda("custody", card);
   const response = await fetch(`${API}/api/buyback`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       playerAddress: custody,
       nftAddress: card,
-      sellerProgram: CARD_MARGIN_PROGRAM_ADDRESS,
+      sellerProgram: KASOR_PROGRAM_ADDRESS,
     }),
   });
   if (!response.ok) throw new Error(`quote refused: ${response.status} ${await response.text()}`);

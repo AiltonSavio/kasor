@@ -8,9 +8,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-SDK = "pnpm --filter @card-margin/sdk lint"
-SERVICE = "pnpm --filter @card-margin/service lint"
-WEB = "pnpm --filter @card-margin/web lint"
+SDK = "pnpm --filter @kasor/sdk lint"
+SERVICE = "pnpm --filter @kasor/service lint"
+WEB = "pnpm --filter @kasor/web lint"
 
 STUBS = {
     "cargo": 'echo "cargo $*" >> "$STUB_LOG"\n[ -n "${CARGO_OUT:-}" ] && printf "%s\\n" "$CARGO_OUT"\nexit "${CARGO_EXIT:-0}"\n',
@@ -117,41 +117,41 @@ class PreCommit(HookCase):
 
     def test_git_commit_runs_the_hook_and_a_refused_commit_is_not_made(self):
         self.stage("apps/web/src/lib/money.ts")
-        result = self.run_git("commit", "-m", "lint fails", PNPM_FAIL="@card-margin/web lint")
+        result = self.run_git("commit", "-m", "lint fails", PNPM_FAIL="@kasor/web lint")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
     def test_a_failing_package_blocks_the_commit(self):
         self.stage("apps/web/src/lib/money.ts")
-        result = self.run_hook("pre-commit", PNPM_FAIL="@card-margin/web lint")
+        result = self.run_hook("pre-commit", PNPM_FAIL="@kasor/web lint")
         self.assertEqual(result.returncode, 1)
         self.assertIn("web: Fix what is listed above, stage it, then commit again.", result.stdout)
         self.assertIn("pnpm install --frozen-lockfile", result.stdout)
 
     def test_unformatted_staged_rust_blocks_the_commit(self):
-        self.stage("programs/card_margin/src/lib.rs", "fn a(){}\n")
-        result = self.run_hook("pre-commit", CARGO_EXIT="1", CARGO_OUT=str(self.repo / "programs/card_margin/src/lib.rs"))
+        self.stage("programs/kasor/src/lib.rs", "fn a(){}\n")
+        result = self.run_hook("pre-commit", CARGO_EXIT="1", CARGO_OUT=str(self.repo / "programs/kasor/src/lib.rs"))
         self.assertEqual(result.returncode, 1)
-        self.assertIn("programs/card_margin/src/lib.rs", result.stdout)
+        self.assertIn("programs/kasor/src/lib.rs", result.stdout)
         self.assertIn("cargo fmt --all", result.stdout)
         self.assertEqual(self.calls(), ["cargo fmt --all --check -- -l"])
 
     def test_another_sessions_unformatted_file_does_not_block(self):
-        self.stage("programs/card_margin/src/lib.rs", "fn a() {}\n")
+        self.stage("programs/kasor/src/lib.rs", "fn a() {}\n")
         self.write("programs/cc_stub/src/lib.rs", "fn b(){}\n")
         result = self.run_hook("pre-commit", CARGO_EXIT="1", CARGO_OUT=str(self.repo / "programs/cc_stub/src/lib.rs"))
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.calls(), ["cargo fmt --all --check -- -l"])
 
     def test_a_staged_file_that_does_not_parse_blocks_the_commit(self):
-        self.stage("programs/card_margin/src/lib.rs", "fn a( {\n")
-        out = f"error: this file contains an unclosed delimiter\n --> {self.repo}/programs/card_margin/src/lib.rs:1:7"
+        self.stage("programs/kasor/src/lib.rs", "fn a( {\n")
+        out = f"error: this file contains an unclosed delimiter\n --> {self.repo}/programs/kasor/src/lib.rs:1:7"
         result = self.run_hook("pre-commit", CARGO_EXIT="1", CARGO_OUT=out)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("  programs/card_margin/src/lib.rs", result.stdout)
+        self.assertIn("  programs/kasor/src/lib.rs", result.stdout)
 
     def test_a_format_check_that_cannot_run_blocks_the_commit(self):
-        self.stage("programs/card_margin/src/lib.rs", "fn a() {}\n")
+        self.stage("programs/kasor/src/lib.rs", "fn a() {}\n")
         result = self.run_hook("pre-commit", CARGO_EXIT="101", CARGO_OUT="error: toolchain is not installed")
         self.assertEqual(result.returncode, 1)
         self.assertIn("could not run", result.stdout)
@@ -159,7 +159,7 @@ class PreCommit(HookCase):
 
 class Merge(HookCase):
     LINT = "pnpm -r lint"
-    TESTS = "pnpm --filter @card-margin/web --filter @card-margin/service test"
+    TESTS = "pnpm --filter @kasor/web --filter @kasor/service test"
 
     def branch(self, name, rel, text):
         self.git("switch", "-q", "-c", name, self.base)

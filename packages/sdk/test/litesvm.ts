@@ -14,13 +14,13 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import { FailedTransactionMetadata, LiteSVM } from "litesvm";
 import {
   buildSignedTransaction,
-  CARD_MARGIN_PROGRAM_ADDRESS,
   findProgramDataAddress,
+  KASOR_PROGRAM_ADDRESS,
   type LookupTables,
 } from "../src";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const fixtures = here("../../../programs/card_margin/tests/fixtures/");
+const fixtures = here("../../../programs/kasor/tests/fixtures/");
 
 export const CC_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 export const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
@@ -56,8 +56,8 @@ export function addCard(svm: LiteSVM, holder: Address): { card: Address; collect
 
 export async function newSvm(upgradeAuthority: Address, quoteSigner?: Address): Promise<LiteSVM> {
   const svm = new LiteSVM();
-  const elf = new Uint8Array(readFileSync(here("../../../target/deploy/card_margin.so")));
-  svm.addProgram(CARD_MARGIN_PROGRAM_ADDRESS, elf);
+  const elf = new Uint8Array(readFileSync(here("../../../target/deploy/kasor.so")));
+  svm.addProgram(KASOR_PROGRAM_ADDRESS, elf);
   await makeUpgradeable(svm, elf, upgradeAuthority);
   svm.addProgramFromFile(CC_PROGRAM, `${fixtures}programs/cc_buyback.so`);
   const policy = fixtureAccount("policy");
@@ -148,5 +148,5 @@ async function makeUpgradeable(svm: LiteSVM, elf: Uint8Array, upgradeAuthority: 
     space: BigInt(bytes.length),
   });
   svm.setAccount(account(programData, data, false));
-  svm.setAccount(account(CARD_MARGIN_PROGRAM_ADDRESS, program, true));
+  svm.setAccount(account(KASOR_PROGRAM_ADDRESS, program, true));
 }

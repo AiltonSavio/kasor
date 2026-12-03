@@ -103,7 +103,7 @@ describe("the picture a browser keeps for each Card", () => {
     rememberPicture(CARD, FROM_PULL, storage);
     expect(keptPicture(CARD, storage)).toBe(FROM_PULL);
     expect(keptPicture("AnotherCard1111111111111111111111111111111", storage)).toBeUndefined();
-    expect(storage.getItem(`card-margin:picture:${CARD}`)).toBe(FROM_PULL);
+    expect(storage.getItem(`kasor:picture:${CARD}`)).toBe(FROM_PULL);
   });
 
   // The dev screens pair real devnet mints with a fixture image of the app's own: kept, it would be shown for the real Card.
@@ -125,9 +125,9 @@ describe("the picture a browser keeps for each Card", () => {
   it("is not read back either when storage holds an address from another host", () => {
     const storage = memoryStorage();
     const card = "TamperedCard11111111111111111111111111111111";
-    storage.setItem(`card-margin:picture:${card}`, "https://elsewhere.example/a.jpg");
+    storage.setItem(`kasor:picture:${card}`, "https://elsewhere.example/a.jpg");
     expect(keptPicture(card, storage)).toBeUndefined();
-    storage.setItem(`card-margin:picture:${card}`, FROM_PULL);
+    storage.setItem(`kasor:picture:${card}`, FROM_PULL);
     expect(keptPicture(card, storage)).toBe(FROM_PULL);
   });
 
@@ -156,7 +156,7 @@ describe("the picture a browser keeps for each Card", () => {
     expect(keptPicture(card, storage)).toBe(FROM_PULL);
     forgetPicture(card, FROM_PULL, storage);
     expect(keptPicture(card, storage)).toBeUndefined();
-    expect(storage.getItem(`card-margin:picture:${card}`)).toBeNull();
+    expect(storage.getItem(`kasor:picture:${card}`)).toBeNull();
   });
 
   it("tells every slab of that Card on screen when it changes, and not when the same address loads again", () => {

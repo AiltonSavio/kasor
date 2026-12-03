@@ -1,7 +1,7 @@
 // The browser's check, run on a pNFT Draw the Attestor itself built with two tables at distinct addresses: the Core table
 // and ours hold many of the same accounts, so a Draw compressed with the wrong one is refused by the browser, which knows
 // only ours. The service's own tests run the SDK's function; this runs the web's `checkDrawTransaction`.
-import { findCardMarginPda, getPnftLookupTableAddresses, STANDARD_PNFT } from "@card-margin/sdk";
+import { findKasorPda, getPnftLookupTableAddresses, STANDARD_PNFT } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { attestDraw } from "../../service/src/attestor";
@@ -54,7 +54,7 @@ async function tables() {
 
 async function serverDraw() {
   const w = await world();
-  const [custody] = await findCardMarginPda("custody", PNFT_MINT);
+  const [custody] = await findKasorPda("custody", PNFT_MINT);
   w.state.loans = new Map([
     [await loanAddress(PNFT_MINT), loanFor(w.player.address, { card: PNFT_MINT, standard: STANDARD_PNFT })],
   ]);

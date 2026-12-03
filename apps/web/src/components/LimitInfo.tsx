@@ -1,4 +1,4 @@
-import type { DrawBinding } from "@card-margin/sdk";
+import type { DrawBinding } from "@kasor/sdk";
 import { limitReason } from "@/lib/borrow";
 import { Info } from "./Info";
 

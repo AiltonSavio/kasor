@@ -1,59 +1,59 @@
 id: program-errors-through-fail
 snapshots:
-  "fn f() -> Error { error!(CardMarginError::PackMalformed) }":
+  "fn f() -> Error { error!(KasorError::PackMalformed) }":
     labels:
-    - source: error!(CardMarginError::PackMalformed)
+    - source: error!(KasorError::PackMalformed)
       style: primary
       start: 18
-      end: 56
+      end: 51
     - source: error
       style: secondary
       start: 18
       end: 23
-  "fn f() -> Result<()> { err!(CardMarginError::PackMalformed) }":
+  "fn f() -> Result<()> { err!(KasorError::PackMalformed) }":
     labels:
-    - source: err!(CardMarginError::PackMalformed)
+    - source: err!(KasorError::PackMalformed)
       style: primary
       start: 23
-      end: 59
+      end: 54
     - source: err
       style: secondary
       start: 23
       end: 26
-  "fn f() -> Vec<Error> { vec![error!(CardMarginError::PackMalformed)] }":
+  "fn f() -> Vec<Error> { vec![error!(KasorError::PackMalformed)] }":
     labels:
     - source: error
       style: primary
       start: 28
       end: 33
-    - source: "[error!(CardMarginError::PackMalformed)]"
+    - source: "[error!(KasorError::PackMalformed)]"
       style: secondary
       start: 27
-      end: 67
+      end: 62
     - source: "!"
       style: secondary
       start: 33
       end: 34
-  "fn f() { msg!(\"{:?}\", err!(CardMarginError::PackMalformed)); }":
+  "fn f() { msg!(\"{:?}\", err!(KasorError::PackMalformed)); }":
     labels:
     - source: err
       style: primary
       start: 22
       end: 25
-    - source: ("{:?}", err!(CardMarginError::PackMalformed))
+    - source: ("{:?}", err!(KasorError::PackMalformed))
       style: secondary
       start: 13
-      end: 59
+      end: 54
     - source: "!"
       style: secondary
       start: 25
       end: 26
-  "fn f(a: Pubkey, b: Pubkey) -> Result<()> { require_keys_eq!(a, b, CardMarginError::NotAdmin); Ok(()) }":
+  "fn f(a: Pubkey, b: Pubkey) -> Result<()> { require_keys_eq!(a, b, KasorError::NotAdmin); Ok(()) }":
     labels:
-    - source: require_keys_eq!(a, b, CardMarginError::NotAdmin)
+    - source: require_keys_eq!(a, b, KasorError::NotAdmin)
       style: primary
       start: 43
-      end: 92
+      end: 87
     - source: require_keys_eq
       style: secondary
       start: 43
@@ -68,22 +68,22 @@ snapshots:
       style: secondary
       start: 43
       end: 59
-  "fn f(a: u64, b: u64) -> Result<()> { require_gte!(a, b, CardMarginError::AboveLoanCap); Ok(()) }":
+  "fn f(a: u64, b: u64) -> Result<()> { require_gte!(a, b, KasorError::AboveLoanCap); Ok(()) }":
     labels:
-    - source: require_gte!(a, b, CardMarginError::AboveLoanCap)
+    - source: require_gte!(a, b, KasorError::AboveLoanCap)
       style: primary
       start: 37
-      end: 86
+      end: 81
     - source: require_gte
       style: secondary
       start: 37
       end: 48
-  "fn f(x: bool) -> Result<()> { anchor_lang:: require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+  "fn f(x: bool) -> Result<()> { anchor_lang:: require!(x, KasorError::ZeroAmount); Ok(()) }":
     labels:
-    - source: "anchor_lang:: require!(x, CardMarginError::ZeroAmount)"
+    - source: "anchor_lang:: require!(x, KasorError::ZeroAmount)"
       style: primary
       start: 30
-      end: 84
+      end: 79
     - source: require
       style: secondary
       start: 44
@@ -92,12 +92,12 @@ snapshots:
       style: secondary
       start: 30
       end: 51
-  "fn f(x: bool) -> Result<()> { anchor_lang::require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+  "fn f(x: bool) -> Result<()> { anchor_lang::require!(x, KasorError::ZeroAmount); Ok(()) }":
     labels:
-    - source: anchor_lang::require!(x, CardMarginError::ZeroAmount)
+    - source: anchor_lang::require!(x, KasorError::ZeroAmount)
       style: primary
       start: 30
-      end: 83
+      end: 78
     - source: require
       style: secondary
       start: 43
@@ -106,22 +106,22 @@ snapshots:
       style: secondary
       start: 30
       end: 50
-  "fn f(x: bool) -> Result<()> { r#require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+  "fn f(x: bool) -> Result<()> { r#require!(x, KasorError::ZeroAmount); Ok(()) }":
     labels:
-    - source: r#require!(x, CardMarginError::ZeroAmount)
+    - source: r#require!(x, KasorError::ZeroAmount)
       style: primary
       start: 30
-      end: 72
+      end: 67
     - source: r#require
       style: secondary
       start: 30
       end: 39
-  "fn f(x: bool) -> Result<()> { require!(x, CardMarginError::ZeroAmount); Ok(()) }":
+  "fn f(x: bool) -> Result<()> { require!(x, KasorError::ZeroAmount); Ok(()) }":
     labels:
-    - source: require!(x, CardMarginError::ZeroAmount)
+    - source: require!(x, KasorError::ZeroAmount)
       style: primary
       start: 30
-      end: 70
+      end: 65
     - source: require
       style: secondary
       start: 30

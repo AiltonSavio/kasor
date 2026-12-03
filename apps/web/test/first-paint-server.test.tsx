@@ -140,7 +140,7 @@ describe("the main page's first HTML", () => {
 describe("the Player's own choice is in the first HTML, and nothing changes after hydration", () => {
   /** The request's cookie is `state.cookie`; this tab remembers `tabPack`, which a first load must not use. */
   async function hydrate(search: Record<string, string>, tabPack = other.code) {
-    sessionStorage.setItem("card-margin:pack", tabPack);
+    sessionStorage.setItem("kasor:pack", tabPack);
     const { element, html } = await firstHtml(search);
     host = parse(html);
     const before = { title: title(host), slots: slots(host) };
@@ -202,7 +202,7 @@ describe("Back to the main page", () => {
     const opened = all[2] as Pack;
     rememberPack(opened.code);
     rememberPack(other.code);
-    sessionStorage.setItem("card-margin:pack", opened.code);
+    sessionStorage.setItem("kasor:pack", opened.code);
     vi.mocked(fetch).mockClear();
     host = document.createElement("div");
     document.body.append(host);

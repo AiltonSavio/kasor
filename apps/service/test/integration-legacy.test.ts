@@ -3,7 +3,7 @@
 // closes the emptied token account to the policy's rent destination, the Bot's forfeiture moves the Card to the Treasury, and
 // a frozen Card is refused before anything is signed and named by the Bot when it cannot be sold. The world is the one
 // `packages/sdk/test/legacy.test.ts` builds: mainnet policy with the quote signer and payment mint patched, the Treasury's mint
-// patched. Needs `target/deploy/card_margin.so` (built on the VPS); skipped without it.
+// patched. Needs `target/deploy/kasor.so` (built on the VPS); skipped without it.
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -23,7 +23,7 @@ import {
   policyRentDestination,
   STANDARD_LEGACY,
   TOKEN_METADATA_PROGRAM_ADDRESS,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -51,7 +51,7 @@ import { svmChain, svmCluster } from "./svm-chain";
 
 const sdkTest = (name: string) =>
   fileURLToPath(new URL(`../../../packages/sdk/test/${name}`, import.meta.url));
-const program = fileURLToPath(new URL("../../../target/deploy/card_margin.so", import.meta.url));
+const program = fileURLToPath(new URL("../../../target/deploy/kasor.so", import.meta.url));
 const maybe = existsSync(program) ? describe : describe.skip;
 
 interface Flat {

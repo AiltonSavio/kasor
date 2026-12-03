@@ -2,7 +2,7 @@ id: program-errors-through-fail
 language: rust
 severity: error
 files:
-  - programs/card_margin/src/**/*.rs
+  - programs/kasor/src/**/*.rs
 message: >-
   The program builds its errors in one place, `crate::errors`: Anchor's `require!`,
   `require_keys_eq!`, `error!` and `err!` write the error out at every call, 135 to 160

@@ -1,12 +1,12 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   findConfigPda,
   findPoolAuthorityPda,
   findPoolTokenAddress,
   getCreateLookupTableInstructions,
   getPnftLookupTableAddresses,
+  KASOR_PROGRAM_ADDRESS,
   type LookupTables,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import type { Address, Instruction, MaybeEncodedAccount, TransactionSigner } from "@solana/kit";
 import {
   ADDRESS_LOOKUP_TABLE_DISCRIMINATOR,
@@ -126,12 +126,7 @@ export async function checkPnftTable(state: TableState | null, input: { usdcMint
     );
   if (state.deactivationSlot !== U64_MAX) throw new TableError("PNFT_LOOKUP_TABLE is deactivated");
   const [[config], [poolAuthority]] = await Promise.all([findConfigPda(), findPoolAuthorityPda()]);
-  const needed = [
-    CARD_MARGIN_PROGRAM_ADDRESS,
-    config,
-    poolAuthority,
-    await findPoolTokenAddress(input.usdcMint),
-  ];
+  const needed = [KASOR_PROGRAM_ADDRESS, config, poolAuthority, await findPoolTokenAddress(input.usdcMint)];
   const missing = needed.filter((a) => !state.addresses.includes(a));
   if (missing.length > 0)
     throw new TableError(

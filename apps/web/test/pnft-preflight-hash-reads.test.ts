@@ -7,8 +7,8 @@ import { deployCcBuyback, ELF, hashOf, PROGRAM_DATA } from "./helpers/cc-buyback
 
 const hoisted = vi.hoisted(() => ({ world: undefined as unknown, programReads: 0 }));
 
-vi.mock("@card-margin/service", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@card-margin/service")>();
+vi.mock("@kasor/service", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@kasor/service")>();
   const support = await import("../../service/test/support");
   return {
     ...original,

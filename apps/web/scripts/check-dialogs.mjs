@@ -556,7 +556,7 @@ if (process.env.WITH_WALLET) {
   ok("wallet: on a wide screen the navbar shows Your Cards", (await menu()).navVisible);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await sleep(300);
-  await js(`localStorage.removeItem("card-margin:guide-seen")`);
+  await js(`localStorage.removeItem("kasor:guide-seen")`);
   await js(`document.querySelector(".carousel-viewport").focus()`);
   await js(`document.querySelector(".btn.rip").click()`);
   // the first purchase on this device shows the guide before any approval: step through to the end and carry on

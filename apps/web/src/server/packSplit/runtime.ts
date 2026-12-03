@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fetchSplitConfig, findSplitConfigPda } from "@card-margin/sdk";
+import { fetchSplitConfig, findSplitConfigPda } from "@kasor/sdk";
 import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
 import { rpc } from "@/lib/chain";
 import { CC_API, COLLECTION, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
@@ -146,7 +146,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
           const res = await fetch(`${CC_API}/api/buyback`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "card-margin" }),
+            body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
             signal: AbortSignal.timeout(20_000),
           });
           return { status: res.status, body: await res.json().catch(() => ({})) };

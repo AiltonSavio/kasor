@@ -5,11 +5,11 @@ import { createHash } from "node:crypto";
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   DRAW_PNFT_DISCRIMINATOR,
-  findCardMarginPda,
+  findKasorPda,
   getPnftLookupTableAddresses,
   STANDARD_PNFT,
   verifyDrawTransaction,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -96,7 +96,7 @@ async function setup(
   } = {},
 ) {
   const w = await world();
-  const [custody] = await findCardMarginPath(PNFT_MINT);
+  const [custody] = await findKasorPath(PNFT_MINT);
   const loanAddr = await loanAddress(PNFT_MINT);
   w.state.loans = new Map([
     [loanAddr, loanFor(w.player.address, { card: PNFT_MINT, standard: options.standard ?? STANDARD_PNFT })],
@@ -153,7 +153,7 @@ async function setup(
   return { ...w, custody, held, deps, request, alerts, signs: () => signs, quote };
 }
 
-const findCardMarginPath = (card: Address) => findCardMarginPda("custody", card);
+const findKasorPath = (card: Address) => findKasorPda("custody", card);
 
 function refused(outcome: AttestOutcome, reason: string) {
   expect(outcome).toMatchObject({ ok: false, kind: "refused", reason });

@@ -1,4 +1,4 @@
-import { COLLECTOR_CRYPT_PNFT_COLLECTION } from "@card-margin/sdk";
+import { COLLECTOR_CRYPT_PNFT_COLLECTION } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { RawAccount } from "../src/chain";

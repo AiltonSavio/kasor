@@ -18,7 +18,7 @@ export type SoldRecord = {
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const key = (wallet: string) => `card-margin:sold:${wallet}`;
+const key = (wallet: string) => `kasor:sold:${wallet}`;
 
 export function readSold(store: Store, wallet: string): SoldRecord[] {
   try {

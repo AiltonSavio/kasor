@@ -61,7 +61,7 @@ const must = async (what, expression, ms = 60_000) => {
     throw new Stuck(`${what} (screen: ${String(await js(`document.body.innerText.slice(0, 240)`)).replace(/\s+/g, " ")})`);
   }
 };
-const KEPT = `Number(localStorage.getItem("card-margin:custody-quote:${CARD}") ?? NaN)`;
+const KEPT = `Number(localStorage.getItem("kasor:custody-quote:${CARD}") ?? NaN)`;
 const WAIT_TEXT = `document.querySelector(".card-wait")?.innerText.replace(/\\s+/g, " ") ?? ""`;
 const ON_LOAN = `!!${button("Repay")}`;
 const HELD = `!!${button("Borrow and trade")}`;

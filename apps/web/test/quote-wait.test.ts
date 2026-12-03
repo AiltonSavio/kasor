@@ -128,7 +128,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("the waits follow the Attestor's floor", () => {
   it("keeps the browser's floor equal to the Attestor's own", async () => {
-    const { QUOTE_MIN_LIFETIME_SECS } = await import("@card-margin/service");
+    const { QUOTE_MIN_LIFETIME_SECS } = await import("@kasor/service");
     expect(ATTESTOR_QUOTE_FLOOR_SECS).toBe(QUOTE_MIN_LIFETIME_SECS);
     expect(QUOTE_READY_SECS).toBe(ATTESTOR_QUOTE_FLOOR_SECS + 30);
   });
@@ -348,7 +348,7 @@ describe("the server is asked again after the wait before the Deposit", () => {
 
 describe("the kept expiry and the real clock", () => {
   it("keeps the expiry per network", () => {
-    expect(custodyQuoteKey(CARD)).toBe(`card-margin:custody-quote:${NETWORK}:${CARD}`);
+    expect(custodyQuoteKey(CARD)).toBe(`kasor:custody-quote:${NETWORK}:${CARD}`);
   });
 
   it("a sleep stopped by Back rejects at once and its timer never fires; one that ends removes its listener", async () => {

@@ -12,7 +12,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * its story the first time, ticket 104) or buys a pack meets the screen, not the story. Run it with `js` or before any page
  * loads with `Page.addScriptToEvaluateOnNewDocument`.
  */
-export const STORIES_SEEN = `for (const k of ["card-margin:guide-seen", "card-margin:guide-seen:predictions", "card-margin:guide-seen:split"]) localStorage.setItem(k, "1");`;
+export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:predictions", "kasor:guide-seen:split"]) localStorage.setItem(k, "1");`;
 
 /**
  * A headless browser reports no pointer at all, so `(hover: hover) and (pointer: fine)` never matches and no hover style can

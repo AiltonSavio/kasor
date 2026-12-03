@@ -6,7 +6,7 @@
 // the web app's route. The request carries the terms the Player accepts, as the browser sends them: this build's terms
 // version, the fee the Config implies as the most accepted, and MIN_DEADLINE as the earliest Deadline accepted (default:
 // a minute from now, which accepts any Deadline the program can set).
-import { CARD_MARGIN_PROGRAM_ADDRESS, decodeLoan, findCardMarginPda, TERMS_VERSION } from "@card-margin/sdk";
+import { decodeLoan, findKasorPda, KASOR_PROGRAM_ADDRESS, TERMS_VERSION } from "@kasor/sdk";
 import { fetchEncodedAccount } from "@solana/kit";
 import { createCollectorCrypt } from "../src/cc";
 import { createChain } from "../src/chain";
@@ -21,10 +21,10 @@ const { limits } = await createChain({ rpcUrl: RPC }).getConfig();
 const maxFee = (principal * BigInt(limits.feeBps) + 9_999n) / 10_000n;
 const minDeadline = BigInt(process.env.MIN_DEADLINE ?? Math.floor(Date.now() / 1000) + 60);
 
-const [custody] = await findCardMarginPda("custody", card);
-const [loanAddress] = await findCardMarginPda("loan", card);
+const [custody] = await findKasorPda("custody", card);
+const [loanAddress] = await findKasorPda("loan", card);
 const cc = createCollectorCrypt({ baseUrl: CC_API });
-const outcome = await cc.requestQuote({ card, custody, sellerProgram: CARD_MARGIN_PROGRAM_ADDRESS });
+const outcome = await cc.requestQuote({ card, custody, sellerProgram: KASOR_PROGRAM_ADDRESS });
 if (outcome.kind !== "quote") throw new Error(`no Quote: ${outcome.cause} ${outcome.detail}`);
 console.log(
   `Quote ${outcome.quote.quoteId}: price ${outcome.quote.price}, expires ${outcome.quote.expiresAt}`,

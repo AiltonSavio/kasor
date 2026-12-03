@@ -8,7 +8,7 @@ import { useMarketPrices } from "@/lib/useMarketPrices";
 import type { CardInfo } from "@/lib/useYours";
 import { Rip3D } from "./rip3d/Rip3D";
 
-const SEEN = (split: string) => `card-margin:split-ripped:${split}`;
+const SEEN = (split: string) => `kasor:split-ripped:${split}`;
 
 /** Whether this browser already showed a split's rip: the reveal plays once, then the result simply stands. */
 export function splitRipSeen(split: string): boolean {

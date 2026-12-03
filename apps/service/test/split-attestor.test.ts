@@ -1,12 +1,12 @@
 // Ticket 77: a Draw that pays for a Pack Split seat. The Attestor co-signs the Draw with the Player's join_split after it, so
 // the Player approves once; a seat that is not there to take is refused before anything is signed, with nothing borrowed.
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type ExpectedDraw,
   getPackSplitEncoder,
+  KASOR_PROGRAM_ADDRESS,
   SplitState,
   verifyDrawTransaction,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   generateKeyPairSigner,
@@ -85,7 +85,7 @@ async function splitAccount(at: Address, fields: Partial<SplitFields> = {}): Pro
       trueAnswer: 0,
     }),
   );
-  return { address: at, owner: fields.owner ?? CARD_MARGIN_PROGRAM_ADDRESS, data };
+  return { address: at, owner: fields.owner ?? KASOR_PROGRAM_ADDRESS, data };
 }
 
 async function setup(fields: Partial<SplitFields> | null = {}) {
@@ -156,8 +156,8 @@ describe("a Draw that pays for a Pack Split seat", () => {
     expect(message.instructions.map((i) => message.staticAccounts[i.programAddressIndex])).toEqual([
       COMPUTE_BUDGET,
       ED25519,
-      CARD_MARGIN_PROGRAM_ADDRESS,
-      CARD_MARGIN_PROGRAM_ADDRESS,
+      KASOR_PROGRAM_ADDRESS,
+      KASOR_PROGRAM_ADDRESS,
     ]);
     expect(await verifyDrawTransaction(tx, t.expected)).toEqual({ ok: true });
     const signature = tx.signatures[t.attestor.address];

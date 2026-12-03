@@ -14,7 +14,7 @@ import {
   getCreateLookupTableInstructions,
   PM_AMM_PROGRAM_ADDRESS,
   PM_PROTOCOL_DAO,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,

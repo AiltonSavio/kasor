@@ -14,7 +14,7 @@
 // `MACHINES=pokemon_50,pokemon_250` reads only those machines and writes nothing but OUT: no checked-in verdicts, no fixture,
 // and no generatePack probe, so a partial run cannot overwrite the full table.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { findPnftMetadataAddress } from "@card-margin/sdk";
+import { findPnftMetadataAddress } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { PROBE_ADDRESS } from "../src/lib/config";
 import { coreVerdict } from "../src/lib/coreShare";
@@ -51,7 +51,7 @@ async function cc(net: Net, path: string): Promise<any> {
   for (let attempt = 0; ; attempt++) {
     await sleep(attempt === 0 ? SPACING_MS : 60_000);
     requests++;
-    const res = await fetch(`${NETWORKS[net].cc}${path}`, { headers: { "user-agent": "card-margin-core-report" } });
+    const res = await fetch(`${NETWORKS[net].cc}${path}`, { headers: { "user-agent": "kasor-core-report" } });
     if (res.ok) {
       const body = JSON.parse(await res.text());
       cache[key] = body;

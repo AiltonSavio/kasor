@@ -1,7 +1,7 @@
 // The devnet upgrade, step by step (forfeiture). Every subcommand READS first and prints what it would do;
 // nothing is sent unless CONFIRM=send is set. Run one subcommand at a time and read the output before the next.
 //   ADMIN_KEY=<authority key file> [TREASURY_KEY=<treasury key file>] [CONFIRM=send] \
-//   pnpm --filter @card-margin/sdk exec tsx scripts/devnet-upgrade.ts <state|pause|migrate|unpause|readback>
+//   pnpm --filter @kasor/sdk exec tsx scripts/devnet-upgrade.ts <state|pause|migrate|unpause|readback>
 //
 //   state     reads the Config and prints its fields (old or new layout); sends nothing
 //   pause     set_paused(true) under whichever program is deployed

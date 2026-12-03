@@ -9,7 +9,7 @@ import {
   findPnftTokenAddress,
   findTokenRecordAddress,
   TOKEN_METADATA_PROGRAM_ADDRESS,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -22,7 +22,7 @@ import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { RawAccount } from "../src/chain";
 import { quoteDigest } from "../src/quote";
 
-const dir = fileURLToPath(new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url));
+const dir = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
 
 interface Flat {
   pubkey: string;
