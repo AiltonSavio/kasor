@@ -8,6 +8,7 @@ import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
+import { behind, type Landed } from "@/lib/loanModel";
 import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { claimPress, type Press, peekPress } from "@/lib/packSplit/seatPress";
@@ -165,7 +166,7 @@ function CardForViewer({
   const waiting = useRef(false);
   const fromRip = useRef(false);
   const shown = useRef(false);
-  const drawnExpected = useRef<bigint | undefined>(undefined);
+  const landed = useRef<Landed | undefined>(undefined);
   const readAgain = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const load = useCallback(async () => {
     const ticket = ++latest.current;
@@ -193,15 +194,17 @@ function CardForViewer({
       infoRead.catch(() => undefined);
       buybackRead.catch(() => undefined);
       const loan = await fetchLoanForCard(cardAddress);
-      const lagging = loan?.state === "deposited" && loan.loanNumber === drawnExpected.current;
-      if (!lagging) drawnExpected.current = undefined;
+      const behindDraw = behind(landed.current, { loan });
+      if (!behindDraw) landed.current = undefined;
       if (loan?.state === "drawn") return setLoaded({ kind: "loan" });
-      if (lagging) throw new Error("the chain has not caught up with the borrow and bet");
+      if (behindDraw) throw new Error("the chain has not caught up with the borrow and bet");
       const [info, buyback] = await Promise.all([infoRead, buybackRead]);
       const stashed = stashedReveal(card);
       const mine = isMine({ loan, info, stashed: stashed !== undefined, viewer });
-      if (!mine || !buyback?.available) {
-        if (fromRip.current) throw new Error("the chain has not caught up with the rip");
+      const ours = mine && buyback?.available === true;
+      if (!ours) {
+        if (behind(fromRip.current ? { ripped: true } : undefined, { loan, ours }))
+          throw new Error("the chain has not caught up with the rip");
         const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
         if (viewer && sale && sale.price === undefined) {
           const received = await readSalePayout(sale, viewer);
@@ -241,11 +244,12 @@ function CardForViewer({
 
   const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
   useSettlePending(kept?.ref, kept?.position, (next) => {
-    drawnExpected.current = next?.signature !== undefined ? kept?.ref.loanNumber : undefined;
+    const loanNumber = kept?.ref.loanNumber;
+    landed.current = next?.signature !== undefined ? { borrow: { loanNumber } } : undefined;
     const readUntilDrawn = async (left: number) => {
-      if (left === 0) drawnExpected.current = undefined;
+      if (left === 0) landed.current = undefined;
       await load();
-      if (drawnExpected.current !== undefined)
+      if (landed.current !== undefined)
         readAgain.current = setTimeout(() => void readUntilDrawn(left - 1), 3_000);
     };
     void readUntilDrawn(10);
@@ -254,7 +258,7 @@ function CardForViewer({
   useEffect(
     () => () => {
       clearTimeout(readAgain.current);
-      drawnExpected.current = undefined;
+      landed.current = undefined;
     },
     [card],
   );

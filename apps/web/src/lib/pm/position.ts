@@ -32,9 +32,9 @@ export function forget(ref: LoanRef) {
     return;
   }
 }
-export function remembered(ref: LoanRef) {
+export function remembered(ref: LoanRef, storage?: Pick<Storage, "getItem">, network: string = NETWORK) {
   try {
-    const kept = JSON.parse(localStorage.getItem(loanKey(`pm-${NETWORK}`, ref)) ?? "null") as
+    const kept = JSON.parse((storage ?? localStorage).getItem(loanKey(`pm-${network}`, ref)) ?? "null") as
       | (Position & { unplaced?: unknown; pending?: { via?: unknown } })
       | null;
     if (kept && (kept.unplaced !== undefined || kept.pending?.via !== undefined)) return null;

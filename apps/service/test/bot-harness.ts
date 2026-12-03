@@ -99,7 +99,6 @@ export class Harness {
   private tables!: Record<CardStandard, LookupTables>;
   quoteCalls = 0;
   discoveryCalls = 0;
-  getLoanCalls = 0;
   alerts: Alert[] = [];
   logger = recordingLogger();
   quote: () => QuoteOutcome = () => ({
@@ -324,10 +323,7 @@ export class Harness {
   build(settings: Partial<BotSettings> = {}) {
     const chain: BotChain = {
       getConfig: async () => devnetConfig(this.signer.address, this.config),
-      getLoan: async (a) => {
-        this.getLoanCalls++;
-        return this.loans.get(a) ?? null;
-      },
+      getLoan: async (a) => this.loans.get(a) ?? null,
       getAccount: async (a) => {
         if (this.throwingCards.has(a)) throw new Error("the account could not be read");
         const served = this.accounts.get(a);

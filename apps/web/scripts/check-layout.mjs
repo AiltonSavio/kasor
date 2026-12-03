@@ -230,7 +230,7 @@ const SCREENS_ALL = [
   ["bet Card: simulated, won", "/dev/predict/won?sim"],
   ["bet Card: simulated, claimed", "/dev/predict/paid?sim"],
   ["sale question", "/dev/screens/sale-confirm"],
-  ["sold, with a bet", "/dev/screens/sold?bet"],
+  ["sold, with a bet", "/dev/forfeit/sold-bet"],
   ["live Card, long", "/dev/forfeit/live"],
   ["live Card, short", "/dev/forfeit/short"],
   ["live Card, overdue", "/dev/forfeit/overdue"],

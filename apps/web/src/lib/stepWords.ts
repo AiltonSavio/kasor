@@ -52,7 +52,7 @@ const PAID: StepWords = {
   done: (a) => `Paid ${a} to your wallet`,
 };
 
-export type RunKind = "sell" | "repay" | "giveup" | "collect" | "close";
+export type RunKind = "sell" | "repay" | "giveup" | "collect" | "close" | "claim";
 
 export const RUN_STEP_WORDS: Record<RunKind, readonly StepWords[]> = {
   sell: [SELL_CARD, PAID],
@@ -62,6 +62,7 @@ export const RUN_STEP_WORDS: Record<RunKind, readonly StepWords[]> = {
   ],
   giveup: [SELL_CARD, { name: "Loan repaid", doing: () => "Confirming your payout" }, PAID],
   collect: [{ name: "Collect your share", doing: (a) => `Collecting ${a}` }, PAID],
+  claim: [{ name: "Claim your winnings", doing: (a) => `Claiming ${a}` }, PAID],
   close: [
     {
       name: "Close the trade",
@@ -85,6 +86,7 @@ export const RUN_FAILED_LINE: Record<RunKind, string> = {
   repay: "The Loan was not repaid",
   giveup: "Your Card was not sold",
   collect: "Your share was not collected",
+  claim: "Your winnings were not claimed",
 };
 
 export const PAYOUT_CONFIRMED_LINE = "Transaction confirmed";

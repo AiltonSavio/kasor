@@ -190,6 +190,7 @@ const RUN_LABEL: Record<RunState["run"], string> = {
   giveup: "Giving up your Card",
   collect: "Collecting your share",
   close: "Closing your trade",
+  claim: "Claiming your winnings",
 };
 
 function useStuck(approving: boolean): boolean {

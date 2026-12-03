@@ -6,6 +6,7 @@ import { Collect } from "../src/components/Collect";
 import { ShareNotice } from "../src/components/ShareNotice";
 import { SoldView } from "../src/components/SoldView";
 import { showsNoCards } from "../src/lib/giveUp";
+import { closedScreen } from "./helpers/loan-screens";
 
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
@@ -37,12 +38,7 @@ describe("Your Cards and the Card's screen still offer Collect for everything th
     renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="Card"
-        mine={false}
-        hadTrade
-        exit={exit as never}
-        exitRead
-        claimable={claimable}
+        screen={closedScreen({ exit: exit as never, mine: false, name: "Card", claim: claimable })}
         busy={false}
         onCollect={() => {}}
       />,

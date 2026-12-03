@@ -140,7 +140,7 @@ type Stored = Omit<SimulatedTrade, "collateral" | "entryPrice" | "exitPrice" | "
   exitPrice?: string;
 };
 
-export function saveTrade(trade: SimulatedTrade): void {
+export function saveTrade(trade: SimulatedTrade, storage?: Pick<Storage, "setItem">): void {
   try {
     const stored: Stored = {
       ...trade,
@@ -149,8 +149,9 @@ export function saveTrade(trade: SimulatedTrade): void {
       entryPrice: trade.entryPrice?.toString(),
       exitPrice: trade.exitPrice?.toString(),
     };
-    localStorage.setItem(loanKey("simulated-trade", trade), JSON.stringify(stored));
-    rememberLastLoan({ card: trade.card, loanNumber: trade.loanNumber });
+    const into = storage ?? localStorage;
+    into.setItem(loanKey("simulated-trade", trade), JSON.stringify(stored));
+    rememberLastLoan({ card: trade.card, loanNumber: trade.loanNumber }, into);
   } catch {}
 }
 
@@ -168,9 +169,9 @@ export function parseStoredTrade(raw: string): SimulatedTrade {
   };
 }
 
-export function loadTrade(ref: LoanRef): SimulatedTrade | undefined {
+export function loadTrade(ref: LoanRef, storage?: Pick<Storage, "getItem">): SimulatedTrade | undefined {
   try {
-    const raw = localStorage.getItem(loanKey("simulated-trade", ref));
+    const raw = (storage ?? localStorage).getItem(loanKey("simulated-trade", ref));
     return raw ? parseStoredTrade(raw) : undefined;
   } catch {
     return undefined;

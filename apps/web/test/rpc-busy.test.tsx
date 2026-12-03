@@ -2,7 +2,7 @@ import { SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } from "@solana/ki
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { borrowWords } from "../src/components/borrowWords";
-import { LoanUnread, loanReadRetryMs } from "../src/components/LoanView";
+import { LoanUnread } from "../src/components/LoanView";
 import { fundingActionFor } from "../src/components/useFunds";
 import { readLimits, solBalance } from "../src/lib/chain";
 import { describeError } from "../src/lib/flow";
@@ -112,10 +112,6 @@ describe("an open Loan whose read failed keeps its exits", () => {
   it("offers Repay, Give up the Card and Try again", () => {
     const html = renderToStaticMarkup(<LoanUnread canAct onRetry={noop} onRepay={noop} onGiveUp={noop} />);
     expect(buttons(html)).toEqual(["Repay", "Sell Card to repay", "Try again"]);
-  });
-
-  it("reads again soon, then every 15 seconds", () => {
-    expect([0, 1, 2, 3, 10].map(loanReadRetryMs)).toEqual([2000, 4000, 8000, 15_000, 15_000]);
   });
 });
 
