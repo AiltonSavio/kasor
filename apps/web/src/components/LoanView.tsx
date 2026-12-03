@@ -7,7 +7,8 @@ import { readClaimBalance } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf, fetchLastExit, type LoanExit } from "@/lib/exit";
-import { playerSettle, reclaimWithDebt, repayWithSwap, swapRepayBytes } from "@/lib/exits";
+import { KEEP_EXIT_READS_MS } from "@/lib/exitReads";
+import { playerSettle, reclaimWithDebt, repayWithSwap, swapRepayBytes, warmExit } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { browserStore, recordSold, saleRecordFromExit, soldRecord } from "@/lib/history";
 import { type LoanRef, lastLoan, loanKey, refOf } from "@/lib/loanRef";
@@ -205,6 +206,16 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: "re
       clearTimeout(timer);
     };
   }, [load]);
+
+  const exitStandard =
+    loan && loan.player === viewer && loan.standard !== "unsupported" ? loan.standard : undefined;
+  useEffect(() => {
+    if (!exitStandard) return;
+    const warm = () => void warmExit(address(card), exitStandard);
+    warm();
+    const id = setInterval(warm, KEEP_EXIT_READS_MS);
+    return () => clearInterval(id);
+  }, [card, exitStandard]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 1000);

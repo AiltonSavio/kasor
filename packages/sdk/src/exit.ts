@@ -169,6 +169,11 @@ export type ExitCard =
   | { standard: "pnft"; metadata: Uint8Array; namesRuleSet: boolean }
   | { standard: "legacy" };
 
+/** The account an Exit reads for a Card: a Core asset itself, a pNFT's or Legacy NFT's Metadata. */
+export async function exitCardAddress(card: Address, standard: CardStandard): Promise<Address> {
+  return standard === "core" ? card : findPnftMetadataAddress(card);
+}
+
 /**
  * Reads a Card as an Exit needs it: a Core asset's Collection, a pNFT's Metadata and whether its shape names a rule set
  * (or none) that this SDK can read, or that a Legacy NFT has a Metadata.
@@ -179,16 +184,15 @@ export async function readExitCard(
   card: Address,
   standard: CardStandard,
 ): Promise<ExitCard | null> {
+  const account = await chain.getAccount(await exitCardAddress(card, standard));
   if (standard === "core") {
-    const account = await chain.getAccount(card);
     const asset = account?.owner === MPL_CORE_PROGRAM_ADDRESS ? parseCoreAsset(account.data) : null;
     return asset ? { standard, collection: asset.collection } : null;
   }
-  const metadata = await chain.getAccount(await findPnftMetadataAddress(card));
-  if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
+  if (!account || account.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
   if (standard === "legacy") return { standard };
-  const namesRuleSet = decodeNamedRuleSet(metadata.data).kind !== "unknown";
-  return { standard, metadata: metadata.data, namesRuleSet };
+  const namesRuleSet = decodeNamedRuleSet(account.data).kind !== "unknown";
+  return { standard, metadata: account.data, namesRuleSet };
 }
 
 class Unread extends Error {
@@ -287,6 +291,10 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
       ...more,
     }) as ExitRefusal;
 
+  // The blockhash does not depend on the Loan, so it is asked alongside it. A refusal below leaves it
+  // unawaited: its failure is caught here and reported only by the await that uses it.
+  const lifetimeRead = reading("blockhash", chain.getLatestBlockhash());
+  lifetimeRead.catch(() => undefined);
   try {
     const loan = await reading("loan", readLoan(chain, exit.card));
     if (!loan) return refuse("loan-changed", `Card ${exit.card} has no Loan`);
@@ -321,7 +329,7 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
         (tables): { tables: LookupTables } | { error?: unknown } => (tables ? { tables } : {}),
         (error: unknown) => ({ error }),
       ),
-      reading("blockhash", chain.getLatestBlockhash()),
+      lifetimeRead,
     ]);
     if (exit.kind === "forfeit" && config?.treasury === UNSET_TREASURY)
       return refuse("treasury-not-set", "the Config names no Treasury");

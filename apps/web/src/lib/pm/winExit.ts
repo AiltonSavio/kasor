@@ -1,7 +1,7 @@
 import { type Exit, getPmClaimWinningsInstruction, type PmMarket } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
-import { sendAndConfirm, tokenBalance } from "../chain";
-import { buildPlayerExit, exitToSign } from "../exitChain";
+import { tokenBalance } from "../chain";
+import { buildPlayerExit, exitToSign, sendExit } from "../exitChain";
 import type { OpenLoan } from "../loans";
 import { formatUsdc } from "../money";
 import type { AppWallet } from "../wallet/types";
@@ -20,7 +20,7 @@ type ExitDeps = {
 const chainDeps: ExitDeps = {
   balance: tokenBalance,
   build: async (exit) => exitToSign(await buildPlayerExit(exit)),
-  send: (signed) => sendAndConfirm(signed),
+  send: sendExit,
 };
 
 export async function collectAndRepay(
