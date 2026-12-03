@@ -4,7 +4,7 @@ The licence files in this repository cover the code written for Kasor. The items
 
 ## Kasor artwork and brand
 
-The Kasor name and seal (`apps/web/public/brand`, `apps/web/src/app/icon.svg`, `apps/web/src/app/apple-icon.png`), the Pack and scene art in `apps/web/public/packs`, the sample slab `apps/web/public/slab-glimmer-otter.webp`, and the art in `apps/web/public/guide`, `apps/web/public/rip`, `apps/web/public/vault`, `apps/web/public/predictions` and `apps/web/public/install` are © 2026 Ailton Sávio Sacramento Júnior, all rights reserved. They are published so the app can be built and tested, not for reuse. Where a Pack scene or a sample refers to a card game or a sport, the names, marks and designs it refers to belong to their owners.
+The Kasor name and seal (`apps/web/public/brand`, `apps/web/src/app/icon.svg`, `apps/web/src/app/apple-icon.png`), the Pack and scene art in `apps/web/public/packs`, the sample slab `apps/web/public/slab-glimmer-otter.webp`, the README banner `docs/images/banner.png`, and the art in `apps/web/public/guide`, `apps/web/public/rip`, `apps/web/public/vault`, `apps/web/public/predictions` and `apps/web/public/install` are © 2026 Ailton Sávio Sacramento Júnior, all rights reserved. They are published so the app can be built and tested, not for reuse. Where a Pack scene or a sample refers to a card game or a sport, the names, marks and designs it refers to belong to their owners.
 
 ## Third-party material
 

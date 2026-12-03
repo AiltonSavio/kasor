@@ -1,4 +1,6 @@
-# Kasor
+<p align="center">
+  <img src="docs/images/banner.png" alt="Kasor: risk the Card, not your cash" width="100%">
+</p>
 
 **Kasor lets a Player borrow USDC against a Collector Crypt Card the moment it is pulled, and put that USDC on a prediction market or a perp trade without selling the Card.** Risk the Card, not your cash: repay and the Card comes back; do nothing and Collector Crypt's buyback repays the Loan.
 
