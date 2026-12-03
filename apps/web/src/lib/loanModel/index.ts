@@ -2,7 +2,6 @@ export { behind, type Landed } from "./catchUp";
 export {
   type ClosedHow,
   type ClosedScreen,
-  closedHow,
   derive,
   type LoanScreen,
   type OpenScreen,

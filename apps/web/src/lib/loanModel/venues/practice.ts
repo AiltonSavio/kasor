@@ -27,7 +27,7 @@ export const practice: Venue<"practice", SimulatedTrade, TradeFacts> = {
     const changed = next !== trade;
     return {
       stored: next,
-      facts: { ...facts, price, ...(changed ? { changedAt: at } : {}) },
+      facts: { ...facts, price, changed },
       save: changed,
     };
   },
@@ -40,7 +40,7 @@ export const practice: Venue<"practice", SimulatedTrade, TradeFacts> = {
     const closedSince =
       ctx.loan === null && ctx.closedAt !== undefined && (looked.price?.at ?? -1) < ctx.closedAt;
     return {
-      price: closedSince && isFilled(trade) ? AT_ONCE : every(PRICE_EVERY_MS, looked.price, facts.changedAt),
+      price: closedSince && isFilled(trade) ? AT_ONCE : every(PRICE_EVERY_MS, looked.price, facts.changed),
       candles: candlesDue(trade, looked),
     };
   },

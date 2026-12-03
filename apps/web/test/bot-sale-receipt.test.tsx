@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClosedLoan } from "../src/components/ClosedLoan";
 import { saleRecordFromExit } from "../src/lib/history";
+import { closedScreen } from "./helpers/loan-screens";
 
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 const botSale = {
@@ -25,13 +26,7 @@ const screen = (claimLeft?: bigint, exit: object = botSale) =>
   renderToStaticMarkup(
     <ClosedLoan
       card="c"
-      name="Don!!"
-      mine={false}
-      hadTrade
-      exit={exit as never}
-      exitRead
-      claimable={claimLeft ?? 0n}
-      claimLeft={claimLeft}
+      screen={closedScreen({ exit: exit as never, mine: false, name: "Don!!", claim: claimLeft })}
       busy={false}
       onCollect={() => {}}
     />,

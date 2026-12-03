@@ -91,6 +91,22 @@ describe("the practice trade", () => {
     expect(due(snapshot)["venue:candles"]).toBe(0);
   });
 
+  it("a read that changes nothing, at the same instant as the fill, is not repeated", () => {
+    const s = fold(withPosition("practice", requested), [
+      look("price", 10, 150_000_000n),
+      look("price", 10, 150_000_000n),
+    ]);
+    expect(due(s)["venue:price"]).toBe(at(10_010));
+  });
+
+  it("a read that failed after the fill waits 10 s, as any read does", () => {
+    const s = fold(withPosition("practice", requested), [
+      look("price", 10, 150_000_000n),
+      { of: "failed", at: at(20), reader: "venue:price" },
+    ]);
+    expect(due(s)["venue:price"]).toBe(at(10_020));
+  });
+
   it("then reads the price every 10 s and the candles every minute", () => {
     const s = fold(withPosition("practice", requested), [
       look("price", 10, 150_000_000n),

@@ -72,25 +72,13 @@ vi.mock("../src/components/WalletContext", () => ({
 }));
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 vi.mock("../src/components/CardData", () => ({ CardData: () => null }));
-vi.mock("../src/components/PerpLoan", () => ({
-  PerpLoan: (p: { onReclaim: () => void; onGiveUp: () => void }) => (
-    <div>
-      <button type="button" onClick={p.onReclaim}>
-        Repay
-      </button>
-      <button type="button" onClick={p.onGiveUp}>
-        Give up the Card
-      </button>
-    </div>
-  ),
-}));
 vi.mock("../src/components/ClosedLoan", () => ({
-  ClosedLoan: (p: { onCollect: () => void; collected?: bigint }) => (
+  ClosedLoan: (p: { onCollect: () => void; screen: { collected?: { amount: bigint } } }) => (
     <div>
       <button type="button" className="collect" onClick={p.onCollect}>
         Collect
       </button>
-      {p.collected !== undefined ? <p>collected {String(p.collected)}</p> : null}
+      {p.screen.collected ? <p>collected {String(p.screen.collected.amount)}</p> : null}
     </div>
   ),
 }));
@@ -221,7 +209,7 @@ describe("the reads an Exit needs", () => {
 describe("Repay on the wait", () => {
   it("Repaying $X, ticked only when the transaction is confirmed, then Card returned", async () => {
     await show(DRAWN);
-    await press("Repay");
+    await press("Repay ($10.10)");
     expect(text()).toContain("Repaying $10.10");
     expect(dots()).toEqual(["now", "todo"]);
     await act(async () => vi.advanceTimersByTime(30_000));
@@ -236,7 +224,9 @@ describe("Repay on the wait", () => {
   it("a double tap sends once", async () => {
     await show(DRAWN);
     await act(async () => {
-      for (const b of [...document.querySelectorAll("button")].filter((x) => x.textContent === "Repay")) {
+      for (const b of [...document.querySelectorAll("button")].filter(
+        (x) => x.textContent?.trim() === "Repay ($10.10)",
+      )) {
         b.click();
         b.click();
       }
@@ -246,7 +236,7 @@ describe("Repay on the wait", () => {
 
   it("a failed Repay stays on the wait with Try again", async () => {
     await show(DRAWN);
-    await press("Repay");
+    await press("Repay ($10.10)");
     await act(async () => hoisted.reclaims[0].reject(new Error("You declined in your wallet.")));
     expect(text()).toContain("The Loan was not repaid");
     expect(text()).toContain("You declined in your wallet.");
@@ -256,10 +246,10 @@ describe("Repay on the wait", () => {
   });
 });
 
-describe("Give up the Card on the wait", () => {
+describe("Give up (Sell Card to repay) on the wait", () => {
   it("still shows the price and the Loan repaid before the sale, and sells nothing until the last button", async () => {
     await show(DRAWN);
-    await press("Give up the Card");
+    await press("Sell Card to repay");
     await saleButton();
     expect(text()).toContain("Sale price");
     expect(text()).toContain("Loan repayment");
@@ -270,7 +260,7 @@ describe("Give up the Card on the wait", () => {
 
   it("Selling your Card, Loan repaid, Paid to your wallet: each ticked when read from the chain", async () => {
     await show(DRAWN);
-    await press("Give up the Card");
+    await press("Sell Card to repay");
     await flush();
     const last = await saleButton();
     await act(async () => last.click());
@@ -288,7 +278,7 @@ describe("Give up the Card on the wait", () => {
 
   it("retries the payout read after the confirmed sale without quoting an unverified amount or sending again", async () => {
     await show(DRAWN);
-    await press("Give up the Card");
+    await press("Sell Card to repay");
     const button = await saleButton();
     await act(async () => button.click());
     await act(async () => hoisted.settles[0].resolve({ signature: REAL_SIGNATURE }));
@@ -310,7 +300,7 @@ describe("Give up the Card on the wait", () => {
 
   it("the sale's question steps aside while the wait is up (a modal dialog would cover it), and comes back on Back after a failure", async () => {
     await show(DRAWN);
-    await press("Give up the Card");
+    await press("Sell Card to repay");
     const last = await saleButton();
     expect(document.querySelector("dialog[open]")).not.toBeNull();
     await act(async () => last.click());
@@ -325,7 +315,7 @@ describe("Give up the Card on the wait", () => {
 
   it("a double tap on the last button sells once; a failure stays with Try again", async () => {
     await show(DRAWN);
-    await press("Give up the Card");
+    await press("Sell Card to repay");
     await flush();
     const last = await saleButton();
     await act(async () => {
@@ -428,7 +418,7 @@ describe("the records are written when the chain confirms, not when the receipt 
   it("Give up: leaving the screen after the sale keeps the sold record", async () => {
     localStorage.clear();
     await show(DRAWN);
-    await press("Give up the Card");
+    await press("Sell Card to repay");
     const last = await saleButton();
     await act(async () => last.click());
     await act(async () => hoisted.settles[0].resolve({ signature: REAL_SIGNATURE, price: 20_000_000n }));
@@ -454,7 +444,7 @@ describe("the records are written when the chain confirms, not when the receipt 
 const stuck = () => act(async () => vi.advanceTimersByTime(21_000));
 const sign = (i: number) => act(async () => hoisted.signs[i](new Uint8Array([7])));
 const sendGivenUp = async () => {
-  await press("Give up the Card");
+  await press("Sell Card to repay");
   const last = await saleButton();
   await act(async () => last.click());
 };
@@ -463,7 +453,7 @@ describe("Back while the wallet never answers cancels the run at the gap between
   it("Repay: a sign that returns after Back sends nothing", async () => {
     hoisted.signFirst = true;
     await show(DRAWN);
-    await press("Repay");
+    await press("Repay ($10.10)");
     await stuck();
     await press("Back");
     await sign(0);
@@ -499,7 +489,7 @@ describe("Back while the wallet never answers cancels the run at the gap between
   it("there is no Back once the signature is back and the transaction is on its way", async () => {
     hoisted.signFirst = true;
     await show(DRAWN);
-    await press("Repay");
+    await press("Repay ($10.10)");
     await sign(0);
     expect(hoisted.submitted).toHaveLength(1);
     await act(async () => vi.advanceTimersByTime(60_000));
@@ -533,10 +523,10 @@ describe("Back while the wallet never answers cancels the run at the gap between
   it("after leaving, Repay works again", async () => {
     hoisted.signFirst = true;
     await show(DRAWN);
-    await press("Repay");
+    await press("Repay ($10.10)");
     await stuck();
     await press("Back");
-    await press("Repay");
+    await press("Repay ($10.10)");
     expect(document.querySelector(".card-wait")).not.toBeNull();
     expect(hoisted.signs).toHaveLength(2);
   });
@@ -555,10 +545,10 @@ describe("Back while the wallet never answers cancels the run at the gap between
   it("an old run's late sign cannot disturb the new run", async () => {
     hoisted.signFirst = true;
     await show(DRAWN);
-    await press("Repay");
+    await press("Repay ($10.10)");
     await stuck();
     await press("Back");
-    await press("Repay");
+    await press("Repay ($10.10)");
     await sign(0);
     expect(hoisted.submitted).toHaveLength(0);
     expect(dots()).toEqual(["now", "todo"]);
@@ -571,7 +561,7 @@ describe("Back while the wallet never answers cancels the run at the gap between
 describe("a send whose answer was lost, then the Loan found closed", () => {
   it("never says it was not repaid or not sold", async () => {
     await show(DRAWN);
-    await press("Repay");
+    await press("Repay ($10.10)");
     ports.set({ loan: null });
     const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
     await act(async () => hoisted.reclaims[0].reject(new SendMaybeLanded()));

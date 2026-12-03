@@ -4,7 +4,12 @@ import { type FilledTrade, isFilled, type Mark, markTrade, type SimulatedTrade }
 import { type ChartPoint, every, type LookEnv, type Looked, type VenueCtx } from "../venue";
 
 /** What a trade Venue (practice or Phoenix) keeps besides the stored trade. */
-export type TradeFacts = { price?: bigint; candles: Candle[]; changedAt?: number };
+export type TradeFacts = {
+  price?: bigint;
+  candles: Candle[];
+  /** The last price look changed the trade. */
+  changed?: boolean;
+};
 
 export const PRICE_EVERY_MS = 10_000;
 export const CANDLES_EVERY_MS = 60_000;
