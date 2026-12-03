@@ -3,7 +3,7 @@
 import { drawFee } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type BorrowOutcome, continueAfter, openBorrowedSeat, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
@@ -61,11 +61,6 @@ import { guardWallet, RunStopped, useActionRun, watchApproval, withConfirmedPayo
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
 
-/**
- * A Card the Player holds, or has deposited without drawing: its slab, Buyback Price, Sell and Borrow and trade. The
- * borrow sheet opens over it; a successful Draw moves to the same address, which then shows the Loan.
- */
-/** How long a taken seat's wait stays on its last step before the split's page (ticket 77). */
 const SEAT_STEP_MS = 1_500;
 
 export function OwnedCard({
@@ -83,25 +78,17 @@ export function OwnedCard({
 }: {
   reveal: Reveal;
   selection?: TicketSelection;
-  /** Ticket 77: the price the split screen's Borrow & take was pressed at, for its seat ticket. */
   pressedAt?: bigint;
-  /** The seat ticket used that press (or saw another price): it is gone, so the ticket shown again never presses. */
   onPressUsed?: () => void;
   checkingTicket?: boolean;
-  /** The bets placed with this Card on Loans that are now closed, each with the way to its own screen. */
   bets?: React.ReactNode;
   resume: boolean;
-  /** False for a Card the program cannot hold: it can be sold back but not borrowed against. */
   borrowable: boolean;
-  /** Read the Card again; resolves once its screen shows what it read. */
   onChanged: () => void | Promise<void>;
-  /** A Loan on this Card has just paid out: its screen shows the live Card, then Repay or Give up when one was chosen. */
   onLoanOpen: (then?: "repay" | "giveup") => void;
-  /** A borrow's wait is on the stage (true) or has left it (false). */
   onWaiting?: (waiting: boolean) => void;
 }) {
   const { wallet, openConnect } = useWallet();
-  // Straight after a rip the Card's delivery is confirmed but not final for a few seconds: Sell and Borrow wait for it.
   const { purchases } = usePurchases(wallet?.address);
 
   const router = useRouter();
@@ -122,16 +109,9 @@ export function OwnedCard({
   const [limitsFailed, setLimitsFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cannotBorrow, setCannotBorrow] = useState<string>();
-  // Set once when this Card's screen opens straight after its rip (the purchase leaves a one-time flag); it holds while the
-  // ticket opens and closes, so the three choices are still there when the Player comes back.
   const [justRipped, setJustRipped] = useState(false);
-  // false until the mark has been read: Sell and Borrow stay off for that first moment, whatever the list says
   const [markRead, setMarkRead] = useState(false);
-  // A Card that came straight from the rip needs the server's word that its delivery is final before Sell or Borrow; a
-  // Card opened any other way waits only while the server lists it as still arriving.
   const [rippedPurchase, setRippedPurchase] = useState<string>();
-  // A Purchase too old for the wallet's list (50 Cards a page) is asked for by its id; once the server says it delivered
-  // this Card for good, the tab stops asking about it.
   useEffect(() => {
     if (!rippedPurchase || purchases === undefined || purchases.some((p) => p.id === rippedPurchase)) return;
     let live = true;
@@ -149,13 +129,10 @@ export function OwnedCard({
   const arriving = !markRead || moneyMustWait(purchases, reveal.card.address, justRipped, rippedPurchase);
   useEffect(() => {
     const purchase = justRippedPurchase(sessionStorage, reveal.card.address, wallet?.address);
-    // The Purchase is remembered for the life of the tab, not only for the first look: after a reload Sell and Borrow
-    // still ask about that Purchase's own delivery.
     setRippedPurchase(purchase);
     if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
     setMarkRead(true);
   }, [reveal.card.address, wallet?.address]);
-  // The wait after Place bet or Open trade: the run's real steps, then the result and the way on.
   const [wait, setWait] = useState<{
     state: WaitState;
     kind: BorrowKind;
@@ -166,30 +143,18 @@ export function OwnedCard({
     principal: bigint;
     owed: bigint;
     figures?: string[];
-    /** A bet that was not placed after the Loan paid out: what placing it again needs. */
     retry?: Extract<BorrowOutcome, { betFailed: string }>["retry"];
-    /** A Phoenix order that was refused after the Loan paid out: what placing it again needs. */
     retryTrade?: Extract<BorrowOutcome, { betFailed: string }>["retryTrade"];
-    /** Ticket 77: a new split that was not opened after the Loan paid out to the wallet: what opening it again needs. */
     retrySeat?: Extract<BorrowOutcome, { betFailed: string }>["retrySeat"];
-    /** A borrow that stopped with the Card in its Custody: the choice to run again from there. */
     again?: Parameters<typeof runBorrow>[0]["choice"];
-    /** The terms moved since the ticket showed them: Continue opens the ticket again on terms read afresh. */
     newTerms?: boolean;
-    /** A borrow and bet sent whose answer was lost (ticket 46): only the chain can say whether a Loan is open. */
     unconfirmed?: boolean;
   }>();
-  /** Back from an unconfirmed borrow and bet: nothing is offered until the Card has been read again from the chain. */
   const [checkingChain, setCheckingChain] = useState(false);
-  // The Card went into its Custody on this screen: it shows as deposited from then on, even when the read that would say so
-  // fails, so a stopped borrow never falls back to Keep, Sell and Borrow.
   const [depositedHere, setDepositedHere] = useState(false);
   const inCustody = resume || depositedHere;
-  // Stops a borrow that waits for Collector Crypt's fresh price: Back on the wait, or this screen closing.
   const stopRun = useRef<AbortController>(undefined);
-  // One borrow at a time: Continue pressed twice, or racing the automatic retry, starts one run.
   const running = useRef(false);
-  // Each borrow (and each bet again) has a number; leaving a wait that never settles moves it on, so the old run changes nothing.
   const borrowGen = useRef(0);
   useEffect(
     () => () => {
@@ -202,10 +167,8 @@ export function OwnedCard({
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
   const purchase = useReceipt(reveal.card.address, "purchase");
-  // A bet whose own figures moved from the ones shown waits here for the Player's yes or no.
   const [confirm, setConfirm] = useState<{ figures: BetFigures; answer: (yes: boolean) => void }>();
   const [pack, setPack] = useState<Pack>();
-  // Where the pull sits in its pack needs the pack's odds: the one this browser ripped the Card from, when known.
   useEffect(() => {
     const code = reveal.packType || packOf(reveal.card.address);
     if (!code) return;
@@ -218,7 +181,6 @@ export function OwnedCard({
     readLimits().then(setLimits, () => setLimitsFailed(true));
   }, []);
 
-  /** The ticket opens on the chain's own limits: when they could not be read yet, they are asked for again first. */
   const [readingTerms, setReadingTerms] = useState(false);
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
@@ -242,13 +204,11 @@ export function OwnedCard({
     if (replace) router.replace(path);
     else router.push(path);
   };
-  // Only Continue on a deposited Card can resume its Loan. Pasting or reloading its ticket shows the Card.
   const rejectDeposit = !!selection && inCustody && openedFromCard.current !== "continue";
   useEffect(() => {
     if (rejectDeposit) router.replace(cardPath(card));
     if (!selection) openedFromCard.current = undefined;
     else if (openedFromCard.current && window.history.state?.ticketFrom !== card) {
-      // Preserve the origin on this history entry across reload, so the arrow also leaves Forward intact.
       window.history.replaceState({ ...window.history.state, ticketFrom: card }, "");
     }
   }, [rejectDeposit, selection, router, card]);
@@ -259,7 +219,6 @@ export function OwnedCard({
 
   const action = useActionRun();
   const finishSale = useRef<() => void>(undefined);
-  /** Sell: the same wait as Borrow, with its two steps; the receipt takes over once the Card is sold. */
   const sell = () => {
     if (!wallet) return openConnect();
     let priceMoved = false;
@@ -302,19 +261,16 @@ export function OwnedCard({
         },
       ),
       finish: () => finishSale.current?.(),
-      // the button named a price Collector Crypt no longer offers: read the Card again so it names the new one
       back: () => {
         if (priceMoved) void onChanged();
       },
     });
   };
-  /** The signature is back: the wallet is no longer being waited for, so Back is no longer offered. */
   const notApproving = () =>
     setWait((w) =>
       w && w.state.phase === "running" ? { ...w, state: { ...w.state, approving: false } } : w,
     );
   const step = (event: WaitEvent) => setWait((w) => (w ? { ...w, state: waitReduce(w.state, event) } : w));
-  /** A bet whose terms are not the ones shown is put to the Player; the run waits for the answer. */
   const askBet: ConfirmBet = (figures) =>
     new Promise<boolean>((resolve) =>
       setConfirm({
@@ -326,10 +282,6 @@ export function OwnedCard({
       }),
     );
 
-  /**
-   * The bet again, for a Loan that paid out without one: the terms on offer now are always put to the Player first, since the
-   * ones they accepted are gone (they said no to new ones, or the bet could not be placed).
-   */
   const retryBet = async () => {
     const retry = wait?.retry;
     if (!wallet || !retry || busy) return;
@@ -337,12 +289,10 @@ export function OwnedCard({
     const mine = ++borrowGen.current;
     const current = () => borrowGen.current === mine;
     setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
-    // The Loan the bet is for must still be open: left up past the Deadline, the Card may have been sold meanwhile, and a
-    // bet placed then would be for a Loan that no longer exists.
     const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
     if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
       setBusy(false);
-      onWaiting?.(false); // the Card's own read must be allowed to land: this hand-over is by a read
+      onWaiting?.(false);
       void handOverToCard({
         navigate: () => router.replace(cardPath(card)),
         reload: async () => onChanged(),
@@ -380,13 +330,11 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: placed.message });
   };
 
-  /** Ticket 77: the wait on its last step, Take your seat, for long enough to be read before the split's page. */
   const showSeatStep = async (current: () => boolean) => {
     if (current()) step({ type: "progress", step: "place", approving: false });
     await new Promise((r) => setTimeout(r, SEAT_STEP_MS));
   };
 
-  /** Ticket 77: the new split again, opened from the wallet the Loan paid out to. */
   const retrySeat = async () => {
     const open = wait?.retrySeat;
     if (!wallet || !open || busy) return;
@@ -415,7 +363,6 @@ export function OwnedCard({
     step({ type: "done" });
   };
 
-  /** The Phoenix order again, for a Loan that paid out without it: the same Loan must still be open. */
   const retryTrade = async () => {
     const retry = wait?.retryTrade;
     if (!wallet || !retry || busy) return;
@@ -461,16 +408,12 @@ export function OwnedCard({
     step({ type: "failed", borrowed: true, message: outcome.betFailed });
   };
 
-  // A run that stopped with the Card in its Custody leaves the ticket for the Card's screen, which offers Continue and
-  // Return the Card: the words of every such stop name Continue.
   const landDeposited = async () => {
     if (inCustody) return;
     setDepositedHere(true);
-    // the Card is in its Custody now: the screen says so at once, and the read behind it corrects anything else
     await Promise.resolve(onChanged()).catch(() => undefined);
   };
 
-  /** `retried`: this run is the automatic retry after a spent price; a second refusal then waits for Continue. */
   const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
     if (!wallet || !limits || running.current) return;
     running.current = true;
@@ -531,11 +474,9 @@ export function OwnedCard({
       signal: stop.signal,
       left: () => !current(),
     });
-    // Left meanwhile (Back while the wallet never answered): this run's outcome belongs to no wait
     if (!current()) return;
     setBusy(false);
     if (!outcome.ok && outcome.stopped) {
-      // Back while it waited for a fresh price: the wait is closed already
       if (outcome.deposited) await landDeposited();
       return;
     }
@@ -548,13 +489,10 @@ export function OwnedCard({
     }
     if (!outcome.ok && outcome.cancelled) {
       returnToTicket();
-      // The Player saw the bet's new terms and said no before anything was borrowed: back to the ticket as it was.
       setWait(undefined);
       return;
     }
     if (outcome.ok) {
-      // ticket 77: the seat is taken; the wait stays on its last step long enough to be read, then goes on to its split's page
-      // (its seats, later the Card), with no "Seat taken" screen in between
       if (outcome.seat) {
         await showSeatStep(current);
         if (current()) router.push(splitPath(outcome.seat));
@@ -565,7 +503,6 @@ export function OwnedCard({
       return;
     }
     if (outcome.unconfirmed) {
-      // it may have landed: never said to have failed, and nothing about the Card is assumed until it is read again
       setWait((w) => (w ? { ...w, unconfirmed: true } : w));
       step({
         type: "failed",
@@ -584,11 +521,9 @@ export function OwnedCard({
     const next = continueAfter(outcome);
     if (next === "run-again") setWait((w) => (w ? { ...w, again: choice } : w));
     if (next === "new-terms") {
-      // the ticket's figures are stale: it closes, and opens again only on limits read afresh
       setWait((w) => (w ? { ...w, newTerms: true } : w));
       setLimits(undefined);
     }
-    // one automatic retry per borrow: refused again, the price may keep running out (a clock far off), so Continue decides
     const freshPriceAt = retried ? undefined : outcome.freshPriceAt;
     step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt });
     if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
@@ -612,19 +547,17 @@ export function OwnedCard({
     }
   };
 
-  /** The Loan paid out: on to the live Card, with Repay or Give up when the Player chose one on the wait. */
   const goToCard = (then?: "repay" | "giveup") =>
     void handOverToLoan({
       navigate: () => router.replace(cardPath(card)),
       showLoan: () => onLoanOpen(then),
       closeWait: () => setWait(undefined),
     });
-  // Card reads wait while Borrow runs and, after the Draw pays out, until the Player chooses a result action.
   const waiting = wait !== undefined && (wait.state.phase !== "failed" || wait.state.borrowed);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reports each change of the wait, not each change of the callback
+  const reportWaiting = useEffectEvent((isWaiting: boolean) => onWaiting?.(isWaiting));
   useEffect(() => {
-    onWaiting?.(waiting);
-    return () => onWaiting?.(false);
+    reportWaiting(waiting);
+    return () => reportWaiting(false);
   }, [waiting]);
   const waitButton = (action: WaitAction, w: NonNullable<typeof wait>) => {
     switch (action) {
@@ -648,14 +581,12 @@ export function OwnedCard({
           onClick: () => {
             if (w.again) return void borrow(w.again);
             setWait(undefined);
-            // the terms moved: the ticket opens again on fresh terms, on the same choice (a seat stays the seat)
             void openTicket(previousChoice.current);
           },
         };
       case "back":
         return {
           label: "Back",
-          // while the wait counts down, Back is the quiet way out under it, not the screen's main button
           link: w.state.phase === "running",
           onClick: () => {
             stopRun.current?.abort();
@@ -692,8 +623,6 @@ export function OwnedCard({
         canContinue: wait.again !== undefined || wait.newTerms === true,
       }).map((action) => waitButton(action, wait))}
       onLeave={() => {
-        // the wallet never answered: the Player leaves; a late answer finds the run stopped. The screen lands on what is on chain:
-        // past Secure the Card is in its Custody (Continue, Return the Card); at the bet, the Loan has paid out (the Loan).
         const at = wait.state.phase === "running" ? wait.state.step : "secure";
         borrowGen.current++;
         stopRun.current?.abort();
@@ -834,10 +763,8 @@ export function OwnedCard({
   );
 }
 
-/** Shown when the Config's limits cannot be read: the ticket never opens on figures that are not the chain's. */
 const LIMITS_UNREAD = "We could not read the loan's terms from the Solana network. Try again in a moment.";
 
-/** The result's figures in plain text: a trade's entry and liquidation, a bet's payout (and that it waits to fill). */
 function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): string[] {
   if (outcome.trade?.entryPrice !== undefined) return perpResultLines(outcome.trade);
   const b = outcome.bet;

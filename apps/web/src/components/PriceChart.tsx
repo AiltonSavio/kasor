@@ -11,11 +11,6 @@ const W = 440;
 const H = 128;
 const PAD = 8;
 
-/**
- * The market's price since the position's entry, with dashed lines at the mark, the entry price and the liquidation price
- * at the mark, a soft fill under the line, each dashed line named with its price at the right edge. A Phoenix position
- * Phoenix cannot liquidate on its own (its account's collateral covers it) has no liquidation line.
- */
 export function PriceChart({
   points,
   entry,

@@ -1,6 +1,3 @@
-// What the Attestor and the Bot read of a programmable NFT (a Metaplex Token Metadata `ProgrammableNonFungible`) from the
-// chain. The program decodes these accounts itself and refuses the unusual ones; this reader exists so the Attestor says
-// no in plain words before it signs, and so the Bot passes the accounts the exit instructions need.
 import {
   AUTH_RULES_PROGRAM_ADDRESS,
   COLLECTOR_CRYPT_PNFT_COLLECTION,
@@ -23,7 +20,6 @@ const TOKEN_RECORD_LEN = 80;
 const TOKEN_RECORD_LEN_WITHOUT_LOCKED_TRANSFER = 47;
 const TOKEN_ACCOUNT_LEN = 165;
 
-/** What a TokenRecord says: `state` is 0 unlocked, 1 locked, 2 listed. */
 export interface TokenRecordFacts {
   state: number;
   delegate: Address | null;
@@ -78,7 +74,6 @@ export function decodeTokenRecord(data: Uint8Array): TokenRecordFacts | null {
   return { state, delegate, lockedTransfer, delegateRole };
 }
 
-/** What a classic SPL token account says that matters here. */
 export interface TokenAccountFacts {
   mint: Address;
   owner: Address;
@@ -87,7 +82,6 @@ export interface TokenAccountFacts {
   hasCloseAuthority: boolean;
 }
 
-/** An SPL token account's mint, owner, amount and whether it has a delegate or a close authority; `null` if it is none. */
 export function decodeTokenAccount(data: Uint8Array): TokenAccountFacts | null {
   if (data.length !== TOKEN_ACCOUNT_LEN) return null;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -108,7 +102,6 @@ export function decodeTokenAccount(data: Uint8Array): TokenAccountFacts | null {
   };
 }
 
-/** Why a pNFT is not a Card the Attestor lends against. */
 export type PnftProblem =
   | "metadata-unreadable"
   | "not-a-pnft"
@@ -123,23 +116,17 @@ export type PnftRead =
   | {
       ok: false;
       problem: PnftProblem;
-      detail: string /** For a revision that is not the reviewed one: the number found. */;
+      detail: string;
       latest?: number;
     };
 
 const problem = (kind: PnftProblem, detail: string): PnftRead => ({ ok: false, problem: kind, detail });
 
-/** The accounts of a pNFT the checks read, by the address the program derives for each. */
 export interface PnftAccounts {
   metadata: RawAccount | null;
-  /** The rule set the Metadata names, when it names one; read after the Metadata. */
   ruleSet: RawAccount | null;
 }
 
-/**
- * What the Metadata says, judged for a Card Collector Crypt sells back: a programmable NFT of Collector Crypt's verified
- * collection that names no rule set or the Metaplex Foundation one. The program applies the same test at Deposit and Draw.
- */
 export function readPnftMetadata(card: Address, metadata: RawAccount | null): PnftRead {
   if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS)
     return problem("metadata-unreadable", "the Card has no Token Metadata account");
@@ -154,11 +141,6 @@ export function readPnftMetadata(card: Address, metadata: RawAccount | null): Pn
   return { ok: true, ruleSet: facts.ruleSet };
 }
 
-/**
- * Whether the rule set the Card names has the revision we reviewed: a new revision could make a Card in our Custody
- * impossible to move (an old revision did, on mainnet), so a Card is lent against only while the latest revision is the one
- * we looked at. A Card that names no rule set has nothing to compare.
- */
 export function checkRuleSetRevision(
   ruleSet: Address | null,
   account: RawAccount | null,
@@ -188,17 +170,11 @@ export function checkRuleSetRevision(
   return { ok: true, ruleSet };
 }
 
-/** The addresses the Custody's holding of a pNFT is read at. */
 export async function custodyHolding(custody: Address, card: Address) {
   const token = await findPnftTokenAddress(custody, card);
   return { token, record: await findTokenRecordAddress(card, token) };
 }
 
-/**
- * The Custody holds the pNFT cleanly: its associated token account holds exactly one of this mint with no SPL delegate
- * and no close authority, and its TokenRecord is unlocked with no delegate and no locked transfer. A pNFT that is not
- * clean could not leave the Custody, so no Loan is signed against it.
- */
 export async function readCustodyHolding(input: {
   card: Address;
   custody: Address;
@@ -235,5 +211,4 @@ export async function readCustodyHolding(input: {
   return { ok: true, ruleSet: null };
 }
 
-/** The Metadata and edition addresses of a pNFT, re-exported with the other derivations the service needs. */
 export { findPnftEditionAddress, findPnftMetadataAddress };

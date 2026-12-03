@@ -1,4 +1,3 @@
-// QA S10: after "Try with a demo wallet" the screen read "Need $25 more" while the starter funds were on their way.
 import { describe, expect, it } from "vitest";
 import { ripAction, starterIsFor } from "../src/lib/ripAction";
 

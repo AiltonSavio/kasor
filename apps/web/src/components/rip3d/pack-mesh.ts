@@ -1,6 +1,5 @@
 import * as THREE from "three";
 
-/** The pack's foil: the printed picture, a little metallic, lit from within so it never goes dull. */
 export function foilMaterial(map: THREE.Texture, fades = false): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     map,

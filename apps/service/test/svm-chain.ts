@@ -1,4 +1,3 @@
-// A Chain and BotChain over a LiteSVM, for the integration tests: sending the way the real one does, and measuring first.
 import {
   buildSignedTransaction,
   decodeConfig,
@@ -16,7 +15,6 @@ import type { BotChain, SendResult } from "../src/chain";
 import { PACKET_LIMIT, programErrorName, TRANSACTION_TOO_LARGE } from "../src/chain";
 import type { TableCluster } from "../src/pnft-table";
 
-/** The Chain and BotChain over a LiteSVM, sending the way the real one does and measuring first. */
 export function svmChain(
   svm: LiteSVM,
   lookupTables: Record<Address, Address[]>,
@@ -82,7 +80,6 @@ export function svmChain(
           lookupTables,
         });
       } catch (error) {
-        // As the real chain: the SDK measures before signing, and a transaction that does not fit is a failed send.
         if (!(error instanceof TransactionTooLargeError)) throw error;
         sends.push({ size: error.size });
         return { ok: false, error: `${error.size} bytes`, programError: TRANSACTION_TOO_LARGE };
@@ -107,7 +104,6 @@ export function svmChain(
   };
 }
 
-/** The cluster the table script talks to, backed by a LiteSVM. */
 export function svmCluster(svm: LiteSVM, authority: TransactionSigner): TableCluster {
   return {
     recentSlot: async () => svm.getSlotHashes()[0].slot,

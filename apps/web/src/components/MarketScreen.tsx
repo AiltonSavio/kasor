@@ -26,7 +26,6 @@ import { SweepText } from "./SweepText";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
-/** What is known of the market a screen shows. */
 export type MarketState =
   | { kind: "loading" }
   | { kind: "open"; market: Market }
@@ -34,12 +33,10 @@ export type MarketState =
   | { kind: "missing" }
   | { kind: "failed" };
 
-/** Wide enough for the trade panel beside the market. */
 const WIDE = "(min-width: 1024px)";
 
 const CATEGORY_WORD: Record<MarketCategory, string> = { sales: "Sales", packs: "Packs", other: "Market" };
 
-/** One market, read from the server and read again every few seconds, so its prices move and its closing is seen. */
 export function useMarket(address: string): { state: MarketState; retry: () => void } {
   const [state, setState] = useState<MarketState>({ kind: "loading" });
   const retryNow = useRef<() => void>(undefined);
@@ -61,7 +58,6 @@ export function useMarket(address: string): { state: MarketState; retry: () => v
         const body: { market: Market; open: boolean } = await res.json();
         if (!controller.signal.aborted)
           setState({ kind: body.open ? "open" : "closed", market: body.market });
-        // a closed market is read again only until its result is known
         if (!controller.signal.aborted && (body.open || !body.market.winner))
           timer = setTimeout(read, 10_000);
       } catch {
@@ -80,16 +76,13 @@ export function useMarket(address: string): { state: MarketState; retry: () => v
   return { state, retry: () => retryNow.current?.() };
 }
 
-/** What a closed market shows in place of its chance: the side that won, or that its result is still to come. */
 const RESULT: Record<number, { words: string; tone: string }> = {
   0: { words: "Awaiting result", tone: "waiting" },
   1: { words: "Yes won", tone: "yes" },
   2: { words: "No won", tone: "no" },
 };
 
-/** A wallet's address as the activity shows it: its first and last four characters. */
 const shortAddress = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
-/** How long ago, in one short figure. */
 function ago(seconds: number): string {
   if (seconds < 60) return "now";
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
@@ -98,7 +91,6 @@ function ago(seconds: number): string {
 }
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** The chart's time ranges: the last hour, six hours, a day, or the whole market. */
 const RANGES = [
   { id: "1H", secs: 3600 },
   { id: "6H", secs: 6 * 3600 },
@@ -107,7 +99,6 @@ const RANGES = [
 ] as const;
 type Range = (typeof RANGES)[number]["id"];
 
-/** One market's statistics, activity and price line, read every few seconds while it is open (ticket 100). */
 export function useMarketHistory(address: string, open: boolean): MarketHistory | undefined {
   const [history, setHistory] = useState<MarketHistory>();
   useEffect(() => {
@@ -122,9 +113,7 @@ export function useMarketHistory(address: string, open: boolean): MarketHistory 
         if (!res.ok) throw new Error();
         const body: MarketHistory = await res.json();
         if (!controller.signal.aborted) setHistory(body);
-      } catch {
-        // an unread history leaves its parts out of the screen; the rest of it works
-      }
+      } catch {}
       if (open && !controller.signal.aborted) timer = setTimeout(read, 15_000);
     }
     void read();
@@ -136,13 +125,6 @@ export function useMarketHistory(address: string, open: boolean): MarketHistory 
   return history;
 }
 
-/**
- * A market's own screen (ticket 99), laid out as world.xyz lays out an event: its category and closing time; its picture,
- * short title and the Yes chance; the chance over time with the volume and traders under it (ticket 100); the rule with the
- * question and how to check it behind Show more; the wallet's bet on it; recent activity; other open markets. A wide window
- * keeps the trade panel beside it; a phone keeps Yes and No at the bottom. A closed market names its result and offers no
- * bet. The chart, statistics and activity are left out while the history cannot be read.
- */
 export function MarketView({
   state,
   now,
@@ -156,17 +138,12 @@ export function MarketView({
 }: {
   state: MarketState;
   now: number;
-  /** The open markets, to suggest the others at the end. */
   others: Market[];
   onSide: (side: PmSide) => void;
-  /** The signature of a bet just placed here. */
   placed?: string;
-  /** The wallet's bet on this market, read from the chain. */
   yours?: ReactNode;
   retry?: () => void;
-  /** The market's statistics, activity and price line; undefined while they cannot be read. */
   history?: MarketHistory;
-  /** The trade panel shown beside the market on a wide screen. */
   panel?: ReactNode;
 }) {
   const [range, setRange] = useState<Range>("All");
@@ -201,7 +178,6 @@ export function MarketView({
     );
   if (state.kind === "loading") return <MarketSkeleton back={back} />;
   const { market } = state;
-  // the screen ticks each second: a market is closed the moment it ends, before the server's next read says so
   const open = state.kind === "open" && market.end > now;
   const { short, category } = marketDisplay(market, now);
   const yes = yesPrice(market, now);
@@ -358,7 +334,6 @@ export function MarketView({
   );
 }
 
-/** The panel beside a closed market: its result, and what a winning bet is paid and where it is claimed. */
 function ClosedPanel({
   market,
   short,
@@ -385,7 +360,6 @@ function ClosedPanel({
   );
 }
 
-/** The screen while its market is read: blocks in the places of the top line, the title, the chance and the chart. */
 function MarketSkeleton({ back }: { back: ReactNode }) {
   return (
     <main className="cards-screen market-screen" aria-busy="true" aria-label="Loading the market">
@@ -413,11 +387,6 @@ function MarketSkeleton({ back }: { back: ReactNode }) {
   );
 }
 
-/**
- * The market's screen with its data: the market read every few seconds, its history, the other open markets, the wallet's
- * bet here, the trade panel on a wide screen and the bet sheet on a phone, open on arrival when the address names a side
- * (`?side=yes`, from Yes or No on the list).
- */
 export function MarketScreen({ address, side: arrivedWith }: { address: string; side?: PmSide }) {
   const { wallet, openConnect, openAccount, notifyFunded } = useWallet();
   const { balance } = useFunds();
@@ -427,18 +396,14 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
   const now = Math.floor(Date.now() / 1000);
   const market = state.kind === "open" && state.market.end > now ? state.market : undefined;
   const history = useMarketHistory(address, market !== undefined);
-  // the sheet stays mounted once opened, closing in place, so focus goes back to the side that opened it
   const [sheet, setSheet] = useState<{ side: PmSide; open: boolean }>();
   const [panelSide, setPanelSide] = useState<PmSide>(arrivedWith ?? "yes");
   const [placed, setPlaced] = useState<string>();
-  // read the wallet's bet here again after a bet that went through or may have
   const [reads, setReads] = useState(0);
   const choose = (next: PmSide | undefined) => {
     setSheet((s) => (next ? { side: next, open: true } : s && { ...s, open: false }));
-    // the address keeps the open side, so a reload or a shared link opens the same sheet
     window.history.replaceState(null, "", next ? `${marketPath(address)}?side=${next}` : marketPath(address));
   };
-  // a side named in the address opens the phone's sheet; a wide screen chooses it in the panel beside the market
   useEffect(() => {
     if (arrivedWith && !window.matchMedia(WIDE).matches) setSheet({ side: arrivedWith, open: true });
   }, [arrivedWith]);

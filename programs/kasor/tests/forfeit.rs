@@ -10,7 +10,6 @@ use solana_sdk::{
 const WEEK: i64 = 604_800;
 const HOUR_SECS: i64 = 3_600;
 
-/// A drawn Loan, a stranger who can call `forfeit`, and the Treasury the Config names.
 struct Fx {
     s: Setup,
     caller: Keypair,
@@ -103,10 +102,6 @@ fn is_closed(s: &Setup, key: &Pubkey) -> bool {
         .is_none_or(|a| a.data.is_empty() && a.lamports == 0)
 }
 
-// ---------------------------------------------------------------- when it opens
-
-// ---------------------------------------------------------------- what it does
-
 #[test]
 fn a_frozen_card_fails_the_forfeiture_and_leaves_the_loan_and_the_players_rights_alone() {
     let mut f = fx();
@@ -138,9 +133,6 @@ fn a_frozen_card_fails_the_forfeiture_and_leaves_the_loan_and_the_players_rights
         .expect("the Player can still Reclaim");
 }
 
-// ---------------------------------------------------------------- the exits, in both orders
-
-/// The Card is forfeited, then the Treasury sends it to a second Player, who borrows against it again.
 fn second_loan_on_the_forfeited_card(f: &mut Fx, quote_id: u64) {
     let second = Keypair::new();
     f.s.w.h.fund(&second.pubkey(), 2_000_000_000);
@@ -202,8 +194,6 @@ fn a_forfeited_card_the_treasury_lends_on_again_never_shares_money_with_the_firs
     assert_eq!(f.s.w.h.card_owner(), f.treasury.pubkey());
 }
 
-// ---------------------------------------------------------------- the receipt account
-
 fn damage_claim(f: &mut Fx, how: &str) {
     let claim = claim_token_address(&f.s.player.pubkey());
     match how {
@@ -221,8 +211,6 @@ fn damage_claim(f: &mut Fx, how: &str) {
     }
 }
 
-/// Pins the documented rule that USDC left in a receipt account goes to the Player of whichever Loan next sweeps it.
-/// Here it is left by a forfeiture while the first Player's Claim account is frozen.
 #[test]
 fn a_receipt_balance_left_by_one_loan_goes_to_the_player_of_the_next_loan_that_sweeps_it() {
     let mut f = fx();
@@ -250,12 +238,6 @@ fn a_receipt_balance_left_by_one_loan_goes_to_the_player_of_the_next_loan_that_s
     assert_eq!(f.s.w.h.token_balance(&first_claim), first_balance);
 }
 
-// ---------------------------------------------------------------- an executable Player account
-
-// ---------------------------------------------------------------- further cases
-
-/// The compute units of the three receipt paths of `forfeit`, with a fixed Player key: the address searches cost by their
-/// bump, so the figures are the same in every run (the README quotes them).
 #[test]
 fn a_forfeiture_stays_within_the_compute_budget_on_every_receipt_path() {
     for (path, receipt_amount, swept) in [
@@ -288,8 +270,6 @@ fn a_forfeiture_stays_within_the_compute_budget_on_every_receipt_path() {
     }
 }
 
-/// The Card cannot be moved after the receipt was swept in the same instruction: everything rolls back, the funded
-/// receipt account included.
 #[test]
 fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     let mut f = fx();

@@ -15,21 +15,15 @@ export type Block = {
   previousBlockhash: string;
   parentSlot: number;
   blockHeight: number | null;
-  /** Each transaction's first signature. Present when asked for. */
   signatures?: string[];
 };
 
 export interface ProofRpc {
-  /** A name for the record, never the URL. */
   host: string;
-  /** Whether a finalized transaction succeeded; undefined when this provider does not have it. */
   transactionOutcome?(signature: string): Promise<{ err: boolean } | undefined>;
-  /** The cluster this provider serves; a proof is only believed from the right one. */
   genesisHash?(): Promise<string>;
   finalizedSlot(): Promise<number>;
-  /** Slots that hold a block, at `finalized`. */
   blocks(from: number, to: number): Promise<number[]>;
-  /** One block; undefined when the slot was skipped or the RPC does not have it. */
   block(
     slot: number,
     withSignatures: boolean,
@@ -62,10 +56,6 @@ const follows = (block: Block, previous: Block) =>
   typeof previous.blockHeight === "number" &&
   block.blockHeight === previous.blockHeight + 1;
 
-/**
- * The slot of the block whose hash the payment names, searched backwards from a slot where that hash was seen valid.
- * Read at `confirmed`, soon after the payment was accepted, so the answer exists even if that block later loses.
- */
 export async function findOrigin(
   rpc: ProofRpc,
   blockhash: string,
@@ -86,7 +76,6 @@ async function proveOrphan(
 ): Promise<ExpiryResult> {
   const listed = await rpc.blocks(Math.max(0, originSlot - LIST_SPAN), originSlot + LIST_SPAN);
   if (listed.includes(originSlot)) {
-    // the finalized chain has a block at that slot, and it is not the payment's
     if (!found) return unknown("the finalized block at the origin's slot could not be read");
     if (typeof found.blockHeight !== "number" || !found.blockhash || !found.previousBlockhash) {
       return unknown("the finalized block at the origin's slot came without its height or hashes");
@@ -105,7 +94,6 @@ async function proveOrphan(
     rpc.block(afterSlot, false, "finalized"),
   ]);
   if (!before || !after) return unknown("a block beside the origin's slot could not be read");
-  // the two neighbours are parent and child: the finalized chain has no block at the origin's slot
   if (!follows(after, before)) return unknown("the blocks either side of the origin's slot are not linked");
   return {
     verdict: "expired",

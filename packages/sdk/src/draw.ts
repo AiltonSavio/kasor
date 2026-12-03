@@ -73,7 +73,6 @@ export async function getDrawInstructions(input: {
   windowEnd: bigint;
   computeUnitLimit?: number;
 }): Promise<Instruction[]> {
-  // TypeScript requires both, but a JavaScript caller can leave them out, and then no default may stand in for consent.
   if (input.termsVersion === undefined || input.maxFee === undefined || input.minDeadline === undefined) {
     throw new Error(
       "termsVersion, maxFee and minDeadline are required: the Player must have accepted the terms",

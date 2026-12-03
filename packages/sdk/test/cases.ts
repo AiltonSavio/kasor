@@ -1,5 +1,3 @@
-// Shared cases (ADR 0008): one JSON file per program rule in programs/kasor/tests/cases, run here and by the program's Rust
-// test. Each case's `given` is laid over the file's `defaults`, one level deep. Every number is read as a bigint, exactly.
 import { readFileSync } from "node:fs";
 
 export type CaseValue = bigint | string | boolean | null | CaseValue[] | { [key: string]: CaseValue };

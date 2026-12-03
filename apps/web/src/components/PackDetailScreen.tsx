@@ -25,20 +25,16 @@ export type PackDetailProps = {
     label: string;
     disabled: boolean;
     hint?: ReactNode;
-    /** A line under the button (ticket 112: any token pays the rest). */
     footnote?: ReactNode;
     onRip: (pack: Pack) => void;
   };
   error?: string;
-  /** A machine's refusal before any payment: the only message the missing-pack slot shows. */
   refusal?: string;
   offer?: RipOffer;
 };
 
-/** The pack, its contents, and the Rip action pinned below them in the viewport. */
 export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: PackDetailProps) {
   const [page, setPage] = useState<HTMLDivElement | null>(null);
-  // Size the pack to the space above the pinned action, including any hint or refusal.
   useLayoutEffect(() => {
     if (!page || !pack) return;
     const stage = page.querySelector<HTMLElement>(".pack-stage");
@@ -56,7 +52,6 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
     }
     return () => watcher.disconnect();
   }, [page, pack]);
-  // A rip is likely from here: fetch the 3D code now so the rip does not wait for it (it stays out of every other screen's bundle).
   useEffect(() => {
     if (!pack || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     preloadRip3D().catch(() => undefined);
@@ -105,7 +100,6 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
           ) : (
             <>
               {refusal ? (
-                // The refused pack has left the list: its page keeps the reason and the next pack to try.
                 <RipRefusal error={refusal} offer={offer} />
               ) : (
                 <p className="packs-empty">This pack is not available right now.</p>

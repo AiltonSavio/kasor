@@ -1,9 +1,5 @@
 export type Dot = { index: number; size: "full" | "small" | "tiny" };
 
-/**
- * Which dots the carousel shows: one per pack while they fit, otherwise `max` of them centred on the chosen pack. When more
- * packs lie beyond an edge, the edge dot is tiny and the next one small, so the row says "more this way" without counting.
- */
 export function dotWindow(count: number, index: number, max = 7): Dot[] {
   if (count <= max) return Array.from({ length: count }, (_, i) => ({ index: i, size: "full" }));
   const start = Math.min(Math.max(index - Math.floor(max / 2), 0), count - max);

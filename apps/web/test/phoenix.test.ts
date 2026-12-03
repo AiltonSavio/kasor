@@ -67,7 +67,6 @@ describe("Phoenix onboarding, paid by the Player", () => {
     ]);
   });
 
-  // Each tampered answer below still names the Player as fee payer, so only the instructions themselves can give it away.
   const refused = "Phoenix's onboarding answer is not the Player's own account";
   const ben = address("6sjmtuRcmtmAHRAs8gjVsctjZLK6juLHX83kDVFJcAuM");
   const bensAccount = address("4uLsgEYHvm6pgxUbCoL1zS75E8KVLtHtDx68UWRWJvX6");
@@ -148,7 +147,6 @@ describe("phoenixOpenInstructions: the Player's deposit and order in one transac
   const ana = address("9JiF5DRCnwZRXQ5db3SYwwo4Aw6SMxRvWvWmqJ8wu32D");
   const builderAuthority = address("FQJZuGgzKtUxRsKJns9KcPy4nGvkAJwL6XF5P6TDhgTc");
   const builderTrader = address("K81hwLWoNv9vJNTeDFWeexwnhgMiQhQaohWeN6Xk4KT");
-  // Ana draws $30 and picks SOL Up at 3x with SOL at $71.01: $90 of size.
   const anaUp = {
     wallet: ana,
     market: "SOL" as const,
@@ -190,7 +188,6 @@ describe("phoenixOpenInstructions: the Player's deposit and order in one transac
   it("sells for Down, at most 2% below the price", async () => {
     const { packet } = order(await phoenixOpenInstructions(exchange, { ...anaUp, side: "short" }));
     expect(packet.side).toBe(Side.Ask);
-    // $71.01 - 2% = $69.5898, rounded up to the tick so the limit is never looser than 2%.
     expect(packet.priceInTicks).toBe(6959n);
   });
 

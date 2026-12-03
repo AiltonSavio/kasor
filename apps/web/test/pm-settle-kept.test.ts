@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 46, second review: two tabs can settle the same bet. A tab whose read is slow must not write over what another tab kept
-// meanwhile: the record is rewritten or removed only while it is still pending under the signature this tab settled.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
@@ -26,7 +24,6 @@ import { loadLoanReceipt } from "../src/lib/receipts";
 
 const ref = { card: "card", loanNumber: 231n };
 const base: Position = { market: "M", side: "yes", title: "t", owner: "O" };
-// the $10 YES bundle of the first devnet run
 const SIG = "5pE4eF9rhgbi17Kzm2epEG7B89F1vFovQ5nBXU8ddhSf1NpHyP6CouHx4Q8PxmQFMfAWCSrijzN9uJW8paiBtMnN";
 const borrowPending: Position = { ...base, pending: { signature: SIG, lastValidBlockHeight: "100" } };
 
@@ -52,7 +49,6 @@ describe("settling a kept bet", () => {
     expect(remembered(ref)).toEqual(newer);
   });
 
-  // Ticket 131: a refusal seen before it is confirmed may be on a fork that is dropped, and the bet can still land.
   it("keeps the bet pending on a refusal the chain has not confirmed, and forgets it once the refusal is confirmed", async () => {
     remember(ref, borrowPending);
     hoisted.status = { err: { InstructionError: [0, { Custom: 6007 }] }, confirmationStatus: "processed" };

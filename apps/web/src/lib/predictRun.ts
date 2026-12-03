@@ -30,15 +30,11 @@ export type BetPick = {
   option: PredictOption;
   side: "yes" | "no";
   amount: bigint;
-  /** The outcome as the Player chose it (a team, "Yes 56,000"), kept with the bet; the market's own title when absent. */
   outcomeLabel?: string;
-  /** The terms the ticket showed when Place bet was pressed; absent when it could show none, and the Player is then asked. */
   accepted?: AcceptedTerms;
 };
 
-/** The terms on offer now, put to the Player because they are not the ones accepted. Nothing is committed until they answer. */
 export type BetFigures = {
-  /** The stake and the outcome it is on, for the question's own words. */
   amount: bigint;
   label: string;
   priceUsd: bigint | null;
@@ -46,18 +42,14 @@ export type BetFigures = {
   payoutUsd: bigint | null;
   feeUsd: bigint | null;
   costUsd: bigint | null;
-  /** What the ticket showed, when it showed terms. */
   accepted?: AcceptedTerms;
-  /** Before the Loan nothing is owed yet; after it the borrowed USDC is in the Player's wallet whatever they answer. */
   stage: "before-loan" | "after-loan";
 };
 
-/** Asked with the terms on offer; false stops before anything is signed or placed. */
 export type ConfirmBet = (figures: BetFigures) => Promise<boolean>;
 
 const NOT_PLACED = "The bet was not placed. The USDC you borrowed is in your wallet.";
 
-/** Whether an order's own figures are the terms the Player accepted; figures the order does not give never are. */
 function orderHolds(
   accepted: AcceptedTerms | undefined,
   built: { contractsMicro: bigint | null; payoutUsd: bigint | null; feeUsd: bigint | null },
@@ -73,20 +65,16 @@ function orderHolds(
 }
 export type BetOutcome = { ok: true; bet: StoredBet } | { ok: false; message: string };
 
-/** The seams the run uses, replaced in tests. */
 export type RunDeps = {
   fetch?: typeof fetch;
   send?: (signed: Uint8Array, lastValidBlockHeight?: bigint) => Promise<string>;
   save?: (bet: StoredBet) => void;
   now?: () => bigint;
   getMarket?: (marketId: string) => Promise<LiveMarket>;
-  /** The rounds switch, replaced in tests. */
   roundsEnabled?: boolean;
-  /** The pause between two reads of a market that could not be read, replaced in tests. */
   sleep?: (ms: number) => Promise<void>;
 };
 
-/** A market that could not be read is asked again this many times in all, each spaced past the keyless limit of one read in two seconds. */
 const MARKET_READS = 3;
 const MARKET_READ_GAP_MS = 2_300;
 const MARKET_UNREAD = "We could not read this market's price just now. Try again in a moment.";
@@ -94,7 +82,6 @@ const MARKET_UNREAD = "We could not read this market's price just now. Try again
 const nowSeconds = () => BigInt(Math.floor(Date.now() / 1000));
 const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 
-/** What the Player reads for each refusal, with no vendor or plumbing named. */
 const REFUSALS: Record<OrderRefusal["kind"], string> = {
   "below-minimum": "That is below the smallest bet, $5.",
   "not-enough-usdc": "Your wallet does not hold enough USDC for this bet.",
@@ -109,12 +96,6 @@ const REFUSALS: Record<OrderRefusal["kind"], string> = {
 
 type SandboxQuote = { ok: true; bet: SimBet; terms: BetTerms } | { ok: false; message: string };
 
-/**
- * The sandbox bet as it would be placed this second: bought at the real market's price now, or a refusal when the market has
- * closed, has no price for the side, or cannot be read. A market that cannot be read is asked again (the venue allows one read
- * in two seconds, and the ticket's own read may have just been made); if it still cannot, there is no bet: the listed price can
- * be over a minute old, and a bet at it would be held against nothing but itself.
- */
 async function sandboxQuote(pick: BetPick, now: bigint, deps: RunDeps): Promise<SandboxQuote> {
   const read = deps.getMarket ?? ((id: string) => getMarket(id, deps.fetch));
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -150,17 +131,8 @@ async function sandboxQuote(pick: BetPick, now: bigint, deps: RunDeps): Promise<
   return { ok: true, bet, terms: simTerms(bet) };
 }
 
-export type BetCheck =
-  /** The bet may go ahead on `pick`: its accepted terms are the ticket's, or the ones the Player has just agreed to. */
-  | { ok: true; pick: BetPick }
-  /** `cancelled`: the Player was shown the new terms and said no. Nothing was borrowed and nothing was placed. */
-  | { ok: false; cancelled: boolean; message: string };
+export type BetCheck = { ok: true; pick: BetPick } | { ok: false; cancelled: boolean; message: string };
 
-/**
- * Before the Loan: the terms on offer now against the ones the ticket showed. When they no longer hold the Player sees the new
- * ones and decides, while nothing is owed yet. Yes makes the new terms the accepted ones; no stops the borrow. Where no quote can
- * be had before the Loan (the real route without one) the check after the Loan is the only one.
- */
 export async function checkBetBeforeLoan(input: {
   pick: BetPick;
   network: "mainnet" | "devnet";
@@ -197,7 +169,6 @@ export async function checkBetBeforeLoan(input: {
       };
     }
   } catch {
-    // no price for this side, or an amount the market cannot take: stop while nothing is owed
     return { ok: false, cancelled: false, message: REFUSALS["market-unavailable"] };
   }
   if (orderHolds(pick.accepted, offered)) return { ok: true, pick };
@@ -219,27 +190,16 @@ export async function checkBetBeforeLoan(input: {
   };
 }
 
-/**
- * The bet, after the Loan has paid out. On the real route: build the order, check the transaction it returns, ask the wallet, send,
- * remember. In the sandbox (devnet) there is no order to build: the bet is placed at the real market's price now and followed through
- * the same states. Either way the terms on offer are held against the ones the Player accepted: when the payout has fallen below
- * their minimum (or nothing was accepted) they are shown the new terms and nothing is placed unless they agree. A refusal at any
- * step is a sentence for the Player, and nothing is signed after a failed check.
- */
 export async function runBet(input: {
   wallet: Pick<AppWallet, "name" | "address" | "signTransaction">;
   card: string;
-  /** The Loan that paid for the bet: the bet is remembered under it. */
   loanNumber: bigint;
-  /** The Card's name and image, kept with the bet for its own screen once the Loan is closed. */
   cardSeen?: { name: string; imageUrl?: string };
   pick: BetPick;
   title: string;
   network: "mainnet" | "devnet";
-  /** What the Loan paid out; a bet may not be larger. */
   available?: bigint;
   onProgress: (progress: WaitProgress) => void;
-  /** Asked with the terms on offer when they are not the accepted ones; without it such a bet is not placed. */
   confirm?: ConfirmBet;
   deps?: RunDeps;
 }): Promise<BetOutcome> {
@@ -377,13 +337,9 @@ export async function runBet(input: {
 
 export type BetRead = {
   state: BetState;
-  /** True when the claim button may show: only while the API says the position is claimable. */
   canClaim: boolean;
-  /** What the build announced when the bet was placed; the position's own figure is in `state`. */
   announcedContractsMicro: bigint | null;
-  /** The numbers under the big figure. */
   figures: BetFiguresRead;
-  /** The read failed; `state` is the least that is known, not a guess at the truth. */
   failed?: boolean;
 };
 
@@ -395,7 +351,6 @@ const NO_FIGURES: BetFiguresRead = {
   paysIfRightUsd: null,
 };
 
-/** Where a bet stands now, from the real API (order status and position) or, in the sandbox, from the real market's price and result. */
 export async function readBetState(
   stored: StoredBet,
   deps: RunDeps & { fetch?: typeof fetch } = {},
@@ -417,9 +372,7 @@ export async function readBetState(
           resolvedAt = now;
           (deps.save ?? saveBet)({ ...stored, result, resolvedAt });
         }
-      } catch {
-        // the result is read again next time
-      }
+      } catch {}
     }
     const market: Pick<SimMarket, "result" | "resolvedAt"> = { result, resolvedAt };
     const state = simulatedState(stored.bet, market, now);
@@ -456,7 +409,6 @@ export async function readBetState(
   }
 }
 
-/** How long to wait before reading again, or null when nothing more will change. Keyless requests are limited to one every two seconds. */
 export function nextPollDelayMs(state: BetState): number | null {
   switch (state.kind) {
     case "placing":
@@ -475,7 +427,6 @@ export function nextPollDelayMs(state: BetState): number | null {
   }
 }
 
-/** The claim, on the same care as the bet: only while the position is claimable, the transaction checked before the wallet is asked. */
 export async function runClaim(input: {
   wallet: Pick<AppWallet, "name" | "address" | "signTransaction">;
   stored: StoredBet;

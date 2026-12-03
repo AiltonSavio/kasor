@@ -34,7 +34,6 @@ describe("the ring's prices come only from what was fetched", () => {
       prices: { SOL: 12_340_000n, BTC: 98_765_000_000n, ETH: 4_321_000_000n },
       stats: { SOL: stats(10, 11), BTC: stats(100, 99), ETH: stats(50, 50) },
     });
-    // The line's numbers are exactly the formatted prices and changes, in order, and nothing else.
     expect(
       line
         .replace(/[^\d.,+−%$]/g, " ")

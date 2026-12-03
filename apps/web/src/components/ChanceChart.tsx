@@ -9,7 +9,6 @@ const TAG_H = 20;
 
 const percent = (yes: number) => `${(yes * 100).toFixed(1)}%`;
 
-/** The times along the bottom: a few evenly spaced, as a clock time within a day and as a date beyond. */
 function timeLabels(from: number, to: number, count: number): { at: number; text: string }[] {
   const span = to - from;
   return Array.from({ length: count }, (_, i) => {
@@ -23,10 +22,6 @@ function timeLabels(from: number, to: number, count: number): { at: number; text
   });
 }
 
-/**
- * A market's Yes and No chances over time (ticket 100), as world.xyz draws an event's outcomes: each side a step line in its
- * colour, the scale on the right, times along the bottom, and each side's price now tagged at the right edge.
- */
 export function ChanceChart({
   line,
   from,
@@ -34,7 +29,6 @@ export function ChanceChart({
   height,
 }: {
   line: ChancePoint[];
-  /** The window's start and end, in unix seconds. */
   from: number;
   to: number;
   height: number;
@@ -60,7 +54,6 @@ export function ChanceChart({
   const plot = Math.max(0, width - AXIS);
   const x = (at: number) => ((at - from) / Math.max(1, to - from)) * plot;
   const y = (v: number) => PAD_Y + (1 - (v - lo) / Math.max(0.01, hi - lo)) * (height - 2 * PAD_Y - 24);
-  // the two tags keep apart when the prices are close
   const tagY = (v: number) => y(v) - TAG_H / 2;
   let yesTag = last ? tagY(last.yes) : 0;
   let noTag = last ? tagY(1 - last.yes) : 0;
@@ -83,7 +76,6 @@ export function ChanceChart({
           {ticks.map((t) => (
             <g key={t}>
               <line className="cc-grid" x1={0} x2={plot} y1={y(t)} y2={y(t)} />
-              {/* a tag at the right edge covers the scale's label under it, as world.xyz's does */}
               {[yesTag, noTag].every((tag) => Math.abs(tag + TAG_H / 2 - y(t)) > TAG_H / 2 + 4) && (
                 <text className="cc-tick" x={width - 4} y={y(t) + 4} textAnchor="end">
                   {Math.round(t * 100)}%

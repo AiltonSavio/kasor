@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { describeError } from "../src/lib/flow";
 import { DECLINED, NO_PHONE_WALLET, PHONE_WALLET_UNREACHABLE } from "../src/lib/rpcRetry";
 
-/** An error the way the adapter hands it to the app: the library's error, wrapped. */
 function fromAdapter(name: string, code: string | number, message: string): Error {
   const inner = Object.assign(new Error(message), { name, code });
   return new Error(inner.message, { cause: inner });

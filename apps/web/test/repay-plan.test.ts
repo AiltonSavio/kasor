@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { repayPlan } from "../src/lib/repayPlan";
 
-// Ana owes 20.20 USDC on her Loan.
 const owed = 20_200_000n;
 
 describe("what Repay does (ticket 113)", () => {

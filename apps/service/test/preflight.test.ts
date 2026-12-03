@@ -120,7 +120,6 @@ describe("the preflight and the real path say the same thing for the same inputs
     let principal = 20n * USDC;
     if (expected === "below-smallest-draw") principal = 10n * USDC - 1n;
     if (expected === "above-share-limit") principal = 22_312_501n;
-    // a fee ceiling that never gets in the way
     const request = { ...t.request, principal: principal.toString(), maxFee: "100000000" };
     const real = await attestDraw(request, t.deps);
     const pre = await preflightDraw(

@@ -1,5 +1,3 @@
-//! Shared cases (ADR 0008): one JSON file per program rule, run here and by the SDK's vitest suite
-//! (`packages/sdk/test/cases.ts`). Each case's `given` is laid over the file's `defaults`, one level deep.
 use serde_json::{Map, Value};
 
 pub struct Case {
@@ -41,7 +39,6 @@ fn laid_over(defaults: &Map<String, Value>, given: &Map<String, Value>) -> Map<S
     out
 }
 
-/// The number at `path` (keys separated by dots), which must fit `T`.
 pub fn int<T: TryFrom<i128>>(v: &Value, path: &str) -> T {
     let found = path.split('.').fold(v, |v, key| &v[key]);
     let n = found
@@ -52,13 +49,11 @@ pub fn int<T: TryFrom<i128>>(v: &Value, path: &str) -> T {
     T::try_from(n).unwrap_or_else(|_| panic!("{path} is out of range: {n}"))
 }
 
-/// The number at `path`, or `None` for `null`.
 pub fn opt_int<T: TryFrom<i128>>(v: &Value, path: &str) -> Option<T> {
     let found = path.split('.').fold(v, |v, key| &v[key]);
     (!found.is_null()).then(|| int(v, path))
 }
 
-/// The program's name for an error, as a case expects it.
 pub fn error_name(error: &anchor_lang::error::Error) -> String {
     match error {
         anchor_lang::error::Error::AnchorError(e) => e.error_name.clone(),

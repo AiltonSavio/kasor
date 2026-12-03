@@ -3,10 +3,6 @@ import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 
 const phoneShot = { sizes: "780x1688", type: "image/webp", form_factor: "narrow" } as const;
 
-/**
- * The web app manifest: the name, the seal icons (`scripts/brand-seal.ts` writes them), the page's near-black, and what an
- * install prompt shows (ticket 105): the description and the screenshots `scripts/install-screenshots.mjs` takes.
- */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",

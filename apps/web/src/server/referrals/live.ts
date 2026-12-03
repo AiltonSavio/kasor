@@ -1,5 +1,3 @@
-// The real readers for reconciling referrals (ticket 43): this server's own purchase file, which is locked to the process
-// that owns it, and the chain at finalized commitment.
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import { address, type Signature } from "@solana/kit";
 import type { PurchaseStore } from "@/server/purchases/store";

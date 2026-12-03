@@ -33,7 +33,6 @@ class OperatorProvider extends AnchorProvider {
   }
 }
 
-/** The service's `pm-lookup-table add`, run from apps/service: the key is made absolute, since it was named from here. */
 function tableCommand(network, market, keyFile, rpc) {
   const path = require("node:path");
   return {
@@ -43,7 +42,6 @@ function tableCommand(network, market, keyFile, rpc) {
   };
 }
 
-/** Adds a new market to our market table with the service's own command, which derives the entries the Attestor checks. */
 function addToTable(network, market, keyFile, rpc) {
   const { spawnSync } = require("node:child_process");
   const command = tableCommand(network, market, keyFile, rpc);
@@ -54,7 +52,6 @@ function addToTable(network, market, keyFile, rpc) {
     );
 }
 
-/** A market takes bets only once it is in our market table (ticket 46): it is created only when the table is named. */
 function requireTable() {
   if (!process.env.PM_LOOKUP_TABLE)
     throw new Error(
@@ -62,7 +59,6 @@ function requireTable() {
     );
 }
 
-/** Connect as the market operator: network guard, cluster check, signer file, provider and client. */
 async function connectOperator(network) {
   if (!["devnet", "mainnet"].includes(network)) throw new Error("The network is devnet or mainnet.");
   if (network === "mainnet" && process.env.PM_AUTHORIZE_MAINNET !== "yes")
@@ -89,10 +85,6 @@ async function connectOperator(network) {
   return { network, conn, key, mint, client, keyFile: file, rpc };
 }
 
-/**
- * Open a market: the seed goes into the market's reserves in the same transaction, then the market is added to our market table
- * (ticket 46), without which it takes no bets. Returns the SDK's result (market address and signature).
- */
 async function createMarket(op, { title, durationSecs, seed, minSecs = lengths.minSecs }) {
   requireTable();
   if (!title.trim() || Buffer.byteLength(title) > 64 || !Number.isSafeInteger(durationSecs) || ![25, 50].includes(seed))
@@ -109,7 +101,6 @@ async function main() {
     throw new Error(
       "Usage: pm-market.cjs devnet|mainnet create HOURS SEED QUESTION | fund MARKET USDC. Resolve with pm-operator.ts.",
     );
-  // before the network is reached: a market created without the table would take no bets
   if (action === "create") requireTable();
   const op = await connectOperator(network);
   const { key, mint, client } = op;
@@ -118,7 +109,6 @@ async function main() {
     const [hours, seed, title] = args;
     if (args.length !== 3 || !(Number(hours) >= 12 && Number(hours) <= 48))
       throw new Error("Use 12–48 hours, 25 or 50 USDC and a question up to 64 bytes.");
-    // Leave landing time inside the duration bounds at either edge.
     const durationSecs = Math.max(lengths.minSecs, Math.min(lengths.maxSecs, Math.round(Number(hours) * 3600)));
     result = await createMarket(op, { title, durationSecs, seed: Number(seed) });
   } else {

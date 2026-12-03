@@ -19,28 +19,18 @@ import { rememberWalletAddress } from "@/lib/walletHint";
 
 type Ctx = {
   wallet: AppWallet | undefined;
-  /**
-   * True until the page knows whether a remembered wallet comes back: on the server and the first render, then while a
-   * remembered demo or dev wallet reconnects. The header holds the wallet's place meanwhile instead of offering Connect.
-   */
   restoring: boolean;
   chooseWallet: (wallet: AppWallet | undefined) => void;
-  /** The connect dialog, open from any screen. */
   connectOpen: boolean;
   openConnect: () => void;
   closeConnect: () => void;
-  /** The account menu, open from the header's wallet button when a wallet is connected. */
   accountOpen: boolean;
-  /** Opens the Account dialog; `showAddress` opens it with the full address shown, for a blocked clipboard. */
   openAccount: (showAddress?: boolean) => void;
   accountShowsAddress: boolean;
   closeAccount: () => void;
-  /** Counts up when starter funds arrive, so a screen showing balances reads them again. */
   fundedTick: number;
   notifyFunded: () => void;
-  /** True from a demo wallet's connection until its starter funds show in its balance (or fail), so no screen reads "$0" meanwhile. */
   starterOnItsWay: boolean;
-  /** Names the demo wallet whose starter funds are on their way, or nothing when none are. */
   setStarterFor: (address: string | undefined) => void;
 };
 
@@ -61,7 +51,6 @@ export const WalletContext = createContext<Ctx>({
   setStarterFor: () => undefined,
 });
 
-/** The connected wallet, shared by every page so a Loan screen can act for the Player. */
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [wallet, setWallet] = useState<AppWallet>();
   const [restoring, setRestoring] = useState(true);
@@ -79,32 +68,25 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const notifyFunded = useCallback(() => setFundedTick((n) => n + 1), []);
   const [starterAddress, setStarterAddress] = useState<string>();
   const starterTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // A starter delivery that never shows must not hold the screen on "Adding" forever.
   const setStarterFor = useCallback((address: string | undefined) => {
     clearTimeout(starterTimer.current);
     if (address) starterTimer.current = setTimeout(() => setStarterAddress(undefined), 40_000);
     setStarterAddress(address);
   }, []);
   const starterOnItsWay = starterIsFor(starterAddress, wallet?.address);
-  // Every confirmed transaction may have moved the Player's USDC: the balances are read again without a reload.
   useEffect(() => onConfirmed(notifyFunded), [notifyFunded]);
 
   useEffect(() => {
-    // Reconnect the dev wallet after a reload; browser wallets are connected from the Connect wallet button.
     const done = () => setRestoring(false);
     const back = (w: AppWallet) => {
       setWallet(w);
       rememberWalletAddress(w.address);
       done();
     };
-    // A remembered wallet that does not come back is forgotten with its address. The next load's first paint reads both
-    // (`headerHintScript`): left in place, every load would draw Your Cards and the address, then drop to Connect wallet.
     const gone = () => {
       try {
         localStorage.removeItem("kasor:wallet");
-      } catch {
-        // storage can be blocked
-      }
+      } catch {}
       rememberWalletAddress(undefined);
       done();
     };
@@ -121,9 +103,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         connectDevWallet().then((w) => (w ? back(w) : gone()), gone);
         return;
       }
-    } catch {
-      // storage can be blocked
-    }
+    } catch {}
     done();
   }, []);
 
@@ -139,10 +119,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (w?.name === DEV_WALLET_NAME) localStorage.setItem("kasor:wallet", "dev");
       else if (w?.name === DEMO_WALLET_NAME) localStorage.setItem("kasor:wallet", "demo");
       else localStorage.removeItem("kasor:wallet");
-    } catch {
-      // storage can be blocked
-    }
-    // only a wallet that comes back after a reload has its address remembered for the next first paint
+    } catch {}
     rememberWalletAddress(
       w?.name === DEV_WALLET_NAME || w?.name === DEMO_WALLET_NAME ? w.address : undefined,
     );

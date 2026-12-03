@@ -1,7 +1,6 @@
 import { getBase58Encoder } from "@solana/kit";
 import type { PmSide } from "./market";
 
-/** The parts of a `getTransaction` answer (encoding "json") that a market's history reads. */
 type RpcInstruction = { programIdIndex: number; accounts: number[]; data: string };
 type TokenBalance = { accountIndex: number; uiTokenAmount: { amount: string } };
 export type RpcTransaction = {
@@ -16,24 +15,18 @@ export type RpcTransaction = {
   } | null;
 } | null;
 
-/** One swap on a market: who, which side, bought or sold, the USDC and shares that moved, and the Yes price it filled at. */
 export type Trade = {
   signature: string;
   at: number;
   trader: string;
   side: PmSide;
   kind: "buy" | "sell";
-  /** USDC paid in (a buy) or taken out (a sell), in base units. */
   usdc: number;
-  /** Shares received (a buy) or given (a sell), in base units. */
   shares: number;
-  /** The Yes price of the fill, before the fee, from 0 to 1. */
   yes: number;
 };
 
-/** `swap`'s discriminator in the pm-AMM program. */
 const SWAP = [248, 198, 158, 145, 225, 117, 135, 200];
-/** The swap's directions, in the program's order: only the four that move USDC are trades the screen shows. */
 const DIRECTIONS: ({ side: PmSide; kind: "buy" | "sell" } | undefined)[] = [
   { side: "yes", kind: "buy" },
   { side: "no", kind: "buy" },
@@ -42,21 +35,17 @@ const DIRECTIONS: ({ side: PmSide; kind: "buy" | "sell" } | undefined)[] = [
   undefined,
   undefined,
 ];
-/** The swap's fee: 2% of what goes in (a buy) or comes out (a sell). */
 const FEE = 0.02;
-/** Where the swap's accounts sit: signer, market, the trader's USDC, Yes and No token accounts. */
 const ACCOUNT = { signer: 0, market: 1, collateral: 6, yes: 7, no: 8 } as const;
 
 const base58 = getBase58Encoder();
 
-/** A token account's balance change in the transaction, in base units. */
 function moved(tx: NonNullable<RpcTransaction>, index: number | undefined): number {
   const find = (list: TokenBalance[] | null | undefined) =>
     Number(list?.find((b) => b.accountIndex === index)?.uiTokenAmount.amount ?? 0);
   return find(tx.meta?.postTokenBalances) - find(tx.meta?.preTokenBalances);
 }
 
-/** The market's trades from its transactions, oldest first: each successful swap on it that moved USDC. */
 export function tradesFrom(transactions: RpcTransaction[], market: string, program: string): Trade[] {
   const trades: Trade[] = [];
   for (const tx of transactions) {
@@ -99,17 +88,13 @@ export function tradesFrom(transactions: RpcTransaction[], market: string, progr
 }
 
 export type MarketHistory = {
-  /** USDC traded, in base units. */
   volume: number;
   traders: number;
   trades24h: number;
-  /** The trades, newest first. */
   activity: Trade[];
-  /** The Yes price over time: the seed at the market's start, every fill, then the price now. */
   line: { at: number; yes: number }[];
 };
 
-/** The statistics, activity and price line of a market from its trades. */
 export function historyOf(
   trades: Trade[],
   market: { start: number; seed: number; now: { at: number; yes: number } },

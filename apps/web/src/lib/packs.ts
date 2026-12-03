@@ -11,14 +11,9 @@ export const TIER_KEYS: TierKey[] = ["common", "uncommon", "rare", "epic"];
 
 export type Tier = { key: TierKey; odds: number; from: number; to: number; stock: number };
 
-/**
- * A pack's category, from the one table below. `chip` groups categories for the pack filter: today one chip per category
- * (Ailton chose one per sport on 2026-11-26), so a different grouping changes this property only.
- */
 /** `cc`: the values of Collector Crypt's own "Category" attribute on a card that count as this franchise. */
 export type Category = { id: string; label: string; order: number; chip: string; cc?: readonly string[] };
 
-/** The categories, in the order the pack row shows them. Keyed from the machine code, never from Collector Crypt's menu. */
 export const CATEGORIES: readonly Category[] = [
   { id: "pokemon", label: "Pokémon", order: 10, chip: "pokemon", cc: ["Pokemon"] },
   { id: "onepiece", label: "One Piece", order: 20, chip: "onepiece", cc: ["One Piece"] },
@@ -35,30 +30,22 @@ export const CATEGORIES: readonly Category[] = [
 ];
 const UNKNOWN_ORDER = 1000;
 
-/** A pack whose cards are not mostly one franchise: it keeps its price and is named for what it is. */
 export const MIXED: Category = { id: "mixed", label: "Mixed", order: 900, chip: "mixed" };
 
-/** A pack is named for its franchise when at least this share of its pulls are that franchise; below it, it is a Mixed Pack. */
 export const FRANCHISE_SHARE_MIN = 0.9;
 
-/**
- * Ailton decided (2026-11-30) that CC's two devnet $25 Pokémon packs, which hold 82% and 85% Pokémon Cards, are Pokémon packs
- * under the Pokémon chip. Only those two codes, only on devnet: every other pack, and mainnet, keeps `FRANCHISE_SHARE_MIN`.
- */
 export const DEVNET_POKEMON_25 = ["pokemon_25", "eipokemon_25"] as const;
 export const DEVNET_POKEMON_25_SHARE_MIN = 0.5;
 
 const isDevnetPokemon25 = (code: string, network: Network) =>
   network === "devnet" && (DEVNET_POKEMON_25 as readonly string[]).includes(code);
 
-/** The share of a pack's pulls that must be its franchise for the pack to keep its franchise name. */
 export function franchiseShareMin(code: string, network: Network): number {
   return isDevnetPokemon25(code, network) ? DEVNET_POKEMON_25_SHARE_MIN : FRANCHISE_SHARE_MIN;
 }
 
 export type FranchiseTier = { tier: TierKey; match: number; n: number };
 
-/** The share of a pack's pulls that are its franchise: each tier's sample weighted by the tier's odds; undefined with no sample. */
 export function franchiseShare(
   tiers: readonly FranchiseTier[],
   odds: Partial<Record<TierKey, number>>,
@@ -75,7 +62,6 @@ export function franchiseShare(
   return weight > 0 ? weighted / weight : undefined;
 }
 
-/** Packs whose checked-in contents are not mostly their franchise become Mixed Packs; one with no known contents keeps its name. */
 export function withContents(
   packs: readonly Pack[],
   shareOf: (code: string) => number | undefined,
@@ -111,30 +97,21 @@ export function categoryOf(code: string, apiName?: string): Category {
   return { id, label, order: UNKNOWN_ORDER, chip: id };
 }
 
-/** A pack machine as the pack screen needs it. Prices and values are whole US dollars. */
 export type Pack = {
   code: string;
-  /** Plain text, its own on the network: "Pokémon Meadow" from the name table, or "One Piece Pack" for a machine it lacks. */
   name: string;
   category: Category;
   price: number;
-  /** Share of a Card's insured value that Collector Crypt buys back for, in percent. */
   buybackPct: number;
-  /** Collector Crypt's own public machine, as opposed to a partner machine. */
   isPublic: boolean;
   tiers: Tier[];
-  /** Estimated share of pulls eligible for borrowing, when the samples support a rate. */
   coreShare?: number;
-  /** What `coreShare` rests on: "pulls" only when at least `MIN_STATED_PULLS` recent pulls state their standard, else the tier sample. */
   coreShareFrom?: "pulls" | "odds";
   unsupportedObserved?: true;
-  /** Every unsupported pull behind the figures is a compressed NFT, which the Player may be told. */
   compressedOnly?: true;
-  /** The figures count pNFT pulls whose rule set was not confirmed: the note says "may not", not "cannot". */
   includesUnconfirmed?: true;
 };
 
-/** The pack's name from the name table (`packNames.ts`); a machine the table lacks is "<category> Pack", so no name is blank. */
 export function packName(pack: Pick<Pack, "code" | "category" | "price">): string {
   const name = pack.category.id === MIXED.id ? MIXED_NAMES[pack.price] : PACK_NAMES[pack.code];
   return name ?? `${pack.category.label} Pack`;
@@ -142,7 +119,6 @@ export function packName(pack: Pick<Pack, "code" | "category" | "price">): strin
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
-/** Reads `GET /api/machines`; entries without a code, a price or tiers are skipped. */
 export function parseMachines(body: unknown): Pack[] {
   const list = (body as { machines?: unknown })?.machines;
   if (!Array.isArray(list)) throw new CcError("Unexpected machines response", 502);
@@ -177,7 +153,6 @@ export function parseMachines(body: unknown): Pack[] {
   });
 }
 
-/** Test machines, and machines of compressed NFTs (which the program cannot hold), are never offered. */
 const notOffered = (code: string, apiName: string | undefined) =>
   /^(test|static|sweet)/i.test(code) || /cnft/i.test(code) || /test/i.test(apiName ?? "");
 
@@ -228,10 +203,6 @@ export function candidates(
     );
 }
 
-/**
- * Every machine a network could offer, named and in order, before the Core checks and the probes narrow it: the machine list
- * read, a pack whose cards are mostly other franchises turned Mixed (`shareOf`, the checked-in contents), the candidates kept.
- */
 export function listableMachines(
   body: unknown,
   network: Network,
@@ -249,15 +220,10 @@ export function listableMachines(
   );
 }
 
-/** The candidates a probe confirmed rippable, in the same order. Unknown means not offered. */
 export function offeredPacks(list: Pack[], rippable: ReadonlySet<string>): Pack[] {
   return list.filter((p) => rippable.has(p.code));
 }
 
-/**
- * What can be borrowed against a pack's common pull, at most: the Config's share (`maxDrawBps`) of the top of the common range at
- * the pack's buyback share, never more than the largest single Loan, rounded down to whole cents. In USDC base units.
- */
 export function packBorrowUpTo(pack: Pack, limits: Pick<DrawLimits, "maxDrawBps" | "maxLoan">): bigint {
   const buyback =
     (BigInt(Math.round(commonRange(pack).to * 1_000_000)) * BigInt(Math.round(pack.buybackPct * 100))) /
@@ -272,7 +238,6 @@ export const commonRange = (p: Pack) => {
 
 export const epicOdds = (p: Pack) => p.tiers.find((x) => x.key === "epic")?.odds ?? 0;
 
-/** "1%" from 0.01, "0.5%" from 0.005. */
 export function formatOdds(odds: number): string {
   const pct = odds * 100;
   return `${Number.isInteger(pct) ? pct : Number(pct.toFixed(1))}%`;
@@ -281,8 +246,6 @@ export function formatOdds(odds: number): string {
 const usd = (n: number) => `$${Number.isInteger(n) ? n.toLocaleString("en-US") : n.toFixed(2)}`;
 export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(to)}`;
 
-/** A pack's price as the Player reads it: "$25", "$2,500". */
 export const formatPrice = (n: number) => usd(n);
 
-/** The light behind a pack and its coloured edge: its pouch's accent. */
 export const accentFor = (price: number): string => pouchFor(price).accent;

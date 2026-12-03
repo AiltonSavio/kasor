@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 57: the purchase tells the rip where it is (paying, opening, pricing, delivered), and the rip starts from the pack the
-// Player pressed, which is hidden underneath while its copy travels and comes back if the purchase fails.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

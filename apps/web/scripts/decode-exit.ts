@@ -1,5 +1,3 @@
-// Read-only: the newest transactions on a Card's Loan account with the exit event each one carries (repaid, sold, the Card
-// becoming ours), decoded from the chain's own logs.
 //   pnpm exec tsx scripts/decode-exit.ts <card address> [out.json]
 import { writeFileSync } from "node:fs";
 import { findLoanPda } from "@kasor/sdk";

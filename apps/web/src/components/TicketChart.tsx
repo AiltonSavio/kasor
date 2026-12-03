@@ -4,10 +4,8 @@ import { ChartSkeleton } from "./Skeletons";
 const W = 440;
 const H = 120;
 
-/** A market's price over the chosen range as an area line, green when it ended higher than it began and red when lower. */
 export function TicketChart({ chart, label }: { chart: ChartLoad; label: string }) {
   if (chart.status === "loading") {
-    // The chart already on screen stays, dimmed, under the shimmer while the new range or market is read.
     return chart.previous ? (
       <div className="sk-stale">
         <ChartDrawing points={chart.previous} label={label} />
@@ -34,7 +32,6 @@ function ChartDrawing({
 }: {
   points: { time: number; price: bigint }[];
   label: string;
-  /** The line draws in from the left when a new chart arrives. */
   reveal?: boolean;
 }) {
   const prices = points.map((p) => Number(p.price));

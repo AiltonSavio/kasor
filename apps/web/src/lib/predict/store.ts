@@ -1,16 +1,12 @@
 import { type LoanRef, loanKey, rememberLastLoan } from "../loanRef";
 import type { SimBet } from "./sim";
 
-/** The Card a bet was placed with, kept with the bet so it can still be shown once the Loan is closed and the Card is gone. */
 type CardSeen = { cardName?: string; cardImage?: string };
 
-/** A bet the Player placed, remembered in this browser per Loan so a reload finds it again. */
 export type StoredBet =
   | {
-      /** The Loan paid out but the bet was not placed: the Card says so and offers the Loan's own exits. */
       kind: "failed";
       card: string;
-      /** The Loan the bet was placed with (every kind has one): a Card can back several Loans, one after another. */
       loanNumber: bigint;
       owner: string;
       message: string;
@@ -24,13 +20,11 @@ export type StoredBet =
       title: string;
       label: string;
       isYes: boolean;
-      /** USDC base units the Player put in. */
       amount: bigint;
       closeTime: bigint;
       placedAt: bigint;
       orderPubkey: string | null;
       positionPubkey: string | null;
-      /** What the build announced: contracts in micro-contracts, and the fee, in USD micro-units. */
       contractsMicro: bigint | null;
       feeUsd: bigint | null;
       signature: string;
@@ -44,12 +38,10 @@ export type StoredBet =
       label: string;
       amount: bigint;
       bet: SimBet;
-      /** The first time the market was seen with a result, as Unix seconds. */
       resolvedAt: bigint | null;
       result: "yes" | "no" | null;
     });
 
-/** A bet that was placed: every kind but the one that was not. */
 export type PlacedBet = Exclude<StoredBet, { kind: "failed" }>;
 
 const BIG = "$big:";
@@ -77,12 +69,9 @@ export function saveBet(bet: StoredBet, storage: Pick<Storage, "setItem"> = loca
   try {
     storage.setItem(loanKey("prediction", bet), encodeBet(bet));
     rememberLastLoan({ card: bet.card, loanNumber: bet.loanNumber }, storage);
-  } catch {
-    // storage can be blocked; the bet is then not remembered
-  }
+  } catch {}
 }
 
-/** The bet placed with this Loan. */
 export function loadBet(
   ref: LoanRef,
   storage: Pick<Storage, "getItem"> = localStorage,
@@ -95,7 +84,6 @@ export function loadBet(
   }
 }
 
-/** What every kind of bet shares for the screens: its question, its outcome, what was put in, when it closes, and whether it is a Yes. */
 export function betSummary(bet: PlacedBet): {
   title: string;
   label: string;
@@ -114,7 +102,6 @@ export function betSummary(bet: PlacedBet): {
       };
 }
 
-/** The position accounts that bets remembered in this browser point at, so a position is never given to two Cards. */
 export function takenPositions(
   storage: Pick<Storage, "length" | "key" | "getItem"> = localStorage,
 ): Set<string> {
@@ -126,16 +113,10 @@ export function takenPositions(
       const bet = decodeBet(storage.getItem(key) ?? "");
       if (bet.kind === "order" && bet.positionPubkey) taken.add(bet.positionPubkey);
     }
-  } catch {
-    // unreadable storage: nothing is taken
-  }
+  } catch {}
   return taken;
 }
 
-/**
- * Every bet this browser remembers for a wallet, newest first: the list a bet stays on after its Loan is repaid or its Card is
- * sold, when no Loan is left on the chain to find it by. A bet that was not placed is not one.
- */
 export function listBets(
   owner: string,
   storage: Pick<Storage, "length" | "key" | "getItem"> = localStorage,
@@ -148,13 +129,9 @@ export function listBets(
       try {
         const bet = decodeBet(storage.getItem(key) ?? "");
         if (bet.kind !== "failed" && bet.owner === owner) bets.push(bet);
-      } catch {
-        // not a bet this build can read: it is left out
-      }
+      } catch {}
     }
-  } catch {
-    // unreadable storage: nothing is listed
-  }
+  } catch {}
   const at = (bet: PlacedBet) => (bet.kind === "order" ? bet.placedAt : bet.bet.placedAt);
   return bets.sort((a, b) => (at(a) > at(b) ? -1 : at(a) < at(b) ? 1 : 0));
 }

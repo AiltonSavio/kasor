@@ -39,7 +39,6 @@ describe("buyback window", () => {
     const cc = createCollectorCrypt({ baseUrl: "https://cc.example/", fetch: fetchFn });
     const result = await cc.buybackWindow(CARD);
     expect(calls[0]?.url).toBe(`https://cc.example/api/buyback/available?nft=${CARD}`);
-    // 2026-12-22T12:45:24.090Z
     expect(result).toEqual({ kind: "window", windowEnd: 1797943524n, price: 29_750_000n });
   });
 
@@ -172,7 +171,6 @@ describe("a bounded queue", () => {
     const results = await Promise.all([1, 2, 3, 4].map(() => cc.buybackWindow(CARD)));
     expect(results.map((r) => r.kind)).toEqual(["window", "window", "busy", "busy"]);
     expect(calls).toHaveLength(2);
-    // once the queue has drained, requests are served again
     expect((await cc.buybackWindow(CARD)).kind).toBe("window");
   });
 

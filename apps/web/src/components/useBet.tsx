@@ -14,10 +14,6 @@ export type BetResult = { placed: true; signature: string } | { placed: false; m
 const NOT_PLACED = "Your bet was not placed, and nothing was spent.";
 const UNCONFIRMED = "We could not confirm your bet. Check your bet on this market before betting again.";
 
-/**
- * A bet on one side of a market, shared by the phone's sheet and the wide screen's panel (ticket 99): the amount as typed,
- * whether it can be bet, what it pays, and placing it. What is signed is the direct bet of ticket 66, unchanged.
- */
 export function useBet({
   market,
   side,
@@ -31,7 +27,6 @@ export function useBet({
   side: PmSide;
   now: number;
   wallet: boolean;
-  /** The wallet's USDC; undefined while it is read or without a wallet. */
   balance: bigint | undefined;
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;
@@ -42,14 +37,12 @@ export function useBet({
   const amount = parseAmount(text);
   const check = betCheck({ wallet, balance, amount, min: MIN_BET });
   let terms: ReturnType<typeof marketQuote> | undefined;
-  // a quote throws for an amount the pool cannot take, and the amount is then not offered
   if (amount !== undefined && amount > 0n) {
     try {
       terms = marketQuote(market, side, Number(amount), now);
     } catch {}
   }
   const hasBalance = balance !== undefined && balance >= MIN_BET;
-  // each key builds on the amount as it stands after the last one, even before a render
   const write = (next: (text: string) => string) => {
     if (busy) return;
     setSaid(undefined);
@@ -64,9 +57,7 @@ export function useBet({
     said,
     hasBalance,
     range: { min: MIN_BET, max: hasBalance ? balance : QUICK_TOP },
-    /** One key of the keypad or the keyboard. */
     press: (key: string) => write((t) => pressKey(t, key)),
-    /** A whole amount typed in a field, kept to dollars and two cents digits. */
     type: (typed: string) => write(() => [...typed].reduce(pressKey, "")),
     pick: (dollars: string) => write(() => dollars),
     async place() {
@@ -91,7 +82,6 @@ export function useBet({
 
 export type Bet = ReturnType<typeof useBet>;
 
-/** What the bet pays if the side wins, as one figure, with the shares, the fee and the minimum behind ⓘ. */
 export function BetPays({ bet, side }: { bet: Bet; side: PmSide }) {
   const label = side === "yes" ? "Yes" : "No";
   const { terms } = bet;
@@ -115,7 +105,6 @@ export function BetPays({ bet, side }: { bet: Bet; side: PmSide }) {
   );
 }
 
-/** Why the amount cannot be bet yet, in one line, with the way to more USDC when the wallet is short. */
 export function CheckLine({ check, getUsdc }: { check: BetCheck; getUsdc?: () => void }) {
   if (check.kind === "under")
     return <p className="bs-check muted">The smallest bet is {formatUsdc(check.min)}.</p>;
@@ -134,11 +123,6 @@ export function CheckLine({ check, getUsdc }: { check: BetCheck; getUsdc?: () =>
   );
 }
 
-/**
- * The bet's one action: Place bet with the amount, or Connect wallet without a wallet; and why it failed, if it did. It
- * sweeps in the phone's sheet, the main action over the screen; beside the market's sweeping chance on a wide screen it
- * holds still, so the screen keeps one sweep of each kind (ticket 101).
- */
 export function PlaceBet({
   bet,
   connect,

@@ -1,15 +1,6 @@
-//! Legacy NFTs (Token Metadata `NonFungible`, token standard 0): an SPL Token mint of supply one whose mint and freeze
-//! authority are its MasterEdition, with no TokenRecord and no rule set. Collector Crypt's mainnet packs hand some out
-//! (ticket 90). This is their own reading, not the pNFT one: the token standard must be 0, a programmable configuration
-//! is refused, and the token account must not be frozen (a pNFT's always is).
-//!
-//! Every move is Token Metadata's `TransferV1` in the shape of Collector Crypt's own buyback of a legacy Card: the
-//! MasterEdition, both TokenRecords and the rule set are passed as Token Metadata's own address. `cc_buyback` checks the
-//! sale's sibling instructions and does not accept an SPL Token transfer of the Card (`AssetNotDelivered`).
-//!
+//! `cc_buyback` checks the sale's sibling instructions and does not accept an SPL Token transfer of the Card (`AssetNotDelivered`).
 //! Token Metadata no longer lets anyone turn a legacy NFT into a pNFT: `Migrate` answers `Removed` and `Update` refuses a
-//! new token standard (`tests/legacy_migrate.rs`). If that ever changed, the Card's token account would be frozen; every
-//! legacy instruction refuses a frozen Custody account with `LegacyCardFrozen`.
+//! new token standard.
 use crate::errors::{check, check_keys_eq, fail, KasorError};
 use crate::pnft_asset::{
     coption, decode_metadata, edition_address, metadata_address, MetadataFacts,
@@ -26,7 +17,6 @@ const TOKEN_STANDARD_NON_FUNGIBLE: u8 = 0;
 const TOKEN_STATE_INITIALIZED: u8 = 1;
 const TOKEN_STATE_FROZEN: u8 = 2;
 
-/// The MasterEdition's shape: its key, its supply, and its optional maximum supply. Any bytes after that are padding.
 fn is_master_edition(data: &[u8]) -> bool {
     // The key (1), the supply (8), the maximum supply's tag (1), then its value (8) when the tag is 1.
     let shortest = match data.get(9) {
@@ -37,10 +27,6 @@ fn is_master_edition(data: &[u8]) -> bool {
     data.first() == Some(&KEY_MASTER_EDITION_V2) && data.len() >= shortest
 }
 
-/// Checks the mint, the MasterEdition and the Metadata of a legacy Card and returns what the Metadata says. The mint is a
-/// classic SPL mint, initialized, of supply one and no decimals, whose mint and freeze authority are both the canonical
-/// MasterEdition; the MasterEdition is canonical and shaped as one; the Metadata is canonical, names this mint, has token
-/// standard 0, no programmable configuration and no collection details, and is in Collector Crypt's verified collection.
 pub fn verify_legacy(
     mint: &AccountInfo,
     metadata: &AccountInfo,
@@ -102,7 +88,6 @@ pub fn verify_legacy(
     Ok(facts)
 }
 
-/// An SPL token account's fields the legacy checks read.
 struct LegacyToken {
     mint: Pubkey,
     owner: Pubkey,
@@ -134,8 +119,6 @@ fn read_legacy_token(account: &AccountInfo) -> Option<LegacyToken> {
     })
 }
 
-/// The token account that must hold the legacy Card: the owner's associated account, of this mint, holding exactly one,
-/// not frozen, with no delegate and no close authority. `not_held` names the refusal when the owner does not hold it.
 pub fn require_legacy_held_by(
     token: &AccountInfo,
     mint: &Pubkey,
@@ -162,9 +145,6 @@ pub fn require_legacy_held_by(
     Ok(())
 }
 
-/// The account a legacy Card is about to be sent to: its owner's associated token account of this mint. It may be absent
-/// (Token Metadata then creates it, paid by the transfer's payer); if it exists it must be an SPL token account of this
-/// mint and owner that is not frozen. A delegate or close authority on it is its owner's own setting and is not refused.
 pub fn require_legacy_destination(
     token: &AccountInfo,
     mint: &Pubkey,
@@ -186,8 +166,6 @@ pub fn require_legacy_destination(
     Ok(())
 }
 
-/// At an exit the Metadata passed to Token Metadata must be the canonical one of the mint, owned by Token Metadata; what
-/// it says is Token Metadata's to judge.
 pub fn require_legacy_metadata_address(mint: &AccountInfo, metadata: &AccountInfo) -> Result<()> {
     check_keys_eq!(
         metadata.key(),
@@ -202,7 +180,6 @@ pub fn require_legacy_metadata_address(mint: &AccountInfo, metadata: &AccountInf
     Ok(())
 }
 
-/// The addresses of one `TransferV1` of a legacy Card.
 pub struct LegacyTransferKeys {
     pub token: Pubkey,
     pub token_owner: Pubkey,
@@ -218,10 +195,6 @@ pub struct LegacyTransferKeys {
     pub associated_token_program: Pubkey,
 }
 
-/// Token Metadata's `TransferV1` of one legacy NFT, as Metaplex's published builder writes it with no edition, no
-/// TokenRecords and no rule set: 17 accounts in its order, each absent one as Token Metadata's own address, read-only;
-/// the data `49, 0`, the amount 1 as a little-endian `u64`, then `0` for no authorization data. Only the authority and
-/// the payer sign.
 pub fn legacy_transfer_instruction(k: &LegacyTransferKeys) -> Instruction {
     let meta = |pubkey: Pubkey, writable: bool, signer: bool| AccountMeta {
         pubkey,
@@ -257,7 +230,6 @@ pub fn legacy_transfer_instruction(k: &LegacyTransferKeys) -> Instruction {
     }
 }
 
-/// The accounts of one Token Metadata `TransferV1` of a legacy Card and who signs for it.
 pub struct LegacyTransfer<'a, 'info> {
     pub token: &'a AccountInfo<'info>,
     pub token_owner: &'a AccountInfo<'info>,
@@ -265,9 +237,7 @@ pub struct LegacyTransfer<'a, 'info> {
     pub destination_owner: &'a AccountInfo<'info>,
     pub mint: &'a AccountInfo<'info>,
     pub metadata: &'a AccountInfo<'info>,
-    /// Signs the transfer: the Player at a Deposit, the Custody (by its seeds) at every exit.
     pub authority: &'a AccountInfo<'info>,
-    /// A plain wallet that signs: it pays for the destination's token account when it is new.
     pub payer: &'a AccountInfo<'info>,
     pub system_program: &'a AccountInfo<'info>,
     pub sysvar_instructions: &'a AccountInfo<'info>,
@@ -277,7 +247,6 @@ pub struct LegacyTransfer<'a, 'info> {
 }
 
 impl<'a, 'info> LegacyTransfer<'a, 'info> {
-    /// The call, signed by `signer_seeds` where the authority is the Custody.
     pub fn invoke(&self, signer_seeds: &[&[&[u8]]]) -> Result<()> {
         let instruction = legacy_transfer_instruction(&LegacyTransferKeys {
             token: self.token.key(),

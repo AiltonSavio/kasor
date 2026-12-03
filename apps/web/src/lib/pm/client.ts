@@ -68,7 +68,6 @@ export async function balance(client: PmAmmClient, mint: PublicKey, owner: Publi
   return n;
 }
 
-/** Construct the wallet transaction locally from the verified market and accepted minimum payout. */
 export async function orderTransaction(client: PmAmmClient, network: Network, builder: string, order: Order) {
   const signer = new PublicKey(order.owner);
   const market = new PublicKey(order.market);
@@ -120,17 +119,14 @@ export async function orderTransaction(client: PmAmmClient, network: Network, bu
   return tx;
 }
 
-/** A standalone market in the app's currency: the only kind the app lists or bets on. */
 const ours = (client: PmAmmClient, account: MarketAccount) =>
   account.group.equals(PublicKey.default) && account.collateralMint.equals(client.collateralMint);
 
-/** Include closed markets so an unclaimed position stays discoverable after its Loan ends. */
 export async function creatorMarkets(client: PmAmmClient, creator: string) {
   const rows = await client.program.account.market.all([{ memcmp: { offset: 8, bytes: creator } }]);
   return rows.filter(({ account }) => ours(client, account));
 }
 
-/** One market of the creator, open or closed; undefined for any other account. */
 export async function creatorMarket(
   client: PmAmmClient,
   key: PublicKey,

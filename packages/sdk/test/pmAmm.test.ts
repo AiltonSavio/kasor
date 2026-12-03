@@ -2,7 +2,6 @@ import { address, getBase64Encoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { decodePmMarket, getPmClaimWinningsInstruction, getPmSwapInstructions } from "../src";
 
-/** The devnet market of ticket 39's runs, as `getAccountInfo` returned it on 2026-11-30 (443 bytes, base64). */
 const MARKET = address("4x4LvrBgN4PWoXWqnmgtMZFSAb8SivsmnoN4S4godmFy");
 const PLAYER = address("8i7n5GDMs5Kwvznh9XS5AKP84MoqArscY9vBFgNuGBcM");
 
@@ -111,7 +110,6 @@ describe("the winnings a resolved market pays", () => {
   it("claims the whole winning balance into the Player's USDC account", async () => {
     const market = await marketAccount();
     const claim = await getPmClaimWinningsInstruction({ player: PLAYER, market, amount: 9_510_419n });
-    // claim_winnings' discriminator from the program's IDL, then the amount as a little-endian u64
     expect(hex(claim.data as Uint8Array)).toBe("a1d7183b0eecf2dd131e910000000000");
     expect(claim.accounts?.map((a) => a.address)).toEqual([
       PLAYER,

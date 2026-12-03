@@ -1,13 +1,3 @@
-//! Shared fixtures for the legacy NFT tests (ticket 116): a legacy Token Metadata NFT (token standard 0, an SPL Token mint)
-//! from mainnet, and mainnet's `cc_buyback`, policy and Token Metadata.
-//!
-//! Real, unchanged: the Card `Ev4HXPM5…` (mint, Metadata, MasterEdition), Collector Crypt's collection NFT `CCryptWBYk…`
-//! (mint, Metadata, MasterEdition), the `cc_buyback` and Token Metadata binaries, the rent vault. `fixtures/legacy/MANIFEST.md`
-//! has the slots and hashes.
-//!
-//! Patched, so the mainnet programs run inside the harness's World: the policy's quote signer (as every harness test
-//! does) and its payment mint (bytes 1164..1196) become the harness's test USDC mint, and the mainnet treasury token
-//! account's mint field follows. The Player's token account of the Card is written by the test in place of a pack pull.
 use super::*;
 use solana_sdk::{
     account::Account,
@@ -17,7 +7,6 @@ use solana_sdk::{
     system_program,
 };
 
-/// The first destination on the mainnet policy's allow-list, the one real mainnet sales use.
 pub const MAINNET_DESTINATION: &str = "HiGHqwYddP5N2waqUmXPdaASpMpUEvfqPr2fSawctEb";
 pub const MAINNET_TREASURY: &str = "D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk";
 pub const LEGACY_CARD: &str = "Ev4HXPM5QFYCZKL2b2WAnQVjfnqYybxDbUU8oYvGeijR";
@@ -29,7 +18,6 @@ pub fn legacy_dir() -> std::path::PathBuf {
     fixtures_dir().join("legacy")
 }
 
-/// One of the flat JSON account files in `fixtures/legacy/`.
 pub fn legacy_account(file: &str) -> (Pubkey, Account) {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let path = legacy_dir().join(format!("{file}.mainnet.json"));
@@ -46,8 +34,6 @@ pub fn legacy_account(file: &str) -> (Pubkey, Account) {
     )
 }
 
-/// Replaces devnet's `cc_buyback`, policy and Token Metadata by mainnet's, keeping the harness's quote signer and test
-/// USDC mint. Returns the rent destination the mainnet policy names.
 pub fn use_mainnet_cc(h: &mut Harness) -> Pubkey {
     h.svm.add_program(
         pk(CC_PROGRAM),
@@ -84,7 +70,6 @@ pub fn use_mainnet_cc(h: &mut Harness) -> Pubkey {
     rent_destination
 }
 
-/// The addresses a legacy instruction needs, derived from the mint.
 #[derive(Clone)]
 pub struct LegacyKeys {
     pub mint: Pubkey,
@@ -111,7 +96,6 @@ impl LegacyKeys {
     }
 }
 
-/// Places the Card's mint, Metadata and MasterEdition and Collector Crypt's collection NFT, unchanged.
 pub fn place_legacy_card(h: &mut Harness) -> (Pubkey, Pubkey, Pubkey) {
     let mut keys = Vec::new();
     for file in [
@@ -130,8 +114,6 @@ pub fn place_legacy_card(h: &mut Harness) -> (Pubkey, Pubkey, Pubkey) {
     (keys[0], keys[1], keys[2])
 }
 
-/// A Config ready for lending, a Pool holding 300 USDC, mainnet's `cc_buyback`, policy and Token Metadata, and the real
-/// mainnet legacy Card in `player`'s associated token account.
 pub struct LegacySetup {
     pub w: World,
     pub player: Keypair,
@@ -168,7 +150,6 @@ pub fn legacy_on(mut w: World, player: Keypair) -> LegacySetup {
     }
 }
 
-/// The mainnet Auth Rules binary, for a Card migrated to a pNFT.
 fn pnft_program(name: &str) -> Vec<u8> {
     std::fs::read(
         fixtures_dir()
@@ -193,8 +174,6 @@ impl LegacySetup {
         lamports_of(&self.w.h, key)
     }
 
-    /// Makes `authority` the update authority of the Card's Metadata and of the collection's (PATCHED), so a test can
-    /// sign what Collector Crypt's update authority could.
     pub fn become_update_authority(&mut self, authority: &Pubkey) {
         let (collection_metadata, _) = legacy_account("collection_metadata");
         for metadata in [self.k.metadata, collection_metadata] {
@@ -259,8 +238,6 @@ fn opt_w(key: Option<Pubkey>) -> AccountMeta {
     }
 }
 
-/// Token Metadata, the token and associated token programs, the System program and the instructions sysvar, in the
-/// program's order for Deposit, Reclaim and Forfeit.
 fn legacy_tail() -> Vec<AccountMeta> {
     vec![
         r(tm()),
@@ -340,7 +317,6 @@ pub fn draw_legacy_ix(
     }
 }
 
-/// `repay_with`: the Player's USDC account, for a drawn Loan; the four repayment accounts are then passed.
 pub fn reclaim_legacy_ix(
     k: &LegacyKeys,
     payer: &Pubkey,
@@ -489,7 +465,6 @@ impl LegacySetup {
         )
     }
 
-    /// The Draw's Quote: a legacy Card is bought back to mainnet's destination.
     pub fn draw_quote(&self, d: &CardDraw) -> kasor::quote::QuoteArgs {
         let mut quote = d.quote();
         if d.destination_owner.is_none() {
@@ -524,7 +499,6 @@ impl LegacySetup {
         self.w.h.send_logs(&player, &[&attestor], &ixs)
     }
 
-    /// Reclaim by the Player, paid for by `payer`, repaying when the Loan is drawn.
     pub fn reclaim(&mut self, payer: &Keypair, loan_number: u64) -> Result<Vec<String>, String> {
         let repay = self.loan().is_some_and(|l| l.principal > 0);
         let ix = reclaim_legacy_ix(
@@ -540,7 +514,6 @@ impl LegacySetup {
         self.w.h.send_logs(payer, &[&player], &[budget(), ix])
     }
 
-    /// The Sale's Quote: a legacy Card is bought back to mainnet's destination.
     pub fn sale_quote(&self, sale: &CardSale) -> kasor::quote::QuoteArgs {
         let mut quote = sale.quote();
         quote.destination_owner = pk(MAINNET_DESTINATION);
@@ -556,7 +529,6 @@ impl LegacySetup {
         )
     }
 
-    /// The account `cc_buyback` creates for the Sale's Quote, so a Quote is used once.
     pub fn quote_marker(&self, sale: &CardSale) -> Pubkey {
         let (_, digest) = self.signed_sale(sale);
         Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0
@@ -592,7 +564,6 @@ impl LegacySetup {
         self.send_settle(sale, &ixs)
     }
 
-    /// Sends settle instructions (possibly changed by the test) signed by the sale's caller and payer.
     pub fn send_settle(
         &mut self,
         sale: &CardSale,
@@ -611,7 +582,6 @@ impl LegacySetup {
         CardSale::new(self.player_key(), self.player_key(), price)
     }
 
-    /// A Sale by a stranger who also pays, after the Deadline has passed.
     pub fn sale_by_stranger(&mut self, price: u64) -> CardSale {
         let stranger = self.funded(5_000_000_000);
         let again = Keypair::from_bytes(&stranger.to_bytes()).unwrap();
@@ -630,7 +600,6 @@ impl LegacySetup {
         self.w.h.send_logs(caller, &[], &[budget(), ix])
     }
 
-    /// The time a forfeiture of this Loan opens.
     pub fn opening(&self) -> i64 {
         let l = self.loan().unwrap();
         l.window_end.max(l.drawn_at + 259_200) + 604_800
@@ -640,7 +609,6 @@ impl LegacySetup {
         self.w.h.token_balance_or_zero(&ata(owner, &self.k.mint))
     }
 
-    /// Copies the account at `from` to a new address and returns it.
     pub fn copy_account(&mut self, from: &Pubkey) -> Pubkey {
         let account = self.w.h.svm.get_account(from).unwrap();
         let copy = Pubkey::new_unique();
@@ -648,15 +616,12 @@ impl LegacySetup {
         copy
     }
 
-    /// PATCHED: the account's owner becomes `owner`.
     pub fn set_owner(&mut self, key: &Pubkey, owner: Pubkey) {
         let mut account = self.w.h.svm.get_account(key).unwrap();
         account.owner = owner;
         self.w.h.svm.set_account(*key, account).unwrap();
     }
 
-    /// PATCHED: the Card's MasterEdition is copied to another address and the mint names that copy as its mint and
-    /// freeze authority, so the edition's canonical address is the only thing wrong. The instructions below read it.
     pub fn use_a_copy_of_the_edition(&mut self) {
         let copy = self.copy_account(&self.k.edition.clone());
         let mint = self.k.mint;
@@ -667,12 +632,10 @@ impl LegacySetup {
         self.k.edition = copy;
     }
 
-    /// PATCHED: the Card's Metadata is copied to another address, which the instructions below read; the real one stays.
     pub fn use_a_copy_of_the_metadata(&mut self) {
         self.k.metadata = self.copy_account(&self.k.metadata.clone());
     }
 
-    /// Patches the Card's Metadata: `f` gets the data and the field offsets.
     pub fn patch_metadata(&mut self, f: impl FnOnce(&mut Vec<u8>, MetadataOffsets)) {
         let metadata = self.k.metadata;
         self.w.h.patch(&metadata, |d| {
@@ -694,7 +657,6 @@ pub fn legacy_drawn() -> LegacySetup {
     s
 }
 
-/// Puts `with` in the place of the account `key` in one instruction, for the tests that pass a substituted account.
 pub fn replace_account(ix: &mut Instruction, key: &Pubkey, with: Pubkey) {
     let at = ix
         .accounts

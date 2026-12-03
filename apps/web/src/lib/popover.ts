@@ -3,7 +3,6 @@ export type Box = { left: number; width: number; top: number; bottom: number };
 const MARGIN = 12;
 const GAP = 8;
 
-/** Position in viewport coordinates, leaving the actions below the button clear. */
 export function popoverPlacement(
   button: Box,
   pop: { width: number; height: number },

@@ -1,4 +1,3 @@
-// Ticket 43: `?ref=<code>` is kept in the browser through the rip and the borrow.
 import { describe, expect, it } from "vitest";
 import { captureReferral, currentReferral, parseRefCode, REF_LAPSE_MS } from "@/lib/referral";
 
@@ -29,7 +28,6 @@ describe("a referral code in the address", () => {
     const storage = memoryStorage();
     expect(captureReferral("?c=onepiece&ref=cardsio", storage, 1000)).toBe("cardsio");
     expect(currentReferral(storage, 2000)).toBe("cardsio");
-    // a visit without a code or with a bad one keeps the code there was
     captureReferral("?c=onepiece", storage, 3000);
     captureReferral("?ref=%3Cbad%3E", storage, 4000);
     expect(currentReferral(storage, 5000)).toBe("cardsio");

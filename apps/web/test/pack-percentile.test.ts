@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { pullStanding } from "../src/lib/packPercentile";
 import type { Pack } from "../src/lib/packs";
 
-// The $50 One Piece machine's published odds and tier ranges (devnet /api/machines, saved 2026-11-22).
 const pack = {
   code: "onepiece_50",
   name: "One Piece Pack",

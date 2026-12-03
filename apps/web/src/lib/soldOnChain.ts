@@ -6,7 +6,6 @@ import { USDC_MINT } from "./config";
 import { exitFromLogs } from "./exit";
 import { browserStore, recordSalePayout, type SoldRecord } from "./history";
 
-/** Use the amount already recorded, or recover the Player's own sale from its confirmed signature. */
 export async function readSalePayout(sale: SoldRecord, wallet: Address): Promise<bigint | undefined> {
   if (sale.refund !== undefined) return BigInt(sale.refund);
   if (!sale.signature) return undefined;
@@ -15,10 +14,8 @@ export async function readSalePayout(sale: SoldRecord, wallet: Address): Promise
   return amount;
 }
 
-/** A Card sold for this Player, read from the chain's own Settled event: the Bot's sale after a Deadline, or their give-up. */
 export type SettledSale = { card: string; price: bigint; received: bigint; at: number; signature?: string };
 
-/** The sales in a list of transactions' logs that belong to `player`, newest first as given; a repeated Card is listed once. */
 export function salesFromLogs(
   transactions: readonly { logs: readonly string[]; blockTime: number | null; signature?: string }[],
   player: string,
@@ -39,16 +36,10 @@ export function salesFromLogs(
   return out;
 }
 
-/**
- * The Cards sold for this Player that left a trace on the chain: a Settle that credited the Player's Claim account (the
- * Bot's sale after a Deadline). The Player's own give-up is recorded where it happens; the chain keeps no list of them.
- */
 export type SalesDeps = {
-  /** The newest signatures that touched the Player's Claim account, with their block times. */
   listSignatures: (
     player: Address,
   ) => Promise<{ signature: string; err: unknown; blockTime: number | null }[]>;
-  /** One transaction's logs; throws when the RPC refuses. */
   readLogs: (signature: string) => Promise<string[]>;
 };
 
@@ -86,12 +77,9 @@ export async function fetchSalesOnChain(player: Address, deps: SalesDeps = liveD
           signature: entry.signature,
         });
       } catch {
-        // The RPC refused one read (a rate limit, say): keep what was read so far and stop, rather than list nothing.
         break;
       }
     }
-  } catch {
-    // the history could not be listed: the sales this browser made itself are still shown
-  }
+  } catch {}
   return salesFromLogs(transactions, player);
 }

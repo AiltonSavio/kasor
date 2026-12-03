@@ -1,10 +1,3 @@
-// The browser checks start a Chromium with a throwaway profile under the temp folder, which is memory on the laptop. They
-// used to delete the profile in the instant they asked the browser to quit, so the browser wrote it back, and a run ended
-// by a signal (`timeout`) deleted nothing: on 2026-11-29 three scripts had left 69 profiles and 4.4 GB behind.
-//
-// No Chromium runs here: a small stand-in program does what matters (it writes into its profile, so does a helper it starts,
-// and it offers DevTools the way Chromium does). Each test still starts three node processes, which on a loaded machine
-// takes seconds, so nothing here waits a fixed time: every wait is for the thing itself, with a long limit.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -17,17 +10,13 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 const helper = fileURLToPath(new URL("../scripts/cdp.mjs", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "cleanup-test-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
-// This run's own name for its profiles: another worktree can be running the same test in the same temp folder.
 const NAME = `${basename(work)}-profile`;
-// Whatever a test that failed half way left running or lying about is removed, so it cannot fill the temp folder.
 const children: ChildProcess[] = [];
 afterEach(() => {
   for (const child of children.splice(0)) child.kill("SIGKILL");
   try {
     execFileSync("pkill", ["-9", "-f", `user-data-dir=${join(tmpdir(), NAME)}-`]);
-  } catch {
-    // none left, as it should be
-  }
+  } catch {}
   for (const left of readdirSync(tmpdir()).filter((f) => f.startsWith(`${NAME}-`))) {
     rmSync(join(tmpdir(), left), { recursive: true, force: true });
   }
@@ -73,10 +62,6 @@ if (helper) {
 );
 chmodSync(browser, 0o755);
 
-/**
- * Runs a script that starts the browser through the helper, prints what it got (or why it could not start), then does
- * `then`.
- */
 function run(then: string, options = "", env: Record<string, string> = {}) {
   const script = join(work, `run-${Math.random().toString(36).slice(2)}.mjs`);
   writeFileSync(
@@ -114,7 +99,6 @@ ${then}
     out += String(chunk);
     for (const look of waiting.splice(0)) look();
   });
-  /** The script's n-th line of output, once it is complete. */
   const line = (n: number) =>
     new Promise<string>((resolve) => {
       const look = () => {
@@ -124,25 +108,20 @@ ${then}
       };
       look();
     });
-  /** What the helper returned, or why it refused. */
   const answer = line(0).then(
     (first) => JSON.parse(first) as { profile: string; pid: number; cdpUrl: string; refused?: string },
   );
-  /** The browser as the helper returned it; a refusal fails the test with the helper's own reason. */
   const started = answer.then((a) => {
     if (a.refused) throw new Error(`the helper refused to start the browser: ${a.refused}`);
     return a;
   });
-  /** Why the helper refused, for the tests that expect it to. */
   const refused = answer.then((a) => a.refused);
-  /** The browser and its helper have both written into the profile. */
   const writing = line(1);
   const ended = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
   started.catch(() => undefined);
   return { child, started, refused, writing, ended };
 }
 const leftovers = () => readdirSync(tmpdir()).filter((f) => f.startsWith(`${NAME}-`));
-/** Waits until no process started for this run's profiles is left: the stand-in browser and its helper carry the profile's path. */
 async function everyProcessOfThisRunIsGone() {
   for (const end = Date.now() + 60_000; Date.now() < end; ) {
     try {
@@ -154,13 +133,7 @@ async function everyProcessOfThisRunIsGone() {
   }
   throw new Error("processes of this run's browsers are still there after 60 s");
 }
-/** A generous limit for a test that starts three node processes: seconds each on a loaded machine. */
 const SLOW = 90_000;
-/**
- * Waits until no process of the browser's group is left (the browser is started as the leader of its own group, so its
- * helper is in it), then says whether the profile is there. Only then is the answer final: a helper that is still dying
- * could write the profile back.
- */
 async function profileAfterEveryProcessIsGone(pid: number, profile: string) {
   for (const end = Date.now() + 60_000; Date.now() < end; ) {
     try {
@@ -232,18 +205,15 @@ describe("the address a check gets is the browser it launched", () => {
   it(
     "another browser already on the asked port: refused, never attached to, and nothing is left behind",
     async () => {
-      // somebody else's browser: it answers DevTools questions on its own port
       const other = createServer((_, res) =>
         res.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:1/devtools/browser/somebody-else" })),
       );
       await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
       const port = (other.address() as AddressInfo).port;
       try {
-        // 1. our browser cannot take the port, so it offers no DevTools, however long it is given (here 1.5 s)
         const taken = run("", `port: ${port}, waitMs: 1500`);
         expect(await taken.refused).toMatch(/did not open DevTools/);
         expect(await taken.ended).toBe(3);
-        // 2. a profile that names that port (a stale file, a race): the browser answering there is not ours
         const stale = run("", "", { FAKE_CLAIMS_PORT: String(port) });
         expect(await stale.refused).toMatch(/another browser/);
         expect(await stale.ended).toBe(3);

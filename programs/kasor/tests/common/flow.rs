@@ -25,7 +25,6 @@ pub fn setup() -> Setup {
     setup_with_player(Keypair::new())
 }
 
-/// `setup` with a chosen Player key, for tests whose figures depend on it (address searches cost by their bump).
 pub fn setup_with_player(player: Keypair) -> Setup {
     let mut s = held_with_player(player);
     let ix = deposit_card_ix(&s.player.pubkey(), &s.card, &s.collection);
@@ -33,7 +32,6 @@ pub fn setup_with_player(player: Keypair) -> Setup {
     s
 }
 
-/// A funded Pool, a Treasury, and the Card in `player`'s wallet, not yet deposited.
 pub fn held_with_player(player: Keypair) -> Setup {
     let mut w = initialized_with_treasury();
     let admin = w.admin.pubkey();
@@ -133,7 +131,6 @@ impl Attempt {
     }
 }
 
-/// The instructions of a Draw exactly as the Player would sign them now.
 pub fn build(s: &Setup, a: &Attempt) -> Vec<Instruction> {
     let sq = &a.signed.quote;
     let digest = quote_digest_for(
@@ -199,7 +196,6 @@ pub fn run(s: &mut Setup, a: &Attempt) -> Result<(), String> {
     s.w.h.send(&s.player, extra, &ixs)
 }
 
-/// A Loan that has been drawn: 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
 pub fn drawn() -> Setup {
     drawn_with_player(Keypair::new())
 }
@@ -213,7 +209,6 @@ pub fn drawn_with_player(player: Keypair) -> Setup {
 
 pub const DEBT: u64 = 30_300_000;
 
-/// Opens a second Loan on a copy of the Card at a new address, drawing 30 USDC against a Quote of 50 USDC.
 pub fn open_second_loan(s: &mut Setup) -> Pubkey {
     let card = Pubkey::new_unique();
     let player = s.player.pubkey();

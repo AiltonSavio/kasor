@@ -58,7 +58,6 @@ describe("the gates from the environment, for every server that signs Draws", ()
     const gate = attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: "2" });
     expect(gate.pnft).toEqual({ reviewedRuleSetRevision: 2, ccBuybackHash: hash });
     expect(describeGate(gate).pnft).toBe("rule set revision 2 reviewed");
-    // revision 0 is a real revision
     expect(attestorGateFromEnv({ ...base, PNFT_REVIEWED_RULE_SET_REVISION: "0" }).pnft).toEqual({
       reviewedRuleSetRevision: 0,
       ccBuybackHash: hash,

@@ -8,7 +8,6 @@ const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const A = TREASURY.mainnet;
 
 type Entry = { signature: string; blockTime: number; memo: string | null; err: unknown; micro: number };
-/** A fake chain: signatures newest first, each moving `micro` USDC into (or out of) the treasury. */
 function chain(entries: Entry[]): Rpc {
   return async (method, params) => {
     if (method === "getSignaturesForAddress") {
@@ -44,25 +43,25 @@ const deps = (rpc: Rpc) => ({ rpc });
 
 describe("resolving a pack market from the treasury account", () => {
   const entries = [
-    open(1, DAY0 + 86400 + 5, 999), // next day: outside
+    open(1, DAY0 + 86400 + 5, 999),
     open(2, DAY0 + 86399, 100),
-    { ...open(3, DAY0 + 5000, 50), memo: "[47] cc-x3:buyback", micro: -50e6 }, // payout out
-    open(4, DAY0 + 4000, 25, { err: { InstructionError: 1 } }), // failed
+    { ...open(3, DAY0 + 5000, 50), memo: "[47] cc-x3:buyback", micro: -50e6 },
+    open(4, DAY0 + 4000, 25, { err: { InstructionError: 1 } }),
     open(5, DAY0 + 3000, 250),
-    { ...open(6, DAY0 + 2000, 10), memo: null }, // not a pack purchase
+    { ...open(6, DAY0 + 2000, 10), memo: null },
     open(7, DAY0, 25),
-    open(8, DAY0 - 1, 999), // previous day: outside
+    open(8, DAY0 - 1, 999),
   ];
   const noisy = [
-    open(20, DAY0 + 9000, 0), // names the treasury, moves nothing into it
-    open(21, DAY0 + 8000, 0.01), // dust below the cheapest pack
-    open(22, DAY0 + 7000, -5), // pays out of it
+    open(20, DAY0 + 9000, 0),
+    open(21, DAY0 + 8000, 0.01),
+    open(22, DAY0 + 7000, -5),
     ...entries.slice(1, 7),
   ];
   it("adds up what packs paid in across pages, and prints the query", async () => {
     const t: Template = { kind: "volume", day: "2026-12-05", threshold: 374 };
     const r = await resolveTemplate(t, "mainnet", deps(chain(entries)));
-    expect(r.answer).toBe("yes"); // 100 + 250 + 25 = 375 > 374
+    expect(r.answer).toBe("yes");
     expect(r.lines.join("\n")).toContain("375");
     expect(r.lines.join("\n")).toContain(A);
   });

@@ -8,7 +8,6 @@ const PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 const DATA = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-/** A programdata account: the 45-byte header (state 3, slot, authority option), the program, then padding. */
 function programData(elf: Uint8Array, padding = 0): Uint8Array {
   const out = new Uint8Array(45 + elf.length + padding);
   out[0] = 3;

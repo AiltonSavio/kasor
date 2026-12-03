@@ -1,6 +1,3 @@
-// This browser's key for pack reservations (ticket 61): the server gives one reservation at a time to each key, so a
-// second tab is told a pack is already being bought before the wallet is asked twice. It is only a courtesy between
-// tabs: it can cancel this browser's own unpaid reservations and nothing else, and money never depends on it.
 const KEY = "kasor:holder";
 let memory: string | undefined;
 
@@ -31,7 +28,6 @@ function readOrMake(): string {
   }
 }
 
-/** The key all tabs of this browser share. Made under a Web Lock, so two fresh tabs cannot each make their own. */
 export async function holderKey(): Promise<string> {
   if (memory) return memory;
   if (typeof localStorage === "undefined") {

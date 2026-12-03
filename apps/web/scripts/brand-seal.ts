@@ -1,9 +1,4 @@
 /**
- * Writes the Kasor seal's files from `src/lib/seal.ts`, so the SVGs and icons cannot drift from the geometry the app draws:
- * public/brand/kasor-seal*.svg, src/app/icon.svg (the favicon), src/app/apple-icon.png (180 px) and
- * public/brand/kasor-seal-192.png / -512.png, and the maskable public/brand/kasor-seal-maskable-192.png / -512.png.
- * The PNGs are rasterised with `rsvg-convert` (librsvg), which must be on PATH.
- *
  * Run from apps/web: `npx tsx scripts/brand-seal.ts`
  */
 import { execFileSync } from "node:child_process";
@@ -16,7 +11,6 @@ const root = join(import.meta.dirname, "..");
 mkdirSync(join(root, "public/brand"), { recursive: true });
 for (const [path, svg] of Object.entries(BRAND_FILES)) writeFileSync(join(root, path), svg);
 
-// The icons a home screen shows are square and opaque: the seal on the page's near-black, with room around it.
 const scratch = mkdtempSync(join(tmpdir(), "kasor-seal-"));
 const tile = join(scratch, "tile.svg");
 const maskable = join(scratch, "maskable.svg");

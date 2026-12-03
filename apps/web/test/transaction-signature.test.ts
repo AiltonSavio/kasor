@@ -1,4 +1,3 @@
-// Ticket 46 review: a bet is kept pending under its transaction's signature before it is sent, read from the signed bytes.
 import {
   appendTransactionMessageInstructions,
   createTransactionMessage,

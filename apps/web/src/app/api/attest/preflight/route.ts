@@ -3,7 +3,6 @@ import { createLimiter, limitMessage } from "@/server/limiter";
 
 export const dynamic = "force-dynamic";
 
-/** The same numbers as the attest route: per network address and per Player. */
 const perIp = createLimiter({ windowMs: 60_000, max: 20 });
 const perPlayer = createLimiter({ windowMs: 10 * 60_000, max: 10 });
 
@@ -13,10 +12,6 @@ const refused = (retryAfterSecs: number) =>
     { status: 429, headers: { "retry-after": String(retryAfterSecs) } },
   );
 
-/**
- * A dry run before the Deposit: would this Player be refused a Draw of this size? It runs the checks that need no Loan and
- * no Quote, signs nothing and stores nothing. A courtesy, never a gate: the attest route keeps every check.
- */
 export async function POST(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   const ip = forwarded || request.headers.get("x-real-ip") || "unknown";

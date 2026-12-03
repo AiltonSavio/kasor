@@ -13,13 +13,6 @@ import {
 import { previewAmount } from "@/lib/walletPreview";
 import type { CoinGecko } from "./coingecko";
 
-/**
- * For a mainnet wallet and an amount of USDC due: what it is short, and for each token it holds the value, whether it can
- * pay the gap and why, in the Player's currency. Holdings come from Solana RPC; prices, liquidity and safety flags from
- * CoinGecko. Read-only: nothing here signs or sends.
- */
-
-/** A JSON-RPC call's `result`. */
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 
 const USDC = NETWORKS.mainnet.usdcMint;
@@ -27,12 +20,7 @@ const TOKEN_PROGRAMS = [
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
 ];
-/** SOL left in the wallet for the swap's fees and any account it opens. */
 export const SOL_KEPT_LAMPORTS = 20_000_000n;
-/**
- * Tokens priced per wallet (three `tokens/multi` requests at most), SOL first. Their values are unknown until priced, so a
- * wallet full of airdrops is cut in the order RPC lists them, and the report says how many were left out.
- */
 const MAX_TOKENS = 90;
 
 export { ATTRIBUTION };
@@ -40,39 +28,28 @@ export { ATTRIBUTION };
 export type TokenVerdict = {
   mint: string;
   symbol: string;
-  /** CoinGecko's picture of it, when it has one. */
   image?: string;
-  /** Base units that can be spent (SOL less what is kept for fees). */
   amount: string;
   decimals: number;
   valueUsd: number;
-  /** The value in the Player's currency. */
   value: string;
   verdict: VerdictKind;
   reason: string;
-  /** About how much of the token covers the gap, in base units, where it can pay or the market is thin. */
   spend?: string;
-  /** What that costs in the Player's currency. */
   cost?: string;
-  /** Market value of the buffered input used by the preview, in the requested currency. */
   previewCost?: string;
 };
 
 export type VerdictsReport = {
   wallet: string;
-  /** USDC base units. */
   due: string;
   usdcHeld: string;
   short: string;
-  /** The gap in the Player's currency. */
   gap: string;
-  /** The whole amount due in the Player's currency: a Pack's price, a Loan's debt. */
   dueLocal: string;
-  /** The USDC the wallet holds, in the Player's currency. */
   heldLocal: string;
   currency: string;
   tokens: TokenVerdict[];
-  /** Tokens held but not priced: past the first 90. */
   notListed: number;
   attribution: typeof ATTRIBUTION;
 };
@@ -81,7 +58,6 @@ type Holding = { mint: string; amount: bigint; decimals: number; frozen: boolean
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | undefined => (v && typeof v === "object" ? (v as Raw) : undefined);
 
-/** SOL (less what is kept for fees, with any wrapped SOL), USDC, and every other token with decimals and a balance. */
 async function readHoldings(
   wallet: string,
   rpc: Rpc,
@@ -97,7 +73,6 @@ async function readHoldings(
     ),
   ]);
   const lamports = BigInt(Number(obj(balance)?.value ?? 0));
-  // Per mint: what can move, and what sits in frozen accounts. A token only held frozen is listed as frozen.
   const byMint = new Map<string, { decimals: number; free: bigint; locked: bigint }>([
     [
       WSOL_MINT,
@@ -162,7 +137,6 @@ export async function readVerdicts(
     (h): VerdictInput => ({ ...h, market: markets.get(h.mint), gapUsd, now, money }),
   );
 
-  // Safety checks are read only for a token every other rule let through, the most valuable first, up to the cap.
   const toCheck = inputs
     .filter(needsSafetyRead)
     .map((input) => ({ input, valueUsd: verdictFor({ ...input, safety: "skipped" }).valueUsd }))

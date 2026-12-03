@@ -201,8 +201,6 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
   });
 });
 
-// Ticket 50: the guide's figures are the network's Config (declared per cluster in NETWORKS, then the live Config), worked
-// out of its share, cap and fee: devnet states 75%, a mainnet build the launch's 90% (ticket 16, decided 2026-11-29).
 describe("the figures follow the Config", () => {
   const MAINNET: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = NETWORKS.mainnet.limits;
 
@@ -219,9 +217,7 @@ describe("the figures follow the Config", () => {
 
   it("marks the most a $51 Card can borrow (the share, or the Loan cap when it is lower) where the gauge says", () => {
     const at = (limits: typeof MAINNET) => guideSteps(limits)[2]?.figure;
-    // 90% of $51 is $45.90, above the $35 cap: the cap is the most
     expect(at(MAINNET)).toMatchObject({ upTo: "Up to $35", cap: 35 / 51, fill: 30 / 51 });
-    // with no lower cap the mark is the share itself
     expect(at({ ...MAINNET, maxLoan: 500_000_000n })).toMatchObject({ upTo: "Up to $45.90", cap: 0.9 });
     expect(at(SPEC_LIMITS)).toMatchObject({ upTo: "Up to $38.25", cap: 0.75 });
   });
@@ -247,7 +243,6 @@ describe("swiping between steps", () => {
   it("a finger moving mostly sideways is the guide's, not the browser's (no pan, no fling that would eat the next tap)", () => {
     expect(sidewaysMove(-20, 3)).toBe(true);
     expect(sidewaysMove(15, -10)).toBe(true);
-    // a tap's jitter, and a move up or down (a tall step scrolls), stay the browser's
     expect(sidewaysMove(4, 1)).toBe(false);
     expect(sidewaysMove(12, 30)).toBe(false);
   });
@@ -315,7 +310,6 @@ describe("tapping a side of the guide (ticket 103)", () => {
 
 describe("the centring the layout check measures", () => {
   it("is the distance between the block's middle and the middle of the space between the bar and the button", () => {
-    // bar ends at 15, Next starts at 776: the middle is 395.5
     expect(centreOffset({ barBottom: 15, nextTop: 776, blockTop: 100, blockBottom: 691 })).toBe(0);
     expect(centreOffset({ barBottom: 15, nextTop: 776, blockTop: 300, blockBottom: 711 })).toBe(110);
     expect(centreOffset({ barBottom: 15, nextTop: 776, blockTop: 20, blockBottom: 500 })).toBe(-135.5);

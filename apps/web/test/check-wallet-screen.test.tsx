@@ -84,7 +84,6 @@ it.each([false, true])(
     document.body.append(host);
     const root = createRoot(host);
     const press = async (label: string) => {
-      // A button's name as read aloud: a wallet's letter mark is hidden from it.
       const named = (b: HTMLButtonElement) => {
         const copy = b.cloneNode(true) as HTMLElement;
         for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();

@@ -14,17 +14,14 @@ import type { LoanExit } from "../src/chain";
 import { Harness, T0 } from "./bot-harness";
 import { CARD, REAL_QUOTE, TREASURY_WALLET, USDC_MINT } from "./support";
 
-/** Two more Cards, for the tests with several Loans. Neither is an account any instruction names. */
 const CARD_B = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
 const CARD_C = address("HZ5diKa4mpoTfoWvCqZcvs2bcx396VcDt7Agf62u66DV");
 const BIG = { discoveryIntervalSecs: 100_000_000 };
-/** The Loan `Harness.create` makes was drawn at T0 - 900 and its window ends at T0 + 3600: ten days after the Draw wins. */
 const START = Number(forfeitStart(BigInt(T0 + 3_600), BigInt(T0 - 900)));
 const quoteAt = (price: string): QuoteOutcome => ({
   kind: "quote",
   quote: { ...REAL_QUOTE, price } as unknown as CollectorCryptSettleQuote,
 });
-/** The only "no covering Quote" there is: a real, valid Quote one base unit under principal plus fee (20.20 USDC). */
 const noQuote: QuoteOutcome = quoteAt("20199999");
 const unknown = (cause: QuoteFailure, status = 503): QuoteOutcome => ({
   kind: "unavailable",
@@ -32,7 +29,6 @@ const unknown = (cause: QuoteFailure, status = 503): QuoteOutcome => ({
   status,
   detail: cause,
 });
-/** Seconds the Bot waits after the forfeiture time before it sends, so the cluster's clock is surely past it. */
 const SLACK = 45;
 const SEND = START + SLACK;
 
@@ -41,7 +37,6 @@ const FORFEIT_DISCRIMINATOR = (instructions: readonly Instruction[]) => {
   return getForfeitInstructionDataDecoder().decode(data);
 };
 
-/** Ticks at each moment the Bot asks to be woken, until `to`, then once at `to`. */
 async function advance(h: Harness, to: number) {
   while (h.now < to) {
     const wake = await h.bot.tick();
@@ -60,7 +55,6 @@ async function discovered(loanOverrides = {}, settings = {}) {
 describe("the time of forfeiture", () => {
   it("is ten days after the Draw here, the same arithmetic as the program", () => {
     expect(START).toBe(T0 - 900 + 259_200 + 604_800);
-    // a later window end wins: window end plus seven days
     expect(Number(forfeitStart(BigInt(T0 + 500_000), BigInt(T0 - 900)))).toBe(T0 + 500_000 + 604_800);
   });
 });
@@ -210,7 +204,6 @@ describe("a Settle always comes first", () => {
       expect(h.alerts.filter((a) => a.event === "forfeit-held-unknown-quote")).toHaveLength(1);
       expect(h.alerts.find((a) => a.event === "forfeit-held-unknown-quote")?.lastReason).toBe(cause);
       const asked = h.quoteCalls;
-      // ten days on: still no forfeit, still asking, and one alert a day at most
       for (let day = 1; day <= 10; day++) {
         const at = SEND + day * 86_400;
         while (h.now < at) {
@@ -323,7 +316,6 @@ describe("a Settle always comes first", () => {
     expect(h.sent).toHaveLength(1);
     expect(h.events("loan-forfeit-sent")).toHaveLength(0);
     expect(h.alerts.filter((a) => a.event === "settle-failed")).toHaveLength(1);
-    // at the forfeiture time it says again that the Loan is held for a person
     expect(h.alerts.filter((a) => a.event === "forfeit-held-covering-quote")).toHaveLength(1);
     h.now = START + 1_000_000;
     await h.bot.tick();
@@ -384,7 +376,6 @@ describe("a Settle whose outcome is uncertain", () => {
     h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
-    // our own Settle, seen late: logged as settled, not as someone else's
     expect(h.events("loan-settled")).toHaveLength(1);
     expect(h.events("loan-settled")[0]?.fields).toMatchObject({ late: true, signature: "UNC" });
   });
@@ -401,7 +392,6 @@ describe("a forfeit that fails", () => {
     expect(h.alerts.filter((a) => a.event === "forfeit-failed")).toHaveLength(1);
     expect(h.events("forfeit-failed")[0]).toMatchObject({ level: "error" });
     expect(h.events("forfeit-failed")[0]?.fields).toMatchObject({ programError: "CardFrozen" });
-    // still there
     expect([...h.loans.values()].every((l) => l.state === LoanState.Drawn)).toBe(true);
     h.now = wake;
     const next = await h.bot.tick();
@@ -602,8 +592,6 @@ describe("a Quote counts as under the debt only if it was good enough to settle 
   });
 
   describe("a Quote the Bot cannot validate is still settled on when its price covers the debt", () => {
-    // `cc_buyback` checks the Quote itself and the payout rule checks the real USDC increase, so settling is safe; refusing
-    // to would stop every Settle the day Collector Crypt changed the policy's layout or the message prefix.
     const covering = 50_000_000n;
     const variants: [string, (h: Harness) => Promise<void>][] = [
       [
@@ -655,7 +643,6 @@ describe("a Quote counts as under the debt only if it was good enough to settle 
     it("settles at exactly the debt, and forfeits only below it, when the Quote cannot be validated", async () => {
       const at = await discovered();
       await quoteFor(at, { price: 20_200_000n, expiresAt: T0 + 5_000, key: await generateKeyPair() });
-      // after the recovery time, when a price that covers the debt is enough
       at.now = T0 + 3_100;
       await at.bot.tick();
       expect(at.sent).toHaveLength(1);
@@ -739,7 +726,6 @@ describe("the switch counts an unbroken run of unknown answers", () => {
     h.now = T0 + 602;
     await advance(h, SEND + WEEK);
     expect(h.events("loan-forfeit-sent")).toHaveLength(0);
-    // the first answer that is unknown starts the run, at the next time the Bot asks
     h.quote = () => unknown("insufficient-float");
     h.sendResult = () => ({ ok: true, signature: "SIG" });
     const first = await h.bot.tick();
@@ -751,7 +737,6 @@ describe("the switch counts an unbroken run of unknown answers", () => {
     expect(h.events("loan-forfeit-sent")).toHaveLength(0);
     await advance(h, startOfRun + WAIT);
     expect(h.events("loan-forfeit-sent")).toHaveLength(1);
-    // it ticks through a simulated week, about 4 s on an idle laptop, so the default 5 s fails it under load
   }, 30_000);
 
   it("any valid Quote that is not under the debt starts the count again", async () => {
@@ -759,18 +744,14 @@ describe("the switch counts an unbroken run of unknown answers", () => {
     h.quote = () => unknown("api-down");
     h.now = SEND;
     await h.bot.tick();
-    // most of the way to the switch, a covering Quote arrives and its Settle fails
     h.quote = () => quoteAt("28050000");
     h.sendResult = () => ({ ok: false, error: "simulation failed", programError: "AllowanceExhausted" });
     await advance(h, SEND + WAIT - 3_600);
     const resetAt = h.now;
-    // then the answers are unknown again: the run starts over from here
     h.quote = () => unknown("api-down");
     h.sendResult = () => ({ ok: true, signature: "SIG" });
-    // a day short of the switch counted from the covering Quote, nothing is forfeited, though the first unknown answer is old
     await advance(h, resetAt + WAIT - 1);
     expect(h.events("loan-forfeit-sent")).toHaveLength(0);
-    // and a run that has gone unbroken for the whole wait since then does forfeit
     await advance(h, resetAt + WAIT + 21_600 + 1);
     expect(h.events("loan-forfeit-sent")).toHaveLength(1);
   });
@@ -841,7 +822,6 @@ describe("a settle state that cannot be read", () => {
 describe("the email", () => {
   const LEFT = "ana@example.com";
   const SIG = "A".repeat(64);
-  /** The Deadline is T0 + 600; the message waits until 15 minutes after it. */
   const NOTICE_AT = T0 + 600 + 900;
   const leave = async (
     h: Harness,
@@ -866,7 +846,6 @@ describe("the email", () => {
     h.now = T0 + 602;
     const wake = await h.bot.tick();
     expect(h.mails).toHaveLength(0);
-    // an attempt is scheduled for the moment the message is due
     expect(wake).toBeLessThanOrEqual(NOTICE_AT);
     h.now = NOTICE_AT - 1;
     await h.bot.tick();
@@ -1189,7 +1168,6 @@ describe("a Settle that was sent is written down before it is broadcast", () => 
     h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
-    // once the cluster says it never landed, the Loan goes on
     h.statuses.set("BROADCAST1", "failed");
     h.now = SEND + 60;
     await h.bot.tick();
@@ -1209,13 +1187,11 @@ describe("one Loan that throws does not stop the others", () => {
     h.quote = () => quoteAt("28050000");
     h.now = T0 + 602;
     const wake = await h.bot.tick();
-    // the Loan after the failing one was settled in the same pass
     expect(h.events("loan-settled")).toHaveLength(1);
     expect(h.events("loan-settled")[0]?.fields.card).toBe(other);
     expect(h.events("loan-job-failed")).toHaveLength(1);
     expect(h.alerts.filter((a) => a.event === "loan-job-failed")).toHaveLength(1);
     expect(wake - h.now).toBeGreaterThanOrEqual(15);
-    // backoff per Loan: the wait grows and is capped, and the alert is not repeated
     const waits: number[] = [];
     for (let i = 0; i < 6; i++) {
       h.now = wake > h.now ? Math.max(h.now + 1, await h.bot.tick()) : h.now + 1;

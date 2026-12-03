@@ -1,5 +1,3 @@
-// Ticket 68: a real Phoenix trade is never called practice, and its liquidation price is Phoenix's own. Ana's Loan 3 opened
-// SOL Up at 3x on Phoenix at $71.40; Phoenix liquidates it at $47.60.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PhoenixTradePanel } from "../src/components/PhoenixTradePanel";
@@ -168,7 +166,6 @@ describe("followPhoenixTrade: the live Card follows the position on Phoenix", ()
   });
 
   it("ticket 69: an open position stays followed whatever happened to the Loan", () => {
-    // At the Deadline the Card is sold back; the trade is Phoenix's and the Player's, and the Card keeps following it.
     expect(followPhoenixTrade(onPhoenix, state("126"), 75_000_000n, 9_000, 0).trade.status).toBe("open");
   });
 

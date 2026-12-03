@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 97: the tab bar is put away while a full-screen flow is up, and comes back when it ends.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";

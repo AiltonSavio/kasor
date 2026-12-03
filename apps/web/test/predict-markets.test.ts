@@ -7,7 +7,6 @@ import { ROUNDS_ENABLED } from "../src/lib/predict/switches";
 import { type FixtureMarket as Market, real, rounds } from "./helpers/predict-fixtures";
 
 const HOUR = 3600;
-// The Polymarket lists in the fixture were read at this moment (Unix seconds); the Deadline is 64 hours later, as for a Card pulled just now.
 const NOW = BigInt(Math.floor(real.now));
 const DEADLINE = NOW + 64n * 3600n;
 
@@ -27,7 +26,6 @@ function market(id: string, closeInHours: number, extra: Partial<Market> = {}): 
     ...extra,
   };
 }
-/** A game or an event with two options, the least an event may have to be listed. */
 const two = (m: Market, other: Partial<Market> = {}): Market[] => [
   m,
   { ...m, marketId: `${m.marketId}-b`, ...other },
@@ -235,7 +233,6 @@ describe("the BTC rounds (switched on for these tests)", () => {
       selectChoices(live(before), { now: before, deadline: before + 64n * 3600n, rounds: true }),
     ).toEqual([]);
     const closeAt = BigInt(first.markets[0].closeTime);
-    // rounds run back to back, so another may open the second this one closes; this one is not offered
     expect(
       ids(selectChoices(live(closeAt), { now: closeAt, deadline: closeAt + 64n * 3600n, rounds: true })),
     ).not.toContain(first.eventId);
@@ -284,7 +281,6 @@ describe("the BTC rounds (switched on for these tests)", () => {
 });
 
 describe("short series are rounds by another name", () => {
-  // A real listing read from the API at 13:05 ET on 24 Nov 2026: Polymarket's "Bitcoin Up or Down" over five minutes, tagged `5m`.
   const listed = JSON.parse(
     readFileSync(new URL("./fixtures/predict-updown-event.json", import.meta.url), "utf8"),
   );

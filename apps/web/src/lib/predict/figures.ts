@@ -7,9 +7,7 @@ export type BetFiguresRead = {
   entryPriceUsd: bigint | null;
   markPriceUsd: bigint | null;
   valueUsd: bigint | null;
-  /** Profit or loss in USD micro-units, null while it is not known. */
   pnlUsd: bigint | null;
-  /** What the bet pays if it wins: a dollar a contract. */
   paysIfRightUsd: bigint | null;
 };
 
@@ -21,16 +19,10 @@ type Stored =
   | { kind: "order"; amount: bigint; contractsMicro: bigint | null }
   | { kind: "failed" };
 
-/**
- * The numbers under the live Card's big figure. On the real route they are the API's own (average price, mark price, value, profit);
- * in the sandbox they are worked from the real market's price now. A win is the payout less what was paid, a loss is minus what was
- * paid, a cancelled market is zero; while the order has not filled nothing is claimed.
- */
 export function computeFigures(input: {
   stored: Stored;
   state: BetState;
   position?: Position;
-  /** The market's price now, per side, in the sandbox. */
   live?: { yes: bigint | null; no: bigint | null };
 }): BetFiguresRead {
   const { stored, state, position, live } = input;

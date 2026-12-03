@@ -1,5 +1,3 @@
-//! `draw_pnft`: the same checks and accounting as `draw` (one implementation), with the pNFT read from the Custody's
-//! token account and the Metadata instead of a Core asset.
 mod common;
 
 use common::*;
@@ -65,7 +63,6 @@ fn the_pnft_must_be_in_the_custody() {
 
 #[test]
 fn the_rule_set_is_read_from_the_metadata_at_the_draw() {
-    // Repointed after the Deposit to a rule set that is not allowed: the Draw is refused.
     let mut s = pnft_deposited();
     let metadata = s.k.metadata;
     s.w.h.patch(&metadata, |d| {
@@ -79,7 +76,6 @@ fn the_rule_set_is_read_from_the_metadata_at_the_draw() {
         "the Metadata was repointed",
     );
 
-    // Repointed to none: allowed, and the Draw passes it on as absent.
     let mut s = pnft_deposited();
     s.w.h.patch(&metadata, |d| {
         let at = rule_set_tag_offset(d);
@@ -107,7 +103,6 @@ fn the_metadata_must_be_the_mints_canonical_one() {
 
 #[test]
 fn a_loan_of_the_other_standard_is_refused_both_ways() {
-    // A pNFT Loan, the Core `draw`: refused by name before anything moves.
     let mut s = pnft_deposited();
     let player = s.player_key();
     let attestor =
@@ -134,7 +129,6 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_refused(result, "WrongCardStandard", "Core draw of a pNFT Loan");
     assert_eq!(s.loan().unwrap().state, LoanState::Deposited);
 
-    // A Core Loan, `draw_pnft`: refused by name.
     let mut c = setup();
     let player = solana_sdk::signature::Keypair::from_bytes(&c.player.to_bytes()).unwrap();
     let k = Keys::new(
@@ -161,8 +155,6 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_eq!(loan(&c.w, &c.card).unwrap().state, LoanState::Deposited);
 }
 
-/// Draw lends only against a Card that can still leave: the Custody's TokenRecord must be the canonical one, unlocked, with
-/// no delegate and no locked transfer. Only the record changes in each case.
 #[test]
 fn a_custody_record_that_is_locked_delegated_or_transfer_locked_blocks_the_draw() {
     type Change = Box<dyn Fn(&mut Vec<u8>)>;
@@ -221,8 +213,6 @@ fn the_custody_record_passed_to_the_draw_must_be_the_canonical_one() {
     );
 }
 
-/// Every holder check at Draw reads the Custody's own associated token account: any other account holding the pNFT for the
-/// Custody is refused by name, and a 47-byte TokenRecord (the older form) is read as the clean record it is.
 #[test]
 fn the_pnft_must_rest_in_the_custodys_associated_token_account() {
     let mut s = pnft_deposited();
@@ -248,7 +238,7 @@ fn a_47_byte_custody_record_is_read_as_the_clean_record_it_is() {
     let record = s.k.custody_record;
     s.w.h.patch(&record, |d| {
         d.truncate(47);
-        d[2] = 1; // locked
+        d[2] = 1;
     });
     refused(
         &mut s,
@@ -258,8 +248,6 @@ fn a_47_byte_custody_record_is_read_as_the_clean_record_it_is() {
     );
 }
 
-/// A pNFT Draw refuses a Quote whose memo the pNFT Settle would refuse, so nothing is lent against a sale price that
-/// cannot be used.
 #[test]
 fn a_quote_memo_the_pnft_settle_would_refuse_is_refused_at_the_draw() {
     let mut s = pnft_deposited();
@@ -271,8 +259,6 @@ fn a_quote_memo_the_pnft_settle_would_refuse_is_refused_at_the_draw() {
     s.draw(&d).expect("a memo of 100 bytes");
 }
 
-/// The Player pays for the Claim account when it is missing: a Player that is not a plain wallet is refused by name
-/// before anything moves, not by the System program late in the transaction.
 #[test]
 fn a_player_that_is_not_a_plain_wallet_cannot_pay_for_the_claim_account() {
     let mut s = pnft_deposited();

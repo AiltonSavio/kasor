@@ -1,5 +1,3 @@
-// DEV ONLY: the live Card, the overdue live Card and the three closed Loans with fixed data and no chain, for design checks.
-// Devnet cannot run a Draw under terms version 3 until the program is upgraded, so these screens are verified here.
 "use client";
 
 const DEV_SIGNATURE =
@@ -136,12 +134,10 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   if (process.env.NODE_ENV === "production") notFound();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  // `?unpinned` lets a whole-page screenshot show every row of a receipt, not the pinned buttons over them.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("unpinned"))
       document.documentElement.setAttribute("data-unpinned", "");
   }, []);
-  // The clock is read after the page has mounted, so the server's render and the browser's agree.
   if (!mounted) return null;
   const NOW = BigInt(Math.floor(Date.now() / 1000));
   const trade = openSimulatedTrade({
@@ -176,7 +172,6 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       />
     );
   }
-  // Ticket 113: the live Loan owes $30.30 and the wallet holds $18.10 of USDC, $12.20 short: the line under Repay, then the sheet on it.
   const repayToken = /^repay-token(?:-(list|quote))?$/.exec(state);
   if (repayToken) {
     const sheet = repayToken[1] ? (TOKEN_PAY[repayToken[1]] as SheetState) : undefined;
@@ -226,7 +221,6 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       </>
     );
   }
-  // Ticket 69, a real trade on Phoenix: phoenix-<open|back|short|left|liquidated|sold>.
   const phoenixState = /^phoenix-(open|back|short|left|liquidated|sold)$/.exec(state)?.[1];
   if (phoenixState) {
     const real: SimulatedTrade = {

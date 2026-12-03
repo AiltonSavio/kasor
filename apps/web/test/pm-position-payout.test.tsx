@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 46 review: while the Loan is open its winnings are taken with the Repay, from the result panel, so the position shows no
-// second payout button that would pay the wallet and leave the debt open. Once the Loan has closed the payout is here again.
 import { PublicKey } from "@solana/web3.js";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";

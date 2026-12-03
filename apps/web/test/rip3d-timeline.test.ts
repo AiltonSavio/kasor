@@ -43,14 +43,11 @@ describe("phaseAt", () => {
     expect(phaseAt(RIP_DURATION_MS + 60_000).t).toBe(1);
   });
 
-  // Ailton, 2026-11-30: "I don't like the white blink". The slab's glow swells behind it and falls back; nothing whitens the
-  // frame (the full-window white-out of 2026-11-24 is gone).
   it("swells the slab's own glow behind it and lets it fall back, with no white-out", () => {
     expect(exposureAt(2199)).toEqual({ glow: 0 });
     expect(exposureAt(2600).glow).toBeGreaterThan(0.2);
     expect(exposureAt(2900).glow).toBeGreaterThan(0.9);
     expect(exposureAt(3600)).toEqual({ glow: 0 });
-    // The glow only ever spreads and then recedes: no frame where it jumps.
     let last = 0;
     for (let ms = 2200; ms < 3600; ms += 10) {
       const g = exposureAt(ms).glow;

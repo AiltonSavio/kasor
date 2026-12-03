@@ -1,9 +1,3 @@
-// Whether a transaction is the delivery of one Purchase's Card (ticket 61). Collector Crypt's `openPack` answer names a
-// Card and a sending transaction; nothing in the answer is believed until that transaction, read from the chain, is exactly
-// the captured shape (61/facts-e1-e7.md, E2): compute budget, one transfer of this Card to this wallet, one Memo
-// "<this Purchase's memo>:send:r<64 hex>", compute budget, signed by Collector Crypt's wallet, with no error.
-// The transfer is a Core Transfer, or for a pNFT one Token Metadata instruction after which the wallet holds the token.
-
 export type DeliveryExpectation = { memo: string; card: string; wallet: string; feePayer: string };
 export type DeliveryCheck =
   | { ok: true; slot: number }
@@ -25,7 +19,6 @@ const obj = (v: unknown): Json | undefined =>
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const no = (reason: string, unknownShape = false): DeliveryCheck => ({ ok: false, reason, unknownShape });
 
-/** `tx` is a `getTransaction` answer with `encoding: "jsonParsed"`. */
 export function checkDelivery(tx: unknown, expected: DeliveryExpectation): DeliveryCheck {
   const root = obj(tx);
   const meta = obj(root?.meta);
@@ -73,7 +66,6 @@ export function checkDelivery(tx: unknown, expected: DeliveryExpectation): Deliv
     if (transfer.data !== PNFT_TRANSFER_DATA)
       return no("the token instruction is not the transfer seen on a delivery", true);
     if (!accounts.includes(expected.card)) return no("the transfer moves another Card");
-    // both lists must be there: an answer without them says nothing about who held the Card before
     if (!Array.isArray(meta.preTokenBalances) || !Array.isArray(meta.postTokenBalances)) {
       return no("the sending transaction came without its token balances");
     }

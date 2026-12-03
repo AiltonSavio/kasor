@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// QA S5: a disabled primary button kept its dimmed brass fill but its label was dark ink on it (about 1.05:1). The label of
-// every disabled button must read at 4.5:1 on its own dimmed fill; the colours are computed from the CSS tokens.
-
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
 type Rgb = [number, number, number];
@@ -24,7 +21,6 @@ function parseHex(hex: string): Rgb {
   return [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16)) as Rgb;
 }
 
-/** Splits "a 70%, b" at the top-level commas. */
 function splitArgs(text: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -77,7 +73,6 @@ function contrast(a: Rgb, b: Rgb): number {
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 }
 
-/** The font size (px) and weight a button block sets, read from its plain declarations. */
 function type(selector: string): { size: number; weight: number } {
   const block =
     css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
@@ -107,8 +102,6 @@ describe("disabled buttons stay readable", () => {
     });
   }
 
-  // Ailton, 2026-12-02: on "Need $200 more" the dimmed fill was right but its words, full brass, looked brighter than the
-  // button that can be pressed. A disabled primary's label is a quieter brass than the live fill.
   it(".btn.primary: the disabled label is dimmer than the live brass", () => {
     const scope = new Map([...base, ...declarations(".btn.primary")]);
     const ink = resolve(scope.get("--btn-ink-disabled") ?? "", scope);

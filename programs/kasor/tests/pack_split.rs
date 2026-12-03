@@ -1,6 +1,3 @@
-// Ticket 77, ADRs 0006 and 0007: a Pack Split. One pack, one question with 2 to 6 answers, one Player per answer at the
-// price Kasor's server set. This file covers what happens before the pack is bought: the settings, opening, joining,
-// cancelling and the refunds when an answer stays empty.
 mod common;
 
 use common::split::*;
@@ -8,8 +5,6 @@ use common::*;
 use solana_sdk::signature::{Keypair, Signer};
 
 const PRICES: [u64; 4] = [13 * USDC, 7_500_000, 2_750_000, 1_750_000];
-
-// ---------------------------------------------------------------- settings
 
 #[test]
 fn only_the_admin_creates_the_split_settings_and_only_once_the_treasury_is_set() {
@@ -111,8 +106,6 @@ fn a_pot_above_the_in_flight_cap_cannot_open_and_a_rotated_server_lets_nobody_jo
     );
 }
 
-// ---------------------------------------------------------------- open
-
 #[test]
 fn ana_opens_a_split_at_the_servers_prices_and_pays_for_her_answer() {
     let mut s = splits();
@@ -192,8 +185,6 @@ fn an_open_is_refused_without_the_server_or_on_prices_the_split_cannot_hold() {
     );
 }
 
-// ---------------------------------------------------------------- join
-
 #[test]
 fn players_take_the_empty_answers_at_their_prices_and_the_split_is_full_when_all_are_held() {
     let mut s = splits();
@@ -253,8 +244,6 @@ fn a_join_is_refused_for_a_taken_answer_a_second_answer_a_wrong_price_or_a_close
         "after the join window",
     );
 }
-
-// ---------------------------------------------------------------- cancel and refunds
 
 #[test]
 fn ana_cancels_while_alone_and_not_once_someone_joined() {
@@ -356,8 +345,6 @@ fn when_an_answer_stays_empty_each_holder_takes_back_exactly_their_own_price_onc
     assert_eq!(s.w.h.token_balance(&ana_token), 50 * USDC);
     assert_eq!(s.w.h.token_balance(&escrow_address(0)), 0);
 }
-
-// ---------------------------------------------------------------- the pack payment
 
 use anchor_spl::associated_token::get_associated_token_address;
 use kasor::state::SplitState;
@@ -529,13 +516,10 @@ fn a_payment_is_refused_before_the_split_is_full_after_its_buy_window_above_the_
     refused(s.pay(0), "NotSplitServer", "a server key rotated away");
 }
 
-// ---------------------------------------------------------------- the Card
-
 fn paid(terms: kasor::state::SplitTerms) -> (Splits, Vec<Keypair>) {
     let mut s = splits();
     let players = s.full_with(terms, &PRICES);
     s.pay(0).unwrap();
-    // the Card Collector Crypt delivers lands with the split
     s.w.h.place_card(&split_address(0));
     (s, players)
 }
@@ -581,7 +565,6 @@ fn a_value_answer_must_agree_with_collector_crypts_signed_quote() {
     let (mut s, players) = paid(tier_terms());
     let (ben, carla) = (players[1].pubkey(), players[2].pubkey());
     let server = s.server.pubkey();
-    // insured $42 at an 85% buyback is a $35.70 Quote: Uncommon ($30 to $55)
     let (quote, ed) = split_quote(&s.w, 0, 35_700_000);
     refused(
         s.w.h.send(
@@ -618,7 +601,6 @@ fn a_value_answer_must_agree_with_collector_crypts_signed_quote() {
 fn the_bound_itself_belongs_to_the_higher_answer() {
     let (s, _) = paid(tier_terms());
     let split = pack_split(&s.w, 0);
-    // $30 insured is $25.50 at 85%
     assert!(kasor::instructions::split_delivery::price_in_answer(
         &split, 1, 25_500_000
     ));
@@ -721,7 +703,6 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
         "before the deadline",
     );
     s.w.h.set_time(NOW + 86_401);
-    // a stray dollar someone sent the reserve must not block the last payout
     s.w.h.set_token_amount(&reserve_address(0), 26 * USDC);
     for (answer, p) in players.iter().enumerate() {
         let token = get_associated_token_address(&p.pubkey(), &pk(USDC_MINT));
@@ -788,7 +769,6 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
         )
         .unwrap();
     assert_eq!(s.w.h.card_owner(), treasury, "the late Card is Kasor's");
-    // a stray Card released first does not block the pack's own
     s.w.h.place_card(&split_address(0));
     s.w.h
         .send(
@@ -800,10 +780,6 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
     assert_eq!(s.w.h.card_owner(), treasury);
 }
 
-/// Ticket 116: a pack can hand out a legacy Token Metadata NFT (mainnet `pokemon_25`, `_50`, `_500`, `_1000`). The split
-/// moves only a Core asset (ADR 0006), so a legacy pull lands in the split's token account and is never confirmed: the
-/// program refuses it as not a Core asset, the Players are reimbursed from Kasor's pool when the decide window closes, and
-/// the Card stays with the split, as a pNFT pull does. The server's runner raises `split-card-not-core` for it.
 #[test]
 fn a_legacy_pull_is_never_confirmed() {
     let (mut s, players) = paid(attested_terms());

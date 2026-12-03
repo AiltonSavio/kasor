@@ -1,9 +1,7 @@
 export type Phase = "idle" | "torn" | "wind" | "burst" | "rise" | "details" | "flip" | "done";
 
 type Mark = { phase: Exclude<Phase, "idle">; startMs: number };
-/** The pack bursts here; the slab leaves it at the same moment, back first, and comes toward the viewer. */
 export const BURST_MS = 2200;
-/** The slab is nearest the viewer and the glow fills the frame; from here it settles into its hover. */
 export const NEAREST_MS = 2900;
 export const SETTLE_MS = 3000;
 const hoverStarts = 3900;
@@ -32,10 +30,6 @@ function ramp(start: number, end: number, ms: number) {
   return t * t * (3 - 2 * t);
 }
 
-/**
- * The slab's own glow: it swells behind the card as it comes out of the pack and falls back onto it. `glow` is how far it has
- * swelled, 0 to 1. It never whitens the frame: Ailton, 2026-11-30, "I don't like the white blink".
- */
 export function exposureAt(ms: number) {
   const tent = (a: number, peak: number, b: number) =>
     ms <= peak ? ramp(a, peak, ms) : 1 - ramp(peak, b, ms);
@@ -56,13 +50,10 @@ export const RIP_DURATION_MS = PHASES.at(-1)!.startMs;
 
 export interface PhaseClock {
   phase: Phase;
-  /** 0 at the start of the phase, 1 at its end. */
   t: number;
-  /** ms since the phase began. */
   elapsed: number;
 }
 
-/** The phase playing `msSinceRip` after the tear; `null` means the pack is still whole. */
 export function phaseAt(msSinceRip: number | null, phases = PHASES): PhaseClock {
   if (msSinceRip === null) return { phase: "idle", t: 0, elapsed: 0 };
   let index = 0;
@@ -74,14 +65,11 @@ export function phaseAt(msSinceRip: number | null, phases = PHASES): PhaseClock 
   return { phase: current.phase, t: elapsed / (next.startMs - current.startMs), elapsed };
 }
 
-/** The airborne pouch waits here until the real Card is ready. */
 export const HOLD_AT_MS = PHASES.find((p) => p.phase === "burst")!.startMs - 1;
 
-/** The time the sequence plays at: the real time since the tear, but never past the hold while there is no Card. */
 export const heldElapsed = (elapsedMs: number, cardReady: boolean): number =>
   cardReady ? elapsedMs : Math.min(elapsedMs, HOLD_AT_MS);
 
-/** Advance from the frame actually shown. Time spent waiting for the image cannot skip the burst or the reveal. */
 export function advanceAfterTear(
   playedMs: number,
   frameMs: number,

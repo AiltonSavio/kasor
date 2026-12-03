@@ -74,7 +74,6 @@ describe("the rip leaves a one-time flag for the Card it delivered", () => {
     expect(isJustRipped(store, "CardA", "Ben")).toBe(false);
     expect(takeJustRipped(store, "CardA", "Ben")).toBe(false);
     expect(isJustRipped(store, "CardA", undefined)).toBe(false);
-    // Ana's own flag is still there when she comes back
     expect(takeJustRipped(store, "CardA", "Ana")).toBe(true);
   });
 
@@ -86,7 +85,6 @@ describe("the rip leaves a one-time flag for the Card it delivered", () => {
     expect(justRippedPurchase(store, "CardB", "Ana")).toBeUndefined();
     markJustRipped(store, "CardB", "Ana");
     expect(justRippedPurchase(store, "CardB", "Ana")).toBeUndefined();
-    // another wallet's rip in the same tab does not write over Ana's
     markJustRipped(store, "CardZ", "Ben", "purchase-ben");
     expect(justRippedPurchase(store, "CardA", "Ana")).toBe("purchase-1");
     expect(justRippedPurchase(store, "CardZ", "Ben")).toBe("purchase-ben");

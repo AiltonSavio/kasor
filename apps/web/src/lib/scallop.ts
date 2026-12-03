@@ -1,7 +1,3 @@
-/**
- * The wavy-edged shape behind the Card: a rounded rectangle-ish superellipse whose radius swells and dips around
- * the edge. Returns an SVG path inside a `width` by `height` box.
- */
 export function scallopPath(width: number, height: number, lobes = 15, depth = 0.032, steps = 240): string {
   const cx = width / 2;
   const cy = height / 2;

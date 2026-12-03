@@ -1,6 +1,3 @@
-// Ticket 57, item 1 (Ailton's Seeker, 2026-11-29: "there should be a dotted line from where to swipe, like the one we have on
-// matchplay"). The dotted line across the seal is drawn on the pack. While the pack is still being paid for it is dimmed (the
-// picked S1 mockup, round 31) and a swipe or a tap tears nothing; once it can be torn it shows; it is gone once the tear starts.
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -92,7 +89,6 @@ describe("the line hints which way to swipe", () => {
     for (let i = 1; i < 4; i++) expect(positions[i]).toBeGreaterThan(positions[i - 1] ?? 0);
     expect(positions[0]).toBeLessThan(0.2);
     expect(positions[3]).toBeGreaterThan(0.75);
-    // the rest between sweeps: no emphasis anywhere
     expect(tearLineHint(1.75).strength).toBe(0);
   });
   it("a finger on the pack holds the emphasis under the finger", () => {
@@ -103,7 +99,6 @@ describe("the line hints which way to swipe", () => {
   });
 });
 
-// Ailton, 2026-11-30: the dotted line "should be a bit bigger in width (go a bit from outside of the pack on both sides)".
 describe("the dotted line's reach", () => {
   it("runs a little past the foil on both sides", () => {
     expect(TEAR_LINE_ENDS.from).toBeLessThan(PACK_FOIL.left);

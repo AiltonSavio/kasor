@@ -1,5 +1,3 @@
-// Ticket 59: the main page reads the pack list from a cache that outlives one server instance, and never waits for a cold
-// one: a cold cache gives the skeleton, as before, while the read goes on for the next visit.
 import { describe, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
 

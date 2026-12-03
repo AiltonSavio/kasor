@@ -1,12 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Ticket 101: the light sweep ("S4 · Foil") is one effect, defined once in globals.css and switched on by <Button sweep> and
-// <SweepText>. The browser half (it moves where applied, holds still under reduced motion, one per screen) is check-motion.mjs.
-
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
-/** The body of `@keyframes <name>`, with its nested braces. */
 function keyframes(name: string): string {
   const at = css.indexOf(`@keyframes ${name} {`);
   if (at < 0) return "";
@@ -18,7 +14,6 @@ function keyframes(name: string): string {
   return "";
 }
 
-/** The rules inside every `@media (prefers-reduced-motion: reduce)` block. */
 const reducedBlocks = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)]
   .map((m) => m[1] ?? "")
   .join("\n");
@@ -58,7 +53,6 @@ describe("the light sweep (ticket 101)", () => {
   it("the words' band loops with no seam: one pass moves exactly one tile of a 260% background", () => {
     const frames = keyframes("sweep-foil-text");
     const [from, to] = [...frames.matchAll(/background-position:\s*(-?[\d.]+)%/g)].map((m) => Number(m[1]));
-    // a background 2.6 widths wide moves 1.6 widths per 100%; one tile is 2.6 widths
     expect(((from ?? 0) - (to ?? 0)) * 1.6).toBeCloseTo(260, 5);
   });
 });

@@ -1,5 +1,3 @@
-// Ticket 46 review: a lookup table's newest entries can come from a fork that is not finalized. Every table a Draw is checked
-// against, or an exit is built on, is read at finalized, so an index it resolves cannot be taken back.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({ reads: [] as { at: string; commitment?: string }[] }));

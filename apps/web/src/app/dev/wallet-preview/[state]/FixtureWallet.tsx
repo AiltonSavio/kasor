@@ -4,7 +4,6 @@ import { getWallets } from "@wallet-standard/app";
 import type { Wallet } from "@wallet-standard/base";
 import { useEffect } from "react";
 
-/** The browser fixture has one connect-only wallet, even in headless Chromium. */
 export function FixtureWallet() {
   useEffect(() => {
     const account = {

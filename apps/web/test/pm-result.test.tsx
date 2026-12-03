@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 46: a resolved bet on an open Loan says what to do in one tap. A win collects the winnings and repays together; a loss
-// sells the Card now, so the change reaches the Player today and the Pool's USDC is free again.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +42,6 @@ describe("a resolved bet on an open Loan", () => {
   it("won: one button takes the winnings and repays, and says what stays in the wallet", () => {
     const { onTake, onSell, button, text } = show();
     expect(text).toContain("Your side won");
-    // the redemption is the wallet's, from every bet on the market; the Repay is this Card's alone
     expect(text).toContain("Your wallet holds $9.51 of winnings on this market, from every bet on it.");
     expect(text).toContain("repay this Card's $5.05");
     expect(text).toContain("$4.46 stays in your wallet");
@@ -81,7 +78,6 @@ describe("a resolved bet on an open Loan", () => {
 
   it("never uses the words the app keeps off the screen", () => {
     for (const text of [show().text, show({ winner: 2, winnings: 0n }).text]) {
-      // Collect is the Claim account's word (GLOSSARY.md): the bet's winnings are taken, not collected
       expect(text).not.toMatch(/claim|collect|forfeit|reclaim|draw|surrender/i);
     }
   });

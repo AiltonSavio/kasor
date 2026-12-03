@@ -1,12 +1,8 @@
-// A mainnet build must never fall back to a devnet endpoint, chain or mint. QA on 2026-11-27 built with
-// NEXT_PUBLIC_NETWORK=mainnet and no RPC override: the RPC was public devnet, the wallet chain `solana:devnet`, and the
-// devnet Config's 900-second Loan hid every market.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NETWORKS } from "../src/lib/config";
 
-// the endpoints, chain and mint: the strings of the table (its Loan limits are numbers)
 const devnetLiterals: string[] = Object.values(NETWORKS.devnet).flatMap((v) =>
   typeof v === "string" ? [v] : [],
 );
@@ -68,7 +64,6 @@ describe("network defaults", () => {
     };
     await expect(nextConfigWith(env)).rejects.toThrow(/RPC_UPSTREAM_URL/);
     expect(NETWORKS.mainnet.rpc).toBeUndefined();
-    // a script that reads no RPC still loads the config on mainnet; the server's RPC is refused only when asked for
     const config = await configFor("mainnet");
     expect(() => config.serverRpcUrl()).toThrow(/RPC_UPSTREAM_URL/);
     expect((await configFor("mainnet", { browser: true })).RPC_URL).toBe("/api/rpc");

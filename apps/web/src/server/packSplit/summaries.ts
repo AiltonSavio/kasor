@@ -1,5 +1,3 @@
-// A split as the app reads it (ticket 77): the chain's split, named by its record, and the outcomes the server saved when it
-// confirmed a Card, so a split's page still shows its result after the split's account is closed.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { questionText } from "./pricing";
@@ -26,7 +24,6 @@ export function toSummary(view: SplitView): SplitSummary {
   };
 }
 
-/** One JSON line per confirmed split: its summary as it was, with the Card and the true answer. */
 export function splitOutcomes(file: string) {
   const all = (): SplitSummary[] => {
     if (!existsSync(file)) return [];

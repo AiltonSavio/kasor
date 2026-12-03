@@ -16,7 +16,6 @@ export async function GET() {
     const markets = all
       .filter((m) => eligibleMarket(m, creator, now, { qa: qaMarketsOn(NETWORK) }))
       .flatMap((m) => {
-        // The ticket states the resolution rule on every market card, so a title no template wrote is not offered.
         const rule = ruleFor(m.title, NETWORK);
         return rule ? [{ ...m, rule }] : [];
       })

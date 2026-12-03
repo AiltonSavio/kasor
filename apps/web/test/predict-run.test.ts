@@ -49,7 +49,6 @@ function wallet() {
   };
 }
 const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-/** For tests about something other than the terms: the Player agrees to whatever is on offer. */
 const yes = async () => true;
 
 describe("placing a bet on the real route", () => {
@@ -83,7 +82,6 @@ describe("placing a bet on the real route", () => {
       expect(bet.amount).toBe(5_000_000n);
       expect(bet.signature).toBe("SigSigSig");
     }
-    // the wait's third step, with the wallet asked once
     expect(steps.every((p) => p.step === "place")).toBe(true);
     expect(steps.filter((p) => p.approving)).toHaveLength(1);
   });
@@ -266,7 +264,7 @@ describe("placing a bet in the sandbox", () => {
     const bet = saved[0];
     expect(bet.kind).toBe("stand-in");
     if (bet.kind === "stand-in") {
-      expect(bet.bet.priceUsd).toBe(700_000n); // the live price, not the one in the list
+      expect(bet.bet.priceUsd).toBe(700_000n);
       expect(bet.bet.simulated).toBe(true);
     }
   });
@@ -373,14 +371,12 @@ describe("placing a bet in the sandbox", () => {
     const first = await read(option.closeTime + 20n, won);
     expect(first.state).toMatchObject({ kind: "won", claim: "claimed" });
     expect(first.canClaim).toBe(false);
-    // the first time the result is seen is remembered, so the next read does not move it
     const remembered = saved.at(-1) as StoredBet;
     expect(remembered.kind === "stand-in" && remembered.resolvedAt).toBe(option.closeTime + 20n);
   });
 });
 
 describe("the sandbox quote is protected from the ticket to the position", () => {
-  // The Seeker run of 2026-11-26: a $5 bet on Down was shown at 46 cents paying $10.58 and was opened at 58 cents paying $8.39.
   const DOWN: PredictOption = {
     marketId: "POLY-BTC-5M-DOWN",
     label: "Down",
@@ -551,7 +547,6 @@ describe("the sandbox quote is protected from the ticket to the position", () =>
         feeUsd: 130_000n,
         minPayoutUsd: 8_130_000n,
       });
-      // the same price after the Loan is then placed without a second question
       const confirm = vi.fn(async () => true);
       const placed = await place(out.ok ? out.pick : downPick, 580_000n, confirm);
       expect(placed.out.ok).toBe(true);
@@ -976,7 +971,6 @@ describe("the price moved between choosing and approving, on the real route", ()
 
   it("a payout inside the 3% the Player was shown is not a move, a better one never is; a fee more than a cent higher is", async () => {
     const within = vi.fn(async () => true);
-    // accepted $6.99, minimum $6.78: the build's $6.79 is inside it
     await run(acceptTerms({ ...built, contractsMicro: 6_990_000n, payoutUsd: 6_990_000n }), within);
     expect(within).not.toHaveBeenCalled();
     const better = vi.fn(async () => true);

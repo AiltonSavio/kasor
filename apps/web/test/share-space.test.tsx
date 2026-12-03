@@ -1,5 +1,3 @@
-// Phone test 2026-11-26, defect 9: with a share waiting, the main page loaded without the banner's space and Rip moved 52 px down
-// when the banner arrived. The page remembers whether a share was waiting last time and keeps its place while it reads again.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ShareNotice } from "../src/components/ShareNotice";

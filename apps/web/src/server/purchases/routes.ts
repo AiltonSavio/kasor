@@ -1,36 +1,25 @@
-// The HTTP face of pack purchases (ticket 61), kept apart from the Next route files so it can be tested with a fake
-// service and a fake Collector Crypt. `generatePack` and `submitTransaction` no longer forward what the browser sent:
-// the server builds the request, checks the answer and forwards only transactions it issued. `openPack` is gone from
-// the proxy: only the server opens packs.
 import type { Network } from "@/lib/config";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
 import type { PurchaseService } from "./service";
 
 const MAX_BODY_BYTES = 16 * 1024;
-/** How long a sale transaction this server issued may be submitted (a Quote lives ten minutes). */
 const SALE_MS = 3_600_000;
 const ID = /^[0-9a-f]{32}$/;
 
 export type PackRouteDeps = {
   network: Network;
   ccApi: string;
-  /** "sell" for starting a purchase; "read" for what is already recorded, which a pause on new sales does not hide. */
   purchases: (
     use?: "sell" | "read",
   ) => { service: PurchaseService } | { paused: string; configured?: boolean };
   fetchFn?: typeof fetch;
   now?: () => number;
-  /** Binds the reservation's referral code to the Purchase it made (ticket 43). */
   bindReferral?: (input: { ref: unknown; wallet: string; purchaseId: string }) => void;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
-/**
- * `pending`: "none" when this server has no purchase file at all, so nothing can be waiting in it; "unknown" when it has
- * one it cannot use right now. A browser treats the first as an empty list and the second as not knowing.
- */
 const pausedReply = (pending: "none" | "unknown") =>
   json(503, { error: "Packs are paused for now. Try again later.", code: "PACKS_PAUSED", pending });
 
@@ -40,8 +29,6 @@ function clientIp(request: Request): string {
 }
 
 async function readBody(request: Request): Promise<{ text: string } | { status: number }> {
-  // refused on its declared size before a byte is read, and cut off at the cap while reading: a body with no declared
-  // size, or one that lied, never fills memory
   if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return { status: 413 };
   const reader = request.body?.getReader();
   if (!reader) return { text: "" };
@@ -77,7 +64,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
   const reserveLimit = createLimiter({ windowMs: 60_000, max: 10, now });
   const submitLimit = createLimiter({ windowMs: 60_000, max: 30, now });
   const readLimit = createLimiter({ windowMs: 60_000, max: 120, now });
-  /** Sale transactions `buyback` returned through this server, by message hash. In memory: a restart costs a re-tap. */
   const issuedSales = new Map<string, number>();
 
   const limited = (limiter: ReturnType<typeof createLimiter>, request: Request) => {
@@ -112,14 +98,12 @@ export function createPackRoutes(deps: PackRouteDeps) {
 
   function rememberSale(text: string) {
     const serialized = parse(text)?.serializedTransaction;
-    if (typeof serialized !== "string") return; // a Quote, or a refusal: nothing to submit later
+    if (typeof serialized !== "string") return;
     try {
       const at = now();
       for (const [hash, issuedAt] of issuedSales) if (issuedAt < at - SALE_MS) issuedSales.delete(hash);
       issuedSales.set(messageHashOf(new Uint8Array(Buffer.from(serialized, "base64"))), at);
-    } catch {
-      // not a transaction
-    }
+    } catch {}
   }
 
   async function submit(request: Request): Promise<Response> {
@@ -137,15 +121,11 @@ export function createPackRoutes(deps: PackRouteDeps) {
       try {
         bytes = new Uint8Array(Buffer.from(signed, "base64"));
         const hash = messageHashOf(bytes);
-        // a Purchase's bytes are never a sale, whatever else returned them
         const pack = deps.purchases("read");
         const isPurchase = "service" in pack && pack.service.isPurchase(hash);
-        // nor are bytes that carry a pack memo, which holds even when the purchase file cannot be read
         if (!isPurchase && !carriesPackMemo(bytes) && (issuedSales.get(hash) ?? 0) >= now() - SALE_MS)
           saleHash = hash;
-      } catch {
-        // the service refuses it
-      }
+      } catch {}
     }
     if (saleHash && bytes) {
       if (body.network !== undefined && body.network !== deps.network) {
@@ -164,7 +144,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
   }
 
   return {
-    /** `POST /api/cc/<endpoint>` */
     async cc(endpoint: string, request: Request): Promise<Response> {
       if (endpoint === "generatePack") {
         const p = deps.purchases();
@@ -192,7 +171,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
           try {
             deps.bindReferral?.({ ref: body.ref, wallet: body.playerAddress, purchaseId: purchase.id });
           } catch (error) {
-            // a referral that cannot be written never stops a sale
             console.error(JSON.stringify({ level: "error", msg: "referral-bind", error: String(error) }));
           }
         }
@@ -207,7 +185,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
       return json(404, { error: "Not found" });
     },
 
-    /** `GET /api/purchases?wallet=&network=[&before=<deliveredAt>:<id>]` */
     async list(request: Request): Promise<Response> {
       const p = deps.purchases("read");
       if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
@@ -225,7 +202,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
       return json(200, p.service.list(wallet, before));
     },
 
-    /** `GET /api/purchases/<id>?network=` */
     async byId(id: string, request: Request): Promise<Response> {
       const p = deps.purchases("read");
       if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");
@@ -238,7 +214,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
       return found ? json(200, found) : json(404, { error: "No such purchase.", code: "NOT_FOUND" });
     },
 
-    /** `POST /api/purchases/cancel {id, network}` with the holder key in `x-kasor-holder` */
     async cancel(request: Request): Promise<Response> {
       const p = deps.purchases("read");
       if ("paused" in p) return pausedReply(p.configured ? "unknown" : "none");

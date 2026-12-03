@@ -1,4 +1,3 @@
-//! Builders and fixtures for the Pack Split tests (ticket 77).
 use super::*;
 use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};
 use anchor_spl::associated_token::get_associated_token_address;
@@ -94,7 +93,6 @@ pub fn set_split_config_ix(admin: &Pubkey, settings: SplitSettings, paused: bool
     }
 }
 
-/// A question Kasor's server answers (Grade, Gen 1).
 pub fn attested_terms() -> SplitTerms {
     SplitTerms {
         machine: MACHINE,
@@ -105,7 +103,6 @@ pub fn attested_terms() -> SplitTerms {
     }
 }
 
-/// "Which tier?" on the $25 Pokémon machine: Common from $0, Uncommon from $30, Rare from $55, Epic from $125.
 pub fn tier_terms() -> SplitTerms {
     SplitTerms {
         question_kind: QUESTION_VALUE,
@@ -317,8 +314,6 @@ pub fn close_split_ix(caller: &Pubkey, split_id: u64, opener: &Pubkey) -> Instru
     }
 }
 
-/// The Quote a Collector Crypt buyback offer gives for the harness Card held by split `id`, and the Ed25519 instruction
-/// that carries its signature.
 pub fn split_quote(w: &World, id: u64, price: u64) -> (QuoteArgs, Instruction) {
     let q = w.h.sign_quote(&split_address(id), price, 41);
     let args = QuoteArgs {
@@ -331,7 +326,6 @@ pub fn split_quote(w: &World, id: u64, price: u64) -> (QuoteArgs, Instruction) {
     (args, q.ed25519_ix)
 }
 
-/// Whether an account is closed: absent, or a record with no data and no lamports.
 pub fn closed(w: &World, address: &Pubkey) -> bool {
     w.h.svm
         .get_account(address)
@@ -348,8 +342,6 @@ pub fn pack_split(w: &World, id: u64) -> PackSplit {
     PackSplit::try_deserialize(&mut data.as_slice()).unwrap()
 }
 
-/// A Config, split settings, Kasor's server key, a stand-in for Collector Crypt's pack signer and treasury, and a
-/// reimbursement pool holding 500 USDC.
 pub struct Splits {
     pub w: World,
     pub server: Keypair,
@@ -390,7 +382,6 @@ pub fn splits() -> Splits {
     }
 }
 
-/// The parts of a pack message a test can change.
 pub struct Pack {
     pub requester: Pubkey,
     pub source: Pubkey,
@@ -401,8 +392,6 @@ pub struct Pack {
 
 pub const MEMO: &str = "cc-feb28506-fe78-40da-a860-5a68db409316:open";
 
-/// A legacy message shaped as Collector Crypt builds one for a pack: compute budget, the memo, a transferChecked from the
-/// requester to the treasury, compute budget; the fee payer signs first and the requester second.
 pub fn pack_message(fee_payer: &Pubkey, p: &Pack) -> Vec<u8> {
     use solana_sdk::compute_budget::ComputeBudgetInstruction;
     let transfer = anchor_spl::token::spl_token::instruction::transfer_checked(
@@ -456,7 +445,6 @@ pub fn pay_pack_ix(server: &Pubkey, split_id: u64, treasury: &Pubkey, expiry: i6
 }
 
 impl Splits {
-    /// The pack message Collector Crypt would sign for split `id`, unchanged.
     pub fn pack_for(&self, id: u64) -> Pack {
         Pack {
             requester: split_address(id),
@@ -467,7 +455,6 @@ impl Splits {
         }
     }
 
-    /// The whole payment: compute budget, the Ed25519 verification of `message` signed by `signer`, the memo, `pay_pack`.
     pub fn payment(
         &self,
         id: u64,
@@ -489,19 +476,16 @@ impl Splits {
         ]
     }
 
-    /// Pays split `id`'s pack with a genuine pack message.
     pub fn pay(&mut self, id: u64) -> Result<(), String> {
         let message = pack_message(&self.cc.pubkey(), &self.pack_for(id));
         let ixs = self.payment(id, &self.cc, message, MEMO, NOW + 600);
         self.w.h.send(&self.server, &[], &ixs)
     }
 
-    /// Fills split 0: Ana on answer 0, then one more Player per answer.
     pub fn full(&mut self, prices: &[u64]) -> Vec<Keypair> {
         self.full_with(attested_terms(), prices)
     }
 
-    /// `full` with the given question.
     pub fn full_with(&mut self, terms: SplitTerms, prices: &[u64]) -> Vec<Keypair> {
         let (ana, _) = stranger(&mut self.w, 50 * USDC);
         let ix = open_split_with_ix(&ana.pubkey(), &self.server.pubkey(), 0, terms, prices, 0);
@@ -517,14 +501,12 @@ impl Splits {
 }
 
 impl Splits {
-    /// Opens the next split, with the server's co-signature.
     pub fn open(&mut self, opener: &Keypair, prices: &[u64], answer: u8) -> Result<(), String> {
         let id = split_config(&self.w).next_split_id;
         let ix = open_split_ix(&opener.pubkey(), &self.server.pubkey(), id, prices, answer);
         self.w.h.send(opener, &[&self.server], &[ix])
     }
 
-    /// Joins split 0.
     pub fn join(&mut self, player: &Keypair, answer: u8, price: u64) -> Result<(), String> {
         self.w.h.send(
             player,

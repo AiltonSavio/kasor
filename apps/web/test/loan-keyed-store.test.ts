@@ -1,5 +1,3 @@
-// Phone test 2026-11-26, defect 1: a Card reused for a second Loan showed the first Loan's SOL Long. Trades, bets and Loan receipts
-// were remembered per Card; they are remembered per Loan (the Card and its Loan number).
 import { beforeEach, describe, expect, it } from "vitest";
 import { lastLoan } from "../src/lib/loanRef";
 import { loadBet, type StoredBet, saveBet } from "../src/lib/predict/store";

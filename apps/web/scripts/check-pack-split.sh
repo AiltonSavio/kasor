@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# A whole Pack Split in a real browser on devnet (ticket 77, screens 1A, 2A and 3A): Ana takes the first free answer on
-# the pack's split screen, Ben opens the invite link and takes the other seat, and the server's runner lane buys,
-# opens and confirms the Card. Passes when one of them sees "Yours" and the other "Not this time".
-#
 #   BASE_URL=http://localhost:3126 ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> [SHOT_DIR=<folder>] [MACHINE=pokemon_25] \
 #     scripts/check-pack-split.sh
-#
 # Needs: agent-browser, solana-keygen and jq; a dev server with the three PACK_SPLIT_* settings; Ana and Ben's throwaway devnet keys holding
 # SOL and enough USDC for a two-answer question's answers. Their seeds go into each browser's demo wallet.
 set -euo pipefail
@@ -24,7 +19,7 @@ fail() {
   exit 1
 }
 
-open_as() { # session key-file url
+open_as() {
   local b="agent-browser --session $1"
   $b set viewport 390 844 >/dev/null
   $b open "$BASE_URL/offline.html" >/dev/null
@@ -46,8 +41,6 @@ agent-browser --session ps-ana wait --fn 'document.querySelector("button.split-t
   fail "Ana has no available Take action"
 }
 agent-browser --session ps-ana screenshot "$SHOT_DIR/1a.png" >/dev/null
-# A test must open its own split. Check the offer and press in the same browser task
-# so a list refresh cannot turn an Open into a Join between the check and the click.
 agent-browser --session ps-ana eval '(() => {
   const take = document.querySelector("button.split-take");
   if (!take || take.disabled || !take.textContent.trim().startsWith("Take ") ||

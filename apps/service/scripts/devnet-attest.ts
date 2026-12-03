@@ -1,5 +1,3 @@
-// Draws through the Attestor over HTTP: gets a Quote naming the Card's Custody, asks the Attestor for the transaction,
-// signs it as the Player and sends it. A refusal is printed, not thrown. DRY_RUN=1 asks and prints, and signs nothing.
 //   PLAYER_KEY=player.json CARD=<address> PRINCIPAL_USDC=20 [ATTESTOR_URL=http://127.0.0.1:8787] [DRY_RUN=1] \
 //     [MIN_DEADLINE=<unix seconds>] pnpm devnet-attest
 // ATTESTOR_URL is the base the path `/attest` is added to: the service's own server, or `http://localhost:3111/api` for

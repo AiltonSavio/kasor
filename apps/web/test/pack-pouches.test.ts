@@ -7,7 +7,6 @@ import { checkedInFranchise } from "../src/server/packCoreVerdicts";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
 
-/** Every price Kasor lists on devnet or mainnet, in any category (ticket 72). */
 const LISTED_PRICES = [
   ...new Set(
     [
@@ -50,8 +49,6 @@ describe("the pouch a price wears (ticket 72)", () => {
   });
 
   it("lights no two listed prices in colours that look alike", () => {
-    // No closer than the closest pair Ailton approved in round 19: the $50 brass and the black pouch's gold
-    // (now $2,500), 14.1 apart.
     for (const [i, a] of LISTED_PRICES.entries()) {
       for (const b of LISTED_PRICES.slice(i + 1)) {
         expect(labDistance(accentFor(a), accentFor(b)), `$${a} and $${b}`).toBeGreaterThan(14);

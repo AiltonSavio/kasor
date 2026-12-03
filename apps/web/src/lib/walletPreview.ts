@@ -3,13 +3,11 @@ import { NETWORKS } from "./config";
 
 export type PreviewQuote = { spend: string; expected: string; minimum: string };
 
-/** Leave 3% headroom for the price to move, capped at the balance available after fees. */
 export function previewAmount(spend: bigint, available: bigint): bigint {
   const buffered = (spend * 103n + 99n) / 100n;
   return buffered < available ? buffered : available;
 }
 
-/** A quote needs only the mint and the amount. Jupiter never receives a wallet or a request to build a swap. */
 export async function previewQuote(
   token: Pick<TokenVerdict, "mint" | "amount" | "spend">,
   signal: AbortSignal,
@@ -44,7 +42,6 @@ export async function previewQuote(
   return { spend: amount, expected: q.outAmount, minimum: q.otherAmountThreshold };
 }
 
-/** The Custom amount as it is typed: digits and one point, six decimals at most, the whole part grouped by thousands. */
 export function typedUsdc(text: string): string {
   const clean = text.replace(/[^\d.]/g, "");
   const dot = clean.indexOf(".");

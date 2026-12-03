@@ -1,7 +1,3 @@
-// Continuing a borrow for a pNFT already in its Custody: the Deposit is done, the Card is no longer in the Player's own
-// account, and the server's preflight must still say the borrow can go ahead, so the run reaches the Quote and the Draw.
-// The preflight here is the real one (the service's `preflightDraw` through the web's server module) over a chain whose
-// Custody holds the Card under a Deposited Loan.
 import { STANDARD_PNFT } from "@kasor/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -63,7 +59,6 @@ beforeEach(async () => {
   w.state.loans = new Map([
     [await loanAddress(PNFT_MINT), loanFor(w.player.address, { card: PNFT_MINT, standard: STANDARD_PNFT })],
   ]);
-  // the Card is in the Custody and NOT in the Player's own account: the state after the Deposit
   w.state.accounts = new Map([
     [await ata(w.player.address), w.state.accounts.get(await ata(w.player.address)) as never],
     [PNFT_MINT, PNFT_MINT_ACCOUNT],

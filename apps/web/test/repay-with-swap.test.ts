@@ -6,7 +6,6 @@ import type { OpenLoan } from "../src/lib/loans";
 import { ON_CHAIN_FAILURE } from "../src/lib/rpcRetry";
 import type { SwapQuote } from "../src/lib/tokenSwap";
 
-// Ana repays 20.20 holding 8 USDC: one transaction holds the swap into the 12.20 she is short and the Repay.
 const PLAYER = address("6YydC5X7HdL6rSEZ4SXD8cj3qTHL2QNtR51mYXRoSXdA");
 const loan = {
   player: PLAYER,

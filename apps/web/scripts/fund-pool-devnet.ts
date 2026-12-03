@@ -1,6 +1,4 @@
-// Tops the devnet Pool up to a target with `fund_pool`, signed by the Pool's admin. Devnet only, throwaway key.
 // Mints the missing devnet USDC for the admin first, through the faucet the Collector Crypt docs name.
-//
 //   ADMIN_KEY_FILE=<admin key file> TARGET_USDC=1000 pnpm exec tsx scripts/fund-pool-devnet.ts
 import { findPoolTokenAddress, getFundPoolInstructionAsync } from "@kasor/sdk";
 import { loadSigner } from "@kasor/service";

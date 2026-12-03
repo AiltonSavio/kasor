@@ -3,7 +3,6 @@
 import { quickBets } from "@/lib/pm/bets";
 import { Button } from "./Button";
 
-/** The $5, $10 and $15 buttons of the Predictions amount: each sets its amount, and is off when the amount is outside what is allowed. */
 export function QuickBets({
   range,
   amount,
@@ -15,7 +14,6 @@ export function QuickBets({
   amount: bigint | undefined;
   busy: boolean;
   onPick: (amount: bigint) => void;
-  /** Offer Max: only when the wallet's balance is known and enough to bet. */
   max?: boolean;
 }) {
   const shown = quickBets(range, amount).filter((q) => max || q.label !== "Max");

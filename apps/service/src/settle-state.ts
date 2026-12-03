@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import type { Address } from "@solana/kit";
 
-/** A Settle that was sent, so that what became of it can be asked again: after an RPC error, or after a restart. */
 export interface PendingSettle {
   signature: string;
   lastValidBlockHeight: bigint;
@@ -10,7 +9,6 @@ export interface PendingSettle {
 
 export interface SettleStateStore {
   get(card: Address, loanNumber: bigint): Promise<PendingSettle | null>;
-  /** Written before the transaction is broadcast, so a crash or an error after the broadcast cannot lose it. */
   put(card: Address, loanNumber: bigint, pending: PendingSettle): Promise<void>;
   delete(card: Address, loanNumber: bigint): Promise<void>;
 }
@@ -33,7 +31,6 @@ export function memorySettleState(): SettleStateStore {
   };
 }
 
-/** One private file per Loan, written to a temporary file and renamed into place. A file that cannot be parsed is an error. */
 export function fileSettleState(directory: string): SettleStateStore {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const fileOf = (card: Address, loanNumber: bigint) => join(directory, `${keyOf(card, loanNumber)}.json`);

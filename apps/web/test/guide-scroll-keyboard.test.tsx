@@ -11,7 +11,6 @@ const { GuideStory } = await import("../src/components/GuideProvider");
 
 let host: HTMLElement;
 let root: Root;
-/** How tall the step's content is; the body itself is always 300 px. */
 let content = 300;
 
 /** Stands in for layout, which this environment does not do: the body's content height and its own height. */
@@ -26,7 +25,6 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
   };
-  // every div is measured as the body would be; only the body's measure is read
   vi.spyOn(document, "createElement").mockImplementation(((tag: string, options?: ElementCreationOptions) => {
     const el = createElement(tag, options);
     if (tag === "div") measureAs(el);
@@ -46,7 +44,6 @@ afterEach(() => {
 const open = (step: number) =>
   act(async () => root.render(<GuideStory purchase={false} startAt={step - 1} onEnd={() => {}} />));
 const body = () => host.querySelector(".story-body") as HTMLElement;
-/** What Tab reaches inside the guide, in order. */
 const tabStops = () =>
   [...host.querySelectorAll<HTMLElement>('dialog button, dialog a[href], dialog [tabindex="0"]')].map(
     (el) => el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "",

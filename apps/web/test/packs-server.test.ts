@@ -14,12 +14,7 @@ import {
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
 
 type Options = Parameters<typeof listPacksFor>[0];
-/** No wait between requests: a test's fake service has no limit. */
 const free = { acquire: async () => undefined };
-/**
- * The list once the probes it started have answered: evaluate, wait for the background probes, evaluate again at the same moment.
- * Every machine counts as Core unless a test says otherwise.
- */
 const listPacks = async (options: Options = {}) => {
   const pending: Promise<unknown>[] = [];
   const all = {
@@ -33,7 +28,6 @@ const listPacks = async (options: Options = {}) => {
   return listPacksFor(all);
 };
 
-/** A fake Collector Crypt: the machine list, and generatePack answering by code. */
 function fakeCc(emptyCodes: Set<string>, machineList: unknown = machines) {
   const probed: string[] = [];
   const fetchFn = (async (url: string, init?: RequestInit) => {
@@ -67,7 +61,6 @@ describe("listPacks", () => {
     expect(new Set(packs.map((p) => p.category.id))).toEqual(
       new Set(["pokemon", "onepiece", "riftbound", "baseball", "football", "basketball", "mixed"]),
     );
-    // Every candidate is probed once: none is skipped because another at its price already rips.
     expect(new Set(cc.probed).size).toBe(cc.probed.length);
   });
 
@@ -76,7 +69,6 @@ describe("listPacks", () => {
     await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 });
     const first = cc.probed.length;
     await listPacks({ fetchFn: cc.fetchFn, now: () => 2_000_000_000 + 30 * 86_400_000 });
-    // a month later only the empty machine is asked again, once
     expect(cc.probed.slice(first)).toEqual(["eibaseball_50"]);
   });
 
@@ -210,7 +202,6 @@ describe("a machine whose Core check could not be read", () => {
 describe("currentPacks: never a partial row", () => {
   beforeEach(() => {
     forgetPackList();
-    // every machine known to rip, as after a first round of probes
     forgetProbes(
       Object.fromEntries(
         candidates(parseMachines(machines)).map((p) => [p.code, { rippable: true, at: 100_000_000_000 }]),
@@ -409,7 +400,6 @@ describe("the checked-in Core verdicts", () => {
   it("lists every devnet machine the app could offer when it was written, so a cold start sends no Core check", async () => {
     const { checkedInVerdict } = await import("../src/server/packCoreVerdicts");
     const { candidates, parseMachines } = await import("../src/lib/packs");
-    // The machine list the verdicts were written from: `pnpm pack-core` writes both.
     const today = (await import("./fixtures/pack-core-machines-devnet.json")).default;
     const names = Object.fromEntries(
       (today.machines as { code: string; name: string }[]).map((m) => [m.code, m.name]),
@@ -474,7 +464,6 @@ describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", (
     });
     const codes = result.packs.map((p) => p.code);
     expect(codes).toContain("eionepiece_25");
-    // never probed: hidden until a probe says it rips
     expect(codes).not.toContain("eibaseball_50");
     expect(cc.probed).toEqual([]);
   });

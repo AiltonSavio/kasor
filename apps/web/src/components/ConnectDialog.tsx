@@ -13,10 +13,6 @@ import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { useWallet } from "./WalletContext";
 
-/**
- * Connect a wallet: the wallets the browser reports through the wallet standard (on an Android browser, the phone's own
- * wallets through Mobile Wallet Adapter), then the demo wallet. From any screen.
- */
 export function ConnectDialog() {
   const { wallet, chooseWallet, connectOpen, openConnect, closeConnect, notifyFunded, setStarterFor } =
     useWallet();
@@ -42,15 +38,10 @@ export function ConnectDialog() {
         () => setDevAvailable(false),
       );
   }, []);
-  // Cleared on close, not on open: a sheet that stepped aside comes back open with its error.
   useEffect(() => {
     if (!connectOpen) setError(undefined);
   }, [connectOpen]);
 
-  /**
-   * `stepAside`: the wallet draws its own prompts on the page, which the open sheet would cover. The sheet comes back on
-   * failure, once those prompts are closed.
-   */
   const connect = useCallback(
     async (connector: () => Promise<AppWallet | undefined>, stepAside = false) => {
       setBusy(true);

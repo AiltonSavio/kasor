@@ -123,7 +123,6 @@ function findKey(data: Uint8Array, base58Key: string): number {
   throw new Error("key not in data");
 }
 
-/** A minimal Core asset account: key 1, owner, update authority = collection, then name and URI. */
 function coreAsset(name: string): Uint8Array {
   const text = new TextEncoder();
   const nameBytes = text.encode(name);
@@ -155,7 +154,6 @@ describe("who holds a pNFT, without the call public devnet refuses", () => {
   const ataOf = async (owner: Address) =>
     (await findAssociatedTokenPda({ owner, mint: MINT.pubkey, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
 
-  /** Token accounts by address, and a count of every call to the two optional reads. */
   const chain = (accounts: Record<string, Uint8Array>, over: Partial<HolderReads> = {}) => {
     const calls = { tokenAccounts: [] as Address[][], walletAccounts: 0, largestHolding: 0 };
     const reads: HolderReads = {
@@ -281,9 +279,6 @@ describe("whether a Card is the viewer's", () => {
   });
 });
 
-// Ticket 54: on the Seeker, requests to arweave.net did not answer (three metadata reads without an answer in 12 s each,
-// 2026-11-29), and a Card read again after the borrow came back with no picture. A Card's picture address comes from the
-// most dependable source that has one: this browser, then Collector Crypt's record, and Arweave only when neither has it.
 describe("the address of a Card's picture", () => {
   const KEPT = "https://dq63y5568o1bp.cloudfront.net/kept";
   const RECORD = "https://dq63y5568o1bp.cloudfront.net/from-the-record";
@@ -315,8 +310,6 @@ describe("the address of a Card's picture", () => {
     expect(info.owner).toBe(HOLDER);
   });
 
-  // Re-review: the cached metadata answer came before the record, and it never expires, so after one give-up a slab fell
-  // back to the 1.1 MB arweave.net picture for good.
   it("the record's address comes before a metadata answer this browser cached, and Arweave is not asked", async () => {
     const info = await readCardInfo(
       HOLDER,

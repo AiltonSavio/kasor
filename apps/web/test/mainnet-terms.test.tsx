@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 50 review: on a mainnet build (not only the devnet one the suite runs as, where the declared terms equal the spec's),
-// the Terms and How it works state mainnet's terms. The Terms page reads the Config on the server and keeps the declared
-// terms when the read fails; How it works starts from the declared terms.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";

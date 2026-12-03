@@ -1,5 +1,3 @@
-//! `draw_legacy` (ticket 116): the Attestor co-signs, the Quote names the Custody and the Card, the Card is read again
-//! (mint, MasterEdition, Metadata, the Custody's token account) before the Pool lends.
 mod common;
 
 use common::*;
@@ -19,7 +17,6 @@ fn refused_draw(s: &mut LegacySetup, d: &CardDraw, reason: &str, what: &str) {
 fn a_frozen_custody_account_is_refused() {
     let mut s = legacy_deposited();
     let t = s.k.custody_token;
-    // PATCHED: frozen, which is how a migration to a pNFT would show.
     s.w.h.freeze_token(&t);
     refused_draw(&mut s, &CardDraw::valid(), "LegacyCardFrozen", "frozen");
 }
@@ -27,12 +24,10 @@ fn a_frozen_custody_account_is_refused() {
 #[test]
 fn a_metadata_that_stopped_being_a_legacy_nft_or_left_the_collection_is_refused() {
     let mut s = legacy_deposited();
-    // PATCHED: token standard 4 after the Deposit.
     s.patch_metadata(|d, o| d[o.token_standard + 1] = 4);
     refused_draw(&mut s, &CardDraw::valid(), "NotALegacyNft", "now a pNFT");
 
     let mut s = legacy_deposited();
-    // PATCHED: unverified after the Deposit.
     s.patch_metadata(|d, o| d[o.collection + 1] = 0);
     refused_draw(
         &mut s,
@@ -46,7 +41,6 @@ fn a_metadata_that_stopped_being_a_legacy_nft_or_left_the_collection_is_refused(
 fn a_custody_that_no_longer_holds_the_card_is_refused() {
     let mut s = legacy_deposited();
     let t = s.k.custody_token;
-    // PATCHED: amount 0.
     s.w.h.set_token_amount(&t, 0);
     refused_draw(&mut s, &CardDraw::valid(), "LegacyNotInCustody", "empty");
 }
@@ -149,7 +143,6 @@ fn an_edition_not_owned_by_token_metadata_is_refused() {
 fn a_mint_whose_data_is_longer_than_82_bytes_is_refused() {
     let mut s = legacy_deposited();
     let mint = s.k.mint;
-    // PATCHED: zero bytes appended; every field of the mint is still the real one.
     s.w.h.patch(&mint, |d| d.resize(83, 0));
     refused_draw(
         &mut s,
@@ -162,7 +155,6 @@ fn a_mint_whose_data_is_longer_than_82_bytes_is_refused() {
 #[test]
 fn a_metadata_that_names_another_mint_is_refused() {
     let mut s = legacy_deposited();
-    // PATCHED: the Metadata's `mint` field (bytes 33..65).
     s.patch_metadata(|d, _| d[33..65].copy_from_slice(Pubkey::new_unique().as_ref()));
     refused_draw(
         &mut s,

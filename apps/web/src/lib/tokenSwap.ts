@@ -2,25 +2,16 @@ import { AccountRole, type Address, address, getTransactionDecoder, type Instruc
 import { fromBase64 } from "./chain";
 import { NETWORKS } from "./config";
 
-/**
- * A swap of a token the Player holds into the USDC they are short, through Jupiter's free Swap API (mainnet only, no key).
- * Kasor never signs or holds the token: Jupiter builds the transaction and the Player's wallet signs it alone.
- */
 export const JUPITER_SWAP = "https://lite-api.jup.ag/swap/v1";
 const USDC = NETWORKS.mainnet.usdcMint;
 
 export const SWAP_RULES = {
-  /** The most the price may move between the quote and the swap: 1%. */
   slippageBps: 100,
-  /** An exact-in sale starts at the estimate and 3% more: the slip, fees and the price moving meanwhile (ticket 110). */
   headroomPct: 3n,
-  /** A sale that moves the price more than 5% is refused: the Player would pay far above the token's price. */
   maxImpact: 0.05,
-  /** Exact-in sales asked for, each larger, before giving up. */
   exactInTries: 3,
 } as const;
 
-/** Jupiter's answer to a request: its status and JSON body. */
 export type JupiterGet = (url: string) => Promise<{ status: number; body: unknown }>;
 
 export const jupiterGet: JupiterGet = async (url) => {
@@ -28,7 +19,6 @@ export const jupiterGet: JupiterGet = async (url) => {
   return { status: res.status, body: await res.json().catch(() => ({})) };
 };
 
-/** No swap is offered, for a reason the Player reads. */
 export class SwapRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -38,13 +28,9 @@ export class SwapRefused extends Error {
 
 export type SwapQuote = {
   mode: "ExactIn" | "ExactOut";
-  /** The most of the token the swap can take, in its base units. */
   spendMax: bigint;
-  /** The least USDC it pays, in base units: the gap, or more where Jupiter only sells exact-in. */
   receiveMin: bigint;
-  /** How far the sale moves the price, as a fraction. */
   impact: number;
-  /** Jupiter's quote, handed back to build the transaction. */
   raw: unknown;
 };
 
@@ -65,18 +51,12 @@ const BUSY = "The swap service is busy. Try again in a moment.";
 /** Jupiter turned the request away (its rate limit, or down): that says nothing about a route. */
 const turnedAway = (status: number) => status === 429 || status >= 500;
 
-/**
- * A quote that pays at least `short` USDC for at most `spendable` of the token. Exact-out first (the gap to the unit); where
- * Jupiter has no exact-out route (two of five tokens in ticket 110), exact-in from `estimate` (CoinGecko's figure for the
- * gap) and 3% more, raised until the least it pays covers the gap.
- */
 export async function quoteSwap(
   input: {
     inputMint: string;
     spendable: bigint;
     short: bigint;
     estimate: bigint;
-    /** The most accounts the route may touch, so the swap leaves room for what follows it in one transaction. */
     maxAccounts?: number;
   },
   get: JupiterGet = jupiterGet,
@@ -114,13 +94,11 @@ export async function quoteSwap(
     if (answer.status !== 200 || !isQuote(answer.body)) throw new SwapRefused(NO_ROUTE);
     const least = BigInt(answer.body.otherAmountThreshold);
     if (least >= input.short) return accept("ExactIn", answer.body);
-    // Short by a fraction: sell that fraction more, and half a percent besides.
     amount = (amount * input.short * 1005n) / ((least > 0n ? least : 1n) * 1000n);
   }
   throw new SwapRefused(NO_ROUTE);
 }
 
-/** Jupiter's answer to a POST: its status and JSON body. */
 export type JupiterPost = (url: string, body: unknown) => Promise<{ status: number; body: unknown }>;
 
 export const jupiterPost: JupiterPost = async (url, body) => {
@@ -134,13 +112,8 @@ export const jupiterPost: JupiterPost = async (url, body) => {
 
 const NOT_BUILT = "The swap could not be built. Pick the token again for a fresh quote.";
 
-/** The most priority fee the swap may add, in lamports (0.001 SOL), so it lands while the network is busy. */
 const MAX_PRIORITY_LAMPORTS = 1_000_000;
 
-/**
- * The swap's transaction, as Jupiter builds it for the quote, with the blockhash's last valid height. Refused unless the
- * Player pays its fee and is the only one who signs it: nothing else may be asked of the wallet.
- */
 export async function swapTransaction(
   quote: SwapQuote,
   player: Address,
@@ -173,18 +146,13 @@ export async function swapTransaction(
   return { transaction, lastValidBlockHeight: BigInt(body.lastValidBlockHeight) };
 }
 
-/** The compute budget program: a transaction holds at most one unit limit and one unit price from it. */
 export const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 
-/** The swap as instructions to put in front of another instruction in one transaction (ticket 113: swap, then Repay). */
 export type SwapInstructions = {
-  /** Its instructions in order (setup, the swap, cleanup), without its compute budget. */
   instructions: Instruction[];
   /** The compute units Jupiter measured the swap at. */
   computeUnits: number;
-  /** The priority price Jupiter set, in micro-lamports a unit (0 for none). */
   unitPrice: bigint;
-  /** The lookup tables its accounts are compressed with; their contents are read from the chain, not from the answer. */
   tables: Address[];
 };
 
@@ -216,10 +184,6 @@ function unitPriceOf(ix: RawInstruction): bigint | undefined {
   return new DataView(data.buffer, data.byteOffset + 1, 8).getBigUint64(0, true);
 }
 
-/**
- * Jupiter's swap for the quote as instructions, built for `player`. Refused unless every account that must sign is the
- * Player: nothing else may be asked of the wallet, and Kasor signs nothing.
- */
 export async function swapInstructions(
   quote: SwapQuote,
   player: Address,

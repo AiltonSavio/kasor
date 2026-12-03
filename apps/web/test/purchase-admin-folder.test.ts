@@ -1,4 +1,3 @@
-// Ticket 61: the operator cannot open the purchase file (the server owns it), so commands arrive as files in a folder.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

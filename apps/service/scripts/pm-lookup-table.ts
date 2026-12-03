@@ -1,13 +1,6 @@
-// Our pm-AMM market table (ticket 46): the lookup table a Draw that carries a bet also looks addresses up in, so the borrow and
-// the bet fit in one transaction. Its address is `PM_LOOKUP_TABLE` for the Attestor and the web server. Without `--send` each
-// command prints its plan and changes nothing.
 //   RPC_URL=<cluster> PM_CREATOR_KEY=creator.json pnpm pm-lookup-table devnet|mainnet create [--send]
 //   RPC_URL=<cluster> PM_CREATOR_KEY=creator.json PM_LOOKUP_TABLE=<table> pnpm pm-lookup-table devnet|mainnet add <market> [--send]
 // The RPC must answer with the named cluster's genesis hash, and mainnet needs PM_AUTHORIZE_MAINNET=yes, as for pm-market.cjs.
-// The creator key pays and stays the table's authority: unlike our pNFT table it is not frozen, because every new market is
-// added to it. Entries are only ever appended, so a Draw already signed keeps resolving to the same addresses. `add` also
-// creates the market's two fee accounts (the DAO's and the creator's USDC accounts) when missing: the Attestor bundles a bet
-// only on a market whose fee accounts exist.
 import {
   buildSignedTransaction,
   decodePmMarket,

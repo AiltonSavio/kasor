@@ -1,4 +1,3 @@
-// Ticket 68: a Phoenix order that was refused after the Loan paid out can be tried again from the wait, as a bet can.
 import { describe, expect, it } from "vitest";
 import { waitActions } from "../src/lib/wait";
 

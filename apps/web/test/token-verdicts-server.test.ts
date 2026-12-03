@@ -23,10 +23,6 @@ const account = (mint: string, amount: bigint, decimals: number, state = "initia
   },
 });
 
-/**
- * Ana's wallet: 8 USDC, 0.4 SOL, 10,000 mihao and 5,000,000 XORA (Token-2022), 1,000 TROLL in a frozen account, 500 of a
- * token no market lists, a Card-like token with no decimals and an empty account.
- */
 function anaRpc(): Rpc & { calls: string[] } {
   const calls: string[] = [];
   const rpc = async (method: string, params: unknown[]) => {
@@ -106,7 +102,6 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
   it("gives each one's value, reason and, where it can pay, the cost in reais", async () => {
     const { report } = await anaReport();
     const by = Object.fromEntries(report.tokens.map((t) => [t.symbol, t]));
-    // 10,000 mihao at $0.00495029 is $49.50, R$276,84 at 5.59 / 0.999575 reais a dollar
     expect(by.mihao).toMatchObject({
       mint: MINTS.mihao,
       amount: "10000000000",
@@ -116,7 +111,6 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
       cost: "R$ 68,20",
       previewCost: "R$ 70,25",
     });
-    // SOL keeps 0.02 for fees: 0.38 SOL is $27.43; the gap's $12.1948 is 0.16893 SOL
     expect(by.SOL).toMatchObject({ mint: MINTS.sol, amount: "380000000", decimals: 9, value: "R$ 153,41" });
     expect(Number(by.SOL?.spend) / 1e9).toBeCloseTo(0.16893, 5);
     expect(by.XORA?.reason).toBe("Its market opened 27 hours ago: too new to trust its price.");
@@ -159,7 +153,6 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
 });
 
 describe("a wallet with many tokens", () => {
-  // 95 made-up tokens, each 1,000 units at $1 with deep, settled markets: every one could pay a 12.20 USDC gap.
   const mints = Array.from({ length: 95 }, (_, i) => `Mint${String(i).padStart(2, "0")}${"1".repeat(36)}`);
   const rpc: Rpc = async (method, params) => {
     if (method === "getBalance") return { value: 0 };

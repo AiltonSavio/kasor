@@ -3,20 +3,13 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import { type CountdownKind, countdown, startTicker } from "@/lib/countdown";
 
-/**
- * The one countdown: a Buyback Window ("left to sell back") or a Loan's Deadline ("left to repay"), as a figure in tabular digits
- * over a thin bar of the time still left. Steel while there is plenty, amber at three days, a live hh:mm:ss on the last day, then
- * "Window closed" or "Deadline passed". It keeps its own clock, ticking only as often as the figure can change.
- */
 export function Countdown({
   endsAt,
   startsAt,
   kind,
   size = "row",
 }: {
-  /** Unix seconds. */
   endsAt: number;
-  /** Unix seconds; without it no bar is drawn. */
   startsAt?: number;
   kind: CountdownKind;
   size?: "row" | "tile" | "large";

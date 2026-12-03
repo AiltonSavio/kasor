@@ -8,44 +8,30 @@ import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt
 import { ShareCardButton } from "./ShareCardButton";
 import { saleRows } from "./SoldView";
 
-/** What the transaction that closed the Loan is, in the words of its link. */
 function exitWhat(exit: LoanExit | undefined): string {
   if (exit?.kind === "settled") return "sale";
   if (exit?.kind === "reclaimed") return "repayment";
   return "closing of the Loan";
 }
 
-/**
- * A Card with no open Loan: how its last Loan ended, from the chain's own event (a sale after the Deadline or the Player's
- * give-up, a repayment, or the Card becoming ours), with Collect when a share is waiting.
- */
 export function ClosedLoan(p: {
   card: string;
   name: string;
   imageUrl?: string;
-  /** What was drawn, when this browser remembers the trade: the repayment's part above it is the borrow fee. */
   principal?: bigint;
-  /** The viewer's wallet holds the Card. */
   mine: boolean;
-  /** This browser remembers an order for the Card, which means a Loan existed here. */
   hadTrade: boolean;
   exit: LoanExit | undefined;
   exitRead: boolean;
-  /** The closed trade or bet, inside the panel. */
   steps?: ReceiptTail;
-  /** The same trade or bet for the shared card. */
   venue?: ShareVenue;
   error?: string;
   claimable: bigint;
-  /** What the Claim account holds for this Player now; undefined while unread, when the sentence keeps to what the sale showed. */
   claimLeft?: bigint;
-  /** What the Player has just collected, acknowledged where the button was. */
   collected?: bigint;
-  /** The Collect just made from this screen. */
   collectSignature?: string;
   busy: boolean;
   onCollect: () => void;
-  /** A real Phoenix trade outlives its Loan: what became of it, and Close trade while it is open (ticket 69). */
   trade?: React.ReactNode;
 }) {
   const nameOf = useCardNames([{ card: p.card, name: p.name }]);
@@ -79,7 +65,6 @@ export function ClosedLoan(p: {
   } else {
     note = "This Card has no Loan: it was returned or sold.";
   }
-  // A Loan that ended with the Player keeping the Card or selling it can be shared; one that became ours cannot.
   const devnet = NETWORK === "devnet";
   let shareFacts: ShareFacts | undefined;
   if (sale)
@@ -99,9 +84,7 @@ export function ClosedLoan(p: {
       devnet,
     });
   const share = claimNote(p.exit, p.claimLeft);
-  // The Collect just made: the receipt's rows say it, with a link to the closing transaction and one to the payout.
   const collectedHere = p.collected !== undefined && p.claimable === 0n && p.collectSignature !== undefined;
-  // A sale's own rows say its share; a Collect that also took other Cards' shares adds the total.
   if (collectedHere && p.collected !== undefined) {
     if (!sale) rows.push({ label: "Collected", value: formatUsdc(p.collected) });
     else if (p.collected > sale.toPlayer)

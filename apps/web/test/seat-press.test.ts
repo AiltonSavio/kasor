@@ -1,5 +1,3 @@
-// Ticket 77: Borrow & take on the split screen starts the Card's seat borrow once, at the price it showed, and never from a
-// link or a later visit.
 import { describe, expect, it } from "vitest";
 import { claimPress, peekPress, pressOnArrival } from "../src/lib/packSplit/seatPress";
 

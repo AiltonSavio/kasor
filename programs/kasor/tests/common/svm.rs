@@ -1,26 +1,18 @@
-//! LiteSVM for the tests, in the Solana 2.x types the program and the tests are written in.
-//!
 //! LiteSVM 0.6 runs on Agave 2.2, whose loader refuses the final sBPF v3 format that mainnet takes and that the program
 //! is built in (ticket 126). LiteSVM 0.18 runs on Agave 4.3 and loads it, but speaks Solana 4.x types. This wrapper
 //! keeps the methods the tests call and converts at the boundary: keys, hashes and accounts field by field,
 //! transactions through their wire bytes, which are the same in both versions.
-//!
-//! What differs from LiteSVM 0.6, all of it as mainnet is: its active features (p-token, SIMD-0437's rent, Ed25519
-//! checked while the instruction runs), a mainnet slot in the Clock, programs loaded as upgradeable ones, and a closed
-//! account reads as absent rather than as an empty record.
 use solana_sdk::{
     account::Account, clock::Clock, hash::Hash, pubkey::Pubkey, transaction::Transaction,
 };
 
 pub struct Svm(litesvm::LiteSVM);
 
-/// A landed transaction: its logs, and the calls its instructions made into other programs, in order.
 pub struct Landed {
     pub logs: Vec<String>,
     pub calls: Vec<Call>,
 }
 
-/// One call an instruction made into another program, at any depth.
 #[derive(Clone, Debug)]
 pub struct Call {
     pub program: Pubkey,
@@ -28,7 +20,6 @@ pub struct Call {
     pub data: Vec<u8>,
 }
 
-/// A refused transaction: the error, and the logs up to it.
 pub struct Refused {
     pub err: solana_transaction_error_v3::TransactionError,
     pub meta: Landed,
@@ -39,9 +30,6 @@ fn address(key: &Pubkey) -> solana_address::Address {
 }
 
 impl Svm {
-    /// Mainnet as it runs: its active features (p-token as the token program, rent at SIMD-0437's current step), its
-    /// builtins, sysvars, SPL programs and precompiles, with signature and blockhash checks. It remembers 500
-    /// transactions for duplicate detection, as LiteSVM 0.6 did, rather than 0.18's 32.
     pub fn new() -> Self {
         Self(litesvm::LiteSVM::new().with_transaction_history(500))
     }
@@ -102,8 +90,6 @@ impl Svm {
         sysvar.write(&mut self.0);
     }
 
-    /// Sends a legacy transaction as it is: decoded as a legacy one, as LiteSVM 0.6 took it, so a malformed message is
-    /// refused by the VM rather than by this conversion.
     pub fn send_transaction(&mut self, tx: Transaction) -> Result<Landed, Refused> {
         let keys = tx.message.account_keys.clone();
         let wire = bincode::serialize(&tx).expect("a transaction serializes");
@@ -141,7 +127,6 @@ impl Svm {
     }
 }
 
-/// The sysvars the tests read and set, in their 2.x types. Only the Clock is used.
 pub trait Sysvar {
     fn read(svm: &litesvm::LiteSVM) -> Self;
     fn write(&self, svm: &mut litesvm::LiteSVM);

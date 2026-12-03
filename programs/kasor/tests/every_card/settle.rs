@@ -1,5 +1,3 @@
-//! Settle's engine rules (`engine::check_settle`, `prepare_receipt`, `finish_settle`, `rules::check_caller_and_price`,
-//! `rules::payout`): who may sell at what price and when, where the money goes, and what a refusal leaves.
 use super::*;
 use solana_sdk::instruction::{AccountMeta, Instruction};
 
@@ -7,8 +5,6 @@ fn deadline<C: CardUnderTest>(c: &C) -> i64 {
     c.loan().unwrap().deadline
 }
 
-/// The Settle is refused with `reason` and nothing moved: the Card is in the Custody, the Loan is Drawn, and no receipt
-/// account was left behind.
 fn settle_refused<C: CardUnderTest>(c: &mut C, sale: &CardSale, reason: &str) {
     let before = snapshot(c);
     let result = c.settle(sale);
@@ -28,8 +24,6 @@ fn token_of(owner: &Pubkey) -> Pubkey {
 }
 
 for_every_standard! {
-    /// USDC base units. 105 bps is the largest fee the Config takes at a 95% share. At 21 the share rounds down; at 20
-    /// and at 2 the fee rounds up to the entire remainder.
     fn maximum_draw_settles_the_signed_price_including_the_rounded_fee<C>() {
         for (price, principal, fee_bps, fee, remainder) in [
             (50 * USDC, 47_500_000, 0, 0, 2_500_000),
@@ -276,8 +270,6 @@ for_every_standard! {
     }
 
     fn a_refused_buyback_changes_nothing_and_reclaim_still_works<C>() {
-        // The Ed25519 check passes for a price one unit higher; `cc_buyback` refuses after the Card's move and the close
-        // already ran inside this instruction.
         let mut c = C::drawn();
         let mut sale = c.sale_by_player(FLOOR);
         sale.signed_price = Some(FLOOR + 1);
@@ -312,9 +304,6 @@ for_every_standard! {
         assert!(c.loan().is_none());
     }
 
-    /// What each USDC account a Settle touches may be, and whether Settle must still succeed. A frozen or non-empty
-    /// account is an ordinary state of USDC; an account with another owner cannot exist at an associated address on
-    /// chain, so those rows only show that the program fails closed.
     fn what_an_adversary_can_put_in_each_account_a_settle_touches<C>() {
         let mut wrong = vec![];
         for account in ["receipt", "claim", "pool", "player destination"] {
@@ -415,8 +404,6 @@ for_every_standard! {
         }
     }
 
-    /// The Player hands their USDC account to another key with SPL Token's `SetAuthority`, which made the Settle Bot's
-    /// account creation fail. The Bot never touches that account; the Player claims later.
     fn a_player_who_reassigns_their_usdc_account_cannot_block_the_settle_bot_and_claims_later<C>() {
         let mut c = C::drawn();
         let player = c.player();
@@ -460,8 +447,6 @@ for_every_standard! {
         }
     }
 
-    /// A stranger's Settle still works once a forfeiture is allowed, as long as nobody has forfeited. If it lands
-    /// first, a later forfeit finds no Loan and the Card stays with Collector Crypt's destination.
     fn a_stranger_settles_after_the_forfeiture_opened_and_a_later_forfeit_finds_no_loan<C>() {
         let mut c = C::drawn();
         let at = c.opening() + 2 * DAY;
@@ -477,7 +462,6 @@ for_every_standard! {
         assert!(c.holds_card(&c.destination()));
     }
 
-    /// Once a forfeiture is allowed and nobody has forfeited, the Player can still Settle with a fresh Quote.
     fn the_player_settles_after_the_forfeiture_opened_while_nobody_has_forfeited<C>() {
         let mut c = C::drawn();
         let at = c.opening() + 2 * DAY;
@@ -490,7 +474,6 @@ for_every_standard! {
         assert!(c.holds_card(&c.destination()));
     }
 
-    /// Reclaim and a valid Settle are both refused by name once a forfeiture has landed: the Loan no longer exists.
     fn after_a_forfeiture_neither_reclaim_nor_a_valid_settle_works<C>() {
         let mut c = C::drawn();
         let at = c.opening();
@@ -506,8 +489,6 @@ for_every_standard! {
         assert!(c.holds_card(&c.world().treasury.pubkey()));
     }
 
-    /// A version 1 Loan cannot be forfeited, so a Settle after the time a forfeiture would have opened still works, for
-    /// its Player and for a stranger, and pays the Player the rest.
     fn a_version_1_loan_is_settled_by_its_player_or_after_the_time_its_forfeiture_would_have_opened<C>() {
         let mut c = C::drawn();
         c.patch_loan(VERSION_AT, 1);
@@ -537,8 +518,6 @@ for_every_standard! {
         }
     }
 
-    /// Loans of version 1 and version 3 keep Reclaim and Settle. Which versions are supported is one list in
-    /// `state.rs`, checked over every `u8` by its unit test; this test shows the two exits work on both listed versions.
     fn loans_of_version_1_and_3_keep_reclaim_and_settle<C>() {
         for version in [1u8, 3] {
             let mut c = C::drawn();
@@ -554,7 +533,6 @@ for_every_standard! {
         }
     }
 
-    /// Found by a mutation check: removing the version check from Settle used to break no test.
     fn a_loan_with_an_unknown_version_cannot_be_settled<C>() {
         for version in [0u8, 2, 4, 255] {
             let mut c = C::drawn();
@@ -564,7 +542,6 @@ for_every_standard! {
         }
     }
 
-    /// Settle reads the Config too, so it fails on a Config nobody has migrated and changes nothing.
     fn a_settle_fails_on_a_config_that_has_not_been_migrated<C>() {
         let mut c = C::drawn();
         let mut account = c.world().h.svm.get_account(&config_address()).unwrap();
@@ -595,8 +572,6 @@ for_every_standard! {
         only_the_first_error(&error, "UnknownLoanVersion", "LoanNotDrawn");
     }
 
-    /// Each account the payout runs through must be the one derived from the Loan, the Config or the program ids; a
-    /// substitute is refused by name and nothing moves.
     fn payout_accounts_that_are_not_derived_from_the_loan_are_refused<C>() {
         for (what, reason) in [
             ("receipt", "WrongCustodyToken"),
@@ -644,8 +619,6 @@ for_every_standard! {
         }
     }
 
-    /// `cc_buyback` is replaced by a double that returns success but pays the wrong amount. Settle measures the
-    /// receipt account itself and fails, so the whole transaction reverts.
     fn a_cc_buyback_that_pays_the_wrong_amount_is_caught_by_settle_after_its_cpi_succeeded<C>() {
         for prefix in ["short:", "long:", "none:", "debit:"] {
             for by_player in [true, false] {
@@ -680,7 +653,6 @@ for_every_standard! {
         assert!(c.loan().is_none());
     }
 
-    /// The Pool's account at its own address, but naming another owner, is refused by name.
     fn a_pool_account_at_the_right_address_but_owned_by_someone_else_is_refused<C>() {
         let mut c = C::drawn();
         c.world_mut().h.set_token_owner(&pool_token(), &Pubkey::new_unique());
@@ -688,7 +660,6 @@ for_every_standard! {
         settle_refused(&mut c, &sale, "WrongPoolToken");
     }
 
-    /// A stranger who offers its own USDC account in the Claim account's place is refused, and nothing reaches it.
     fn a_stranger_cannot_send_the_players_share_to_an_account_that_is_not_the_claim_account<C>() {
         let mut c = C::drawn();
         let sale = c.sale_by_stranger(FLOOR);
@@ -720,8 +691,6 @@ for_every_standard! {
         only_the_first_error(&error, "OnlyPlayerBeforeDeadline", "PriceBelowFloor");
     }
 
-    /// Each standard's Settle refuses a Loan of another standard, by the Player and by a stranger; the Card stays in
-    /// the Custody and the Loan stays Drawn. The same Loan settles once its standard is its own again.
     fn a_loan_of_another_standard_is_not_settled<C>() {
         for standard in other_standards::<C>() {
             for by_player in [true, false] {

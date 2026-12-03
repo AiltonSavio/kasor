@@ -24,15 +24,12 @@ import { type CardStandard, fetchPlayerLoans, type OpenLoan } from "./loans";
 import { chainReaders, readLegacyCard, readPnftCard, readTokenHolding } from "./pnftCards";
 
 export type CardInfo = {
-  /** What the Card is on chain: a Core asset, a Collector Crypt pNFT or legacy NFT, or something the program cannot hold. */
   standard: CardStandard | "unsupported";
-  /** The Card can be borrowed against: a Core asset, a pNFT under a rule set the program accepts, or a legacy NFT while those Draws are open. */
   borrowable: boolean;
   address: string;
   name: string;
   imageUrl: string | undefined;
   owner: string | undefined;
-  /** The rule set a pNFT's Metadata names (null for none); undefined for any other Card. */
   ruleSet?: Address | null;
 };
 export type LoanItem = { loan: OpenLoan; card: CardInfo; buyback: BulkBuyback | undefined };
@@ -51,36 +48,17 @@ async function postBulk(addresses: string[]): Promise<Map<string, BulkBuyback>> 
 
 export type CardInfoReaders = {
   account: (a: Address) => Promise<{ owner: Address; data: Uint8Array } | null>;
-  /** The Token Metadata account of a mint; null when it has none. */
   metadata: (mint: Address) => Promise<Uint8Array | null>;
-  /** Who holds a mint's one token: the wallet that owns it, or the Custody. `viewer` is the wallet asking, when there is one. */
   holder: (mint: Address, viewer?: Address) => Promise<Address | undefined>;
-  /** The picture address the metadata at `uri` names (on Arweave, which does not always answer). */
   image: (uri: string) => Promise<string | undefined>;
-  /** The picture address this browser already loaded for the Card (see `cardPicture`). */
   kept?: (card: Address) => string | undefined;
-  /** The picture address this browser already read from the metadata at `uri`. */
   cached?: (uri: string) => string | undefined;
-  /** The picture address Collector Crypt's record of the Card names. */
   record?: (card: Address) => Promise<string | undefined>;
-  /** Whether new Draws against legacy NFT Cards are open now; absent reads as no. */
   legacyLending?: () => Promise<boolean>;
 };
 
-/**
- * How long the record is asked alone before the metadata on Arweave is asked beside it. Our route answers from what it
- * keeps in a few milliseconds and from Collector Crypt in under a second, so Arweave is asked only when that is slow.
- */
 export const RECORD_HEAD_START_MS = 1_500;
 
-/**
- * The address of a Card's picture, from the most dependable source that has one: the address that loaded in this browser
- * before (no request); then Collector Crypt's record (its CDN, the address a pull gives); and last the Card's metadata on
- * Arweave, from the answer this browser cached or by asking. The record gets a head start: Arweave is asked only once the
- * record has named no picture or has not answered in that time, and then beside it, so a Card's screen (which waits for
- * this) never adds one source's wait to the other's. A Card read again after a borrow lost its picture when Arweave was
- * the only source and did not answer (phone test of 2026-11-29).
- */
 export async function findCardPicture(
   card: Address,
   uri: string,
@@ -98,22 +76,16 @@ export async function findCardPicture(
   ]);
   if (early !== SLOW) return early ?? (await readers.image(uri));
   const fromMetadata = readers.image(uri);
-  // not waited for when the record answers
   fromMetadata.catch(() => undefined);
   return (await fromRecord) ?? (await fromMetadata);
 }
 
-/** How `findPnftHolder` reads the chain. Each token account comes back as at least its first 72 bytes. */
 export type HolderReads = {
-  /** Several token accounts in one request, in order; null for one that does not exist. A failure is thrown. */
   tokenAccounts: (addresses: Address[]) => Promise<(Uint8Array | null)[]>;
-  /** Every token account a wallet owns for one mint, at any address. */
   walletAccounts: (owner: Address, mint: Address) => Promise<Uint8Array[]>;
-  /** The token account holding a mint's one token, from the network's largest-holder list. */
   largestHolding: (mint: Address) => Promise<Address | undefined>;
 };
 
-/** The owner of the first account that holds exactly this mint's one token. */
 function holderIn(mint: Address, accounts: readonly (Uint8Array | null)[]): Address | undefined {
   for (const data of accounts) {
     const held = data ? readTokenHolding(data) : undefined;
@@ -122,13 +94,6 @@ function holderIn(mint: Address, accounts: readonly (Uint8Array | null)[]): Addr
   return undefined;
 }
 
-/**
- * Who holds a pNFT's one token. A pNFT normally sits in an associated token account, so the two places it is looked for
- * first are derived, not searched: its Custody's account and the asking wallet's, read in one request whose failure is the
- * caller's. Then the asking wallet's own accounts for this mint at any address, and last the network's largest holder.
- * Those two are optional: public devnet refuses `getTokenLargestAccounts` to everyone with 429 for long stretches, and a
- * holder that cannot be read leaves the owner unknown instead of failing the whole Card.
- */
 export async function findPnftHolder(
   mint: Address,
   viewer: Address | undefined,
@@ -199,10 +164,6 @@ const chainCardReaders: CardInfoReaders = {
   legacyLending: () => fetchLegacyLending(),
 };
 
-/**
- * A Card's name, image, holder and standard, from the account its address names: a Core asset, or the mint of a Collector
- * Crypt pNFT (its Metadata names it, the token account says who holds it). Works for a Card the Custody holds.
- */
 export async function readCardInfo(
   card: Address,
   readers: CardInfoReaders = chainCardReaders,
@@ -231,7 +192,6 @@ export async function readCardInfo(
     };
   }
   if (found.owner === TOKEN_PROGRAM_ADDRESS) {
-    // The holder does not depend on the Metadata, so it is asked at the same time instead of after the image.
     const holder = readers.holder(card, viewer);
     holder.catch(() => undefined);
     const metadata = await readers.metadata(card);
@@ -270,7 +230,6 @@ export async function readCardInfo(
 export const fetchCardInfo = (card: Address, viewer?: Address) =>
   readCardInfo(card, chainCardReaders, viewer);
 
-/** The Player's Loans, and the Cards still in their wallet that have a buyback available. Read from the chain. */
 export async function loadYours(player: Address): Promise<Yours> {
   const [loans, owned] = await Promise.all([fetchPlayerLoans(player), fetchOwnedCards(player)]);
   const buybacks = await postBulk([...loans.map((l) => l.card), ...owned.map((c) => c.address)]);
@@ -300,10 +259,7 @@ export async function loadYours(player: Address): Promise<Yours> {
   return { loans: loanItems, held };
 }
 
-/** Loads `loadYours` for a connected wallet, and again when `refresh` is called. */
 export function useYours(player: string | undefined) {
-  // What was read is kept with the wallet it was read for: after a switch of wallet the last one's Cards are not shown (nor
-  // counted against the new wallet's bets) while the new one's are still loading.
   const [read, setRead] = useState<{ player: string; yours: Yours }>();
   const [error, setError] = useState<string>();
   const refresh = useCallback(async () => {

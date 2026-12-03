@@ -1,5 +1,3 @@
-//! `deposit_pnft` against the real Token Metadata and Auth Rules binaries of one cluster (`PNFT_CLUSTER=mainnet` for the
-//! other) and the real fixture pNFT, a Collector Crypt Card in the verified collection under the Foundation rule set.
 mod common;
 
 use common::*;
@@ -10,7 +8,6 @@ use solana_sdk::{
 
 const PLAYER_FAULTS_FIRST: &str = "the Loan, the Config and the pNFT are as they were";
 
-/// A refused Deposit changes nothing: no Loan, the Config's counter, the pNFT still in the Player's token account.
 fn refused(s: &mut PnftSetup, reason: &str, what: &str) {
     let config_before = config_bytes(&s.w);
     let player_token_before = s.w.h.svm.get_account(&s.k.player_token).unwrap().data;
@@ -73,8 +70,6 @@ fn a_clean_pnft_deposits_into_the_custody_and_opens_a_loan() {
         "the Player's TokenRecord is closed"
     );
 
-    // Every lamport: the Player pays the fee, the Loan's rent, the Custody's token account and TokenRecord, and is
-    // refunded the closed TokenRecord (the Player is the transfer's payer).
     let loan_rent = s.lamports(&loan_address(&k.mint));
     assert_eq!(s.lamports(&k.custody_token), TOKEN_ACCOUNT_RENT);
     assert_eq!(s.lamports(&k.custody_record), NEW_RECORD_RENT);
@@ -86,8 +81,6 @@ fn a_clean_pnft_deposits_into_the_custody_and_opens_a_loan() {
     );
 }
 
-/// Token Metadata's own reader, in the real binary, moves a Card whose source record is in the older 47-byte form: the
-/// same Deposit as the 80-byte one, and the Custody's record that results is the new 80-byte form.
 #[test]
 fn a_card_whose_source_record_has_47_bytes_deposits_through_token_metadata() {
     let mut s = pnft_setup();
@@ -125,7 +118,6 @@ fn a_pnft_whose_metadata_names_no_rule_set_deposits_too() {
 #[test]
 fn a_pnft_outside_the_verified_collector_crypt_collection_is_refused() {
     let metadata_of = |s: &PnftSetup| s.w.h.svm.get_account(&s.k.metadata).unwrap().data;
-    // Another collection's key.
     let mut s = pnft_setup();
     let metadata = s.k.metadata;
     s.w.h.patch(&metadata, |d| {
@@ -133,14 +125,12 @@ fn a_pnft_outside_the_verified_collector_crypt_collection_is_refused() {
         d[at + 2..at + 34].copy_from_slice(Pubkey::new_unique().as_ref());
     });
     refused(&mut s, "PnftCollectionMismatch", "another collection");
-    // The right key, not verified.
     let mut s = pnft_setup();
     s.w.h.patch(&metadata, |d| {
         let at = metadata_offsets(d).collection;
         d[at + 1] = 0;
     });
     refused(&mut s, "PnftCollectionMismatch", "an unverified collection");
-    // No collection at all (the option removed and the fields after it moved up).
     let mut s = pnft_setup();
     s.w.h.patch(&metadata, |d| {
         let at = metadata_offsets(d).collection;
@@ -156,7 +146,6 @@ fn a_pnft_outside_the_verified_collector_crypt_collection_is_refused() {
 
 #[test]
 fn only_the_foundation_rule_set_or_none_is_allowed() {
-    // The Metadata names another rule set.
     let mut s = pnft_setup();
     let other = Pubkey::new_unique();
     let metadata = s.k.metadata;
@@ -171,7 +160,6 @@ fn only_the_foundation_rule_set_or_none_is_allowed() {
         "the Metadata names another rule set",
     );
 
-    // The Metadata names the Foundation rule set, the instruction passes another account.
     let mut s = pnft_setup();
     s.k.rule_set = Some(other);
     refused(
@@ -180,7 +168,6 @@ fn only_the_foundation_rule_set_or_none_is_allowed() {
         "another account passed as the rule set",
     );
 
-    // The Metadata names the Foundation rule set, the instruction passes none.
     let mut s = pnft_setup();
     s.k.rule_set = None;
     refused(
@@ -196,7 +183,7 @@ fn a_token_that_is_not_a_programmable_nft_is_refused() {
     let metadata = s.k.metadata;
     s.w.h.patch(&metadata, |d| {
         let at = metadata_offsets(d).token_standard;
-        d[at + 1] = 0; // NonFungible
+        d[at + 1] = 0;
     });
     refused(
         &mut s,
@@ -246,7 +233,6 @@ fn the_players_token_account_must_hold_the_pnft_free_of_delegates_and_authoritie
 
 #[test]
 fn the_players_token_record_must_be_unlocked_with_no_delegate() {
-    // A record with a delegate: key, bump, state, no revision, then the delegate's option tag and key.
     let mut s = pnft_setup();
     let record = s.k.player_record;
     s.w.h.patch(&record, |d| {
@@ -277,7 +263,6 @@ fn the_players_token_record_must_be_unlocked_with_no_delegate() {
 
 #[test]
 fn the_metadata_edition_and_mint_must_be_the_canonical_ones_of_this_mint() {
-    // The Metadata account of another mint, at an address that is not this mint's Metadata PDA.
     let mut s = pnft_setup();
     let fake = Pubkey::new_unique();
     let metadata = s.w.h.svm.get_account(&s.k.metadata).unwrap();
@@ -300,7 +285,6 @@ fn the_metadata_edition_and_mint_must_be_the_canonical_ones_of_this_mint() {
         "an edition copy at another address",
     );
 
-    // The same copy, now also named as the mint's freeze authority: only the canonical-address check refuses it.
     let mut s = pnft_setup();
     let fake = Pubkey::new_unique();
     let edition = s.w.h.svm.get_account(&s.k.edition).unwrap();
@@ -315,7 +299,6 @@ fn the_metadata_edition_and_mint_must_be_the_canonical_ones_of_this_mint() {
         "an edition copy that is also the mint's freeze authority",
     );
 
-    // A mint that is not the one the Metadata names.
     let mut s = pnft_setup();
     s.w.h.patch(&s.k.metadata.clone(), |d| {
         d[33..65].copy_from_slice(Pubkey::new_unique().as_ref())
@@ -326,7 +309,6 @@ fn the_metadata_edition_and_mint_must_be_the_canonical_ones_of_this_mint() {
         "a Metadata that names another mint",
     );
 
-    // A mint whose supply is not one.
     let mut s = pnft_setup();
     let mint = s.k.mint;
     s.w.h
@@ -376,7 +358,6 @@ fn a_second_deposit_of_the_same_mint_is_refused() {
     assert_eq!(config(&s.w).next_loan_number, 2);
 }
 
-/// The Core instruction against a pNFT is refused by name and changes nothing.
 #[test]
 fn the_core_deposit_refuses_a_pnft() {
     let mut s = pnft_setup();
@@ -392,8 +373,6 @@ fn the_core_deposit_refuses_a_pnft() {
     );
 }
 
-/// The same old allow-list revisions block the Deposit too (a record pinned to one of them): Auth Rules refuses the transfer
-/// into a data-less program-derived owner, and nothing changes. Under the latest revision it passes.
 #[test]
 fn a_deposit_under_an_old_allow_list_revision_fails_like_the_exit_does() {
     for revision in 0..revisions_published() {
@@ -420,7 +399,6 @@ fn a_deposit_under_an_old_allow_list_revision_fails_like_the_exit_does() {
     }
 }
 
-/// The mint's freeze authority must be the canonical MasterEdition of this mint.
 #[test]
 fn the_mints_freeze_authority_must_be_the_canonical_edition() {
     let mut s = pnft_setup();
@@ -435,7 +413,6 @@ fn the_mints_freeze_authority_must_be_the_canonical_edition() {
     );
 }
 
-/// The pNFT must end up in the Custody's associated token account, whatever account the caller names as the destination.
 #[test]
 fn a_custody_token_account_that_is_not_the_associated_one_is_refused() {
     let mut s = pnft_setup();
@@ -459,9 +436,6 @@ fn a_custody_token_account_that_is_not_the_associated_one_is_refused() {
     );
 }
 
-/// A TokenRecord that already sits at the Custody's record address when the transfer runs: Token Metadata's own checks decide
-/// which of these it accepts, and after the transfer the program requires the record to be clean whatever Token Metadata did.
-/// The cases print the outcome; a locked record is refused by Token Metadata, the others by the program's own check.
 #[test]
 fn a_custody_record_that_was_there_already_is_never_left_unclean() {
     type Change = Box<dyn Fn(&mut Vec<u8>)>;
@@ -550,9 +524,6 @@ fn the_player_must_be_a_plain_wallet() {
     assert!(s.loan().is_none());
 }
 
-/// The Loan's address, the Custody's token account and its TokenRecord can all be funded by anyone before the Deposit, and
-/// then nothing is debited from the Player inside the account constraints: the program's own check of the Player is the only
-/// one left.
 #[test]
 fn a_player_that_is_not_a_plain_wallet_cannot_deposit_even_when_every_account_to_create_is_funded()
 {
@@ -603,7 +574,6 @@ fn a_player_that_is_not_a_plain_wallet_cannot_deposit_even_when_every_account_to
 
 type AccountChange = Box<dyn Fn(&mut solana_sdk::account::Account)>;
 
-/// The mint must be a classic SPL mint: initialized, 82 bytes, no decimals, owned by the SPL Token program (not Token-2022).
 #[test]
 fn the_mint_must_be_an_initialized_classic_spl_mint_without_decimals() {
     let token_2022 = pk("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
@@ -626,7 +596,6 @@ fn the_mint_must_be_an_initialized_classic_spl_mint_without_decimals() {
     }
 }
 
-/// The MasterEdition must be owned by Token Metadata and carry the MasterEdition key.
 #[test]
 fn the_edition_must_be_owned_by_token_metadata_and_be_a_master_edition() {
     let cases: Vec<(&str, AccountChange)> = vec![
@@ -649,11 +618,9 @@ fn the_edition_must_be_owned_by_token_metadata_and_be_a_master_edition() {
     }
 }
 
-/// The Player's TokenRecord must be the canonical account, owned by Token Metadata, and free of a locked transfer.
 #[test]
 fn the_players_token_record_must_be_canonical_owned_by_token_metadata_and_without_a_locked_transfer(
 ) {
-    // Another address.
     let mut s = pnft_setup();
     let copy = Pubkey::new_unique();
     let account = s.w.h.svm.get_account(&s.k.player_record).unwrap();
@@ -661,7 +628,6 @@ fn the_players_token_record_must_be_canonical_owned_by_token_metadata_and_withou
     s.k.player_record = copy;
     refused(&mut s, "WrongPnftAccount", "a record at another address");
 
-    // The right address, owned by another program.
     let mut s = pnft_setup();
     let record = s.k.player_record;
     let mut account = s.w.h.svm.get_account(&record).unwrap();
@@ -673,7 +639,6 @@ fn the_players_token_record_must_be_canonical_owned_by_token_metadata_and_withou
         "a record owned by another program",
     );
 
-    // A locked transfer on its own: the optional revision, delegate and role are absent, the last field is present.
     let mut s = pnft_setup();
     let record = s.k.player_record;
     s.w.h.patch(&record, |d| {

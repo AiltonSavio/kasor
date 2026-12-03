@@ -1,25 +1,3 @@
-//! Kasor guided-sim invariants (evaluated once per iteration in `end`).
-//!
-//! Hard protocol correctness checks (`ensure!` -> engine error on any breach):
-//!   1. Full setup + deposit + draw lifecycle executed on-chain.
-//!   2. All three negative controls rejected with their exact Anchor error code & name in every run:
-//!      - `early_settle_negctrl` -> `OnlyPlayerBeforeDeadline` (6039)
-//!      - `early_forfeit_negctrl` -> `ForfeitNotOpen` (6058)
-//!      - `settle_below_floor_negctrl` -> `PriceBelowFloor` (6041)
-//!   3. Recovery settlement below debt rejected with `PriceBelowDebt` (6040) whenever `settled_price < EXPECTED_DEBT`.
-//!   4. Exact pool accounting conservation:
-//!      `pool_usdc + outstanding_principal + forfeited_unpaid == INITIAL_POOL_FUND + realized_fees`
-//!   5. No trapped custody: Loan PDA closed and Card held by `DESTINATION_OWNER` (settled)
-//!      or `treasury` (forfeited).
-//!
-//! Risk-surface signal (recorded via `record_metric` / `record_invariant_fire`):
-//!   - `unrecovered_principal_usdc`: principal moved into `forfeited_unpaid` when the buyback
-//!     price drops below `debt` (`34.542 USDC` = 90.9% of the opening quote, onset at a drop above 9.1%).
-//!   - `shortfall_vs_debt_usdc`: mark-to-market deficit `max(debt - settled_price, 0)` at the
-//!     dropped buyback quote.
-//!   - Deciding invariant `pool_unrecovered_principal`: fires when `forfeited_unpaid > 0`
-//!     (pool capital locked in forfeited inventory awaiting off-chain liquidation + `repay_forfeited`).
-
 use riptide_sim::anyhow::{ensure, Result};
 
 use crate::flows::{
@@ -31,14 +9,12 @@ use crate::Simulation;
 pub fn check(sim: &mut Simulation) -> Result<()> {
     let s = &sim.scenario;
 
-    // --- HARD correctness #1: setup + loan opening reached.
     ensure!(s.initialized, "initialize did not succeed");
     ensure!(s.treasury_set, "set_treasury did not succeed");
     ensure!(s.pool_funded, "fund_pool did not succeed");
     ensure!(s.deposited, "deposit_card did not succeed");
     ensure!(s.drawn, "draw did not succeed");
 
-    // --- HARD correctness #2: negative controls held with exact Anchor error codes.
     ensure!(
         s.early_settle_rejected,
         "negative control failed: stranger settle before deadline did not reject with OnlyPlayerBeforeDeadline (6039)"
@@ -58,7 +34,6 @@ pub fn check(sim: &mut Simulation) -> Result<()> {
         );
     }
 
-    // --- HARD correctness #3: terminal exit reached cleanly.
     ensure!(
         s.settled_via_buyback ^ s.forfeited,
         "loan must terminate via exactly one of settle or forfeit (settled={}, forfeited={})",
@@ -66,7 +41,6 @@ pub fn check(sim: &mut Simulation) -> Result<()> {
         s.forfeited
     );
 
-    // --- HARD correctness #4: exact pool solvency & accounting conservation.
     let (outstanding, funded, next_loan_number, forfeited_unpaid) =
         read_config_totals(&sim.world, &s.config)
             .expect("Config account must exist and decode cleanly");
@@ -94,7 +68,6 @@ pub fn check(sim: &mut Simulation) -> Result<()> {
         INITIAL_POOL_FUND
     );
 
-    // --- HARD correctness #5: zero trapped custody & exact claim payout.
     let loan_closed = sim
         .world
         .get_account(&s.loan)
@@ -123,11 +96,9 @@ pub fn check(sim: &mut Simulation) -> Result<()> {
         );
     }
 
-    // --- Risk-surface metrics & deciding invariant ---
     let shortfall_vs_debt = EXPECTED_DEBT.saturating_sub(s.settled_price);
     let unrecovered_usdc = forfeited_unpaid as f64 / USDC as f64;
     let pool_usdc_f = pool_usdc as f64 / USDC as f64;
-    // Canonical lending.v1 cartography metrics (p10/p50/p90 in risk-surface.json).
     sim.world.record_metric("bad_debt", unrecovered_usdc);
     sim.world.record_metric("available_liquidity", pool_usdc_f);
     sim.world
@@ -136,7 +107,6 @@ pub fn check(sim: &mut Simulation) -> Result<()> {
         "utilization",
         (crate::flows::PRINCIPAL as f64) / (INITIAL_POOL_FUND as f64),
     );
-    // Protocol-specific metrics.
     sim.world
         .record_metric("buyback_price_drop_bps", s.buyback_price_drop_bps as f64);
     sim.world

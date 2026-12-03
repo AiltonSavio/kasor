@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 53: the run behind the wait of Sell, Repay, Give up and Collect. A step ticks only when the work reports it; a failure
-// stays on the wait with Try again; a double tap sends once.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

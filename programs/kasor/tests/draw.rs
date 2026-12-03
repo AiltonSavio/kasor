@@ -72,7 +72,6 @@ fn the_card_is_checked_again_at_the_draw() {
     refused_valid(&mut s, "CardNotInCustody", "Card left the Custody");
 }
 
-/// Baseline for the refactor of ticket 34: the compute units of a Draw, printed (run with `--nocapture`).
 #[test]
 fn compute_units_of_a_draw() {
     let mut s = setup_with_player(fixed_player());

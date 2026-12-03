@@ -10,19 +10,14 @@ import { type Address, getAddressDecoder } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { fromBase64, rpc } from "./chain";
 
-/** Metadata accounts are read this many to a request. */
 export const METADATA_BATCH = 100;
 
-/** A Collector Crypt Card in a wallet or a Custody, read from its Token Metadata account. */
 export type PnftCard = {
   mint: Address;
   name: string;
   uri: string;
-  /** The rule set the Metadata names right now; null when it names none. */
   ruleSet: Address | null;
-  /** In Collector Crypt's verified collection: it can be held, kept and sold back. */
   supported: boolean;
-  /** Supported and under the one rule set (or none) the program lends against. */
   borrowable: boolean;
 };
 
@@ -39,11 +34,6 @@ function readPadded(data: Uint8Array, at: number): { value: string; next: number
   return { value: text, next: end };
 }
 
-/**
- * What the app shows of a Token Metadata account: the name and URI, and whether it is a Collector Crypt programmable NFT.
- * Undefined for anything else, so a pNFT of another collection, one whose collection is not verified, or another kind of
- * token never reaches a Player's list.
- */
 export function readPnftCard(data: Uint8Array): PnftCard | undefined {
   const decoded = decodePnftMetadata(data);
   if (!decoded) return undefined;
@@ -66,13 +56,8 @@ export function readPnftCard(data: Uint8Array): PnftCard | undefined {
   };
 }
 
-/** A Collector Crypt legacy Token Metadata NFT (token standard 0, no rule set), as the lists show it. */
 export type LegacyCard = { mint: Address; name: string; uri: string };
 
-/**
- * What the app shows of a Token Metadata account that is a Collector Crypt legacy NFT: the Cards `deposit_legacy` accepts (the
- * SDK's `isCollectorCryptLegacyCard`). Undefined for anything else, a pNFT included.
- */
 export function readLegacyCard(data: Uint8Array): LegacyCard | undefined {
   const decoded = decodePnftMetadata(data);
   if (!decoded || !isCollectorCryptLegacyCard(decoded)) return undefined;
@@ -85,7 +70,6 @@ export function readLegacyCard(data: Uint8Array): LegacyCard | undefined {
 
 export type TokenHolding = { mint: Address; owner: Address; amount: bigint };
 
-/** A classic SPL Token account's mint, owner and amount: the first 72 bytes. */
 export function readTokenHolding(data: Uint8Array): TokenHolding | undefined {
   if (data.length < 72) return undefined;
   const decoder = getAddressDecoder();
@@ -96,7 +80,6 @@ export function readTokenHolding(data: Uint8Array): TokenHolding | undefined {
   };
 }
 
-/** The mints a wallet holds exactly one of, once each: the only tokens that can be a Card. */
 export function mintsHeldOnce(holdings: readonly TokenHolding[]): Address[] {
   const mints = new Set<Address>();
   for (const h of holdings) if (h.amount === 1n) mints.add(h.mint);
@@ -111,13 +94,11 @@ export function chunk<T>(list: readonly T[], size: number): T[][] {
 
 export type PnftReaders = {
   listTokenAccounts: (owner: Address) => Promise<TokenHolding[]>;
-  /** The Metadata account of each mint, in order; null where it does not exist. */
   readMetadata: (mints: Address[]) => Promise<(Uint8Array | null)[]>;
 };
 
 export const chainReaders: PnftReaders = {
   async listTokenAccounts(owner) {
-    // Only the first 72 bytes of each account are needed: the mint, the owner and the amount.
     const accounts = await rpc
       .getTokenAccountsByOwner(
         owner,
@@ -139,7 +120,6 @@ export const chainReaders: PnftReaders = {
   },
 };
 
-/** A Token Metadata Card (a pNFT or a legacy NFT) as the lists see it; the same shape as a Core Card. */
 export type OwnedPnft = {
   address: Address;
   owner: Address;
@@ -149,11 +129,6 @@ export type OwnedPnft = {
   borrowable: boolean;
 };
 
-/**
- * The Collector Crypt pNFTs and legacy NFTs a wallet holds. A legacy NFT is borrowable only when `legacyLending` says new
- * legacy Draws are open. Token accounts holding exactly one are found first, then only those mints'
- * Metadata are read, in batches of 100, so a wallet with many tokens costs a few requests, not one per token.
- */
 export async function fetchOwnedPnfts(
   owner: Address,
   readers: PnftReaders = chainReaders,

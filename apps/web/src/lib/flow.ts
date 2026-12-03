@@ -76,42 +76,28 @@ async function signAndSubmit(
     });
     const { signature } = parseSubmit(status, body);
     ripMark("submitted");
-    // Collector Crypt's server sent it: wait for it to confirm, which also refreshes the balance on screen.
     await confirmSignature(signature as Signature);
     ripMark("confirmed");
     return signature;
   } catch (error) {
-    // The payment had left: a dropped answer does not say it did not land.
     throw connectionLost(error) ? new SendMaybeLanded(error) : error;
   }
 }
 
-/**
- * Where a purchase is, as the rip shows it. "reserving": the Pack is requested. "paying": the wallet is asked. "confirming": the wallet
- * has signed and the payment is sent, not yet known to have landed. "opening": the payment is confirmed (or the pack is known
- * to have opened) and Collector Crypt opens the pack. "pricing": the Card is known, its Buyback Price is awaited. The pack can
- * be torn from "opening" on, never before (`tearableStage`).
- */
 export type RipStage = "reserving" | "paying" | "confirming" | "opening" | "pricing";
 
 export type Reveal = { card: Card; buyback: bigint; buybackEndsAt: Date | undefined; packType: string };
 
-/** What a Player reads when the server refused the signed payment: all the server knows is that it did not send it. */
 export const NOT_SENT = "Kasor did not send this payment.";
-/** What a Player reads when the chain says the payment failed, or proves it can no longer land. */
 export const NOTHING_PAID = "Nothing was paid. Your pack was not bought.";
-/** What a Player reads when the rip stops waiting for a pack the server is still opening. */
 export const STILL_OPENING = "Your pack is still opening. It will appear in Your Cards.";
-/** What a Player reads when the server never answered the submit: no promise either way. */
 export const UNCONFIRMED =
   "We could not confirm this payment yet. Check Your Cards in a moment before you try again.";
 const OTHER_TAB = "A pack is already being bought in another tab. Finish it there first.";
 const PRICE_CHANGED = "This pack's price has changed. Reload the page and try again.";
 const PACKS_PAUSED = "Packs are paused for a moment. Nothing was paid. Try again.";
 
-/** The rip stopped waiting, but the purchase goes on: the server opens the pack and Your Cards will show it. */
 export class PackStillOpening extends Error {
-  /** `unconfirmed`: the server never answered the submit, so it is not known whether it holds the payment at all. */
   constructor(
     readonly purchaseId: string,
     readonly unconfirmed = false,
@@ -142,7 +128,6 @@ const asJson = (v: unknown): Json => (typeof v === "object" && v !== null ? (v a
 async function packApi(
   path: string,
   init?: { method: "POST"; body: unknown },
-  /** The server may take 20 s for Collector Crypt alone when it reserves; every other call answers from its own record. */
   timeoutMs = 15_000,
 ): Promise<{ status: number; body: Json }> {
   const res = await fetch(path, {
@@ -150,7 +135,6 @@ async function packApi(
     headers: { "content-type": "application/json", "x-kasor-holder": await holderKey() },
     body: init ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
-    // a stalled answer must not hold the rip past its own deadline
     signal: AbortSignal.timeout(timeoutMs),
   });
   return { status: res.status, body: asJson(await res.json().catch(() => ({}))) };
@@ -164,28 +148,16 @@ const purchaseById = async (id: string): Promise<PurchaseView | undefined> => {
 const cancelPurchase = (id: string) =>
   packApi("/api/purchases/cancel", { method: "POST", body: { id, network: NETWORK } }).catch(() => undefined);
 
-/**
- * How long the rip follows a purchase before it tells the Player the pack will appear in Your Cards: long enough to read
- * the server's verdict on a payment that never lands, which comes about 160 s after it was accepted.
- */
 const FOLLOW_MS = 240_000;
 const POLL_MS = 500;
 
-/**
- * Rips one pack. The server reserves it and checks Collector Crypt's transaction before the wallet is asked; the wallet
- * signs; the server takes the signed payment, forwards it, reads the chain and opens the pack. This only follows what
- * the server knows about the purchase, so a closed or reloaded tab loses the animation and nothing else.
- */
 export async function ripPack(
   wallet: AppWallet,
   pack: { code: string; price: number },
   onStage: (stage: RipStage) => void,
-  /** The Card is known (its price is not yet): what its screen and the rip will need can start loading now. */
   onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string; purchaseId: string }> {
   onStage("reserving");
-  // One attempt id for this tap, however many times it is sent: if an answer is lost the same reservation comes back,
-  // not a second one that the first would then refuse.
   const reservation = {
     method: "POST" as const,
     body: {
@@ -194,23 +166,17 @@ export async function ripPack(
       price: String(Math.round(pack.price * 1_000_000)),
       network: NETWORK,
       attempt: crypto.randomUUID(),
-      // a referral code this browser keeps: the server binds it to this Purchase
       ref: currentReferral(),
     },
   };
   let reserved: Awaited<ReturnType<typeof packApi>> | undefined;
-  // the server may need 20 s for Collector Crypt and as long again for the chain: keep asking for 100 s in all
-  await holderKey(); // made before the clock starts: waiting for another tab's lock is not part of the 100 s
+  await holderKey();
   const reserveBy = Date.now() + 100_000;
   while (Date.now() < reserveBy) {
-    // no single request may outlast what is left of the 100 s
     const left = reserveBy - Date.now();
     reserved = await packApi("/api/cc/generatePack", reservation, Math.min(45_000, left)).catch(
       () => undefined,
     );
-    // no answer, the server still building it, or its allowance used up by these repeats: ask again for the same
-    // reservation, seven seconds apart so the repeats themselves stay inside ten a minute
-    // a 200 whose body was cut off on the way is no answer either
     const cutOff = reserved?.status === 200 && typeof reserved.body.transaction !== "string";
     const again =
       cutOff ||
@@ -226,8 +192,6 @@ export async function ripPack(
   if (reserved.status !== 200 || typeof transaction !== "string" || !purchase) {
     const sentence = RESERVE_SENTENCES[String(reserved.body.code)];
     if (sentence) throw new Error(sentence);
-    // Collector Crypt's own refusal, passed on by the server: an empty machine is an error for the Player, never a
-    // quiet switch to another machine.
     parseGeneratePack(reserved.status, reserved.body);
     throw new CcError("generatePack returned no transaction", reserved.status >= 400 ? reserved.status : 502);
   }
@@ -238,7 +202,6 @@ export async function ripPack(
     onStage("paying");
     signed = await wallet.signTransaction(fromBase64(transaction));
   } catch (error) {
-    // nothing was signed: the reservation is given back so Rip is free at once
     void cancelPurchase(purchase.id);
     throw error;
   }
@@ -253,16 +216,12 @@ export async function ripPack(
     }).catch(() => undefined);
     if (sent && (sent.status === 200 || sent.status === 202)) break;
     const definite = sent && (sent.status === 400 || (sent.status === 409 && sent.body.retry === false));
-    // no answer, or one that says try again: the server's record says whether the payment was taken
     const known = definite ? undefined : await purchaseById(purchase.id).catch(() => undefined);
     if (known && known.payment !== "unsigned") break;
     if (definite || (known && known.hold !== "live")) {
-      // the server said no to these bytes, or holds the reservation ended and unpaid: it did not send them
       void cancelPurchase(purchase.id);
       throw new Error(NOT_SENT);
     }
-    // Still no clear answer: the payment may have been taken. Nothing is cancelled and nothing is denied; the server's
-    // record decides, and the Player is told where the pack will appear.
     if (attempt >= 4) throw new PackStillOpening(purchase.id, true);
     await sleep(1000);
   }
@@ -300,7 +259,6 @@ export async function ripPack(
     await sleep(POLL_MS);
   }
   ripMark("opened");
-  // The price can take a few seconds to appear; the image, the Card's facts and its screen load meanwhile.
   warmCardImage(card.imageUrl);
   onCard?.(card);
 
@@ -324,16 +282,10 @@ export async function ripPack(
   };
 }
 
-/**
- * The whole purchase against Collector Crypt itself, with no server of ours in between: generatePack, sign, submit,
- * openPack, price. For scripts that run on a machine with no Kasor server (the devnet end-to-end run). The app never
- * calls it: a browser's purchase goes through `ripPack`, which the server records and settles.
- */
 export async function ripPackDirect(
   wallet: AppWallet,
   packType: string,
   onStage: (stage: RipStage) => void,
-  /** The Card is known (its price is not yet): what its screen and the rip will need can start loading now. */
   onCard?: (card: Card) => void,
 ): Promise<Reveal & { paymentSignature: string }> {
   onStage("reserving");
@@ -342,7 +294,6 @@ export async function ripPackDirect(
     packType,
     turbo: false,
   });
-  // Exactly the machine the Player chose: an empty one is an error for the Player, never a quiet switch to another machine.
   const generated = { ...parseGeneratePack(status, body), packType };
   ripMark("pack-built");
 
@@ -359,7 +310,6 @@ export async function ripPackDirect(
   }
   if (!card) throw new CcError("Collector Crypt did not open the pack in time", 504);
   ripMark("opened");
-  // The price can take a few seconds to appear; the image, the Card's facts and its screen load meanwhile.
   warmCardImage(card.imageUrl);
   onCard?.(card);
 
@@ -382,7 +332,6 @@ export async function ripPackDirect(
   };
 }
 
-/** What a Player reads when Collector Crypt's offer for the Card is no longer the one the Sell button named. */
 export class SalePriceChanged extends Error {
   constructor(readonly offered: bigint) {
     super(
@@ -392,10 +341,6 @@ export class SalePriceChanged extends Error {
   }
 }
 
-/**
- * A normal Collector Crypt buyback: no sellerProgram, so the API returns a transaction the Player signs. `atLeast` is the price
- * the Sell button named: an offer below it is not signed, so one tap never sells a Card for less than the Player was shown.
- */
 export async function sellCard(
   wallet: AppWallet,
   cardAddress: string,
@@ -411,7 +356,6 @@ export async function sellCard(
   return { signature, refund };
 }
 
-/** Errors the platform or a library throws, as against the sentences this app writes (plain `Error`s and its own subclasses). */
 function foreignError(error: unknown): boolean {
   return (
     !(error instanceof Error) ||
@@ -424,23 +368,14 @@ function foreignError(error: unknown): boolean {
   );
 }
 
-/** What the Player reads when a server turned a request away for being too many. */
 export const TOO_MANY = "Too many requests right now. Wait a moment and try again.";
 
-/** What the Player reads when Collector Crypt answered with something the app cannot use. */
 export const COLLECTOR_TROUBLE = "Collector Crypt did not answer properly. Try again in a moment.";
 
-/** The strings `cc.ts` throws for a malformed or failed answer ("generatePack failed", "Unexpected openPack response"...). */
 const CC_DEVELOPER_STRING =
   /^(unexpected\b|(generatePack|submitTransaction|openPack|buyback)[\w/]*\s+(failed|returned no|response))/i;
 
-/**
- * What a Player reads for a failed read or action: the app's own sentences as written, a plain one for anything else. A send
- * whose answer was lost after it left (`SendMaybeLanded`) says to look before trying again; a failure before anything was
- * signed says only that the network could not be reached.
- */
 export function describeError(error: unknown): string {
-  // a read before the send failed: the words are the read's own failure's
   if (error instanceof NotSent) return describeError(error.cause);
   if (error instanceof SendMaybeLanded) return error.message;
   if (walletDeclined(error)) return DECLINED;
@@ -451,7 +386,6 @@ export function describeError(error: unknown): string {
   if (connectionLost(error)) return CONNECTION_LOST;
   if (error instanceof CcError && error.status === 429) return TOO_MANY;
   if (error instanceof CcError && (CC_DEVELOPER_STRING.test(error.message) || error.fromCollectorCrypt)) {
-    // their words are for developers: the Player reads one plain sentence, the raw text goes to the console
     if (error.fromCollectorCrypt) console.error(error.message);
     return COLLECTOR_TROUBLE;
   }
@@ -462,21 +396,15 @@ export function describeError(error: unknown): string {
   return (error as Error).message;
 }
 
-/** The same for the funds buttons: what may have changed after a lost answer is the balance. */
 export function describeFundsError(error: unknown): string {
   return error instanceof SendMaybeLanded ? FUNDS_LOST : describeError(error);
 }
 
-/** What the Player reads when the machine refused the pack (before any payment): sold out, or paused. */
 export function refusalMessage(refusal: "empty" | "off", packName: string): string {
   const pack = packInSentence(packName);
   return refusal === "off" ? `This ${pack} is paused for now.` : `This ${pack} just sold out.`;
 }
 
-/**
- * The pack to offer instead of one that just sold out or paused: the next price up in the same category, else the nearest below.
- * Undefined when the category has no other pack.
- */
 export function nextInCategory(list: readonly Pack[], code: string): Pack | undefined {
   const from = list.find((p) => p.code === code);
   if (!from) return undefined;
@@ -484,12 +412,6 @@ export function nextInCategory(list: readonly Pack[], code: string): Pack | unde
   return same.find((p) => p.price >= from.price) ?? same.at(-1);
 }
 
-/**
- * After a rip stopped waiting: keeps reading the Purchase until the server has settled it, so a Player who stays on the
- * page reads the outcome. "nothing-paid": the payment failed or was proven expired. "settled": the Card arrived, the
- * Purchase was resolved, or the reservation ended unpaid, so the waiting sentence no longer applies. Undefined: the
- * watch ran out with nothing decided.
- */
 export async function awaitVerdict(
   purchaseId: string,
   forMs = 20 * 60_000,
@@ -499,7 +421,6 @@ export async function awaitVerdict(
   while (Date.now() < deadline) {
     const view = await purchaseById(purchaseId).catch(() => undefined);
     if (view?.payment === "failed" || view?.payment === "expired") return "nothing-paid";
-    // a Card only once its delivery is final: until then the payment under it can still fail
     if (view?.card?.final || view?.resolution || (view?.payment === "unsigned" && view.hold !== "live"))
       return "settled";
     await sleep(everyMs);

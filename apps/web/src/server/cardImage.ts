@@ -1,6 +1,5 @@
 import { isAllowedCardImage } from "@/lib/rip3d/cardImage";
 
-/** The image types a Card may have, matched on the type alone (any parameters are passed on as received). */
 const TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export type CardImageResult =
@@ -14,11 +13,6 @@ export type CardImageOptions = {
   timeoutMs?: number;
 };
 
-/**
- * Fetches a Card's image for the app's own origin. Only https images from the exact hosts in `isAllowedCardImage`;
- * redirects are followed here, one at a time, each checked against the same list; nothing from the caller's request is
- * sent; the size cap is enforced while the body streams, not from Content-Length alone.
- */
 export async function fetchCardImage(
   start: string,
   options: CardImageOptions = {},

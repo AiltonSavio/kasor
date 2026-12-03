@@ -1,9 +1,3 @@
-// The real dependencies of Pack Splits (ticket 77): the open route's, and the runner lane started with the server. Devnet
-// only for now: the mainnet program has no Pack Split, and the runner must not ask Collector Crypt's live service for packs.
-// Both need all three settings, so no split is signed while no runner can buy or refund it:
-//   PACK_SPLIT_SERVER_KEY_FILE  the server key that co-signs splits and pays the runner's fees
-//   PACK_SPLIT_RECORDS_FILE     the server's split records (one JSON line per split); the buy tries sit beside it
-//   PACK_SPLIT_LOOKUP_TABLE     the lookup table of the shared payment accounts
 import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +22,6 @@ import { buyTriesFile, splitRecords } from "./records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
 import { splitOutcomes, toSummary } from "./summaries";
 
-/** How often the runner reads every split and takes its next step. */
 export const TICK_MS = 15_000;
 
 const secretOf = (file: string) => new Uint8Array(JSON.parse(readFileSync(file, "utf8")));
@@ -36,7 +29,6 @@ const alert = alertTo("pack-split");
 
 type Settings = { keyFile: string; recordsFile: string; table: string };
 
-/** The three settings, or why splits are off; undefined when none is set (splits were not asked for). */
 function settings(env: NodeJS.ProcessEnv): Settings | { off: string } | undefined {
   const keyFile = env.PACK_SPLIT_SERVER_KEY_FILE;
   const recordsFile = env.PACK_SPLIT_RECORDS_FILE;
@@ -62,10 +54,6 @@ const slot = globalThis as unknown as { [KEY]?: Lane };
 
 let deps: Promise<OpenSplitDeps> | undefined;
 
-/**
- * The open route's dependencies, only in the process whose runner lane holds the server key's lock: a split is signed only
- * where the runner that buys or refunds it reads the same records.
- */
 export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<OpenSplitDeps> | undefined {
   const s = settings(env);
   if (!s || "off" in s || !slot[KEY]) return undefined;
@@ -106,7 +94,6 @@ export function holdRunnerLock(serverAddress: string, dir = join(homedir(), ".lo
   }
 }
 
-/** Called once when the Node server starts (`instrumentation.ts`). Safe to call again: a running lane is kept. */
 export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (slot[KEY]) return;
   const off = (reason: string) =>
@@ -156,7 +143,6 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
     });
     every(running, "pack-split", TICK_MS, runner.tick, alert);
   } catch (error) {
-    // nothing is left half started: the lock is let go, and a later start tries again
     for (const timer of running.timers) clearInterval(timer);
     lock.close();
     return off(`the runner could not start: ${String(error)}`);
@@ -165,14 +151,9 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   console.log(JSON.stringify({ level: "info", msg: "pack-split-runner-on", everyMs: TICK_MS }));
 }
 
-/** How long one read of every split serves the routes. */
 const READ_FOR_MS = 5_000;
 let read: { at: number; splits: Promise<SplitView[]> } | undefined;
 
-/**
- * What the app's Pack Split routes read: a pack's questions at today's prices, the splits filling on a pack, and one split.
- * Undefined unless this process runs the lane, like the open route.
- */
 export function splitReads() {
   const lane = slot[KEY];
   const opening = openSplitDeps();

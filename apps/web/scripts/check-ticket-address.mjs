@@ -1,4 +1,3 @@
-// Exercise the Card and ticket through a devnet browser already connected with a throwaway wallet.
 // CARD=<owned Card> CDP_URL=<browser> BASE_URL=<dev server> SHOT_DIR=<folder> node scripts/check-ticket-address.mjs
 // WITH_BORROW=1 borrows and repays in both venues; predictions exercises just the real bet.
 // Otherwise LOAN_CARD names a Card already backing a Loan.
@@ -30,7 +29,6 @@ const viewport = (width, height) =>
   send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 500 });
 async function capture(name) {
   if (!shots) return;
-  // A resize moves the tab indicator on the next frame, then its slide settles.
   await js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
   await js(
     "Promise.allSettled(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished)).then(() => true)",

@@ -1,5 +1,3 @@
-// Ticket 122: the first screen's fixture answers every request the screen makes from fixed data, so its screenshots read
-// nothing live; the markets are loaded, still loading or none.
 import { describe, expect, it } from "vitest";
 import { type HomeFixture, homeFixtureAnswer } from "../src/lib/homeFixture";
 import type { QuestionPrices } from "../src/lib/packSplit/types";

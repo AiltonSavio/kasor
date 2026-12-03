@@ -1,5 +1,3 @@
-// Ticket 77, ADR 0006: the price of each answer of a Pack Split. The prize is the Card itself, so an answer is worth the
-// share of all the Card value its pulls carried, scaled to the pack's price; the prices add up exactly to the pot.
 import { describe, expect, it } from "vitest";
 import type { Tier } from "../src/lib/packs";
 import { type CardFacts, cardFacts } from "../src/server/packSplit/answers";
@@ -10,7 +8,6 @@ const USDC = 1_000_000n;
 
 describe("a Pack Split's prices", () => {
   it("gives each answer its share of the value pulled, scaled to the pack price", () => {
-    // four pulls: two $10 Commons, a $20 Common and a $60 Rare; Commons carry $40 of $100, so 40% of a $25 pot
     const pulls = [10, 10, 20, 60].map((usd) => ({ valueCents: usd * 100, answer: usd >= 55 ? 1 : 0 }));
     expect(priceAnswers({ pulls, answers: 2, pot: 25n * USDC, floor: 0n })).toEqual([10n * USDC, 15n * USDC]);
   });
@@ -29,7 +26,6 @@ describe("a Pack Split's prices", () => {
   });
 
   it("keeps every answer at the floor or above, even one the first floor pushed below it", () => {
-    // value shares 0.01%, 1%, 40% and 58.99% of a $25 pot, with a $0.25 floor (the review's case)
     const pulls = [1, 100, 4000, 5899].map((cents, answer) => ({ valueCents: cents, answer }));
     expect(priceAnswers({ pulls, answers: 4, pot: 25n * USDC, floor: 250_000n })).toEqual([
       250_000n,
@@ -46,7 +42,6 @@ describe("a Pack Split's prices", () => {
   });
 });
 
-// Collector Crypt's $50 Pokémon machine (pokemon_50), as GET /api/machines listed it on 2026-12-01
 const POKEMON_50 = {
   price: 50,
   tiers: [
@@ -60,7 +55,6 @@ const pulls = fixture.pulls.map((p) => cardFacts(p.attributes));
 const POT = 50n * USDC;
 
 describe("pricing a question from a machine's real pulls", () => {
-  // the expected prices split the pot by value sums read by hand from the 25 fixture pulls
   it("Gen 1: the 12 Gen 1 Cards carried $1,492 and the other 13 $567", () => {
     const question = splitQuestion("gen1", POKEMON_50);
     expect(question.answers).toEqual(["Gen 1 Pokémon", "Anything else"]);
@@ -94,22 +88,18 @@ describe("pricing a question from a machine's real pulls", () => {
   });
 
   it("prices only from pulls it can read for the question, never counting an unreadable one as an answer", () => {
-    // three Pikachu and three Cards with no readable name: no readable pull ever made "Anything else" true
     const unreadable = { ...card(30), name: "" };
     const six = [card(30), card(30), card(30), unreadable, unreadable, unreadable];
     expect(priceQuestion(splitQuestion("gen1", POKEMON_50), six, POT)).toBeUndefined();
   });
 
   it("is not offered when an answer happened fewer than 3 times, since nobody would take it and the split would never fill", () => {
-    // the 25 pulls hold one Epic (Mew EX)
     expect(priceQuestion(splitQuestion("tier", POKEMON_50), pulls, POT)).toBeUndefined();
   });
 
   it("gives each answer's share of the pulls in whole percents that add up to 100", () => {
-    // counted by hand from the 25 fixture pulls: 12 Gen 1 and 13 others; PSA 10 11, PSA 9 4, PSA 8 or lower 3, not PSA 7
     expect(answerOdds(splitQuestion("gen1", POKEMON_50), pulls)).toEqual([48, 52]);
     expect(answerOdds(splitQuestion("grade", POKEMON_50), pulls)).toEqual([44, 16, 12, 28]);
-    // a third each for Common, Uncommon and Rare, none Epic: the spare percent goes to the first of the equal remainders
     expect(answerOdds(splitQuestion("tier", POKEMON_50), [card(30), card(70), card(120)])).toEqual([
       34, 33, 33, 0,
     ]);

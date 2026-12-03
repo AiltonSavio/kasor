@@ -18,7 +18,6 @@ type Stored = {
 
 const PACK_OF = (card: string) => `kasor:pack-of:${card}`;
 
-/** The pack a Card was ripped from, kept in this browser so its screen can say where the pull sits in that pack. */
 export function packOf(card: string): string | undefined {
   try {
     return localStorage.getItem(PACK_OF(card)) ?? undefined;
@@ -27,7 +26,6 @@ export function packOf(card: string): string | undefined {
   }
 }
 
-/** After a rip the Reveal's data is kept for the Card's own screen, so it opens at once with its image and price. */
 export function stashReveal(reveal: Reveal): void {
   try {
     const s: Stored = {
@@ -40,9 +38,7 @@ export function stashReveal(reveal: Reveal): void {
     };
     sessionStorage.setItem(KEY(reveal.card.address), JSON.stringify(s));
     if (reveal.packType) localStorage.setItem(PACK_OF(reveal.card.address), reveal.packType);
-  } catch {
-    // storage can be blocked
-  }
+  } catch {}
 }
 
 export function stashedReveal(card: string): Reveal | undefined {
@@ -67,7 +63,6 @@ export function stashedReveal(card: string): Reveal | undefined {
   }
 }
 
-/** The Buyback Price and window end of a Card from Collector Crypt, or undefined when it has no buyback. */
 export async function fetchBuyback(card: string): Promise<BulkBuyback | undefined> {
   const res = await fetch("/api/cc/buyback/available/bulk", {
     method: "POST",
@@ -81,17 +76,11 @@ export async function loadCardInfo(card: string): Promise<CardInfo> {
   return fetchCardInfo(address(card));
 }
 
-/** "29d 23h left" for the end of a Buyback Window, "Passed" after it, nothing when the end is not known. */
 export function windowLeft(endsAt: Date | undefined, now: Date): string | undefined {
   if (!endsAt) return undefined;
   return formatTimeLeft(BigInt(Math.floor((endsAt.getTime() - now.getTime()) / 1000)));
 }
 
-/**
- * Whether the Card is the viewer's to sell or borrow against. With no wallet nothing is anyone's: an owner that could not
- * be read is undefined too, and two undefineds must not make a stranger's Card look like the viewer's. A Card of a kind we
- * cannot read has no owner here: the Reveal kept after the rip says it is the Player's.
- */
 export function isMine(input: {
   loan: Pick<OpenLoan, "player"> | undefined;
   info: Pick<CardInfo, "standard" | "owner">;

@@ -6,7 +6,6 @@ import {
 } from "@solana/kit";
 import build from "../fixtures/predict-order-build-full.json";
 
-/** A made-up round build: the real order's swap alone, as the docs describe a Forecast order, with the context of a round. */
 export function mutateRoundBuild() {
   const tx = getTransactionDecoder().decode(Buffer.from(build.transaction, "base64"));
   const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes) as {

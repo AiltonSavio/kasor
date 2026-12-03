@@ -1,17 +1,6 @@
-// Does a Card keep its picture through a borrow, without a reload? Checked in a real browser: a phone's over adb, or any
-// Chromium that answers the DevTools protocol over HTTP. Each run buys one pack with the browser's demo wallet (devnet),
-// borrows against the Card that comes out, repays, and looks for the Card's picture on the wait screen, on the Card's
-// screen while the Loan is open, on the receipt and in Your Cards. Nothing is reloaded between the rip and Your Cards. It
-// also records every request for the Card's picture and its metadata, with the answer, so a missing picture has its cause
-// beside it (ticket 54: Arweave answered 429 to the metadata read after the borrow).
-//
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote
 //   CDP_URL=http://localhost:9444 BASE_URL=https://<tailnet host>:<port> PACK=eipokemon_250 RUNS=5 OUT=<folder> ADB_SHOTS=1 \
 //     node scripts/check-card-picture.mjs
-//
-// The demo wallet is made on first use and topped up with "Get 100 devnet USDC" until it can pay for the pack. With
-// ADB_SHOTS=1 the screenshots are the phone's own screen, and the phone is kept awake while the check runs. Exits 1 when a
-// picture is missing at any step, 2 when a run could not be driven to its end.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,12 +14,10 @@ const OUT = process.env.OUT ?? ".";
 const LABEL = process.env.LABEL ?? PACK;
 const ADB_SHOTS = process.env.ADB_SHOTS === "1";
 mkdirSync(OUT, { recursive: true });
-// A phone that falls asleep stops drawing the page; the taps this script sends do not count as someone using it.
 const awake = ADB_SHOTS
   ? setInterval(() => execFileSync("adb", ["shell", "input", "keyevent", "KEYCODE_WAKEUP"]), 15_000)
   : undefined;
 
-// In the page: every request for a picture or a Card's metadata with its answer, and every picture that loads or fails.
 const RECORDER = `(() => {
   if (window.__pic) return;
   const t0 = performance.now();
@@ -63,7 +50,6 @@ const RECORDER = `(() => {
   }
 })()`;
 
-/** The Card's picture inside `scope`: the address drawn, or why there is none. */
 const picture = (scope) => `(() => {
   const root = ${scope};
   if (!root) return { present: false, why: "the place for the picture is not on screen" };
@@ -98,7 +84,6 @@ async function oneRun(n) {
   const id = `${LABEL}-${String(n).padStart(2, "0")}`;
   const steps = {};
   const look = async (step, scope, settleMs = 0) => {
-    // the picture has this long to come from the browser's cache before the step is judged
     await waitFor(`${picture(scope)}.present`, settleMs, 100);
     steps[step] = { ...(await js(picture(scope))), shot: await shot(`${id}-${step}`) };
     console.log(`${id} ${step}: ${steps[step].present ? `picture ${steps[step].src}` : `NO PICTURE (${steps[step].why})`}`);
@@ -108,11 +93,9 @@ async function oneRun(n) {
   await must("the pack's page", `!!${RIP}`, 90_000);
   await js(RECORDER);
   await js(`localStorage.setItem("kasor:guide-seen", "1")`);
-  // the header says which it is once the page has read the browser's wallet
   await must("a wallet or Connect wallet", `/Balance \\$/.test(document.body.innerText) || !!${button("Connect wallet")}`, 30_000);
   await sleep(500);
   if (!(await js(`/Balance \\$/.test(document.body.innerText)`))) {
-    // each tap waits for its target to stop moving: a tap sent while the dialog opens lands on nothing
     await sleep(1500);
     await tap(button("Connect wallet"));
     await must("the demo wallet's button", `!!${button("Try with a demo wallet")}`, 15_000);
@@ -130,7 +113,6 @@ async function oneRun(n) {
   await sleep(1500);
   await tap(RIP);
   await must("the opening screen", `!!document.querySelector(".rip3d")`, 30_000);
-  // Skip tears the pack as soon as the Card is known; without it, a tap on the pack does.
   for (let i = 0; i < 90 && (await js(`!!document.querySelector(".rip3d")`)); i++) {
     if (await js(`!!document.querySelector(".rip3d-skip")`)) await tap(`document.querySelector(".rip3d-skip")`).catch(() => undefined);
     await sleep(1500);
@@ -145,11 +127,9 @@ async function oneRun(n) {
     await js(`${row}.scrollIntoView({ block: "center", behavior: "instant" })`);
     await look("5-your-cards", row, 4000);
     const seen = JSON.parse(await js(`JSON.stringify(window.__pic ?? {})`));
-    // the address this browser now keeps for the Card: the one every later screen asks for first
     const kept = await js(`localStorage.getItem("kasor:picture:${card}")`);
     return { kept, requests: seen.fetches, images: seen.images };
   };
-  // A Card that cannot be borrowed against has no borrow to check: its picture is looked for on its screen and in Your Cards.
   if (!(await waitFor(`!!${button("Borrow and trade")}`, 8000))) {
     console.log(`${id}: this Card cannot be borrowed against`);
     return { id, card, price, borrowed: false, steps, ...(await yourCards()) };
@@ -162,7 +142,6 @@ async function oneRun(n) {
   await must("the wait screen", `!!document.querySelector(".card-wait")`, 30_000);
   await sleep(1200);
   await look("2-wait-screen", `document.querySelector(".card-wait")`, 2000);
-  // The picture has to be there for the whole wait, not only when it starts.
   let waitHeld = true;
   while (await js(`!!document.querySelector(".card-wait")`)) {
     if (await js(`document.querySelector(".card-wait")?.classList.contains("failed") ?? false`)) {
@@ -180,7 +159,6 @@ async function oneRun(n) {
   if (!waitHeld) steps["2-wait-screen"].present = false;
 
   await must("the Card on loan", `!!${button("Repay")}`, 90_000);
-  // Judged at once and again after the screen has had time to read the Card: the picture must be there both times.
   await look("3-loan-at-once", `document.querySelector(".card-page")`, 1500);
   await sleep(8000);
   await look("3-loan-settled", `document.querySelector(".card-page")`, 0);

@@ -1,7 +1,3 @@
-// QA on 2026-11-27 (main 9964251): public devnet answered HTTP 429 for stretches. A Player read "HTTP error (429):" on
-// Repay, a borrow stopped after the Card went into its Custody and the screen fell back to Keep, Sell and Borrow, an open
-// Loan lost its exits, a failed Config read gave a 72-hour Loan that hid every devnet market, and a balance read after the
-// starter drip left $0 up with another drip on offer.
 import { SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } from "@solana/kit";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";

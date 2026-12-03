@@ -9,10 +9,8 @@ import { Button, buttonClass } from "./Button";
 import { PackFace } from "./PackArt";
 import { Skeleton, SkLine } from "./Skeletons";
 
-/** A price in whole cents, as the list, the market's screen and its sheet show it. */
 export const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
 
-/** The Yes chance as a whole percent; a market at the edge still reads as a chance, never as a certainty. */
 export function chancePercent(price: number): string {
   const percent = Math.round(price * 100);
   if (percent < 1) return "<1%";
@@ -20,10 +18,8 @@ export function chancePercent(price: number): string {
   return `${percent}%`;
 }
 
-/** How many pouches each category is pictured with (Kasor's own $25 pouch, as the approved mockup): one for sales in dollars, a stack for a count of packs. */
 const POUCHES: Record<Exclude<MarketCategory, "other">, number> = { sales: 1, packs: 3 };
 
-/** A market's picture: its category's pouches, or the seal for a market no template wrote. */
 export function MarketPicture({ category, className }: { category: MarketCategory; className?: string }) {
   if (category === "other")
     return (
@@ -66,7 +62,6 @@ export function ChipGlyph({ chip }: { chip: Exclude<MarketChip, "all"> }) {
   );
 }
 
-/** The filters over the list: All, then each chip with its glyph, brass when chosen. On a phone the row scrolls sideways. */
 export function MarketChips({
   chosen,
   onChoose,
@@ -94,11 +89,6 @@ export function MarketChips({
   );
 }
 
-/**
- * A market in the list (mockup L2r): its picture, short title, the Yes chance in large figures, Yes and No with their prices,
- * and one quiet line with its closing time. The first card of the list leads, larger. The card opens the market's own
- * screen (ticket 99); Yes and No open it with that side's bet ready.
- */
 export function MarketCard({ market, now, lead }: { market: Market; now: number; lead: boolean }) {
   const { short, category } = marketDisplay(market, now);
   const yes = yesPrice(market, now);
@@ -130,7 +120,6 @@ export function MarketCard({ market, now, lead }: { market: Market; now: number;
   );
 }
 
-/** A market card being read: blocks in the card's own cells, under `.mk-skeleton`. */
 export function MarketCardSkeleton({ lead }: { lead?: boolean }) {
   return (
     <div className={lead ? "mk lead" : "mk"}>

@@ -123,7 +123,6 @@ describe("paging and the cache", () => {
     await packPage("onepiece_50", "next", { fetchFn: fake(calls), now: () => t + 60_000 });
     expect(calls).toHaveLength(2);
     expect(calls[1]).toContain("cursor=next");
-    // after five minutes the old page is served at once and the fresh one is fetched behind it
     let refresh: Promise<unknown> | undefined;
     await packPage("onepiece_50", undefined, {
       fetchFn: fake(calls),
@@ -159,7 +158,6 @@ describe("Latest pulls while the budget is spent (QA 2026-11-27, defect 5: 93 s 
       calls.push(String(url));
       return new Response(winners, { status: 200 });
     }) as unknown as typeof fetch;
-  /** A budget with no slot left for the rest of the window: it waits for the whole of it, like the real one. */
   const spent: Limiter = {
     acquire: (maxWaitMs) =>
       maxWaitMs !== undefined && maxWaitMs < 300_000
@@ -262,7 +260,6 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
       nfts: Array.from({ length: n }, (_, i) => ({ nft_address: `a${i}`, name: "x", rarity: "common" })),
       hasMore: false,
     });
-  /** A fake service: winners and tier samples by URL, counting every request. */
   const service = (opts: { winners?: string; tier?: string; fail?: boolean }) => {
     const urls: string[] = [];
     const fetchFn = (async (url: string) => {
@@ -357,7 +354,6 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
     });
 
     it("keeps the $250 Pokémon pack eligible and warns without a rate for the compressed pull", async () => {
-      // Devnet winners: 35 pulls, including three pNFTs, one cnft-core, and 31 unstated.
       const svc = service({ winners: winnersWith(0, 1, 31, 3), tier: tierBody(100) });
       const verdict = await machineVerdict(pack, {
         fetchFn: svc.fetchFn,

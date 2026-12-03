@@ -21,7 +21,6 @@ export function failedProgramFromLogs(logs: readonly string[]): Address | undefi
 }
 type SimulationFailure = Extract<RuleSetSimulation, { ok: false }>;
 
-/** The programs whose refusal of a transfer says something about the rule set passed to it. */
 const RULE_SET_JUDGES: readonly Address[] = [TOKEN_METADATA_PROGRAM_ADDRESS, AUTH_RULES_PROGRAM_ADDRESS];
 
 /** What choosing a rule set reads: the Card's Metadata as it stands now, and a simulation of a built transaction. */

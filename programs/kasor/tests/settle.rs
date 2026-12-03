@@ -269,8 +269,6 @@ fn when_cc_buyback_refuses_to_pay_nothing_changes_and_reclaim_still_works() {
     assert_eq!(s.w.h.card_owner(), s.player.pubkey());
 }
 
-/// Only the fixed SPL Token program ever receives the Pool authority's signature, and `cc_buyback` and Core never
-/// receive that authority at all: it is in no account list of a Settle.
 #[test]
 fn the_pool_authority_is_in_no_account_list_of_a_settle() {
     let mut s = drawn();
@@ -294,7 +292,6 @@ fn the_pool_authority_is_in_no_account_list_of_a_settle() {
     assert!(ix.accounts.iter().all(|m| m.pubkey != pool_authority));
 }
 
-/// An executable Player account does not stop a stranger's Settle either (see the forfeiture test of the same kind).
 #[test]
 fn a_strangers_core_settle_for_an_executable_player_costs_two_signature_fees() {
     let mut s = drawn();
@@ -323,7 +320,6 @@ fn a_strangers_core_settle_for_an_executable_player_costs_two_signature_fees() {
     );
 }
 
-/// Baseline for the refactor of ticket 34: the compute units of a Player's and of a stranger's Settle, printed.
 #[test]
 fn compute_units_of_a_settle() {
     let mut s = drawn_with_player(fixed_player());

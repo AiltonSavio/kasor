@@ -1,6 +1,5 @@
 const RING = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0";
 
-/** The Pack Split's line icons on a 24-unit grid (ticket 109, mockup P1), in the `.split-icon` colour. */
 const PATHS = {
   gen1: [RING, "M3 12h6.5M14.5 12H21", "M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"],
   "beat-the-pack": [

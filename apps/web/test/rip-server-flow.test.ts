@@ -1,5 +1,3 @@
-// Ticket 61: the browser's rip only follows what the server knows. The server reserves and checks the pack, takes the
-// signed payment and opens the pack; the browser never asks Collector Crypt to open anything.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { awaitVerdict, describeError, NOT_SENT, NOTHING_PAID, ripPack, UNCONFIRMED } from "../src/lib/flow";
 import { CARD, stubPackServer, view, withCard } from "./support/packServer";
@@ -144,17 +142,14 @@ describe("a rip through the server", () => {
   it("13: after the rip stopped waiting, the page still learns that nothing was paid", async () => {
     stubPackServer({ views: [view(), view({ payment: "expired", locksWallet: false })] });
     expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("nothing-paid");
-    // a Card, a refund recorded by a person: the waiting sentence no longer applies
     stubPackServer({ views: [view(), withCard()] });
     expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
     stubPackServer({ views: [view({ payment: "paid", resolution: "refunded" })] });
     expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("settled");
-    // P2: a Card whose delivery is not final ends nothing, because the payment under it can still fail
     stubPackServer({
       views: [withCard("https://x/a", false), view({ payment: "failed", locksWallet: false })],
     });
     expect(await awaitVerdict("p".repeat(32), 5000, 1)).toBe("nothing-paid");
-    // nothing decided when the watch runs out
     stubPackServer({ views: [view()] });
     expect(await awaitVerdict("p".repeat(32), 20, 1)).toBeUndefined();
   });

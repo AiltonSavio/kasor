@@ -42,7 +42,6 @@ export function fixtureAccount(name: string): EncodedAccount {
 
 export const CORE_PROGRAM = address("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
 
-/** Adds Metaplex Core, the Card's collection and a clean Card held by `holder`; returns the Card's address. */
 export function addCard(svm: LiteSVM, holder: Address): { card: Address; collection: Address } {
   svm.addProgramFromFile(CORE_PROGRAM, `${fixtures}programs/mpl_core.so`);
   const collection = fixtureAccount("collection");

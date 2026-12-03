@@ -13,7 +13,6 @@ fn reclaim(s: &mut Setup) -> Result<Vec<String>, String> {
     s.w.h.send_logs(&player, &[], &[ix])
 }
 
-/// Baseline for the refactor of ticket 34: the compute units of both Reclaims, printed (run with `--nocapture`).
 #[test]
 fn compute_units_of_a_reclaim() {
     let mut s = setup_with_player(fixed_player());

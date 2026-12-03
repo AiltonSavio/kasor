@@ -1,24 +1,12 @@
-// Where the time goes between pressing Rip and the Card standing on its own screen, measured in a real browser: a phone's
-// Chrome over adb, or a headless Chromium. It buys one pack with the browser's demo wallet (devnet USDC), tears it as soon as
-// the pack can be torn, and reports each wait apart: the payment's confirmation, the Card's data, the Card's screen, the
-// texture, the animation, with the frame gaps of the opening screen.
-//
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote
 //   [PHONE=1] CDP_URL=http://localhost:9444 BASE_URL=https://<host>:<port> [PACK=eionepiece_25] [OUT=<file.json>] [SHOT=<file.png>] \
 //     [HOW=tap|swipe|skip] node scripts/profile-rip.mjs
-//
 // CDP_URL names the browser to drive and is required; a phone's browser is driven only with PHONE=1, after taking the phone.
 // HOW is how the pack is opened once it asks to be: a tap on it (the default), a swipe along its dotted line, or Skip;
 // TEAR_AFTER_MS (default 300) is how long after it asks.
-//
-// It works on any build: the waits are read from the page's own requests and from what is on the screen. A build that
-// marks its stages (`window.__ripTiming`, src/lib/ripTiming.ts) has those marks reported beside them.
-// The browser must already hold a demo wallet with enough devnet USDC (the app makes one from Connect wallet).
 import { writeFileSync } from "node:fs";
 import { openTab, sleep } from "./cdp.mjs";
 
-// The browser to drive is named, never guessed: a default port may be an `adb forward` to someone's phone. A phone's browser
-// is driven only with PHONE=1, after taking the phone (`phone-take`).
 if (!process.env.CDP_URL) {
   console.error("profile-rip: set CDP_URL to the DevTools address of the browser to drive (see the header of this file)");
   process.exit(2);
@@ -39,7 +27,6 @@ const HOW = process.env.HOW ?? "tap";
 
 const tab = await openTab(CDP, `${BASE}/packs/${PACK}`);
 const { js, waitFor, tap, button, shot } = tab;
-// The pack's page has a Rip button for each layout; the one on screen is the one a Player presses.
 const RIP = `[...document.querySelectorAll(".btn.primary.rip")].find((b) => b.getBoundingClientRect().width > 0)`;
 const fail = async (why) => {
   console.error(`profile-rip: ${why}`);
@@ -47,19 +34,15 @@ const fail = async (why) => {
   process.exit(1);
 };
 
-// funded: Rip names its price and can be pressed (the devnet strip no longer prints the balance)
 if (!(await waitFor(`(() => { const b = ${RIP}; return !!b && !b.disabled && /^Rip/.test(b.textContent.trim()); })()`, 90_000))) {
   await fail("the pack's page did not offer Rip (is a funded demo wallet connected in this browser?)");
 }
-// the guide of a first purchase is not what is measured
 await js(`localStorage.setItem("kasor:guide-seen", "1")`);
 if (!(await waitFor(`(() => { const b = ${RIP}; return b && !b.disabled && /Rip/.test(b.textContent); })()`, 30_000))) {
   await fail(`Rip cannot be pressed: ${await js(`${RIP}?.textContent`)}`);
 }
-// let the pack's page finish what it loads by itself (the 3D code and the pack's face are warmed 600 ms after it shows)
 await sleep(4000);
 
-// The recorder in the page: every request with its start and end, what the screen shows as it changes, and every frame.
 await js(`(() => {
   const p = (window.__prof = { fetches: [], seen: [], frames: [], tap: undefined });
   const real = window.fetch;
@@ -107,14 +90,12 @@ await js(`(() => {
 await tap(RIP);
 await js(`window.__prof.tap = performance.now()`);
 
-// Tear as soon as the pack asks to be torn, as a Player who is not waiting would.
 if (TEAR) {
   if (await waitFor(`window.__prof.seen.some((s) => s.hint)`, 60_000, 50)) {
     await sleep(Number(process.env.TEAR_AFTER_MS ?? 300));
     const { w, h } = await js(`({ w: innerWidth, h: innerHeight })`);
     if (HOW === "skip") await tap(`document.querySelector(".rip3d-skip")`);
     else if (HOW === "swipe") {
-      // along the dotted line, from its left end to its right end (window.__rip3d is there in a dev build)
       const line = await js(`window.__rip3d?.scene?.tearLineOnScreen() ?? { left: 0.2, right: 0.8, y: 0.4 }`);
       const y = line.y * h + 12;
       const touch = (type, x) =>
@@ -145,7 +126,6 @@ const ends = (re, method) => prof.fetches.filter((f) => re.test(f.url) && (!meth
 const firstSeen = (test) => prof.seen.find(test)?.at;
 const lastOf = (list) => list[list.length - 1];
 
-// The waits, from the page's own requests and screen.
 const generate = lastOf(ends(/\/generatePack/));
 const submit = lastOf(ends(/\/submitTransaction/));
 const opens = ends(/\/openPack/);
@@ -196,7 +176,6 @@ const stages = {
   "Rip pressed to opening screen gone": points["opening screen gone"],
 };
 
-// Frames while the opening screen is up.
 const frames = prof.frames.filter((f) => f.overlay).map((f) => f.ms);
 const sorted = [...frames].sort((a, b) => a - b);
 const q = (p) => (sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] * 10) / 10 : undefined);

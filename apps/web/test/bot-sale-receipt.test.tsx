@@ -1,6 +1,3 @@
-// QA1 #3 on 2026-11-27 (main 9964251): after the Bot sold Don!! at the Deadline, the open screen gave the $28 sale and the
-// $17.39 waiting in Collect but not the $10.61 that repaid the Loan; and the Sold row recorded from that screen had no
-// explorer link for the sale, so its reopened receipt lost it.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClosedLoan } from "../src/components/ClosedLoan";

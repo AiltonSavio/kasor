@@ -1,7 +1,3 @@
-//! A Card under test: the verbs every Card standard offers (deposit, Draw, Reclaim, Settle, Forfeit), one adapter per
-//! standard over its own fixture. A test written against `CardUnderTest` and emitted by `for_every_standard!` proves an
-//! engine rule for a Core Card, a pNFT and a Legacy NFT at once.
-
 use super::*;
 use kasor::state::Loan;
 use solana_sdk::{
@@ -10,7 +6,6 @@ use solana_sdk::{
     signature::{Keypair, Signer},
 };
 
-/// The terms the Player's Draw promises the Attestor's numbers will keep.
 #[derive(Clone, Copy)]
 pub struct DrawTerms {
     pub version: u8,
@@ -28,7 +23,6 @@ impl Default for DrawTerms {
     }
 }
 
-/// A Draw: the principal, the Quote's price and id, the window, the Loan number sent.
 #[derive(Clone)]
 pub struct CardDraw {
     pub principal: u64,
@@ -39,7 +33,6 @@ pub struct CardDraw {
     pub signed_asset: Option<Pubkey>,
     pub expires_at: Option<i64>,
     pub destination_owner: Option<Pubkey>,
-    /// Pads the Quote's memo to this many bytes.
     pub memo_len: Option<usize>,
     pub terms_version: Option<u8>,
     pub max_fee: Option<u64>,
@@ -47,7 +40,6 @@ pub struct CardDraw {
 }
 
 impl CardDraw {
-    /// 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
     pub fn valid() -> Self {
         CardDraw {
             principal: 30 * USDC,
@@ -90,7 +82,6 @@ impl CardDraw {
     }
 }
 
-/// A Settle: who calls, who pays, the Quote's price and id.
 pub struct CardSale {
     pub caller: Keypair,
     pub payer: Keypair,
@@ -98,16 +89,11 @@ pub struct CardSale {
     pub quote_id: u64,
     pub loan_number: Option<u64>,
     pub rent_destination: Option<Pubkey>,
-    /// The price the Quote's signature covers, when it differs from the one sent (`authorize_and_pay` then refuses).
     pub signed_price: Option<u64>,
     pub signed_asset: Option<Pubkey>,
     pub player_destination: Option<Option<Pubkey>>,
-    /// The payer is the transaction's fee payer, so the caller pays no fee (the caller then only signs).
     pub payer_pays_fee: bool,
-    /// Pads the Quote's memo to this many bytes.
     pub memo_len: Option<usize>,
-    /// Goes before the Quote's memo: `cc_stub` reads its instruction there (`short:`, `long:`, `none:`, `debit:`,
-    /// `exact:`).
     pub memo_prefix: String,
 }
 
@@ -146,55 +132,37 @@ impl CardSale {
     }
 }
 
-/// Another handle on the same key, for a call that takes one by value.
 pub fn copy_keypair(key: &Keypair) -> Keypair {
     Keypair::from_bytes(&key.to_bytes()).unwrap()
 }
 
-/// `owner`'s USDC account, holding the debt of the valid Draw.
 fn usdc_holding_the_debt(w: &mut World, owner: &Pubkey) -> Pubkey {
     let token = player_token_for(w, owner);
     w.h.set_token_amount(&token, DEBT);
     token
 }
 
-/// One Card of one standard and its Player, in a World with a funded Pool and a Treasury.
 pub trait CardUnderTest: Sized {
-    /// The Loan's `standard` byte.
     const STANDARD: u8;
 
-    /// A Card in the Player's wallet, not yet deposited.
     fn held() -> Self;
     fn world(&self) -> &World;
     fn world_mut(&mut self) -> &mut World;
     fn player(&self) -> Keypair;
-    /// The Player's USDC account: where a Draw pays and a Reclaim repays from.
     fn player_usdc(&self) -> Pubkey;
-    /// The Card's address, which the Loan and the Custody are derived from.
     fn card(&self) -> Pubkey;
-    /// Whether `owner` holds the Card now.
     fn holds_card(&self, owner: &Pubkey) -> bool;
-    /// The owner the Settle's Quote names as the Card's destination.
     fn destination(&self) -> Pubkey;
 
     fn deposit(&mut self) -> Result<Vec<String>, String>;
-    /// The Draw's Quote as this standard's fixture writes it.
     fn draw_quote(&self, d: &CardDraw) -> kasor::quote::QuoteArgs {
         d.quote()
     }
-    /// The Draw's instructions; the last is the Draw and the one before it the Ed25519 verification of the Quote.
     fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction>;
-    /// The Player's Reclaim, which the Player pays for; `repay_from` names the USDC account that repays a debt, and
-    /// without it the repayment accounts are left out.
     fn reclaim_ixs(&self, loan_number: u64, repay_from: Option<Pubkey>) -> Vec<Instruction>;
-    /// Reclaim by `thief`, who names itself as the Player with its own token accounts; when the Loan is drawn, its own
-    /// USDC account holds the debt.
     fn reclaim_as(&mut self, thief: &Keypair) -> Result<Vec<String>, String>;
-    /// The Sale's instructions; the last is this standard's Settle.
     fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction>;
-    /// Sends Settle instructions (possibly changed by the test), signed by the Sale's caller and payer.
     fn send_settle(&mut self, sale: &CardSale, ixs: &[Instruction]) -> Result<Vec<String>, String>;
-    /// A forfeiture by `caller` that names `treasury` as the Card's recipient; the last instruction is the forfeiture.
     fn forfeit_ixs(&self, caller: &Pubkey, treasury: &Pubkey, loan_number: u64)
         -> Vec<Instruction>;
 
@@ -236,7 +204,6 @@ pub trait CardUnderTest: Sized {
         self.world_mut().h.send_logs(&player, &[&attestor], &ixs)
     }
 
-    /// Reclaim by the Player, who pays, repaying the debt from `player_usdc` when the Loan is drawn.
     fn reclaim(&mut self, loan_number: u64) -> Result<Vec<String>, String> {
         let drawn = self.loan().is_some_and(|l| l.principal > 0);
         let ixs = self.reclaim_ixs(loan_number, drawn.then(|| self.player_usdc()));
@@ -248,7 +215,6 @@ pub trait CardUnderTest: Sized {
         custody_address(&self.card())
     }
 
-    /// The Custody's USDC account, which a Settle receives the price in.
     fn receipt(&self) -> Pubkey {
         custody_token_address(&self.card())
     }
@@ -261,7 +227,6 @@ pub trait CardUnderTest: Sized {
         self.loan().map_or(1, |l| l.loan_number)
     }
 
-    /// PATCHED: one byte of the Loan account.
     fn patch_loan(&mut self, at: usize, value: u8) {
         let address = loan_address(&self.card());
         self.world_mut().h.patch(&address, |d| d[at] = value);
@@ -300,28 +265,23 @@ pub trait CardUnderTest: Sized {
         CardSale::new(self.player(), self.player(), price)
     }
 
-    /// A Sale by a funded stranger who also pays, at the current time.
     fn sale_by_stranger_now(&mut self, price: u64) -> CardSale {
         let stranger = self.funded(5_000_000_000);
         CardSale::new(copy_keypair(&stranger), stranger, price)
     }
 
-    /// A Sale by a stranger who also pays, after the Deadline has passed.
     fn sale_by_stranger(&mut self, price: u64) -> CardSale {
         let at = self.loan().unwrap().deadline;
         self.set_time(at);
         self.sale_by_stranger_now(price)
     }
 
-    /// The time a forfeiture of this Loan opens.
     fn opening(&self) -> i64 {
         let l = self.loan().unwrap();
         l.window_end.max(l.drawn_at + 259_200) + 604_800
     }
 }
 
-/// Emits each test once per Card standard, as `<test>::core`, `<test>::pnft` and `<test>::legacy_nft`, from one body
-/// written against `C: CardUnderTest`. Attributes on a test (its doc, an `#[ignore]`) go on all three.
 #[macro_export]
 macro_rules! for_every_standard {
     ($($(#[$meta:meta])* fn $name:ident<$card:ident>() $body:block)*) => {$(
@@ -352,9 +312,6 @@ macro_rules! for_every_standard {
     )*};
 }
 
-// ---------------------------------------------------------------- Core
-
-/// A Metaplex Core Card, over `flow.rs`'s `Setup`.
 pub struct CoreCard(pub Setup);
 
 impl CardUnderTest for CoreCard {
@@ -505,9 +462,6 @@ impl CardUnderTest for CoreCard {
     }
 }
 
-// ---------------------------------------------------------------- pNFT
-
-/// A programmable NFT Card, over `pnft.rs`'s `PnftSetup`.
 pub struct PnftCard(pub PnftSetup);
 
 impl CardUnderTest for PnftCard {
@@ -596,9 +550,6 @@ impl CardUnderTest for PnftCard {
     }
 }
 
-// ---------------------------------------------------------------- Legacy NFT
-
-/// A Legacy NFT Card on mainnet's programs, over `legacy.rs`'s `LegacySetup`.
 pub struct LegacyCard(pub LegacySetup);
 
 impl CardUnderTest for LegacyCard {

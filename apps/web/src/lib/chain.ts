@@ -37,7 +37,6 @@ import { RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
 import { announceConfirmed } from "./confirmed";
 import { connectionLost, ON_CHAIN_FAILURE, SendMaybeLanded } from "./rpcRetry";
 
-/** Every read and send asks again when the RPC is busy, so a stretch of 429s does not reach the Player at the first one. */
 export const rpc = createRetryingRpc(RPC_URL);
 
 const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
@@ -47,7 +46,6 @@ const AIRDROP_DISCRIMINATOR = [113, 173, 36, 238, 38, 152, 22, 117];
 /** Bump of the faucet's `["faucet-mint"]` PDA, which is the devnet USDC mint. */
 const FAUCET_MINT_BUMP = 255;
 
-/** The wallet's SOL in lamports. */
 export async function solBalance(owner: Address): Promise<bigint> {
   return (await rpc.getBalance(owner, { commitment: "confirmed" }).send()).value;
 }
@@ -58,20 +56,16 @@ export function tokenAccountAmount(data: Uint8Array): bigint {
   return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
 }
 
-/** The wallet's balance of `mint`; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
 export async function tokenBalance(owner: Address, mint: Address): Promise<bigint> {
   const [token] = await findAssociatedTokenPda({ owner, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint });
   const { value } = await rpc.getAccountInfo(token, { commitment: "confirmed", encoding: "base64" }).send();
   return value ? tokenAccountAmount(fromBase64(value.data[0])) : 0n;
 }
 
-/** The wallet's USDC; 0 when it has no token account yet. Any RPC failure is thrown, never read as zero. */
 export const usdcBalance = (owner: Address): Promise<bigint> => tokenBalance(owner, USDC_MINT);
 
-/** The Config's accounts a Draw is checked against: who the Attestor is, Collector Crypt's policy and the USDC mint. */
 export type DrawConfig = { attestor: Address; ccPolicy: Address; usdcMint: Address };
 
-/** Read from the chain, never from the server: the browser checks the Draw against what the Config itself says. */
 export async function readDrawConfig(): Promise<DrawConfig> {
   const [pda] = await findConfigPda();
   const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
@@ -80,10 +74,8 @@ export async function readDrawConfig(): Promise<DrawConfig> {
   return { attestor, ccPolicy, usdcMint };
 }
 
-/** Loan limits as the chain's Config states them; there is no other source. */
 export type LimitsRead = { limits: Limits; source: "chain" };
 
-/** What the Pool's USDC token account holds; undefined when it cannot be read, which leaves the Pool's funds out of the limit. */
 async function readPoolFunds(usdcMint: Address): Promise<bigint | undefined> {
   try {
     const { value } = await rpc
@@ -95,10 +87,6 @@ async function readPoolFunds(usdcMint: Address): Promise<bigint | undefined> {
   }
 }
 
-/**
- * The Config's limits from the chain. A Config that cannot be read throws: the spec's table is no stand-in, because its Loan
- * length is not the cluster's (72 hours against devnet's 30-day window), and a Deadline worked out from it hides every market.
- */
 export async function readLimits(): Promise<LimitsRead> {
   const [pda] = await findConfigPda();
   const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
@@ -167,7 +155,6 @@ export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c
 export const transactionSignature = (signed: Uint8Array): string =>
   getBase58Decoder().decode(signed.slice(1, 65));
 
-/** The transaction's blockhash expired before it landed: it can never land now, so the Player may try again. */
 export class TransactionExpired extends Error {
   constructor() {
     super(
@@ -177,8 +164,6 @@ export class TransactionExpired extends Error {
   }
 }
 
-/** The wait for a sent transaction gave up without learning its fate: it may have landed. */
-/** A read before the transaction was sent failed: nothing left, so trying again is safe. Keeps the read's own words. */
 export class NotSent extends Error {
   constructor(cause: unknown) {
     super(cause instanceof Error ? cause.message : String(cause), { cause });
@@ -193,11 +178,6 @@ export class ConfirmationUnknown extends Error {
   }
 }
 
-/**
- * Whether a send that failed is known never to have landed: the RPC refused it in preflight, the chain failed it, or its blockhash
- * expired with the chain never having seen it. Anything else (a lost answer, a gateway error from our own proxy after the
- * transaction may have gone upstream, an unknown confirmation) is not evidence: what was signed stays pending for the chain to settle.
- */
 export function definitelyNotLanded(error: unknown): boolean {
   if (error instanceof TransactionExpired) return true;
   if (error instanceof Error && error.message === ON_CHAIN_FAILURE) return true;
@@ -208,26 +188,17 @@ export function definitelyNotLanded(error: unknown): boolean {
   return false;
 }
 
-/** Whether a failed send may still have landed: its answer was lost, or its confirmation never came. Never offer the same action again on one. */
 export const mayHaveLanded = (error: unknown): boolean =>
   error instanceof SendMaybeLanded || error instanceof ConfirmationUnknown;
 
-/** The chain a wait asks about its transaction, and, in tests, what replaces the wait between two looks. */
 export type ConfirmDeps = AttemptChain & { sleep?: (ms: number) => Promise<void> };
 
-/**
- * Waits for a sent transaction: returns when it is confirmed, throws when its failure is confirmed, and throws
- * `TransactionExpired` once the chain has passed its last valid block height without the transaction landing.
- */
 async function settle(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
-  // A block height that cannot be read does not show the blockhash expired: the status is still watched.
   const chain: AttemptChain = { status: deps.status, blockHeight: () => deps.blockHeight().catch(() => 0n) };
   let decided: AttemptOutcome;
   try {
     decided = await waitForAttempt(attempt, chain, {
       more: (looks) => looks < 90,
-      // A read the network refuses (the public RPC rate-limits) says nothing about the transaction, which may already have
-      // landed: wait and ask again, and give up only when the reads keep failing.
       failedLooks: { most: 12, everyMs: 2000 },
       sleep: deps.sleep,
     });
@@ -252,21 +223,15 @@ async function settle(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
   );
 }
 
-/** Waits for the transaction to confirm, then announces it so every balance on screen is read again. */
 export async function waitForConfirmation(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
   await settle(deps, attempt);
   announceConfirmed();
 }
 
-/** Waits for a transaction that is already on its way (sent here or by Collector Crypt's server) to confirm. */
 export async function confirmSignature(signature: Signature, lastValidBlockHeight?: bigint): Promise<void> {
   await waitForConfirmation(rpcAttemptChain(rpc, "recent"), { signature, lastValidBlockHeight });
 }
 
-/**
- * Sends a signed transaction through the RPC and waits until it is confirmed. With `lastValidBlockHeight` (the
- * Attestor returns it with a Draw) a transaction that expired unsent is reported as expired.
- */
 export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: bigint): Promise<Signature> {
   if (lastValidBlockHeight !== undefined) {
     let height: bigint;
@@ -287,7 +252,6 @@ export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: 
     await confirmSignature(signature, lastValidBlockHeight);
     return signature;
   } catch (error) {
-    // The transaction was already on its way: a dropped answer does not say it did not land.
     throw connectionLost(error) ? new SendMaybeLanded(error) : error;
   }
 }

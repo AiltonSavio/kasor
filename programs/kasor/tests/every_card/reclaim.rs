@@ -1,5 +1,3 @@
-//! Reclaim's engine rules (`engine::repay` and the Reclaim checks): the debt is paid in full before the Card leaves, only
-//! the Player reclaims, and neither time nor a pause stops it.
 use super::*;
 
 fn reclaim_refused<C: CardUnderTest>(
@@ -113,8 +111,6 @@ for_every_standard! {
         only_the_first_error(&error, "UnknownLoanVersion", "LoanNumberMismatch");
     }
 
-    /// Each standard's Reclaim refuses a drawn Loan of another standard, and leaves the Card, the Loan and the totals
-    /// alone; the Loan is reclaimed once its standard is its own again.
     fn a_loan_of_another_standard_is_not_reclaimed<C>() {
         for standard in other_standards::<C>() {
             let mut c = C::drawn();
@@ -160,8 +156,6 @@ for_every_standard! {
         only_the_first_error(&error, "LoanNumberMismatch", "RepaymentAccountsMissing");
     }
 
-    /// Ana signs a Reclaim for Loan 1; another transaction closes that Loan; she deposits the Card again and draws
-    /// Loan 2. The first Reclaim, still valid, must not repay Loan 2.
     fn a_reclaim_signed_for_one_loan_cannot_repay_a_later_loan_on_the_same_card<C>() {
         let mut c = C::drawn();
         let (player, usdc) = (c.player(), c.player_usdc());

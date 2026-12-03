@@ -1,10 +1,6 @@
-// Ticket 61, live on devnet: a fresh browser profile that has never seen the purchase opens the app with the same
-// wallet and must be told what the server knows.
-//
 //   BASE_URL=http://localhost:3154 WALLET_KEY_FILE=<throwaway devnet key file> EXPECT=pending PACK=pokemon_25 \
 //     [SHOT_DIR=<folder>] node scripts/check-settle-second-browser.mjs
 //   ... EXPECT=card CARD=<the Card's address> node scripts/check-settle-second-browser.mjs
-//
 // EXPECT=pending: a pack is paid and not opened. Your Cards must say so and must not invite a first Rip; the pack page's
 // Rip must be off with the same sentence. EXPECT=card: Your Cards must link to exactly that Card.
 import { mkdirSync, readFileSync } from "node:fs";

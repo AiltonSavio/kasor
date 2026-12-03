@@ -4,7 +4,6 @@ import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
 import { Check } from "./Pending";
 
-/** Shown on Your Cards when a stranger's Settle credited the Player's Claim account: one compact band with the amount and a Collect button. */
 export function Collect({
   amount,
   busy,
@@ -14,7 +13,6 @@ export function Collect({
   amount: bigint;
   busy: boolean;
   onCollect: () => void;
-  /** The Collect just made from this screen: once nothing is left to collect, a notice of it takes the band's place. */
   collected?: { amount?: bigint; signature: string };
 }) {
   if (amount <= 0n) {

@@ -1,6 +1,3 @@
-//! `settle_legacy` (ticket 116): the Custody sells the Card through mainnet's real `cc_buyback`. Token Metadata moves
-//! it to the Quote's destination, the emptied token account closes to the policy's rent destination, `cc_buyback` pays
-//! the Custody, and the Pool is repaid first.
 mod common;
 
 use common::*;
@@ -55,7 +52,6 @@ fn the_rent_destination_must_be_the_policys_and_the_memo_at_most_100_bytes() {
 fn a_frozen_custody_account_is_refused_by_name() {
     let mut s = legacy_drawn();
     let t = s.k.custody_token;
-    // PATCHED: frozen.
     s.w.h.freeze_token(&t);
     let sale = s.sale_by_player(50 * USDC);
     assert_refused(s.settle(&sale), "LegacyCardFrozen", "frozen");
@@ -67,7 +63,6 @@ fn cc_buyback_refuses_a_quote_signed_for_another_price_and_nothing_moves() {
     let pool_before = s.w.h.token_balance(&pool_token());
     let mut sale = s.sale_by_player(50 * USDC);
     sale.signed_price = Some(60 * USDC);
-    // `cc_buyback`\'s own refusal: the transfer and the close inside the instruction roll back.
     assert_refused(
         s.settle(&sale),
         "Ed25519MessageMismatch",
@@ -110,7 +105,6 @@ fn a_frozen_destination_account_is_refused() {
     let mut s = legacy_drawn();
     let (mint, destination) = (s.k.mint, pk(MAINNET_DESTINATION));
     let token = ata(&destination, &mint);
-    // PATCHED: the Quote destination's account of this mint exists, empty and frozen.
     set_token_account(&mut s.w.h.svm, &token, &mint, &destination, 0);
     s.w.h.freeze_token(&token);
     let sale = s.sale_by_player(50 * USDC);
@@ -184,7 +178,6 @@ fn another_program_in_token_metadatas_place_is_refused() {
 fn a_destination_that_is_not_the_quote_destinations_associated_account_is_refused() {
     let mut s = legacy_drawn();
     let (elsewhere, mint, destination) = (Pubkey::new_unique(), s.k.mint, pk(MAINNET_DESTINATION));
-    // PATCHED: a clean, empty token account of the Quote's destination at another address.
     set_token_account(&mut s.w.h.svm, &elsewhere, &mint, &destination, 0);
     let sale = s.sale_by_player(50 * USDC);
     let mut ixs = s.settle_ixs(&sale);

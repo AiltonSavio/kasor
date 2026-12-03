@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 46, fourth review: a Loan's borrow receipt can be saved after its screen opened (a lost answer that landed, settled here
-// or in another tab). The screen reads it again then, so the borrow's Explorer link appears.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

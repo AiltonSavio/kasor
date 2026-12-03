@@ -245,7 +245,6 @@ fn permanent_freeze_offset(data: &[u8]) -> usize {
     PERMANENT_FREEZE_AT
 }
 
-/// Baseline for the refactor of ticket 34: the compute units of a Deposit, printed (run with `--nocapture`).
 #[test]
 fn compute_units_of_a_deposit() {
     let mut w = initialized();
@@ -257,8 +256,6 @@ fn compute_units_of_a_deposit() {
     println!("CU deposit_card: {}", program_cu(&logs));
 }
 
-/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
-/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
 fn only_the_first_error(error: &str, first: &str, second: &str) {
     assert!(error.contains(first), "expected {first}, got\n{error}");
     assert!(

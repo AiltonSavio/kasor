@@ -6,8 +6,6 @@ use solana_sdk::{
     signature::{Keypair, Signer},
 };
 
-// ---------------------------------------------------------------- set_treasury
-
 #[test]
 fn the_treasury_is_set_once_with_the_admins_and_the_treasurys_signatures() {
     let mut w = initialized();
@@ -57,8 +55,6 @@ fn a_treasury_nobody_signed_for_is_refused() {
     assert_eq!(config_bytes(&w), before);
 }
 
-// ---------------------------------------------------------------- draw needs a Treasury
-
 #[test]
 fn a_draw_is_refused_while_the_treasury_is_unset_and_allowed_after() {
     let mut w = initialized();
@@ -93,8 +89,6 @@ fn a_draw_is_refused_while_the_treasury_is_unset_and_allowed_after() {
     run(&mut s, &a).unwrap();
 }
 
-// ---------------------------------------------------------------- the cap counts forfeited principal
-
 fn try_draw(s: &mut Setup) -> Result<(), String> {
     let a = Attempt::valid(s);
     run(s, &a)
@@ -102,7 +96,6 @@ fn try_draw(s: &mut Setup) -> Result<(), String> {
 
 #[test]
 fn forfeited_principal_counts_against_the_cap_until_it_is_paid_back() {
-    // max_outstanding is 1,000 USDC and a Draw here is 30.
     let mut s = setup();
     set_config(&mut s.w, |c| c.forfeited_unpaid = 1_000 * USDC);
     let before = config_bytes(&s.w);
@@ -138,8 +131,6 @@ fn open_and_forfeited_principal_add_up_against_the_cap() {
     let error = try_draw(&mut s).expect_err("500 + 471 + 30 is above 1,000");
     assert!(error.contains("AboveTotalCap"), "{error}");
 }
-
-// ---------------------------------------------------------------- repay_forfeited
 
 #[test]
 fn repaying_moves_real_usdc_into_the_pool_lowers_the_forfeited_total_and_leaves_funded_alone() {
@@ -214,8 +205,6 @@ fn only_the_admin_can_repay_and_an_admin_without_the_usdc_changes_nothing() {
     );
 }
 
-// ---------------------------------------------------------------- nothing else touches them
-
 #[test]
 fn update_config_cannot_touch_the_treasury_or_the_forfeited_total() {
     let mut s = setup();
@@ -249,8 +238,6 @@ fn update_config_cannot_touch_the_treasury_or_the_forfeited_total() {
     );
 }
 
-/// The whole path with no stand-in: a real forfeiture raises the forfeited total, the cap then refuses a Draw, and a real
-/// repayment lets it through.
 #[test]
 fn a_real_forfeiture_uses_up_the_cap_until_the_admin_repays_it() {
     let mut s = setup();
@@ -283,7 +270,6 @@ fn a_real_forfeiture_uses_up_the_cap_until_the_admin_repays_it() {
     s.w.h.send(&caller, &[], &[ix]).unwrap();
     assert_eq!(config(&s.w).forfeited_unpaid, 30 * USDC);
 
-    // A second Card, deposited by the same Player.
     let second = Pubkey::new_unique();
     let player = s.player.pubkey();
     s.w.h.copy_card_to(&pk(CARD), second, &player);
@@ -310,8 +296,6 @@ fn a_real_forfeiture_uses_up_the_cap_until_the_admin_repays_it() {
     run(&mut s, &a).expect("after the repayment the Draw fits");
 }
 
-// ---------------------------------------------------------------- compute units
-
 fn consumed(logs: &[String]) -> u64 {
     logs.iter()
         .filter(|l| l.starts_with(&format!("Program {}", kasor::ID)) && l.contains("consumed"))
@@ -320,7 +304,6 @@ fn consumed(logs: &[String]) -> u64 {
         .expect("a compute unit line")
 }
 
-/// Prints the compute units of the new instructions (run with `--nocapture`) and keeps them under a loose bound.
 #[test]
 fn the_new_instructions_stay_within_a_modest_compute_budget() {
     let mut w = initialized();
@@ -341,8 +324,6 @@ fn the_new_instructions_stay_within_a_modest_compute_budget() {
     assert!(consumed(&logs) < 40_000);
 }
 
-/// The acceptance criterion as written: five forfeited Loans of the largest size (200 USDC) fill the cap of 1,000 USDC,
-/// no new Draw fits, and one repayment of 200 admits exactly one more Draw. No total is written by hand.
 #[test]
 fn five_real_forfeitures_of_the_largest_loan_fill_the_cap_and_one_repayment_admits_one_more_draw() {
     let mut s = setup();
@@ -422,8 +403,6 @@ fn five_real_forfeitures_of_the_largest_loan_fill_the_cap_and_one_repayment_admi
     assert_eq!(config(&s.w).outstanding_principal, 200 * USDC);
 }
 
-// ---------------------------------------------------------------- repay_forfeited names the total it expects
-
 #[test]
 fn a_repayment_that_expects_another_total_is_refused_and_changes_nothing() {
     let mut s = setup();
@@ -456,8 +435,6 @@ fn a_repayment_that_expects_another_total_is_refused_and_changes_nothing() {
     }
 }
 
-/// Two payments built from the same intent (the same amount against the same expected total): the first lands, the second
-/// finds a lower total and is refused, so one repayment can never become two whatever the client remembers.
 #[test]
 fn two_payments_built_against_the_same_total_pay_once() {
     let mut s = setup();
@@ -485,9 +462,6 @@ fn two_payments_built_against_the_same_total_pay_once() {
     assert_eq!(config(&s.w).forfeited_unpaid, 60 * USDC);
 }
 
-/// The one case the expected total does not stop: a repayment is retried after forfeitures, in between, have brought the
-/// total back to the very figure the admin expected. The program cannot tell the retry from a new payment, so it pays
-/// again, and what it pays is real forfeited principal. The README says to read the Config before any retry.
 #[test]
 fn a_retry_pays_again_when_forfeitures_bring_the_total_back_to_the_expected_figure() {
     let mut s = setup();
@@ -497,7 +471,6 @@ fn a_retry_pays_again_when_forfeitures_bring_the_total_back_to_the_expected_figu
     let pool = s.w.h.token_balance(&pool_token());
     s.w.h.send(&s.w.admin, &[], &[intent(&s)]).unwrap();
     assert_eq!(config(&s.w).forfeited_unpaid, 60 * USDC);
-    // Forfeitures since then add 40 of principal (written into the Config here, instead of five real forfeitures).
     set_config(&mut s.w, |c| c.forfeited_unpaid += 40 * USDC);
     s.w.h
         .send(&s.w.admin, &[], &[intent(&s)])

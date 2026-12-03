@@ -1,8 +1,3 @@
-//! Buying a Pack Split's pack (ticket 77, ADR 0007). Kasor's server sends, at the top level and in this order: compute
-//! budget instructions, one Ed25519 verification of Collector Crypt's own signed pack message, the pack's memo, then
-//! `pay_pack`. The program reads the pack message to check that the pack was asked for by this split, is paid from its
-//! escrow, costs exactly its pot and goes to its Collector Crypt treasury; it pays, and backs the pot from Kasor's
-//! reimbursement pool in the same instruction.
 use crate::errors::{check, check_keys_eq, fail, KasorError};
 use crate::pack_message::{
     parse_pack_message, COMPUTE_BUDGET_PROGRAM, MEMO_PROGRAM, PACK_MEMO_LEN,
@@ -50,16 +45,12 @@ pub struct PayPack<'info> {
     pub instructions: UncheckedAccount<'info>,
 }
 
-/// What the payment's transaction carries besides `pay_pack`: the key that signed the pack message, the message, and the
-/// transaction's own memo.
 struct Payment {
     signer: Pubkey,
     pack_message: Vec<u8>,
     memo: Vec<u8>,
 }
 
-/// Reads the whole transaction: only compute budget instructions, then exactly one Ed25519 verification, one Memo and
-/// one `pay_pack` (this one, the last), all at the top level.
 fn read_payment(instructions: &AccountInfo) -> Result<Payment> {
     check!(
         get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT,
@@ -109,7 +100,6 @@ pub fn pay_pack_handler(ctx: Context<PayPack>, expiry: i64) -> Result<()> {
     let split_key = ctx.accounts.split.key();
     let split = &ctx.accounts.split;
     let config = &ctx.accounts.split_config;
-    // a rotated server key is revoked for every split, open ones included
     check_keys_eq!(split.server, config.server, KasorError::NotSplitServer);
     check!(split.state == SplitState::Full, KasorError::SplitNotFull);
     check!(now <= split.buy_deadline, KasorError::BuyClosed);

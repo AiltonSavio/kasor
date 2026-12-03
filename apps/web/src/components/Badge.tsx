@@ -3,7 +3,6 @@ import { scallopPath } from "@/lib/scallop";
 const SIZE = 100;
 const PATH = scallopPath(SIZE, SIZE, 14, 0.035);
 
-/** The amber scalloped badge: a label over an amount, e.g. "Buyback Price" over "$51". */
 export function Badge({ label, amount, className }: { label: string; amount: string; className?: string }) {
   return (
     <div className={`badge ${className ?? ""}`}>

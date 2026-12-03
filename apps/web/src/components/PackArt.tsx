@@ -8,7 +8,6 @@ import { SEAL_KNOCKOUT } from "@/lib/seal";
 
 const TEETH = 22;
 
-/** The crimped foil edge of a pack: a zigzag along the top and the bottom. */
 const CRIMP = (() => {
   const w = 100 / TEETH;
   const top: string[] = [];
@@ -20,10 +19,6 @@ const CRIMP = (() => {
   return `polygon(${[...top, ...bottom].join(",")})`;
 })();
 
-/**
- * A pack: its pouch art (every price wears one, `packArtFor`) with its own lettering. The CSS foil, tinted by the pack's accent,
- * stands in only when the image cannot be loaded.
- */
 export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
   const [failed, setFailed] = useState(false);
   const category = pack.category.label;
@@ -49,10 +44,6 @@ export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
   );
 }
 
-/**
- * A pack's art with its lettering set over it: the Kasor seal and the franchise name in the calm top area, the price
- * in the calm lower band. The lettering is an SVG in the art's own units, so it scales exactly with the image.
- */
 export function PackFace({
   src,
   price,
@@ -61,7 +52,6 @@ export function PackFace({
   style,
   onError,
 }: {
-  /** The image could not be loaded. */
   onError?: () => void;
   src: string;
   price: number;

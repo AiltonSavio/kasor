@@ -5,7 +5,6 @@ const ALLOWANCE =
   "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it.";
 const TEST_LIST = "Borrowing is open to a small test group right now and this wallet is not in it yet.";
 
-/** Refusals that say this Card or wallet cannot borrow at all: the ticket offers no amount for them. */
 const CANNOT_BORROW = new Set([
   "buyback-allowance-too-low",
   "buyback-allowance-unavailable",
@@ -28,10 +27,8 @@ const CANNOT_BORROW = new Set([
   "rule-set-revision-unreviewed",
 ]);
 
-/** The loan's terms moved since the ticket showed them: the same terms would be refused again, so the ticket is shown anew. */
 export const TERMS_CHANGED = new Set(["deadline-below-min", "fee-above-max"]);
 
-/** True when a smaller amount cannot help: the Card or the wallet is not borrowable right now. */
 export const cannotBorrowReason = (reason: string): boolean => CANNOT_BORROW.has(reason);
 
 const NOT_IN_ONE =
@@ -99,10 +96,8 @@ export const PLAIN: Record<string, string> = {
   "swap-market-closed": "This market stopped taking bets, so nothing was borrowed. Go back and pick another.",
   "swap-market-invalid":
     "We cannot lend for a bet on this market, so nothing was borrowed. Go back and pick another.",
-  // A bet is borrowed for in one approval or not at all (ticket 46): the Card stays deposited.
   "swap-unavailable": NOT_IN_ONE,
   "swap-too-large": NOT_IN_ONE,
-  // a Pack Split seat is borrowed for in one approval or not at all (ticket 77): the Card stays deposited
   "split-seat-taken": "Someone took this answer first, so nothing was borrowed. Go back and pick another.",
   "split-unavailable": "This split stopped taking Players, so nothing was borrowed.",
   "split-price":
@@ -111,14 +106,8 @@ export const PLAIN: Record<string, string> = {
     "This seat cannot go in one approval with the borrow right now, so nothing was borrowed.",
 };
 
-/** A refusal of the Pack Split seat, not of the Card: the same seat would be refused again, so there is no Continue. */
 export const SEAT_GONE = new Set(["split-seat-taken", "split-unavailable", "split-price", "split-too-large"]);
 
-/**
- * The refusals that leave the Card without a loan: after the sentence, the Player is told what they still have. Where that
- * is depends on when the refusal came: before the Deposit the Card is still in their wallet, so Keep and Sell work; after
- * it the Card is held for the loan and they can take it back.
- */
 export const CARD_TAIL_REASONS = new Set([
   "attestor-not-configured",
   "not-the-configured-attestor",
@@ -143,7 +132,6 @@ export const CARD_TAIL_REASONS = new Set([
   "quote-memo-too-long",
   "rule-set-not-allowed",
   "rule-set-revision-unreviewed",
-  // a bet that cannot ride with the borrow: nothing was borrowed, and the Card can still borrow for a perp or another market
   "swap-market-closed",
   "swap-market-invalid",
   "swap-unavailable",
@@ -154,7 +142,6 @@ export const CARD_TAIL_REASONS = new Set([
   "split-too-large",
 ]);
 
-/** When the refusal came: before the Deposit was signed, or after it. */
 export type RefusalMoment = "beforeDeposit" | "afterDeposit";
 
 export const TAIL: Record<RefusalMoment, string> = {
@@ -162,7 +149,6 @@ export const TAIL: Record<RefusalMoment, string> = {
   afterDeposit: " Your Card is safe: you can take it back.",
 };
 
-/** One plain sentence for the Player; an unknown reason keeps the service's own message. */
 export function plainAttestMessage(
   failure: Extract<AttestResult, { ok: false }>,
   moment: RefusalMoment = "afterDeposit",

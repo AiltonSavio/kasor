@@ -1,6 +1,3 @@
-// Ticket 43: a referral code is bound on the server when the activity starts (the pack's reservation, the Draw's attestation),
-// to that exact Purchase or attested Draw, and credited only when our own record or the chain shows it completed. A stranger
-// who knows a wallet and a signature cannot claim it: only the message the Player signed carries the binding.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +25,6 @@ const LOAN = "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs";
 const PROGRAM = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh";
 const HOUR = 3_600_000;
 
-/** An attested Draw as the Attestor hands it out: a v0 transaction, base64, its signatures empty or filled. */
 function drawWire(seed: number, signature?: number) {
   const message = pipe(
     createTransactionMessage({ version: 0 }),

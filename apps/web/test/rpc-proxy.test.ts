@@ -45,7 +45,6 @@ describe("the RPC proxy forwards what the app calls", () => {
       "simulateTransaction",
       "getSignatureStatuses",
       "getLatestBlockhash",
-      // the Prediction venue checks the cluster before a swap is signed
       "getGenesisHash",
     ])
       expect(RPC_METHODS.has(method), method).toBe(true);
@@ -109,7 +108,6 @@ describe("the RPC proxy limits each address", () => {
     const refused = await proxyRpc(post(call(), mine), deps(upstreamFetch, limit));
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
-    // another address is not held back by it
     const other = await proxyRpc(
       post(call(), { "x-forwarded-for": "198.51.100.9" }),
       deps(upstreamFetch, limit),

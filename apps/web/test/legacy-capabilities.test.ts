@@ -1,5 +1,3 @@
-// `legacy` in the capabilities answer follows what the Attestor will really do: true only when borrowing is on, the gate's
-// LEGACY_NFT_ENABLED is on, the deployed cc_buyback is the tested one and our lookup table is set and sound. Off by default.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NOW, world } from "../../service/test/support";
 import { deployCcBuyback, ELF, hashOf } from "./helpers/cc-buyback";

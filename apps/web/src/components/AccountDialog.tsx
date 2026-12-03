@@ -10,10 +10,6 @@ import { Num } from "./Num";
 import { MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
-/**
- * The connected wallet's account menu: its short address with a copy icon, the USDC balance, on devnet the
- * button for starter funds, and Disconnect. Opened by the header's wallet button once a wallet is connected.
- */
 export function AccountDialog() {
   const { wallet, chooseWallet, accountOpen, accountShowsAddress, closeAccount } = useWallet();
   const { balance, busy, error, starter, faucet, fundingAction, faucetAmount } = useFunds();

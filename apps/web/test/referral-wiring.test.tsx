@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 43: the referral code is taken from the address and sent with the Draw's attestation, and the attest route binds it.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";

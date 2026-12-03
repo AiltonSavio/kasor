@@ -1,5 +1,3 @@
-// The app's side of Pack Split (ticket 77): reads the server's split routes, and has the Player's wallet open a split (the
-// server co-signs its prices) or join one (built here: the program checks the price against the split's own).
 import { getJoinSplitInstructionAsync } from "@kasor/sdk";
 import {
   type Address,
@@ -36,7 +34,6 @@ export async function getFillingSplits(machine: string): Promise<SplitSummary[]>
     .splits;
 }
 
-/** Undefined when the server knows no such split. */
 export async function getSplit(split: string): Promise<SplitSummary | undefined> {
   const res = await fetch(`/api/split/${encodeURIComponent(split)}`, { cache: "no-store" });
   if (res.status === 404) return undefined;
@@ -46,7 +43,6 @@ export async function getSplit(split: string): Promise<SplitSummary | undefined>
 
 export type NewSplitInput = { machine: string; question: SplitQuestionId; answer: number };
 
-/** The server's open of a split, co-signed and not yet signed by the Player: the new split's address and the answer's price. */
 export type PreparedOpen = {
   transaction: string;
   lastValidBlockHeight: bigint;
@@ -74,7 +70,6 @@ export async function prepareOpenSplit(wallet: AppWallet, input: NewSplitInput):
   };
 }
 
-/** Opens a split holding the Player's answer and returns its address once the transaction landed. */
 export async function openSplitWithWallet(wallet: AppWallet, input: NewSplitInput): Promise<string> {
   const prepared = await prepareOpenSplit(wallet, input);
   const signed = await wallet.signTransaction(fromBase64(prepared.transaction));
@@ -82,7 +77,6 @@ export async function openSplitWithWallet(wallet: AppWallet, input: NewSplitInpu
   return prepared.split;
 }
 
-/** Takes a free answer of a split at the split's own price. */
 export async function joinSplitWithWallet(
   wallet: AppWallet,
   split: SplitSummary,

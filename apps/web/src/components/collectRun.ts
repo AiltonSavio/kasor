@@ -6,7 +6,6 @@ import { type RunStart, watchApproval, withConfirmedPayout } from "./useActionRu
 
 export type Collection = { signature: string; amount: bigint };
 
-/** Both Collect buttons withdraw the same wallet-wide balance. The confirmed transaction supplies the receipt amount. */
 export function collectRun(
   wallet: AppWallet,
   balance: bigint,

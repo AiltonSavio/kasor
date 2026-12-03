@@ -56,7 +56,6 @@ const shown: ShownDraw = {
   quote,
 };
 
-/** The SDK's own Draw instructions for `over`'s values, as one transaction in base64. */
 async function transaction(
   over: Partial<ShownDraw> = {},
   extra: Instruction[] = [],

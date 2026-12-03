@@ -1,31 +1,22 @@
 import { type BetState, betState, type Position } from "./state";
 
-/**
- * The fee the sandbox charges, in basis points of the trade value. One real build read on 2026-11-24 (a $5 order on a Polymarket-sourced
- * market) estimated $0.126 on $4.86 of trade value, 2.6%; Jupiter's own page says 2% plus Polymarket's platform fee. The real order's
- * estimate replaces this the moment there is one.
- */
 export const SIM_FEE_BPS = 260n;
-/** How long the sandbox leaves an order unfilled, as a keeper would. */
 export const SIM_FILL_DELAY_SECONDS = 20n;
 const MIN_ORDER = 5_000_000n;
 const CENT = 10_000n;
-const CONTRACT_STEP = 10_000n; // fills round down to 0.01 of a contract
+const CONTRACT_STEP = 10_000n;
 const MICRO = 1_000_000n;
 
-/** A real market's price now and, once known, its real result. Times are Unix seconds. */
 export type SimMarket = {
   marketId: string;
   closeTime: bigint;
   yesPriceUsd: bigint | null;
   noPriceUsd: bigint | null;
   result: "yes" | "no" | null;
-  /** When the result became known. */
   resolvedAt: bigint | null;
 };
 
 export type SimBet = {
-  /** Never a real order: the sandbox has no Jupiter to place one with. */
   simulated: true;
   marketId: string;
   isYes: boolean;
@@ -39,13 +30,11 @@ export type SimBet = {
   claimedAt: bigint | null;
 };
 
-/** Buys against the real market's current price: the contracts that the amount buys after the fee, rounded down as a real fill is. */
 export function placeSimulatedBet(input: {
   market: Pick<SimMarket, "marketId" | "closeTime" | "yesPriceUsd" | "noPriceUsd"> & Partial<SimMarket>;
   side: "yes" | "no";
   amount: bigint;
   now: bigint;
-  /** A Forecast round settles in the swap itself: no keeper delay. */
   instant?: boolean;
 }): SimBet {
   const { market, side, amount, now } = input;
@@ -75,7 +64,6 @@ export function placeSimulatedBet(input: {
   };
 }
 
-/** The bet's state at `now`, worked out through the same function as a real position so the Card shows both alike. */
 export function simulatedState(
   bet: SimBet,
   market: Pick<SimMarket, "result" | "resolvedAt">,
@@ -85,7 +73,6 @@ export function simulatedState(
   const closed = now >= bet.closeTime;
   const known = closed && market.result !== null && market.resolvedAt !== null && now >= market.resolvedAt;
   const won = known && (market.result === "yes") === bet.isYes;
-  // A practice win pays nothing, so there is nothing to claim: it is a result at once, never a claim to make.
   const claimed = won;
   const position: Position = {
     pubkey: null,

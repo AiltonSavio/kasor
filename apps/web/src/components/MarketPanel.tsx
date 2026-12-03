@@ -9,11 +9,6 @@ import { MarketPicture, wholeCents } from "./MarketCard";
 import { QuickBets } from "./QuickBets";
 import { BetPays, type BetResult, CheckLine, PlaceBet, useBet } from "./useBet";
 
-/**
- * The trade panel beside a market on a wide screen (ticket 99), as world.xyz's: the market, Yes and No with their prices,
- * the amount with the balance and the quick amounts, what the bet pays, and Place bet (Connect wallet without one). It
- * places the same bet as the phone's sheet.
- */
 export function MarketPanel({
   market,
   side,

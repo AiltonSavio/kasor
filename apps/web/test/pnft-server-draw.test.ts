@@ -1,6 +1,3 @@
-// The browser's check, run on a pNFT Draw the Attestor itself built with two tables at distinct addresses: the Core table
-// and ours hold many of the same accounts, so a Draw compressed with the wrong one is refused by the browser, which knows
-// only ours. The service's own tests run the SDK's function; this runs the web's `checkDrawTransaction`.
 import { findKasorPda, getPnftLookupTableAddresses, STANDARD_PNFT } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
@@ -131,7 +128,6 @@ describe("the browser's check on a pNFT Draw the Attestor built", () => {
         },
       );
     expect(await check(t.ours)).toEqual({ ok: true });
-    // the Core table alone, at its own address, is not the table the Draw names
     expect(await check(t.core)).toMatchObject({ ok: false, field: "lookupTable" });
   });
 });

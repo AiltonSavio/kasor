@@ -1,4 +1,3 @@
-/** What the header's wallet button does: Connect wallet with no wallet, the account menu with one. */
 export function pillAction(wallet: { address: string } | undefined): "connect" | "account" {
   return wallet ? "account" : "connect";
 }
@@ -10,10 +9,8 @@ export function shortAddress(address: string): string {
 export type MenuState = { open: boolean; copied: boolean; blocked: boolean };
 export const initialMenu: MenuState = { open: false, copied: false, blocked: false };
 
-/** How long "Copied" stays on the copy control. */
 export const COPIED_MS = 1800;
 
-/** Writes the address to the clipboard; "blocked" when the browser refuses or has no clipboard. */
 export async function copyAddress(
   address: string,
   clipboard: { writeText: (text: string) => Promise<void> } | undefined,
@@ -52,7 +49,6 @@ export function accountMenuReducer(
   }
 }
 
-/** Where focus goes in the open account menu for a key: the next or previous item, wrapping, or the first or last. */
 export function menuFocusTarget(key: string, current: number, count: number): number | undefined {
   if (count === 0) return undefined;
   if (key === "ArrowDown") return (current + 1) % count;
@@ -62,10 +58,6 @@ export function menuFocusTarget(key: string, current: number, count: number): nu
   return undefined;
 }
 
-/**
- * The header menu's Copy address: copies and confirms with a toast; when the clipboard is blocked, opens the Account dialog
- * already showing the full address so it can be selected.
- */
 export async function copyFromMenu(
   address: string,
   clipboard: { writeText: (text: string) => Promise<void> } | undefined,

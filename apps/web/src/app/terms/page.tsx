@@ -13,13 +13,8 @@ import { MAINNET_RISKS, mainnetTerms, termsAvailable } from "@/lib/termsText";
 
 export const metadata: Metadata = { title: `Terms · ${TERMS_NAMES.product}` };
 
-/** The Terms state the Config's share, fee and caps, which the admin can change without a release: read again every 5 minutes. */
 export const revalidate = 300;
 
-/**
- * The Terms page. Devnet keeps the five risk statements of the sandbox. A mainnet build shows the Terms, the Risks and
- * the privacy section, and shows nothing (a 404) while the operator's name or contact email is not set.
- */
 export default async function Page() {
   if (!termsAvailable(TERMS_AVAILABLE_NOW)) notFound();
   if (NETWORK === "mainnet") return <MainnetPage limits={await readLoanTerms()} />;

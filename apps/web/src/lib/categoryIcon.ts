@@ -1,33 +1,22 @@
-/**
- * The pack filter's category icons: the object each franchise is known by (a Poké Ball, the straw hat, a starred orb),
- * drawn in a 240 view as parametric shapes in two tones that read at 16-18 px: the outline and details in `currentColor` (steel
- * on a chip, ink on the chosen brass chip) and one accent fill, the object's own colour.
- */
-
 const f = (v: number) => Number(v.toFixed(2));
 const pt = (x: number, y: number) => `${f(x)} ${f(y)}`;
 
 const C = 120;
 const R = 80;
 
-/** A full circle as two arcs. */
 export const circle = (cx: number, cy: number, r: number) =>
   `M${pt(cx - r, cy)}A${f(r)} ${f(r)} 0 1 0 ${pt(cx + r, cy)}A${f(r)} ${f(r)} 0 1 0 ${pt(cx - r, cy)}Z`;
 
-/** A closed polygon through the points. */
 const poly = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}Z`;
 
-/** An open polyline (for strokes). */
 const line = (points: [number, number][]) => `M${points.map(([x, y]) => pt(x, y)).join("L")}`;
 
-/** A ball's top shell, above its band. */
 const upperShell = () => {
   const band = 0.11 * R;
   const x = Math.sqrt(R * R - band * band);
   return `M${pt(C - x, C - band)}A${R} ${R} 0 0 1 ${pt(C + x, C - band)}Z`;
 };
 
-/** The straw hat's three shapes: the brim, the crown and the ribbon round the crown. */
 function strawHatShapes() {
   const brimY = C + 0.32 * R;
   const brim = `M${pt(C - 1.32 * R, brimY)}A${f(1.32 * R)} ${f(0.36 * R)} 0 1 0 ${pt(C + 1.32 * R, brimY)}A${f(1.32 * R)} ${f(0.36 * R)} 0 1 0 ${pt(C - 1.32 * R, brimY)}Z`;
@@ -41,7 +30,6 @@ function strawHatShapes() {
   return { brim, crown, ribbon };
 }
 
-/** A baseball's two seams, as points: arcs of circles beside the ball, curving in. */
 function baseballSeams(bx: number, by: number, br: number) {
   const seam = (side: 1 | -1) => {
     const cx = bx + side * 1.45 * br;
@@ -57,7 +45,6 @@ function baseballSeams(bx: number, by: number, br: number) {
 }
 
 export const ICON_VIEW = 240;
-/** The outline's width in the 240 view: about 1.4 px at 18 px. */
 export const ICON_STROKE = 15;
 
 export type IconShape =
@@ -71,7 +58,6 @@ const polar = (r: number, deg: number, cx = C, cy = C): [number, number] => [
   cy - r * Math.sin((deg * Math.PI) / 180),
 ];
 
-/** A ball's simplified face: the upper shell in its colour, the edge, the band split by the button, the button. */
 function ballIcon(colour: string): IconShape[] {
   const b = 0.3 * R;
   return [
@@ -109,7 +95,6 @@ function baseballIcon(): IconShape[] {
   ];
 }
 
-/** A star with `n` points, outer radius `ro`, inner `ri`, point up. */
 const star = (cx: number, cy: number, ro: number, ri: number, n = 5) =>
   poly(Array.from({ length: n * 2 }, (_, i) => polar(i % 2 === 0 ? ro : ri, 90 + (i * 180) / n, cx, cy)));
 
@@ -121,7 +106,6 @@ function orbIcon(): IconShape[] {
   ];
 }
 
-/** A cut gem: a pointy-top hexagon, its table (a smaller hexagon) and the facet lines between them. */
 function gemIcon(): IconShape[] {
   const outer = Array.from({ length: 6 }, (_, i) => polar(1.02 * R, 90 + i * 60));
   const inner = Array.from({ length: 6 }, (_, i) => polar(0.5 * R, 90 + i * 60));
@@ -133,7 +117,6 @@ function gemIcon(): IconShape[] {
   ];
 }
 
-/** A rift crystal: a long shard, tilted, with its ridge and girdle. */
 function crystalIcon(): IconShape[] {
   const tilt = (p: [number, number]): [number, number] => {
     const a = (-18 * Math.PI) / 180;
@@ -154,7 +137,6 @@ function crystalIcon(): IconShape[] {
   ];
 }
 
-/** An American football: a lens of two arcs, laid at an angle, with its laces. */
 function footballIcon(): IconShape[] {
   const a = 1.05 * R;
   const ends = [polar(a, 35), polar(a, 215)] as const;
@@ -202,7 +184,6 @@ function soccerIcon(): IconShape[] {
   ];
 }
 
-/** A small treasure chest: a box, a rounded lid, a lock. */
 function chestIcon(): IconShape[] {
   const w = 1.0 * R;
   const top = C - 0.15 * R;
@@ -222,7 +203,6 @@ function chestIcon(): IconShape[] {
   ];
 }
 
-/** Any other category: a card. */
 export function CARD_ICON(): IconShape[] {
   const w = 0.7 * R;
   const h = 1.0 * R;
@@ -252,13 +232,10 @@ const ICONS: Record<string, () => IconShape[]> = {
   mixed: chestIcon,
 };
 
-/** The icon for a chip id; a card for any category without its own. */
 export const categoryIcon = (id: string): IconShape[] => (ICONS[id] ?? CARD_ICON)();
 
-/** How much an icon is enlarged in its chip: a wide, flat object (the hat, the football) fills more of the 18 px square. */
 export const ICON_ZOOM: Record<string, number> = { onepiece: 1.04, football: 1.1, riftbound: 1.05 };
 
-/** The points a path passes through (an arc's end points, not its radii or flags), for checking an icon stays in view. */
 export function pathPoints(d: string): [number, number][] {
   const points: [number, number][] = [];
   let last: [number, number] = [0, 0];
@@ -277,5 +254,4 @@ export function pathPoints(d: string): [number, number][] {
   return points;
 }
 
-/** Every chip id with its own icon. */
 export const ICON_IDS: readonly string[] = Object.keys(ICONS);

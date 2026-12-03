@@ -1,19 +1,7 @@
-// A real-browser layout check at phone sizes. Every screen is loaded at 360x640, 393x852, 412x915 and 430x932, at the
-// default text size and with the root font size at 120%, and fails when:
-//   - the page scrolls sideways;
-//   - an element's box extends past the tile (bordered or filled box) it sits in, or text spills out of its own box;
-//   - two text boxes overlap;
-//   - something sits under the pinned bar at the end of the page;
 //   - a pack's size follows vh, dvh or lvh (the address bar hiding on a phone would move it); only svh and width are allowed.
-//
 //   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] [ONLY=<names>] [SIZES=412x915,360x640] node scripts/check-layout.mjs
-//
 // ONLY limits the run: screen names from the list below (a part of a name is enough), "sent" (Your Cards as the server
 // sends it), "wallet" (the screens that need a wallet), "routes", or "rip-scroll". SIZES limits the window sizes.
-//
-// Starts its own headless Chromium; the dev server must already be running. The screens that need a Card or a Loan are the
-// dev pages (/dev/screens/*, /dev/forfeit/*, /dev/reveal) with fixed data; Your Cards empty, the dialogs and the guide use a
-// throwaway demo wallet created in the script's own profile. Exits 1 if any check fails.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startChromium } from "./cdp.mjs";
@@ -23,7 +11,6 @@ const SHOTS = process.env.SHOT_DIR;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-// its own browser on a free port, with a profile that is removed when the script ends (see startChromium)
 const chromium = await startChromium({ name: "layout" });
 
 let renderLoops = 0;
@@ -39,8 +26,6 @@ async function connect() {
         const pending = new Map();
         ws.addEventListener("message", (ev) => {
           const m = JSON.parse(ev.data);
-          // A component that sets its own state in an effect it then reruns (React's "Maximum update depth exceeded"): the screen
-          // can look right while it never settles. The real-route prediction quote did this until 2026-11-27.
           if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error" && m.params.args.some((a) => String(a.value ?? a.description ?? "").includes("Maximum update depth"))) renderLoops++;
           if (m.id && pending.has(m.id)) {
             const { resolve, reject } = pending.get(m.id);
@@ -76,7 +61,6 @@ const shot = async (name) => {
   writeFileSync(join(SHOTS, name), Buffer.from(r.data, "base64"));
 };
 
-/** Runs in the page: every layout problem it can see, as short strings. */
 const ANALYSE = `(() => {
   const issues = [];
   const doc = document.documentElement;
@@ -175,7 +159,6 @@ const ANALYSE = `(() => {
   return JSON.stringify(issues);
 })()`;
 
-/** At the end of the page, nothing may sit under the pinned bar. */
 const UNDER_BAR = `(() => {
   window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
   const bar = [...document.querySelectorAll(".pinned-bar")].find((b) => getComputedStyle(b).position === "fixed" && b.getBoundingClientRect().height > 0);
@@ -270,14 +253,8 @@ const report = (ok, name, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
   if (!ok) failed++;
 };
-/** Nothing on the page is still being read: no skeleton stands in for content. */
 const NOT_BUSY = `!document.querySelector('[aria-busy="true"]')`;
-/**
- * The app has started on this page: the header's wallet control is the real one, no longer the one the server holds in its
- * place. Until then the page is what the server sent, and a screen the app draws (every dev screen) is not there yet.
- */
 const APP_STARTED = `!document.querySelector(".site-header .header-hold")`;
-/** Whether the app had started on the page `open` loaded last, within a minute of its load. */
 let appStarted = true;
 const NOT_STARTED = "the app had not started a minute after the page loaded: what was measured is the server's page";
 
@@ -286,7 +263,6 @@ async function open(path, w, h, scale) {
   await send("Page.navigate", { url: BASE + path });
   await sleep(300);
   await waitFor(`document.readyState === "complete" && document.body.innerText.length > 20`);
-  // a screen without the header (the Reveal) has no such sign: it is taken as started once ten seconds show no header
   appStarted = !(await waitFor(`!!document.querySelector(".site-header")`, 10000)) || (await waitFor(APP_STARTED, 60000));
   if (scale === "text") await js(SCALE_TEXT);
   else await js(`document.documentElement.style.fontSize = ${JSON.stringify(scale)}`);
@@ -294,11 +270,6 @@ async function open(path, w, h, scale) {
   await sleep(1800);
 }
 
-/**
- * What is measured is on screen: its fonts are loaded and, in the enlarged-text mode, its text is enlarged now. `open`
- * enlarges what the page shows when it has loaded; a screen draws more after that (the app's own screens, a dialog, a step),
- * and until 2026-11-29 that was measured at its default size.
- */
 async function drawn(scale) {
   await js(`document.fonts.ready.then(() => 1)`);
   if (scale === "text") await js(SCALE_TEXT);
@@ -320,8 +291,6 @@ for (const [mode, scale] of MODES) {
   }
 }
 
-// On a wide window everything needed to decide and act is in view without scrolling (round 19, "B · The question"): the question,
-// the answer keys, the amount, the receipt (what it pays, the fee and the Repay by line) and Place bet in the pinned bar.
 if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictions"))) {
   for (const [w, h] of [[1440, 900], [1280, 800]]) {
     for (const page of ["predict-event", "predict-quote"]) {
@@ -347,9 +316,6 @@ if (!ONLY || ONLY.some((o) => "Predictions".includes(o) || o.includes("Predictio
   }
 }
 
-// After a chip switch the fan stands at its settled spacing at once: a drag that comes back to the same pack must not move the
-// neighbours (Ailton, 2026-11-26: "when I change to a pack type, the packs are all close together, but then when I drag one of
-// them, they split").
 if (!ONLY || ONLY.includes("chips")) {
   const GAP = `(() => {
     const xs = [...document.querySelectorAll(".carousel-item")].map((e) => Number(/translate3d\\(([-\\d.]+)px/.exec(e.style.transform)?.[1] ?? NaN));
@@ -358,10 +324,8 @@ if (!ONLY || ONLY.includes("chips")) {
     return sel < 0 || next === undefined ? -1 : Math.round(Math.abs(next) * 10) / 10;
   })()`;
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
-  // 1900 is Ailton's desktop width, where the bunching showed on every switch.
   for (const [w, h] of [[1900, 1000], [1440, 900], [390, 844]]) {
     await open("/", w, h, "100%");
-    // a desktop is not a phone: no touch emulation at desktop widths
     if (w > 1000) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
       await send("Page.reload", {});
@@ -370,7 +334,6 @@ if (!ONLY || ONLY.includes("chips")) {
     await waitFor(`document.querySelectorAll(".btn.chip[data-chip]").length > 2 && !!document.querySelector(".carousel-item")`, 60000);
     const chips = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll(".btn.chip[data-chip]")].map((c) => c.dataset.chip))`));
     for (const chip of [...chips.filter((c) => c !== "all").slice(0, 4), "all"]) {
-      // Every frame after the switch is sampled: the fan must stand at its settled spacing in each, never a frame bunched.
       await js(`(() => {
         window.__gaps = [];
         const t0 = performance.now();
@@ -404,8 +367,6 @@ if (!ONLY || ONLY.includes("chips")) {
   }
 }
 
-// Every route shares one header and one page column (Ailton, 2026-11-26): Your Cards stands left of the wallet, and the header's
-// and the page column's edges are the same on every route. Needs a wallet, so Your Cards is in the header.
 async function checkRoutes() {
   const firstCard = await (async () => {
     await open("/cards", 1440, 900, "100%");
@@ -417,7 +378,6 @@ async function checkRoutes() {
     `/packs/${firstPack}`,
     "/cards",
     ...(firstCard ? [firstCard] : []),
-    // a Card's own screen (a devnet Card sold back on 2026-11-26: the Card screen with its result)
     "/cards/8L1nMPC9tUkTzfrjCNDqio5gov5Tiz9CQu7RBXi6FftQ",
     "/terms",
     "/dev/screens/yours",
@@ -442,7 +402,6 @@ async function checkRoutes() {
     let reference;
     for (const route of ROUTES) {
       await open(route, w, h, "100%");
-      // a desktop browser, scrollbars and all
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
       await send("Page.reload", {});
       await sleep(800);
@@ -456,7 +415,6 @@ async function checkRoutes() {
       report(e.cards !== null && e.wallet !== null && e.cards < e.wallet, `${w}: ${route}: Your Cards stands left of the wallet`, `Your Cards ${e.cards}, wallet ${e.wallet}`);
       report(e.colLeft === e.left && e.colRight === e.right, `${w}: ${route}: the header spans the page column`, `header ${e.left}-${e.right}, column ${e.colLeft}-${e.colRight}`);
       if (route.startsWith("/packs/")) {
-        // no spotlight over a pack's own page (Ailton, 2026-11-26 and 27)
         const lit = await js(`[...document.querySelectorAll("*")].filter((el) => [getComputedStyle(el), getComputedStyle(el, "::before"), getComputedStyle(el, "::after")].some((st) => /spot\\.webp/.test(st.backgroundImage))).length`);
         report(lit === 0, `${w}: ${route}: no spotlight over the pack`, `${lit} element(s) paint the spotlight`);
       }
@@ -466,7 +424,6 @@ async function checkRoutes() {
   }
 }
 
-/** A throwaway demo wallet in this profile, made from the header's Connect wallet. */
 async function connectDemoWallet() {
   await open("/", 1440, 900, "100%");
   const connected = await js(`!/Connect wallet/.test(document.querySelector(".site-header .btn.chip")?.textContent ?? "Connect wallet")`);
@@ -478,10 +435,6 @@ async function connectDemoWallet() {
   await sleep(1500);
 }
 
-// Ticket 58 (Seeker, 2026-11-29): the pack page shows its whole pack, top crimp to bottom crimp, above the action block (the price
-// line and the Rip button; pinned at the bottom), under the header, with no overlap
-// and nothing cropped, at the first screen (no scrolling). Checked with and without a wallet (the wallet has $0: "Need $X more"
-// and its price line make the action block taller).
 const PACK_FIT_SIZES = [[360, 640], [390, 844], [412, 720], [412, 915], [1440, 900]];
 const PACK_FIT_FIXTURES = [
   ["need more", "/dev/screens/pack-page"],
@@ -561,10 +514,6 @@ if (ONLY?.includes("packfit")) {
   await checkPackFit("wallet");
 }
 
-// Your Cards as the server sends it, before the app has started: the list's skeleton, which every visit shows first. The
-// app's scripts are kept from loading, so the screen cannot change under the measurement. In the three-column totals its
-// value line was wider than the tile at 120% text (2026-11-29), which no other screen here showed: the skeleton screen of
-// the dev pages is drawn by the app, after the text has been enlarged.
 async function checkServerSent() {
   await send("Network.enable");
   await send("Network.setBlockedURLs", { urls: ["*.js", "*.js?*"] });
@@ -588,12 +537,10 @@ async function checkServerSent() {
   await send("Network.setBlockedURLs", { urls: [] });
 }
 
-// The dialogs and the empty Your Cards need a wallet: a throwaway demo wallet in this profile.
 async function checkWalletScreens() {
   for (const [w, h] of SIZES) {
     for (const [mode, scale] of MODES) {
       await open("/", w, h, scale);
-      // Connect wallet
       await js(`document.querySelector(".site-header .btn.chip").click()`);
       await waitFor(`!!document.querySelector("dialog[open]")`);
       await sleep(500);
@@ -604,9 +551,6 @@ async function checkWalletScreens() {
       if (created) await waitFor(`!/Connect wallet/.test(document.querySelector(".site-header .btn.chip")?.textContent ?? "Connect wallet")`, 60000);
       await sleep(1500);
       await open("/cards", w, h, scale);
-      // The empty state of a connected wallet, once its list has arrived. Until then the screen is the list's skeleton, which
-      // has rows of its own: "a row or the empty state is there" was true before anything had loaded, and on a busy machine
-      // the skeleton was measured under this name (2026-11-29).
       if (await waitFor(`!!document.querySelector(".cards-empty .empty-line") && ${NOT_BUSY}`, 60000)) {
         await drawn(scale);
         issues = [...JSON.parse(await js(ANALYSE)), ...JSON.parse(await js(UNDER_BAR))];
@@ -626,18 +570,15 @@ async function checkWalletScreens() {
         report(new Set(boxes).size === 1, `${w}: empty Your Cards fan keeps its size as the height goes ${h} to ${h - 115}`, boxes.join(" | "));
         await open("/cards", w, h, scale);
       }
-      // account menu
       await js(`document.querySelector(".site-header .btn.chip").click()`);
       if (!(await waitFor(`!!document.querySelector('.account-menu [role="menu"]')`, 8000))) report(false, `${w}x${h}, ${mode}: account menu opens`);
       await sleep(700);
       await drawn(scale);
       issues = JSON.parse(await js(ANALYSE));
       report(issues.length === 0, `${w}x${h}, ${mode}: account menu`, issues.slice(0, 4).join("; "));
-      // the guide
       await open("/", w, h, scale);
       await js(`[...document.querySelectorAll("button, a")].find((x) => /How it works/.test(x.textContent))?.click()`);
       if (await waitFor(`!!document.querySelector("dialog[open] .guide")`, 8000)) {
-        // Every step is the same height: Next never moves under the thumb (round 19, B · Story).
         const nextAt = [];
         for (let step = 1; step <= 6; step++) {
           await sleep(450);
@@ -677,7 +618,6 @@ await checkPackFit("wallet");
 // design. What matters is that it uses the SMALL viewport: vh, dvh and lvh jump when a phone's address bar hides.
 {
   const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-  // every rule that styles the stage or its art, in a media query or not
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.pack-stage|\.pack-page-art/.test(m[1] ?? ""));
   const block = rules.map((m) => m[2]).join("\n");
   const bad = block.split("\n").filter((line) => /\b\d*\.?\d+(?:d|l)?vh\b/.test(line));

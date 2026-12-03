@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// QA S4: "What's inside" used to load 20 more Cards each time the end came near, so the footer was never reached.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +45,6 @@ describe("What's inside loads more Cards only when the Player taps Show more", (
     await flush();
     expect(fetched).toHaveLength(1);
 
-    // The end of the list scrolls into view: whoever is watching it is told so.
     for (const o of observers)
       o.cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
     await flush();

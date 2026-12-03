@@ -19,8 +19,6 @@ console.log(`PASS  ${packs.length} live packs have distinct names`);
 
 const names = [...new Set([...Object.values(PACK_NAMES), ...Object.values(MIXED_NAMES), ...packs.map((p) => p.name)])];
 
-// Exercise the actual heading and its layout with every name, including machines
-// that only list on the other network. Restore the selected pack before taking a screenshot.
 function measureTitles(selector, candidates) {
   const title = document.querySelector(selector);
   const text = title.firstChild;

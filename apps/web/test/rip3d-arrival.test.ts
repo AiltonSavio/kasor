@@ -1,6 +1,3 @@
-// Ticket 57, item 3: the pack arrives from the carousel in one continuous move, with no cut from the small pack to the big one.
-// The flat pack that stands in until the 3D scene is up is drawn exactly where the 3D pack rests, so the swap is not a jump,
-// and it travels there from the pack the Player pressed.
 import { describe, expect, it } from "vitest";
 import { project } from "@/lib/rip3d/handover";
 import { foilGlint, idleMotion } from "@/lib/rip3d/idle";
@@ -54,7 +51,6 @@ describe("the move from the carousel", () => {
     const to = { left: 68, top: 247, width: 265, height: 441 };
     const from = { left: 120, top: 180, width: 160, height: 266 };
     const m = arrivalFrom(from, to);
-    // the transform puts the rip's pack (origin at its top left) exactly over the pressed one
     expect(to.left + m.dx).toBeCloseTo(from.left);
     expect(to.top + m.dy).toBeCloseTo(from.top);
     expect(to.width * m.scale).toBeCloseTo(from.width);
@@ -100,11 +96,10 @@ describe("the pack is alive while it waits", () => {
 
 describe("the foil catches the light while the pack waits", () => {
   it("a band of light crosses the foil once in a while, and the foil is plain between", () => {
-    const at = Array.from({ length: 210 }, (_, i) => foilGlint(i * 0.02)); // one cycle
+    const at = Array.from({ length: 210 }, (_, i) => foilGlint(i * 0.02));
     const lit = at.filter((g) => g.strength > 0.05);
-    expect(lit.length).toBeGreaterThan(20); // about a second of it
+    expect(lit.length).toBeGreaterThan(20);
     expect(lit.length).toBeLessThan(at.length / 2);
-    // it travels across the pack, top left to bottom right
     const first = lit[0]?.at ?? 0;
     const last = lit[lit.length - 1]?.at ?? 0;
     expect(Math.min(first, last)).toBeLessThan(0.1);
@@ -133,7 +128,6 @@ describe("the picked stage (round 31, S1): the pack stands over a polished floor
   });
 });
 
-/** The art's rectangle covers the whole view: no edge of the picture and no ground shows anywhere. */
 function expectCovers(
   art: { left: number; top: number; width: number; height: number },
   view: { width: number; height: number },
@@ -144,7 +138,6 @@ function expectCovers(
   expect(art.top + art.height).toBeGreaterThanOrEqual(view.height);
 }
 
-/** Where the door's ring is drawn on screen, and how big. */
 function ringOnScreen(art: ReturnType<typeof stageArt>) {
   const a = STAGE_ARTS[art.art];
   return { x: art.left + a.ringX * art.width, y: art.top + a.ringY * art.height, d: a.ringD * art.height };

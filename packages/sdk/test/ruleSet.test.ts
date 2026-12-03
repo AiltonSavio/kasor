@@ -1,6 +1,3 @@
-// Which rule set a pNFT exit passes: the one the Metadata names, or, when its shape is one the reader cannot place, the
-// Foundation's and then none, each simulated. Built here through an in-memory port: the Metadata as bytes, a simulation
-// that says which program failed.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
@@ -19,7 +16,6 @@ import {
 const fixture = fileURLToPath(
   new URL("../../../programs/kasor/tests/fixtures/pnft/pnft_metadata.devnet.json", import.meta.url),
 );
-/** A real devnet Card's Metadata: it names the Foundation's rule set. */
 const REAL = new Uint8Array(Buffer.from(JSON.parse(readFileSync(fixture, "utf8")).data, "base64"));
 const CARD = address("HWHWmyw9qKAisv7W4cjo5wpakoWVA8Nj42WWyjHS3Jyv");
 const OTHER_RULE_SET = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
@@ -28,21 +24,18 @@ const CC_POLICY_PROGRAM = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq"
 const foundationAt = () =>
   Buffer.from(REAL).indexOf(Buffer.from(getAddressEncoder().encode(FOUNDATION_RULE_SET_ADDRESS)));
 
-/** The real Metadata naming another rule set. */
 function naming(key: Address): Uint8Array {
   const d = new Uint8Array(REAL);
   d.set(getAddressEncoder().encode(key), foundationAt());
   return d;
 }
 
-/** The real Metadata with its rule set's option set to none. */
 function namingNone(): Uint8Array {
   const d = new Uint8Array(REAL);
   d[foundationAt() - 1] = 0;
   return d;
 }
 
-/** The real Metadata with token standard 9, which Metaplex does not define: the reader cannot place it. */
 function unknownShape(): Uint8Array {
   const data = new Uint8Array(REAL);
   const view = new DataView(data.buffer);
@@ -63,7 +56,6 @@ const refusedBy = (failedProgram?: Address): RuleSetSimulation => ({
   ...(failedProgram ? { failedProgram } : {}),
 });
 
-/** Builds a stand-in transaction naming its rule set, and records what was built and simulated. */
 function world(metadata: Uint8Array | null, simulate: (ruleSet: Address | null) => RuleSetSimulation) {
   const built: (Address | null)[] = [];
   const simulatedTxs: { ruleSet: Address | null }[] = [];

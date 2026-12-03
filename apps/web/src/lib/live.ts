@@ -1,4 +1,3 @@
-/** "2d 21h 14m" while days remain, "14m 20s" under an hour, "Deadline passed" at zero. */
 export function formatCountdown(seconds: bigint): string {
   if (seconds <= 0n) return "Deadline passed";
   const total = Number(seconds);

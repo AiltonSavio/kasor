@@ -1,5 +1,3 @@
-// Ticket 77, mockup P1: how a Player pays for a split seat. The wallet when it holds the price, else the first Card that can
-// borrow it; only Cards that can borrow exactly the seat's price are offered, side by side.
 import { describe, expect, it } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { payOptions } from "../src/lib/packSplit/pay";

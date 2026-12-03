@@ -1,7 +1,3 @@
-//! Ticket 116: each entry point serves one standard of Card. Every legacy instruction refuses a Core or pNFT Loan, and the
-//! Core and pNFT instructions refuse a legacy Loan, by name (`WrongCardStandard`) and before any Card or USDC moves. The
-//! legacy Draw of a pNFT Loan is in `legacy_draw.rs` (`a_loan_of_another_standard_is_refused`) and the pNFT Settle of a
-//! legacy Loan in `legacy_settle.rs`.
 mod common;
 
 use common::*;

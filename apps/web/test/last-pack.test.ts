@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 59: the last pack the Player looked at is a cookie, so the server draws the main page on it from the first HTML.
-// It was in sessionStorage, read after load, and the carousel swapped to it once the page was up.
 import { beforeEach, describe, expect, it } from "vitest";
 import { LAST_PACK_COOKIE, readLastPack, rememberPack } from "../src/lib/lastPack";
 

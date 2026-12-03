@@ -3,10 +3,8 @@ import { definitelyNotLanded, NotSent } from "./chain";
 import { phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
 import type { SwapQuote } from "./tokenSwap";
 
-/** What the Player reads when the swap is known not to have landed: nothing moved, so nothing was paid for the Pack. */
 export const SWAP_FAILED =
   "The swap did not go through. Nothing was paid and your tokens are still in your wallet.";
-/** What the Player reads when the swap may have landed: no Pack is paid for until they look. */
 export const SWAP_UNKNOWN =
   "We could not confirm the swap yet. No pack was bought. Check your USDC before trying again.";
 
@@ -16,11 +14,6 @@ export type SwapOutcome =
   | { kind: "failed"; words: string }
   | { kind: "unknown"; words: string };
 
-/**
- * The first of two approvals: the Player signs the swap into USDC, and only once it has confirmed is the Pack paid for, through
- * the same rip as with USDC already held (the second approval). A swap that failed, expired or may have landed never leads to
- * the Pack payment.
- */
 export async function swapThenRip(
   swap: { transaction: Uint8Array; lastValidBlockHeight: bigint },
   deps: {
@@ -50,7 +43,6 @@ export async function swapThenRip(
   return { kind: "swapped", signature };
 }
 
-/** The sheet, from the wallet's verdicts to the swap's outcome. "done": the swap landed and the rip takes over. */
 export type SheetState =
   | { step: "loading" }
   | { step: "error"; words: string }
@@ -62,7 +54,6 @@ export type SheetState =
       report: VerdictsReport;
       token: TokenVerdict;
       quote: SwapQuote;
-      /** "preparing": Jupiter builds the transaction; "approving": the wallet is asked; "confirming": it is sent. */
       phase: SwapPhase;
     }
   | { step: "failed"; report: VerdictsReport; token: TokenVerdict; words: string }
@@ -140,10 +131,6 @@ export function sheetReduce(state: SheetState, event: SheetEvent): SheetState {
   }
 }
 
-/**
- * A token amount in base units as the sheet shows it: two decimals from 1 up ("2,550.76"), four significant digits below
- * ("0.1706"). "up" for the most the Player may spend, "down" for the least they receive, so the words never promise better.
- */
 export function formatTokenAmount(units: bigint, decimals: number, round: "up" | "down"): string {
   const one = 10n ** BigInt(decimals);
   const digits = units.toString().padStart(decimals, "0");

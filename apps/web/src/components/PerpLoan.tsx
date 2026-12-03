@@ -27,7 +27,6 @@ type Props = {
   loan: OpenLoan;
   trade?: SimulatedTrade;
   mark?: Mark;
-  /** The market's live price, in USD micro-units. */
   price?: bigint;
   now: bigint;
   points: { time: number; price: bigint }[];
@@ -36,19 +35,14 @@ type Props = {
   error?: string;
   position?: React.ReactNode;
   steps?: React.ReactNode;
-  /** A real Phoenix trade: what became of it, and Close trade (ticket 69). */
   phoenix?: React.ReactNode;
-  /** The facts about the Card (set, grade, cert, insured value), under the position. */
   facts?: React.ReactNode;
-  /** The borrow's transaction, when this browser kept it. */
   receipt?: Receipt;
   onReclaim: () => void;
-  /** A line under Repay (ticket 113: any token pays the rest). */
   repayNote?: React.ReactNode;
   onGiveUp: () => void;
 };
 
-/** A Card on loan with a perp: slab with its glow, what is owed, the Deadline, the position, profit or loss, the chart. */
 export function PerpLoan(p: Props) {
   const nameOf = useCardNames([{ card: p.loan.card, name: p.name }]);
   const name = nameOf(p.loan.card, p.name);

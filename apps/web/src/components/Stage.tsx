@@ -3,7 +3,6 @@ import { BackToCards } from "./BackToCards";
 import { Floor } from "./Floor";
 import { TickerRing } from "./TickerRing";
 
-/** The scene on every screen: floor, the slab (children) with the ticker ring circling it, badge on its corner. */
 export function Stage({
   children,
   badge,
@@ -13,7 +12,6 @@ export function Stage({
   children: ReactNode;
   badge?: ReactNode;
   compact?: boolean;
-  /** A back arrow to Your Cards in the corner, on a Card's own screens. */
   back?: boolean;
 }) {
   return (

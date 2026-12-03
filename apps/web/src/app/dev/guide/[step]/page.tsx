@@ -1,4 +1,3 @@
-// DEV ONLY: the Borrow story of How it works on one step (DevGuide).
 "use client";
 
 import { DevGuide } from "../DevGuide";

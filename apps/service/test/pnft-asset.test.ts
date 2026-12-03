@@ -180,12 +180,10 @@ describe("the Custody's holding of the pNFT", () => {
     for (const patch of [
       (d: Uint8Array) => (d[2] = 1),
       (d: Uint8Array) => (d[2] = 2),
-      // a delegate: the option tag, then the key (after a revision flag of 0)
       (d: Uint8Array) => {
         d[4] = 1;
         d.set(key(STRANGER), 5);
       },
-      // a locked transfer, which comes after the delegate role (80-byte form): 3 flags (no revision, delegate, role) then it
       (d: Uint8Array) => {
         d[6] = 1;
         d.set(key(STRANGER), 7);
@@ -225,9 +223,9 @@ describe("the two decoders", () => {
   it("read a record whose optional revision comes before its delegate", async () => {
     const { record } = await custodyHolds(CUSTODY);
     const data = new Uint8Array(80);
-    data.set([11, 255, 0, 1], 0); // key, bump, unlocked, a revision present
+    data.set([11, 255, 0, 1], 0);
     new DataView(data.buffer).setBigUint64(4, 7n, true);
-    data[12] = 1; // a delegate present
+    data[12] = 1;
     data.set(key(STRANGER), 13);
     expect(decodeTokenRecord(data)).toEqual({
       state: 0,

@@ -1,6 +1,3 @@
-// The service against the real program in LiteSVM: the Attestor's transaction is accepted by `draw`, and the Bot's
-// Settle goes through the real `cc_buyback` and Metaplex Core binaries. Needs `target/deploy/kasor.so`, which
-// is built on the VPS (`./scripts/build.sh`) and copied here; without it these tests are skipped.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -266,7 +263,6 @@ async function drawnLoan() {
   const drawTime = clockNow();
   const windowEnd = drawTime + 72n * 3_600n;
 
-  // 1. the Attestor
   const drawQuote = await testQuote(quoteKeys, custody, card, 50n * USDC, drawTime + 600n, 4242n, lane);
   const draw = await attestDraw(
     {
@@ -306,7 +302,6 @@ async function drawnLoan() {
   expect(drawn.deadline).toBe(draw.draw.deadline);
   expect(drawn.deadline).toBe(drawTime + 900n);
   expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
-  // the Draw created the Player's Claim account, empty, at its one fixed address
   const claimToken = await findClaimTokenAddress(player.address, USDC_MINT);
   expect(svm.getAccount(claimToken).exists).toBe(true);
   expect(tokenBalance(svm, claimToken)).toBe(0n);
@@ -359,7 +354,6 @@ maybe("the service against the real program in LiteSVM", () => {
       claimToken,
       tokenBalance,
     } = await drawnLoan();
-    // 2. the Bot, a long time after the Draw's Quote expired
     let nowSecs = Number(drawTime);
     const logger = recordingLogger();
     let attempts = 0;
@@ -416,7 +410,6 @@ maybe("the service against the real program in LiteSVM", () => {
     const wake = await settleBot.tick();
     expect(attempts).toBe(1);
     expect(wake).toBe(nowSecs + 15);
-    // the Quote from the Draw has expired by now; the second attempt asks for a fresh one
     expect(BigInt(nowSecs)).toBeGreaterThan(BigInt(drawQuote.expiresAt));
     setClock(wake);
     await settleBot.tick();
@@ -424,12 +417,10 @@ maybe("the service against the real program in LiteSVM", () => {
     expect(logger.records.filter((r) => r.event === "loan-settled")).toHaveLength(1);
     expect(svm.getAccount(loanAddress).exists).toBe(false);
     expect(tokenBalance(svm, poolToken)).toBe(300n * USDC + 300_000n);
-    // a stranger's Settle credits the Player's Claim account, not the Player's own USDC account
     expect(tokenBalance(svm, playerToken)).toBe(30n * USDC);
     expect(tokenBalance(svm, claimToken)).toBe(50n * USDC - 30_300_000n);
   });
 
-  /** A Bot with a clock set from `nowSecs()` over the LiteSVM chain, and the Quote Collector Crypt would sign for the Custody. */
   async function botFor(ctx: Awaited<ReturnType<typeof drawnLoan>>, quoteAvailable: () => boolean) {
     const { svm, quoteKeys, bot, chain, custody, card, lane } = ctx;
     const logger = recordingLogger();
@@ -438,7 +429,6 @@ maybe("the service against the real program in LiteSVM", () => {
       buybackWindow: async () => ({ kind: "no-buyback" }),
       requestQuote: async (): Promise<QuoteOutcome> => {
         quotes++;
-        // not available means a real Quote one base unit under the debt (30.3 USDC): the only way to say no
         const price = quoteAvailable() ? 50n * USDC : 30n * USDC + 299_999n;
         const expiresAt = svm.getClock().unixTimestamp + 600n;
         return {
@@ -484,12 +474,10 @@ maybe("the service against the real program in LiteSVM", () => {
     let available = false;
     const t = await botFor(ctx, () => available);
     await t.settleBot.tick();
-    // the window has ended and the Bot's attempts have failed; the alert was raised once
     t.setClock(drawn.windowEnd + 3_600n);
     await t.settleBot.tick();
     expect(t.alerts).toHaveLength(1);
     expect(svm.getAccount(loanAddress).exists).toBe(true);
-    // two days into the Grace Period Collector Crypt answers again, and the Settle still works
     available = true;
     t.setClock(drawn.windowEnd + 2n * 86_400n);
     await t.settleBot.tick();

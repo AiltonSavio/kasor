@@ -1,8 +1,3 @@
-// What we can show about a Card beyond its slab and Buyback Price, from Collector Crypt's own keyless catalogue:
-// `GET /cards/publicNft/<mint>` (the record) and `.../market` (the listing), see research/card-data-sources.md
-// section 5. A field is shown only when its source returned it, with that source named. There is no market value,
-// no price history and no chart, because nothing we can read has sales: the insured value is Collector Crypt's own
-// figure, and the asking price is what a seller asks on its marketplace.
 import { NETWORK, NETWORKS, type Network } from "../lib/config";
 import { shareInFlight } from "../lib/inFlight";
 import { isAllowedCardImage } from "../lib/rip3d/cardImage";
@@ -33,32 +28,14 @@ const words = (v: unknown) =>
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
-/**
- * Whether a record's catalogue entry is the Card's own: at least half of the set's words (the category's own words aside,
- * which the item name often leaves out) appear in the item name, and so does at least half of the entry's own card name when
- * it has one. "Pokemon Asc EN-Ascended Heroes" is the set of "2026 #236 Slurpuff PSA 9 Asc EN-Ascended Heroes"; "Texas
- * Rangers-Full" (card name "Twins-4,Rangers-3 Jun.14") is not the set of "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151
- * Pokemon".
- */
 function setIsTheCards(record: Rec): boolean {
   const category = new Set(words(record.category));
   const name = new Set(words(record.itemName));
-  /** At least half of the words are in the item name (an item name often shortens a set); no words at all says nothing. */
   const inName = (list: string[]) =>
     list.length === 0 || list.filter((w) => name.has(w)).length * 2 >= list.length;
-  // The entry's own name for the card, when it carries one, tells a Card from another card of the same set and year.
   return inName(words(record.set).filter((w) => !category.has(w))) && inName(words(record.gemrateCardName));
 }
 
-/**
- * Collector Crypt's records can carry the catalogue entry of another collectible: the set, year, parallel and population all
- * come from one grading-catalogue lookup, and on devnet that lookup is often another card's (a Luffy slab with a 2021
- * football set and a grade 9 population; a Pokémon Slowbro with the 2015 "Texas Rangers-Full" ticket set and the parallel
- * "Byron Buxton MLB Debut", Seeker run 2026-11-26). A catalogue field is trusted only when the entry agrees with the Card
- * itself: its year appears in the item name and its set is the Card's own. The population also needs its grade to be the
- * Card's own grade. The grade, cert number and insured value are the Card's own and are always kept. A field that is not
- * trusted is left out: nothing is shown rather than another collectible's fact.
- */
 export function trustedParts(record: unknown): { catalogue: boolean; population: boolean } {
   const r = rec(record);
   const year = text(r.year);
@@ -71,7 +48,6 @@ export function trustedParts(record: unknown): { catalogue: boolean; population:
   };
 }
 
-/** The facts a record and its market state hold, in reading order; every one named with its source. */
 export function factsFromRecords(record: unknown, market: unknown, network: Network): CardFact[] {
   const r = rec(record);
   const facts: CardFact[] = [];
@@ -128,13 +104,9 @@ export type CardDetails = {
   facts: CardFact[];
   /** Collector Crypt's full item name; the on-chain name is cut at 32 characters. */
   fullName?: string;
-  /** The Card's picture on Collector Crypt's CDN: the address a pull gives, so a Card read later asks for the same one. */
   imageUrl?: string;
-  /** Collector Crypt's insured value in dollars. */
   insuredValue?: number;
-  /** What a seller asks on Collector Crypt's marketplace, in dollars, when the Card is listed. */
   askPrice?: number;
-  /** PSA population: cards at this grade and all graded, with the date of the count. */
   population?: { atGrade: number; total: number; updated?: string };
 };
 
@@ -143,7 +115,6 @@ const positive = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 };
 
-/** The numbers behind the facts, for the Card screen's bars and dots; each only when its source returned it. */
 export function detailsFromRecords(record: unknown, market: unknown, network: Network): CardDetails {
   const r = rec(record);
   const pop = rec(r.population);
@@ -167,7 +138,6 @@ export function detailsFromRecords(record: unknown, market: unknown, network: Ne
   };
 }
 
-/** The record's front image at the size a pull gives (`images.frontM`), only from a host the app shows pictures from. */
 function recordPicture(record: Rec): string | undefined {
   const front = rec(record.images).frontM;
   return typeof front === "string" && isAllowedCardImage(front) ? front : undefined;
@@ -175,17 +145,12 @@ function recordPicture(record: Rec): string | undefined {
 
 type Deps = { now?: () => number; fetchFn?: typeof fetch; network?: Network; timeoutMs?: number };
 const cache = new Map<string, { at: number; details: CardDetails }>();
-/** A record, or `undefined` for one that was not there or could not be read, kept until `until`. */
 const records = new Map<string, { until: number; record: unknown }>();
 const readingRecords = new Map<string, Promise<unknown>>();
 const TTL_MS = 5 * 60_000;
-/** A Card Collector Crypt does not know (404) is not asked about again for this long. */
 export const RECORD_ABSENT_TTL_MS = 60_000;
-/** A record that could not be read (an error, no answer in time) is not asked for again for this long. */
 export const RECORD_UNREAD_TTL_MS = 10_000;
-/** How many Cards' records are kept at once: the ones asked for last. */
 export const RECORDS_KEPT = 500;
-/** How long Collector Crypt may take to answer. The browser gives our route six seconds; this ends before that. */
 const UPSTREAM_TIMEOUT_MS = 4_000;
 
 export function forgetCardFacts(): void {
@@ -195,7 +160,6 @@ export function forgetCardFacts(): void {
 
 type Read = { json: unknown } | { missing: "absent" | "unread" };
 
-/** One read of Collector Crypt: its JSON, or why there is none (`absent`: it answered 404; `unread`: anything else). */
 async function readJson(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<Read> {
   try {
     const res = await fetchFn(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
@@ -211,7 +175,6 @@ async function getJson(url: string, fetchFn: typeof fetch, timeoutMs: number): P
   return "json" in read ? read.json : undefined;
 }
 
-/** What is kept for a Card's record right now, most recently asked last; `undefined` when nothing is. */
 function keptRecord(key: string, now: number): { record: unknown } | undefined {
   const hit = records.get(key);
   if (!hit) return undefined;
@@ -219,7 +182,6 @@ function keptRecord(key: string, now: number): { record: unknown } | undefined {
     records.delete(key);
     return undefined;
   }
-  // asked for again: it moves to the end, so the Cards let go first are the ones nobody asked about
   records.delete(key);
   records.set(key, hit);
   return hit;
@@ -237,11 +199,6 @@ function keepRecord(key: string, record: unknown, until: number): void {
 const recordUrl = (card: string, network: Network) =>
   `${NETWORKS[network].marketApi}/cards/publicNft/${encodeURIComponent(card)}`;
 
-/**
- * Collector Crypt's record of one Card, kept five minutes; requests that arrive together share one read. Undefined when
- * there is none, which is kept too, for a shorter time (a minute for a Card it does not know, ten seconds for a read that
- * failed), so that asking again and again for a made-up mint does not reach Collector Crypt each time.
- */
 async function cardRecord(card: string, deps: Deps): Promise<unknown> {
   const network = deps.network ?? NETWORK;
   const key = `${network}|${card}`;
@@ -264,7 +221,6 @@ async function cardRecord(card: string, deps: Deps): Promise<unknown> {
   });
 }
 
-/** The address of a Card's picture on Collector Crypt's CDN, from its record alone: the market listing is not read for it. */
 export async function cardPicture(card: string, deps: Deps = {}): Promise<string | undefined> {
   return recordPicture(rec(await cardRecord(card, deps)));
 }
@@ -273,13 +229,11 @@ export async function cardFacts(card: string, deps: Deps = {}): Promise<CardFact
   return (await cardDetails(card, deps)).facts;
 }
 
-/** The facts and numbers for one Card, cached five minutes per Card; none when its record cannot be read. */
 export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDetails> {
   const network = deps.network ?? NETWORK;
   const now = (deps.now ?? Date.now)();
   const hit = cache.get(`${network}|${card}`);
   if (hit && now - hit.at < TTL_MS) return hit.details;
-  // a Card known to have no record has no facts: its market listing is not asked for either
   const known = keptRecord(`${network}|${card}`, now);
   if (known && !known.record) return { facts: [] };
   const [record, market] = await Promise.all([

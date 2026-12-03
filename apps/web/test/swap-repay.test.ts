@@ -62,7 +62,6 @@ describe("mergeComputeBudget: one limit and one price for the swap and the Repay
   });
 
   it("lowers the swap's price so the whole transaction's priority fee stays within what Jupiter set for the swap alone", () => {
-    // Jupiter priced 1,000 micro-lamports a unit for its own 150,000 units: 150 lamports of priority fee in all
     const out = mergeComputeBudget(swap(150_000, 1_000n), [computeUnitLimit(400_000)]);
     const price = out.find((i) => i.data?.[0] === 3);
     const micro = new DataView(
@@ -70,7 +69,6 @@ describe("mergeComputeBudget: one limit and one price for the swap and the Repay
       (price?.data?.byteOffset ?? 0) + 1,
       8,
     ).getBigUint64(0, true);
-    // 150,000 × 1,000 = 150,000,000 micro-lamports; spread over 550,000 units: 272 a unit, rounded down
     expect(micro).toBe(272n);
     expect(micro * 550_000n).toBeLessThanOrEqual(150_000n * 1_000n);
   });

@@ -1,6 +1,4 @@
-/* Tokens: change the look here. */
 :root {
-  /* The Vault: near-black ground, glass, steel, ice and brass. */
   --ground: #07090c;
   --glass: #11161c;
   --steel: #9db1c6;
@@ -16,10 +14,8 @@
   --grid: #3a4552;
   --line: #4b5967;
   --error: #ffb4a3;
-  /* One green and one red, for position state only: profit and loss, never decoration. */
   --profit: #3ddc84;
   --loss: #ff5d5d;
-  /* the two actions of a trade, and the rounded tiles of direction C */
   --long: #3fae5a;
   --short: #e5545e;
   --tile: var(--glass);
@@ -27,25 +23,19 @@
   --font: var(--font-sans), system-ui, sans-serif;
   --font-display: var(--font-serif), "Times New Roman", serif;
   --radius-pill: 999px;
-  /* the family of buttons, chips and segmented controls (ticket 48) */
   --radius-button: 10px;
   --charcoal: #1b2129;
   --oxblood: #3b1a18;
   --oxblood-ink: #f1b8af;
-  /* the chips row over the home carousel; 0 wherever a carousel has none */
   --chips-h: 0px;
   --radius-tile: 16px;
   --gutter: 20px;
-  /* ONE page column for every screen's header and content: the same edges on every route (Ailton, 2026-11-26) */
   --page-max: 1200px;
   --page-pad: var(--gutter);
   --gap: 11px;
   --page: 440px;
-  /* the phone's tab bar, and all that the window's bottom edge takes: the bar and the phone's gesture area. The page ends
-     above the floor, and a pinned bar and the toasts stand on it. */
   --tab-h: 58px;
   --floor: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px));
-  /* the window's height a screen has to itself: the first screen of a page is laid out in it */
   --screen-h: calc(100svh - var(--floor));
   color-scheme: dark;
 }
@@ -54,7 +44,6 @@
   box-sizing: border-box;
 }
 
-/* shared elements of a page change: the picture that was tapped travels to the one with the same name on the next page */
 .pack-page-art {
   view-transition-name: pack-art;
 }
@@ -66,7 +55,6 @@
 html,
 body {
   margin: 0;
-  /* no browser tap rectangle: every pressable thing has its own press state (round 19, the "weird highlight" on a Card) */
   -webkit-tap-highlight-color: transparent;
   background: var(--ground);
   color: var(--ink);
@@ -88,9 +76,6 @@ ul {
   margin: 0;
 }
 
-/* ---- buttons: the one family (ticket 48, direction B "Flat brass") ----
-   Drawn only by components/Button.tsx. Flat fills, 10 px corners, no border, no gradient, no shadow. A new button is a
-   variant or a size of this block, never a class of its own elsewhere (test/button-family.test.ts fails on one). */
 /* button-family:start */
 .btn {
   --btn-fill: var(--charcoal);
@@ -126,8 +111,6 @@ ul {
   --btn-fill-pressed: var(--brass);
   --btn-fill-disabled: color-mix(in srgb, var(--brass-pale) 36%, var(--ground));
   --btn-ink: var(--on-accent);
-  /* a quieter brass than the live fill, so a button that cannot be pressed never looks brighter than one that can; 3.2:1,
-     enough for its 22 px bold label (WCAG large text) */
   --btn-ink-disabled: color-mix(in srgb, var(--brass-pale) 65%, var(--btn-fill-disabled));
   min-height: 64px;
   font-size: 22px;
@@ -144,8 +127,6 @@ ul {
   --btn-ink-disabled: color-mix(in srgb, var(--oxblood-ink) 85%, var(--ground));
 }
 
-/* the two position colours of a Long and a Short, flat */
-/* dark ink on both (mockup M2r): white on the green is under 3:1; a dimmed one keeps the pale ink that reads on its dim fill */
 .btn.up {
   --btn-fill: var(--long);
   --btn-fill-pressed: #34914a;
@@ -168,8 +149,6 @@ ul {
   font-weight: 700;
 }
 
-/* a small Up or Down is a side's key in a list (Yes and No on a market card): the side's colour as its words and edge over
-   a tint, so a list of them stays quiet beside the one main action */
 .btn.up.small,
 .btn.down.small {
   --btn-ink: var(--side);
@@ -193,7 +172,6 @@ ul {
   --side: var(--loss);
 }
 
-/* words with no box: brass on the ground */
 .btn.quiet {
   --btn-fill: transparent;
   --btn-fill-pressed: rgb(230 201 138 / 0.1);
@@ -217,12 +195,10 @@ ul {
   font-weight: 600;
 }
 
-/* a small primary's 14 px label needs 4.5:1, which on the dimmed fill only full brass reaches */
 .btn.primary.small {
   --btn-ink-disabled: var(--brass-pale);
 }
 
-/* a 44px target around the 40px button */
 .btn.small::after,
 .btn.chip::after {
   content: "";
@@ -230,7 +206,6 @@ ul {
   inset: -4px 0;
 }
 
-/* a chip: a control of a row (the pack categories, the header's Your Cards and wallet) */
 .btn.chip {
   position: relative;
   display: inline-flex;
@@ -247,7 +222,6 @@ ul {
   --btn-ink: var(--on-accent);
 }
 
-/* a line of words inside a row (Skip, Try again, Show all): as wide as its words, a 44px target */
 .btn.text {
   position: relative;
   display: inline-flex;
@@ -279,14 +253,12 @@ ul {
   background: var(--btn-fill-pressed);
 }
 
-/* disabled is the same fill, dimmed, so a brass button still reads as the primary one */
 .btn:disabled:not([aria-busy="true"], :has(> .btn-spinner)) {
   background: var(--btn-fill-disabled);
   color: var(--btn-ink-disabled);
   cursor: default;
 }
 
-/* pending: the same fill and ink, a small ring turning left of the label; the button keeps its size */
 .btn[aria-busy="true"],
 .btn:has(> .btn-spinner) {
   cursor: progress;
@@ -319,11 +291,6 @@ a:focus-visible {
   outline-color: var(--ink);
 }
 
-/* ---- the light sweep (ticket 101): the one main action of a screen, through <Button variant="primary" sweep> ----
-   The brass shifts like foil catching light, with a cool tint: the family's one gradient. Quieter than the approved mockup
-   (ticket 96, "S4 Foil"): one pass in 9 s, the pale, cool and deep bands at half its contrast. The foil is a layer two tiles
-   wide that slides by one tile, so the motion is a transform and repaints nothing. A disabled, busy or pressed button shows
-   its flat fill. */
 .btn.primary.sweep {
   --sweep-pale: color-mix(in srgb, #f3e2b8 50%, var(--brass-pale));
   --sweep-cool: color-mix(in srgb, #dfeaf2 50%, var(--brass-pale));
@@ -356,14 +323,12 @@ a:focus-visible {
   animation: sweep-foil 9s linear infinite;
 }
 
-/* the rip covers the page: its sweep waits under it */
 .rip-page[inert] .btn.primary.sweep::before {
   animation-play-state: paused;
 }
 
 .btn.primary.sweep:is(:disabled, :active, [aria-busy="true"])::before,
 html.dialog-open .btn.primary.sweep:not(dialog *)::before {
-  /* flat: and a dialog's button takes the sweep from the page under it, never two on a screen */
   content: none;
 }
 
@@ -376,7 +341,6 @@ html.dialog-open .btn.primary.sweep:not(dialog *)::before {
   }
 }
 
-/* reduced motion: the mockup's still frame of the foil */
 @media (prefers-reduced-motion: reduce) {
   .btn.primary.sweep::before {
     animation: none;
@@ -385,8 +349,6 @@ html.dialog-open .btn.primary.sweep:not(dialog *)::before {
 }
 /* button-family:end */
 
-/* the words of the light sweep (<SweepText>): only a market's chance, on the market's own screen, takes it. The same bands
-   over ivory; the background moves by exactly one tile a pass, so the loop has no seam. */
 .sweep-text {
   color: transparent;
   background:
@@ -405,7 +367,6 @@ html.dialog-open .btn.primary.sweep:not(dialog *)::before {
   animation: sweep-foil-text 9s linear infinite;
 }
 
-/* a background 2.6 times as wide moves 1.6 widths per 100%: one tile (2.6 widths) is 162.5% */
 @keyframes sweep-foil-text {
   from {
     background-position: 130% 0;
@@ -433,11 +394,9 @@ html.dialog-open .sweep-text:not(dialog *),
   line-height: 1.35;
 }
 
-/* ---- the scene: floor, ribbon, slab, badge ---- */
 .stage {
   position: relative;
   margin: 0 calc(var(--gutter) * -1);
-  /* room above the slab for the ticker ring that crowns it */
   padding: 96px var(--gutter) 40px;
 }
 
@@ -489,7 +448,6 @@ html.dialog-open .sweep-text:not(dialog *),
   display: block;
   width: 100%;
   height: auto;
-  /* a long press on a Card is not a text selection or an image menu */
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -563,7 +521,6 @@ html.dialog-open .sweep-text:not(dialog *),
   font-size: 17px;
 }
 
-/* ---- Reveal, ripping and sold screens ---- */
 .screen {
   min-height: var(--screen-h);
   max-width: var(--page);
@@ -582,7 +539,6 @@ html.dialog-open .sweep-text:not(dialog *),
   text-align: center;
 }
 
-/* the back arrow of a Card's screens that stand on the stage (sold, returned, closed) */
 .stage-back {
   position: absolute;
   top: 4px;
@@ -627,8 +583,6 @@ html.dialog-open .sweep-text:not(dialog *),
   font-size: 17px;
 }
 
-/* ---- Home ---- */
-
 .topbar {
   display: flex;
   flex-wrap: wrap;
@@ -645,7 +599,6 @@ html.dialog-open .sweep-text:not(dialog *),
   flex: 1;
 }
 
-/* the header's items stand in the order SiteHeader writes them (name, the links, the wallet): never reordered in CSS */
 .links {
   display: flex;
 }
@@ -805,7 +758,6 @@ html.dialog-open .sweep-text:not(dialog *),
   }
 }
 
-/* ---- borrow sheet ---- */
 .stage.compact {
   padding-top: 40px;
   padding-bottom: 28px;
@@ -881,7 +833,6 @@ a.btn {
   text-decoration: none;
 }
 
-/* ---- live Card ---- */
 .live .live-head {
   padding-top: 24px;
 }
@@ -946,18 +897,14 @@ a.btn {
   display: inline;
 }
 
-/* ---- the first screen: the pack carousel ---- */
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* on-screen moves: an indicator sliding, an object travelling */
   --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
-  /* durations: press and hover, quick answers, base transitions, travelling objects. Exits take 0.6x of these. */
   --dur-press: 120ms;
   --dur-quick: 200ms;
   --dur-base: 320ms;
   --dur-travel: 480ms;
-  /* a segment indicator gliding to the tapped choice */
   --dur-slide: 260ms;
 }
 
@@ -978,7 +925,6 @@ a.btn {
   display: block;
 }
 
-/* a phone says the pack's facts in fewer words, so they stay on one line up to the dearest pack */
 .facts-short {
   display: none;
 }
@@ -1002,7 +948,6 @@ a.btn {
 }
 
 .topbar.site-header {
-  /* its own part of a page change, so the page's fade and rise leave it alone (see ::view-transition-*(site-header)) */
   view-transition-name: site-header;
   position: relative;
   z-index: 30;
@@ -1031,13 +976,11 @@ a.btn {
   justify-items: center;
 }
 
-/* ---- the category chips over the carousel (round 24, A) ---- */
 .packs-main {
   --chips-h: 52px;
 }
 
 .chips-row {
-  /* above the carousel's spotlight, which would otherwise wash over the chips under it */
   position: relative;
   z-index: 2;
   width: 100vw;
@@ -1046,7 +989,6 @@ a.btn {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  /* the row fades out at the screen's edges, so a chip half off the edge reads as "more this way" */
   mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
 }
 
@@ -1105,17 +1047,12 @@ a.btn {
   width: 100vw;
   flex-shrink: 0;
   height: var(--carousel-h);
-  /* the first screen holds the header, the chips row, the carousel, the pack's name, facts and Rip */
   --carousel-h: clamp(300px, calc(var(--screen-h) - 390px - var(--chips-h)), 640px);
-  /* One glass case holds one pack; its picture is 800 x 1159. */
   --case-w: min(calc((var(--carousel-h) - 44px) * 0.69), 74vw, 440px);
-  /* the distance between two packs' centres: half the window, at most one and a half cases, at least 130px. The carousel's slots
-     are written in it (slotCss), so the server's HTML places every pack before the page's code runs. */
   --step: max(130px, min(50vw, calc(var(--case-w) * 1.5)));
   --beam: 1;
 }
 
-/* a box one step wide, which a drag reads to turn pixels into packs */
 .carousel-step {
   position: absolute;
   width: var(--step);
@@ -1124,7 +1061,6 @@ a.btn {
   pointer-events: none;
 }
 
-/* ---- the vault stage (VaultStage), the same on the main page and a pack's page: its size is `--stage-h` ---- */
 .vault-stage {
   position: relative;
   isolation: isolate;
@@ -1134,7 +1070,6 @@ a.btn {
   --stage-h: var(--carousel-h);
 }
 
-/* the polished floor under the pack, and the cool spotlight from above */
 .stage-floor {
   position: absolute;
   z-index: -1;
@@ -1208,7 +1143,6 @@ a.btn {
   transition: opacity 200ms var(--ease-out);
 }
 
-/* the case: glass, brass corners and a plinth, with the pack standing on the glass floor inside it */
 .vault-case {
   position: relative;
   aspect-ratio: 800 / 1159;
@@ -1222,7 +1156,6 @@ a.btn {
   opacity: calc(0.36 + 0.64 * var(--near));
 }
 
-/* the pool of light the spot throws into the case; it brightens as the pack arrives */
 .vault-case::after {
   content: "";
   position: absolute;
@@ -1252,7 +1185,6 @@ a.btn {
   pointer-events: none;
 }
 
-/* a pack's art with its lettering set over it (PackFace); the SVG is in the art's own units, so it scales with the image */
 .pack-face {
   position: relative;
   aspect-ratio: 600 / 1000;
@@ -1292,9 +1224,6 @@ a.btn {
   --dim: 1;
 }
 
-/* The float moves a pack by whole device pixels: at a part-pixel offset the browser draws the pack blended between two rows
-   of pixels, and the fine lines of its engraving shimmered as it bobbed (the Seeker, 2026-11-29). The carousel sets the two
-   ends and an easing that jumps from pixel to pixel (lib/floatMotion); without them this is the plain eased bob. */
 .pack-float {
   animation: float 5.5s ease-in-out infinite alternate;
   animation-timing-function: var(--float-ease, ease-in-out);
@@ -1317,8 +1246,6 @@ a.btn {
   }
 }
 
-/* ---- packs=free (the default): no case; each pack floats under the spotlight in a glow of its own colour ---- */
-/* behind the floating packs, the vault: a blurred door the light of each pack tints */
 .stage-door {
   position: absolute;
   z-index: -1;
@@ -1334,7 +1261,6 @@ a.btn {
   pointer-events: none;
 }
 
-/* the glass-case variant has no door */
 .packs-case .stage-door {
   display: none;
 }
@@ -1437,7 +1363,6 @@ a.btn {
 }
 
 .dot {
-  /* the dot's scale when it is shrunk (.small, .tiny); its tap area below is divided by it so it stays the same size */
   --ds: 1;
   position: relative;
   width: 8px;
@@ -1457,8 +1382,6 @@ a.btn {
   transform: scale(1.25);
 }
 
-/* a 44 px tall tap area around the 8 px dot, as wide as the dot's share of the row (its 8 px and the 8 px gap) so
-   neighbours' areas meet and never overlap */
 .dot::after {
   content: "";
   position: absolute;
@@ -1469,11 +1392,8 @@ a.btn {
   transform: translate(-50%, -50%);
 }
 
-/* what a tap on the middle pack does, under its reflection (ticket 124, cue C1). Words in the swipe area: it takes the
-   carousel's grab cursor and its pointer, and dims with the spotlight while the packs move */
 .pack-cue {
   position: absolute;
-  /* over the middle pack's own box (z-index 100, `slotFor`), whose foot it stands on */
   z-index: 101;
   left: 50%;
   bottom: 26px;
@@ -1500,7 +1420,6 @@ a.btn {
   transition: opacity 200ms var(--ease-out);
 }
 
-/* past seven packs the row is a window on the chosen one: its edge dots shrink where more packs lie beyond */
 .dot.small {
   --ds: 0.7;
   transform: scale(0.7);
@@ -1511,7 +1430,6 @@ a.btn {
   transform: scale(0.45);
 }
 
-/* the carousel's keyboard focus is one ring, on the active dot: the viewport and the packs draw none */
 .carousel-viewport:focus-visible {
   outline: none;
 }
@@ -1539,7 +1457,6 @@ a.btn {
   }
 }
 
-/* the first pack's real content replaces its skeleton in place: no slide, or the title and Rip button jump 8 px */
 .pack-info.still {
   animation: none;
 }
@@ -1553,9 +1470,6 @@ a.btn {
   color: var(--ivory);
 }
 
-/* the title is a link to the pack's own screen: its arrow is the link, stretched over the whole title (ticket 124). The
-   arrow takes no width of its own and hangs after the name's last word, so the name stands where it stood and the arrow never
-   wraps to a line of its own */
 .pack-info .pack-title {
   position: relative;
 }
@@ -1599,7 +1513,6 @@ a.btn {
   line-height: 1.35;
 }
 
-/* what a common pull lets the Player borrow, the pack's one money fact, its amount in brass */
 .pack-borrow {
   color: #d2dbe4;
   font-size: 16px;
@@ -1631,7 +1544,6 @@ a.btn {
   transition: opacity 180ms var(--ease-out);
 }
 
-/* the dialog: What's inside, Your Cards, Risks, Connect a wallet */
 html {
   scrollbar-gutter: stable;
 }
@@ -1640,7 +1552,6 @@ html.dialog-open {
   overflow: hidden;
 }
 
-/* A bottom sheet with a grabber on a phone; from 600 px up, a centred modal with the page dimmed behind it */
 .dialog {
   padding: 0;
   border: 1px solid var(--line);
@@ -1693,7 +1604,6 @@ html.dialog-open {
 }
 
 .dialog[open]::backdrop {
-  /* --drag (0 at rest, 1 when dragged away) is set on the dialog while a sheet is dragged, so the dim follows the finger */
   background: rgb(0 0 0 / calc(0.62 * (1 - var(--drag, 0))));
 }
 
@@ -1903,7 +1813,6 @@ html.dialog-open {
   margin: 0;
 }
 
-/* the borrow sheet: hairline rows, amber pills for what is chosen */
 .b-sheet {
   display: flex;
   flex-direction: column;
@@ -2222,7 +2131,6 @@ html.dialog-open {
   }
 }
 
-/* ---- the page column: every screen, the main page included, so header and content edges never differ between routes ---- */
 .page,
 .packs-screen {
   box-sizing: border-box;
@@ -2239,14 +2147,12 @@ html.dialog-open {
   font-weight: 400;
   font-size: 27px;
   letter-spacing: 0.01em;
-  /* the seal sits on the wordmark's line, as tall as its capitals and a little more */
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
   position: relative;
 }
 
-/* the wordmark is 35px tall: 5px more above and below makes a 44px target */
 .site-header .wordmark::after {
   content: "";
   position: absolute;
@@ -2260,7 +2166,6 @@ html.dialog-open {
   margin-top: -0.04em;
 }
 
-/* ---- the navigation (ticket 97): the header's links on a wide screen, the tab bar on a phone ---- */
 .site-header .header-nav {
   gap: 4px;
   margin-left: auto;
@@ -2286,7 +2191,6 @@ html.dialog-open {
   color: var(--ink);
 }
 
-/* the current link is underlined in brass: its mark never rests on colour alone */
 .header-link[aria-current]::after {
   content: "";
   position: absolute;
@@ -2310,7 +2214,6 @@ html.dialog-open {
 }
 
 .tabbar {
-  /* its own part of a page change, as the header is (see ::view-transition-*(tabbar)) */
   view-transition-name: tabbar;
   position: fixed;
   left: 0;
@@ -2325,8 +2228,6 @@ html.dialog-open {
   border-top: 1px solid var(--hairline);
 }
 
-/* a full-screen flow is up (the rip, How it works, a wallet approval): the bar is put away and keeps its room, so the
-   page behind does not move */
 .tabbar[inert] {
   visibility: hidden;
 }
@@ -2353,7 +2254,6 @@ html.dialog-open {
   color: var(--ink);
 }
 
-/* the current tab carries a brass bar on the bar's top edge */
 .tabbar-item[aria-current]::before {
   content: "";
   position: absolute;
@@ -2392,9 +2292,7 @@ html.dialog-open {
   }
 }
 
-/* ---- the footer (ticket 125, F1 columns): the seal and line, the link groups, then the independent line and X ---- */
 .site-foot {
-  /* the page column, so its edges are the header's on every screen */
   box-sizing: border-box;
   max-width: var(--page-max);
   margin: 0 auto;
@@ -2471,7 +2369,6 @@ html.dialog-open {
   display: flex;
 }
 
-/* a link's row is 44px tall on a phone, so each is a 44px target */
 .foot-links a,
 .foot-links button.link {
   display: flex;
@@ -2532,10 +2429,8 @@ html.dialog-open {
 }
 
 .foot-x {
-  /* holds its hidden name */
   position: relative;
   flex: none;
-  /* a 44px target with the mark at the column's right edge */
   display: grid;
   place-items: center end;
   width: 44px;
@@ -2606,11 +2501,9 @@ html.dialog-open {
   font-weight: 800;
   font-size: 20px;
   margin-top: 8px;
-  /* the footer's Risks link lands on its heading */
   scroll-margin-top: 16px;
 }
 
-/* a quiet text button that starts a line sits on the text edge, its tap padding hanging outside */
 p > .btn.text:first-child {
   margin-left: -8px;
 }
@@ -2674,7 +2567,6 @@ p > .btn.text:first-child {
   min-width: 220px;
 }
 
-/* a Player with no wallet: one quiet line under the way to the packs */
 .empty-connect {
   margin: 0;
   color: var(--steel);
@@ -2738,7 +2630,6 @@ p > .btn.text:first-child {
   font-weight: 800;
 }
 
-/* What's inside, and the pack's own screen */
 .inside {
   width: 100%;
   max-width: none;
@@ -2786,11 +2677,7 @@ p > .btn.text:first-child {
   padding-bottom: 24px;
 }
 
-/* a pack's own page stands its pack on the main page's stage (VaultStage): spotlight, door, the pack's light, floor and reflection */
 .pack-stage {
-  /* The pack is as large as the first screen leaves room for: the window (svh, the small viewport, which stays put when a phone's
-     address bar hides) less what stands above the stage (--stage-top) and the action block under it (--action-h), both measured
-     by PackDetailScreen. A short screen gets a smaller pack, never a clipped one. */
   --art-gap: 46px;
   --art-room: calc(
     100svh -
@@ -2814,12 +2701,10 @@ p > .btn.text:first-child {
   width: var(--art-w);
 }
 
-/* ticket 77: a pack that can be split leaves the top of its split card in the first screen, so the Player sees it is there */
 .pack-page-main:has(> .split-card) .pack-stage {
   --art-peek: 64px;
 }
 
-/* Leave room above a taller Rip bar for its refusal and alternative pack on short screens. */
 .pack-page-main:has(.rip-refusal) .pack-stage {
   --art-min-w: 75px;
 }
@@ -2896,7 +2781,6 @@ body:has(.pinned-bar) {
   margin: 0;
 }
 
-/* tabs and the grid of cards under a pack */
 .pack-tabs {
   width: 100%;
   max-width: 1200px;
@@ -2938,7 +2822,6 @@ body:has(.pinned-bar) {
   margin: 14px 0 0;
   padding: 0;
   display: grid;
-  /* as many columns as fit: two on a phone, five in a wide column on a desktop */
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 22px 16px;
 }
@@ -2967,7 +2850,6 @@ body:has(.pinned-bar) {
   background: rgb(255 255 255 / 0.04);
 }
 
-/* the picture fits inside the box's own 0.68 shape: a tall image never stretches the box when it arrives */
 .grid-slab img {
   position: absolute;
   inset: 10px;
@@ -3059,7 +2941,6 @@ body:has(.pinned-bar) {
   font-size: 13px;
 }
 
-/* ---- the Card screens (round 9, variant a) ---- */
 .glow-slab .slab {
   transition: filter 240ms var(--ease-out);
 }
@@ -3091,7 +2972,6 @@ body:has(.pinned-bar) {
   width: min(62%, 260px, 23svh);
 }
 
-/* the vault's grid floor under the slab, edge to edge as on the stage */
 .card-page-slab .floor {
   left: calc(var(--gutter) * -1);
   right: calc(var(--gutter) * -1);
@@ -3100,7 +2980,6 @@ body:has(.pinned-bar) {
 }
 
 @media (min-width: 900px) {
-  /* wider than the slab on a desktop, fading out at its sides */
   .card-page-slab .floor {
     left: -64px;
     right: -64px;
@@ -3289,7 +3168,6 @@ body:has(.pinned-bar) {
   color: var(--loss);
 }
 
-/* a line near the top of the tile gets its label under it, so the label never leaves the tile */
 .chart-label.chart-label-below {
   transform: translateY(3px);
 }
@@ -3323,7 +3201,6 @@ body:has(.pinned-bar) {
   justify-self: center;
 }
 
-/* ---- Your Cards: totals, sections and rows (round 9, variant a) ---- */
 .yours-totals {
   display: flex;
   flex-wrap: wrap;
@@ -3406,7 +3283,6 @@ body:has(.pinned-bar) {
   outline-offset: 2px;
 }
 
-/* a press on a Card's row: the Card itself gives (it sinks a little) and the words dim; the row and its card box stay put */
 .yours-row .yours-thumb,
 .yours-row :is(.yours-text, .yours-tag, .yours-result) {
   transition:
@@ -3528,7 +3404,6 @@ body:has(.pinned-bar) {
   filter: drop-shadow(0 0 6px rgb(255 93 93 / 0.8)) drop-shadow(0 0 18px rgb(255 93 93 / 0.45));
 }
 
-/* ---- a Card she owns ---- */
 .card-set {
   margin: 4px 0 0;
   font-size: 16px;
@@ -3650,7 +3525,6 @@ body:has(.pinned-bar) {
   font-size: 18px;
 }
 
-/* desktop: the same content in a centred column with the slab beside it */
 @media (min-width: 900px) {
   .card-page {
     max-width: 1200px;
@@ -3670,8 +3544,6 @@ body:has(.pinned-bar) {
     padding-top: 28px;
   }
 
-  /* a moderate Card on a desktop (the large one is the lightbox's), and room above it for the ribbon that crowns it, so the
-     ribbon clears the back arrow and the header (round 20). The ribbon rises about a quarter of the slab's width above it. */
   .card-page-slab {
     --slab-w: clamp(240px, calc((100svh - 330px) * 0.597), 340px);
   }
@@ -3704,7 +3576,6 @@ body:has(.pinned-bar) {
   margin-bottom: 8px;
 }
 
-/* ---- the account menu ---- */
 .account {
   display: grid;
   gap: 14px;
@@ -3717,7 +3588,6 @@ body:has(.pinned-bar) {
   line-height: 1.4;
 }
 
-/* ---- direction C: tiles, pills, the big number, the segmented control, Long and Short ---- */
 .stat-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3727,7 +3597,6 @@ body:has(.pinned-bar) {
 .stat-tile {
   position: relative;
   display: grid;
-  /* one column as wide as the tile: content sized by its own font (a skeleton's line) cannot widen it past the tile's edge */
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 12px 16px 14px;
@@ -3861,7 +3730,6 @@ body:has(.pinned-bar) {
     transform var(--dur-quick) var(--ease-out);
 }
 
-/* 40px tall: 2px more above and below, inside the row's 4px padding, makes a 44px target and never reaches a neighbour */
 .seg-c::after {
   content: "";
   position: absolute;
@@ -3890,7 +3758,6 @@ body:has(.pinned-bar) {
   font-size: 12px;
 }
 
-/* ---- the trade ticket (direction C) ---- */
 .ticket {
   max-width: 560px;
   margin: 0 auto;
@@ -4245,7 +4112,6 @@ body:has(.pinned-bar) {
   }
 }
 
-/* ---- the Card on a perp (direction C) ---- */
 .perp-body {
   gap: 10px;
   padding-top: 10px;
@@ -4280,7 +4146,6 @@ body:has(.pinned-bar) {
   font-size: 15px;
 }
 
-/* the "Try again" of a list that could not be read: drawn 21px tall, with a 44px target around it */
 .grid-empty button.link {
   position: relative;
 }
@@ -4303,14 +4168,12 @@ body:has(.pinned-bar) {
   cursor: pointer;
 }
 
-/* a 44px target around the 16px line */
 .site-foot .demo-note button.link::after {
   content: "";
   position: absolute;
   inset: -14px 0;
 }
 
-/* ---- a Card she owns (direction C) ---- */
 .owned-body {
   gap: 14px;
 }
@@ -4396,7 +4259,6 @@ body:has(.pinned-bar) {
   gap: 8px;
 }
 
-/* ---- the countdown (round 25, C · Depletion bar): a figure in tabular digits over a thin bar of the time left ---- */
 .countdown {
   --cd-ink: var(--steel);
   --cd-fill: var(--steel);
@@ -4462,7 +4324,6 @@ body:has(.pinned-bar) {
   transition: transform 600ms var(--ease-out);
 }
 
-/* the last day: a bright tip at the end of the fill, breathing once a second (still under reduced motion) */
 .cd-tip {
   position: absolute;
   top: 50%;
@@ -4496,7 +4357,6 @@ body:has(.pinned-bar) {
   font-size: 15px;
 }
 
-/* a phone row is narrow: the label always sits under the figure, so every row has the same height whatever the time */
 @media (max-width: 699px) {
   .cd-row .cd-figure {
     flex-direction: column;
@@ -4528,7 +4388,6 @@ body:has(.pinned-bar) {
   margin-top: 6px;
 }
 
-/* an owned Card's line under its name: the grade as a small badge, then where it is as quiet text (not a button) */
 .yours-owned-sub {
   display: inline-flex;
   align-items: center;
@@ -4551,7 +4410,6 @@ body:has(.pinned-bar) {
   font-size: 14px;
 }
 
-/* ---- Your Cards (direction C): totals tiles, then each section one rounded container ---- */
 .totals3 {
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
 }
@@ -4586,7 +4444,6 @@ body:has(.pinned-bar) {
   max-width: 100%;
 }
 
-/* a long outcome (a team's name) is cut with an ellipsis inside its own column; it never runs under the figure beside it */
 .yours-tag .pill-tag {
   display: inline-block;
   max-width: 100%;
@@ -4605,7 +4462,6 @@ body:has(.pinned-bar) {
   grid-column: 2 / -1;
 }
 
-/* an owned Card's countdown fills the tag's place, its bar as wide as the row allows */
 .yours-tag:has(> .countdown) {
   justify-self: stretch;
 }
@@ -4659,7 +4515,6 @@ body:has(.pinned-bar) {
   margin-right: 4px;
 }
 
-/* ---- What's inside (direction C): odds as tiles ---- */
 .odds-tiles {
   list-style: none;
   margin: 0;
@@ -4745,7 +4600,6 @@ body:has(.pinned-bar) {
   justify-self: center;
 }
 
-/* ---- on a wide window the Card screens' actions end the panel; only phones pin them ---- */
 @media (min-width: 900px) {
   .ticket-bar,
   .action-bar {
@@ -4803,7 +4657,6 @@ body:has(.pinned-bar) {
 .amount-slider {
   --fill: 0%;
   width: 100%;
-  /* a 44px target; the negative margin keeps the layout of the old 32px control */
   height: 44px;
   margin: -6px 0;
   background: transparent;
@@ -4849,7 +4702,6 @@ body:has(.pinned-bar) {
   transition: transform var(--dur-press) var(--ease-out);
 }
 
-/* the thumb swells a little while it is held */
 .amount-slider:active:not(:disabled)::-webkit-slider-thumb {
   transform: scale(1.15);
 }
@@ -4881,8 +4733,6 @@ body:has(.pinned-bar) {
   height: 28px;
 }
 
-/* ---- the 3D rip (a full-window overlay over the Reveal) ---- */
-/* the page under the rip (inert while the rip covers it); it takes no box of its own */
 .rip-page {
   display: contents;
 }
@@ -4905,17 +4755,14 @@ body:has(.pinned-bar) {
   transition: opacity 240ms var(--ease-out);
 }
 
-/* the stage (round 31, S1; wide windows: ticket 64): the vault door art, and its glow in the pack's colour through the glow art as a luminance mask */
 .rip3d-door-frame {
   position: absolute;
   pointer-events: none;
 }
 
-/* once the Card is out (ticket 64): the baked blurred, darkened copy of the stage fades in over the sharp one; an opacity fade only */
 .rip3d-door-frame.blurred {
   opacity: 0;
   will-change: opacity;
-  /* its length is STAGE_BLUR.fadeMs, set on the element */
   transition: opacity var(--ease-out);
 }
 
@@ -4923,7 +4770,6 @@ body:has(.pinned-bar) {
   opacity: 1;
 }
 
-/* handed over at once (Skip, no 3D) or reduced motion: the blurred stage, without the fade */
 .rip3d-backdrop.at-once .rip3d-door-frame.blurred,
 .rip3d[data-motion="reduce"] .rip3d-door-frame.blurred {
   transition: none;
@@ -4942,13 +4788,11 @@ body:has(.pinned-bar) {
 
 .rip3d-door-glow {
   opacity: 1;
-  /* the art's glow image (set by the stage, per art) as a luminance mask */
   mask-mode: luminance;
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
 }
 
-/* the pack's reflection on the polished floor: a mirrored copy fading away from the pack, moved with it each frame */
 .rip3d-reflection {
   position: absolute;
   transform-origin: 50% 50%;
@@ -4966,7 +4810,6 @@ body:has(.pinned-bar) {
   opacity: 0;
 }
 
-/* the words and buttons: they come up with the stage and leave with it; only the buttons take touches, until the hand-over */
 .rip3d-chrome {
   position: absolute;
   inset: 0;
@@ -4998,7 +4841,6 @@ body:has(.pinned-bar) {
 
 .rip3d-details {
   position: absolute;
-  /* well above the slab and the ribbon circling it (round 19: it sat too low) */
   top: 22%;
   left: 5%;
   right: 5%;
@@ -5014,7 +4856,6 @@ body:has(.pinned-bar) {
   font-weight: 600;
   font-size: clamp(12px, 1.6vh, 15px);
   letter-spacing: calc(0.16em + var(--track, 0em));
-  /* ivory over the blurred, darkened stage (ticket 64, R1) */
   color: var(--ivory);
 }
 
@@ -5027,7 +4868,6 @@ body:has(.pinned-bar) {
   line-height: 1.1;
 }
 
-/* the flat pack's place; it travels here from the pack the Player pressed (a transform from its top left) */
 .rip3d-flat-move {
   position: absolute;
   transform-origin: 0 0;
@@ -5053,7 +4893,6 @@ body:has(.pinned-bar) {
 }
 
 .rip3d.handover {
-  /* inherited by the canvas, the Skip button and everything else inside */
   pointer-events: none;
 }
 
@@ -5067,7 +4906,6 @@ body:has(.pinned-bar) {
   transition: opacity 140ms linear 240ms;
 }
 
-/* the purchase's steps and one line, standing right above the pack's top edge (its seal and dotted line) */
 .rip3d-words {
   position: absolute;
   left: 16px;
@@ -5089,7 +4927,6 @@ body:has(.pinned-bar) {
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.8);
 }
 
-/* the purchase as a slim brass line under the pack, with one small label */
 .rip3d-progress {
   position: absolute;
   left: 50%;
@@ -5131,7 +4968,6 @@ body:has(.pinned-bar) {
   min-width: 64px;
 }
 
-/* reduced motion: the still pack's plain Open, where the Rip button stood */
 .btn.rip3d-open {
   position: absolute;
   left: 50%;
@@ -5201,13 +5037,11 @@ body:has(.pinned-bar) {
   }
 }
 
-/* ---- the ticker ring around the slab (CSS 3D; the far half is behind the slab, the near half in front) ---- */
 .stage-slab.has-ring,
 .glow-slab.has-ring {
   position: relative;
   transform-style: preserve-3d;
   perspective: calc(100dvh * 1.585);
-  /* a fixed point of the slab: the ring's pose must not depend on where the slab is in the window */
   perspective-origin: 50% 50%;
 }
 
@@ -5300,7 +5134,6 @@ body:has(.pinned-bar) {
   line-height: 1.45;
 }
 
-/* Ticket 69: a real Phoenix trade on the Loan: what became of it, and Close trade while it is open. */
 .phoenix-trade {
   display: grid;
   gap: 10px;
@@ -5312,7 +5145,6 @@ body:has(.pinned-bar) {
   line-height: 1.45;
 }
 
-/* Ticket 46: a resolved bet on an open Loan, with the one tap that ends it. */
 .pm-result {
   display: grid;
   gap: 10px;
@@ -5386,7 +5218,6 @@ body:has(.pinned-bar) {
   margin-top: 4px;
 }
 
-/* ---- the Predictions tab: step one (the list) and step two (the event) ---- */
 .predict-split {
   display: grid;
   gap: 12px;
@@ -5664,14 +5495,12 @@ body:has(.pinned-bar) {
   grid-template-columns: 1fr;
 }
 
-/* Place bet: the one primary action of a prediction, full width */
 .btn.primary.place-bet {
   width: 100%;
   min-height: 60px;
   font-size: 21px;
 }
 
-/* The ticket column shows the list or the event, never both, at every width: Predictions keeps the Perps page layout (round 20). */
 .predict-split.has-event .predict-list {
   display: none;
 }
@@ -5700,7 +5529,6 @@ body:has(.pinned-bar) {
   gap: 12px;
 }
 
-/* a question before money or a Card is committed: one sentence, the figures as a short receipt, what happens either way */
 .confirm-lead {
   margin: 0;
   font-size: 18px;
@@ -5824,7 +5652,6 @@ body:has(.pinned-bar) {
   color: var(--muted);
 }
 
-/* ---- the wallet menu under the header's wallet button ---- */
 .account-menu {
   position: relative;
 }
@@ -5871,21 +5698,16 @@ body:has(.pinned-bar) {
   box-shadow: inset 0 0 0 2px var(--brass);
 }
 
-/* Until the app knows whether a remembered wallet comes back, the wallet button is held. The page knows before the app
-   does (the script in the body, lib/walletHint): the held button is drawn as what it becomes, so nothing in the header
-   changes when the app starts. */
 .site-header .header-hold {
   pointer-events: none;
   user-select: none;
 }
 
-/* only when the page cannot tell (storage blocked, a wallet with no address remembered yet): a quiet block of the same size */
 html:not([data-wallet]) .site-header .header-hold {
   background: rgb(157 177 198 / 0.07);
   color: transparent;
 }
 
-/* the held wallet button's text; ::after is the tap area of every header pill */
 .site-header .btn.header-hold::before {
   content: var(--wallet-short, "0000…0000");
 }
@@ -5894,7 +5716,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   content: "Connect wallet";
 }
 
-/* ---- the info button and its popover ---- */
 .info {
   position: relative;
   display: inline-block;
@@ -5905,7 +5726,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   position: relative;
   display: inline-grid;
   place-items: center;
-  /* its line is as tall as the icon, whatever the icon's own baseline (the skeleton's round block matches it) */
   vertical-align: top;
   width: 24px;
   height: 24px;
@@ -5917,7 +5737,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   cursor: pointer;
 }
 
-/* a 44px target around the 24px icon */
 .info-btn::after {
   content: "";
   position: absolute;
@@ -5959,7 +5778,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   white-space: normal;
 }
 
-/* the last word of a sentence and its info button never separate across a line break */
 .info-tail {
   white-space: nowrap;
 }
@@ -5991,7 +5809,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   margin-left: 4px;
 }
 
-/* ---- loading skeletons: the shape of what is coming, with a shimmer ---- */
 .sk {
   position: relative;
   display: block;
@@ -6000,7 +5817,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   background: rgb(157 177 198 / 0.07);
 }
 
-/* the sweep is a transform on a pseudo-element, six passes (about 8 s), then the block rests */
 .sk::after {
   content: "";
   position: absolute;
@@ -6022,7 +5838,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* loaded content fades in over the skeleton's box */
 .content-in {
   animation: content-in var(--dur-quick) var(--ease-out);
 }
@@ -6039,7 +5854,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* a new chart: the old one dimmed under the shimmer, then the new line drawn in from the left */
 .sk-stale {
   position: relative;
 }
@@ -6073,7 +5887,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* a word still being read: an inline block inside the element that will hold the text, so the line box is that text's own */
 .sk.sk-icon {
   display: inline-grid;
 }
@@ -6086,7 +5899,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   border-radius: 0.22em;
 }
 
-/* the main page: the skeleton's parts are the page's own children (carousel, pack info, tabs) */
 .sk-packs,
 .sk-pack-page {
   display: contents;
@@ -6096,14 +5908,12 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   cursor: default;
 }
 
-/* the pack picture's box (600 x 1000), cut to the wrapper that is visible in it */
 .sk-pack {
   width: 100%;
   aspect-ratio: 600 / 1000;
   clip-path: inset(2% 11% round 10px);
 }
 
-/* the next pack peeking in from the right, where PackCarousel's slotCss(1) puts it */
 .carousel-item.sk-neighbour {
   z-index: 90;
   opacity: 0.45;
@@ -6114,18 +5924,15 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   pointer-events: none;
 }
 
-/* a button still to come: its own box (height, radius, padding), filled like a skeleton */
 :is(.btn).sk-btn {
   background: rgb(157 177 198 / 0.07);
 }
 
-/* one skeleton line per line of a clamped title */
 .sk-lines > .sk-text {
   display: block;
 }
 
 @media (min-width: 900px) {
-  /* the desktop column is wide enough for a Card's name in two lines */
   .sk-lines > .sk-text:nth-child(3) {
     display: none;
   }
@@ -6136,7 +5943,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   gap: 14px;
 }
 
-/* a Card's name takes two lines at every width (Collector Crypt's names are long) */
 .yours-name > .sk-text {
   display: block;
 }
@@ -6147,7 +5953,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   background: rgb(157 177 198 / 0.07);
 }
 
-/* a graded slab's picture, as Collector Crypt serves it (measured 0.597) */
 .sk-slab {
   width: 100%;
   aspect-ratio: 0.597;
@@ -6201,7 +6006,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   min-width: 0;
 }
 
-/* ---- explorer links are small icons beside what they prove ---- */
 .explorer-icon {
   position: relative;
   display: inline-grid;
@@ -6232,7 +6036,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   margin-left: 4px;
 }
 
-/* ---- the notice on the main page that something waits in Your Cards ---- */
 .share-notice {
   display: flex;
   align-items: center;
@@ -6252,7 +6055,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   z-index: 3;
 }
 
-/* the banner's place while the balance is read, when a share was waiting last time (phone test 2026-11-26, defect 9) */
 .share-notice.sk-share {
   border-color: transparent;
   background: rgb(157 177 198 / 0.07);
@@ -6278,7 +6080,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   outline-offset: 2px;
 }
 
-/* a sold row: the name's link covers the row; the explorer icon beside the amount stays above it */
 .yours-sold {
   position: relative;
 }
@@ -6311,7 +6112,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   outline-offset: 2px;
 }
 
-/* ---- press and hover feedback, one rule for every pressable thing ---- */
 :is(.btn, .seg-c, .quick-pick, .market-chip, .tab, .menu-item, .info-btn):active:not(:disabled) {
   transform: scale(0.97);
   filter: brightness(0.94);
@@ -6338,7 +6138,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* ---- one indicator slides between the choices of a group ---- */
 .segmented-c,
 .market-chips {
   position: relative;
@@ -6359,7 +6158,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   background: var(--brass-pale);
 }
 
-/* the dark copy of the labels inside the pill, laid out exactly as the row is, moved the opposite way */
 .seg-ink {
   position: absolute;
   top: 0;
@@ -6383,8 +6181,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   background: #232b35;
 }
 
-/* ease-out, not ease-in-out: a tap moves the pill on the very next frame (measured: the in-out curve had moved it 4% after
-   66 ms). The ink inside uses the same curve and time, so the two transforms cancel on every frame. */
 .seg-indicator.slide,
 .market-ring.slide {
   transition:
@@ -6430,12 +6226,10 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* ---- a panel or a step that arrives fades in and rises 8 px; what was already there stays put ---- */
 .panel-anim > :not(:first-child, .error, .amount-note) {
   animation: panel-in var(--dur-quick) var(--ease-out);
 }
 
-/* the old panel fades out under the switch before the new one comes in (the exit, 0.6x of the entrance) */
 .ticket-controls > :not(:first-child) {
   transition: opacity var(--dur-press) var(--ease-out);
 }
@@ -6465,7 +6259,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* ---- figures that change in place ---- */
 .num {
   font-variant-numeric: tabular-nums;
 }
@@ -6516,7 +6309,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* ---- a dropdown or popover grows out of its button and leaves quicker than it came ---- */
 @keyframes pop-in {
   from {
     opacity: 0;
@@ -6541,7 +6333,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   pointer-events: none;
 }
 
-/* an (i) kept on the line of its last word still opens a popover that wraps */
 .nowrap .info-pop {
   white-space: normal;
 }
@@ -6566,7 +6357,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* ---- toasts ---- */
 .toasts {
   position: fixed;
   left: 0;
@@ -6636,7 +6426,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* ---- the first load of a list: rows fade in and rise 8 px, 40 ms apart, the first six only ---- */
 .stagger > * {
   animation: panel-in var(--dur-base) var(--ease-out) backwards;
 }
@@ -6673,7 +6462,6 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   }
 }
 
-/* ---- a page change: the old page fades out and rises 6 px, the new one fades in from 8 px below; going back is the mirror, 0.6x as long ---- */
 ::view-transition-old(root) {
   animation: vt-out var(--dur-quick) var(--ease-out) both;
 }
@@ -6730,7 +6518,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* ---- the header is its own part of a page change and has no animation: the new header stands in place at once ---- */
 ::view-transition-group(site-header),
 ::view-transition-new(site-header) {
   animation: none;
@@ -6749,7 +6536,6 @@ html[data-vt="back"]::view-transition-new(root) {
   display: none;
 }
 
-/* ---- shared elements: the picture that was tapped travels to the next page ---- */
 ::view-transition-group(pack-art),
 ::view-transition-group(card-hero) {
   animation-duration: var(--dur-travel);
@@ -6773,8 +6559,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* ---- pending, success, error ---- */
-/* the brass check draws itself in 240 ms, and the receipt line it belongs to rises in */
 .check-mark {
   display: inline-block;
   vertical-align: -2px;
@@ -6797,7 +6581,6 @@ html[data-vt="back"]::view-transition-new(root) {
   animation: panel-in var(--dur-base) var(--ease-out);
 }
 
-/* a failed action: its primary button turns red-edged and shakes once (4 px, two cycles, 240 ms) */
 :has(> .error[role="alert"]) > .btn.primary {
   outline: 2px solid var(--error);
   outline-offset: 2px;
@@ -6818,7 +6601,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* the ticker ring stops while it cannot be seen */
 .ring-paused .ring-spin {
   animation-play-state: paused;
 }
@@ -6838,7 +6620,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* floats at the bottom of the window, above any pinned bar (whose height holds the floor), so its arrival moves nothing */
 .sk-still {
   position: fixed;
   left: 50%;
@@ -6860,7 +6641,6 @@ html[data-vt="back"]::view-transition-new(root) {
   animation: content-in var(--dur-quick) var(--ease-out);
 }
 
-/* a sold Card: the price, the Loan it repaid and the rest, as a short receipt under the title */
 .sale-split {
   width: min(100%, 320px);
   margin: 14px auto 0;
@@ -6891,7 +6671,6 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 17px;
 }
 
-/* the explorer icon's larger touch area stays inside its row: it ends the row, so it grows to the left and no further than the row's own height */
 .sale-split .explorer-icon::after {
   inset: -8px 0 -8px -16px;
 }
@@ -6910,7 +6689,6 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 22px;
 }
 
-/* ---- a Card that opens large when tapped (round 19) ---- */
 @property --zoom-dim {
   syntax: "<number>";
   inherits: true;
@@ -6921,7 +6699,6 @@ html[data-vt="back"]::view-transition-new(root) {
   position: relative;
 }
 
-/* the tap target lies over the slab, so the slab and its ring stay exactly as they are drawn */
 .card-zoom-hit {
   position: absolute;
   inset: 0;
@@ -6947,7 +6724,6 @@ html[data-vt="back"]::view-transition-new(root) {
   transition-duration: var(--dur-press);
 }
 
-/* the small Card is hidden while the large one is out: one Card, moved */
 .zoom-source {
   visibility: hidden;
 }
@@ -7028,7 +6804,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* the Perps tab of a Card that can borrow, but less than a trade needs: one line, then the way to Predictions */
 .perps-min {
   display: grid;
   gap: 12px;
@@ -7048,7 +6823,6 @@ html[data-vt="back"]::view-transition-new(root) {
   margin-left: 4px;
 }
 
-/* ---- rarity tiers: their colour comes from lib/rarity.ts as --tier (round 20) ---- */
 .tier-tile-name,
 .tier-word {
   color: var(--tier, inherit);
@@ -7060,13 +6834,11 @@ html[data-vt="back"]::view-transition-new(root) {
 
 .rip3d-detail-value {
   position: relative;
-  /* as wide as the word, so the sheen's copy of it lies exactly on it */
   display: inline-block;
   isolation: isolate;
   color: var(--tier, inherit);
 }
 
-/* Rare and up: a soft glow breathing behind the word */
 .rarity-glow {
   position: absolute;
   inset: -45% -20%;
@@ -7089,9 +6861,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* Epic: a band of light across the letters. The window moves right while the white copy of the word inside it moves left by
-   the same amount, so the light stays on the glyphs (transforms only). The window is 35% of the word: -100% to 286% of the
-   window crosses it, and the copy's 35% to -100% of the word is the same distance the other way. */
 .rarity-sheen {
   position: absolute;
   top: 0;
@@ -7136,7 +6905,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* Epic: sparks in the tier's colour rising from the word */
 .rarity-spark {
   position: absolute;
   bottom: 10%;
@@ -7178,7 +6946,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* dev only: the Rarity line of each tier, side by side */
 .rarity-preview {
   display: flex;
   flex-wrap: wrap;
@@ -7188,9 +6955,6 @@ html[data-vt="back"]::view-transition-new(root) {
   text-align: center;
 }
 
-/* ---- desktop hover: every pressable thing answers the pointer (round 20) ----
-   Only for a real pointer (hover: hover and pointer: fine), 180 ms ease-out. Colour and border changes stay under reduced
-   motion; lifts and sweeps do not. A press (:active) always wins over the hover. */
 :where(
   button,
   a[href],
@@ -7206,12 +6970,10 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* every button takes a light wash under the pointer; the outcomes and event rows take one and a brighter edge */
   .btn:hover:not(:disabled, :active) {
     background: color-mix(in srgb, var(--btn-fill) 90%, var(--ivory));
   }
 
-  /* the foil of the light sweep lets that wash through */
   .btn.primary.sweep:hover:not(:disabled, :active)::before {
     opacity: 0.6;
   }
@@ -7230,7 +6992,6 @@ html[data-vt="back"]::view-transition-new(root) {
     background-color: color-mix(in srgb, var(--tile) 88%, var(--ivory));
   }
 
-  /* the Up and Down keys keep their own border colour under the pointer */
   .outcome-btn.answer-key.tone-profit:not(.on):hover:not(:disabled, :active) {
     border-color: var(--profit);
   }
@@ -7258,7 +7019,6 @@ html[data-vt="back"]::view-transition-new(root) {
     opacity: 0.9;
   }
 
-  /* round icon buttons take a soft disc */
   :is(.back-arrow, .info-btn, .dialog-x, .card-lightbox-close) {
     transition:
       background-color 180ms var(--ease-out),
@@ -7270,7 +7030,6 @@ html[data-vt="back"]::view-transition-new(root) {
     color: var(--ice);
   }
 
-  /* words that are links brighten, their underline turns brass */
   :is(a:not([class]), .link, .yours-stretch) {
     transition:
       color 180ms var(--ease-out),
@@ -7314,14 +7073,12 @@ html[data-vt="back"]::view-transition-new(root) {
     color: var(--brass-pale);
   }
 
-  /* a Card on the list or on its screen rises a little under the pointer */
   .yours-row:hover:not(:active) .yours-thumb,
   .yours-sold:has(.yours-stretch:hover):not(:has(.yours-stretch:active)) .yours-thumb,
   .card-zoom:has(> .card-zoom-hit:hover):not(:has(> .card-zoom-hit:active)) .slab-wrap {
     transform: translateY(-3px);
   }
 
-  /* the middle pack rises under the pointer, where a click opens it: on the pack or on its cue (ticket 124) */
   .carousel:not(.leaving)
     .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
     .pack-lift {
@@ -7334,8 +7091,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* and takes a faint gold rim (cue C1), with the cue and the title's arrow brightening: colour and light, so reduced motion
-   keeps them */
 @media (hover: hover) and (pointer: fine) {
   .carousel:not(.leaving)
     .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
@@ -7354,9 +7109,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* ---- the selected control answers the pointer too (QA 2026-11-27, defect 8): it stays selected and lifts a little ----
-   A selected segment or market is drawn by the sliding indicator above it (which takes no pointer), so its hover brightens
-   the indicator; the selected 50%, tab and dot answer on themselves. Colour and light only under reduced motion. */
 @media (hover: hover) and (pointer: fine) {
   .seg-indicator,
   .market-ring {
@@ -7366,7 +7118,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* the indicator keeps its slide (off under reduced motion, where the brightness simply changes) */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .seg-indicator.slide,
   .market-ring.slide {
@@ -7386,7 +7137,6 @@ html[data-vt="back"]::view-transition-new(root) {
     box-shadow: 0 0 0 1px var(--brass-pale);
   }
 
-  /* before the indicator is measured, a selected segment carries its own fill */
   .seg-c.on:hover:not(:disabled),
   .quick-pick.on:hover:not(:disabled) {
     filter: brightness(1.06);
@@ -7440,7 +7190,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* ---- the prediction ticket, "B · The question" (round 19) ---- */
 .predict-nav {
   display: flex;
   align-items: center;
@@ -7476,7 +7225,6 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 16px;
 }
 
-/* the answers are physical keys: a bevelled pill with a shadow, an arrow, the answer and its price */
 .answer-keys {
   display: grid;
   gap: 12px;
@@ -7524,7 +7272,6 @@ html[data-vt="back"]::view-transition-new(root) {
   color: var(--on-accent);
 }
 
-/* Up is the gain green and Down the loss red: the chosen key is filled, the other keeps its colour as an outline */
 .outcome-btn.answer-key.tone-profit {
   border-color: var(--profit);
   color: var(--profit);
@@ -7549,7 +7296,6 @@ html[data-vt="back"]::view-transition-new(root) {
   transform: scale(0.98);
 }
 
-/* The receipt puts the payout first and the repayment terms underneath. */
 .predict-receipt {
   display: grid;
   gap: 2px;
@@ -7583,7 +7329,6 @@ html[data-vt="back"]::view-transition-new(root) {
   margin-left: 4px;
 }
 
-/* Keep both receipt disclosures reachable when neighbouring lines wrap on a phone. */
 .predict-receipt .info-btn {
   width: 44px;
   height: 44px;
@@ -7592,7 +7337,6 @@ html[data-vt="back"]::view-transition-new(root) {
   inset: 0;
 }
 
-/* what is simulated on devnet, said where the Player commits and where a result is named: a quiet brass-edged note, never a warning */
 .sim-note {
   margin: 10px 0 0;
   padding: 8px 12px;
@@ -7612,7 +7356,6 @@ html[data-vt="back"]::view-transition-new(root) {
   gap: 4px;
 }
 
-/* a block of a receipt that is about one thing (the Card's sale, the bet), with a tag saying whether money moved */
 .receipt-block {
   width: min(100%, 320px);
   margin: 14px auto 0;
@@ -7688,15 +7431,11 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 16px;
 }
 
-/* ---- the wait after Place bet / Open trade, "B · The Card takes the stage" (round 19) ---- */
 .card-wait {
   position: fixed;
-  /* the small viewport: with a phone browser's bars showing, a full-height layer would run under the bottom bar and hide its
-     last button (phone test 2026-11-26, defect 7) */
   inset: 0 0 auto;
   height: 100svh;
   z-index: 80;
-  /* it takes the focus when the run ends; the ring belongs to the actions inside it */
   outline: none;
   display: grid;
   justify-items: center;
@@ -7735,7 +7474,6 @@ html[data-vt="back"]::view-transition-new(root) {
   text-align: center;
 }
 
-/* the Card rises to the light */
 .card-wait-card {
   position: relative;
   width: min(54vw, 230px, 34svh);
@@ -7749,7 +7487,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* once secured: a thin brass frame closes around the slab and the brass seal locks onto it */
 .card-wait-card::after {
   content: "";
   position: absolute;
@@ -7796,7 +7533,6 @@ html[data-vt="back"]::view-transition-new(root) {
   transform: translateX(-50%) scale(1);
 }
 
-/* the plate under the Card engraves the position when it is placed (blank after a failure) */
 .card-wait-plate {
   min-height: 30px;
   margin: 30px 0 0;
@@ -7849,7 +7585,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* three dots joined by a hairline */
 .card-wait-dots {
   position: relative;
   display: flex;
@@ -7969,14 +7704,12 @@ html[data-vt="back"]::view-transition-new(root) {
   gap: 10px;
   width: min(100%, 360px);
   margin-top: 22px;
-  /* the actions stay on screen however tall the result is, above the home indicator */
   position: sticky;
   bottom: 0;
   padding: 12px 0 max(12px, env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, transparent, rgb(4 5 7 / 0.9) 30%);
 }
 
-/* the result needs room for its figures and actions: the Card steps back */
 .card-wait:is(.done, .failed) .card-wait-card {
   width: min(40vw, 170px, 20svh);
   transition: width var(--dur-base) var(--ease-out);
@@ -8008,7 +7741,6 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
-/* ---- How it works, told as a full-screen story (round 19, B · Story) ---- */
 dialog.story {
   position: fixed;
   inset: 0;
@@ -8022,7 +7754,6 @@ dialog.story {
   background: var(--ground);
   color: var(--ink);
   overflow: hidden;
-  /* a sideways swipe is the guide's Next or Back: the browser neither pans nor goes back a page with it */
   touch-action: pan-y pinch-zoom;
   overscroll-behavior: none;
 }
@@ -8037,8 +7768,6 @@ dialog.story[open] {
   justify-items: center;
 }
 
-/* a tall screen: the content has one fixed height, the tallest step's, and the group of bar, content and Next stands in the
-   middle of the screen, so Next sits near the content and in the same place on every step */
 @media (min-height: 900px) {
   dialog.story[open] {
     grid-template-rows: auto minmax(0, 720px) auto;
@@ -8046,7 +7775,6 @@ dialog.story[open] {
   }
 }
 
-/* the page behind is not seen at all */
 dialog.story::backdrop {
   background: var(--ground);
 }
@@ -8119,7 +7847,6 @@ dialog.story::backdrop {
   color: var(--steel);
 }
 
-/* the cool spotlight over the figure */
 .story-beam {
   position: absolute;
   left: 50%;
@@ -8132,11 +7859,8 @@ dialog.story::backdrop {
   pointer-events: none;
 }
 
-/* the step's content (object, numbers, title, line) is centred between the progress bar and Next: the body starts under the
-   head row, so it gives the same height back at its foot and its middle is the bar-to-Next middle (ticket 50, within 24 px) */
 .story-body {
   --head-h: 54px;
-  /* the object's height: what the screen leaves after the frame and the words */
   --fig-h: clamp(150px, calc(100svh - 380px), 480px);
   position: relative;
   z-index: 1;
@@ -8146,9 +7870,7 @@ dialog.story::backdrop {
   justify-items: center;
   width: min(100%, 560px);
   min-height: 0;
-  /* the head row's height, less the gap above Next that the body does not reach */
   padding-bottom: calc(var(--head-h) - 14px);
-  /* a step taller than the screen (a phone on its side, large system text) scrolls between the head row and Next */
   overflow: hidden auto;
   overscroll-behavior: none;
   text-align: center;
@@ -8161,13 +7883,11 @@ dialog.story::backdrop {
   animation: story-in var(--dur-base) var(--ease-out);
 }
 
-/* while a step scrolls, the body takes the keyboard's focus (GuideStory): the ring is drawn inside it */
 .story-body:focus-visible {
   outline: 2px solid var(--brass);
   outline-offset: -2px;
 }
 
-/* a step taller than the space starts at its top, where it can be scrolled to, rather than past it */
 @supports (align-content: safe center) {
   .story-body {
     align-content: safe center;
@@ -8193,7 +7913,6 @@ dialog.story::backdrop {
   font-weight: 400;
   font-size: clamp(30px, 10.6vw, 45px);
   line-height: 1.1;
-  /* one line at the phone's normal text size; with enlarged text it wraps, balanced, never cut */
   text-wrap: balance;
   color: var(--ivory);
 }
@@ -8207,7 +7926,6 @@ dialog.story::backdrop {
   line-height: 1.4;
 }
 
-/* Next takes the row beside Back, whose place is kept on every step (hidden on step 1), so Next never moves; the chevron sits on the page's edge */
 .story-actions {
   position: relative;
   z-index: 2;
@@ -8234,7 +7952,6 @@ dialog.story::backdrop {
   padding-inline: 0;
 }
 
-/* the figures (G1 · Spotlit object): one real object under the beam, standing on the vault's floor with a soft reflection */
 .story-fig {
   display: grid;
   justify-items: center;
@@ -8249,7 +7966,6 @@ dialog.story::backdrop {
   -webkit-user-select: none;
 }
 
-/* the sample slab; its reflection on the dark floor below it */
 .g-slab {
   position: relative;
   display: block;
@@ -8287,13 +8003,11 @@ dialog.story::backdrop {
   position: relative;
 }
 
-/* the Example tag stands out above the slab's top edge: its room is part of the step */
 .g-pack,
 .g-repay {
   padding-top: 12px;
 }
 
-/* step 1: the slab rises out of the torn pack: the pack's back behind it, its front (cut along the tear) before it */
 .g-rise {
   --rise-h: calc(var(--fig-h) * 1.04);
   --pack-w: calc(var(--rise-h) * 0.38);
@@ -8357,7 +8071,6 @@ dialog.story::backdrop {
   text-wrap: balance;
 }
 
-/* step 2: the slab, and its three choices engraved under it with brass rules between them */
 .g-choices > .g-slab {
   height: calc(var(--fig-h) * 0.8);
 }
@@ -8387,11 +8100,8 @@ dialog.story::backdrop {
   background: var(--brass);
 }
 
-/* step 3: the slab with its Buyback Price seal at the corner, and a brass gauge of that price under it */
-/* step 3 has the most words: on a short screen its slab gives way first */
 .g-borrow {
   --slab-h: clamp(110px, calc(100svh - 500px), calc(var(--fig-h) * 0.72));
-  /* the seal stands out above the slab's corner: its room is part of the step */
   padding-top: calc(var(--slab-h) * 0.07);
 }
 
@@ -8441,7 +8151,6 @@ dialog.story::backdrop {
   padding-top: 28px;
 }
 
-/* the most this Card can borrow, named over its mark */
 .g-gauge-mark {
   position: absolute;
   top: 0;
@@ -8502,12 +8211,10 @@ dialog.story::backdrop {
   font-size: 16px;
 }
 
-/* step 4: the slab with a glass plaque under its Card: a small brass check seal and "The Card stays yours" */
 .g-repay > .g-slab {
   height: calc(var(--fig-h) * 0.78);
 }
 
-/* inside the slab's foot on a phone, a little wider than it on a short screen, never cut */
 .g-plaque {
   position: absolute;
   left: 50%;
@@ -8577,7 +8284,6 @@ dialog.story::backdrop {
   font-size: clamp(40px, 13vw, 54px);
 }
 
-/* step 5: the Buyback Price over the brass K seal, split where the Loan ends: the Loan's part and the part left to you */
 .g-price {
   font-size: min(clamp(64px, 24vw, 96px), calc(var(--fig-h) * 0.22));
 }
@@ -8633,7 +8339,6 @@ dialog.story::backdrop {
   line-height: 1.1;
 }
 
-/* step 6: a brass rod with three engraved nodes, the middle one larger; it runs on into the floor */
 .g-timeline {
   --node: clamp(40px, calc(var(--fig-h) * 0.11), 52px);
   position: relative;
@@ -8655,7 +8360,6 @@ dialog.story::backdrop {
   width: 6px;
   border-radius: 3px;
   background: linear-gradient(90deg, #8a6a2c, #f0d28f 45%, #a07a33);
-  /* the rod runs on into the floor and fades there */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 60px), transparent);
 }
 
@@ -8688,15 +8392,11 @@ dialog.story::backdrop {
   margin-left: calc(var(--node) * -0.08);
 }
 
-/* ---- the Predictions and Pack Split stories (ticket 104): each step is a whole scene, as on its accepted cover (C1, C4). The
-   plate stands at the top of the screen behind the head row, and fades into the page at its foot and its sides; the caption
-   and the title sit under it, above Next. ---- */
 .story-scene {
   position: absolute;
   z-index: 0;
   top: 0;
   left: 50%;
-  /* as wide as a phone, and on a short or wide screen as tall as leaves room for the words and Next */
   height: min(150vw, calc(100dvh - 230px), 900px);
   aspect-ratio: 2 / 3;
   transform: translateX(-50%);
@@ -8711,7 +8411,6 @@ dialog.story::backdrop {
   animation: content-in var(--dur-base) var(--ease-out);
 }
 
-/* the words sit under the plate, above Next, where the covers have them, rather than in the middle of the screen */
 .story-body.scene {
   align-content: end;
   padding-bottom: clamp(12px, calc(100svh - 790px), 48px);
@@ -8727,7 +8426,6 @@ dialog.story::backdrop {
   margin: 0 0 6px;
 }
 
-/* the floor under each object: a soft cool glow where the beam lands */
 :is(.g-pack, .g-choices, .g-borrow, .g-repay, .g-split, .g-timeline)::after {
   content: "";
   position: absolute;
@@ -8763,13 +8461,11 @@ dialog.story::backdrop {
   }
 }
 
-/* a dialog or overlay that holds the focus itself (lib/quietFocus) shows no ring; its buttons show theirs to a keyboard */
 dialog:focus,
 .card-wait:focus {
   outline: none;
 }
 
-/* ---- a closed Loan's receipt (ticket 55, L1 · Statement): the small slab and title, one panel of labelled rows ---- */
 .rcpt-top {
   position: relative;
   display: flex;
@@ -8812,7 +8508,6 @@ button.rcpt-name {
   cursor: pointer;
 }
 
-/* the cut name is 21 px of text: 12 px more above and below, unseen, makes a 45 px target */
 button.rcpt-name::after {
   content: "";
   position: absolute;
@@ -8949,7 +8644,6 @@ button.rcpt-name::after {
   text-decoration: none;
 }
 
-/* the row is 42 px with its padding: 2 px more above and below, unseen, makes a 46 px target */
 .rcpt-link::after {
   content: "";
   position: absolute;
@@ -8979,7 +8673,6 @@ button.rcpt-name::after {
   font-size: 15px;
 }
 
-/* the buttons stay in view at the bottom; they sit last in the page, so scrolled to the end every row is above them */
 .rcpt-screen .actions {
   position: sticky;
   bottom: var(--floor);
@@ -8989,7 +8682,6 @@ button.rcpt-name::after {
   background: linear-gradient(to bottom, transparent, var(--ground) 18%);
 }
 
-/* Sold Cards are shown at reading size beside the payout on desktop and above it on phones. */
 .sold-receipt {
   width: 100%;
   max-width: 880px;
@@ -9081,7 +8773,6 @@ button.rcpt-name::after {
   }
 }
 
-/* a dev fixture's screenshot shows every row: the page is taken whole, where a pinned bar would sit over them */
 html[data-unpinned] .rcpt-screen .actions,
 html[data-unpinned] .tabbar {
   position: static;
@@ -9112,7 +8803,6 @@ html[data-unpinned] .tabbar {
   gap: var(--gap);
 }
 
-/* the platform buttons are narrow on a phone: the glyph keeps its size and the label its room */
 .share-platforms .btn {
   padding-inline: 8px;
   font-size: 15px;
@@ -9122,7 +8812,6 @@ html[data-unpinned] .tabbar {
   flex: none;
 }
 
-/* ---- the Predictions page (ticket 45, mockup option B) ---- */
 .predictions-head {
   display: flex;
   align-items: baseline;
@@ -9147,7 +8836,6 @@ html[data-unpinned] .tabbar {
   min-width: 0;
 }
 
-/* ---- the Predictions list (ticket 98, mockup L2r): chips over a feed of market cards, the first one leading ---- */
 .mk-chips {
   --chips-h: 52px;
   width: auto;
@@ -9166,11 +8854,6 @@ html[data-unpinned] .tabbar {
   list-style: none;
 }
 
-/*
- * A card is one grid; its open button spans the picture, title and closing line as a subgrid, so the whole card is the tap
- * target while the chance and Yes and No sit over it in their own cells. Columns: picture, words, chance.
- * Rows: title, closing line, Yes and No, the open bet.
- */
 .mk {
   position: relative;
   display: grid;
@@ -9316,7 +8999,6 @@ html[data-unpinned] .tabbar {
   margin-top: 8px;
 }
 
-/* the leading card: the picture large on the right under a soft light, the title and chance large on the left */
 .mk.lead {
   grid-template-columns: minmax(0, 1fr) clamp(112px, 34%, 200px);
   grid-template-rows: auto auto auto auto auto;
@@ -9389,7 +9071,6 @@ html[data-unpinned] .tabbar {
   margin-top: 8px;
 }
 
-/* a list being read: the same cards, with blocks where the words and pictures will be */
 .mk-skeleton .mk .mk-open {
   cursor: default;
 }
@@ -9403,7 +9084,6 @@ html[data-unpinned] .tabbar {
   display: grid;
 }
 
-/* a chip being read keeps its label's room, unseen, so it is as wide as the chip that replaces it */
 .mk-chip-sk-label {
   display: flex;
   visibility: hidden;
@@ -9414,7 +9094,6 @@ html[data-unpinned] .tabbar {
   box-shadow: none;
 }
 
-/* the leading card's pouch as a block of a pouch's proportions */
 .mk-skeleton .mk.lead .mk-pic {
   background: rgb(157 177 198 / 0.07);
   justify-self: center;
@@ -9424,12 +9103,10 @@ html[data-unpinned] .tabbar {
   overflow: hidden;
 }
 
-/* no market open: Astra's art on the page's own ground, as Your Cards shows its pouches when it has none */
 .mk-empty-art {
   width: min(100%, 320px);
   height: auto;
   aspect-ratio: 1;
-  /* the art's near-black is a shade off the page's: its edges melt into the page */
   mask-image: radial-gradient(closest-side, #000 62%, transparent);
 }
 
@@ -9438,7 +9115,6 @@ html[data-unpinned] .tabbar {
   font-size: 18px;
 }
 
-/* the question a market resolves on and its rule, under the bet until asked for */
 .mk-rule summary {
   width: max-content;
   padding-block: 12px;
@@ -9520,8 +9196,6 @@ html[data-unpinned] .tabbar {
     font-weight: 400;
   }
 
-  /* the page is two columns: the list and the positions on the left, the ticket on the right; a card wide enough puts Yes and
-     No beside its words, which the first screen's narrower cards (.home-markets-list) never are */
   :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
@@ -9558,7 +9232,6 @@ html[data-unpinned] .tabbar {
   }
 }
 
-/* ---- a market's own screen (ticket 99), laid out as world.xyz lays out an event ---- */
 .market-screen {
   max-width: min(1180px, 100%);
   padding-top: 12px;
@@ -9577,7 +9250,6 @@ html[data-unpinned] .tabbar {
   min-width: 0;
 }
 
-/* the category on the left and the closing time on the right, under the way back */
 .ms-topline {
   display: flex;
   align-items: center;
@@ -9595,7 +9267,6 @@ html[data-unpinned] .tabbar {
   margin-right: 2px;
 }
 
-/* the picture, the short title and the chance on one row */
 .ms-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -9603,7 +9274,6 @@ html[data-unpinned] .tabbar {
   gap: 14px;
 }
 
-/* a phone's title takes the row's width, the chance under it, as world.xyz's phone screen does */
 @media (max-width: 599.98px) {
   .ms-head {
     grid-template-columns: auto minmax(0, 1fr);
@@ -9766,7 +9436,6 @@ html[data-unpinned] .tabbar {
   border-radius: 12px;
 }
 
-/* the trade panel beside the market on a wide screen (world.xyz's), the same bet as the phone's sheet */
 .bet-panel {
   display: grid;
   gap: 12px;
@@ -9895,7 +9564,6 @@ html[data-unpinned] .tabbar {
   font-size: 13px;
 }
 
-/* a closed market's result in the chance's place: a small badge in the winning side's colour */
 .ms-result {
   justify-self: start;
   margin: 0;
@@ -9960,7 +9628,6 @@ html[data-unpinned] .tabbar {
   gap: 12px;
 }
 
-/* ---- the bet sheet (ticket 99, mockup B1): the side, the amount on a keypad, what it pays, Place bet ---- */
 .bet-sheet {
   display: grid;
   gap: 12px;
@@ -10057,7 +9724,6 @@ html[data-unpinned] .tabbar {
 }
 
 @media (min-width: 1024px) {
-  /* the list two cards to a row, the leading one across both */
   .pb-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -10067,8 +9733,6 @@ html[data-unpinned] .tabbar {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  /* Yes and No stay in reach at the bottom of the window while the market is read */
-  /* the trade panel stays beside the market as it scrolls; the phone's Yes and No bar is not needed */
   .ms-layout {
     grid-template-columns: minmax(0, 1fr) 360px;
     gap: 40px;
@@ -10091,7 +9755,6 @@ html[data-unpinned] .tabbar {
   }
 }
 
-/* Pack Split (ticket 77): the split screen (mockup 1A), a split's seats (2A) and its reveal (3A) */
 .pack-mode {
   width: min(100%, 400px);
   margin: 8px 0 4px;
@@ -10113,13 +9776,11 @@ html[data-unpinned] .tabbar {
   min-height: 320px;
 }
 
-/* an icon takes its container's --split-icon colour, else the text's */
 .split-icon {
   flex: none;
   color: var(--split-icon, currentColor);
 }
 
-/* ticket 109 (P1a): the questions in one row, each an icon over its words */
 .split-questions {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -10127,7 +9788,6 @@ html[data-unpinned] .tabbar {
   gap: 8px;
 }
 
-/* the chips are Button chips; a question reads in the display serif at a size a phone can read */
 .split-questions > .split-question {
   --split-icon: var(--brass-pale);
   flex-direction: column;
@@ -10146,7 +9806,6 @@ html[data-unpinned] .tabbar {
   text-wrap: balance;
 }
 
-/* the narrowest phones: four questions fit one row, and an answer's words wrap to two lines at most */
 @media (max-width: 380px) {
   .split-questions > .split-question {
     padding-inline: 4px;
@@ -10236,7 +9895,6 @@ html[data-unpinned] .tabbar {
   text-align: right;
 }
 
-/* ticket 109 (P1a): the answer's share of the pack's recent pulls, as a bar under the row */
 .split-answer-bar {
   grid-column: 1 / -1;
   height: 6px;
@@ -10263,7 +9921,6 @@ html[data-unpinned] .tabbar {
   width: 100%;
 }
 
-/* ticket 109 (P1a): the rule as two short facts with their icons */
 .split-rule {
   display: flex;
   flex-wrap: wrap;
@@ -10334,7 +9991,6 @@ html[data-unpinned] .tabbar {
   text-align: center;
 }
 
-/* ticket 109 (P1b): a free seat is the button that takes it (or invites someone to it) */
 button.split-seat {
   cursor: pointer;
   transition:
@@ -10451,7 +10107,6 @@ button.split-seat:disabled {
   color: var(--ivory);
 }
 
-/* the step it is at breathes, so the screen reads as working, not stuck */
 .split-step.now::before {
   animation: split-step-now 1.6s ease-in-out infinite;
 }
@@ -10476,7 +10131,6 @@ button.split-seat:disabled {
   font-size: 17px;
 }
 
-/* ticket 109 (P1b): the time left to fill, under the pack, inside the circling seats */
 .split-pack-hold {
   display: grid;
   justify-items: center;
@@ -10500,11 +10154,9 @@ button.split-seat:disabled {
 
 .split-reveal-card {
   width: min(72vw, 300px);
-  /* the ticker ring crowns the slab: room above it, as on a Card's own screen, so the tape never crosses the header */
   margin-top: calc(min(72vw, 300px) * 0.26);
 }
 
-/* ticket 109 (P1c): the true answer as a green chip over the verdict */
 .split-truth {
   display: flex;
   justify-self: center;
@@ -10552,7 +10204,6 @@ button.split-seat:disabled {
   min-width: 0;
 }
 
-/* Pack Split: Pay with, the wallet row and the Cards side by side (ticket 77, mockup P1) */
 .split-pay {
   display: grid;
   gap: 10px;
@@ -10610,7 +10261,6 @@ button.split-seat:disabled {
   font-weight: 650;
 }
 
-/* the grade as a label on the Card tile's top right, in the seal's brass */
 .split-pay-grade {
   position: absolute;
   z-index: 1;
@@ -10734,7 +10384,6 @@ button.split-seat:disabled {
   width: 100%;
 }
 
-/* Pack Split (ticket 77): the split card under Rip (mockup M4), and the split screen it opens */
 .split-card {
   display: flex;
   align-items: center;
@@ -10807,7 +10456,6 @@ button.split-seat:disabled {
   width: 120px;
 }
 
-/* Pack Split (ticket 77): the result's words wait under the rip, then rise in once the Card lands on its slab */
 .split-result {
   display: contents;
 }
@@ -10841,7 +10489,6 @@ button.split-seat:disabled {
   }
 }
 
-/* Pack Split on wide screens (ticket 77, Astra round 3). On a phone the blocks below change nothing: they stack as before. */
 .split-pack-side,
 .split-head,
 .split-stage-block,
@@ -10856,7 +10503,6 @@ button.split-seat:disabled {
 }
 
 @media (min-width: 900px) {
-  /* A1: the pack on its stage on the left, with the splits filling; the ticket in a panel on the right */
   .split-pack-page .pack-page-main {
     grid-template-columns: minmax(0, 1fr) minmax(0, 540px);
     align-items: start;
@@ -10937,7 +10583,6 @@ button.split-seat:disabled {
     font-size: 19px;
   }
 
-  /* B1: the pack with the seats either side on the left; the split's words and actions in a panel on the right */
   .split-page-running,
   .split-page-result {
     grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
@@ -11035,25 +10680,20 @@ button.split-seat:disabled {
   }
 }
 
-/* ticket 77: Borrow & take lands on the borrow's wait at once: it is the next screen, not a layer arriving over one (no
-   fade), solid, and above the borrow's own wait (80) until that one is drawn beneath it */
 .card-wait.arrival {
   z-index: 90;
   background: var(--ground);
   animation: none;
 }
 
-/* ticket 77: a split's seats circle its pack (SeatOrbit writes each seat's place every frame) */
 .seat-orbit {
   position: relative;
-  /* on a phone the seats circle across the whole screen's width, so they pass beside the pack, not over it */
   width: 100vw;
   max-width: 100vw;
   height: 470px;
   margin-inline: calc(50% - 50vw);
 }
 
-/* the stage and the pack under every seat: the seats pass beside the pack, so depth is their size and light alone */
 .seat-orbit-pack {
   position: absolute;
   inset: 0;
@@ -11105,7 +10745,6 @@ button.split-seat:disabled {
   line-height: 1.4;
 }
 
-/* ticket 77: a split's page while it is read, in its own layout */
 .sk-split {
   display: contents;
 }
@@ -11134,32 +10773,26 @@ button.split-seat:disabled {
   }
 }
 
-/* ticket 77: after Borrow & take the borrow's wait is solid, so the Card's screen changing beneath it never shows through */
 body.borrow-arrived .card-wait {
   background: var(--ground);
 }
 
-/* and its Card stands still as the waits hand over (each wait mounting would raise it again) */
 .card-wait.arrival .card-wait-card,
 body.borrow-arrived .card-wait .card-wait-card {
   animation: none;
 }
 
-/* ticket 77: once a split is full, on a phone its steps stand over the pack, and the pack and the circling seats blur back */
 .split-page-running .split-stage-block {
   position: relative;
   display: block;
 }
 
-/* on the panel the desktop's steps sit in: glass, its hairline edge and corners */
 .split-steps-over {
   position: absolute;
-  /* centred by its margins, so it may be as wide as its longest step (a box set at left: 50% sizes in half the room) */
   inset: 0 calc(50% - 50vw);
   z-index: 5;
   width: fit-content;
   height: fit-content;
-  /* the orbit spans the screen, wider than this block: the panel may too, short of the screen's margins */
   max-width: calc(100vw - 2 * var(--gutter));
   box-sizing: border-box;
   margin: auto;
@@ -11185,7 +10818,6 @@ body.borrow-arrived .card-wait .card-wait-card {
 }
 
 @media (min-width: 900px) {
-  /* on a wide screen the steps keep their place in the panel and the pack stays sharp */
   .split-steps-over {
     display: none;
   }
@@ -11206,7 +10838,6 @@ body.borrow-arrived .card-wait .card-wait-card {
   }
 }
 
-/* dev only: the light sweep at rest, disabled, busy, and on the market's chance */
 .sweep-preview {
   display: grid;
   gap: 20px;
@@ -11219,7 +10850,6 @@ body.borrow-arrived .card-wait .card-wait-card {
   line-height: 1;
 }
 
-/* Pay with a token you hold (ticket 112, Astra S1): the gap as one figure, then the wallet's tokens as picker rows */
 .token-pay {
   display: grid;
   gap: 14px;
@@ -11411,7 +11041,6 @@ body.borrow-arrived .card-wait .card-wait-card {
   font-size: 14px;
 }
 
-/* a row that can't be picked is dimmed by colour, not opacity, so its words keep their contrast */
 .tp-row.off .tp-icon {
   opacity: 0.55;
 }
@@ -11450,7 +11079,6 @@ body.borrow-arrived .card-wait .card-wait-card {
   font-size: 13px;
 }
 
-/* the link takes a 44 px tall tap area, drawn as one short line */
 .tp-attribution a {
   display: inline-flex;
   align-items: center;
@@ -11460,7 +11088,6 @@ body.borrow-arrived .card-wait .card-wait-card {
   text-decoration: none;
 }
 
-/* ---- the first screen under the Split card (ticket 123, mockup H1): the pack's odds, then Predictions ---- */
 .packs-main > .inside,
 .sk-packs > .inside,
 .home-markets {
@@ -11492,7 +11119,6 @@ body.borrow-arrived .card-wait .card-wait-card {
   color: var(--ivory);
 }
 
-/* a phone shows four markets; the two more a wide screen shows keep their place in the list, unseen */
 @media (max-width: 1023px) {
   .home-markets-list > :nth-child(n + 5) {
     display: none;
@@ -11505,7 +11131,6 @@ body.borrow-arrived .card-wait .card-wait-card {
   }
 }
 
-/* after the Predictions list's own two columns at this width, which the same list class would otherwise keep */
 @media (min-width: 1024px) {
   .home-markets-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));

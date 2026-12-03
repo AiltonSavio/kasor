@@ -8,10 +8,8 @@ const WEB = join(import.meta.dirname, "..");
 const SW_SOURCE = readFileSync(join(WEB, "public/sw.js"), "utf8");
 const ORIGIN = "https://kasor.example";
 
-/** What the worker keeps for offline: the page and the one font it draws its heading in. */
 const OFFLINE_FILES = ["/offline.html", "/fonts/instrument-serif-latin.woff2"];
 
-/** The cache name `public/sw.js` declares. */
 function cacheName(): string {
   const match = /const OFFLINE_CACHE = "([^"]+)";/.exec(SW_SOURCE);
   if (!match?.[1]) throw new Error("public/sw.js declares no OFFLINE_CACHE");
@@ -20,7 +18,6 @@ function cacheName(): string {
 
 type Listener = (event: unknown) => void;
 
-/** Runs `public/sw.js` against a fake service worker global, a fake Cache Storage and a fake network. */
 function loadWorker(network: (request: FakeRequest) => Promise<FakeResponse>) {
   const listeners = new Map<string, Listener>();
   const stores = new Map<string, Map<string, FakeResponse>>();
@@ -78,14 +75,12 @@ function loadWorker(network: (request: FakeRequest) => Promise<FakeResponse>) {
     Promise,
   });
 
-  /** Dispatches an event that has `waitUntil`, and resolves once its work is done. */
   async function lifecycle(type: "install" | "activate") {
     const work: Promise<unknown>[] = [];
     listeners.get(type)?.({ waitUntil: (p: Promise<unknown>) => work.push(p) });
     await Promise.all(work);
   }
 
-  /** Dispatches a fetch: `undefined` when the worker left it to the browser, else what it answered. */
   async function fetchEvent(
     request: FakeRequest,
     preloaded?: FakeResponse,
@@ -130,7 +125,6 @@ const offline = async (): Promise<FakeResponse> => {
   throw new TypeError("Failed to fetch");
 };
 
-/** Every API route the app serves, as a URL with its dynamic segments filled in. */
 function apiRoutes(): string[] {
   const root = join(WEB, "src/app/api");
   const found: string[] = [];

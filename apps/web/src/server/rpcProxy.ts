@@ -1,9 +1,5 @@
 import { createLimiter, type LimitResult } from "./limiter";
 
-/**
- * The browser's JSON-RPC calls, forwarded to `RPC_UPSTREAM_URL` (a provider URL that carries an API key) so the key never
- * leaves the server. Only what the app calls goes through; nothing here logs or returns the upstream URL.
- */
 export const RPC_METHODS: ReadonlySet<string> = new Set([
   "getAccountInfo",
   "getBalance",
@@ -22,11 +18,8 @@ export const RPC_METHODS: ReadonlySet<string> = new Set([
   "simulateTransaction",
 ]);
 
-/** The largest request body, in bytes. A signed transaction is under 1.7 KB as base64; a 100-account read is about 5 KB. */
 export const MAX_BODY_BYTES = 32 * 1024;
-/** The most calls in one batch. The app sends one at a time; a few leave room for a client that batches. */
 export const MAX_BATCH = 8;
-/** Calls per minute from one address. A confirmation polls once a second and a screen reads a handful of accounts. */
 export const CALLS_PER_MINUTE = 240;
 const UPSTREAM_TIMEOUT_MS = 20_000;
 
@@ -69,7 +62,6 @@ export type RpcProxyDeps = {
   limit?: (key: string, calls: number) => LimitResult;
 };
 
-/** One limiter per process: each server instance counts for itself, like the Attestor's. */
 export function createCallLimiter(max = CALLS_PER_MINUTE, now?: () => number) {
   const limiter = createLimiter({ windowMs: 60_000, max, now });
   return (key: string, calls: number): LimitResult => {
@@ -121,7 +113,6 @@ export async function proxyRpc(request: Request, deps: RpcProxyDeps): Promise<Re
       cache: "no-store",
     });
   } catch {
-    // The error's own text can name the upstream host, so only the fact is logged.
     console.error("rpc-proxy: upstream unreachable");
     return reply(502, "The Solana network could not be reached.");
   }

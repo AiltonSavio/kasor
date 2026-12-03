@@ -1,16 +1,8 @@
-// The mainnet Terms and Risks, as text, approved by Ailton on 2026-11-24 (ticket 27). The names the text uses come in as one object, so the
-// product's name, the operator and the companies named can each be changed in one place (`lib/operator.ts`).
-
 export type TermsNames = {
-  /** The product's working name, until ticket 17 picks one. */
   product: string;
-  /** The operator's full name: an individual, not a company. */
   operator: string;
-  /** The contact email. */
   email: string;
-  /** The company that vaults the Cards and buys them back. Plain text only: no logo, no machine graphics. */
   vault: string;
-  /** The venue that fills the perp trade. */
   venue: string;
 };
 
@@ -22,11 +14,6 @@ import { formatUsdc } from "./money";
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/**
- * Whether the Terms page may be shown. A mainnet build shows it only when the operator's name and a contact email are
- * set AND the text is approved (`TERMS_APPROVED`): the page names the person who lends the money. Devnet keeps its
- * sandbox page whatever is set.
- */
 export function termsAvailable(input: {
   network: "devnet" | "mainnet";
   operatorName: string;
@@ -38,11 +25,9 @@ export function termsAvailable(input: {
   return named && input.approved;
 }
 
-/** The Terms for a Player on mainnet, in plain words. */
 export function mainnetTerms(
   n: TermsNames,
   emailOn: boolean = EMAIL_ON,
-  /** The Config's figures: the page passes the Config it read; the default is the network's declared Config. */
   limits: LoanTerms = DECLARED_LIMITS,
 ): TermsSection[] {
   return [
@@ -112,7 +97,6 @@ export function mainnetTerms(
   ];
 }
 
-/** The risks a mainnet Player is told, in plain words (the spec's list, rewritten for mainnet). */
 export function MAINNET_RISKS(n: TermsNames): string[] {
   return [
     `${n.vault}'s buyback is a promise. It can pause, run short of money or refuse a Card. If it does not pay, the pool is not repaid and you keep the right to take your Card back by repaying.`,

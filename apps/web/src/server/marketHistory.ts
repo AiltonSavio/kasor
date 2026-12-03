@@ -1,15 +1,9 @@
 import { type RpcTransaction, type Trade, tradesFrom } from "@/lib/pm/history";
 
-/** A JSON-RPC call to a Solana node: the method and its params, answered with the response's `result`. */
 export type RpcCall = (method: string, params: unknown[]) => Promise<unknown>;
 
-/** How many transactions are read from the node at once. */
 const AT_ONCE = 4;
 
-/**
- * A market's trades read from its transactions on chain, kept in memory: the first read takes every transaction, each
- * later read asks only for the signatures newer than the newest it has and reads those.
- */
 export function createTradeReader(call: RpcCall, program: string) {
   const known = new Map<string, { newest: string | undefined; transactions: RpcTransaction[] }>();
   return {
@@ -44,7 +38,6 @@ export function createTradeReader(call: RpcCall, program: string) {
   };
 }
 
-/** A JSON-RPC call over HTTP to `endpoint`. */
 export function rpcOver(endpoint: string): RpcCall {
   return async (method, params) => {
     const res = await fetch(endpoint, {

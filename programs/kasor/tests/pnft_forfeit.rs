@@ -1,6 +1,3 @@
-//! `forfeit_pnft`: anyone, after the opening time, sends the pNFT to the Treasury's token account (created by the caller
-//! when absent), closes the Custody's emptied token account and any closable receipt account to the caller, pays the
-//! Loan's rent to the Player, and moves the principal from the open total to the forfeited total.
 mod common;
 
 use common::*;
@@ -20,7 +17,6 @@ fn at_opening(s: &mut PnftSetup) -> Keypair {
     s.funded(5_000_000_000)
 }
 
-/// A refused forfeiture changes nothing: the pNFT stays in the Custody, the Loan stays Drawn, the totals are as they were.
 fn refused(s: &mut PnftSetup, caller: &Keypair, loan_number: u64, reason: &str, what: &str) {
     let config_before = config_bytes(&s.w);
     let caller_before = s.lamports(&caller.pubkey());
@@ -67,8 +63,6 @@ fn a_stranger_forfeits_and_every_lamport_is_accounted_for() {
         player_before + loan_rent,
         "the Player is credited the Loan's rent only"
     );
-    // The caller is the fee payer and the transfer's payer: the Custody's token account rent and record refund come in,
-    // the Treasury's new token account and record go out.
     assert_eq!(
         s.lamports(&caller.pubkey()),
         caller_before - SIGNATURE_FEE + TOKEN_ACCOUNT_RENT + NEW_RECORD_RENT
@@ -140,7 +134,6 @@ fn a_treasury_token_account_with_the_wrong_mint_owner_delegate_or_authority_is_r
 
 #[test]
 fn a_loan_of_the_other_standard_is_refused_both_ways() {
-    // The Core `forfeit` on a pNFT Loan, after its opening time.
     let mut s = pnft_drawn();
     let caller = at_opening(&mut s);
     let ix = forfeit_ix(
@@ -156,7 +149,6 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
     assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
 
-    // `forfeit_pnft` on a Core Loan.
     let mut c = drawn();
     let l = loan(&c.w, &c.card).unwrap();
     c.w.h
@@ -178,7 +170,6 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
 #[test]
 fn the_forfeiture_passes_none_or_refuses_another_account() {
     let other = Pubkey::new_unique();
-    // Another account passed as the rule set.
     let mut s = pnft_drawn();
     let caller = at_opening(&mut s);
     s.k.rule_set = Some(other);
@@ -190,7 +181,6 @@ fn the_forfeiture_passes_none_or_refuses_another_account() {
         "another account as the rule set",
     );
 
-    // None: allowed and passed as absent.
     let mut s = pnft_drawn();
     let caller = at_opening(&mut s);
     let metadata = s.k.metadata;
@@ -263,8 +253,6 @@ fn a_real_rule_set_account_other_than_the_named_one_is_refused() {
     );
 }
 
-/// A caller that carries data is refused whoever owns it: an account of this program, and a System-owned one (a nonce
-/// account has 80 bytes), which passes the owner test alone.
 #[test]
 fn the_caller_who_pays_must_be_a_plain_wallet() {
     for (owner, what) in [
@@ -315,7 +303,6 @@ fn the_exit_reads_the_custodys_associated_token_account_only() {
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 }
 
-/// A Treasury token account that anyone created through the associated token program, not one placed by the test.
 #[test]
 fn a_treasury_token_account_created_by_a_third_party_is_used() {
     let mut s = pnft_drawn();

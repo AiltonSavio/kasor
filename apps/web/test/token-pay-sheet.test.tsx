@@ -124,7 +124,6 @@ describe("the line under Rip (R1, Ailton's pick)", () => {
 });
 
 describe("the sheet on a Loan (ticket 113): one approval, the Repay instead of a pack", () => {
-  // Ana owes $20.20 and holds $8.00 of USDC: the fixture's figures are relabelled for a Loan
   const loanState = (state: SheetState) =>
     "report" in state
       ? ({

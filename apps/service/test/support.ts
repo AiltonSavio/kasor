@@ -14,25 +14,20 @@ import availableFixture from "./fixtures/available.json";
 import quoteFixture from "./fixtures/quote-custody.json";
 
 export const USDC = 1_000_000n;
-/** The Treasury a Config names; the default (all zero) key means it is not set. */
 export const TREASURY_WALLET = address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
 export const UNSET_TREASURY = address("11111111111111111111111111111111");
 export const USDC_MINT = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
 export const CC_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 export const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 export const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
-/** The Card and Custody of the real devnet Quote in `fixtures/quote-custody.json` (recorded on devnet). */
 export const CARD = address("4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h");
 export const CUSTODY = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
 
 export const REAL_QUOTE = quoteFixture.response.quote;
-/** 2026-12-22T12:45:24Z, `buybackExpiresAt` in `fixtures/available.json`. */
 export const REAL_WINDOW_END = 1797943524n;
 export const REAL_PRICE = BigInt(availableFixture.response.amount);
-/** Five minutes before the real Quote expires. */
 export const NOW = BigInt(REAL_QUOTE.expiresAt) - 300n;
 
-/** The limits the devnet program was initialized with. */
 export function devnetConfig(attestor: Address, overrides: Partial<Config> = {}): Config {
   return {
     discriminator: new Uint8Array(8),
@@ -89,7 +84,6 @@ export function loanFor(player: Address, overrides: Partial<Loan> = {}): Loan {
   };
 }
 
-/** A Core asset account: key, holder, update authority type `Collection` and the collection. */
 export function coreAsset(holder: Address): RawAccount {
   const data = new Uint8Array(120);
   data[0] = 1;
@@ -184,7 +178,6 @@ export async function world(overrides: { config?: Partial<Config>; loan?: Partia
   return { attestor, player, state, programAddress: KASOR_PROGRAM_ADDRESS };
 }
 
-/** A lookup table holding what every Draw repeats, under an arbitrary address. */
 export async function lookupTableFor(collection: Address = COLLECTION): Promise<Record<Address, Address[]>> {
   const { getLookupTableAddresses } = await import("@kasor/sdk");
   const addresses = await getLookupTableAddresses({
@@ -197,7 +190,6 @@ export async function lookupTableFor(collection: Address = COLLECTION): Promise<
   return { [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: addresses };
 }
 
-/** The gates left wide open on purpose, as a test that is not about them says so. */
 export const OPEN_GATES = {
   allowedPlayers: "everyone",
   allowance: "off",
@@ -206,7 +198,6 @@ export const OPEN_GATES = {
   legacy: "off",
 } as const;
 
-/** Puts the Pool's USDC token account in the fake chain holding `amount`. */
 export async function setPoolFunds(state: FakeChainState, amount: bigint): Promise<void> {
   const { findPoolTokenAddress } = await import("@kasor/sdk");
   const poolToken = await findPoolTokenAddress(state.config.usdcMint);
@@ -215,7 +206,6 @@ export async function setPoolFunds(state: FakeChainState, amount: bigint): Promi
   state.accounts.set(poolToken, { address: poolToken, owner: TOKEN_PROGRAM_ADDRESS, data });
 }
 
-/** The real Quote with a memo of `length` bytes, its Ed25519 message rewritten so it is still the Quote's own. */
 export async function quoteWithMemo(length: number, seller: Address = CUSTODY) {
   const { parseQuote, quoteDigest } = await import("../src/quote");
   const memo = "m".repeat(length);

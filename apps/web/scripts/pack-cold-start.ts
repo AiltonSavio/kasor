@@ -1,6 +1,3 @@
-// Cold start of the pack list against the live service: how long before the first full list, and how many requests it
-// takes. Read-only apart from the generatePack probes the devnet list makes.
-//
 //   pnpm exec tsx scripts/pack-cold-start.ts
 import { listPacks } from "../src/server/packs";
 const real = globalThis.fetch;

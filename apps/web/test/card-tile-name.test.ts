@@ -1,4 +1,3 @@
-// Ticket 77: a Card in the split screen's Pay with strip reads as its name and grade, without the year and set number.
 import { describe, expect, it } from "vitest";
 import { tileName } from "../src/lib/cardName";
 

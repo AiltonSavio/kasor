@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 60: while the run waits for Collector Crypt's fresh price the wait says so and counts down, and a refusal for a spent
-// price counts down to the fresh one, names only buttons that are there, and tries again by itself when the time is up.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

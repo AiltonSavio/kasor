@@ -2,7 +2,6 @@ import { NETWORK } from "@/lib/config";
 import { ruleFor } from "@/lib/pm/rules";
 import { offeredMarket } from "@/server/offeredMarket";
 
-/** One market's own screen (ticket 99): a market the list offers (open) or one that has ended (closed), with its rule. */
 export async function GET(_request: Request, { params }: { params: Promise<{ market: string }> }) {
   const { market: address } = await params;
   try {

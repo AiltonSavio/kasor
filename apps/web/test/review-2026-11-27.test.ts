@@ -1,4 +1,3 @@
-// Found by the review of the Seeker QA fixes on 2026-11-27: each is the same class of fault as one the phone found.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/chain", async (importOriginal) => ({
@@ -146,7 +145,7 @@ describe("a catalogue entry is the Card's own only when its card name is too", (
 
   it("another card of the same set and year does not lend its Parallel", () => {
     const glaceon = { ...leafeon, gemrateCardName: "Glaceon LV.X-Holo", parallel: "Unlimited" };
-    expect(trustedParts(glaceon).catalogue).toBe(true); // "LV.X-Holo" is shared: half of the name's words
+    expect(trustedParts(glaceon).catalogue).toBe(true);
     const mew = { ...leafeon, gemrateCardName: "Mew Gold Star", parallel: "Unlimited" };
     expect(trustedParts(mew).catalogue).toBe(false);
     expect(factsFromRecords(mew, undefined, "mainnet").map((f) => f.label)).toEqual(["Grade"]);

@@ -1,8 +1,5 @@
-// Settles a drawn Loan on devnet with a Quote that names the Card's Custody. The caller pays for any USDC account the
-// Settle creates; the Loan's Player may Settle at any time, anyone else from the Deadline on.
 //   CALLER_KEY=caller.json PLAYER=<address> CARD=<address> LOOKUP_TABLE=<address> pnpm --filter @kasor/sdk devnet-settle
 // QUOTE_FILE=quote.json with MODE=save writes a fresh Quote there and stops; with MODE=use settles with that saved Quote
-// (used to show that an expired Quote is refused and a refreshed one works).
 import { readFileSync, writeFileSync } from "node:fs";
 import { type Address, address } from "@solana/kit";
 import { getLookupTableAddresses, getSettleInstructions } from "../src";

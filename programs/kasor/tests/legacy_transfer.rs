@@ -1,6 +1,3 @@
-//! The hand-built legacy `TransferV1` against Metaplex's published builder (`mpl-token-metadata`) with no edition, no
-//! TokenRecords and no rule set: the same program, the same data and every one of the 17 accounts with the same address,
-//! signer flag and writable flag.
 mod common;
 
 use common::*;

@@ -1,6 +1,3 @@
-// Ticket 77 review: an open that landed and whose answer was lost may have left the RPC's recent signature cache by the time
-// the Player presses Open the split again. Its status is read from the transaction history, so it is still found and never
-// paid for twice.
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/chain", async (importActual) => ({
@@ -8,7 +5,6 @@ vi.mock("../src/lib/chain", async (importActual) => ({
   rpc: {
     getSignatureStatuses: (_sigs: unknown, options?: { searchTransactionHistory?: boolean }) => ({
       send: async () => {
-        // only the history still holds it
         return {
           value: [options?.searchTransactionHistory ? { err: null, confirmationStatus: "finalized" } : null],
         };

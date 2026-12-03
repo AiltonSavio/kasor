@@ -140,7 +140,6 @@ describe("the pNFTs a wallet holds", () => {
   });
 });
 
-/** The rule-set key's index: the last 32-byte run equal to the Foundation rule set. */
 function findRuleSet(data: Uint8Array): number {
   return indexOf(data, getAddressEncoder().encode(FOUNDATION_RULE_SET_ADDRESS));
 }
@@ -153,7 +152,6 @@ function indexOf(data: Uint8Array, needle: ArrayLike<number>): number {
   throw new Error("not found");
 }
 
-/** The token standard's byte: the one before the collection's flag and key, found from the collection key's index. */
 function indexOfStandard(data: Uint8Array): number {
   const at = indexOf(data, getAddressEncoder().encode(COLLECTOR_CRYPT_PNFT_COLLECTION));
   // layout after the standard: Option<Collection> = tag(1) verified(1) key(32); standard = Some(1) value(1) before it.

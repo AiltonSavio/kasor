@@ -3,7 +3,6 @@ import { splitReads } from "@/server/packSplit/runtime";
 
 export const dynamic = "force-dynamic";
 
-/** One split: live from the chain, or its saved outcome once its account is closed. */
 export async function GET(_request: Request, { params }: { params: Promise<{ address: string }> }) {
   const { address } = await params;
   if (!isAddress(address)) return Response.json({ error: "not an address" }, { status: 400 });

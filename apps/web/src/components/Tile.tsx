@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { SkLine } from "./Skeletons";
 
-/** A rounded tile: a small label over a large value, and a chip on the right when there is one. */
 export function Tile({
   label,
   value,
@@ -15,14 +14,10 @@ export function Tile({
   label: string;
   value: ReactNode;
   chip?: ReactNode;
-  /** Spans the whole row instead of half of it. */
   wide?: boolean;
   tone?: "profit" | "loss";
-  /** An info button beside the label, for the sentence that explains this figure. */
   info?: ReactNode;
-  /** The figure is still being read: a shimmer of its size instead of the value. */
   loading?: boolean;
-  /** A second reading under the value, the tile's full width (a countdown). */
   below?: ReactNode;
 }) {
   return (

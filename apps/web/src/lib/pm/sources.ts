@@ -3,10 +3,8 @@ import type { Network } from "./market";
 import networks from "./networks.json";
 import { closesAt, MIN_PACK_USDC, type Template, TREASURY } from "./rules";
 
-/** A Solana JSON-RPC call that returns the `result` field. */
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 export type Deps = { rpc: Rpc };
-/** The answer, with every number and the exact query behind it, for the operator to read before signing. */
 export type Resolution = { answer: "yes" | "no"; lines: string[] };
 
 const PAGE = 1000;
@@ -14,11 +12,6 @@ const PARALLEL = 4;
 
 type Candidate = { signature: string; blockTime: number };
 
-/**
- * Every successful transaction in [from, to) whose memo ends in `:open` (Collector Crypt writes `cc-<id>:open`, partners
- * `<name>-<id>:open`; payouts end in `:buyback`), newest first, paged until the day is passed. Most are purchases;
- * `purchasesBetween` keeps the ones that paid.
- */
 async function openedBetween(rpc: Rpc, account: string, from: number, to: number): Promise<Candidate[]> {
   const found: Candidate[] = [];
   let before: string | undefined;
@@ -45,7 +38,6 @@ async function openedBetween(rpc: Rpc, account: string, from: number, to: number
   }
 }
 
-/** What the treasury's USDC balance rose by in one transaction, in USDC base units; zero when it holds no USDC balance or fell. */
 async function paidIn(rpc: Rpc, account: string, mint: string, signature: string): Promise<bigint> {
   type Balance = { accountIndex: number; mint: string; uiTokenAmount: { amount: string } };
   const tx = (await rpc("getTransaction", [
@@ -62,7 +54,6 @@ async function paidIn(rpc: Rpc, account: string, mint: string, signature: string
   return index < 0 ? 0n : amount(tx.meta.postTokenBalances) - amount(tx.meta.preTokenBalances);
 }
 
-/** What each pack purchase in [from, to) paid, in USDC base units. A transaction that adds less than the cheapest pack is not a purchase. */
 async function purchasesBetween(rpc: Rpc, account: string, mint: string, from: number, to: number) {
   const opened = await openedBetween(rpc, account, from, to);
   const paid = await inParallel(opened, (c) => paidIn(rpc, account, mint, c.signature));

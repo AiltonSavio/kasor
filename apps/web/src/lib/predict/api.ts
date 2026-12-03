@@ -21,7 +21,6 @@ async function json(res: Response): Promise<unknown> {
   }
 }
 
-/** `POST /orders`: the unsigned order, or why it was refused. Keyless requests are limited to one every two seconds. */
 export async function postOrder(
   request: OrderRequest,
   fetchFn: Fetch = fetch,
@@ -45,7 +44,6 @@ export async function postOrder(
   }
 }
 
-/** `GET /orders/status/{orderPubkey}`; an order the API does not know yet (right after sending) reads as pending. */
 export async function getOrderStatus(orderPubkey: string, fetchFn: Fetch = fetch): Promise<OrderStatus> {
   try {
     const res = await fetchFn(`${PREDICTION_API}/orders/status/${orderPubkey}`);
@@ -55,7 +53,6 @@ export async function getOrderStatus(orderPubkey: string, fetchFn: Fetch = fetch
   }
 }
 
-/** `GET /positions?ownerPubkey=`: every position of the wallet, newest data. */
 export async function getPositions(owner: string, fetchFn: Fetch = fetch): Promise<Position[]> {
   const res = await fetchFn(`${PREDICTION_API}/positions?ownerPubkey=${owner}`);
   if (!res.ok) throw new Error(`The positions answered ${res.status}`);
@@ -78,7 +75,6 @@ export type LiveMarket = {
   result: "yes" | "no" | null;
 };
 
-/** `GET /markets/{marketId}`: the price now and, once there is one, the result. */
 export async function getMarket(marketId: string, fetchFn: Fetch = fetch): Promise<LiveMarket> {
   const res = await fetchFn(`${PREDICTION_API}/markets/${marketId}`);
   if (!res.ok) throw new Error(`The market answered ${res.status}`);
@@ -100,7 +96,6 @@ export async function getMarket(marketId: string, fetchFn: Fetch = fetch): Promi
   };
 }
 
-/** `POST /positions/{positionPubkey}/claim`: the unsigned claim transaction. */
 export async function postClaim(
   positionPubkey: string,
   owner: string,
@@ -116,7 +111,6 @@ export async function postClaim(
   return { ok: false, status: res.status, message: typeof body?.message === "string" ? body.message : null };
 }
 
-/** `POST /execute`: sends a signed round order through Jupiter; a round settles in this swap. Behind the rounds switch, off today. */
 export async function postExecute(
   signedTransaction: string,
   context: unknown,

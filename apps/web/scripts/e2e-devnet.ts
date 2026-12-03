@@ -53,11 +53,9 @@ const check = (label: string, ok: boolean, detail: string) => {
   if (!ok) process.exitCode = 1;
 };
 
-// A fresh wallet that signs with its own key, as the browser's demo wallet does.
 const seed = crypto.getRandomValues(new Uint8Array(32));
 const keyPair = await createKeyPairFromPrivateKeyBytes(seed, true);
 const walletAddress = await getAddressFromPublicKey(keyPair.publicKey);
-// The key goes to disk before the wallet is funded: if this run dies halfway, what it left can be cleaned up with it.
 const keyDir = process.env.E2E_KEY_DIR ?? join(homedir(), ".local/state/kasor/e2e-keys");
 const keyPath = saveKeyFile(keyDir, walletAddress, seed, new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)));
 console.log(`wallet key saved to ${keyPath} (deleted when the run finishes clean)`);
@@ -76,7 +74,6 @@ const funded = await createDripChain({ rpcUrl, funderKeyFile }).send(wallet.addr
 log("starter funds", funded);
 check("USDC arrived", (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n, formatUsdc(await usdcBalance(wallet.address)));
 
-// The first of the known pack types whose machine is not empty; the app itself rips only the machine the Player chose.
 const reveal = await (async () => {
   for (const code of PACK_TYPES) {
     try {

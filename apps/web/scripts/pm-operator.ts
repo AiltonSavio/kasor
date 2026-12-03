@@ -47,14 +47,12 @@ async function create(op: Operator, args: string[]) {
   console.log(JSON.stringify({ network: op.network, action: "create", title, short, category, ...result }));
 }
 
-/** The chain's clock at the finalized slot, so a market is never resolved on data that could still change. */
 async function chainNow(op: Operator): Promise<number> {
   const time = await op.conn.getBlockTime(await op.conn.getSlot("finalized"));
   if (time === null) throw new Error("The chain gave no time for its latest finalized slot.");
   return time;
 }
 
-/** Resolve one market from its data. Returns false when it was left alone. */
 async function resolveOne(op: Operator, address: string, manual?: "yes" | "no"): Promise<boolean> {
   const market = new PublicKey(address);
   const raw = await op.client.fetchMarket(market);

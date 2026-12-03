@@ -4,10 +4,6 @@ import { useEffect, useState } from "react";
 import { fetchCardData } from "./cardDataClient";
 import { displayName } from "./cardName";
 
-/**
- * Full names for Cards whose on-chain name was cut at 32 characters, from our cached card-data route. Returns the name
- * to show for each Card address: the full one when it is known, the on-chain one meanwhile and when it is not.
- */
 export function useCardNames(
   cards: { card: string; name: string }[],
 ): (card: string, onChain: string) => string {

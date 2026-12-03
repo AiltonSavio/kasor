@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The rip blink (Ailton's Seeker, 2026-11-29), with the real provider, the real link listener and the real transition code
-// mounted in a page: while a rip is on screen, nothing that changes the page starts a View Transition.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +8,6 @@ import type { Reveal } from "../src/lib/flow";
 import type { Pack } from "../src/lib/packs";
 import { runPageTransition } from "../src/lib/pageTransition";
 
-// the 3D scene needs WebGL; its place in the page is what matters here
 vi.mock("../src/components/rip3d/Rip3D", () => ({ Rip3D: () => <div className="rip3d" /> }));
 vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices: {}, stats: {} }) }));
 vi.mock("../src/lib/ripDetails", async (original) => ({
@@ -48,7 +45,6 @@ function Grab() {
   return null;
 }
 
-/** A plain tap on the page's link to a Card's screen. The page itself does not leave: the router is not part of this. */
 function tapCardLink() {
   const link = host.querySelector("a") as HTMLAnchorElement;
   link.addEventListener("click", (e) => e.preventDefault(), { once: true });

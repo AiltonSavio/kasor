@@ -18,7 +18,6 @@ function walletsHere(): ReadWallet[] {
     );
 }
 
-/** Read one public address. The preview never creates an app wallet or asks for a signing feature. */
 export function PreviewConnect({
   onAddress,
   initiallyOpen = false,
@@ -45,7 +44,6 @@ export function PreviewConnect({
     setError("");
     try {
       const { accounts } = await wallet.features["standard:connect"].connect();
-      // A Solana public key is readable on every cluster, even when the wallet is set to devnet.
       const account =
         accounts.find((a) => a.chains.includes("solana:mainnet")) ??
         accounts.find((a) => a.chains.some((c) => c.startsWith("solana:")));

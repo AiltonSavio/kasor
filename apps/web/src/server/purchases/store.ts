@@ -1,21 +1,12 @@
-// The Purchase record (ticket 61): one SQLite file per network, owned by one process. A Purchase carries three facts that
-// each only move forward (the Hold, the Payment, the Card); the triggers in TRIGGERS refuse every other move, so no caller
-// can write a state the design does not allow. Every method is one synchronous transaction.
 import { randomBytes } from "node:crypto";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
 
-/** A Hold is usable for this long after its bytes were handed out. It never decides whether a payment happened. */
 export const HOLD_MS = 120_000;
-/** A paid Purchase with no delivered Card stops locking the wallet this long after it was made. */
 export const OVERDUE_MS = (2 * 60 + 15) * 60_000;
-/** Holds that may exist at once, across all wallets, counting those still being built. */
 export const MAX_HOLDS = 50;
-/** A paid pack is asked for this long after its payment; after that only a person can resolve it. */
 export const OPEN_FOR_MS = 7 * 86_400_000;
-/** An `openPack` call that may have reached Collector Crypt unheard is not repeated for this long. */
 export const UNHEARD_WAIT_MS = 30_000;
-/** The first Expiry proof is tried this long after acceptance. */
 export const PROOF_AFTER_MS = 150_000;
 
 const SCHEMA_VERSION = 1;
@@ -227,7 +218,6 @@ CREATE TABLE admin_commands (id TEXT PRIMARY KEY, at INTEGER NOT NULL, result TE
 
 `;
 
-/** The rules, installed afresh at every open: they are code, and a file made by older code gets today's rules. */
 const TRIGGERS = `
 CREATE TRIGGER purchases_never_deleted BEFORE DELETE ON purchases
 BEGIN SELECT RAISE(ABORT, 'purchases are never deleted'); END;
@@ -407,10 +397,6 @@ function toPurchase(r: Row): Purchase {
 
 export type PurchaseStore = ReturnType<typeof openPurchaseStore>;
 
-/**
- * Opens the file, takes it for this process alone and proves that with a write. Throws when another process holds it,
- * when it was written by newer code, or when it holds another network's Purchases: the caller then sells no packs.
- */
 export function openPurchaseStore(options: { file: string; network: Network; now?: () => number }) {
   const { network } = options;
   const clock = options.now ?? Date.now;
@@ -430,7 +416,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       db.exec(`DROP TRIGGER "${row.name}"`);
     }
     db.exec(TRIGGERS);
-    // Alerts that must reach a person are written with the change that causes them and kept until sent.
     db.exec(
       "CREATE TABLE IF NOT EXISTS pending_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL, sent_at INTEGER)",
     );
@@ -467,7 +452,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     return row ? toPurchase(row) : undefined;
   };
 
-  /** One conditional update: the fields, the version and the cause, only while `where` still holds. */
   function update(
     id: string,
     set: Record<string, SQLInputValue>,
@@ -498,7 +482,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     }
   };
 
-  // A Hold left half-built by a crash: no bytes ever left the server for it.
   tx(() => {
     for (const row of all("SELECT id FROM purchases WHERE hold = 'reserving'")) {
       update(
@@ -510,7 +493,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       );
     }
   });
-  // An `openPack` call that was in flight when the process died may have awarded unheard: it is not repeated at once.
   tx(() => {
     const at = clock();
     for (const row of all(
@@ -531,7 +513,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     network,
     get,
     close: () => db.close(),
-    /** For tests of the triggers only. */
     unsafeExec: (sql: string) => db.exec(sql),
     seq: () => Number(one("SELECT v FROM meta WHERE k = 'seq'")?.v ?? 0),
 
@@ -557,7 +538,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return row ? toPurchase(row) : undefined;
     },
 
-    /** Step 2 of a reservation: everything that can refuse it, then the row, in one transaction. */
     reserve(input: {
       wallet: string;
       packType: string;
@@ -620,15 +600,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** Ends a Hold that never got its bytes: Collector Crypt refused, a check failed, the store could not write. */
     voidHold(id: string, reason: string, now: number): boolean {
       return tx(() => update(id, { hold: "void", last_error: reason }, "hold = 'reserving'", "void", now));
     },
 
-    /**
-     * The Hold goes live with its checked transaction. Undefined when the Hold ended meanwhile: then no bytes may leave
-     * the server.
-     */
     issue(id: string, issued: Issued, now: number): Purchase | undefined {
       return tx(() => {
         const done = update(
@@ -662,10 +637,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /**
-     * Why these bytes would be refused right now, or undefined when `accept` would take them. Read-only, and synchronous:
-     * a caller that goes straight on to `accept` with nothing awaited in between gets the same answer from it.
-     */
     acceptRefusal(messageHash: string, now: number): "HOLD_OVER" | "PURCHASE_OPEN" | undefined {
       const row = one("SELECT * FROM purchases WHERE message_hash = ?", messageHash);
       if (!row) return undefined;
@@ -680,10 +651,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return lock ? "PURCHASE_OPEN" : undefined;
     },
 
-    /**
-     * Signed bytes arrive. One transaction decides: a replay gets the truth, a first acceptance takes the Wallet lock and
-     * ends every other Hold of the wallet, anything else is refused and nothing is written.
-     */
     accept(messageHash: string, signedTx: string, signaturesOk: boolean, now: number): AcceptResult {
       return tx(() => {
         const row = one("SELECT * FROM purchases WHERE message_hash = ?", messageHash);
@@ -722,12 +689,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** One read of the chain for the payment's signature. Only `finalized` is final; an older view is ignored. */
     observe(id: string, seenNow: Observation, now: number): Purchase | undefined {
       return tx(() => {
         const p = get(id);
         if (!p || p.payment === "paid" || p.payment === "failed") return p;
-        // a finalized fact is final whatever view it came from; only provisional views are ordered by their slot
         if (
           seenNow.seen !== "finalized" &&
           p.seenContextSlot !== null &&
@@ -763,8 +728,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
               p.payment === "expired" ? "chain-paid-after-expired" : "chain-paid",
               now,
             );
-            // the wallet has paid for this pack, by whatever road: its other Holds end, as they do on acceptance.
-            // A payment that failed ends nothing: the wallet's other approvals are still good.
             if (p.payment === "unsigned") supersedeOthers(p.wallet, id, now);
           }
           return get(id);
@@ -781,7 +744,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** The Expiry proof completed: the payment did not land and cannot. */
     expire(id: string, proof: Proof, now: number): boolean {
       return tx(() =>
         update(
@@ -803,7 +765,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       );
     },
 
-    /** A delivery verified on chain at `confirmed`: the Card is a candidate. A different Card stops automatic opening. */
     candidate(
       id: string,
       card: CardInput,
@@ -842,7 +803,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** The candidate's sending transaction is no longer on chain (its fork lost): the Card is withdrawn and asked for again. */
     withdrawCandidate(id: string, now: number): boolean {
       return tx(() =>
         update(
@@ -866,9 +826,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       );
     },
 
-    /** The candidate's sending transaction is finalized and the Payment is paid. */
     deliver(id: string, slot: number, now: number, signature: string): boolean {
-      // only the delivery that was read and checked: a newer candidate, or a disputed one, is not made final by it
       return tx(() =>
         update(
           id,
@@ -881,7 +839,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       );
     },
 
-    /** Paid, unopened and older than 2 h 15 min: the lock goes, the payment stays. */
     markOverdue(now: number): number {
       return tx(() => {
         let count = 0;
@@ -892,7 +849,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
           if (
             update(String(row.id), { overdue_at: now, holds_lock: 0 }, "overdue_at IS NULL", "overdue", now)
           ) {
-            // in the same transaction as the flag: a process that dies before sending it still has it to send
             const p = get(String(row.id));
             run(
               "INSERT INTO pending_alerts (purchase_id, event, detail, created_at) VALUES (?, 'paid-overdue', ?, ?)",
@@ -907,7 +863,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** Alerts written with their cause and not yet sent, oldest first. */
     pendingAlerts(): { id: number; purchaseId: string; event: string; detail: Record<string, unknown> }[] {
       return all("SELECT * FROM pending_alerts WHERE sent_at IS NULL ORDER BY id").map((r) => ({
         id: Number(r.id),
@@ -921,7 +876,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       run("UPDATE pending_alerts SET sent_at = ? WHERE id = ? AND sent_at IS NULL", now, id);
     },
 
-    /** The operator's verdict on a paid Purchase Collector Crypt did not open. */
     resolve(
       id: string,
       resolution:
@@ -949,7 +903,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** One forward attempt's outcome. */
     forwarded(
       id: string,
       outcome: { status?: number; code?: string; signature?: string; nextAt: number | null; done: boolean },
@@ -975,17 +928,14 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** Written before each `openPack` call: if no answer is ever stored, the award may exist unheard. */
     openStarted(id: string, now: number): boolean {
       return tx(() => update(id, { open_inflight_at: now }, "card <> 'delivered'", "open-start", now));
     },
 
-    /** The block whose hash the payment names, found on the confirmed chain just after acceptance. */
     setOrigin(id: string, slot: number, now: number): boolean {
       return tx(() => update(id, { origin_slot: slot }, "origin_slot IS NULL", "origin", now));
     },
 
-    /** One `openPack` try that gave no Card: when to ask again. */
     opened(id: string, outcome: { nextAt: number; error?: string; unheard?: boolean }, now: number): boolean {
       return tx(() => {
         const p = get(id);
@@ -1009,7 +959,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       return tx(() => update(id, { open_hold: reason }, "open_hold IS NULL", "open-hold", now));
     },
 
-    /** The operator has looked: automatic handling of this Purchase's Card may go on. */
     releaseOpening(id: string, now: number): boolean {
       return tx(() => update(id, { open_hold: null }, "open_hold IS NOT NULL", "open-release", now));
     },
@@ -1026,7 +975,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       );
     },
 
-    /** Signatures the chain reader must read every tick: payments in flight, then candidates' deliveries. */
     urgentSignatures(): { id: string; signature: string; kind: "payment" | "delivery" }[] {
       return [
         ...all(
@@ -1046,7 +994,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       ];
     },
 
-    /** Issued payments nobody submitted through us (or proven expired), newest first: read in turn, a page a tick. */
     idleSignatures(since: number): { id: string; signature: string; endedAt: number }[] {
       return all(
         `SELECT id, signature, coalesce(handed_at, created_at) AS t FROM purchases
@@ -1057,19 +1004,16 @@ export function openPurchaseStore(options: { file: string; network: Network; now
 
     count: () => Number(one("SELECT count(*) AS c FROM purchases")?.c ?? 0),
 
-    /** How many Purchases were started since `since`: unsigned Holds included, which is what a flood would grow. */
     startedSince(since: number): number {
       return Number(one("SELECT count(*) AS c FROM purchases WHERE created_at >= ?", since)?.c ?? 0);
     },
 
-    /** Accepted payments whose origin block has not been found yet. */
     needingOrigin(): Purchase[] {
       return all(
         "SELECT * FROM purchases WHERE payment = 'accepted' AND origin_slot IS NULL ORDER BY accepted_at, rowid",
       ).map(toPurchase);
     },
 
-    /** Every Purchase that still waits for something: a verdict on its payment, or its Card. */
     unfinished(): Purchase[] {
       return all(
         `SELECT * FROM purchases WHERE payment = 'accepted'
@@ -1100,10 +1044,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       ).map(toPurchase);
     },
 
-    /**
-     * What the wallet signed for: the lock holder and every paid, unopened Purchase first, at any age; then Cards
-     * delivered within `windowMs`, newest first, `limit` a page.
-     */
     listForWallet(
       wallet: string,
       options: { now: number; windowMs: number; limit: number; before?: { deliveredAt: number; id: string } },
@@ -1142,10 +1082,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /**
-     * A finalized pack payment found on chain that the server never recorded: a paid Purchase with no Hold, no Wallet lock
-     * and no pack type, due for opening now.
-     */
     adopt(
       payment: {
         wallet: string;
@@ -1189,16 +1125,11 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** The result of an operator command already applied, if it was. */
     commandResult(id: string): string | undefined {
       const seen = one("SELECT result FROM admin_commands WHERE id = ?", id);
       return seen ? String(seen.result) : undefined;
     },
 
-    /**
-     * An operator command, applied once: its id and result are written with the change it makes. A command seen before
-     * returns its first result and changes nothing.
-     */
     command(id: string, now: number, apply: () => string): { result: string; replay: boolean } {
       const seen = one("SELECT result FROM admin_commands WHERE id = ?", id);
       if (seen) return { result: String(seen.result), replay: true };
@@ -1209,7 +1140,6 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       });
     },
 
-    /** A whole, consistent copy through this connection, rows still in the write-ahead log included. */
     backup(dest: string): void {
       db.prepare("VACUUM INTO ?").run(dest);
     },

@@ -1,4 +1,3 @@
-// Ticket 77: what a split's page shows (2A while it fills and runs, 3A once the Card is decided), for the Player looking at it.
 import { describe, expect, it } from "vitest";
 import { formatPrice, formatWait, seatAction, splitCard, splitScreen } from "../src/lib/packSplit/view";
 import { BEN, gradeSplit, ME, NOW } from "./fixtures/pack-split";

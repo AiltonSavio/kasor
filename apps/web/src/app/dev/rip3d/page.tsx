@@ -1,8 +1,3 @@
-// DEV ONLY: the 3D rip with fixed data, for each pack colour. Query: pack=25|50|100|250|1000, rarity=Common|Uncommon|Rare|Epic,
-// delay=<ms the Card is late>, paid=<ms the payment takes> (the pack cannot be torn until then; with it the steps show),
-// wallet=<name> (a real wallet's name asks for the approval), from=1 (the pack arrives from where a carousel pack would be),
-// auto=1 starts at once, bar=0 hides the controls, stats=1 prints frame times, motion=reduce and webgl=off try the
-// fallbacks, remote=1 loads the Card image from Collector Crypt through the app's image route.
 "use client";
 
 import { notFound, useSearchParams } from "next/navigation";
@@ -78,7 +73,6 @@ function Dev() {
     if (q.get("auto") === "1") start();
   }, [q, start]);
 
-  // The payment takes `paid` ms, then Collector Crypt opens the pack; the Card is handed over when it arrives.
   useEffect(() => {
     if (run === 0 || paid === undefined) return setStage(undefined);
     setStage("paying");
@@ -86,10 +80,8 @@ function Dev() {
     return () => clearTimeout(t);
   }, [run, paid]);
 
-  // The Card arrives `delay` ms after the pack was chosen, as it does in the real flow.
   useEffect(() => {
     if (run === 0) return;
-    // Year and condition are printed on the local slab. The remote image is a transport fixture.
     const details: RipCard["details"] =
       imageUrl === REMOTE
         ? []

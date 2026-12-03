@@ -1,10 +1,5 @@
-// A whole Pack Split on devnet (ticket 77): Ana opens a split through the server's open route and signs it, Ben takes the
-// other answer, then the split runner buys the real pack from Collector Crypt, opens it and sends the Card to the winner.
-//
 //   SERVER_KEY_FILE=<server key> ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> STATE_DIR=<dir for the records and the table> \
 //     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] [BASE_URL=http://localhost:<port>] pnpm --filter @kasor/web pack-split-devnet
-//
-// Ana and Ben need devnet SOL and USDC. Prints every signature and the checks it made.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -88,7 +83,6 @@ async function send(feePayer: KeyPairSigner, instructions: Instruction[]) {
   return sendSigned(await buildSignedTransaction({ feePayer, instructions, blockhash }));
 }
 
-// the shared payment accounts' lookup table: made once, kept in the state folder
 const [configAddress] = await findConfigPda();
 const [splitConfigAddress] = await findSplitConfigPda();
 const [reimburseAuthority] = await findReimburseAuthorityPda();
@@ -109,7 +103,6 @@ if (existsSync(tableFile)) {
     reimbursePool: pk(await ata(reimburseAuthority)),
     ccTreasury: pk(splitConfig.ccTreasury),
     usdcMint: pk(usdcMint),
-    // the split's own accounts are not in the table
     split: pk(configAddress),
     escrow: pk(configAddress),
     reserve: pk(configAddress),
@@ -128,9 +121,7 @@ if (existsSync(tableFile)) {
   await new Promise((r) => setTimeout(r, 2_000));
 }
 
-// 1. Ana opens the split: through a running server's route with BASE_URL, else through the route's code here
 const baseUrl = process.env.BASE_URL;
-// a runner here takes the server key's one lock, as the server's lane does, before anyone stakes; held to the end
 const lock = baseUrl ? undefined : holdRunnerLock(server.address);
 if (!baseUrl && !lock) throw new Error("another process runs this server key's splits");
 const devnetMachines = parseMachines(await (await fetch(`${CC_API}/api/machines`)).json());
@@ -167,7 +158,6 @@ const anaTx = await partiallySignTransaction(
 );
 console.log(`Ana takes "${opened.answers[anaAnswer]}": ${explorer(await sendSigned(anaTx as Transaction))}`);
 
-// 2. Ben takes the other answer at the price on chain
 const split = address(opened.split);
 const benAnswer = anaAnswer === 0 ? 1 : 0;
 const joinSig = await send(ben, [
@@ -183,7 +173,6 @@ const joinSig = await send(ben, [
 ]);
 console.log(`Ben takes "${opened.answers[benAnswer]}": ${explorer(joinSig)}`);
 
-// 3. the runner, on this split only, until it is done
 const cc = collectorCrypt(CC_API);
 const chain = splitChain({
   rpc,
@@ -241,12 +230,10 @@ while (Date.now() < until) {
   if (state !== last) console.log(`state ${state}`);
   if (state === "Done") reachedDone = true;
   last = state;
-  // with BASE_URL the server's own runner takes the steps
   if (!baseUrl) await runner.tick();
   await new Promise((r) => setTimeout(r, 5_000));
 }
 
-// 4. where the Card went
 const account = await fetchMaybePackSplit(rpc, split);
 console.log(`split account ${account.exists ? "still open" : "closed"}`);
 const winnerLine = await rpc
@@ -255,7 +242,6 @@ const winnerLine = await rpc
   .then((s) => s.map((x) => x.signature));
 console.log(`signatures on the split: ${winnerLine.length}`);
 lock?.close();
-// a run passes only when a Card was confirmed and the split then closed: a timeout or a refund fails it
 if (!reachedDone || account.exists) {
   console.error(`FAILED: ${reachedDone ? "the split reached Done but did not close" : "the split never reached Done"}`);
   process.exit(1);

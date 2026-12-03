@@ -99,7 +99,6 @@ describe.each([
     expect(await store.put(record({ email: "ana@example.com" }))).toBe("kept");
     expect(await store.put(record({ email: "mallory@example.com" }))).toBe("conflict");
     expect(await store.list()).toEqual([]);
-    // the same address twice is the same record
     expect(await store.put(record({ email: "ana@example.com" }))).toBe("kept");
     expect(await store.put(record({ email: "ana@example.com" }))).toBe("kept");
     expect(await store.list()).toHaveLength(1);

@@ -32,7 +32,7 @@ describe("the request window towards Collector Crypt", () => {
     t = 2_000;
     await limiter.acquire();
     t = 3_000;
-    await limiter.acquire(); // the 4th: the first (at 0) leaves at 10_000
+    await limiter.acquire();
     expect(waits).toEqual([7_000]);
   });
   it("never has more than the limit inside any window", async () => {

@@ -58,7 +58,6 @@ const loan: OpenLoan = {
   recoveryAt: 0n,
 };
 
-/** The Player's own pNFT Settle as the app sends it: the USDC account created, the Player as caller and payer, our own table. */
 async function size(memo: string): Promise<number> {
   const entries = await getPnftLookupTableAddresses({
     collectorCryptEntries: parseLookupTable(Buffer.from(flat("cc_lookup_table.devnet").data, "base64")),

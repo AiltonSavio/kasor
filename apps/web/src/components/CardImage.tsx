@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef } from "react";
 import {
   forgetPicture,
   gaveUp,
@@ -16,17 +16,10 @@ import {
 } from "@/lib/cardPicture";
 import { useKeptPicture } from "@/lib/useKeptPicture";
 
-/** The empty slab: an outlined, slab-shaped box. */
 function Empty({ name }: { name: string }) {
   return <div className="slab-empty" role="img" aria-label={name} />;
 }
 
-/**
- * One slab. It asks for `kept` (the address this browser already loaded for the Card) before `url` (the address the data
- * names this time), shows the first that loads and stays on it: data read again without an address, or with another one,
- * changes nothing on screen. An address that fails gives way to the next at once; when none is left the slab asks again
- * once after a short wait, and each time the screen is shown again.
- */
 export function CardPicture({
   url,
   kept,
@@ -40,7 +33,6 @@ export function CardPicture({
   name: string;
   dim?: boolean;
   onLoaded?: (url: string) => void;
-  /** Every address failed, was asked again after the wait and failed again. */
   onGaveUp?: (failed: readonly string[]) => void;
 }) {
   const [state, dispatch] = useReducer(pictureReducer, STARTING);
@@ -60,9 +52,11 @@ export function CardPicture({
   // and each round is a new element (the key below), so this runs for every one of them. Before the paint: a picture the
   // browser already holds is shown on the slab's first frame, never after a frame of the empty outline.
   const element = src === undefined ? undefined : `${src}|${state.round}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs for each new image element
+  const settleIfLoaded = useEffectEvent((forElement: string | undefined) => {
+    if (forElement !== undefined && src !== undefined && img.current?.complete) settle(img.current, src);
+  });
   useLayoutEffect(() => {
-    if (src !== undefined && img.current?.complete) settle(img.current, src);
+    settleIfLoaded(element);
   }, [element]);
 
   const waiting = waitsForRetry(state, addresses);
@@ -71,9 +65,11 @@ export function CardPicture({
     return retryAfterWait(() => dispatch({ type: "retry" }));
   }, [waiting]);
   const givenUp = gaveUp(state, addresses);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when the slab gives up
+  const sayGaveUp = useEffectEvent((given: boolean) => {
+    if (given) onGaveUp?.(state.failed);
+  });
   useEffect(() => {
-    if (givenUp) onGaveUp?.(state.failed);
+    sayGaveUp(givenUp);
   }, [givenUp]);
   useEffect(() => whenShownAgain(() => dispatch({ type: "shown-again" })), []);
 
@@ -97,15 +93,6 @@ export function CardPicture({
   );
 }
 
-/**
- * The Player's own Card, shown as Collector Crypt serves it, with nothing drawn around it. Until the image has loaded
- * (the slab comes from Collector Crypt's CDN through a redirect and can take a moment), and if it never does, an
- * outlined slab-shaped box holds its place, so the space is never simply blank.
- *
- * The picture belongs to the Card (`card` is its address), not to the `url` its data names on this read: the address that
- * loaded is kept in this browser and every slab of that Card asks for it first, so a picture the Player has already seen
- * does not go missing when the data is read again without an address or with another one.
- */
 export function CardImage({
   card,
   url,

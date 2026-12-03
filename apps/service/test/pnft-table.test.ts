@@ -16,7 +16,6 @@ import { USDC_MINT } from "./support";
 const RENT_VAULT = collectorCryptTableEntries()[0];
 if (!RENT_VAULT) throw new Error("the fixture has no entries");
 
-/** A cluster that records what it was asked, and answers `read` with what the test says is on chain. */
 function fakeCluster(onRead: (planned: TableState) => TableState | null) {
   const sent: Instruction[][] = [];
   const events: string[] = [];
@@ -64,7 +63,6 @@ describe("making our own lookup table", () => {
       rentVault: RENT_VAULT,
     });
     expect(made.addresses).toEqual(plan);
-    // create, one extend (the plan fits in twenty), the wait, then the freeze: each alone in its transaction
     expect(t.sent.map((s) => s.length)).toEqual([1, 1, 1]);
     expect(t.events.at(-2)).toBe("wait past 1000");
     expect(t.events.at(-1)).toBe("send 1");

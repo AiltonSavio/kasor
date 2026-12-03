@@ -1,13 +1,4 @@
-// How it works in a real browser (ticket 50; every story since ticket 104): on each phone size every step's content block (object, numbers, title, line) is
-// centred between the progress bar and Next within 24 px, each title is one line, Next stays at the same height on all six
-// steps; then, with real touch input, Next, Back, a swipe either way, a tap on either side (ticket 103), Skip, the X and Got it
-// do what they say; and with reduced motion nothing in the guide moves.
-//
 //   BASE_URL=http://localhost:3148 [SHOT_DIR=<folder>] node scripts/check-guide.mjs
-//
-// Starts its own headless Chromium; the dev server must already be running. It measures through the dev page
-// /dev/guide/1?measure, which the phone opens too, so the browser and the Seeker are measured by the same code
-// (lib/guideCentre). Exits 1 if any check fails.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { openTab, sleep, startChromium } from "./cdp.mjs";
@@ -16,8 +7,6 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3148";
 const SHOTS = process.env.SHOT_DIR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const LIMIT_PX = 24;
-// the mockup's screen, the approved screenshots' two sizes, a Seeker-sized window in Brave (412 wide), a small phone and a
-// phone on its side (where a step is taller than the screen and must scroll instead)
 const VIEWPORTS = [
   [400, 850],
   [390, 844],
@@ -53,14 +42,12 @@ const step = () => js(`document.querySelector("dialog.story[open] .visually-hidd
 const ended = () => js(`document.querySelector("#guide-ended")?.textContent ?? null`);
 const settle = () => sleep(450);
 
-// every story's dev pages (ticket 104): its path under /dev/guide, its name in the checks and its number of steps
 const STORIES = [
   { at: "", name: "Borrow", steps: 6 },
   { at: "predictions/", name: "Predictions", steps: 4 },
   { at: "split/", name: "Pack Split", steps: 5 },
 ];
 
-// 1. centring, one-line titles and a still Next, on every size, in every story
 for (const [w, h] of VIEWPORTS) {
   await viewport(w, h);
   for (const story of STORIES) {
@@ -75,7 +62,6 @@ for (const [w, h] of VIEWPORTS) {
       if (r.overflows) {
         check(`${size} step ${r.step}: taller than the space, it scrolls with both ends reachable`, r.reachable);
       } else {
-        // a scene step's words stand under its plate, above Next (ticket 104), so only Borrow's steps are centred
         if (!r.scene) check(`${size} step ${r.step}: centred within ${LIMIT_PX} px`, Math.abs(r.offset) <= LIMIT_PX, `${r.offset} px`);
         check(`${size} step ${r.step}: nothing reaches the head row or Next`, r.clear);
       }
@@ -102,8 +88,6 @@ for (const [w, h] of VIEWPORTS) {
   }
 }
 
-// 1b. the same sizes with the text at 120%: a title may wrap (balanced, at most two lines, never past the column), the head row
-// keeps its X on screen, and a step fits centred or scrolls with both ends reachable; nothing is cut off or overlaps
 for (const [w, h] of VIEWPORTS) {
   await viewport(w, h);
   for (const story of STORIES) {
@@ -129,7 +113,6 @@ for (const [w, h] of VIEWPORTS) {
   }
 }
 
-// 2. the controls, with real touch input, at the mockup's size
 await viewport(400, 850);
 await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 const swipe = async (fromX, toX, y = 420) => {
@@ -194,7 +177,6 @@ await load("/dev/guide/2");
 await waitFor(`!!document.querySelector("dialog.story[open]")`);
 check("the choices under the Card are labels, not buttons", await js(`!document.querySelector(".g-labels button, .g-labels a, .g-labels [role=button]")`));
 
-// 2b. tap to move (ticket 103), at a phone's size: the left third is Back, the rest Next, and a tap never finishes it
 await viewport(390, 844);
 const at = async (n) => (await step())?.startsWith(`Step ${n} of 6`) && (await ended()) === null;
 const tapSide = async (x, y = 300) => {
@@ -202,7 +184,6 @@ const tapSide = async (x, y = 300) => {
   await settle();
 };
 await load("/dev/guide/2");
-// the page's handlers are attached once it has set measureGuide (an effect): a tap before that is lost
 await waitFor(`!!document.querySelector("dialog.story[open]") && !!window.measureGuide`);
 await tapSide(60);
 check("390x844: a tap on the left third goes back (step 2 to 1)", await at(1), await step());
@@ -243,7 +224,6 @@ if (SHOTS) {
   await tab.shot(join(SHOTS, "guide-1-390x844-tap.png"));
 }
 await viewport(400, 850);
-// a step taller than a phone on its side scrolls under a finger moving up (the sideways-swipe guard leaves that alone)
 await viewport(740, 360);
 await load("/dev/guide/3");
 await waitFor(`!!document.querySelector("dialog.story[open]")`);
@@ -260,7 +240,6 @@ await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 await sleep(800);
 const scrolled = await js(`document.querySelector(".story-body").scrollTop`);
 check("740x360 step 3: a finger moving up scrolls the step", scrolled > 20, `${scrolled} px`);
-// a quick flick down, then a tap while the step still scrolls: the tap stops the scroll and stays on the step
 const midY = (bodyTop + bodyBottom) / 2;
 await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 600, y: bodyTop + 10 }] });
 for (let i = 1; i <= 4; i++)
@@ -279,7 +258,6 @@ check("740x360 step 3: once still, a tap on the right moves on", (await step())?
 await viewport(400, 850);
 await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 
-// 2c. tap to move in a story offered on a first visit (ticket 104): the same zones, and no Skip in its head row
 await viewport(390, 844);
 await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await load("/dev/guide/predictions/2");
@@ -299,7 +277,6 @@ check("Pack Split 390x844: a tap on the right of the last step does not finish i
 await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 await viewport(400, 850);
 
-// 3. reduced motion: only a short fade, nothing that moves
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 await load("/dev/guide/1");
 await waitFor(`!!document.querySelector("dialog.story[open]")`);
@@ -310,8 +287,6 @@ const moving = await js(`JSON.stringify(document.querySelector("dialog.story").g
 }).map((a) => a.animationName ?? a.transitionProperty))`);
 check("reduced motion: nothing in the guide moves", moving === "[]", moving);
 
-// 4. the first time a Player opens Predictions or Pack Split, its story is offered once (ticket 104): closing it with the X counts
-// as seen, so the next visit opens the screen; a page of another feature offers nothing
 await send("Emulation.setEmulatedMedia", { features: [] });
 const storyShown = () => waitFor(`!!document.querySelector("dialog.story[open]")`, 30_000);
 const storyTitle = () => js(`document.querySelector("dialog.story[open] .story-title")?.textContent ?? null`);
@@ -329,7 +304,6 @@ for (const [path, title, key] of [
   await sleep(2500);
   check(`second visit to ${path}: no story`, !(await js(`!!document.querySelector("dialog.story[open]")`)));
 }
-// an offered story closes when the Player goes back, and counts as seen
 await load("/cards");
 await sleep(1500);
 await js(`localStorage.removeItem("kasor:guide-seen:predictions"); 1`);
@@ -346,7 +320,6 @@ await load("/cards");
 await sleep(2500);
 check("a first visit to Your Cards offers no story (Borrow waits for the first purchase)", !(await js(`!!document.querySelector("dialog.story[open]")`)));
 
-// 5. the footer's "How it works" links each open their own story (ticket 125), whatever screen the Player is on
 await load("/cards");
 // the links are in the server's HTML: wait until React has taken them over, or the click does nothing
 await waitFor(`(() => { const b = document.querySelector(".site-foot .foot-links button"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); })()`, 30_000);

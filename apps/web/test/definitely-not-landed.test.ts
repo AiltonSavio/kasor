@@ -1,5 +1,3 @@
-// Ticket 46, second review: a signed transaction is forgotten only on evidence that it never landed. Everything else, a gateway
-// 502 from our own RPC proxy included, leaves it pending for the chain to settle.
 import {
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,

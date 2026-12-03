@@ -1,6 +1,3 @@
-// The new rule turns any Quote that fails validation into "unknown", which never settles either. So a Quote Collector
-// Crypt really signed must pass it. This is the one real recording: the Quote for Card 4jSyN6uP's Custody that a devnet run
-// fetched from the devnet API on 2026-11-22, and the devnet read of the policy account whose quote signer signed it.
 import { getBase64Encoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { attestDraw } from "../src/attestor";
@@ -93,7 +90,6 @@ describe("a Quote Collector Crypt really signed passes the rule", () => {
     const h = await Harness.create({}, { discoveryIntervalSecs: 100_000_000 });
     h.policyData = policyData;
     h.rawQuotes = true;
-    // the recorded Quote is valid until 2026-11-26; the harness clock is T0, long before that
     expect(T0).toBeLessThan(REAL_QUOTE.expiresAt);
     h.quote = () => ({ kind: "quote", quote: REAL_QUOTE as never });
     await h.bot.tick();

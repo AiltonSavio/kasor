@@ -4,7 +4,6 @@ import { ripWords } from "../src/lib/rip3d/words";
 import { startWait, WAIT_STEPS, waitReduce, waitWords } from "../src/lib/wait";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 
-/** Every line the wait after Place bet or Open trade can show: each step, each kind, with and without the wallet asked. */
 function waitLines(): { file: string; text: string }[] {
   const out: string[] = [];
   for (const kind of ["bet", "trade"] as const) {
@@ -27,7 +26,6 @@ function waitLines(): { file: string; text: string }[] {
   return out.filter(Boolean).map((text) => ({ file: "src/lib/wait.ts", text }));
 }
 
-/** Every line the rip screen can show while the pack is paid for and opened, and its progress label. */
 function ripLines(): { file: string; text: string }[] {
   const out: string[] = [];
   for (const stage of [
@@ -51,9 +49,6 @@ function ripLines(): { file: string; text: string }[] {
   return out.filter(Boolean).map((text) => ({ file: "src/lib/rip3d/words.ts", text }));
 }
 
-// The lines shown while something is in flight say what the Player waits for and when the wallet needs them. They never name
-// our plumbing: the vendors, the services, the accounts or the program's own words. This reads every in-flight string in the
-// source: `onProgress(...)`, the rip's stage lines, a button's busy label and the loading lines of the Card screens.
 const IN_FLIGHT = [
   /onProgress\(\s*(?:`([^`]*)`|"([^"]*)")/g,
   /(?:busy|selling|loading|\bp\.busy === "[a-z]+")[^?\n]*\?\s*(?:`([^`]*)`|"([^"]*)")/g,

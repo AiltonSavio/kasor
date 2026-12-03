@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { parseCardImage } from "../src/lib/cards";
 import { cardTextureSrc, isAllowedCardImage } from "../src/lib/rip3d/cardImage";
 
-// The off-chain JSON of the real devnet Collector Crypt pNFT in programs/kasor/tests/fixtures/pnft (read from its
-// Metadata's URI on 2026-11-25).
 const pnftJson = {
   name: "50",
   image: "https://arweave.net/ZoXaX9XOAKvuGoOorlkIoevyiWLTdURh24lWlhIizeY",

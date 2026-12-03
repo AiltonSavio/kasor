@@ -15,7 +15,6 @@ const CARD_2 = "7pebbyJDA73jGcnPoxkStRpGR8GR73DMqYALXKTqZ2kt";
 const CARD_3 = "C27QaV5qwJ7Wo5Qx7Xrw9SZUAmpCBYBicay4K5K6QfZc";
 type Status = { status: "processed" | "confirmed" | "finalized"; err: boolean; slot: number };
 
-/** A stand-in for everything outside the server: Collector Crypt, the chain and the clock. */
 async function world() {
   const factory = await packFactory();
   const w = {
@@ -24,7 +23,6 @@ async function world() {
     price: 50_000_000 as number | undefined,
     alerts: [] as string[],
     journal: [] as string[],
-    // Collector Crypt
     generateCalls: 0,
     generate: undefined as undefined | ((player: string) => Promise<{ status: number; body: unknown }>),
     submits: [] as string[],
@@ -35,7 +33,6 @@ async function world() {
     open: undefined as
       | undefined
       | ((memo: string) => Promise<{ status: number; body: unknown; retryAfterMs?: number }>),
-    // the chain
     contextSlot: 5000,
     validHashes: undefined as Set<string> | undefined,
     statuses: new Map<string, Status>(),
@@ -149,7 +146,6 @@ async function reserved(player: KeyPairSigner = ana, holder = "phone") {
   return { id: body.purchase.id, transaction: body.transaction };
 }
 
-/** Reserve, sign and submit: the Payment is accepted. */
 async function paidFor(player: KeyPairSigner = ana, holder = "phone") {
   const r = await reserved(player, holder);
   const signed = await signAs(player, r.transaction);
@@ -163,7 +159,6 @@ async function paidFor(player: KeyPairSigner = ana, holder = "phone") {
 const lands = (signature: string, status: Status["status"] = "finalized", err = false) =>
   w.statuses.set(signature, { status, err, slot: 4990 });
 
-/** Collector Crypt opens the pack: its answer names a Card, and the chain has the delivery. */
 function delivers(
   p: { memo: string; wallet: string },
   card = CARD_1,
@@ -201,7 +196,7 @@ describe("a purchase from tap to Card, with the tab closed", () => {
       locksWallet: true,
       chain: { seen: "none", error: false },
     });
-    expect(w.submits).toEqual([]); // the answer does not wait for the forward
+    expect(w.submits).toEqual([]);
     expect(w.journal.length).toBe(1);
     expect(w.journal[0]).toContain(store.get(r.id)?.signature);
 
@@ -209,7 +204,7 @@ describe("a purchase from tap to Card, with the tab closed", () => {
     w.submit = async () => ({ status: 200, body: { success: true, signature: p.signature } });
     await service.tickForward();
     expect(w.submits).toEqual([signed]);
-    expect(w.sent).toEqual([signed]); // and through our own RPC
+    expect(w.sent).toEqual([signed]);
     expect(store.get(r.id)?.forwardDone).toBe(true);
 
     lands(p.signature, "confirmed");
@@ -237,7 +232,6 @@ describe("a purchase from tap to Card, with the tab closed", () => {
   it("finishes a purchase after a restart with no browser: a new service on the same file forwards and opens", async () => {
     const p = await paidFor();
     expect(w.submits).toEqual([]);
-    // the process dies here; a new one starts on the same store
     const again = createPurchaseService(deps(w, store));
     w.submit = async () => ({ status: 200, body: { success: true, signature: p.signature } });
     lands(p.signature);
@@ -431,7 +425,7 @@ describe("forwarding", () => {
       forwardNextAt: T0 + 4000,
     });
     await service.tickForward();
-    expect(w.submits.length).toBe(1); // not due yet
+    expect(w.submits.length).toBe(1);
 
     w.now = T0 + 4000;
     w.submit = async () => Promise.reject(new Error("socket hang up"));
@@ -448,7 +442,7 @@ describe("forwarding", () => {
     w.submit = async () => ({ status: 200, body: { success: true, signature: p.signature } });
     await service.tickForward();
     expect(store.get(p.id)?.forwardDone).toBe(true);
-    expect(new Set(w.submits)).toEqual(new Set([p.signed])); // always the same bytes
+    expect(new Set(w.submits)).toEqual(new Set([p.signed]));
   });
 
   it("stops by itself after the last attempt, and when the Payment is final", async () => {
@@ -505,7 +499,7 @@ describe("reading the chain", () => {
     const players = await Promise.all(Array.from({ length: 3 }, () => newPlayer()));
     const flying: string[] = [];
     for (const [i, player] of players.entries()) flying.push((await paidFor(player, `h-${i}`)).signature);
-    await reserved(await newPlayer(), "idle"); // an unsigned Hold
+    await reserved(await newPlayer(), "idle");
     w.statusCalls.length = 0;
     await service.tickChain();
     expect(w.statusCalls[0]).toEqual(flying);
@@ -519,7 +513,7 @@ describe("reading the chain", () => {
     delivers(p);
     await service.tickChain();
     await service.tickOpen();
-    expect(w.opens).toEqual([]); // not before 5 s without a sighting
+    expect(w.opens).toEqual([]);
     w.now += 5000;
     await service.tickOpen();
     expect(w.opens).toEqual([p.memo]);
@@ -542,7 +536,7 @@ describe("opening", () => {
     await service.tickOpen();
     w.now += 5000;
     await service.tickOpen();
-    expect(w.opens.length).toBe(3); // 30 s apart after ten minutes
+    expect(w.opens.length).toBe(3);
   });
 
   it("does not believe a malformed answer: nothing is stored and the pack is asked for again", async () => {
@@ -573,7 +567,6 @@ describe("opening", () => {
     lands(p.signature);
     lands(q.signature);
     await service.tickChain();
-    // Collector Crypt answers Ana's memo with Ben's real delivery
     w.transactions.set(
       "send-ben",
       sendTransaction({ memo: q.memo, card: CARD_3, wallet: q.wallet, feePayer: w.factory.feePayer }),
@@ -700,7 +693,7 @@ describe("a paid pack that stays unopened", () => {
     await service.tickHousekeeping();
     await service.tickHousekeeping();
     expect(w.alerts.filter((a) => a === "paid-unopened-urgent").length).toBe(1);
-    expect(store.get(p.id)).toMatchObject({ payment: "paid", locksWallet: true }); // still being asked for
+    expect(store.get(p.id)).toMatchObject({ payment: "paid", locksWallet: true });
   });
 });
 
@@ -712,7 +705,7 @@ describe("a flood of reservations", () => {
     await flooded.tickHousekeeping();
     expect(w.alerts.filter((a) => a === "many-reservations").length).toBe(1);
     await service.tickHousekeeping();
-    expect(w.alerts.filter((a) => a === "many-reservations").length).toBe(1); // the default is far higher
+    expect(w.alerts.filter((a) => a === "many-reservations").length).toBe(1);
   });
 });
 
@@ -750,16 +743,16 @@ describe("a payment that never lands", () => {
       provider("second", blockhash, { blocks: async () => Promise.reject(new Error("429")) }),
     ];
     await service.tickProof();
-    expect(store.get(p.id)?.originSlot).toBe(5001); // found early, long before the proof is due
+    expect(store.get(p.id)?.originSlot).toBe(5001);
     expect(store.get(p.id)?.payment).toBe("accepted");
 
     w.now += 151_000;
     await service.tickProof();
-    expect(view(p.id)).toMatchObject({ payment: "accepted", locksWallet: true }); // the second provider could not complete it
+    expect(view(p.id)).toMatchObject({ payment: "accepted", locksWallet: true });
 
     w.proofs = [provider("first", blockhash), provider("second", blockhash)];
     await service.tickProof();
-    expect(view(p.id)).toMatchObject({ payment: "accepted" }); // next try is 30 s later
+    expect(view(p.id)).toMatchObject({ payment: "accepted" });
     w.now += 30_000;
     await service.tickProof();
     expect(view(p.id)).toMatchObject({ payment: "expired", locksWallet: false });
@@ -835,7 +828,6 @@ describe("what a browser is told", () => {
 });
 
 describe("operator commands", () => {
-  /** A refund as the chain shows it: the Player's USDC account went up by the amount. */
   const refundTx = (wallet: string, amount: number, mint = w.factory.template.usdcMint) => ({
     slot: 6000,
     meta: {
@@ -863,7 +855,6 @@ describe("operator commands", () => {
     await service.tickOpen();
     await service.tickChain();
     expect(store.get((adopted as { id: string }).id)?.card).toBe("delivered");
-    // the same command again, and the same payment under a new command, change nothing
     expect(await service.command({ id: "c1", action: "adopt", signature: landed })).toMatchObject({
       replay: true,
     });
@@ -919,7 +910,7 @@ describe("operator commands", () => {
         note: "E5",
       }),
     ).toMatchObject({
-      ok: false, // the payment is still in flight
+      ok: false,
     });
     lands(p.signature);
     await service.tickChain();
@@ -949,7 +940,6 @@ describe("operator commands", () => {
       resolutionSignature: "refund-1",
       locksWallet: false,
     });
-    // nothing is delivered afterwards, and an answer that arrives raises an alert
     delivers(p);
     await service.tickOpen();
     expect(store.get(p.id)?.card).toBe("none");
@@ -988,10 +978,9 @@ describe("review round 1: money paths", () => {
     const r = await reserved();
     const signed = await signAs(ana, r.transaction);
     const hash = store.get(r.id)?.messageHash as string;
-    // while this request waits for the RPC, its twin is accepted
     w.onValidCheck = () => {
       w.onValidCheck = undefined;
-      w.validHashes = new Set(); // and by the time the answer comes the hash reads as dead
+      w.validHashes = new Set();
       store.accept(hash, signed, true, w.now);
     };
     const reply = await service.submit({ signedTransaction: signed, network: "devnet" });
@@ -1115,7 +1104,6 @@ describe("review round 1: money paths", () => {
         block: async (slot) => blocks.get(slot),
       };
     };
-    // the first sees the payment's block on the chain and a clean run; the second sees another block at that slot
     w.proofs = [chain("first", blockhash), chain("second", "some-other-hash")];
     await service.tickProof();
     w.now += 151_000;
@@ -1286,7 +1274,7 @@ describe("review round 2", () => {
   it("N1: where two providers are required, the operator's proof needs a second, different one that agrees", async () => {
     const p = await paidFor();
     const blockhash = store.get(p.id)?.blockhash as string;
-    w.proofs = [linear("first", "not-this-hash"), linear("second", "not-this-hash")]; // the server's own cannot prove it
+    w.proofs = [linear("first", "not-this-hash"), linear("second", "not-this-hash")];
     w.operatorRpc = linear("archive", blockhash, "one-chain");
     expect(
       await service.command({ id: "v1", action: "prove", purchase: p.id, rpcUrl: "https://a.example" }),
@@ -1318,7 +1306,6 @@ describe("review round 2", () => {
     const blockhash = store.get(p.id)?.blockhash as string;
     const archive = linear("archive", blockhash, "one-chain");
     const finalizedSlot = archive.finalizedSlot;
-    // while the proof is being read, the server's own lanes write a retry time on the same Purchase
     archive.finalizedSlot = async () => {
       store.proofTried(p.id, w.now + 30_000, "no provider", w.now);
       store.forwarded(p.id, { nextAt: w.now + 2000, done: false }, w.now);
@@ -1412,7 +1399,6 @@ describe("review round 2", () => {
     lands(p.signature);
     await service.tickChain();
     w.now = T0 + OVERDUE_MS + 60_000;
-    // the flag and its alert are written together; the process dies before anything is sent
     store.markOverdue(w.now);
     expect(w.alerts).not.toContain("paid-overdue");
     const restarted = createPurchaseService(deps(w, store));
@@ -1515,7 +1501,6 @@ describe("review round 2", () => {
       },
     };
     w.transactions.set("real-refund", real);
-    // while the refund is being read from the chain, a Card turns up for the pack after all
     const original = deps(w, store).chain.transaction;
     const racing = createPurchaseService({
       ...deps(w, store),

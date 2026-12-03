@@ -1,11 +1,6 @@
 import { shortAddress } from "@/lib/accountMenu";
 import { Pill } from "./Pill";
 
-/**
- * The account dialog's address line: the short address, the Devnet badge and a small copy icon on one row. After a copy the
- * icon turns to "Copied" for a moment, and a status line that is always present announces it to a screen reader. The full
- * address appears only when the clipboard is blocked, so it can be selected by hand.
- */
 export function AccountHead({
   address,
   devnet,

@@ -1,12 +1,9 @@
-/** An error answer from Collector Crypt's API, or an answer that does not have the shape we depend on. */
 export class CcError extends Error {
   constructor(
     message: string,
     readonly status: number,
     readonly code?: string,
-    /** The message is Collector Crypt's own text (their `error` or `details`), not a sentence this app wrote. */
     readonly fromCollectorCrypt = false,
-    /** The Collector Crypt call that answered: "generatePack", "openPack"... */
     readonly step?: string,
   ) {
     super(message);
@@ -17,10 +14,6 @@ export class CcError extends Error {
     return this.refusal !== undefined;
   }
 
-  /**
-   * The machine refused the pack before any payment: it ran out ("empty", "low") or is switched off. Only generatePack's answer
-   * counts, because it comes before the payment; the same words from openPack come after one.
-   */
   get refusal(): "empty" | "off" | undefined {
     if (this.step !== "generatePack") return undefined;
     if (/machine is off/i.test(this.message)) return "off";
@@ -42,7 +35,6 @@ function str(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-/** Turn an `{error, details?, code?}` body into a CcError; return the body when it is not one. */
 export function checkBody(status: number, body: unknown, what: string): Json {
   const json = asObject(body, what);
   const failed = status >= 400 || (json.success === false && str(json.error) !== undefined);
@@ -107,7 +99,6 @@ export type OpenPackResult =
   | { opened: false }
   | { opened: true; card: Card; transactionSignature: string | undefined };
 
-/** `WAITING_FOR_WEBHOOK` means the payment has not been seen yet: the caller polls again. */
 export function parseOpenPack(status: number, body: unknown): OpenPackResult {
   const json = asObject(body, "openPack");
   if (json.code === "WAITING_FOR_WEBHOOK") return { opened: false };
@@ -161,7 +152,6 @@ export function parseBuyback(status: number, body: unknown): { transaction: stri
   return { transaction, refund: BigInt(refund) };
 }
 
-/** The `quote` of a `POST /api/buyback` response made with a `sellerProgram`: Collector Crypt's signed offer. */
 export type CustodyQuote = {
   price: string;
   expiresAt: number;

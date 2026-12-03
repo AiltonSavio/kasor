@@ -1,5 +1,3 @@
-// The chain behind the split runner (ticket 77, ADR 0007): reads every split the program holds and takes each step as one
-// transaction from Kasor's server key, which also pays its fees.
 import {
   buildSignedTransaction,
   type Config,
@@ -47,22 +45,16 @@ import type { QuestionId } from "./pricing";
 import type { Confirmation, SplitRunnerDeps, SplitStateName, SplitView } from "./runner";
 
 const DEFAULT_KEY = "11111111111111111111111111111111";
-/** How long the server says Collector Crypt's reservation stays payable. */
 const RESERVATION_SECS = 60;
 
 export type SplitChainOptions = {
   rpc: Rpc<SolanaRpcApi>;
-  /** The same provider's URL, for the one read that must stay plain JSON: the delivery `checkDelivery` reads. */
   rpcUrl: string;
   server: KeyPairSigner;
-  /** The server key's 64-byte secret, for the payment that is built with web3.js. */
   serverSecret: Uint8Array;
-  /** Holds every split's shared payment accounts, so the payment fits one transaction. */
   lookupTable: Address;
-  /** Collector Crypt's collection, which every split's Card belongs to. */
   collection: Address;
   records: { byQuestion(questionHex: string): SplitRecord | undefined };
-  /** Called once a confirmation landed, so the outcome outlives the split's account. */
   onConfirmed?: (split: SplitView, confirmation: Confirmation) => void;
   now?: () => number;
 };
@@ -113,7 +105,6 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
         .sendTransaction(wire as never, { encoding: "base64", preflightCommitment: "confirmed" })
         .send();
     } catch (error) {
-      // a refused simulation's program logs say which check failed; keep the last ones in the error
       const logs = (error as { context?: { logs?: unknown } }).context?.logs;
       if (!Array.isArray(logs)) throw error;
       throw new Error(`${String(error)}: ${logs.slice(-6).join(" | ")}`);
@@ -130,7 +121,6 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
   const view = (at: Address, s: PackSplit): SplitView => {
     const question = Buffer.from(s.question).toString("hex");
     const found = records.byQuestion(question);
-    // a record that does not hash to what the chain holds is treated as missing: the split is never decided from it
     const record =
       found &&
       recordMatches(found, {
@@ -166,7 +156,6 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     };
   };
 
-  /** A Player may have closed an emptied USDC account: each payout creates the account it pays into first. */
   const accountFor = async (owner: Address) =>
     getCreateAssociatedTokenIdempotentInstructionAsync({
       payer: server,

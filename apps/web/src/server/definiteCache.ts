@@ -1,12 +1,5 @@
-/** Past this many entries, each new answer first drops the expired ones. */
 const PRUNE_AT = 1_000;
 
-/**
- * A cache that keeps a definite answer and never a failed read. `read` returns the answer, including a definite "no" (a table
- * that is not ours, a rule set at another revision), and throws when it could not find out (the network, a timeout): that
- * failure reaches the caller and is not kept, so the next ask reads again. A failed read kept as a verdict blocked people
- * for the whole time it was kept.
- */
 export function definiteCache<V>(ttlMs: number, clock: () => number = Date.now) {
   const kept = new Map<string, { at: number; value: V }>();
   return {

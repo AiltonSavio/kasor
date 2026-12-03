@@ -7,9 +7,7 @@ const OPEN = "63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp";
 const CLOSED = "DPaCWCsEcLSXzPqG35niadRdBQRgYj2sMnBkVatULNFo";
 const FOREIGN = "EsFLs1f3HpmYRUgxw5RHLeACFvjkMLxWEV8XrgiALxf5";
 const MISSING = "CTZfnAUMf9h3wzTFn3mwstTZ4oh7XK4DZqBoJLQyTRdS";
-/** Still trading, but for ten minutes: a QA market the app does not offer. */
 const SHORT = "7Da6WiEkqRuHNp4N2EVyYfzJXgs7BBxzr1BjMRTPqn3J";
-/** A market whose question holds a word a Player never reads. */
 const WORDED = "HX9MWR5xyBMUtqaseKMS1Jssq8z886YZVe4hYtdZshNs";
 
 const market = (address: string) => ({

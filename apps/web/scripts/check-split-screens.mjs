@@ -1,4 +1,3 @@
-// Check the same Pack Split views as ui-baseline at phone and desktop sizes, and optionally save the ticket screenshots.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

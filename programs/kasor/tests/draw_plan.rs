@@ -1,4 +1,3 @@
-//! `engine::plan_draw_at` against the shared cases the SDK's `planDraw` also runs (ADR 0008). No VM.
 mod cases;
 
 use anchor_lang::prelude::Pubkey;

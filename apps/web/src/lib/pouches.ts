@@ -1,9 +1,3 @@
-/**
- * The pouches (`public/packs/`): round 19's engraved packs and ticket 72's $75 rose copper, $500 garnet, $1,000 emerald
- * and $5,000 ivory (the black and gold moved up to $2,500), so every listed price has its own. Each holds the ink its
- * lettering is set in (the engraving's own ink on the bright foils, a pale metal on the dark ones) and the accent that
- * lights it on the stage and tints its edge.
- */
 export type Pouch = { src: string; ink: string; shadow: string; accent: string };
 
 const ON_BRIGHT = "rgb(255 255 255 / 0.55)";
@@ -21,17 +15,11 @@ const POUCHES: Record<number, Pouch> = {
   5000: { src: "/packs/pack-5000.webp", ink: "#5A3510", shadow: ON_BRIGHT, accent: "#efe0bc" },
 };
 
-/** Every price that has a pouch of its own, cheapest first. */
 export const POUCH_PRICES: readonly number[] = Object.keys(POUCHES)
   .map(Number)
   .sort((a, b) => a - b);
 
-/** The price whose pouch `price` wears: the nearest pouch price at or below it, and the cheapest below the cheapest. */
 export const pouchPriceFor = (price: number): number =>
   [...POUCH_PRICES].reverse().find((p) => p <= price) ?? (POUCH_PRICES[0] as number);
 
-/**
- * The pouch a price wears: its own, else the one of the nearest price at or below it (a new machine's price), and the
- * cheapest pouch below the cheapest price. No pack falls back to the CSS ticket; that stays only for an image that fails.
- */
 export const pouchFor = (price: number): Pouch => POUCHES[pouchPriceFor(price)] as Pouch;

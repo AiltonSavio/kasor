@@ -3,13 +3,8 @@ type Listens = {
   removeEventListener(type: string, listener: () => void): void;
 };
 
-/** Two signals for one return (focus and visibility fire together) inside this many milliseconds make one call. */
 const SAME_RETURN_MS = 1000;
 
-/**
- * Calls `then` when the Player comes back to this tab: the window gains focus, or the page becomes visible again. Another tab
- * may have spent or received USDC meanwhile, so what the screen read before is stale. Returns the unsubscribe.
- */
 export function onPlayerReturns(
   win: Listens,
   doc: Listens & { visibilityState: string },

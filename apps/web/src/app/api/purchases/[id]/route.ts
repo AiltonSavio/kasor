@@ -1,4 +1,3 @@
-// One Purchase by its id, in any state: how the tab that started it learns what happened (ticket 61).
 import { packRoutes } from "@/server/purchases/packRoutes";
 
 export const runtime = "nodejs";

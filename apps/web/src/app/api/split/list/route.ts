@@ -2,7 +2,6 @@ import { splitReads } from "@/server/packSplit/runtime";
 
 export const dynamic = "force-dynamic";
 
-/** The splits filling on a pack. */
 export async function GET(request: Request) {
   const machine = new URL(request.url).searchParams.get("machine");
   const reads = splitReads();

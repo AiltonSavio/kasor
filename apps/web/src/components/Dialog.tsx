@@ -11,14 +11,6 @@ import {
 import { showQuietly } from "@/lib/quietFocus";
 import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
 
-/**
- * The one dialog of the app: a real `<dialog>` opened with `showModal()`, so the page behind is inert (focus cannot
- * leave the dialog and Tab cycles inside it), a dimmed `::backdrop`, and focus goes back to what opened it on close.
- * Escape and a click on the backdrop close it; the page behind does not scroll (and does not shift, because the
- * scrollbar gutter is reserved). On a wide screen it is centred and never taller than the window, its body scrolling
- * inside; on a phone it is a bottom sheet as tall as its content (at most the window), which the grabber and the heading
- * drag down: past a threshold, or a quick flick, it closes; otherwise it snaps back.
- */
 export function Dialog({
   open,
   title,
@@ -30,9 +22,7 @@ export function Dialog({
   open: boolean;
   title: string;
   onClose: () => void;
-  /** On a phone, fill most of the window instead of fitting the content (Connect wallet). */
   tall?: boolean;
-  /** The content manages its own scrolling and pins its actions (the borrow sheet). */
   pinned?: boolean;
   children: ReactNode;
 }) {
@@ -52,11 +42,10 @@ export function Dialog({
   }, [open]);
 
   const onCancel = (e: { preventDefault: () => void }) => {
-    e.preventDefault(); // the parent decides: closing goes through `open`
+    e.preventDefault();
     onClose();
   };
 
-  // Tab wraps inside the dialog: from the last control to the first, and Shift+Tab from the first to the last.
   const onKeyDown = (e: KeyboardEvent<HTMLDialogElement>) => {
     if (e.key !== "Tab") return;
     const controls = [
@@ -77,8 +66,6 @@ export function Dialog({
     }
   };
 
-  // A drag on the grabber or the heading moves the sheet; the moves and the release are heard on the window, so they keep
-  // arriving when the finger leaves the heading.
   const onSheetDown = (e: PointerEvent<HTMLDivElement>) => {
     if (!window.matchMedia("(max-width: 600px)").matches) return;
     if ((e.target as HTMLElement).closest(".dialog-x")) return;
@@ -105,7 +92,6 @@ export function Dialog({
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       dialog.style.transition = "";
-      // a finger that rested before lifting has no flick left in it
       const velocity = performance.now() - last.t > 80 ? 0 : last.velocity;
       const closes = releaseCloses(last.dy, velocity, dialog.getBoundingClientRect().height);
       dialog.style.transform = "";
@@ -117,7 +103,6 @@ export function Dialog({
     window.addEventListener("pointercancel", end);
   };
 
-  // A click on the backdrop lands on the dialog element itself; clicks on the panel land on its children.
   const onBackdrop = (e: MouseEvent<HTMLDialogElement>) => {
     if (e.target === e.currentTarget) onClose();
   };

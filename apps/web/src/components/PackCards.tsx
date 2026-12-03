@@ -43,7 +43,6 @@ function CardRows({ title, rows }: { title: string; rows: Row[] }) {
   );
 }
 
-/** The cards this machine holds (highest value first) and its latest pulls, as Collector Crypt lists them. */
 export function PackCards({ code }: { code: string }) {
   const [contents, setContents] = useState<Contents>();
   useEffect(() => {

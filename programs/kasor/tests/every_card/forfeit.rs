@@ -1,8 +1,5 @@
-//! Forfeit's engine rules (`engine::check_forfeit`, `sweep_receipt`, `finish_forfeit`, `rules::forfeit_start`): when it
-//! opens, who may call, where the Card and the receipt's USDC go, and what a refusal leaves.
 use super::*;
 
-/// A drawn Loan at its opening time and a funded stranger to call `forfeit`.
 fn at_opening<C: CardUnderTest>() -> (C, Keypair) {
     let mut c = C::drawn();
     let at = c.opening();
@@ -18,7 +15,6 @@ fn forfeit_refused<C: CardUnderTest>(c: &mut C, caller: &Keypair, loan_number: u
     assert!(c.holds_card(&c.custody()), "{reason}: the Card stays");
 }
 
-/// PATCHED: the Claim account is made unable to receive, one way or another.
 fn damage_claim<C: CardUnderTest>(c: &mut C, how: &str) {
     let player = c.player().pubkey();
     let claim = claim_token_address(&player);
@@ -111,8 +107,6 @@ for_every_standard! {
         c.forfeit(&caller, 1).unwrap();
     }
 
-    /// A Drawn version 3 Loan next to a Config with no Treasury (written straight into the account, since `draw` would
-    /// refuse): `forfeit` must not send the Card to the all-zero address.
     fn a_forfeiture_is_refused_while_the_treasury_is_unset<C>() {
         let (mut c, caller) = at_opening::<C>();
         set_config(c.world_mut(), |config| config.treasury = Pubkey::default());
@@ -211,8 +205,6 @@ for_every_standard! {
         assert!(c.loan().is_none());
     }
 
-    /// A Loan of a version that is not on the list has no Reclaim either: version 2 was the Default Sale's and is
-    /// retired.
     fn a_loan_of_a_retired_or_unknown_version_cannot_be_reclaimed_or_forfeited<C>() {
         for version in [0u8, 2, 4, 255] {
             let (mut c, caller) = at_opening::<C>();
@@ -240,8 +232,6 @@ for_every_standard! {
         }
     }
 
-    /// A forfeit signed for Loan 1 must not forfeit Loan 2 of the same Card: the signed bytes are sent after Loan 2
-    /// opens.
     fn a_forfeit_signed_for_one_loan_is_refused_after_the_card_is_reclaimed_and_deposited_again<C>() {
         let (mut c, caller) = at_opening::<C>();
         let treasury = c.world().treasury.pubkey();
@@ -308,8 +298,6 @@ for_every_standard! {
         assert!(c.loan().is_none());
     }
 
-    /// Every Claim state with every receipt state: the Card always reaches the Treasury and the Loan always closes; an
-    /// empty receipt always closes; a balance moves only into a Claim account that can receive it.
     fn every_claim_and_receipt_state_forfeits_whole_and_pays_the_right_party<C>() {
         for claim_state in ["healthy", "frozen", "closed", "another owner", "wrong mint"] {
             for receipt_state in ["absent", "empty", "balance", "frozen"] {
@@ -362,8 +350,6 @@ for_every_standard! {
         }
     }
 
-    /// An empty receipt account closes to the caller even when the Claim account cannot receive; the Player's lamports
-    /// rise by exactly the Loan's rent.
     fn an_empty_receipt_account_closes_to_the_caller_even_when_the_claim_account_cannot_receive<C>() {
         for how in ["frozen", "closed", "another owner"] {
             let (mut c, caller) = at_opening::<C>();
@@ -428,8 +414,6 @@ for_every_standard! {
         }
     }
 
-    /// A token account at the canonical receipt address that is not a USDC account of the Custody is refused, whichever
-    /// way it is wrong, and nothing changes.
     fn a_receipt_account_of_the_wrong_mint_or_the_wrong_authority_is_refused<C>() {
         for (what, wrong_mint) in [("wrong mint", true), ("wrong authority", false)] {
             let (mut c, caller) = at_opening::<C>();
@@ -447,8 +431,6 @@ for_every_standard! {
         }
     }
 
-    /// Removing `has_one = player` would pass every other test: a stranger's account named as the Player is refused,
-    /// while the Claim account is still the real Player's.
     fn another_account_named_as_the_player_is_refused<C>() {
         let (mut c, caller) = at_opening::<C>();
         let treasury = c.world().treasury.pubkey();
@@ -497,8 +479,6 @@ for_every_standard! {
         only_the_first_error(&error, "LoanNotDrawn", "UnknownLoanVersion");
     }
 
-    /// Each standard's forfeiture refuses a Loan of another standard even past its opening time; the Card stays in the
-    /// Custody, and the Loan is forfeited once its standard is its own again.
     fn a_loan_of_another_standard_is_not_forfeited<C>() {
         for standard in other_standards::<C>() {
             let (mut c, caller) = at_opening::<C>();
@@ -510,9 +490,6 @@ for_every_standard! {
     }
 }
 
-/// What the caller's lamports change by in a plain forfeiture of a fresh Loan of this standard (fee, and any account the
-/// standard's transfer creates or closes), with the receipt account in `receipt`'s state: the baseline a receipt's rent is
-/// measured against.
 fn forfeit_cost_to_caller<C: CardUnderTest>(receipt: Option<u64>) -> i128 {
     let (mut c, caller) = at_opening::<C>();
     if let Some(amount) = receipt {

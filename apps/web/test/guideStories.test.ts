@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { guideSteps } from "../src/lib/guideSteps";
 import { STORIES, storyForPath, storyToOffer } from "../src/lib/guideStories";
 
-// every feature with its story written, as ticket 104 will have it
 const allWritten = { borrow: guideSteps, predictions: guideSteps, split: guideSteps };
 
 describe("which story How it works opens (ticket 103)", () => {

@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 122: the footer is drawn for the network the screen shows, so a `/dev` fixture can show it as on mainnet from a
-// devnet server. A mainnet footer leaves the Terms out until the operator has approved them, as the layout did.
-// Ticket 125: the footer draws the link groups of `lib/footer.ts`; each "How it works" link opens its own story.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";

@@ -1,5 +1,3 @@
-//! `forfeit_legacy` (ticket 116): after the Grace Period anyone sends the Card to the Treasury, never elsewhere; the
-//! principal counts as forfeited until the admin repays it.
 mod common;
 
 use common::*;
@@ -25,7 +23,6 @@ fn a_frozen_custody_account_is_refused_by_name() {
     let at = s.opening();
     s.w.h.set_time(at);
     let t = s.k.custody_token;
-    // PATCHED: frozen.
     s.w.h.freeze_token(&t);
     let caller = s.funded(1_000_000_000);
     assert_refused(s.forfeit(&caller, 1), "LegacyCardFrozen", "frozen");
@@ -38,7 +35,6 @@ fn a_frozen_treasury_account_is_refused() {
     s.w.h.set_time(at);
     let (mint, treasury) = (s.k.mint, s.w.treasury.pubkey());
     let token = ata(&treasury, &mint);
-    // PATCHED: the Treasury's account of this mint exists, empty and frozen.
     set_token_account(&mut s.w.h.svm, &token, &mint, &treasury, 0);
     s.w.h.freeze_token(&token);
     let caller = s.funded(1_000_000_000);
@@ -102,7 +98,6 @@ fn a_treasury_account_that_is_not_the_treasurys_associated_one_is_refused() {
     let mut s = legacy_drawn();
     let caller = at_opening(&mut s);
     let (elsewhere, mint, treasury) = (Pubkey::new_unique(), s.k.mint, s.w.treasury.pubkey());
-    // PATCHED: a clean, empty token account of the Treasury's at another address.
     set_token_account(&mut s.w.h.svm, &elsewhere, &mint, &treasury, 0);
     let mut ix = forfeit_legacy_ix(&s.k, &caller.pubkey(), &treasury, 1);
     replace_account(&mut ix, &ata(&treasury, &mint), elsewhere);

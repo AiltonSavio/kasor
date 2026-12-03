@@ -10,10 +10,6 @@ export const topPull = (pack: Pack) => {
   return top % 100 === 1 ? top - 1 : top;
 };
 
-/**
- * A pack's facts line, the same on the main page and on the pack's own page: what a common pull is worth and how high a pull
- * can go, the two figures that differ between packs. The odds are behind the (i), which never wraps away from the last words.
- */
 export function PackFacts({ pack }: { pack: Pack }) {
   const { from, to } = commonRange(pack);
   return (

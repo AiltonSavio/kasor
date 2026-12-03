@@ -32,25 +32,19 @@ const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDi
 
 type Props = {
   reveal: Reveal;
-  /** The purchase's transaction, when this browser kept it. */
   receipt?: Receipt;
-  /** The pack the Card was ripped from, when this browser knows it. */
   pack?: Pack;
   selling?: boolean;
   error?: string;
   canAct: boolean;
   onSell: () => void;
-  /** Keep: the Card stays the Player's and nothing is sent. Offered right after a rip, with Sell and Borrow and trade. */
   onKeep?: () => void;
-  /** This Card was just ripped: the Reveal's three choices. A Card opened later is not. */
   justRipped?: boolean;
   onBorrow?: () => void;
   borrowRefusal?: string;
-  /** The bets placed with this Card on Loans that are now closed. */
   bets?: React.ReactNode;
 };
 
-/** A Card she owns: slab, what it is, where the pull sits, what it is worth and can borrow, the window; Borrow and Sell pinned. */
 export function OwnedScreen({
   reveal,
   receipt,
@@ -85,8 +79,6 @@ export function OwnedScreen({
     limits && borrowRefusal === undefined
       ? Number(largestDraw({ price: reveal.buyback, limits: limits.limits }).max) / 1e6
       : undefined;
-  // Right after a rip the Reveal offers three choices: Keep, Sell, Borrow and trade. Keep sends nothing: it says the Card is
-  // theirs and goes to Your Cards. A Card opened later has its two actions only.
   const keepOffered = justRipped === true && onKeep !== undefined;
   const [kept, setKept] = useState(false);
   const keep = () => {

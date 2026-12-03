@@ -4,48 +4,26 @@ import type { AttestResult } from "@/server/attestor";
 import { definitelyNotLanded, fromBase64, rpc } from "../chain";
 import type { PmPick, PmSide } from "./market";
 
-/** What the Attestor is asked to put in the Draw: the whole principal buys `side` of `market` for at least `minOutput`. */
 export type SwapAsk = { market: string; side: PmSide; minOutput: string };
 
 export type BetDraw =
-  /** The Attestor refused, with nothing signed: the Card stays deposited and nothing is owed. */
   | { kind: "refused"; attested: Extract<AttestResult, { ok: false }> }
-  /** One approval: the Loan's transaction bought the bet. */
   | { kind: "bundled"; signature: string };
 
-/**
- * What is kept about the bet, as the chain may hold it. `pending`: the bundle was signed and may land, under this signature, until
- * its blockhash expires. `placed`: it confirmed, so its swap is the Loan's. `forget`: the chain refused it.
- */
 export type BetTrack =
   | { pending: { signature: string; lastValidBlockHeight: string } }
   | { placed: string }
   | { forget: true };
 
-/**
- * The Draw for a prediction bet, one approval or nothing (Ailton, 2026-12-01: bundle only). The Attestor is asked for the Draw
- * with the bet in it, and any refusal, including a bet that cannot ride with the Draw, borrows nothing: a Loan never exists without
- * its bet, because nothing on chain could tie a later swap to it. The browser checks the bundle against its own bet before the
- * wallet sees it, and a Draw without the bet is never signed. The signed bundle is kept pending before it is sent (and is not sent
- * when that cannot be saved), so a lost answer leaves its signature for the Card to look up.
- */
 export async function drawWithBet<Signed extends { signature: string }>(
   pick: Pick<PmPick, "market" | "side" | "minimum">,
   deps: {
     ask: (swap: SwapAsk) => Promise<AttestResult>;
-    /** The browser's own check, with the market table the bundle also looks addresses up in. */
     check: (transaction: string, table: string) => Promise<{ ok: true } | { ok: false; message: string }>;
-    /** The wallet's signature: the transaction's own, known before it is sent. */
     sign: (transaction: string) => Promise<Signed>;
     send: (signed: Signed, lastValidBlockHeight: bigint) => Promise<unknown>;
-    /** The Loan's transaction confirmed. */
     borrowed: (signature: string) => void;
-    /**
-     * Keeps the bet's state. For `pending`: `busy` when another attempt for this Loan is unresolved, `unsaved` when this
-     * browser could not save it; nothing is sent then.
-     */
     track: (state: BetTrack) => "kept" | "busy" | "unsaved";
-    /** The wallet is about to be asked for the Loan with its bet. */
     approving: () => void;
   },
 ): Promise<BetDraw> {
@@ -80,7 +58,6 @@ export async function drawWithBet<Signed extends { signature: string }>(
   return { kind: "bundled", signature };
 }
 
-/** The market's account as the chain holds it now: the mints, vault and creator a bet on it names never change. */
 export async function readPmMarket(market: string): Promise<PmMarket> {
   const at = address(market);
   const { value } = await rpc.getAccountInfo(at, { commitment: "confirmed", encoding: "base64" }).send();

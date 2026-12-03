@@ -1,4 +1,3 @@
-//! Helpers shared by the instructions that pay out of the Custody, the Pool and the Claim account.
 use crate::errors::{fail, KasorError};
 use crate::state::{CLAIM_SEED, POOL_SEED};
 use anchor_lang::prelude::*;
@@ -12,9 +11,6 @@ const TOKEN_CLOSE_ACCOUNT: u8 = 9;
 const TOKEN_TRANSFER_CHECKED: u8 = 12;
 const ASSOCIATED_TOKEN_CREATE_IDEMPOTENT: u8 = 1;
 
-/// The three calls below send what `anchor_spl`'s functions of the same names send: the same program, account order,
-/// flags, data and account infos. They build the instruction here, because `spl_token`'s packer for every token
-/// instruction costs the program about 8 KB.
 pub fn transfer_checked<'info>(
     ctx: CpiContext<'_, '_, '_, 'info, TransferChecked<'info>>,
     amount: u64,
@@ -57,8 +53,6 @@ pub fn close_account<'info>(ctx: CpiContext<'_, '_, '_, 'info, CloseAccount<'inf
     .map_err(Into::into)
 }
 
-/// The associated account's address in the instruction is derived from the authority, the mint and the token program,
-/// as `spl_associated_token_account` derives it, not taken from the account passed.
 pub fn create_idempotent<'info>(ctx: CpiContext<'_, '_, '_, 'info, Create<'info>>) -> Result<()> {
     let a = ctx.accounts;
     let associated_token = get_associated_token_address_with_program_id(
@@ -109,7 +103,6 @@ pub struct TokenView {
     pub frozen: bool,
 }
 
-/// Reads an initialized classic SPL token account, or `None` when the account is anything else.
 pub fn read_token_account(account: &AccountInfo) -> Option<TokenView> {
     if *account.owner != token::ID {
         return None;

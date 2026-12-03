@@ -2,9 +2,7 @@
 // the first borrow is in its last minute. Collector Crypt hands that same Quote back until it expires, and the Attestor
 // refuses one with under 60 s left, so the second borrow must wait ("Getting a fresh price", counting down) and then borrow,
 // with no refusal and no Card left in its Custody. Each loan is repaid, so the Card ends in the wallet.
-//
 //   PHONE=1 BASE_URL=http://localhost:3111 CARD=<address> OUT=<folder> node scripts/check-quote-wait.mjs
-//
 // PHONE=1 reaches the phone's browser on a free local port it forwards and removes at the end, and takes the phone's own
 // screenshots. Without it, CDP_URL names a Chromium already listening. The browser's own demo wallet holds the Card. LEFT is
 // how many seconds of the first Quote are left when the second borrow starts (default 50). Exits 0 when the second borrow
@@ -31,7 +29,6 @@ if (PHONE) {
     try {
       adb("forward", "--remove", `tcp:${port}`);
     } catch {
-      // already gone
     }
   });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(130));
@@ -73,7 +70,6 @@ const openCard = async () => {
   await sleep(1500);
 };
 
-/** Watches the wait until it closes: every line it showed, when the countdown started and ended, and whether it failed. */
 async function borrow(label) {
   const start = await js(`${HELD}`) ? "Borrow and trade" : "Continue";
   note(`${label}: press ${start}`, { kept: await js(KEPT), now: Math.floor(Date.now() / 1000) });
@@ -111,7 +107,6 @@ async function borrow(label) {
     }
     await sleep(250);
   }
-  // only the lines that changed in words, not each second of the countdown
   const lines = seen.filter((t, i) => i === 0 || t.replace(/\d+ s/, "") !== seen[i - 1].replace(/\d+ s/, ""));
   note(`${label}: wait ended`, { failed: failed ?? null, countdown: countdown ?? null, lines });
   return { failed, countdown, lines };

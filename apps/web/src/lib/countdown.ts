@@ -1,17 +1,12 @@
-/** Three days or less left: the countdown turns amber. */
 export const CLOSE_SECS = 3 * 86_400;
-/** Under a day left: it shows a live hh:mm:ss. */
 export const LAST_SECS = 86_400;
 
 export type CountdownKind = "window" | "loan";
 export type CountdownState = "plenty" | "close" | "last" | "ended";
 export type Countdown = {
   state: CountdownState;
-  /** "29d 23h", "05:42:10", or the ended words. */
   time: string;
-  /** "left to sell back" or "left to repay"; empty once ended. */
   label: string;
-  /** The share of the time still left, 0 to 1, for the bar; undefined when the start is not known. */
   left: number | undefined;
 };
 
@@ -19,10 +14,6 @@ const ENDED: Record<CountdownKind, string> = { window: "Window closed", loan: "D
 const LABEL: Record<CountdownKind, string> = { window: "left to sell back", loan: "left to repay" };
 const two = (n: number) => String(n).padStart(2, "0");
 
-/**
- * A Buyback Window or a Loan's Deadline as the countdown shows it. Times are unix seconds. Plenty of time and close (three days or
- * less) read in days and hours; the last day reads hh:mm:ss; then the window is closed or the Deadline passed.
- */
 export function countdown(p: {
   endsAt: number;
   startsAt?: number;
@@ -50,10 +41,6 @@ export function countdown(p: {
   };
 }
 
-/**
- * How long until the figure can next change, in ms: to the next second in the last day, to the next minute before it (never past
- * the moment the last day starts), nothing once ended. `remaining` is in seconds, `nowMs` the clock.
- */
 export function tickDelay(remaining: number, nowMs: number): number | undefined {
   if (remaining <= 0) return undefined;
   if (remaining <= LAST_SECS) return 1000 - (nowMs % 1000);
@@ -61,7 +48,6 @@ export function tickDelay(remaining: number, nowMs: number): number | undefined 
   return Math.min(toMinute, (remaining - LAST_SECS) * 1000);
 }
 
-/** Calls `onTick` each time the countdown to `endsAtMs` can change, until it ends; returns a stop function. */
 export function startTicker(endsAtMs: number, onTick: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {

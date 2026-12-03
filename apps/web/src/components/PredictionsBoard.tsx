@@ -9,7 +9,6 @@ import { Button, buttonClass } from "./Button";
 import { ChipGlyph, MarketCard, MarketCardSkeleton, MarketChips } from "./MarketCard";
 import { useMarkets, useSecondTick } from "./PmMarkets";
 
-/** The page's title with the wallet's USDC beside it. */
 export function PredictionsTitle({ balance }: { balance: bigint | undefined }) {
   return (
     <div className="predictions-head">
@@ -30,10 +29,6 @@ export function MarketsFailed({ retry }: { retry: () => void }) {
   );
 }
 
-/**
- * The list as blocks for as long as the markets are being read: the chips' row, a leading card and two more, each block in the
- * loaded card's own cell, so nothing moves when the markets arrive.
- */
 export function MarketsSkeleton() {
   return (
     <section aria-busy="true" aria-label="Loading markets" className="pb-main mk-skeleton">
@@ -63,7 +58,6 @@ export function MarketsSkeleton() {
 function NoMarkets() {
   return (
     <div className="cards-empty mk-empty">
-      {/* Astra's art (2026-12-02, option E3 of three): the floor closed behind a velvet rope */}
       {/* biome-ignore lint/performance/noImgElement: static art, sized by its container */}
       <img className="mk-empty-art" src="/predictions/empty.webp" alt="" draggable={false} />
       <p className="empty-line" role="status">
@@ -76,7 +70,6 @@ function NoMarkets() {
   );
 }
 
-/** What a chip with no market says; All always has one, since an empty list says so before the chips. */
 const NONE_UNDER: Record<Exclude<MarketChip, "all">, string> = {
   closing: "No market closes in the next few hours.",
   sales: "No sales markets right now.",
@@ -84,24 +77,17 @@ const NONE_UNDER: Record<Exclude<MarketChip, "all">, string> = {
   new: "No new markets right now.",
 };
 
-/**
- * The Predictions page's markets (ticket 98, mockup L2r): filter chips over a feed of market cards, the first one leading.
- * Each card opens its market's own screen (ticket 99), Yes and No with that side's bet ready. A refresh keeps every card in
- * its place.
- */
 export function PredictionsBoard({
   markets,
   failed,
   retry,
   now,
 }: {
-  /** The markets open now; undefined while they are being read. */
   markets: Market[] | undefined;
   failed: boolean;
   retry: () => void;
   now: number;
 }) {
-  // a chip is judged when it is tapped, so the clock never takes a card out of the list the Player is reading
   const [filter, setFilter] = useState<{ chip: MarketChip; at: number }>({ chip: "all", at: now });
   const choose = (chip: MarketChip) => setFilter({ chip, at: now });
   if (!markets) return failed ? <MarketsFailed retry={retry} /> : <MarketsSkeleton />;
@@ -137,7 +123,6 @@ export function PredictionsBoard({
   );
 }
 
-/** The open markets, read and refreshed every few seconds, as the feed; a fixture keeps the markets and time it is given. */
 export function MarketFeed({ fixture }: { fixture?: { markets: Market[]; now: number } }) {
   useSecondTick(!fixture);
   const { feed, failed, retry } = useMarkets(fixture?.markets);

@@ -10,11 +10,6 @@ import type { DotState } from "./wait";
 
 export type { RunKind };
 
-/**
- * The wait of a single-action run (Sell, Repay, Give up, Collect), the same screen as the borrow's. The run reports the step it is
- * on as each transaction or balance change is confirmed; a step is ticked when the next one starts or the run is done, never on a
- * timer.
- */
 export type RunState =
   | { run: RunKind; phase: "running"; step: number; approving: boolean }
   | { run: RunKind; phase: "done" }
@@ -36,7 +31,6 @@ export const startRun = (run: RunKind): RunState => ({ run, phase: "running", st
 
 export const isRunState = (state: object): state is RunState => "run" in state;
 
-/** The next state: a step only moves forward; done and failed are final. */
 export function runReduce(state: RunState, event: RunEvent): RunState {
   if (state.phase !== "running") return state;
   if (event.type === "done") return { run: state.run, phase: "done" };
@@ -64,7 +58,6 @@ export function runDots(state: RunState): DotState[] {
   );
 }
 
-/** The one line under the dots, and the hint under it: the wallet's approval, or why a run stopped. */
 export function runWords(
   state: RunState,
   ctx: { amount: string; walletName: string },

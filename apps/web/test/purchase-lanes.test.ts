@@ -1,4 +1,3 @@
-// Ticket 61: each lane of the purchase service runs on its own timer, never overlaps itself, and says so when it stalls.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { every } from "@/server/purchases/runtime";
 

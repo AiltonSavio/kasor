@@ -1,4 +1,3 @@
-// Ticket 55: a closed Loan's receipt is one panel of labelled rows with the amounts on the right, not a paragraph (L1 · Statement).
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClosedLoan } from "../src/components/ClosedLoan";
@@ -100,7 +99,6 @@ describe("Card returned", () => {
     expect(returned(receiptTail({ trade: closed(68_100_000n), devnet: true }))).toContain("Result −$4.87");
   });
 
-  // A perp trade is practice on every network in this version, so a mainnet "+$1.16" must never read as money.
   it("marks a trade as practice and says it is not paid or taken, on every network", () => {
     for (const devnet of [true, false]) {
       const words = returned(receiptTail({ trade: closed(), devnet }));
@@ -340,7 +338,6 @@ describe("after Collect (QA P4)", () => {
 });
 
 describe("after Collect, the receipt names its own transaction (review of P4)", () => {
-  // Ana repays Card A while $14 from Card B's sale waits in Collect: she collects it on Card A's screen.
   const COLLECT = SIG.replace("5UJ", "4UJ");
   const collectedOn = (exit: object, mine: boolean) =>
     renderToStaticMarkup(

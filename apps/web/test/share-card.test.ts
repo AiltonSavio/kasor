@@ -16,7 +16,6 @@ const USDC = 1_000_000n;
 
 describe("the words on a Rip + Trade card", () => {
   it("says the Player kept the slab and the profit after the borrow fee", () => {
-    // Ana borrowed $20, her SOL Long 3x made $2.00, the 1% fee was $0.20: she kept the Card and $1.80.
     const lines = shareLines({
       cardName: "Charizard ex 199/165 PSA 10",
       borrowed: 20n * USDC,
@@ -110,7 +109,6 @@ describe("the words on a Rip + Trade card", () => {
   });
 
   it("claims no profit when the borrow fee is not known, so the profit is never overstated", () => {
-    // a sold bet's Loan: this browser does not remember the principal, so the fee cannot be taken off
     const lines = shareLines({
       cardName: "Pikachu",
       borrowed: undefined,
@@ -134,7 +132,6 @@ describe("the words on a Rip + Trade card", () => {
   });
 });
 
-/** A 2D context that records what is drawn; text is as wide as 0.55 em per character. */
 function recordingContext() {
   const texts: {
     text: string;
@@ -178,7 +175,6 @@ function recordingContext() {
     clip() {},
     createLinearGradient: () => ({ addColorStop() {} }) as unknown as CanvasGradient,
   };
-  /** Where a text's left and right edges are, whatever its alignment. */
   const box = (t: (typeof texts)[number]) =>
     t.align === "right"
       ? [t.x - t.width, t.x]
@@ -332,7 +328,6 @@ describe("the trade or bet a receipt remembers, as the card's row", () => {
   };
 
   it("a closed trade: its title, its result and always practice", () => {
-    // $20 at 3x is a $60 position; SOL went from $100 to $110, 10%: +$6.00.
     expect(venueOf({ trade, devnet: false })).toMatchObject({
       kind: "trade",
       title: "SOL Long 3x",
@@ -372,7 +367,6 @@ describe("the trade or bet a receipt remembers, as the card's row", () => {
 
 describe("a closed Loan's facts for its card", () => {
   it("takes the borrow fee from what was repaid above the principal", () => {
-    // Ben borrowed $20 and repaid $20.20: the fee was $0.20.
     expect(
       closedFacts({
         cardName: "Pikachu",
@@ -390,7 +384,6 @@ describe("a closed Loan's facts for its card", () => {
   });
 
   it("takes the fee from a sale: the price less what the Player received and the principal", () => {
-    // The Card sold for $40, the Loan took $20.20 of it, Ben received $19.80.
     expect(
       closedFacts({
         cardName: "Pikachu",
@@ -428,7 +421,6 @@ describe("the PNL figures on the card", () => {
   };
 
   it("leads a trade with its PNL in USDC and its return on the amount borrowed", () => {
-    // $20 at 3x is $60 of SOL; 71.37 to 73.75 is +3.33%, so +$2.00, which is +10.00% of the $20.
     const venue = venueOf({ trade, devnet: true });
     expect(venue && shareFigures(venue, "both")).toEqual({
       title: "SOL Perpetual",

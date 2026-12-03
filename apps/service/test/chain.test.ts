@@ -206,7 +206,6 @@ describe("a transaction that does not fit is not sent", () => {
     expect(refused.ok === false && refused.uncertain).toBeUndefined();
     expect(broadcasts).toBe(0);
     expect(written).toBe(0);
-    // one that fits goes on to the broadcast
     const fits = await chain.send({
       feePayer,
       standard: STANDARD_CORE,
@@ -281,7 +280,6 @@ describe("what became of a transaction that was sent", () => {
     confirmationStatus: "processed",
   };
   const confirmed = { err: null, confirmationStatus: "confirmed" };
-  /** An RPC that answers each status read from `statuses` in turn (the last repeats) at one block height. */
   const rpcWith = (statuses: unknown[], height: bigint) => {
     let read = 0;
     return {

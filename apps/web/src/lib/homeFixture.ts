@@ -1,13 +1,9 @@
-// DEV ONLY: the fixed answers the first screen's `/dev` fixtures give its requests (ticket 122), so its screenshots read nothing
-// live.
-
 import type { QuestionPrices } from "./packSplit/types";
 import type { Pack } from "./packs";
 import type { Market } from "./pm/market";
 
 type CardPage = { items: unknown[]; nextCursor?: string };
 
-/** The markets as the first screen finds them: read, still on their way, none open, or the read failing. */
 export type FixtureMarkets =
   | { state: "loaded"; list: Market[] }
   | { state: "loading" }
@@ -16,7 +12,6 @@ export type FixtureMarkets =
 
 export type HomeFixture = {
   packs: Pack[];
-  /** What each recorded pack holds, by its code. */
   contents: Record<
     string,
     { cards: CardPage; pulls: CardPage; splitPrices: { questions: QuestionPrices[] } }
@@ -24,10 +19,8 @@ export type HomeFixture = {
   markets: FixtureMarkets;
 };
 
-/** A body (with its status when not 200), or "pending" for a request that never answers. */
 export type FixtureAnswer = { json: unknown; status?: number } | "pending";
 
-/** A wallet's reads on chain: no SOL, and no token account (so no USDC and nothing to collect). */
 function rpcAnswer(body: string | undefined): FixtureAnswer | undefined {
   let call: { jsonrpc?: unknown; id?: unknown; method?: unknown };
   try {
@@ -40,7 +33,6 @@ function rpcAnswer(body: string | undefined): FixtureAnswer | undefined {
   return { json: { jsonrpc: "2.0", id: call.id, result: { context: { slot: 1 }, value } } };
 }
 
-/** The answer to one request, or undefined for what the server serves (the app's own files and pages). */
 export function homeFixtureAnswer(
   url: string,
   fixture: HomeFixture,
@@ -77,7 +69,6 @@ export function homeFixtureAnswer(
   return rpcAnswer(body);
 }
 
-/** Puts `answer` in front of the page's `fetch` until the returned function takes it away; what it leaves goes to the network. */
 export function answerFetch(
   answer: (url: string, body: string | undefined) => FixtureAnswer | undefined,
 ): () => void {

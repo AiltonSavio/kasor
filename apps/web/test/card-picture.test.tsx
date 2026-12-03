@@ -19,8 +19,6 @@ import {
 } from "../src/lib/cardPicture";
 import { fetchCardImage, fetchRecordPicture } from "../src/lib/cards";
 
-// The Card of the desktop run that reproduced ticket 54 on main f851b81 (devnet, a Core asset, 2026-11-29): what the
-// pull gave for its picture, and what its Arweave metadata names.
 const CARD = "BfR29tw1567NMYz28t8Ax3iqU4KkLhLiBDr1YjyTeUnE";
 const METADATA = "https://arweave.net/qxGHZ1GlVmYVARdmaT4OWYzhuS7-nIrnkVkFz2hBx48";
 const FROM_PULL = "https://dq63y5568o1bp.cloudfront.net/MpIP2dwX9IGWJUg5bUQ68GrM76Itf_Z4hR5TRDk1nQU";
@@ -39,7 +37,6 @@ const run = (events: Parameters<typeof pictureReducer>[1][], from: PictureState 
   events.reduce(pictureReducer, from);
 
 describe("ticket 54: the picture after the borrow", () => {
-  // Not a regression test: the metadata read behaves as it did on main. It records what the cause looks like to the app.
   it("as before: when Arweave refuses the metadata read (429), that read gives no address for the picture", async () => {
     const refused = (async () =>
       new Response("Rate limit exceeded.", {
@@ -106,7 +103,6 @@ describe("the picture a browser keeps for each Card", () => {
     expect(storage.getItem(`kasor:picture:${CARD}`)).toBe(FROM_PULL);
   });
 
-  // The dev screens pair real devnet mints with a fixture image of the app's own: kept, it would be shown for the real Card.
   it("is only ever an https address on a host the app shows Card pictures from", () => {
     const storage = memoryStorage();
     const card = "FixtureCard111111111111111111111111111111111";
@@ -189,9 +185,7 @@ describe("which address a slab asks for and shows", () => {
 
   it("keeps the picture that loaded when the data then names another address", () => {
     const s = run([{ type: "loaded", url: FROM_PULL }]);
-    // the Loan screen's read: the pull's address is the kept one, the metadata's the new one
     expect(pictureToShow(s, [FROM_PULL, FROM_METADATA])).toBe(FROM_PULL);
-    // and a read that returns no address at all
     expect(pictureToShow(s, [FROM_PULL])).toBe(FROM_PULL);
   });
 
@@ -263,8 +257,6 @@ describe("a picture that fails to load", () => {
     expect(run([{ type: "shown-again" }, { type: "retry" }], loaded)).toEqual(loaded);
   });
 
-  // Review of ddc81d1: with A loaded and the slab's addresses now [B], a failing B was never asked again. Asking again
-  // depends only on what has failed, so the component has nothing to pass that could be out of date.
   it("is asked for again although another address, no longer the Card's, had loaded before", () => {
     const other = [FROM_PULL];
     const failed = run([
@@ -325,7 +317,6 @@ describe("when a slab asks again", () => {
     win.dispatchEvent(new Event("pageshow"));
     win.dispatchEvent(new Event("online"));
     expect(shown).toBe(3);
-    // going to the background is not being shown
     doc.visibilityState = "hidden";
     doc.dispatchEvent(new Event("visibilitychange"));
     win.dispatchEvent(new Event("online"));

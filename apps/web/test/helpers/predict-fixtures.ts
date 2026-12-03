@@ -19,6 +19,5 @@ export type FixtureEvent = {
   markets: FixtureMarket[];
 };
 
-/** Real listings read on 2026-11-24, trimmed; `now` is the moment they were read. */
 export const real = eventsJson as unknown as { now: number; events: FixtureEvent[] };
 export const rounds = roundsJson as unknown as { events: FixtureEvent[] };

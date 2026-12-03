@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 50 review: each step asks the browser for the next step's art, so Next never shows a step whose object arrives late.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";

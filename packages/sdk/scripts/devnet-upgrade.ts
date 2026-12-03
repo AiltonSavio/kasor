@@ -1,8 +1,5 @@
-// The devnet upgrade, step by step (forfeiture). Every subcommand READS first and prints what it would do;
-// nothing is sent unless CONFIRM=send is set. Run one subcommand at a time and read the output before the next.
 //   ADMIN_KEY=<authority key file> [TREASURY_KEY=<treasury key file>] [CONFIRM=send] \
 //   pnpm --filter @kasor/sdk exec tsx scripts/devnet-upgrade.ts <state|pause|migrate|unpause|readback>
-//
 //   state     reads the Config and prints its fields (old or new layout); sends nothing
 //   pause     set_paused(true) under whichever program is deployed
 //   migrate   migrate_config and set_treasury in ONE transaction, signed by the admin and the Treasury
@@ -37,7 +34,6 @@ async function configAccount() {
   return { pda, account };
 }
 
-/** Prints the Config's version byte and size, and every field when it is the new layout (version 2, 297 bytes). */
 async function state() {
   const { pda, account } = await configAccount();
   const data = account.data;
@@ -102,8 +98,6 @@ if (command === "state") {
   if (account.data.length !== 297 || account.data[8] !== 2) throw new Error("the Config is not migrated yet");
   const after = decodeConfig(account).data;
   const treasuryKey = process.env.TREASURY_ADDRESS;
-  // The old layout is the same fields in the same order up to next_loan_number, so each preserved field is compared as
-  // raw bytes at its old offset. Offsets follow `ConfigV1` (state.rs).
   const b = before;
   const eq = (name: string, ok: boolean) => console.log(`${ok ? "OK  " : "DIFF"} ${name}`);
   eq(

@@ -5,10 +5,8 @@ import type { AppWallet } from "./types";
 
 const ENDPOINT = "/api/dev-wallet";
 
-/** The dev-only wallet exists in development builds only. */
 export const DEV_WALLET_ENABLED = process.env.NODE_ENV !== "production";
 
-/** Resolves to the dev wallet when the server has a throwaway key configured, otherwise to undefined. */
 export async function connectDevWallet(): Promise<AppWallet | undefined> {
   if (!DEV_WALLET_ENABLED) return undefined;
   const res = await fetch(ENDPOINT);

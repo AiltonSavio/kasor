@@ -14,9 +14,6 @@ pub struct MigrateConfig<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Moves the Config account from layout version 1 to version 2: reads the old fields, grows the account (the admin pays
-/// the rent) and writes the whole new layout with an empty Treasury and nothing forfeited. It accepts exactly a
-/// version 1 account of the old size, and a version 2 account of the new size, which it leaves as it is.
 pub fn migrate_config_handler(ctx: Context<MigrateConfig>) -> Result<()> {
     let info = ctx.accounts.config.to_account_info();
     let new_len = 8 + Config::INIT_SPACE;

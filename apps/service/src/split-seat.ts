@@ -1,6 +1,3 @@
-// A Pack Split seat paid for by a Draw (ticket 77): the Player's join_split rides in the Draw's own transaction, so the
-// Player approves once. The Attestor reads the split first and refuses, before signing anything, a seat that is not there to
-// take: the program would refuse the join, and with it the whole transaction, but the Player is told why at once.
 import { getPackSplitDecoder, KASOR_PROGRAM_ADDRESS, SplitState } from "@kasor/sdk";
 import { type Address, isAddress } from "@solana/kit";
 import type { Chain } from "./chain";
@@ -23,7 +20,6 @@ export function parseSeat(raw: unknown): SeatRequest | { error: string } | undef
   return { split: seat.split, answer: seat.answer };
 }
 
-/** Whether the seat can be taken now, by this Player, for exactly the principal. */
 export async function checkSeat(
   chain: Chain,
   input: SeatRequest & { player: Address; principal: bigint; now: bigint },

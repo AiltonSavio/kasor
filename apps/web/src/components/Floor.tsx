@@ -3,7 +3,6 @@ const H = 140;
 const ROWS = 9;
 const COLUMNS = 15;
 
-/** Evenly spaced columns that meet at a vanishing point on the horizon, and rows that bunch up towards it. */
 function gridLines(): string[] {
   const lines: string[] = [];
   const vanishingX = W / 2;
@@ -19,7 +18,6 @@ function gridLines(): string[] {
 
 const GRID = gridLines().join("");
 
-/** The grid floor: a receding grid under everything, with one faint price line across it. Decoration only. */
 export function Floor() {
   return (
     <div className="floor" aria-hidden="true">

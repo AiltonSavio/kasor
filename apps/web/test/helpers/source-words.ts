@@ -13,7 +13,6 @@ export function files(dir: string): string[] {
   });
 }
 
-/** The source without comments, keeping line numbers: block comments and `//` outside of strings are blanked. */
 export function withoutComments(source: string): string {
   let out = "";
   let i = 0;
@@ -49,7 +48,6 @@ export function withoutComments(source: string): string {
   return out;
 }
 
-/** Every line of the app's source, comments removed, where `word` appears after the not-shown pieces are removed. */
 export function wordHits(word: RegExp, notShown: NotShown[]): string[] {
   return files(SRC_ROOT)
     .filter((file) => !file.endsWith("/lib/playerWords.ts"))

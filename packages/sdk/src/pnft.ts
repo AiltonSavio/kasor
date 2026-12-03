@@ -49,7 +49,6 @@ export const PNFT_FORFEIT_COMPUTE_UNIT_LIMIT = 400_000;
 /** The longest Quote memo, in bytes, that `settle_pnft` accepts; the program's `PNFT_SETTLE_MEMO_MAX_LEN`. */
 export const PNFT_SETTLE_MEMO_MAX_LEN = 100;
 
-/** Throws before anything is signed when the memo is one the program's pNFT Settle would refuse. */
 function assertPnftSettleMemo(memo: string): void {
   const length = new TextEncoder().encode(memo).length;
   if (length > PNFT_SETTLE_MEMO_MAX_LEN) {
@@ -58,8 +57,6 @@ function assertPnftSettleMemo(memo: string): void {
     );
   }
 }
-
-// ------------------------------------------------------------------------------------------------ addresses
 
 type Seeds = Parameters<typeof getProgramDerivedAddress>[0]["seeds"];
 
@@ -128,8 +125,6 @@ export async function findPnftAddresses(input: { card: Address; player: Address 
     playerRecord: playerHolding.record,
   };
 }
-
-// ------------------------------------------------------------------------------------------------ decoding
 
 /** What the program and the pre-flight read out of a Token Metadata `Metadata` account. */
 export interface PnftMetadata {
@@ -215,7 +210,6 @@ export function decodePnftMetadata(data: Uint8Array): PnftMetadata | null {
     const count = r.u32();
     if (count === null || count > CREATORS_MAX) return null;
     for (let i = 0; i < count; i++) {
-      // The creator's address, the verified flag (a Borsh bool) and the share.
       if (!r.take(32) || r.flag() === null || r.u8() === null) return null;
     }
   }
@@ -283,7 +277,7 @@ export function decodeNamedRuleSet(data: Uint8Array): NamedRuleSet {
   const unknown: NamedRuleSet = { kind: "unknown" };
   const r = new Reader(data);
   if (r.u8() !== 4) return unknown;
-  if (!r.take(64)) return unknown; // update authority and mint
+  if (!r.take(64)) return unknown;
   for (let i = 0; i < 3; i++) {
     const len = r.u32();
     if (len === null || !r.take(len)) return unknown;
@@ -295,7 +289,7 @@ export function decodeNamedRuleSet(data: Uint8Array): NamedRuleSet {
     const count = r.u32();
     if (count === null || !r.take(count * 34)) return unknown;
   }
-  if (!r.take(2)) return unknown; // primary sale happened, is mutable
+  if (!r.take(2)) return unknown;
   const nonce = r.flag();
   if (nonce === null || (nonce && !r.take(1))) return unknown;
   const standard = r.flag();
@@ -369,8 +363,6 @@ export function policyRentDestination(policyData: Uint8Array): Address {
     policyData.subarray(POLICY_RENT_DESTINATION_OFFSET, POLICY_RENT_DESTINATION_OFFSET + 32),
   );
 }
-
-// ------------------------------------------------------------------------------------------------ instructions
 
 /**
  * `deposit_pnft`: the Player signs, pays for the transfer and the Loan, and the pNFT moves into the Custody. `ruleSet` is
@@ -499,7 +491,6 @@ export async function getReclaimPnftInstructions(input: {
       usdcMint: input.repay.usdcMint,
     });
   } else {
-    // The program's own address in the Config's slot means "not passed"; a transaction cannot carry it as writable.
     const instruction = await getReclaimPnftInstructionAsync({
       ...common,
       config: KASOR_PROGRAM_ADDRESS,
@@ -635,8 +626,6 @@ export async function getForfeitPnftInstructions(input: {
     forfeit,
   ];
 }
-
-// ------------------------------------------------------------------------------------------------ lookup table
 
 /**
  * The addresses of our own lookup table for the pNFT transactions: Collector Crypt's table's entries for the cluster (their

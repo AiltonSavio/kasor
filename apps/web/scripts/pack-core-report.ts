@@ -5,12 +5,7 @@
 // and the whole run takes about an hour. A machine's pool is thousands of cards, so the tier split is a SAMPLE: the
 // first page of each tier, which the service sorts by insured value, highest first. The pulls column is the
 // standard of the machine's last 50 real pulls (`nft_standard` on the winners feed), which is what a Player gets.
-//
-// It also writes the verdicts the app serves (`src/server/pack-core.json`), so the pack row needs no Core check at start.
-// Refreshing them is rerunning this script and committing the JSON; a machine the JSON does not list is checked live.
-//
 //   OUT=<markdown file> CACHE=<json file> [NETWORKS=devnet] pnpm pack-core
-//
 // `MACHINES=pokemon_50,pokemon_250` reads only those machines and writes nothing but OUT: no checked-in verdicts, no fixture,
 // and no generatePack probe, so a partial run cannot overwrite the full table.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -93,7 +88,6 @@ async function owners(net: Net, addresses: string[]): Promise<Map<string, string
   return out;
 }
 
-/** Which of these mints are Collector Crypt pNFTs under an accepted rule set, by their Metadata read on `net`. */
 async function pnftMints(net: Net, mints: string[]): Promise<Set<string>> {
   const found = new Set<string>();
   for (let i = 0; i < mints.length; i += 100) {
@@ -129,10 +123,8 @@ type Row = {
   code: string;
   price: number;
   odds: Record<string, number>;
-  /** `core` counts Core assets and accepted pNFTs; `pnft` the accepted pNFTs alone. */
   tiers: Record<string, { core: number; pnft: number; n: number }>;
   pulls: { core: number; pnft: number; n: number; other: Record<string, number>; unknown: number };
-  /** Per tier, how many sampled cards carry the pack's own franchise in Collector Crypt's "Category" attribute. */
   franchise: Record<string, { match: number; n: number }>;
 };
 
@@ -140,7 +132,6 @@ const rows: Record<Net, Row[]> = { devnet: [], mainnet: [] };
 
 for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
   const body = await cc(net, "/api/machines");
-  // The list the verdicts are written from, kept beside the tests: one checks the verdicts cover every machine in it.
   if (net === "devnet" && !MACHINES) {
     writeFileSync(new URL("../test/fixtures/pack-core-machines-devnet.json", import.meta.url), `${JSON.stringify(body, null, 1)}\n`);
   }
@@ -222,11 +213,6 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
   }
   lines.push("");
 }
-/**
- * The verdict the app serves, decided by the app's own rule (`coreVerdict`) twice: with accepted pNFTs counted, for when the
- * Attestor lends against them, and with them counted as Cards the app cannot hold, for when it does not. A pNFT pull counts only
- * when the tier sample found accepted pNFTs of this machine, as in `machineVerdict`.
- */
 function verdictsOf(r: Row) {
   const notCore = Object.values(r.pulls.other).reduce((a, b) => a + b, 0);
   const compressed = Object.entries(r.pulls.other).reduce((a, [k, v]) => a + (k.startsWith("cnft") ? v : 0), 0);

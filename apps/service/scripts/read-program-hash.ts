@@ -1,4 +1,3 @@
-// Prints the SHA-256 of a deployed upgradeable program, the way the Bot compares it (`CC_BUYBACK_PROGRAM_HASH`). Read only.
 //   RPC_URL=https://api.devnet.solana.com PROGRAM=<cc_buyback program id> pnpm read-program-hash
 import { address, createSolanaRpc, fetchEncodedAccount } from "@solana/kit";
 import { readProgramHash } from "../src/program-hash";

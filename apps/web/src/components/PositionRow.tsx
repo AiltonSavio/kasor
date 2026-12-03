@@ -8,7 +8,6 @@ import type { PositionRead } from "./usePmPosition";
 
 const shares = (micro: number) => (micro / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 2 });
 
-/** One of the wallet's positions as a row: the market, the side with its shares and what they are worth, and how it stands. */
 export function PositionRow({
   title,
   side,
@@ -22,10 +21,8 @@ export function PositionRow({
 }: {
   title: string;
   side: PmSide;
-  /** Undefined while the market and the wallet's balance are being read. */
   read: PositionRead | undefined;
   now: number;
-  /** The signature of a claim that went through. */
   claim?: string;
   busy: boolean;
   canClaim: boolean;

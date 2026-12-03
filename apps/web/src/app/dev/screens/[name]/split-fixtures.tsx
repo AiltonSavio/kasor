@@ -1,4 +1,3 @@
-// DEV ONLY: the Pack Split's screens (ticket 109) with fixed data and no wallet or server, for ui-baseline and design checks.
 "use client";
 
 import { address } from "@solana/kit";

@@ -1,7 +1,3 @@
-// What the Attestor reads of a legacy Card (a Metaplex Token Metadata `NonFungible` of Collector Crypt's collection, an SPL
-// Token mint with no TokenRecord) from the chain. The program decodes these accounts itself and refuses the unusual ones; this
-// reader exists so the Attestor says no in plain words before it signs. It is not the pNFT reader with less in it: there is no
-// rule set and no TokenRecord, and a frozen token account is the one sign that Token Metadata changed the Card in Custody.
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   decodePnftMetadata,
@@ -22,12 +18,10 @@ import { decodeTokenAccount } from "./pnft-asset";
  */
 export const QUOTE_STANDARD_LEGACY = "nft";
 
-/** The SPL Token account state byte of an initialized account is 1, of a frozen one 2. */
 const STATE_OFFSET = 108;
 const STATE_INITIALIZED = 1;
 const STATE_FROZEN = 2;
 
-/** Why a legacy NFT is not a Card the Attestor lends against. */
 export type LegacyProblem =
   | "metadata-unreadable"
   | "not-a-legacy-nft"
@@ -40,11 +34,6 @@ export type LegacyRead = { ok: true } | { ok: false; problem: LegacyProblem; det
 
 const problem = (kind: LegacyProblem, detail: string): LegacyRead => ({ ok: false, problem: kind, detail });
 
-/**
- * What the Metadata says, judged for a Card Collector Crypt sells back: token standard exactly `NonFungible`, no programmable
- * configuration, no collection details, in Collector Crypt's verified collection. The program applies the same test at
- * Deposit and Draw, and also checks the mint and the MasterEdition.
- */
 export function readLegacyMetadata(card: Address, metadata: RawAccount | null): LegacyRead {
   if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS)
     return problem("metadata-unreadable", "the Card has no Token Metadata account");
@@ -63,11 +52,6 @@ export function readLegacyMetadata(card: Address, metadata: RawAccount | null): 
   );
 }
 
-/**
- * The holder keeps the Card cleanly: its associated token account holds exactly one of this mint, is initialized and not
- * frozen, and has no delegate and no close authority. A frozen account is reported on its own, as it is what a change by
- * Token Metadata would look like and the program refuses it with `LegacyCardFrozen`.
- */
 export function readLegacyHolding(input: {
   card: Address;
   holder: Address;

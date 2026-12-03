@@ -1,11 +1,5 @@
 import { explorerTxUrl } from "@/lib/explorer";
 
-/**
- * A small external-link icon beside the thing a transaction proves (a receipt line, a row, a "Collected $3.73" notice), opening
- * it on the explorer in a new tab. It is never placed alone: the words it belongs to sit next to it. Nothing at all without a
- * signature: a stand-in trade or bet has no transaction of its own, and no link is shown that would imply one. `what` names what
- * it opens ("purchase", "sale", "borrow"), for its accessible name.
- */
 export function ExplorerLink({
   signature,
   network,

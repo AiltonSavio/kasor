@@ -1,6 +1,3 @@
-// The pack payment of a Pack Split (ticket 77, ADR 0007): Collector Crypt's own signed pack message, verified by the
-// Ed25519 program; the pack's memo; then our `pay_pack`, which pays the pot to Collector Crypt's treasury and backs it with
-// a reserve from Kasor's reimbursement pool. Kasor's server signs it, and a fee payer pays for it.
 import { createHash } from "node:crypto";
 import {
   AddressLookupTableAccount,
@@ -17,22 +14,18 @@ const MEMO_PROGRAM = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const SIGNATURE_BYTES = 64;
 
-/** The accounts `pay_pack` names. `split`, `escrow` and `reserve` are the split's own; the rest are shared by every split. */
 export type PayPackAccounts = {
   config: PublicKey;
   splitConfig: PublicKey;
   split: PublicKey;
   escrow: PublicKey;
   reserve: PublicKey;
-  /** The PDA `["reimburse_pool"]` that signs for Kasor's reimbursement pool. */
   reimburseAuthority: PublicKey;
-  /** Kasor's reimbursement pool: a program-owned USDC account the program draws each split's reserve from. */
   reimbursePool: PublicKey;
   ccTreasury: PublicKey;
   usdcMint: PublicKey;
 };
 
-/** The accounts every split's payment shares, kept in one lookup table so the payment fits one transaction. */
 export const sharedAddresses = (a: PayPackAccounts): PublicKey[] => [
   a.config,
   a.splitConfig,
@@ -44,7 +37,6 @@ export const sharedAddresses = (a: PayPackAccounts): PublicKey[] => [
   SYSVAR_INSTRUCTIONS_PUBKEY,
 ];
 
-/** Collector Crypt's pack transaction split into its fee payer's signature and the message it signed. */
 export function ccSignedMessage(ccTransaction: Uint8Array): {
   signer: PublicKey;
   signature: Uint8Array;
@@ -62,13 +54,11 @@ const discriminator = (name: string) => createHash("sha256").update(`global:${na
 
 export function payPackTransaction(input: {
   ccTransaction: Uint8Array;
-  /** The pack's memo as it is written on chain: `cc-<uuid>:open`. */
   memo: string;
   program: PublicKey;
   server: PublicKey;
   feePayer: PublicKey;
   accounts: PayPackAccounts;
-  /** When the reservation stops being payable, in seconds; the server's statement that it is fresh. */
   expiry: number;
   lookupTable: PublicKey;
   recentBlockhash: string;

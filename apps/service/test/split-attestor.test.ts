@@ -1,5 +1,3 @@
-// Ticket 77: a Draw that pays for a Pack Split seat. The Attestor co-signs the Draw with the Player's join_split after it, so
-// the Player approves once; a seat that is not there to take is refused before anything is signed, with nothing borrowed.
 import {
   type ExpectedDraw,
   getPackSplitEncoder,
@@ -49,7 +47,6 @@ type SplitFields = {
   owner: Address;
 };
 
-/** A `PackSplit` account as the program stores it: answer 0 held by someone, answer 1 free at `price`. */
 async function splitAccount(at: Address, fields: Partial<SplitFields> = {}): Promise<RawAccount> {
   const someone = (await generateKeyPairSigner()).address;
   const answer = (price: bigint, holder: Address) => ({ price, holder, refunded: false });

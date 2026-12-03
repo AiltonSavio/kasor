@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MARKET_CHIPS, marketDisplay, marketsFor } from "../src/lib/pm/display";
 
-/** Every market our devnet creator had opened, read from devnet on 2026-12-02 (address, on-chain question). */
 const DEVNET_MARKETS = [
   ["ya3qxn3RUdFEwYUEZWoKWkhiTFL6LYuZz8JE3pUU4Cz", "Will the first finalized slot after close be even?"],
   ["BEphj8tQwHiVfCw5cMvMfJmanZQWH5FrmR6MpC4v1BRY", "QA: will the published test result be YES?"],
@@ -17,7 +16,6 @@ const DEVNET_MARKETS = [
   ["3iEJaXtFu45K9MHqvRrs8yUbSRNhUYHevvY9AF94HtHq", "Will the first finalized slot after 00:00 UTC be even?"],
 ] as const;
 
-/** 2026-12-01 15:00 UTC. */
 const NOW = Date.UTC(2026, 11, 1, 15) / 1000;
 const shown = (title: string, market = "unlisted", now = NOW) => marketDisplay({ market, title }, now);
 

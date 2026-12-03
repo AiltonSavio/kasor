@@ -6,7 +6,6 @@ import { factSources } from "@/lib/factSources";
 
 type Fact = { label: string; value: string; source: string; href?: string };
 
-/** What is known about the Card beyond its slab and price; nothing is drawn until the server has facts for it. */
 export function CardData({ card }: { card: string }) {
   const [facts, setFacts] = useState<Fact[]>([]);
   useEffect(() => {

@@ -1,4 +1,3 @@
-// DEV ONLY: the live Card for a bet in each of its states, with fixed data and no chain, for design checks and the layout check.
 "use client";
 
 const DEV_SIGNATURE =
@@ -81,7 +80,6 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
     drawnAt: NOW - 2n * HOUR,
     recoveryAt: NOW + 3n * 24n * HOUR - HOUR,
   };
-  // `?sim` shows the sandbox's simulated bet (the Seeker run's Down) in the same state.
   const simulated = new URLSearchParams(window.location.search).has("sim");
   const bet: StoredBet = scenario.failed
     ? { kind: "failed", card: CARD, loanNumber: loan.loanNumber, owner: PLAYER, message: scenario.failed }

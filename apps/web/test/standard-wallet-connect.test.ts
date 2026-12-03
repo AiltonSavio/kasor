@@ -12,7 +12,6 @@ const ACCOUNT: WalletAccount = {
   features: [],
 };
 
-/** A wallet that offers signing until it connects, and keeps it only when `signsAfterConnect`. */
 function phoneWallet(signsAfterConnect: boolean): Wallet {
   let connected = false;
   const sign = {

@@ -1,5 +1,3 @@
-// Starter funds for the devnet sandbox. Absent from a mainnet build: the handler answers 404 and the module that reads
-// the funder's key is never imported.
 import { NETWORKS } from "@/lib/config";
 
 export const dynamic = "force-dynamic";

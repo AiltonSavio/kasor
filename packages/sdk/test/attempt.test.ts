@@ -13,7 +13,6 @@ const unconfirmed: SeenStatus = { status: "unconfirmed" };
 const landed: SeenStatus = { status: "landed" };
 const refused: SeenStatus = { status: "refused", err: { Custom: 6007 } };
 
-/** A chain that answers each status read from `statuses` in turn (the last one repeats) at one block height. */
 function chain(statuses: (SeenStatus | undefined)[], height = 50n) {
   const asked = { status: 0, height: 0 };
   const port: AttemptChain = {
@@ -136,7 +135,6 @@ describe("waiting for a send to be decided", () => {
     expect(w.slept).toEqual([]);
   });
 
-  /** A chain whose first `failures` status reads throw, then show the send landed. */
   const flaky = (failures: number): AttemptChain => {
     let reads = 0;
     return {

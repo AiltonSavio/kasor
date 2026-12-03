@@ -1,5 +1,3 @@
-// One header on every route, in one order (Ailton, 2026-11-26: on the pack page the wallet stood left of Your Cards, because a
-// pack-page rule reordered the header's items in CSS and the wallet's menu was not the element it named).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

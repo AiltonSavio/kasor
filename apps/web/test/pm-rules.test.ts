@@ -53,7 +53,6 @@ describe("market templates", () => {
       "Yes if more than $250,000 in USDC is paid for packs on 2026-12-05 (00:00 to 24:00 UTC). Otherwise No.",
     );
     expect(rule?.source).toContain("D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk");
-    // the one UTC day (1796428800 to 1796515200) of USDC transfers into the account
     expect(rule?.verifyUrl).toBe(
       "https://solscan.io/account/D9CEogjHA6CpS12F8St9zpSco7pQKJB5uR1RqDsuzQZk?activity_type=ACTIVITY_SPL_TRANSFER&token_address=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&exclude_amount_zero=true&remove_spam=false&block_time%5B%5D=1796428800&block_time%5B%5D=1796515200#transfers",
     );

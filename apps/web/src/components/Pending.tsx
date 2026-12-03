@@ -1,4 +1,3 @@
-/** A brass check that draws itself: the mark of a thing that went through. */
 export function Check() {
   return (
     <svg className="check-mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none">

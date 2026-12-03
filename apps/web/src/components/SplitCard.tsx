@@ -9,10 +9,6 @@ import { splitCard } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
 import { splitPackPath } from "@/lib/routes";
 
-/**
- * The split card under Rip (ticket 77, mockup M4), where Pack Splits run and the pack has questions: Split this pack, how many
- * splits are filling and the cheapest seat. It opens the pack's split screen.
- */
 export function SplitCard({ pack }: { pack: Pack }) {
   const questions = useSplitQuestions(pack.code);
   const canSplit = (questions?.length ?? 0) > 0;

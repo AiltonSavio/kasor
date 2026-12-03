@@ -1,7 +1,6 @@
 import type { PredictChoice, PredictOption } from "./markets";
 
 export const PREDICTION_API = "https://api.jup.ag/prediction/v1";
-/** The deposit token: USDC, the Loan's own money. */
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 export type OrderRequest = {
@@ -9,15 +8,10 @@ export type OrderRequest = {
   marketId: string;
   isYes: boolean;
   isBuy: true;
-  /** USDC base units as a string. */
   depositAmount: string;
   depositMint: typeof USDC_MINT;
 };
 
-/**
- * The body of `POST /orders` for one buy. The Player owns the order and pays in USDC. A round is bought by picking its Up or Down
- * market and always as YES; any other market offers NO only where the listing gave a NO price.
- */
 export function buildOrderRequest(input: {
   owner: string;
   choice: PredictChoice;
@@ -47,23 +41,18 @@ export function buildOrderRequest(input: {
 }
 
 export type PlacedOrder = {
-  /** Base64 transaction, unsigned: the Player signs it. */
   transaction: string;
   requiredSigners: string[];
-  /** The order and position accounts; a round settles in the swap itself and returns neither. */
   orderPubkey: string | null;
   positionPubkey: string | null;
-  /** The order's own token account, and the id Jupiter gave the order (it appears inside the order instruction). */
   orderAtaPubkey: string | null;
   externalOrderId: string | null;
-  /** The blockhash's last valid height, after which the transaction can no longer land. */
   lastValidBlockHeight: bigint | null;
   contractsMicro: bigint | null;
   costUsd: bigint | null;
   feeUsd: bigint | null;
   maxBuyPriceUsd: bigint | null;
   payoutUsd: bigint | null;
-  /** Passed back unchanged to `POST /execute`. */
   execution: { endpoint: string; context: { type: string } & Record<string, unknown> };
 };
 
@@ -78,7 +67,6 @@ const big = (v: unknown): bigint | null =>
       : null;
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
-/** Reads `POST /orders`. The amounts stay exact: micro-contracts and micro-USD strings become bigints. */
 export function parseOrderResponse(body: unknown): PlacedOrder {
   const b = obj(body);
   const transaction = text(b?.transaction);
@@ -126,7 +114,6 @@ export type OrderRefusal = {
   message: string | null;
 };
 
-/** Sorts a refused `POST /orders` by what the app can do about it. The country block's reply body has not been seen; its status is. */
 export function classifyOrderError(status: number, body: unknown): OrderRefusal {
   const b = obj(body);
   const apiCode = text(b?.code);

@@ -1,5 +1,3 @@
-// Ticket 46: a winning bet's payout and the Repay in one approval: the winnings arrive first, the Repay takes what is owed from
-// them, and the Card comes back. Either both happen or neither does.
 import { PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@kasor/sdk";
 import {
   type Address,
@@ -20,14 +18,12 @@ import { collectAndRepay, collectAndRepayInstructions, netAfterRepay } from "../
 import { reclaimInstructions } from "../src/lib/standardTx";
 import { MAX_TRANSACTION_BYTES, TransactionTooLarge } from "../src/lib/txs";
 
-/** An instruction as the chain sees it: program, accounts with their roles, data. Signer objects are left out. */
 const shape = (ix: Instruction) => ({
   program: ix.programAddress,
   accounts: ix.accounts?.map((a) => [a.address, a.role]),
   data: Buffer.from(ix.data ?? []).toString("hex"),
 });
 
-/** The wire size of a transaction the Player pays for, holding `instructions`, with no lookup table. */
 const sizeOf = (instructions: Instruction[]) =>
   getTransactionEncoder().encode(
     compileTransaction(
@@ -95,7 +91,6 @@ describe("collecting winnings and repaying in one approval", () => {
       winnings: 9_510_419n,
     });
     expect(instructions[0]?.programAddress).toBe(PM_AMM_PROGRAM_ADDRESS);
-    // claim_winnings, then the amount: 9,510,419 as a little-endian u64
     expect(Buffer.from(instructions[0]?.data ?? []).toString("hex")).toBe("a1d7183b0eecf2dd131e910000000000");
     expect(instructions.slice(1).map(shape)).toEqual(
       (await reclaimInstructions({ loan, player, ruleSet: null })).map(shape),
@@ -122,7 +117,6 @@ describe("collecting winnings and repaying in one approval", () => {
       market,
       winnings: 1n,
     });
-    // 1,142 bytes on 2026-12-01
     expect(sizeOf(instructions)).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
   });
 
@@ -156,7 +150,6 @@ describe("taking winnings and repaying, as sent", () => {
   }
 
   it("takes every winning token the wallet holds in the market and repays only this Card's Loan (two Loans, one market)", async () => {
-    // Ana holds 8 winning YES from Card A and 12 from Card B: the redemption is the wallet's 20, the Repay is Card A's alone
     const { deps, built } = seams({ balance: 20_000_000n });
     expect(await collectAndRepay(wallet(player), loan, { market, shown: 20_000_000n }, deps)).toBe("SIG");
     const [claim, ...repay] = built[0]?.instructions ?? [];

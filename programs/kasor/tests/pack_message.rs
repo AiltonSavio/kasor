@@ -1,5 +1,3 @@
-// Ticket 77, ADR 0007: Collector Crypt's own pack message, as `pay_pack` reads it. The fixture holds unpaid pack
-// transactions Collector Crypt generated on devnet on 2026-11-30 (ticket 61), copied from apps/web/test/fixtures.
 use anchor_lang::error::Error;
 use base64::Engine;
 use kasor::errors::KasorError;
@@ -56,7 +54,6 @@ fn reads_who_asked_for_the_pack_what_it_costs_and_where_the_money_goes() {
     }
 }
 
-/// The name of the error `parse_pack_message` refuses `message` with; panics when it accepts it.
 fn refusal(message: &[u8], case: &str) -> String {
     match parse_pack_message(message) {
         Ok(_) => panic!("{case}: accepted"),
@@ -81,7 +78,6 @@ fn refuses_any_message_that_is_not_exactly_a_pack_payment() {
     let mut memo = real.clone();
     memo[memo_at + 3] = b'Z';
     assert_eq!(refusal(&memo, "a memo that is not a pack memo"), malformed);
-    // the transfer's ten data bytes come right before the last instruction (program, no accounts, nine bytes of data)
     let transfer_at = real.len() - 12 - 10;
     assert_eq!(real[transfer_at], 12, "transferChecked");
     let mut decimals = real.clone();

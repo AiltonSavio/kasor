@@ -43,7 +43,6 @@ export function MarketRow({
   disabled?: boolean;
   onSelect: () => void;
   children: ReactNode;
-  /** Under the row's button, not inside it: a link cannot sit inside a button. */
   footer?: ReactNode;
 }) {
   return (
@@ -66,7 +65,6 @@ export function MarketRow({
   );
 }
 
-/** Step one: up to six events as compact rows, or the loading, error and nothing-fits states. */
 export function PredictionList({
   state,
   choices,
@@ -86,7 +84,6 @@ export function PredictionList({
   onSelect: (eventId: string) => void;
   onRetry: () => void;
   onBackToPerps: () => void;
-  /** How long before the Deadline a market must close on this network; the sentence below reads the same constant the rule does. */
   gapSeconds: bigint;
 }) {
   if (state === "loading") {
@@ -171,7 +168,6 @@ export function PredictionList({
   );
 }
 
-/** The arrow of an answer key. */
 function KeyArrow({ dir }: { dir: "up" | "down" }) {
   return (
     <svg className="answer-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -186,11 +182,6 @@ function KeyArrow({ dir }: { dir: "up" | "down" }) {
   );
 }
 
-/**
- * Step two's top (round 19, "B · The question"): the market asked as a question in the serif, a small line with the series and
- * when it closes, a strike selector for a price event, and the answers as big stacked keys: a physical pill with an arrow, the
- * answer and its price, brass with a check when picked. They look nothing like the plain figures under them.
- */
 export function PredictionOutcomes({
   choice,
   strikeId,
@@ -203,7 +194,6 @@ export function PredictionOutcomes({
   choice: PredictChoice;
   strikeId: string | undefined;
   outcomeKey: string | undefined;
-  /** "closes in 5 min" */
   closes: string;
   disabled?: boolean;
   onStrike: (marketId: string) => void;

@@ -7,15 +7,12 @@ import {
   type ShareFonts,
 } from "./shareCard";
 
-/** The address a shared post links to: the public one once it is set at build time (ticket 25), else this page's own. */
 export function shareSite(): string {
   return process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin;
 }
 
-/** The Kasor seal in the card's footer. */
 const SEAL = "/brand/kasor-seal.svg";
 
-/** An image from our own origin, so drawing it leaves the canvas readable; none when it does not load. */
 function loadImage(src: string | undefined): Promise<HTMLImageElement | undefined> {
   if (!src) return Promise.resolve(undefined);
   return new Promise((resolve) => {
@@ -27,7 +24,6 @@ function loadImage(src: string | undefined): Promise<HTMLImageElement | undefine
   });
 }
 
-/** The page's own typefaces (next/font names them), loaded before they are drawn. */
 async function pageFonts(): Promise<ShareFonts | undefined> {
   const style = getComputedStyle(document.body);
   const sans = style.getPropertyValue("--font-sans").trim();
@@ -43,7 +39,6 @@ async function pageFonts(): Promise<ShareFonts | undefined> {
   return fonts;
 }
 
-/** A Rip + Trade card as a PNG, drawn in this browser. The Card's picture comes through our own route. */
 export async function renderShareImage(
   content: ShareCardContent,
   input: { imageUrl?: string },

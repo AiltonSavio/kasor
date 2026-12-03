@@ -25,7 +25,6 @@ describe("the Kasor seal", () => {
   });
 
   it("keeps the K well inside the scallops", () => {
-    // the K's outline is absolute M, L, Q, H and V commands: every point it reaches stays clear of the edge
     let x = 0;
     let y = 0;
     for (const [, cmd, args] of SEAL_K.matchAll(/([MLQHVZ])([^MLQHVZ]*)/g)) {

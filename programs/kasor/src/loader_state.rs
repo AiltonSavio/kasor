@@ -1,7 +1,3 @@
-//! The upgradeable loader's two accounts that `initialize` reads, decoded by hand. Anchor's `ProgramData` and
-//! `Program::programdata_address` decode them with bincode, which links serde's decoder and its float formatting into
-//! the program. This decoder accepts and refuses exactly the bytes `bincode::deserialize::<UpgradeableLoaderState>`
-//! does (`tests/loader_state.rs` compares the two), and the errors below are the ones Anchor returned.
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::bpf_loader_upgradeable;
 
@@ -69,7 +65,6 @@ pub fn programdata_address(program: &AccountInfo) -> Result<Option<Pubkey>> {
     }
 }
 
-/// Anchor's `ProgramData`, without bincode.
 #[derive(Clone)]
 pub struct UpgradeableProgramData {
     pub slot: u64,

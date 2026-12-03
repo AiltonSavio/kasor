@@ -1,4 +1,3 @@
-/** What a finger on the pack means, wherever on the pack it lands: a tap, a sideways swipe, or an up-down drag. */
 export const MOVE_PX = 10;
 
 export type Point = { x: number; y: number };

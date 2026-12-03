@@ -258,9 +258,6 @@ pub enum KasorError {
     LegacyEncumbered,
 }
 
-/// The error `anchor_lang::error!(code)` builds, made in one place. `error!` writes the name, the message, the origin
-/// and the conversion out at every call, about 160 bytes of program each; this function is called instead. Through
-/// `#[track_caller]` its origin is the caller's file and line, the same ones `error!` written there would log.
 #[inline(never)]
 #[track_caller]
 pub(crate) fn fail(code: KasorError) -> Error {
@@ -277,14 +274,12 @@ pub(crate) fn fail(code: KasorError) -> Error {
     })
 }
 
-/// The error `require_keys_eq!(left, right, code)` returns: `fail(code)` with both keys.
 #[inline(never)]
 #[track_caller]
 pub(crate) fn fail_keys(code: KasorError, left: Pubkey, right: Pubkey) -> Error {
     fail(code).with_pubkeys((left, right))
 }
 
-/// `require!(invariant, code)` through `fail`: the same error, code and logged origin.
 macro_rules! check {
     ($invariant:expr, $code:expr $(,)?) => {
         if !($invariant) {
@@ -294,7 +289,6 @@ macro_rules! check {
 }
 pub(crate) use check;
 
-/// `require_keys_eq!(left, right, code)` through `fail_keys`: the same error, code, keys and logged origin.
 macro_rules! check_keys_eq {
     ($left:expr, $right:expr, $code:expr $(,)?) => {{
         let (left, right): (Pubkey, Pubkey) = ($left, $right);
@@ -312,8 +306,7 @@ mod tests {
     use KasorError as E;
     const C: KasorError = E::WrongLegacyAccount;
 
-    // Each pair runs our macro and Anchor's on one line, so `line!()` and `fail`'s caller name the same line. The code is
-    // written as a path, as the program writes it: Anchor's macros read a single token as a variant of their own errors.
+    // Anchor's macros read a single token as a variant of their own errors.
     #[rustfmt::skip]
     const INVARIANT: [fn(bool) -> Result<()>; 2] = [|ok| { check!(ok, E::WrongLegacyAccount); Ok(()) }, |ok| { require!(ok, E::WrongLegacyAccount); Ok(()) }];
     #[rustfmt::skip]
@@ -344,7 +337,6 @@ mod tests {
         assert!(ours.contains("errors.rs"), "{ours}");
     }
 
-    /// Each pair is built on one line, so `error!`'s `line!()` and `fail`'s caller are the same line.
     #[test]
     fn fail_builds_what_error_builds_at_the_same_place() {
         let k = (Pubkey::new_unique(), Pubkey::new_unique());

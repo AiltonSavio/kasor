@@ -6,7 +6,6 @@ import { fetchRipFacts } from "../src/lib/ripDetails";
 const CARD = "BfR29tw1567NMYz28t8Ax3iqU4KkLhLiBDr1YjyTeUnE";
 const FACTS = { facts: [{ label: "Year", value: "2001", source: "Collector Crypt" }], fullName: "Machamp" };
 
-/** A fetch that answers when `open` is called, and counts what it was asked. */
 function gated(body: unknown, status = 200) {
   const asked: string[] = [];
   let open: () => void = () => undefined;
@@ -21,8 +20,6 @@ function gated(body: unknown, status = 200) {
   return { asked, open: () => open(), doFetch };
 }
 
-// Review of ticket 54: one Card's screen asked /api/cards/<card>/data four times at once (its facts, its name, its
-// figures and the rip's details).
 describe("the Card's facts from our own route", () => {
   it("are asked once for everything on screen that wants them at the same moment", async () => {
     const { asked, open, doFetch } = gated(FACTS);
@@ -56,7 +53,6 @@ describe("the Card's facts from our own route", () => {
   });
 });
 
-// Re-review: the request is shared, so one that stalls held everything on screen that asked for that Card.
 describe("a request for a Card's facts that gets no answer", () => {
   it("is given up after its time limit, and the next ask starts a new one", async () => {
     const asked: string[] = [];

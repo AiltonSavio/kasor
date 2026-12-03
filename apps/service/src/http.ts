@@ -36,9 +36,7 @@ async function readBody(request: IncomingMessage): Promise<string> {
 }
 
 export interface ServerOptions {
-  /** Requests to `/attest` allowed per remote address in a minute. Default 30. */
   rateLimitPerMinute?: number;
-  /** Milliseconds; for tests. */
   now?: () => number;
 }
 
@@ -53,7 +51,6 @@ export function createAttestorServer(deps: AttestDeps, logger: Logger, options: 
   const limit = options.rateLimitPerMinute ?? 30;
   const now = options.now ?? Date.now;
   const windows = new Map<string, { start: number; count: number }>();
-  /** True when this address has used up its requests for the current minute. */
   const limited = (who: string) => {
     const at = now();
     if (windows.size > 1_000) {

@@ -1,4 +1,3 @@
-// Shared by the devnet scripts: RPC, keys, sending a transaction, and asking Collector Crypt for a Quote.
 import { readFileSync } from "node:fs";
 import {
   type Address,
@@ -28,7 +27,6 @@ export const RENT_VAULT = address("HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"
 
 export const rpc = createSolanaRpc(RPC);
 
-/** A key file holds a 64-byte secret key as a JSON array. */
 export async function signerFrom(path: string | undefined): Promise<TransactionSigner> {
   if (!path) throw new Error("a key file path is missing");
   return createKeyPairSignerFromBytes(new Uint8Array(JSON.parse(readFileSync(path, "utf8"))));
@@ -84,7 +82,6 @@ export async function sizeOf(
   );
 }
 
-/** The Buyback Window's end for a Card, as unix seconds. */
 export async function windowEnd(card: Address): Promise<bigint> {
   const available = (await (await fetch(`${API}/api/buyback/available?nft=${card}`)).json()) as {
     available: boolean;
@@ -94,7 +91,6 @@ export async function windowEnd(card: Address): Promise<bigint> {
   return BigInt(Math.floor(Date.parse(available.buybackExpiresAt) / 1000));
 }
 
-/** A fresh Quote naming the Card's Custody as the seller. */
 export async function quoteFor(card: Address): Promise<CollectorCryptSettleQuote> {
   const [custody] = await findKasorPda("custody", card);
   const response = await fetch(`${API}/api/buyback`, {

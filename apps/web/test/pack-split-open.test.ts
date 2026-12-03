@@ -1,5 +1,3 @@
-// Ticket 77, ADR 0006/0007: opening a Pack Split. The server co-signs only its own prices, for a machine it offers and a
-// question the machine's history can price. The tests decode the transaction the server signed.
 import { createHash } from "node:crypto";
 import {
   getOpenSplitInstructionDataDecoder,
@@ -64,7 +62,6 @@ function deps(over: Partial<OpenSplitDeps> = {}) {
   return { d, records };
 }
 
-/** The open_split instruction's data and the server's signature check, read back from the transaction's bytes. */
 async function signedOpen(transaction: string) {
   const tx = getTransactionDecoder().decode(getBase64Encoder().encode(transaction));
   const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
@@ -100,7 +97,6 @@ describe("opening a split", () => {
     expect(signed.data.answer).toBe(1);
     expect(signed.data.buybackBps).toBe(8_500);
     expect(signed.data.questionKind).toBe(0);
-    // sha256("pokemon_50"), from sha256sum
     expect(Buffer.from(signed.data.machine).toString("hex")).toBe(
       "6e63ba9dc59e40c27cb7435d3e9769d0ce654bba503e80ac7ba03dc965d87485",
     );
@@ -132,7 +128,6 @@ describe("opening a split", () => {
     };
     const [record] = records;
     expect(recordMatches(record, onChain)).toBe(true);
-    // a damaged line: another question, another machine, another opener
     expect(recordMatches({ ...record, questionId: "tier" }, onChain)).toBe(false);
     expect(recordMatches({ ...record, questionId: "rookie" as "tier" }, onChain)).toBe(false);
     expect(recordMatches({ ...record, machine: "pokemon_25" }, onChain)).toBe(false);
@@ -145,7 +140,6 @@ describe("opening a split", () => {
     if (!reply.ok) throw new Error(reply.message);
     const { data } = await signedOpen(reply.transaction);
     const v1 = { ...records[0], rules: "pack-split-answers-v1" };
-    // the question hash as open_split wrote it under v1: rules|question|split id|opener|snapshot (ADR 0007)
     const question = createHash("sha256")
       .update(`pack-split-answers-v1|gen1|${data.splitId}|${PLAYER}|${v1.snapshot}`)
       .digest();
@@ -201,7 +195,6 @@ describe("opening a split", () => {
   });
 
   it("refuses a machine whose pulls are not Core often enough for the split to move the Card", async () => {
-    // pokemon_50's checked-in devnet verdict on 2026-11-26: 92.33% Core
     const low = deps({ coreShare: () => 0.9233 });
     expect(
       await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, low.d),
@@ -223,7 +216,6 @@ describe("opening a split", () => {
   });
 
   it("refuses a question the machine's history cannot price", async () => {
-    // the 25 pulls hold one Epic
     const { d } = deps();
     const reply = await openSplit({ player: PLAYER, machine: "pokemon_50", question: "tier", answer: 0 }, d);
     expect(reply).toMatchObject({ ok: false, reason: "question-not-offered" });

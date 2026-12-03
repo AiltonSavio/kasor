@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { drawLimit, formatDeadline, formatTimeLeft, type Limits, summarise } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { getSplit, getSplitPrices } from "@/lib/packSplit/client";
 import type { SeatTarget } from "@/lib/packSplit/types";
 import { formatPrice } from "@/lib/packSplit/view";
+import { useOnChange } from "@/lib/useOnChange";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Tile } from "./Tile";
 import type { SeatChoice } from "./TradeTicket";
 
-/** The seat as the ticket reads it: the question, the answer and its price, and whether it can still be taken. */
-/** For a split that is filling, `closesAt` is when it stops taking Players, checked against the ticket's own clock. */
 type SeatRead = {
   address: string;
   title: string;
@@ -24,7 +23,6 @@ type SeatRead = {
   closesAt?: bigint;
 };
 
-/** A free answer of a split that is filling, at the split's price; or an answer of a new split, at today's price. */
 async function readSeat(seat: SeatTarget): Promise<SeatRead | null> {
   if ("split" in seat) {
     const split = await getSplit(seat.split);
@@ -55,12 +53,6 @@ async function readSeat(seat: SeatTarget): Promise<SeatRead | null> {
 const seatKey = (seat: SeatTarget) =>
   "split" in seat ? `${seat.split}:${seat.answer}` : `${seat.machine}:${seat.question}:${seat.answer}`;
 
-/**
- * The Borrow ticket for a Pack Split seat (ticket 77): the Loan's principal is the seat's price. A seat in a split that is
- * filling is borrowed for and taken in one approval; a new split is opened after the Loan pays out, in a second. The fee and
- * the Deadline are the same as for any Loan of that amount on this Card. Pressed on the split screen, it borrows as soon as
- * its terms are read.
- */
 export function SeatTicket({
   reveal,
   limits,
@@ -81,29 +73,26 @@ export function SeatTicket({
   cannotBorrow?: string;
   onBorrow: (choice: SeatChoice) => void;
   onBack: () => void;
-  /** The price the split screen showed when its Borrow & take was pressed for this seat: the ticket presses at that price. */
   pressedAt?: bigint;
   onPressUsed?: () => void;
 }) {
   const key = seatKey(seat);
   const [read, setRead] = useState<{ key: string; seat: SeatRead | null }>();
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` names the seat; the object is new on every render
-  useEffect(() => {
+  useOnChange(key, (forKey) => {
     let live = true;
     setRead(undefined);
     readSeat(seat).then(
-      (s) => live && setRead({ key, seat: s }),
-      () => live && setRead({ key, seat: null }),
+      (s) => live && setRead({ key: forKey, seat: s }),
+      () => live && setRead({ key: forKey, seat: null }),
     );
     const timer = setInterval(() => setNow(BigInt(Math.floor(Date.now() / 1000))), 15_000);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [key]);
+  });
 
-  // only the seat this ticket names: a read of another seat (the address just changed) is never shown or acted on
   const split = read?.key === key ? read.seat : undefined;
   const answer = split ? { label: split.label } : undefined;
   const price = split?.price;
@@ -128,9 +117,7 @@ export function SeatTicket({
     !busy && problem === undefined && price !== undefined && summary?.deadline.ok === true && answer;
   const press = () => {
     if (!ready || !split || price === undefined || !summary?.deadline.ok || !answer) return;
-    // the clock above ticks every 15 s: a split that stopped taking Players since is not borrowed for
     if (split.closesAt !== undefined && split.closesAt <= BigInt(Math.floor(Date.now() / 1000))) return;
-    // the seat is the one on screen: this split (or this new split's question) and answer, at the price shown
     onBorrow({
       principal: price,
       minDeadline: summary.deadline.deadline,
@@ -142,21 +129,20 @@ export function SeatTicket({
     });
   };
   const started = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: presses once, when the terms the split screen showed are read
+  const settlePress = useEffectEvent((borrowable: boolean) => {
+    if (pressedAt === undefined) return;
+    started.current = true;
+    onPressUsed?.();
+    if (borrowable && price === pressedAt) press();
+  });
   useEffect(() => {
-    if (started.current || pressedAt === undefined) return;
-    // read and not borrowable (gone, taken, too little time): the press is let go and the ticket shows why
+    if (started.current) return;
     if (split !== undefined && problem !== undefined) {
-      started.current = true;
-      onPressUsed?.();
+      settlePress(false);
       return;
     }
     if (!ready) return;
-    started.current = true;
-    // used once, whatever it finds: the ticket shown again (Back after a decline) waits for the Player's own press
-    onPressUsed?.();
-    // a price other than the one pressed for is shown, and waits for the Player's own press
-    if (price === pressedAt) press();
+    settlePress(true);
   }, [ready, problem, split]);
 
   return (

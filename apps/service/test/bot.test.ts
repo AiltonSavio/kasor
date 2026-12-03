@@ -16,7 +16,6 @@ describe("waiting for the Deadline", () => {
     expect(h.events("loan-discovered")).toHaveLength(1);
     expect(h.quoteCalls).toBe(0);
     expect(h.sent).toHaveLength(0);
-    // the Deadline (plus slack) comes before the next discovery pass
     expect(wake).toBe(T0 + 600 + 2);
     h.at(300);
     expect(await h.bot.tick()).toBe(T0 + 600 + 2);
@@ -61,14 +60,12 @@ describe("settling at the Deadline", () => {
     expect(accounts).toContain(POLICY);
     expect(accounts).toContain(USDC_MINT);
     expect(accounts).toContain(h.signer.address);
-    // a stranger credits the Player's Claim account and never names the Player's own USDC account
     expect(accounts).toContain(await findClaimTokenAddress(loanPlayer, USDC_MINT));
     expect(accounts).not.toContain(await ata(loanPlayer));
     const data = getSettleInstructionDataDecoder().decode(settle?.data ?? new Uint8Array());
     expect(data.expectedLoanNumber).toBe(2n);
     expect(h.events("loan-settled")).toHaveLength(1);
     expect(h.events("loan-settled")[0]?.fields).toMatchObject({ signature: "SIG", price: "28050000" });
-    // done: later ticks do nothing about it
     h.at(700);
     await h.bot.tick();
     h.at(2_000);
@@ -143,7 +140,6 @@ describe("a Quote it could not get", () => {
       expect(h.sent).toHaveLength(0);
       expect(h.events("quote-unavailable")).toHaveLength(1);
       expect(h.events("quote-unavailable")[0]?.fields).toMatchObject({ cause, card: CARD });
-      // the first retry comes one base delay later (the random source is fixed at the middle: no jitter)
       expect(wake).toBe(T0 + 602 + 15);
       expect(h.alerts).toHaveLength(0);
     },
@@ -212,7 +208,6 @@ describe("a price below the Floor", () => {
       recovering: false,
     });
     expect(wake).toBe(T0 + 602 + 15);
-    // the price recovers
     h.quote = below("28050000");
     h.now = wake;
     await h.bot.tick();
@@ -229,7 +224,7 @@ describe("a price below the Floor", () => {
 
   it("from the recovery time settles at any price that covers principal plus fee, and not below it", async () => {
     const h = await Harness.create({ recoveryAt: BigInt(T0 + 610) }, { discoveryIntervalSecs: 1_000_000 });
-    h.quote = below("20200000"); // exactly principal 20 + fee 0.2
+    h.quote = below("20200000");
     await h.bot.tick();
     h.at(609);
     await h.bot.tick();
@@ -385,7 +380,6 @@ describe("a Loan it could not settle before the window ends", () => {
     });
     expect(h.events("unsettled-at-window-end")).toHaveLength(1);
     expect(h.events("unsettled-at-window-end")[0]?.level).toBe("error");
-    // the Grace Period: one attempt an hour here (a few a day by default), never a tight loop, and no second alert
     const calls = h.quoteCalls;
     let wake = await h.bot.tick();
     expect(wake - h.now).toBeLessThanOrEqual(3_600);
@@ -408,7 +402,6 @@ describe("a Loan it could not settle before the window ends", () => {
     h.now = T0 + 1_000;
     await h.bot.tick();
     expect(h.alerts).toHaveLength(1);
-    // two days after the window ended the buyback answers again
     h.quote = () => ({
       kind: "quote",
       quote: { ...REAL_QUOTE, price: "28050000" } as unknown as CollectorCryptSettleQuote,
@@ -438,7 +431,6 @@ describe("a Loan it could not settle before the window ends", () => {
     const h = await Harness.create({ deadline: BigInt(T0 - 5_000), windowEnd: BigInt(T0 - 10) });
     await h.bot.tick();
     expect(h.alerts).toHaveLength(1);
-    // one attempt, then the Grace Period's slow cadence
     expect(h.quoteCalls).toBe(1);
   });
 

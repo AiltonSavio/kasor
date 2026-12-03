@@ -30,7 +30,6 @@ pub struct Claim<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Moves everything in the Player's Claim account to an account of the Player's. The Claim account stays open.
 pub fn claim_handler(ctx: Context<Claim>) -> Result<()> {
     let a = &ctx.accounts;
     let amount = a.claim_token.amount;

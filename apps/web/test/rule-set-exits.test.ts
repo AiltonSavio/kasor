@@ -1,6 +1,3 @@
-// Repay, Take back and Give up read the rule set the way the program and the Bot do: a Metadata that a stricter reader refuses
-// (a token standard Metaplex does not define) still gives an exit, built with whichever of the Foundation's rule set and none
-// the network accepts. The strict decoder stopped the Player here before.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { decodePnftMetadata, FOUNDATION_RULE_SET_ADDRESS } from "@kasor/sdk";
@@ -37,7 +34,6 @@ vi.mock("../src/lib/chain", async (importActual) => {
         send: async () => {
           const bytes = new Uint8Array(Buffer.from(b64, "base64"));
           hoisted.simulated.push(bytes);
-          // the network accepts the attempt numbered `acceptCall` (the first is the Foundation's rule set, the second none)
           const accepted = hoisted.simulated.length - 1 === hoisted.acceptCall;
           if (hoisted.simulateThrows)
             throw new Error("429 Too Many Requests: rate limited by api.devnet.solana.com");
@@ -123,7 +119,6 @@ const real = new Uint8Array(
 const MINT = decodePnftMetadata(real)?.mint as Address;
 const PLAYER = address("2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow");
 
-/** The real Metadata with a token standard Metaplex does not define: the strict decoder refuses it, the lenient one says unknown. */
 function undefinedStandard(): Uint8Array {
   const d = new Uint8Array(real);
   const view = new DataView(d.buffer);

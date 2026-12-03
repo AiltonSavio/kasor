@@ -13,7 +13,6 @@ import { PmPosition } from "./PmPosition";
 import { PositionRow } from "./PositionRow";
 import { usePmPosition } from "./usePmPosition";
 
-/** One holding as a row, named by its market's short title, with its own reading and claim. */
 export function HoldingRow({ position }: { position: Holding & { owner: string } }) {
   const { read, claim, busy, error, claimWinnings, canClaim } = usePmPosition(position);
   const now = Math.floor(Date.now() / 1000);
@@ -40,12 +39,9 @@ export function PmWalletPositions({
   payoutHere = true,
 }: {
   owner: string;
-  /** One market's screen: its holdings only, under "Your bet". */
   only?: string;
   onRead?: (result: { owner: string; closed: ClosedSides }) => void;
-  /** Show the holdings as compact rows under a "Your positions" heading (the Predictions page) instead of one section each. */
   rows?: boolean;
-  /** False beside an open Loan: winnings are taken with its Repay (ticket 46), never paid out on their own there. */
   payoutHere?: boolean;
 }) {
   const [result, setResult] = useState<{ owner: string; holdings: Holding[]; failed?: boolean }>();

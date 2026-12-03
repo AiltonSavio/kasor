@@ -9,18 +9,12 @@ import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
 
-/**
- * What the server knows about this wallet's paid packs that the rest of Your Cards does not show yet: the pack still
- * opening, with its one sentence, and each Card the server delivered that has no row of its own on the screen (the
- * chain index or the price has not caught up). A row here goes away when a normal row for that Card renders.
- */
 export function PendingPacks({
   purchases,
   shown,
   now,
 }: {
   purchases: readonly PurchaseView[];
-  /** Cards the screen already shows a row for, or knows were sold. */
   shown: ReadonlySet<string>;
   now: number;
 }) {

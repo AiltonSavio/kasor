@@ -1,7 +1,3 @@
-// Referral payouts (ticket 43): each code's rips and borrows that completed in a period, from the referral file. The server
-// credits them as they complete (its referral lane, every two minutes); this only reads. The rev-share rate is not set here:
-// this gives the volume it applies to.
-//
 //   REFERRAL_DB_FILE=<file> [NEXT_PUBLIC_NETWORK=mainnet] pnpm exec tsx scripts/referrals-report.ts \
 //     [--from 2026-12-01] [--to 2027-01-01]
 import { NETWORK, type Network } from "../src/lib/config";

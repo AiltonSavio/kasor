@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 53: Sell from a Card's own screen (and from the Reveal after a rip, which is the same screen) runs on the same wait as
-// Borrow: two real steps, a tick only when the sale is confirmed, a failure that stays with Try again, a double tap that sells once.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +12,6 @@ const REAL_SIGNATURE =
   "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";
 const hoisted = vi.hoisted(() => ({
   sales: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void; wallet: unknown }[],
-  /** When on, the sale asks the wallet to sign first, as the real one does, and records what it would have sent. */
   signFirst: false,
   signs: [] as ((bytes: Uint8Array) => void)[],
   submitted: [] as Uint8Array[],

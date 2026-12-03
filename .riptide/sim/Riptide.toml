@@ -1,7 +1,3 @@
-# Riptide guided simulation bootstrap manifest for Kasor.
-# Executes the real compiled kasor.so alongside the real checked-in
-# cc_buyback.so and mpl_core.so fixtures from programs/kasor/tests/fixtures/.
-
 [[sim.programs]]
 address = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF"
 program = "../../programs/kasor/tests/fixtures/programs/cc_buyback.so"
@@ -36,10 +32,6 @@ filename = "../../programs/kasor/tests/fixtures/accounts/usdc_mint.json"
 address = "HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"
 filename = "../../programs/kasor/tests/fixtures/accounts/rent_vault.json"
 
-# Exogenous stress axis: drop in Collector Crypt's buyback quote price between
-# Draw ($38 opening quote, 90% launch share = $34.20 principal, 1% fee = $34.542 debt)
-# and permissionless settlement across the two-tier window (deadline floor ->
-# recovery_at debt floor -> 10-day forfeit_start), in 1% steps from 0 to 15%.
 [sim.sweep]
 name = "buyback_price_drop_bps"
 values = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500]

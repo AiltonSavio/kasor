@@ -19,9 +19,7 @@ import { SplitCard } from "./SplitCard";
 import { WhatsInside } from "./WhatsInside";
 
 export type PackScreenProps = {
-  /** The packs the chosen chip shows; undefined while the list loads. */
   packs: Pack[] | undefined;
-  /** How many packs there are in all: a chip with none of its own says so and offers All. */
   total: number;
   chips: readonly Chip[];
   chip: string;
@@ -30,33 +28,22 @@ export type PackScreenProps = {
   onRetryPacks: () => void;
   index: number;
   onIndex: (next: number) => void;
-  /** A tap on the centre pack: open its own screen. */
   onOpen: (pack: Pack) => void;
-  /** "Your share is ready", above the carousel. */
   collect: ReactNode;
-  /** The rip button's state. */
   rip: {
     label: string;
     disabled: boolean;
     hint?: ReactNode;
-    /** A line under the button (ticket 112: any token pays the rest). */
     footnote?: ReactNode;
     onRip: (pack: Pack) => void;
   };
   error?: string;
-  /** After a pack sold out or paused at Rip: the next pack of its category. */
   offer?: RipOffer;
   leaving: boolean;
 };
 
-/**
- * The first screen: a pack to choose and rip, its odds, then a few open markets (ticket 123). The cards a pack holds and its
- * latest pulls are on the pack's own screen.
- */
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
-  // Which pack was shown before, to tell a move to another pack from the first pack replacing its skeleton: state adjusted while
-  // rendering (React's pattern for a value derived from the last render), never a ref written during render.
   const [entrance, setEntrance] = useState<EntranceState>({});
   const animate = pack ? nextEntrance(entrance, pack.code) : undefined;
   if (animate && (animate.state.prev !== entrance.prev || animate.state.animFor !== entrance.animFor)) {
@@ -99,7 +86,6 @@ export function PackScreen(p: PackScreenProps) {
               leaving={p.leaving}
             />
             <div className={animate?.animate ? "pack-info" : "pack-info still"} key={`info-${pack.code}`}>
-              {/* The name stays the heading's own words; the link is the arrow, stretched over the whole title (ticket 124). */}
               <h1 className="pack-title">
                 {pack.name}
                 <Link
@@ -107,10 +93,8 @@ export function PackScreen(p: PackScreenProps) {
                   className="pack-title-link"
                   aria-label="Open this pack"
                   onClick={(e) => {
-                    // a plain click opens the pack as a tap on it does; a new-tab click is the browser's
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                     e.preventDefault();
-                    // a pack being ripped is on its way to the rip, as on the carousel
                     if (!p.leaving) p.onOpen(pack);
                   }}
                 >

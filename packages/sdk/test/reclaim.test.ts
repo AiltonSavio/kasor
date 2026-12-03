@@ -26,10 +26,6 @@ const LIMITS = {
   longestLoanSecs: null,
 };
 
-/**
- * A Card deposited under the new program, with the Loan set back to version 1 and the Config replaced by the real
- * devnet account (257 bytes, version 1, read-only dump), as devnet stands before the migration.
- */
 async function depositedLoanOnAnUnmigratedConfig() {
   const admin = await generateKeyPairSigner();
   const player = await generateKeyPairSigner();

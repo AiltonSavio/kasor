@@ -74,57 +74,38 @@ export class Harness {
       treasury: REAL_QUOTE.treasury,
     } as unknown as CollectorCryptSettleQuote,
   });
-  /** Every transaction the Bot asked to simulate, and what the cluster says about each. */
   simulated: { feePayer: unknown; instructions: Instruction[] }[] = [];
   simulateResult: (input: { instructions: Instruction[] }, n: number) => SimulateResult = () => ({
     ok: true,
   });
   sendResult: (n: number) => SendResult = () => ({ ok: true, signature: "SIG" });
-  /** Called when a send succeeds: closes the Loan as the program would. */
   discoveryFails = false;
   alertFails = false;
-  /** How the Loan ended, as the chain's history would show it; set by a test that ends the Loan. */
   exit: LoanExit | null = null;
   exitFails = false;
   exitAsked: bigint[] = [];
   balance = 1_000_000_000n;
-  /** What `signatureStatus` answers for a signature; absent means `unknown`. */
   statuses = new Map<string, "confirmed" | "failed" | "unknown">();
   emails: EmailStore = memoryEmailStore();
   mails: { to: string; subject: string; text: string }[] = [];
-  /** The key Collector Crypt signs its Quotes with, as the policy account names it. */
   quoteKey!: CryptoKeyPair;
-  /** `quote` is handed to the Bot exactly as given, instead of being signed for the request. */
   rawQuotes = false;
-  /** The policy account cannot be read. */
   policyMissing = false;
-  /** Serve this as the policy account's data instead of one that names the harness's key. */
   policyData?: Uint8Array;
-  /** Accounts the chain serves besides the harness's own, by address: a pNFT's Metadata, say. */
   accounts = new Map<Address, RawAccount>();
-  /** The key at bytes 1676 of the policy: where `settle_pnft` closes the emptied token account to. */
   rentDestination: Address = "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR" as Address;
-  /** The reviewed revision the Bot is told to watch for (`undefined`: it watches nothing), and what it told a person. */
   watchedRevision: number | undefined;
   notices: { event: string; text: string }[] = [];
-  /** The hash of cc_buyback the Bot was tested against; set with `installCcBuyback`. */
   expectedCcHash: string | undefined;
   noticeFails = false;
-  /** Whether the Bot was given our own lookup table for programmable NFTs. */
   pnftTable = true;
   mailerFails: () => boolean = () => false;
-  /** Whether the mailer really delivers; false is the logging sender's answer. */
   mailerDelivers = true;
-  /** The Attestor signatures of Draws the chain shows as landed for their Loan. */
   landed = new Set<string>();
   settleState: SettleStateStore = memorySettleState();
-  /** `send` throws after it has broadcast, as an RPC error in the confirm loop does. */
   sendThrowsAfterBroadcast = false;
-  /** Cards whose account read throws, as a Loan whose job keeps failing does. */
   throwingCards = new Set<Address>();
-  /** What the settle state held at the moment each transaction was broadcast. */
   stateAtBroadcast: (unknown | null)[] = [];
-  /** Every Loan the chain knows, by Card: the first is the one `create` made. */
   cards = new Map<Address, Address>();
   loanAddr!: Address;
   player!: Address;
@@ -144,17 +125,12 @@ export class Harness {
     return h;
   }
 
-  /**
-   * A Quote Collector Crypt could have signed: the digest of the Custody, the Card and the price, signed by `key` (the policy's
-   * quote signer unless a test says otherwise), in the shape of the API's response.
-   */
   async signedQuote(options: {
     price: bigint | string;
     card?: Address;
     custody?: Address;
     expiresAt?: number;
     key?: CryptoKeyPair;
-    /** What the Quote says it is for; `null` leaves the field out. Unset keeps the recorded Quote's own. */
     standard?: string | null;
   }): Promise<CollectorCryptSettleQuote> {
     const key = options.key ?? this.quoteKey;
@@ -195,7 +171,6 @@ export class Harness {
     return { ...full, ed25519Instruction: { programId: ED25519, data: getBase64Decoder().decode(data) } };
   }
 
-  /** The `cc_buyback` policy account as the chain would serve it, naming the quote signer. */
   private async policyAccount() {
     if (this.policyData) return { address: POLICY, owner: CC_PROGRAM, data: this.policyData };
     const data = new Uint8Array(1_932);
@@ -204,10 +179,6 @@ export class Harness {
     return { address: POLICY, owner: CC_PROGRAM, data };
   }
 
-  /**
-   * A Bot with a pNFT Loan: the real devnet pNFT's Metadata is served, and the Loan is of the programmable standard. Its
-   * Quotes say `pnft`, as Collector Crypt's do for such a Card.
-   */
   static async createPnft(
     loanOverrides: Partial<Loan> = {},
     settings: Partial<BotSettings> = {},
@@ -238,10 +209,6 @@ export class Harness {
     return h;
   }
 
-  /**
-   * A Bot with a legacy NFT Loan: the real mainnet Card's Metadata is served, and the Loan is of the legacy standard. Its
-   * Quotes say `nft`.
-   */
   static async createLegacy(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
     const h = new Harness();
     h.quoteKey = await generateKeyPair();
@@ -266,7 +233,6 @@ export class Harness {
     return h;
   }
 
-  /** Deploys `elf` as cc_buyback on the chain the Bot reads and tells the Bot that this is the program it was tested against. */
   installCcBuyback(elf: Uint8Array, tested: Uint8Array = elf, settings: Partial<BotSettings> = {}) {
     const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
     const program = new Uint8Array(36);
@@ -281,14 +247,12 @@ export class Harness {
     this.bot = this.build(settings);
   }
 
-  /** The Loan `create` made. */
   loanOf(): Loan {
     const loan = this.loans.get(this.loanAddr);
     if (!loan) throw new Error("the Loan is gone");
     return loan;
   }
 
-  /** A second Loan against another Card, drawn by the same Player. */
   async addLoan(card: Address, overrides: Partial<Loan> = {}) {
     const [loanAddr] = await findKasorPda("loan", card);
     this.loans.set(loanAddr, drawnLoan(this.player, { card, loanNumber: 50n, ...overrides }));
@@ -354,7 +318,6 @@ export class Harness {
         this.quoteCalls++;
         const outcome = this.quote();
         if (outcome.kind !== "quote" || this.rawQuotes) return outcome;
-        // a Quote Collector Crypt would really sign for this Card's Custody at the price the test chose
         return {
           kind: "quote",
           quote: await this.signedQuote({
@@ -414,7 +377,6 @@ export class Harness {
     });
   }
 
-  /** The Card a transaction names (its last instruction's accounts). */
   private cardOfLastSend(input: { instructions: Instruction[] }): Address {
     const touched = (input.instructions.at(-1)?.accounts ?? []).map((a) => a.address);
     return [...this.cards.keys()].find((c) => touched.includes(c)) ?? CARD;

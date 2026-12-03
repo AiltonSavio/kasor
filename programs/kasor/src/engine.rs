@@ -1,8 +1,3 @@
-//! What every standard of Card shares: Loan numbering, the Draw's checks and accounting, repayment, Settle's eligibility
-//! and payout, and forfeiture's eligibility and accounting. The functions take plain values and `AccountInfo`s, never an
-//! instruction's `Context`, so a Core instruction and its pNFT twin call the same code and add only their own asset
-//! reads and asset transfers. The order of the checks inside each function is the order the instructions had before
-//! they were split, and the tests that pin that order (`order_*` cases) must keep passing.
 use crate::errors::{check, check_keys_eq, fail, KasorError};
 use crate::events::{Forfeited, Settled};
 use crate::quote::{
@@ -23,9 +18,6 @@ use anchor_spl::token::{CloseAccount, Mint, TokenAccount, TransferChecked};
 
 const AUTHORIZE_AND_PAY: [u8; 8] = [196, 1, 233, 204, 98, 232, 22, 54];
 
-// ------------------------------------------------------------------------------------------------ Deposit
-
-/// Numbers a new Loan and writes every field a Deposit sets. `standard` is the asset standard the Loan is for.
 #[allow(clippy::too_many_arguments)]
 pub fn open_loan(
     config: &mut Config,
@@ -62,15 +54,11 @@ pub fn open_loan(
     Ok(())
 }
 
-/// Each entry point serves one standard of Card; a Loan of any other standard, known or not, is refused first.
 pub fn require_standard(loan: &Loan, standard: u8) -> Result<()> {
     check!(loan.standard == standard, KasorError::WrongCardStandard);
     Ok(())
 }
 
-// ------------------------------------------------------------------------------------------------ Draw
-
-/// What the Player signed and the Attestor co-signed, as the Draw instruction received it.
 pub struct DrawRequest {
     pub expected_loan_number: u64,
     pub terms_version: u8,
@@ -80,8 +68,6 @@ pub struct DrawRequest {
     pub window_end: i64,
 }
 
-/// The first checks of a Draw, before the asset is read: the Loan number, the terms version, the Loan's version, paused,
-/// the Treasury, and that the Loan is only Deposited.
 pub fn precheck_draw(config: &Config, loan: &Loan, request: &DrawRequest) -> Result<()> {
     check!(
         loan.loan_number == request.expected_loan_number,
@@ -104,8 +90,6 @@ pub fn precheck_draw(config: &Config, loan: &Loan, request: &DrawRequest) -> Res
     Ok(())
 }
 
-/// The Collector Crypt Quote: the policy's signer signed, through an Ed25519 instruction of this transaction, a digest of
-/// exactly these terms for this Custody and this Card (the Core asset's address or the pNFT's mint).
 pub fn verify_quote(
     config: &Config,
     cc_policy: &AccountInfo,
@@ -133,7 +117,6 @@ pub fn verify_quote(
     Ok(())
 }
 
-/// The numbers a Draw settles on.
 pub struct DrawPlan {
     pub fee: u64,
     pub deadline: i64,
@@ -141,14 +124,10 @@ pub struct DrawPlan {
     pub now: i64,
 }
 
-/// The rest of a Draw's checks, after the Quote's signature, at the cluster's time.
 pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> Result<DrawPlan> {
     plan_draw_at(config, request, quote, Clock::get()?.unix_timestamp)
 }
 
-/// The rest of a Draw's checks at `now`: the Quote's expiry, the window and Deadline arithmetic, `min_deadline`, the draw,
-/// share and loan limits, the total cap (open plus forfeited principal) and the fee ceiling. The SDK's `planDraw` mirrors
-/// it; `tests/cases/draw_plan.json` holds the two together.
 pub fn plan_draw_at(
     config: &Config,
     request: &DrawRequest,
@@ -205,7 +184,6 @@ pub fn plan_draw_at(
         .outstanding_principal
         .checked_add(request.principal)
         .ok_or(KasorError::AboveTotalCap)?;
-    // Forfeited principal counts against the cap until the admin pays it back; only the open principal is stored.
     check!(
         outstanding
             .checked_add(config.forfeited_unpaid)
@@ -223,7 +201,6 @@ pub fn plan_draw_at(
     })
 }
 
-/// The accounts a Draw pays through.
 pub struct LendParts<'info> {
     pub associated_token_program: AccountInfo<'info>,
     pub player: AccountInfo<'info>,
@@ -238,7 +215,6 @@ pub struct LendParts<'info> {
     pub player_token: AccountInfo<'info>,
 }
 
-/// Creates the Player's Claim account when missing (the Player pays) and moves the principal from the Pool to the Player.
 pub fn lend(p: &LendParts<'_>, pool_bump: u8, principal: u64) -> Result<()> {
     tokens::create_idempotent(CpiContext::new(
         p.associated_token_program.clone(),
@@ -268,7 +244,6 @@ pub fn lend(p: &LendParts<'_>, pool_bump: u8, principal: u64) -> Result<()> {
     )
 }
 
-/// Writes the Drawn Loan and the open total.
 pub fn apply_draw(
     loan: &mut Loan,
     config: &mut Config,
@@ -288,9 +263,6 @@ pub fn apply_draw(
     config.outstanding_principal = plan.outstanding;
 }
 
-// ------------------------------------------------------------------------------------------------ Reclaim
-
-/// The accounts of a repayment, with the checks the Reclaim made on them.
 pub struct RepayParts<'a, 'info> {
     pub player: AccountInfo<'info>,
     pub player_token: &'a Account<'info, TokenAccount>,
@@ -299,7 +271,6 @@ pub struct RepayParts<'a, 'info> {
     pub token_program: AccountInfo<'info>,
 }
 
-/// The Player pays principal plus fee into the Pool and the open total falls by the principal; returns what was paid.
 pub fn repay(config: &mut Config, loan: &Loan, p: &RepayParts) -> Result<u64> {
     check_keys_eq!(p.usdc_mint.key(), config.usdc_mint, KasorError::WrongMint);
     let pool_authority =
@@ -338,16 +309,11 @@ pub fn repay(config: &mut Config, loan: &Loan, p: &RepayParts) -> Result<u64> {
     Ok(debt)
 }
 
-// ------------------------------------------------------------------------------------------------ Settle
-
-/// What Settle's first checks establish.
 pub struct SettleCheck {
     pub debt: u64,
     pub by_player: bool,
 }
 
-/// Settle's eligibility, in order: the Loan number, the version, that the Loan is Drawn, the debt, who may settle at what
-/// price and when, and the destination the Quote names.
 pub fn check_settle(
     loan: &Loan,
     expected_loan_number: u64,
@@ -383,12 +349,9 @@ pub fn check_settle(
     Ok(SettleCheck { debt, by_player })
 }
 
-/// The accounts a Settle's payment and payout run through.
 pub struct SettleParts<'info> {
     pub caller: AccountInfo<'info>,
-    /// Pays for the receipt account when it has to be created.
     pub receipt_payer: AccountInfo<'info>,
-    /// Receives the receipt account's rent when it is closed.
     pub receipt_refund: AccountInfo<'info>,
     pub custody: AccountInfo<'info>,
     pub custody_token: AccountInfo<'info>,
@@ -408,7 +371,6 @@ pub struct SettleParts<'info> {
     pub token_program: AccountInfo<'info>,
     pub associated_token_program: AccountInfo<'info>,
     pub system_program: AccountInfo<'info>,
-    /// The Card named in the Quote: the Core asset's address or the pNFT's mint.
     pub card: AccountInfo<'info>,
 }
 
@@ -417,7 +379,6 @@ fn custody_balance(account: &AccountInfo) -> Result<u64> {
     Ok(view.amount)
 }
 
-/// Creates the Custody's USDC account when missing and returns its balance before the sale.
 pub fn prepare_receipt(p: &SettleParts) -> Result<u64> {
     tokens::create_idempotent(CpiContext::new(
         p.associated_token_program.clone(),
@@ -433,9 +394,6 @@ pub fn prepare_receipt(p: &SettleParts) -> Result<u64> {
     custody_balance(&p.custody_token)
 }
 
-/// After the asset has left: `cc_buyback::authorize_and_pay` with the Custody as the seller, then the payout (the debt
-/// to the Pool, the rest to the Player's side), the close of the Custody's USDC account to `receipt_refund` (the caller
-/// in a Core Settle, the payer in a pNFT Settle), the event and the open total.
 #[allow(clippy::too_many_arguments)]
 pub fn finish_settle(
     p: &SettleParts<'_>,
@@ -483,8 +441,6 @@ pub fn finish_settle(
     Ok(())
 }
 
-/// Where the Player's share goes. The Player settles into an account they pass, which must be theirs; anyone else's
-/// Settle pays the Player's Claim account and reads nothing the Player controls.
 fn player_side<'info>(
     p: &SettleParts<'info>,
     config: &Config,
@@ -536,8 +492,6 @@ fn pay_from_custody<'info>(
     )
 }
 
-/// `cc_buyback::authorize_and_pay` with the Custody as the seller. The asset's transfer before it and this call are both
-/// direct children of the instruction, which is what `cc_buyback` requires; its Ed25519 instruction is at the top level.
 fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) -> Result<()> {
     let mut data = AUTHORIZE_AND_PAY.to_vec();
     data.extend_from_slice(&quote.price.to_le_bytes());
@@ -589,10 +543,6 @@ fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) ->
     Ok(())
 }
 
-// ------------------------------------------------------------------------------------------------ Forfeit
-
-/// Forfeiture's eligibility, in order: the Loan number, that the Loan is Drawn, its version (only the forfeitable one),
-/// that a Treasury is set, and that the opening time has come.
 pub fn check_forfeit(config: &Config, loan: &Loan, expected_loan_number: u64) -> Result<()> {
     check!(
         loan.loan_number == expected_loan_number,
@@ -604,8 +554,6 @@ pub fn check_forfeit(config: &Config, loan: &Loan, expected_loan_number: u64) ->
         VERSION_WITHOUT_FORFEIT => return Err(fail(KasorError::ForfeitNeedsVersion3)),
         _ => return Err(fail(KasorError::UnknownLoanVersion)),
     }
-    // `draw` refuses while the Treasury is unset, so a Drawn version 3 Loan implies one; checked here too, because the
-    // `address` constraint on the treasury account would otherwise accept the all-zero address as the recipient.
     check!(
         config.treasury != Pubkey::default(),
         KasorError::TreasuryNotSet
@@ -616,7 +564,6 @@ pub fn check_forfeit(config: &Config, loan: &Loan, expected_loan_number: u64) ->
     Ok(())
 }
 
-/// The accounts a forfeiture's receipt sweep runs through.
 pub struct SweepParts<'info> {
     pub custody: AccountInfo<'info>,
     pub custody_token: AccountInfo<'info>,
@@ -627,8 +574,6 @@ pub struct SweepParts<'info> {
     pub caller: AccountInfo<'info>,
 }
 
-/// Whether the Player's Claim account can receive money now: the canonical account, a token account of the right mint
-/// and owner, and not frozen.
 pub fn claim_can_receive(config: &Config, loan: &Loan, claim_token: &AccountInfo) -> bool {
     read_token_account(claim_token).is_some_and(|claim| {
         claim.mint == config.usdc_mint
@@ -637,12 +582,6 @@ pub fn claim_can_receive(config: &Config, loan: &Loan, claim_token: &AccountInfo
     })
 }
 
-/// Moves whatever the Custody's receipt account holds to the Player's Claim account and closes it to the caller, as Settle
-/// does: no call into another program ever credits the Player's wallet, so a Player whose wallet address has become an
-/// executable account cannot make a forfeiture fail (the runtime does not copy such an account's balance back after a
-/// call). The Loan's own rent still goes to the Player, by Anchor's `close`. An absent account is left absent; a frozen
-/// one is left alone, because a forfeiture must not depend on it; one holding a balance the Claim account cannot receive
-/// is left alone for the same reason. Returns what the account held and what was moved.
 pub fn sweep_receipt(
     p: &SweepParts<'_>,
     config: &Config,
@@ -687,8 +626,6 @@ pub fn sweep_receipt(
     Ok((view.amount, view.amount))
 }
 
-/// After the asset has gone to the Treasury: the event, then the principal moves from the open total to the forfeited
-/// total.
 #[allow(clippy::too_many_arguments)]
 pub fn finish_forfeit(
     config: &mut Config,

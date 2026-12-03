@@ -1,5 +1,3 @@
-// A stand-in for this app's own pack routes, for tests of the browser's rip (ticket 61): it answers the reservation, the
-// submit and the reads of the Purchase from a script of views, and records what the browser asked.
 import { vi } from "vitest";
 import type { PurchaseView } from "@/lib/purchaseView";
 
@@ -34,14 +32,12 @@ export const withCard = (image = "https://x/a", final = true) =>
 
 export type PackServer = {
   calls: { url: string; method: string; body?: Record<string, unknown>; holder: string | null }[];
-  /** What each read of the Purchase answers, in turn; the last one repeats. */
   views: PurchaseView[];
   reserve: () => Response;
   submit: () => Response | Promise<Response>;
   price: () => Response | Promise<Response>;
 };
 
-/** Stubs `fetch` with a server whose purchase opens at once, unless the test changes a part. */
 export function stubPackServer(patch: Partial<PackServer> = {}): PackServer {
   const server: PackServer = {
     calls: [],

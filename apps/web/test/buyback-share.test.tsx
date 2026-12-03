@@ -7,7 +7,6 @@ import type { Reveal } from "../src/lib/flow";
 import { categoryOf, type Pack } from "../src/lib/packs";
 
 describe("the Buyback Price explanation", () => {
-  // The Seeker showed these as two $22 figures. The info box needs the exact insured value.
   it("explains a 98% buyback when both amounts round to the same dollar", () => {
     expect(buybackInfo({ buyback: 22_000_000n, insured: 22.37, packPct: 100 })).toContain(
       "$22 ÷ $22.37 = 98%",

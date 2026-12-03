@@ -12,8 +12,6 @@ pub struct SetTreasury<'info> {
     pub config: Account<'info, Config>,
 }
 
-/// Names the Treasury once. It cannot be changed afterwards, so every Loan that can be forfeited was drawn with the
-/// Treasury already fixed.
 pub fn set_treasury_handler(ctx: Context<SetTreasury>) -> Result<()> {
     let treasury = ctx.accounts.treasury.key();
     check!(treasury != Pubkey::default(), KasorError::InvalidTreasury);

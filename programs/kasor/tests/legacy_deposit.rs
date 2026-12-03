@@ -1,6 +1,3 @@
-//! `deposit_legacy` (ticket 116): a legacy Token Metadata NFT moves from the Player's associated token account to the
-//! Custody's through Token Metadata, and a Loan of standard 2 opens. Real: the mainnet Card `Ev4HXPM5…` and mainnet's
-//! Token Metadata. Every refusal names its error; each PATCHED fixture says what was changed.
 mod common;
 
 use common::*;
@@ -44,12 +41,10 @@ fn refused_deposit(s: &mut LegacySetup, reason: &str, what: &str) {
 fn a_metadata_that_is_not_token_standard_0_is_refused() {
     for (standard, what) in [(4u8, "a pNFT"), (3, "an edition print"), (2, "a fungible")] {
         let mut s = legacy_setup();
-        // PATCHED: the token standard byte.
         s.patch_metadata(|d, o| d[o.token_standard + 1] = standard);
         refused_deposit(&mut s, "NotALegacyNft", what);
     }
     let mut s = legacy_setup();
-    // PATCHED: no token standard at all (an old NFT); the tag and value become `None` followed by one spare byte.
     s.patch_metadata(|d, o| {
         d.remove(o.token_standard + 1);
         d[o.token_standard] = 0;
@@ -61,7 +56,6 @@ fn a_metadata_that_is_not_token_standard_0_is_refused() {
 #[test]
 fn a_programmable_config_is_refused_even_one_naming_no_rule_set() {
     let mut s = legacy_setup();
-    // PATCHED: `Some(V1 { rule_set: None })` where the Card has `None` (three bytes where there was one).
     s.patch_metadata(|d, o| {
         let at = o.programmable_config;
         assert_eq!(d[at], 0);
@@ -76,7 +70,6 @@ fn a_programmable_config_is_refused_even_one_naming_no_rule_set() {
 #[test]
 fn a_collection_nft_with_collection_details_is_refused() {
     let mut s = legacy_setup();
-    // PATCHED: collection details `Some(V1 { size: 0 })` (ten bytes where there was one).
     s.patch_metadata(|d, o| {
         let at = o.collection_details;
         assert_eq!(d[at], 0);
@@ -92,18 +85,15 @@ fn a_collection_nft_with_collection_details_is_refused() {
 #[test]
 fn a_card_outside_collector_crypts_verified_collection_is_refused() {
     let mut s = legacy_setup();
-    // PATCHED: the collection's verified flag.
     s.patch_metadata(|d, o| d[o.collection + 1] = 0);
     refused_deposit(&mut s, "LegacyCollectionMismatch", "unverified");
     let mut s = legacy_setup();
-    // PATCHED: another collection key.
     s.patch_metadata(|d, o| {
         d[o.collection + 2..o.collection + 34].copy_from_slice(Pubkey::new_unique().as_ref())
     });
     refused_deposit(&mut s, "LegacyCollectionMismatch", "another collection");
 }
 
-/// One change to an account's bytes.
 type DataChange = fn(&mut Vec<u8>);
 
 #[test]
@@ -125,7 +115,6 @@ fn a_mint_that_is_not_a_master_edition_mint_is_refused() {
     for (what, change) in cases {
         let mut s = legacy_setup();
         let mint = s.k.mint;
-        // PATCHED: one field of the mint.
         s.w.h.patch(&mint, change);
         refused_deposit(&mut s, "WrongLegacyAccount", what);
     }
@@ -136,27 +125,22 @@ fn a_token_2022_mint_and_a_print_edition_are_refused() {
     let mut s = legacy_setup();
     let mint = s.k.mint;
     let mut account = s.w.h.svm.get_account(&mint).unwrap();
-    // PATCHED: the mint's owner becomes Token-2022.
     account.owner = pk("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
     s.w.h.svm.set_account(mint, account).unwrap();
     refused_deposit(&mut s, "WrongLegacyAccount", "Token-2022");
 
     let mut s = legacy_setup();
     let edition = s.k.edition;
-    // PATCHED: the edition account's key byte says `Edition` (a print), not `MasterEditionV2`.
     s.w.h.patch(&edition, |d| d[0] = 1);
     refused_deposit(&mut s, "WrongLegacyAccount", "a print's edition");
 }
 
-/// The legacy checks build their errors through `errors::fail_keys` (ticket 80, a smaller program). The log is still
-/// what `require_keys_eq!` written there logs: the file and line of the check, the error, then both keys.
 #[test]
 fn a_refusal_logs_the_line_of_its_check_and_both_keys() {
     let mut s = legacy_setup();
     let mint = s.k.mint;
     let token_2022 = pk("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
     let mut account = s.w.h.svm.get_account(&mint).unwrap();
-    // PATCHED: the mint's owner becomes Token-2022.
     account.owner = token_2022;
     s.w.h.svm.set_account(mint, account).unwrap();
     let error = s.deposit().expect_err("a Token-2022 mint");
@@ -195,19 +179,16 @@ fn a_refusal_logs_the_line_of_its_check_and_both_keys() {
 fn the_players_token_account_must_hold_the_card_unfrozen_and_unencumbered() {
     let mut s = legacy_setup();
     let t = s.k.player_token;
-    // PATCHED: amount 0.
     s.w.h.set_token_amount(&t, 0);
     assert_refused(s.deposit(), "LegacyNotHeldByPlayer", "amount 0");
 
     let mut s = legacy_setup();
     let t = s.k.player_token;
-    // PATCHED: frozen.
     s.w.h.freeze_token(&t);
     refused_deposit(&mut s, "LegacyCardFrozen", "frozen");
 
     let mut s = legacy_setup();
     let t = s.k.player_token;
-    // PATCHED: an SPL delegate.
     s.w.h.patch(&t, |d| {
         d[72..76].copy_from_slice(&1u32.to_le_bytes());
         d[76..108].copy_from_slice(Pubkey::new_unique().as_ref());
@@ -216,7 +197,6 @@ fn the_players_token_account_must_hold_the_card_unfrozen_and_unencumbered() {
 
     let mut s = legacy_setup();
     let t = s.k.player_token;
-    // PATCHED: a close authority.
     s.w.h.patch(&t, |d| {
         d[129..133].copy_from_slice(&1u32.to_le_bytes());
         d[133..165].copy_from_slice(Pubkey::new_unique().as_ref());
@@ -226,7 +206,6 @@ fn the_players_token_account_must_hold_the_card_unfrozen_and_unencumbered() {
     let mut s = legacy_setup();
     let t = s.k.player_token;
     let other = Pubkey::new_unique();
-    // PATCHED: someone else owns the token account.
     s.w.h.set_token_owner(&t, &other);
     refused_deposit(&mut s, "LegacyNotHeldByPlayer", "another owner");
 }
@@ -290,7 +269,6 @@ fn an_edition_not_owned_by_token_metadata_is_refused() {
 fn an_edition_whose_maximum_supply_tag_is_neither_none_nor_some_is_refused() {
     let mut s = legacy_setup();
     let edition = s.k.edition;
-    // PATCHED: the optional maximum supply's tag (byte 9) is 2.
     s.w.h.patch(&edition, |d| d[9] = 2);
     refused_deposit(&mut s, "WrongLegacyAccount", "a maximum supply tag of 2");
 }
@@ -300,7 +278,6 @@ fn a_mint_whose_data_is_longer_than_82_bytes_is_refused() {
     for len in [83usize, 165] {
         let mut s = legacy_setup();
         let mint = s.k.mint;
-        // PATCHED: zero bytes appended; every field of the mint is still the real one.
         s.w.h.patch(&mint, |d| d.resize(len, 0));
         refused_deposit(&mut s, "WrongLegacyAccount", &format!("a {len}-byte mint"));
     }
@@ -309,16 +286,12 @@ fn a_mint_whose_data_is_longer_than_82_bytes_is_refused() {
 #[test]
 fn a_metadata_that_names_another_mint_is_refused() {
     let mut s = legacy_setup();
-    // PATCHED: the Metadata's `mint` field (bytes 33..65).
     s.patch_metadata(|d, _| d[33..65].copy_from_slice(Pubkey::new_unique().as_ref()));
     refused_deposit(&mut s, "WrongLegacyAccount", "a Metadata of another mint");
 }
 
 #[test]
 fn a_custody_token_account_that_does_not_end_up_clean_is_refused_after_the_transfer() {
-    // A Custody token account that exists before the Deposit with a close authority (or a delegate) the Custody never set.
-    // Token Metadata still delivers the Card into it, so only the check after the transfer can refuse. Nobody but the
-    // Custody could set either on chain; the state is written by the test.
     let cases: [(&str, DataChange); 2] = [
         ("a close authority", |d| {
             d[129..133].copy_from_slice(&1u32.to_le_bytes());

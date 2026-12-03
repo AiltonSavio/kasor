@@ -1,5 +1,3 @@
-// The main page and a pack's own page stand the pack on one stage (Ailton, 2026-11-26: the pack page was "plain black and dull"):
-// the overhead spotlight, the blurred vault door, the pack's own light and the floor, from one component so they cannot drift.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

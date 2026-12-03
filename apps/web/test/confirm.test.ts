@@ -51,8 +51,6 @@ describe("waitForConfirmation", () => {
       waitForConfirmation(deps([undefined], [100n, 151n]), { signature: "SIG", lastValidBlockHeight: 150n }),
     ).rejects.toBeInstanceOf(TransactionExpired);
   });
-  // Ticket 46, third review: a confirmed failure is never a success, and a signature the chain has seen but not confirmed is
-  // not proof of anything.
   it("past its blockhash, one that turns up confirmed as failed is the chain's failure, never a success", async () => {
     await expect(
       waitForConfirmation(

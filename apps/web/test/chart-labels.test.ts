@@ -10,7 +10,6 @@ describe("chart label places", () => {
     ]);
   });
   it("lifts the upper of two close lines' labels onto the other's, so Mark and Entry do not overlap", () => {
-    // Mark at 60 %, Entry at 62 %, Liquidation at the bottom: 3 px apart on a 150 px chart
     const [mark, entry, liq] = labelPlaces([0.6, 0.62, 1]);
     expect(liq).toEqual({ side: "above", lift: 0 });
     expect(entry).toEqual({ side: "above", lift: 0 });
@@ -25,7 +24,6 @@ describe("chart label places", () => {
     expect(labelPlaces([0.05, 0.5, 0.9])[0]).toEqual({ side: "below", lift: 0 });
   });
   it("stacks two labels that both go under their lines so they do not overlap (Short near liquidation)", () => {
-    // Liquidation at 0.0625 and Mark at 0.1 of a 150 px chart: 9 px and 15 px down, both too near the top
     const [liq, mark] = labelPlaces([0.0625, 0.1]);
     expect(liq?.side).toBe("below");
     expect(mark?.side).toBe("below");

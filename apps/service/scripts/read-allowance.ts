@@ -1,4 +1,3 @@
-// Reads Collector Crypt's treasury allowance the way the Attestor does, read only: no transaction is sent.
 //   RPC_URL=https://api.mainnet-beta.solana.com TREASURY=<token account> POLICY=<cc_buyback policy> pnpm read-allowance
 import { address, createSolanaRpc } from "@solana/kit";
 import { readTokenAllowance } from "../src/allowance";

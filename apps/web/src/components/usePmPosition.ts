@@ -11,15 +11,12 @@ import { useWallet } from "./WalletContext";
 
 export type PositionRead = {
   title: string;
-  /** The wallet's tokens of the side, in micro-shares. */
   amount: number;
   winner: number;
   end: number;
-  /** What the tokens are worth now, in USDC base units: the whole amount on a win, nothing on a loss, else at the side's price. */
   worth: number;
 };
 
-/** One wallet position read from the chain every ten seconds, and its claim. */
 export function usePmPosition(position: Position, loan?: LoanRef) {
   const { wallet } = useWallet();
   const [read, setRead] = useState<PositionRead>();

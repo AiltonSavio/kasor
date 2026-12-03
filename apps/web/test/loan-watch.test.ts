@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loanPollDelayMs, watchLoan } from "../src/lib/loanWatch";
 
-/** A timer the test drives by hand. */
 function fakeTimers() {
   const queue: { fn: () => void; ms: number }[] = [];
   return {

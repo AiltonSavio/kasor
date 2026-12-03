@@ -88,8 +88,6 @@ pub struct ForfeitPnft<'info> {
     pub sysvar_instructions: UncheckedAccount<'info>,
 }
 
-/// The same test and accounting as `forfeit` (one implementation); the pNFT goes to the Treasury's token account. If the
-/// Treasury cannot receive it the whole transaction fails and nothing changes.
 pub fn forfeit_pnft_handler(ctx: Context<ForfeitPnft>, expected_loan_number: u64) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_PNFT)?;

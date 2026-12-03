@@ -1,6 +1,3 @@
-// The Attestor and the preflight for a programmable NFT, against the real devnet pNFT's accounts, rule set and
-// Collector Crypt's real lookup table.
-
 import { createHash } from "node:crypto";
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
@@ -80,7 +77,6 @@ async function pnftTable() {
 
 const CORE_TABLE = address("9xQeWvG8dTXLtwLMsmCgUdZQCaZtTAHQq5oZVSGeMGKk");
 
-/** The Core table: the same kind of entries under another address, so a test can tell which table a Draw used. */
 async function coreTable() {
   const [core] = Object.values(await lookupTableFor());
   return { [CORE_TABLE]: core } as Record<Address, Address[]>;
@@ -126,7 +122,6 @@ async function setup(
     now: () => NOW,
     ...OPEN_GATES,
     pnft: options.pnft ?? { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION },
-    // Distinct addresses, holding many of the same accounts: a pNFT Draw must name ours and only ours.
     lookupTables: await coreTable(),
     ...(options.table === false ? {} : { pnftLookupTables: await pnftTable() }),
     alert: (alert) => {
@@ -176,7 +171,6 @@ describe("a pNFT Draw through the Attestor", () => {
       .map((x) => x.i);
     expect(users).toEqual([2]);
     expect(tx.signatures[t.attestor.address]).toBeTruthy();
-    // the same function the browser runs accepts the very bytes that were signed
     const parsed = parseQuote(t.quote);
     if ("error" in parsed) throw new Error(parsed.error);
     const config = t.state.config;
@@ -198,7 +192,6 @@ describe("a pNFT Draw through the Attestor", () => {
         lookupTables: await pnftTable(),
       }),
     ).toEqual({ ok: true });
-    // and the transaction names no lookup table but ours
     expect(message.addressTableLookups?.map((l) => l.lookupTableAddress)).toEqual([TABLE]);
     expect(resolveAccounts(message, await pnftTable())).toContain(PNFT_MINT);
     expect(outcome.draw.card).toBe(PNFT_MINT);
@@ -217,7 +210,6 @@ describe("a pNFT Draw through the Attestor", () => {
     expect(bytes.length).toBeLessThanOrEqual(1_232);
     const message = decodeV0Message(getTransactionDecoder().decode(bytes).messageBytes);
     expect(message.addressTableLookups?.map((l) => l.lookupTableAddress)).toEqual([TABLE]);
-    // the browser knows only the pNFT table: it accepts what the server built
     const parsed = parseQuote(t.quote);
     if ("error" in parsed) throw new Error(parsed.error);
     const config = t.state.config;
@@ -444,7 +436,6 @@ describe("a pNFT Draw through the Attestor", () => {
 });
 
 describe("the preflight for a pNFT, through the same checks", () => {
-  /** The Player's own wallet holds the Card, as it does before the Deposit; `change` spoils it. */
   async function holding(t: Awaited<ReturnType<typeof setup>>) {
     const mine = await custodyHolds(t.player.address);
     t.state.accounts.set(mine.token.address, mine.token);
@@ -457,8 +448,7 @@ describe("the preflight for a pNFT, through the same checks", () => {
 
   it("refuses a Card the Player's own associated account does not hold, or whose record is locked or delegated, before a Deposit that would fail", async () => {
     const away = await setup();
-    away.state.loans.clear(); // before the Deposit: no Loan yet
-    // held somewhere else: the associated account of the Player is empty
+    away.state.loans.clear();
     const refusedAway = await preflightDraw(
       { player: away.player.address, principal: (20n * USDC).toString(), card: PNFT_MINT },
       away.deps,
@@ -519,7 +509,6 @@ describe("the preflight for a pNFT, through the same checks", () => {
         spoiled.deps,
       ),
     ).toMatchObject({ ok: false, reason: "card-encumbered" });
-    // someone else's Deposited Loan is no reason to look at the Custody: this Player's own account is what must hold it
     const other = await setup();
     const stranger = await generateKeyPairSigner();
     expect(

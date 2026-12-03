@@ -116,7 +116,6 @@ describe("a bet from a market's screen (ticket 99)", () => {
       b.textContent?.startsWith("Place bet"),
     ) as HTMLButtonElement | undefined;
     await act(async () => place?.click());
-    // betWithOwnUsdc(wallet, pick, amount): the pick is the side chosen in the panel
     const [, pick] = mocks.bet.mock.calls[0] as unknown as [unknown, { side: string }];
     expect(pick.side).toBe("no");
     expect(node.querySelector(".ms-placed")?.textContent).toContain("Bet placed");

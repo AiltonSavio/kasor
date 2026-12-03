@@ -1,6 +1,3 @@
-// Seeker, 2026-11-29: the pack page printed the browser's own "Failed to fetch" in red over the pack. A request that never
-// reached any server (the phone's link to the dev server dropped, a tunnel, airplane mode) throws the browser's TypeError;
-// a Player reads one plain sentence instead, whichever screen caught it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CcError } from "../src/lib/cc";
 import { COLLECTOR_TROUBLE, describeError, describeFundsError, TOO_MANY } from "../src/lib/flow";
@@ -78,7 +75,6 @@ describe("a send whose answer was lost after it left", () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("which of sendAndConfirm's two calls failed (ticket 77)", () => {
-  /** An RPC that answers 502 to `failing` and a plausible answer to anything else. */
   const rpcFailing = (failing: string) =>
     vi.fn(async (_url: string, init: { body: string }) => {
       const { method, id } = JSON.parse(init.body) as { method: string; id: number };
@@ -91,7 +87,6 @@ describe("which of sendAndConfirm's two calls failed (ticket 77)", () => {
     vi.stubGlobal("fetch", rpcFailing("getBlockHeight"));
     const failure = await sendAndConfirm(new Uint8Array([1]), 200n).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(NotSent);
-    // the Player reads the app's sentence for a busy network, never the HTTP status
     expect(describeError(failure)).toBe(NETWORK_BUSY);
   });
 

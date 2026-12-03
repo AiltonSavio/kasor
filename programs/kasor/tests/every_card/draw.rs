@@ -1,13 +1,9 @@
-//! Draw's engine rules (`engine::precheck_draw`, `verify_quote`, `plan_draw`, `apply_draw`): who may draw, against what
-//! Quote, how much, with what fee and Deadline, and what a refusal leaves.
 use super::*;
 use kasor::state::Limits;
 use solana_sdk::instruction::Instruction;
 
-/// The Deadline a plain Draw gets: 72 hours of window less the 4 hour buffer.
 const DEADLINE: i64 = NOW + 68 * HOUR;
 
-/// The Draw is refused with `reason`: the Config is unchanged, nothing was paid and the Loan is still Deposited.
 fn draw_refused<C: CardUnderTest>(c: &mut C, result: Result<Vec<String>, String>, reason: &str) {
     let config_before = config_bytes(c.world());
     let error = result.expect_err(reason);
@@ -56,7 +52,6 @@ fn windowed(window_end: i64) -> CardDraw {
     }
 }
 
-/// What a Quote's signature covers besides the Quote's own arguments.
 struct Signed {
     cc_program: Pubkey,
     mint: Pubkey,
@@ -89,7 +84,6 @@ fn digest<C: CardUnderTest>(c: &C, d: &CardDraw, signed: &Signed) -> Vec<u8> {
     .to_vec()
 }
 
-/// The Ed25519 verification of `message`, signed by `signer`.
 fn spec(signer: &Keypair, message: Vec<u8>) -> Ed25519Spec {
     let signature: [u8; 64] = signer.sign_message(&message).as_ref().try_into().unwrap();
     Ed25519Spec::standard(signer.pubkey(), signature, message)
@@ -99,7 +93,6 @@ fn quote_signer<C: CardUnderTest>(c: &C) -> Keypair {
     copy_keypair(&c.world().h.quote_signer)
 }
 
-/// The valid Draw with its Ed25519 verification replaced by `verify`; the Draw's index still points at the first of them.
 fn with_verify<C: CardUnderTest>(c: &C, verify: Vec<Instruction>) -> Vec<Instruction> {
     let mut ixs = c.draw_ixs(&CardDraw::valid());
     let at = ixs.len() - 2;
@@ -234,7 +227,6 @@ for_every_standard! {
         }
     }
 
-    /// The Draw's `ed25519_ix_index`, its last argument, points at the Draw itself.
     fn an_instruction_index_that_is_not_an_ed25519_instruction_is_refused<C>() {
         let mut c = C::deposited();
         let mut ixs = c.draw_ixs(&CardDraw::valid());
@@ -288,8 +280,6 @@ for_every_standard! {
         draw_refused(&mut c, result, "PolicyAddressMismatch");
     }
 
-    /// Everything the Draw derives from the Player is an impostor's: its signature, its USDC account and its Claim
-    /// account. The Loan names its Player, so nothing is lent.
     fn only_the_loans_player_may_draw<C>() {
         let mut c = C::deposited();
         let impostor = c.funded(1_000_000_000);
@@ -497,8 +487,6 @@ for_every_standard! {
         assert_eq!(c.loan().unwrap().deadline, DEADLINE);
     }
 
-    /// The Player signs a Draw with `max_fee` at the fee they were shown and the Deadline they were shown; the admin
-    /// then raises the fee, or changes a setting that moves the Deadline earlier, before it lands.
     fn a_draw_signed_for_one_fee_or_deadline_is_refused_after_the_config_changes_it<C>() {
         for (what, limits, reason) in [
             ("a higher fee", Limits { fee_bps: 200, ..default_limits() }, "FeeAboveMax"),
@@ -544,8 +532,6 @@ for_every_standard! {
         }
     }
 
-    /// Each standard's Draw refuses a Loan of another standard; the Loan and the Config stay as they were, and the same
-    /// Loan Draws once its standard is its own again.
     fn a_loan_of_another_standard_is_not_drawn<C>() {
         for standard in other_standards::<C>() {
             let mut c = C::deposited();

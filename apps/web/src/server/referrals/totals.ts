@@ -3,16 +3,12 @@ import type { Referral } from "./store";
 export type ReferralTotal = {
   code: string;
   rips: number;
-  /** What the referred Players paid for packs, in USDC base units. */
   ripVolume: bigint;
   borrows: number;
-  /** The principal of the referred Draws. */
   borrowed: bigint;
-  /** The Draw fees as attested: assessed, not necessarily collected (a forfeited Loan's fee is not). */
   fees: bigint;
 };
 
-/** Each code's credited activity that completed in [from, to), in ms: what a payout for that period is worked out from. */
 export function referralTotals(referrals: Referral[], period: { from: number; to: number }): ReferralTotal[] {
   const totals = new Map<string, ReferralTotal>();
   for (const r of referrals) {

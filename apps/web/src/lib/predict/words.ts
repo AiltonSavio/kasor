@@ -2,11 +2,8 @@ import { pnlText } from "../position";
 import type { BetState } from "./state";
 
 export type BetWords = {
-  /** The headline of the state. */
   label: string;
-  /** One sentence under it. */
   line: string;
-  /** The big number, when there is one: profit or loss so far, or at the end. */
   big?: { label: string; text: string; tone: "profit" | "loss" | "neutral" };
 };
 
@@ -16,17 +13,11 @@ function big(pnl: bigint | null): BetWords["big"] {
   return { label: t.word, text: t.amount, tone: t.state === "flat" ? "neutral" : t.state };
 }
 
-/**
- * What the live Card says about a bet in each state, in the Player's words: no venue and no mechanism is named. `pnl` is the profit
- * or loss in USDC base units from the position's own figures, or null when there is none yet. A `simulated` bet (the sandbox's) never
- * says money moved: its win is a figure, not a payment, and its loss took nothing.
- */
 export function describeBet(
   state: BetState,
   pnl: bigint | null,
   opts: {
     simulated?: boolean;
-    /** False once the bet's Loan is closed (repaid, or the Card sold): nothing is left to repay, so nothing says to. */
     loanOpen?: boolean;
   } = {},
 ): BetWords {
@@ -39,7 +30,6 @@ export function describeBet(
     case "unfilled":
       return {
         label: "Waiting for the order to fill",
-        // a simulated bet holds no money: the stake never left the wallet
         line: simulated
           ? "Your bet is placed and has not filled yet."
           : "Your bet is placed and has not filled yet. The money is held for it, not lost.",
@@ -105,11 +95,6 @@ export function describeBet(
   }
 }
 
-/**
- * The Result row of a bet on a receipt, in what is known and nothing more: a result that is not in yet is never turned into a
- * cost. A won real bet says where its winnings are (paid, ready to claim, or soon); a `simulated` bet adds nothing, since its win
- * was never paid and the line under the panel says so.
- */
 export function receiptBetResult(
   state: BetState,
   formatUsd: (micro: bigint) => string,
@@ -143,12 +128,10 @@ export function receiptBetResult(
   }
 }
 
-/** The claim button: a real claim names the money it moves; a practice one says it is practice. */
 export function claimLabel(payout: string, simulated: boolean): string {
   return simulated ? `Claim ${payout} (practice)` : `Claim ${payout}`;
 }
 
-/** One or two words for a bet's state, for its row in Your Cards. */
 export function betStatusWord(state: BetState): string {
   switch (state.kind) {
     case "placing":
@@ -170,7 +153,6 @@ export function betStatusWord(state: BetState): string {
   }
 }
 
-/** A bet nothing more will happen to: lost, cancelled, never placed, or won and claimed. */
 export function betIsOver(state: BetState): boolean {
   return (
     state.kind === "lost" ||

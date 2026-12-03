@@ -1,6 +1,3 @@
-// `pnft` in the capabilities answer follows what the Attestor will really do: true only when pNFT loans are on, the rule set's
-// latest revision is the reviewed one, the deployed cc_buyback is the tested one and the Attestor's own dependencies build.
-// Otherwise pNFT packs are not offered as borrowable.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOUNDATION_RULE_SET_ADDRESS, PNFT_RULE_SET } from "../../service/test/pnft-fixtures";
 import { NOW, world } from "../../service/test/support";
@@ -102,7 +99,6 @@ describe("capabilities pnft", () => {
 
   it("is false when the rule set's latest revision is not the reviewed one", async () => {
     use({ PNFT_REVIEWED_RULE_SET_REVISION: "3" });
-    // the table is still named: an exit on a Loan already open needs it, whether or not new lending is open
     expect(await attestorCapabilities()).toEqual({
       email: false,
       borrowing: true,

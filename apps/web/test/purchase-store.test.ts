@@ -60,7 +60,6 @@ function reserve(wallet = ANA, holder = PHONE, at = T0, attempt = `attempt-${Mat
   });
 }
 
-/** A Hold that is live: reserved and issued. */
 function live(wallet = ANA, holder = PHONE, at = T0) {
   const r = reserve(wallet, holder, at);
   if (r.kind !== "created") throw new Error(`reserve gave ${r.kind}`);
@@ -90,7 +89,6 @@ const CARD = {
   awardJson: "{}",
 };
 
-/** The database's own answer to an update no method would make. */
 function raw(sql: string): string | undefined {
   try {
     store.unsafeExec(sql);
@@ -106,7 +104,6 @@ describe("Holds", () => {
     expect(first.kind).toBe("created");
     const second = reserve(ANA, PHONE);
     expect(second).toMatchObject({ kind: "refused", code: "HOLD_OPEN" });
-    // another browser, and another wallet, are not excluded
     expect(reserve(ANA, LAPTOP).kind).toBe("created");
     expect(reserve(BEN, PHONE).kind).toBe("created");
   });
@@ -216,16 +213,13 @@ describe("acceptance and the Wallet lock", () => {
     expect(store.accept(phone.messageHash, "signed-phone", true, T0 + 1000).kind).toBe("accepted");
     expect(store.get(laptop.id)?.hold).toBe("superseded");
     expect(store.get(building.purchase.id)?.hold).toBe("superseded");
-    // the Hold still being built gets no bytes
     expect(store.issue(building.purchase.id, issued(), T0 + 1500)).toBeUndefined();
 
-    // the phone's pack is paid and delivered: the lock is released
     finalized(phone.id, T0 + 2000);
     store.candidate(phone.id, CARD, T0 + 3000);
     store.deliver(phone.id, 1995, T0 + 4000, CARD.openSignature);
     expect(store.get(phone.id)).toMatchObject({ card: "delivered", locksWallet: false });
 
-    // the laptop's prompt is approved only now, its blockhash still valid
     expect(store.accept(laptop.messageHash, "signed-laptop", true, T0 + 5000)).toMatchObject({
       kind: "refused",
       code: "HOLD_OVER",
@@ -279,7 +273,7 @@ describe("review round 1", () => {
     expect(store.deliver(h.id, 1995, T0 + 3000, "send-1")).toBe(false);
     expect(store.get(h.id)?.card).toBe("candidate");
     store.candidate(h.id, { ...CARD, address: "card-2", openSignature: "send-2" }, T0 + 3500);
-    expect(store.deliver(h.id, 1995, T0 + 4000, "send-1b")).toBe(false); // disputed: a person decides
+    expect(store.deliver(h.id, 1995, T0 + 4000, "send-1b")).toBe(false);
     expect(store.get(h.id)).toMatchObject({ card: "candidate", openHold: "different-card" });
   });
 
@@ -356,8 +350,8 @@ describe("review round 2", () => {
     expect(store.acceptRefusal(phone.messageHash, T0 + 1000)).toBeUndefined();
     expect(store.acceptRefusal(phone.messageHash, T0 + HOLD_MS + 1)).toBe("HOLD_OVER");
     store.accept(phone.messageHash, "signed", true, T0 + 1000);
-    expect(store.acceptRefusal(laptop.messageHash, T0 + 2000)).toBe("HOLD_OVER"); // superseded
-    expect(store.acceptRefusal(phone.messageHash, T0 + 2000)).toBeUndefined(); // a replay: accept answers it
+    expect(store.acceptRefusal(laptop.messageHash, T0 + 2000)).toBe("HOLD_OVER");
+    expect(store.acceptRefusal(phone.messageHash, T0 + 2000)).toBeUndefined();
   });
 });
 
@@ -369,13 +363,11 @@ describe("alerts that must not be lost", () => {
     store.markOverdue(T0 + OVERDUE_MS + 1);
     const [alert] = store.pendingAlerts();
     expect(alert).toMatchObject({ event: "paid-overdue", purchaseId: h.id });
-    // the process dies before the alert is sent: it is still there when the file is opened again
     store.close();
     store = openPurchaseStore({ file, network: "devnet" });
     expect(store.pendingAlerts().map((a) => a.id)).toEqual([alert?.id]);
     store.alertSent(alert?.id as number, T0 + OVERDUE_MS + 5000);
     expect(store.pendingAlerts()).toEqual([]);
-    // and it is written once: a second pass finds the Purchase already overdue
     store.markOverdue(T0 + OVERDUE_MS + 10_000);
     expect(store.pendingAlerts()).toEqual([]);
   });

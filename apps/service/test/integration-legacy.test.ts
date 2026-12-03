@@ -1,9 +1,3 @@
-// The service against the real program with a legacy NFT Card, on mainnet's `cc_buyback` and Token Metadata binaries in
-// LiteSVM: the Attestor's Draw is accepted by `draw_legacy`, the Bot's Settle at the Deadline goes through both programs and
-// closes the emptied token account to the policy's rent destination, the Bot's forfeiture moves the Card to the Treasury, and
-// a frozen Card is refused before anything is signed and named by the Bot when it cannot be sold. The world is the one
-// `packages/sdk/test/legacy.test.ts` builds: mainnet policy with the quote signer and payment mint patched, the Treasury's mint
-// patched. Needs `target/deploy/kasor.so` (built on the VPS); skipped without it.
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -162,7 +156,6 @@ async function world() {
     }),
   ]);
 
-  // our own lookup table, made and frozen by the code the script runs: the legacy transactions need it
   const { table, addresses } = await createFrozenPnftLookupTable({
     cluster: svmCluster(svm, admin),
     authority: admin,
@@ -213,7 +206,6 @@ async function world() {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-/** A Draw of 30 USDC against a 50 USDC Quote, through the Attestor, signed by the Player and sent. */
 async function drawThroughAttestor(w: World, legacy: "on" | "off" = "on") {
   const { svm, player, attestor, a } = w;
   const now = w.clock();
@@ -300,7 +292,6 @@ maybe("a legacy NFT Loan end to end on mainnet's Token Metadata and cc_buyback",
     expect(loan.deadline).toBe(drawn.draw.deadline);
     expect(w.tokenBalance(w.svm, w.playerUsdc)).toBe(30n * USDC);
 
-    // LEGACY_NFT_ENABLED goes off after the Draw: new Draws stop, the Loan's exits do not
     expect(await drawThroughAttestor(w, "off")).toMatchObject({ ok: false, reason: "legacy-not-enabled" });
 
     const sends: { size: number }[] = [];
@@ -342,7 +333,6 @@ maybe("a legacy NFT Loan end to end on mainnet's Token Metadata and cc_buyback",
     if (!drawn.ok) throw new Error(`the Attestor refused: ${drawn.reason}`);
     const loan = decodeLoan(w.svm.getAccount(w.a.loan) as never).data;
     const sends: { size: number }[] = [];
-    // a real, signed Quote one base unit under principal plus fee: no covering Quote
     const { settler, logger, alerts } = bot(
       w,
       async () => w.quote(30_299_999n, w.clock() + 600n, 7003n),
@@ -389,7 +379,6 @@ maybe("a legacy NFT Loan end to end on mainnet's Token Metadata and cc_buyback",
     expect(events()).not.toContain("forfeit-sent");
 
     price = 30_299_999n;
-    // after the window, the Bot looks again every GRACE_RETRY_SECS (6 hours here)
     w.setClock(at + 46n + 21_700n);
     await settler.tick();
     console.log(`legacy forfeiture by the Bot without our table: ${sends.at(-1)?.size} bytes`);
@@ -423,7 +412,6 @@ maybe("a legacy NFT Loan end to end on mainnet's Token Metadata and cc_buyback",
     expect(alerts.find((x) => x.event === "legacy-card-frozen")?.text).toContain("frozen in Custody");
     await settler.tick();
     expect(sends, "not sent again within the hour").toHaveLength(1);
-    // the forfeiture time is far past an hour later: the Settle is looked at again, refused again, and never forfeited
     w.setClock(forfeitStart(loan.windowEnd, loan.drawnAt) + 50n);
     await settler.tick();
     expect(sends).toHaveLength(2);

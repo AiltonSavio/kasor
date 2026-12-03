@@ -1,4 +1,3 @@
-// Ticket 46: where a bet's payout lives, and which bets a wallet lists.
 import { describe, expect, it, vi } from "vitest";
 import { loanStillOpen, positionsFor, remember } from "../src/lib/pm/position";
 
@@ -74,7 +73,6 @@ describe("two tabs signing a borrow and bet for the same deposited Card", () => 
       expect(keepAttempt(ref, bet, a)).toBe("kept");
       expect(keepAttempt(ref, { ...bet, side: "no" }, b)).toBe("busy");
       expect(remembered(ref)?.pending).toEqual(a);
-      // the same attempt kept again is still its own
       expect(keepAttempt(ref, bet, a)).toBe("kept");
     });
   });
@@ -82,11 +80,9 @@ describe("two tabs signing a borrow and bet for the same deposited Card", () => 
   it("settles an attempt only while the record is that attempt: a refused one never erases the bet that landed", async () => {
     const { remember, remembered, settleAttempt } = await import("../src/lib/pm/position");
     withStore(() => {
-      // the YES bundle landed and its tab wrote the placed bet; the NO bundle's tab then hears the chain refused its own
       remember(ref, { ...bet, signature: "ANA-YES" });
       expect(settleAttempt(ref, "ANA-NO", null)).toEqual({ ...bet, signature: "ANA-YES" });
       expect(remembered(ref)).toEqual({ ...bet, signature: "ANA-YES" });
-      // while it is its own attempt, an outcome is written, and a refusal removes it
       remember(ref, { ...bet, pending: a });
       expect(settleAttempt(ref, "ANA-YES", { ...bet, signature: "ANA-YES" })).toEqual({
         ...bet,

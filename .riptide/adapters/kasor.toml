@@ -1,7 +1,3 @@
-# Riptide adapter for Kasor (kasor).
-# Guided-sim lending.v1 assessment targeting buyback quote price drops across
-# the two-tier settlement window (floor -> recovery -> forfeit).
-
 protocol = "generic"
 program_so = "target/deploy/kasor.so"
 program_id = "DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh"

@@ -1,5 +1,3 @@
-// Ticket 77, ADR 0006: which answer a pulled Card makes true, under the published rules `pack-split-answers-v1`. The Cards
-// are real mainnet pulls from Collector Crypt's feed (fixture), plus named cases the feed sample did not hold.
 import { describe, expect, it } from "vitest";
 import {
   ANSWER_RULES,
@@ -38,11 +36,9 @@ describe("the published answer rules", () => {
   });
 
   it("v3 reads a plain name (a newer Card with no year and number), up to any grader in it", () => {
-    // devnet split 17, 2026-12-01: "Mega Dragonite EX" waited under v2 for want of a title
     expect(gen1Answer(cardFacts([{ trait_type: "Category", value: "Pokemon" }], "Mega Dragonite EX"))).toBe(
       GEN1.first,
     );
-    // only the title before the grader is read: a trainer from the 151 set is not Mew
     expect(
       gen1Answer(
         cardFacts([{ trait_type: "Category", value: "Pokemon" }], "Erika's Invitation PSA 9 Mew EN-151"),
@@ -69,12 +65,12 @@ describe("the published answer rules", () => {
 describe("Grade", () => {
   it("sorts real pulls into PSA 10, PSA 9, PSA 8 or lower, and not PSA", () => {
     expect(gradeAnswer(pulled("Mew EX"))).toBe(GRADE.psa10);
-    expect(gradeAnswer(pulled("Gloom"))).toBe(GRADE.psa10); // "GEM MT 10", without the hyphen
+    expect(gradeAnswer(pulled("Gloom"))).toBe(GRADE.psa10);
     expect(gradeAnswer(pulled("Xerneas"))).toBe(GRADE.psa9);
     expect(gradeAnswer(pulled("Pikachu V-Union"))).toBe(GRADE.psa8OrLower);
     expect(gradeAnswer(pulled("Full Art/Charizard Vstar"))).toBe(GRADE.psa8OrLower);
-    expect(gradeAnswer(pulled("Venusaur EX"))).toBe(GRADE.notPsa); // CGC 7
-    expect(gradeAnswer(pulled("Ho-Oh"))).toBe(GRADE.notPsa); // CGC Pristine 10
+    expect(gradeAnswer(pulled("Venusaur EX"))).toBe(GRADE.notPsa);
+    expect(gradeAnswer(pulled("Ho-Oh"))).toBe(GRADE.notPsa);
   });
 
   it("counts a half grade below 9, and a PSA Card with no number, as PSA 8 or lower", () => {
@@ -155,7 +151,7 @@ describe("value questions", () => {
     expect(valueAnswer(2_499, beatThePack)).toBe(0);
     expect(valueAnswer(2_500, beatThePack)).toBe(1);
     const tiers = [0n, 30n * USDC, 100n * USDC, 500n * USDC];
-    expect(valueAnswer(pulled("Plusle").insuredValueCents, tiers)).toBe(1); // $41
-    expect(valueAnswer(pulled("Mew EX").insuredValueCents, tiers)).toBe(3); // $715
+    expect(valueAnswer(pulled("Plusle").insuredValueCents, tiers)).toBe(1);
+    expect(valueAnswer(pulled("Mew EX").insuredValueCents, tiers)).toBe(3);
   });
 });

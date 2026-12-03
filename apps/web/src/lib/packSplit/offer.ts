@@ -1,9 +1,5 @@
-// What the split screen offers for one question (ticket 77): join a split that is filling with an answer free, at
-// that split's own prices, or open a new one at today's prices. Joining first means no Player waits alone in a split
-// while another waits in a second one for the same question.
 import type { QuestionPrices, SplitSummary } from "./types";
 
-/** A split closing sooner than this is not offered: the Player's approval could land after it closed. */
 export const JOIN_MARGIN_SECS = 60;
 
 export type OfferedAnswer = { label: string; price: string; odds: number; taken: boolean };
@@ -29,7 +25,6 @@ export function splitOffer(input: {
       !s.answers.some((a) => a.holder !== undefined && a.holder === me) &&
       taken(s) < s.answers.length,
   );
-  // nearest to full first, then the one that closes soonest
   const split = joinable.sort((a, b) => taken(b) - taken(a) || a.joinDeadline - b.joinDeadline)[0];
   if (!split) {
     return { kind: "open", answers: prices.answers.map((a) => ({ ...a, taken: false })) };

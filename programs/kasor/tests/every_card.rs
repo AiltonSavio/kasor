@@ -1,6 +1,3 @@
-//! The engine's rules, proven once for each Card standard: every test here runs as `<rule>::core`, `<rule>::pnft` and
-//! `<rule>::legacy_nft` through `CardUnderTest` (`common/card.rs`). What only one standard does (its transfer, its rule
-//! set, its TokenRecord, its Rent destination, its lookup table) stays in that standard's own files.
 mod common;
 
 #[path = "every_card/draw.rs"]
@@ -19,7 +16,6 @@ use solana_sdk::{
     signature::{Keypair, Signer},
 };
 
-/// The Floor of the valid Draw: the Quote's price, 50 USDC.
 const FLOOR: u64 = 50 * USDC;
 const PRICE_BIG: u64 = 60 * USDC;
 const DAY: i64 = 86_400;
@@ -32,7 +28,6 @@ fn event(logs: &[String], name: &str) -> Vec<u8> {
     event_data(logs, name).unwrap_or_else(|| panic!("a {name} event"))
 }
 
-/// Everything a refused instruction must leave as it was.
 #[derive(Debug, PartialEq)]
 struct Snapshot {
     config: Vec<u8>,
@@ -56,7 +51,6 @@ fn snapshot<C: CardUnderTest>(c: &C) -> Snapshot {
     }
 }
 
-/// `result` is refused with `reason`, and the Card, the Loan, the totals and the USDC are as they were before.
 fn refused_and_unchanged<C: CardUnderTest>(
     c: &C,
     before: &Snapshot,
@@ -68,7 +62,6 @@ fn refused_and_unchanged<C: CardUnderTest>(
     assert_eq!(&snapshot(c), before, "{reason}: nothing changed");
 }
 
-/// Which error comes back when a request has two faults at once: `first` must appear and `second` must not.
 fn only_the_first_error(error: &str, first: &str, second: &str) {
     assert!(error.contains(first), "expected {first}, got\n{error}");
     assert!(
@@ -77,12 +70,9 @@ fn only_the_first_error(error: &str, first: &str, second: &str) {
     );
 }
 
-/// The Loan's `version` byte.
 const VERSION_AT: usize = 8;
-/// The Loan's `standard` byte.
 const STANDARD_AT: usize = 12;
 
-/// The `standard` bytes a Loan of `C` could be patched to: the other two standards and one no standard uses.
 fn other_standards<C: CardUnderTest>() -> impl Iterator<Item = u8> {
     [
         kasor::state::STANDARD_CORE,
@@ -94,8 +84,6 @@ fn other_standards<C: CardUnderTest>() -> impl Iterator<Item = u8> {
     .filter(|s| *s != C::STANDARD)
 }
 
-/// Makes `key` an executable account owned by the upgradeable loader, as if its keypair had been used as a program id
-/// after the wallet was emptied.
 fn make_executable<C: CardUnderTest>(c: &mut C, key: &Pubkey) {
     let mut account = c.world().h.svm.get_account(key).unwrap();
     account.executable = true;
@@ -104,7 +92,6 @@ fn make_executable<C: CardUnderTest>(c: &mut C, key: &Pubkey) {
     c.world_mut().h.svm.set_account(*key, account).unwrap();
 }
 
-/// A USDC account at the Custody's receipt address, holding `amount`.
 fn put_receipt<C: CardUnderTest>(c: &mut C, amount: u64) -> Pubkey {
     let (token, custody) = (c.receipt(), c.custody());
     set_token_account(
@@ -125,7 +112,6 @@ fn is_closed<C: CardUnderTest>(c: &C, key: &Pubkey) -> bool {
         .is_none_or(|a| a.data.is_empty() && a.lamports == 0)
 }
 
-/// Repays the debt from the Player's USDC account: tops it up to `DEBT` and reclaims.
 fn reclaim_paying<C: CardUnderTest>(c: &mut C, loan_number: u64) -> Result<Vec<String>, String> {
     let usdc = c.player_usdc();
     c.world_mut().h.set_token_amount(&usdc, DEBT);

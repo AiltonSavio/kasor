@@ -1,5 +1,3 @@
-// Every preflight for a pNFT checks that the deployed cc_buyback is the tested one. The program's data is about 438 KB, so two
-// preflights must read it once, not twice: the answer is kept, however the web builds its per-request dependencies.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PNFT_METADATA, PNFT_MINT, PNFT_MINT_ACCOUNT } from "../../service/test/pnft-fixtures";
 import { NOW, world } from "../../service/test/support";

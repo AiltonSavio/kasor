@@ -1,5 +1,3 @@
-// The Attestor as a local HTTP service: `pnpm --filter @kasor/service attestor`. See README.md.
-
 import { createAttestorAlerts } from "./alerts";
 import { createCollectorCrypt } from "./cc";
 import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";

@@ -14,7 +14,6 @@ export function saveKeyFile(dir: string, address: string, seed: Uint8Array, publ
   return path;
 }
 
-/** Deletes the key when the run finished clean; keeps it when it failed or left something open. */
 export function removeKeyFile(path: string, options: { keep: boolean }): "removed" | "kept" {
   if (options.keep) return "kept";
   rmSync(path, { force: true });

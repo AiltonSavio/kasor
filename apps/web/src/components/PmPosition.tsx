@@ -10,7 +10,6 @@ import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
 import { type PositionRead, usePmPosition } from "./usePmPosition";
 
-/** What the panel reads every ten seconds: the market's title, result and close, the side's tokens in the wallet, their worth. */
 export type PmRead = PositionRead;
 
 export function PmPosition({
@@ -21,9 +20,7 @@ export function PmPosition({
 }: {
   position: Position;
   loan?: LoanRef;
-  /** Told each read, so an open Loan's screen can offer the result's one tap. */
   onRead?: (read: PmRead | undefined) => void;
-  /** False while the Loan is open: its winnings are taken with the Repay, so a payout here would leave the debt open. */
   payoutHere?: boolean;
 }) {
   const { read, claim, busy, error, won, claimWinnings, canClaim } = usePmPosition(position, loan);
