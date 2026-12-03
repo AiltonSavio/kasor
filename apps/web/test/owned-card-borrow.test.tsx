@@ -85,10 +85,10 @@ const betWith = (after?: FollowUp<"pm">["after"]): FollowUp<"pm"> => ({
   rider: {
     ask: () => ({ swap: { market: "test", side: "yes", minOutput: "1" } }),
     expect: async () => ({ shown: {} }),
-    record: { keep: async () => ({ ok: true }), settle: async () => {} },
+    record: { keep: async () => ({ ok: true }), resolve: async () => {} },
   },
   ...(after ? { after } : {}),
-  settlesLostDraw: true,
+  resolvesLostDraw: true,
 });
 
 let f: ReturnType<typeof fakePorts>;
@@ -434,5 +434,44 @@ describe("a borrow and bet whose answer was lost", () => {
     expect(onChanged).toHaveBeenCalled();
     expect(text()).toContain("Checking your borrow and bet with Solana");
     expect(text()).not.toMatch(/nothing is owed|Return the Card|Card deposited/i);
+  });
+});
+
+describe("terms that moved after the Deposit", () => {
+  it("Continue opens the ticket on terms read again", async () => {
+    const { readLimits } = await import("../src/lib/chain");
+    f = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
+    f.refuse("deadline-below-min");
+    await show();
+    await startBorrow();
+    const reads = vi.mocked(readLimits).mock.calls.length;
+    await press("Continue");
+    await flush();
+    expect(vi.mocked(readLimits).mock.calls.length).toBe(reads + 1);
+    expect(currentAddress()).toMatch(/\/trade/);
+    expect(document.querySelector(".ticket-long")).not.toBeNull();
+  });
+});
+
+describe("a bet whose order fills at once", () => {
+  it("does not say it is waiting for the order to fill", async () => {
+    // A round market's bet fills when it is placed: well after the screen opened.
+    f.ports.followUps.pm = betWith(async () => ({
+      ok: true,
+      placed: {
+        bet: {
+          kind: "stand-in",
+          label: "Up",
+          bet: { contractsMicro: 1_000_000n, fillsAt: BigInt(Math.floor(Date.now() / 1000)) },
+        } as never,
+      },
+    }));
+    await show();
+    vi.setSystemTime(Date.now() + 60_000);
+    await startBorrow("Place bet");
+    await approve();
+    await approve();
+    expect(text()).toContain("Bet placed");
+    expect(text()).not.toContain("Waiting for the order to fill");
   });
 });

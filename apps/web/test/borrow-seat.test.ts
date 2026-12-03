@@ -84,14 +84,14 @@ describe("a Borrow that pays for a Pack Split seat", () => {
     expect(stopped.at === "stopped" && stopped.message).toMatch(/nothing was borrowed/i);
   });
 
-  it("leaves a sent transaction whose answer was lost unconfirmed, for the chain to settle", async () => {
+  it("leaves a sent transaction whose answer was lost unconfirmed, for the chain to resolve", async () => {
     const f = fakePorts();
     f.ports.chain.send = async () => {
       throw new ConfirmationUnknown("lost");
     };
     const session = await start(f, SEAT);
     expect(await until(session, (s) => s.at === "unconfirmed")).toMatchObject({ at: "unconfirmed" });
-    expect(f.log.at(-1)).toBe("settle draw");
+    expect(f.log.at(-1)).toBe("resolve draw");
   });
 
   it("leaves any other error after the send unconfirmed too: a proxy's 502 may follow a transaction that landed", async () => {
@@ -101,7 +101,7 @@ describe("a Borrow that pays for a Pack Split seat", () => {
     };
     const session = await start(f, SEAT);
     await until(session, (s) => s.at === "unconfirmed");
-    expect(f.log.at(-1)).toBe("settle draw");
+    expect(f.log.at(-1)).toBe("resolve draw");
   });
 
   it("treats the wallet saying no as nothing sent: not a lost seat and not unconfirmed", async () => {

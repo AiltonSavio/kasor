@@ -1,6 +1,6 @@
 import type { AttestResult } from "@/server/attestor";
 import { SPEC_LIMITS } from "../../src/lib/borrow";
-import type { BorrowPorts, Settled } from "../../src/lib/borrowSession/ports";
+import type { BorrowPorts, Resolved } from "../../src/lib/borrowSession/ports";
 import type { BorrowSession, BorrowState } from "../../src/lib/borrowSession/session";
 import { ConfirmationUnknown, type LimitsRead, TransactionExpired, toBase64 } from "../../src/lib/chain";
 import type { Reveal } from "../../src/lib/flow";
@@ -63,7 +63,7 @@ export function manualClock(start = Date.now()) {
         sleepers.splice(sleepers.indexOf(s), 1);
         s.resolve();
       }
-      await settle();
+      await flush();
     },
     sleeping: () => sleepers.length,
   };
@@ -105,7 +105,7 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
   let loanNumber = over.loan?.loanNumber ?? 7n;
   const answers: (AttestResult | Promise<AttestResult>)[] = [];
   const sends: SendScript[] = [];
-  const settles: { resolve: (s: Settled) => void }[] = [];
+  const lookups: { resolve: (s: Resolved) => void }[] = [];
   const draw = (player: string) => {
     const loan = loans.get(CARD);
     if (loan) loans.set(CARD, { ...loan, state: "drawn", player: player as OpenLoan["player"] });
@@ -181,11 +181,11 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
         draw(loans.get(CARD)?.player ?? ANA);
         return "DrawSig";
       },
-      settle: (_attempt, signal) =>
-        new Promise<Settled>((resolve, reject) => {
-          log.push("settle draw");
+      resolve: (_attempt, signal) =>
+        new Promise<Resolved>((resolve, reject) => {
+          log.push("resolve draw");
           signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-          settles.push({
+          lookups.push({
             resolve: (s) => {
               if (s.landed) draw(loans.get(CARD)?.player ?? ANA);
               resolve(s);
@@ -217,9 +217,9 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
     refuse: (reason: string) =>
       answers.push({ ok: false, kind: "refused", reason: reason as never, message: "RAW" }),
     sendWill: (s: SendScript) => sends.push(s),
-    settleWith: async (s: Settled) => {
-      settles.shift()?.resolve(s);
-      await settle();
+    resolveWith: async (s: Resolved) => {
+      lookups.shift()?.resolve(s);
+      await flush();
     },
     repaid: () => {
       loans.delete(CARD);
@@ -229,7 +229,7 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
 }
 
 /** Lets every pending promise run, without timers, so it works under fake timers too. */
-export async function settle() {
+export async function flush() {
   for (let i = 0; i < 200; i++) await Promise.resolve();
 }
 

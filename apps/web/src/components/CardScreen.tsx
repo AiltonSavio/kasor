@@ -338,6 +338,7 @@ function CardForViewer({
           onPressUsed={onPressUsed}
           reveal={loaded.reveal}
           borrowable={loaded.borrowable}
+          depositedWhenOpened={loaded.resume}
           onChanged={() => load()}
           onWaiting={(on) => {
             waiting.current = on;

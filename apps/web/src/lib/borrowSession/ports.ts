@@ -31,7 +31,7 @@ import { deposit } from "../txs";
 import { type CardInfo, fetchCardInfo } from "../useYours";
 import type { AppWallet } from "../wallet/types";
 
-export type Settled = { landed: true } | { landed: false; error: Error };
+export type Resolved = { landed: true } | { landed: false; error: Error };
 
 /** Everything a Borrow session reads, asks, signs and sends through. The browser's set is `browserPorts`. */
 export type BorrowPorts = {
@@ -70,7 +70,7 @@ export type BorrowPorts = {
     sign: (wallet: AppWallet, transaction: string) => Promise<Uint8Array>;
     send: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
     /** Waits until a send whose answer was lost is known to have landed or not. */
-    settle: (attempt: KeptAttempt, signal: AbortSignal) => Promise<Settled>;
+    resolve: (attempt: KeptAttempt, signal: AbortSignal) => Promise<Resolved>;
   };
   receipts: { borrowed: (ref: LoanRef, signature: string) => void };
   clock: QuoteClock;
@@ -89,7 +89,7 @@ async function windowEnd(card: string): Promise<Date | undefined> {
 const SETTLE_LOOK_MS = 2_000;
 
 /** Looks until the chain decides; only the run's end (its signal) stops it. */
-async function settle(attempt: KeptAttempt, signal: AbortSignal, clock: QuoteClock): Promise<Settled> {
+async function untilKnown(attempt: KeptAttempt, signal: AbortSignal, clock: QuoteClock): Promise<Resolved> {
   const decided = await waitForAttempt(attempt, rpcAttemptChain(rpc, "history"), {
     more: () => true,
     failedLooks: { most: Number.POSITIVE_INFINITY, everyMs: SETTLE_LOOK_MS },
@@ -110,7 +110,7 @@ export function browserPorts(
 ): BorrowPorts {
   const clock = over.clock ?? realClock;
   return {
-    network: NETWORK === "mainnet" ? "mainnet" : "devnet",
+    network: NETWORK,
     card: { read: (card, player) => fetchCardInfo(card, player), windowEnd, loan: fetchLoanForCard },
     attestor: { preflight: (ask) => askPreflight(ask), attest: requestAttestedDraw },
     custody: { quote: requestCustodyQuote, keptExpiry: keptCustodyQuoteExpiry },
@@ -119,7 +119,7 @@ export function browserPorts(
       deposit: (wallet, card, standard) => deposit(wallet, card, standard),
       sign: signDraw,
       send: sendDraw,
-      settle: (attempt, signal) => settle(attempt, signal, clock),
+      resolve: (attempt, signal) => untilKnown(attempt, signal, clock),
     },
     receipts: { borrowed: (ref, signature) => saveLoanReceipt(ref, "borrow", signature) },
     clock,

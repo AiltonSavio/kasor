@@ -11,5 +11,5 @@ export const seat: FollowUp<"seat"> = {
     notLanded: "seat-gone",
   },
   after: async ({ choice }) => ({ ok: true, placed: { split: choice.seat.split } }),
-  settlesLostDraw: true,
+  resolvesLostDraw: true,
 };

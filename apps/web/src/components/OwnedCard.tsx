@@ -3,7 +3,6 @@
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Move } from "@/lib/borrowSession/session";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claim";
@@ -50,6 +49,7 @@ export function OwnedCard({
   onPressUsed,
   checkingTicket,
   borrowable,
+  depositedWhenOpened = false,
   onChanged,
   onLoanOpen,
   onWaiting,
@@ -62,6 +62,8 @@ export function OwnedCard({
   checkingTicket?: boolean;
   bets?: React.ReactNode;
   borrowable: boolean;
+  /** Whether the Card was in its Custody when the screen read it: shown until the Borrow session has read the Loan. */
+  depositedWhenOpened?: boolean;
   onChanged: () => void | Promise<void>;
   onLoanOpen: (then?: "repay" | "giveup") => void;
   onWaiting?: (waiting: boolean) => void;
@@ -113,10 +115,16 @@ export function OwnedCard({
   }, [reveal.card.address, wallet?.address]);
   const session = useBorrowSession(reveal.card.address, wallet);
   const borrowing = session.state;
-  const act = (move: Move) => session.act(move);
-  const knownDeposited = useRef<boolean | undefined>(undefined);
-  if (borrowing.at === "idle" || borrowing.at === "gone") knownDeposited.current = borrowing.deposited;
-  const inCustody = knownDeposited.current === true;
+  // Until the session has read the Loan, the screen goes by the read that opened it.
+  const inCustody =
+    borrowing.at === "idle" || borrowing.at === "gone"
+      ? borrowing.deposited
+      : borrowing.at === "reading" && depositedWhenOpened;
+  const termsMoved = borrowing.at === "stopped" && borrowing.why === "new-terms";
+  useEffect(() => {
+    // The terms the ticket showed no longer hold: the next ticket reads them again.
+    if (termsMoved) setLimits(undefined);
+  }, [termsMoved]);
   const [checkingChain, setCheckingChain] = useState(false);
   // The wait stays on screen while the Player is handed over to a split or to a Card being read again.
   const [held, setHeld] = useState<BorrowView>();
@@ -225,7 +233,7 @@ export function OwnedCard({
       router.replace(cardPath(card));
     }
     setError(undefined);
-    act({ borrow: choice, limits, reveal });
+    session.act({ borrow: choice, limits, reveal });
   };
 
   const giveBack = async () => {
@@ -250,11 +258,8 @@ export function OwnedCard({
     if (note) (note.cannotBorrow ? setCannotBorrow : setError)(note.message);
     switch (to.to) {
       case "ticket":
-        if (to.freshTerms) {
-          setLimits(undefined);
-          void openTicket(previousChoice.current);
-        } else if (previousChoice.current && !note?.cannotBorrow)
-          void openTicket(previousChoice.current, true);
+        if (to.freshTerms) void openTicket(previousChoice.current);
+        else if (previousChoice.current && !note?.cannotBorrow) void openTicket(previousChoice.current, true);
         return;
       case "loan":
         await handOverToLoan({
@@ -290,9 +295,12 @@ export function OwnedCard({
 
   const ticking =
     (borrowing.at === "running" || borrowing.at === "stopped") && borrowing.freshPriceAt !== undefined;
-  const now = useSecondTick(ticking);
+  const tick = useSecondTick(ticking);
+  const now = ticking ? tick : Date.now();
   const view = isWaiting(borrowing) ? borrowWords(borrowing, { walletName: wallet?.name ?? "", now }) : held;
-  if (isWaiting(borrowing)) shownBefore.current = view;
+  useEffect(() => {
+    if (isWaiting(borrowing)) shownBefore.current = view;
+  });
   const waiting =
     held !== undefined ||
     borrowing.at === "running" ||
@@ -308,8 +316,8 @@ export function OwnedCard({
     <CardWait
       borrow={view}
       card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
-      actions={view.buttons.map(({ move, ...button }) => ({ ...button, onClick: () => act(move) }))}
-      onLeave={() => act("leave")}
+      actions={view.buttons.map(({ move, ...button }) => ({ ...button, onClick: () => session.act(move) }))}
+      onLeave={() => session.act("leave")}
     />
   ) : null;
 
@@ -332,19 +340,11 @@ export function OwnedCard({
         <BetConfirm
           confirm={
             borrowing.at === "asking"
-              ? { figures: borrowing.figures, answer: (yes: boolean) => act(yes ? "yes" : "no") }
+              ? { figures: borrowing.figures, answer: (yes: boolean) => session.act(yes ? "yes" : "no") }
               : undefined
           }
         />
       </>
-    );
-  if (borrowing.at === "reading")
-    return selection ? (
-      <main className="screen" aria-live="polite">
-        <p>Opening the Borrow ticket…</p>
-      </main>
-    ) : (
-      <CardScreenSkeleton label="Opening your Card" />
     );
   if (checkingChain) return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
   if (selection && !rejectDeposit) {
@@ -372,7 +372,7 @@ export function OwnedCard({
           reveal={reveal}
           limits={limits.limits}
           seat={selection}
-          busy={busy || waiting}
+          busy={busy || waiting || borrowing.at === "reading"}
           error={error}
           cannotBorrow={cannotBorrow}
           onBorrow={borrow}
@@ -386,7 +386,7 @@ export function OwnedCard({
       <TradeTicket
         reveal={reveal}
         limits={limits.limits}
-        busy={busy || waiting}
+        busy={busy || waiting || borrowing.at === "reading"}
         error={error}
         cannotBorrow={cannotBorrow}
         selection={selection}

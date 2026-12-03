@@ -58,7 +58,7 @@ function plateOf(choice: TicketChoice, amount: string): { plate: string; tone: O
   }
 }
 
-// Only a follow-up that settles a lost Draw (`settlesLostDraw`) is ever unconfirmed: the bet in the Draw, a seat, a new split.
+// Only a follow-up that resolves a lost Draw (`resolvesLostDraw`) is ever unconfirmed: the bet in the Draw, a seat, a new split.
 const UNCONFIRMED_BET = {
   line: "We could not confirm your borrow and bet",
   hint: "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.",

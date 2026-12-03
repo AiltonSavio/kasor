@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { BorrowPorts } from "../src/lib/borrowSession/ports";
-import { BORROWING_UNAVAILABLE, checkBeforeDeposit } from "../src/lib/borrowSession/run";
+import { BORROWING_UNAVAILABLE } from "../src/lib/borrowSession/run";
 import { openBorrowSession } from "../src/lib/borrowSession/session";
 import { fetchCapabilities, parseCapabilities } from "../src/lib/capabilities";
 import { askPreflight } from "../src/lib/draw";
@@ -22,7 +21,6 @@ const reveal = {
   buybackEndsAt: new Date(Number(NOW + 3n * 86_400n) * 1000),
   packType: "x",
 } as never;
-const limits = { limits: SPEC_LIMITS, source: "chain" } as never;
 const PLAYER = ANA;
 const allowed = async () => ({ refused: false }) as const;
 const deps = async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never });
@@ -39,8 +37,11 @@ const choice = (over: object = {}) =>
 
 afterEach(() => vi.useRealTimers());
 
-/** `checkBeforeDeposit` on fake ports, with the one thing a test changes. */
-const check = (
+/**
+ * A Borrow pressed on fake ports, with the one thing a test changes. It ends where the run first stops, or at the Draw
+ * check (after the Deposit) when every check passed; `shown` is what that check was given.
+ */
+const check = async (
   over: {
     ask?: BorrowPorts["attestor"]["preflight"];
     deps?: BorrowPorts["drawCheck"]["load"];
@@ -49,17 +50,22 @@ const check = (
     choice?: never;
   } = {},
 ) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Number(NOW) * 1000);
   const f = fakePorts();
   f.ports.attestor.preflight = over.ask ?? allowed;
   f.ports.drawCheck.load = over.deps ?? deps;
   if (over.windowEnd) f.ports.card.windowEnd = over.windowEnd;
-  return checkBeforeDeposit(f.ports, {
-    player: PLAYER,
-    limits,
-    reveal: over.reveal ?? reveal,
-    choice: over.choice ?? choice(),
-    now: NOW,
-  });
+  const shown: { windowEnd?: bigint }[] = [];
+  f.ports.drawCheck.check = async (_transaction, draw) => {
+    shown.push(draw as never);
+    return { ok: true };
+  };
+  const session = await pressBorrow(f, over.choice ?? choice(), over.reveal ?? reveal);
+  const state = await until(session, (s) => s.at === "stopped" || shown.length > 0);
+  session.close();
+  const stopped = state.at === "stopped" ? state : undefined;
+  return { f, shown, deposited: f.log.includes("deposit"), stopped };
 };
 
 /** A session on `f` that has pressed Borrow for `chosen`. */
@@ -76,32 +82,39 @@ async function pressBorrow(
 
 describe("what can be known is settled before the Deposit is signed", () => {
   it("passes a normal borrow", async () => {
-    expect(await check()).toMatchObject({ ok: true });
+    const { deposited, stopped } = await check();
+    expect(stopped).toBeUndefined();
+    expect(deposited).toBe(true);
   });
 
   it("refuses an amount outside what the Card allows", async () => {
     for (const principal of [1_000_000n, 40_000_000n]) {
-      expect(await check({ choice: choice({ principal }) })).toMatchObject({ ok: false });
+      const { deposited, stopped } = await check({ choice: choice({ principal }) });
+      expect(stopped).toMatchObject({ borrowed: false });
+      expect(deposited).toBe(false);
     }
   });
 
   it("refuses an email that is not shaped like one", async () => {
-    const result = await check({ choice: choice({ email: "not an email" }) });
-    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/email/) });
+    const { deposited, stopped } = await check({ choice: choice({ email: "not an email" }) });
+    expect(stopped).toMatchObject({ message: expect.stringMatching(/email/) });
+    expect(deposited).toBe(false);
   });
 
   it("refuses when the Deadline shown is no longer available", async () => {
-    const result = await check({ choice: choice({ minDeadline: NOW + 30n * 86_400n }) });
-    expect(result).toMatchObject({ ok: false });
+    const { deposited, stopped } = await check({ choice: choice({ minDeadline: NOW + 30n * 86_400n }) });
+    expect(stopped).toMatchObject({ borrowed: false });
+    expect(deposited).toBe(false);
   });
 
   it("refuses when the Config or the lookup table cannot be read", async () => {
-    const result = await check({
+    const { deposited, stopped } = await check({
       deps: async () => {
         throw new Error("rpc down");
       },
     });
-    expect(result).toMatchObject({ ok: false, message: expect.stringMatching(/read the loan's terms/) });
+    expect(stopped).toMatchObject({ message: expect.stringMatching(/read the loan's terms/) });
+    expect(deposited).toBe(false);
   });
 
   it("never signs the Deposit when a check fails", async () => {
@@ -167,15 +180,13 @@ describe("the server's own refusals are asked for before the Deposit", () => {
 
   it("maps the cap and the allowance through the same sentence table", async () => {
     const cap = await check({ ask: refuses("above-total-cap") });
-    expect(cap).toMatchObject({
-      ok: false,
-      cannotBorrow: false,
+    expect(cap.stopped).toMatchObject({
+      why: "refused",
       message: expect.stringMatching(/close to its limit/),
     });
     const allowance = await check({ ask: refuses("buyback-allowance-too-low") });
-    expect(allowance).toMatchObject({
-      ok: false,
-      cannotBorrow: true,
+    expect(allowance.stopped).toMatchObject({
+      why: "cannot-borrow",
       message: expect.stringMatching(/cannot buy this Card back/),
     });
   });
@@ -304,15 +315,16 @@ describe("the check is never run without the end of the window", () => {
   it("fetches it when the Reveal in hand has none, and returns it for the check", async () => {
     const end = new Date(Number(NOW + 3n * 86_400n) * 1000);
     const result = await check({ reveal: noEnd, windowEnd: async () => end });
-    expect(result).toMatchObject({ ok: true, windowEnd: NOW + 3n * 86_400n });
+    expect(result.stopped).toBeUndefined();
+    expect(result.shown).toEqual([expect.objectContaining({ windowEnd: NOW + 3n * 86_400n })]);
   });
 
   it("refuses with a sentence when it cannot be fetched either", async () => {
     const result = await check({ reveal: noEnd, windowEnd: async () => undefined });
-    expect(result).toMatchObject({
-      ok: false,
+    expect(result.stopped).toMatchObject({
       message: expect.stringMatching(/when this Card's buyback ends/),
     });
+    expect(result.deposited).toBe(false);
   });
 
   it("never signs the Deposit then", async () => {
@@ -332,9 +344,8 @@ describe("borrowing switched off on the server is a refusal, not a pass", () => 
       )) as never);
     expect(answer).toEqual({ refused: true, reason: "attestor-not-configured", message: "m" });
     const result = await check({ ask: async () => answer });
-    expect(result).toMatchObject({
-      ok: false,
-      cannotBorrow: true,
+    expect(result.stopped).toMatchObject({
+      why: "cannot-borrow",
       message: "Borrowing is not available right now. Keep and Sell still work.",
     });
   });

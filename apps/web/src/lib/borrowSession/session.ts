@@ -33,7 +33,7 @@ export type BorrowState =
       about: About;
       step: WaitStep;
       borrowed: boolean;
-      why: Exclude<StopWhy, "cancelled" | "unconfirmed">;
+      why: Exclude<StopWhy, "cancelled">;
       message: string;
       words?: FailedWords;
       again: boolean;
@@ -166,31 +166,35 @@ export function openBorrowSession(
   const land = (to: Landing, note?: { message: string; cannotBorrow: boolean }) =>
     set({ at: "gone", to, deposited, ...(note ? { note } : {}) });
 
+  // The Draw landed and the follow-up did not: what was borrowed is in the wallet, and the Loan is open.
+  const notPlaced = (about: About, message: string, again: boolean, words?: FailedWords) =>
+    set({
+      at: "stopped",
+      about,
+      step: "place",
+      borrowed: true,
+      why: "failed",
+      message,
+      ...(words ? { words } : {}),
+      again,
+    });
+
   const follow = async (run: Run, hooks: RunHooks, about: About, after: Landed, again?: unknown) => {
     landed = after;
     const out = await placeAfter(ports, after.reveal, after, hooks, again as Carry<FollowUpKind>);
     if (!run.current()) return;
     if (!out.ok) {
       carry = out.again;
-      set({
-        at: "stopped",
-        about,
-        step: "place",
-        borrowed: true,
-        why: "failed",
-        message: out.message,
-        ...(out.words ? { words: out.words } : {}),
-        again: out.again !== undefined,
-      });
-      return;
+      return notPlaced(about, out.message, out.again !== undefined, out.words);
     }
-    if (out.placed.split) {
+    const placed: Placed = out.placed;
+    if (placed.split) {
       hooks.progress({ step: "place", approving: false });
       await ports.clock.sleep(SEAT_STEP_MS, run.signal);
-      if (run.current()) land({ to: "split", split: out.placed.split });
+      if (run.current()) land({ to: "split", split: placed.split });
       return;
     }
-    set({ at: "done", about, result: out.placed });
+    set({ at: "done", about, result: placed });
   };
 
   const stop = (e: unknown, about: About, retried: boolean) => {
@@ -198,7 +202,6 @@ export function openBorrowSession(
     const why: StopWhy = e instanceof BorrowStop ? e.why : "failed";
     const message = e instanceof BorrowStop ? e.message : describeError(e);
     if (why === "cancelled") return leaveTo();
-    if (why === "unconfirmed") return set({ at: "unconfirmed", about });
     const freshPriceAt =
       why === "price-spent" && !retried && e instanceof BorrowStop ? e.freshPriceAt : undefined;
     set({
@@ -276,16 +279,7 @@ export function openBorrowSession(
           }
           await follow(run, hooks, about, after, carry as never);
         } catch (e) {
-          if (run.current())
-            set({
-              at: "stopped",
-              about,
-              step: "place",
-              borrowed: true,
-              why: "failed",
-              message: describeError(e),
-              again: false,
-            });
+          if (run.current()) notPlaced(about, describeError(e), false);
         }
       },
       { account: signer.address },
@@ -304,12 +298,14 @@ export function openBorrowSession(
       s.at === "stopped" && !s.borrowed
         ? { message: s.message, cannotBorrow: s.why === "cannot-borrow" }
         : undefined;
+    // Back while a fresh price is awaited before the Deposit leaves the Player on the Card, as it always has.
+    const waitingBeforeDeposit = s.at === "running" && s.freshPriceAt !== undefined && !deposited;
     const to: Landing =
       s.at === "unconfirmed"
         ? { to: "card", recheck: true }
         : paidOut
           ? { to: "loan", ...(exit ? { exit } : {}) }
-          : deposited || note?.cannotBorrow
+          : deposited || note?.cannotBorrow || waitingBeforeDeposit
             ? { to: "card" }
             : { to: "ticket" };
     land(to, note);

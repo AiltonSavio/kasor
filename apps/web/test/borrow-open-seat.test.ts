@@ -1,7 +1,7 @@
 import type { SeenStatus } from "@kasor/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { TransactionExpired } from "../src/lib/chain";
-import { openBorrowedSeat } from "../src/lib/followUps/newSplit";
+import { newSplit } from "../src/lib/followUps/newSplit";
 
 const PLAYER = "11111111111111111111111111111111";
 const OPEN = { machine: "pokemon_25", question: "gen1", answer: 0 } as const;
@@ -32,12 +32,22 @@ function deps(over: Record<string, unknown> = {}) {
     height: ReturnType<typeof vi.fn>;
   };
 }
+/** The adapter's own seam: a choice, and the try that failed before when there is one to carry. */
 const run = (d: ReturnType<typeof deps>, seat: Record<string, unknown> = {}) =>
-  openBorrowedSeat({
+  newSplit({
+    prepare: d.prepare,
+    send: d.send,
+    chain: { status: d.status, blockHeight: d.height },
+  } as never).after?.({
+    choice: { kind: "newSplit", principal: 10_470_000n, minDeadline: 0n, seat: OPEN, label: "Pokemon" },
+    ref: { card: "C", loanNumber: 1n },
+    reveal: {} as never,
+    network: "devnet",
     wallet,
-    open: { ...OPEN, maxPrice: 10_470_000n, ...seat },
-    onProgress: () => {},
-    deps: { prepare: d.prepare, send: d.send, chain: { status: d.status, blockHeight: d.height } },
+    progress: () => {},
+    confirm: async () => true,
+    current: () => true,
+    carry: Object.keys(seat).length ? { ...OPEN, maxPrice: 10_470_000n, ...seat } : undefined,
   } as never);
 const words = (out: unknown) => (out as { words: { line?: string; hint: string } }).words;
 const attempt = { split: SPLIT, signature: "Sig1", lastValidBlockHeight: 200n };

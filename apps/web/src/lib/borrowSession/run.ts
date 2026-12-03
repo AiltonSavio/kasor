@@ -25,7 +25,6 @@ export type StopWhy =
   | "price-spent"
   | "seat-gone"
   | "cancelled"
-  | "unconfirmed"
   | "failed";
 
 export class BorrowStop extends Error {
@@ -47,14 +46,14 @@ export const SEAT_NOT_TAKEN =
 
 const QUOTE_ASKS = 4;
 
-export type Checked = {
+export type DrawReads = {
   deps: DrawCheckDeps;
   windowEnd: bigint;
   standard: CardStandard;
   ruleSet: Address | null;
 };
 
-export type Preflight = ({ ok: true } & Checked) | { ok: false; message: string; cannotBorrow?: boolean };
+export type Preflight = ({ ok: true } & DrawReads) | { ok: false; message: string; cannotBorrow?: boolean };
 
 /** What can be known before anything is signed, whatever the follow-up. */
 export async function checkBeforeDeposit(
@@ -158,11 +157,9 @@ export type RunHooks = {
   confirm: ConfirmBet;
   /** The Card went into its Custody during this run. */
   deposited: () => void;
-  /** The Draw was sent and its answer lost: it is being settled with the chain. */
+  /** The Draw was sent and its answer lost: it is being resolved with the chain. */
   unconfirmed: () => void;
 };
-
-export type Request = { choice: TicketChoice; limits: LimitsRead };
 
 function stopped(checked: Extract<Preflight, { ok: false }>): BorrowStop {
   return new BorrowStop(checked.cannotBorrow ? "cannot-borrow" : "refused", checked.message);
@@ -305,7 +302,7 @@ export async function drawFor<K extends FollowUpKind>(
     if (!kept.ok) throw new Error(kept.message);
   }
   const notLanded = async (e: unknown): Promise<never> => {
-    await record?.settle({ ...at, landed: false });
+    await record?.resolve({ ...at, landed: false });
     if (!(e instanceof NotSent) && followUp.rider?.notLanded === "seat-gone")
       throw new BorrowStop("seat-gone", SEAT_NOT_TAKEN);
     throw e;
@@ -314,13 +311,13 @@ export async function drawFor<K extends FollowUpKind>(
     await ports.chain.send(signed, attempt.lastValidBlockHeight);
   } catch (e) {
     if (e instanceof NotSent || definitelyNotLanded(e)) await notLanded(e);
-    if (!followUp.settlesLostDraw) throw e;
+    if (!followUp.resolvesLostDraw) throw e;
     run.unconfirmed();
-    const settled = await ports.chain.settle(attempt, signal);
-    if (!settled.landed) await notLanded(settled.error);
+    const known = await ports.chain.resolve(attempt, signal);
+    if (!known.landed) await notLanded(known.error);
   }
   ports.receipts.borrowed(ref, attempt.signature);
-  await record?.settle({ ...at, landed: true });
+  await record?.resolve({ ...at, landed: true });
   return { ref, choice };
 }
 

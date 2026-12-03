@@ -21,7 +21,7 @@ import {
   serverClockOffset,
 } from "../src/lib/quoteWait";
 import { DECLINED } from "../src/lib/rpcRetry";
-import { ANA, borrow, CARD, fakePorts, fakeWallet, manualClock, settle, until } from "./helpers/borrow-ports";
+import { ANA, borrow, CARD, fakePorts, fakeWallet, flush, manualClock, until } from "./helpers/borrow-ports";
 
 const PLAYER = ANA;
 const T0 = 1_800_000_000;
@@ -147,7 +147,8 @@ describe("a Quote this browser knows is nearly spent is waited out before the De
     await w.start();
     await until(w.session, () => clock.sleeping() === 1);
     w.session.act("leave");
-    expect(w.session.state).toEqual({ at: "gone", to: { to: "ticket" }, deposited: false });
+    // Back while the fresh price is awaited leaves the Player on the Card, as the screen always did.
+    expect(w.session.state).toEqual({ at: "gone", to: { to: "card" }, deposited: false });
     await clock.advance(600_000);
     expect(w.f.log).not.toContain("deposit");
     expect(w.session.state.at).toBe("gone");
@@ -157,7 +158,7 @@ describe("a Quote this browser knows is nearly spent is waited out before the De
     const w = world({ quotes: [T0 + 600] });
     await w.start();
     w.session.act("leave");
-    await settle();
+    await flush();
     expect(w.steps()).toEqual([]);
     expect(w.session.state).toEqual({ at: "gone", to: { to: "ticket" }, deposited: false });
   });
@@ -270,10 +271,10 @@ describe("only Back stops a run", () => {
     w.f.ports.chain.deposit = () => new Promise((_, reject) => (decline = reject));
     await w.start();
     await until(w.session, () => w.f.log.includes("read loan") && w.session.state.at === "running");
-    await settle();
+    await flush();
     w.session.act("leave");
     decline(new DOMException("The user rejected the request.", "AbortError"));
-    await settle();
+    await flush();
     expect(w.session.state).toEqual({ at: "gone", to: { to: "ticket" }, deposited: false });
   });
 });

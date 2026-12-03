@@ -8,7 +8,7 @@ import { type Reveal, SalePriceChanged } from "../src/lib/flow";
 import { browserStore, recordSold, soldRecord } from "../src/lib/history";
 import { loadReceipt } from "../src/lib/receipts";
 import { SendMaybeLanded } from "../src/lib/rpcRetry";
-import { fakePorts, settle } from "./helpers/borrow-ports";
+import { fakePorts, flush } from "./helpers/borrow-ports";
 
 const REAL_SIGNATURE =
   "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";
@@ -110,7 +110,7 @@ beforeEach(async () => {
       </BorrowPortsContext.Provider>,
     ),
   );
-  await settle();
+  await flush();
 });
 afterEach(() => {
   if (mounted) act(() => root.unmount());

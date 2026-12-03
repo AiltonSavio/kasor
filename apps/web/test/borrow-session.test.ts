@@ -5,7 +5,7 @@ import { TransactionExpired } from "../src/lib/chain";
 import type { FollowUp } from "../src/lib/followUps/port";
 import { NETWORK_BUSY } from "../src/lib/rpcRetry";
 import type { ChoiceOf } from "../src/lib/ticketChoice";
-import { ANA, BEN, borrow, CARD, fakePorts, fakeWallet, settle, TRADE, until } from "./helpers/borrow-ports";
+import { ANA, BEN, borrow, CARD, fakePorts, fakeWallet, flush, TRADE, until } from "./helpers/borrow-ports";
 
 const SIMULATED = { market: "SOL" } as never;
 
@@ -98,12 +98,12 @@ function betInTheDraw(log: string[]): FollowUp<"pm"> {
           log.push("keep pending bet");
           return { ok: true };
         },
-        settle: async ({ landed }) => {
-          log.push(`settle pending bet: ${landed ? "placed" : "forgotten"}`);
+        resolve: async ({ landed }) => {
+          log.push(`resolve pending bet: ${landed ? "placed" : "forgotten"}`);
         },
       },
     },
-    settlesLostDraw: true,
+    resolvesLostDraw: true,
   };
 }
 
@@ -116,10 +116,10 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
     await until(session, (s) => s.at === "idle");
     session.act(borrow(BET));
     expect(await until(session, (s) => s.at === "unconfirmed")).toMatchObject({ about: { choice: BET } });
-    expect(f.log.slice(-4)).toEqual(["sign draw", "keep pending bet", "send draw: lost", "settle draw"]);
-    await f.settleWith({ landed: true });
+    expect(f.log.slice(-4)).toEqual(["sign draw", "keep pending bet", "send draw: lost", "resolve draw"]);
+    await f.resolveWith({ landed: true });
     expect(await until(session, (s) => s.at === "done")).toMatchObject({ result: {} });
-    expect(f.log.slice(-2)).toEqual(["borrow receipt", "settle pending bet: placed"]);
+    expect(f.log.slice(-2)).toEqual(["borrow receipt", "resolve pending bet: placed"]);
   });
 
   it("stops with Continue when the chain shows it did not land, and the pending bet is forgotten", async () => {
@@ -130,13 +130,13 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
     await until(session, (s) => s.at === "idle");
     session.act(borrow(BET));
     await until(session, (s) => s.at === "unconfirmed");
-    await f.settleWith({ landed: false, error: new TransactionExpired() });
+    await f.resolveWith({ landed: false, error: new TransactionExpired() });
     expect(await until(session, (s) => s.at === "stopped")).toMatchObject({
       step: "borrow",
       borrowed: false,
       again: true,
     });
-    expect(f.log.at(-1)).toBe("settle pending bet: forgotten");
+    expect(f.log.at(-1)).toBe("resolve pending bet: forgotten");
   });
 
   it("Back while it is unconfirmed lands on the Card, which checks with Solana; the pending bet stays kept", async () => {
@@ -149,8 +149,8 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
     await until(session, (s) => s.at === "unconfirmed");
     session.act("leave");
     expect(session.state).toMatchObject({ at: "gone", to: { to: "card", recheck: true } });
-    await settle();
-    expect(f.log.at(-1)).toBe("settle draw");
+    await flush();
+    expect(f.log.at(-1)).toBe("resolve draw");
   });
 });
 
@@ -168,7 +168,7 @@ describe("story 3: Ana leaves during the Attestor wait", () => {
     first.act("leave");
     expect(first.state).toEqual({ at: "gone", to: { to: "card" }, deposited: true });
     answer({ ok: true, transaction: "CQkJ", blockhash: "x", lastValidBlockHeight: "100", draw: {} as never });
-    await settle();
+    await flush();
     expect(f.log).not.toContain("sign draw");
     expect(first.state.at).toBe("gone");
 
@@ -260,7 +260,7 @@ describe("story 5: the wallet changes account mid-run", () => {
     session.account(fakeWallet(BEN).wallet);
     expect(session.state).toEqual({ at: "gone", to: { to: "ticket" }, deposited: false });
     ana.asked[0].approve();
-    await settle();
+    await flush();
     expect(f.log).not.toContain("deposit");
     expect(f.loans.size).toBe(0);
   });
@@ -275,7 +275,7 @@ describe("story 5: the wallet changes account mid-run", () => {
     session.account(fakeWallet(BEN).wallet);
     expect(session.state).toMatchObject({ at: "gone", to: { to: "loan" } });
     session.act("again");
-    await settle();
+    await flush();
     expect(f.log.filter((l) => l.startsWith("trade try"))).toHaveLength(1);
   });
 
@@ -397,6 +397,17 @@ describe("where leave lands", () => {
       to: { to: "ticket" },
       note: { cannotBorrow: false },
     });
+  });
+
+  it("on the Card when the Player goes back while a fresh price is awaited before the Deposit", async () => {
+    const f = fakePorts();
+    f.ports.custody.keptExpiry = () => Math.floor(f.clock.now() / 1000) + 100;
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow());
+    await until(session, (s) => s.at === "running" && s.freshPriceAt !== undefined);
+    session.act("leave");
+    expect(session.state).toEqual({ at: "gone", to: { to: "card" }, deposited: false });
   });
 
   it("on the Card when this Card cannot be borrowed against", async () => {

@@ -21,7 +21,7 @@ export type SeatOpen = Extract<SeatTarget, { machine: string }> & { maxPrice: bi
 /**
  * The one table of follow-ups. `carry` is what a failed follow-up hands to its next try (`true`: nothing but the offer);
  * `result` is what a placed one gives back. A kind added to `TicketChoice` without a row here, and an adapter in
- * `FOLLOW_UPS`, does not compile.
+ * `followUps()`, does not compile.
  */
 export type FollowUpKinds = {
   perps: { carry: true; result: { trade: SimulatedTrade } };
@@ -36,7 +36,9 @@ export type Carry<K extends FollowUpKind> = FollowUpKinds[K]["carry"];
 /** What a placed follow-up gives the session: a trade or a bet to show, or a split to land on. */
 export type Placed = { trade?: SimulatedTrade; bet?: StoredBet; split?: string };
 
-export type Network = "mainnet" | "devnet";
+import type { Network } from "../config";
+
+export type { Network };
 
 export type CheckCtx<K extends FollowUpKind> = {
   choice: ChoiceOf<K>;
@@ -77,7 +79,7 @@ export type Rider<K extends FollowUpKind> = {
   record?: {
     /** Kept before the send; a refusal names why nothing was sent. */
     keep: (at: RecordAt<K>) => Promise<{ ok: true } | { ok: false; message: string }>;
-    settle: (at: RecordAt<K> & { landed: boolean }) => Promise<void>;
+    resolve: (at: RecordAt<K> & { landed: boolean }) => Promise<void>;
   };
 };
 
@@ -97,7 +99,7 @@ export type AfterCtx<K extends FollowUpKind> = {
 };
 
 export type AfterResult<K extends FollowUpKind> =
-  | { ok: true; placed: Placed }
+  | { ok: true; placed: FollowUpKinds[K]["result"] }
   | { ok: false; message: string; words?: FailedWords; again?: Carry<K> };
 
 /**
@@ -110,8 +112,8 @@ export type FollowUp<K extends FollowUpKind> = {
   after?: (ctx: AfterCtx<K>) => Promise<AfterResult<K>>;
   /** `after` spends the Player's wallet, not the Loan: its retry does not need the Loan still drawn. */
   ownMoney?: true;
-  /** A Draw whose answer was lost waits to be settled with the chain, instead of failing. */
-  settlesLostDraw?: true;
+  /** A Draw whose answer was lost waits to be resolved with the chain, instead of failing. */
+  resolvesLostDraw?: true;
 };
 
 export type FollowUps = { [K in FollowUpKind]: FollowUp<K> };

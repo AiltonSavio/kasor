@@ -18,7 +18,7 @@ export const pm: FollowUp<"pm"> = {
   async check({ choice, player, network, config }) {
     const { DEV_LOAN, MAIN_USDC } = await import("../pm/market");
     if (config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
-      throw new Error("The Loan currency cannot fund this market.");
+      return { ok: false, message: "The Loan currency cannot fund this market." };
     const { prepare } = await import("../pm/position");
     const { buyOrder } = await import("../pm/bets");
     await prepare(buyOrder(player, choice.pm, choice.principal));
@@ -62,7 +62,7 @@ export const pm: FollowUp<"pm"> = {
           };
         return { ok: true };
       },
-      async settle({ ref, choice, owner, attempt, landed }) {
+      async resolve({ ref, choice, owner, attempt, landed }) {
         const { settleAttempt } = await import("../pm/position");
         settleAttempt(
           ref,
@@ -72,5 +72,5 @@ export const pm: FollowUp<"pm"> = {
       },
     },
   },
-  settlesLostDraw: true,
+  resolvesLostDraw: true,
 };
