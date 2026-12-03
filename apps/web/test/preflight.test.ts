@@ -47,6 +47,7 @@ const allowed = async () => ({ refused: false }) as const;
 const deps = async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never });
 const choice = (over: object = {}) =>
   ({
+    kind: "perps",
     principal: 30_000_000n,
     market: "SOL",
     side: "long",
@@ -94,22 +95,6 @@ describe("what can be known is settled before the Deposit is signed", () => {
         }),
       ).toMatchObject({ ok: false });
     }
-  });
-
-  it("refuses a perp trade under $10, which Jupiter Perps cannot open, while a $5 Loan is allowed", async () => {
-    const result = await preflight({
-      player: PLAYER,
-      ask: allowed,
-      limits,
-      reveal,
-      choice: choice({ principal: 7_000_000n }),
-      now: NOW,
-      loadDeps: deps,
-    });
-    expect(result).toMatchObject({
-      ok: false,
-      message: "A trade needs at least $10. Choose a larger amount.",
-    });
   });
 
   it("refuses an email that is not shaped like one", async () => {
@@ -501,6 +486,7 @@ describe("the Deposit follows what the Card is", () => {
       reveal,
       resume: false,
       choice: choice({
+        kind: "predict",
         market: undefined,
         side: undefined,
         leverage: undefined,

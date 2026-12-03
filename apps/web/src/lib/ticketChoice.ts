@@ -15,14 +15,12 @@ export type FollowUpTerms = {
 
 export type FollowUpKind = keyof FollowUpTerms;
 
-export type ChoiceOf<K extends FollowUpKind> = {
-  kind: K;
-  principal: bigint;
-  minDeadline: bigint;
-  email?: string;
-} & FollowUpTerms[K];
+/** A choice for one follow-up kind; over several kinds, the union tagged by `kind`. */
+export type ChoiceOf<K extends FollowUpKind> = K extends FollowUpKind
+  ? { kind: K; principal: bigint; minDeadline: bigint; email?: string } & FollowUpTerms[K]
+  : never;
 
 /** The Borrow ticket's choice: the amount, the Deadline and the follow-up it is borrowed for, tagged by its kind. */
-export type TicketChoice = { [K in FollowUpKind]: ChoiceOf<K> }[FollowUpKind];
+export type TicketChoice = ChoiceOf<FollowUpKind>;
 
 export type SeatChoice = ChoiceOf<"seat"> | ChoiceOf<"newSplit">;

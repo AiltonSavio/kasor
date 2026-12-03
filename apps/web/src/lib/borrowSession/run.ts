@@ -1,0 +1,348 @@
+import { drawDeadline, drawFee } from "@kasor/sdk";
+import { type Address, address } from "@solana/kit";
+import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "../attestMessages";
+import { drawLimit } from "../borrow";
+import { definitelyNotLanded, type LimitsRead, NotSent, transactionSignature } from "../chain";
+import { DRAW_TERMS_VERSION, type DrawCheckDeps } from "../drawCheck";
+import { readEmail } from "../emailField";
+import type { Reveal } from "../flow";
+import { followUpOf } from "../followUps";
+import type { AfterResult, Carry, KeptAttempt } from "../followUps/port";
+import type { LoanRef } from "../loanRef";
+import type { CardStandard } from "../loans";
+import type { ConfirmBet } from "../predictRun";
+import { DEPOSIT_ALLOWANCE_SECS, freshQuoteAt, freshQuoteReadyAt, QUOTE_READY_SECS } from "../quoteWait";
+import type { ChoiceOf, FollowUpKind, TicketChoice } from "../ticketChoice";
+import type { WaitProgress, WaitStep } from "../wait";
+import type { AppWallet } from "../wallet/types";
+import type { BorrowPorts } from "./ports";
+
+/** Why a run stopped before its follow-up: each is a value the session shows, never a throw to the screen. */
+export type StopWhy =
+  | "refused"
+  | "cannot-borrow"
+  | "new-terms"
+  | "price-spent"
+  | "seat-gone"
+  | "cancelled"
+  | "unconfirmed"
+  | "failed";
+
+export class BorrowStop extends Error {
+  constructor(
+    readonly why: StopWhy,
+    message: string,
+    readonly freshPriceAt?: number,
+  ) {
+    super(message);
+    this.name = "BorrowStop";
+  }
+}
+
+export const BORROWING_UNAVAILABLE =
+  "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.";
+
+export const SEAT_NOT_TAKEN =
+  "The seat was not taken, so nothing was borrowed: someone may have taken it first. Go back and pick another.";
+
+const QUOTE_ASKS = 4;
+
+export type Checked = {
+  deps: DrawCheckDeps;
+  windowEnd: bigint;
+  standard: CardStandard;
+  ruleSet: Address | null;
+};
+
+export type Preflight = ({ ok: true } & Checked) | { ok: false; message: string; cannotBorrow?: boolean };
+
+/** What can be known before anything is signed, whatever the follow-up. */
+export async function checkBeforeDeposit(
+  ports: BorrowPorts,
+  input: {
+    player: string;
+    limits: LimitsRead;
+    reveal: Reveal;
+    choice: Pick<TicketChoice, "principal" | "minDeadline" | "email">;
+    now: bigint;
+  },
+): Promise<Preflight> {
+  const { limits, reveal, choice } = input;
+  const { range } = drawLimit(reveal.buyback, limits.limits);
+  if (!range || choice.principal < range.min || choice.principal > range.max) {
+    return { ok: false, message: "That amount is not one this Card allows. Go back and choose another." };
+  }
+  if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
+    return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
+  }
+  let card: Awaited<ReturnType<BorrowPorts["card"]["read"]>>;
+  try {
+    card = await ports.card.read(address(reveal.card.address), address(input.player));
+  } catch {
+    return {
+      ok: false,
+      message: "We could not read this Card from the Solana network. Try again in a moment.",
+    };
+  }
+  if (card.standard === "unsupported" || !card.borrowable) {
+    return {
+      ok: false,
+      message: "This Card cannot be borrowed against. You can still sell it back.",
+      cannotBorrow: true,
+    };
+  }
+  const endsAt = reveal.buybackEndsAt ?? (await ports.card.windowEnd(reveal.card.address));
+  if (!endsAt) {
+    return {
+      ok: false,
+      message:
+        "We could not read when this Card's buyback ends, so we cannot lend against it right now. Open the Card again and try once more.",
+    };
+  }
+  const windowEnd = BigInt(Math.floor(endsAt.getTime() / 1000));
+  const deadline = drawDeadline({ limits: limits.limits, windowEnd, now: input.now });
+  if (!deadline.ok || deadline.deadline < choice.minDeadline) {
+    return {
+      ok: false,
+      message:
+        "Too little time is left on this Card's buyback to borrow against it safely. You can keep it or sell it.",
+      cannotBorrow: true,
+    };
+  }
+  const answer = await ports.attestor.preflight({
+    player: input.player,
+    principal: choice.principal,
+    price: reveal.buyback,
+    card: reveal.card.address,
+  });
+  if (answer.refused && "unavailable" in answer) return { ok: false, message: BORROWING_UNAVAILABLE };
+  if (answer.refused && answer.reason === "attestor-not-configured") {
+    return {
+      ok: false,
+      message: "Borrowing is not available right now. Keep and Sell still work.",
+      cannotBorrow: true,
+    };
+  }
+  if (answer.refused) {
+    return {
+      ok: false,
+      message: plainAttestMessage(
+        { ok: false, kind: "refused", reason: answer.reason, message: answer.message },
+        "beforeDeposit",
+      ),
+      cannotBorrow: cannotBorrowReason(answer.reason),
+    };
+  }
+  try {
+    return {
+      ok: true,
+      deps: await ports.drawCheck.load(address(reveal.card.address), card.standard),
+      windowEnd,
+      standard: card.standard,
+      ruleSet: card.ruleSet ?? null,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "We could not read the loan's terms from the Solana network. Try again in a moment.",
+    };
+  }
+}
+
+/** What a run is handed by the session: the guarded wallet, its signal and where to report. */
+export type RunHooks = {
+  wallet: AppWallet;
+  signal: AbortSignal;
+  current: () => boolean;
+  progress: (progress: WaitProgress) => void;
+  confirm: ConfirmBet;
+  /** The Card went into its Custody during this run. */
+  deposited: () => void;
+  /** The Draw was sent and its answer lost: it is being settled with the chain. */
+  unconfirmed: () => void;
+};
+
+export type Request = { choice: TicketChoice; limits: LimitsRead };
+
+function stopped(checked: Extract<Preflight, { ok: false }>): BorrowStop {
+  return new BorrowStop(checked.cannotBorrow ? "cannot-borrow" : "refused", checked.message);
+}
+
+/**
+ * The main path, with no branch on the follow-up's kind: checks, Deposit, a fresh Quote, the Attestor and the Draw
+ * check, sign and land. It returns the Loan the Draw opened; every other outcome is a `BorrowStop` or a throw, caught by
+ * the caller in one place. `deposited` skips the Deposit for a Card already in its Custody.
+ *
+ * The Deposit comes before the Quote because Collector Crypt quotes only a Custody that holds the Card. A Quote close to
+ * its end is waited out (quoteWait.ts): before the Deposit when this browser was handed it for an earlier borrow, after it
+ * when it is the one Collector Crypt hands back.
+ */
+export async function drawFor<K extends FollowUpKind>(
+  ports: BorrowPorts,
+  reveal: Reveal,
+  request: { choice: ChoiceOf<K>; limits: LimitsRead },
+  deposited: boolean,
+  run: RunHooks,
+): Promise<{ ref: LoanRef; choice: ChoiceOf<K> }> {
+  const { limits } = request;
+  const { wallet, signal, progress, clock } = { ...run, clock: ports.clock };
+  const offset = () => clock.offsetMs?.() ?? 0;
+  const waitForFreshPrice = async (step: WaitStep, at: number) => {
+    progress({ step, approving: false, freshPriceAt: at });
+    await clock.sleep(Math.max(0, at - clock.now()), signal);
+    progress({ step, approving: false });
+  };
+  const followUp = followUpOf(ports.followUps, request.choice);
+  let choice = request.choice;
+  const card = address(reveal.card.address);
+  const check = () =>
+    checkBeforeDeposit(ports, {
+      player: wallet.address,
+      limits,
+      reveal,
+      choice,
+      now: BigInt(Math.floor(Date.now() / 1000)),
+    });
+  let early = await check();
+  if (!early.ok) throw stopped(early);
+  if (!deposited) {
+    const kept = ports.custody.keptExpiry(card, Math.floor((clock.now() + offset()) / 1000));
+    const at =
+      kept === undefined
+        ? undefined
+        : freshQuoteAt(kept, clock.now(), QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS, offset());
+    if (at !== undefined) {
+      await waitForFreshPrice("secure", at);
+      early = await check();
+      if (!early.ok) throw stopped(early);
+    }
+  }
+  const { deps, windowEnd, standard, ruleSet } = early;
+  if (followUp.check) {
+    const checked = await followUp.check({
+      choice,
+      player: wallet.address,
+      network: ports.network,
+      config: deps.config,
+      confirm: run.confirm,
+    });
+    if (!checked.ok) throw new BorrowStop(checked.cancelled ? "cancelled" : "refused", checked.message);
+    choice = checked.choice;
+  }
+  if (!deposited) {
+    signal.throwIfAborted();
+    progress({ step: "secure", approving: true });
+    await ports.chain.deposit(wallet, card, { standard, ruleSet });
+    run.deposited();
+  }
+  progress({ step: "borrow", approving: false });
+  let quote = await ports.custody.quote(card);
+  for (let asked = 1; asked < QUOTE_ASKS; asked++) {
+    const at = freshQuoteAt(quote.expiresAt, clock.now(), QUOTE_READY_SECS, offset());
+    if (at === undefined) break;
+    await waitForFreshPrice("borrow", at);
+    quote = await ports.custody.quote(card);
+  }
+  const { range } = drawLimit(BigInt(quote.price), limits.limits);
+  if (!range || choice.principal > range.max) {
+    throw new Error(
+      "The Quote's price allows a smaller amount to borrow. Go back and choose a smaller amount.",
+    );
+  }
+  const loan = await ports.card.loan(card);
+  if (loan?.state !== "deposited" || loan.player !== wallet.address) {
+    throw new Error("We could not find the deposit for this Card. Reload the page and try again.");
+  }
+  const ref = { card, loanNumber: loan.loanNumber };
+  const shown = {
+    termsVersion: DRAW_TERMS_VERSION,
+    maxFee: drawFee(choice.principal, limits.limits.feeBps),
+    minDeadline: choice.minDeadline,
+  };
+  const attested = await ports.attestor.attest({
+    card,
+    player: address(wallet.address),
+    principal: choice.principal,
+    quote,
+    shown,
+    email: choice.email,
+    ...followUp.rider?.ask(choice),
+  });
+  if (!attested.ok) {
+    const message = plainAttestMessage(attested, "afterDeposit");
+    if (SEAT_GONE.has(attested.reason)) throw new BorrowStop("seat-gone", message);
+    if (TERMS_CHANGED.has(attested.reason)) throw new BorrowStop("new-terms", message);
+    if (attested.reason === "quote-expired")
+      throw new BorrowStop("price-spent", message, freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()));
+    throw new BorrowStop(cannotBorrowReason(attested.reason) ? "cannot-borrow" : "refused", message);
+  }
+  const expected = followUp.rider ? await followUp.rider.expect(choice, attested) : undefined;
+  const verdict = await ports.drawCheck.check(
+    attested.transaction,
+    {
+      player: address(wallet.address),
+      card,
+      ...shown,
+      principal: choice.principal,
+      loanNumber: loan.loanNumber,
+      quote,
+      windowEnd,
+      ...expected?.shown,
+    },
+    expected?.tables ? { ...deps, lookupTables: { ...deps.lookupTables, ...expected.tables } } : deps,
+  );
+  if (!verdict.ok) throw new Error(verdict.message);
+  progress({ step: "borrow", approving: true });
+  const signed = await ports.chain.sign(wallet, attested.transaction);
+  const attempt: KeptAttempt = {
+    signature: transactionSignature(signed),
+    lastValidBlockHeight: BigInt(attested.lastValidBlockHeight),
+  };
+  const record = followUp.rider?.record;
+  const at = { ref, choice, owner: wallet.address, attempt };
+  if (record) {
+    const kept = await record.keep(at);
+    if (!kept.ok) throw new Error(kept.message);
+  }
+  const notLanded = async (e: unknown): Promise<never> => {
+    await record?.settle({ ...at, landed: false });
+    if (!(e instanceof NotSent) && followUp.rider?.notLanded === "seat-gone")
+      throw new BorrowStop("seat-gone", SEAT_NOT_TAKEN);
+    throw e;
+  };
+  try {
+    await ports.chain.send(signed, attempt.lastValidBlockHeight);
+  } catch (e) {
+    if (e instanceof NotSent || definitelyNotLanded(e)) await notLanded(e);
+    if (!followUp.settlesLostDraw) throw e;
+    run.unconfirmed();
+    const settled = await ports.chain.settle(attempt, signal);
+    if (!settled.landed) await notLanded(settled.error);
+  }
+  ports.receipts.borrowed(ref, attempt.signature);
+  await record?.settle({ ...at, landed: true });
+  return { ref, choice };
+}
+
+/** The follow-up's action once the Draw has landed, or again with what its failed try carried. */
+export async function placeAfter<K extends FollowUpKind>(
+  ports: BorrowPorts,
+  reveal: Reveal,
+  landed: { ref: LoanRef; choice: ChoiceOf<K> },
+  run: RunHooks,
+  carry?: Carry<K>,
+): Promise<AfterResult<K>> {
+  const followUp = followUpOf(ports.followUps, landed.choice);
+  if (!followUp.after) return { ok: true, placed: {} };
+  return followUp.after({
+    choice: landed.choice,
+    ref: landed.ref,
+    reveal,
+    network: ports.network,
+    wallet: run.wallet,
+    progress: run.progress,
+    confirm: run.confirm,
+    current: run.current,
+    carry,
+  });
+}
