@@ -22,7 +22,7 @@ import { readLimits, usdcBalance } from "../src/lib/chain";
 import { PACK_TYPES } from "../src/lib/config";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { removeKeyFile, saveKeyFile } from "./e2e-keys";
+import { keyDir, removeKeyFile, saveKeyFile } from "./e2e-keys";
 import { requestCustodyQuote, signAndSendDraw } from "../src/lib/draw";
 import { reclaimWithDebt, playerSettle } from "../src/lib/exits";
 import { CcError } from "../src/lib/cc";
@@ -56,8 +56,7 @@ const check = (label: string, ok: boolean, detail: string) => {
 const seed = crypto.getRandomValues(new Uint8Array(32));
 const keyPair = await createKeyPairFromPrivateKeyBytes(seed, true);
 const walletAddress = await getAddressFromPublicKey(keyPair.publicKey);
-const keyDir = process.env.E2E_KEY_DIR ?? join(homedir(), ".local/state/kasor/e2e-keys");
-const keyPath = saveKeyFile(keyDir, walletAddress, seed, new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)));
+const keyPath = saveKeyFile(keyDir(), walletAddress, seed, new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)));
 console.log(`wallet key saved to ${keyPath} (deleted when the run finishes clean)`);
 const wallet: AppWallet = {
   name: "e2e wallet",

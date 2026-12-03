@@ -43,6 +43,8 @@ class HookCase(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         shutil.copytree(ROOT / ".githooks", self.repo / ".githooks")
         shutil.copy(ROOT / "lefthook.yml", self.repo)
+        (self.repo / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts" / "check-doc-links.py", self.repo / "scripts")
         self.write(".gitignore", ".stubs/\n.stub-log\n")
         self.write("apps/web/src/lib/old.ts", "export const old = 1;\n")
         self.write("README.md", "start\n")
@@ -90,6 +92,17 @@ class PreCommit(HookCase):
         result = self.run_hook("pre-commit")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.calls(), [])
+
+    def test_a_markdown_link_to_a_missing_path_refuses_the_commit(self):
+        self.stage("docs/notes.md", "see [the plan](missing.md)\n")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("docs/notes.md: missing.md", result.stdout)
+
+    def test_a_markdown_link_to_a_tracked_path_passes(self):
+        self.stage("docs/notes.md", "see [the start](../README.md)\n")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_a_web_change_checks_the_web_app_only(self):
         self.stage("apps/web/src/app/loan/[id]/page.tsx")

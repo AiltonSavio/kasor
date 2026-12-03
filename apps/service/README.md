@@ -191,6 +191,9 @@ ExecStart=/usr/bin/env pnpm bot
 Restart=on-failure
 RestartPreventExitStatus=2
 MemoryMax=512M
+
+[Install]
+WantedBy=default.target
 ```
 
 ```sh

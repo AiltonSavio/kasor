@@ -6,6 +6,8 @@ status: accepted
 
 The program holds Players' Cards and lends the Pool's USDC, so anyone must be able to read it and check that the deployed program matches the source. It is also small, and nothing ties a Player to our app, so a larger venue that already sells packs could lift the code and offer the same Loan. We publish the program under the Business Source License 1.1 with a change date two years after first publication, when it becomes MIT. The SDK and the Settle Bot are MIT from the start: the SDK so that other apps can build on the program, the Settle Bot so that anyone can run one if ours stops, since anyone may Settle after a Deadline.
 
+The web app and the service are published with them. The service, which holds the Attestor beside the Settle Bot, is MIT: a borrower should be able to read how the Attestor checks a Buyback Window before it co-signs, and it is useless without a key the program's Config names. The web app's own code is under BSL 1.1 with no production grant and the same change date: it is the product's front end, anyone may read and run it locally, and running it for the public needs our permission until it becomes MIT. Artwork and third-party material are outside both licences (`NOTICE.md`).
+
 ## Considered options
 
 - **MIT for everything.** Simplest, and the usual choice for a hackathon entry. Rejected because it hands a competitor the program on the day we launch.

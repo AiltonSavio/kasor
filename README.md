@@ -7,11 +7,11 @@
 ## How it works
 
 1. **Rip a Pack.** Ana buys a $50 Pack from a Collector Crypt gacha machine in the app and the **Reveal** shows her **Card**. Collector Crypt promises to buy that Card back at its **Buyback Price** for the length of the **Buyback Window**.
-2. **Borrow against it.** Instead of keeping or selling, Ana **Deposits** the Card into a **Custody** the program controls and **Draws** USDC from the **Pool**: a share of the Buyback Price, with a flat fee added to the debt. The **Attestor** checks the Card's Buyback Window with Collector Crypt and co-signs the Draw; the program fixes the **Deadline** and the exit terms in the **Loan**.
+2. **Borrow against it.** Instead of keeping or selling, Ana **Deposits** the Card into a **Custody** the program controls and **Draws** USDC from the **Pool**: a share of the Buyback Price, with a fee (a percentage of what she borrows) added to the debt. The **Attestor** checks the Card's Buyback Window with Collector Crypt and co-signs the Draw; the program fixes the **Deadline** and the exit terms in the **Loan**.
 3. **Use the USDC.** The Draw can carry a bet on a prediction market in the same transaction, so Ana approves once. On mainnet the USDC can also open a perp trade on Phoenix; on devnet that trade is practice.
 4. **Exit.** Ana **Reclaims** by repaying the debt and the Card returns to her wallet. Or the Card is sold: a **Settle** sells it to Collector Crypt, repays the Pool and pays Ana what is left. She can Settle at any time; after the Deadline anyone can, and the **Settle Bot** does. If the buyback fails past the **Grace Period**, anyone can **Forfeit** the Loan and the Card goes to the Treasury.
 
-Every term in bold is defined in [`GLOSSARY.md`](GLOSSARY.md) and used the same way in the code and the app.
+Reveal, Card, Custody, Draw, Deadline and the other terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and used the same way in the code and the app.
 
 ## Built during the hackathon
 
@@ -22,13 +22,13 @@ git log --oneline pre-event-baseline..main      # merged after the event opened
 git log --since=2026-12-01T13:30:00Z            # committed during the event
 ```
 
-**Before the event:** the program with Core and pNFT Loans, Settle and Forfeit; the SDK; the Attestor and the Settle Bot; the app's Pack rip, Reveal, Borrow and Loan screens; a first prediction-market integration, where a Borrow and a bet share one approval ([`pm-swap.ts`](apps/service/src/pm-swap.ts)); and opening a perp trade on Phoenix.
+**Before the event:** the program with Core and pNFT Loans, Settle and Forfeit; the SDK; the Attestor and the Settle Bot; the app's Pack rip, Reveal, Borrow and Loan screens; a first prediction-market integration, where a Draw and a bet share one approval ([`pm-swap.ts`](apps/service/src/pm-swap.ts)); and opening a perp trade on Phoenix.
 
 **During the event:**
 
 - **Prediction markets a Player can browse and follow.** Market cards by category ([`MarketCard.tsx`](apps/web/src/components/MarketCard.tsx)), a market's own screen with a bet sheet ([`MarketScreen.tsx`](apps/web/src/components/MarketScreen.tsx), [`BetSheet.tsx`](apps/web/src/components/BetSheet.tsx)) and a price line and trade list rebuilt from on-chain swap transactions ([`history.ts`](apps/web/src/lib/pm/history.ts), [`marketHistory.ts`](apps/web/src/server/marketHistory.ts)).
 - **Closing a Phoenix perp trade from the Loan** and bringing its USDC back to repay ([`phoenix.ts`](apps/web/src/lib/phoenix.ts)).
-- **Pack Split.** Two to six Players split one Pack and the true answer wins the Card. The design was decided just before the event opened ([`docs/adr/0006`](docs/adr/0006-pack-split-decided-by-the-pull.md)); the program instructions and the screens were written during it ([`pack_split.rs`](programs/kasor/src/instructions/pack_split.rs)).
+- **Pack Split.** Two to six Players split one Pack and the true Answer wins the Card. The design was decided just before the event opened ([`docs/adr/0006`](docs/adr/0006-pack-split-decided-by-the-pull.md)); the program instructions and the screens were written during it ([`pack_split.rs`](programs/kasor/src/instructions/pack_split.rs)).
 - **Legacy NFT Cards**, a third Card standard beside Core and pNFT ([`legacy_asset.rs`](programs/kasor/src/legacy_asset.rs)).
 - **Pay with a token you hold.** A Player short of USDC rips a Pack or repays a Loan from another token through a Jupiter swap ([`tokenPay.ts`](apps/web/src/lib/tokenPay.ts), [`swapRepay.ts`](apps/web/src/lib/swapRepay.ts)), with a read-only preview at `/check-wallet`.
 - **A smaller program.** Built as sBPF v3 with one error builder ([`errors.rs`](programs/kasor/src/errors.rs)).
@@ -59,7 +59,7 @@ pnpm --filter @kasor/service test
 
 Without keys the app shows Packs, markets and every fixture screen under `/dev`. Borrowing needs an Attestor key that the program's Config names; [`apps/service/README.md`](apps/service/README.md) lists every setting.
 
-Run a Settle Bot against devnet with a key of your own (`solana-keygen new -o bot-key.json`). With `DRY_RUN=1` it simulates every Settle and sends nothing, so the key needs no SOL:
+Run a Settle Bot against devnet with a key of your own (`solana-keygen new -o bot-key.json`). With `DRY_RUN=1` it simulates every Settle and sends nothing:
 
 ```sh
 RPC_URL=https://api.devnet.solana.com \
@@ -80,7 +80,7 @@ Needs a recent Rust (1.97 works), the Agave CLI with platform tools v1.58 and An
 ```sh
 ./scripts/build.sh   # program .so in target/deploy, IDL in target/idl
 ./scripts/test.sh    # build, then the LiteSVM suite and the SDK's tests
-./scripts/lint.sh    # rustfmt, clippy, ast-grep rules, then every package's Biome and type check
+./scripts/lint.sh    # Markdown links, rustfmt, clippy, ast-grep rules, then every package's Biome and type check
 ./scripts/size.sh    # the .so's bytes, SHA-256 and ELF flags
 ```
 
@@ -122,7 +122,7 @@ The full list is in [`docs/program-notes.md`](docs/program-notes.md).
 | `packages/sdk/` | [MIT](packages/sdk/LICENSE) |
 | `apps/service/` | [MIT](apps/service/LICENSE) |
 
-Artwork, logos, fonts, recorded responses and third-party program binaries keep their own terms, listed in [`NOTICE.md`](NOTICE.md). Why the program is not MIT yet: [`docs/adr/0001`](docs/adr/0001-program-under-business-source-license.md).
+Artwork, logos, fonts, recorded responses and third-party program binaries keep their own terms, listed in [`NOTICE.md`](NOTICE.md). Why the program and the app are not MIT yet: [`docs/adr/0001`](docs/adr/0001-program-under-business-source-license.md).
 
 ## Learn more
 
