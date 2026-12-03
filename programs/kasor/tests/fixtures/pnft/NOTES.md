@@ -1,5 +1,4 @@
-Fixtures for the pNFT spike (ticket 34), copied unchanged from the spike's fixtures (the
-perp-leg spike) on 2026-11-24. `MANIFEST.json` there is copied here with each file's cluster, slot, owner, size and
+Fixtures recorded from devnet and mainnet on 2026-11-24. `MANIFEST.json` lists each file's cluster, slot, owner, size and
 sha256; read it for provenance. Notes:
 - Re-copied at 06:39 after the first copy: the first binaries were zero-trimmed and did not load in LiteSVM; these are cut at the end of the ELF section-header table.
 - The two Metaplex binaries exist for both clusters (`*.devnet.so`, `*.mainnet.so`), at the exact program length (not the

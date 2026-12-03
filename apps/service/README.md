@@ -175,9 +175,36 @@ Anyone may Settle after the Deadline, so a second Bot, or a person, can run besi
 
 ## Tests
 
-`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. The program binary is built on the VPS; copy `target/deploy/kasor.so` to the repo root's `target/deploy/` to run the integration test, which is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
+`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. Build the program first (`./scripts/build.sh`): the integration test needs `target/deploy/kasor.so` and is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
 
 `scripts/` has the devnet runs: `devnet-deposit.ts` and `devnet-attest.ts` (see the headers).
+
+## Run the Settle Bot as a service
+
+The Bot is one long-running process. A systemd user service works well (enable lingering so it survives logout and starts at boot): run it from its own checkout, keep the key file and the environment file outside the repository with mode 600, set `Restart=on-failure`, and do not restart after a configuration error, which exits with status 2.
+
+```ini
+[Service]
+WorkingDirectory=%h/kasor-bot/apps/service
+EnvironmentFile=%h/.config/kasor-bot/bot.env
+ExecStart=/usr/bin/env pnpm bot
+Restart=on-failure
+RestartPreventExitStatus=2
+MemoryMax=512M
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user status kasor-bot.service        # state
+journalctl --user -u kasor-bot.service -f        # logs, one JSON object per line
+journalctl --user -u kasor-bot.service --since today | grep -E '"event":"(loan-settled|unsettled-at-window-end|settle-failed)"'
+```
+
+To update, check out the new commit, run `pnpm install --frozen-lockfile --filter @kasor/service...` and restart the service.
+
+Run only one Bot per cluster: two would race for each Loan (the loser logs `loan-closed-by-other`, which is harmless, but fees are wasted). A Bot started on a laptop for a test must be stopped before the service is relied on. The Bot's key needs a few tenths of a SOL: the log warns with `bot-balance-low` below `BOT_MIN_LAMPORTS`.
 
 ## When the RPC endpoint answers 429
 

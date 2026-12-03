@@ -16,7 +16,7 @@ import {
 import { NETWORKS, PACK_TYPES } from "../src/lib/config";
 import { DEFAULT_DRIP } from "../src/server/drip";
 import { createDripChain } from "../src/server/drip-chain";
-import { saveKeyFile } from "./e2e-keys";
+import { keyDir, saveKeyFile } from "./e2e-keys";
 
 const RPC = process.env.RPC_URL ?? NETWORKS.devnet.rpc;
 const CC = NETWORKS.devnet.ccApi;
@@ -202,7 +202,7 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     const address = await getAddressFromPublicKey(keyPair.publicKey);
     const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey));
     state.keyFile = saveKeyFile(
-      process.env.E2E_KEY_DIR ?? join(homedir(), ".local/state/kasor/e2e-keys"),
+      keyDir(),
       address,
       seed,
       publicKey,

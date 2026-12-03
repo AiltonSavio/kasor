@@ -16,3 +16,7 @@ apps/web/.vitest/
 .riptide/last-run.json
 .riptide/sim/target/
 .riptide/sim/artifacts/*/rerun.sh
+
+# Keys and state a local Settle Bot or operator run leaves behind
+*-key.json
+bot-state/

@@ -27,7 +27,7 @@ export const WITH_MOUSE =
  * script started. With a `port` that is taken, the browser offers no DevTools and this rejects.
  *
  * When the script ends, by itself or by a signal such as `timeout`'s, the browser is killed and the profile removed;
- * `stop()` does the same earlier. The temp folder is memory on the laptop, so a profile left behind costs memory until a
+ * `stop()` does the same earlier. The temp folder can be memory-backed, so a profile left behind costs memory until a
  * reboot. A browser that is only asked to quit saves its profile on the way out, and its helper processes outlive it for a
  * moment and write theirs back, so the whole process group is killed and the profile is deleted until it stays deleted.
  *

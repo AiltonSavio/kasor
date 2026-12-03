@@ -30,6 +30,11 @@ pre-commit:
       run: pnpm --filter @kasor/web lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
+    - name: doc-links
+      glob: "**/*.md"
+      run: python3 scripts/check-doc-links.py
+      fail_text: "A Markdown link points at a path that does not exist. Fix the link or the path, stage it, then commit again."
+
     - name: rust-format
       glob: "programs/**/*.rs"
       run: .githooks/checks/rust-format.sh {staged_files}
