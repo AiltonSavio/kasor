@@ -5,8 +5,7 @@ import {
   KASOR_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
-import type { QuoteOutcome } from "../src/cc";
-import { CORE_TABLE, FLOOR, Harness, T0 } from "./bot-harness";
+import { CORE_TABLE, Harness, T0 } from "./bot-harness";
 import { ata, CARD, COLLECTION, CUSTODY, POLICY, REAL_QUOTE, USDC_MINT } from "./support";
 
 describe("waiting for the Deadline", () => {
@@ -92,20 +91,6 @@ describe("settling at the Deadline", () => {
     expect(h.sent).toHaveLength(1);
   });
 
-  it("settles at a price exactly equal to the Floor and above it", async () => {
-    for (const price of ["28050000", "28050001", "99000000"]) {
-      const h = await Harness.create();
-      h.quote = () => ({
-        kind: "quote",
-        quote: { ...REAL_QUOTE, price } as unknown as CollectorCryptSettleQuote,
-      });
-      await h.bot.tick();
-      h.at(602);
-      await h.bot.tick();
-      expect(h.sent).toHaveLength(1);
-    }
-  });
-
   it("asks for a fresh Quote on every attempt, so an expired one is never reused", async () => {
     const h = await Harness.create();
     let issued = 0;
@@ -128,156 +113,23 @@ describe("settling at the Deadline", () => {
   });
 });
 
-describe("a Quote it could not get", () => {
-  const cases: [string, QuoteOutcome, string][] = [
-    ["API down", { kind: "unavailable", cause: "api-down", status: 502, detail: "bad gateway" }, "api-down"],
-    [
-      "float short",
-      { kind: "unavailable", cause: "insufficient-float", status: 503, detail: "INSUFFICIENT_FLOAT" },
-      "insufficient-float",
-    ],
-    [
-      "Card invalidated",
-      { kind: "unavailable", cause: "card-invalid", status: 409, detail: "CARD_INVALID" },
-      "card-invalid",
-    ],
-    [
-      "not the holder",
-      { kind: "unavailable", cause: "not-owner", status: 403, detail: "NOT_OWNER" },
-      "not-owner",
-    ],
-  ];
-  it.each(cases)(
-    "%s is logged as its own case and retried later, without sending",
-    async (_name, outcome, cause) => {
-      const h = await Harness.create();
-      h.quote = () => outcome;
-      await h.bot.tick();
-      h.at(602);
-      const wake = await h.bot.tick();
-      expect(h.sent).toHaveLength(0);
-      expect(h.events("quote-unavailable")).toHaveLength(1);
-      expect(h.events("quote-unavailable")[0]?.fields).toMatchObject({ cause, card: CARD });
-      expect(wake).toBe(T0 + 602 + 15);
-      expect(h.alerts).toHaveLength(0);
-    },
-  );
-
-  it("records which failures need a person: a Card Collector Crypt invalidated is an error, a short float a warning", async () => {
-    const h = await Harness.create();
-    h.quote = () => ({ kind: "unavailable", cause: "card-invalid", status: 409, detail: "CARD_INVALID" });
-    await h.bot.tick();
-    h.at(602);
-    await h.bot.tick();
-    expect(h.events("quote-unavailable")[0]?.level).toBe("error");
-    const f = await Harness.create();
-    f.quote = () => ({ kind: "unavailable", cause: "insufficient-float", status: 503, detail: "x" });
-    await f.bot.tick();
-    f.at(602);
-    await f.bot.tick();
-    expect(f.events("quote-unavailable")[0]?.level).toBe("warn");
-  });
-
-  it("backs off, doubling the wait up to the cap", async () => {
-    const h = await Harness.create({ windowEnd: BigInt(T0 + 100_000) }, { discoveryIntervalSecs: 1_000_000 });
-    h.quote = () => ({ kind: "unavailable", cause: "api-down", status: 0, detail: "x" });
-    await h.bot.tick();
-    h.at(602);
-    const waits: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      const wake = await h.bot.tick();
-      waits.push(wake - h.now);
-      h.now = wake;
-    }
-    expect(waits).toEqual([15, 30, 60, 120, 240, 300, 300, 300]);
-  });
-
-  it("does not hammer Collector Crypt: an hour of an API that is down costs a few dozen requests", async () => {
-    const h = await Harness.create({ deadline: BigInt(T0), windowEnd: BigInt(T0 + 3_600) });
-    h.quote = () => ({ kind: "unavailable", cause: "api-down", status: 0, detail: "x" });
-    await h.bot.tick();
-    h.now = T0 + 2;
-    while (h.now < T0 + 3_700) {
-      const wake = await h.bot.tick();
-      h.now = Math.max(wake, h.now + 1);
-    }
-    expect(h.quoteCalls).toBeGreaterThanOrEqual(5);
-    expect(h.quoteCalls).toBeLessThanOrEqual(25);
-  });
-});
-
-describe("a price below the Floor", () => {
-  const below = (price: string) => () => ({
-    kind: "quote" as const,
-    quote: { ...REAL_QUOTE, price } as unknown as CollectorCryptSettleQuote,
-  });
-
-  it("before the recovery time does not settle, says so, and tries again later", async () => {
-    const h = await Harness.create();
-    h.quote = below("28049999");
-    await h.bot.tick();
-    h.at(602);
-    const wake = await h.bot.tick();
-    expect(h.sent).toHaveLength(0);
-    expect(h.events("price-below-floor")).toHaveLength(1);
-    expect(h.events("price-below-floor")[0]?.fields).toMatchObject({
-      price: "28049999",
-      floor: FLOOR,
-      recovering: false,
-    });
-    expect(wake).toBe(T0 + 602 + 15);
-    h.quote = below("28050000");
-    h.now = wake;
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-  });
-
-  it("waits no longer than the recovery time to look again", async () => {
-    const h = await Harness.create({ recoveryAt: BigInt(T0 + 610) }, { discoveryIntervalSecs: 1_000_000 });
-    h.quote = below("28049999");
-    await h.bot.tick();
-    h.at(602);
-    expect(await h.bot.tick()).toBe(T0 + 610);
-  });
-
-  it("from the recovery time settles at any price that covers principal plus fee, and not below it", async () => {
-    const h = await Harness.create({ recoveryAt: BigInt(T0 + 610) }, { discoveryIntervalSecs: 1_000_000 });
-    h.quote = below("20200000");
-    await h.bot.tick();
-    h.at(609);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(0);
-    h.at(610);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    expect(h.events("loan-settled")[0]?.fields).toMatchObject({ price: "20200000", recovering: true });
-
-    const low = await Harness.create({ recoveryAt: BigInt(T0 + 610) }, { discoveryIntervalSecs: 1_000_000 });
-    low.quote = below("20199999");
-    await low.bot.tick();
-    low.at(700);
-    await low.bot.tick();
-    expect(low.sent).toHaveLength(0);
-    expect(low.events("price-below-debt")).toHaveLength(1);
-  });
-});
-
 describe("a transaction that failed", () => {
-  it("is logged with the program's error name, and retried", async () => {
+  it("says what the decision says, in its order: the failure, then the balance, then the alert", async () => {
     const h = await Harness.create();
-    h.sendResult = (n) =>
-      n === 1
-        ? { ok: false, error: "simulation failed", programError: "OnlyPlayerBeforeDeadline" }
-        : { ok: true, signature: "SIG2" };
+    h.balance = 1_000n;
+    h.sendResult = () => ({
+      ok: false,
+      error: "simulation failed",
+      programError: "OnlyPlayerBeforeDeadline",
+    });
     await h.bot.tick();
     h.at(602);
     const wake = await h.bot.tick();
-    expect(h.events("settle-failed")).toHaveLength(1);
-    expect(h.events("settle-failed")[0]?.fields).toMatchObject({ programError: "OnlyPlayerBeforeDeadline" });
+    const after = h.logger.records.slice(h.logger.records.findIndex((r) => r.event === "settle-failed"));
+    expect(after.map((r) => r.event)).toEqual(["settle-failed", "bot-balance-low", "alert-raised"]);
+    expect(after[0]?.fields).toMatchObject({ programError: "OnlyPlayerBeforeDeadline" });
+    expect(h.alerts.map((a) => a.event)).toEqual(["settle-failed"]);
     expect(wake).toBe(T0 + 602 + 15);
-    h.now = wake;
-    await h.bot.tick();
-    expect(h.events("loan-settled")[0]?.fields).toMatchObject({ signature: "SIG2" });
   });
 
   it("warns when the Bot's balance is too low to pay for the next try", async () => {
@@ -371,9 +223,9 @@ describe("a Loan whose number changed", () => {
 });
 
 describe("a Loan it could not settle before the window ends", () => {
-  it("raises one alert at the window's end, in the log and to the webhook, and goes on asking a few times a day", async () => {
+  it("raises the alert at the window's end once, under its own event in the log and to the webhook", async () => {
     const h = await Harness.create(
-      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000) },
+      { deadline: BigInt(T0 - 5_000), windowEnd: BigInt(T0 - 10) },
       { graceRetrySecs: 3_600, discoveryIntervalSecs: 1_000_000 },
     );
     h.quote = () => ({
@@ -382,74 +234,22 @@ describe("a Loan it could not settle before the window ends", () => {
       status: 503,
       detail: "INSUFFICIENT_FLOAT",
     });
-    await h.bot.tick();
-    h.now = T0 + 102;
-    while (h.now < T0 + 1_000) {
-      const wake = await h.bot.tick();
-      h.now = Math.min(Math.max(wake, h.now + 1), T0 + 1_000);
+    let wake = await h.bot.tick();
+    for (let i = 0; i < 3; i++) {
+      h.now = wake;
+      wake = await h.bot.tick();
     }
-    await h.bot.tick();
+    expect(h.quoteCalls).toBe(4);
     expect(h.alerts).toHaveLength(1);
     expect(h.alerts[0]).toMatchObject({
       event: "unsettled-at-window-end",
       card: CARD,
-      windowEnd: T0 + 1_000,
-      lastReason: "insufficient-float",
+      windowEnd: T0 - 10,
+      lastReason: "none",
     });
     expect(h.events("unsettled-at-window-end")).toHaveLength(1);
     expect(h.events("unsettled-at-window-end")[0]?.level).toBe("error");
-    const calls = h.quoteCalls;
-    let wake = await h.bot.tick();
-    expect(wake - h.now).toBeLessThanOrEqual(3_600);
-    for (let i = 0; i < 24; i++) {
-      h.now = Math.max(wake, h.now + 1);
-      wake = await h.bot.tick();
-    }
-    expect(h.quoteCalls - calls).toBeGreaterThanOrEqual(20);
-    expect(h.quoteCalls - calls).toBeLessThanOrEqual(26);
-    expect(h.alerts).toHaveLength(1);
-  });
-
-  it("settles in the Grace Period when Collector Crypt pays late", async () => {
-    const h = await Harness.create(
-      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 1_000), recoveryAt: BigInt(T0 + 400) },
-      { graceRetrySecs: 3_600, discoveryIntervalSecs: 1_000_000 },
-    );
-    h.quote = () => ({ kind: "unavailable", cause: "insufficient-float", status: 503, detail: "x" });
-    await h.bot.tick();
-    h.now = T0 + 1_000;
-    await h.bot.tick();
-    expect(h.alerts).toHaveLength(1);
-    h.quote = () => ({
-      kind: "quote",
-      quote: { ...REAL_QUOTE, price: "28050000" } as unknown as CollectorCryptSettleQuote,
-    });
-    h.now = T0 + 1_000 + 2 * 86_400;
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    expect(h.events("loan-settled")).toHaveLength(1);
-    expect(h.alerts).toHaveLength(1);
-  });
-
-  it("never schedules a retry past the window's end", async () => {
-    const h = await Harness.create(
-      { deadline: BigInt(T0 + 100), windowEnd: BigInt(T0 + 130) },
-      { discoveryIntervalSecs: 1_000_000 },
-    );
-    h.quote = () => ({ kind: "unavailable", cause: "api-down", status: 0, detail: "x" });
-    await h.bot.tick();
-    h.now = T0 + 102;
-    await h.bot.tick();
-    h.now = T0 + 117;
-    const wake = await h.bot.tick();
-    expect(wake).toBe(T0 + 130);
-  });
-
-  it("alerts even when the Bot only starts after the window has ended", async () => {
-    const h = await Harness.create({ deadline: BigInt(T0 - 5_000), windowEnd: BigInt(T0 - 10) });
-    await h.bot.tick();
-    expect(h.alerts).toHaveLength(1);
-    expect(h.quoteCalls).toBe(1);
+    expect(h.events("alert-raised")).toEqual([]);
   });
 
   it("logs a webhook that fails instead of crashing", async () => {

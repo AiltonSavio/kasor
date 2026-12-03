@@ -1,9 +1,11 @@
 "use client";
 
+import { address } from "@solana/kit";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf } from "@/lib/exit";
-import { playerSettle, reclaimWithDebt, repayWithSwap, swapRepayBytes } from "@/lib/exits";
+import { KEEP_EXIT_READS_MS } from "@/lib/exitReads";
+import { playerSettle, reclaimWithDebt, repayWithSwap, swapRepayBytes, warmExit } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
 import { recordSold } from "@/lib/history";
 import type { EndedHere, ExitIntent, ExitKind, LoanPorts, LoanScreen, Offer } from "@/lib/loanModel";
@@ -63,6 +65,18 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
           : undefined;
   const now = () => ports.clock.now();
   const open = screen.kind === "open" ? screen : undefined;
+
+  /** The reads an Exit needs are read ahead for the Player, and again before they go stale. */
+  const card = model.snapshot().card;
+  const exitStandard =
+    open?.viewer === "player" && open.loan.standard !== "unsupported" ? open.loan.standard : undefined;
+  useEffect(() => {
+    if (!exitStandard) return;
+    const warm = () => void warmExit(address(card), exitStandard);
+    warm();
+    const id = setInterval(warm, KEEP_EXIT_READS_MS);
+    return () => clearInterval(id);
+  }, [card, exitStandard]);
 
   const readFunds = useEffectEvent(() => {
     if (ports.network === "mainnet" && open?.viewer === "player") void model.readNow("usdc");

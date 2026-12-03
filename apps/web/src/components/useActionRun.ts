@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "@/lib/flow";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
+import { createRunCore, guardWallet, RunLeft } from "@/lib/runCore";
 import { type RunKind, type RunState, runDots, runReduce, startRun } from "@/lib/runWait";
 import type { AppWallet } from "@/lib/wallet/types";
+
+export { guardWallet, RunLeft };
 
 export const RESULT_HOLD_MS = 1_500;
 
@@ -14,13 +17,6 @@ export type Report = {
   amount: (text: string) => void;
   current: () => boolean;
 };
-
-export class RunLeft extends Error {
-  constructor() {
-    super("The Player left this wait before the transaction was sent.");
-    this.name = "RunLeft";
-  }
-}
 
 export class RunStopped extends Error {}
 
@@ -61,37 +57,39 @@ class PayoutUnread extends Error {}
 
 export function useActionRun() {
   const [wait, setWait] = useState<ActionWait>();
-  const flying = useRef(false);
+  const [core] = useState(createRunCore);
   const last = useRef<RunStart>(undefined);
   const finishing = useRef<(() => void) | undefined>(undefined);
-  const generation = useRef(0);
 
-  const begin = useCallback(async (run: RunStart) => {
-    if (flying.current) return;
-    flying.current = true;
-    last.current = run;
-    let at = 0;
-    const mine = ++generation.current;
-    const current = () => generation.current === mine;
-    setWait({ state: startRun(run.run), amount: run.amount, walletName: run.walletName, retry: true });
-    const apply = (event: Parameters<typeof runReduce>[1]) =>
-      current() && setWait((w) => (w ? { ...w, state: runReduce(w.state, event) } : w));
-    try {
-      await run.work({
-        step: (i) => {
-          if (!current()) return;
-          at = Math.max(at, i);
-          apply({ type: "progress", step: i, approving: false });
-        },
-        approving: (on) => apply({ type: "progress", step: at, approving: on }),
-        current,
-        amount: (text) => current() && setWait((w) => (w ? { ...w, amount: text } : w)),
+  const begin = useCallback(
+    async (run: RunStart) => {
+      let current = () => false;
+      const apply = (event: Parameters<typeof runReduce>[1]) =>
+        current() && setWait((w) => (w ? { ...w, state: runReduce(w.state, event) } : w));
+      const outcome = await core.begin(async (inFlight) => {
+        current = inFlight.current;
+        last.current = run;
+        let at = 0;
+        setWait({ state: startRun(run.run), amount: run.amount, walletName: run.walletName, retry: true });
+        await run.work({
+          step: (i) => {
+            if (!current()) return;
+            at = Math.max(at, i);
+            apply({ type: "progress", step: i, approving: false });
+          },
+          approving: (on) => apply({ type: "progress", step: at, approving: on }),
+          current,
+          amount: (text) => current() && setWait((w) => (w ? { ...w, amount: text } : w)),
+        });
       });
       if (!current()) return;
-      finishing.current = run.finish;
-      apply({ type: "done" });
-    } catch (e) {
-      if (!current()) return;
+      if (outcome.kind === "done") {
+        finishing.current = run.finish;
+        apply({ type: "done" });
+        return;
+      }
+      if (outcome.kind !== "failed") return;
+      const e = outcome.error;
       const stopped = e instanceof RunStopped;
       const unsure = e instanceof SendMaybeLanded;
       const payoutUnread = e instanceof PayoutUnread;
@@ -105,10 +103,9 @@ export function useActionRun() {
             }
           : w,
       );
-    } finally {
-      if (current()) flying.current = false;
-    }
-  }, []);
+    },
+    [core],
+  );
 
   const retry = useCallback(() => {
     if (last.current) void begin(last.current);
@@ -128,11 +125,10 @@ export function useActionRun() {
   }, []);
 
   const leave = useCallback(() => {
-    generation.current++;
+    core.leave();
     last.current?.onLeave?.();
-    flying.current = false;
     setWait(undefined);
-  }, []);
+  }, [core]);
 
   const done = wait?.state.phase === "done";
   useEffect(() => {
@@ -145,27 +141,5 @@ export function useActionRun() {
 }
 
 export const dotsText = (wait: ActionWait | undefined): string => (wait ? runDots(wait.state).join(" ") : "");
-
-export function guardWallet(
-  wallet: AppWallet,
-  watch: { approving: (on: boolean) => void; current: () => boolean },
-): AppWallet {
-  return {
-    name: wallet.name,
-    address: wallet.address,
-    signTransaction: async (bytes) => {
-      if (!watch.current()) throw new RunLeft();
-      watch.approving(true);
-      let signed: Uint8Array;
-      try {
-        signed = await wallet.signTransaction(bytes);
-      } finally {
-        watch.approving(false);
-      }
-      if (!watch.current()) throw new RunLeft();
-      return signed;
-    },
-  };
-}
 
 export const watchApproval = (wallet: AppWallet, report: Report): AppWallet => guardWallet(wallet, report);

@@ -25,6 +25,7 @@ const signThen = async (wallet: Signer) => {
   if (hoisted.signFirst) hoisted.submitted.push(await wallet.signTransaction(new Uint8Array([1])));
 };
 vi.mock("../src/lib/exits", () => ({
+  warmExit: vi.fn(async () => undefined),
   reclaimWithDebt: vi.fn(async (wallet: Signer) => {
     await signThen(wallet);
     return pending(hoisted.reclaims);
@@ -103,6 +104,8 @@ hoisted.saleOffer = (await vi.importActual<typeof import("../src/lib/sale")>("..
 const { soldRecord } = await import("../src/lib/history");
 const { loadReceipt } = await import("../src/lib/receipts");
 const { LoanView } = await import("../src/components/LoanView");
+const { warmExit } = await import("../src/lib/exits");
+const { KEEP_EXIT_READS_MS } = await import("../src/lib/exitReads");
 const { LoanPortsProvider } = await import("../src/components/useOpenLoan");
 const { fixturePorts } = await import("../src/lib/loanModel/fixtures");
 const { systemClock } = await import("../src/lib/loanModel");
@@ -191,6 +194,28 @@ afterEach(() => {
   host.remove();
   document.body.innerHTML = "";
   vi.useRealTimers();
+});
+
+describe("the reads an Exit needs", () => {
+  it("are read ahead when the Loan's screen opens, and again before they go stale", async () => {
+    vi.mocked(warmExit).mockClear();
+    await show(DRAWN);
+    expect(vi.mocked(warmExit).mock.calls).toEqual([[CARD, "core"]]);
+    await act(async () => vi.advanceTimersByTime(KEEP_EXIT_READS_MS));
+    expect(vi.mocked(warmExit)).toHaveBeenCalledTimes(2);
+  });
+
+  it("are not read for someone who is not the Loan's Player", async () => {
+    vi.mocked(warmExit).mockClear();
+    await show({ ...DRAWN, player: "So11111111111111111111111111111111111111112" });
+    expect(warmExit).not.toHaveBeenCalled();
+  });
+
+  it("are not read for a Loan of a standard this app cannot handle", async () => {
+    vi.mocked(warmExit).mockClear();
+    await show({ ...DRAWN, standard: "unsupported" });
+    expect(warmExit).not.toHaveBeenCalled();
+  });
 });
 
 describe("Repay on the wait", () => {

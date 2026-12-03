@@ -8,8 +8,9 @@ import {
   failedProgramFromLogs,
   type LookupTables,
 } from "@kasor/sdk";
-import { getTransactionEncoder } from "@solana/kit";
-import { fromBase64, rpc, toBase64 } from "./chain";
+import { type Address, getTransactionEncoder } from "@solana/kit";
+import { fromBase64, rpc, sendAndConfirm, toBase64 } from "./chain";
+import { rememberExitReads } from "./exitReads";
 import { loadLookupTables, loadPnftLookupTable, SETTLE_LOOKUP_TABLE } from "./lookupTable";
 import { TransactionTooLarge } from "./txs";
 
@@ -68,7 +69,27 @@ export const browserExitChain: ExitChain = {
   lookupTableFor: (standard) => OUR_TABLE[standard](),
 };
 
-export const buildPlayerExit = (exit: Exit): Promise<ExitResult> => buildExit(browserExitChain, exit);
+const kept = rememberExitReads(browserExitChain);
+
+/** Reads ahead what a Player's Exit of this Card needs besides its Loan: a Core Reclaim then reads only the Loan and the blockhash. */
+export const warmExit = (card: Address, standard: CardStandard): Promise<void> => kept.warm(card, standard);
+
+/** Builds a Player's Exit; a refusal forgets the reads kept by `warmExit`, so a retry reads them fresh. */
+export async function buildPlayerExit(exit: Exit): Promise<ExitResult> {
+  const result = await buildExit(kept.chain, exit);
+  if (!result.ok) kept.forget();
+  return result;
+}
+
+/** Sends a signed Exit; a failure forgets the reads kept by `warmExit`, so a retry reads them fresh. */
+export async function sendExit(signed: Uint8Array): Promise<string> {
+  try {
+    return await sendAndConfirm(signed);
+  } catch (error) {
+    kept.forget();
+    throw error;
+  }
+}
 
 /** Why our lookup table could not be loaded, when an Exit did not fit without it. */
 export function tableErrorOf(refusal: ExitRefusal): Error | undefined {
