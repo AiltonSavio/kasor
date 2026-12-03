@@ -2,7 +2,7 @@ export * from "./attempt";
 export * from "./claim";
 export * from "./draw";
 export * from "./drawCheck";
-export * from "./drawLimits";
+export * from "./drawPlan";
 export * from "./forfeit";
 export * from "./generated";
 export * from "./hardBounds";

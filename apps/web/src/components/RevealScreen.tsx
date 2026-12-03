@@ -1,10 +1,11 @@
 "use client";
 
+import { largestDraw } from "@kasor/sdk";
 import { useEffect, useState } from "react";
 import { windowLeft } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import type { Reveal } from "@/lib/flow";
-import { formatUsdc, maxDraw } from "@/lib/money";
+import { formatUsdc } from "@/lib/money";
 import type { AppWallet } from "@/lib/wallet/types";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
@@ -39,7 +40,7 @@ export function RevealScreen({
   const price = formatUsdc(reveal.buyback);
   const left = windowLeft(reveal.buybackEndsAt, new Date());
   const borrowUpTo = limits
-    ? formatUsdc(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan))
+    ? formatUsdc(largestDraw({ price: reveal.buyback, limits: limits.limits }).max)
     : undefined;
 
   return (

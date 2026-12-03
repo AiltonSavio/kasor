@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { drawRange, formatDeadline, formatTimeLeft, type Limits, summarise } from "@/lib/borrow";
+import { drawLimit, formatDeadline, formatTimeLeft, type Limits, summarise } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { getSplit, getSplitPrices } from "@/lib/packSplit/client";
@@ -107,7 +107,7 @@ export function SeatTicket({
   const split = read?.key === key ? read.seat : undefined;
   const answer = split ? { label: split.label } : undefined;
   const price = split?.price;
-  const range = drawRange(reveal.buyback, limits);
+  const { range } = drawLimit(reveal.buyback, limits);
   const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
   const summary =
     price === undefined

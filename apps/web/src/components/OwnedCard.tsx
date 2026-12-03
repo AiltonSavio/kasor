@@ -1,9 +1,9 @@
 "use client";
 
+import { drawFee } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { feeFor } from "@/lib/borrow";
 import { type BorrowOutcome, continueAfter, openBorrowedSeat, runBorrow } from "@/lib/borrowRun";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
@@ -516,7 +516,7 @@ export function OwnedCard({
               ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
               : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
       principal: choice.principal,
-      owed: choice.principal + feeFor(choice.principal, limits.limits.feeBps),
+      owed: choice.principal + drawFee(choice.principal, limits.limits.feeBps),
     });
     const stop = new AbortController();
     stopRun.current = stop;

@@ -1,0 +1,257 @@
+{
+  "rule": "engine::plan_draw_at, mirrored by planDraw in packages/sdk/src/drawPlan.ts",
+  "defaults": {
+    "limits": {"maxDrawBps": 7500, "feeBps": 100, "minDraw": 5000000, "maxLoan": 500000000, "maxOutstanding": 1000000000, "windowBufferSecs": 14400, "minTimeLeftSecs": 7200, "maxWindowSecs": 259200, "longestLoanSecs": null},
+    "totals": {"outstandingPrincipal": 0, "forfeitedUnpaid": 0},
+    "request": {"principal": 20000000, "windowEnd": 1800180000, "minDeadline": 0, "maxFee": 1000000000},
+    "quote": {"price": 38000000, "expiresAt": 1800000600},
+    "now": 1800000000
+  },
+  "cases": [
+    {
+      "name": "Ana borrows 20 USDC on a 38 USDC Card 50 hours before her window ends",
+      "given": {},
+      "expect": {"fee": 200000, "deadline": 1800165600}
+    },
+    {
+      "name": "a Quote that expires this second is refused",
+      "given": {"quote": {"expiresAt": 1800000000}},
+      "expect": {"error": "QuoteExpired"}
+    },
+    {
+      "name": "a Quote one second from expiry plans",
+      "given": {"quote": {"expiresAt": 1800000001}},
+      "expect": {"fee": 200000, "deadline": 1800165600}
+    },
+    {
+      "name": "a window that ends this second has ended",
+      "given": {"request": {"windowEnd": 1800000000}},
+      "expect": {"error": "WindowEndOutOfBounds", "cause": "window-ended"}
+    },
+    {
+      "name": "a window that ended an hour ago has ended",
+      "given": {"request": {"windowEnd": 1799996400}},
+      "expect": {"error": "WindowEndOutOfBounds", "cause": "window-ended"}
+    },
+    {
+      "name": "a window that ends next second leaves too little time",
+      "given": {"request": {"windowEnd": 1800000001}},
+      "expect": {"error": "TooLittleTimeLeft"}
+    },
+    {
+      "name": "a window that ends at the latest the Config accepts plans",
+      "given": {"request": {"windowEnd": 1800259200}},
+      "expect": {"fee": 200000, "deadline": 1800244800}
+    },
+    {
+      "name": "a window that ends one second past the latest is refused",
+      "given": {"request": {"windowEnd": 1800259201}},
+      "expect": {"error": "WindowEndOutOfBounds"}
+    },
+    {
+      "name": "exactly the least time left before the buffered window plans",
+      "given": {"request": {"windowEnd": 1800021600}},
+      "expect": {"fee": 200000, "deadline": 1800007200}
+    },
+    {
+      "name": "one second under the least time left is refused",
+      "given": {"request": {"windowEnd": 1800021599}},
+      "expect": {"error": "TooLittleTimeLeft"}
+    },
+    {
+      "name": "a Longest Loan that ends before the window's Deadline sets the Deadline",
+      "given": {"limits": {"longestLoanSecs": 86400}},
+      "expect": {"fee": 200000, "deadline": 1800086400}
+    },
+    {
+      "name": "a Longest Loan that ends after the window's Deadline leaves the window's",
+      "given": {"limits": {"longestLoanSecs": 172800}},
+      "expect": {"fee": 200000, "deadline": 1800165600}
+    },
+    {
+      "name": "a Longest Loan that ends exactly at the window's Deadline gives that Deadline",
+      "given": {"limits": {"longestLoanSecs": 165600}},
+      "expect": {"fee": 200000, "deadline": 1800165600}
+    },
+    {
+      "name": "the earliest Deadline accepted, exactly the Deadline, plans",
+      "given": {"request": {"minDeadline": 1800165600}},
+      "expect": {"fee": 200000, "deadline": 1800165600}
+    },
+    {
+      "name": "an earliest Deadline accepted one second past the Deadline is refused",
+      "given": {"request": {"minDeadline": 1800165601}},
+      "expect": {"error": "DeadlineBelowMin"}
+    },
+    {
+      "name": "the smallest Draw plans",
+      "given": {"request": {"principal": 5000000}},
+      "expect": {"fee": 50000, "deadline": 1800165600}
+    },
+    {
+      "name": "one micro-USDC under the smallest Draw is refused",
+      "given": {"request": {"principal": 4999999}},
+      "expect": {"error": "BelowSmallestDraw"}
+    },
+    {
+      "name": "the largest offered amount, the Card's share, plans",
+      "given": {"request": {"principal": 28500000}},
+      "expect": {"fee": 285000, "deadline": 1800165600},
+      "largest": "card"
+    },
+    {
+      "name": "one micro-USDC over the Card's share is refused",
+      "given": {"request": {"principal": 28500001}},
+      "expect": {"error": "AboveShareLimit"}
+    },
+    {
+      "name": "the share of a price that does not divide evenly rounds down",
+      "given": {"quote": {"price": 38000001}, "request": {"principal": 28500000}},
+      "expect": {"fee": 285000, "deadline": 1800165600},
+      "largest": "card"
+    },
+    {
+      "name": "one micro-USDC over the rounded-down share is refused",
+      "given": {"quote": {"price": 38000001}, "request": {"principal": 28500001}},
+      "expect": {"error": "AboveShareLimit"}
+    },
+    {
+      "name": "the largest offered amount, the largest single Loan, plans",
+      "given": {"limits": {"maxLoan": 20000000}},
+      "expect": {"fee": 200000, "deadline": 1800165600},
+      "largest": "loan"
+    },
+    {
+      "name": "one micro-USDC over the largest single Loan is refused",
+      "given": {"limits": {"maxLoan": 20000000}, "request": {"principal": 20000001}},
+      "expect": {"error": "AboveLoanCap"}
+    },
+    {
+      "name": "the largest offered amount, what the cap on open principal leaves, plans",
+      "given": {"totals": {"outstandingPrincipal": 990000000}, "request": {"principal": 10000000}},
+      "expect": {"fee": 100000, "deadline": 1800165600},
+      "largest": "total"
+    },
+    {
+      "name": "one micro-USDC over what the cap on open principal leaves is refused",
+      "given": {"totals": {"outstandingPrincipal": 990000000}, "request": {"principal": 10000001}},
+      "expect": {"error": "AboveTotalCap"}
+    },
+    {
+      "name": "the largest offered amount, with forfeited principal counted against the cap, plans",
+      "given": {"totals": {"outstandingPrincipal": 970000000, "forfeitedUnpaid": 20000000}, "request": {"principal": 10000000}},
+      "expect": {"fee": 100000, "deadline": 1800165600},
+      "largest": "total"
+    },
+    {
+      "name": "one micro-USDC over the cap once forfeited principal counts is refused",
+      "given": {"totals": {"outstandingPrincipal": 970000000, "forfeitedUnpaid": 20000000}, "request": {"principal": 10000001}},
+      "expect": {"error": "AboveTotalCap", "cause": "forfeited-principal"}
+    },
+    {
+      "name": "forfeited principal alone filling the cap leaves nothing to lend",
+      "given": {"totals": {"forfeitedUnpaid": 1000000000}},
+      "expect": {"error": "AboveTotalCap", "cause": "forfeited-principal"}
+    },
+    {
+      "name": "the fee on a principal that does not divide evenly rounds up",
+      "given": {"request": {"principal": 20000001}},
+      "expect": {"fee": 200001, "deadline": 1800165600}
+    },
+    {
+      "name": "the fee rounds up at an uneven rate too",
+      "given": {"limits": {"feeBps": 37}, "request": {"principal": 12345678}},
+      "expect": {"fee": 45680, "deadline": 1800165600}
+    },
+    {
+      "name": "a fee of zero basis points is zero",
+      "given": {"limits": {"feeBps": 0}},
+      "expect": {"fee": 0, "deadline": 1800165600}
+    },
+    {
+      "name": "the highest fee accepted, exactly the fee, plans",
+      "given": {"request": {"maxFee": 200000}},
+      "expect": {"fee": 200000, "deadline": 1800165600}
+    },
+    {
+      "name": "a highest fee accepted one micro-USDC under the fee is refused",
+      "given": {"request": {"maxFee": 199999}},
+      "expect": {"error": "FeeAboveMax"}
+    },
+    {
+      "name": "the rounded-up fee is what is held to the highest fee accepted",
+      "given": {"request": {"principal": 20000001, "maxFee": 200000}},
+      "expect": {"error": "FeeAboveMax"}
+    },
+    {
+      "name": "order: an expired Quote is named before a window that has ended",
+      "given": {"quote": {"expiresAt": 1800000000}, "request": {"windowEnd": 1800000000}},
+      "expect": {"error": "QuoteExpired"}
+    },
+    {
+      "name": "order: the window is named before the earliest Deadline accepted",
+      "given": {"request": {"windowEnd": 1800021599, "minDeadline": 1800165601}},
+      "expect": {"error": "TooLittleTimeLeft"}
+    },
+    {
+      "name": "order: the earliest Deadline accepted is named before the smallest Draw",
+      "given": {"request": {"minDeadline": 1800165601, "principal": 1}},
+      "expect": {"error": "DeadlineBelowMin"}
+    },
+    {
+      "name": "order: the share is named before the largest single Loan, though the Loan cap is lower",
+      "given": {"limits": {"maxLoan": 20000000}, "request": {"principal": 30000000}},
+      "expect": {"error": "AboveShareLimit"}
+    },
+    {
+      "name": "order: the largest single Loan is named before the total cap",
+      "given": {"limits": {"maxLoan": 20000000}, "totals": {"outstandingPrincipal": 995000000}, "request": {"principal": 20000001}},
+      "expect": {"error": "AboveLoanCap"}
+    },
+    {
+      "name": "order: the total cap is named before the fee",
+      "given": {"totals": {"outstandingPrincipal": 995000000}, "request": {"maxFee": 0}},
+      "expect": {"error": "AboveTotalCap"}
+    },
+    {
+      "name": "the Loan ticket 06 left open on devnet: drawn 1795352803, window end 1797944794, a 15-minute Longest Loan",
+      "given": {"limits": {"minDraw": 10000000, "maxLoan": 200000000, "maxWindowSecs": 2678400, "longestLoanSecs": 900}, "request": {"windowEnd": 1797944794}, "quote": {"expiresAt": 1795353000}, "now": 1795352803},
+      "expect": {"fee": 200000, "deadline": 1795353703}
+    },
+    {
+      "name": "the latest window end past the range of a signed 64-bit time is refused",
+      "given": {"now": 9223372036854700000, "quote": {"expiresAt": 9223372036854775807}, "request": {"windowEnd": 9223372036854775807}},
+      "expect": {"error": "WindowEndOutOfBounds"}
+    },
+    {
+      "name": "a Longest Loan past the range of a signed 64-bit time is refused",
+      "given": {"now": 9223372036854500000, "limits": {"longestLoanSecs": 300000}, "quote": {"expiresAt": 9223372036854775807}, "request": {"windowEnd": 9223372036854700000}},
+      "expect": {"error": "WindowEndOutOfBounds"}
+    },
+    {
+      "name": "a buffered window end past the range of a signed 64-bit time leaves too little time",
+      "given": {"now": -9223372036854775000, "request": {"windowEnd": -9223372036854774999}},
+      "expect": {"error": "TooLittleTimeLeft"}
+    },
+    {
+      "name": "time left past the range of a signed 64-bit time is refused, though it is plenty",
+      "given": {"now": -9223372036854775808, "limits": {"maxWindowSecs": 1, "windowBufferSecs": -9223372036854775807}, "request": {"windowEnd": -9223372036854775807}},
+      "expect": {"error": "TooLittleTimeLeft"}
+    },
+    {
+      "name": "forfeited principal past the range of an unsigned 64-bit amount is over the cap",
+      "given": {"totals": {"forfeitedUnpaid": 18446744073709551615}},
+      "expect": {"error": "AboveTotalCap", "cause": "forfeited-principal"}
+    },
+    {
+      "name": "a fee past the range of an unsigned 64-bit amount is refused as above the Loan cap",
+      "given": {"limits": {"feeBps": 65535, "maxDrawBps": 10000, "maxLoan": 18446744073709551615, "maxOutstanding": 18446744073709551615}, "quote": {"price": 18446744073709551615}, "request": {"principal": 18446744073709551615}},
+      "expect": {"error": "AboveLoanCap"}
+    },
+    {
+      "name": "open principal past the range of an unsigned 64-bit amount is over the cap",
+      "given": {"totals": {"outstandingPrincipal": 18446744073709551615}},
+      "expect": {"error": "AboveTotalCap"}
+    }
+  ]
+}

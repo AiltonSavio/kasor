@@ -141,10 +141,20 @@ pub struct DrawPlan {
     pub now: i64,
 }
 
-/// The rest of a Draw's checks, after the Quote's signature: the Quote's expiry, the window and Deadline arithmetic,
-/// `min_deadline`, the draw, share and loan limits, the total cap (open plus forfeited principal) and the fee ceiling.
+/// The rest of a Draw's checks, after the Quote's signature, at the cluster's time.
 pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> Result<DrawPlan> {
-    let now = Clock::get()?.unix_timestamp;
+    plan_draw_at(config, request, quote, Clock::get()?.unix_timestamp)
+}
+
+/// The rest of a Draw's checks at `now`: the Quote's expiry, the window and Deadline arithmetic, `min_deadline`, the draw,
+/// share and loan limits, the total cap (open plus forfeited principal) and the fee ceiling. The SDK's `planDraw` mirrors
+/// it; `tests/cases/draw_plan.json` holds the two together.
+pub fn plan_draw_at(
+    config: &Config,
+    request: &DrawRequest,
+    quote: &QuoteArgs,
+    now: i64,
+) -> Result<DrawPlan> {
     check!(quote.expires_at > now, KasorError::QuoteExpired);
 
     let limits = &config.limits;

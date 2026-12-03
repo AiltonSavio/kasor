@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TradeTicket } from "../src/components/TradeTicket";
-import { drawRange, PERPS_MIN_COLLATERAL, perpsRange, SPEC_LIMITS } from "../src/lib/borrow";
+import { drawLimit, PERPS_MIN_COLLATERAL, perpsRange, SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
 import { buildIncreaseRequest } from "../src/lib/jupiter";
 import { devChoices } from "../src/lib/predict/devData";
@@ -52,7 +52,7 @@ describe("the smallest Loan is $5; a perp trade still needs $10", () => {
 
   it("the spec's smallest Draw is $5", () => {
     expect(SPEC_LIMITS.minDraw).toBe(5_000_000n);
-    expect(drawRange(small.buyback, SPEC_LIMITS)).toEqual({ min: 5_000_000n, max: 8_130_000n });
+    expect(drawLimit(small.buyback, SPEC_LIMITS).range).toEqual({ min: 5_000_000n, max: 8_130_000n });
   });
 
   it("the Perps tab floors at $10 whatever the Config's smallest, and has no range under it", () => {

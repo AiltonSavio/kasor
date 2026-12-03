@@ -2,6 +2,7 @@ import {
   type Attempt,
   type AttemptChain,
   type AttemptOutcome,
+  drawLimitsOf,
   fetchMaybeConfig,
   findConfigPda,
   findPoolTokenAddress,
@@ -25,7 +26,6 @@ import {
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
-  unwrapOption,
 } from "@solana/kit";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
@@ -103,26 +103,16 @@ export async function readLimits(): Promise<LimitsRead> {
   const [pda] = await findConfigPda();
   const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
   if (!account.exists) throw new Error("The Config could not be read");
-  const l = account.data.limits;
   const poolFunds = await readPoolFunds(account.data.usdcMint);
   return {
     source: "chain",
     limits: {
+      ...drawLimitsOf(account.data.limits),
       totals: {
         outstandingPrincipal: account.data.outstandingPrincipal,
         forfeitedUnpaid: account.data.forfeitedUnpaid,
-        maxOutstanding: l.maxOutstanding,
       },
       ...(poolFunds === undefined ? {} : { poolFunds }),
-      maxDrawBps: l.maxDrawBps,
-      feeBps: l.feeBps,
-      minDraw: l.minDraw,
-      maxLoan: l.maxLoan,
-      maxOutstanding: l.maxOutstanding,
-      windowBufferSecs: l.windowBufferSecs,
-      minTimeLeftSecs: l.minTimeLeftSecs,
-      maxWindowSecs: l.maxWindowSecs,
-      longestLoanSecs: unwrapOption(l.longestLoanSecs) ?? undefined,
     },
   };
 }

@@ -1,6 +1,6 @@
+import { type DrawLimits, largestDraw } from "@kasor/sdk";
 import { CcError } from "./cc";
 import { NETWORK, type Network } from "./config";
-import { maxDraw } from "./money";
 import { MIXED_NAMES, PACK_NAMES } from "./packNames";
 import { pouchFor } from "./pouches";
 
@@ -258,11 +258,11 @@ export function offeredPacks(list: Pack[], rippable: ReadonlySet<string>): Pack[
  * What can be borrowed against a pack's common pull, at most: the Config's share (`maxDrawBps`) of the top of the common range at
  * the pack's buyback share, never more than the largest single Loan, rounded down to whole cents. In USDC base units.
  */
-export function packBorrowUpTo(pack: Pack, limits: { maxDrawBps: number; maxLoan: bigint }): bigint {
+export function packBorrowUpTo(pack: Pack, limits: Pick<DrawLimits, "maxDrawBps" | "maxLoan">): bigint {
   const buyback =
     (BigInt(Math.round(commonRange(pack).to * 1_000_000)) * BigInt(Math.round(pack.buybackPct * 100))) /
     10_000n;
-  return (maxDraw(buyback, limits.maxDrawBps, limits.maxLoan) / CENT) * CENT;
+  return largestDraw({ price: buyback, limits, step: CENT }).max;
 }
 
 export const commonRange = (p: Pack) => {
