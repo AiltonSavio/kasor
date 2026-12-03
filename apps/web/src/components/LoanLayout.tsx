@@ -29,11 +29,11 @@ import { PmWalletPositions } from "./PmWalletPositions";
 import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
+import type { ExitBusy } from "./useLoanExits";
 
 /** What the Loan screens can start. The Exits hook provides it; a fixture passes one that does nothing. */
 export type LoanActions = {
-  /** The Exit running: "reclaim", "settle" or "claim". */
-  busy?: string;
+  busy?: ExitBusy;
   /** An Exit is running or waiting: the Venue's own moves wait too. */
   locked: boolean;
   repay(): void;

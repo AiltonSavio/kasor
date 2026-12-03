@@ -12,6 +12,7 @@ import type { Candle } from "../../src/lib/priceHistory";
 import type { Receipt } from "../../src/lib/receipts";
 import { closeTrade, openSimulatedTrade, type SimulatedTrade, saveTrade } from "../../src/lib/trade";
 import type { CardInfo } from "../../src/lib/useYours";
+import type { LoanActions } from "../../src/components/LoanLayout";
 import trading from "./phoenix-trader-state-sol-short.json";
 
 /**
@@ -40,6 +41,18 @@ const SECOND = 1000;
 const DAY = 86_400n;
 const HOUR = 3_600n;
 const LOAN_NUMBER = 12n;
+
+const nothing = () => {};
+/** A fixture's Loan screen starts nothing. */
+export const IDLE_ACTIONS: LoanActions = {
+  locked: false,
+  repay: nothing,
+  openSale: nothing,
+  claimWinnings: nothing,
+  takeWinnings: nothing,
+  closeTrade: nothing,
+  claimed: nothing,
+};
 
 /** The fixture's ports over a world, and their clock, which moves only when told. */
 export function worldPorts(world: LoanWorld, now: number) {
@@ -134,7 +147,7 @@ const EXITS = {
       card: CARD as never,
       player: PLAYER as never,
       paid: 30_300_000n,
-    } as never),
+    }),
   ours: () =>
     getForfeitedEventEncoder().encode({
       loanNumber: LOAN_NUMBER,
@@ -156,19 +169,43 @@ function exitOf(kind: keyof typeof EXITS): LoanExit {
   return { ...exit, signature: DEV_SIGNATURE };
 }
 
-const REPAID_BET = {
-  kind: "stand-in",
-  card: CARD,
-  loanNumber: LOAN_NUMBER,
-  owner: PLAYER,
-  title: "BTC above $100k on Friday?",
-  label: "Yes",
-  isYes: true,
-  amount: 30_000_000n,
-  closeTime: 0n,
-  placedAt: 0n,
-  bet: { isYes: true, closeTime: 0n, placedAt: 0n },
-} as unknown as StoredBet;
+/** A practice bet: the devnet stand-in for a market's order, placed two hours ago. */
+function standIn(input: { title: string; label: string; amount: bigint; contracts: bigint; nowSeconds: bigint }) {
+  const placedAt = input.nowSeconds - 2n * HOUR;
+  return {
+    kind: "stand-in",
+    card: CARD,
+    loanNumber: LOAN_NUMBER,
+    owner: PLAYER,
+    title: input.title,
+    label: input.label,
+    amount: input.amount,
+    bet: {
+      simulated: true,
+      marketId: "m",
+      isYes: true,
+      placedAt,
+      fillsAt: placedAt,
+      closeTime: input.nowSeconds + 5n * HOUR,
+      priceUsd: 620_000n,
+      contractsMicro: input.contracts,
+      costMicro: input.amount,
+      feeMicro: input.amount / 100n,
+      claimedAt: null,
+    },
+    resolvedAt: null,
+    result: null,
+  } satisfies StoredBet;
+}
+
+const btcBet = (nowSeconds: bigint) =>
+  standIn({
+    title: "BTC above $100k on Friday?",
+    label: "Yes",
+    amount: 30_000_000n,
+    contracts: 48_390_000n,
+    nowSeconds,
+  });
 
 const REPAID_BET_READ: BetRead = {
   state: { kind: "won", payoutMicro: 48_390_000n, claim: "claimed" },
@@ -191,7 +228,7 @@ function phoenixLong(): unknown {
 }
 
 const PHOENIX = /^phoenix-(open|back|short|left|liquidated|sold)$/;
-const CLOSED = ["sold", "repaid", "repaid-bet", "ours"] as const;
+const CLOSED = ["sold", "sold-bet", "repaid", "repaid-bet", "ours"] as const;
 
 export function forfeitWorld(state: string, now: number): LoanWorld | undefined {
   const nowSeconds = BigInt(Math.floor(now / SECOND));
@@ -265,6 +302,7 @@ export function forfeitWorld(state: string, now: number): LoanWorld | undefined 
   const closed = CLOSED.find((s) => s === state);
   if (!closed) return undefined;
   const mine = closed === "repaid" || closed === "repaid-bet";
+  const withBet = closed === "repaid-bet" || closed === "sold-bet";
   return {
     network: "devnet",
     receipt: { signature: DEV_SIGNATURE, network: "devnet" },
@@ -272,12 +310,12 @@ export function forfeitWorld(state: string, now: number): LoanWorld | undefined 
       closed === "sold" || closed === "repaid"
         ? closeTrade(practice, closed === "sold" ? 68_100_000n : PRICE, now)
         : undefined,
-    bet: closed === "repaid-bet" ? REPAID_BET : undefined,
+    bet: withBet ? btcBet(nowSeconds) : undefined,
     world: {
       loan: null,
       info: card(OTTER, mine ? PLAYER : BOT),
-      claim: closed === "ours" ? 2_000_000n : closed === "sold" ? 20_700_000n : 0n,
-      lastExit: exitOf(closed === "repaid-bet" ? "repaid" : closed),
+      claim: closed === "ours" ? 2_000_000n : closed === "sold" || closed === "sold-bet" ? 20_700_000n : 0n,
+      lastExit: exitOf(closed === "repaid-bet" ? "repaid" : closed === "sold-bet" ? "sold" : closed),
       bet: REPAID_BET_READ,
     },
   };
@@ -331,28 +369,13 @@ export function predictWorld(state: string, now: number, practice = false): Loan
   const bet: StoredBet = scenario.failed
     ? { kind: "failed", ...owner, message: scenario.failed }
     : practice
-      ? {
-          kind: "stand-in",
-          ...owner,
+      ? standIn({
           title: "Bitcoin Up or Down - November 26, 7:40PM-7:45PM ET",
           label: "Down",
           amount: 40_000_000n,
-          bet: {
-            simulated: true,
-            marketId: "m",
-            isYes: true,
-            placedAt: nowSeconds - 2n * HOUR,
-            fillsAt: nowSeconds - 2n * HOUR,
-            closeTime: nowSeconds + 5n * HOUR,
-            priceUsd: 620_000n,
-            contractsMicro: 64_520_000n,
-            costMicro: 40_000_000n,
-            feeMicro: 400_000n,
-            claimedAt: null,
-          },
-          resolvedAt: null,
-          result: null,
-        }
+          contracts: 64_520_000n,
+          nowSeconds,
+        })
       : {
           kind: "order",
           ...owner,

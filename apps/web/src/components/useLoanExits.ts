@@ -49,13 +49,16 @@ class CloseMaybeLanded extends SendMaybeLanded {
 const offerOf = (screen: LoanScreen, exit: ExitKind): Offer | undefined =>
   screen.kind === "open" || screen.kind === "closed" ? screen.exits.find((o) => o.exit === exit) : undefined;
 
+/** The Exit running, as the Loan screens name it. */
+export type ExitBusy = "reclaim" | "settle" | "claim" | undefined;
+
 /** The open Loan's Exits, each run through `useActionRun`; the model hears what each one changed. */
 export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPorts) {
   const { wallet, fundedTick } = useWallet();
   const action = useActionRun();
   const [sale, setSale] = useState<SaleAsk>();
   const running = action.wait?.state.phase === "running" ? action.wait.state.run : undefined;
-  const busy =
+  const busy: ExitBusy =
     running === "repay"
       ? "reclaim"
       : running === "giveup"

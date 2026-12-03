@@ -207,7 +207,7 @@ describe("Card returned", () => {
 });
 
 describe("the borrow fee of a Loan read from the chain", () => {
-  const screen = (principal?: bigint) =>
+  const screen = (drawRemembered: boolean) =>
     text(
       renderToStaticMarkup(
         <ClosedLoan
@@ -215,7 +215,7 @@ describe("the borrow fee of a Loan read from the chain", () => {
           screen={closedScreen({
             exit: reclaimed as never,
             mine: true,
-            trade: principal === undefined ? undefined : closed(),
+            trade: drawRemembered ? closed() : undefined,
           })}
           busy={false}
           onCollect={() => {}}
@@ -223,10 +223,11 @@ describe("the borrow fee of a Loan read from the chain", () => {
       ),
     );
   it("is what was repaid above what was drawn", () => {
-    expect(screen(30_000_000n)).toContain("You repaid $30.30 Borrow fee $0.30");
+    // The practice trade's $30 collateral is what was drawn.
+    expect(screen(true)).toContain("You repaid $30.30 Borrow fee $0.30");
   });
   it("is not guessed when the draw is not remembered", () => {
-    expect(screen()).not.toContain("Borrow fee");
+    expect(screen(false)).not.toContain("Borrow fee");
   });
 });
 

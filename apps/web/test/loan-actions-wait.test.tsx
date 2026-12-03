@@ -246,7 +246,7 @@ describe("Repay on the wait", () => {
   });
 });
 
-describe("Give up the Card on the wait", () => {
+describe("Give up (Sell Card to repay) on the wait", () => {
   it("still shows the price and the Loan repaid before the sale, and sells nothing until the last button", async () => {
     await show(DRAWN);
     await press("Sell Card to repay");

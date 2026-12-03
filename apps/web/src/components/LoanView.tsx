@@ -49,8 +49,9 @@ function TradeSteps({ trade, practice }: { trade: SimulatedTrade; practice: bool
   );
 }
 
-const tradeOf = (venue: VenueView) =>
-  venue.key === "practice" || venue.key === "phoenix" ? venue.trade : undefined;
+/** The Venue when it is a perps trade (practice or Phoenix). */
+const tradeVenue = (venue: VenueView) =>
+  venue.key === "practice" || venue.key === "phoenix" ? venue : undefined;
 
 /** The receipt's tail and the shared card's Venue for a Loan that ended. */
 function endedVenue(venue: VenueView, actions: LoanActions, ofThisLoan = true) {
@@ -66,7 +67,7 @@ function endedVenue(venue: VenueView, actions: LoanActions, ofThisLoan = true) {
   const shown =
     venue.key === "predict"
       ? { bet: venue.bet, read: venue.read }
-      : { trade: tradeOf(venue), bet: undefined, read: undefined };
+      : { trade: tradeVenue(venue)?.trade, bet: undefined, read: undefined };
   return {
     tail: receiptTail(shown) as ReceiptTail | undefined,
     share: shareVenueOf({ ...shown, devnet }),
@@ -171,7 +172,7 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
       </main>
     );
 
-  const trade = screen.venue.key === "practice" || screen.venue.key === "phoenix" ? screen.venue : undefined;
+  const trade = tradeVenue(screen.venue);
   return (
     <>
       <OpenLoan
@@ -242,7 +243,7 @@ export function EndedLoan({
             imageUrl={info.imageUrl}
             facts={closedFacts({
               cardName: info.name,
-              principal: tradeOf(screen.venue)?.collateral,
+              principal: tradeVenue(screen.venue)?.trade.collateral,
               end: { kind: "sold", price: screen.price, received: screen.received },
               venue: share,
               devnet,

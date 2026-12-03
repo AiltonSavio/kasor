@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { ClosedLoan } from "../src/components/ClosedLoan";
 import { Collect } from "../src/components/Collect";
 import { ExplorerLink } from "../src/components/ExplorerLink";
-import { type LoanActions, OpenLoan } from "../src/components/LoanLayout";
+import { OpenLoan } from "../src/components/LoanLayout";
 import { OwnedScreen } from "../src/components/OwnedScreen";
 import { SoldView } from "../src/components/SoldView";
 import { explorerTxUrl } from "../src/lib/explorer";
 import { loadLoanReceipt, loadReceipt, saveLoanReceipt, saveReceipt } from "../src/lib/receipts";
+import { IDLE_ACTIONS } from "./fixtures/loan-worlds";
 import { closedScreen, openScreen } from "./helpers/loan-screens";
 
 const COLLECT_SIG =
@@ -200,18 +201,9 @@ describe("each screen shows the link with the right signature and network", () =
     expect(out).toContain("View the purchase on the explorer");
     expect(renderToStaticMarkup(<OwnedScreen {...props} />)).not.toContain("explorer.solana.com");
   });
-  const idle: LoanActions = {
-    locked: false,
-    repay: noop,
-    openSale: noop,
-    claimWinnings: noop,
-    takeWinnings: noop,
-    closeTrade: noop,
-    claimed: noop,
-  };
   const now = 1_789_000_200n;
   it("the live Card of a perp shows the borrow, and none without it", () => {
-    const props = { screen: openScreen({ loan, now }), actions: idle };
+    const props = { screen: openScreen({ loan, now }), actions: IDLE_ACTIONS };
     const out = renderToStaticMarkup(<OpenLoan {...props} receipt={{ signature: SIG, network: "devnet" }} />);
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
     expect(out).toContain("View the borrow on the explorer");
@@ -225,7 +217,7 @@ describe("each screen shows the link with the right signature and network", () =
       venue: { key: "predict", stored: bet },
       looks: [{ look: "read", value: { stored: bet, read } }],
     }),
-    actions: idle,
+    actions: IDLE_ACTIONS,
   });
   it("a sandbox stand-in bet has no transaction of its own: only the borrow shows, and nothing without it", () => {
     const out = renderToStaticMarkup(

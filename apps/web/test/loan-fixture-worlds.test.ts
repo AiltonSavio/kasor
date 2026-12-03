@@ -106,6 +106,13 @@ describe("the Loan fixture pages are what the real model derives from their worl
     expect(screen.exits).toContainEqual({ exit: "collect", open: true, amount: 20_700_000n });
   });
 
+  it("the Bot sold a Card whose Loan carried a bet: sold, with the bet as the Position", async () => {
+    const screen = await closed(forfeitWorld("sold-bet", NOW));
+    expect(screen.how.kind).toBe("sold");
+    expect(screen.venue.key).toBe("predict");
+    expect(screen.ofThisLoan).toBe(true);
+  });
+
   it("a repaid practice trade's Loan knows what was drawn, so the fee shows", async () => {
     const screen = await closed(forfeitWorld("repaid", NOW));
     expect(screen.how.kind).toBe("repaid");
