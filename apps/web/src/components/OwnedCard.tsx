@@ -438,24 +438,28 @@ export function OwnedCard({
     setBusy(true);
     setError(undefined);
     const amount = formatUsdc(choice.principal);
-    const isBet = "pick" in choice;
     setWait({
       state: startWait(inCustody),
-      kind: "seat" in choice ? "seat" : isBet || "pm" in choice ? "bet" : "trade",
+      kind:
+        choice.kind === "seat" || choice.kind === "newSplit"
+          ? "seat"
+          : choice.kind === "perps"
+            ? "trade"
+            : "bet",
       amount,
       walletName: wallet.name,
       plateTone:
-        "pm" in choice
+        choice.kind === "pm"
           ? outcomeTone(choice.pm.side)
-          : isBet
+          : choice.kind === "predict"
             ? outcomeTone(choice.pick.outcomeLabel ?? choice.pick.option.label)
             : undefined,
       plate:
-        "seat" in choice
+        choice.kind === "seat" || choice.kind === "newSplit"
           ? `${choice.label} · ${amount}`
-          : "pm" in choice
+          : choice.kind === "pm"
             ? `${choice.pm.side.toUpperCase()} · ${amount}`
-            : isBet
+            : choice.kind === "predict"
               ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
               : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
       principal: choice.principal,
@@ -510,9 +514,9 @@ export function OwnedCard({
         message: outcome.message,
         words: {
           line:
-            "seat" in choice && "machine" in choice.seat
+            choice.kind === "newSplit"
               ? "We could not confirm your borrow"
-              : `We could not confirm your borrow and ${"seat" in choice ? "seat" : "bet"}`,
+              : `We could not confirm your borrow and ${choice.kind === "seat" ? "seat" : "bet"}`,
           hint: outcome.message,
         },
       });

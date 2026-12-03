@@ -60,6 +60,7 @@ const run = (price: bigint, confirmBet: (f: BetFigures) => Promise<boolean>) =>
     reveal,
     resume: false,
     choice: {
+      kind: "predict",
       principal: 5_000_000n,
       minDeadline: NOW + 2n * 86_400n,
       title: round.title,

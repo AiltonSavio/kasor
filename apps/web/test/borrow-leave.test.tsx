@@ -108,7 +108,14 @@ vi.mock("../src/components/TradeTicket", () => ({
       type="button"
       className="ticket-long"
       onClick={() =>
-        p.onBorrow({ principal: 10_000_000n, minDeadline: 0n, market: "SOL", side: "long", leverage: 3 })
+        p.onBorrow({
+          kind: "perps",
+          principal: 10_000_000n,
+          minDeadline: 0n,
+          market: "SOL",
+          side: "long",
+          leverage: 3,
+        })
       }
     >
       Long

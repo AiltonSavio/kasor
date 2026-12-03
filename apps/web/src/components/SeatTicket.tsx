@@ -7,12 +7,12 @@ import { formatOwed, formatUsdc } from "@/lib/money";
 import { getSplit, getSplitPrices } from "@/lib/packSplit/client";
 import type { SeatTarget } from "@/lib/packSplit/types";
 import { formatPrice } from "@/lib/packSplit/view";
+import type { SeatChoice } from "@/lib/ticketChoice";
 import { useOnChange } from "@/lib/useOnChange";
 import { Button } from "./Button";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Tile } from "./Tile";
-import type { SeatChoice } from "./TradeTicket";
 
 type SeatRead = {
   address: string;
@@ -118,15 +118,16 @@ export function SeatTicket({
   const press = () => {
     if (!ready || !split || price === undefined || !summary?.deadline.ok || !answer) return;
     if (split.closesAt !== undefined && split.closesAt <= BigInt(Math.floor(Date.now() / 1000))) return;
-    onBorrow({
-      principal: price,
-      minDeadline: summary.deadline.deadline,
-      seat:
-        "split" in seat
-          ? { split: split.address, answer: seat.answer }
-          : { machine: seat.machine, question: seat.question, answer: seat.answer },
-      label: answer.label,
-    });
+    const terms = { principal: price, minDeadline: summary.deadline.deadline, label: answer.label };
+    onBorrow(
+      "split" in seat
+        ? { kind: "seat", ...terms, seat: { split: split.address, answer: seat.answer } }
+        : {
+            kind: "newSplit",
+            ...terms,
+            seat: { machine: seat.machine, question: seat.question, answer: seat.answer },
+          },
+    );
   };
   const started = useRef(false);
   const settlePress = useEffectEvent((borrowable: boolean) => {

@@ -113,6 +113,7 @@ describe("continuing a pNFT borrow after the Deposit", () => {
       } as never,
       resume: true,
       choice: {
+        kind: "perps",
         principal: 30_000_000n,
         market: "SOL",
         side: "long",

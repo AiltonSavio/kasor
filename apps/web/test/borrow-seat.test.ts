@@ -98,7 +98,12 @@ const run = (seat: unknown = { split: SPLIT, answer: 0 }) =>
       packType: "onepiece_25",
     } as never,
     resume: true,
-    choice: { principal: 10_040_000n, minDeadline: 0n, seat } as never,
+    choice: {
+      kind: "split" in (seat as object) ? "seat" : "newSplit",
+      principal: 10_040_000n,
+      minDeadline: 0n,
+      seat,
+    } as never,
     onProgress: () => {},
     ask: async () => ({ refused: false }),
     loadDeps: async () => ({ config: {} as never, lookupTables: {}, collection: PLAYER as never }),

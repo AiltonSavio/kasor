@@ -1,6 +1,5 @@
 import { type AttemptChain, drawDeadline, drawFee, resolveAttempt, rpcAttemptChain } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
-import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "./attestMessages";
 import { drawLimit, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
@@ -55,6 +54,7 @@ import {
   realClock,
 } from "./quoteWait";
 import { saveLoanReceipt } from "./receipts";
+import type { TicketChoice } from "./ticketChoice";
 import { fetchMarketPrice, type SimulatedTrade } from "./trade";
 import { deposit } from "./txs";
 import { type CardInfo, fetchCardInfo } from "./useYours";
@@ -247,7 +247,7 @@ export async function preflight(input: {
   if (!range || choice.principal < range.min || choice.principal > range.max) {
     return { ok: false, message: "That amount is not one this Card allows. Go back and choose another." };
   }
-  if ("side" in choice && choice.principal < PERPS_MIN_COLLATERAL) {
+  if (choice.kind === "perps" && choice.principal < PERPS_MIN_COLLATERAL) {
     return {
       ok: false,
       message: `A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}. Choose a larger amount.`,
@@ -258,7 +258,7 @@ export async function preflight(input: {
   }
   // On mainnet the trade is a real Phoenix order in the Player's main account: a position they already hold in the market
   // would net with the Loan's, so the Loan is refused here, before anything is signed.
-  if (NETWORK === "mainnet" && "side" in choice) {
+  if (NETWORK === "mainnet" && choice.kind === "perps") {
     let refusal: string | undefined;
     try {
       refusal = phoenixRefusal(
@@ -420,7 +420,7 @@ export async function runBorrow(input: {
           return { ok: false, deposited, message: early.message, cannotBorrow: early.cannotBorrow };
       }
     }
-    if ("pick" in choice) {
+    if (choice.kind === "predict") {
       const checked = await checkBetBeforeLoan({
         pick: choice.pick,
         network,
@@ -432,7 +432,7 @@ export async function runBorrow(input: {
       }
       choice = { ...choice, pick: checked.pick };
     }
-    if ("pm" in choice) {
+    if (choice.kind === "pm") {
       const { DEV_LOAN, MAIN_USDC } = await import("./pm/market");
       if (early.deps.config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
         throw new Error("The Loan currency cannot fund this market.");
@@ -481,7 +481,7 @@ export async function runBorrow(input: {
       ...(TERMS_CHANGED.has(attested.reason) ? { termsChanged: true } : {}),
       ...(SEAT_GONE.has(attested.reason) ? { seatGone: true } : {}),
     });
-    const seat = "seat" in choice && "split" in choice.seat ? choice.seat : undefined;
+    const seat = choice.kind === "seat" ? choice.seat : undefined;
     const shownDraw = {
       player: address(wallet.address),
       card,
@@ -504,7 +504,7 @@ export async function runBorrow(input: {
         ...(swap ? { swap } : {}),
         ...(seat ? { split: seat } : {}),
       });
-    if ("pm" in choice) {
+    if (choice.kind === "pm") {
       const { pm } = choice;
       const { drawWithBet, readPmMarket } = await import("./pm/bundle");
       const { keepAttempt, settleAttempt } = await import("./pm/position");
@@ -575,7 +575,7 @@ export async function runBorrow(input: {
     if (!verdict.ok) throw new Error(verdict.message);
     onProgress({ step: "borrow", approving: true });
     let borrowSignature: string;
-    if ("seat" in choice && "machine" in choice.seat) {
+    if (choice.kind === "newSplit") {
       const signed = await signDraw(wallet, attested.transaction);
       try {
         borrowSignature = await sendDraw(signed, BigInt(attested.lastValidBlockHeight));
@@ -600,15 +600,15 @@ export async function runBorrow(input: {
       );
     }
     saveLoanReceipt(ref, "borrow", borrowSignature);
-    if ("seat" in choice) {
-      if ("split" in choice.seat) return { ok: true, seat: choice.seat.split };
+    if (choice.kind === "seat") return { ok: true, seat: choice.seat.split };
+    if (choice.kind === "newSplit") {
       return await openBorrowedSeat({
         wallet,
         open: { ...choice.seat, maxPrice: choice.principal },
         onProgress,
       });
     }
-    if ("pick" in choice) {
+    if (choice.kind === "predict") {
       const placed = await runBet({
         wallet,
         card,
