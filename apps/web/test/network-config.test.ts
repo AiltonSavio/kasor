@@ -14,11 +14,15 @@ const DEVNET_MARKERS = [/devnet/i, /\bdev-/, ...devnetLiterals.map((v) => new Re
 
 const UPSTREAM = "https://rpc.example/?api-key=secret";
 
-async function configFor(network: string | undefined, upstream?: string) {
+async function configFor(
+  network: string | undefined,
+  rpc: { upstream?: string; publicUrl?: string; browser?: boolean } = {},
+) {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_NETWORK", network);
-  vi.stubEnv("NEXT_PUBLIC_RPC_URL", undefined);
-  vi.stubEnv("RPC_UPSTREAM_URL", upstream);
+  vi.stubEnv("NEXT_PUBLIC_RPC_URL", rpc.publicUrl);
+  vi.stubEnv("RPC_UPSTREAM_URL", rpc.upstream);
+  if (rpc.browser) vi.stubGlobal("window", {});
   return import("../src/lib/config");
 }
 
@@ -30,6 +34,7 @@ async function nextConfigWith(env: Record<string, string | undefined>) {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.resetModules();
 });
 
@@ -42,7 +47,7 @@ describe("network defaults", () => {
   });
 
   it("a mainnet build resolves its own RPC and mainnet's chain, Collector Crypt API and USDC", async () => {
-    const config = await configFor("mainnet", UPSTREAM);
+    const config = await configFor("mainnet", { upstream: UPSTREAM });
     expect(config.NETWORK).toBe("mainnet");
     expect(config.RPC_URL).toBe(UPSTREAM);
     expect(config.serverRpcUrl()).toBe(UPSTREAM);
@@ -55,16 +60,18 @@ describe("network defaults", () => {
     }
   });
 
-  // the public mainnet endpoint rate-limits a real app's traffic: a mainnet build names its RPC or does not build
-  it("a mainnet build with no RPC set is refused, naming the setting", async () => {
+  it("a mainnet build with no RPC set is refused, naming the setting, and never falls back to a public endpoint", async () => {
     const env = {
       NEXT_PUBLIC_NETWORK: "mainnet",
       RPC_UPSTREAM_URL: undefined,
       NEXT_PUBLIC_RPC_URL: undefined,
     };
     await expect(nextConfigWith(env)).rejects.toThrow(/RPC_UPSTREAM_URL/);
-    await expect(configFor("mainnet")).rejects.toThrow(/RPC_UPSTREAM_URL/);
     expect(NETWORKS.mainnet.rpc).toBeUndefined();
+    // a script that reads no RPC still loads the config on mainnet; the server's RPC is refused only when asked for
+    const config = await configFor("mainnet");
+    expect(() => config.serverRpcUrl()).toThrow(/RPC_UPSTREAM_URL/);
+    expect((await configFor("mainnet", { browser: true })).RPC_URL).toBe("/api/rpc");
   });
 
   it("a mainnet build with RPC_UPSTREAM_URL or NEXT_PUBLIC_RPC_URL builds, and devnet needs neither", async () => {
@@ -76,13 +83,7 @@ describe("network defaults", () => {
     ]) {
       await expect(nextConfigWith(env)).resolves.toBeDefined();
     }
-    const fromPublicSetting = await (async () => {
-      vi.resetModules();
-      vi.stubEnv("NEXT_PUBLIC_NETWORK", "mainnet");
-      vi.stubEnv("RPC_UPSTREAM_URL", undefined);
-      vi.stubEnv("NEXT_PUBLIC_RPC_URL", "https://own.example");
-      return import("../src/lib/config");
-    })();
+    const fromPublicSetting = await configFor("mainnet", { publicUrl: "https://own.example" });
     expect(fromPublicSetting.RPC_URL).toBe("https://own.example");
     expect(fromPublicSetting.serverRpcUrl()).toBe("https://own.example");
   });

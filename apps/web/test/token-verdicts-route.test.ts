@@ -97,7 +97,6 @@ describe("GET /api/tokens/verdicts", () => {
     });
   });
 
-  // there is no public mainnet fallback: the public endpoint rate-limits a real app's traffic
   it("on a devnet build with no MAINNET_RPC_URL, says this server can't read wallets and asks no RPC", async () => {
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_NETWORK", undefined);

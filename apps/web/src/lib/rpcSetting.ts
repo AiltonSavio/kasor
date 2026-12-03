@@ -1,4 +1,4 @@
-/** Mainnet has no public fallback: the public endpoint rate-limits a real app's traffic, so a mainnet build is given its own. */
+/** A mainnet build is given its own RPC. */
 export const MAINNET_RPC_MISSING =
   "A mainnet build needs RPC_UPSTREAM_URL (or NEXT_PUBLIC_RPC_URL): it has no public fallback, because the public endpoint rate-limits a real app's traffic.";
 

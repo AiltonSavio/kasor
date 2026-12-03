@@ -19,8 +19,6 @@ afterEach(() => {
 async function onNetwork(network: "devnet" | "mainnet") {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_NETWORK", network);
-  // a mainnet build is always given its RPC (src/lib/rpcSetting.ts)
-  vi.stubEnv("NEXT_PUBLIC_RPC_URL", "https://rpc.example");
   return import("../src/lib/perpOpen");
 }
 

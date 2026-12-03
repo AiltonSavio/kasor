@@ -50,26 +50,26 @@ export const NET = NETWORKS[NETWORK];
 export const CC_API = NET.ccApi;
 /** The browser's path to the server's RPC proxy, which holds the provider's API key. */
 export const RPC_PROXY_PATH = "/api/rpc";
-function publicRpc(): string {
-  if (NET.rpc) return NET.rpc;
-  throw new Error(MAINNET_RPC_MISSING);
-}
-
 /**
  * Where reads and sends go. The browser uses the proxy when this build was made with `RPC_UPSTREAM_URL` set (next.config
  * turns that into the flag `NEXT_PUBLIC_RPC_PROXY`, never the URL), else the network's public endpoint. The server asks the
- * upstream itself. `NEXT_PUBLIC_RPC_URL` overrides both. Mainnet has no public endpoint: without either setting, this throws.
+ * upstream itself. `NEXT_PUBLIC_RPC_URL` overrides both. Mainnet has no public endpoint, so there it is always the proxy
+ * (next.config refuses a mainnet build with neither setting).
  */
 export const RPC_URL =
   process.env.NEXT_PUBLIC_RPC_URL ??
   (typeof window === "undefined"
-    ? (process.env.RPC_UPSTREAM_URL ?? publicRpc())
-    : process.env.NEXT_PUBLIC_RPC_PROXY === "1"
+    ? (process.env.RPC_UPSTREAM_URL ?? NET.rpc ?? RPC_PROXY_PATH)
+    : process.env.NEXT_PUBLIC_RPC_PROXY === "1" || !NET.rpc
       ? RPC_PROXY_PATH
-      : publicRpc());
+      : NET.rpc);
 
-/** What a server's RPC setting falls back to: the public endpoint on devnet; on mainnet, which has none, this build's RPC. */
-export const fallbackRpc = (): string => NET.rpc ?? RPC_URL;
+/** What a server's RPC setting falls back to: devnet's public endpoint; on mainnet, `NEXT_PUBLIC_RPC_URL`, else it throws. */
+export function fallbackRpc(): string {
+  const rpc = NET.rpc ?? process.env.NEXT_PUBLIC_RPC_URL;
+  if (!rpc) throw new Error(MAINNET_RPC_MISSING);
+  return rpc;
+}
 
 /** The RPC the Attestor and the drip read: their own when set, else the upstream the proxy forwards to, else the fallback. */
 export const serverRpcUrl = () =>

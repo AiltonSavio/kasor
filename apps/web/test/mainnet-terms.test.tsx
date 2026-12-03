@@ -31,8 +31,6 @@ vi.mock("../src/components/GuideLink", () => ({ GuideLink: () => null }));
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_NETWORK", "mainnet");
-  // a mainnet build is always given its RPC (src/lib/rpcSetting.ts)
-  vi.stubEnv("NEXT_PUBLIC_RPC_URL", "https://rpc.example");
   read = () => new Promise(() => {});
 });
 afterEach(() => vi.unstubAllEnvs());
