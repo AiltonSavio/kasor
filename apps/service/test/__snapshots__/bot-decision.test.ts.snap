@@ -2063,6 +2063,191 @@ exports[`the Settle Bot's decision: a Settle already sent > the sent Settle expi
 
 exports[`the Settle Bot's decision: a Settle already sent > the sent Settle expired without landing… 2`] = `[]`;
 
+exports[`the Settle Bot's decision: answers that take time or cannot be checked > a look begun a second before the Recove… 1`] = `
+[
+  {
+    "event": "price-below-floor",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "floor": 28050000n,
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "price": "20200000",
+      "recovering": false,
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "send-player-message",
+    "unresolved": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "email-send-unresolved",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the one message for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w may or may not have been sent; it is not sent again.",
+      "windowEnd": 1795003600,
+    },
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: answers that take time or cannot be checked > a look begun a second before the forfei… 1`] = `
+[
+  {
+    "event": "price-below-debt",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "debt": 20200000n,
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "price": "20199999",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "send-player-message",
+    "unresolved": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "email-send-unresolved",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the one message for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w may or may not have been sent; it is not sent again.",
+      "windowEnd": 1795003600,
+    },
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: answers that take time or cannot be checked > a look begun a second before the operat… 1`] = `
+[
+  {
+    "event": "quote-unavailable",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "cause": "api-down",
+      "detail": "api-down",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "status": 503,
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "send-player-message",
+    "unresolved": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "email-send-unresolved",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the one message for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w may or may not have been sent; it is not sent again.",
+      "windowEnd": 1795003600,
+    },
+  },
+  {
+    "event": "forfeit-held-unknown-quote",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "cause": "api-down",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "forfeit-held-unknown-quote",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "api-down",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the forfeiture time of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w has passed and Collector Crypt gave no clear answer about buying the Card back (api-down). It is not forfeited: that needs a clear refusal, or the operator's switch.",
+      "windowEnd": 1795003600,
+    },
+    "every": 86400,
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: answers that take time or cannot be checked > checking the Quote threw: what it says … 1`] = `
+[
+  {
+    "event": "quote-standard-unexpected",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "loanStandard": "core",
+      "quoteStandard": "pnft",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "quote-standard-unexpected",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: Collector Crypt's Quote for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w says it is for "pnft" and the Loan's Card is "core". The Bot goes by the Loan and the Quote's signed fields; this is the first Quote seen with this difference and needs a look.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: answers that take time or cannot be checked > the first unanswered look took five sec… 1`] = `
+[
+  {
+    "event": "quote-unavailable",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "cause": "api-down",
+      "detail": "api-down",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "status": 503,
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+]
+`;
+
 exports[`the Settle Bot's decision: forfeiting > Deadline passed, valid Quote one base u… 1`] = `
 [
   {
@@ -3729,6 +3914,134 @@ exports[`the Settle Bot's decision: no clear answer at the forfeiture time > a c
       "text": "Kasor: the forfeiture time of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w has passed, and a covering Quote exists whose Settle keeps failing (settle-failed:AllowanceExhausted). It is not forfeited; a person should look.",
       "windowEnd": 1795003600,
     },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: no clear answer at the forfeiture time > a legacy Loan, rate-limited past the fo… 1`] = `
+[
+  {
+    "event": "quote-unavailable",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "cause": "rate-limited",
+      "detail": "rate-limited",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "status": 429,
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "send-player-message",
+    "unresolved": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "email-send-unresolved",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the one message for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w may or may not have been sent; it is not sent again.",
+      "windowEnd": 1795003600,
+    },
+  },
+  {
+    "event": "forfeit-held-unknown-quote",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "cause": "rate-limited",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "forfeit-held-unknown-quote",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "rate-limited",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the forfeiture time of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w has passed and Collector Crypt gave no clear answer about buying the Card back (rate-limited). It is not forfeited: that needs a clear refusal, or the operator's switch.",
+      "windowEnd": 1795003600,
+    },
+    "every": 86400,
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: no clear answer at the forfeiture time > a pNFT Loan, no answer past the forfeit… 1`] = `
+[
+  {
+    "event": "quote-unavailable",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "cause": "api-down",
+      "detail": "api-down",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "status": 503,
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "send-player-message",
+    "unresolved": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "email-send-unresolved",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the one message for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w may or may not have been sent; it is not sent again.",
+      "windowEnd": 1795003600,
+    },
+  },
+  {
+    "event": "forfeit-held-unknown-quote",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "cause": "api-down",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "forfeit-held-unknown-quote",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "api-down",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the forfeiture time of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w has passed and Collector Crypt gave no clear answer about buying the Card back (api-down). It is not forfeited: that needs a clear refusal, or the operator's switch.",
+      "windowEnd": 1795003600,
+    },
+    "every": 86400,
     "kind": "alert",
   },
 ]

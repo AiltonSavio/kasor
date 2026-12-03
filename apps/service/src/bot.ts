@@ -360,35 +360,39 @@ export class SettleBot {
     return true;
   }
 
-  private known(entry: Tracked, read: Read, messageDue: boolean): Known {
+  private known(entry: Tracked, look: Pick<Known, "lookedAt" | "random" | "messageDue" | "read">): Known {
     return {
+      ...look,
       address: entry.address,
       loan: entry.loan,
       now: this.deps.now(),
-      random: this.deps.random(),
       settings: this.deps.settings,
       tracking: entry.tracking,
       pendingSettle: entry.pendingSettle !== undefined,
       stateUnreadable: entry.stateUnreadable === true,
-      messageDue,
       pnftLookupTable: this.deps.pnftLookupTable,
       ccBuyback: !this.deps.ccBuybackWatch
         ? "unwatched"
         : this.ccBuybackAsTested
           ? "as-tested"
           : "not-as-tested",
-      read,
     };
   }
 
   /** One look at a Loan: ask `decide`, say what it says, do the one thing it names, and ask again with the answer. */
   private async process(entry: Tracked): Promise<void> {
     if (!(await this.stillOpen(entry))) return;
-    const messageDue = await this.messageStillDue(entry);
+    const lookedAt = this.deps.now();
     const read: Read = {};
+    const look = {
+      lookedAt,
+      random: this.deps.random(),
+      messageDue: await this.messageStillDue(entry),
+      read,
+    };
     let built: ExitResult | undefined;
     for (;;) {
-      const { tell, tracking, next } = decide(this.known(entry, read, messageDue));
+      const { tell, tracking, next } = decide(this.known(entry, look));
       entry.tracking = tracking;
       for (const item of tell) await this.say(entry, item);
       switch (next.kind) {
@@ -413,6 +417,7 @@ export class SettleBot {
         case "request-quote":
           read.quote = await this.requestQuote(
             entry,
+            lookedAt,
             read.card?.config ?? (await this.deps.chain.getConfig()),
           );
           break;
@@ -474,7 +479,7 @@ export class SettleBot {
   }
 
   /** Collector Crypt's answer, with what is wrong with its Quote when it gave one. */
-  private async requestQuote(entry: Tracked, config: Config): Promise<QuoteRead> {
+  private async requestQuote(entry: Tracked, lookedAt: number, config: Config): Promise<QuoteRead> {
     const { chain, cc } = this.deps;
     const { card } = entry.loan;
     const [custody] = await findKasorPda("custody", card);
@@ -487,15 +492,19 @@ export class SettleBot {
     } catch {
       policyData = null;
     }
-    const problem = await quoteProblem(outcome.quote, {
-      ccProgram: config.ccProgram,
-      usdcMint: config.usdcMint,
-      custody,
-      card,
-      policyData,
-      now: this.deps.now(),
-    });
-    return { kind: "quote", quote: outcome.quote, problem };
+    try {
+      const problem = await quoteProblem(outcome.quote, {
+        ccProgram: config.ccProgram,
+        usdcMint: config.usdcMint,
+        custody,
+        card,
+        policyData,
+        now: lookedAt,
+      });
+      return { kind: "quote", quote: outcome.quote, problem };
+    } catch (cause) {
+      return { kind: "unchecked", quote: outcome.quote, cause };
+    }
   }
 
   /** An Exit the Bot could not sign is a send that failed: nothing was broadcast and nothing is written down. */
@@ -531,16 +540,20 @@ export class SettleBot {
     }
   }
 
-  private build(
+  /** A policy that could not be asked for is a policy that cannot be read, for a Settle and a Forfeit alike. */
+  private async build(
     entry: Tracked,
     exit: { kind: "forfeit" } | { kind: "settle"; quote: CollectorCryptSettleQuote },
   ): Promise<ExitResult> {
-    return (this.deps.buildExit ?? buildExit)(this.deps.chain, {
+    const built = await (this.deps.buildExit ?? buildExit)(this.deps.chain, {
       ...exit,
       card: entry.loan.card,
       loanNumber: entry.loanNumber,
       by: this.deps.bot.address,
     });
+    if (!built.ok && built.reason === "could-not-check" && built.reading === "policy")
+      return { ...built, reason: "policy-unreadable", detail: "the policy account could not be read" };
+    return built;
   }
 
   private async closed(entry: Tracked): Promise<void> {
@@ -790,7 +803,7 @@ function unbuiltOf(
       ),
     };
   }
-  if (refusal.reason === "could-not-check" && refusal.reading !== "policy" && refusal.reading !== "blockhash")
+  if (refusal.reason === "could-not-check" && refusal.reading !== "blockhash")
     return { kind: "could-not-ask", cause: refusal.cause };
   return null;
 }
@@ -801,8 +814,6 @@ function settleBuildOf(built: ExitResult): SettleBuild {
   if (built.ok) return { ...guess, kind: "ready" };
   const unbuilt = unbuiltOf(built);
   if (unbuilt) return { ...guess, ...unbuilt };
-  if (built.reason === "could-not-check" && built.reading === "policy")
-    return { ...guess, kind: "policy-unreadable", detail: "the policy account could not be read" };
   if (built.reason === "policy-unreadable")
     return { ...guess, kind: "policy-unreadable", detail: built.detail };
   if (built.reason === "memo-too-long") return { ...guess, kind: "memo-too-long" };

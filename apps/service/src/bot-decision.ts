@@ -88,6 +88,8 @@ export interface LoanTracking {
 
 export type QuoteRead =
   | { kind: "unavailable"; cause: QuoteFailure; status: number; detail: string }
+  /** Checking the Quote threw. */
+  | { kind: "unchecked"; quote: CollectorCryptSettleQuote; cause: unknown }
   | { kind: "quote"; quote: CollectorCryptSettleQuote; problem: string | null };
 
 /** A rule set that had to be guessed, with the one found once the Exit was built. */
@@ -139,6 +141,9 @@ export interface Read {
 export interface Known {
   address: Address;
   loan: Loan;
+  /** When this look at the Loan began: every judgement of time is made against it, however long an answer took. */
+  lookedAt: number;
+  /** The time now, from which a wait is counted. */
   now: number;
   /** Between 0 and 1, for the retry's jitter. */
   random: number;
@@ -229,7 +234,7 @@ export const settleStateUnreadableText = (loan: Address) =>
  * speaks only about the newest answer.
  */
 export function decide(known: Known): Decision {
-  const { address, loan, now, settings, read } = known;
+  const { address, loan, lookedAt, now, settings, read } = known;
   const tracking = { ...known.tracking };
   const tell: Tell[] = [];
   const deadline = Number(loan.deadline);
@@ -301,9 +306,9 @@ export function decide(known: Known): Decision {
       return go({ kind: outcome.needsAPerson ? "hold" : "wait", until: tracking.nextAt });
     }
     tracking.lastReason = outcome.reason;
-    if (outcome.kind === "unknown-quote") tracking.unknownSince ??= now;
+    if (outcome.kind === "unknown-quote") tracking.unknownSince ??= lookedAt;
     else tracking.unknownSince = undefined;
-    if (now >= forfeitAt(loan) + settings.forfeitSlackSecs && read.card?.card) {
+    if (lookedAt >= forfeitAt(loan) + settings.forfeitSlackSecs && read.card?.card) {
       if (known.stateUnreadable) {
         log("warn", "forfeit-held-settle-state", fields);
         return wait(retryLater("settle-state-unreadable"));
@@ -322,7 +327,7 @@ export function decide(known: Known): Decision {
           !NEEDS_A_PERSON.has(outcome.reason) &&
           !outcome.reason.startsWith("quote-invalid") &&
           tracking.unknownSince !== undefined &&
-          now - tracking.unknownSince >= after;
+          lookedAt - tracking.unknownSince >= after;
         if (forced) return go({ kind: "build-forfeit" });
         log("warn", "forfeit-held-unknown-quote", { ...fields, cause: outcome.reason });
         alert(
@@ -334,7 +339,7 @@ export function decide(known: Known): Decision {
     }
     let nextAt = retryLater(outcome.reason);
     if (outcome.kind === "waiting") nextAt = Math.min(nextAt, outcome.until);
-    if (now < noticeAt && known.messageDue) nextAt = Math.min(nextAt, noticeAt);
+    if (lookedAt < noticeAt && known.messageDue) nextAt = Math.min(nextAt, noticeAt);
     return wait(nextAt);
   };
 
@@ -455,7 +460,7 @@ export function decide(known: Known): Decision {
           signature: attempt.signature,
           price: quote.price,
           floor: loan.floor,
-          recovering: now >= Number(loan.recoveryAt),
+          recovering: lookedAt >= Number(loan.recoveryAt),
         });
         return go({ kind: "done" });
       case "unconfirmed":
@@ -493,13 +498,7 @@ export function decide(known: Known): Decision {
     }
   };
 
-  const afterQuote = (answer: QuoteRead): Decision => {
-    if (answer.kind === "unavailable") {
-      const detail = { ...fields, cause: answer.cause, status: answer.status, detail: answer.detail };
-      log(NEEDS_A_PERSON.has(answer.cause) ? "error" : "warn", "quote-unavailable", detail);
-      return conclude({ kind: "unknown-quote", reason: answer.cause });
-    }
-    const { quote, problem } = answer;
+  const quoteStandardNotes = (quote: CollectorCryptSettleQuote) => {
     // The Quote's `standard` is not covered by its signature and no pNFT Quote from Collector Crypt has been recorded: what
     // the Bot acts on is the Loan's standard and the signed fields below. A Quote that says something else is told to a
     // person once, under its own alert kind, and is otherwise handled like any other.
@@ -513,6 +512,20 @@ export function decide(known: Known): Decision {
         `Kasor: Collector Crypt's Quote for Loan ${address} says it is for "${String(said)}" and the Loan's Card is "${wanted}". The Bot goes by the Loan and the Quote's signed fields; this is the first Quote seen with this difference and needs a look.`,
       );
     }
+  };
+
+  const afterQuote = (answer: QuoteRead): Decision => {
+    if (answer.kind === "unavailable") {
+      const detail = { ...fields, cause: answer.cause, status: answer.status, detail: answer.detail };
+      log(NEEDS_A_PERSON.has(answer.cause) ? "error" : "warn", "quote-unavailable", detail);
+      return conclude({ kind: "unknown-quote", reason: answer.cause });
+    }
+    if (answer.kind === "unchecked") {
+      quoteStandardNotes(answer.quote);
+      return go({ kind: "retry-job", cause: answer.cause });
+    }
+    const { quote, problem } = answer;
+    quoteStandardNotes(quote);
     const price = BigInt(quote.price);
     const debt = loan.principal + loan.fee;
     if (problem) {
@@ -528,7 +541,7 @@ export function decide(known: Known): Decision {
     }
     const allowed = settleRule({
       callerIsPlayer: false,
-      now: BigInt(Math.floor(now)),
+      now: BigInt(Math.floor(lookedAt)),
       deadline: loan.deadline,
       recoveryAt: loan.recoveryAt,
       price,
@@ -544,7 +557,7 @@ export function decide(known: Known): Decision {
           ...fields,
           price: quote.price,
           floor: loan.floor,
-          recovering: now >= Number(loan.recoveryAt),
+          recovering: lookedAt >= Number(loan.recoveryAt),
         });
         return conclude({ kind: "waiting", reason: "price-below-floor", until: Number(loan.recoveryAt) });
       case "PriceBelowDebt":
@@ -599,7 +612,7 @@ export function decide(known: Known): Decision {
   };
 
   const due = (): Decision => {
-    if (now < deadline + settings.deadlineSlackSecs) return wait(deadline + settings.deadlineSlackSecs);
+    if (lookedAt < deadline + settings.deadlineSlackSecs) return wait(deadline + settings.deadlineSlackSecs);
     if (known.stateUnreadable) return go({ kind: "reread-settle-state" });
     return supported();
   };
@@ -627,7 +640,7 @@ export function decide(known: Known): Decision {
     });
     return wait(now + settings.retryBaseSecs);
   }
-  if (now >= Number(loan.windowEnd) && !tracking.alerted) {
+  if (lookedAt >= Number(loan.windowEnd) && !tracking.alerted) {
     tracking.alerted = true;
     alert(
       "unsettled-at-window-end",

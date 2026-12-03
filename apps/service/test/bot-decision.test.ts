@@ -87,6 +87,8 @@ const ASKS = ["read-card", "request-quote"];
 interface Story {
   story: string;
   at: number;
+  /** Seconds the look's answers took: the clock when `decide` is asked is `at` plus this. */
+  took?: number;
   loan?: Partial<Loan>;
   settings?: Partial<BotSettings>;
   tracking?: Partial<LoanTracking>;
@@ -113,7 +115,8 @@ function known(story: Story, at: number, tracking: LoanTracking, read: Read, pen
   return {
     address: LOAN,
     loan: drawnLoan(PLAYER, story.loan),
-    now: at,
+    lookedAt: at,
+    now: at + (story.took ?? 0),
     random: 0.5,
     settings: { ...SETTINGS, ...story.settings },
     tracking,
@@ -388,6 +391,62 @@ const SETTLING: Story[] = [
     does: [...ASKS, "wait"],
     says: [],
     leaves: { lastReason: "before-deadline", nextAt: DEADLINE },
+  },
+];
+
+const SLOW_ANSWERS: Story[] = [
+  {
+    story:
+      "a look begun a second before the forfeiture time plus slack, Quote under the debt two seconds later: no Forfeit in this look",
+    at: SEND - 1,
+    took: 2,
+    tracking: LATE,
+    quote: UNDER_DEBT,
+    does: [...ASKS, "wait"],
+    says: ["price-below-debt", "MESSAGE"],
+  },
+  {
+    story:
+      "a look begun a second before the Recovery Time, Quote at the debt two seconds later: no Settle in this look",
+    at: RECOVERY - 1,
+    took: 2,
+    quote: quoted(DEBT),
+    does: [...ASKS, "wait"],
+    says: ["price-below-floor", "MESSAGE"],
+    log: { event: "price-below-floor", fields: { recovering: false } },
+  },
+  {
+    story:
+      "a look begun a second before the operator's switch time, no answer two seconds later: held in this look",
+    at: SEND + DAY - 1,
+    took: 2,
+    tracking: { ...LATE, unknownSince: SEND },
+    settings: { forfeitWhenUnknownAfterSecs: DAY },
+    quote: unanswered("api-down"),
+    does: [...ASKS, "wait"],
+    says: ["quote-unavailable", "MESSAGE", "forfeit-held-unknown-quote", "ALERT forfeit-held-unknown-quote"],
+  },
+  {
+    story:
+      "the first unanswered look took five seconds: the run of unknown answers counts from when the look began",
+    at: DUE,
+    took: 5,
+    quote: unanswered("api-down"),
+    does: [...ASKS, "wait"],
+    says: ["quote-unavailable"],
+    leaves: { unknownSince: DUE, nextAt: DUE + 5 + 15 },
+  },
+  {
+    story:
+      "checking the Quote threw: what it says of its standard is still told, then the Loan's job is retried",
+    at: DUE,
+    quote: {
+      kind: "unchecked",
+      quote: (quoted(FLOOR, { standard: "pnft" }) as Extract<QuoteRead, { kind: "quote" }>).quote,
+      cause: new Error("bad base64"),
+    },
+    does: [...ASKS, "retry-job"],
+    says: ["quote-standard-unexpected", "ALERT quote-standard-unexpected"],
   },
 ];
 
@@ -1291,6 +1350,26 @@ const HELD_WITHOUT_AN_ANSWER: Story[] = [
     }),
   ),
   {
+    story: "a pNFT Loan, no answer past the forfeiture time: held, as for a Core Card",
+    at: SEND + 10,
+    tracking: LATE,
+    loan: PNFT_LOAN,
+    card: PNFT,
+    quote: unanswered("api-down"),
+    does: [...ASKS, "wait"],
+    says: ["quote-unavailable", "MESSAGE", "forfeit-held-unknown-quote", "ALERT forfeit-held-unknown-quote"],
+  },
+  {
+    story: "a legacy Loan, rate-limited past the forfeiture time: held",
+    at: SEND + 10,
+    tracking: LATE,
+    loan: LEGACY_LOAN,
+    card: LEGACY,
+    quote: unanswered("rate-limited", 429),
+    does: [...ASKS, "wait"],
+    says: ["quote-unavailable", "MESSAGE", "forfeit-held-unknown-quote", "ALERT forfeit-held-unknown-quote"],
+  },
+  {
     story: "the switch is off unless it is set: a year without an answer, no Forfeit",
     at: START + 365 * DAY,
     tracking: { ...LATE, unknownSince: SEND },
@@ -1439,6 +1518,7 @@ const MESSAGE: Story[] = [
 const TABLES: [string, Story[]][] = [
   ["waiting for the Deadline", WAITING],
   ["settling", SETTLING],
+  ["answers that take time or cannot be checked", SLOW_ANSWERS],
   ["a Quote it could not get", NO_ANSWER],
   ["the end of the Buyback Window", WINDOW],
   ["a Settle already sent", PENDING],
@@ -1521,12 +1601,13 @@ describe("the Settle Bot's decision: every story is one row", () => {
 
 describe("the Settle Bot's decision, look after look", () => {
   /** Looks at the Loan each time its next look comes due, until `until`. */
-  function looks(story: Story, until: number) {
-    let at = story.at;
+  function looks(told: Story | ((at: number) => Story), until: number, from?: number) {
+    const storyAt = typeof told === "function" ? told : () => told;
+    let at = from ?? storyAt(0).at;
     let tracking: LoanTracking | undefined;
     const seen: ReturnType<typeof look>[] = [];
     while (at <= until) {
-      const result = look(story, at, tracking);
+      const result = look(storyAt(at), at, tracking);
       seen.push(result);
       tracking = result.tracking;
       at = Math.max(tracking.nextAt, at + 1);
@@ -1595,5 +1676,59 @@ describe("the Settle Bot's decision, look after look", () => {
       START + DAY,
     );
     expect(seen.filter((result) => result.does.includes("send-forfeit")).length).toBeLessThanOrEqual(26);
+  });
+
+  const row = { story: "", at: 0, does: [], says: [] };
+  const forfeitedAt = (seen: ReturnType<typeof look>[], from: number) => {
+    let at = from;
+    for (const result of seen) {
+      if (result.does.includes("send-forfeit")) return at;
+      at = Math.max(result.tracking.nextAt, at + 1);
+    }
+    return undefined;
+  };
+
+  it("with the switch on, a week of covering Quotes whose Settle fails, then no answer: the Forfeit comes a full switch time after the first unknown answer", () => {
+    const change = SEND + 7 * DAY;
+    const seen = looks(
+      (at): Story =>
+        at < change
+          ? { ...row, settings: SWITCH, quote: AT_FLOOR, settle: failed("AllowanceExhausted") }
+          : { ...row, settings: SWITCH, quote: unanswered("insufficient-float") },
+      change + 2 * DAY,
+      DUE,
+    );
+    const firstUnknown = seen.find((result) => result.tracking.unknownSince !== undefined)?.tracking
+      .unknownSince;
+    expect(firstUnknown).toBeGreaterThanOrEqual(change);
+    expect(forfeitedAt(seen, DUE)).toBe((firstUnknown as number) + DAY);
+  });
+
+  it("with the switch on, a covering Quote in the middle of a run of unknown answers starts the count again", () => {
+    const grace = SETTINGS.graceRetrySecs;
+    const seen = looks(
+      (at): Story =>
+        at >= SEND + grace && at < SEND + 2 * grace
+          ? { ...row, settings: SWITCH, quote: AT_FLOOR, settle: failed("AllowanceExhausted") }
+          : { ...row, settings: SWITCH, quote: unanswered("api-down") },
+      SEND + 3 * DAY,
+      SEND,
+    );
+    expect(forfeitedAt(seen, SEND)).toBe(SEND + 2 * grace + DAY);
+  });
+
+  it("a frozen legacy Card is looked at again an hour later, and settled once it is thawed", () => {
+    const seen = looks(
+      (at): Story => ({
+        ...row,
+        loan: LEGACY_LOAN,
+        card: LEGACY,
+        quote: quoted(FLOOR, { standard: "nft" }),
+        settle: at === DUE ? failed("LegacyCardFrozen", "frozen") : SENT,
+      }),
+      DUE + 3_600,
+      DUE,
+    );
+    expect(seen.map((result) => result.does.at(-1))).toEqual(["hold", "done"]);
   });
 });
