@@ -1,23 +1,11 @@
 import {
-  type CollectorCryptSettleQuote,
   getDepositCardInstructionAsync,
   getDepositLegacyInstructions,
   getDepositPnftInstructions,
-  getReclaimLegacyInstructions,
-  getReclaimPnftInstructions,
-  getReclaimUndrawnInstruction,
-  getReclaimWithDebtInstruction,
-  getSettleInstructions,
-  getSettleLegacyInstructions,
-  getSettlePnftInstructions,
 } from "@kasor/sdk";
 import { type Address, createNoopSigner, type Instruction } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { COLLECTION, USDC_MINT } from "./config";
-import type { CardStandard, OpenLoan } from "./loans";
-
-export const POLICY_UNREADABLE =
-  "We could not read what we need from Collector Crypt to give up this Card. Try again in a moment.";
+import { COLLECTION } from "./config";
+import type { CardStandard } from "./loans";
 
 const UNSUPPORTED = "This Card cannot be borrowed against. You can still sell it back.";
 
@@ -38,119 +26,4 @@ export async function depositInstructions(input: {
     return getDepositLegacyInstructions({ player, card: input.card });
   }
   throw new Error(UNSUPPORTED);
-}
-
-export async function reclaimInstructions(input: {
-  loan: OpenLoan;
-  player: Address;
-  ruleSet: Address | null;
-}): Promise<Instruction[]> {
-  const { loan } = input;
-  const player = createNoopSigner(input.player);
-  if (loan.standard === "core") {
-    return [
-      loan.state === "drawn"
-        ? await getReclaimWithDebtInstruction({
-            player,
-            card: loan.card,
-            collection: COLLECTION,
-            usdcMint: USDC_MINT,
-            expectedLoanNumber: loan.loanNumber,
-          })
-        : await getReclaimUndrawnInstruction({
-            player,
-            card: loan.card,
-            collection: COLLECTION,
-            expectedLoanNumber: loan.loanNumber,
-          }),
-    ];
-  }
-  if (loan.standard === "pnft") {
-    const [playerUsdc] = await findAssociatedTokenPda({
-      owner: input.player,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      mint: USDC_MINT,
-    });
-    return getReclaimPnftInstructions({
-      player,
-      payer: player,
-      card: loan.card,
-      ruleSet: input.ruleSet,
-      expectedLoanNumber: loan.loanNumber,
-      repay: loan.state === "drawn" ? { usdcMint: USDC_MINT, playerUsdc } : undefined,
-    });
-  }
-  if (loan.standard === "legacy") {
-    const [playerUsdc] = await findAssociatedTokenPda({
-      owner: input.player,
-      tokenProgram: TOKEN_PROGRAM_ADDRESS,
-      mint: USDC_MINT,
-    });
-    return getReclaimLegacyInstructions({
-      player,
-      payer: player,
-      card: loan.card,
-      expectedLoanNumber: loan.loanNumber,
-      repay: loan.state === "drawn" ? { usdcMint: USDC_MINT, playerUsdc } : undefined,
-    });
-  }
-  throw new Error("This Card's Loan cannot be handled by this version of the app.");
-}
-
-export async function settleInstructions(input: {
-  loan: OpenLoan;
-  player: Address;
-  ruleSet: Address | null;
-  policy: Address;
-  rentDestination?: Address;
-  playerDestination: Address;
-  quote: CollectorCryptSettleQuote;
-}): Promise<Instruction[]> {
-  const { loan } = input;
-  const caller = createNoopSigner(input.player);
-  if (loan.standard === "core") {
-    return getSettleInstructions({
-      caller,
-      player: input.player,
-      card: loan.card,
-      collection: COLLECTION,
-      ccPolicy: input.policy,
-      usdcMint: USDC_MINT,
-      expectedLoanNumber: loan.loanNumber,
-      playerDestination: input.playerDestination,
-      quote: input.quote,
-    });
-  }
-  if (loan.standard === "pnft") {
-    if (!input.rentDestination) throw new Error(POLICY_UNREADABLE);
-    return getSettlePnftInstructions({
-      caller,
-      payer: caller,
-      player: input.player,
-      card: loan.card,
-      ruleSet: input.ruleSet,
-      ccPolicy: input.policy,
-      rentDestination: input.rentDestination,
-      usdcMint: USDC_MINT,
-      expectedLoanNumber: loan.loanNumber,
-      playerDestination: input.playerDestination,
-      quote: input.quote,
-    });
-  }
-  if (loan.standard === "legacy") {
-    if (!input.rentDestination) throw new Error(POLICY_UNREADABLE);
-    return getSettleLegacyInstructions({
-      caller,
-      payer: caller,
-      player: input.player,
-      card: loan.card,
-      ccPolicy: input.policy,
-      rentDestination: input.rentDestination,
-      usdcMint: USDC_MINT,
-      expectedLoanNumber: loan.loanNumber,
-      playerDestination: input.playerDestination,
-      quote: input.quote,
-    });
-  }
-  throw new Error("This Card's Loan cannot be handled by this version of the app.");
 }

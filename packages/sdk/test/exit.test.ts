@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  AccountRole,
   type Address,
   address,
   createNoopSigner,
@@ -524,13 +525,28 @@ describe("every pair of Card standard and Exit", () => {
     });
   }
 
-  it("an undrawn pNFT and Legacy NFT Reclaim pass no USDC account", async () => {
-    for (const standard of ["pnft", "legacy"] as const) {
+  it("an undrawn Reclaim passes no USDC account and no Config, whatever the standard", async () => {
+    for (const standard of ["core", "pnft", "legacy"] as const) {
       const w = await world({ standard, state: "deposited" });
       const exit = built(await buildExit(w.chain, ask("reclaim", player.address)));
-      expect(touches(w.instructionsOf(exit.transaction).at(-1), USDC_MINT)).toBe(false);
+      const reclaim = w.instructionsOf(exit.transaction).at(-1);
+      expect(touches(reclaim, USDC_MINT)).toBe(false);
+      expect(touches(reclaim, w.configAddress)).toBe(false);
+      const ownProgram = (reclaim?.accounts ?? []).filter((meta) => meta.address === KASOR_PROGRAM_ADDRESS);
+      expect(ownProgram.length).toBeGreaterThan(0);
+      for (const slot of ownProgram) expect(slot.role).toBe(AccountRole.READONLY);
       expect(w.read).not.toContain(w.configAddress);
     }
+  });
+
+  it("the Player signs a pNFT Reclaim twice over: as the Player and as the Payer", async () => {
+    const w = await world({ standard: "pnft", tables: "none" });
+    const exit = built(await buildExit(w.chain, ask("reclaim", player.address)));
+    const signers = (w.instructionsOf(exit.transaction).at(-1)?.accounts ?? []).filter(
+      (meta) => meta.role === AccountRole.WRITABLE_SIGNER || meta.role === AccountRole.READONLY_SIGNER,
+    );
+    expect(signers.map((meta) => meta.address)).toEqual([player.address, player.address]);
+    expect(Object.keys(exit.transaction.signatures)).toEqual([player.address]);
   });
 });
 

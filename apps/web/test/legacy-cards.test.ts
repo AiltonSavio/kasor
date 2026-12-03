@@ -1,27 +1,37 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  buildExit,
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   DEPOSIT_LEGACY_DISCRIMINATOR,
   decodePnftMetadata,
+  type Exit,
   getLoanEncoder,
+  getPnftLookupTableAddresses,
   KASOR_PROGRAM_ADDRESS,
   LoanState,
   RECLAIM_LEGACY_DISCRIMINATOR,
   SETTLE_LEGACY_DISCRIMINATOR,
+  transactionInstructions,
 } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder, type Instruction } from "@solana/kit";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { plainAttestMessage } from "../src/lib/attestMessages";
 import { fetchLegacyLending, parseCapabilities } from "../src/lib/capabilities";
 import { isMine } from "../src/lib/cardData";
 import { fetchOwnedCards } from "../src/lib/cards";
-import { MEMO_TOO_LONG, playerSettle } from "../src/lib/exits";
+import { USDC_MINT } from "../src/lib/config";
+import { exitToSign, MEMO_TOO_LONG } from "../src/lib/exitChain";
+import { playerSettle } from "../src/lib/exits";
 import { decodeLoanAccount } from "../src/lib/loans";
+import { parseLookupTable } from "../src/lib/lookupTable";
 import { fetchOwnedPnfts, type PnftReaders, readLegacyCard, readPnftCard } from "../src/lib/pnftCards";
-import { depositInstructions, reclaimInstructions, settleInstructions } from "../src/lib/standardTx";
-import { exitTransaction, TransactionTooLarge } from "../src/lib/txs";
+import { depositInstructions } from "../src/lib/standardTx";
+import { TransactionTooLarge } from "../src/lib/txs";
 import { type CardInfoReaders, readCardInfo } from "../src/lib/useYours";
+import { memoryExitChain } from "./helpers/exit-accounts";
+
+const hoisted = vi.hoisted(() => ({ loan: undefined as unknown }));
 
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
@@ -30,6 +40,12 @@ vi.mock("../src/lib/chain", async (importActual) => ({
       send: async () => ({
         value: { blockhash: "4NCYB3kRT8sCNodPNuCZo8VUh4xqpxM4iPDvpnZhYfPw", lastValidBlockHeight: 1n },
       }),
+    }),
+    getAccountInfo: (asked: string) => ({
+      send: async () => {
+        const { rpcAccount } = await import("./helpers/exit-accounts");
+        return { value: await rpcAccount(asked, { loan: hoisted.loan as never, metadata: null }) };
+      },
     }),
   },
 }));
@@ -56,7 +72,7 @@ const PNFT_METADATA = readFileSync(
 const PNFT_DATA = new Uint8Array(Buffer.from(JSON.parse(PNFT_METADATA).data as string, "base64"));
 const HOLDER = address("Fy7aSuHQqLqqTXnE3DWP9Pq5trq9QP6sDtrMYbi9rDYh");
 const PLAYER = address("2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow");
-const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
+const _POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 const RENT = address("9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq");
 const TOKEN_PROGRAM = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 
@@ -244,6 +260,36 @@ const loan = (state: "deposited" | "drawn") => ({
   drawnAt: 0n,
   recoveryAt: 0n,
 });
+const QUOTE = {
+  price: "51000000",
+  expiresAt: 1795364000,
+  quoteId: "5",
+  destinationOwner: RENT,
+  memo: "m",
+  treasury: RENT,
+  quoteMarker: RENT,
+  rentVault: RENT,
+  ed25519Instruction: {
+    programId: "Ed25519SigVerify111111111111111111111111111",
+    data: Buffer.alloc(112).toString("base64"),
+  },
+};
+let TABLES: Record<Address, Address[]>;
+beforeAll(async () => {
+  const cc = JSON.parse(
+    readFileSync(
+      new URL("../../../programs/kasor/tests/fixtures/pnft/cc_lookup_table.devnet.json", import.meta.url),
+      "utf8",
+    ),
+  ).data as string;
+  TABLES = {
+    [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: await getPnftLookupTableAddresses({
+      collectorCryptEntries: parseLookupTable(new Uint8Array(Buffer.from(cc, "base64"))),
+      usdcMint: USDC_MINT,
+      rentVault: RENT,
+    }),
+  };
+});
 const programCalls = (instructions: Instruction[]) =>
   instructions
     .filter((i) => i.programAddress === KASOR_PROGRAM_ADDRESS)
@@ -255,89 +301,62 @@ describe("the transactions of a legacy Loan, built from the SDK (none of them re
     expect(programCalls(ix)).toEqual([Array.from(DEPOSIT_LEGACY_DISCRIMINATOR)]);
   });
 
-  it("Repay and Take back use reclaim_legacy, the Player signing for the transfer and the payment", async () => {
-    for (const state of ["drawn", "deposited"] as const) {
-      const ix = await reclaimInstructions({ loan: loan(state), player: PLAYER, ruleSet: null });
-      expect(programCalls(ix)).toEqual([Array.from(RECLAIM_LEGACY_DISCRIMINATOR)]);
-    }
-  });
-
-  it("Give up uses settle_legacy with the Player as caller", async () => {
-    const quote = {
-      price: "51000000",
-      expiresAt: 1795364000,
-      quoteId: "5",
-      destinationOwner: RENT,
-      memo: "m",
-      treasury: RENT,
-      quoteMarker: RENT,
-      rentVault: RENT,
-      ed25519Instruction: {
-        programId: "Ed25519SigVerify111111111111111111111111111",
-        data: Buffer.alloc(112).toString("base64"),
-      },
+  it("Repay and Take back use reclaim_legacy, and Give up settle_legacy with her USDC account created first", async () => {
+    const calls = async (exit: Exit, state: "drawn" | "deposited") => {
+      const built = await buildExit(
+        memoryExitChain({ loan: loan(state), metadata: METADATA.data }, TABLES),
+        exit,
+      );
+      if (!built.ok) throw new Error(built.reason);
+      return programCalls(transactionInstructions(built.transaction, TABLES));
     };
-    const ix = await settleInstructions({
-      loan: loan("drawn"),
-      player: PLAYER,
-      ruleSet: null,
-      policy: POLICY,
-      rentDestination: RENT,
-      playerDestination: PLAYER,
-      quote: quote as never,
-    });
-    expect(programCalls(ix)).toEqual([Array.from(SETTLE_LEGACY_DISCRIMINATOR)]);
-    await expect(
-      settleInstructions({
-        loan: loan("drawn"),
-        player: PLAYER,
-        ruleSet: null,
-        policy: POLICY,
-        playerDestination: PLAYER,
-        quote: quote as never,
-      }),
-    ).rejects.toThrow(/Collector Crypt/);
+    const seen = { card: MINT, loanNumber: loan("drawn").loanNumber, by: PLAYER };
+    for (const state of ["drawn", "deposited"] as const)
+      expect(await calls({ kind: "reclaim", ...seen }, state)).toEqual([
+        Array.from(RECLAIM_LEGACY_DISCRIMINATOR),
+      ]);
+    expect(await calls({ kind: "settle", quote: QUOTE as never, ...seen }, "drawn")).toEqual([
+      Array.from(SETTLE_LEGACY_DISCRIMINATOR),
+    ]);
   });
 
-  it("Give up stops before anything is read when the price offer's note is over 100 bytes", async () => {
+  it("Give up needs the policy's Rent destination, and says so in the Player's words", async () => {
+    const built = await buildExit(
+      memoryExitChain({ loan: loan("drawn"), metadata: METADATA.data, policy: null }, TABLES),
+      { kind: "settle", quote: QUOTE as never, card: MINT, loanNumber: loan("drawn").loanNumber, by: PLAYER },
+    );
+    expect(() => exitToSign(built)).toThrow(/Collector Crypt/);
+  });
+
+  it("Give up stops before anything is signed when the price offer's note is over 100 bytes", async () => {
+    hoisted.loan = loan("drawn");
     const shown = { memo: "x".repeat(101), price: "51000000" } as never;
+    const signTransaction = vi.fn(async (b: Uint8Array) => b);
     await expect(
-      playerSettle(
-        { name: "W", address: PLAYER, signTransaction: async (b: Uint8Array) => b } as never,
-        loan("drawn"),
-        shown,
-      ),
+      playerSettle({ name: "W", address: PLAYER, signTransaction } as never, loan("drawn"), shown),
     ).rejects.toThrow(MEMO_TOO_LONG);
+    expect(signTransaction).not.toHaveBeenCalled();
   });
 });
 
 describe("a legacy exit's transaction", () => {
-  const small = [{ programAddress: KASOR_PROGRAM_ADDRESS, data: new Uint8Array(8) }] as Instruction[];
-  const huge = [{ programAddress: KASOR_PROGRAM_ADDRESS, data: new Uint8Array(1_300) }] as Instruction[];
+  const seen = () => ({ card: MINT, loanNumber: loan("deposited").loanNumber, by: PLAYER });
+  const world = () => ({ loan: loan("deposited"), metadata: METADATA.data });
 
-  it("is built without a table when it fits, so an unreachable table never stops a Take back", async () => {
-    const tables = vi.fn(async () => ({}));
-    const bytes = await exitTransaction({ standard: "legacy" }, PLAYER, small, tables);
-    expect(bytes.length).toBeLessThan(1_232);
-    expect(tables).not.toHaveBeenCalled();
+  it("is built without a table when ours cannot be loaded and it fits, so an unreachable table never stops a Take back", async () => {
+    const built = await buildExit(memoryExitChain(world(), null), { kind: "reclaim", ...seen() });
+    expect(exitToSign(built).length).toBeLessThan(1_232);
+    expect(built.ok && built.notes.lookupTable.state).toBe("unloadable");
   });
 
-  it("is built again on our pNFT table when it does not fit, and fails plainly when that does not help", async () => {
-    const tables = vi.fn(async () => ({}));
-    await expect(exitTransaction({ standard: "legacy" }, PLAYER, huge, tables)).rejects.toBeInstanceOf(
-      TransactionTooLarge,
-    );
-    expect(tables).toHaveBeenCalledTimes(1);
-  });
-
-  it("is built as given for a Core or pNFT Loan: no table is asked for", async () => {
-    const tables = vi.fn(async () => ({}));
-    for (const standard of ["core", "pnft"] as const) {
-      await expect(exitTransaction({ standard }, PLAYER, huge, tables)).rejects.toBeInstanceOf(
-        TransactionTooLarge,
-      );
-    }
-    expect(tables).not.toHaveBeenCalled();
+  it("fails plainly when it does not fit", async () => {
+    const huge = [{ programAddress: KASOR_PROGRAM_ADDRESS, data: new Uint8Array(1_300) }] as Instruction[];
+    const built = await buildExit(memoryExitChain(world(), TABLES), {
+      kind: "reclaim",
+      ...seen(),
+      first: { instructions: huge },
+    });
+    expect(() => exitToSign(built)).toThrow(TransactionTooLarge);
   });
 });
 

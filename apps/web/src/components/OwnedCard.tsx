@@ -9,6 +9,7 @@ import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claim";
 import { NETWORK } from "@/lib/config";
+import { reclaimUndrawn } from "@/lib/exits";
 import { describeError, type Reveal, SalePriceChanged, sellCard } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
@@ -33,7 +34,6 @@ import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
 import type { BorrowKind } from "@/lib/stepWords";
 import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
 import { fetchMarketPrice, type SimulatedTrade } from "@/lib/trade";
-import { reclaimUndrawn } from "@/lib/txs";
 import { usePurchases } from "@/lib/usePurchases";
 import {
   handOverToCard,
