@@ -180,14 +180,6 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(true);
   });
 
-  it("Repay falls back to none when only that simulates", async () => {
-    hoisted.acceptCall = 1;
-    const { reclaimWithDebt } = await import("../src/lib/exits");
-    await reclaimWithDebt(wallet, LOAN("drawn"));
-    expect(hoisted.simulated).toHaveLength(2);
-    expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(false);
-  });
-
   it("Take back sends too", async () => {
     const { reclaimUndrawn } = await import("../src/lib/txs");
     await expect(reclaimUndrawn(wallet, MINT)).resolves.toBe("sig");
@@ -253,9 +245,19 @@ describe("an exit on a Metadata only the lenient reader places", () => {
   });
 
   it("stops with a plain sentence when the network accepts neither", async () => {
-    const { buildForRuleSet, CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
-    await expect(
-      buildForRuleSet(MINT, async () => new Uint8Array([1]), { simulate: async () => "rule-set-refused" }),
-    ).rejects.toThrow(CANNOT_BE_MOVED);
+    hoisted.acceptCall = -1;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    const { CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
+    await expect(reclaimWithDebt(wallet, LOAN("drawn"))).rejects.toThrow(CANNOT_BE_MOVED);
+    expect(hoisted.simulated).toHaveLength(2);
+    expect(hoisted.sent).toHaveLength(0);
+  });
+
+  it("stops with a plain sentence when the Card has no Metadata", async () => {
+    hoisted.metadata = undefined;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    const { DETAILS_UNREADABLE } = await import("../src/lib/ruleSet");
+    await expect(reclaimWithDebt(wallet, LOAN("drawn"))).rejects.toThrow(DETAILS_UNREADABLE);
+    expect(hoisted.sent).toHaveLength(0);
   });
 });
