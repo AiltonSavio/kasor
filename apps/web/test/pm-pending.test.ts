@@ -23,7 +23,7 @@ describe("a Draw with its bet kept pending under its signature", () => {
     });
   });
 
-  it("is forgotten when the chain refused it, even as confirmed, or when it was never seen and its blockhash has expired", async () => {
+  it("is forgotten when the chain confirmed its refusal, or when it was never seen and its blockhash has expired", async () => {
     expect(await reconcileBet(pending, chain({ err: { Custom: 6007 }, confirmed: true }))).toBeNull();
     expect(await reconcileBet(pending, chain(undefined, 101n))).toBeNull();
   });
@@ -36,7 +36,14 @@ describe("a Draw with its bet kept pending under its signature", () => {
     );
   });
 
-  it("reads the status once more after seeing the blockhash expire: one that landed meanwhile is kept, error first", async () => {
+  it("stays pending on a refusal the chain has not confirmed: seen on a fork that may be dropped, the bet can still land", async () => {
+    const refusedUnconfirmed = { err: { Custom: 6007 }, confirmed: false };
+    // the same object: `settleKept` and `useSettlePending` tell "still pending" by identity
+    expect(await reconcileBet(pending, chain(refusedUnconfirmed))).toBe(pending);
+    expect(await reconcileBet(pending, chain(undefined, 101n, refusedUnconfirmed))).toBe(pending);
+  });
+
+  it("reads the status once more after seeing the blockhash expire: one that landed meanwhile is kept, one confirmed as refused is forgotten", async () => {
     expect(await reconcileBet(pending, chain(undefined, 101n, { err: null, confirmed: true }))).toEqual({
       ...base,
       signature: "SIG",

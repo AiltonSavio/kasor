@@ -11,10 +11,11 @@ type Chain = {
 };
 
 /**
- * What became of a Draw with its bet kept pending under its signature, decided as a send is (error first). Confirmed: the
- * position, with the bundle's signature. Refused, or never seen once its blockhash expired (read once more after seeing the
- * expiry, since it may have landed in between): nothing happened, so nothing is kept (null) and it cannot be taken for a later
- * Loan's bet. Seen but not yet confirmed, or not yet expired: still pending.
+ * What became of a Draw with its bet kept pending under its signature. A status the chain reports is final only once it is
+ * confirmed: a refusal seen before that may be on a fork that is dropped, and the bet can still land. Confirmed without an
+ * error: the position, with the bundle's signature. Confirmed as refused, or never seen once its blockhash expired (read once
+ * more after seeing the expiry, since it may have landed in between): nothing happened, so nothing is kept (null) and it
+ * cannot be taken for a later Loan's bet. Seen but not yet confirmed, or not yet expired: still pending.
  */
 export async function reconcileBet(position: Position, chain: Chain): Promise<Position | null> {
   const { pending, ...rest } = position;
@@ -25,8 +26,8 @@ export async function reconcileBet(position: Position, chain: Chain): Promise<Po
     status = await chain.status(pending.signature);
     if (!status) return null;
   }
-  if (status.err) return null;
-  return status.confirmed ? { ...rest, signature: pending.signature } : position;
+  if (!status.confirmed) return position;
+  return status.err ? null : { ...rest, signature: pending.signature };
 }
 
 /**
