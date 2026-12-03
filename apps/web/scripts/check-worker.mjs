@@ -31,7 +31,7 @@ const capabilities = await (await fetch(`${base}/api/attest/capabilities`)).json
 check(capabilities.borrowing === true, "the Attestor has its key", JSON.stringify(capabilities));
 
 // Packs are sold by the Node server behind the Worker. PACKS=none says this Worker has none (a local preview).
-const packs = await fetch(`${base}/api/purchases?wallet=11111111111111111111111111111111`);
+const packs = await fetch(`${base}/api/purchases?wallet=11111111111111111111111111111111&network=${network}`);
 const packsCode = packs.ok ? "" : ((await packs.json().catch(() => ({}))).code ?? "");
 if (process.env.PACKS === "none") console.log(`NOTE  the Purchases route answers ${packs.status} ${packsCode}`);
 else check(packs.ok, "the server that sells packs answers through the Worker", `status ${packs.status} ${packsCode}`);

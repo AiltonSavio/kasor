@@ -13,6 +13,9 @@
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor-devnet" }],
       "vars": { "NEXT_PUBLIC_NETWORK": "devnet", "KASOR_HOST": "cloudflare" },
+      // The Node server that owns the Purchases, the Pack Split records and the referrals, reached only through a
+      // Cloudflare Tunnel (a Workers VPC service; it has no public address).
+      "vpc_services": [{ "binding": "ORIGIN", "service_id": "01a23e1a-a2d2-7b50-9bce-7fe850d7e715", "remote": true }],
       "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }, { "binding": "NEXT_TAG_CACHE_KV" }],
       "durable_objects": {
         "bindings": [
