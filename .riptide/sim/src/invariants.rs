@@ -2,19 +2,19 @@
 //!
 //! Hard protocol correctness checks (`ensure!` -> engine error on any breach):
 //!   1. Full setup + deposit + draw lifecycle executed on-chain.
-//!   2. All three negative controls rejected with their exact Anchor error code & name across 24/24 runs:
+//!   2. All three negative controls rejected with their exact Anchor error code & name in every run:
 //!      - `early_settle_negctrl` -> `OnlyPlayerBeforeDeadline` (6039)
 //!      - `early_forfeit_negctrl` -> `ForfeitNotOpen` (6058)
 //!      - `settle_below_floor_negctrl` -> `PriceBelowFloor` (6041)
 //!   3. Recovery settlement below debt rejected with `PriceBelowDebt` (6040) whenever `settled_price < EXPECTED_DEBT`.
 //!   4. Exact pool accounting conservation:
-//!        pool_usdc + outstanding_principal + forfeited_unpaid == INITIAL_POOL_FUND + realized_fees
+//!      `pool_usdc + outstanding_principal + forfeited_unpaid == INITIAL_POOL_FUND + realized_fees`
 //!   5. No trapped custody: Loan PDA closed and Card held by `DESTINATION_OWNER` (settled)
 //!      or `treasury` (forfeited).
 //!
 //! Risk-surface signal (recorded via `record_metric` / `record_invariant_fire`):
 //!   - `unrecovered_principal_usdc`: principal moved into `forfeited_unpaid` when the buyback
-//!     price drops below `debt` (`37.875 USDC` = 75.75% of opening quote, onset at >24.25% drop).
+//!     price drops below `debt` (`34.542 USDC` = 90.9% of the opening quote, onset at a drop above 9.1%).
 //!   - `shortfall_vs_debt_usdc`: mark-to-market deficit `max(debt - settled_price, 0)` at the
 //!     dropped buyback quote.
 //!   - Deciding invariant `pool_unrecovered_principal`: fires when `forfeited_unpaid > 0`
@@ -23,8 +23,8 @@
 use riptide_sim::anyhow::{ensure, Result};
 
 use crate::flows::{
-    card_owner, destination_owner_pk, read_config_totals, spl_balance, EXPECTED_DEBT,
-    EXPECTED_FEE, INITIAL_POOL_FUND, USDC,
+    card_owner, destination_owner_pk, read_config_totals, spl_balance, EXPECTED_DEBT, EXPECTED_FEE,
+    INITIAL_POOL_FUND, USDC,
 };
 use crate::Simulation;
 

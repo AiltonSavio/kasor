@@ -12,11 +12,9 @@ OLD_NAME='card[ _-]?margin'
 OLD_NAME_KEPT='card-margin-bot|\.local/state/card-margin|\.config/card-margin|card-margin-pnft-spike'
 old_name=$(git grep --no-index --exclude-standard -I -n -i -E "$OLD_NAME" -- . \
   ':!sg-tests/' \
-  ':!docs/devnet-upgrade-*' \
-  ':!.riptide/assess-root/' ':!.riptide/sim/artifacts/' |
+  ':!docs/devnet-upgrade-*' |
   sed -E "s#$OLD_NAME_KEPT##g" | grep -i -E "$OLD_NAME" || true)
-# sg-tests/ plants the old name on purpose. docs/devnet-upgrade-* are dated records of upgrades run under it. The
-# .riptide outputs are the 2026-11-27 run's, bound by their digests.
+# sg-tests/ plants the old name on purpose. docs/devnet-upgrade-* are dated records of upgrades run under it.
 if [ -n "$old_name" ]; then
   printf '%s\n' "$old_name" >&2
   echo "The product is Kasor: write kasor, Kasor or KASOR in the lines above. If one names something outside the repository that keeps the old name, add it to OLD_NAME_KEPT in scripts/lint.sh." >&2

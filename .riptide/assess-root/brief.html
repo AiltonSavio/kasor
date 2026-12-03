@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Riptide — Brief: Card Margin</title>
+<title>Riptide — Brief: Kasor</title>
 <style>@page { size: A4; margin: 12mm 13mm; }
 *{box-sizing:border-box}
 body{margin:0;color:#1a1a2e;background:#fff;font:13px/1.5 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
@@ -32,38 +32,46 @@ b{color:#111}
 <body>
 <div class="wrap">
 <div class="brand"><span class="dot"></span><b>Riptide</b></div>
-<h1>Protocol assessment — Card Margin</h1>
+<h1>Protocol assessment — Kasor</h1>
 <p class="sub">Executive brief · simulation evidence over the declared region · Verdict: <b>ready_to_send</b> (declared)</p>
 <h2><span class="n">1</span>What we did</h2>
-<p>We ran <b>Riptide</b> — an economic stress-testing tool for Solana programs — as a guided-simulation sweep against <b>Card Margin</b>: <code>buyback_price_drop_bps sweep</code> (lending.v1) completed 24 of 24 swept iteration(s) under a fixed-seed policy.</p>
+<p>We ran <b>Riptide</b> — an economic stress-testing tool for Solana programs — as a guided-simulation sweep against <b>Kasor</b>: <code>buyback_price_drop_bps sweep</code> (lending.v1) completed 48 of 48 swept iteration(s) under a fixed-seed policy.</p>
 <ul>
 <li><span class="ic mut">›</span>Risk objective: pool unrecovered principal and settlement-tier transition when Collector Crypt buyback quote prices drop between draw and settlement (local Ed25519 quote signer in cc_buyback policy; off-chain attestor availability and pNFT custody out of scope)</li>
-<li><span class="ic mut">›</span>Swept <code>buyback_price_drop_bps</code> (buyback price drop in basis points; 100 bps = 1.00%) across 0–4000.</li>
-<li><span class="ic mut">›</span>This was a custom guided-simulation stress sweep, not a catalog scenario: Riptide varied the named axis as an applied stress across 8 stress cell(s) (3 iteration(s) per cell), then reported invariant failure rates from 24 completed iteration(s).</li>
+<li><span class="ic mut">›</span>Swept <code>buyback_price_drop_bps</code> (buyback price drop in basis points; 100 bps = 1.00%) across 0–1500.</li>
+<li><span class="ic mut">›</span>This was a custom guided-simulation stress sweep, not a catalog scenario: Riptide varied the named axis as an applied stress across 16 stress cell(s) (3 iteration(s) per cell), then reported invariant failure rates from 48 completed iteration(s).</li>
 <li><span class="ic mut">›</span>Lifecycle under test: <code>deposit_card</code>, <code>draw</code>, <code>settle</code>, <code>forfeit</code>, <code>claim</code>.</li>
 <li><span class="ic mut">›</span>A fired invariant is the declared risk signal for that stress cell; it is not audit signoff or a claim about untested flows.</li>
 <li><span class="ic mut">›</span>Deterministic execution under a fixed-seed policy — reproduce byte-for-byte with the commands in section 5.</li>
 </ul>
 <h2><span class="n">2</span>What we found</h2>
 <ul>
-<li><span class="ic ok">✓</span><b>Held — recommended parameter region (<code>buyback_price_drop_bps</code> in {0, 500, 1000, 1500, 2000}).</b> No declared invariant fired under the inputs that fell inside the recommended bounds. <span class="mut">Holds only within <code>buyback_price_drop_bps</code> in {0, 500, 1000, 1500, 2000} at or under the 5% failure-rate threshold; cells outside it are covered by the finding below.</span></li>
-<li><span class="ic warn">▲</span><b>Invariant failures rise with <code>buyback_price_drop_bps</code>.</b> 9 of 24 completed run(s) (37.5%) fired a declared invariant; the worst surface cell reached a 100% invariant-failure rate.</li>
+<li><span class="ic ok">✓</span><b>Held — recommended parameter region (<code>buyback_price_drop_bps</code> in {0, 100, 200, 300, 400, 500, 600, 700, 800, 900}).</b> No declared invariant fired under the inputs that fell inside the recommended bounds. <span class="mut">Holds only within <code>buyback_price_drop_bps</code> in {0, 100, 200, 300, 400, 500, 600, 700, 800, 900} at or under the 5% failure-rate threshold; cells outside it are covered by the finding below.</span></li>
+<li><span class="ic warn">▲</span><b>Invariant failures rise with <code>buyback_price_drop_bps</code>.</b> 18 of 48 completed run(s) (37.5%) fired a declared invariant; the worst surface cell reached a 100% invariant-failure rate.</li>
 </ul>
 <h2><span class="n">3</span>What to do</h2>
 <ul>
-<li><span class="ic key">1</span>The declared invariant held while <code>buyback_price_drop_bps</code> stayed at or below 2000 and began to fire beyond that bound. This bounds the protocol's observed resilience to <code>buyback_price_drop_bps</code> under the tested configuration: a safe region observed at or under the 5% failure-rate threshold within the declared, fixed-seed swept region — an observed boundary, not a parameter to set.</li>
+<li><span class="ic key">1</span>The declared invariant held while <code>buyback_price_drop_bps</code> stayed at or below 900 and began to fire beyond that bound. This bounds the protocol's observed resilience to <code>buyback_price_drop_bps</code> under the tested configuration: a safe region observed at or under the 5% failure-rate threshold within the declared, fixed-seed swept region — an observed boundary, not a parameter to set.</li>
 </ul>
 <h2><span class="n">4</span>Scope &amp; limits</h2>
 <p class="mut">This assessment records simulation evidence observed within the campaign's declared, fixed-seed parameter region and run budget. It is evidence over that region only — not audit signoff, formal verification, complete protocol safety, or a prediction of mainnet behavior.</p>
 <ul>
-<li><span class="ic mut">›</span>Collector Crypt buyback quotes are signed deterministically by a local Ed25519 keypair installed at offset 72 of the checked-in cc_buyback policy fixture; Collector Crypt's off-chain quoting availability, attestor liveness, and mainnet market liquidity are out of scope.</li>
-<li><span class="ic mut">›</span>The sweep holds fixed a single Core Card loan (50 USDC opening quote, 7500 bps max_draw_bps = 37.50 USDC principal, 100 bps fee_bps = 0.375 USDC fee, 72-hour buyback window, 4-hour buffer, 1-hour recovery window, 7-day grace period) against a 300 USDC pool on one exogenous axis (buyback_price_drop_bps in {0, 500, 1000, 1500, 2000, 2500, 3000, 4000}).</li>
-<li><span class="ic mut">›</span>Simulation evidence covers the declared fixed-seed region only, not a mainnet prediction or audit signoff.</li>
-<li><span class="ic mut">›</span>pnft_lifecycle / reclaim / repay_forfeited / cc_stub_short_pay is out of scope: Out of scope for this single-axis Riptide Core lending surface; covered by Card Margin's LiteSVM integration and stateful proptest suites.</li>
+<li><span class="ic mut">›</span>Program under test: kasor.so built from the program sources of main f55d23c (unchanged on this branch) as sBPF v3 with platform tools v1.58 (./scripts/build.sh --program-only), 636,848 bytes, sha256 360eef7e6d18e3bba191eebfd941010cf0fe6d2f5e2d8f8763eee90b27535721, run with the checked-in real cc_buyback.so and mpl_core.so on LiteSVM 0.18.3 with mainnet's active features (p-token, SIMD-0437 rent) through riptide-sim 247845a41807abf9657cd9a9c01f7f644c4c256b; the riptide CLI that ran the sweep and rendered this report is 0.12.0 from source f5eb65c.</li>
+<li><span class="ic mut">›</span>Launch settings, held fixed: a 100 USDC Pool, max_outstanding 100 USDC, max_loan 35 USDC, max_draw_bps 9000, fee_bps 100, a 72-hour Buyback Window with a 4-hour buffer, the Recovery Time 1 hour before the window ends, and the Grace Period ending 7 days after it.</li>
+<li><span class="ic mut">›</span>One Core Card Loan drawn at the full share: 38.00 USDC Buyback Price, 34.20 USDC principal, 0.342 USDC fee, 34.542 USDC debt. A Card whose 90% share is above the 35 USDC cap borrows a smaller part of its price and has a larger cushion (a 50 USDC Card borrows 35, owes 35.35 and is covered down to a 29.3% drop); that case was not run.</li>
+<li><span class="ic mut">›</span>One exogenous axis: buyback_price_drop_bps in 0..1500 in steps of 100, applied to the Quote at settlement; timing is fixed (a stranger's Settle at the Deadline, then at the Recovery Time, then Forfeit when the Grace Period ends).</li>
+<li><span class="ic mut">›</span>Collector Crypt's Quotes are signed by a local Ed25519 key written into the checked-in cc_buyback policy at offset 72; Collector Crypt's quoting, its USDC allowance, the Attestor's availability and the off-chain sale of a forfeited Card are out of scope.</li>
+<li><span class="ic mut">›</span>Simulation evidence over this declared, fixed-seed region only: not a mainnet prediction and not audit signoff.</li>
+<li><span class="ic mut">›</span>pNFT, legacy NFT and Pack Split instructions is out of scope: Outside this single-axis Core Loan surface. Covered by programs/kasor/tests/pnft_*.rs, legacy_*.rs, pack_split.rs and pack_message.rs.</li>
 </ul>
 <h2><span class="n">5</span>Reproduce</h2>
-<div class="repro">riptide assess .riptide/assess-root</div>
-<p class="mut hashes">risk-surface.json sha256 afde9f41537321f000a4ed075ba4e613a38d7bc2b29744ca08dcd0f6c18fc785 · campaign digest b5171d4bde8c4e741130a6343c97249a89d8adf300123aa0610cefafb7851711</p>
+<div class="repro">.riptide/rerun.sh
+./scripts/build.sh --program-only
+sha256sum target/deploy/kasor.so
+riptide sim run .riptide/sim --flows 9 --out .riptide/sim/artifacts/buyback-drop-sweep
+riptide sim surface .riptide/sim/artifacts/buyback-drop-sweep --sim .riptide/sim --out .riptide/assess-root
+riptide assess .riptide/assess-root --input .riptide/assessment-input.json --protocol-name Kasor --brief</div>
+<p class="mut hashes">risk-surface.json sha256 486e09fedb6bbda3c5f9327e49e65ff95227e356d2a84bf7ce106b30901210f6 · campaign digest a78abfe9765565a2afe4228184064fbb5fd836d73714110927dacdc331a700e1</p>
 <p class="mut">The full technical report (<code>assessment.md</code>, <code>assessment.json</code>) accompanies this brief.</p>
 <div class="foot">Riptide · economic stress testing for Solana protocols · simulation evidence over the declared region, not an audit.</div>
 </div>
