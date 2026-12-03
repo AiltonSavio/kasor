@@ -3,14 +3,17 @@
 // meanwhile: the record is rewritten or removed only while it is still pending under the signature this tab settled.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const hoisted = vi.hoisted(() => ({ onStatus: (() => undefined) as () => void }));
+const hoisted = vi.hoisted(() => ({
+  onStatus: (() => undefined) as () => void,
+  status: { err: null, confirmationStatus: "confirmed" } as { err: unknown; confirmationStatus: string },
+}));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   rpc: {
     getSignatureStatuses: () => ({
       send: async () => {
         hoisted.onStatus();
-        return { value: [{ err: null, confirmationStatus: "confirmed" }] };
+        return { value: [hoisted.status] };
       },
     }),
     getBlockHeight: () => ({ send: async () => 50n }),
@@ -30,6 +33,7 @@ const borrowPending: Position = { ...base, pending: { signature: SIG, lastValidB
 beforeEach(() => {
   localStorage.clear();
   hoisted.onStatus = () => undefined;
+  hoisted.status = { err: null, confirmationStatus: "confirmed" };
 });
 
 describe("settling a kept bet", () => {
@@ -46,5 +50,16 @@ describe("settling a kept bet", () => {
     hoisted.onStatus = () => remember(ref, newer);
     expect(await settleKept(ref, borrowPending)).toEqual(newer);
     expect(remembered(ref)).toEqual(newer);
+  });
+
+  // Ticket 131: a refusal seen before it is confirmed may be on a fork that is dropped, and the bet can still land.
+  it("keeps the bet pending on a refusal the chain has not confirmed, and forgets it once the refusal is confirmed", async () => {
+    remember(ref, borrowPending);
+    hoisted.status = { err: { InstructionError: [0, { Custom: 6007 }] }, confirmationStatus: "processed" };
+    expect(await settleKept(ref, borrowPending)).toBe(borrowPending);
+    expect(remembered(ref)).toEqual(borrowPending);
+    hoisted.status = { err: { InstructionError: [0, { Custom: 6007 }] }, confirmationStatus: "confirmed" };
+    expect(await settleKept(ref, borrowPending)).toBeNull();
+    expect(remembered(ref)).toBeNull();
   });
 });

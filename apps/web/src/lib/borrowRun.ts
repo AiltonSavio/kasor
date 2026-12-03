@@ -1,4 +1,5 @@
-import { type Address, address, type Signature } from "@solana/kit";
+import { type AttemptChain, resolveAttempt, rpcAttemptChain } from "@kasor/sdk";
+import { type Address, address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "./attestMessages";
 import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
@@ -184,20 +185,6 @@ export const OPEN_UNCONFIRMED =
 export const OPEN_BORROW_UNCONFIRMED =
   "We could not confirm your borrow. If it went through, the money is in your wallet: your Card checks with Solana, and the split screen takes the seat from your wallet.";
 
-type SignatureStatus = { err: unknown; confirmed: boolean } | undefined;
-
-async function readStatus(signature: string): Promise<SignatureStatus> {
-  // from the history too: an open that landed may have left the RPC's recent cache by the time the Player tries again
-  const [s] = (
-    await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send()
-  ).value;
-  if (!s) return undefined;
-  return {
-    err: s.err,
-    confirmed: s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized",
-  };
-}
-
 /**
  * Ticket 77, a Loan for a new split: the Loan has paid out to the Player's wallet, and the wallet opens the split holding the
  * answer (the second approval). The Loan stays whatever happens. The wallet is never asked for more than `maxPrice`. An
@@ -212,15 +199,13 @@ export async function openBorrowedSeat(input: {
   deps?: {
     prepare?: typeof prepareOpenSplit;
     send?: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
-    status?: (signature: string) => Promise<SignatureStatus>;
-    height?: () => Promise<bigint>;
+    chain?: AttemptChain;
   };
 }): Promise<BorrowOutcome> {
   const { wallet, open } = input;
   const prepare = input.deps?.prepare ?? prepareOpenSplit;
   const send = input.deps?.send ?? sendAndConfirm;
-  const status = input.deps?.status ?? readStatus;
-  const height = input.deps?.height ?? (() => rpc.getBlockHeight({ commitment: "confirmed" }).send());
+  const chain = input.deps?.chain ?? rpcAttemptChain(rpc, "history");
   const seat = { machine: open.machine, question: open.question, answer: open.answer };
   const again = (words: FailedWords, retry: Partial<SeatOpen> = {}): BorrowOutcome => ({
     ok: true,
@@ -235,12 +220,9 @@ export async function openBorrowedSeat(input: {
   if (open.attempt) {
     const { attempt } = open;
     try {
-      let seen = await status(attempt.signature);
-      if (!seen && (await height()) > attempt.lastValidBlockHeight) seen = await status(attempt.signature);
-      else if (!seen) return unsure(attempt);
-      // only a confirmed answer is final: a failure seen at processed may be a fork that is dropped
-      if (seen && !seen.confirmed) return unsure(attempt);
-      if (seen && !seen.err) return { ok: true, seat: attempt.split };
+      const was = await resolveAttempt(attempt, chain);
+      if (was.outcome === "unknown") return unsure(attempt);
+      if (was.outcome === "landed") return { ok: true, seat: attempt.split };
     } catch {
       return unsure(attempt);
     }
