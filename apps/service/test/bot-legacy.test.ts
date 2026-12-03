@@ -58,13 +58,6 @@ describe("a legacy NFT Loan at its Deadline", () => {
     expect(h.alerts).toEqual([]);
   });
 
-  it("is not settled before the Deadline", async () => {
-    const h = await discovered();
-    h.at(601);
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-  });
-
   it("reads the rent destination from the policy at every sale", async () => {
     const h = await discovered();
     h.sendResult = (n) =>
@@ -87,33 +80,6 @@ describe("a legacy NFT Loan at its Deadline", () => {
     expect(startsWith(h.sent[0]?.instructions.at(-1)?.data as Uint8Array, SETTLE_LEGACY_DISCRIMINATOR)).toBe(
       true,
     );
-  });
-
-  it("settles from the recovery time at a price under the Floor that still covers the debt", async () => {
-    const h = await discovered({}, {});
-    h.quote = () => quoteAt("27000000");
-    h.at(603);
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-    h.at(3_001);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-  });
-
-  it("settles when the Quote says nothing of its kind or `nft`, and tells a person once when it names another", async () => {
-    for (const [standard, told] of [
-      ["nft", 0],
-      [null, 0],
-      ["pnft", 1],
-      ["core", 1],
-    ] as const) {
-      const h = await discovered();
-      h.quote = () => quoteAt("28050000", standard);
-      h.at(603);
-      await h.bot.tick();
-      expect(h.sent).toHaveLength(1);
-      expect(h.alerts.filter((a) => a.event === "quote-standard-unexpected")).toHaveLength(told);
-    }
   });
 
   it("does not use a Settle of the pNFT kind", async () => {
@@ -146,26 +112,6 @@ describe("forfeiting a legacy NFT Loan", () => {
     expect(names[0]).toBe(h.signer.address);
     expect(names).toContain(TREASURY_WALLET);
     expect(raised(h)).toEqual(["forfeit-sent"]);
-  });
-
-  it("settles instead when the Quote covers the debt, even at the forfeiture time", async () => {
-    const h = await discovered();
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(startsWith(h.sent[0]?.instructions.at(-1)?.data as Uint8Array, SETTLE_LEGACY_DISCRIMINATOR)).toBe(
-      true,
-    );
-    expect(raised(h)).toEqual([]);
-  });
-
-  it("does not forfeit for a Quote it could not validate, nor while Collector Crypt gives no clear answer", async () => {
-    const h = await discovered();
-    h.quote = () =>
-      ({ kind: "unavailable", cause: "rate-limited", status: 429, detail: "slow down" }) as never;
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-    expect(raised(h)).toEqual(["forfeit-held-unknown-quote"]);
   });
 
   it("alerts a transaction that does not fit, and does not forfeit for it", async () => {
@@ -262,61 +208,6 @@ describe("a legacy NFT Loan the Bot cannot act on", () => {
   });
 });
 
-describe("a legacy Card whose token account is frozen in Custody", () => {
-  const frozen = { ok: false, error: "frozen", programError: "LegacyCardFrozen" } as const;
-
-  it("raises its own alert at a Settle refused with LegacyCardFrozen, once, and does not retry at the backoff or forfeit", async () => {
-    const h = await discovered();
-    h.sendResult = () => frozen;
-    h.at(603);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    const told = h.alerts.filter((a) => a.event === "legacy-card-frozen");
-    expect(told).toHaveLength(1);
-    expect(told[0]?.text).toContain("frozen in Custody");
-    expect(told[0]?.text).toContain("Token Metadata may have changed");
-    expect(told[0]?.text).toContain("a person must look");
-    for (const later of [650, 800, 1_500]) {
-      h.at(later);
-      await h.bot.tick();
-    }
-    expect(h.sent).toHaveLength(1);
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(2);
-    for (const sent of h.sent)
-      expect(startsWith(sent.instructions.at(-1)?.data as Uint8Array, SETTLE_LEGACY_DISCRIMINATOR)).toBe(
-        true,
-      );
-    expect(h.alerts.filter((a) => a.event === "legacy-card-frozen")).toHaveLength(1);
-    expect(h.alerts.map((a) => a.event)).not.toContain("forfeit-sent");
-    expect(h.loans.size).toBe(1);
-  });
-
-  it("looks again after an hour, and settles if the Card has been thawed", async () => {
-    const h = await discovered();
-    let calls = 0;
-    h.sendResult = () => (++calls === 1 ? frozen : { ok: true, signature: "S" });
-    h.at(603);
-    await h.bot.tick();
-    h.at(603 + 3_601);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(2);
-    expect(h.loans.size).toBe(0);
-  });
-
-  it("raises the same alert when a forfeiture is refused with LegacyCardFrozen", async () => {
-    const h = await discovered();
-    h.quote = () => noCover;
-    h.sendResult = () => frozen;
-    h.now = SEND;
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    expect(h.alerts.filter((a) => a.event === "legacy-card-frozen")).toHaveLength(1);
-    expect(h.alerts.map((a) => a.event)).not.toContain("forfeit-failed");
-  });
-});
-
 describe("the cc_buyback program it was tested against, for a legacy NFT", () => {
   const ELF = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]);
   const CHANGED = new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 9, 9, 9, 9]);
@@ -394,15 +285,5 @@ describe("a covering Quote whose memo a legacy Settle would refuse", () => {
     h.at(603);
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
-  });
-});
-
-describe("a Loan of a kind the Bot does not know", () => {
-  it("is still alerted, not settled, and not forfeited", async () => {
-    const h = await discovered({ standard: 9 });
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-    expect(h.alerts.filter((a) => a.event === "unsupported-standard")).toHaveLength(1);
   });
 });

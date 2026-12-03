@@ -21,7 +21,7 @@ import {
   findAssociatedTokenPda,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AUTH_RULES_PROGRAM_ADDRESS,
   buildExit,
@@ -589,6 +589,42 @@ describe("the Loan the caller saw", () => {
     const result = refused(await buildExit(w.chain, ask("reclaim", player.address)));
     expect(result.reason).toBe("unsupported-standard");
     expect(result.standard).toBeUndefined();
+  });
+});
+
+describe("round trips", () => {
+  it("asks for the blockhash beside the Loan, before the Loan is back", async () => {
+    const w = await world();
+    const asked: string[] = [];
+    let answerLoan = () => {};
+    const loanBack = new Promise<void>((resolve) => {
+      answerLoan = resolve;
+    });
+    const chain: ExitChain = {
+      ...w.chain,
+      async getAccount(a) {
+        asked.push(a === w.loanAddress ? "loan" : "account");
+        if (a === w.loanAddress) await loanBack;
+        return w.chain.getAccount(a);
+      },
+      async getLatestBlockhash() {
+        asked.push("blockhash");
+        return w.chain.getLatestBlockhash();
+      },
+    };
+    const building = buildExit(chain, ask("reclaim", player.address));
+    await vi.waitFor(() => expect(asked).toContain("loan"), { timeout: 10_000 });
+    expect([...asked].sort()).toEqual(["blockhash", "loan"]);
+    answerLoan();
+    built(await building);
+    expect(asked.filter((a) => a === "blockhash")).toHaveLength(1);
+  });
+
+  it("a refused Loan leaves the blockhash it asked for unused, even one that failed", async () => {
+    const w = await world();
+    w.accounts.delete(w.loanAddress);
+    w.failWith(new Error("blockhash down"), "blockhash");
+    expect(refused(await buildExit(w.chain, ask("reclaim", player.address))).reason).toBe("loan-changed");
   });
 });
 

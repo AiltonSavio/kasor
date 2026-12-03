@@ -143,6 +143,8 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `unsettled-at-window-end` | Error level, and one webhook POST: the Loan was still open when its Buyback Window ended. |
 | `bot-balance-low`, `discovery-failed`, `card-unreadable`, `alert-delivery-failed` | Operational warnings. |
 
+What the Bot does next for a Loan is decided in one pure function, `decide` in `src/bot-decision.ts`: from the Loan, its tracked state, the time, the settings and whatever has been read in this look (the status of a Settle already sent, the Card, the Quote, how a Settle or forfeiture attempt ended), it returns the one next thing (read the Card, ask for a Quote, send a Settle, send a forfeiture, wait, or hold for a person), the log lines and alerts to say first, and the Loan's next tracked state. `SettleBot` in `src/bot.ts` only carries that out: it reads, sends, keeps the stores, writes a Settle's signature down before the broadcast and raises each alert once. A new rule about settling, waiting or forfeiting goes into `decide`, with a row in `test/bot-decision.test.ts`; `test/bot*.test.ts` test that the Bot does what it is told.
+
 A retry waits `RETRY_BASE_SECS`, then twice as long each time up to `RETRY_MAX_SECS` (with 20% jitter), and never past the window's end. Requests to Collector Crypt go one at a time with at least `CC_MIN_REQUEST_GAP_MS` between them, and each attempt asks for a fresh Quote because a Quote lives only 600 seconds. At the end of the Buyback Window the Bot raises the alert once and then goes on asking every `GRACE_RETRY_SECS` through the Grace Period, because a Settle still works until a Default Sale lands.
 
 ### Forfeiture
@@ -173,7 +175,7 @@ Anyone may Settle after the Deadline, so a second Bot, or a person, can run besi
 
 ## Tests
 
-`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot's decisions under a fake clock) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. The program binary is built on the VPS; copy `target/deploy/kasor.so` to the repo root's `target/deploy/` to run the integration test, which is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
+`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. The program binary is built on the VPS; copy `target/deploy/kasor.so` to the repo root's `target/deploy/` to run the integration test, which is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
 
 `scripts/` has the devnet runs: `devnet-deposit.ts` and `devnet-attest.ts` (see the headers).
 
