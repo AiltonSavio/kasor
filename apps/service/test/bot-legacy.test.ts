@@ -8,7 +8,7 @@ import {
 import { type Address, address, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";
-import { Harness, T0 } from "./bot-harness";
+import { Harness, PNFT_TABLE, T0 } from "./bot-harness";
 import { LEGACY_METADATA, LEGACY_MINT } from "./legacy-fixtures";
 import { REAL_QUOTE, TREASURY_WALLET } from "./support";
 
@@ -46,7 +46,7 @@ describe("a legacy NFT Loan at its Deadline", () => {
     h.at(603);
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
-    expect(h.sent[0]?.standard, "sent with the pNFT lookup table's standard").toBe(2);
+    expect(h.sent[0]?.tables, "sent with the pNFT lookup table").toEqual([PNFT_TABLE]);
     const settle = h.sent[0]?.instructions.at(-1);
     expect(startsWith(settle?.data as Uint8Array, SETTLE_LEGACY_DISCRIMINATOR)).toBe(true);
     const names = addresses(settle);
@@ -139,7 +139,7 @@ describe("forfeiting a legacy NFT Loan", () => {
     h.now = SEND;
     await h.bot.tick();
     expect(h.sent).toHaveLength(1);
-    expect(h.sent[0]?.standard).toBe(2);
+    expect(h.sent[0]?.tables).toEqual([PNFT_TABLE]);
     const forfeit = h.sent[0]?.instructions.at(-1);
     expect(startsWith(forfeit?.data as Uint8Array, FORFEIT_LEGACY_DISCRIMINATOR)).toBe(true);
     const names = addresses(forfeit);
@@ -170,9 +170,10 @@ describe("forfeiting a legacy NFT Loan", () => {
 
   it("alerts a transaction that does not fit, and does not forfeit for it", async () => {
     const h = await discovered();
-    h.sendResult = () => ({ ok: false, error: "1,290 bytes", programError: "transaction-too-large" });
+    h.tablesUnloadable = true;
     h.at(603);
     await h.bot.tick();
+    expect(h.sent, "nothing is signed or handed to the chain").toEqual([]);
     expect(h.alerts.filter((a) => a.event === "transaction-too-large")).toHaveLength(1);
     h.now = SEND + 10;
     await h.bot.tick();
@@ -206,14 +207,13 @@ describe("a legacy NFT Loan the Bot cannot act on", () => {
     const h = await Harness.createLegacy({}, BIG);
     h.pnftTable = false;
     h.bot = h.build(BIG);
-    h.sendResult = () => ({ ok: false, error: "1,310 bytes", programError: "transaction-too-large" });
     await h.bot.tick();
     h.at(603);
     await h.bot.tick();
     h.now = SEND + 10;
     await h.bot.tick();
-    const kinds = h.sent.map((t) => t.instructions.at(-1)?.data as Uint8Array);
-    expect(kinds.every((d) => startsWith(d, SETTLE_LEGACY_DISCRIMINATOR))).toBe(true);
+    expect(h.sent, "the Settle does not fit, so nothing is handed to the chain").toEqual([]);
+    expect(raised(h)).toContain("transaction-too-large");
     expect(raised(h)).toContain("forfeit-held-covering-quote");
     expect(raised(h)).not.toContain("forfeit-sent");
     expect(h.alerts.filter((a) => a.event === "pnft-not-configured")).toHaveLength(1);

@@ -6,7 +6,7 @@ import {
 } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";
-import { FLOOR, Harness, T0 } from "./bot-harness";
+import { CORE_TABLE, FLOOR, Harness, T0 } from "./bot-harness";
 import { ata, CARD, COLLECTION, CUSTODY, POLICY, REAL_QUOTE, USDC_MINT } from "./support";
 
 describe("waiting for the Deadline", () => {
@@ -44,6 +44,8 @@ describe("settling at the Deadline", () => {
     expect(h.sent).toHaveLength(1);
     const [sent] = h.sent;
     expect(sent?.feePayer.address).toBe(h.signer.address);
+    expect(sent?.signed, "the Bot's signature is on what it hands to the chain").toBe(true);
+    expect(sent?.tables).toEqual([CORE_TABLE]);
     const programs = sent?.instructions.map((i) => i.programAddress);
     expect(programs).toEqual([
       "ComputeBudget111111111111111111111111111111",

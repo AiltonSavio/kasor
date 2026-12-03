@@ -1,5 +1,4 @@
 import {
-  buildSignedTransaction,
   type CardStandard,
   type Config,
   decodeConfig,
@@ -21,9 +20,6 @@ import {
   resolveAttempt,
   rpcAttemptChain,
   SETTLED_EVENT_DISCRIMINATOR,
-  STANDARD_LEGACY,
-  STANDARD_PNFT,
-  TransactionTooLargeError,
   waitForAttempt,
 } from "@kasor/sdk";
 import {
@@ -34,12 +30,10 @@ import {
   getBase64EncodedWireTransaction,
   getBase64Encoder,
   getSignatureFromTransaction,
-  type Instruction,
   isSolanaError,
   type Signature,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   type Transaction,
-  type TransactionSigner,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
 import { checkPnftTable, tableStateOf } from "./pnft-table";
@@ -94,17 +88,6 @@ export interface BotChain extends Chain {
   ): Promise<"confirmed" | "failed" | "unknown">;
   exitOf(loan: Address, loanNumber: bigint): Promise<LoanExit | null>;
   findAttestedDraw(loan: Address, attestorSignature: string): Promise<boolean>;
-  simulate(input: {
-    feePayer: TransactionSigner;
-    instructions: Instruction[];
-    standard: number;
-  }): Promise<SimulateResult>;
-  send(input: {
-    feePayer: TransactionSigner;
-    instructions: Instruction[];
-    standard: number;
-    beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>;
-  }): Promise<SendResult>;
   simulateTransaction(transaction: Transaction): Promise<SimulateResult>;
   lookupTableFor(standard: CardStandard): Promise<LookupTables | null>;
   sendTransaction(input: {
@@ -216,11 +199,6 @@ export function createChain(options: {
   const justSent = rpcAttemptChain(rpc, "recent");
   const sentEarlier = rpcAttemptChain(rpc, "history");
   const base58 = getBase58Decoder();
-  const tablesFor = (standard: number) =>
-    standard === STANDARD_PNFT || standard === STANDARD_LEGACY
-      ? options.pnftLookupTables
-      : options.lookupTables;
-
   const getAccount = async (address: Address, read?: { finalized?: boolean }): Promise<RawAccount | null> => {
     const account = await fetchEncodedAccount(rpc, address, {
       commitment: read?.finalized ? "finalized" : "confirmed",
@@ -416,46 +394,6 @@ export function createChain(options: {
       const { outcome } = await resolveAttempt({ signature, lastValidBlockHeight }, sentEarlier);
       if (outcome === "landed") return "confirmed";
       return outcome === "not-landed" ? "failed" : "unknown";
-    },
-
-    async simulate({ feePayer, instructions, standard }) {
-      try {
-        const lifetime = await this.getLatestBlockhash();
-        const signed = await buildSignedTransaction({
-          feePayer,
-          instructions,
-          blockhash: lifetime,
-          lookupTables: tablesFor(standard),
-        });
-        return await simulated(signed);
-      } catch (error) {
-        return failed(error);
-      }
-    },
-
-    async send({ feePayer, instructions, standard, beforeBroadcast }) {
-      let signed: Transaction;
-      let lastValidBlockHeight: bigint;
-      try {
-        const lifetime = await this.getLatestBlockhash();
-        lastValidBlockHeight = lifetime.lastValidBlockHeight;
-        signed = await buildSignedTransaction({
-          feePayer,
-          instructions,
-          blockhash: lifetime,
-          lookupTables: tablesFor(standard),
-        });
-      } catch (error) {
-        if (error instanceof TransactionTooLargeError) {
-          return {
-            ok: false,
-            error: `the transaction is ${error.size} bytes, over the ${error.limit} byte limit, and was not sent`,
-            programError: TRANSACTION_TOO_LARGE,
-          };
-        }
-        return failed(error);
-      }
-      return broadcast(signed, lastValidBlockHeight, beforeBroadcast);
     },
 
     async simulateTransaction(transaction) {

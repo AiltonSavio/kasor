@@ -1,12 +1,22 @@
 import { createHash } from "node:crypto";
 import {
+  type buildExit,
+  type CardStandard,
   type CollectorCryptSettleQuote,
+  type Config,
+  findConfigPda,
   findKasorPda,
   findPnftMetadataAddress,
+  getConfigEncoder,
+  getLoanEncoder,
+  getPnftLookupTableAddresses,
+  KASOR_PROGRAM_ADDRESS,
   type Loan,
   LoanState,
+  type LookupTables,
   STANDARD_LEGACY,
   STANDARD_PNFT,
+  transactionInstructions,
 } from "@kasor/sdk";
 import {
   type Address,
@@ -16,9 +26,11 @@ import {
   getAddressEncoder,
   getAddressFromPublicKey,
   getBase64Decoder,
+  getCompiledTransactionMessageDecoder,
   type Instruction,
+  type KeyPairSigner,
   signBytes,
-  type TransactionSigner,
+  type Transaction,
 } from "@solana/kit";
 import { type Alert, type BotSettings, SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
@@ -29,7 +41,13 @@ import { UPGRADEABLE_LOADER } from "../src/program-hash";
 import { quoteDigest } from "../src/quote";
 import { memorySettleState, type SettleStateStore } from "../src/settle-state";
 import { LEGACY_METADATA, LEGACY_MINT } from "./legacy-fixtures";
-import { FOUNDATION_RULE_SET_ADDRESS, PNFT_METADATA, PNFT_MINT, PNFT_RULE_SET } from "./pnft-fixtures";
+import {
+  collectorCryptTableEntries,
+  FOUNDATION_RULE_SET_ADDRESS,
+  PNFT_METADATA,
+  PNFT_MINT,
+  PNFT_RULE_SET,
+} from "./pnft-fixtures";
 import {
   CARD,
   CC_PROGRAM,
@@ -38,6 +56,7 @@ import {
   devnetConfig,
   loanAddress,
   loanFor,
+  lookupTableFor,
   POLICY,
   REAL_QUOTE,
   USDC,
@@ -57,10 +76,28 @@ export const SETTINGS: BotSettings = {
   forfeitSlackSecs: 45,
 };
 
+export const CORE_TABLE = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
+export const PNFT_TABLE = address("jg9YrwYVak6zGAuNiM5cvZnhgFe4jDpGFUXR3UDa2Mi");
+
+/** A transaction the Bot handed to the chain, read back out of its compiled bytes. */
+export interface Handed {
+  feePayer: { address: Address };
+  instructions: Instruction[];
+  /** The lookup tables the transaction names. */
+  tables: Address[];
+  /** Whether every signature slot is filled. */
+  signed: boolean;
+}
+
 export class Harness {
   now = T0;
   loans = new Map<Address, Loan>();
-  sent: { feePayer: TransactionSigner; instructions: Instruction[]; standard?: number }[] = [];
+  sent: Handed[] = [];
+  config: Partial<Config> = {};
+  /** Our lookup tables cannot be loaded, though the Bot was started with them. */
+  tablesUnloadable = false;
+  buildExit: typeof buildExit | undefined;
+  private tables!: Record<CardStandard, LookupTables>;
   quoteCalls = 0;
   discoveryCalls = 0;
   getLoanCalls = 0;
@@ -74,7 +111,7 @@ export class Harness {
       treasury: REAL_QUOTE.treasury,
     } as unknown as CollectorCryptSettleQuote,
   });
-  simulated: { feePayer: unknown; instructions: Instruction[] }[] = [];
+  simulated: Handed[] = [];
   simulateResult: (input: { instructions: Instruction[] }, n: number) => SimulateResult = () => ({
     ok: true,
   });
@@ -110,10 +147,33 @@ export class Harness {
   loanAddr!: Address;
   player!: Address;
   bot!: SettleBot;
-  signer!: TransactionSigner;
+  signer!: KeyPairSigner;
+
+  private async loadTables() {
+    const pnft = {
+      [PNFT_TABLE]: await getPnftLookupTableAddresses({
+        collectorCryptEntries: collectorCryptTableEntries(),
+        usdcMint: USDC_MINT,
+        rentVault: address(REAL_QUOTE.rentVault),
+      }),
+    };
+    this.tables = { core: await lookupTableFor(), pnft, legacy: pnft };
+  }
+
+  private handed(transaction: Transaction): Handed {
+    const compiled = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+    const lookups = "addressTableLookups" in compiled ? (compiled.addressTableLookups ?? []) : [];
+    return {
+      feePayer: { address: compiled.staticAccounts[0] as Address },
+      instructions: transactionInstructions(transaction, { ...this.tables.core, ...this.tables.pnft }),
+      tables: lookups.map((lookup) => lookup.lookupTableAddress),
+      signed: Object.values(transaction.signatures).every((signature) => signature !== null),
+    };
+  }
 
   static async create(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
     const h = new Harness();
+    await h.loadTables();
     h.quoteKey = await generateKeyPair();
     h.signer = await generateKeyPairSigner();
     h.loanAddr = await loanAddress();
@@ -185,6 +245,7 @@ export class Harness {
     watchedRevision?: number,
   ) {
     const h = new Harness();
+    await h.loadTables();
     h.watchedRevision = watchedRevision;
     h.quoteKey = await generateKeyPair();
     h.signer = await generateKeyPairSigner();
@@ -211,6 +272,7 @@ export class Harness {
 
   static async createLegacy(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
     const h = new Harness();
+    await h.loadTables();
     h.quoteKey = await generateKeyPair();
     h.signer = await generateKeyPairSigner();
     h.loanAddr = await loanAddress(LEGACY_MINT);
@@ -262,7 +324,7 @@ export class Harness {
 
   build(settings: Partial<BotSettings> = {}) {
     const chain: BotChain = {
-      getConfig: async () => devnetConfig(this.signer.address),
+      getConfig: async () => devnetConfig(this.signer.address, this.config),
       getLoan: async (a) => {
         this.getLoanCalls++;
         return this.loans.get(a) ?? null;
@@ -272,11 +334,27 @@ export class Harness {
         const served = this.accounts.get(a);
         if (served) return served;
         if (a === POLICY) return this.policyMissing ? null : this.policyAccount();
+        const loan = this.loans.get(a);
+        if (loan)
+          return {
+            address: a,
+            owner: KASOR_PROGRAM_ADDRESS,
+            data: new Uint8Array(getLoanEncoder().encode(loan)),
+          };
+        if (a === (await findConfigPda())[0])
+          return {
+            address: a,
+            owner: KASOR_PROGRAM_ADDRESS,
+            data: new Uint8Array(getConfigEncoder().encode(devnetConfig(this.signer.address, this.config))),
+          };
         const standard = this.loans.get(this.cards.get(a) as Address)?.standard;
         const core = standard === STANDARD_PNFT || standard === STANDARD_LEGACY;
         return this.cards.has(a) && !core ? coreAsset(CUSTODY) : null;
       },
-      getLatestBlockhash: async () => ({ blockhash: "x" as never, lastValidBlockHeight: 1n }),
+      getLatestBlockhash: async () => ({
+        blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
+        lastValidBlockHeight: 1n,
+      }),
       listDrawnLoans: async () => {
         this.discoveryCalls++;
         if (this.discoveryFails) throw new Error("rpc down");
@@ -292,17 +370,18 @@ export class Harness {
       getBalance: async () => this.balance,
       signatureStatus: async (signature) => this.statuses.get(signature) ?? "unknown",
       findAttestedDraw: async (_loan, attestorSignature) => this.landed.has(attestorSignature),
-      simulate: async (input) => {
+      lookupTableFor: async (standard) =>
+        this.tablesUnloadable || (standard !== "core" && !this.pnftTable) ? null : this.tables[standard],
+      simulateTransaction: async (transaction) => {
+        const input = this.handed(transaction);
         this.simulated.push(input);
         return this.simulateResult(input, this.simulated.length);
       },
-      simulateTransaction: async () => ({ ok: true }),
-      lookupTableFor: async () => null,
-      sendTransaction: async () => ({ ok: true, signature: "SIG" }),
-      send: async (input) => {
+      sendTransaction: async ({ transaction, beforeBroadcast }) => {
+        const input = this.handed(transaction);
         this.sent.push(input);
         const pending = { signature: `BROADCAST${this.sent.length}`, lastValidBlockHeight: 5n };
-        await input.beforeBroadcast?.(pending);
+        await beforeBroadcast?.(pending);
         this.stateAtBroadcast.push(
           await this.settleState.get(this.cardOfLastSend(input), this.loanNumberOfLastSend()),
         );
@@ -336,6 +415,7 @@ export class Harness {
       chain,
       cc,
       bot: this.signer,
+      ...(this.buildExit ? { buildExit: this.buildExit } : {}),
       logger: this.logger,
       settings: { ...SETTINGS, ...settings },
       now: () => this.now,
