@@ -18,6 +18,8 @@ One term per thing.
 | Loan | The record for one deposited Card: who owns it, what was drawn, and the exit terms. |
 | Deposit | Move a Card into Custody. Nothing is owed yet. |
 | Draw | Borrow USDC from the Pool against a deposited Card. Once per Loan. On screen, and in everything a Player reads, it is called Borrow; the program, the SDK and the code keep `draw` as the instruction's name. |
+| Draw plan | What a Draw settles on before any money moves: its fee and its Deadline, or the reason it is refused. |
+| Borrow session | One Player's run from the Deposit, through the Quote, the Attestor and the Draw, to the Position it funds. It can be left and continued. |
 | Reclaim | Pay back what is owed, if anything, and get the Card back. On screen, and in everything a Player reads, it is called Repay; the program, the SDK and the code keep `reclaim` as the instruction's name. |
 | Settle | Sell the Card to Collector Crypt, repay the Pool and pay the Player the rest: to the Player's wallet when the Player settles, to the Player's Claim account when anyone else does. |
 | Claim account | A USDC account the program holds for one Player, at one fixed address. A Settle by someone else pays the Player's share into it. |
@@ -25,19 +27,19 @@ One term per thing.
 | Deadline | The moment after which anyone may Settle a Loan. It is the end of the Buyback Window minus a buffer, or the Longest Loan after the Draw, whichever comes first. |
 | Floor | The lowest sale price at which a stranger may Settle before the Recovery Time. It is the Buyback Price in the Quote used for the Draw. |
 | Recovery Time | One hour before the end of the Buyback Window. From then anyone may Settle at any price that repays the Loan, even below the Floor. |
-| Grace Period | The seven days after a Loan's Buyback Window ends, and never fewer than ten days from the Draw, in which the Player can still Reclaim an unsold Card. |
+| Grace Period | The seven days after a Loan's Buyback Window ends, and never fewer than ten days from the Draw, in which the Player can still Reclaim an unsold Card or Settle it. After it anyone may forfeit the Loan. |
 | Forfeit | After the Grace Period, move an unpaid, unsold Card to the Treasury and clear the debt. The Player receives nothing above the debt. |
-| Treasury | The wallet of ours that receives forfeited Cards. |
+| Treasury | The one wallet of ours, named in the Config, that receives every forfeited Card, never the caller. |
 | Venue | Where the Player's Position lives: a perps exchange or a prediction market. |
 | Position | The Player's open trade or bet at a Venue, in the Player's own wallet. The program never holds or reads it. |
 | Attestor | Our service key that co-signs a Draw to state when the Card's Buyback Window ends. |
 | Settle Bot | Our service that calls Settle at each Deadline. |
-| Grace Period | The seven days after a Loan's Buyback Window ends (and never fewer than ten days from the Draw) in which the Player can still take the Card back or settle; after it anyone may forfeit the Loan. |
 | Forfeiture | What happens to a Card whose Loan was not repaid or settled once the Grace Period is over: anyone may call `forfeit`, the Card goes to the Treasury, the debt is cleared and the Player receives nothing above it. The Pool's principal stays counted against the cap as forfeited principal until the admin pays it back. |
-| Treasury | The one wallet named in the Config that receives every forfeited Card, never the caller. |
+| Exit | What ends a Loan: a Reclaim, a Settle or a Forfeit. |
 | Receipt account | The Custody's own USDC account, where `cc_buyback` pays a Settle and which the same instruction sweeps and closes. USDC sent there from outside a Settle reduces no debt and goes to the Player of whichever Loan next sweeps it. |
 | pNFT | A programmable NFT (Token Metadata `ProgrammableNonFungible`) of Collector Crypt's verified collection, a Card of the second standard. Its Loan has `standard` 1 and its mint is the Loan's Card. |
 | Legacy NFT | A plain Token Metadata NFT (token standard 0, `NonFungible`: an SPL Token mint whose mint and freeze authority are its MasterEdition, with no TokenRecord and no rule set) of Collector Crypt's verified collection, a Card of the third standard. Its Loan has `standard` 2 and its mint is the Loan's Card. Collector Crypt's winners feed calls it `nft`. |
+| Card standard | Which of the three kinds of asset a Card is: Core (Metaplex Core), pNFT or Legacy NFT. A Loan records it as `standard` 0, 1 or 2, and it decides how the Card is moved. |
 | Payer | The plain wallet that signs a pNFT or legacy NFT transfer, pays for the accounts it creates and receives what it closes (a pNFT's TokenRecord, the emptied token account). At a Deposit it is the Player; at the other instructions it is a separate signer. |
 | Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT or legacy NFT token account in a Settle. |
 
