@@ -6,7 +6,7 @@ import {
 } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";
-import { FLOOR, Harness, T0 } from "./bot-harness";
+import { CORE_TABLE, FLOOR, Harness, T0 } from "./bot-harness";
 import { ata, CARD, COLLECTION, CUSTODY, POLICY, REAL_QUOTE, USDC_MINT } from "./support";
 
 describe("waiting for the Deadline", () => {
@@ -34,6 +34,22 @@ describe("waiting for the Deadline", () => {
   });
 });
 
+describe("a Settle whose build could not ask the network", () => {
+  it("is a failed send when the blockhash cannot be fetched: the settle-failed alert, not a failed job", async () => {
+    const h = await Harness.create();
+    await h.bot.tick();
+    h.blockhashFails = true;
+    h.at(602);
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.events("settle-failed")[0]?.fields).toMatchObject({
+      error: "the blockhash could not be fetched",
+    });
+    expect(h.events("loan-job-failed")).toEqual([]);
+    expect(h.alerts.map((a) => a.event)).toEqual(["settle-failed"]);
+  });
+});
+
 describe("settling at the Deadline", () => {
   it("requests a Quote for the Custody, builds the Settle with the Bot as fee payer and sends it once", async () => {
     const h = await Harness.create();
@@ -44,6 +60,8 @@ describe("settling at the Deadline", () => {
     expect(h.sent).toHaveLength(1);
     const [sent] = h.sent;
     expect(sent?.feePayer.address).toBe(h.signer.address);
+    expect(sent?.signed, "the Bot's signature is on what it hands to the chain").toBe(true);
+    expect(sent?.tables).toEqual([CORE_TABLE]);
     const programs = sent?.instructions.map((i) => i.programAddress);
     expect(programs).toEqual([
       "ComputeBudget111111111111111111111111111111",

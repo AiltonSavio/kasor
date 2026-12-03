@@ -1,11 +1,10 @@
-import { findCustodyPda, getReclaimUndrawnInstruction } from "@kasor/sdk";
+import { findCustodyPda } from "@kasor/sdk";
 import {
   type Address,
   address,
   appendTransactionMessageInstructions,
   compileTransaction,
   compressTransactionMessageUsingAddressLookupTables,
-  createNoopSigner,
   createTransactionMessage,
   getTransactionEncoder,
   type Instruction,
@@ -14,17 +13,15 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { rpc, sendAndConfirm } from "./chain";
-import { COLLECTION } from "./config";
-import { type CardStandard, fetchLoanForCard, type OpenLoan } from "./loans";
-import { loadPnftLookupTable } from "./lookupTable";
-import { pnftExitBytes } from "./ruleSet";
-import { depositInstructions, reclaimInstructions } from "./standardTx";
+import type { CardStandard } from "./loans";
+import { depositInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
 
 export const MAX_TRANSACTION_BYTES = 1_232;
 
 export class TransactionTooLarge extends Error {
-  constructor() {
+  /** `withoutTable`: why our lookup table could not be loaded, when the transaction would have gone out on it. */
+  constructor(readonly withoutTable?: Error) {
     super("This transaction is too large to send, so nothing was signed. Try again in a moment.");
     this.name = "TransactionTooLarge";
   }
@@ -51,21 +48,6 @@ export async function unsignedTransaction(
   return assertFits(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
 }
 
-export async function exitTransaction(
-  loan: Pick<OpenLoan, "standard">,
-  payer: Address,
-  instructions: Instruction[],
-  tables: () => Promise<Record<Address, Address[]>> = loadPnftLookupTable,
-): Promise<Uint8Array> {
-  if (loan.standard !== "legacy") return unsignedTransaction(payer, instructions);
-  try {
-    return await unsignedTransaction(payer, instructions);
-  } catch (error) {
-    if (!(error instanceof TransactionTooLarge)) throw error;
-    return unsignedTransaction(payer, instructions, await tables());
-  }
-}
-
 export async function deposit(
   wallet: AppWallet,
   card: Address,
@@ -74,28 +56,6 @@ export async function deposit(
   const instructions = await depositInstructions({ ...target, player: address(wallet.address), card });
   const signed = await wallet.signTransaction(await unsignedTransaction(wallet.address, instructions));
   return sendAndConfirm(signed);
-}
-
-export function undrawnReclaimInstruction(player: Address, card: Address, expectedLoanNumber: bigint) {
-  return getReclaimUndrawnInstruction({
-    expectedLoanNumber,
-    player: createNoopSigner(player),
-    card,
-    collection: COLLECTION,
-  });
-}
-
-export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
-  const loan = await fetchLoanForCard(card);
-  if (!loan) throw new Error("This Card has no Loan to take back.");
-  const build = async (ruleSet: Address | null) =>
-    exitTransaction(
-      loan,
-      wallet.address,
-      await reclaimInstructions({ loan, player: address(wallet.address), ruleSet }),
-    );
-  const bytes = loan.standard === "pnft" ? await pnftExitBytes(card, build) : await build(null);
-  return sendAndConfirm(await wallet.signTransaction(bytes));
 }
 
 export async function custodyOf(card: Address): Promise<Address> {

@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  buildSignedTransaction,
   type CollectorCryptSettleQuote,
   decodeConfig,
   decodeLoan,
@@ -41,10 +40,11 @@ import { describe, expect, it } from "vitest";
 import { attestDraw } from "../src/attestor";
 import { SettleBot } from "../src/bot";
 import type { CollectorCrypt, QuoteOutcome } from "../src/cc";
-import type { BotChain, SendResult } from "../src/chain";
+import type { BotChain } from "../src/chain";
 import { recordingLogger } from "../src/log";
 import { memorySettleState } from "../src/settle-state";
 import { CC_PROGRAM, OPEN_GATES, POLICY, USDC, USDC_MINT } from "./support";
+import { svmTransactions } from "./svm-chain";
 
 const sdkTest = (name: string) =>
   fileURLToPath(new URL(`../../../packages/sdk/test/${name}`, import.meta.url));
@@ -163,23 +163,7 @@ function svmBotChain(
     async getBalance(a) {
       return svm.getBalance(a) ?? 0n;
     },
-    async simulate() {
-      return { ok: true };
-    },
-    async send({ feePayer, instructions }): Promise<SendResult> {
-      const transaction = await buildSignedTransaction({
-        feePayer,
-        instructions,
-        blockhash: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n },
-        lookupTables,
-      });
-      const result = svm.sendTransaction(transaction);
-      svm.expireBlockhash();
-      if (result instanceof FailedTransactionMetadata) {
-        return { ok: false, error: `${result.err()}\n${result.meta().logs().join("\n")}` };
-      }
-      return { ok: true, signature: "litesvm" };
-    },
+    ...svmTransactions(svm, lookupTables),
   };
 }
 

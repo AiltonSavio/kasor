@@ -1,5 +1,5 @@
 import {
-  buildSignedTransaction,
+  type CardStandard,
   type Config,
   decodeConfig,
   FORFEITED_EVENT_DISCRIMINATOR,
@@ -14,14 +14,12 @@ import {
   LOAN_DISCRIMINATOR,
   type Loan,
   LoanState,
+  type LookupTables,
   RECLAIMED_EVENT_DISCRIMINATOR,
   type RuleSetSimulation,
   resolveAttempt,
   rpcAttemptChain,
   SETTLED_EVENT_DISCRIMINATOR,
-  STANDARD_LEGACY,
-  STANDARD_PNFT,
-  TransactionTooLargeError,
   waitForAttempt,
 } from "@kasor/sdk";
 import {
@@ -32,11 +30,10 @@ import {
   getBase64EncodedWireTransaction,
   getBase64Encoder,
   getSignatureFromTransaction,
-  type Instruction,
   isSolanaError,
   type Signature,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
-  type TransactionSigner,
+  type Transaction,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
 import { checkPnftTable, tableStateOf } from "./pnft-table";
@@ -91,15 +88,11 @@ export interface BotChain extends Chain {
   ): Promise<"confirmed" | "failed" | "unknown">;
   exitOf(loan: Address, loanNumber: bigint): Promise<LoanExit | null>;
   findAttestedDraw(loan: Address, attestorSignature: string): Promise<boolean>;
-  simulate(input: {
-    feePayer: TransactionSigner;
-    instructions: Instruction[];
-    standard: number;
-  }): Promise<SimulateResult>;
-  send(input: {
-    feePayer: TransactionSigner;
-    instructions: Instruction[];
-    standard: number;
+  simulateTransaction(transaction: Transaction): Promise<SimulateResult>;
+  lookupTableFor(standard: CardStandard): Promise<LookupTables | null>;
+  sendTransaction(input: {
+    transaction: Transaction;
+    lastValidBlockHeight: bigint;
     beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>;
   }): Promise<SendResult>;
 }
@@ -206,11 +199,6 @@ export function createChain(options: {
   const justSent = rpcAttemptChain(rpc, "recent");
   const sentEarlier = rpcAttemptChain(rpc, "history");
   const base58 = getBase58Decoder();
-  const tablesFor = (standard: number) =>
-    standard === STANDARD_PNFT || standard === STANDARD_LEGACY
-      ? options.pnftLookupTables
-      : options.lookupTables;
-
   const getAccount = async (address: Address, read?: { finalized?: boolean }): Promise<RawAccount | null> => {
     const account = await fetchEncodedAccount(rpc, address, {
       commitment: read?.finalized ? "finalized" : "confirmed",
@@ -218,6 +206,103 @@ export function createChain(options: {
     return account.exists
       ? { address, owner: account.programAddress, data: new Uint8Array(account.data) }
       : null;
+  };
+
+  const ourTables: Record<CardStandard, LookupTables | undefined> = {
+    core: options.lookupTables,
+    pnft: options.pnftLookupTables,
+    legacy: options.pnftLookupTables,
+  };
+  const json = (value: unknown) =>
+    JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+  const failed = (error: unknown) => ({
+    ok: false as const,
+    error: error instanceof Error ? error.message : String(error),
+    programError: programErrorName(error),
+  });
+
+  const simulated = async (transaction: Transaction): Promise<SimulateResult> => {
+    const { value } = await rpc
+      .simulateTransaction(getBase64EncodedWireTransaction(transaction), {
+        encoding: "base64",
+        commitment: "confirmed",
+        sigVerify: false,
+      })
+      .send();
+    if (!value.err) return { ok: true };
+    return {
+      ok: false,
+      error: `simulation failed ${json(value.err)}`,
+      programError: programErrorName({ logs: value.logs ?? [] }),
+      failedProgram: failedProgramFromLogs(value.logs ?? []),
+    };
+  };
+
+  const broadcast = async (
+    signed: Transaction,
+    lastValidBlockHeight: bigint,
+    beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>,
+  ): Promise<SendResult> => {
+    let signature: Signature;
+    let wire: ReturnType<typeof getBase64EncodedWireTransaction>;
+    try {
+      signature = getSignatureFromTransaction(signed);
+      wire = getBase64EncodedWireTransaction(signed);
+      if (options.dryRun) {
+        const { value } = await rpc
+          .simulateTransaction(wire, { encoding: "base64", commitment: "confirmed", sigVerify: false })
+          .send();
+        const logs = value.logs ?? [];
+        return {
+          ok: false,
+          error: `dry run, not sent: simulation ${value.err ? `failed ${json(value.err)}` : "succeeded"} (${value.unitsConsumed} compute units)`,
+          programError: programErrorName({ logs }),
+        };
+      }
+    } catch (error) {
+      return failed(error);
+    }
+    await beforeBroadcast?.({ signature, lastValidBlockHeight });
+    try {
+      await rpc.sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" }).send();
+    } catch (error) {
+      const definitive = isSolanaError(
+        error,
+        SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+      );
+      return definitive
+        ? failed(error)
+        : { ...failed(error), uncertain: { signature, lastValidBlockHeight } };
+    }
+    try {
+      const deadline = Date.now() + confirmTimeoutMs;
+      const waited = await waitForAttempt({ signature, lastValidBlockHeight }, justSent, {
+        more: () => Date.now() < deadline,
+        sleep: options.sleep,
+      });
+      const decided =
+        waited.outcome === "landed" || (waited.outcome === "not-landed" && waited.why === "refused")
+          ? waited
+          : await resolveAttempt({ signature, lastValidBlockHeight }, sentEarlier);
+      if (decided.outcome === "landed") return { ok: true, signature };
+      if (decided.outcome === "not-landed" && decided.why === "refused") {
+        return {
+          ok: false,
+          error: `${signature} failed: ${json(decided.err)}`,
+          programError: programErrorName(decided.err),
+        };
+      }
+      const error = `${signature} was not confirmed within ${confirmTimeoutMs} ms`;
+      if (decided.outcome === "not-landed")
+        return { ok: false, error: `${error}; it did not land before its blockhash expired` };
+      return { ok: false, error, uncertain: { signature, lastValidBlockHeight } };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+        uncertain: { signature, lastValidBlockHeight },
+      };
+    }
   };
 
   return {
@@ -311,122 +396,20 @@ export function createChain(options: {
       return outcome === "not-landed" ? "failed" : "unknown";
     },
 
-    async simulate({ feePayer, instructions, standard }) {
+    async simulateTransaction(transaction) {
       try {
-        const lifetime = await this.getLatestBlockhash();
-        const signed = await buildSignedTransaction({
-          feePayer,
-          instructions,
-          blockhash: lifetime,
-          lookupTables: tablesFor(standard),
-        });
-        const { value } = await rpc
-          .simulateTransaction(getBase64EncodedWireTransaction(signed), {
-            encoding: "base64",
-            commitment: "confirmed",
-            sigVerify: false,
-          })
-          .send();
-        if (!value.err) return { ok: true };
-        return {
-          ok: false,
-          error: `simulation failed ${JSON.stringify(value.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
-          programError: programErrorName({ logs: value.logs ?? [] }),
-          failedProgram: failedProgramFromLogs(value.logs ?? []),
-        };
+        return await simulated(transaction);
       } catch (error) {
-        return {
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-          programError: programErrorName(error),
-        };
+        return failed(error);
       }
     },
 
-    async send({ feePayer, instructions, standard, beforeBroadcast }) {
-      let signature: Signature;
-      let lastValidBlockHeight: bigint;
-      let wire: ReturnType<typeof getBase64EncodedWireTransaction>;
-      try {
-        const lifetime = await this.getLatestBlockhash();
-        lastValidBlockHeight = lifetime.lastValidBlockHeight;
-        const signed = await buildSignedTransaction({
-          feePayer,
-          instructions,
-          blockhash: lifetime,
-          lookupTables: tablesFor(standard),
-        });
-        signature = getSignatureFromTransaction(signed);
-        wire = getBase64EncodedWireTransaction(signed);
-        if (options.dryRun) {
-          const { value } = await rpc
-            .simulateTransaction(wire, { encoding: "base64", commitment: "confirmed", sigVerify: false })
-            .send();
-          const logs = value.logs ?? [];
-          return {
-            ok: false,
-            error: `dry run, not sent: simulation ${value.err ? `failed ${JSON.stringify(value.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}` : "succeeded"} (${value.unitsConsumed} compute units)`,
-            programError: programErrorName({ logs }),
-          };
-        }
-      } catch (error) {
-        if (error instanceof TransactionTooLargeError) {
-          return {
-            ok: false,
-            error: `the transaction is ${error.size} bytes, over the ${error.limit} byte limit, and was not sent`,
-            programError: TRANSACTION_TOO_LARGE,
-          };
-        }
-        return {
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-          programError: programErrorName(error),
-        };
-      }
-      await beforeBroadcast?.({ signature, lastValidBlockHeight });
-      try {
-        await rpc.sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" }).send();
-      } catch (error) {
-        const definitive = isSolanaError(
-          error,
-          SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
-        );
-        const failure = {
-          ok: false as const,
-          error: error instanceof Error ? error.message : String(error),
-          programError: programErrorName(error),
-        };
-        return definitive ? failure : { ...failure, uncertain: { signature, lastValidBlockHeight } };
-      }
-      try {
-        const deadline = Date.now() + confirmTimeoutMs;
-        const waited = await waitForAttempt({ signature, lastValidBlockHeight }, justSent, {
-          more: () => Date.now() < deadline,
-          sleep: options.sleep,
-        });
-        const decided =
-          waited.outcome === "landed" || (waited.outcome === "not-landed" && waited.why === "refused")
-            ? waited
-            : await resolveAttempt({ signature, lastValidBlockHeight }, sentEarlier);
-        if (decided.outcome === "landed") return { ok: true, signature };
-        if (decided.outcome === "not-landed" && decided.why === "refused") {
-          return {
-            ok: false,
-            error: `${signature} failed: ${JSON.stringify(decided.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
-            programError: programErrorName(decided.err),
-          };
-        }
-        const error = `${signature} was not confirmed within ${confirmTimeoutMs} ms`;
-        if (decided.outcome === "not-landed")
-          return { ok: false, error: `${error}; it did not land before its blockhash expired` };
-        return { ok: false, error, uncertain: { signature, lastValidBlockHeight } };
-      } catch (error) {
-        return {
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-          uncertain: { signature, lastValidBlockHeight },
-        };
-      }
+    async lookupTableFor(standard) {
+      return ourTables[standard] ?? null;
+    },
+
+    sendTransaction({ transaction, lastValidBlockHeight, beforeBroadcast }) {
+      return broadcast(transaction, lastValidBlockHeight, beforeBroadcast);
     },
   };
 }

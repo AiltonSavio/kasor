@@ -6,6 +6,8 @@ import {
   compileTransaction,
   compressTransactionMessageUsingAddressLookupTables,
   createTransactionMessage,
+  decompileTransactionMessage,
+  getCompiledTransactionMessageDecoder,
   getTransactionEncoder,
   type Instruction,
   pipe,
@@ -114,6 +116,20 @@ export async function buildSignedTransaction(input: {
 /** Size in bytes of a transaction on the wire; the packet limit is 1,232. */
 export function transactionSize(transaction: Transaction): number {
   return getTransactionEncoder().getSizeFromValue(transaction);
+}
+
+/**
+ * The instructions of a compiled transaction, with the accounts it looks up resolved against `lookupTables`. A table the
+ * transaction names and the caller did not give is an error.
+ */
+export function transactionInstructions(
+  transaction: Pick<Transaction, "messageBytes">,
+  lookupTables: LookupTables = {},
+): Instruction[] {
+  const compiled = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+  return [
+    ...decompileTransactionMessage(compiled, { addressesByLookupTableAddress: lookupTables }).instructions,
+  ];
 }
 
 const PROGRAMS = {

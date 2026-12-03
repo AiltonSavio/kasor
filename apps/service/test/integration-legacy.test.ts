@@ -369,7 +369,11 @@ maybe("a legacy NFT Loan end to end on mainnet's Token Metadata and cc_buyback",
     await settler.tick();
     w.setClock(loan.deadline + 3n);
     await settler.tick();
-    expect(sends[0]?.size, "the Settle without our table").toBeGreaterThan(PACKET_LIMIT);
+    const tooLarge = alerts.find((x) => x.event === "transaction-too-large")?.text ?? "";
+    const size = Number(/the transaction is (\d+) bytes/.exec(tooLarge)?.[1]);
+    console.log(`legacy Settle by the Bot without our table: ${size} bytes, not sent`);
+    expect(size, "the Settle without our table").toBeGreaterThan(PACKET_LIMIT);
+    expect(sends, "an Exit that does not fit is never handed to the chain").toEqual([]);
     const at = forfeitStart(loan.windowEnd, loan.drawnAt);
     w.setClock(at + 46n);
     await settler.tick();

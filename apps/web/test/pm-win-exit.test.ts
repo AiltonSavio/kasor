@@ -1,44 +1,76 @@
-import { PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@kasor/sdk";
+import { readFileSync } from "node:fs";
+import {
+  buildExit,
+  type Exit,
+  type ExitResult,
+  getReclaimWithDebtInstruction,
+  PM_AMM_PROGRAM_ADDRESS,
+  type PmMarket,
+  transactionInstructions,
+} from "@kasor/sdk";
 import {
   type Address,
   address,
-  appendTransactionMessageInstructions,
-  compileTransaction,
-  createTransactionMessage,
+  createNoopSigner,
   generateKeyPairSigner,
-  getTransactionEncoder,
   type Instruction,
-  pipe,
-  setTransactionMessageFeePayer,
-  setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { COLLECTION, USDC_MINT } from "../src/lib/config";
+import { exitToSign } from "../src/lib/exitChain";
 import type { OpenLoan } from "../src/lib/loans";
-import { collectAndRepay, collectAndRepayInstructions, netAfterRepay } from "../src/lib/pm/winExit";
-import { reclaimInstructions } from "../src/lib/standardTx";
-import { MAX_TRANSACTION_BYTES, TransactionTooLarge } from "../src/lib/txs";
+import { collectAndRepay, netAfterRepay } from "../src/lib/pm/winExit";
+import { MAX_TRANSACTION_BYTES } from "../src/lib/txs";
+import { memoryExitChain } from "./helpers/exit-accounts";
+
+const PNFT_METADATA = new Uint8Array(
+  Buffer.from(
+    JSON.parse(
+      readFileSync(
+        new URL("../../../programs/kasor/tests/fixtures/pnft/pnft_metadata.devnet.json", import.meta.url),
+        "utf8",
+      ),
+    ).data,
+    "base64",
+  ),
+);
+const TABLE = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
 
 const shape = (ix: Instruction) => ({
   program: ix.programAddress,
-  accounts: ix.accounts?.map((a) => [a.address, a.role]),
+  accounts: ix.accounts?.map((a) => a.address),
   data: Buffer.from(ix.data ?? []).toString("hex"),
 });
+const wallet = (address: Address) => ({ address, signTransaction: async (b: Uint8Array) => b }) as never;
 
-const sizeOf = (instructions: Instruction[]) =>
-  getTransactionEncoder().encode(
-    compileTransaction(
-      pipe(
-        createTransactionMessage({ version: 0 }),
-        (m) => setTransactionMessageFeePayer(player, m),
-        (m) =>
-          setTransactionMessageLifetimeUsingBlockhash(
-            { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never, lastValidBlockHeight: 0n },
-            m,
-          ),
-        (m) => appendTransactionMessageInstructions(instructions, m),
-      ),
-    ),
-  ).length;
+/** Takes the win and repays through the real builder, on a chain that holds this Loan. */
+async function winExit(of: OpenLoan, winnings: bigint, tables: Record<Address, Address[]> | null = null) {
+  let result: ExitResult | undefined;
+  const sent: Uint8Array[] = [];
+  const signature = await collectAndRepay(
+    wallet(player),
+    of,
+    { market, shown: winnings },
+    {
+      balance: async () => winnings,
+      build: async (exit) => {
+        result = await buildExit(memoryExitChain({ loan: of, metadata: PNFT_METADATA }, tables), exit);
+        return exitToSign(result);
+      },
+      send: async (bytes) => {
+        sent.push(bytes);
+        return "SIG";
+      },
+    },
+  );
+  if (!result?.ok) throw new Error("the Exit was not built");
+  return {
+    signature,
+    sent,
+    notes: result.notes,
+    instructions: transactionInstructions(result.transaction, tables ?? {}),
+  };
+}
 
 let player: Address;
 let market: PmMarket;
@@ -82,42 +114,36 @@ beforeAll(async () => {
 });
 
 describe("collecting winnings and repaying in one approval", () => {
-  it("redeems the whole winning balance first, then repays exactly as Repay does", async () => {
-    const instructions = await collectAndRepayInstructions({
-      loan,
-      player,
-      ruleSet: null,
-      market,
-      winnings: 9_510_419n,
+  it("redeems the whole winning balance first, then repays exactly as Repay does, under one compute limit", async () => {
+    const { instructions } = await winExit(loan, 9_510_419n);
+    expect(instructions).toHaveLength(3);
+    expect(Buffer.from(instructions[0]?.data ?? []).toString("hex")).toBe("0230570500");
+    expect(instructions[1]?.programAddress).toBe(PM_AMM_PROGRAM_ADDRESS);
+    expect(Buffer.from(instructions[1]?.data ?? []).toString("hex")).toBe("a1d7183b0eecf2dd131e910000000000");
+    const repay = await getReclaimWithDebtInstruction({
+      player: createNoopSigner(player),
+      card: loan.card,
+      collection: COLLECTION,
+      usdcMint: USDC_MINT,
+      expectedLoanNumber: loan.loanNumber,
     });
-    expect(instructions[0]?.programAddress).toBe(PM_AMM_PROGRAM_ADDRESS);
-    expect(Buffer.from(instructions[0]?.data ?? []).toString("hex")).toBe("a1d7183b0eecf2dd131e910000000000");
-    expect(instructions.slice(1).map(shape)).toEqual(
-      (await reclaimInstructions({ loan, player, ruleSet: null })).map(shape),
-    );
+    expect(shape(instructions[2] as Instruction)).toEqual(shape(repay));
   });
 
   it("fits in one transaction for a Card of the first kind, with no lookup table", async () => {
-    const instructions = await collectAndRepayInstructions({
-      loan,
-      player,
-      ruleSet: null,
-      market,
-      winnings: 1n,
-    });
-    expect(sizeOf(instructions)).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
+    const { sent } = await winExit(loan, 1n);
+    expect(sent[0]?.length).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
   });
 
-  it("fits for a programmable NFT too, with no lookup table at all (the exit also has the pNFT table)", async () => {
-    const ruleSet = (await generateKeyPairSigner()).address;
-    const instructions = await collectAndRepayInstructions({
-      loan: { ...loan, standard: "pnft" },
-      player,
-      ruleSet,
-      market,
-      winnings: 1n,
-    });
-    expect(sizeOf(instructions)).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
+  it("fits for a programmable NFT too, with no lookup table at all, so an unreachable table does not stop it", async () => {
+    const { sent, notes } = await winExit({ ...loan, standard: "pnft" }, 1n);
+    expect(sent[0]?.length).toBeLessThanOrEqual(MAX_TRANSACTION_BYTES);
+    expect(notes.lookupTable.state).toBe("unloadable");
+  });
+
+  it("goes out on our lookup table when it loads", async () => {
+    const { notes } = await winExit({ ...loan, standard: "pnft" }, 1n, { [TABLE]: [USDC_MINT, player] });
+    expect(notes.lookupTable).toEqual({ state: "used" });
   });
 
   it("says what stays in the wallet: the winnings less what is owed, and never less than nothing", () => {
@@ -127,38 +153,31 @@ describe("collecting winnings and repaying in one approval", () => {
 });
 
 describe("taking winnings and repaying, as sent", () => {
-  const wallet = (address: Address) => ({ address, signTransaction: async (b: Uint8Array) => b }) as never;
-  function seams(options: { balance?: bigint; tooLargeWithoutTable?: boolean; noTable?: boolean } = {}) {
-    const built: { instructions: Instruction[]; tables?: object }[] = [];
+  function seams(options: { balance?: bigint } = {}) {
+    const asked: Exit[] = [];
     const deps = {
       balance: vi.fn(async () => options.balance ?? 20_000_000n),
-      unsigned: vi.fn(async (_payer: Address, instructions: Instruction[], tables?: object) => {
-        built.push({ instructions, tables });
-        if (options.tooLargeWithoutTable && !tables) throw new TransactionTooLarge();
+      build: vi.fn(async (exit: Exit) => {
+        asked.push(exit);
         return new Uint8Array([1]);
       }),
-      pnftTable: vi.fn(async () => {
-        if (options.noTable) throw new Error("capabilities unreachable");
-        return { T: [] };
-      }),
-      pnftExitBytes: vi.fn(async (_card: Address, build: (ruleSet: Address | null) => Promise<Uint8Array>) =>
-        build(player),
-      ),
       send: vi.fn(async () => "SIG"),
     };
-    return { deps, built };
+    return { deps, asked };
   }
 
   it("takes every winning token the wallet holds in the market and repays only this Card's Loan (two Loans, one market)", async () => {
-    const { deps, built } = seams({ balance: 20_000_000n });
+    const { deps, asked } = seams({ balance: 20_000_000n });
     expect(await collectAndRepay(wallet(player), loan, { market, shown: 20_000_000n }, deps)).toBe("SIG");
-    const [claim, ...repay] = built[0]?.instructions ?? [];
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ kind: "reclaim", card: loan.card, loanNumber: 3n, by: player });
+    const claims = asked[0]?.first?.instructions ?? [];
+    expect(claims).toHaveLength(1);
     expect(
-      Buffer.from(claim?.data ?? [])
+      Buffer.from(claims[0]?.data ?? [])
         .toString("hex")
         .slice(16),
     ).toBe("002d310100000000");
-    expect(repay.map(shape)).toEqual((await reclaimInstructions({ loan, player, ruleSet: null })).map(shape));
   });
 
   it("reads the winnings again just before signing, and stops when they changed since the screen read them", async () => {
@@ -166,22 +185,7 @@ describe("taking winnings and repaying, as sent", () => {
     await expect(collectAndRepay(wallet(player), loan, { market, shown: 20_000_000n }, deps)).rejects.toThrow(
       /changed/,
     );
+    expect(deps.build).not.toHaveBeenCalled();
     expect(deps.send).not.toHaveBeenCalled();
-  });
-
-  it("builds a pNFT exit without a lookup table when it fits, so an unreachable table does not stop it", async () => {
-    const { deps, built } = seams({ noTable: true });
-    const pnft = { ...loan, standard: "pnft" as const };
-    expect(await collectAndRepay(wallet(player), pnft, { market, shown: 20_000_000n }, deps)).toBe("SIG");
-    expect(deps.pnftTable).not.toHaveBeenCalled();
-    expect(built.map((b) => b.tables)).toEqual([undefined]);
-  });
-
-  it("asks for the pNFT table only when the exit does not fit without it", async () => {
-    const { deps, built } = seams({ tooLargeWithoutTable: true });
-    const pnft = { ...loan, standard: "pnft" as const };
-    expect(await collectAndRepay(wallet(player), pnft, { market, shown: 20_000_000n }, deps)).toBe("SIG");
-    expect(deps.pnftTable).toHaveBeenCalledTimes(1);
-    expect(built.map((b) => b.tables)).toEqual([undefined, { T: [] }]);
   });
 });

@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => ({
   sent: [] as Uint8Array[],
   tableData: new Uint8Array(),
   metadata: new Uint8Array(),
+  state: "drawn" as "drawn" | "deposited",
 }));
 
 vi.mock("@kasor/service", async (importOriginal) => {
@@ -64,26 +65,15 @@ vi.mock("../src/lib/chain", async (importActual) => ({
         value: { blockhash: "4NCYB3kRT8sCNodPNuCZo8VUh4xqpxM4iPDvpnZhYfPw", lastValidBlockHeight: 1n },
       }),
     }),
-    getMultipleAccounts: () => ({
-      send: async () => ({
-        value: [{ data: [Buffer.from(hoisted.metadata).toString("base64"), "base64"] }],
-      }),
-    }),
     getAccountInfo: (a: string) => ({
-      send: async () => ({
-        value: {
-          data: [
-            Buffer.from(a === TABLE ? hoisted.tableData : new Uint8Array(8)).toString("base64"),
-            "base64",
-          ],
-        },
-      }),
+      send: async () => {
+        if (a === TABLE)
+          return { value: { data: [Buffer.from(hoisted.tableData).toString("base64"), "base64"] } };
+        const { rpcAccount } = await import("./helpers/exit-accounts");
+        return { value: await rpcAccount(a, { loan: LOAN(hoisted.state), metadata: hoisted.metadata }) };
+      },
     }),
   },
-}));
-vi.mock("@kasor/sdk", async (importActual) => ({
-  ...(await importActual<typeof import("@kasor/sdk")>()),
-  policyRentDestination: () => "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
 }));
 vi.mock("../src/lib/draw", () => ({
   requestCustodyQuote: async () => ({
@@ -152,6 +142,7 @@ beforeEach(async () => {
   w.state.accounts.set(FOUNDATION_RULE_SET_ADDRESS, PNFT_RULE_SET);
   hoisted.world = w;
   hoisted.failNextRead = false;
+  hoisted.state = "drawn";
   hoisted.sent = [];
   hoisted.metadata = new Uint8Array(Buffer.from(flat("pnft_metadata.devnet"), "base64"));
   const entries = await getPnftLookupTableAddresses({
@@ -219,7 +210,8 @@ describe("an exit on a pNFT Loan with new pNFT lending closed", () => {
       });
 
       it("Take back works", async () => {
-        const { reclaimUndrawn } = await import("../src/lib/txs");
+        hoisted.state = "deposited";
+        const { reclaimUndrawn } = await import("../src/lib/exits");
         await expect(reclaimUndrawn(wallet, MINT)).resolves.toBe("sig");
       });
 

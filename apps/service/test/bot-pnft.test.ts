@@ -235,6 +235,17 @@ describe("a pNFT Loan at its Deadline", () => {
       ]);
     });
 
+    it("warns at the Card read on a pass that builds nothing, and alerts only once something is built", async () => {
+      const h = await unreadable();
+      h.quote = () =>
+        ({ kind: "unavailable", cause: "rate-limited", status: 429, detail: "slow down" }) as never;
+      h.at(603);
+      await h.bot.tick();
+      expect(h.events("rule-set-unreadable")).toHaveLength(1);
+      expect(h.simulated).toEqual([]);
+      expect(raised(h)).toEqual([]);
+    });
+
     it("applies the same choice to a forfeiture", async () => {
       const h = await unreadable();
       h.simulateResult = refusesFoundation;
@@ -416,7 +427,6 @@ describe("what the Bot will not guess", () => {
     const h = await Harness.createPnft({}, BIG);
     h.pnftTable = false;
     h.bot = h.build(BIG);
-    h.sendResult = () => ({ ok: false, error: "1,482 bytes", programError: "transaction-too-large" });
     await h.bot.tick();
     h.at(603);
     await h.bot.tick();
@@ -429,14 +439,15 @@ describe("what the Bot will not guess", () => {
 
   it("alerts a transaction that does not fit, and does not forfeit for it", async () => {
     const h = await discovered();
-    h.sendResult = () => ({
-      ok: false,
-      error: "the transaction is 1,290 bytes, over the 1,232 limit",
-      programError: "transaction-too-large",
-    });
+    h.tablesUnloadable = true;
     h.at(603);
     await h.bot.tick();
-    expect(h.alerts.filter((a) => a.event === "transaction-too-large")).toHaveLength(1);
+    expect(h.sent, "nothing is signed or handed to the chain").toEqual([]);
+    const told = h.alerts.filter((a) => a.event === "transaction-too-large");
+    expect(told).toHaveLength(1);
+    expect(told[0]?.text).toMatch(
+      /\(the transaction is \d{4} bytes, over the 1232 byte limit, and was not sent\)/,
+    );
     h.now = SEND + 10;
     await h.bot.tick();
     expect(h.alerts.map((a) => a.event)).not.toContain("forfeit-sent");
@@ -446,10 +457,23 @@ describe("what the Bot will not guess", () => {
   it("alerts a forfeit that does not fit and retries it later", async () => {
     const h = await discovered();
     h.quote = () => noCover;
-    h.sendResult = () => ({ ok: false, error: "too large", programError: "transaction-too-large" });
+    h.buildExit = async () => ({
+      ok: false,
+      reason: "does-not-fit",
+      detail: "too large",
+      standard: "pnft",
+      size: 1_290,
+      lookupTable: { state: "used" },
+    });
+    h.bot = h.build(BIG);
+    await h.bot.tick();
     h.now = SEND;
     await h.bot.tick();
     expect(raised(h)).toEqual(["transaction-too-large"]);
+    expect(h.alerts.find((a) => a.event === "transaction-too-large")?.text).toContain(
+      "does not fit in one transaction (the transaction is 1290 bytes, over the 1232 byte limit, and was not sent)",
+    );
+    expect(h.sent).toEqual([]);
     expect(h.loans.size).toBe(1);
   });
 

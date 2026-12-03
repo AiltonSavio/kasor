@@ -11,8 +11,8 @@ import { address, generateKeyPair, getBase64Decoder, getBase64Encoder, type Inst
 import { describe, expect, it } from "vitest";
 import type { QuoteFailure, QuoteOutcome } from "../src/cc";
 import type { LoanExit } from "../src/chain";
-import { Harness, T0 } from "./bot-harness";
-import { CARD, REAL_QUOTE, TREASURY_WALLET, USDC_MINT } from "./support";
+import { CORE_TABLE, Harness, T0 } from "./bot-harness";
+import { CARD, REAL_QUOTE, TREASURY_WALLET, UNSET_TREASURY, USDC_MINT } from "./support";
 
 const CARD_B = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
 const CARD_C = address("HZ5diKa4mpoTfoWvCqZcvs2bcx396VcDt7Agf62u66DV");
@@ -97,12 +97,41 @@ describe("forfeiting an unpaid Loan", () => {
     expect(h.events("loan-forfeit-sent")).toHaveLength(1);
   });
 
+  it("sends nothing while the Config names no Treasury, and says so as a failed forfeiture", async () => {
+    const h = await discovered();
+    h.config = { treasury: UNSET_TREASURY };
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.events("forfeit-failed")[0]?.fields).toMatchObject({
+      error: "the Config names no Treasury",
+      programError: "TreasuryNotSet",
+    });
+    expect(h.alerts.find((a) => a.event === "forfeit-failed")?.text).toContain("failed: TreasuryNotSet.");
+    expect(h.loans.size).toBe(1);
+  });
+
+  it("an Exit the Bot cannot sign is a failed forfeiture, never a half-signed send", async () => {
+    const h = await discovered();
+    h.signer = { ...h.signer, signTransactions: async () => [{}] } as never;
+    h.bot = h.build(BIG);
+    await h.bot.tick();
+    h.now = SEND;
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.events("loan-job-failed")).toEqual([]);
+    expect(h.events("forfeit-failed")[0]?.fields.error).toMatch(/is not signed by .*: it was not sent/);
+    expect(h.alerts.map((a) => a.event)).toContain("forfeit-failed");
+  });
+
   it("moves the Card to the Config's Treasury with the Bot as caller, paying nothing and naming no buyer", async () => {
     const h = await discovered();
     h.now = SEND;
     await h.bot.tick();
     const sent = h.sent[0];
     expect(sent?.feePayer.address).toBe(h.signer.address);
+    expect(sent?.signed, "the Bot's signature is on what it hands to the chain").toBe(true);
+    expect(sent?.tables).toEqual([CORE_TABLE]);
     const instructions = sent?.instructions ?? [];
     expect(instructions.map((i) => i.programAddress)).toEqual([
       "ComputeBudget111111111111111111111111111111",
