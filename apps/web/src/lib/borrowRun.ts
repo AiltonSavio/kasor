@@ -1,7 +1,8 @@
-import { type Address, address, type Signature } from "@solana/kit";
+import { type AttemptChain, drawDeadline, drawFee, resolveAttempt, rpcAttemptChain } from "@kasor/sdk";
+import { type Address, address } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "./attestMessages";
-import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
+import { drawLimit, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
 import {
   definitelyNotLanded,
@@ -143,19 +144,6 @@ export const OPEN_UNCONFIRMED =
 export const OPEN_BORROW_UNCONFIRMED =
   "We could not confirm your borrow. If it went through, the money is in your wallet: your Card checks with Solana, and the split screen takes the seat from your wallet.";
 
-type SignatureStatus = { err: unknown; confirmed: boolean } | undefined;
-
-async function readStatus(signature: string): Promise<SignatureStatus> {
-  const [s] = (
-    await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send()
-  ).value;
-  if (!s) return undefined;
-  return {
-    err: s.err,
-    confirmed: s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized",
-  };
-}
-
 export async function openBorrowedSeat(input: {
   wallet: AppWallet;
   open: SeatOpen;
@@ -163,15 +151,13 @@ export async function openBorrowedSeat(input: {
   deps?: {
     prepare?: typeof prepareOpenSplit;
     send?: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
-    status?: (signature: string) => Promise<SignatureStatus>;
-    height?: () => Promise<bigint>;
+    chain?: AttemptChain;
   };
 }): Promise<BorrowOutcome> {
   const { wallet, open } = input;
   const prepare = input.deps?.prepare ?? prepareOpenSplit;
   const send = input.deps?.send ?? sendAndConfirm;
-  const status = input.deps?.status ?? readStatus;
-  const height = input.deps?.height ?? (() => rpc.getBlockHeight({ commitment: "confirmed" }).send());
+  const chain = input.deps?.chain ?? rpcAttemptChain(rpc, "history");
   const seat = { machine: open.machine, question: open.question, answer: open.answer };
   const again = (words: FailedWords, retry: Partial<SeatOpen> = {}): BorrowOutcome => ({
     ok: true,
@@ -186,12 +172,9 @@ export async function openBorrowedSeat(input: {
   if (open.attempt) {
     const { attempt } = open;
     try {
-      let seen = await status(attempt.signature);
-      if (!seen && (await height()) > attempt.lastValidBlockHeight) seen = await status(attempt.signature);
-      else if (!seen) return unsure(attempt);
-      // only a confirmed answer is final: a failure seen at processed may be a fork that is dropped
-      if (seen && !seen.confirmed) return unsure(attempt);
-      if (seen && !seen.err) return { ok: true, seat: attempt.split };
+      const was = await resolveAttempt(attempt, chain);
+      if (was.outcome === "unknown") return unsure(attempt);
+      if (was.outcome === "landed") return { ok: true, seat: attempt.split };
     } catch {
       return unsure(attempt);
     }
@@ -260,7 +243,7 @@ export async function preflight(input: {
   phoenixState?: (wallet: string) => Promise<unknown>;
 }): Promise<Preflight> {
   const { limits, reveal, choice } = input;
-  const range = drawRange(reveal.buyback, limits.limits);
+  const { range } = drawLimit(reveal.buyback, limits.limits);
   if (!range || choice.principal < range.min || choice.principal > range.max) {
     return { ok: false, message: "That amount is not one this Card allows. Go back and choose another." };
   }
@@ -273,6 +256,8 @@ export async function preflight(input: {
   if (choice.email !== undefined && readEmail(choice.email).kind !== "ok") {
     return { ok: false, message: "That email address does not look right. Fix it or leave it out." };
   }
+  // On mainnet the trade is a real Phoenix order in the Player's main account: a position they already hold in the market
+  // would net with the Loan's, so the Loan is refused here, before anything is signed.
   if (NETWORK === "mainnet" && "side" in choice) {
     let refusal: string | undefined;
     try {
@@ -317,7 +302,7 @@ export async function preflight(input: {
   }
   const windowEnd = BigInt(Math.floor(endsAt.getTime() / 1000));
   const now = input.now ?? BigInt(Math.floor(Date.now() / 1000));
-  const deadline = deadlineFor(now, windowEnd, limits.limits);
+  const deadline = drawDeadline({ limits: limits.limits, windowEnd, now });
   if (!deadline.ok || deadline.deadline < choice.minDeadline) {
     return {
       ok: false,
@@ -368,6 +353,14 @@ export async function preflight(input: {
   }
 }
 
+/**
+ * The Deposit, the Quote that names the Custody, the Attestor's signature, the Draw and the simulated trade, stopping
+ * at the first thing that fails. `resume` skips the Deposit for a Card already in its Custody.
+ *
+ * The Deposit comes before the Quote because Collector Crypt quotes only a Custody that holds the Card. A Quote close to its
+ * end is waited out (quoteWait.ts): before the Deposit when this browser was handed it for an earlier borrow, after it when
+ * it is the one Collector Crypt hands back.
+ */
 export async function runBorrow(input: {
   wallet: AppWallet;
   limits: LimitsRead;
@@ -462,7 +455,7 @@ export async function runBorrow(input: {
       onProgress({ step: "borrow", approving: false });
       quote = await requestCustodyQuote(card);
     }
-    const range = drawRange(BigInt(quote.price), limits.limits);
+    const { range } = drawLimit(BigInt(quote.price), limits.limits);
     if (!range || choice.principal > range.max) {
       throw new Error(
         "The Quote's price allows a smaller amount to borrow. Go back and choose a smaller amount.",
@@ -474,7 +467,7 @@ export async function runBorrow(input: {
     }
     const shown = {
       termsVersion: DRAW_TERMS_VERSION,
-      maxFee: feeFor(choice.principal, limits.limits.feeBps),
+      maxFee: drawFee(choice.principal, limits.limits.feeBps),
       minDeadline: choice.minDeadline,
     };
     const refusal = (attested: Extract<Awaited<ReturnType<typeof requestAttestedDraw>>, { ok: false }>) => ({
@@ -662,7 +655,6 @@ export async function runBorrow(input: {
       price: fetchMarketPrice,
     });
   } catch (e) {
-    // only Back stops a run: a wallet that declines throws an AbortError too, and reads as a decline
     if (isStopped(e) && signal?.aborted) {
       return { ok: false, deposited, message: "The borrow was stopped.", stopped: true };
     }

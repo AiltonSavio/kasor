@@ -1,6 +1,6 @@
+import { type DrawLimits, largestDraw } from "@kasor/sdk";
 import { CcError } from "./cc";
 import { NETWORK, type Network } from "./config";
-import { maxDraw } from "./money";
 import { MIXED_NAMES, PACK_NAMES } from "./packNames";
 import { pouchFor } from "./pouches";
 
@@ -11,6 +11,7 @@ export const TIER_KEYS: TierKey[] = ["common", "uncommon", "rare", "epic"];
 
 export type Tier = { key: TierKey; odds: number; from: number; to: number; stock: number };
 
+/** `cc`: the values of Collector Crypt's own "Category" attribute on a card that count as this franchise. */
 export type Category = { id: string; label: string; order: number; chip: string; cc?: readonly string[] };
 
 export const CATEGORIES: readonly Category[] = [
@@ -76,6 +77,11 @@ export function withContents(
   });
 }
 
+/**
+ * The category of a machine: its code without the partner prefix (`ei`, `e`) and without `_<price>` at the end, looked up in the
+ * table. Collector Crypt's own `menuCategory` is not used: it files partner One Piece under "iGame" and gives the sports none. A
+ * code the table does not know gets a category of its own, named from the machine's name and sorted after the known ones.
+ */
 export function categoryOf(code: string, apiName?: string): Category {
   const base = /^([a-z]+?)(?:_[a-z0-9]+)*?_\d+$/.exec(code)?.[1] ?? code;
   for (const key of [base, base.replace(/^ei/, ""), base.replace(/^e/, "")]) {
@@ -150,12 +156,29 @@ export function parseMachines(body: unknown): Pack[] {
 const notOffered = (code: string, apiName: string | undefined) =>
   /^(test|static|sweet)/i.test(code) || /cnft/i.test(code) || /test/i.test(apiName ?? "");
 
+/**
+ * The one place that decides how the pack list is made on each network.
+ * - devnet: most machines are broken, so each candidate is asked with a throwaway `generatePack` whether it can be
+ *   ripped, and Collector Crypt's partner machines (`ei...`) are offered, since they are the only ones that rip at some
+ *   prices there.
+ * - mainnet: no made-up pack requests go to Collector Crypt's live service. Only its own public machines are offered,
+ *   chosen by stock alone; a rip that finds one empty reports it (`markEmpty`) and it drops out.
+ */
 export function packPolicy(network: Network): { probe: boolean; partnerMachines: boolean } {
   return network === "mainnet"
     ? { probe: false, partnerMachines: false }
     : { probe: true, partnerMachines: true };
 }
 
+/**
+ * Every machine worth probing, in the order the pack row shows them: by category (the table's order), then price, then
+ * Collector Crypt's own public machine before a partner's, the better buyback, and the code, so the order is the same on every
+ * load. A machine qualifies when every tier it can draw from has stock. There is no price ceiling: each pack states what can
+ * be borrowed against it (`packBorrowUpTo`), the largest single Loan included.
+ *
+ * `stock` alone does not say a machine can be ripped (devnet's pokemon_250 lists 424 common cards and answers "Machine is
+ * empty"), so these are candidates; `offeredPacks` keeps the ones a probe confirmed.
+ */
 export function candidates(
   packs: Pack[],
   names: Record<string, string> = {},
@@ -201,11 +224,11 @@ export function offeredPacks(list: Pack[], rippable: ReadonlySet<string>): Pack[
   return list.filter((p) => rippable.has(p.code));
 }
 
-export function packBorrowUpTo(pack: Pack, limits: { maxDrawBps: number; maxLoan: bigint }): bigint {
+export function packBorrowUpTo(pack: Pack, limits: Pick<DrawLimits, "maxDrawBps" | "maxLoan">): bigint {
   const buyback =
     (BigInt(Math.round(commonRange(pack).to * 1_000_000)) * BigInt(Math.round(pack.buybackPct * 100))) /
     10_000n;
-  return (maxDraw(buyback, limits.maxDrawBps, limits.maxLoan) / CENT) * CENT;
+  return largestDraw({ price: buyback, limits, step: CENT }).max;
 }
 
 export const commonRange = (p: Pack) => {

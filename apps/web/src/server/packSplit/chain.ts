@@ -15,7 +15,9 @@ import {
   KASOR_PROGRAM_ADDRESS,
   PACK_SPLIT_DISCRIMINATOR,
   type PackSplit,
+  rpcAttemptChain,
   SplitState,
+  waitForAttempt,
 } from "@kasor/sdk";
 import {
   type Address,
@@ -87,14 +89,12 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     return address(holder);
   };
 
+  const justSent = rpcAttemptChain(rpc, "recent");
   async function confirmed(signature: Signature) {
-    for (let i = 0; i < 60; i++) {
-      const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-      if (status?.err) throw new Error(`transaction ${signature} failed: ${JSON.stringify(status.err)}`);
-      if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
-        return signature;
-      await new Promise((r) => setTimeout(r, 1_000));
-    }
+    const decided = await waitForAttempt({ signature }, justSent, { more: (looks) => looks < 60 });
+    if (decided.outcome === "landed") return signature;
+    if (decided.outcome === "not-landed" && decided.why === "refused")
+      throw new Error(`transaction ${signature} failed: ${JSON.stringify(decided.err)}`);
     throw new Error(`transaction ${signature} was not confirmed`);
   }
 

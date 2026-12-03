@@ -1,6 +1,3 @@
-// Repay, Take back and Give up read the rule set the way the program and the Bot do: a Metadata that a stricter reader refuses
-// (a token standard Metaplex does not define) still gives an exit, built with whichever of the Foundation's rule set and none
-// the network accepts. The strict decoder stopped the Player here before.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { decodePnftMetadata, FOUNDATION_RULE_SET_ADDRESS } from "@kasor/sdk";
@@ -122,7 +119,6 @@ const real = new Uint8Array(
 const MINT = decodePnftMetadata(real)?.mint as Address;
 const PLAYER = address("2dAL1c2HuXeMxZseLR1J7QiuP4ANCWMU3N9eMukL7zow");
 
-/** The real Metadata with a token standard Metaplex does not define: the strict decoder refuses it, the lenient one says unknown. */
 function undefinedStandard(): Uint8Array {
   const d = new Uint8Array(real);
   const view = new DataView(d.buffer);
@@ -177,14 +173,6 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     await expect(reclaimWithDebt(wallet, LOAN("drawn"))).resolves.toBe("sig");
     expect(hoisted.sent).toHaveLength(1);
     expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(true);
-  });
-
-  it("Repay falls back to none when only that simulates", async () => {
-    hoisted.acceptCall = 1;
-    const { reclaimWithDebt } = await import("../src/lib/exits");
-    await reclaimWithDebt(wallet, LOAN("drawn"));
-    expect(hoisted.simulated).toHaveLength(2);
-    expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(false);
   });
 
   it("Take back sends too", async () => {
@@ -252,9 +240,19 @@ describe("an exit on a Metadata only the lenient reader places", () => {
   });
 
   it("stops with a plain sentence when the network accepts neither", async () => {
-    const { buildForRuleSet, CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
-    await expect(
-      buildForRuleSet(MINT, async () => new Uint8Array([1]), { simulate: async () => "rule-set-refused" }),
-    ).rejects.toThrow(CANNOT_BE_MOVED);
+    hoisted.acceptCall = -1;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    const { CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
+    await expect(reclaimWithDebt(wallet, LOAN("drawn"))).rejects.toThrow(CANNOT_BE_MOVED);
+    expect(hoisted.simulated).toHaveLength(2);
+    expect(hoisted.sent).toHaveLength(0);
+  });
+
+  it("stops with a plain sentence when the Card has no Metadata", async () => {
+    hoisted.metadata = undefined;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    const { DETAILS_UNREADABLE } = await import("../src/lib/ruleSet");
+    await expect(reclaimWithDebt(wallet, LOAN("drawn"))).rejects.toThrow(DETAILS_UNREADABLE);
+    expect(hoisted.sent).toHaveLength(0);
   });
 });

@@ -1,6 +1,10 @@
 //   PLAYER_KEY=player.json CARD=<address> PRINCIPAL_USDC=20 [ATTESTOR_URL=http://127.0.0.1:8787] [DRY_RUN=1] \
 //     [MIN_DEADLINE=<unix seconds>] pnpm devnet-attest
-import { decodeLoan, findKasorPda, KASOR_PROGRAM_ADDRESS, TERMS_VERSION } from "@kasor/sdk";
+// ATTESTOR_URL is the base the path `/attest` is added to: the service's own server, or `http://localhost:3111/api` for
+// the web app's route. The request carries the terms the Player accepts, as the browser sends them: this build's terms
+// version, the fee the Config implies as the most accepted, and MIN_DEADLINE as the earliest Deadline accepted (default:
+// a minute from now, which accepts any Deadline the program can set).
+import { decodeLoan, drawFee, findKasorPda, KASOR_PROGRAM_ADDRESS, TERMS_VERSION } from "@kasor/sdk";
 import { fetchEncodedAccount } from "@solana/kit";
 import { createCollectorCrypt } from "../src/cc";
 import { createChain } from "../src/chain";
@@ -12,7 +16,7 @@ const principal = BigInt(Math.round(Number(process.env.PRINCIPAL_USDC ?? "20") *
 const url = process.env.ATTESTOR_URL ?? "http://127.0.0.1:8787";
 const dryRun = process.env.DRY_RUN === "1";
 const { limits } = await createChain({ rpcUrl: RPC }).getConfig();
-const maxFee = (principal * BigInt(limits.feeBps) + 9_999n) / 10_000n;
+const maxFee = drawFee(principal, limits.feeBps);
 const minDeadline = BigInt(process.env.MIN_DEADLINE ?? Math.floor(Date.now() / 1000) + 60);
 
 const [custody] = await findKasorPda("custody", card);

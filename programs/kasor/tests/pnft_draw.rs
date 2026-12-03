@@ -4,7 +4,7 @@ use common::*;
 use kasor::state::LoanState;
 use solana_sdk::{pubkey::Pubkey, signature::Signer};
 
-fn refused(s: &mut PnftSetup, d: &PnftDraw, reason: &str, what: &str) {
+fn refused(s: &mut PnftSetup, d: &CardDraw, reason: &str, what: &str) {
     let config_before = config_bytes(&s.w);
     let usdc_before = s.w.h.token_balance(&s.player_usdc);
     let pool_before = s.w.h.token_balance(&pool_token());
@@ -25,74 +25,6 @@ fn refused(s: &mut PnftSetup, d: &PnftDraw, reason: &str, what: &str) {
 }
 
 #[test]
-fn a_valid_draw_pays_the_principal_and_draws_the_loan() {
-    let mut s = pnft_deposited();
-    let pool_before = s.w.h.token_balance(&pool_token());
-    let logs = s.draw(&PnftDraw::valid()).expect("a valid Draw");
-    println!("CU draw_pnft: {}", program_cu(&logs));
-    let l = s.loan().unwrap();
-    assert_eq!(l.state, LoanState::Drawn);
-    assert_eq!(
-        l.standard, STANDARD_PNFT,
-        "the standard is written once, at the Deposit"
-    );
-    assert_eq!(l.principal, 30 * USDC);
-    assert_eq!(l.fee, 300_000, "1% rounded up");
-    assert_eq!(l.floor, 50 * USDC);
-    assert_eq!(l.card, s.k.mint);
-    assert_eq!(s.w.h.token_balance(&s.player_usdc), 30 * USDC);
-    assert_eq!(s.w.h.token_balance(&pool_token()), pool_before - 30 * USDC);
-    assert_eq!(config(&s.w).outstanding_principal, 30 * USDC);
-}
-
-#[test]
-fn the_draws_shared_refusals_hold_for_a_pnft() {
-    let mut s = pnft_deposited();
-    let mut d = PnftDraw::valid();
-    d.loan_number = Some(2);
-    refused(&mut s, &d, "LoanNumberMismatch", "a wrong Loan number");
-
-    let mut s = pnft_deposited();
-    let mut d = PnftDraw::valid();
-    d.principal = 31 * USDC;
-    d.price = 40 * USDC;
-    refused(
-        &mut s,
-        &d,
-        "AboveShareLimit",
-        "a principal above the share of the price",
-    );
-
-    let mut s = pnft_deposited();
-    let mut d = PnftDraw::valid();
-    d.window_end = NOW - 1;
-    refused(
-        &mut s,
-        &d,
-        "WindowEndOutOfBounds",
-        "a window that has ended",
-    );
-
-    let mut s = pnft_deposited();
-    let ix = set_paused_ix(&s.w.admin.pubkey(), true);
-    s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
-    refused(&mut s, &PnftDraw::valid(), "Paused", "a paused Config");
-}
-
-#[test]
-fn a_quote_for_another_asset_is_refused() {
-    let mut s = pnft_deposited();
-    let mut d = PnftDraw::valid();
-    d.signed_asset = Some(Pubkey::new_unique());
-    refused(
-        &mut s,
-        &d,
-        "QuoteMessageMismatch",
-        "a Quote signed for another mint",
-    );
-}
-
-#[test]
 fn the_pnft_must_be_in_the_custody() {
     let mut s = pnft_deposited();
     let token = s.k.custody_token;
@@ -101,7 +33,7 @@ fn the_pnft_must_be_in_the_custody() {
     });
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "PnftNotInCustody",
         "the token account is owned by another",
     );
@@ -111,7 +43,7 @@ fn the_pnft_must_be_in_the_custody() {
         .patch(&token, |d| d[64..72].copy_from_slice(&0u64.to_le_bytes()));
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "PnftNotInCustody",
         "an empty token account",
     );
@@ -123,7 +55,7 @@ fn the_pnft_must_be_in_the_custody() {
     });
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "PnftEncumbered",
         "an SPL delegate on the Custody's account",
     );
@@ -139,7 +71,7 @@ fn the_rule_set_is_read_from_the_metadata_at_the_draw() {
     });
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "RuleSetNotAllowed",
         "the Metadata was repointed",
     );
@@ -151,7 +83,7 @@ fn the_rule_set_is_read_from_the_metadata_at_the_draw() {
         d[at + 1..at + 33].fill(0);
     });
     s.k.rule_set = None;
-    s.draw(&PnftDraw::valid()).expect("no rule set is allowed");
+    s.draw(&CardDraw::valid()).expect("no rule set is allowed");
 }
 
 #[test]
@@ -163,7 +95,7 @@ fn the_metadata_must_be_the_mints_canonical_one() {
     s.k.metadata = fake;
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "WrongPnftAccount",
         "a Metadata copy at another address",
     );
@@ -187,7 +119,7 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
             max_fee: u64::MAX,
             min_deadline: i64::MIN,
             principal: 30 * USDC,
-            quote: PnftDraw::valid().quote(),
+            quote: CardDraw::valid().quote(),
             window_end: NOW + 72 * HOUR,
             ed25519_ix_index: 1,
         },
@@ -212,11 +144,9 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
         &attestor.pubkey(),
         &c.player_token,
         1,
-        kasor::state::LOAN_VERSION,
-        u64::MAX,
-        i64::MIN,
+        DrawTerms::default(),
         30 * USDC,
-        &PnftDraw::valid().quote(),
+        &CardDraw::valid().quote(),
         NOW + 72 * HOUR,
         0,
     );
@@ -264,7 +194,7 @@ fn a_custody_record_that_is_locked_delegated_or_transfer_locked_blocks_the_draw(
         let mut s = pnft_deposited();
         let record = s.k.custody_record;
         s.w.h.patch(&record, |d| change(d));
-        refused(&mut s, &PnftDraw::valid(), "PnftEncumbered", what);
+        refused(&mut s, &CardDraw::valid(), "PnftEncumbered", what);
     }
 }
 
@@ -277,7 +207,7 @@ fn the_custody_record_passed_to_the_draw_must_be_the_canonical_one() {
     s.k.custody_record = copy;
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "WrongPnftAccount",
         "a record copy at another address",
     );
@@ -292,7 +222,7 @@ fn the_pnft_must_rest_in_the_custodys_associated_token_account() {
     s.k.custody_token = odd;
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "WrongPnftAccount",
         "a token account that is not the associated one",
     );
@@ -303,7 +233,7 @@ fn a_47_byte_custody_record_is_read_as_the_clean_record_it_is() {
     let mut s = pnft_deposited();
     let record = s.k.custody_record;
     s.w.h.patch(&record, |d| d.truncate(47));
-    s.draw(&PnftDraw::valid()).expect("a clean 47-byte record");
+    s.draw(&CardDraw::valid()).expect("a clean 47-byte record");
     let mut s = pnft_deposited();
     let record = s.k.custody_record;
     s.w.h.patch(&record, |d| {
@@ -312,7 +242,7 @@ fn a_47_byte_custody_record_is_read_as_the_clean_record_it_is() {
     });
     refused(
         &mut s,
-        &PnftDraw::valid(),
+        &CardDraw::valid(),
         "PnftEncumbered",
         "a locked 47-byte record",
     );
@@ -321,10 +251,10 @@ fn a_47_byte_custody_record_is_read_as_the_clean_record_it_is() {
 #[test]
 fn a_quote_memo_the_pnft_settle_would_refuse_is_refused_at_the_draw() {
     let mut s = pnft_deposited();
-    let mut d = PnftDraw::valid();
+    let mut d = CardDraw::valid();
     d.memo_len = Some(101);
     refused(&mut s, &d, "MemoTooLong", "a memo of 101 bytes");
-    let mut d = PnftDraw::valid();
+    let mut d = CardDraw::valid();
     d.memo_len = Some(100);
     s.draw(&d).expect("a memo of 100 bytes");
 }
@@ -349,7 +279,7 @@ fn a_player_that_is_not_a_plain_wallet_cannot_pay_for_the_claim_account() {
     let fee_payer = s.funded(1_000_000_000);
     let attestor =
         solana_sdk::signature::Keypair::from_bytes(&s.w.attestor_key.to_bytes()).unwrap();
-    let ixs = s.draw_ixs(&PnftDraw::valid());
+    let ixs = s.draw_ixs(&CardDraw::valid());
     let result = s.w.h.send_logs(&fee_payer, &[&player, &attestor], &ixs);
     assert_refused(result, "PayerNotPlainWallet", "a Player that carries data");
     assert_eq!(s.loan().unwrap().state, LoanState::Deposited);

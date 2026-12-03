@@ -1,3 +1,4 @@
+import { rpcAttemptChain, waitForAttempt } from "@kasor/sdk";
 import { loadSigner } from "@kasor/service";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
@@ -99,13 +100,11 @@ export function createDripChain(options: { rpcUrl: string; funderKeyFile: string
           preflightCommitment: "confirmed",
         })
         .send();
-      for (let i = 0; i < 40; i++) {
-        const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-        if (status?.err) throw new Error("the drip transaction failed");
-        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
-          return signature;
-        await new Promise((r) => setTimeout(r, 1000));
-      }
+      const decided = await waitForAttempt({ signature }, rpcAttemptChain(rpc, "recent"), {
+        more: (looks) => looks < 40,
+      });
+      if (decided.outcome === "landed") return signature;
+      if (decided.outcome === "not-landed") throw new Error("the drip transaction failed");
       throw new Error("the drip transaction did not confirm");
     },
   };

@@ -1,6 +1,3 @@
-// Seeker, 2026-11-29: the pack page printed the browser's own "Failed to fetch" in red over the pack. A request that never
-// reached any server (the phone's link to the dev server dropped, a tunnel, airplane mode) throws the browser's TypeError;
-// a Player reads one plain sentence instead, whichever screen caught it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CcError } from "../src/lib/cc";
 import { COLLECTOR_TROUBLE, describeError, describeFundsError, TOO_MANY } from "../src/lib/flow";
@@ -138,11 +135,11 @@ describe("a transaction the chain refused", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const error = await waitForConfirmation(
       {
-        status: async () => ({ err: { InstructionError: [0, { Custom: 6001 }] }, confirmed: true }),
+        status: async () => ({ status: "refused", err: { InstructionError: [0, { Custom: 6001 }] } }),
         blockHeight: async () => 1n,
         sleep: async () => undefined,
       },
-      undefined,
+      { signature: "SIG" },
     ).catch((e) => e);
     expect(describeError(error)).toBe(ON_CHAIN_FAILURE);
     expect(describeError(error)).not.toMatch(/[{}]|InstructionError|Custom/);

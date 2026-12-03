@@ -1,5 +1,6 @@
 "use client";
 
+import { largestDraw } from "@kasor/sdk";
 import { useEffect, useState } from "react";
 import { buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
@@ -8,7 +9,7 @@ import { displayName, titleSize } from "@/lib/cardName";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { WINDOW_SECS } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
-import { formatUsdc, maxDraw } from "@/lib/money";
+import { formatUsdc } from "@/lib/money";
 import { valueBar } from "@/lib/ownedBars";
 import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
@@ -76,7 +77,7 @@ export function OwnedScreen({
   const buyback = Number(reveal.buyback) / 1e6;
   const borrowUpTo =
     limits && borrowRefusal === undefined
-      ? Number(maxDraw(reveal.buyback, limits.limits.maxDrawBps, limits.limits.maxLoan)) / 1e6
+      ? Number(largestDraw({ price: reveal.buyback, limits: limits.limits }).max) / 1e6
       : undefined;
   const keepOffered = justRipped === true && onKeep !== undefined;
   const [kept, setKept] = useState(false);

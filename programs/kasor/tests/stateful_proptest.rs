@@ -1000,12 +1000,12 @@ proptest! {
         s.w.h.set_token_amount(&s.player_usdc, 200 * USDC);
         s.deposit().unwrap();
 
-        let mut over = PnftDraw::valid();
+        let mut over = CardDraw::valid();
         over.principal = pnft_principal + USDC;
         over.price = 60 * USDC;
         assert_refused(s.draw(&over), "AboveTotalCap", "over-cap pNFT draw");
 
-        let mut at_cap = PnftDraw::valid();
+        let mut at_cap = CardDraw::valid();
         at_cap.principal = pnft_principal;
         at_cap.price = 60 * USDC;
         s.draw(&at_cap).unwrap();

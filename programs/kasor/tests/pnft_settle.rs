@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use kasor::state::{Limits, LoanState};
+use kasor::state::LoanState;
 use solana_sdk::{
     pubkey::Pubkey,
     signature::{Keypair, Signer},
@@ -36,9 +36,11 @@ fn state_of(s: &PnftSetup) -> Vec<u64> {
     v
 }
 
+/// A refused Settle costs its signers the fee and nothing else: the transaction's fee payer pays one signature for each
+/// signer and one for the Ed25519 verification, and the other signer's balance does not move at all.
 fn assert_only_the_fee_was_paid(
     s: &PnftSetup,
-    sale: &PnftSale,
+    sale: &CardSale,
     caller_before: u64,
     payer_before: u64,
     what: &str,
@@ -77,7 +79,7 @@ fn assert_only_the_fee_was_paid(
     }
 }
 
-fn refused(s: &mut PnftSetup, sale: &PnftSale, reason: &str, what: &str) {
+fn refused(s: &mut PnftSetup, sale: &CardSale, reason: &str, what: &str) {
     let before = state_of(s);
     let (caller_before, payer_before) = (
         s.lamports(&sale.caller.pubkey()),
@@ -154,6 +156,9 @@ fn the_player_settles_and_every_lamport_is_accounted_for() {
         rent_before + TOKEN_ACCOUNT_RENT,
         "the emptied token account's rent went to the key at bytes 1676..1708 of the policy"
     );
+    // The Player is caller and payer: one transaction signature and the Ed25519 verification, which is charged like a
+    // signature; the Loan's rent in; the Custody's record refunded; the destination's
+    // token account and TokenRecord paid for. The receipt account was created and closed by the caller: nothing.
     assert_eq!(
         s.lamports(&player),
         before - 2 * SIGNATURE_FEE + loan_rent + NEW_RECORD_RENT
@@ -165,48 +170,6 @@ fn the_player_settles_and_every_lamport_is_accounted_for() {
         s.lamports(&token_record(&k.mint, &destination_token)),
         NEW_RECORD_RENT
     );
-}
-
-#[test]
-fn a_pnft_drawn_at_the_95_percent_ceiling_settles_at_the_signed_price() {
-    for (price, principal, fee_bps, fee, remainder) in [
-        (50 * USDC, 47_500_000, 0, 0, 2_500_000),
-        (50 * USDC, 47_500_000, 105, 498_750, 2_001_250),
-        (21, 19, 100, 1, 1),
-        (20, 19, 105, 1, 0),
-    ] {
-        let mut s = pnft_deposited();
-        let limits = Limits {
-            max_draw_bps: 9_500,
-            fee_bps,
-            min_draw: 1,
-            ..default_limits()
-        };
-        let ix = update_config_ix(&s.w.admin.pubkey(), s.w.attestor, limits);
-        s.w.h.send(&s.w.admin, &[], &[ix]).unwrap();
-        let mut d = PnftDraw {
-            principal: principal + 1,
-            price,
-            ..PnftDraw::valid()
-        };
-        assert_refused(
-            s.draw(&d),
-            "AboveShareLimit",
-            "one base unit above the share",
-        );
-        d.principal = principal;
-        s.draw(&d).expect("a Draw of the whole share");
-        let l = s.loan().unwrap();
-        assert_eq!((l.principal, l.fee), (principal, fee));
-        let pool = s.w.h.token_balance(&pool_token());
-        let usdc = s.w.h.token_balance(&s.player_usdc);
-        let sale = s.sale_by_player(price);
-        s.settle(&sale).expect("the Player's Settle");
-        assert_eq!(s.w.h.token_balance(&pool_token()) - pool, principal + fee);
-        assert_eq!(s.w.h.token_balance(&s.player_usdc) - usdc, remainder);
-        assert!(s.loan().is_none());
-        assert_eq!(config(&s.w).outstanding_principal, 0);
-    }
 }
 
 #[test]
@@ -235,6 +198,8 @@ fn another_wallet_may_pay_for_the_players_own_settle() {
     sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
     s.settle(&sale)
         .expect("the Player's Settle with another payer");
+    // The caller (the Player) is the fee payer with two signatures and the Ed25519 verification; the other wallet receives the Custody's record and
+    // pays for the destination's token account and record.
     assert_eq!(
         s.lamports(&player),
         player_before - 3 * SIGNATURE_FEE + loan_rent
@@ -246,11 +211,8 @@ fn another_wallet_may_pay_for_the_players_own_settle() {
 }
 
 #[test]
-fn a_stranger_settles_after_the_deadline_and_the_players_share_goes_to_the_claim_account() {
+fn a_strangers_settle_pays_the_destinations_token_account_and_nothing_else() {
     let mut s = pnft_drawn();
-    let (player, k) = (s.player.pubkey(), s.k.clone());
-    let loan_rent = s.lamports(&loan_address(&k.mint));
-    let player_before = s.lamports(&player);
     let sale = s.sale_by_stranger(FLOOR);
     let stranger = sale.caller.pubkey();
     let stranger_before = s.lamports(&stranger);
@@ -259,15 +221,6 @@ fn a_stranger_settles_after_the_deadline_and_the_players_share_goes_to_the_claim
         .expect("a stranger's Settle after the Deadline");
     println!("CU settle_pnft by a stranger: {}", program_cu(&logs));
     assert_eq!(
-        s.w.h.token_balance(&claim_token_address(&player)),
-        FLOOR - DEBT
-    );
-    assert_eq!(
-        s.lamports(&player),
-        player_before + loan_rent,
-        "the Player is credited the Loan's rent only"
-    );
-    assert_eq!(
         s.lamports(&stranger),
         stranger_before - 2 * SIGNATURE_FEE - TOKEN_ACCOUNT_RENT,
         "the stranger pays the fee and the destination's token account; the record refund and the new record cancel"
@@ -275,11 +228,10 @@ fn a_stranger_settles_after_the_deadline_and_the_players_share_goes_to_the_claim
 }
 
 #[test]
-fn an_executable_player_is_credited_only_the_loans_rent_at_a_strangers_settle() {
+fn a_stranger_settling_for_an_executable_player_pays_only_the_destinations_token_account() {
     for receipt_exists in [false, true] {
         let mut s = pnft_drawn();
         let (player, k) = (s.player.pubkey(), s.k.clone());
-        let loan_rent = s.lamports(&loan_address(&k.mint));
         let receipt = custody_token_address(&k.mint);
         if receipt_exists {
             set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &k.custody, 0);
@@ -287,14 +239,9 @@ fn an_executable_player_is_credited_only_the_loans_rent_at_a_strangers_settle() 
         let sale = s.sale_by_stranger(FLOOR);
         let stranger = sale.caller.pubkey();
         s.make_executable(&player);
-        let (before, stranger_before) = (s.lamports(&player), s.lamports(&stranger));
+        let stranger_before = s.lamports(&stranger);
         s.settle(&sale)
             .expect("an executable Player does not stop a stranger's Settle");
-        assert_eq!(
-            s.lamports(&player),
-            before + loan_rent,
-            "the Player is credited the Loan's rent only (receipt exists: {receipt_exists})"
-        );
         let receipt_rent = if receipt_exists {
             TOKEN_ACCOUNT_RENT
         } else {
@@ -328,24 +275,6 @@ fn a_strangers_settle_must_be_paid_by_the_stranger() {
     let mut sale = s.sale_by_stranger(FLOOR);
     sale.payer = Keypair::from_bytes(&sale.caller.to_bytes()).unwrap();
     s.settle(&sale).expect("the stranger pays for it");
-}
-
-#[test]
-fn a_balance_already_in_the_receipt_account_goes_to_the_players_side() {
-    let mut s = pnft_drawn();
-    let k = s.k.clone();
-    let receipt = custody_token_address(&k.mint);
-    set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &k.custody, 7);
-    let usdc_before = s.w.h.token_balance(&s.player_usdc);
-    let pool_before = s.w.h.token_balance(&pool_token());
-    let sale = s.sale_by_player(FLOOR);
-    s.settle(&sale)
-        .expect("a Settle over a funded receipt account");
-    assert_eq!(s.w.h.token_balance(&pool_token()), pool_before + DEBT);
-    assert_eq!(
-        s.w.h.token_balance(&s.player_usdc),
-        usdc_before + FLOOR - DEBT + 7
-    );
 }
 
 #[test]
@@ -389,48 +318,6 @@ fn the_rent_destination_is_the_key_at_1676_and_is_read_at_every_sale() {
 }
 
 #[test]
-fn the_shared_settle_refusals_hold_for_a_pnft() {
-    let mut s = pnft_drawn();
-    let mut sale = s.sale_by_player(FLOOR);
-    sale.loan_number = Some(2);
-    refused(&mut s, &sale, "LoanNumberMismatch", "a wrong Loan number");
-
-    let mut s = pnft_drawn();
-    let sale = s.sale_by_player(DEBT - 1);
-    refused(&mut s, &sale, "PriceBelowDebt", "a price below the debt");
-
-    let mut s = pnft_drawn();
-    let stranger = s.funded(1_000_000_000);
-    let again = Keypair::from_bytes(&stranger.to_bytes()).unwrap();
-    let sale = PnftSale::new(stranger, again, FLOOR);
-    refused(
-        &mut s,
-        &sale,
-        "OnlyPlayerBeforeDeadline",
-        "a stranger before the Deadline",
-    );
-
-    let mut s = pnft_drawn();
-    let mut sale = s.sale_by_stranger(FLOOR - 1);
-    sale.price = FLOOR - 1;
-    refused(
-        &mut s,
-        &sale,
-        "PriceBelowFloor",
-        "a stranger below the Floor",
-    );
-
-    let mut s = pnft_drawn();
-    let sale = s.sale_by_player(FLOOR);
-    let mut ixs = s.settle_ixs(&sale);
-    ixs[2].accounts[11].pubkey = Pubkey::new_unique();
-    let caller = s.player_key();
-    let result = s.w.h.send_logs(&caller, &[], &ixs);
-    assert_refused(result, "WrongDestination", "another destination account");
-    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
-}
-
-#[test]
 fn a_refused_buyback_rolls_the_whole_settle_back() {
     let mut s = pnft_drawn();
     let mut sale = s.sale_by_player(FLOOR);
@@ -456,22 +343,6 @@ fn a_refused_buyback_rolls_the_whole_settle_back() {
         }
         assert_eq!(b, a, "{name} is unchanged after the rollback");
     }
-    assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
-    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
-}
-
-#[test]
-fn a_quote_for_another_asset_is_refused() {
-    let mut s = pnft_drawn();
-    let mut sale = s.sale_by_player(FLOOR);
-    sale.signed_asset = Some(Pubkey::new_unique());
-    let result = s.settle(&sale);
-    let error = result.expect_err("a Quote signed for another mint");
-    println!("wrong asset: {}", error.lines().next().unwrap_or(""));
-    assert!(
-        error.contains("Custom(6017)"),
-        "cc_buyback refuses a Quote signed for another asset: {error}"
-    );
     assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 }
@@ -521,7 +392,7 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
         &k,
         &keys,
         1,
-        &PnftSale::new(player_copy(&player), player_copy(&player), FLOOR).quote(),
+        &CardSale::new(player_copy(&player), player_copy(&player), FLOOR).quote(),
     );
     let result = c.w.h.send_logs(&player, &[], &[budget(), ix]);
     assert_refused(result, "WrongCardStandard", "settle_pnft of a Core Loan");
@@ -663,6 +534,9 @@ fn a_sponsor_pays_for_the_receipt_account_of_the_players_own_settle() {
             1_000_000 + loan_rent,
             "the Player is credited the Loan's rent and nothing else (receipt exists: {receipt_exists})"
         );
+        // The payer is the fee payer (two signatures and the Ed25519 check), receives the Custody's record and pays for the
+        // destination's token account and record; the receipt account is created and closed to the payer: nothing, or
+        // its rent when it already existed.
         let receipt_rent = if receipt_exists {
             TOKEN_ACCOUNT_RENT
         } else {
@@ -731,6 +605,8 @@ fn the_payer_must_be_a_plain_wallet() {
     }
 }
 
+/// The longest memo `settle_pnft` accepts is 100 bytes (Collector Crypt's buyback memos are about 50), so a Settle with a
+/// separate payer and our lookup table always fits the packet; a longer one is refused by name before anything moves.
 #[test]
 fn the_settles_memo_is_bounded_by_what_fits_the_packet() {
     let mut s = pnft_drawn();

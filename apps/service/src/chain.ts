@@ -3,6 +3,7 @@ import {
   type Config,
   decodeConfig,
   FORFEITED_EVENT_DISCRIMINATOR,
+  failedProgramFromLogs,
   findConfigPda,
   getForfeitedEventDecoder,
   getLoanDecoder,
@@ -14,10 +15,14 @@ import {
   type Loan,
   LoanState,
   RECLAIMED_EVENT_DISCRIMINATOR,
+  type RuleSetSimulation,
+  resolveAttempt,
+  rpcAttemptChain,
   SETTLED_EVENT_DISCRIMINATOR,
   STANDARD_LEGACY,
   STANDARD_PNFT,
   TransactionTooLargeError,
+  waitForAttempt,
 } from "@kasor/sdk";
 import {
   type Address,
@@ -99,17 +104,7 @@ export interface BotChain extends Chain {
   }): Promise<SendResult>;
 }
 
-export type SimulateResult =
-  | { ok: true }
-  | { ok: false; error: string; programError?: string; failedProgram?: Address };
-
-export function failedProgramFromLogs(logs: readonly string[]): Address | undefined {
-  for (const line of logs) {
-    const m = /^Program (\w{32,44}) failed/.exec(line);
-    if (m?.[1]) return m[1] as Address;
-  }
-  return undefined;
-}
+export type SimulateResult = RuleSetSimulation;
 
 export const PACKET_LIMIT = 1_232;
 export const TRANSACTION_TOO_LARGE = "transaction-too-large";
@@ -202,11 +197,14 @@ export function createChain(options: {
   lookupTables?: Record<Address, Address[]>;
   pnftLookupTables?: Record<Address, Address[]>;
   confirmTimeoutMs?: number;
+  sleep?: (ms: number) => Promise<void>;
   dryRun?: boolean;
   onRpcRetry?: (info: { attempt: number; waitMs: number }) => void;
 }): BotChain {
   const rpc = options.rpc ?? createRetryingRpc(options.rpcUrl, { onRetry: options.onRpcRetry });
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
+  const justSent = rpcAttemptChain(rpc, "recent");
+  const sentEarlier = rpcAttemptChain(rpc, "history");
   const base58 = getBase58Decoder();
   const tablesFor = (standard: number) =>
     standard === STANDARD_PNFT || standard === STANDARD_LEGACY
@@ -308,14 +306,9 @@ export function createChain(options: {
     },
 
     async signatureStatus(signature, lastValidBlockHeight) {
-      const [status] = (
-        await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send()
-      ).value;
-      if (status?.err) return "failed";
-      if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
-        return "confirmed";
-      const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
-      return height > lastValidBlockHeight ? "failed" : "unknown";
+      const { outcome } = await resolveAttempt({ signature, lastValidBlockHeight }, sentEarlier);
+      if (outcome === "landed") return "confirmed";
+      return outcome === "not-landed" ? "failed" : "unknown";
     },
 
     async simulate({ feePayer, instructions, standard }) {
@@ -407,27 +400,24 @@ export function createChain(options: {
       }
       try {
         const deadline = Date.now() + confirmTimeoutMs;
-        while (Date.now() < deadline) {
-          const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-          if (status?.err) {
-            return {
-              ok: false,
-              error: `${signature} failed: ${JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
-              programError: programErrorName(status.err),
-            };
-          }
-          if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
-            return { ok: true, signature };
-          }
-          if ((await rpc.getBlockHeight({ commitment: "confirmed" }).send()) > lastValidBlockHeight) break;
-          await new Promise((resolve) => setTimeout(resolve, 1_000));
+        const waited = await waitForAttempt({ signature, lastValidBlockHeight }, justSent, {
+          more: () => Date.now() < deadline,
+          sleep: options.sleep,
+        });
+        const decided =
+          waited.outcome === "landed" || (waited.outcome === "not-landed" && waited.why === "refused")
+            ? waited
+            : await resolveAttempt({ signature, lastValidBlockHeight }, sentEarlier);
+        if (decided.outcome === "landed") return { ok: true, signature };
+        if (decided.outcome === "not-landed" && decided.why === "refused") {
+          return {
+            ok: false,
+            error: `${signature} failed: ${JSON.stringify(decided.err, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`,
+            programError: programErrorName(decided.err),
+          };
         }
-        const final = await this.signatureStatus(signature, lastValidBlockHeight).catch(
-          () => "unknown" as const,
-        );
-        if (final === "confirmed") return { ok: true, signature };
         const error = `${signature} was not confirmed within ${confirmTimeoutMs} ms`;
-        if (final === "failed")
+        if (decided.outcome === "not-landed")
           return { ok: false, error: `${error}; it did not land before its blockhash expired` };
         return { ok: false, error, uncertain: { signature, lastValidBlockHeight } };
       } catch (error) {

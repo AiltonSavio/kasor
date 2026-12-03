@@ -1,6 +1,12 @@
-import { type DrawBinding, type DrawTotals, drawCeiling } from "@kasor/sdk";
+import {
+  type DrawBinding,
+  type DrawDeadline,
+  type DrawTotals,
+  drawDeadline,
+  drawFee,
+  drawRange,
+} from "@kasor/sdk";
 import { NET, NETWORKS } from "./config";
-import { BPS } from "./money";
 
 const CENT = 10_000n;
 
@@ -39,14 +45,13 @@ export function drawLimit(
   buyback: bigint,
   limits: Limits,
 ): { range: { min: bigint; max: bigint } | undefined; binding: DrawBinding } {
-  const { max: ceiling, binding } = drawCeiling({
-    cardShare: (buyback * BigInt(limits.maxDrawBps)) / BPS,
-    maxLoan: limits.maxLoan,
-    totals: limits.totals,
-    poolFunds: limits.poolFunds,
+  return drawRange({
+    price: buyback,
+    limits,
+    ...(limits.totals ? { totals: limits.totals } : {}),
+    ...(limits.poolFunds === undefined ? {} : { poolFunds: limits.poolFunds }),
+    step: CENT,
   });
-  const max = (ceiling / CENT) * CENT;
-  return { binding, range: max >= limits.minDraw ? { min: limits.minDraw, max } : undefined };
 }
 
 /** Jupiter Perps opens a position only with at least $10 of collateral, and the borrowed amount is the collateral. */
@@ -55,10 +60,6 @@ export const PERPS_MIN_COLLATERAL = 10_000_000n;
 export function perpsRange(range: { min: bigint; max: bigint }): { min: bigint; max: bigint } | undefined {
   const min = range.min > PERPS_MIN_COLLATERAL ? range.min : PERPS_MIN_COLLATERAL;
   return min > range.max ? undefined : { min, max: range.max };
-}
-
-export function drawRange(buyback: bigint, limits: Limits): { min: bigint; max: bigint } | undefined {
-  return drawLimit(buyback, limits).range;
 }
 
 export function limitReason(binding: DrawBinding): string | undefined {
@@ -74,25 +75,8 @@ export function tooLittleToBorrow(binding: DrawBinding, smallest: string): strin
   return `This Card is too small to borrow against: the smallest amount to borrow is ${smallest}.`;
 }
 
-export function feeFor(principal: bigint, feeBps: number): bigint {
-  return (principal * BigInt(feeBps) + BPS - 1n) / BPS;
-}
-
 export function positionSize(principal: bigint, leverage: number): bigint {
   return principal * BigInt(leverage);
-}
-
-export type DeadlineResult =
-  | { ok: true; deadline: bigint }
-  | { ok: false; reason: "window-too-far" | "too-little-time" };
-
-export function deadlineFor(now: bigint, windowEnd: bigint, limits: Limits): DeadlineResult {
-  if (windowEnd <= now || windowEnd > now + limits.maxWindowSecs)
-    return { ok: false, reason: "window-too-far" };
-  const windowDeadline = windowEnd - limits.windowBufferSecs;
-  if (windowDeadline - now < limits.minTimeLeftSecs) return { ok: false, reason: "too-little-time" };
-  const loanEnd = limits.longestLoanSecs === undefined ? undefined : now + limits.longestLoanSecs;
-  return { ok: true, deadline: loanEnd !== undefined && loanEnd < windowDeadline ? loanEnd : windowDeadline };
 }
 
 export type Summary = {
@@ -101,7 +85,7 @@ export type Summary = {
   owed: bigint;
   position: bigint;
   receiveIfLetGo: bigint;
-  deadline: DeadlineResult;
+  deadline: DrawDeadline;
 };
 
 export function summarise(input: {
@@ -113,7 +97,7 @@ export function summarise(input: {
   limits: Limits;
 }): Summary {
   const { principal, buyback, limits } = input;
-  const fee = feeFor(principal, limits.feeBps);
+  const fee = drawFee(principal, limits.feeBps);
   const owed = principal + fee;
   return {
     principal,
@@ -121,7 +105,7 @@ export function summarise(input: {
     owed,
     position: positionSize(principal, input.leverage),
     receiveIfLetGo: buyback > owed ? buyback - owed : 0n,
-    deadline: deadlineFor(input.now, input.windowEnd, limits),
+    deadline: drawDeadline({ limits, windowEnd: input.windowEnd, now: input.now }),
   };
 }
 

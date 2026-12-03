@@ -11,7 +11,7 @@ import {
   sliderSteps,
   stepOfAmount,
 } from "../src/lib/amount";
-import { drawRange } from "../src/lib/borrow";
+import { drawLimit } from "../src/lib/borrow";
 import { changeText, parseStats, type Stats, statsChange } from "../src/lib/marketStats";
 import { formatUsdc } from "../src/lib/money";
 import { RANGE_SECONDS, rangeStart } from "../src/lib/priceHistory";
@@ -176,12 +176,12 @@ describe("one maximum for the slider, the chips and the typed amount", () => {
   };
 
   it("offers whole cents only: a Card worth $15.30 borrows up to $11.47, not $11.475", () => {
-    expect(drawRange(15_300_000n, limits)?.max).toBe(11_470_000n);
+    expect(drawLimit(15_300_000n, limits).range?.max).toBe(11_470_000n);
   });
 
   it("types the slider's top and the Max chip as the amount the sentence names, never a cent over", () => {
     for (let buyback = 13_400_000n; buyback < 400_000_000n; buyback += 137_311n) {
-      const range = drawRange(buyback, limits);
+      const range = drawLimit(buyback, limits).range;
       if (!range) continue;
       const named = formatUsdc(range.max).replace("$", "");
       const top = formatAmount(amountAtStep(range, sliderSteps(range)));

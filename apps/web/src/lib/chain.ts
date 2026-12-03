@@ -1,4 +1,14 @@
-import { fetchMaybeConfig, findConfigPda, findPoolTokenAddress } from "@kasor/sdk";
+import {
+  type Attempt,
+  type AttemptChain,
+  type AttemptOutcome,
+  drawLimitsOf,
+  fetchMaybeConfig,
+  findConfigPda,
+  findPoolTokenAddress,
+  rpcAttemptChain,
+  waitForAttempt,
+} from "@kasor/sdk";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
   AccountRole,
@@ -16,7 +26,6 @@ import {
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
-  unwrapOption,
 } from "@solana/kit";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
@@ -32,13 +41,16 @@ export const rpc = createRetryingRpc(RPC_URL);
 
 const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
 const RENT_SYSVAR = address("SysvarRent111111111111111111111111111111111");
+/** Anchor discriminator of the faucet's `airdrop`: the first 8 bytes of sha256("global:airdrop"). */
 const AIRDROP_DISCRIMINATOR = [113, 173, 36, 238, 38, 152, 22, 117];
+/** Bump of the faucet's `["faucet-mint"]` PDA, which is the devnet USDC mint. */
 const FAUCET_MINT_BUMP = 255;
 
 export async function solBalance(owner: Address): Promise<bigint> {
   return (await rpc.getBalance(owner, { commitment: "confirmed" }).send()).value;
 }
 
+/** The amount of an SPL token account: the u64 at byte 64. */
 export function tokenAccountAmount(data: Uint8Array): bigint {
   if (data.length < 72) throw new Error("Not a token account");
   return new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(64, true);
@@ -79,30 +91,21 @@ export async function readLimits(): Promise<LimitsRead> {
   const [pda] = await findConfigPda();
   const account = await fetchMaybeConfig(rpc, pda, { commitment: "confirmed" });
   if (!account.exists) throw new Error("The Config could not be read");
-  const l = account.data.limits;
   const poolFunds = await readPoolFunds(account.data.usdcMint);
   return {
     source: "chain",
     limits: {
+      ...drawLimitsOf(account.data.limits),
       totals: {
         outstandingPrincipal: account.data.outstandingPrincipal,
         forfeitedUnpaid: account.data.forfeitedUnpaid,
-        maxOutstanding: l.maxOutstanding,
       },
       ...(poolFunds === undefined ? {} : { poolFunds }),
-      maxDrawBps: l.maxDrawBps,
-      feeBps: l.feeBps,
-      minDraw: l.minDraw,
-      maxLoan: l.maxLoan,
-      maxOutstanding: l.maxOutstanding,
-      windowBufferSecs: l.windowBufferSecs,
-      minTimeLeftSecs: l.minTimeLeftSecs,
-      maxWindowSecs: l.maxWindowSecs,
-      longestLoanSecs: unwrapOption(l.longestLoanSecs) ?? undefined,
     },
   };
 }
 
+/** Devnet only: the faucet program the Collector Crypt docs name mints any amount of devnet USDC to the signer. */
 export async function buildFaucetTransaction(owner: Address, usdc: bigint): Promise<Uint8Array> {
   const [token] = await findAssociatedTokenPda({
     owner,
@@ -148,6 +151,7 @@ export const toBase64 = (bytes: Uint8Array) => {
 
 export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
+/** A signed transaction's id: its first signature (the fee payer's), in base58. The wire starts with the signature count. */
 export const transactionSignature = (signed: Uint8Array): string =>
   getBase58Decoder().decode(signed.slice(1, 65));
 
@@ -187,83 +191,45 @@ export function definitelyNotLanded(error: unknown): boolean {
 export const mayHaveLanded = (error: unknown): boolean =>
   error instanceof SendMaybeLanded || error instanceof ConfirmationUnknown;
 
-export type ConfirmDeps = {
-  status: () => Promise<{ err: unknown; confirmed: boolean } | undefined>;
-  blockHeight: () => Promise<bigint>;
-  sleep: (ms: number) => Promise<void>;
-};
+export type ConfirmDeps = AttemptChain & { sleep?: (ms: number) => Promise<void> };
 
-async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefined): Promise<void> {
-  // A read the network refuses (the public RPC rate-limits) says nothing about the transaction, which may already have landed:
-  // wait and ask again, and give up only when the reads keep failing.
-  let failedReads = 0;
-  const read = async <T>(fn: () => Promise<T>, resets = false): Promise<{ value: T } | undefined> => {
-    try {
-      const value = await fn();
-      if (resets) failedReads = 0;
-      return { value };
-    } catch {
-      if (++failedReads >= 12) {
-        throw new ConfirmationUnknown(
-          "Could not read the result from the network. The transaction may have gone through: check before trying again.",
-        );
-      }
-      await deps.sleep(2000);
-      return undefined;
-    }
-  };
-  for (let i = 0; i < 90; i++) {
-    const status = (await read(deps.status, true))?.value;
-    if (status?.err) {
-      console.error(
-        "transaction failed on chain",
-        JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
-      );
-      throw new Error(ON_CHAIN_FAILURE);
-    }
-    if (status?.confirmed) return;
-    const height = lastValidBlockHeight === undefined ? undefined : (await read(deps.blockHeight))?.value;
-    if (lastValidBlockHeight !== undefined && height !== undefined && height > lastValidBlockHeight) {
-      const final = await deps.status();
-      if (final?.err) throw new Error(ON_CHAIN_FAILURE);
-      if (final?.confirmed) return;
-      if (final)
-        throw new ConfirmationUnknown(
-          "The transaction has not confirmed yet. Check your wallet before trying again.",
-        );
-      throw new TransactionExpired();
-    }
-    await deps.sleep(1000);
+async function settle(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
+  const chain: AttemptChain = { status: deps.status, blockHeight: () => deps.blockHeight().catch(() => 0n) };
+  let decided: AttemptOutcome;
+  try {
+    decided = await waitForAttempt(attempt, chain, {
+      more: (looks) => looks < 90,
+      failedLooks: { most: 12, everyMs: 2000 },
+      sleep: deps.sleep,
+    });
+  } catch {
+    throw new ConfirmationUnknown(
+      "Could not read the result from the network. The transaction may have gone through: check before trying again.",
+    );
+  }
+  if (decided.outcome === "landed") return;
+  if (decided.outcome === "not-landed") {
+    if (decided.why === "expired") throw new TransactionExpired();
+    console.error(
+      "transaction failed on chain",
+      JSON.stringify(decided.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
+    );
+    throw new Error(ON_CHAIN_FAILURE);
   }
   throw new ConfirmationUnknown(
-    "The transaction did not confirm in time. Check your wallet before trying again.",
+    decided.seen
+      ? "The transaction has not confirmed yet. Check your wallet before trying again."
+      : "The transaction did not confirm in time. Check your wallet before trying again.",
   );
 }
 
-export async function waitForConfirmation(
-  deps: ConfirmDeps,
-  lastValidBlockHeight: bigint | undefined,
-): Promise<void> {
-  await settle(deps, lastValidBlockHeight);
+export async function waitForConfirmation(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
+  await settle(deps, attempt);
   announceConfirmed();
 }
 
 export async function confirmSignature(signature: Signature, lastValidBlockHeight?: bigint): Promise<void> {
-  await waitForConfirmation(
-    {
-      status: async () => {
-        const [s] = (await rpc.getSignatureStatuses([signature]).send()).value;
-        if (!s) return undefined;
-        return {
-          err: s.err,
-          confirmed: s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized",
-        };
-      },
-      blockHeight: () => rpc.getBlockHeight({ commitment: "confirmed" }).send(),
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-    },
-    lastValidBlockHeight,
-  );
+  await waitForConfirmation(rpcAttemptChain(rpc, "recent"), { signature, lastValidBlockHeight });
 }
 
 export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: bigint): Promise<Signature> {

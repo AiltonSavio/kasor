@@ -1,7 +1,7 @@
-import { AUTH_RULES_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS } from "@kasor/sdk";
+import { chooseRuleSet, failedProgramFromLogs, type RuleSetPort } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { rpc, toBase64 } from "./chain";
-import { ruleSetCandidates } from "./pnftCards";
+import { chainReaders } from "./pnftCards";
 
 export const CANNOT_BE_MOVED =
   "This Card cannot be moved by the network right now, so nothing was signed. Try again later.";
@@ -9,50 +9,44 @@ export const CANNOT_BE_MOVED =
 export const COULD_NOT_CHECK =
   "We could not check this with the network right now, so nothing was signed. Try again in a moment.";
 
-export type Simulated = "accepted" | "rule-set-refused" | "other";
-type Simulate = (transaction: Uint8Array) => Promise<Simulated>;
+export const DETAILS_UNREADABLE =
+  "We could not read this Card's details from the Solana network. Try again in a moment.";
 
-function failedProgram(logs: readonly string[]): string | undefined {
-  for (const line of logs) {
-    const m = /^Program (\w{32,44}) failed/.exec(line);
-    if (m?.[1]) return m[1];
-  }
-  return undefined;
-}
-
-const simulateOnChain: Simulate = async (transaction) => {
-  const { value } = await rpc
-    .simulateTransaction(toBase64(transaction) as never, {
-      encoding: "base64",
-      sigVerify: false,
-      replaceRecentBlockhash: true,
-    })
-    .send();
-  if (value.err === null) return "accepted";
-  const program = failedProgram(value.logs ?? []);
-  return program === TOKEN_METADATA_PROGRAM_ADDRESS || program === AUTH_RULES_PROGRAM_ADDRESS
-    ? "rule-set-refused"
-    : "other";
+const chainPort: RuleSetPort<Uint8Array> = {
+  readMetadata: async (card) => (await chainReaders.readMetadata([card]))[0] ?? null,
+  async simulate(transaction) {
+    const { value } = await rpc
+      .simulateTransaction(toBase64(transaction) as never, {
+        encoding: "base64",
+        sigVerify: false,
+        replaceRecentBlockhash: true,
+      })
+      .send();
+    if (value.err === null) return { ok: true };
+    return {
+      ok: false,
+      error: JSON.stringify(value.err),
+      failedProgram: failedProgramFromLogs(value.logs ?? []),
+    };
+  },
 };
 
-export async function buildForRuleSet(
-  mint: Address,
+export async function pnftExitBytes(
+  card: Address,
   build: (ruleSet: Address | null) => Promise<Uint8Array>,
-  deps: { candidates?: (mint: Address) => Promise<(Address | null)[]>; simulate?: Simulate } = {},
+  port: RuleSetPort<Uint8Array> = chainPort,
 ): Promise<Uint8Array> {
-  const candidates = await (deps.candidates ?? ruleSetCandidates)(mint);
-  const [first, ...others] = candidates;
-  if (others.length === 0) return build(first ?? null);
-  for (const ruleSet of candidates) {
-    const transaction = await build(ruleSet);
-    let verdict: Simulated;
-    try {
-      verdict = await (deps.simulate ?? simulateOnChain)(transaction);
-    } catch {
+  const choice = await chooseRuleSet(card, build, port);
+  switch (choice.kind) {
+    case "named":
+    case "guessed":
+    case "failed-elsewhere":
+      return choice.built;
+    case "cannot-be-moved":
+      throw new Error(CANNOT_BE_MOVED);
+    case "could-not-check":
       throw new Error(COULD_NOT_CHECK);
-    }
-    if (verdict === "accepted") return transaction;
-    if (verdict === "other") return build(first ?? null);
+    case "no-metadata":
+      throw new Error(DETAILS_UNREADABLE);
   }
-  throw new Error(CANNOT_BE_MOVED);
 }

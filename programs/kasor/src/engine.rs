@@ -125,7 +125,15 @@ pub struct DrawPlan {
 }
 
 pub fn plan_draw(config: &Config, request: &DrawRequest, quote: &QuoteArgs) -> Result<DrawPlan> {
-    let now = Clock::get()?.unix_timestamp;
+    plan_draw_at(config, request, quote, Clock::get()?.unix_timestamp)
+}
+
+pub fn plan_draw_at(
+    config: &Config,
+    request: &DrawRequest,
+    quote: &QuoteArgs,
+    now: i64,
+) -> Result<DrawPlan> {
     check!(quote.expires_at > now, KasorError::QuoteExpired);
 
     let limits = &config.limits;
@@ -484,8 +492,6 @@ fn pay_from_custody<'info>(
     )
 }
 
-/// The asset's transfer before this call and the call are both direct children of the instruction, which is what `cc_buyback`
-/// requires; its Ed25519 instruction is at the top level.
 fn authorize_and_pay(p: &SettleParts<'_>, quote: &QuoteArgs, seeds: &[&[u8]]) -> Result<()> {
     let mut data = AUTHORIZE_AND_PAY.to_vec();
     data.extend_from_slice(&quote.price.to_le_bytes());
@@ -576,9 +582,6 @@ pub fn claim_can_receive(config: &Config, loan: &Loan, claim_token: &AccountInfo
     })
 }
 
-/// No call into another program ever credits the Player's wallet, so a Player whose wallet address has become an
-/// executable account cannot make a forfeiture fail (the runtime does not copy such an account's balance back after a
-/// call).
 pub fn sweep_receipt(
     p: &SweepParts<'_>,
     config: &Config,

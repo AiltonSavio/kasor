@@ -1,5 +1,6 @@
 "use client";
 
+import { drawDeadline } from "@kasor/sdk";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -15,7 +16,6 @@ import {
 } from "@/lib/amount";
 import { becomesOursAt, ruleSentence } from "@/lib/becomesOurs";
 import {
-  deadlineFor,
   drawLimit,
   formatDeadline,
   formatTimeLeft,
@@ -251,7 +251,7 @@ export function TradeTicket({
   const principal = canBorrow && range && typed !== undefined ? clampAmount(typed, range) : undefined;
   const inRange = range !== undefined && typed !== undefined && typed >= range.min && typed <= range.max;
   const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
-  const loanDeadline = deadlineFor(now, windowEnd, limits);
+  const loanDeadline = drawDeadline({ limits, windowEnd, now });
   const summary = useMemo(
     () =>
       principal === undefined

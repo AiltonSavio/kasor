@@ -1,5 +1,6 @@
-import { DECLARED_LIMITS, feeFor, type Limits } from "./borrow";
-import { formatOwed, formatUsdc, maxDraw } from "./money";
+import { drawFee, largestDraw } from "@kasor/sdk";
+import { DECLARED_LIMITS, type Limits } from "./borrow";
+import { formatOwed, formatUsdc } from "./money";
 
 export type GuideFigure =
   | { kind: "pack"; price: number; caption: string }
@@ -27,9 +28,9 @@ const BORROWED = 30_000_000n;
 export function guideSteps(
   limits: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = DECLARED_LIMITS,
 ): GuideStep[] {
-  const most = maxDraw(BUYBACK, limits.maxDrawBps, limits.maxLoan);
+  const most = largestDraw({ price: BUYBACK, limits }).max;
   const borrowed = most < BORROWED ? most : BORROWED;
-  const fee = feeFor(borrowed, limits.feeBps);
+  const fee = drawFee(borrowed, limits.feeBps);
   const owed = borrowed + fee;
   const price = formatUsdc(BUYBACK);
   return [

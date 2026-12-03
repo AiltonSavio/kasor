@@ -1,4 +1,5 @@
-import { deadlineFor, drawRange, type Limits } from "../borrow";
+import { drawDeadline } from "@kasor/sdk";
+import { drawLimit, type Limits } from "../borrow";
 import type { Reveal } from "../flow";
 
 export type PaySource = { kind: "wallet" } | { kind: "card"; card: string };
@@ -20,10 +21,12 @@ export function payOptions(input: {
   const { balance, price, picked } = input;
   const enough = balance === undefined || balance >= price;
   const cards = input.cards.flatMap((reveal) => {
-    const range = drawRange(reveal.buyback, input.limits);
+    const { range } = drawLimit(reveal.buyback, input.limits);
     const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
     const fits = range && price >= range.min && price <= range.max;
-    return fits && deadlineFor(input.now, windowEnd, input.limits).ok ? [{ reveal, max: range.max }] : [];
+    return fits && drawDeadline({ limits: input.limits, windowEnd, now: input.now }).ok
+      ? [{ reveal, max: range.max }]
+      : [];
   });
   const first = cards[0];
   const pickedStands =

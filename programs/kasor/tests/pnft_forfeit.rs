@@ -78,48 +78,6 @@ fn a_stranger_forfeits_and_every_lamport_is_accounted_for() {
 }
 
 #[test]
-fn an_executable_player_does_not_stop_a_forfeiture() {
-    let mut s = pnft_drawn();
-    let (player, k) = (s.player.pubkey(), s.k.clone());
-    let caller = at_opening(&mut s);
-    s.make_executable(&player);
-    let loan_rent = s.lamports(&loan_address(&k.mint));
-    let before = s.lamports(&player);
-    s.forfeit(&caller, 1).expect("an executable Player");
-    assert_eq!(s.lamports(&player), before + loan_rent);
-}
-
-#[test]
-fn a_receipt_balance_is_swept_to_the_claim_account_and_the_account_closes_to_the_caller() {
-    let mut s = pnft_drawn();
-    let k = s.k.clone();
-    let caller = at_opening(&mut s);
-    let receipt = custody_token_address(&k.mint);
-    set_token_account(
-        &mut s.w.h.svm,
-        &receipt,
-        &pk(USDC_MINT),
-        &k.custody,
-        9 * USDC,
-    );
-    let receipt_rent = s.lamports(&receipt);
-    let before = s.lamports(&caller.pubkey());
-    s.forfeit(&caller, 1)
-        .expect("a forfeiture with a funded receipt account");
-    assert_eq!(
-        s.w.h
-            .token_balance(&claim_token_address(&s.player.pubkey())),
-        9 * USDC
-    );
-    assert!(!exists(&s.w.h, &receipt), "the receipt account is closed");
-    assert_eq!(
-        s.lamports(&caller.pubkey()),
-        before - SIGNATURE_FEE + receipt_rent,
-        "its rent went to the caller"
-    );
-}
-
-#[test]
 fn a_treasury_token_account_created_by_anyone_is_used_if_it_is_clean() {
     let mut s = pnft_drawn();
     let (caller, k) = (at_opening(&mut s), s.k.clone());
@@ -172,55 +130,6 @@ fn a_treasury_token_account_with_the_wrong_mint_owner_delegate_or_authority_is_r
         s.w.h.patch(&token, |d| change(d));
         refused(&mut s, &caller, 1, "WrongTreasuryToken", what);
     }
-}
-
-#[test]
-fn the_opening_time_the_loan_number_and_the_version_are_checked_as_for_a_core_card() {
-    let mut s = pnft_drawn();
-    let caller = s.funded(5_000_000_000);
-    let at = s.opening();
-    s.w.h.set_time(at - 1);
-    refused(
-        &mut s,
-        &caller,
-        1,
-        "ForfeitNotOpen",
-        "one second before the opening time",
-    );
-    s.w.h.set_time(at);
-    refused(
-        &mut s,
-        &caller,
-        2,
-        "LoanNumberMismatch",
-        "a wrong Loan number",
-    );
-    let loan = loan_address(&s.k.mint);
-    s.w.h.patch(&loan, |d| d[8] = 1);
-    refused(
-        &mut s,
-        &caller,
-        1,
-        "ForfeitNeedsVersion3",
-        "a version 1 Loan",
-    );
-    s.w.h.patch(&loan, |d| d[8] = 3);
-    s.forfeit(&caller, 1).expect("at the opening time");
-}
-
-#[test]
-fn only_the_configs_treasury_may_receive_the_pnft() {
-    let mut s = pnft_drawn();
-    let caller = at_opening(&mut s);
-    let other = Keypair::new();
-    let ix = forfeit_pnft_ix(&s.k, &caller.pubkey(), &other.pubkey(), 1);
-    let result = s.w.h.send_logs(&caller, &[], &[budget(), ix]);
-    assert_refused(
-        result,
-        "WrongTreasury",
-        "a recipient that is not the Treasury",
-    );
-    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 }
 
 #[test]

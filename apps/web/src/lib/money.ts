@@ -42,13 +42,6 @@ export function parseUsdc(text: string): bigint {
   return BigInt(match[1]) * UNIT + BigInt(fraction);
 }
 
-export const BPS = 10_000n;
-
-export function maxDraw(buybackPrice: bigint, maxDrawBps: number, maxLoan?: bigint): bigint {
-  const share = (buybackPrice * BigInt(maxDrawBps)) / BPS;
-  return maxLoan !== undefined && share > maxLoan ? maxLoan : share;
-}
-
 export function formatSigned(baseUnits: bigint): string {
   const abs = baseUnits < 0n ? -baseUnits : baseUnits;
   const cents = abs / CENT;

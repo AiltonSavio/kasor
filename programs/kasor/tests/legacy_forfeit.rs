@@ -7,59 +7,14 @@ use solana_sdk::{
 };
 
 #[test]
-fn after_the_grace_period_anyone_sends_the_card_to_the_treasury() {
+fn a_forfeiture_closes_the_custody_token_account() {
     let mut s = legacy_drawn();
     let at = s.opening();
     s.w.h.set_time(at);
     let caller = s.funded(1_000_000_000);
     let logs = s.forfeit(&caller, 1).expect("the Forfeit");
-    assert_eq!(
-        s.card_balance(&s.w.treasury.pubkey()),
-        1,
-        "the Treasury holds the Card"
-    );
     assert!(!exists(&s.w.h, &s.k.custody_token));
-    assert!(s.loan().is_none());
-    let c = config(&s.w);
-    assert_eq!(c.outstanding_principal, 0);
-    assert_eq!(c.forfeited_unpaid, 30 * USDC);
     println!("forfeit_legacy: {} compute units", program_cu(&logs));
-}
-
-#[test]
-fn a_forfeit_before_the_opening_or_of_an_undrawn_loan_is_refused() {
-    let mut s = legacy_drawn();
-    let at = s.opening() - 1;
-    s.w.h.set_time(at);
-    let caller = s.funded(1_000_000_000);
-    assert_refused(s.forfeit(&caller, 1), "ForfeitNotOpen", "one second early");
-    assert_eq!(s.card_balance(&s.k.custody), 1);
-
-    let mut s = legacy_deposited();
-    s.w.h.set_time(NOW + 400 * 86_400);
-    let caller = s.funded(1_000_000_000);
-    assert_refused(
-        s.forfeit(&caller, 1),
-        "LoanNotDrawn",
-        "an undrawn Loan is never forfeited",
-    );
-    assert_eq!(s.card_balance(&s.k.custody), 1);
-}
-
-#[test]
-fn the_card_goes_only_to_the_configs_treasury() {
-    let mut s = legacy_drawn();
-    let at = s.opening();
-    s.w.h.set_time(at);
-    let caller = s.funded(1_000_000_000);
-    let other = s.funded(1_000_000_000).pubkey();
-    let ix = forfeit_legacy_ix(&s.k, &caller.pubkey(), &other, 1);
-    assert_refused(
-        s.w.h.send_logs(&caller, &[], &[budget(), ix]),
-        "WrongTreasury",
-        "another wallet",
-    );
-    assert_eq!(s.card_balance(&s.k.custody), 1);
 }
 
 #[test]
@@ -153,32 +108,4 @@ fn a_treasury_account_that_is_not_the_treasurys_associated_one_is_refused() {
     );
     assert_eq!(s.card_balance(&s.k.custody), 1);
     assert_eq!(s.w.h.token_balance(&elsewhere), 0);
-}
-
-#[test]
-fn a_receipt_balance_is_swept_to_the_claim_account_and_the_account_closes_to_the_caller() {
-    let mut s = legacy_drawn();
-    let caller = at_opening(&mut s);
-    let (receipt, custody) = (custody_token_address(&s.k.mint), s.k.custody);
-    set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &custody, 9 * USDC);
-    let claim = claim_token_address(&s.player.pubkey());
-    let (claim_before, receipt_rent, caller_before) = (
-        s.w.h.token_balance(&claim),
-        s.lamports(&receipt),
-        s.lamports(&caller.pubkey()),
-    );
-    s.forfeit(&caller, 1)
-        .expect("a forfeiture with a funded receipt account");
-    assert_eq!(
-        s.w.h.token_balance(&claim),
-        claim_before + 9 * USDC,
-        "the balance went to the Player's Claim account"
-    );
-    assert!(!exists(&s.w.h, &receipt), "the receipt account is closed");
-    assert_eq!(s.card_balance(&s.w.treasury.pubkey()), 1);
-    assert_eq!(
-        s.lamports(&caller.pubkey()),
-        caller_before - SIGNATURE_FEE + receipt_rent,
-        "its rent went to the caller; the Custody token account's rent paid for the Treasury's"
-    );
 }

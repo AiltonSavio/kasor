@@ -26,21 +26,26 @@ pub fn setup() -> Setup {
 }
 
 pub fn setup_with_player(player: Keypair) -> Setup {
+    let mut s = held_with_player(player);
+    let ix = deposit_card_ix(&s.player.pubkey(), &s.card, &s.collection);
+    s.w.h.send(&s.player, &[], &[ix]).unwrap();
+    s
+}
+
+pub fn held_with_player(player: Keypair) -> Setup {
     let mut w = initialized_with_treasury();
     let admin = w.admin.pubkey();
     let ix = fund_pool_ix(&admin, &w.admin_token, 300 * USDC);
     w.h.send(&w.admin, &[], &[ix]).unwrap();
     w.h.fund(&player.pubkey(), 1_000_000_000);
     w.h.place_card(&player.pubkey());
-    let (card, collection) = (pk(CARD), pk(COLLECTION));
-    let ix = deposit_card_ix(&player.pubkey(), &card, &collection);
-    w.h.send(&player, &[], &[ix]).unwrap();
+    let card = pk(CARD);
     let player_token = player_token_for(&mut w, &player.pubkey());
     Setup {
         w,
         player,
         card,
-        collection,
+        collection: pk(COLLECTION),
         custody: custody_address(&card),
         player_token,
     }

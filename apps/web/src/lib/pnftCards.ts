@@ -1,6 +1,5 @@
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
-  decodeNamedRuleSet,
   decodePnftMetadata,
   FOUNDATION_RULE_SET_ADDRESS,
   findPnftMetadataAddress,
@@ -167,18 +166,3 @@ export async function fetchOwnedPnfts(
   }
   return cards;
 }
-
-export async function ruleSetCandidates(
-  mint: Address,
-  readers: PnftReaders = chainReaders,
-): Promise<(Address | null)[]> {
-  const [data] = await readers.readMetadata([mint]);
-  if (!data) throw new Error(DETAILS_UNREADABLE);
-  const named = decodeNamedRuleSet(data);
-  if (named.kind === "some") return [named.key];
-  if (named.kind === "none") return [null];
-  return [FOUNDATION_RULE_SET_ADDRESS, null];
-}
-
-export const DETAILS_UNREADABLE =
-  "We could not read this Card's details from the Solana network. Try again in a moment.";

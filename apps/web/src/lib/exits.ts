@@ -17,7 +17,7 @@ import {
   loadSettleLookupTable,
   TABLE_UNREADABLE,
 } from "./lookupTable";
-import { buildForRuleSet } from "./ruleSet";
+import { pnftExitBytes } from "./ruleSet";
 import { POLICY_UNREADABLE, reclaimInstructions, settleInstructions } from "./standardTx";
 import { mergeComputeBudget } from "./swapRepay";
 import { type SwapQuote, SwapRefused, swapInstructions } from "./tokenSwap";
@@ -32,7 +32,7 @@ const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 const exitBytes = (
   loan: OpenLoan,
   build: (ruleSet: Address | null) => Promise<Uint8Array>,
-): Promise<Uint8Array> => (loan.standard === "pnft" ? buildForRuleSet(loan.card, build) : build(null));
+): Promise<Uint8Array> => (loan.standard === "pnft" ? pnftExitBytes(loan.card, build) : build(null));
 
 export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promise<string> {
   const bytes = await exitBytes(loan, async (ruleSet) =>

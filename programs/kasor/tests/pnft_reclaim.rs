@@ -133,46 +133,10 @@ fn the_players_own_wallet_may_pay() {
 }
 
 #[test]
-fn the_refusals_name_their_reason_and_change_nothing() {
-    let mut s = pnft_deposited();
-    let payer = s.funded(1_000_000_000);
-    unchanged_after_refusal(
-        &mut s,
-        &payer,
-        2,
-        "LoanNumberMismatch",
-        "a wrong Loan number",
-    );
-
-    let mut s = pnft_drawn();
-    let payer = s.funded(1_000_000_000);
-    s.w.h.set_token_amount(&s.player_usdc, DEBT);
-    let ix = reclaim_pnft_ix(&s.k, &payer.pubkey(), 1, None);
-    let player = s.player_key();
-    let result = s.w.h.send_logs(&payer, &[&player], &[budget(), ix]);
-    assert_refused(result, "RepaymentAccountsMissing", "no repayment accounts");
-    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
-
-    let mut s = pnft_drawn();
-    let payer = s.funded(1_000_000_000);
-    s.w.h.set_token_amount(&s.player_usdc, DEBT - 1);
-    let result = s.reclaim(&payer, 1);
-    assert_refused(result, "insufficient funds", "a debt that cannot be paid");
-    assert!(pnft_is_with(&s, &s.k.custody_token.clone()));
-    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
-}
-
-#[test]
-fn only_the_loans_player_may_reclaim_and_the_payer_must_sign() {
+fn the_payer_must_sign() {
     let mut s = pnft_deposited();
     let stranger = s.funded(1_000_000_000);
-    let ix = reclaim_pnft_ix(&s.k, &stranger.pubkey(), 1, None);
-    let mut as_stranger = ix.clone();
-    as_stranger.accounts[0].pubkey = stranger.pubkey();
-    let result = s.w.h.send_logs(&stranger, &[], &[budget(), as_stranger]);
-    assert_refused(result, "NotLoanPlayer", "someone else as the Player");
-
-    let mut unsigned = ix;
+    let mut unsigned = reclaim_pnft_ix(&s.k, &stranger.pubkey(), 1, None);
     unsigned.accounts[1].is_signer = false;
     let player = s.player_key();
     let result = s.w.h.send_logs(&player, &[], &[budget(), unsigned]);
@@ -309,7 +273,6 @@ fn a_card_repointed_to_a_rule_set_that_denies_the_transfer_fails_inside_token_me
     let mut s = pnft_deposited();
     let payer = s.funded(1_000_000_000);
     repoint_to_clone(&mut s);
-    // The clone's revision 0 is the old allow-list: Auth Rules refuses the Custody's transfer.
     let record = s.k.custody_record;
     pin_revision(&mut s.w.h, &record, 0);
     let code = old_revision_outcome(0).expect("revision 0 denies");

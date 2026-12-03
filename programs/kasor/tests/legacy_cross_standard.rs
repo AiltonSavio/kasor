@@ -33,7 +33,7 @@ fn the_legacy_exits_refuse_a_pnft_loan() {
         player: player.pubkey(),
         destination_owner: quote.destination_owner,
         rent_destination: p.rent_destination,
-        quote_marker: ixs[2].accounts[23].pubkey,
+        quote_marker: p.quote_marker(&sale),
         player_destination: Some(p.player_usdc),
     };
     ixs[2] = settle_legacy_ix(&k, &keys, 1, &quote);
@@ -241,6 +241,7 @@ fn the_legacy_draw_refuses_a_core_loan() {
         &core.w.attestor,
         &core.player_token,
         1,
+        DrawTerms::default(),
         30 * USDC,
         &quote_args(50 * USDC),
         NOW + 72 * HOUR,

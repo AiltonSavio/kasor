@@ -2,8 +2,12 @@ import {
   BUNDLE_COMPUTE_UNIT_LIMIT,
   type CollectorCryptQuote,
   type Config,
+  type DrawPlanError,
+  type DrawRefusal,
+  type DrawRefusalCause,
   decodePnftMetadata,
-  drawCeiling,
+  drawLimitsOf,
+  drawSizeRefusal,
   FOUNDATION_RULE_SET_ADDRESS,
   findKasorPda,
   findPnftMetadataAddress,
@@ -15,14 +19,13 @@ import {
   getJoinSplitInstructionAsync,
   getPmSwapInstructions,
   LoanState,
-  openAllowance,
   PNFT_SETTLE_MEMO_MAX_LEN,
+  planDraw,
   STANDARD_CORE,
   STANDARD_LEGACY,
   STANDARD_PNFT,
   TERMS_VERSION,
   TOKEN_STANDARD_NON_FUNGIBLE,
-  totalAllowance,
   verifyDrawTransaction,
 } from "@kasor/sdk";
 import {
@@ -76,7 +79,6 @@ import { checkSeat, parseSeat, type SeatRequest } from "./split-seat";
 
 const UNSET_TREASURY = "11111111111111111111111111111111";
 const _COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
-const BPS = 10_000n;
 
 export interface AttestRequest {
   card: string;
@@ -385,41 +387,51 @@ function configRefusal(config: Config): Refusal | null {
   return null;
 }
 
-function sizeRefusal(
-  config: Config,
-  principal: bigint,
-  price: bigint | undefined,
-  poolFunds: bigint | undefined,
-): Refusal | null {
-  const limits = config.limits;
-  if (principal < limits.minDraw)
-    return { reason: "below-smallest-draw", message: "The principal is below the smallest Draw." };
-  if (price !== undefined && principal > (price * BigInt(limits.maxDrawBps)) / BPS) {
-    return {
-      reason: "above-share-limit",
-      message: "The principal is above the share of the Buyback Price a Draw may take.",
-    };
-  }
-  if (principal > limits.maxLoan)
-    return { reason: "above-loan-cap", message: "The principal is above the largest single Loan." };
-  const totals = totalsOf(config);
-  if (principal > openAllowance(totals)) {
-    return { reason: "above-total-cap", message: "The Pool's total outstanding would pass its cap." };
-  }
-  if (principal > totalAllowance(totals)) {
-    return {
-      reason: "above-total-cap-forfeited-principal",
-      message:
-        "Principal of forfeited Loans not yet paid back, with the open Loans, would pass the Pool's cap.",
-    };
-  }
-  const ceiling = drawCeiling({
-    cardShare: price === undefined ? principal : (price * BigInt(limits.maxDrawBps)) / BPS,
-    maxLoan: limits.maxLoan,
-    totals: totalsOf(config),
-    poolFunds,
-  });
-  if (ceiling.binding === "pool" && principal > ceiling.max) {
+const DRAW_REFUSALS: Record<DrawPlanError | DrawRefusalCause, Refusal> = {
+  QuoteExpired: {
+    reason: "quote-expired",
+    message: "The Quote expires too soon to sign and send: ask Collector Crypt for a new one.",
+  },
+  "window-ended": { reason: "window-ended", message: "The Buyback Window has ended." },
+  WindowEndOutOfBounds: {
+    reason: "window-too-far",
+    message: "The Buyback Window ends later than the Config accepts.",
+  },
+  TooLittleTimeLeft: {
+    reason: "too-little-time-left",
+    message: "Too little of the Buyback Window is left for a Loan.",
+  },
+  DeadlineBelowMin: {
+    reason: "deadline-below-min",
+    message: "The Deadline would be earlier than the earliest the Player accepted.",
+  },
+  BelowSmallestDraw: { reason: "below-smallest-draw", message: "The principal is below the smallest Draw." },
+  AboveShareLimit: {
+    reason: "above-share-limit",
+    message: "The principal is above the share of the Buyback Price a Draw may take.",
+  },
+  AboveLoanCap: { reason: "above-loan-cap", message: "The principal is above the largest single Loan." },
+  AboveTotalCap: { reason: "above-total-cap", message: "The Pool's total outstanding would pass its cap." },
+  "forfeited-principal": {
+    reason: "above-total-cap-forfeited-principal",
+    message:
+      "Principal of forfeited Loans not yet paid back, with the open Loans, would pass the Pool's cap.",
+  },
+  FeeAboveMax: { reason: "fee-above-max", message: "The fee is higher than the most the Player accepted." },
+};
+
+const drawRefusal = (refusal: DrawRefusal): Refusal => DRAW_REFUSALS[refusal.cause ?? refusal.error];
+
+const SIZE_AND_FEE: ReadonlySet<DrawPlanError> = new Set([
+  "BelowSmallestDraw",
+  "AboveShareLimit",
+  "AboveLoanCap",
+  "AboveTotalCap",
+  "FeeAboveMax",
+]);
+
+function poolRefusal(principal: bigint, poolFunds: bigint | undefined): Refusal | null {
+  if (poolFunds !== undefined && principal > poolFunds) {
     return {
       reason: "above-pool-funds",
       message: "The Pool does not hold enough USDC to lend this principal.",
@@ -527,7 +539,8 @@ export async function preflightDraw(
   } catch (error) {
     return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
   }
-  const tooBig = sizeRefusal(config, principal, price, poolFunds);
+  const sized = drawSizeRefusal({ limits: config.limits, totals, principal, price });
+  const tooBig = sized ? drawRefusal(sized) : poolRefusal(principal, poolFunds);
   if (tooBig) return result(refuse(tooBig.reason, tooBig.message));
   return { ok: true, totals };
 }
@@ -872,6 +885,8 @@ async function attest(
     );
   }
 
+  // Collector Crypt's name for the Card's kind is not covered by the Quote's signature, so it is only a sanity check: a Quote
+  // that names another kind is not for this Card.
   if (legacy && quote.standard !== undefined && quote.standard !== QUOTE_STANDARD_LEGACY) {
     return refuse(
       "quote-does-not-match",
@@ -879,7 +894,6 @@ async function attest(
     );
   }
 
-  // A pNFT or legacy Settle refuses a memo over 100 bytes, so a Card drawn against such a Quote could not be sold or forfeited-for-sale.
   if ((pnft || legacy) && new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
     return refuse(
       "quote-memo-too-long",
@@ -892,36 +906,27 @@ async function attest(
     if (refusal) return refusal;
   }
 
-  const limits = config.limits;
-  if (windowEnd <= now) return refuse("window-ended", "The Buyback Window has ended.");
-  if (windowEnd > now + limits.maxWindowSecs) {
-    return refuse("window-too-far", "The Buyback Window ends later than the Config accepts.");
-  }
-  const windowDeadline = windowEnd - limits.windowBufferSecs;
-  if (windowDeadline - now < limits.minTimeLeftSecs) {
-    return refuse("too-little-time-left", "Too little of the Buyback Window is left for a Loan.");
-  }
-  const longest = limits.longestLoanSecs.__option === "Some" ? now + limits.longestLoanSecs.value : null;
-  const deadline = longest !== null && longest < windowDeadline ? longest : windowDeadline;
-
-  if (deadline < minDeadline) {
-    return refuse(
-      "deadline-below-min",
-      "The Deadline would be earlier than the earliest the Player accepted.",
-    );
-  }
-
   const price = BigInt(quote.price);
+  const plan = planDraw({
+    limits: drawLimitsOf(config.limits),
+    totals: totalsOf(config),
+    request: { principal, windowEnd, minDeadline, maxFee },
+    quote: { price, expiresAt: BigInt(quote.expiresAt) },
+    now,
+  });
+  const refused = (r: Refusal) => refuse(r.reason, r.message);
+  if (!plan.ok && !SIZE_AND_FEE.has(plan.error)) return refused(drawRefusal(plan));
   let poolFunds: bigint | undefined;
   try {
     poolFunds = await readPoolFunds(deps.chain, config);
   } catch (error) {
     return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
   }
-  const tooBig = sizeRefusal(config, principal, price, poolFunds);
-  if (tooBig) return refuse(tooBig.reason, tooBig.message);
-  const fee = (principal * BigInt(limits.feeBps) + BPS - 1n) / BPS;
-  if (fee > maxFee) return refuse("fee-above-max", "The fee is higher than the most the Player accepted.");
+  if (!plan.ok && plan.error !== "FeeAboveMax") return refused(drawRefusal(plan));
+  const short = poolRefusal(principal, poolFunds);
+  if (short) return refused(short);
+  if (!plan.ok) return refused(drawRefusal(plan));
+  const { fee, deadline } = plan;
 
   const lifetime = await deps.chain.getLatestBlockhash().catch(() => null);
   if (!lifetime) return unavailable("chain-unreachable", "could not get a blockhash");

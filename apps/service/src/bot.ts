@@ -1,6 +1,6 @@
 import {
-  AUTH_RULES_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
+  chooseRuleSet,
   decodeNamedRuleSet,
   FOUNDATION_RULE_SET_ADDRESS,
   findKasorPda,
@@ -120,12 +120,8 @@ export interface BotDeps {
 
 type CardTarget =
   | { standard: typeof STANDARD_CORE; collection: Address }
-  | { standard: typeof STANDARD_PNFT; ruleSet: Address | null | typeof RULE_SET_UNKNOWN }
+  | { standard: typeof STANDARD_PNFT; metadata: Uint8Array }
   | { standard: typeof STANDARD_LEGACY };
-
-const RULE_SET_JUDGES = new Set<Address>([TOKEN_METADATA_PROGRAM_ADDRESS, AUTH_RULES_PROGRAM_ADDRESS]);
-
-const RULE_SET_UNKNOWN = "unknown" as const;
 
 const QUOTE_STANDARD: Record<number, string> = {
   [STANDARD_CORE]: "core",
@@ -611,6 +607,9 @@ export class SettleBot {
       return { kind: "unknown-quote", reason: outcome.cause };
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
+    // The Quote's `standard` is not covered by its signature and no pNFT Quote from Collector Crypt has been recorded: what
+    // the Bot acts on is the Loan's standard and the signed fields below. A Quote that says something else is told to a
+    // person once, under its own alert kind, and is otherwise handled like any other.
     const said = (quote as { standard?: unknown }).standard;
     const wanted = QUOTE_STANDARD[loan.standard];
     if (loan.standard === STANDARD_PNFT ? said !== wanted : said !== undefined && said !== wanted) {
@@ -700,7 +699,7 @@ export class SettleBot {
           quote,
         });
       } else {
-        const found = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
+        const found = await this.pnftExit(entry, target.metadata, (ruleSet) =>
           getSettlePnftInstructions({
             caller: this.deps.bot,
             payer: this.deps.bot,
@@ -763,6 +762,8 @@ export class SettleBot {
     if (!(await this.stillOpen(entry))) return { kind: "settled" };
     logger.warn("settle-failed", { ...fields, error: result.error, programError: result.programError });
     if (result.programError === LEGACY_CARD_FROZEN) {
+      // A frozen token account in Custody means Token Metadata changed the Card. Sending again changes nothing, and a
+      // forfeiture would be refused the same way: one alert, a look again in an hour, nothing else sent.
       entry.lastReason = LEGACY_CARD_FROZEN_REASON;
       await this.raise(entry, "legacy-card-frozen", legacyFrozenText(entry.address));
       entry.nextAt = now + Math.min(this.deps.settings.graceRetrySecs, 3_600);
@@ -806,14 +807,13 @@ export class SettleBot {
     if (loan.standard === STANDARD_PNFT) {
       const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
       if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
-      const named = decodeNamedRuleSet(metadata.data);
-      if (named.kind === "unknown") {
+      if (decodeNamedRuleSet(metadata.data).kind === "unknown")
         this.deps.logger.warn("rule-set-unreadable", { loan: loan.card });
-        return { standard: STANDARD_PNFT, ruleSet: RULE_SET_UNKNOWN };
-      }
-      return { standard: STANDARD_PNFT, ruleSet: named.kind === "some" ? named.key : null };
+      return { standard: STANDARD_PNFT, metadata: metadata.data };
     }
     if (loan.standard === STANDARD_LEGACY) {
+      // The exits read little: Token Metadata checks the Card and the program the Custody's token account. The Bot needs only
+      // to know there is a Metadata, so a Card that was burned shows as unreadable instead of as a failed send.
       const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
       return metadata && metadata.owner === TOKEN_METADATA_PROGRAM_ADDRESS
         ? { standard: STANDARD_LEGACY }
@@ -824,47 +824,52 @@ export class SettleBot {
     return asset ? { standard: STANDARD_CORE, collection: asset.collection } : null;
   }
 
-  private async ruleSetFor(
+  private async pnftExit(
     entry: Tracked,
-    named: Address | null | typeof RULE_SET_UNKNOWN,
+    metadata: Uint8Array,
     build: (ruleSet: Address | null) => Promise<Instruction[]>,
   ): Promise<Instruction[] | null> {
-    if (named !== RULE_SET_UNKNOWN) return build(named);
     const { chain, logger } = this.deps;
+    const choice = await chooseRuleSet(entry.loan.card, build, {
+      readMetadata: async () => metadata,
+      simulate: (instructions) =>
+        chain.simulate({ feePayer: this.deps.bot, instructions, standard: STANDARD_PNFT }),
+    });
+    if (choice.kind === "named") return choice.built;
+    if (choice.kind === "no-metadata") throw new Error(`no Metadata given for Card ${entry.loan.card}`);
     const fields = { loan: entry.address, card: entry.loan.card };
     await this.raise(
       entry,
       "rule-set-unreadable",
       `Kasor: the Metadata of Card ${entry.loan.card} (Loan ${entry.address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
     );
-    const failures: string[] = [];
-    let foundation: Instruction[] | null = null;
-    for (const ruleSet of [FOUNDATION_RULE_SET_ADDRESS, null]) {
-      const instructions = await build(ruleSet);
-      foundation ??= instructions;
-      const result = await chain.simulate({ feePayer: this.deps.bot, instructions, standard: STANDARD_PNFT });
-      if (result.ok) {
-        logger.info("rule-set-found-by-simulation", { ...fields, ruleSet });
-        return instructions;
-      }
-      if (!result.failedProgram || !RULE_SET_JUDGES.has(result.failedProgram)) {
+    switch (choice.kind) {
+      case "guessed":
+        logger.info("rule-set-found-by-simulation", { ...fields, ruleSet: choice.ruleSet });
+        return choice.built;
+      case "failed-elsewhere":
         logger.warn("simulation-failed-elsewhere", {
           ...fields,
-          error: result.error,
-          failedProgram: result.failedProgram,
+          error: choice.failure.error,
+          failedProgram: choice.failure.failedProgram,
         });
-        return foundation;
+        return choice.built;
+      case "could-not-check":
+        throw choice.error;
+      case "cannot-be-moved": {
+        const failures = choice.failures.map(
+          ({ ruleSet, failure }) => `${ruleSet ?? "no rule set"}: ${failure.programError ?? failure.error}`,
+        );
+        logger.error("card-cannot-be-moved", { ...fields, failures });
+        entry.lastReason = "card-cannot-be-moved";
+        await this.raise(
+          entry,
+          "card-cannot-be-moved",
+          `Kasor: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
+        );
+        return null;
       }
-      failures.push(`${ruleSet ?? "no rule set"}: ${result.programError ?? result.error}`);
     }
-    logger.error("card-cannot-be-moved", { ...fields, failures });
-    entry.lastReason = "card-cannot-be-moved";
-    await this.raise(
-      entry,
-      "card-cannot-be-moved",
-      `Kasor: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
-    );
-    return null;
   }
 
   private async cannotAct(entry: Tracked, event: AlertEvent, text: string): Promise<void> {
@@ -944,7 +949,7 @@ export class SettleBot {
         expectedLoanNumber: entry.loanNumber,
       });
     } else if (target.standard === STANDARD_PNFT) {
-      instructions = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
+      instructions = await this.pnftExit(entry, target.metadata, (ruleSet) =>
         getForfeitPnftInstructions({
           caller: this.deps.bot,
           player: loan.player,
