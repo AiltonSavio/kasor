@@ -1,8 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { createAttestorAlerts } from "./alerts";
 import { SettleBot } from "./bot";
+import { botChainOptions } from "./bot-chain";
 import { createCollectorCrypt } from "./cc";
-import { botChainOptions, createChain, loadLookupTable, loadOurPnftTable } from "./chain";
+import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
 import { checkStoreAgreement, fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";

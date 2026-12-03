@@ -36,7 +36,6 @@ import {
   type Transaction,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
-import type { BotConfig } from "./env";
 import { checkPnftTable, tableStateOf } from "./pnft-table";
 import { createRetryingRpc } from "./rpc-retry";
 
@@ -183,23 +182,6 @@ export function exitFromHistory(
     if (exit) return exit;
   }
   return null;
-}
-
-/** The chain options the Settle Bot runs with, from its configuration and the tables it loaded. */
-export function botChainOptions(
-  config: BotConfig,
-  loaded: {
-    lookupTables?: Record<Address, Address[]>;
-    pnftLookupTables?: Record<Address, Address[]>;
-    onRpcRetry?: (info: { attempt: number; waitMs: number }) => void;
-  },
-): ChainOptions {
-  return {
-    rpcUrl: config.rpcUrl,
-    ...loaded,
-    confirmTimeoutMs: config.confirmTimeoutSecs * 1_000,
-    dryRun: config.dryRun,
-  };
 }
 
 export interface ChainOptions {

@@ -9,7 +9,7 @@ import {
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { exitFromHistory, exitFromLogs, LOAN_STATE_OFFSET, programErrorName } from "../src/chain";
-import { loanFor } from "./support";
+import { BOT_ENV, loanFor } from "./support";
 
 describe("finding open Loans", () => {
   it("filters on the discriminator and on the state byte, at the offsets the Loan layout has", () => {
@@ -290,8 +290,9 @@ describe("a compiled transaction through the chain", () => {
     } = {},
   ) {
     const { generateKeyPairSigner } = await import("@solana/kit");
-    const { buildSignedTransaction, KASOR_PROGRAM_ADDRESS } = await import("@kasor/sdk");
-    const { botChainOptions, createChain } = await import("../src/chain");
+    const { buildSignedTransaction } = await import("@kasor/sdk");
+    const { createChain } = await import("../src/chain");
+    const { botChainOptions } = await import("../src/bot-chain");
     const { loadBotConfig } = await import("../src/env");
     const feePayer = await generateKeyPairSigner();
     const calls: string[] = [];
@@ -313,18 +314,7 @@ describe("a compiled transaction through the chain", () => {
     const fixed = { rpc: rpc as never, sleep: async () => {} };
     const chain = options.botEnv
       ? createChain({
-          ...botChainOptions(
-            loadBotConfig({
-              RPC_URL: "https://api.devnet.solana.com",
-              PROGRAM_ID: KASOR_PROGRAM_ADDRESS,
-              CC_API_BASE: "https://dev-gacha.collectorcrypt.com",
-              BOT_KEY_FILE: "/keys/bot.json",
-              BOT_STATE_DIR: "/var/lib/kasor/bot-state",
-              LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
-              ...options.botEnv,
-            }),
-            {},
-          ),
+          ...botChainOptions(loadBotConfig({ ...BOT_ENV, ...options.botEnv }), {}),
           ...fixed,
         })
       : createChain({ rpcUrl: "http://127.0.0.1:1", dryRun: options.dryRun, ...fixed });
