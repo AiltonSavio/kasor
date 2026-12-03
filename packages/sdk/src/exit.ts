@@ -166,11 +166,12 @@ export interface ExitChain {
 
 export type ExitCard =
   | { standard: "core"; collection: Address }
-  | { standard: "pnft"; metadata: Uint8Array }
+  | { standard: "pnft"; metadata: Uint8Array; namesRuleSet: boolean }
   | { standard: "legacy" };
 
 /**
- * Reads a Card as an Exit needs it: a Core asset's Collection, a pNFT's Metadata, or that a Legacy NFT has a Metadata.
+ * Reads a Card as an Exit needs it: a Core asset's Collection, a pNFT's Metadata and whether its shape names a rule set
+ * (or none) that this SDK can read, or that a Legacy NFT has a Metadata.
  * `null` when the account is missing or is not what the standard says, so a burned Card shows as unreadable.
  */
 export async function readExitCard(
@@ -185,7 +186,9 @@ export async function readExitCard(
   }
   const metadata = await chain.getAccount(await findPnftMetadataAddress(card));
   if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
-  return standard === "pnft" ? { standard, metadata: metadata.data } : { standard };
+  if (standard === "legacy") return { standard };
+  const namesRuleSet = decodeNamedRuleSet(metadata.data).kind !== "unknown";
+  return { standard, metadata: metadata.data, namesRuleSet };
 }
 
 class Unread extends Error {
@@ -439,7 +442,7 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
 
     try {
       if (card.standard !== "pnft") return done(await compile(null), { kind: "none" });
-      guessingRuleSet = decodeNamedRuleSet(card.metadata).kind === "unknown";
+      guessingRuleSet = !card.namesRuleSet;
       const choice = await chooseRuleSet(exit.card, compile, {
         readMetadata: async () => card.metadata,
         simulate: (transaction) => chain.simulateTransaction(transaction),

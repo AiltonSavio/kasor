@@ -25,12 +25,12 @@ export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promis
   return signAndSend(wallet, { kind: "reclaim", ...exitOf(loan, address(wallet.address)) });
 }
 
-/** Takes back a Card that was only deposited. A Loan drawn since the screen read it is refused: this never pays. */
+/** Takes back a Card that was only deposited. A drawn Loan is refused before anything is signed: this never pays. */
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");
   const built = await buildPlayerExit({ kind: "reclaim", ...exitOf(loan, address(wallet.address)) });
-  if (built.ok && built.notes.repays && loan.state !== "drawn") throw new Error(LOAN_CHANGED);
+  if (built.ok && built.notes.repays) throw new Error(LOAN_CHANGED);
   return sendAndConfirm(await wallet.signTransaction(exitToSign(built)));
 }
 

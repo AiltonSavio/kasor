@@ -507,6 +507,8 @@ export class SettleBot {
     }
     const config = await chain.getConfig();
     const target = await readExitCard(chain, loan.card, standard);
+    if (target?.standard === "pnft" && !target.namesRuleSet)
+      logger.warn("rule-set-unreadable", { loan: loan.card });
     let outcome: SettleOutcome;
     if (!target) {
       logger.warn("card-unreadable", fields);
@@ -770,7 +772,6 @@ export class SettleBot {
     });
     const fields = { loan: entry.address, card: entry.loan.card };
     if (result.ok ? result.notes.ruleSet.kind === "guessed" : result.guessingRuleSet) {
-      logger.warn("rule-set-unreadable", { loan: entry.loan.card });
       await this.raise(
         entry,
         "rule-set-unreadable",

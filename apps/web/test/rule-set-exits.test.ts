@@ -260,12 +260,18 @@ describe("an exit on a Metadata only the lenient reader places", () => {
 });
 
 describe("Take back never pays", () => {
-  it("refuses, before anything is signed, a Loan that was drawn after the screen read it as only deposited", async () => {
+  it("refuses a drawn Loan before the wallet is asked, whether it was drawn before or after the screen read it", async () => {
     hoisted.metadata = real;
     hoisted.state = "drawn";
     const { reclaimUndrawn } = await import("../src/lib/exits");
     const { LOAN_CHANGED } = await import("../src/lib/exitChain");
-    await expect(reclaimUndrawn(wallet, MINT)).rejects.toThrow(LOAN_CHANGED);
+    const signTransaction = vi.fn(async (b: Uint8Array) => b);
+    const asked = { name: "W", address: PLAYER, signTransaction } as never;
+    await expect(reclaimUndrawn(asked, MINT)).rejects.toThrow(LOAN_CHANGED);
+    const loans = await import("../src/lib/loans");
+    vi.spyOn(loans, "fetchLoanForCard").mockResolvedValueOnce(LOAN("drawn"));
+    await expect(reclaimUndrawn(asked, MINT)).rejects.toThrow(LOAN_CHANGED);
+    expect(signTransaction).not.toHaveBeenCalled();
     expect(hoisted.sent).toHaveLength(0);
   });
 });

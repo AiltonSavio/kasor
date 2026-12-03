@@ -235,6 +235,17 @@ describe("a pNFT Loan at its Deadline", () => {
       ]);
     });
 
+    it("warns at the Card read on a pass that builds nothing, and alerts only once something is built", async () => {
+      const h = await unreadable();
+      h.quote = () =>
+        ({ kind: "unavailable", cause: "rate-limited", status: 429, detail: "slow down" }) as never;
+      h.at(603);
+      await h.bot.tick();
+      expect(h.events("rule-set-unreadable")).toHaveLength(1);
+      expect(h.simulated).toEqual([]);
+      expect(raised(h)).toEqual([]);
+    });
+
     it("applies the same choice to a forfeiture", async () => {
       const h = await unreadable();
       h.simulateResult = refusesFoundation;
