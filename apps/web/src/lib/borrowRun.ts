@@ -1,7 +1,8 @@
+import { drawDeadline, drawFee } from "@kasor/sdk";
 import { type Address, address, type Signature } from "@solana/kit";
 import type { TicketChoice } from "@/components/TradeTicket";
 import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "./attestMessages";
-import { deadlineFor, drawRange, feeFor, PERPS_MIN_COLLATERAL } from "./borrow";
+import { drawLimit, PERPS_MIN_COLLATERAL } from "./borrow";
 import { fetchBuyback } from "./cardData";
 import {
   definitelyNotLanded,
@@ -320,7 +321,7 @@ export async function preflight(input: {
   phoenixState?: (wallet: string) => Promise<unknown>;
 }): Promise<Preflight> {
   const { limits, reveal, choice } = input;
-  const range = drawRange(reveal.buyback, limits.limits);
+  const { range } = drawLimit(reveal.buyback, limits.limits);
   if (!range || choice.principal < range.min || choice.principal > range.max) {
     return { ok: false, message: "That amount is not one this Card allows. Go back and choose another." };
   }
@@ -383,7 +384,7 @@ export async function preflight(input: {
   }
   const windowEnd = BigInt(Math.floor(endsAt.getTime() / 1000));
   const now = input.now ?? BigInt(Math.floor(Date.now() / 1000));
-  const deadline = deadlineFor(now, windowEnd, limits.limits);
+  const deadline = drawDeadline({ limits: limits.limits, windowEnd, now });
   if (!deadline.ok || deadline.deadline < choice.minDeadline) {
     return {
       ok: false,
@@ -556,7 +557,7 @@ export async function runBorrow(input: {
       onProgress({ step: "borrow", approving: false });
       quote = await requestCustodyQuote(card);
     }
-    const range = drawRange(BigInt(quote.price), limits.limits);
+    const { range } = drawLimit(BigInt(quote.price), limits.limits);
     if (!range || choice.principal > range.max) {
       throw new Error(
         "The Quote's price allows a smaller amount to borrow. Go back and choose a smaller amount.",
@@ -568,7 +569,7 @@ export async function runBorrow(input: {
     }
     const shown = {
       termsVersion: DRAW_TERMS_VERSION,
-      maxFee: feeFor(choice.principal, limits.limits.feeBps),
+      maxFee: drawFee(choice.principal, limits.limits.feeBps),
       minDeadline: choice.minDeadline,
     };
     const refusal = (attested: Extract<Awaited<ReturnType<typeof requestAttestedDraw>>, { ok: false }>) => ({
