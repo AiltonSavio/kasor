@@ -71,7 +71,7 @@ import { saleOffer } from "@/lib/sale";
 import { closedFacts, venueOf } from "@/lib/shareCard";
 import { RUN_STEP_WORDS } from "@/lib/stepWords";
 import { startWait, type WaitEvent, waitReduce } from "@/lib/wait";
-import { DEMO_WALLET_NAME } from "@/lib/wallet/demo";
+import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 import type { AppWallet } from "@/lib/wallet/types";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";

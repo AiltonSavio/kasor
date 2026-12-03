@@ -1,4 +1,5 @@
 import { address } from "@solana/kit";
+import { MAINNET_RPC_MISSING } from "./rpcSetting";
 
 export type Network = "devnet" | "mainnet";
 
@@ -19,7 +20,8 @@ export const NETWORKS = {
     limits: { maxDrawBps: 7500, feeBps: 100, maxLoan: 500_000_000n, maxOutstanding: 1_000_000_000n },
   },
   mainnet: {
-    rpc: "https://api.mainnet-beta.solana.com",
+    // none: a mainnet build is given its own RPC (`MAINNET_RPC_MISSING`)
+    rpc: undefined,
     chain: "solana:mainnet",
     ccApi: "https://gacha.collectorcrypt.com",
     marketApi: "https://api.collectorcrypt.com",
@@ -30,7 +32,8 @@ export const NETWORKS = {
 } as const satisfies Record<
   Network,
   {
-    rpc: string;
+    /** The cluster's public endpoint, the fallback when no RPC is set. */
+    rpc: string | undefined;
     chain: `solana:${string}`;
     ccApi: string;
     marketApi: string;
@@ -47,21 +50,30 @@ export const NET = NETWORKS[NETWORK];
 export const CC_API = NET.ccApi;
 /** The browser's path to the server's RPC proxy, which holds the provider's API key. */
 export const RPC_PROXY_PATH = "/api/rpc";
+function publicRpc(): string {
+  if (NET.rpc) return NET.rpc;
+  throw new Error(MAINNET_RPC_MISSING);
+}
+
 /**
  * Where reads and sends go. The browser uses the proxy when this build was made with `RPC_UPSTREAM_URL` set (next.config
  * turns that into the flag `NEXT_PUBLIC_RPC_PROXY`, never the URL), else the network's public endpoint. The server asks the
- * upstream itself. `NEXT_PUBLIC_RPC_URL` overrides both.
+ * upstream itself. `NEXT_PUBLIC_RPC_URL` overrides both. Mainnet has no public endpoint: without either setting, this throws.
  */
 export const RPC_URL =
   process.env.NEXT_PUBLIC_RPC_URL ??
   (typeof window === "undefined"
-    ? (process.env.RPC_UPSTREAM_URL ?? NET.rpc)
+    ? (process.env.RPC_UPSTREAM_URL ?? publicRpc())
     : process.env.NEXT_PUBLIC_RPC_PROXY === "1"
       ? RPC_PROXY_PATH
-      : NET.rpc);
+      : publicRpc());
 
-/** The RPC the Attestor and the drip read: their own when set, else the upstream the proxy forwards to, else the public one. */
-export const serverRpcUrl = () => process.env.ATTESTOR_RPC_URL ?? process.env.RPC_UPSTREAM_URL ?? NET.rpc;
+/** What a server's RPC setting falls back to: the public endpoint on devnet; on mainnet, which has none, this build's RPC. */
+export const fallbackRpc = (): string => NET.rpc ?? RPC_URL;
+
+/** The RPC the Attestor and the drip read: their own when set, else the upstream the proxy forwards to, else the fallback. */
+export const serverRpcUrl = () =>
+  process.env.ATTESTOR_RPC_URL ?? process.env.RPC_UPSTREAM_URL ?? fallbackRpc();
 export const CHAIN = NET.chain;
 export const USDC_MINT = address(NET.usdcMint);
 /** The devnet USDC faucet; the mainnet build compiles its button out. */

@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { NET } from "../src/lib/config";
+import { fallbackRpc, NET } from "../src/lib/config";
 
 const dir = process.env.PURCHASE_ADMIN_DIR;
 if (!dir) {
@@ -66,7 +66,7 @@ const report = (result: { ok: boolean; message: string }) => {
 if (action === "adopt" && args[0]) {
   report(await send({ action: "adopt", signature: args[0] }));
 } else if (action === "adopt-wallet" && args[0]) {
-  const rpc = process.env.RPC_URL ?? NET.rpc;
+  const rpc = process.env.RPC_URL ?? fallbackRpc();
   const [token] = await findAssociatedTokenPda({
     owner: address(args[0]),
     tokenProgram: TOKEN_PROGRAM_ADDRESS,

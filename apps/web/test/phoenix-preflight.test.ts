@@ -38,6 +38,8 @@ async function preflightOn(
 ) {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_NETWORK", network);
+  // a mainnet build is always given its RPC (src/lib/rpcSetting.ts)
+  vi.stubEnv("NEXT_PUBLIC_RPC_URL", "https://rpc.example");
   const { preflight } = await import("../src/lib/borrowRun");
   return preflight({
     player: PLAYER,

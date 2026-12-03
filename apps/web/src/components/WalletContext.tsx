@@ -13,6 +13,7 @@ import {
 import { onConfirmed } from "@/lib/confirmed";
 import { starterIsFor } from "@/lib/ripAction";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
+import { DEMO_WALLET_NAME, DEV_WALLET_NAME } from "@/lib/wallet/names";
 import type { AppWallet } from "@/lib/wallet/types";
 import { rememberWalletAddress } from "@/lib/walletHint";
 
@@ -135,14 +136,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (left && left !== w) void left.disconnect?.().catch(() => undefined);
     setWallet(w);
     try {
-      if (w?.name === "Dev wallet") localStorage.setItem("kasor:wallet", "dev");
-      else if (w?.name === "Demo wallet") localStorage.setItem("kasor:wallet", "demo");
+      if (w?.name === DEV_WALLET_NAME) localStorage.setItem("kasor:wallet", "dev");
+      else if (w?.name === DEMO_WALLET_NAME) localStorage.setItem("kasor:wallet", "demo");
       else localStorage.removeItem("kasor:wallet");
     } catch {
       // storage can be blocked
     }
     // only a wallet that comes back after a reload has its address remembered for the next first paint
-    rememberWalletAddress(w?.name === "Dev wallet" || w?.name === "Demo wallet" ? w.address : undefined);
+    rememberWalletAddress(
+      w?.name === DEV_WALLET_NAME || w?.name === DEMO_WALLET_NAME ? w.address : undefined,
+    );
   }, []);
 
   const value = useMemo(

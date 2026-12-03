@@ -15,6 +15,7 @@ import { accentFor } from "@/lib/packs";
 import { POUCH_PRICES } from "@/lib/pouches";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { ripDetails } from "@/lib/ripDetails";
+import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 
 const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc";
 
@@ -167,7 +168,7 @@ function Dev() {
           accent={accent}
           card={card}
           stage={stage && card ? "delivered" : stage}
-          walletName={q.get("wallet") ?? "Demo wallet"}
+          walletName={q.get("wallet") ?? DEMO_WALLET_NAME}
           from={from}
           reducedMotion={reduced}
           forceNoWebgl={q.get("webgl") === "off"}

@@ -1,5 +1,6 @@
 import { address } from "@solana/kit";
 import { fromBase64, toBase64 } from "../chain";
+import { DEV_WALLET_NAME } from "./names";
 import type { AppWallet } from "./types";
 
 const ENDPOINT = "/api/dev-wallet";
@@ -15,7 +16,7 @@ export async function connectDevWallet(): Promise<AppWallet | undefined> {
   const { address: addr } = (await res.json()) as { address: string | null };
   if (!addr) return undefined;
   return {
-    name: "Dev wallet",
+    name: DEV_WALLET_NAME,
     address: address(addr),
     async signTransaction(transaction) {
       const signed = await fetch(ENDPOINT, {

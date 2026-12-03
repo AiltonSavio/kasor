@@ -1,5 +1,6 @@
 "use client";
 
+import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 import { Button } from "./Button";
 import { MAINNET, useFunds } from "./useFunds";
 import { useShownNetwork, useShowsDevnetFunds } from "./useNav";
@@ -43,7 +44,7 @@ function DevnetLine() {
           {error}
         </p>
       ) : null}
-      {wallet.name === "Demo wallet" ? (
+      {wallet.name === DEMO_WALLET_NAME ? (
         <p className="muted demo-note">
           Demo wallet: a throwaway devnet wallet kept in this browser, with no real value.{" "}
           <button type="button" className="link" onClick={forget}>

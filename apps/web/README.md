@@ -2,7 +2,11 @@ Phone-first web app: the pack, the Reveal and the live Card (tickets 11 to 13).
 
 ## Check a wallet
 
-[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature. Start the web app with `pnpm dev`, with `COINGECKO_PRO_API_KEY` or `COINGECKO_DEMO_API_KEY` in the server environment. The attribution symbol comes from the [CoinGecko brand kit](https://brand.coingecko.com/resources/brand-kit).
+[Open the wallet preview locally](http://localhost:3000/check-wallet) or visit `/check-wallet` on the running Kasor site. Connect a Solana wallet or paste its public address, choose a Pack price or enter an amount, and check which tokens could cover the missing USDC. The preview reads mainnet balances, uses CoinGecko prices, liquidity and safety data, and shows Jupiter’s quoted spend and minimum USDC received. It works without a Loan or a signature. Start the web app with `pnpm dev`, with `COINGECKO_PRO_API_KEY` or `COINGECKO_DEMO_API_KEY` and `MAINNET_RPC_URL` (a mainnet RPC) in the server environment. The attribution symbol comes from the [CoinGecko brand kit](https://brand.coingecko.com/resources/brand-kit).
+
+## RPC on mainnet
+
+A mainnet build has no public RPC to fall back to, because the public endpoint rate-limits a real app's traffic. `next build` and `next start` stop with an error naming `RPC_UPSTREAM_URL` when neither it nor `NEXT_PUBLIC_RPC_URL` is set. Devnet keeps its public endpoint.
 
 ## Terms on mainnet
 
@@ -154,7 +158,7 @@ It prints each code's rips and what they paid, and its borrows, principal and as
 wallet is short (what is due less the USDC it holds) and, for every other token it holds, its value and whether it can
 pay that gap: **can pay**, **thin market** or **can't pay**, with a reason in plain words and, where it can pay, about how
 much of it the gap takes and what that costs in the Player's currency. It reads the wallet on mainnet (SOL and both token
-programs, three RPC calls; `MAINNET_RPC_URL` overrides the RPC) and is read-only on every build. Ten asks a minute from
+programs, three RPC calls, through `MAINNET_RPC_URL`, else a mainnet build's own RPC; a devnet build without it answers 503) and is read-only on every build. Ten asks a minute from
 one address.
 
 CoinGecko supplies every number: each token's price and liquidity (`/onchain/networks/solana/tokens/multi`, 30 a request), its

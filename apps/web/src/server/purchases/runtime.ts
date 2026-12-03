@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { CC_API, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
+import { CC_API, fallbackRpc, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
 import { currentPacks } from "@/server/packs";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
@@ -145,7 +145,7 @@ export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string
   if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
   // a second provider that is the first under another spelling corroborates nothing, on any network
   const first = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? NETWORKS[network].rpc;
-  if (env.PURCHASE_RPC_URL_2 && sameHost(first, env.PURCHASE_RPC_URL_2)) {
+  if (first && env.PURCHASE_RPC_URL_2 && sameHost(first, env.PURCHASE_RPC_URL_2)) {
     return "PURCHASE_RPC_URL_2 is the same provider as the first RPC";
   }
   if (network === "mainnet") {
@@ -215,7 +215,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     const backupDir = env.PURCHASE_BACKUP_DIR;
     if (backupDir) backupNow(store, backupDir);
 
-    const rpcUrl = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? NET.rpc;
+    const rpcUrl = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? fallbackRpc();
     const proofs = [proofRpc("first", rpcUrl)];
     if (env.PURCHASE_RPC_URL_2) proofs.push(proofRpc("second", env.PURCHASE_RPC_URL_2));
     const chain = solanaChain(rpcUrl, proofs);
