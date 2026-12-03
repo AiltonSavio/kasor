@@ -3,6 +3,7 @@ import {
   type Config,
   decodeConfig,
   FORFEITED_EVENT_DISCRIMINATOR,
+  failedProgramFromLogs,
   findConfigPda,
   getForfeitedEventDecoder,
   getLoanDecoder,
@@ -14,6 +15,7 @@ import {
   type Loan,
   LoanState,
   RECLAIMED_EVENT_DISCRIMINATOR,
+  type RuleSetSimulation,
   resolveAttempt,
   rpcAttemptChain,
   SETTLED_EVENT_DISCRIMINATOR,
@@ -127,19 +129,7 @@ export interface BotChain extends Chain {
   }): Promise<SendResult>;
 }
 
-/** `failedProgram` is the program whose log line says it failed first, which is the innermost one: the cause, not its callers. */
-export type SimulateResult =
-  | { ok: true }
-  | { ok: false; error: string; programError?: string; failedProgram?: Address };
-
-/** The innermost program that failed in a transaction's logs: the first `Program <id> failed` line. */
-export function failedProgramFromLogs(logs: readonly string[]): Address | undefined {
-  for (const line of logs) {
-    const m = /^Program (\w{32,44}) failed/.exec(line);
-    if (m?.[1]) return m[1] as Address;
-  }
-  return undefined;
-}
+export type SimulateResult = RuleSetSimulation;
 
 /** The most a transaction can be on the wire. */
 export const PACKET_LIMIT = 1_232;

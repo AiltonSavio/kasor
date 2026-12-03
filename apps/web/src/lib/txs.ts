@@ -17,7 +17,7 @@ import { rpc, sendAndConfirm } from "./chain";
 import { COLLECTION } from "./config";
 import { type CardStandard, fetchLoanForCard, type OpenLoan } from "./loans";
 import { loadPnftLookupTable } from "./lookupTable";
-import { buildForRuleSet } from "./ruleSet";
+import { pnftExitBytes } from "./ruleSet";
 import { depositInstructions, reclaimInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
 
@@ -107,7 +107,7 @@ export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<
       wallet.address,
       await reclaimInstructions({ loan, player: address(wallet.address), ruleSet }),
     );
-  const bytes = loan.standard === "pnft" ? await buildForRuleSet(card, build) : await build(null);
+  const bytes = loan.standard === "pnft" ? await pnftExitBytes(card, build) : await build(null);
   return sendAndConfirm(await wallet.signTransaction(bytes));
 }
 
