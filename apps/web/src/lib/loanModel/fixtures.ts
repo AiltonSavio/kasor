@@ -60,7 +60,7 @@ export function memoryStore(seed: Record<string, string> = {}): KeyValue & { ent
   };
 }
 
-type World = {
+export type FixtureWorld = {
   loan?: OpenLoan | null;
   info?: CardInfo;
   claim?: bigint;
@@ -70,6 +70,8 @@ type World = {
   candles?: Candle[];
   bet?: BetRead;
   pmRead?: PositionRead;
+  /** Phoenix's trader state, as its API answers it. */
+  phoenixTrader?: unknown;
 };
 
 const COUNTED = [
@@ -90,8 +92,8 @@ type Counted = (typeof COUNTED)[number];
  * The open Loan model's ports over a world held in memory: what each read answers, how many times
  * each was asked, and a way to hold one read's answer back.
  */
-export function fixturePorts(input: World & { clock: Clock; network?: Network; store?: KeyValue }) {
-  const world: World = { ...input };
+export function fixturePorts(input: FixtureWorld & { clock: Clock; network?: Network; store?: KeyValue }) {
+  const world: FixtureWorld = { ...input };
   const calls = Object.fromEntries(COUNTED.map((k) => [k, 0])) as Record<Counted, number>;
   const holds: Partial<Record<Counted, (value: unknown) => void>> = {};
   const held: Partial<Record<Counted, true>> = {};
@@ -129,7 +131,7 @@ export function fixturePorts(input: World & { clock: Clock; network?: Network; s
       candles: () => ask("candles", () => world.candles ?? []),
       phoenix: {
         mark: () => ask("phoenix", () => known(world.price, "price")),
-        trader: () => ask("phoenix", () => ({})),
+        trader: () => ask("phoenix", () => known(world.phoenixTrader, "Phoenix trader state")),
         fills: () => ask("phoenix", () => []),
       },
       usdc: () => ask("usdc", () => known(world.usdc, "USDC balance")),
@@ -143,7 +145,7 @@ export function fixturePorts(input: World & { clock: Clock; network?: Network; s
   return {
     ...ports,
     calls,
-    set: (next: World) => Object.assign(world, next),
+    set: (next: FixtureWorld) => Object.assign(world, next),
     /** The next call of `key` waits until released. */
     hold(key: Counted) {
       held[key] = true;

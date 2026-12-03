@@ -21,7 +21,6 @@ import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionRow } from "@/components/PositionRow";
 import { MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
-import { receiptTail } from "@/components/Receipt";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareCardButton } from "@/components/ShareCardButton";
@@ -711,26 +710,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           price={direct ? undefined : 21_250_000n}
           received={direct ? 41_650_000n : 5_160_000n}
           receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
-          tail={
-            new URLSearchParams(window.location.search).has("bet")
-              ? receiptTail({
-                  bet: devBet,
-                  devnet: true,
-                  read: {
-                    state: { kind: "won", payoutMicro: 10_830_000n, claim: "claimed" },
-                    canClaim: false,
-                    announcedContractsMicro: 10_830_000n,
-                    figures: {
-                      entryPriceUsd: 460_000n,
-                      markPriceUsd: null,
-                      valueUsd: null,
-                      pnlUsd: 5_720_000n,
-                      paysIfRightUsd: 10_830_000n,
-                    },
-                  },
-                })
-              : undefined
-          }
         >
           {direct ? null : <CardData card={reveal.card.address} />}
         </SoldView>

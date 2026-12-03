@@ -6,6 +6,7 @@ import { SoldView } from "../src/components/SoldView";
 import type { StoredBet } from "../src/lib/predict/store";
 import { ofLoan, shortName } from "../src/lib/receiptText";
 import { closeTrade, openSimulatedTrade } from "../src/lib/trade";
+import { closedScreen } from "./helpers/loan-screens";
 
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 const text = (html: string) =>
@@ -69,13 +70,8 @@ const returned = (steps: ReturnType<typeof receiptTail>) =>
     renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="Glimmer Otter"
-        mine
-        hadTrade
-        exit={reclaimed as never}
-        exitRead
-        steps={steps}
-        claimable={0n}
+        screen={closedScreen({ exit: reclaimed as never, mine: true, name: "Glimmer Otter" })}
+        tail={steps}
         busy={false}
         onCollect={() => {}}
       />,
@@ -120,13 +116,8 @@ describe("Card returned", () => {
     const html = renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="x"
-        mine
-        hadTrade
-        exit={reclaimed as never}
-        exitRead
-        steps={receiptTail({ trade: closed(72_000_100n), devnet: true })}
-        claimable={0n}
+        screen={closedScreen({ exit: reclaimed as never, mine: true })}
+        tail={receiptTail({ trade: closed(72_000_100n), devnet: true })}
         busy={false}
         onCollect={() => {}}
       />,
@@ -163,12 +154,7 @@ describe("Card returned", () => {
       renderToStaticMarkup(
         <ClosedLoan
           card="c"
-          name="x"
-          mine
-          hadTrade
-          exit={{ ...reclaimed, paid: 0n } as never}
-          exitRead
-          claimable={0n}
+          screen={closedScreen({ exit: { ...reclaimed, paid: 0n } as never, mine: true })}
           busy={false}
           onCollect={() => {}}
         />,
@@ -210,12 +196,7 @@ describe("Card returned", () => {
     const html = renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="x"
-        mine
-        hadTrade
-        exit={reclaimed as never}
-        exitRead
-        claimable={0n}
+        screen={closedScreen({ exit: reclaimed as never, mine: true })}
         busy={false}
         onCollect={() => {}}
       />,
@@ -231,13 +212,11 @@ describe("the borrow fee of a Loan read from the chain", () => {
       renderToStaticMarkup(
         <ClosedLoan
           card="c"
-          name="x"
-          mine
-          hadTrade
-          exit={reclaimed as never}
-          exitRead
-          principal={principal}
-          claimable={0n}
+          screen={closedScreen({
+            exit: reclaimed as never,
+            mine: true,
+            trade: principal === undefined ? undefined : closed(),
+          })}
           busy={false}
           onCollect={() => {}}
         />,
@@ -266,12 +245,7 @@ describe("who sold the Card", () => {
       renderToStaticMarkup(
         <ClosedLoan
           card="c"
-          name="x"
-          mine={false}
-          hadTrade
-          exit={exit as never}
-          exitRead
-          claimable={0n}
+          screen={closedScreen({ exit: exit as never, mine: false })}
           busy={false}
           onCollect={() => {}}
         />,
@@ -286,13 +260,11 @@ describe("who sold the Card", () => {
       renderToStaticMarkup(
         <ClosedLoan
           card="c"
-          name="x"
-          mine={false}
-          hadTrade
-          exit={{ ...settled, caller: "BOT", toClaim: true } as never}
-          exitRead
-          claimable={20_700_000n}
-          claimLeft={20_700_000n}
+          screen={closedScreen({
+            exit: { ...settled, caller: "BOT", toClaim: true } as never,
+            mine: false,
+            claim: 20_700_000n,
+          })}
           busy={false}
           onCollect={() => {}}
         />,
@@ -309,15 +281,11 @@ describe("after Collect (QA P4)", () => {
     renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="x"
-        mine={false}
-        hadTrade
-        exit={{ ...settled, caller: "BOT", toClaim: true, signature: SIG.replace("5UJ", "4UJ") } as never}
-        exitRead
-        claimable={0n}
-        claimLeft={0n}
-        collected={15_900_000n}
-        collectSignature={SIG}
+        screen={closedScreen({
+          exit: { ...settled, caller: "BOT", toClaim: true, signature: SIG.replace("5UJ", "4UJ") } as never,
+          mine: false,
+          collected: { amount: 15_900_000n, signature: SIG },
+        })}
         busy={false}
         onCollect={() => {}}
       />,
@@ -343,15 +311,11 @@ describe("after Collect, the receipt names its own transaction (review of P4)", 
     renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="x"
-        mine={mine}
-        hadTrade
-        exit={exit as never}
-        exitRead
-        claimable={0n}
-        claimLeft={0n}
-        collected={14_000_000n}
-        collectSignature={COLLECT}
+        screen={closedScreen({
+          exit: exit as never,
+          mine: mine,
+          collected: { amount: 14_000_000n, signature: COLLECT },
+        })}
         busy={false}
         onCollect={() => {}}
       />,
@@ -378,15 +342,11 @@ describe("after Collect, the receipt names its own transaction (review of P4)", 
     const html = renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="x"
-        mine={false}
-        hadTrade
-        exit={{ ...settled, caller: "BOT", toClaim: true } as never}
-        exitRead
-        claimable={0n}
-        claimLeft={0n}
-        collected={34_700_000n}
-        collectSignature={COLLECT}
+        screen={closedScreen({
+          exit: { ...settled, caller: "BOT", toClaim: true } as never,
+          mine: false,
+          collected: { amount: 34_700_000n, signature: COLLECT },
+        })}
         busy={false}
         onCollect={() => {}}
       />,
@@ -408,13 +368,8 @@ describe("Card sold", () => {
       renderToStaticMarkup(
         <ClosedLoan
           card="c"
-          name="Glimmer Otter"
-          mine={false}
-          hadTrade
-          exit={settled as never}
-          exitRead
-          steps={receiptTail({ trade: closed(68_100_000n), devnet: true })}
-          claimable={0n}
+          screen={closedScreen({ exit: settled as never, mine: false, name: "Glimmer Otter" })}
+          tail={receiptTail({ trade: closed(68_100_000n), devnet: true })}
           busy={false}
           onCollect={() => {}}
         />,
@@ -463,12 +418,11 @@ describe("the Card's short name", () => {
     const html = renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="2016 #RC29 Full Art/Pikachu PSA 10 Special Edition Gold"
-        mine
-        hadTrade
-        exit={reclaimed as never}
-        exitRead
-        claimable={0n}
+        screen={closedScreen({
+          exit: reclaimed as never,
+          mine: true,
+          name: "2016 #RC29 Full Art/Pikachu PSA 10 Special Edition Gold",
+        })}
         busy={false}
         onCollect={() => {}}
       />,
@@ -478,12 +432,11 @@ describe("the Card's short name", () => {
     const caps = renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="2024 #CPABM BRADEN MONTGOMERY PSA 9 ROOKIE CARD"
-        mine
-        hadTrade
-        exit={reclaimed as never}
-        exitRead
-        claimable={0n}
+        screen={closedScreen({
+          exit: reclaimed as never,
+          mine: true,
+          name: "2024 #CPABM BRADEN MONTGOMERY PSA 9 ROOKIE CARD",
+        })}
         busy={false}
         onCollect={() => {}}
       />,

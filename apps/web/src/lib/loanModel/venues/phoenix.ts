@@ -56,14 +56,14 @@ export const phoenix: Venue<"phoenix", SimulatedTrade, PhoenixFacts> = {
     const changed = JSON.stringify(followed.trade, big) !== JSON.stringify(trade, big);
     return {
       stored: changed ? followed.trade : trade,
-      facts: { ...facts, price, emptyReads: followed.emptyReads, ...(changed ? { changedAt: at } : {}) },
+      facts: { ...facts, price, emptyReads: followed.emptyReads, changed },
       save: changed,
     };
   },
   due(trade, facts, looked, ctx) {
     const closed = trade.status === "closed";
     return {
-      follow: closed || !ownerOf(trade) ? undefined : every(PRICE_EVERY_MS, looked.follow, facts.changedAt),
+      follow: closed || !ownerOf(trade) ? undefined : every(PRICE_EVERY_MS, looked.follow, facts.changed),
       candles: candlesDue(trade, looked),
       balance: closed && owns(trade, ctx) && !looked.balance ? AT_ONCE : undefined,
     };

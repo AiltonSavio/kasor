@@ -98,10 +98,15 @@ export const AT_ONCE = 0;
 
 /**
  * A look repeated every `ms` from when the last was asked (an interval); at once when never asked,
- * or when the answer last folded in changed the Position (the screen looks again on every change).
+ * or when the last look answered and its answer changed the Position (the screen looks again after
+ * every change, once).
  */
-export function every(ms: number, last: { at: number } | undefined, changedAt?: number): number {
-  if (!last || (changedAt !== undefined && changedAt >= last.at)) return AT_ONCE;
+export function every(
+  ms: number,
+  last: { at: number; failed: boolean } | undefined,
+  changed?: boolean,
+): number {
+  if (!last || (changed && !last.failed)) return AT_ONCE;
   return last.at + ms;
 }
 

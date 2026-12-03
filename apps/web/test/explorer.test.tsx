@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { ClosedLoan } from "../src/components/ClosedLoan";
 import { Collect } from "../src/components/Collect";
 import { ExplorerLink } from "../src/components/ExplorerLink";
+import { type LoanActions, OpenLoan } from "../src/components/LoanLayout";
 import { OwnedScreen } from "../src/components/OwnedScreen";
-import { PerpLoan } from "../src/components/PerpLoan";
-import { PredictionLoan } from "../src/components/PredictionLoan";
 import { SoldView } from "../src/components/SoldView";
 import { explorerTxUrl } from "../src/lib/explorer";
 import { loadLoanReceipt, loadReceipt, saveLoanReceipt, saveReceipt } from "../src/lib/receipts";
+import { closedScreen, openScreen } from "./helpers/loan-screens";
 
 const COLLECT_SIG =
   "3v4E8L51TvbzmQsbCQRGL8Q8UXr9Jf4ceK2jvi9uuq3RJCbCXMuK6xGEhKpTr21xtdFAF7u1Tb29aA63SqnM2fp8";
@@ -200,45 +200,44 @@ describe("each screen shows the link with the right signature and network", () =
     expect(out).toContain("View the purchase on the explorer");
     expect(renderToStaticMarkup(<OwnedScreen {...props} />)).not.toContain("explorer.solana.com");
   });
+  const idle: LoanActions = {
+    locked: false,
+    repay: noop,
+    openSale: noop,
+    claimWinnings: noop,
+    takeWinnings: noop,
+    closeTrade: noop,
+    claimed: noop,
+  };
+  const now = 1_789_000_200n;
   it("the live Card of a perp shows the borrow, and none without it", () => {
-    const props = {
-      name: "Card",
-      loan,
-      now: 1_789_000_200n,
-      points: [],
-      isPlayer: true,
-      onReclaim: noop,
-      onGiveUp: noop,
-    };
-    const out = renderToStaticMarkup(<PerpLoan {...props} receipt={{ signature: SIG, network: "devnet" }} />);
+    const props = { screen: openScreen({ loan, now }), actions: idle };
+    const out = renderToStaticMarkup(<OpenLoan {...props} receipt={{ signature: SIG, network: "devnet" }} />);
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
     expect(out).toContain("View the borrow on the explorer");
     expect(out).not.toContain("Your borrowed money is in your wallet.");
-    expect(renderToStaticMarkup(<PerpLoan {...props} />)).not.toContain("explorer.solana.com");
+    expect(renderToStaticMarkup(<OpenLoan {...props} />)).not.toContain("explorer.solana.com");
   });
-  const betProps = {
-    name: "Card",
-    loan,
-    read,
-    now: 1_789_000_200n,
-    isPlayer: true,
-    onClaim: noop,
-    onReclaim: noop,
-    onGiveUp: noop,
-  };
+  const betProps = (bet: object) => ({
+    screen: openScreen({
+      loan,
+      now,
+      venue: { key: "predict", stored: bet },
+      looks: [{ look: "read", value: { stored: bet, read } }],
+    }),
+    actions: idle,
+  });
   it("a sandbox stand-in bet has no transaction of its own: only the borrow shows, and nothing without it", () => {
     const out = renderToStaticMarkup(
-      <PredictionLoan {...betProps} bet={standIn} receipt={{ signature: SIG, network: "devnet" }} />,
+      <OpenLoan {...betProps(standIn)} receipt={{ signature: SIG, network: "devnet" }} />,
     );
     expect(out).toContain(`https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
     expect(out.match(/explorer\.solana\.com/g)).toHaveLength(1);
-    expect(renderToStaticMarkup(<PredictionLoan {...betProps} bet={standIn} />)).not.toContain(
-      "explorer.solana.com",
-    );
+    expect(renderToStaticMarkup(<OpenLoan {...betProps(standIn)} />)).not.toContain("explorer.solana.com");
   });
   it("a bet placed through the API shows two links, each named by what it is", () => {
     const out = renderToStaticMarkup(
-      <PredictionLoan {...betProps} bet={order} receipt={{ signature: SIG, network: "devnet" }} />,
+      <OpenLoan {...betProps(order)} receipt={{ signature: SIG, network: "devnet" }} />,
     );
     expect(out).toContain("View the borrow on the explorer");
     expect(out).toContain("View the bet on the explorer");
@@ -248,19 +247,16 @@ describe("each screen shows the link with the right signature and network", () =
 });
 
 describe("the closed screens and Collect", () => {
-  const closed = (exit: unknown, extra: Record<string, unknown> = {}) =>
+  const closed = (
+    exit: unknown,
+    extra: { mine?: boolean; collected?: { amount: bigint; signature: string } } = {},
+  ) =>
     renderToStaticMarkup(
       <ClosedLoan
         card="c"
-        name="Card"
-        mine={false}
-        hadTrade
-        exit={exit as never}
-        exitRead
-        claimable={0n}
+        screen={closedScreen({ exit: exit as never, mine: extra.mine ?? false, name: "Card", ...extra })}
         busy={false}
         onCollect={() => {}}
-        {...extra}
       />,
     );
   const sold = {
@@ -300,7 +296,7 @@ describe("the closed screens and Collect", () => {
     expect(closed(undefined)).not.toContain("explorer.solana.com");
   });
   it("after Collect the screen has two links, each named by what it is (QA P4)", () => {
-    const out = closed(sold, { collectSignature: COLLECT_SIG, collected: 10_000_000n });
+    const out = closed(sold, { collected: { amount: 10_000_000n, signature: COLLECT_SIG } });
     expect(out).toContain("View the sale on the explorer");
     expect(out).toContain("View the collection on the explorer");
     expect(out).toContain(`tx/${COLLECT_SIG}`);
