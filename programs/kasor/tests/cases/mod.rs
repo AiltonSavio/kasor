@@ -1,7 +1,5 @@
 //! Shared cases (ADR 0008): one JSON file per program rule, run here and by the SDK's vitest suite
 //! (`packages/sdk/test/cases.ts`). Each case's `given` is laid over the file's `defaults`, one level deep.
-#![allow(dead_code)]
-
 use serde_json::{Map, Value};
 
 pub struct Case {

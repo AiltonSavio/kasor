@@ -23,7 +23,7 @@ function laidOver(defaults: CaseObject, given: CaseObject): CaseObject {
 
 export function readCases(rule: string): SharedCase[] {
   const url = new URL(`../../../programs/kasor/tests/cases/${rule}.json`, import.meta.url);
-  const file = JSON.parse(readFileSync(url, "utf8"), exactNumbers as never) as {
+  const file = JSON.parse(readFileSync(url, "utf8"), exactNumbers) as {
     defaults: CaseObject;
     cases: SharedCase[];
   };

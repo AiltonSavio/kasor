@@ -229,6 +229,26 @@
       "expect": {"error": "WindowEndOutOfBounds"}
     },
     {
+      "name": "a buffered window end past the range of a signed 64-bit time leaves too little time",
+      "given": {"now": -9223372036854775000, "request": {"windowEnd": -9223372036854774999}},
+      "expect": {"error": "TooLittleTimeLeft"}
+    },
+    {
+      "name": "time left past the range of a signed 64-bit time is refused, though it is plenty",
+      "given": {"now": -9223372036854775808, "limits": {"maxWindowSecs": 1, "windowBufferSecs": -9223372036854775807}, "request": {"windowEnd": -9223372036854775807}},
+      "expect": {"error": "TooLittleTimeLeft"}
+    },
+    {
+      "name": "forfeited principal past the range of an unsigned 64-bit amount is over the cap",
+      "given": {"totals": {"forfeitedUnpaid": 18446744073709551615}},
+      "expect": {"error": "AboveTotalCap", "cause": "forfeited-principal"}
+    },
+    {
+      "name": "a fee past the range of an unsigned 64-bit amount is refused as above the Loan cap",
+      "given": {"limits": {"feeBps": 65535, "maxDrawBps": 10000, "maxLoan": 18446744073709551615, "maxOutstanding": 18446744073709551615}, "quote": {"price": 18446744073709551615}, "request": {"principal": 18446744073709551615}},
+      "expect": {"error": "AboveLoanCap"}
+    },
+    {
       "name": "open principal past the range of an unsigned 64-bit amount is over the cap",
       "given": {"totals": {"outstandingPrincipal": 18446744073709551615}},
       "expect": {"error": "AboveTotalCap"}

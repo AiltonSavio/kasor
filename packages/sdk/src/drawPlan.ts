@@ -132,6 +132,7 @@ export function planDraw(input: DrawPlanInput): DrawPlan {
   const tooBig = drawSizeRefusal({ limits, totals, principal: request.principal, price: quote.price });
   if (tooBig) return tooBig;
   const fee = drawFee(request.principal, limits.feeBps);
+  if (fee > U64_MAX) return refuse("AboveLoanCap");
   if (fee > request.maxFee) return refuse("FeeAboveMax");
   return { ok: true, fee, deadline: deadline.deadline };
 }

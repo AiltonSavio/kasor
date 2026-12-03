@@ -501,6 +501,18 @@ const DRAW_REFUSALS: Record<DrawPlanError | DrawRefusalCause, Refusal> = {
 
 const drawRefusal = (refusal: DrawRefusal): Refusal => DRAW_REFUSALS[refusal.cause ?? refusal.error];
 
+/**
+ * The plan's refusals that come after the Attestor reads the Pool's funds. The Pool's funds are checked after the size limits and
+ * before the fee: a Draw over both is refused for the Pool, and one whose times fail costs no read.
+ */
+const SIZE_AND_FEE: ReadonlySet<DrawPlanError> = new Set([
+  "BelowSmallestDraw",
+  "AboveShareLimit",
+  "AboveLoanCap",
+  "AboveTotalCap",
+  "FeeAboveMax",
+]);
+
 /** A Draw the Pool's USDC account cannot pay: checked by the Attestor alone, after the program's own limits. */
 function poolRefusal(principal: bigint, poolFunds: bigint | undefined): Refusal | null {
   if (poolFunds !== undefined && principal > poolFunds) {
@@ -1029,12 +1041,6 @@ async function attest(
     if (refusal) return refusal;
   }
 
-  let poolFunds: bigint | undefined;
-  try {
-    poolFunds = await readPoolFunds(deps.chain, config);
-  } catch (error) {
-    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-  }
   const price = BigInt(quote.price);
   const plan = planDraw({
     limits: drawLimitsOf(config.limits),
@@ -1043,12 +1049,18 @@ async function attest(
     quote: { price, expiresAt: BigInt(quote.expiresAt) },
     now,
   });
-  if (!plan.ok) {
-    const refusal = drawRefusal(plan);
-    return refuse(refusal.reason, refusal.message);
+  const refused = (r: Refusal) => refuse(r.reason, r.message);
+  if (!plan.ok && !SIZE_AND_FEE.has(plan.error)) return refused(drawRefusal(plan));
+  let poolFunds: bigint | undefined;
+  try {
+    poolFunds = await readPoolFunds(deps.chain, config);
+  } catch (error) {
+    return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
   }
+  if (!plan.ok && plan.error !== "FeeAboveMax") return refused(drawRefusal(plan));
   const short = poolRefusal(principal, poolFunds);
-  if (short) return refuse(short.reason, short.message);
+  if (short) return refused(short);
+  if (!plan.ok) return refused(drawRefusal(plan));
   const { fee, deadline } = plan;
 
   const lifetime = await deps.chain.getLatestBlockhash().catch(() => null);
