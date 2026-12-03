@@ -7081,7 +7081,7 @@ html[data-vt="back"]::view-transition-new(root) {
 
   .carousel:not(.leaving)
     .carousel-viewport:has(.carousel-item[aria-hidden="false"]:hover, .pack-cue:hover)
-    .pack-lift {
+    .pack-lift.selected {
     transform: translateY(-5px);
   }
 
