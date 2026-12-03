@@ -28,7 +28,7 @@ git log --since=2026-12-01T13:30:00Z            # committed during the event
 
 - **Prediction markets a Player can browse and follow.** Market cards by category ([`MarketCard.tsx`](apps/web/src/components/MarketCard.tsx)), a market's own screen with a bet sheet ([`MarketScreen.tsx`](apps/web/src/components/MarketScreen.tsx), [`BetSheet.tsx`](apps/web/src/components/BetSheet.tsx)) and a price line and trade list rebuilt from on-chain swap transactions ([`history.ts`](apps/web/src/lib/pm/history.ts), [`marketHistory.ts`](apps/web/src/server/marketHistory.ts)).
 - **Closing a Phoenix perp trade from the Loan** and bringing its USDC back to repay ([`phoenix.ts`](apps/web/src/lib/phoenix.ts)).
-- **Pack Split.** Two to six Players split one Pack and the true answer wins the Card ([`pack_split.rs`](programs/kasor/src/instructions/pack_split.rs), [`docs/adr/0006`](docs/adr/0006-pack-split-decided-by-the-pull.md)).
+- **Pack Split.** Two to six Players split one Pack and the true answer wins the Card. The design was decided just before the event opened ([`docs/adr/0006`](docs/adr/0006-pack-split-decided-by-the-pull.md)); the program instructions and the screens were written during it ([`pack_split.rs`](programs/kasor/src/instructions/pack_split.rs)).
 - **Legacy NFT Cards**, a third Card standard beside Core and pNFT ([`legacy_asset.rs`](programs/kasor/src/legacy_asset.rs)).
 - **Pay with a token you hold.** A Player short of USDC rips a Pack or repays a Loan from another token through a Jupiter swap ([`tokenPay.ts`](apps/web/src/lib/tokenPay.ts), [`swapRepay.ts`](apps/web/src/lib/swapRepay.ts)), with a read-only preview at `/check-wallet`.
 - **A smaller program.** Built as sBPF v3 with one error builder ([`errors.rs`](programs/kasor/src/errors.rs)).
