@@ -1,13 +1,12 @@
 import { SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } from "@solana/kit";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { borrowWords } from "../src/components/borrowWords";
 import { LoanUnread, loanReadRetryMs } from "../src/components/LoanView";
 import { fundingActionFor } from "../src/components/useFunds";
-import { canContinueAfter } from "../src/lib/borrowRun";
 import { readLimits, solBalance } from "../src/lib/chain";
 import { describeError } from "../src/lib/flow";
 import { NETWORK_BUSY, withRetries } from "../src/lib/rpcRetry";
-import { waitActions } from "../src/lib/wait";
 
 const httpError = (statusCode: number) =>
   new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, {
@@ -74,33 +73,34 @@ describe("reads are asked again before they fail", () => {
 });
 
 describe("a borrow that stopped after the Deposit goes on in place", () => {
-  const stopped = { ok: false, deposited: true, message: NETWORK_BUSY } as const;
-
-  it("can be continued when the Card is in its Custody and nothing refused it", () => {
-    expect(canContinueAfter(stopped)).toBe(true);
-    expect(canContinueAfter({ ...stopped, cannotBorrow: true })).toBe(false);
-    expect(canContinueAfter({ ...stopped, deposited: false })).toBe(false);
-    expect(canContinueAfter({ ok: true })).toBe(false);
-  });
+  const choice = {
+    principal: 10_000_000n,
+    minDeadline: 0n,
+    pm: { side: "yes" },
+    pick: { outcomeLabel: "Up" },
+  };
+  const buttons = (borrowed: boolean, again: boolean, kind = "pm") =>
+    borrowWords(
+      {
+        at: "stopped",
+        about: { choice: { ...choice, kind } as never, owed: 10_100_000n },
+        step: borrowed ? "place" : "borrow",
+        borrowed,
+        why: "failed",
+        message: NETWORK_BUSY,
+        again,
+      },
+      { walletName: "Phantom", now: 0 },
+    ).buttons.map((b) => b.label);
 
   it("the wait offers Continue, not only Back", () => {
-    const failed = { phase: "failed", step: "borrow", borrowed: false, message: NETWORK_BUSY } as const;
-    expect(waitActions(failed, { betRetry: false, canContinue: true })).toEqual(["continue", "back"]);
-    expect(waitActions(failed, { betRetry: false, canContinue: false })).toEqual(["back"]);
+    expect(buttons(false, true)).toEqual(["Continue", "Back"]);
+    expect(buttons(false, false)).toEqual(["Back"]);
   });
 
   it("after the Loan paid out the wait still offers the Loan's exits", () => {
-    const failed = { phase: "failed", step: "place", borrowed: true, message: "x" } as const;
-    expect(waitActions(failed, { betRetry: false, canContinue: false })).toEqual([
-      "repay",
-      "give-up",
-      "not-now",
-    ]);
-    expect(waitActions(failed, { betRetry: true, canContinue: false })).toEqual([
-      "retry-bet",
-      "repay",
-      "not-now",
-    ]);
+    expect(buttons(true, false)).toEqual(["Repay ($10.10)", "Sell Card to repay", "Not now"]);
+    expect(buttons(true, true, "predict")).toEqual(["Try the bet again", "Repay ($10.10)", "Not now"]);
   });
 });
 

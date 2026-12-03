@@ -10,7 +10,6 @@ import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
-import { formatUsdc } from "@/lib/money";
 import { claimPress, type Press, peekPress } from "@/lib/packSplit/seatPress";
 import { type Position, remembered } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
@@ -21,9 +20,10 @@ import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { readSalePayout } from "@/lib/soldOnChain";
 import { parseTicketSelection } from "@/lib/ticketAddress";
 import { fetchCardInfo } from "@/lib/useYours";
-import { startWait } from "@/lib/wait";
+
 import { CardBets } from "./BetReceipt";
 import { Button } from "./Button";
+import { borrowWords } from "./borrowWords";
 import { CardData } from "./CardData";
 import { CardWait } from "./CardWait";
 import { LoanView } from "./LoanView";
@@ -63,10 +63,24 @@ export function CardScreen({ card }: { card: string }) {
       {press !== undefined ? (
         <CardWait
           arrival
-          state={startWait(false)}
-          kind="seat"
-          amount={formatUsdc(press.price)}
-          walletName={wallet?.name ?? ""}
+          borrow={borrowWords(
+            {
+              at: "running",
+              about: {
+                choice: {
+                  kind: "seat",
+                  principal: press.price,
+                  minDeadline: 0n,
+                  seat: { split: "", answer: 0 },
+                  label: "",
+                },
+                owed: press.price,
+              },
+              step: "secure",
+              wallet: false,
+            },
+            { walletName: wallet?.name ?? "", now: 0 },
+          )}
           card={{ address: card, imageUrl: press.imageUrl, name: press.name }}
           actions={[]}
         />
@@ -323,7 +337,6 @@ function CardForViewer({
           pressedAt={pressedAt}
           onPressUsed={onPressUsed}
           reveal={loaded.reveal}
-          resume={loaded.resume}
           borrowable={loaded.borrowable}
           onChanged={() => load()}
           onWaiting={(on) => {

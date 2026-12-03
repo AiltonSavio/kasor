@@ -1,7 +1,7 @@
 import type { SeenStatus } from "@kasor/sdk";
 import { describe, expect, it, vi } from "vitest";
-import { openBorrowedSeat } from "../src/lib/borrowRun";
 import { TransactionExpired } from "../src/lib/chain";
+import { openBorrowedSeat } from "../src/lib/followUps/newSplit";
 
 const PLAYER = "11111111111111111111111111111111";
 const OPEN = { machine: "pokemon_25", question: "gen1", answer: 0 } as const;
@@ -45,7 +45,7 @@ const attempt = { split: SPLIT, signature: "Sig1", lastValidBlockHeight: 200n };
 describe("opening the split a Loan paid out for", () => {
   it("opens it at the price borrowed", async () => {
     const d = deps();
-    expect(await run(d)).toEqual({ ok: true, seat: SPLIT });
+    expect(await run(d)).toEqual({ ok: true, placed: { split: SPLIT } });
     expect(d.send).toHaveBeenCalledOnce();
   });
 
@@ -60,7 +60,7 @@ describe("opening the split a Loan paid out for", () => {
     });
     const out = await run(d);
     expect(d.send).not.toHaveBeenCalled();
-    expect(out).toMatchObject({ ok: true, retrySeat: { ...OPEN, maxPrice: 10_600_000n } });
+    expect(out).toMatchObject({ ok: false, again: { ...OPEN, maxPrice: 10_600_000n } });
     expect(words(out).hint).toMatch(/\$10\.60/);
   });
 
@@ -68,15 +68,15 @@ describe("opening the split a Loan paid out for", () => {
     const d = deps({ send: vi.fn(async () => Promise.reject(new Error("RPC answered 502"))) });
     const out = await run(d);
     expect(out).toMatchObject({
-      ok: true,
-      retrySeat: { attempt: { split: SPLIT, lastValidBlockHeight: 200n, signature: expect.any(String) } },
+      ok: false,
+      again: { attempt: { split: SPLIT, lastValidBlockHeight: 200n, signature: expect.any(String) } },
     });
     expect(words(out).line).toMatch(/could not confirm/i);
   });
 
   it("settles a lost open by its own signature: confirmed, it is the split, and nothing is opened again", async () => {
     const d = deps({ status: vi.fn(async () => ({ status: "landed" })) });
-    expect(await run(d, { attempt })).toEqual({ ok: true, seat: SPLIT });
+    expect(await run(d, { attempt })).toEqual({ ok: true, placed: { split: SPLIT } });
     expect(d.status).toHaveBeenCalledWith("Sig1");
     expect(d.prepare).not.toHaveBeenCalled();
   });
@@ -85,7 +85,7 @@ describe("opening the split a Loan paid out for", () => {
     const d = deps({
       status: vi.fn(async () => ({ status: "unconfirmed" })),
     });
-    expect(await run(d, { attempt })).toMatchObject({ ok: true, retrySeat: { attempt } });
+    expect(await run(d, { attempt })).toMatchObject({ ok: false, again: { attempt } });
     expect(d.prepare).not.toHaveBeenCalled();
   });
 
@@ -93,16 +93,16 @@ describe("opening the split a Loan paid out for", () => {
     const d = deps({
       status: vi.fn(async () => ({ status: "refused", err: { InstructionError: [0, "x"] } })),
     });
-    expect(await run(d, { attempt })).toEqual({ ok: true, seat: SPLIT });
+    expect(await run(d, { attempt })).toEqual({ ok: true, placed: { split: SPLIT } });
     expect(d.prepare).toHaveBeenCalledOnce();
   });
 
   it("waits while a lost open can still land, and opens afresh only once it is past its last block and still unseen", async () => {
     const waiting = deps({ height: vi.fn(async () => 150n) });
-    expect(await run(waiting, { attempt })).toMatchObject({ ok: true, retrySeat: { attempt } });
+    expect(await run(waiting, { attempt })).toMatchObject({ ok: false, again: { attempt } });
     expect(waiting.prepare).not.toHaveBeenCalled();
     const expired = deps({ height: vi.fn(async () => 250n) });
-    expect(await run(expired, { attempt })).toEqual({ ok: true, seat: SPLIT });
+    expect(await run(expired, { attempt })).toEqual({ ok: true, placed: { split: SPLIT } });
     expect(expired.status).toHaveBeenCalledTimes(2);
     expect(expired.prepare).toHaveBeenCalledOnce();
   });
@@ -110,14 +110,14 @@ describe("opening the split a Loan paid out for", () => {
   it("takes a lost open that shows up just as it expires as the split", async () => {
     const status = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce({ status: "landed" });
     const d = deps({ height: vi.fn(async () => 250n), status });
-    expect(await run(d, { attempt })).toEqual({ ok: true, seat: SPLIT });
+    expect(await run(d, { attempt })).toEqual({ ok: true, placed: { split: SPLIT } });
     expect(d.prepare).not.toHaveBeenCalled();
   });
 
   it("offers opening again, with nothing to settle, when the transaction cannot have landed", async () => {
     const d = deps({ send: vi.fn(async () => Promise.reject(new TransactionExpired())) });
     const out = await run(d);
-    expect(out).toMatchObject({ ok: true, retrySeat: OPEN });
-    expect(out).not.toMatchObject({ retrySeat: { attempt: expect.anything() } });
+    expect(out).toMatchObject({ ok: false, again: OPEN });
+    expect(out).not.toMatchObject({ again: { attempt: expect.anything() } });
   });
 });

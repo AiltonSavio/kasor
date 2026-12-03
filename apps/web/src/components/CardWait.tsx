@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { OutcomeTone } from "@/lib/predict/outcome";
 import { focusQuietly } from "@/lib/quietFocus";
-import { isRunState, type RunState, runDots, runStepNames, runWords } from "@/lib/runWait";
-import { BORROW_STEP_WORDS, type BorrowKind, placeWords } from "@/lib/stepWords";
-import { dotsOf, type WaitState, waitWords } from "@/lib/wait";
+import { type RunState, runDots, runStepNames, runWords } from "@/lib/runWait";
+import type { DotState } from "@/lib/wait";
 import { Button } from "./Button";
+import type { BorrowView } from "./borrowWords";
 import { CardImage } from "./CardImage";
 import { Seal } from "./Seal";
 import { useFullScreenFlow } from "./useNav";
@@ -22,63 +22,64 @@ export type WaitAction = {
 
 export const WALLET_PATIENCE_MS = 20_000;
 
-export function CardWait({
-  state,
-  kind,
-  amount,
-  walletName,
-  card,
-  plate,
-  plateTone = "neutral",
-  figures,
-  owedSplit,
-  actions,
-  onFreshPrice,
-  onLeave,
-  arrival = false,
-}: {
-  state: WaitState | RunState;
-  kind?: BorrowKind;
-  amount: string;
-  walletName: string;
-  card: { address: string; imageUrl?: string; name: string } | null;
+type Card = { address: string; imageUrl?: string; name: string } | null;
+
+/** What a wait shows: a run's own state (Sell, Repay...) or the Borrow wait's words (`borrowWords`). */
+type Shows =
+  | { state: RunState; amount: string; walletName: string }
+  | { borrow: Pick<BorrowView, Exclude<keyof BorrowView, "buttons">> };
+
+type Shown = {
+  phase: "running" | "done" | "failed";
+  label: string;
+  dots: DotState[];
+  dotNames: string[];
+  line: string;
+  hint?: string;
   plate?: string;
-  plateTone?: OutcomeTone;
+  tone: OutcomeTone;
   figures?: string[];
   owedSplit?: string;
+  approving: boolean;
+  secured: boolean;
+};
+
+function shownOf(shows: Shows): Shown {
+  if ("borrow" in shows) return { ...shows.borrow, secured: shows.borrow.dots[0] === "done" };
+  const { state } = shows;
+  return {
+    phase: state.phase,
+    label: RUN_LABEL[state.run],
+    dots: runDots(state),
+    dotNames: runStepNames(state.run),
+    ...runWords(state, { amount: shows.amount, walletName: shows.walletName }),
+    tone: "neutral",
+    approving: state.phase === "running" && state.approving,
+    secured: false,
+  };
+}
+
+export function CardWait({
+  card,
+  actions,
+  onLeave,
+  arrival = false,
+  ...shows
+}: Shows & {
+  card: Card;
   actions: WaitAction[];
-  onFreshPrice?: () => void;
   onLeave?: () => void;
   arrival?: boolean;
 }) {
   useFullScreenFlow("approval");
-  const borrow = isRunState(state) ? undefined : state;
-  const freshPriceAt = borrow && borrow.phase !== "done" ? borrow.freshPriceAt : undefined;
-  const now = useSecondTick(freshPriceAt !== undefined);
-  const borrowKind = kind ?? "trade";
-  const words = isRunState(state)
-    ? runWords(state, { amount, walletName })
-    : waitWords(state, { kind: borrowKind, amount, walletName, now });
-  const retryAt = borrow?.phase === "failed" ? borrow.freshPriceAt : undefined;
-  const retry = useRef(onFreshPrice);
-  retry.current = onFreshPrice;
-  useEffect(() => {
-    if (retryAt === undefined) return;
-    const t = setTimeout(() => retry.current?.(), Math.max(0, retryAt - Date.now()));
-    return () => clearTimeout(t);
-  }, [retryAt]);
-  const approving = state.phase === "running" && state.approving;
-  const stuck = useStuck(approving);
+  const shown = shownOf(shows as Shows);
+  const { phase, plate, figures, owedSplit } = shown;
+  const stuck = useStuck(shown.approving);
   const ways =
     stuck && onLeave && !actions.length ? [{ label: "Back", onClick: onLeave, link: true }] : actions;
-  const dots = isRunState(state) ? runDots(state) : dotsOf(state);
-  const dotNames = isRunState(state)
-    ? runStepNames(state.run)
-    : [BORROW_STEP_WORDS.secure.name, BORROW_STEP_WORDS.borrow.name, placeWords(borrowKind).name];
-  const secured = !isRunState(state) && dots[0] === "done";
-  const placed = state.phase === "done";
+  const placed = phase === "done";
   const layer = useRef<HTMLDivElement>(null);
-  const ended = state.phase !== "running";
+  const ended = phase !== "running";
   useEffect(() => {
     if (ended && layer.current) focusQuietly(layer.current);
   }, [ended]);
@@ -86,14 +87,14 @@ export function CardWait({
     <div
       ref={layer}
       tabIndex={-1}
-      className={`card-wait ${state.phase}${arrival ? " arrival" : ""}`}
+      className={`card-wait ${phase}${arrival ? " arrival" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label={waitLabel(state, borrowKind)}
+      aria-label={shown.label}
     >
       <div className="card-wait-beam" aria-hidden="true" />
       <div className="card-wait-stage">
-        <div className={secured && state.phase !== "failed" ? "card-wait-card secured" : "card-wait-card"}>
+        <div className={shown.secured && phase !== "failed" ? "card-wait-card secured" : "card-wait-card"}>
           {card ? <CardImage card={card.address} url={card.imageUrl} name={card.name} /> : <Seal />}
           <span className="card-wait-seal" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -103,8 +104,8 @@ export function CardWait({
           </span>
         </div>
         {placed && plate ? (
-          <p className={`card-wait-plate engraved tone-${plateTone}`}>{plate}</p>
-        ) : state.phase === "failed" && plate ? (
+          <p className={`card-wait-plate engraved tone-${shown.tone}`}>{plate}</p>
+        ) : phase === "failed" && plate ? (
           <p className="card-wait-plate struck">
             <s>{plate}</s>
           </p>
@@ -114,10 +115,10 @@ export function CardWait({
           </p>
         )}
         <ol className="card-wait-dots" aria-label="Steps">
-          {dots.map((d, i) => (
-            <li key={dotNames[i]} className={`wait-dot ${d}`}>
+          {shown.dots.map((d, i) => (
+            <li key={shown.dotNames[i]} className={`wait-dot ${d}`}>
               <span className="visually-hidden">
-                {dotNames[i]}:{" "}
+                {shown.dotNames[i]}:{" "}
                 {d === "done" ? "done" : d === "now" ? "in progress" : d === "failed" ? "stopped" : "to come"}
               </span>
               {d === "done" ? (
@@ -152,10 +153,10 @@ export function CardWait({
           </svg>
         ) : null}
         <p className="card-wait-line" role="status" aria-live="polite">
-          {words.line}
+          {shown.line}
         </p>
-        {words.hint ? <p className="card-wait-hint">{words.hint}</p> : null}
-        {state.phase === "failed" && owedSplit ? <p className="card-wait-split">{owedSplit}</p> : null}
+        {shown.hint ? <p className="card-wait-hint">{shown.hint}</p> : null}
+        {phase === "failed" && owedSplit ? <p className="card-wait-split">{owedSplit}</p> : null}
         {placed && figures?.length ? (
           <p className="card-wait-figures">
             {figures.map((f) => (
@@ -183,16 +184,13 @@ export function CardWait({
   );
 }
 
-function waitLabel(state: WaitState | RunState, kind: BorrowKind): string {
-  if (!isRunState(state)) return placeWords(kind).doing("");
-  return {
-    sell: "Selling your Card",
-    repay: "Repaying your Loan",
-    giveup: "Giving up your Card",
-    collect: "Collecting your share",
-    close: "Closing your trade",
-  }[state.run];
-}
+const RUN_LABEL: Record<RunState["run"], string> = {
+  sell: "Selling your Card",
+  repay: "Repaying your Loan",
+  giveup: "Giving up your Card",
+  collect: "Collecting your share",
+  close: "Closing your trade",
+};
 
 function useStuck(approving: boolean): boolean {
   const [stuck, setStuck] = useState(false);
@@ -205,7 +203,8 @@ function useStuck(approving: boolean): boolean {
   return stuck;
 }
 
-function useSecondTick(on: boolean): number {
+/** The time now, moving on each second while `on`: for a countdown on screen. */
+export function useSecondTick(on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!on) return;

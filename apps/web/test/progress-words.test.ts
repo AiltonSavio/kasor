@@ -1,29 +1,35 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { borrowWords } from "../src/components/borrowWords";
 import { ripWords } from "../src/lib/rip3d/words";
-import { startWait, WAIT_STEPS, waitReduce, waitWords } from "../src/lib/wait";
+import { WAIT_STEPS } from "../src/lib/wait";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 
 function waitLines(): { file: string; text: string }[] {
   const out: string[] = [];
-  for (const kind of ["bet", "trade"] as const) {
+  const choices = [
+    { kind: "pm", principal: 15_610_000n, minDeadline: 0n, pm: { side: "yes" } },
+    { kind: "perps", principal: 15_610_000n, minDeadline: 0n, market: "SOL", side: "long", leverage: 3 },
+  ] as never[];
+  for (const choice of choices) {
+    const about = { choice, owed: 15_760_000n };
     for (const walletName of ["Phantom", "Demo wallet"]) {
-      const ctx = { kind, amount: "$15.61", walletName };
+      const ctx = { walletName, now: 0 };
       for (const step of WAIT_STEPS) {
-        for (const approving of [false, true]) {
-          const w = waitWords(waitReduce(startWait(false), { type: "progress", step, approving }), ctx);
+        for (const wallet of [false, true]) {
+          const w = borrowWords({ at: "running", about, step, wallet }, ctx);
           out.push(w.line, ...(w.hint ? [w.hint] : []));
         }
       }
-      out.push(waitWords(waitReduce(startWait(false), { type: "done" }), ctx).line);
-      const failed = waitWords(
-        waitReduce(startWait(false), { type: "failed", borrowed: true, message: "" }),
+      out.push(borrowWords({ at: "done", about, result: {} }, ctx).line);
+      const failed = borrowWords(
+        { at: "stopped", about, step: "place", borrowed: true, why: "failed", message: "", again: false },
         ctx,
       );
       out.push(failed.line, failed.hint ?? "");
     }
   }
-  return out.filter(Boolean).map((text) => ({ file: "src/lib/wait.ts", text }));
+  return out.filter(Boolean).map((text) => ({ file: "src/components/borrowWords.ts", text }));
 }
 
 function ripLines(): { file: string; text: string }[] {

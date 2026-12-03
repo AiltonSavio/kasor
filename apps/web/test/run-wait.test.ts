@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { borrowWords } from "../src/components/borrowWords";
 import { runDots, runReduce, runStepNames, runWords, startRun } from "../src/lib/runWait";
-import { dotsOf, startWait, waitReduce, waitWords } from "../src/lib/wait";
 
 const ctx = { amount: "$9.50", walletName: "Phantom" };
 
@@ -91,11 +91,15 @@ describe("a send whose answer was lost does not claim it failed", () => {
 
 describe("Borrow's lines are literal", () => {
   it("keeps the words the Player has always read", () => {
-    const bet = { kind: "bet" as const, amount: "$15.61", walletName: "Phantom" };
-    expect(waitWords(startWait(false), bet).line).toBe("Securing your Card");
-    const borrow = waitReduce(startWait(false), { type: "progress", step: "borrow", approving: false });
-    expect(waitWords(borrow, bet).line).toBe("Borrowing $15.61");
-    expect(dotsOf(borrow)).toEqual(["done", "now", "todo"]);
+    const about = {
+      choice: { kind: "pm", principal: 15_610_000n, minDeadline: 0n, pm: { side: "yes" } } as never,
+      owed: 15_760_000n,
+    };
+    const at = (step: "secure" | "borrow") =>
+      borrowWords({ at: "running", about, step, wallet: false }, { walletName: "Phantom", now: 0 });
+    expect(at("secure").line).toBe("Securing your Card");
+    expect(at("borrow").line).toBe("Borrowing $15.61");
+    expect(at("borrow").dots).toEqual(["done", "now", "todo"]);
   });
 });
 

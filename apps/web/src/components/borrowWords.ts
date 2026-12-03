@@ -169,7 +169,7 @@ export function borrowWords(s: WaitingState, ctx: { walletName: string; now: num
         dots: dotsAt(s.step, "failed"),
         line: place.failed,
       };
-      if (s.drawn) {
+      if (s.borrowed) {
         const retry = s.again ? RETRY[choice.kind] : undefined;
         return {
           ...failed,

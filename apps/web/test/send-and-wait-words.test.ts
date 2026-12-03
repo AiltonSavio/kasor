@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { borrowWords } from "../src/components/borrowWords";
 import { ConfirmationUnknown, mayHaveLanded, TransactionExpired } from "../src/lib/chain";
 import { SendMaybeLanded } from "../src/lib/rpcRetry";
-import { waitReduce, waitWords } from "../src/lib/wait";
 
 describe("a send that may have landed", () => {
   it("a lost answer and a confirmation that never came may have landed; an expired or refused transaction did not", () => {
@@ -13,10 +13,26 @@ describe("a send that may have landed", () => {
 });
 
 describe("what the wait says after a swap that was not made", () => {
-  const ctx = { kind: "bet" as const, amount: "$5", walletName: "Wallet" };
-  const running = { phase: "running" as const, step: "place" as const, approving: false };
-  const failed = (words?: { line?: string; hint: string }) =>
-    waitWords(waitReduce(running, { type: "failed", borrowed: true, message: "m", words }), ctx);
+  const about = {
+    choice: { kind: "pm", principal: 5_000_000n, minDeadline: 0n, pm: { side: "yes" } } as never,
+    owed: 5_050_000n,
+  };
+  const failed = (words?: { line?: string; hint: string }) => {
+    const v = borrowWords(
+      {
+        at: "stopped",
+        about,
+        step: "place",
+        borrowed: true,
+        why: "failed",
+        message: "m",
+        again: false,
+        words,
+      },
+      { walletName: "Wallet", now: 0 },
+    );
+    return { line: v.line, hint: v.hint };
+  };
 
   it("says where the money is when nothing else is known", () => {
     expect(failed()).toEqual({

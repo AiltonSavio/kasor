@@ -32,7 +32,7 @@ export type BorrowState =
       at: "stopped";
       about: About;
       step: WaitStep;
-      drawn: boolean;
+      borrowed: boolean;
       why: Exclude<StopWhy, "cancelled" | "unconfirmed">;
       message: string;
       words?: FailedWords;
@@ -45,7 +45,7 @@ export type BorrowState =
 
 /** What the screen can ask for. A move the state does not offer is ignored. */
 export type Move =
-  | { borrow: TicketChoice; limits: LimitsRead }
+  | { borrow: TicketChoice; limits: LimitsRead; reveal: Reveal }
   | "again"
   | "yes"
   | "no"
@@ -58,6 +58,8 @@ export type BorrowSession = {
   act: (move: Move) => void;
   /** The wallet now connected. A different account ends a run in flight: nothing more is signed. */
   account: (wallet: AppWallet | undefined) => void;
+  /** Something outside the session changed the Loan (the Card was returned): read it again while nothing runs. */
+  refresh: () => void;
   /** The screen is gone: a run in flight ends as if left. */
   close: () => void;
 };
@@ -66,8 +68,8 @@ export const SEAT_STEP_MS = 1_500;
 const LOAN_READS = 3;
 const LOAN_READ_GAP_MS = 1_000;
 
-type Request = { choice: TicketChoice; limits: LimitsRead };
-type Landed = { ref: LoanRef; choice: TicketChoice };
+type Request = { choice: TicketChoice; limits: LimitsRead; reveal: Reveal };
+type Landed = { ref: LoanRef; choice: TicketChoice; reveal: Reveal };
 
 const order = (step: WaitStep) => WAIT_STEPS.indexOf(step);
 
@@ -76,10 +78,14 @@ const order = (step: WaitStep) => WAIT_STEPS.indexOf(step);
  * and decides itself what "again" means and where "leave" lands, from what the chain holds. Resume is never passed in:
  * it reads the Loan. Nothing throws to the screen.
  */
-export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: AppWallet): BorrowSession {
+export function openBorrowSession(
+  cardAddress: string,
+  ports: BorrowPorts,
+  wallet?: AppWallet,
+): BorrowSession {
   const core = createRunCore();
   const listeners = new Set<() => void>();
-  const card = address(reveal.card.address);
+  const card = address(cardAddress);
   let state: BorrowState = { at: "reading" };
   let deposited = false;
   let request: Request | undefined;
@@ -95,7 +101,7 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
     for (const listener of listeners) listener();
   };
 
-  void (async () => {
+  const read = async () => {
     for (let read = 1; ; read++) {
       try {
         const loan = await ports.card.loan(card);
@@ -107,7 +113,8 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
       }
     }
     if (state.at === "reading") set({ at: "idle", deposited });
-  })();
+  };
+  void read();
 
   const hooksFor = (run: Run, about: About, signer: AppWallet): RunHooks => {
     const running = () => (state.at === "running" ? state : undefined);
@@ -161,7 +168,7 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
 
   const follow = async (run: Run, hooks: RunHooks, about: About, after: Landed, again?: unknown) => {
     landed = after;
-    const out = await placeAfter(ports, reveal, after, hooks, again as Carry<FollowUpKind>);
+    const out = await placeAfter(ports, after.reveal, after, hooks, again as Carry<FollowUpKind>);
     if (!run.current()) return;
     if (!out.ok) {
       carry = out.again;
@@ -169,7 +176,7 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
         at: "stopped",
         about,
         step: "place",
-        drawn: true,
+        borrowed: true,
         why: "failed",
         message: out.message,
         ...(out.words ? { words: out.words } : {}),
@@ -198,7 +205,7 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
       at: "stopped",
       about,
       step,
-      drawn: false,
+      borrowed: false,
       why,
       message,
       again: deposited && why !== "cannot-borrow" && why !== "seat-gone",
@@ -239,8 +246,8 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
       async (run) => {
         const hooks = hooksFor(run, about, signer);
         try {
-          const after = await drawFor(ports, reveal, next, deposited, hooks);
-          await follow(run, hooks, about, after);
+          const after = await drawFor(ports, next.reveal, next, deposited, hooks);
+          await follow(run, hooks, about, { ...after, reveal: next.reveal });
         } catch (e) {
           if (run.current()) stop(e, about, retried);
         }
@@ -274,7 +281,7 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
               at: "stopped",
               about,
               step: "place",
-              drawn: true,
+              borrowed: true,
               why: "failed",
               message: describeError(e),
               again: false,
@@ -289,18 +296,18 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
   // after it, the Loan once the Draw has landed.
   const leaveTo = (exit?: "repay" | "giveup") => {
     const s = state;
-    const drawn =
+    const paidOut =
       s.at === "done" ||
-      (s.at === "stopped" && s.drawn) ||
+      (s.at === "stopped" && s.borrowed) ||
       ((s.at === "running" || s.at === "asking") && s.step === "place");
     const note =
-      s.at === "stopped" && !s.drawn
+      s.at === "stopped" && !s.borrowed
         ? { message: s.message, cannotBorrow: s.why === "cannot-borrow" }
         : undefined;
     const to: Landing =
       s.at === "unconfirmed"
         ? { to: "card", recheck: true }
-        : drawn
+        : paidOut
           ? { to: "loan", ...(exit ? { exit } : {}) }
           : deposited || note?.cannotBorrow
             ? { to: "card" }
@@ -325,7 +332,8 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
     act(move) {
       const s = state;
       if (typeof move === "object" && "borrow" in move) {
-        if (s.at === "idle" || s.at === "gone") begin({ choice: move.borrow, limits: move.limits }, false);
+        if (s.at === "idle" || s.at === "gone")
+          begin({ choice: move.borrow, limits: move.limits, reveal: move.reveal }, false);
         return;
       }
       if (move === "yes" || move === "no") {
@@ -334,7 +342,7 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
       }
       if (move === "again") {
         if (s.at !== "stopped" || !s.again) return;
-        if (s.drawn) return tryAgain(s.about);
+        if (s.borrowed) return tryAgain(s.about);
         if (s.why === "new-terms")
           return set({ at: "gone", to: { to: "ticket", freshTerms: true }, deposited });
         if (request) begin(request, false);
@@ -353,13 +361,18 @@ export function openBorrowSession(reveal: Reveal, ports: BorrowPorts, wallet?: A
       const changed = next?.address !== wallet?.address;
       wallet = next;
       if (!changed) return;
-      const s = state;
-      if (s.at === "running" || s.at === "asking" || s.at === "unconfirmed") {
+      // The Borrow on screen is the old account's: let go of it, wherever it stands.
+      if (state.at !== "reading" && state.at !== "idle" && state.at !== "gone") {
         end(() => {
           core.account(next?.address);
           leaveTo();
         });
       }
+    },
+    refresh() {
+      if (state.at !== "idle" && state.at !== "gone") return;
+      set({ at: "reading" });
+      void read();
     },
     close() {
       end(() => core.leave());

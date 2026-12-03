@@ -32,7 +32,7 @@ export const TRADE: ChoiceOf<"perps"> = {
   leverage: 3,
 };
 
-export const borrow = (choice: TicketChoice = TRADE) => ({ borrow: choice, limits: LIMITS });
+export const borrow = (choice: TicketChoice = TRADE) => ({ borrow: choice, limits: LIMITS, reveal: REVEAL });
 
 /** A clock that moves only when the test says so. */
 export function manualClock(start = Date.now()) {
@@ -228,9 +228,9 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
   };
 }
 
-/** Lets every pending promise run. */
+/** Lets every pending promise run, without timers, so it works under fake timers too. */
 export async function settle() {
-  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 200; i++) await Promise.resolve();
 }
 
 /** Waits until the session's state passes `pred`. */

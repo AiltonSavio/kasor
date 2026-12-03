@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { borrowWords } from "../src/components/borrowWords";
 import { CardWait } from "../src/components/CardWait";
 
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
@@ -10,19 +11,24 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function plateOf(plate: string, plateTone?: "profit" | "loss" | "neutral") {
+function plateOf(label: string) {
   const host = document.createElement("div");
   document.body.append(host);
+  const choice = {
+    kind: "predict",
+    principal: 5_000_000n,
+    minDeadline: 0n,
+    title: "t",
+    pick: { outcomeLabel: label, option: { label } },
+  } as never;
   act(() => {
     createRoot(host).render(
       <CardWait
-        state={{ phase: "done" } as never}
-        kind="bet"
-        amount="$5"
-        walletName="Demo wallet"
+        borrow={borrowWords(
+          { at: "done", about: { choice, owed: 5_050_000n }, result: {} },
+          { walletName: "Demo wallet", now: 0 },
+        )}
         card={{ address: "A", name: "Card" }}
-        plate={plate}
-        plateTone={plateTone}
         actions={[]}
       />,
     );
@@ -32,12 +38,12 @@ function plateOf(plate: string, plateTone?: "profit" | "loss" | "neutral") {
 
 describe("the Bet placed plate", () => {
   it("is green for Up", () => {
-    expect(plateOf("Up · $5", "profit")?.className).toContain("tone-profit");
+    expect(plateOf("Up")?.className).toContain("tone-profit");
   });
   it("is red for Down", () => {
-    expect(plateOf("Down · $5", "loss")?.className).toContain("tone-loss");
+    expect(plateOf("Down")?.className).toContain("tone-loss");
   });
   it("stays brass when the outcome has no colour", () => {
-    expect(plateOf("Arsenal · $5")?.className).toContain("tone-neutral");
+    expect(plateOf("Arsenal")?.className).toContain("tone-neutral");
   });
 });

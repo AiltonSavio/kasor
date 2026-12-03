@@ -1,111 +1,150 @@
+// @vitest-environment happy-dom
 import { SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } from "@solana/kit";
-import { describe, expect, it, vi } from "vitest";
-import { ConfirmationUnknown } from "../src/lib/chain";
-import { type BetTrack, drawWithBet } from "../src/lib/pm/bundle";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openBorrowSession } from "../src/lib/borrowSession/session";
+import { ConfirmationUnknown, transactionSignature } from "../src/lib/chain";
+import { pm } from "../src/lib/followUps/pm";
+import type { FollowUp } from "../src/lib/followUps/port";
+import { keepAttempt, remembered } from "../src/lib/pm/position";
 import { ON_CHAIN_FAILURE } from "../src/lib/rpcRetry";
-import type { AttestResult } from "../src/server/attestor";
+import type { ChoiceOf } from "../src/lib/ticketChoice";
+import { ANA, borrow, CARD, fakePorts, fakeWallet, until } from "./helpers/borrow-ports";
 
-const TABLE = "9SNhC8YeUQsRB1tWnUDHkBu6hG4MjcuP7wPUZq5Y7NXp";
 const pick = {
   market: "4x4LvrBgN4PWoXWqnmgtMZFSAb8SivsmnoN4S4godmFy",
   side: "yes" as const,
   minimum: 9_248_186,
 };
 
-const signed = (swap?: { table: string }): AttestResult => ({
-  ok: true,
-  transaction: swap ? "BUNDLE" : "PLAIN",
-  blockhash: "h",
-  lastValidBlockHeight: "100",
-  draw: {} as never,
-  ...(swap ? { swap } : {}),
-});
-const refusedWith = (reason: string): AttestResult => ({
-  ok: false,
-  kind: "refused",
-  reason,
-  message: reason,
+const BET: ChoiceOf<"pm"> = {
+  kind: "pm",
+  principal: 20_000_000n,
+  minDeadline: 0n,
+  pm: { ...pick, end: 0, title: "Rain?" },
+};
+
+const REF = { card: CARD as never, loanNumber: 7n };
+const PENDING = (signature: string) => ({ signature, lastValidBlockHeight: "100" });
+/** The signature the fake wallet's Draw carries: the one the pending bet is kept under. */
+const DRAW_SIGNATURE = transactionSignature(
+  (() => {
+    const bytes = new Uint8Array(66);
+    bytes[0] = 1;
+    bytes.fill(2, 1, 65);
+    return bytes;
+  })(),
+);
+
+/** The real pm rider (what it asks the Attestor for, what it keeps), without the reads that need the network. */
+const bet = (): FollowUp<"pm"> => ({
+  ...pm,
+  check: undefined,
+  rider: { ...pm.rider, expect: async () => ({ shown: {} }) } as NonNullable<FollowUp<"pm">["rider"]>,
 });
 
-function seams(
-  answers: AttestResult[],
-  options: { send?: () => Promise<void>; kept?: "kept" | "busy" | "unsaved" } = {},
-) {
-  const asked: unknown[] = [];
-  const tracked: BetTrack[] = [];
-  const deps = {
-    ask: vi.fn(async (swap: unknown) => {
-      asked.push(swap);
-      const next = answers.shift();
-      if (!next) throw new Error("asked once too often");
-      return next;
-    }),
-    check: vi.fn(async () => ({ ok: true as const })),
-    sign: vi.fn(async (tx: string) => ({ tx, signature: `sig-${tx}` })),
-    send: vi.fn(async () => (options.send ?? (async () => {}))()),
-    borrowed: vi.fn(),
-    track: vi.fn((t: BetTrack) => {
-      tracked.push(t);
-      return options.kept ?? "kept";
-    }),
-    approving: vi.fn(),
-  };
-  return { deps, asked, tracked };
+beforeEach(() => localStorage.clear());
+afterEach(() => vi.restoreAllMocks());
+
+async function pressBorrow(f: ReturnType<typeof fakePorts>) {
+  const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+  await until(session, (s) => s.at === "idle");
+  session.act(borrow(BET));
+  return session;
 }
-const PENDING = { pending: { signature: "sig-BUNDLE", lastValidBlockHeight: "100" } };
 
 describe("a borrow for a bet", () => {
   it("is one approval: pending under its signature before it is sent, placed once confirmed", async () => {
-    const { deps, asked, tracked } = seams([signed({ table: TABLE })]);
-    expect(await drawWithBet(pick, deps)).toEqual({ kind: "bundled", signature: "sig-BUNDLE" });
+    const f = fakePorts();
+    f.ports.followUps.pm = bet();
+    const asked: unknown[] = [];
+    const attest = f.ports.attestor.attest;
+    f.ports.attestor.attest = (ask) => {
+      asked.push((ask as { swap?: unknown }).swap);
+      return attest(ask);
+    };
+    let duringSend: unknown;
+    const send = f.ports.chain.send;
+    f.ports.chain.send = (...args) => {
+      duringSend = remembered(REF)?.pending;
+      return send(...args);
+    };
+    const session = await pressBorrow(f);
+    await until(session, (s) => s.at === "done");
     expect(asked).toEqual([{ market: pick.market, side: "yes", minOutput: "9248186" }]);
-    expect(deps.check).toHaveBeenCalledWith("BUNDLE", TABLE);
-    expect(deps.send).toHaveBeenCalledTimes(1);
-    expect(deps.borrowed).toHaveBeenCalledWith("sig-BUNDLE");
-    expect(tracked).toEqual([PENDING, { placed: "sig-BUNDLE" }]);
-    expect(deps.track.mock.invocationCallOrder[0]).toBeLessThan(
-      deps.send.mock.invocationCallOrder[0] as number,
-    );
+    expect(f.log.filter((l) => l === "sign draw")).toHaveLength(1);
+    expect(duringSend).toEqual(PENDING(DRAW_SIGNATURE));
+    expect(f.log.at(-1)).toBe("borrow receipt");
+    const placed = remembered(REF);
+    expect(placed).toMatchObject({ signature: DRAW_SIGNATURE, market: pick.market, owner: ANA });
+    expect(placed).not.toHaveProperty("pending");
   });
 
   it.each(["swap-unavailable", "swap-too-large", "swap-market-closed", "paused"])(
     "borrows nothing after %s: the Attestor is asked once and nothing is signed",
     async (reason) => {
-      const { deps, asked, tracked } = seams([refusedWith(reason)]);
-      expect(await drawWithBet(pick, deps)).toMatchObject({ kind: "refused", attested: { reason } });
-      expect(asked).toHaveLength(1);
-      expect(deps.sign).not.toHaveBeenCalled();
-      expect(tracked).toEqual([]);
+      const f = fakePorts();
+      f.ports.followUps.pm = bet();
+      f.refuse(reason);
+      const session = await pressBorrow(f);
+      expect(await until(session, (s) => s.at === "stopped")).toMatchObject({ borrowed: false });
+      expect(f.log.filter((l) => l.startsWith("attest"))).toEqual(["attest with bet"]);
+      expect(f.log).not.toContain("sign draw");
+      expect(remembered(REF)).toBeNull();
     },
   );
 
   it("refuses to sign a Draw without the bet (a server that dropped it)", async () => {
-    const { deps } = seams([signed()]);
-    await expect(drawWithBet(pick, deps)).rejects.toThrow(/bet/);
-    expect(deps.check).not.toHaveBeenCalled();
-    expect(deps.sign).not.toHaveBeenCalled();
+    const f = fakePorts();
+    f.ports.followUps.pm = { ...pm, check: undefined };
+    f.attestWith({
+      ok: true,
+      transaction: "CQkJ",
+      blockhash: "x",
+      lastValidBlockHeight: "100",
+      draw: {} as never,
+    });
+    const checked = vi.fn(async () => ({ ok: true as const }));
+    f.ports.drawCheck.check = checked;
+    const session = await pressBorrow(f);
+    const stopped = await until(session, (s) => s.at === "stopped");
+    expect(stopped.at === "stopped" && stopped.message).toMatch(/bet/);
+    expect(checked).not.toHaveBeenCalled();
+    expect(f.log).not.toContain("sign draw");
   });
 
   it("refuses to sign a bundle the browser's own check rejects", async () => {
-    const { deps } = seams([signed({ table: TABLE })]);
-    deps.check.mockResolvedValueOnce({
-      ok: false,
-      message: "The loan the server prepared places a different bet.",
-    } as never);
-    await expect(drawWithBet(pick, deps)).rejects.toThrow(/different bet/);
-    expect(deps.sign).not.toHaveBeenCalled();
+    const f = fakePorts();
+    f.ports.followUps.pm = bet();
+    f.ports.drawCheck.check = async () =>
+      ({ ok: false, message: "The loan the server prepared places a different bet." }) as never;
+    const session = await pressBorrow(f);
+    const stopped = await until(session, (s) => s.at === "stopped");
+    expect(stopped.at === "stopped" && stopped.message).toMatch(/different bet/);
+    expect(f.log).not.toContain("sign draw");
   });
 
   it("sends nothing when this browser cannot save the pending bet", async () => {
-    const { deps } = seams([signed({ table: TABLE })], { kept: "unsaved" });
-    await expect(drawWithBet(pick, deps)).rejects.toThrow(/could not save/);
-    expect(deps.send).not.toHaveBeenCalled();
+    const f = fakePorts();
+    f.ports.followUps.pm = bet();
+    const full = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    const session = await pressBorrow(f);
+    const stopped = await until(session, (s) => s.at === "stopped");
+    full.mockRestore();
+    expect(stopped.at === "stopped" && stopped.message).toMatch(/could not save/);
+    expect(f.log.some((l) => l.startsWith("send draw"))).toBe(false);
   });
 
   it("sends nothing while another tab's borrow and bet for this Card is unresolved: only one can land", async () => {
-    const { deps } = seams([signed({ table: TABLE })], { kept: "busy" });
-    await expect(drawWithBet(pick, deps)).rejects.toThrow(/another tab|being confirmed/i);
-    expect(deps.send).not.toHaveBeenCalled();
+    const f = fakePorts();
+    f.ports.followUps.pm = bet();
+    keepAttempt(REF, { market: pick.market, side: "yes", title: "Rain?", owner: ANA }, PENDING("OtherTab"));
+    const session = await pressBorrow(f);
+    const stopped = await until(session, (s) => s.at === "stopped");
+    expect(stopped.at === "stopped" && stopped.message).toMatch(/another tab|being confirmed/i);
+    expect(f.log.some((l) => l.startsWith("send draw"))).toBe(false);
+    expect(remembered(REF)?.pending?.signature).toBe("OtherTab");
   });
 
   it("keeps the bundle pending when its confirmation never came, or our proxy answered 502", async () => {
@@ -117,24 +156,27 @@ describe("a borrow for a bet", () => {
         statusCode: 502,
       }),
     ]) {
-      const { deps, tracked } = seams([signed({ table: TABLE })], {
-        send: async () => {
-          throw failure;
-        },
-      });
-      await expect(drawWithBet(pick, deps)).rejects.toBe(failure);
-      expect(tracked).toEqual([PENDING]);
+      localStorage.clear();
+      const f = fakePorts();
+      f.ports.followUps.pm = bet();
+      f.ports.chain.send = async () => {
+        throw failure;
+      };
+      const session = await pressBorrow(f);
+      await until(session, (s) => s.at === "unconfirmed");
+      expect(remembered(REF)?.pending).toEqual(PENDING(DRAW_SIGNATURE));
     }
   });
 
   it("forgets the bet when the chain refused the bundle: no Loan, no bet", async () => {
-    const { deps, tracked } = seams([signed({ table: TABLE })], {
-      send: async () => {
-        throw new Error(ON_CHAIN_FAILURE);
-      },
-    });
-    await expect(drawWithBet(pick, deps)).rejects.toThrow(ON_CHAIN_FAILURE);
-    expect(tracked).toEqual([PENDING, { forget: true }]);
-    expect(deps.borrowed).not.toHaveBeenCalled();
+    const f = fakePorts();
+    f.ports.followUps.pm = bet();
+    f.ports.chain.send = async () => {
+      throw new Error(ON_CHAIN_FAILURE);
+    };
+    const session = await pressBorrow(f);
+    await until(session, (s) => s.at === "stopped");
+    expect(remembered(REF)).toBeNull();
+    expect(f.log).not.toContain("borrow receipt");
   });
 });

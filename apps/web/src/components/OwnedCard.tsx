@@ -1,10 +1,9 @@
 "use client";
 
-import { drawFee } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { type BorrowOutcome, continueAfter, openBorrowedSeat, runBorrow } from "@/lib/borrowRun";
+import type { Move } from "@/lib/borrowSession/session";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claim";
@@ -15,53 +14,34 @@ import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
-import { formatOwed, formatUsdc } from "@/lib/money";
+import { formatUsdc } from "@/lib/money";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
-import { openPerpTrade } from "@/lib/perpOpen";
-import { perpResultLines } from "@/lib/perpWords";
-import { phoenixTradeDeps } from "@/lib/phoenixDeps";
-import { placePhoenixTrade } from "@/lib/phoenixTrade";
-import { type OutcomeTone, outcomeTone } from "@/lib/predict/outcome";
-import { paysLine } from "@/lib/predict/question";
-import type { StoredBet } from "@/lib/predict/store";
-import { type BetFigures, type ConfirmBet, runBet, saveBet } from "@/lib/predictRun";
 import type { PurchaseView } from "@/lib/purchaseView";
 import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath, splitPath } from "@/lib/routes";
-import { SIMULATED_RESULT_LINE } from "@/lib/simulated";
-import type { BorrowKind } from "@/lib/stepWords";
 import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
-import { fetchMarketPrice, type SimulatedTrade } from "@/lib/trade";
+import type { TicketChoice } from "@/lib/ticketChoice";
 import { usePurchases } from "@/lib/usePurchases";
-import {
-  handOverToCard,
-  handOverToLoan,
-  startWait,
-  type WaitAction,
-  type WaitEvent,
-  type WaitState,
-  waitActions,
-  waitReduce,
-} from "@/lib/wait";
+import { handOverToCard, handOverToLoan } from "@/lib/wait";
 import { ActionWait } from "./ActionWait";
 import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
 import { Button } from "./Button";
+import { type BorrowView, borrowWords, isWaiting } from "./borrowWords";
 import { CardImage } from "./CardImage";
-import { CardWait } from "./CardWait";
+import { CardWait, useSecondTick } from "./CardWait";
 import { OwnedScreen } from "./OwnedScreen";
 import { SeatTicket } from "./SeatTicket";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
 import { TradeTicket } from "./TradeTicket";
-import { guardWallet, RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
+import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
+import { useBorrowSession } from "./useBorrowSession";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
-
-const SEAT_STEP_MS = 1_500;
 
 export function OwnedCard({
   reveal,
@@ -69,7 +49,6 @@ export function OwnedCard({
   pressedAt,
   onPressUsed,
   checkingTicket,
-  resume,
   borrowable,
   onChanged,
   onLoanOpen,
@@ -82,7 +61,6 @@ export function OwnedCard({
   onPressUsed?: () => void;
   checkingTicket?: boolean;
   bets?: React.ReactNode;
-  resume: boolean;
   borrowable: boolean;
   onChanged: () => void | Promise<void>;
   onLoanOpen: (then?: "repay" | "giveup") => void;
@@ -133,41 +111,19 @@ export function OwnedCard({
     if (takeJustRipped(sessionStorage, reveal.card.address, wallet?.address)) setJustRipped(true);
     setMarkRead(true);
   }, [reveal.card.address, wallet?.address]);
-  const [wait, setWait] = useState<{
-    state: WaitState;
-    kind: BorrowKind;
-    amount: string;
-    walletName: string;
-    plate: string;
-    plateTone?: OutcomeTone;
-    principal: bigint;
-    owed: bigint;
-    figures?: string[];
-    retry?: Extract<BorrowOutcome, { betFailed: string }>["retry"];
-    retryTrade?: Extract<BorrowOutcome, { betFailed: string }>["retryTrade"];
-    retrySeat?: Extract<BorrowOutcome, { betFailed: string }>["retrySeat"];
-    again?: Parameters<typeof runBorrow>[0]["choice"];
-    newTerms?: boolean;
-    unconfirmed?: boolean;
-  }>();
+  const session = useBorrowSession(reveal.card.address, wallet);
+  const borrowing = session.state;
+  const act = (move: Move) => session.act(move);
+  const knownDeposited = useRef<boolean | undefined>(undefined);
+  if (borrowing.at === "idle" || borrowing.at === "gone") knownDeposited.current = borrowing.deposited;
+  const inCustody = knownDeposited.current === true;
   const [checkingChain, setCheckingChain] = useState(false);
-  const [depositedHere, setDepositedHere] = useState(false);
-  const inCustody = resume || depositedHere;
-  const stopRun = useRef<AbortController>(undefined);
-  const running = useRef(false);
-  const borrowGen = useRef(0);
-  useEffect(
-    () => () => {
-      borrowGen.current++;
-      stopRun.current?.abort();
-    },
-    [],
-  );
+  // The wait stays on screen while the Player is handed over to a split or to a Card being read again.
+  const [held, setHeld] = useState<BorrowView>();
   const [error, setError] = useState<string>();
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
   const purchase = useReceipt(reveal.card.address, "purchase");
-  const [confirm, setConfirm] = useState<{ figures: BetFigures; answer: (yes: boolean) => void }>();
   const [pack, setPack] = useState<Pack>();
   useEffect(() => {
     const code = reveal.packType || packOf(reveal.card.address);
@@ -212,10 +168,6 @@ export function OwnedCard({
       window.history.replaceState({ ...window.history.state, ticketFrom: card }, "");
     }
   }, [rejectDeposit, selection, router, card]);
-
-  const returnToTicket = () => {
-    if (!inCustody && previousChoice.current && !cannotBorrow) void openTicket(previousChoice.current, true);
-  };
 
   const action = useActionRun();
   const finishSale = useRef<() => void>(undefined);
@@ -266,273 +218,14 @@ export function OwnedCard({
       },
     });
   };
-  const notApproving = () =>
-    setWait((w) =>
-      w && w.state.phase === "running" ? { ...w, state: { ...w.state, approving: false } } : w,
-    );
-  const step = (event: WaitEvent) => setWait((w) => (w ? { ...w, state: waitReduce(w.state, event) } : w));
-  const askBet: ConfirmBet = (figures) =>
-    new Promise<boolean>((resolve) =>
-      setConfirm({
-        figures,
-        answer: (yes) => {
-          setConfirm(undefined);
-          resolve(yes);
-        },
-      }),
-    );
-
-  const retryBet = async () => {
-    const retry = wait?.retry;
-    if (!wallet || !retry || busy) return;
-    setBusy(true);
-    const mine = ++borrowGen.current;
-    const current = () => borrowGen.current === mine;
-    setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
-    const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
-    if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
-      setBusy(false);
-      onWaiting?.(false);
-      void handOverToCard({
-        navigate: () => router.replace(cardPath(card)),
-        reload: async () => onChanged(),
-        closeWait: () => setWait(undefined),
-      });
-      return;
-    }
-    const guarded = guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current });
-    const placed = await runBet({
-      wallet: guarded,
-      card,
-      loanNumber: retry.loanNumber,
-      cardSeen: { name: reveal.card.name, imageUrl: reveal.card.imageUrl },
-      pick: { ...retry.pick, accepted: undefined },
-      title: retry.title,
-      network: NETWORK === "mainnet" ? "mainnet" : "devnet",
-      available: retry.pick.amount,
-      onProgress: (p) => current() && step({ type: "progress", ...p }),
-      confirm: askBet,
-    });
-    if (!current()) return;
-    setBusy(false);
-    if (placed.ok) {
-      setWait((w) => (w ? { ...w, retry: undefined, figures: resultFigures({ bet: placed.bet }) } : w));
-      step({ type: "done" });
-      return;
-    }
-    saveBet({
-      kind: "failed",
-      card,
-      loanNumber: retry.loanNumber,
-      owner: wallet.address,
-      message: placed.message,
-    });
-    step({ type: "failed", borrowed: true, message: placed.message });
-  };
-
-  const showSeatStep = async (current: () => boolean) => {
-    if (current()) step({ type: "progress", step: "place", approving: false });
-    await new Promise((r) => setTimeout(r, SEAT_STEP_MS));
-  };
-
-  const retrySeat = async () => {
-    const open = wait?.retrySeat;
-    if (!wallet || !open || busy) return;
-    setBusy(true);
-    const mine = ++borrowGen.current;
-    const current = () => borrowGen.current === mine;
-    setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
-    const outcome = await openBorrowedSeat({
-      wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
-      open,
-      onProgress: (p) => current() && step({ type: "progress", ...p }),
-    });
-    if (!current()) return;
-    setBusy(false);
-    if (outcome.ok && outcome.betFailed !== undefined) {
-      setWait((w) => (w ? { ...w, retrySeat: outcome.retrySeat } : w));
-      step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
-      return;
-    }
-    if (outcome.ok && outcome.seat) {
-      await showSeatStep(current);
-      if (current()) router.push(splitPath(outcome.seat));
-      return;
-    }
-    setWait((w) => (w ? { ...w, retrySeat: undefined } : w));
-    step({ type: "done" });
-  };
-
-  const retryTrade = async () => {
-    const retry = wait?.retryTrade;
-    if (!wallet || !retry || busy) return;
-    setBusy(true);
-    const mine = ++borrowGen.current;
-    const current = () => borrowGen.current === mine;
-    setWait((w) => (w ? { ...w, state: { phase: "running", step: "place", approving: false } } : w));
-    const loan = await fetchLoanForCard(address(card)).catch(() => undefined);
-    if (loan?.state !== "drawn" || loan.loanNumber !== retry.loanNumber) {
-      setBusy(false);
-      onWaiting?.(false);
-      void handOverToCard({
-        navigate: () => router.replace(cardPath(card)),
-        reload: async () => onChanged(),
-        closeWait: () => setWait(undefined),
-      });
-      return;
-    }
-    const outcome = await openPerpTrade({
-      wallet: address(wallet.address),
-      ref: { card: address(card), loanNumber: retry.loanNumber },
-      choice: retry.choice,
-      now: Date.now(),
-      place: (order) =>
-        placePhoenixTrade(order, {
-          ...phoenixTradeDeps(
-            guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
-          ),
-          approving: (asked) => current() && step({ type: "progress", step: "place", approving: asked }),
-        }),
-      price: fetchMarketPrice,
-    });
-    if (!current()) return;
-    setBusy(false);
-    if ("trade" in outcome) {
-      setWait((w) =>
-        w ? { ...w, retryTrade: undefined, figures: resultFigures({ trade: outcome.trade }) } : w,
-      );
-      step({ type: "done" });
-      return;
-    }
-    setWait((w) => (w ? { ...w, retryTrade: outcome.retryTrade } : w));
-    step({ type: "failed", borrowed: true, message: outcome.betFailed });
-  };
-
-  const landDeposited = async () => {
-    if (inCustody) return;
-    setDepositedHere(true);
-    await Promise.resolve(onChanged()).catch(() => undefined);
-  };
-
-  const borrow = async (choice: Parameters<typeof runBorrow>[0]["choice"], retried = false) => {
-    if (!wallet || !limits || running.current) return;
-    running.current = true;
+  const borrow = (choice: TicketChoice) => {
+    if (!wallet || !limits || isWaiting(borrowing)) return;
     if (selection) {
       previousChoice.current = selection;
       router.replace(cardPath(card));
     }
-    const mine = ++borrowGen.current;
-    try {
-      await runOnce(wallet, limits, choice, retried, () => borrowGen.current === mine);
-    } finally {
-      if (borrowGen.current === mine) running.current = false;
-    }
-  };
-  const runOnce = async (
-    wallet: NonNullable<ReturnType<typeof useWallet>["wallet"]>,
-    limits: LimitsRead,
-    choice: Parameters<typeof runBorrow>[0]["choice"],
-    retried: boolean,
-    current: () => boolean,
-  ) => {
-    setBusy(true);
     setError(undefined);
-    const amount = formatUsdc(choice.principal);
-    setWait({
-      state: startWait(inCustody),
-      kind:
-        choice.kind === "seat" || choice.kind === "newSplit"
-          ? "seat"
-          : choice.kind === "perps"
-            ? "trade"
-            : "bet",
-      amount,
-      walletName: wallet.name,
-      plateTone:
-        choice.kind === "pm"
-          ? outcomeTone(choice.pm.side)
-          : choice.kind === "predict"
-            ? outcomeTone(choice.pick.outcomeLabel ?? choice.pick.option.label)
-            : undefined,
-      plate:
-        choice.kind === "seat" || choice.kind === "newSplit"
-          ? `${choice.label} · ${amount}`
-          : choice.kind === "pm"
-            ? `${choice.pm.side.toUpperCase()} · ${amount}`
-            : choice.kind === "predict"
-              ? `${choice.pick.outcomeLabel ?? choice.pick.option.label} · ${amount}`
-              : `${choice.side === "long" ? "Long" : "Short"} ${choice.market} · ${choice.leverage}x · ${amount}`,
-      principal: choice.principal,
-      owed: choice.principal + drawFee(choice.principal, limits.limits.feeBps),
-    });
-    const stop = new AbortController();
-    stopRun.current = stop;
-    const outcome = await runBorrow({
-      wallet: guardWallet(wallet, { approving: (on) => !on && current() && notApproving(), current }),
-      limits,
-      reveal,
-      resume: inCustody,
-      choice,
-      onProgress: (p) => current() && step({ type: "progress", ...p }),
-      confirmBet: askBet,
-      signal: stop.signal,
-      left: () => !current(),
-    });
-    if (!current()) return;
-    setBusy(false);
-    if (!outcome.ok && outcome.stopped) {
-      if (outcome.deposited) await landDeposited();
-      return;
-    }
-    if (outcome.ok && outcome.betFailed !== undefined) {
-      setWait((w) =>
-        w ? { ...w, retry: outcome.retry, retryTrade: outcome.retryTrade, retrySeat: outcome.retrySeat } : w,
-      );
-      step({ type: "failed", borrowed: true, message: outcome.betFailed, words: outcome.words });
-      return;
-    }
-    if (!outcome.ok && outcome.cancelled) {
-      returnToTicket();
-      setWait(undefined);
-      return;
-    }
-    if (outcome.ok) {
-      if (outcome.seat) {
-        await showSeatStep(current);
-        if (current()) router.push(splitPath(outcome.seat));
-        return;
-      }
-      setWait((w) => (w ? { ...w, figures: resultFigures(outcome) } : w));
-      step({ type: "done" });
-      return;
-    }
-    if (outcome.unconfirmed) {
-      setWait((w) => (w ? { ...w, unconfirmed: true } : w));
-      step({
-        type: "failed",
-        borrowed: false,
-        message: outcome.message,
-        words: {
-          line:
-            choice.kind === "newSplit"
-              ? "We could not confirm your borrow"
-              : `We could not confirm your borrow and ${choice.kind === "seat" ? "seat" : "bet"}`,
-          hint: outcome.message,
-        },
-      });
-      return;
-    }
-    const next = continueAfter(outcome);
-    if (next === "run-again") setWait((w) => (w ? { ...w, again: choice } : w));
-    if (next === "new-terms") {
-      setWait((w) => (w ? { ...w, newTerms: true } : w));
-      setLimits(undefined);
-    }
-    const freshPriceAt = retried ? undefined : outcome.freshPriceAt;
-    step({ type: "failed", borrowed: false, message: outcome.message, freshPriceAt });
-    if (outcome.cannotBorrow) setCannotBorrow(outcome.message);
-    else setError(outcome.message);
-    if (outcome.deposited) await landDeposited();
+    act({ borrow: choice, limits, reveal });
   };
 
   const giveBack = async () => {
@@ -544,6 +237,7 @@ export function OwnedCard({
       const signature = await reclaimUndrawn(wallet, address(card));
       if (loan) saveLoanReceipt(refOf(loan), "takeback", signature);
       await onChanged();
+      session.refresh();
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -551,95 +245,71 @@ export function OwnedCard({
     }
   };
 
-  const goToCard = (then?: "repay" | "giveup") =>
-    void handOverToLoan({
-      navigate: () => router.replace(cardPath(card)),
-      showLoan: () => onLoanOpen(then),
-      closeWait: () => setWait(undefined),
-    });
-  const waiting = wait !== undefined && (wait.state.phase !== "failed" || wait.state.borrowed);
+  const land = useEffectEvent(async (gone: Extract<typeof borrowing, { at: "gone" }>, last?: BorrowView) => {
+    const { to, note } = gone;
+    if (note) (note.cannotBorrow ? setCannotBorrow : setError)(note.message);
+    switch (to.to) {
+      case "ticket":
+        if (to.freshTerms) {
+          setLimits(undefined);
+          void openTicket(previousChoice.current);
+        } else if (previousChoice.current && !note?.cannotBorrow)
+          void openTicket(previousChoice.current, true);
+        return;
+      case "loan":
+        await handOverToLoan({
+          navigate: () => router.replace(cardPath(card)),
+          showLoan: () => onLoanOpen(to.exit),
+          closeWait: () => setHeld(undefined),
+        });
+        return;
+      case "split":
+        setHeld(last);
+        router.push(splitPath(to.split));
+        return;
+      case "card":
+        if (to.recheck) {
+          setCheckingChain(true);
+          void onChanged();
+        } else if (to.reload) {
+          setHeld(last);
+          await handOverToCard({
+            navigate: () => router.replace(cardPath(card)),
+            reload: async () => onChanged(),
+            closeWait: () => setHeld(undefined),
+          });
+        } else if (gone.deposited) {
+          await Promise.resolve(onChanged()).catch(() => undefined);
+        }
+    }
+  });
+  const shownBefore = useRef<BorrowView>(undefined);
+  useEffect(() => {
+    if (borrowing.at === "gone") void land(borrowing, shownBefore.current);
+  }, [borrowing]);
+
+  const ticking =
+    (borrowing.at === "running" || borrowing.at === "stopped") && borrowing.freshPriceAt !== undefined;
+  const now = useSecondTick(ticking);
+  const view = isWaiting(borrowing) ? borrowWords(borrowing, { walletName: wallet?.name ?? "", now }) : held;
+  if (isWaiting(borrowing)) shownBefore.current = view;
+  const waiting =
+    held !== undefined ||
+    borrowing.at === "running" ||
+    borrowing.at === "asking" ||
+    borrowing.at === "done" ||
+    (borrowing.at === "stopped" && borrowing.borrowed);
   const reportWaiting = useEffectEvent((isWaiting: boolean) => onWaiting?.(isWaiting));
   useEffect(() => {
     reportWaiting(waiting);
     return () => reportWaiting(false);
   }, [waiting]);
-  const waitButton = (action: WaitAction, w: NonNullable<typeof wait>) => {
-    switch (action) {
-      case "see-card":
-        return { label: "See your Card", onClick: () => goToCard() };
-      case "retry-bet":
-        return { label: "Try the bet again", onClick: () => void retryBet() };
-      case "retry-trade":
-        return { label: "Try the trade again", onClick: () => void retryTrade() };
-      case "retry-seat":
-        return { label: "Open the split again", onClick: () => void retrySeat() };
-      case "repay":
-        return { label: `Repay (${formatOwed(w.owed)})`, onClick: () => goToCard("repay") };
-      case "give-up":
-        return { label: "Sell Card to repay", onClick: () => goToCard("giveup"), destructive: true };
-      case "not-now":
-        return { label: "Not now", onClick: () => goToCard(), link: true };
-      case "continue":
-        return {
-          label: "Continue",
-          onClick: () => {
-            if (w.again) return void borrow(w.again);
-            setWait(undefined);
-            void openTicket(previousChoice.current);
-          },
-        };
-      case "back":
-        return {
-          label: "Back",
-          link: w.state.phase === "running",
-          onClick: () => {
-            stopRun.current?.abort();
-            setWait(undefined);
-            if (w.unconfirmed) {
-              setCheckingChain(true);
-              void onChanged();
-              return;
-            }
-            if (w.state.phase === "failed") returnToTicket();
-          },
-        };
-    }
-  };
-  const waitLayer = wait ? (
+  const waitLayer = view ? (
     <CardWait
-      state={wait.state}
-      kind={wait.kind}
-      amount={wait.amount}
-      walletName={wait.walletName}
+      borrow={view}
       card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
-      plate={wait.plate}
-      plateTone={wait.plateTone}
-      figures={wait.figures}
-      owedSplit={
-        wait.state.phase === "failed" && wait.state.borrowed
-          ? `${wait.amount} borrowed + ${formatOwed(wait.owed - wait.principal)} fee`
-          : undefined
-      }
-      actions={waitActions(wait.state, {
-        betRetry: wait.retry !== undefined,
-        tradeRetry: wait.retryTrade !== undefined,
-        seatRetry: wait.retrySeat !== undefined,
-        canContinue: wait.again !== undefined || wait.newTerms === true,
-      }).map((action) => waitButton(action, wait))}
-      onLeave={() => {
-        const at = wait.state.phase === "running" ? wait.state.step : "secure";
-        borrowGen.current++;
-        stopRun.current?.abort();
-        running.current = false;
-        setBusy(false);
-        setWait(undefined);
-        if (at === "place") goToCard();
-        else if (at === "borrow") void landDeposited();
-        else returnToTicket();
-      }}
-      onFreshPrice={
-        wait.again ? () => void borrow(wait.again as NonNullable<typeof wait.again>, true) : undefined
-      }
+      actions={view.buttons.map(({ move, ...button }) => ({ ...button, onClick: () => act(move) }))}
+      onLeave={() => act("leave")}
     />
   ) : null;
 
@@ -655,12 +325,26 @@ export function OwnedCard({
     );
   }
 
-  if (wait)
+  if (view)
     return (
       <>
         {waitLayer}
-        <BetConfirm confirm={confirm} />
+        <BetConfirm
+          confirm={
+            borrowing.at === "asking"
+              ? { figures: borrowing.figures, answer: (yes: boolean) => act(yes ? "yes" : "no") }
+              : undefined
+          }
+        />
       </>
+    );
+  if (borrowing.at === "reading")
+    return selection ? (
+      <main className="screen" aria-live="polite">
+        <p>Opening the Borrow ticket…</p>
+      </main>
+    ) : (
+      <CardScreenSkeleton label="Opening your Card" />
     );
   if (checkingChain) return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
   if (selection && !rejectDeposit) {
@@ -688,7 +372,7 @@ export function OwnedCard({
           reveal={reveal}
           limits={limits.limits}
           seat={selection}
-          busy={busy}
+          busy={busy || waiting}
           error={error}
           cannotBorrow={cannotBorrow}
           onBorrow={borrow}
@@ -702,7 +386,7 @@ export function OwnedCard({
       <TradeTicket
         reveal={reveal}
         limits={limits.limits}
-        busy={busy}
+        busy={busy || waiting}
         error={error}
         cannotBorrow={cannotBorrow}
         selection={selection}
@@ -768,16 +452,3 @@ export function OwnedCard({
 }
 
 const LIMITS_UNREAD = "We could not read the loan's terms from the Solana network. Try again in a moment.";
-
-function resultFigures(outcome: { trade?: SimulatedTrade; bet?: StoredBet }): string[] {
-  if (outcome.trade?.entryPrice !== undefined) return perpResultLines(outcome.trade);
-  const b = outcome.bet;
-  if (!b || b.kind === "failed") return [];
-  const pays = b.kind === "order" ? b.contractsMicro : b.bet.contractsMicro;
-  const waiting = b.kind === "stand-in" && b.bet.fillsAt > BigInt(Math.floor(Date.now() / 1000));
-  return [
-    ...(pays ? [paysLine(b.label, formatUsdc(pays))] : []),
-    ...(waiting ? ["Waiting for the order to fill"] : []),
-    ...(b.kind === "stand-in" ? [SIMULATED_RESULT_LINE] : []),
-  ];
-}

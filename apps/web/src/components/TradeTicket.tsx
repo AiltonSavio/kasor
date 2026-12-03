@@ -28,7 +28,7 @@ import {
   summarise,
   tooLittleToBorrow,
 } from "@/lib/borrow";
-import { BORROWING_UNAVAILABLE } from "@/lib/borrowRun";
+import { BORROWING_UNAVAILABLE } from "@/lib/borrowSession/run";
 import { type Capabilities, fetchCapabilities, UNASKED } from "@/lib/capabilities";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";

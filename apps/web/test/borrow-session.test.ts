@@ -3,18 +3,9 @@ import { SEAT_NOT_TAKEN } from "../src/lib/borrowSession/run";
 import { openBorrowSession, SEAT_STEP_MS } from "../src/lib/borrowSession/session";
 import { TransactionExpired } from "../src/lib/chain";
 import type { FollowUp } from "../src/lib/followUps/port";
+import { NETWORK_BUSY } from "../src/lib/rpcRetry";
 import type { ChoiceOf } from "../src/lib/ticketChoice";
-import {
-  ANA,
-  BEN,
-  borrow,
-  fakePorts,
-  fakeWallet,
-  REVEAL,
-  settle,
-  TRADE,
-  until,
-} from "./helpers/borrow-ports";
+import { ANA, BEN, borrow, CARD, fakePorts, fakeWallet, settle, TRADE, until } from "./helpers/borrow-ports";
 
 const SIMULATED = { market: "SOL" } as never;
 
@@ -38,14 +29,14 @@ describe("story 1: Ana's trade fails after the Draw landed", () => {
     const f = fakePorts();
     f.ports.followUps.perps = tradeFailingOnce(f.log);
     const ana = fakeWallet();
-    const session = openBorrowSession(REVEAL, f.ports, ana.wallet);
+    const session = openBorrowSession(CARD, f.ports, ana.wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(TRADE));
     const stopped = await until(session, (s) => s.at === "stopped");
     expect(stopped).toMatchObject({
       at: "stopped",
       step: "place",
-      drawn: true,
+      borrowed: true,
       again: true,
       message: "Phoenix refused the order.",
     });
@@ -71,7 +62,7 @@ describe("story 1: Ana's trade fails after the Draw landed", () => {
   it("lands on the Card instead when the Loan is no longer drawn under that Loan number", async () => {
     const f = fakePorts();
     f.ports.followUps.perps = tradeFailingOnce(f.log);
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(TRADE));
     await until(session, (s) => s.at === "stopped");
@@ -121,7 +112,7 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
     const f = fakePorts();
     f.ports.followUps.pm = betInTheDraw(f.log);
     f.sendWill("lost");
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet(BEN).wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet(BEN).wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(BET));
     expect(await until(session, (s) => s.at === "unconfirmed")).toMatchObject({ about: { choice: BET } });
@@ -135,14 +126,14 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
     const f = fakePorts();
     f.ports.followUps.pm = betInTheDraw(f.log);
     f.sendWill("lost");
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet(BEN).wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet(BEN).wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(BET));
     await until(session, (s) => s.at === "unconfirmed");
     await f.settleWith({ landed: false, error: new TransactionExpired() });
     expect(await until(session, (s) => s.at === "stopped")).toMatchObject({
       step: "borrow",
-      drawn: false,
+      borrowed: false,
       again: true,
     });
     expect(f.log.at(-1)).toBe("settle pending bet: forgotten");
@@ -152,7 +143,7 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
     const f = fakePorts();
     f.ports.followUps.pm = betInTheDraw(f.log);
     f.sendWill("lost");
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet(BEN).wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet(BEN).wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(BET));
     await until(session, (s) => s.at === "unconfirmed");
@@ -169,7 +160,7 @@ describe("story 3: Ana leaves during the Attestor wait", () => {
     let answer: (a: Awaited<ReturnType<typeof f.ports.attestor.attest>>) => void = () => {};
     f.attestWith(new Promise((resolve) => (answer = resolve)));
     const ana = fakeWallet();
-    const first = openBorrowSession(REVEAL, f.ports, ana.wallet);
+    const first = openBorrowSession(CARD, f.ports, ana.wallet);
     await until(first, (s) => s.at === "idle");
     first.act(borrow());
     await until(first, () => f.log.includes("attest"));
@@ -182,7 +173,7 @@ describe("story 3: Ana leaves during the Attestor wait", () => {
     expect(first.state.at).toBe("gone");
 
     f.log.length = 0;
-    const back = openBorrowSession(REVEAL, f.ports, ana.wallet);
+    const back = openBorrowSession(CARD, f.ports, ana.wallet);
     expect(await until(back, (s) => s.at === "idle")).toEqual({ at: "idle", deposited: true });
     back.act(borrow());
     expect(back.state).toMatchObject({ at: "running", step: "borrow" });
@@ -193,13 +184,13 @@ describe("story 3: Ana leaves during the Attestor wait", () => {
   it("when the terms moved meanwhile, Continue takes her to the ticket for new ones", async () => {
     const f = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
     f.refuse("deadline-below-min");
-    const back = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const back = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(back, (s) => s.at === "idle");
     back.act(borrow());
     expect(await until(back, (s) => s.at === "stopped")).toMatchObject({
       why: "new-terms",
       again: true,
-      drawn: false,
+      borrowed: false,
     });
     back.act("again");
     expect(back.state).toEqual({ at: "gone", to: { to: "ticket", freshTerms: true }, deposited: true });
@@ -218,13 +209,13 @@ describe("story 4: Carla's seat in an open split is taken meanwhile", () => {
   it("the Attestor's refusal stops the borrow with nothing to try again, and Back lands on her deposited Card", async () => {
     const f = fakePorts();
     f.refuse("split-seat-taken");
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(SEAT));
     expect(await until(session, (s) => s.at === "stopped")).toMatchObject({
       why: "seat-gone",
       again: false,
-      drawn: false,
+      borrowed: false,
     });
     expect(f.log).toContain("attest with seat");
     session.act("leave");
@@ -234,7 +225,7 @@ describe("story 4: Carla's seat in an open split is taken meanwhile", () => {
   it("a Draw that surely did not land means the seat was taken first", async () => {
     const f = fakePorts();
     f.sendWill("not-landed");
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(SEAT));
     expect(await until(session, (s) => s.at === "stopped")).toMatchObject({
@@ -246,7 +237,7 @@ describe("story 4: Carla's seat in an open split is taken meanwhile", () => {
 
   it("a seat taken shows its step for a moment, then lands on the split", async () => {
     const f = fakePorts();
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(SEAT));
     await until(session, (s) => s.at === "running" && s.step === "place");
@@ -261,7 +252,7 @@ describe("story 5: the wallet changes account mid-run", () => {
   it("ends the run where it stands: the signature asked of the old account is dropped and nothing is sent", async () => {
     const f = fakePorts();
     const ana = fakeWallet(ANA, false);
-    const session = openBorrowSession(REVEAL, f.ports, ana.wallet);
+    const session = openBorrowSession(CARD, f.ports, ana.wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     await until(session, () => ana.asked.length === 1);
@@ -274,10 +265,24 @@ describe("story 5: the wallet changes account mid-run", () => {
     expect(f.loans.size).toBe(0);
   });
 
+  it("lets go of a Borrow stopped after its Draw, so the new account never tries the old Loan's trade", async () => {
+    const f = fakePorts();
+    f.ports.followUps.perps = tradeFailingOnce(f.log);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow());
+    await until(session, (s) => s.at === "stopped");
+    session.account(fakeWallet(BEN).wallet);
+    expect(session.state).toMatchObject({ at: "gone", to: { to: "loan" } });
+    session.act("again");
+    await settle();
+    expect(f.log.filter((l) => l.startsWith("trade try"))).toHaveLength(1);
+  });
+
   it("the same account reconnected changes nothing", async () => {
     const f = fakePorts();
     const ana = fakeWallet(ANA, false);
-    const session = openBorrowSession(REVEAL, f.ports, ana.wallet);
+    const session = openBorrowSession(CARD, f.ports, ana.wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     await until(session, () => ana.asked.length === 1);
@@ -292,7 +297,7 @@ describe("a spent Quote", () => {
     const f = fakePorts();
     f.refuse("quote-expired");
     f.refuse("quote-expired");
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     const spent = await until(session, (s) => s.at === "stopped");
@@ -314,7 +319,7 @@ describe("a spent Quote", () => {
   it("Back during the countdown cancels the run it would have started", async () => {
     const f = fakePorts();
     f.refuse("quote-expired");
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     await until(session, (s) => s.at === "stopped");
@@ -337,7 +342,7 @@ describe("a question about moved terms", () => {
   it("waits for the Player; no takes them back to the ticket with nothing signed", async () => {
     const f = fakePorts();
     f.ports.followUps.perps = asksFirst(f.log);
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     expect(await until(session, (s) => s.at === "asking")).toMatchObject({ step: "secure" });
@@ -355,7 +360,7 @@ describe("a question about moved terms", () => {
   it("leaving counts as no", async () => {
     const f = fakePorts();
     f.ports.followUps.perps = asksFirst(f.log);
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     await until(session, (s) => s.at === "asking");
@@ -367,7 +372,7 @@ describe("a question about moved terms", () => {
   it("yes goes on to the Deposit", async () => {
     const f = fakePorts();
     f.ports.followUps.perps = asksFirst(f.log);
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     await until(session, (s) => s.at === "asking");
@@ -380,12 +385,12 @@ describe("a question about moved terms", () => {
 describe("where leave lands", () => {
   it("before the Deposit, on the ticket, with the reason to show there", async () => {
     const f = fakePorts();
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     f.ports.attestor.preflight = async () => ({ refused: true, reason: "pool-full", message: "RAW" });
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     const stopped = await until(session, (s) => s.at === "stopped");
-    expect(stopped).toMatchObject({ drawn: false, again: false });
+    expect(stopped).toMatchObject({ borrowed: false, again: false });
     session.act("leave");
     expect(session.state).toMatchObject({
       at: "gone",
@@ -397,7 +402,7 @@ describe("where leave lands", () => {
   it("on the Card when this Card cannot be borrowed against", async () => {
     const f = fakePorts();
     f.ports.card.read = async () => ({ standard: "unsupported", borrowable: false }) as never;
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     expect(await until(session, (s) => s.at === "stopped")).toMatchObject({ why: "cannot-borrow" });
@@ -408,7 +413,7 @@ describe("where leave lands", () => {
   it("on the Loan once the Draw landed, with the exit the Player pressed", async () => {
     const f = fakePorts();
     f.ports.followUps.perps = tradeFailingOnce(f.log);
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
     await until(session, (s) => s.at === "stopped");
@@ -418,10 +423,56 @@ describe("where leave lands", () => {
 
   it("is ignored where there is nothing to leave", async () => {
     const f = fakePorts();
-    const session = openBorrowSession(REVEAL, f.ports, fakeWallet().wallet);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act("leave");
     session.act("again");
     expect(session.state).toEqual({ at: "idle", deposited: false });
+  });
+});
+
+describe("refresh", () => {
+  it("reads the Loan again once something outside the session returned the Card", async () => {
+    const f = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    expect(await until(session, (s) => s.at === "idle")).toEqual({ at: "idle", deposited: true });
+    f.repaid();
+    session.refresh();
+    expect(session.state).toEqual({ at: "reading" });
+    expect(await until(session, (s) => s.at === "idle")).toEqual({ at: "idle", deposited: false });
+  });
+});
+
+describe("a borrow that stopped after the Deposit goes on in place", () => {
+  it("can be continued when the Card is in its Custody and nothing refused it", async () => {
+    const f = fakePorts();
+    f.ports.custody.quote = async () => {
+      throw new Error(NETWORK_BUSY);
+    };
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow());
+    expect(await until(session, (s) => s.at === "stopped")).toMatchObject({
+      step: "borrow",
+      borrowed: false,
+      message: NETWORK_BUSY,
+      again: true,
+    });
+  });
+
+  it("is not offered before the Deposit, nor when the Card cannot be borrowed against", async () => {
+    const before = fakePorts();
+    before.ports.attestor.preflight = async () => ({ refused: true, reason: "pool-full", message: "RAW" });
+    const one = openBorrowSession(CARD, before.ports, fakeWallet().wallet);
+    await until(one, (s) => s.at === "idle");
+    one.act(borrow());
+    expect(await until(one, (s) => s.at === "stopped")).toMatchObject({ again: false });
+
+    const after = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
+    after.refuse("no-buyback");
+    const two = openBorrowSession(CARD, after.ports, fakeWallet().wallet);
+    await until(two, (s) => s.at === "idle");
+    two.act(borrow());
+    expect(await until(two, (s) => s.at === "stopped")).toMatchObject({ why: "cannot-borrow", again: false });
   });
 });
