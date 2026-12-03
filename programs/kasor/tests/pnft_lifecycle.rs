@@ -35,7 +35,7 @@ fn core_and_pnft_loans_share_the_numbering_the_cap_and_the_totals() {
     assert_eq!(config(&s.w).next_loan_number, 3);
 
     // 30 open; a pNFT Draw of 41 would make 71 against a cap of 70, one of 40 is exactly the cap.
-    let mut too_much = PnftDraw::valid();
+    let mut too_much = CardDraw::valid();
     too_much.principal = 41 * USDC;
     too_much.price = 60 * USDC;
     assert_refused(
@@ -43,7 +43,7 @@ fn core_and_pnft_loans_share_the_numbering_the_cap_and_the_totals() {
         "AboveTotalCap",
         "71 USDC against a cap of 70",
     );
-    let mut at_cap = PnftDraw::valid();
+    let mut at_cap = CardDraw::valid();
     at_cap.principal = 40 * USDC;
     at_cap.price = 60 * USDC;
     s.draw(&at_cap).expect("exactly the cap");

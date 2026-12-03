@@ -257,9 +257,7 @@ pub fn draw_pnft_ix(
     attestor: &Pubkey,
     player_usdc: &Pubkey,
     loan_number: u64,
-    terms_version: u8,
-    max_fee: u64,
-    min_deadline: i64,
+    terms: DrawTerms,
     principal: u64,
     quote: &kasor::quote::QuoteArgs,
     window_end: i64,
@@ -267,9 +265,9 @@ pub fn draw_pnft_ix(
 ) -> Instruction {
     let mut args = Vec::new();
     args.extend_from_slice(&loan_number.to_le_bytes());
-    args.push(terms_version);
-    args.extend_from_slice(&max_fee.to_le_bytes());
-    args.extend_from_slice(&min_deadline.to_le_bytes());
+    args.push(terms.version);
+    args.extend_from_slice(&terms.max_fee.to_le_bytes());
+    args.extend_from_slice(&terms.min_deadline.to_le_bytes());
     args.extend_from_slice(&principal.to_le_bytes());
     args.extend_from_slice(&borsh(quote));
     args.extend_from_slice(&window_end.to_le_bytes());
@@ -508,7 +506,7 @@ pub fn pnft_deposited() -> PnftSetup {
 
 pub fn pnft_drawn() -> PnftSetup {
     let mut s = pnft_deposited();
-    s.draw(&PnftDraw::valid()).expect("a valid Draw");
+    s.draw(&CardDraw::valid()).expect("a valid Draw");
     s
 }
 
@@ -536,7 +534,7 @@ impl PnftSetup {
     }
 
     /// The instructions of a Draw as the Player would sign them: compute budget, Ed25519 verification, the Draw.
-    pub fn draw_ixs(&self, d: &PnftDraw) -> Vec<Instruction> {
+    pub fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction> {
         let quote = d.quote();
         let digest = quote_digest_for(
             &pk(CC_PROGRAM),
@@ -558,9 +556,7 @@ impl PnftSetup {
             &self.w.attestor,
             &self.player_usdc,
             d.loan_number.unwrap_or_else(|| self.loan_number()),
-            kasor::state::LOAN_VERSION,
-            u64::MAX,
-            i64::MIN,
+            d.terms(),
             d.principal,
             &quote,
             d.window_end,
@@ -569,7 +565,7 @@ impl PnftSetup {
         vec![budget(), verify, draw]
     }
 
-    pub fn draw(&mut self, d: &PnftDraw) -> Result<Vec<String>, String> {
+    pub fn draw(&mut self, d: &CardDraw) -> Result<Vec<String>, String> {
         let ixs = self.draw_ixs(d);
         let (player, attestor) = (
             self.player_key(),
@@ -600,10 +596,10 @@ impl PnftSetup {
         who
     }
 
-    /// The Sale instructions: compute budget, the Ed25519 verification of the Quote, `settle_pnft`.
-    pub fn settle_ixs(&self, sale: &PnftSale) -> Vec<Instruction> {
+    /// The digest of the Sale's Quote, as the policy's signer signs it.
+    fn sale_digest(&self, sale: &CardSale) -> [u8; 32] {
         let quote = sale.quote();
-        let digest = quote_digest_for(
+        quote_digest_for(
             &pk(CC_PROGRAM),
             &pk(USDC_MINT),
             &self.k.custody,
@@ -613,12 +609,23 @@ impl PnftSetup {
             quote.expires_at,
             quote.quote_id,
             &quote.memo,
-        );
+        )
+    }
+
+    /// The account `cc_buyback` creates for the Sale's Quote, so a Quote is used once.
+    pub fn quote_marker(&self, sale: &CardSale) -> Pubkey {
+        Pubkey::find_program_address(&[b"quote", &self.sale_digest(sale)], &pk(CC_PROGRAM)).0
+    }
+
+    /// The Sale instructions: compute budget, the Ed25519 verification of the Quote, `settle_pnft`.
+    pub fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction> {
+        let quote = sale.quote();
+        let digest = self.sale_digest(sale);
         let signer = Keypair::from_bytes(&self.w.h.quote_signer.to_bytes()).unwrap();
         let signature: [u8; 64] = signer.sign_message(&digest).as_ref().try_into().unwrap();
         let verify =
             Ed25519Spec::standard(signer.pubkey(), signature, digest.to_vec()).instruction();
-        let marker = Pubkey::find_program_address(&[b"quote", &digest], &pk(CC_PROGRAM)).0;
+        let marker = self.quote_marker(sale);
         let by_player = sale.caller.pubkey() == self.player.pubkey();
         let keys = SettleKeys {
             caller: sale.caller.pubkey(),
@@ -640,31 +647,40 @@ impl PnftSetup {
         vec![budget(), verify, ix]
     }
 
-    pub fn settle(&mut self, sale: &PnftSale) -> Result<Vec<String>, String> {
+    pub fn settle(&mut self, sale: &CardSale) -> Result<Vec<String>, String> {
         let ixs = self.settle_ixs(sale);
+        self.send_settle(sale, &ixs)
+    }
+
+    /// Sends settle instructions (possibly changed by the test) signed by the sale's caller and payer.
+    pub fn send_settle(
+        &mut self,
+        sale: &CardSale,
+        ixs: &[Instruction],
+    ) -> Result<Vec<String>, String> {
         let caller = Keypair::from_bytes(&sale.caller.to_bytes()).unwrap();
         let payer = Keypair::from_bytes(&sale.payer.to_bytes()).unwrap();
         if caller.pubkey() == payer.pubkey() {
-            self.w.h.send_logs(&caller, &[], &ixs)
+            self.w.h.send_logs(&caller, &[], ixs)
         } else if sale.payer_pays_fee {
-            self.w.h.send_logs(&payer, &[&caller], &ixs)
+            self.w.h.send_logs(&payer, &[&caller], ixs)
         } else {
-            self.w.h.send_logs(&caller, &[&payer], &ixs)
+            self.w.h.send_logs(&caller, &[&payer], ixs)
         }
     }
 
     /// A Sale by the Player at the Quote's price, paid for by the Player.
-    pub fn sale_by_player(&self, price: u64) -> PnftSale {
-        PnftSale::new(self.player_key(), self.player_key(), price)
+    pub fn sale_by_player(&self, price: u64) -> CardSale {
+        CardSale::new(self.player_key(), self.player_key(), price)
     }
 
     /// A Sale by a stranger who also pays, after the Deadline has passed.
-    pub fn sale_by_stranger(&mut self, price: u64) -> PnftSale {
+    pub fn sale_by_stranger(&mut self, price: u64) -> CardSale {
         let stranger = self.funded(5_000_000_000);
         let again = Keypair::from_bytes(&stranger.to_bytes()).unwrap();
         let at = self.loan().unwrap().deadline;
         self.w.h.set_time(at);
-        PnftSale::new(stranger, again, price)
+        CardSale::new(stranger, again, price)
     }
 
     pub fn forfeit(&mut self, caller: &Keypair, loan_number: u64) -> Result<Vec<String>, String> {
@@ -674,8 +690,7 @@ impl PnftSetup {
             &self.w.treasury.pubkey(),
             loan_number,
         );
-        let caller = Keypair::from_bytes(&caller.to_bytes()).unwrap();
-        self.w.h.send_logs(&caller, &[], &[budget(), ix])
+        self.w.h.send_logs(caller, &[], &[budget(), ix])
     }
 
     /// The time a forfeiture of this Loan opens.
@@ -725,93 +740,6 @@ impl PnftSetup {
                 },
             )
             .unwrap();
-    }
-}
-
-#[derive(Clone)]
-pub struct PnftDraw {
-    pub principal: u64,
-    pub price: u64,
-    pub quote_id: u64,
-    pub window_end: i64,
-    pub loan_number: Option<u64>,
-    pub signed_asset: Option<Pubkey>,
-    /// Pads the Quote's memo to this many bytes.
-    pub memo_len: Option<usize>,
-}
-
-impl PnftDraw {
-    /// 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
-    pub fn valid() -> Self {
-        PnftDraw {
-            principal: 30 * USDC,
-            price: 50 * USDC,
-            quote_id: 7,
-            window_end: NOW + 72 * HOUR,
-            loan_number: None,
-            signed_asset: None,
-            memo_len: None,
-        }
-    }
-
-    pub fn quote(&self) -> kasor::quote::QuoteArgs {
-        let mut quote = quote_args(self.price);
-        quote.quote_id = self.quote_id;
-        if let Some(len) = self.memo_len {
-            quote.memo.push_str(&"x".repeat(len - quote.memo.len()));
-        }
-        quote
-    }
-}
-
-pub struct PnftSale {
-    pub caller: Keypair,
-    pub payer: Keypair,
-    pub price: u64,
-    pub quote_id: u64,
-    pub loan_number: Option<u64>,
-    pub rent_destination: Option<Pubkey>,
-    /// The price the Quote's signature covers, when it differs from the one sent (`authorize_and_pay` then refuses).
-    pub signed_price: Option<u64>,
-    pub signed_asset: Option<Pubkey>,
-    pub player_destination: Option<Option<Pubkey>>,
-    /// The payer is the transaction's fee payer, so the caller pays no fee (the caller then only signs).
-    pub payer_pays_fee: bool,
-    /// Pads the Quote's memo to this many bytes.
-    pub memo_len: Option<usize>,
-}
-
-impl PnftSale {
-    pub fn new(caller: Keypair, payer: Keypair, price: u64) -> Self {
-        PnftSale {
-            caller,
-            payer,
-            price,
-            quote_id: 11,
-            loan_number: None,
-            rent_destination: None,
-            signed_price: None,
-            signed_asset: None,
-            player_destination: None,
-            payer_pays_fee: false,
-            memo_len: None,
-        }
-    }
-
-    pub fn quote(&self) -> kasor::quote::QuoteArgs {
-        kasor::quote::QuoteArgs {
-            price: self.price,
-            expires_at: NOW + 600 + 40 * 86_400,
-            quote_id: self.quote_id,
-            destination_owner: pk(DESTINATION_OWNER),
-            memo: {
-                let mut memo = format!("settle-{}:buyback", self.quote_id);
-                if let Some(len) = self.memo_len {
-                    memo.push_str(&"x".repeat(len - memo.len()));
-                }
-                memo
-            },
-        }
     }
 }
 
