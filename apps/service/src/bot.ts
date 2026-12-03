@@ -21,6 +21,7 @@ import {
   type BotSettings,
   decide,
   type ForfeitAttempt,
+  type ForfeitBuild,
   forfeitAt,
   type Known,
   type LoanTracking,
@@ -28,6 +29,7 @@ import {
   type Read,
   type RuleSetGuess,
   type SettleAttempt,
+  type SettleBuild,
   settleStateUnreadableText,
   type Tell,
 } from "./bot-decision";
@@ -384,6 +386,7 @@ export class SettleBot {
     if (!(await this.stillOpen(entry))) return;
     const messageDue = await this.messageStillDue(entry);
     const read: Read = {};
+    let built: ExitResult | undefined;
     for (;;) {
       const { tell, tracking, next } = decide(this.known(entry, read, messageDue));
       entry.tracking = tracking;
@@ -413,14 +416,22 @@ export class SettleBot {
             read.card?.config ?? (await this.deps.chain.getConfig()),
           );
           break;
+        case "build-settle":
+          built = await this.build(entry, { kind: "settle", quote: next.quote });
+          read.settleBuild = settleBuildOf(built);
+          break;
+        case "build-forfeit":
+          built = await this.build(entry, { kind: "forfeit" });
+          read.forfeitBuild = forfeitBuildOf(built);
+          break;
         case "send-settle": {
-          const attempt = await this.settle(entry, next.quote);
+          const attempt = built && (await this.settle(entry, built));
           if (!attempt) return;
           read.settle = attempt;
           break;
         }
         case "send-forfeit": {
-          const attempt = await this.forfeit(entry);
+          const attempt = built && (await this.forfeit(entry, built));
           if (!attempt) return;
           read.forfeit = attempt;
           break;
@@ -538,55 +549,31 @@ export class SettleBot {
     await this.clearSettleState(entry);
   }
 
-  /** Builds, signs and sends the Settle. Null when the Loan turned out to be closed already. */
-  private async settle(entry: Tracked, quote: CollectorCryptSettleQuote): Promise<SettleAttempt | null> {
-    const built = await this.build(entry, { kind: "settle", quote });
-    const guess = guessOf(built);
-    let result: SendResult;
-    if (built.ok) {
-      result = await this.sendSettle(entry, built);
-    } else {
-      const unbuilt = unbuiltOf(built);
-      if (unbuilt) return { ...guess, ...unbuilt };
-      if (built.reason === "could-not-check" && built.reading === "policy")
-        return { ...guess, kind: "policy-unreadable", detail: "the policy account could not be read" };
-      if (built.reason === "policy-unreadable")
-        return { ...guess, kind: "policy-unreadable", detail: built.detail };
-      if (built.reason === "memo-too-long") return { ...guess, kind: "memo-too-long" };
-      result = notSent(built);
-    }
+  /** Signs and sends the Settle that was built. Null when the Loan turned out to be closed already. */
+  private async settle(entry: Tracked, built: ExitResult): Promise<SettleAttempt | null> {
+    const result = built.ok ? await this.sendSettle(entry, built) : notSent(built);
     if (result.ok) {
       await this.closed(entry);
-      return { ...guess, kind: "sent", signature: result.signature };
+      return { kind: "sent", signature: result.signature };
     }
     if (result.uncertain) {
       entry.pendingSettle = result.uncertain;
-      return { ...guess, kind: "unconfirmed", signature: result.uncertain.signature, error: result.error };
+      return { kind: "unconfirmed", signature: result.uncertain.signature, error: result.error };
     }
     await this.clearSettleState(entry);
     if (!(await this.stillOpen(entry))) return null;
-    return { ...guess, kind: "failed", error: result.error, programError: result.programError };
+    return { kind: "failed", error: result.error, programError: result.programError };
   }
 
-  /** Builds, signs and sends the Forfeit. Null when the Loan turned out to be closed already. */
-  private async forfeit(entry: Tracked): Promise<ForfeitAttempt | null> {
-    const built = await this.build(entry, { kind: "forfeit" });
-    const guess = guessOf(built);
-    let result: SendResult;
-    if (built.ok) {
-      result = await this.signAndSend(built);
-    } else {
-      const unbuilt = unbuiltOf(built);
-      if (unbuilt) return { ...guess, ...unbuilt };
-      if (built.reason === "treasury-not-set") return { ...guess, kind: "treasury-not-set" };
-      result = notSent(built);
-    }
+  /** Signs and sends the Forfeit that was built. Null when the Loan turned out to be closed already. */
+  private async forfeit(entry: Tracked, built: ExitResult): Promise<ForfeitAttempt | null> {
+    const result = built.ok ? await this.signAndSend(built) : notSent(built);
     if (result.ok) {
       await this.closed(entry);
-      return { ...guess, kind: "sent", signature: result.signature };
+      return { kind: "sent", signature: result.signature };
     }
     if (!(await this.stillOpen(entry))) return null;
-    return { ...guess, kind: "failed", error: result.error, programError: result.programError };
+    return { kind: "failed", error: result.error, programError: result.programError };
   }
 
   private async clearSettleState(entry: Tracked): Promise<void> {
@@ -806,6 +793,29 @@ function unbuiltOf(
   if (refusal.reason === "could-not-check" && refusal.reading !== "policy" && refusal.reading !== "blockhash")
     return { kind: "could-not-ask", cause: refusal.cause };
   return null;
+}
+
+/** What the decision hears of a built Settle. A refusal it has no name for is `ready`: the send reports it as failed. */
+function settleBuildOf(built: ExitResult): SettleBuild {
+  const guess = guessOf(built);
+  if (built.ok) return { ...guess, kind: "ready" };
+  const unbuilt = unbuiltOf(built);
+  if (unbuilt) return { ...guess, ...unbuilt };
+  if (built.reason === "could-not-check" && built.reading === "policy")
+    return { ...guess, kind: "policy-unreadable", detail: "the policy account could not be read" };
+  if (built.reason === "policy-unreadable")
+    return { ...guess, kind: "policy-unreadable", detail: built.detail };
+  if (built.reason === "memo-too-long") return { ...guess, kind: "memo-too-long" };
+  return { ...guess, kind: "ready" };
+}
+
+function forfeitBuildOf(built: ExitResult): ForfeitBuild {
+  const guess = guessOf(built);
+  if (built.ok) return { ...guess, kind: "ready" };
+  const unbuilt = unbuiltOf(built);
+  if (unbuilt) return { ...guess, ...unbuilt };
+  if (built.reason === "treasury-not-set") return { ...guess, kind: "treasury-not-set" };
+  return { ...guess, kind: "ready" };
 }
 
 function describe(error: unknown): string {

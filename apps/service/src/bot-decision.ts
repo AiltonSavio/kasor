@@ -102,25 +102,27 @@ type CannotBeMoved = { kind: "cannot-be-moved"; failures: string[] };
 /** The network gave no answer while the Exit was built. */
 type CouldNotAsk = { kind: "could-not-ask"; cause: unknown };
 
-/** How building and sending one Settle ended. */
-export type SettleAttempt = { guess?: RuleSetGuess } & (
-  | Sent
-  | Failed
-  | { kind: "unconfirmed"; signature: string; error: string }
+/**
+ * How building one Exit ended. `ready`: it is built, or it was refused for its size or for want of a blockhash, which
+ * the send then reports as a send that failed.
+ */
+export type SettleBuild = { guess?: RuleSetGuess } & (
+  | { kind: "ready" }
   | { kind: "policy-unreadable"; detail: string }
   | { kind: "memo-too-long" }
   | CannotBeMoved
   | CouldNotAsk
 );
-
-/** How building and sending one Forfeit ended. */
-export type ForfeitAttempt = { guess?: RuleSetGuess } & (
-  | Sent
-  | Failed
+export type ForfeitBuild = { guess?: RuleSetGuess } & (
+  | { kind: "ready" }
   | { kind: "treasury-not-set" }
   | CannotBeMoved
   | CouldNotAsk
 );
+
+/** How sending one Exit ended. */
+export type SettleAttempt = Sent | Failed | { kind: "unconfirmed"; signature: string; error: string };
+export type ForfeitAttempt = Sent | Failed;
 
 /** What has been read about the Loan in this look, in the order it is asked for. */
 export interface Read {
@@ -128,7 +130,9 @@ export interface Read {
   settleState?: "readable" | "unreadable";
   card?: { config: Config; card: ExitCard | null };
   quote?: QuoteRead;
+  settleBuild?: SettleBuild;
   settle?: SettleAttempt;
+  forfeitBuild?: ForfeitBuild;
   forfeit?: ForfeitAttempt;
 }
 
@@ -164,7 +168,9 @@ export type Next =
   | { kind: "reread-settle-state" }
   | { kind: "read-card"; standard: CardStandard }
   | { kind: "request-quote" }
-  | { kind: "send-settle"; quote: CollectorCryptSettleQuote }
+  | { kind: "build-settle"; quote: CollectorCryptSettleQuote }
+  | { kind: "send-settle" }
+  | { kind: "build-forfeit" }
   | { kind: "send-forfeit" }
   | { kind: "wait"; until: number }
   | { kind: "hold"; until: number }
@@ -302,7 +308,7 @@ export function decide(known: Known): Decision {
         log("warn", "forfeit-held-settle-state", fields);
         return wait(retryLater("settle-state-unreadable"));
       }
-      if (outcome.kind === "no-covering-quote") return go({ kind: "send-forfeit" });
+      if (outcome.kind === "no-covering-quote") return go({ kind: "build-forfeit" });
       if (outcome.kind === "failed") {
         alert(
           "forfeit-held-covering-quote",
@@ -317,7 +323,7 @@ export function decide(known: Known): Decision {
           !outcome.reason.startsWith("quote-invalid") &&
           tracking.unknownSince !== undefined &&
           now - tracking.unknownSince >= after;
-        if (forced) return go({ kind: "send-forfeit" });
+        if (forced) return go({ kind: "build-forfeit" });
         log("warn", "forfeit-held-unknown-quote", { ...fields, cause: outcome.reason });
         alert(
           "forfeit-held-unknown-quote",
@@ -332,27 +338,27 @@ export function decide(known: Known): Decision {
     return wait(nextAt);
   };
 
-  const card = { loan: address, card: loan.card };
-  const guessNotes = (attempt: SettleAttempt | ForfeitAttempt) => {
-    if (attempt.guess) {
+  const loanAndCard = { loan: address, card: loan.card };
+  const guessNotes = (build: SettleBuild | ForfeitBuild) => {
+    if (build.guess) {
       alert(
         "rule-set-unreadable",
         `Kasor: the Metadata of Card ${loan.card} (Loan ${address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
       );
     }
-    const found = attempt.guess?.found;
+    const found = build.guess?.found;
     if (found?.failedElsewhere) {
       log("warn", "simulation-failed-elsewhere", {
-        ...card,
+        ...loanAndCard,
         error: found.failedElsewhere.error,
         failedProgram: found.failedElsewhere.failedProgram,
       });
     } else if (found) {
-      log("info", "rule-set-found-by-simulation", { ...card, ruleSet: found.ruleSet });
+      log("info", "rule-set-found-by-simulation", { ...loanAndCard, ruleSet: found.ruleSet });
     }
   };
   const cannotBeMoved = (failures: string[]) => {
-    log("error", "card-cannot-be-moved", { ...card, failures });
+    log("error", "card-cannot-be-moved", { ...loanAndCard, failures });
     tracking.lastReason = "card-cannot-be-moved";
     alert(
       "card-cannot-be-moved",
@@ -360,66 +366,70 @@ export function decide(known: Known): Decision {
     );
   };
 
-  const afterForfeit = (attempt: ForfeitAttempt): Decision => {
-    const forfeit = { loan: address, card: loan.card, loanNumber: loan.loanNumber };
-    const fail = (error: string, programError?: string) => {
-      if (programError === "ForfeitNotOpen") {
-        log("info", "forfeit-not-open-yet", forfeit);
-        return wait(now + 60);
-      }
-      log("error", "forfeit-failed", { ...forfeit, error, programError });
-      if (programError === LEGACY_CARD_FROZEN) {
-        frozen();
-        return hold(retryAt);
-      }
-      const tooLarge = programError === TRANSACTION_TOO_LARGE;
-      alert(
-        tooLarge ? "transaction-too-large" : "forfeit-failed",
-        tooLarge
-          ? `Kasor: the forfeiture of Loan ${address} (Card ${loan.card}) does not fit in one transaction (${error}) and was not sent. It is tried again later.`
-          : `Kasor: forfeiting Loan ${address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
-      );
-      return wait(retryAt);
-    };
-    guessNotes(attempt);
-    switch (attempt.kind) {
+  const forfeit = { loan: address, card: loan.card, loanNumber: loan.loanNumber };
+  const forfeitFailed = (error: string, programError?: string) => {
+    if (programError === "ForfeitNotOpen") {
+      log("info", "forfeit-not-open-yet", forfeit);
+      return wait(now + 60);
+    }
+    log("error", "forfeit-failed", { ...forfeit, error, programError });
+    if (programError === LEGACY_CARD_FROZEN) {
+      frozen();
+      return hold(retryAt);
+    }
+    const tooLarge = programError === TRANSACTION_TOO_LARGE;
+    alert(
+      tooLarge ? "transaction-too-large" : "forfeit-failed",
+      tooLarge
+        ? `Kasor: the forfeiture of Loan ${address} (Card ${loan.card}) does not fit in one transaction (${error}) and was not sent. It is tried again later.`
+        : `Kasor: forfeiting Loan ${address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
+    );
+    return wait(retryAt);
+  };
+
+  const afterForfeitBuild = (build: ForfeitBuild): Decision => {
+    guessNotes(build);
+    switch (build.kind) {
       case "cannot-be-moved":
-        cannotBeMoved(attempt.failures);
+        cannotBeMoved(build.failures);
         return hold(retryAt);
       case "could-not-ask":
-        return go({ kind: "retry-job", cause: attempt.cause });
+        return go({ kind: "retry-job", cause: build.cause });
       case "treasury-not-set":
-        return fail("the Config names no Treasury", "TreasuryNotSet");
-      case "sent":
-        log("info", "loan-forfeit-sent", {
-          ...forfeit,
-          signature: attempt.signature,
-          treasury: read.card?.config.treasury,
-        });
-        alert(
-          "forfeit-sent",
-          `Kasor: Loan ${address} (Card ${loan.card}) was forfeited to the Treasury (signature ${attempt.signature}).`,
-          { signature: attempt.signature },
-        );
-        return go({ kind: "done" });
-      case "failed":
-        return fail(attempt.error, attempt.programError);
+        return forfeitFailed("the Config names no Treasury", "TreasuryNotSet");
+      case "ready":
+        return go({ kind: "send-forfeit" });
     }
   };
 
-  const afterSettle = (attempt: SettleAttempt, quote: CollectorCryptSettleQuote): Decision => {
-    guessNotes(attempt);
-    switch (attempt.kind) {
+  const afterForfeit = (attempt: ForfeitAttempt): Decision => {
+    if (attempt.kind === "failed") return forfeitFailed(attempt.error, attempt.programError);
+    log("info", "loan-forfeit-sent", {
+      ...forfeit,
+      signature: attempt.signature,
+      treasury: read.card?.config.treasury,
+    });
+    alert(
+      "forfeit-sent",
+      `Kasor: Loan ${address} (Card ${loan.card}) was forfeited to the Treasury (signature ${attempt.signature}).`,
+      { signature: attempt.signature },
+    );
+    return go({ kind: "done" });
+  };
+
+  const afterSettleBuild = (build: SettleBuild, quote: CollectorCryptSettleQuote): Decision => {
+    guessNotes(build);
+    switch (build.kind) {
       case "cannot-be-moved":
-        cannotBeMoved(attempt.failures);
+        cannotBeMoved(build.failures);
         return conclude({ kind: "failed", reason: "rule-set-unusable" });
       case "could-not-ask":
-        return go({ kind: "retry-job", cause: attempt.cause });
+        return go({ kind: "retry-job", cause: build.cause });
       case "policy-unreadable":
-        log("warn", "policy-unreadable", { ...fields, error: attempt.detail });
+        log("warn", "policy-unreadable", { ...fields, error: build.detail });
         alert(
           "settle-failed",
-          `Kasor: the Settle of Loan ${address} cannot be built: Collector Crypt's policy account cannot be read for the rent destination (${attempt.detail}). It is not forfeited for that; it needs a look.`,
+          `Kasor: the Settle of Loan ${address} cannot be built: Collector Crypt's policy account cannot be read for the rent destination (${build.detail}). It is not forfeited for that; it needs a look.`,
         );
         return conclude({ kind: "failed", reason: "policy-unreadable" });
       case "memo-too-long":
@@ -432,6 +442,13 @@ export function decide(known: Known): Decision {
           `Kasor: the Settle of Loan ${address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT or legacy Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
         );
         return conclude({ kind: "failed", reason: "quote-memo-too-long" });
+      case "ready":
+        return go({ kind: "send-settle" });
+    }
+  };
+
+  const afterSettle = (attempt: SettleAttempt, quote: CollectorCryptSettleQuote): Decision => {
+    switch (attempt.kind) {
       case "sent":
         log("info", "loan-settled", {
           ...fields,
@@ -518,7 +535,7 @@ export function decide(known: Known): Decision {
       debt,
       floor: loan.floor,
     });
-    if (allowed.ok) return go({ kind: "send-settle", quote });
+    if (allowed.ok) return go({ kind: "build-settle", quote });
     switch (allowed.error) {
       case "OnlyPlayerBeforeDeadline":
         return conclude({ kind: "waiting", reason: "before-deadline", until: deadline });
@@ -588,7 +605,11 @@ export function decide(known: Known): Decision {
   };
 
   if (read.forfeit) return afterForfeit(read.forfeit);
-  if (read.settle && read.quote?.kind === "quote") return afterSettle(read.settle, read.quote.quote);
+  if (read.forfeitBuild) return afterForfeitBuild(read.forfeitBuild);
+  if (read.quote?.kind === "quote") {
+    if (read.settle) return afterSettle(read.settle, read.quote.quote);
+    if (read.settleBuild) return afterSettleBuild(read.settleBuild, read.quote.quote);
+  }
   if (read.quote) return afterQuote(read.quote);
   if (read.card) return afterCard(read.card.card);
   if (read.settleState) {

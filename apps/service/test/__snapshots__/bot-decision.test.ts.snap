@@ -5293,6 +5293,23 @@ exports[`the Settle Bot's decision: settling > Quote under the Floor, Recovery T
 ]
 `;
 
+exports[`the Settle Bot's decision: settling > a Floor under the debt, Quote between t… 1`] = `
+[
+  {
+    "event": "price-below-debt",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "debt": 20200000n,
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "price": "20100000",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+]
+`;
+
 exports[`the Settle Bot's decision: settling > a legacy Loan, Quote under the Floor be… 1`] = `
 [
   {

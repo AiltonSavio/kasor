@@ -14,11 +14,13 @@ import {
   type BotSettings,
   decide,
   type ForfeitAttempt,
+  type ForfeitBuild,
   type Known,
   type LoanTracking,
   type QuoteRead,
   type Read,
   type SettleAttempt,
+  type SettleBuild,
   type Tell,
 } from "../src/bot-decision";
 import type { QuoteFailure } from "../src/cc";
@@ -78,8 +80,8 @@ const failed = (programError?: string, error = "simulation failed"): SettleAttem
   ...(programError ? { programError } : {}),
 });
 
-const SETTLES = ["read-card", "request-quote", "send-settle", "done"];
-const FORFEITS = ["read-card", "request-quote", "send-forfeit", "done"];
+const SETTLES = ["read-card", "request-quote", "build-settle", "send-settle", "done"];
+const FORFEITS = ["read-card", "request-quote", "build-forfeit", "send-forfeit", "done"];
 const ASKS = ["read-card", "request-quote"];
 
 interface Story {
@@ -94,7 +96,9 @@ interface Story {
   settleState?: "readable" | "unreadable";
   card?: ExitCard | null;
   quote?: QuoteRead;
+  settleBuild?: SettleBuild;
   settle?: SettleAttempt;
+  forfeitBuild?: ForfeitBuild;
   forfeit?: ForfeitAttempt;
   /** Every next thing it names, in order. */
   does: string[];
@@ -161,6 +165,12 @@ function look(story: Story, at = story.at, before?: LoanTracking) {
       case "request-quote":
         if (!story.quote) throw new Error("the story does not say what Collector Crypt answers");
         read.quote = story.quote;
+        break;
+      case "build-settle":
+        read.settleBuild = story.settleBuild ?? { kind: "ready" };
+        break;
+      case "build-forfeit":
+        read.forfeitBuild = story.forfeitBuild ?? { kind: "ready" };
         break;
       case "send-settle":
         read.settle = story.settle ?? SENT;
@@ -295,6 +305,16 @@ const SETTLING: Story[] = [
     says: ["price-below-debt"],
     leaves: { lastReason: "price-below-debt", attempts: 1 },
     log: { event: "price-below-debt", level: "warn", fields: { price: String(DEBT - 1n), debt: DEBT } },
+  },
+  {
+    story:
+      "a Floor under the debt, Quote between the two before the Recovery Time: it does not cover, no Settle",
+    at: DUE,
+    loan: { floor: 20_000_000n },
+    quote: quoted(20_100_000n),
+    does: [...ASKS, "wait"],
+    says: ["price-below-debt"],
+    leaves: { lastReason: "price-below-debt", unknownSince: undefined },
   },
   {
     story: "a pNFT Loan, Quote under the Floor before the Recovery Time: wait, as for a Core Card",
@@ -511,7 +531,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     at: DUE,
     quote: AT_FLOOR,
     settle: failed("OnlyPlayerBeforeDeadline"),
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
     says: ["settle-failed", "CHECK BALANCE", "ALERT settle-failed"],
     leaves: { nextAt: DUE + 15, attempts: 1, lastReason: "settle-failed:OnlyPlayerBeforeDeadline" },
     log: {
@@ -531,7 +551,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     at: DUE,
     quote: AT_FLOOR,
     settle: failed(undefined, "blockhash not found"),
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
     says: ["settle-failed", "CHECK BALANCE", "ALERT settle-failed"],
     leaves: { lastReason: "settle-failed" },
   },
@@ -542,7 +562,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     card: PNFT,
     quote: quoted(FLOOR, { standard: "pnft" }),
     settle: failed("transaction-too-large", "the transaction is 1290 bytes, over the 1232 byte limit"),
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
     says: ["settle-failed", "CHECK BALANCE", "ALERT transaction-too-large"],
     leaves: { lastReason: "settle-failed:transaction-too-large" },
     alert: {
@@ -557,7 +577,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     tracking: LATE,
     quote: AT_FLOOR,
     settle: failed("AllowanceExhausted"),
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
     says: [
       "settle-failed",
       "CHECK BALANCE",
@@ -578,7 +598,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     at: DUE,
     quote: AT_FLOOR,
     settle: { kind: "unconfirmed", signature: "UNC", error: "not confirmed" },
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
     says: ["settle-not-confirmed", "ALERT settle-not-confirmed"],
     leaves: { nextAt: DUE + 15, attempts: 0, lastReason: "none" },
     alert: { event: "settle-not-confirmed", signature: "UNC", says: "was sent (signature UNC)" },
@@ -596,7 +616,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     card: PNFT,
     quote: quoted(FLOOR, { standard: "pnft" }),
     settle: { kind: "unconfirmed", signature: "UNC", error: "not confirmed" },
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
     says: ["settle-not-confirmed", "ALERT settle-not-confirmed", "MESSAGE"],
   },
   {
@@ -606,7 +626,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     card: LEGACY,
     quote: quoted(FLOOR, { standard: "nft" }),
     settle: failed("LegacyCardFrozen", "frozen"),
-    does: [...ASKS, "send-settle", "hold"],
+    does: [...ASKS, "build-settle", "send-settle", "hold"],
     says: ["settle-failed", "ALERT legacy-card-frozen"],
     leaves: { nextAt: DUE + 1 + 3_600, attempts: 0, lastReason: "legacy-card-frozen" },
     alert: {
@@ -622,7 +642,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     card: LEGACY,
     quote: quoted(FLOOR, { standard: "nft" }),
     settle: failed("LegacyCardFrozen", "frozen"),
-    does: [...ASKS, "send-settle", "hold"],
+    does: [...ASKS, "build-settle", "send-settle", "hold"],
     says: ["settle-failed", "ALERT legacy-card-frozen", "MESSAGE"],
   },
   {
@@ -631,8 +651,8 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: LEGACY_LOAN,
     card: LEGACY,
     quote: quoted(FLOOR, { standard: "nft" }),
-    settle: { kind: "policy-unreadable", detail: "the policy account could not be read" },
-    does: [...ASKS, "send-settle", "wait"],
+    settleBuild: { kind: "policy-unreadable", detail: "the policy account could not be read" },
+    does: [...ASKS, "build-settle", "wait"],
     says: ["policy-unreadable", "ALERT settle-failed"],
     leaves: { lastReason: "policy-unreadable", attempts: 1 },
     log: {
@@ -652,8 +672,8 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: LEGACY_LOAN,
     card: LEGACY,
     quote: quoted(FLOOR, { standard: "nft" }),
-    settle: { kind: "policy-unreadable", detail: "the policy account could not be read" },
-    does: [...ASKS, "send-settle", "wait"],
+    settleBuild: { kind: "policy-unreadable", detail: "the policy account could not be read" },
+    does: [...ASKS, "build-settle", "wait"],
     says: ["policy-unreadable", "ALERT settle-failed", "MESSAGE", "ALERT forfeit-held-covering-quote"],
   },
   {
@@ -662,8 +682,8 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: PNFT_LOAN,
     card: PNFT,
     quote: quoted(FLOOR, { standard: "pnft", memo: "é".repeat(51) }),
-    settle: { kind: "memo-too-long" },
-    does: [...ASKS, "send-settle", "wait"],
+    settleBuild: { kind: "memo-too-long" },
+    does: [...ASKS, "build-settle", "wait"],
     says: ["quote-memo-too-long", "ALERT settle-failed"],
     leaves: { lastReason: "quote-memo-too-long" },
     log: { event: "quote-memo-too-long", level: "warn", fields: { bytes: 102 } },
@@ -676,8 +696,8 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: LEGACY_LOAN,
     card: LEGACY,
     quote: quoted(FLOOR, { standard: "nft", memo: "m".repeat(101) }),
-    settle: { kind: "memo-too-long" },
-    does: [...ASKS, "send-settle", "wait"],
+    settleBuild: { kind: "memo-too-long" },
+    does: [...ASKS, "build-settle", "wait"],
     says: ["quote-memo-too-long", "ALERT settle-failed", "MESSAGE", "ALERT forfeit-held-covering-quote"],
   },
   {
@@ -687,7 +707,7 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: PNFT_LOAN,
     card: { ...PNFT, namesRuleSet: false },
     quote: quoted(FLOOR, { standard: "pnft" }),
-    settle: { ...GUESSED, ...SENT },
+    settleBuild: { ...GUESSED, kind: "ready" },
     does: SETTLES,
     says: [
       "rule-set-unreadable",
@@ -704,9 +724,9 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: PNFT_LOAN,
     card: { ...PNFT, namesRuleSet: false },
     quote: quoted(FLOOR, { standard: "pnft" }),
-    settle: {
+    settleBuild: {
       guess: { found: { ruleSet: RULE_SET, failedElsewhere: { error: "refused", failedProgram: PLAYER } } },
-      ...SENT,
+      kind: "ready",
     },
     does: SETTLES,
     says: ["rule-set-unreadable", "ALERT rule-set-unreadable", "simulation-failed-elsewhere", "loan-settled"],
@@ -722,12 +742,12 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: PNFT_LOAN,
     card: { ...PNFT, namesRuleSet: false },
     quote: quoted(FLOOR, { standard: "pnft" }),
-    settle: {
+    settleBuild: {
       guess: {},
       kind: "cannot-be-moved",
       failures: ["rule set: RuleSetMismatch", "no rule set: no"],
     },
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "wait"],
     says: [
       "rule-set-unreadable",
       "ALERT rule-set-unreadable",
@@ -753,8 +773,8 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: PNFT_LOAN,
     card: { ...PNFT, namesRuleSet: false },
     quote: quoted(FLOOR, { standard: "pnft" }),
-    settle: { guess: {}, kind: "cannot-be-moved", failures: ["no rule set: no"] },
-    does: [...ASKS, "send-settle", "wait"],
+    settleBuild: { guess: {}, kind: "cannot-be-moved", failures: ["no rule set: no"] },
+    does: [...ASKS, "build-settle", "wait"],
     says: [
       "rule-set-unreadable",
       "ALERT rule-set-unreadable",
@@ -768,8 +788,8 @@ const SETTLE_ATTEMPTS: Story[] = [
     story: "the network could not be asked while the Settle was built: the Loan's job is retried",
     at: DUE,
     quote: AT_FLOOR,
-    settle: { kind: "could-not-ask", cause: new Error("rpc down") },
-    does: [...ASKS, "send-settle", "retry-job"],
+    settleBuild: { kind: "could-not-ask", cause: new Error("rpc down") },
+    does: [...ASKS, "build-settle", "retry-job"],
     says: [],
     leaves: { attempts: 0, lastReason: "none" },
   },
@@ -780,8 +800,8 @@ const SETTLE_ATTEMPTS: Story[] = [
     loan: PNFT_LOAN,
     card: { ...PNFT, namesRuleSet: false },
     quote: quoted(FLOOR, { standard: "pnft" }),
-    settle: { guess: {}, kind: "could-not-ask", cause: new Error("rpc down") },
-    does: [...ASKS, "send-settle", "retry-job"],
+    settleBuild: { guess: {}, kind: "could-not-ask", cause: new Error("rpc down") },
+    does: [...ASKS, "build-settle", "retry-job"],
     says: ["rule-set-unreadable", "ALERT rule-set-unreadable"],
   },
 ];
@@ -1084,7 +1104,7 @@ const FORFEITING: Story[] = [
     tracking: LATE,
     quote: UNDER_DEBT,
     forfeit: failed("ForfeitNotOpen"),
-    does: [...ASKS, "send-forfeit", "wait"],
+    does: [...ASKS, "build-forfeit", "send-forfeit", "wait"],
     says: ["price-below-debt", "MESSAGE", "forfeit-not-open-yet"],
     leaves: { nextAt: SEND + 60 },
   },
@@ -1093,8 +1113,8 @@ const FORFEITING: Story[] = [
     at: SEND,
     tracking: LATE,
     quote: UNDER_DEBT,
-    forfeit: { kind: "treasury-not-set" },
-    does: [...ASKS, "send-forfeit", "wait"],
+    forfeitBuild: { kind: "treasury-not-set" },
+    does: [...ASKS, "build-forfeit", "wait"],
     says: ["price-below-debt", "MESSAGE", "forfeit-failed", "ALERT forfeit-failed"],
     leaves: { nextAt: SEND + 3_600 },
     log: {
@@ -1111,7 +1131,7 @@ const FORFEITING: Story[] = [
     tracking: LATE,
     quote: UNDER_DEBT,
     forfeit: failed("CardFrozen"),
-    does: [...ASKS, "send-forfeit", "wait"],
+    does: [...ASKS, "build-forfeit", "send-forfeit", "wait"],
     says: ["price-below-debt", "MESSAGE", "forfeit-failed", "ALERT forfeit-failed"],
     leaves: { nextAt: SEND + 3_600, attempts: 0 },
     log: { event: "forfeit-failed", level: "error", fields: { programError: "CardFrozen", loanNumber: 2n } },
@@ -1123,7 +1143,7 @@ const FORFEITING: Story[] = [
     tracking: LATE,
     quote: UNDER_DEBT,
     forfeit: failed(undefined, "is not signed by the Bot: it was not sent"),
-    does: [...ASKS, "send-forfeit", "wait"],
+    does: [...ASKS, "build-forfeit", "send-forfeit", "wait"],
     says: ["price-below-debt", "MESSAGE", "forfeit-failed", "ALERT forfeit-failed"],
     alert: { event: "forfeit-failed", says: "failed: is not signed by the Bot: it was not sent." },
   },
@@ -1135,7 +1155,7 @@ const FORFEITING: Story[] = [
     card: PNFT,
     quote: quoted(DEBT - 1n, { standard: "pnft" }),
     forfeit: failed("transaction-too-large", "the transaction is 1290 bytes"),
-    does: [...ASKS, "send-forfeit", "wait"],
+    does: [...ASKS, "build-forfeit", "send-forfeit", "wait"],
     says: ["price-below-debt", "MESSAGE", "forfeit-failed", "ALERT transaction-too-large"],
     alert: {
       event: "transaction-too-large",
@@ -1150,7 +1170,7 @@ const FORFEITING: Story[] = [
     card: LEGACY,
     quote: quoted(DEBT - 1n, { standard: "nft" }),
     forfeit: failed("LegacyCardFrozen", "frozen"),
-    does: [...ASKS, "send-forfeit", "hold"],
+    does: [...ASKS, "build-forfeit", "send-forfeit", "hold"],
     says: ["price-below-debt", "MESSAGE", "forfeit-failed", "ALERT legacy-card-frozen"],
     leaves: { nextAt: SEND + 3_600, lastReason: "legacy-card-frozen" },
   },
@@ -1161,8 +1181,8 @@ const FORFEITING: Story[] = [
     loan: PNFT_LOAN,
     card: { ...PNFT, namesRuleSet: false },
     quote: quoted(DEBT - 1n, { standard: "pnft" }),
-    forfeit: { guess: {}, kind: "cannot-be-moved", failures: ["no rule set: no"] },
-    does: [...ASKS, "send-forfeit", "hold"],
+    forfeitBuild: { guess: {}, kind: "cannot-be-moved", failures: ["no rule set: no"] },
+    does: [...ASKS, "build-forfeit", "hold"],
     says: [
       "rule-set-unreadable",
       "price-below-debt",
@@ -1180,7 +1200,7 @@ const FORFEITING: Story[] = [
     loan: PNFT_LOAN,
     card: { ...PNFT, namesRuleSet: false },
     quote: quoted(DEBT - 1n, { standard: "pnft" }),
-    forfeit: { guess: { found: { ruleSet: null } }, ...SENT },
+    forfeitBuild: { guess: { found: { ruleSet: null } }, kind: "ready" },
     does: FORFEITS,
     says: [
       "rule-set-unreadable",
@@ -1198,8 +1218,8 @@ const FORFEITING: Story[] = [
     at: SEND,
     tracking: LATE,
     quote: UNDER_DEBT,
-    forfeit: { kind: "could-not-ask", cause: new Error("rpc down") },
-    does: [...ASKS, "send-forfeit", "retry-job"],
+    forfeitBuild: { kind: "could-not-ask", cause: new Error("rpc down") },
+    does: [...ASKS, "build-forfeit", "retry-job"],
     says: ["price-below-debt", "MESSAGE"],
   },
 ];
@@ -1295,7 +1315,7 @@ const HELD_WITHOUT_AN_ANSWER: Story[] = [
     settings: SWITCH,
     quote: AT_FLOOR,
     settle: failed("AllowanceExhausted"),
-    does: [...ASKS, "send-settle", "wait"],
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
     says: [
       "settle-failed",
       "CHECK BALANCE",
