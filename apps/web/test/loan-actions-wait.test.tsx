@@ -8,8 +8,6 @@ const REAL_SIGNATURE =
 const PLAYER = "11111111111111111111111111111111";
 const CARD = "So11111111111111111111111111111111111111112";
 const hoisted = vi.hoisted(() => ({
-  loan: undefined as unknown,
-  claim: 5_000_000n,
   reclaims: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
   settles: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void }[],
   collects: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
@@ -22,14 +20,6 @@ const hoisted = vi.hoisted(() => ({
 const pending = <T,>(into: { resolve: (v: T) => void; reject: (e: unknown) => void }[]) =>
   new Promise<T>((resolve, reject) => into.push({ resolve, reject }));
 
-vi.mock("../src/lib/loans", () => ({ fetchLoanForCard: vi.fn(async () => hoisted.loan) }));
-vi.mock("../src/lib/useYours", () => ({
-  fetchCardInfo: vi.fn(async () => ({ name: "Shanks", imageUrl: "", owner: PLAYER })),
-}));
-vi.mock("../src/lib/chain", async (importActual) => ({
-  ...(await importActual<typeof import("../src/lib/chain")>()),
-  usdcBalance: vi.fn(async () => 1_000_000_000n),
-}));
 type Signer = { signTransaction: (b: Uint8Array) => Promise<Uint8Array> };
 const signThen = async (wallet: Signer) => {
   if (hoisted.signFirst) hoisted.submitted.push(await wallet.signTransaction(new Uint8Array([1])));
@@ -48,10 +38,9 @@ vi.mock("../src/lib/exits", () => ({
 vi.mock("../src/lib/exit", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/exit")>()),
   fetchExitOf: vi.fn(() => new Promise((resolve) => hoisted.exits.push({ resolve }))),
-  fetchLastExit: vi.fn(async () => undefined),
 }));
-vi.mock("../src/lib/claim", () => ({
-  readClaimBalance: vi.fn(async () => hoisted.claim),
+vi.mock("../src/lib/claim", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/claim")>()),
   collectClaim: vi.fn(async (wallet: Signer) => {
     await signThen(wallet);
     return pending(hoisted.collects);
@@ -68,7 +57,6 @@ vi.mock("../src/lib/sale", async (importActual) => ({
     } as never),
   ),
 }));
-vi.mock("../src/lib/loanWatch", () => ({ watchLoan: () => () => undefined }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
     wallet: {
@@ -113,11 +101,14 @@ vi.mock("../src/components/Receipt", async (importActual) => ({
 }));
 
 hoisted.saleOffer = (await vi.importActual<typeof import("../src/lib/sale")>("../src/lib/sale")).saleOffer;
-const { browserStore, soldRecord } = await import("../src/lib/history");
+const { soldRecord } = await import("../src/lib/history");
 const { loadReceipt } = await import("../src/lib/receipts");
 const { LoanView } = await import("../src/components/LoanView");
 const { warmExit } = await import("../src/lib/exits");
 const { KEEP_EXIT_READS_MS } = await import("../src/lib/exitReads");
+const { LoanPortsProvider } = await import("../src/components/useOpenLoan");
+const { fixturePorts } = await import("../src/lib/loanModel/fixtures");
+const { systemClock } = await import("../src/lib/loanModel");
 
 const DRAWN = {
   address: "L",
@@ -156,9 +147,30 @@ const saleButton = async () => {
   if (!b) throw new Error(`no sale button: ${text()}`);
   return b;
 };
-const show = async (loan: unknown) => {
-  hoisted.loan = loan;
-  await act(async () => root.render(<LoanView card={CARD} />));
+const SHANKS = {
+  standard: "core",
+  borrowable: true,
+  address: CARD,
+  name: "Shanks",
+  imageUrl: "",
+  owner: PLAYER,
+} as const;
+let ports: ReturnType<typeof fixturePorts>;
+const show = async (loan: typeof DRAWN | null) => {
+  ports = fixturePorts({
+    clock: systemClock,
+    loan: loan as never,
+    info: SHANKS,
+    claim: 5_000_000n,
+    usdc: 1_000_000_000n,
+  });
+  await act(async () =>
+    root.render(
+      <LoanPortsProvider value={ports}>
+        <LoanView card={CARD} />
+      </LoanPortsProvider>,
+    ),
+  );
   await flush();
   await flush();
 };
@@ -281,11 +293,11 @@ describe("Give up the Card on the wait", () => {
     await act(async () => button.click());
     await act(async () => hoisted.settles[0].resolve({ signature: REAL_SIGNATURE }));
     await act(async () => hoisted.exits[0].resolve(undefined));
-    expect(soldRecord(browserStore(), PLAYER, CARD)).toMatchObject({
+    expect(soldRecord(ports.store, PLAYER, CARD)).toMatchObject({
       signature: REAL_SIGNATURE,
       price: "20000000",
     });
-    expect(soldRecord(browserStore(), PLAYER, CARD)?.refund).toBeUndefined();
+    expect(soldRecord(ports.store, PLAYER, CARD)?.refund).toBeUndefined();
     expect(text()).toContain("Transaction confirmed");
     expect(text()).not.toContain("Paid $9.90");
     await press("Try again");
@@ -425,7 +437,7 @@ describe("the records are written when the chain confirms, not when the receipt 
     );
     act(() => root.unmount());
     mounted = false;
-    expect(soldRecord(browserStore(), PLAYER, CARD)).toMatchObject({ signature: REAL_SIGNATURE });
+    expect(soldRecord(ports.store, PLAYER, CARD)).toMatchObject({ signature: REAL_SIGNATURE });
   });
 
   it("Collect: leaving the screen after the payout keeps its receipt", async () => {
@@ -469,7 +481,7 @@ describe("Back while the wallet never answers cancels the run at the gap between
     await sign(0);
     expect(hoisted.submitted).toHaveLength(0);
     expect(hoisted.settles).toHaveLength(0);
-    expect(soldRecord(browserStore(), PLAYER, CARD)).toBeUndefined();
+    expect(soldRecord(ports.store, PLAYER, CARD)).toBeUndefined();
   });
 
   it("Collect: a sign that returns after Back sends nothing", async () => {
@@ -560,7 +572,7 @@ describe("a send whose answer was lost, then the Loan found closed", () => {
   it("never says it was not repaid or not sold", async () => {
     await show(DRAWN);
     await press("Repay");
-    hoisted.loan = undefined;
+    ports.set({ loan: null });
     const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
     await act(async () => hoisted.reclaims[0].reject(new SendMaybeLanded()));
     expect(text()).toContain("We can't tell yet if it went through");
@@ -571,7 +583,7 @@ describe("a send whose answer was lost, then the Loan found closed", () => {
   it("the same for Give up", async () => {
     await show(DRAWN);
     await sendGivenUp();
-    hoisted.loan = undefined;
+    ports.set({ loan: null });
     const { SendMaybeLanded } = await import("../src/lib/rpcRetry");
     await act(async () => hoisted.settles[0].reject(new SendMaybeLanded()));
     expect(text()).toContain("We can't tell yet if it went through");

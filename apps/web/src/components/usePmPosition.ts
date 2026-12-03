@@ -1,51 +1,30 @@
 "use client";
 
-import { PublicKey } from "@solana/web3.js";
 import { useCallback, useEffect, useState } from "react";
 import type { LoanRef } from "@/lib/loanRef";
-import { balance, readMarket } from "@/lib/pm/client";
-import { sideWon, yesPrice } from "@/lib/pm/market";
+import { sideWon } from "@/lib/pm/market";
 import { type Position, remember, remembered, submitOrder } from "@/lib/pm/position";
-import { marketClient } from "@/lib/pm/settings";
+import { type PositionRead, readPmPosition } from "@/lib/pm/positionRead";
 import { useWallet } from "./WalletContext";
 
-export type PositionRead = {
-  title: string;
-  amount: number;
-  winner: number;
-  end: number;
-  worth: number;
-};
+export type { PositionRead };
 
-export function usePmPosition(position: Position, loan?: LoanRef) {
+/** A read someone else keeps current (the open Loan model); the hook then reads nothing itself. */
+export type GivenRead = { read: PositionRead | undefined; claimed: () => void };
+
+export function usePmPosition(position: Position, loan?: LoanRef, given?: GivenRead) {
   const { wallet } = useWallet();
-  const [read, setRead] = useState<PositionRead>();
+  const [ownRead, setRead] = useState<PositionRead>();
+  const [emptied, setEmptied] = useState<{ of: PositionRead | undefined; read: PositionRead }>();
+  const read = given ? (emptied && emptied.of === given.read ? emptied.read : given.read) : ownRead;
   const [claim, setClaim] = useState(() => (loan && remembered(loan)?.claim) || position.claim);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const fetchPosition = useCallback(async (): Promise<PositionRead> => {
-    const c = await marketClient();
-    const key = new PublicKey(position.market);
-    const m = await c.fetchMarket(key);
-    if (!m) throw new Error("Market unavailable.");
-    const amount = await balance(
-      c,
-      position.side === "yes" ? m.yesMint : m.noMint,
-      new PublicKey(position.owner),
-    );
-    const market = readMarket(key, m);
-    const winning = position.side === "yes" ? 1 : 2;
-    const yes = yesPrice(market, Math.floor(Date.now() / 1000));
-    const price = position.side === "yes" ? yes : 1 - yes;
-    return {
-      title: market.title,
-      amount,
-      winner: m.winningSide,
-      end: m.endTs.toNumber(),
-      worth: market.winner ? (market.winner === winning ? amount : 0) : Math.floor(amount * price),
-    };
-  }, [position.market, position.owner, position.side]);
+  const follows = given === undefined;
+  const { market, owner, side } = position;
+  const fetchPosition = useCallback(() => readPmPosition({ market, owner, side }), [market, owner, side]);
   useEffect(() => {
+    if (!follows) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
@@ -63,7 +42,7 @@ export function usePmPosition(position: Position, loan?: LoanRef) {
       active = false;
       clearTimeout(timer);
     };
-  }, [fetchPosition]);
+  }, [fetchPosition, follows]);
   const won = read !== undefined && sideWon(position.side, read.winner);
   async function claimWinnings() {
     if (!wallet || !read || busy || !won || read.amount <= 0) return;
@@ -80,7 +59,11 @@ export function usePmPosition(position: Position, loan?: LoanRef) {
       });
       setClaim(sig);
       if (loan) remember(loan, { ...position, claim: sig });
-      setRead({ ...read, amount: 0, worth: 0 });
+      const zero = { ...read, amount: 0, worth: 0 };
+      if (given) {
+        setEmptied({ of: given.read, read: zero });
+        given.claimed();
+      } else setRead(zero);
     } catch {
       setError("Could not confirm the claim. Check your wallet balance and try again.");
     } finally {

@@ -1,5 +1,6 @@
 import { NETWORK } from "@/lib/config";
 import { claimNote, exitMessage, exitTitle, type LoanExit, saleHow, saleShareLabel } from "@/lib/exit";
+import { closedHow } from "@/lib/loanModel";
 import { formatOwedCents, formatUsdc } from "@/lib/money";
 import { closedFacts, type ShareFacts, type ShareVenue } from "@/lib/shareCard";
 import { useCardNames } from "@/lib/useCardNames";
@@ -35,35 +36,40 @@ export function ClosedLoan(p: {
   trade?: React.ReactNode;
 }) {
   const nameOf = useCardNames([{ card: p.card, name: p.name }]);
+  const how = closedHow({ mine: p.mine, hadPosition: p.hadTrade, exit: p.exit, exitRead: p.exitRead });
   const becameOurs = p.exit?.kind === "forfeited";
-  const sold = !p.mine && !becameOurs && (p.hadTrade || p.exit?.kind === "settled");
-  const sale = sold && p.exitRead && p.exit?.kind === "settled" ? p.exit : undefined;
+  const sold = how.kind === "sold" || how.kind === "sold-unread";
+  const sale = how.kind === "sold" ? how.exit : undefined;
+  const repaid = how.kind === "repaid" ? how.exit : undefined;
   const rows: Row[] = [];
   let note: string | undefined;
-  if (sale) {
-    rows.push(
-      ...saleRows({
-        price: sale.price,
-        received: sale.toPlayer,
-        receivedLabel: saleShareLabel(sale, p.claimLeft),
-      }),
-    );
-  } else if (p.exit?.kind === "reclaimed" && p.exitRead && p.mine) {
-    if (p.exit.paid > 0n) {
-      rows.push({ label: "You repaid", value: formatOwedCents(p.exit.paid) });
-      if (p.principal !== undefined && p.exit.paid > p.principal)
-        rows.push({ label: "Borrow fee", value: formatOwedCents(p.exit.paid - p.principal) });
-    } else {
-      note = exitMessage(p.exit, p.claimLeft);
-    }
-  } else if (becameOurs && p.exitRead) {
-    note = exitMessage(p.exit, p.claimLeft);
-  } else if (p.mine) {
-    note = `You have ${nameOf(p.card, p.name)} back.`;
-  } else if (sold) {
-    note = p.exitRead ? exitMessage(p.exit, p.claimLeft) : "Checking what happened to this Loan.";
-  } else {
-    note = "This Card has no Loan: it was returned or sold.";
+  switch (how.kind) {
+    case "sold":
+      rows.push(
+        ...saleRows({
+          price: how.exit.price,
+          received: how.exit.toPlayer,
+          receivedLabel: saleShareLabel(how.exit, p.claimLeft),
+        }),
+      );
+      break;
+    case "repaid":
+      rows.push({ label: "You repaid", value: formatOwedCents(how.exit.paid) });
+      if (p.principal !== undefined && how.exit.paid > p.principal)
+        rows.push({ label: "Borrow fee", value: formatOwedCents(how.exit.paid - p.principal) });
+      break;
+    case "returned-free":
+    case "forfeited":
+      note = exitMessage(how.exit, p.claimLeft);
+      break;
+    case "back":
+      note = `You have ${nameOf(p.card, p.name)} back.`;
+      break;
+    case "sold-unread":
+      note = p.exitRead ? exitMessage(p.exit, p.claimLeft) : "Checking what happened to this Loan.";
+      break;
+    case "none":
+      note = "This Card has no Loan: it was returned or sold.";
   }
   const devnet = NETWORK === "devnet";
   let shareFacts: ShareFacts | undefined;
@@ -75,11 +81,11 @@ export function ClosedLoan(p: {
       venue: p.venue,
       devnet,
     });
-  else if (p.exit?.kind === "reclaimed" && p.exitRead && p.mine && p.exit.paid > 0n)
+  else if (repaid)
     shareFacts = closedFacts({
       cardName: p.name,
       principal: p.principal,
-      end: { kind: "repaid", repaid: p.exit.paid },
+      end: { kind: "repaid", repaid: repaid.paid },
       venue: p.venue,
       devnet,
     });
