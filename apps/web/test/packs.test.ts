@@ -125,12 +125,10 @@ describe("what a pack lets the Player borrow", () => {
   });
 
   it("is 75% of a common pull's buyback, in whole cents", () => {
-    // $25 pack, commons up to $30, bought back at 85%: 0.75 x 0.85 x $30 = $19.125
     expect(packBorrowUpTo(pack(25, 85, 30), limits)).toBe(19_120_000n);
   });
 
   it("is capped by the largest single Loan, never 75% where the cap binds", () => {
-    // $2500 pack, commons up to $3000 at 100%: 75% would be $2250; the Loan stops at $500
     expect(packBorrowUpTo(pack(2500, 100, 3000), limits)).toBe(500_000_000n);
   });
 });

@@ -33,7 +33,6 @@ export function mainnetPulls(options: { api?: string; fetchFn?: typeof fetch; no
         const pull = obj(item);
         const metadata = obj(obj(pull?.nft)?.content)?.metadata;
         if (typeof pull?.nft_address !== "string" || !Array.isArray(obj(metadata)?.attributes)) continue;
-        // the same reading as a delivered Card's, so a price and a decision never read one Card two ways
         cards.push(factsOf(metadata));
         names.push(pull.nft_address);
       }

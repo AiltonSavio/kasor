@@ -12,26 +12,21 @@ import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
 
 const labelOf = (id: string) => [...CATEGORIES, MIXED].find((c) => c.id === id)?.label;
 
-/** Every pack Kasor can list on each network, from the machine lists ticket 71's test reads. */
 const LISTED = {
   devnet: listableMachines(devnet, "devnet", (code) => checkedInFranchise("devnet", code)),
   mainnet: listableMachines(mainnet, "mainnet", (code) => checkedInFranchise("mainnet", code)),
 };
 
-/** Every listed pack, on either network: each has a scene of its own (tickets 73, 74 and 75). */
 const LISTED_PACKS = [...LISTED.devnet, ...LISTED.mainnet];
 
-/** The category of every listed pack, Watch and Gem Mint included, though they show their scenes by name only. */
 const LISTED_CATEGORIES = [...new Set(LISTED_PACKS.map((p) => p.category.id))];
 
-/** Every Pokémon price Kasor can list on devnet or mainnet (ticket 70). */
 const POKEMON_PRICES = [
   ...new Set(LISTED_PACKS.filter((p) => p.category.id === "pokemon").map((p) => p.price)),
 ].sort((a, b) => a - b);
 
 const artOf = (p: Pack) => packArtFor({ name: p.name, price: p.price, category: p.category.label });
 
-/** The pouch's own foil above the oval, where the bake prints nothing: tells one pouch from another. */
 const foilOf = async (file: string): Promise<number[]> => [
   ...(await sharp(file)
     .extract({ left: 290, top: 240, width: 20, height: 20 })
@@ -41,15 +36,9 @@ const foilOf = async (file: string): Promise<number[]> => [
     .toBuffer()),
 ];
 
-/** The oval the scene is printed into, in the 600 x 1000 pouch: the geometry of `design/round-29-illustrated-ovals/bake.sh`. */
 const OVAL = { cx: 300, cy: 510, rx: 223, ry: 102.5 };
-/** How far out from the centre the samples go (in squared oval radii), so the guilloche frame stays out of them. */
 const INSIDE_FRAME = 0.85;
 
-/**
- * The grey levels inside a pouch's oval. The bake prints the art so it reads as a positive in every ink, so one scene in two
- * pouches correlates at 0.95 or more and two different scenes at about 0.1.
- */
 const ovalOf = async (file: string): Promise<number[]> => {
   const box = {
     left: Math.floor(OVAL.cx - OVAL.rx),

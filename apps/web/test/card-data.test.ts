@@ -175,10 +175,7 @@ describe("a record that contradicts the Card itself (Collector Crypt's devnet da
 });
 
 describe("the Parallel belongs to the catalogue entry, so it is checked against the Card like the set (Seeker run 2026-11-26)", () => {
-  // The record Collector Crypt's devnet API served for the Slowbro of the run, as fetched on 2026-11-27.
   const slowbro = fixture("dev-cc-mismatch-slowbro.json");
-  // The same catalogue entry on the collectible it belongs to: the 2015 Rangers ticket of Byron Buxton's debut. Constructed
-  // from that entry (devnet has no record of the ticket itself), with the item name in Collector Crypt's own order.
   const ticket = {
     ...slowbro,
     itemName: "2015 Twins-4,Rangers-3 Jun.14 PSA 8 Texas Rangers-Full",
@@ -245,8 +242,6 @@ describe("a record that agrees with the Card (a real mainnet pull)", () => {
 });
 
 describe("the cert number is shown only where it can be checked (phone test 2026-11-26, defect 3)", () => {
-  // The app showed Collector Crypt's gradingID; the slab photographs read another number (Chopper 147610161, Slurpuff 163965691),
-  // and Chopper's own front image path names a third (cert/200058590).
   it("never on devnet, for the two Cards of the phone test", () => {
     for (const name of ["dev-cc-cert-chopper.json", "dev-cc-cert-slurpuff.json"]) {
       const facts = factsFromRecords(fixture(name), undefined, "devnet");
@@ -267,9 +262,6 @@ describe("the cert number is shown only where it can be checked (phone test 2026
   });
 });
 
-// Ticket 54: the address a pull gives for a Card's picture is the record's `images.frontM` (the same for the three devnet
-// Cards compared on 2026-11-29: Bi9ACD…6WNx, BfR29t…eUnE and the pNFT DAGoHe…6p6g), on Collector Crypt's CDN, which answered
-// the Seeker in under a second while Arweave did not answer at all.
 describe("the picture Collector Crypt's record names for a Card", () => {
   it("is the record's front image at the size a pull gives, on devnet and on mainnet", () => {
     expect(detailsFromRecords(devCard, devMarket, "devnet").imageUrl).toBe(devCard.images.frontM);
@@ -323,7 +315,6 @@ describe("the picture address alone", () => {
     expect(calls).toEqual([`https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}`]);
     expect(await cardPicture(MINT, { ...deps, now: () => 1_000 + 60_000 })).toBe(devCard.images.frontM);
     expect(calls).toHaveLength(1);
-    // the facts need the listing too, and take the record from what the picture read kept
     await cardFacts(MINT, deps);
     expect(calls).toEqual([
       `https://dev-api.collectorcrypt.com/cards/publicNft/${MINT}`,
@@ -347,7 +338,6 @@ describe("the picture address alone", () => {
     expect(calls.filter((url) => !url.endsWith("/market"))).toHaveLength(1);
   });
 
-  // Re-review: a miss was not kept at all, so a loop over made-up mints made our server ask Collector Crypt every time.
   it("a Card Collector Crypt does not know (404) is not asked about again for a minute, for its picture or its facts", async () => {
     const calls: string[] = [];
     const unknown = (async (url: string) => {
@@ -361,7 +351,6 @@ describe("the picture address alone", () => {
     expect(await cardDetails(MINT, at(1_000 + RECORD_ABSENT_TTL_MS - 1))).toEqual({ facts: [] });
     expect(calls).toHaveLength(1);
     expect(RECORD_ABSENT_TTL_MS).toBe(60_000);
-    // after the minute it is asked again, and a Card that has appeared meanwhile is found
     expect(await cardPicture(MINT, { ...at(1_000 + RECORD_ABSENT_TTL_MS), fetchFn: reply(calls) })).toBe(
       devCard.images.frontM,
     );
@@ -391,7 +380,6 @@ describe("the picture address alone", () => {
     const mint = (i: number) => `Card${String(i).padStart(40, "x")}`;
     for (let i = 0; i <= RECORDS_KEPT; i++) await cardPicture(mint(i), deps);
     expect(calls).toHaveLength(RECORDS_KEPT + 1);
-    // the newest is still kept, the oldest was let go and is read again
     await cardPicture(mint(RECORDS_KEPT), deps);
     expect(calls).toHaveLength(RECORDS_KEPT + 1);
     await cardPicture(mint(0), deps);

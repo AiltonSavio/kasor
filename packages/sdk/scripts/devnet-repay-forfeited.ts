@@ -1,7 +1,3 @@
-// The admin pays forfeited principal back into the Pool on devnet. The instruction itself names the forfeited total the
-// admin expects (EXPECTED_UNPAID_USDC) and the program refuses unless the Config holds exactly that when it runs, so a
-// second payment built from the same command fails on chain once the first has landed. This script only reads the
-// Config, prints what it is about to do, and sends.
 //   ADMIN_KEY=admin.json AMOUNT_USDC=30 EXPECTED_UNPAID_USDC=100 pnpm --filter @kasor/sdk devnet-repay-forfeited
 import {
   fetchEncodedAccount,
@@ -18,7 +14,6 @@ import {
 } from "../src";
 import { blockhash, rpc, signerFrom, USDC_MINT } from "./devnet";
 
-/** USDC text such as "30" or "30.25" (up to 6 decimals) straight to base units, with no floating point. */
 function usdc(text: string | undefined, name: string): bigint {
   if (!text || !/^\d+(\.\d{1,6})?$/.test(text))
     throw new Error(`${name} is required: USDC with up to 6 decimals`);

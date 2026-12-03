@@ -76,8 +76,6 @@ pub struct ForfeitLegacy<'info> {
     pub sysvar_instructions: UncheckedAccount<'info>,
 }
 
-/// The same test and accounting as `forfeit` (one implementation); the Card goes to the Treasury's token account. If the
-/// Treasury cannot receive it the whole transaction fails and nothing changes.
 pub fn forfeit_legacy_handler(
     ctx: Context<ForfeitLegacy>,
     expected_loan_number: u64,

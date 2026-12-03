@@ -6,14 +6,12 @@ export const UPGRADEABLE_LOADER = address("BPFLoaderUpgradeab1e11111111111111111
 /** The programdata account starts with its state (4 bytes), the slot (8) and the upgrade authority (1 + 32). */
 const PROGRAMDATA_HEADER = 45;
 
-/** The SHA-256 of a programdata account's program, without the header and without the zero padding an extension adds. */
 export function hashProgramData(data: Uint8Array): string {
   let end = data.length;
   while (end > PROGRAMDATA_HEADER && data[end - 1] === 0) end--;
   return createHash("sha256").update(data.subarray(PROGRAMDATA_HEADER, end)).digest("hex");
 }
 
-/** The hash of an upgradeable program as it is deployed now. Throws when the accounts are not an upgradeable program's. */
 export async function readProgramHash(
   getAccount: (address: Address) => Promise<RawAccount | null>,
   program: Address,

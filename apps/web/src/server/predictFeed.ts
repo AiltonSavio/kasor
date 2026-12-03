@@ -1,6 +1,5 @@
 import { PREDICTION_API } from "@/lib/predict/order";
 
-/** What the list needs of one event: the title and close, and its winner markets or open price markets with their prices. */
 export type FeedEvent = {
   eventId: string;
   category: string;
@@ -23,7 +22,6 @@ export type Feed = { fetchedAt: number; events: FeedEvent[] };
 const GAP_MS = 2_500;
 const TTL_SECONDS = 60;
 const MAX_MARKETS = 16;
-/** Sports events soonest to start first, then the crypto lists. */
 const READS = [
   "category=sports&filter=upcoming&start=0&end=40",
   "category=sports&filter=upcoming&start=40&end=80",
@@ -79,7 +77,6 @@ function slim(raw: unknown): FeedEvent | undefined {
 export type FeedDeps = {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
-  /** Unix seconds. */
   now?: () => number;
 };
 
@@ -106,15 +103,12 @@ async function read(deps: FeedDeps): Promise<Feed> {
         const e = slim(raw);
         if (e && !events.has(e.eventId)) events.set(e.eventId, e);
       }
-    } catch {
-      // a list that cannot be read is left out
-    }
+    } catch {}
   }
   if (succeeded === 0) throw new Error("The market lists could not be read");
   return { fetchedAt: (deps.now ?? (() => Math.floor(Date.now() / 1000)))(), events: [...events.values()] };
 }
 
-/** The events the Predictions tab chooses from, read at most once a minute however many Players ask. */
 export async function loadFeed(deps: FeedDeps = {}): Promise<Feed> {
   const now = (deps.now ?? (() => Math.floor(Date.now() / 1000)))();
   if (cached && now - cached.fetchedAt < TTL_SECONDS) return cached;

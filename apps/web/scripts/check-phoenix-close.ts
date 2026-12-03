@@ -1,6 +1,3 @@
-// Ticket 69: builds a Player's Phoenix close (reduce-only Flight order) and withdraw for a throwaway wallet against live
-// mainnet data, with the app's `phoenixCloseInstructions` / `phoenixWithdrawInstructions` and with Rise's own client, and
-// prints PASS when every instruction after the compute limit matches byte for byte. Nothing is signed or sent.
 //   pnpm exec tsx scripts/check-phoenix-close.ts
 // With SIM_WALLET=<a wallet on Phoenix> it also asks a mainnet node to simulate, without signatures, the app's close of that
 // wallet's position in MARKET (default SOL) when it holds one, and the withdraw of its free USDC when it has some.
@@ -49,7 +46,6 @@ const json = async (path: string) => (await fetch(`${PHOENIX_API}${path}`)).json
 const wallet = (await generateKeyPairSigner()).address;
 const exchange = parsePhoenixExchange(await json("/v1/view/exchange"));
 const price = parsePhoenixMarkPrice(await json(`/v1/market/${market}/mark-price`));
-// Ana's trade: $30 at 3x long, the lots the open would have bought at this price.
 const lotsPerUnit = 10n ** BigInt(exchange.markets.find((m) => m.symbol === market)?.baseLotsDecimals ?? 0);
 const lots = (90_000_000n * lotsPerUnit) / price;
 // Each starts with the compute limit (1.4M units), which Rise leaves to the caller.
@@ -146,7 +142,6 @@ async function rpcCall(method: string, params: unknown[]) {
   return ((await res.json()) as { result: unknown }).result;
 }
 
-/** Simulates without signatures; for a withdraw, checks the wallet's USDC rises by exactly `expected`. */
 async function simulate(owner: Address, ixs: Instruction[], what: string, expected?: bigint): Promise<boolean> {
   const { value: hash } = (await rpcCall("getLatestBlockhash", [])) as {
     value: { blockhash: string; lastValidBlockHeight: number };

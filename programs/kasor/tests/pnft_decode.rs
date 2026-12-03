@@ -1,5 +1,3 @@
-//! The program's bounded decoders against Metaplex's own (`mpl-token-metadata`): the same accounts must decode to the
-//! same facts or be refused by both.
 mod common;
 
 use anchor_lang::AnchorSerialize;
@@ -23,7 +21,6 @@ fn same_pubkey(
     ours.to_bytes() == theirs.mint.to_bytes()
 }
 
-/// What Metaplex says about the same bytes, in our terms.
 type MetaplexFacts = (
     Metadata,
     Option<u8>,
@@ -64,7 +61,6 @@ fn assert_same_metadata(data: &[u8], what: &str) {
                 rule_set,
                 "{what}: rule set"
             );
-            // Wherever both strict decoders accept, the lenient exit reader names the same rule set.
             assert_eq!(
                 decode_named_rule_set(data),
                 o.rule_set.map_or(NamedRuleSet::None, NamedRuleSet::Some),
@@ -163,8 +159,6 @@ fn the_metadata_decoder_agrees_with_metaplexs_on_variations() {
     vary("config tag 2", &|d| d[offsets.programmable_config] = 2);
     vary("rule set tag 2", &|d| d[rule_tag] = 2);
     vary("uses present", &|d| {
-        // The option tag of `uses` becomes Some with a use method of 1 and eighteen bytes of body: the fields after it
-        // move, so rebuild the tail from the fixture's own.
         let at = offsets.uses;
         let tail = d[at + 1..].to_vec();
         d[at] = 1;
@@ -201,7 +195,6 @@ fn the_metadata_decoder_agrees_with_metaplexs_on_variations() {
         decode_metadata(&other_key).is_none(),
         "another account key is refused"
     );
-    // Truncations: both refuse anything cut inside the fields they read, and both accept the cut at the end of them.
     let end = rule_tag + 33;
     for len in (0..base.len()).step_by(7).chain([end - 1, end, end + 1]) {
         assert_same_metadata(&base[..len.min(base.len())], &format!("cut at {len}"));
@@ -227,7 +220,6 @@ fn record_bytes(r: &TokenRecord, len: usize) -> Vec<u8> {
     let mut v = Vec::new();
     r.serialize(&mut v).unwrap();
     if len == 47 {
-        // The older form ends before the locked-transfer field: drop its `None` tag.
         assert!(r.locked_transfer.is_none());
         v.pop();
     }
@@ -324,7 +316,6 @@ fn the_token_record_decoder_agrees_with_metaplexs_on_both_forms() {
         let theirs = TokenRecord::from_bytes(&full).expect("Metaplex reads the 80-byte form");
         assert_eq!(theirs, r, "{what}: Metaplex reads what it wrote");
 
-        // The 47-byte form has no locked-transfer field, so it is the same record without one.
         if r.locked_transfer.is_none() {
             let short = record_bytes(&r, 47);
             let facts47 = decode_token_record(&short).unwrap_or_else(|| panic!("{what}: 47 bytes"));
@@ -376,7 +367,6 @@ fn the_token_record_decoder_refuses_what_metaplex_refuses() {
             ),
             80,
         );
-        // key, bump, state, revision tag, delegate tag, 32 key bytes, role tag, role
         d[3 + 1 + 1 + 32 + 1] = role;
         d
     };
@@ -389,9 +379,6 @@ fn the_token_record_decoder_refuses_what_metaplex_refuses() {
     assert!(decode_token_record(&with_role(7)).is_none(), "role 7");
 }
 
-/// What the exits read: the rule set the Metadata names, tolerating what the strict decoder refuses. The cases are the
-/// file the service's TypeScript reader reads too (`packages/sdk/test/fixtures/lenient-rule-set-vectors.json`), so the two
-/// readers cannot disagree on any of them.
 #[test]
 fn the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_know() {
     let base = fixture_metadata();
@@ -450,8 +437,6 @@ fn the_lenient_exit_reader_finds_the_rule_set_and_tolerates_what_it_does_not_kno
         "the strict decoder agrees on the real Metadata"
     );
 
-    // A `Uses` payload: a use method it knows is skipped by its width; one it does not know is "unknown" before any
-    // width is assumed.
     let with_uses = |method: u8| {
         let mut d = base[..offsets.uses].to_vec();
         d.extend_from_slice(&[1, method]);
@@ -479,7 +464,6 @@ fn creators_offset(d: &[u8]) -> usize {
     o + 2
 }
 
-/// The fixture with its creators replaced by `creators` (address, verified byte, share), the fields after them kept.
 fn with_creators(base: &[u8], creators: &[([u8; 32], u8, u8)]) -> Vec<u8> {
     let at = creators_offset(base);
     let after = if base[at] == 1 {
@@ -499,8 +483,6 @@ fn with_creators(base: &[u8], creators: &[([u8; 32], u8, u8)]) -> Vec<u8> {
     d
 }
 
-/// Bytes Metaplex's Borsh decoder rejects and a reader that only skips them would accept: a name, symbol or URI that is not
-/// UTF-8, and a creator whose `verified` byte is neither 0 nor 1.
 #[test]
 fn the_metadata_decoder_refuses_invalid_utf8_and_invalid_creator_flags_as_metaplex_does() {
     let base = fixture_metadata();
@@ -537,7 +519,6 @@ fn the_metadata_decoder_refuses_invalid_utf8_and_invalid_creator_flags_as_metapl
     );
     assert!(decode_metadata(&d).is_none(), "so does this decoder");
     assert_same_metadata(&d, "an invalid creator flag");
-    // The exits' lenient reader does not care.
     assert_eq!(
         decode_named_rule_set(&d),
         NamedRuleSet::Some(pk(FOUNDATION_RULE_SET))
@@ -549,8 +530,6 @@ fn the_metadata_decoder_refuses_invalid_utf8_and_invalid_creator_flags_as_metapl
     );
 }
 
-/// The 47-byte TokenRecord is read by Metaplex's own reader by treating the missing last field as absent: the same bytes with
-/// the locked-transfer tag appended decode, with Metaplex's client, to the facts this decoder returns for the 47 bytes.
 #[test]
 fn the_47_byte_token_record_agrees_with_metaplexs_reader_for_the_same_record() {
     let delegate = [9u8; 32];
@@ -574,7 +553,7 @@ fn the_47_byte_token_record_agrees_with_metaplexs_reader_for_the_same_record() {
     for r in cases {
         let short = record_bytes(&r, 47);
         let mut padded = short.clone();
-        padded.push(0); // the locked-transfer tag of the 80-byte layout, absent
+        padded.push(0);
         let theirs = TokenRecord::from_bytes(&padded)
             .expect("Metaplex reads the record with the field absent");
         let ours = decode_token_record(&short).expect("47 bytes");

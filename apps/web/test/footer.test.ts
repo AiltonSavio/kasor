@@ -1,5 +1,3 @@
-// Ticket 125: the footer is laid out from one list of link groups. The list differs only by
-// whether the Terms page exists (Risks and Terms are on that page, so they leave with it).
 import { describe, expect, it } from "vitest";
 import { PRODUCT_LINE } from "../src/lib/brand";
 import { FOOTER_INDEPENDENT, footerGroups, X_URL } from "../src/lib/footer";

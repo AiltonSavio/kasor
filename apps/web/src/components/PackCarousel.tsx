@@ -34,7 +34,6 @@ import { VaultStage } from "./VaultStage";
 
 const subscribeNothing = () => () => {};
 
-/** `?packs=case` or the default; the server and the first client render both say the default. */
 function usePacksVariant() {
   return useSyncExternalStore(
     subscribeNothing,
@@ -55,14 +54,6 @@ function usePrefersReducedMotion() {
   return reduce;
 }
 
-/**
- * The pack carousel: every pack stands in its own glass case, the centre one large under the spotlight, neighbours turned
- * away in fainter, dimmer cases peeking in from the sides, a faint bloom on the floor that takes the pack's colour.
- * The spotlight and the case settle as a pack comes to the front (`--beam` and each case's `--near`). Works by touch and mouse drag (the pack follows the finger and a
- * flick carries on), by arrow keys and by tapping a neighbour. The position is a spring that keeps its velocity when
- * interrupted. Only transforms and opacity move; with reduced motion the packs switch at once.
- */
-/** How many packs on each side of the chosen one are mounted: past 2.6 a slot is fully faded, the rest is room for a flick. */
 const RENDER_SPAN = 4;
 
 export function PackCarousel({
@@ -75,9 +66,7 @@ export function PackCarousel({
   packs: Pack[];
   index: number;
   onIndex: (next: number) => void;
-  /** A tap on the centre pack, or Enter: open that pack's own screen. The end of a drag never does. */
   onOpen: (index: number) => void;
-  /** The chosen pack is being ripped: neighbours fade away and the centre pack lifts. */
   leaving: boolean;
 }) {
   const reduce = usePrefersReducedMotion();
@@ -100,13 +89,11 @@ export function PackCarousel({
     vel: number;
     moved: boolean;
   } | null>(null);
-  /** The distance between neighbours in pixels, for turning a drag into packs: read from `--step` as a drag starts. */
   const step = useRef(200);
   const stepProbe = useRef<HTMLDivElement>(null);
   const accents = useMemo(() => packs.map((p) => accentFor(p.price)), [packs]);
   const shown = useRef(index);
 
-  // The spring paints between renders; at rest it writes what the render wrote (`slotCss`), so the server's HTML is the page.
   const apply = useCallback(() => {
     const { pos } = spring.current;
     packs.forEach((_, i) => {
@@ -117,8 +104,6 @@ export function PackCarousel({
       el.style.opacity = String(s.opacity);
       el.style.zIndex = String(s.zIndex);
       el.style.visibility = s.visibility;
-      // A pack out of sight does not float: thirty packs bobbing at once kept the browser making and dropping thousands of
-      // nodes every few seconds (Bombadil's dom_nodes bound, 2026-11-27), for packs nobody can see.
       el.classList.toggle("off-stage", s.opacity === 0);
       el.style.setProperty("--near", s.near);
     });
@@ -128,9 +113,6 @@ export function PackCarousel({
     }
   }, [packs, accents]);
 
-  // The frame loop paints with the newest `apply`: a loop started before a re-render (the fan measured its spacing, a new list)
-  // must not paint the old spacing over the new one. It did, after a chip switch: the remounted fan's first loop held the default
-  // spacing and painted it after the measured one, so the packs stood bunched until a drag repainted them (2026-11-26).
   const applyNow = useRef(apply);
   applyNow.current = apply;
   const run = useCallback(() => {
@@ -156,8 +138,6 @@ export function PackCarousel({
     frame.current = requestAnimationFrame(tick);
   }, []);
 
-  // The float moves a pack by whole device pixels (`floatMotionIn`): the packs are given its two ends and its easing for this
-  // screen, and again when the screen's ratio changes (a zoom, another screen).
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el) return;
@@ -180,14 +160,12 @@ export function PackCarousel({
     return () => ratio?.removeEventListener("change", set);
   }, []);
 
-  // A pack mounted as the choice moves (only packs near `index` exist) is placed before it is painted.
   const mounted = useRef(-1);
   useLayoutEffect(() => {
     mounted.current = index;
     apply();
   }, [apply, index]);
 
-  // The parent changed the selected pack (arrow key, tap, dots): move there.
   useEffect(() => {
     if (drag.current) return;
     target.current = index;
@@ -259,7 +237,6 @@ export function PackCarousel({
       } else run();
     } else {
       const kind = classifyPointer({ dx: e.clientX - d.x, dy: e.clientY - d.y, ms: performance.now() - d.t });
-      // The pointer is captured by the viewport, so the pack under the finger is found by position.
       const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-pack]");
       const tapped = el ? Number(el.dataset.pack) : undefined;
       const action = tapAction(kind, tapped, index);
@@ -302,10 +279,7 @@ export function PackCarousel({
       >
         <div className="carousel-step" ref={stepProbe} aria-hidden="true" />
         {packs.map((pack, i) => {
-          // Only the packs near the chosen one exist: the rest are out of sight (a slot fades out 2.6 packs away), and thirty
-          // mounted packs made the page heavy to remount on every chip switch (Bombadil's dom_nodes bound, 2026-11-27).
           if (Math.abs(i - index) > RENDER_SPAN) return null;
-          // Drawn in place during render, so the server's HTML stands right before the page's code runs (ticket 59).
           const slot = slotCss(i - index);
           return (
             <div
@@ -338,8 +312,6 @@ export function PackCarousel({
             </div>
           );
         })}
-        {/* What a tap on the middle pack does (ticket 124). It is words in the swipe area, not a control: a tap on it is a tap
-            on the chosen pack (`data-pack`), a swipe from it is the carousel's, and a screen reader hears the label above. */}
         <span className="pack-cue" data-pack={index} aria-hidden="true">
           See what's inside
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">

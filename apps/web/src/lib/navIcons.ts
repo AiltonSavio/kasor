@@ -1,12 +1,7 @@
-/**
- * The navigation's icons, in the chip icons' two tones (`categoryIcon.ts`): the outline in `currentColor` and one brass
- * accent, in the same 240 view.
- */
 import { BRASS, cardsIcon } from "./cardsIcon";
 import { circle, type IconShape } from "./categoryIcon";
 import type { Tab } from "./navigation";
 
-/** A sealed pack: its crimped top edge, the pouch and the seal on its face. */
 const packIcon = (): IconShape[] => [
   { d: circle(120, 138, 26), kind: "accent", colour: BRASS },
   {
@@ -16,7 +11,6 @@ const packIcon = (): IconShape[] => [
   { d: "M62 76H178", kind: "line" },
 ];
 
-/** A market's line climbing to where it stands now. */
 const chartIcon = (): IconShape[] => [
   { d: "M34 30V206H212", kind: "line" },
   { d: "M70 164L112 118L144 142L186 78", kind: "line" },

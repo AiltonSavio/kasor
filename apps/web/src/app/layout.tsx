@@ -23,7 +23,6 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The script marks the root before React starts (see `headerHintScript`), so the root's attributes differ from the server's.
     <html
       lang="en"
       className={`${sans.variable} ${serif.variable}`}

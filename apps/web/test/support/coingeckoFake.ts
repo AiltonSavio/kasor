@@ -22,7 +22,6 @@ export const MINTS = {
   mihao: "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
   troll: "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
   xora: "BPNCGPfnMTSArNr6crkfCZCz2VtSq3dJeCtDqLoxpump",
-  /** Recorded as a 404: a mint no market lists. */
   unknown: "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8",
 } as const;
 
@@ -95,7 +94,6 @@ export function coinGeckoFake(refusals: Partial<Record<"pro" | "demo", Refusal>>
     fetch,
     asked,
     headers,
-    /** Both keys work again. */
     answerAgain() {
       refusing = {};
     },

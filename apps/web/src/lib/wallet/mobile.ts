@@ -9,7 +9,6 @@ import { CHAIN } from "../config";
 
 let registered = false;
 
-/** What the phone's wallet shows on a connect request. The protocol wants the icon as a path relative to `uri`. */
 export function mobileWalletIdentity(origin: string): { name: string; uri: string; icon: string } {
   return { name: PRODUCT_NAME, uri: origin, icon: "brand/kasor-seal-192.png" };
 }

@@ -1,6 +1,5 @@
 import { SEAL_COLOURS, SEAL_EDGE, SEAL_K, SEAL_VIEW } from "@/lib/seal";
 
-/** The Kasor seal, brass with an ink K, inline so it takes the size of its box (the header sets it to the wordmark's cap height). */
 export function Seal({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox={`0 0 ${SEAL_VIEW} ${SEAL_VIEW}`} aria-hidden="true" focusable="false">
@@ -10,7 +9,6 @@ export function Seal({ className }: { className?: string }) {
   );
 }
 
-/** The sale price occupies the centre of the same brass seal used in the wordmark. */
 export function SaleSeal({ amount }: { amount?: string }) {
   return (
     <svg

@@ -1,24 +1,11 @@
-// A real-browser check of the motion faults of the Seeker test of 2026-11-29 (ticket 52), at a phone size:
-//   - a reload: the header's controls are drawn once, in their final place and look, from the first frame that has a header
-//     (with a remembered wallet, and with none);
-//   - a page change: still a View Transition that cross-fades the page, while the header has its own group in it, with no
-//     animation, so it neither moves nor fades;
 //   - the carousel: the chosen pack still bobs, and every position it takes is a whole number of device pixels (at a
 //     part-pixel offset the browser redraws the pack blended between two rows of pixels, and its fine lines shimmer);
-//   - the light sweep (ticket 101): on the packs screen one main action sweeps (Rip) and its foil moves, and is flat under an
-//     open dialog; the pack page's Rip and the Card's Borrow each sweep alone on their screen, a market's chance sweeps on its screen and the bet sheet's Place bet over it; on /dev/screens/sweep a disabled and a busy button are flat, the market's chance moves, and under reduced
-//     motion both hold a still frame;
 //   - WITH_RIP=1: a rip moves to the Card's address without a View Transition while the rip covers the window.
 //   - RIP_STAGE=1 (ticket 64, on the dev rip screen, no purchase): at 1440x900 and 390x844 the stage covers the window with the
 //     art drawn for its shape while the Pack waits; after the burst, and after Skip, the stage layer is blurred and the Card's
 //     layer (the 3D canvas and its words) is not; the words reach 4.5:1 against the blurred stage behind them; reduced motion
 //     gets the blurred stage without its fade; at the glow's peak the window does not flash.
-//
 //   BASE_URL=http://localhost:3112 [WITH_RIP=1] [RIP_STAGE=1] [SHOT_DIR=<folder>] node scripts/check-motion.mjs
-//
-// Starts its own headless Chromium; the dev server must already be running. WITH_RIP=1 creates a throwaway devnet demo
-// wallet in the script's own profile, takes the starter funds and rips the cheapest pack (needs a funded dev server, as
-// check-dialogs.mjs WITH_WALLET=1 does). Exits 1 if any check fails.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -40,9 +27,6 @@ await tab.send("Emulation.setDeviceMetricsOverride", { width: 400, height: 700, 
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 const shot = (name) => (SHOTS ? tab.shot(join(SHOTS, name)) : undefined);
 
-// Runs in every document from its start. Every frame: what the header's controls are (where, what they say, their colours),
-// kept when it differs from the frame before. Every View Transition: when it started, at which address, and whether the rip
-// was on screen.
 const WATCH = `(() => {
   if (window.__motion) return;
   const m = (window.__motion = { header: [], transitions: [], paths: [] });
@@ -107,7 +91,6 @@ const WATCH = `(() => {
 await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
 const motion = async () => JSON.parse(await tab.js(`JSON.stringify(window.__motion)`));
 
-/** The frames of a reload in which the header's controls differ from how they end: more than half a pixel, or another text or look. */
 function unsettled(header) {
   if (header.length === 0) return [];
   const end = header.at(-1).controls;
@@ -133,7 +116,6 @@ async function reload(label, expectText) {
   );
 }
 
-/** The header's pixels on the Terms page (a plain background): as the server sent it, with the app's scripts kept from loading, or as the app leaves it. */
 async function headerPixels(held) {
   await tab.send("Network.enable");
   await tab.send("Network.setBlockedURLs", { urls: held ? ["*.js", "*.js?*"] : [] });
@@ -156,7 +138,6 @@ async function heldIsFinal(label, file) {
   check(`${label}: the header the server sends is, pixel for pixel, the header the app leaves`, held === final);
 }
 
-// ---- a reload with no wallet ----
 await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
 await reload("reload, no wallet", ["Connect wallet"]);
@@ -165,7 +146,6 @@ await heldIsFinal("first paint, no wallet", "header-no-wallet");
 await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
 
-// ---- a reload with a remembered wallet: a throwaway demo wallet made in this profile ----
 await tab.js(`${STORIES_SEEN} localStorage.setItem("kasor:wallet", "demo"); localStorage.setItem("kasor:demo-wallet", JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))))); 1`);
 await tab.send("Page.reload");
 check("the remembered demo wallet comes back", await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_000));
@@ -175,7 +155,6 @@ await heldIsFinal("first paint, remembered wallet", "header-wallet");
 await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_000);
 
-// ---- three page changes: the page cross-fades, the header stands still ----
 const changes = [
   ["to Your Cards", `document.querySelector('.tabbar a[href="/cards"]')`, "/cards"],
   ["back to the packs", `document.querySelector(".site-header a.wordmark")`, "/"],
@@ -210,7 +189,6 @@ for (const [label, link, path] of changes) {
   check(`page change ${label}: the header's controls keep their place and look`, bad.length === 0, bad.length ? `first ${describe(bad[0])}` : "");
 }
 
-// ---- the carousel: the chosen pack bobs by whole device pixels ----
 await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".carousel-item .pack-lift.selected .pack-float")`, 60_000);
 await sleep(800);
@@ -237,8 +215,6 @@ const reduced = JSON.parse(await tab.js(names(true)));
 check("carousel: no pack floats under reduced motion", reduced.chosen === "none", JSON.stringify(reduced));
 await tab.send("Emulation.setEmulatedMedia", { features: [] });
 
-// ---- the light sweep (ticket 101): the one main action moves; disabled, busy and reduced motion hold still ----
-// What each sweep shows now: its foil's transform (a button) or its background's position (words), and whether it runs.
 const SWEEPS = `JSON.stringify([...document.querySelectorAll(".btn.primary.sweep, .sweep-text")]
   .filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().bottom > 0 && el.getBoundingClientRect().top < innerHeight)
   .map((el) => {
@@ -262,7 +238,6 @@ let home = await sweepsOver(700);
 check("sweep, packs: one main action sweeps, and it is Rip", home.length === 1 && /^Rip/.test(home[0].label), list(home));
 check("sweep, packs: Rip's foil moves", home.length === 1 && home[0].moved && home[0].name === "sweep-foil", JSON.stringify(home[0]));
 await shot("sweep-packs.png");
-// a dialog over the page: the page's sweep holds still under it
 await tab.js(`document.querySelector(".site-header button.btn.chip").click()`);
 await tab.waitFor(`!!document.querySelector("dialog[open]")`);
 await sleep(300);
@@ -274,7 +249,6 @@ await sleep(300);
 home = await sweepsOver(700);
 check("sweep, packs: the dialog closed, Rip's foil moves again", home.length === 1 && home[0].moved, list(home));
 
-// the other main actions, each alone on its screen
 for (const [label, path, wanted] of [
   ["pack page", "/packs/pokemon_25", /^Rip/],
   ["Card", "/dev/screens/owned", /^Borrow/],
@@ -291,8 +265,6 @@ for (const [label, path, wanted] of [
   check(`sweep, ${label}: one main action sweeps, and it moves`, seen.length === 1 && wanted.test(seen[0].label) && seen[0].foil && seen[0].moved, list(seen));
 }
 
-// a market's own screen (ticket 99): its chance is the one sweep; with the bet sheet open, Place bet sweeps and the chance
-// under the sheet holds still
 await tab.send("Page.navigate", { url: `${BASE}/dev/screens/market` });
 if (await tab.waitFor(`!!document.querySelector(".ms-chance .sweep-text")`, 60_000)) {
   await sleep(500);
@@ -326,17 +298,14 @@ check("sweep, reduced motion: the button's foil is still drawn", still[0]?.foil 
 await shot("sweep-gallery-reduced.png");
 await tab.send("Emulation.setEmulatedMedia", { features: [] });
 
-// ---- a rip: the address changes to the Card's while the rip covers the window, with no View Transition ----
 if (process.env.WITH_RIP) {
   await tab.js(`localStorage.removeItem("kasor:wallet"); localStorage.removeItem("kasor:demo-wallet"); ${STORIES_SEEN} 1`);
   await tab.send("Page.navigate", { url: `${BASE}/` });
   await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
-  // the real Connect wallet button, not the held one of the first moments
   await tab.waitFor(`document.querySelector(".site-header button.btn.chip")?.textContent === "Connect wallet"`);
   await tab.js(`document.querySelector(".site-header button.btn.chip").click()`);
   await tab.waitFor(`[...document.querySelectorAll("dialog[open] .btn")].some((b) => b.textContent.includes("demo wallet"))`);
   await tab.js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
-  // funded when the wallet is connected and the chosen pack can be ripped: Rip names its price, no longer what is missing
   const funded = `(() => { const rip = document.querySelector(".btn.rip"); return !!document.querySelector(".site-header .account-menu") && !!rip && !rip.disabled && /^Rip/.test(rip.textContent.trim()); })()`;
   await tab.waitFor(`${funded} || !!document.querySelector(".error")`, 90_000);
   const hasFunds = await tab.js(funded);
@@ -369,7 +338,6 @@ if (process.env.WITH_RIP) {
     await tab.js(`document.querySelector(".btn.rip").click()`);
     const covered = await tab.waitFor(`!!document.querySelector(".rip3d")`, 20_000);
     check(`rip: the $${cheapest} pack's rip covers the window`, covered);
-    // either the Card arrives, or the pack is refused and the rip ends on the pack screen
     await tab.waitFor(`location.pathname.startsWith("/cards/") || !document.querySelector(".rip3d")`, 120_000);
     landed = await tab.js(`location.pathname.startsWith("/cards/")`);
     if (!landed) {
@@ -387,7 +355,6 @@ if (process.env.WITH_RIP) {
   check("rip: no View Transition starts while the rip is on screen", during.length === 0, JSON.stringify(during.map((t) => ({ t: t.t, path: t.path, animated: t.animated }))));
 }
 
-// ---- the rip's stage (ticket 64): wide art on a wide window, and the stage blurred behind the Card once the pack bursts ----
 if (process.env.RIP_STAGE) {
   const STAGE = `(() => {
     const frame = (look) => document.querySelector(".rip3d-door-frame." + look);
@@ -420,7 +387,6 @@ if (process.env.RIP_STAGE) {
 
   async function ripStage(view, { wide, skip = false, reduced = false }) {
     const name = `${view.width}x${view.height}${skip ? " skip" : ""}${reduced ? " reduced" : ""}`;
-    // a Rare pull: the darkest tier colour, the hardest detail word to read
     const url = `${BASE}/dev/rip3d?bar=0&pack=100&rarity=Rare${reduced ? "&motion=reduce" : "&manual=1"}`;
     const t = await openTab(chromium.cdpUrl, "about:blank");
     await t.send("Emulation.setDeviceMetricsOverride", { ...view, deviceScaleFactor: 1, mobile: view.width < 600 });
@@ -430,7 +396,6 @@ if (process.env.RIP_STAGE) {
       return t.close();
     }
     await sleep(2000);
-    // the blurred stage's opacity in the frame the stage blurs: 1 when it shows at once (reduced motion, Skip), 0 when it fades
     await t.js(`new MutationObserver((_, o) => {
       const b = document.querySelector(".rip3d-backdrop");
       if (b?.classList.contains("blurred")) { window.__blurredOpacity = getComputedStyle(document.querySelector(".rip3d-door-frame.blurred")).opacity; o.disconnect(); }
@@ -459,25 +424,19 @@ if (process.env.RIP_STAGE) {
     check(`rip stage ${name}: the stage covers the window while the Pack waits`, waiting.covers, JSON.stringify(waiting.box));
     check(`rip stage ${name}: the ${wide ? "wide" : "portrait"} art is drawn`, wide === waiting.door.includes("-wide"), waiting.door);
     check(`rip stage ${name}: the stage is sharp while the Pack waits`, !waiting.blurred && waiting.blurredOpacity === 0, JSON.stringify(waiting));
-    // let the Card's image load, then tear (or Skip) and play past the burst and the fade
     await sleep(3000);
     if (skip) await t.js(`document.querySelector(".rip3d-skip").click()`);
     else await t.js(`window.__rip3d.rip()`);
     if (!skip) {
-      // the glow's peak (2.9 s after the tear): the window as the Player sees it does not flash (Ailton, 2026-11-30: "the white blink")
-      // (the clock holds just before the burst until the Card's image is in: a cap, not a hang)
       for (let i = 0; i < 2000 && (await t.js(`window.__rip3d.scene.elapsedAfterTear`)) < 2900; i++) await advance(16);
-      // the held clock draws no new frame by itself: give the browser time to paint the last one before reading it
       await sleep(250);
       const { data } = await t.send("Page.captureScreenshot", { format: "png" });
       const { data: px, info } = await sharp(Buffer.from(data, "base64")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-      // the old flash was tinted with the pack's band (pale blue on the $100 pack), so count bright pixels, not pure white ones
       let bright = 0;
       for (let i = 0; i < px.length; i += info.channels) if (luminance([px[i], px[i + 1], px[i + 2]]) > 0.5) bright++;
       const share = bright / (px.length / info.channels);
       check(`rip stage ${name}: no flash at the glow's peak`, share < 0.25, `${(share * 100).toFixed(1)}% of the window bright`);
     }
-    // play frame by frame until the stage blurs, then hold the clock (the overlay stays) while its CSS fade runs
     const blurred = `!!document.querySelector(".rip3d-backdrop.blurred")`;
     for (let i = 0; i < 400 && !(await t.js(blurred)); i++) await advance(16);
     await t.waitFor(`getComputedStyle(document.querySelector(".rip3d-door-frame.blurred")).opacity === "1"`, 3000, 50);
@@ -486,12 +445,9 @@ if (process.env.RIP_STAGE) {
     check(`rip stage ${name}: after the burst the stage is blurred`, after.blurred && after.blurredOpacity === 1 && after.blurredDoor.includes("-blur"), JSON.stringify({ blurred: after.blurred, opacity: after.blurredOpacity, door: after.blurredDoor }));
     check(`rip stage ${name}: the Card's layer is not blurred or dimmed`, after.cardLayer.length === 0, after.cardLayer.join("; "));
     if (skip) {
-      // Skip hands the Card over at once: the stage must already be blurred in the frame it blurs, not fading in under the hand-over
       const at = await t.js(`window.__blurredOpacity`);
       check(`rip stage ${name}: Skip shows the blurred stage at once`, Number(at) === 1, `opacity ${at} in the frame it blurred`);
     } else {
-      // each detail word fully in (it rises out of a blur for 380 ms), then the words against what is behind them: the stage
-      // under the words' box, with the words hidden
       const shown = `[...document.querySelectorAll(".rip3d-detail")].findIndex((n) => !n.hidden)`;
       const count = await t.js(`document.querySelectorAll(".rip3d-detail").length`);
       for (let word = 0; word < count; word++) {

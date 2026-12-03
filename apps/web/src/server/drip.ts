@@ -1,20 +1,13 @@
-// The starter drip's rules, with no I/O of their own so each limit can be tested: once per wallet, a cap per IP
-// address per hour, a total daily cap, and a refusal when the funding wallet runs low. The funder's key is read in
-// `drip-chain.ts` only and is never logged.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 export type DripConfig = {
-  /** SOL sent to each wallet, in lamports. */
   lamports: bigint;
-  /** Devnet USDC minted to each wallet, in whole USDC. */
   usdc: bigint;
   perIpPerHour: number;
   perDay: number;
-  /** The funder keeps at least this much SOL; below it, drips stop. */
   minFunderLamports: bigint;
 };
 
-/** 300 USDC buys the dearest pack ($250) with room for a Loan's fee. 0.02 SOL covers the Loan and Claim account rents and the Player's USDC account, with a wide margin for fees. */
 export const DEFAULT_DRIP: DripConfig = {
   lamports: 20_000_000n,
   usdc: 300n,
@@ -37,7 +30,6 @@ export interface DripStore {
 
 export interface DripChain {
   funderLamports(): Promise<bigint>;
-  /** Sends the SOL and the USDC to `wallet` in one transaction; returns its signature. */
   send(wallet: string, config: DripConfig): Promise<string>;
 }
 
@@ -48,7 +40,6 @@ export type DripResult =
       message: string;
     };
 
-/** HTTP status for each result. */
 export const DRIP_HTTP: Record<DripResult["status"], number> = {
   dripped: 200,
   "invalid-address": 400,
@@ -86,14 +77,11 @@ export function createMemoryStore(initial?: Saved): DripStore & { snapshot(): Sa
   };
 }
 
-/** A store that survives a restart: one JSON file, written through a temporary file. */
 export function createFileStore(path: string): DripStore {
   let initial: Saved | undefined;
   try {
     initial = JSON.parse(readFileSync(path, "utf8")) as Saved;
-  } catch {
-    // no file yet
-  }
+  } catch {}
   const memory = createMemoryStore(initial);
   const save = () => {
     const tmp = `${path}.tmp`;
@@ -157,7 +145,6 @@ export function createDrip(deps: {
     if (lamports < config.minFunderLamports + config.lamports) {
       return { status: "funder-low", message: "The sandbox is out of starter funds right now." };
     }
-    // Reserve before sending so two requests at once cannot both pass; release if the send fails.
     store.addWallet(wallet);
     store.addIpHit(ip, at);
     store.addDay(day);
@@ -177,7 +164,6 @@ export function createDrip(deps: {
     }
   };
 
-  // One request at a time: the limits are read and reserved without interleaving.
   return (wallet: string, ip: string): Promise<DripResult> => {
     const next = queue.then(() => run(wallet, ip));
     queue = next.catch(() => undefined);

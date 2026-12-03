@@ -5,7 +5,6 @@ import { referralStore } from "@/server/referrals/runtime";
 
 export const dynamic = "force-dynamic";
 
-/** Sandbox numbers: a Borrow asks once, a retry or two is normal. Per network address and per Player. */
 const perIp = createLimiter({ windowMs: 60_000, max: 20 });
 const perPlayer = createLimiter({ windowMs: 10 * 60_000, max: 10 });
 
@@ -38,10 +37,8 @@ export async function POST(request: Request) {
   const result = await attestDraw(input as AttestInput);
   if (result.ok) {
     try {
-      // ticket 43: the browser's referral code, bound to this exact Draw message
       bindDraw(referralStore(), { ref: (input as { ref?: unknown }).ref, outcome: result });
     } catch (error) {
-      // a referral that cannot be written never stops a borrow
       console.error(JSON.stringify({ level: "error", msg: "referral-bind", error: String(error) }));
     }
   }

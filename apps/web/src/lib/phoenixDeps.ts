@@ -1,4 +1,3 @@
-/** The network side of a Phoenix trade: Phoenix's public API, the Solana RPC and the Player's wallet. */
 import { address, type Signature } from "@solana/kit";
 import { confirmSignature, sendAndConfirm } from "./chain";
 import { readWalletPayout } from "./claim";
@@ -19,13 +18,8 @@ async function phoenixJson(path: string, body?: unknown): Promise<unknown> {
   return res.json();
 }
 
-/** Reads the wallet's trader state from Phoenix's public API. */
 export const fetchPhoenixTraderState = (wallet: string) => phoenixJson(`/v1/trader/state/${wallet}`);
 
-/**
- * The wallet's fills in a market, newest first (`trades_v2`). Phoenix answers 404 for a wallet its history has never seen:
- * that reads as no fills.
- */
 export async function fetchPhoenixFills(wallet: string, market: MarketKey): Promise<unknown> {
   const res = await fetch(
     `${PHOENIX_API}/v1/users/${wallet}/trades_v2?trader_pda_index=0&market_symbol=${market}&limit=20`,
@@ -35,13 +29,11 @@ export async function fetchPhoenixFills(wallet: string, market: MarketKey): Prom
   return res.json();
 }
 
-/** Phoenix's mark price for a market, in USD micro-units. */
 export const fetchPhoenixMarkPrice = async (market: MarketKey) =>
   parsePhoenixMarkPrice(await phoenixJson(`/v1/market/${market}/mark-price`));
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** The close of a real trade (ticket 69): Phoenix's API, the RPC, and the Player's wallet, already watched by the wait. */
 export function phoenixCloseDeps(
   wallet: AppWallet,
   wait: Pick<PhoenixCloseDeps, "save" | "step" | "amount">,

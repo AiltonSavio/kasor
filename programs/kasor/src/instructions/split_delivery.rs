@@ -1,7 +1,3 @@
-//! A Pack Split after its pack is paid for (ticket 77, ADR 0007): Kasor's server confirms the Card the pack delivered and
-//! the answer it makes true, and the Card goes to that answer's holder in the same instruction; a value question is also
-//! checked against Collector Crypt's signed Quote. When no Card is confirmed in time, each stake is paid back from the
-//! split's reserve; a Card that arrives after that goes to Kasor's Treasury. A finished split closes, its rent to the opener.
 use crate::core_asset::{read_card, Transfer, CORE_PROGRAM};
 use crate::engine::verify_quote;
 use crate::errors::{check, check_keys_eq, KasorError};
@@ -21,8 +17,6 @@ fn reimburse_pool_address(mint: &Pubkey) -> Pubkey {
     )
 }
 
-/// Whether a Quote price puts the Card in `answer` of a value question: the answer's bound and the next one, scaled by the
-/// machine's buyback rate, compared in integers; the lower bound is inclusive, as in the machine's tier ranges.
 pub fn price_in_answer(split: &PackSplit, answer: u8, quote_price: u64) -> bool {
     let scaled = u128::from(quote_price).saturating_mul(10_000);
     let bound = |i: usize| {
@@ -66,8 +60,6 @@ fn move_usdc<'info>(
     })
 }
 
-// ---------------------------------------------------------------- confirm and send
-
 #[derive(Accounts)]
 pub struct ConfirmDelivery<'info> {
     /// Kasor's server; it also pays for the Card's transfer.
@@ -105,9 +97,6 @@ pub struct ConfirmDelivery<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// `delivery_signature` names the finalized transaction in which Collector Crypt sent this Card with the split's memo. The
-/// program cannot read it; it is carried in the server-signed instruction so anyone can check, from the transaction
-/// history, which delivery the server confirmed.
 pub fn confirm_delivery_handler(
     ctx: Context<ConfirmDelivery>,
     answer: u8,
@@ -172,7 +161,6 @@ pub fn confirm_delivery_handler(
         }
         .invoke(&[seeds])
     })?;
-    // the Card is out, so the pot's backing goes back to Kasor's pool
     move_usdc(
         &a.token_program,
         &a.split,
@@ -195,8 +183,6 @@ pub fn confirm_delivery_handler(
     split.state = SplitState::Done;
     Ok(())
 }
-
-// ---------------------------------------------------------------- reimbursement
 
 #[derive(Accounts)]
 pub struct ReimburseStake<'info> {
@@ -228,9 +214,6 @@ pub struct ReimburseStake<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// One stake back from the split's reserve, by anyone, once the Card was not confirmed by the deadline. The last one ends
-/// the pack's time in flight, closes the escrow and the reserve (their rent to the opener) and leaves the split as the
-/// receipt for a Card that arrives later.
 pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let split = &ctx.accounts.split;
@@ -260,8 +243,6 @@ pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Resu
         return Ok(());
     }
 
-    // the last stake: anything someone sent the reserve goes back to Kasor's pool and anything sent the escrow to the
-    // opener, then both token accounts close
     let reserve_left = a.reserve.amount.saturating_sub(slot.price);
     if reserve_left > 0 {
         move_usdc(
@@ -328,8 +309,6 @@ pub struct ReleaseLateCard<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// A Card that reaches a split after every stake was reimbursed goes to Kasor's Treasury, by anyone. Any eligible Card the
-/// split holds may go, so a stray Card sent there first cannot block the pack's own.
 pub fn release_late_card_handler(ctx: Context<ReleaseLateCard>) -> Result<()> {
     let split = &ctx.accounts.split;
     check!(
@@ -357,8 +336,6 @@ pub fn release_late_card_handler(ctx: Context<ReleaseLateCard>) -> Result<()> {
         .invoke(&[seeds])
     })
 }
-
-// ---------------------------------------------------------------- close
 
 #[derive(Accounts)]
 pub struct CloseSplit<'info> {
@@ -389,8 +366,6 @@ pub struct CloseSplit<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Closes a split that owes nothing and holds no Card it must still send (a reimbursed split stays as its receipt): anything someone sent its escrow goes to the
-/// opener, anything left in its reserve to Kasor's pool, and all rent to the opener.
 pub fn close_split_handler(ctx: Context<CloseSplit>) -> Result<()> {
     let split = &ctx.accounts.split;
     let all_refunded = split.held().all(|a| a.refunded);

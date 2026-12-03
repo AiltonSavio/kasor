@@ -1,6 +1,3 @@
-//! A Pack Split before its pack is bought (ticket 77, ADRs 0006 and 0007): the settings, opening a split at the prices
-//! Kasor's server approved, joining it, the opener cancelling while alone, and each stake's refund when the split cannot
-//! go ahead.
 use crate::errors::{check, check_keys_eq, fail, KasorError};
 use crate::state::{
     Config, PackSplit, SplitAnswer, SplitConfig, SplitSettings, SplitState, SplitTerms,
@@ -10,8 +7,6 @@ use crate::state::{
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::{get_associated_token_address, AssociatedToken, Create};
 use anchor_spl::token::{Mint, Token, TokenAccount, TransferChecked};
-
-// ---------------------------------------------------------------- settings
 
 #[derive(Accounts)]
 pub struct InitSplitConfig<'info> {
@@ -40,7 +35,6 @@ pub fn init_split_config_handler(
     settings: SplitSettings,
 ) -> Result<()> {
     check!(settings.in_bounds(), KasorError::SettingOutOfBounds);
-    // a late Card goes to the Treasury, so splits start only once it is set
     check!(
         ctx.accounts.config.treasury != Pubkey::default(),
         KasorError::TreasuryNotSet
@@ -73,8 +67,6 @@ pub struct SetSplitConfig<'info> {
     pub split_config: Box<Account<'info, SplitConfig>>,
 }
 
-/// Changes the settings for splits opened from now on; an open split keeps its own copy, and pausing stops only new
-/// splits and joins, never a refund.
 pub fn set_split_config_handler(
     ctx: Context<SetSplitConfig>,
     settings: SplitSettings,
@@ -90,8 +82,6 @@ pub fn set_split_config_handler(
         .ok_or(KasorError::SettingOutOfBounds)?;
     Ok(())
 }
-
-// ---------------------------------------------------------------- open
 
 #[derive(Accounts)]
 #[instruction(split_id: u64)]
@@ -241,8 +231,6 @@ pub fn open_split_handler(
     )
 }
 
-// ---------------------------------------------------------------- join
-
 #[derive(Accounts)]
 pub struct JoinSplit<'info> {
     pub player: Signer<'info>,
@@ -263,7 +251,6 @@ pub struct JoinSplit<'info> {
 
 pub fn join_split_handler(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Result<()> {
     check!(!ctx.accounts.split_config.paused, KasorError::Paused);
-    // the pack could not be bought after a rotation, so nobody else is let in
     check_keys_eq!(
         ctx.accounts.split.server,
         ctx.accounts.split_config.server,
@@ -301,8 +288,6 @@ pub fn join_split_handler(ctx: Context<JoinSplit>, answer: u8, price: u64) -> Re
         price,
     )
 }
-
-// ---------------------------------------------------------------- cancel and refunds
 
 #[derive(Accounts)]
 pub struct CancelSplit<'info> {
@@ -363,8 +348,6 @@ pub struct RefundStake<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// One answer's stake back to its holder, by anyone: when the join window closed with an answer empty, when the pack
-/// was not bought in time, or once refunds have started.
 pub fn refund_stake_handler(ctx: Context<RefundStake>, answer: u8) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let split = &ctx.accounts.split;
@@ -390,8 +373,6 @@ pub fn refund_stake_handler(ctx: Context<RefundStake>, answer: u8) -> Result<()>
     pay_out_refund(a, slot.price)
 }
 
-// ---------------------------------------------------------------- transfers
-
 fn pay_in<'info>(
     token_program: &Program<'info, Token>,
     from: &Account<'info, TokenAccount>,
@@ -415,7 +396,6 @@ fn pay_in<'info>(
     )
 }
 
-/// The split's seeds, with which it signs for its escrow.
 fn from_escrow<'info>(
     token_program: &Program<'info, Token>,
     split: &Account<'info, PackSplit>,

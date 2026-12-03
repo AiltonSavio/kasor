@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 53 review: a wait that has asked the wallet for more than about 20 seconds offers a quiet Back, so a sign that never
-// settles does not trap the Player. Borrow's wait has the same.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

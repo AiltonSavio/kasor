@@ -26,7 +26,6 @@ const dialogIssues = extract(({ document, window }) => {
     const label = dialog.getAttribute("aria-label") ?? "";
     const rect = dialog.getBoundingClientRect();
     if (!label || !dialog.matches(":modal")) issues.push(`${label}: missing modal or label`);
-    // A phone sheet slides up from below the viewport on entry.
     const entering = dialog
       .getAnimations()
       .some(

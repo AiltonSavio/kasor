@@ -15,42 +15,28 @@ import {
   getFreezeLookupTableInstruction,
 } from "@solana-program/address-lookup-table";
 
-/** What a lookup table holds on chain. `authority` is null once it was frozen; `deactivationSlot` is u64::MAX while active. */
 export interface TableState {
   addresses: Address[];
   authority: Address | null;
   deactivationSlot: bigint;
 }
 
-/** The cluster, as far as making our table needs it. The script backs it with an RPC, the tests with LiteSVM. */
 export interface TableCluster {
-  /** A recent slot, for the table's address. */
   recentSlot(): Promise<bigint>;
-  /** Sends one transaction signed and paid for by the authority, and returns when it is confirmed. */
   send(instructions: Instruction[]): Promise<void>;
-  /** Returns when the slot has moved on from `slot`: a table's entries are usable from the slot after they were added. */
   waitPast(slot: bigint): Promise<void>;
   read(table: Address): Promise<TableState | null>;
 }
 
 export class TableError extends Error {}
 
-/** `deactivation_slot` of a lookup table nobody has deactivated. */
 export const U64_MAX = 2n ** 64n - 1n;
 
-/** The addresses our table will hold, in order: Collector Crypt's entries for the cluster, then ours, without repeats. */
 export const planPnftTable = getPnftLookupTableAddresses;
 
-/**
- * Creates our own lookup table for the pNFT transactions, fills it, freezes it and checks what is on chain: the same
- * addresses in the same order, no authority (so nobody can change or deactivate it), not deactivated. Collector Crypt's own
- * table has a live authority, so we keep a copy; the Attestor and the Bot load this one. Returns the table's address, to be
- * set as `PNFT_LOOKUP_TABLE`.
- */
 export async function createFrozenPnftLookupTable(input: {
   cluster: TableCluster;
   authority: TransactionSigner;
-  /** The entries of Collector Crypt's lookup table for this cluster (12 on devnet). */
   collectorCryptEntries: Address[];
   usdcMint: Address;
   rentVault: Address;
@@ -68,7 +54,6 @@ export async function createFrozenPnftLookupTable(input: {
     recentSlot,
     addresses,
   });
-  // One instruction to a transaction: the extend of twenty addresses alone is most of a packet.
   for (const instruction of instructions) await cluster.send([instruction]);
   await cluster.waitPast(recentSlot);
   await cluster.send([getFreezeLookupTableInstruction({ address: lookupTable, authority })]);
@@ -86,11 +71,6 @@ export async function createFrozenPnftLookupTable(input: {
   return { table: lookupTable, addresses };
 }
 
-/**
- * The configured table's account as a table, or null when it does not exist. An account that another program owns, or whose
- * first byte does not say "initialized lookup table", is refused even when its bytes decode as one: the runtime resolves only
- * a real table, so a look-alike would pass the checks below and then fail every transaction compiled against it.
- */
 export function tableStateOf(account: MaybeEncodedAccount): TableState | null {
   if (!account.exists) return null;
   if (account.programAddress !== ADDRESS_LOOKUP_TABLE_PROGRAM_ADDRESS)
@@ -107,17 +87,10 @@ export function tableStateOf(account: MaybeEncodedAccount): TableState | null {
   };
 }
 
-/** The tables map the Attestor and the Bot give their builders. */
 export const asLookupTables = (table: Address, addresses: Address[]): LookupTables => ({
   [table]: addresses,
 });
 
-/**
- * What the Attestor and the Bot check about the table they were told to use, before they use it: it exists, has no authority
- * (so nobody can change or deactivate it, as Collector Crypt's own table can be), is not deactivated, and holds what the
- * program's accounts need from it. A table that lacks Collector Crypt's entries is not refused here: a transaction that then
- * does not fit is measured and refused before it is signed or sent.
- */
 export async function checkPnftTable(state: TableState | null, input: { usdcMint: Address }): Promise<void> {
   if (!state) throw new TableError("PNFT_LOOKUP_TABLE does not exist on this cluster");
   if (state.authority !== null)

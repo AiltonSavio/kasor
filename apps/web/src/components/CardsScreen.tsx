@@ -44,10 +44,6 @@ import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
-/**
- * The invitation of an empty Your Cards: the packs, one line and the way to them. A Player with no wallet gets the same,
- * and a way to connect the wallet that holds their Cards.
- */
 export function NoCards({ connect }: { connect?: () => void }) {
   return (
     <div className="cards-empty">
@@ -77,12 +73,10 @@ export function NoCards({ connect }: { connect?: () => void }) {
   );
 }
 
-/** Your Cards, a screen of its own: totals, then each Card in the section for where it is: perp, prediction market, owned. */
 export function CardsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
   const { yours, error } = useYours(wallet?.address);
   const { purchases } = usePurchases(wallet?.address);
-  // Cards the server delivered that the chain now shows with another owner (sold or moved elsewhere): no row from the pack.
   const [gone, setGone] = useState<string[]>([]);
   const delivered = (purchases ?? [])
     .flatMap((p) => (p.card?.final ? [`${p.card.address}:${p.updatedAt}`] : []))
@@ -107,7 +101,7 @@ export function CardsScreen() {
           });
           return left ? [card] : [];
         } catch {
-          return []; // a failed read retires nothing
+          return [];
         }
       }),
     ).then((cards) => {
@@ -120,9 +114,7 @@ export function CardsScreen() {
   const [claimable, setClaimable] = useState(0n);
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
-  // Each prediction bet's profit or loss, read again every minute.
   const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
-  /** Cards whose practice bet has won or lost: a result, not a position. */
   const [practiceDone, setPracticeDone] = useState<Record<string, boolean>>({});
 
   const refreshClaim = useCallback(async () => {
@@ -142,7 +134,6 @@ export function CardsScreen() {
     return () => clearInterval(id);
   }, []);
 
-  // The live price of each market with an open position, read again every 30 seconds.
   const marketsInUse = [
     ...new Set(
       (yours?.loans ?? [])
@@ -174,15 +165,11 @@ export function CardsScreen() {
     };
   }, [marketsInUse]);
 
-  // Each drawn Loan with a bet, as "card:loanNumber", so the effect below runs again only when that set changes.
   const betCards = (yours?.loans ?? [])
     .filter((l) => l.loan.state === "drawn" && loadBet(refOf(l.loan)) !== undefined)
     .map((l) => `${l.card.address}:${l.loan.loanNumber}`)
     .sort()
     .join(",");
-  // The bets' marks are read when the list opens, every minute, and again whenever the Player comes back to it (the tab shows
-  // again, the window is focused), so the list and the Card the Player opens from it read the same marks. A read that finds no
-  // figure removes the old one: nothing is shown rather than a stale number.
   useEffect(() => {
     if (!betCards) return;
     let cancelled = false;
@@ -213,8 +200,6 @@ export function CardsScreen() {
     };
   }, [betCards]);
 
-  // The bets whose Loan is closed (repaid, or the Card sold): nothing on the chain points to them, so they are found in what
-  // this browser remembers and keep a row of their own until they are over.
   const owner = wallet?.address;
   const [walletSides, setWalletSides] = useState<{ owner: string; closed: ClosedSides }>();
   const loose: PlacedBet[] = useMemo(
@@ -233,10 +218,9 @@ export function CardsScreen() {
     if (!looseKeys) return;
     let cancelled = false;
     let reading = false;
-    // a bet that is over is not read again: nothing more will happen to it
     const over = new Set<string>();
     const read = async () => {
-      if (reading) return; // the tab showing again and the window's focus both ask; one round at a time
+      if (reading) return;
       reading = true;
       try {
         for (const key of looseKeys.split(",")) {
@@ -249,7 +233,6 @@ export function CardsScreen() {
           if (betIsOver(r.state)) over.add(key);
           const shown = showsLooseBet(stored, r.state, BigInt(Math.floor(Date.now() / 1000)));
           setLooseReads((c) => ({ ...c, [key]: { read: r, shown } }));
-          // the venue allows one keyless read in two seconds, and the open Loans' bets are read beside these
           if (!betIsOver(r.state)) await new Promise((resolve) => setTimeout(resolve, LIVE_READ_GAP_MS));
           if (cancelled) return;
         }
@@ -306,7 +289,6 @@ export function CardsScreen() {
           deadline: item.loan.deadline,
         });
       } else if (trade && isFilled(trade)) {
-        // A closed trade shows its result (for a real one, what it gave back); an open one is marked at the live price.
         const pnl = tradeResult(trade) ?? markTrade(trade, prices[trade.market] ?? trade.entryPrice).pnl;
         out.push({
           ...base,
@@ -363,7 +345,6 @@ export function CardsScreen() {
     }
     for (const bet of loose) {
       const seen = looseReads[`${bet.card}:${bet.loanNumber}`];
-      // Not read yet: listed, with no figure. Read and over for days: no longer listed.
       if (seen && !seen.shown) continue;
       const held = out.find((r) => r.card === bet.card);
       const sale = sales.find((r) => r.card === bet.card);
@@ -384,13 +365,10 @@ export function CardsScreen() {
     return out;
   }, [yours, prices, betPnl, practiceDone, loose, looseReads, owner, walletSides]);
 
-  // The Bot's sales leave a trace on the chain (a Settle credits the Player's Claim account): read them once when the list
-  // opens and keep them with the sales this browser made itself, so a sold Card is listed whoever sold it.
   const [, setSoldTick] = useState(0);
   useEffect(() => {
     if (!wallet) return;
     let cancelled = false;
-    // A confirmed sale may have been left while its payout was unread. Its own signature can repair the row.
     const pending = readSold(browserStore(), wallet.address).filter(
       (sale) => sale.refund === undefined && sale.signature,
     );
@@ -408,9 +386,7 @@ export function CardsScreen() {
           const info = await fetchCardInfo(address(sale.card), address(wallet.address));
           name = info.name;
           imageUrl = info.imageUrl;
-        } catch {
-          // the Card's details could not be read: the sale is still listed, under a plain name
-        }
+        } catch {}
         recordSold(store, wallet.address, {
           card: sale.card,
           name,
@@ -434,22 +410,18 @@ export function CardsScreen() {
   const { sections, totals } = buildSections(rows);
   const sold = wallet
     ? readSold(browserStore(), wallet.address).filter(
-        // a bet that outlived its sold Card has a row of its own; it does not stand in for the sale
         (r) => !rows.some((row) => row.kind !== "loose-bet" && row.card === r.card),
       )
     : [];
   const nowSeconds = BigInt(Math.floor(now.getTime() / 1000));
-  // What the list looked like, for the next visit's skeleton to draw the same sections and rows.
   const shape = yours ? [...sections.map((sec) => sec.rows.length), sold.length].join() : undefined;
   useEffect(() => {
     if (wallet && shape !== undefined)
       saveShape(browserStore(), wallet.address, shape.split(",").map(Number));
   }, [wallet, shape]);
-  // And its measured heights at this width, kept up to date as Card pictures and names settle.
   const main = useRef<HTMLElement>(null);
   useListSizes(main, yours !== undefined ? wallet?.address : undefined);
   const positions = totals.positions;
-  // What the server knows from this wallet's packs that no row here shows yet: a pack still opening, a Card just delivered.
   const shownCards = new Set<string>([
     ...rows.flatMap((r) => (r.kind === "loose-bet" ? [] : [r.card as string])),
     ...sold.map((r) => r.card),
@@ -480,7 +452,6 @@ export function CardsScreen() {
         ) : !yours ? (
           error ? (
             <>
-              {/* what the server knows from this wallet's packs does not depend on the read that failed */}
               {fromPacks}
               <p className="muted" aria-live="polite">
                 {error}
@@ -492,7 +463,6 @@ export function CardsScreen() {
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && packsPending ? (
           fromPacks
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && !packsKnown ? (
-          // no invitation to rip before the server has said whether a pack is still opening
           <SkeletonFromLastVisit wallet={wallet.address} />
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <NoCards />

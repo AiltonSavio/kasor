@@ -96,7 +96,6 @@ describe("whose exit a closed Loan shows", () => {
         }),
       ),
     );
-  // Newest first: Ben's sale of the same Card came after Ana's.
   const history = [[forPlayer(BOT, BOT)], [forPlayer(PLAYER, PLAYER)]];
 
   it("shows Ana her own exit, not Ben's newer one", () => {
@@ -215,14 +214,12 @@ describe("the sentence follows what the Claim account holds now", () => {
     );
   });
   it("with shares from two Cards waiting, each Card says its own share and Collect shows the total", () => {
-    // Card one's share is $34.31, Card two's is $20.00: the one Claim account holds $54.31 for this Player.
     const one = sold();
     const total = 54_310_000n;
     expect(exitMessage(one, total)).toContain("Your share of $34.31 is waiting in Collect");
     expect(claimNote(one, total)).toBe(
       "Collect takes everything waiting for you, $54.31 in all, including shares from your other Cards.",
     );
-    // After the one Collect takes all of it, both Cards say collected, and nothing more is claimed.
     expect(exitMessage(one, 0n)).toContain("was collected");
     expect(claimNote(one, 0n)).toBeUndefined();
   });

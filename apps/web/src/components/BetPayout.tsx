@@ -13,7 +13,6 @@ export function BetPayout({
   requote = false,
 }: {
   label: string;
-  /** In a pm-AMM quote each micro-share pays one micro-dollar on a win. */
   shares?: bigint;
   payout: bigint;
   minimum?: bigint;

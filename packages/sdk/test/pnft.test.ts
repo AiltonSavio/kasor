@@ -104,7 +104,6 @@ describe("the pNFT addresses and decoders", () => {
   it("derive the fixture pNFT's own accounts", async () => {
     expect(await findPnftMetadataAddress(MINT)).toBe(flat("pnft_metadata.devnet").pubkey);
     expect(await findPnftEditionAddress(MINT)).toBe(flat("pnft_master_edition.devnet").pubkey);
-    // The fixture token account's owner is at bytes 32..64.
     const originalHolder = getAddressDecoder().decode(bytes("pnft_token_account.devnet").subarray(32, 64));
     const token = await findPnftTokenAddress(originalHolder, MINT);
     expect(token).toBe(flat("pnft_token_account.devnet").pubkey);
@@ -132,7 +131,6 @@ describe("the pNFT addresses and decoders", () => {
     const longName = new Uint8Array(good);
     new DataView(longName.buffer).setUint32(65, 33, true);
     expect(decodePnftMetadata(longName)).toBeNull();
-    // The program-side vectors: a rule set option tag of 2 and a configuration variant of 1.
     const tag = ruleSetTagOffset(good);
     const badTag = new Uint8Array(good);
     badTag[tag] = 2;
@@ -145,7 +143,6 @@ describe("the pNFT addresses and decoders", () => {
     expect(decodePnftMetadata(none)?.ruleSet).toBeNull();
   });
 
-  // One file of cases, read by this test and by the program's Rust test, so a change on either side fails the other.
   it("lenient exit reader: gives the answers in lenient-rule-set-vectors.json", () => {
     const base = bytes("pnft_metadata.devnet");
     const at = metadataOffsets(base);
@@ -199,7 +196,6 @@ describe("the pNFT addresses and decoders", () => {
       bad[at] = 0xff;
       expect(decodePnftMetadata(bad)).toBeNull();
     }
-    // Creators: one creator with verified byte 0, 1 and 2 inserted where the fixture has none.
     const view = new DataView(good.buffer, good.byteOffset);
     let o = 65;
     for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
@@ -242,7 +238,6 @@ describe("the pNFT addresses and decoders", () => {
 });
 
 function metadataOffsets(data: Uint8Array) {
-  // Walk the fields as the program does.
   const view = new DataView(data.buffer, data.byteOffset);
   let o = 1 + 32 + 32;
   for (let i = 0; i < 3; i++) o += 4 + view.getUint32(o, true);
@@ -260,7 +255,6 @@ function metadataOffsets(data: Uint8Array) {
   return { tokenStandard, collection, uses, programmableConfig: o };
 }
 
-/** The rule set option tag follows the configuration's tag and variant byte. */
 function ruleSetTagOffset(data: Uint8Array): number {
   return metadataOffsets(data).programmableConfig + 2;
 }
@@ -277,7 +271,6 @@ const LIMITS = {
   longestLoanSecs: null,
 };
 
-/** A pool, a Treasury, a quote signer and a pNFT held by a fresh Player, on the real Metaplex binaries of one cluster. */
 async function pnftWorld() {
   const quoteKeys = await generateKeyPair();
   const admin = await generateKeyPairSigner();
@@ -288,7 +281,6 @@ async function pnftWorld() {
   svm.addProgramFromFile(TOKEN_METADATA_PROGRAM_ADDRESS, `${pnftFixtures}mpl_token_metadata.${cluster}.so`);
   svm.addProgramFromFile(AUTH_RULES_PROGRAM_ADDRESS, `${pnftFixtures}mpl_token_auth_rules.${cluster}.so`);
   for (const who of [admin, player, treasury]) svm.airdrop(who.address, lamports(10_000_000_000n));
-  // The policy keeps three different keys at 72 (the quote signer), 104 and 1676 (the rent destination).
   const rentDestination = (await generateKeyPairSigner()).address;
   const policy = svm.getAccount(POLICY);
   if (!policy.exists) throw new Error("no policy");
@@ -335,7 +327,6 @@ async function pnftWorld() {
   });
   await send(svm, admin, [fund]);
 
-  // Our own lookup table: Collector Crypt's entries plus ours.
   const cc = bytes("cc_lookup_table.devnet");
   const entries: Address[] = [];
   for (let at = 56; at + 32 <= cc.length; at += 32)
@@ -513,7 +504,6 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     const w = await pnftWorld();
     const { svm, player, lookupTables, ruleSet } = w;
     const { a, now } = await depositAndDraw(w);
-    // The Player's own Settle with a sponsor paying: a stranger's Settle must be paid by the stranger.
     const caller = player;
     const payer = await generateKeyPairSigner();
     const instructionsFor = async (
@@ -542,14 +532,12 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     await expect(
       buildSignedTransaction({ feePayer: caller, instructions: longest, blockhash, lookupTables }),
     ).resolves.toBeDefined();
-    // The longest Settle lands too, with the Player calling and another wallet paying: its compute units are recorded.
     svm.airdrop(payer.address, lamports(2_000_000_000n));
     const landed = await send(svm, caller, await instructionsFor(100, now + 600n), lookupTables);
     console.log(
       `pNFT Settle with a 100-byte memo and a separate payer: ${landed.result.computeUnitsConsumed()} compute units`,
     );
     expect(svm.getAccount(a.loan).exists).toBe(false);
-    // Without our lookup table the same Settle is over the packet limit: refused before any signature is requested.
     const signing = vi.fn((transactions: Parameters<typeof caller.signTransactions>[0]) =>
       caller.signTransactions(transactions),
     );
@@ -559,7 +547,6 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
       buildSignedTransaction({ feePayer: watched, instructions: watchedSettle, blockhash }),
     ).rejects.toThrow(/over the 1,232-byte limit/);
     expect(signing).not.toHaveBeenCalled();
-    // The opt-out for tests that measure an oversize transaction on purpose still signs it.
     await expect(
       buildSignedTransaction({ feePayer: caller, instructions: longest, blockhash, skipSizeCheck: true }),
     ).resolves.toBeDefined();
@@ -596,7 +583,6 @@ describe("a pNFT Loan through the SDK, on the real Metaplex binaries", () => {
     }).catch((e) => e);
     expect(error).toBeInstanceOf(TransactionTooLargeError);
     console.log(`pNFT Settle, 100-byte memo, sponsor, rule set missing from the table: ${error.size} bytes`);
-    // The operator adds the rule set back (extends the table): the same Settle fits again.
     await expect(
       buildSignedTransaction({ feePayer: player, instructions: await settle(), blockhash, lookupTables }),
     ).resolves.toBeDefined();

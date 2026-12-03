@@ -16,18 +16,11 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import { COLLECTION, USDC_MINT } from "./config";
 import type { CardStandard, OpenLoan } from "./loans";
 
-/** What the app cannot do with a Card of a standard it does not handle. */
-/** What a Player reads when the price policy that decides where a closed account's rent goes cannot be read. */
 export const POLICY_UNREADABLE =
   "We could not read what we need from Collector Crypt to give up this Card. Try again in a moment.";
 
 const UNSUPPORTED = "This Card cannot be borrowed against. You can still sell it back.";
 
-/**
- * The Deposit for a Card, by its standard. The Player signs every kind and pays for a pNFT's or legacy NFT's transfer: nobody
- * else is involved in their own Deposit. `ruleSet` is the rule set the pNFT's Metadata names right now (null for none); a legacy
- * NFT has none.
- */
 export async function depositInstructions(input: {
   standard: CardStandard | "unsupported";
   player: Address;
@@ -47,11 +40,6 @@ export async function depositInstructions(input: {
   throw new Error(UNSUPPORTED);
 }
 
-/**
- * Repay a drawn Loan (the Player's USDC pays principal plus fee and the Card comes back), or take back a Card that was
- * only deposited (nothing owed, no Config). A pNFT's or legacy NFT's Reclaim names the Player as the payer of its transfer:
- * they pay for their own token account (and a pNFT's token record) and receive the Custody's emptied accounts.
- */
 export async function reclaimInstructions(input: {
   loan: OpenLoan;
   player: Address;
@@ -109,16 +97,11 @@ export async function reclaimInstructions(input: {
   throw new Error("This Card's Loan cannot be handled by this version of the app.");
 }
 
-/**
- * The Player's own Settle (Give up the Card), by the Loan's standard. For a pNFT the Player is the caller and the payer, and
- * `rentDestination` is read from Collector Crypt's policy as it stands now.
- */
 export async function settleInstructions(input: {
   loan: OpenLoan;
   player: Address;
   ruleSet: Address | null;
   policy: Address;
-  /** Required for a pNFT or legacy NFT: where Collector Crypt's policy sends the closed token account's rent. */
   rentDestination?: Address;
   playerDestination: Address;
   quote: CollectorCryptSettleQuote;

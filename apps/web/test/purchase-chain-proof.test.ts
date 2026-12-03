@@ -5,7 +5,6 @@ import sends from "./fixtures/card-sends-e2.json";
 
 const PAYMENT = "payment-signature";
 
-/** A finalized chain: one block per listed slot, linked, heights consecutive. Slots left out were skipped. */
 function chain(slots: number[], firstHeight = 5000) {
   const blocks = new Map<number, Block>();
   let previous: Block | undefined;
@@ -49,7 +48,6 @@ function rpcOver(blocks: Map<number, Block>, extra: Partial<ProofRpc> = {}): Pro
 }
 
 const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
-/** Origin at slot 1000, then 200 more blocks with a few skipped slots among them. */
 const slots = [990, 995, 1000, ...range(1001, 215).filter((s) => s % 17 !== 0)];
 const payment = { signature: PAYMENT, blockhash: "hash-1000", originSlot: 1000 };
 
@@ -140,7 +138,6 @@ describe("the Expiry proof", () => {
   });
 
   it("proves an orphaned origin when the finalized chain skipped that slot and its neighbours are linked", async () => {
-    // slot 1004 is not on this chain: the payment's block lost to a fork
     const without = slots.filter((s) => s !== 1004);
     const result = await proveExpiry(rpcOver(chain(without)), {
       ...payment,
@@ -172,7 +169,6 @@ describe("the Expiry proof", () => {
 
   it("does not call an origin orphaned because the RPC merely lacks the block", async () => {
     const blocks = chain(slots.filter((s) => s !== 1004));
-    // the neighbours are not linked across the gap: a block is missing from this RPC, not from the chain
     (blocks.get(1005) as Block).previousBlockhash = "hash-1004";
     (blocks.get(1005) as Block).parentSlot = 1004;
     const result = await proveExpiry(rpcOver(blocks), {

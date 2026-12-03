@@ -6,7 +6,6 @@ import { MarketFeed } from "../src/components/PredictionsBoard";
 import type { Market } from "../src/lib/pm/market";
 import { buildTitle } from "../src/lib/pm/rules";
 
-/** 2026-12-01 15:00 UTC. */
 const NOW = Date.UTC(2026, 11, 1, 15) / 1000;
 const market: Market = {
   title: "Will it be even?",
@@ -128,7 +127,6 @@ describe("the list of markets (ticket 98)", () => {
     await list([count, later]);
     await click("Closing soon");
     expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?"]);
-    // two and a half hours on, the later market has under 6 hours left, but the list the Player chose stays as it was
     await list([count, later], NOW + 2.5 * 3600);
     expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?"]);
     await click("Closing soon");
@@ -136,7 +134,6 @@ describe("the list of markets (ticket 98)", () => {
   });
   it("shows its art, one sentence and the main way to the packs when no market is open", async () => {
     await list([]);
-    // Astra's stanchion and velvet rope (option E3, Ailton's pick on 2026-12-02)
     expect(node.querySelector(".mk-empty-art")?.getAttribute("src")).toBe("/predictions/empty.webp");
     expect(node.querySelector('[role="status"]')?.textContent).toBe("No markets are open right now.");
     const way = node.querySelector<HTMLAnchorElement>('a[href="/"]');

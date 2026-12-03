@@ -19,11 +19,6 @@ const menuItems = (root: HTMLElement | null) => [
   ...(root?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
 ];
 
-/**
- * The connected wallet's button and the small menu under it: Your Cards, Copy address, Balance and funds (the account
- * dialog, which holds the USDC balance and the starter funds) and Disconnect. A menu button with menu items: arrow keys
- * move, Escape closes and gives focus back to the button, a tap outside or a choice closes it.
- */
 export function AccountMenu({ address, defaultOpen = false }: { address: string; defaultOpen?: boolean }) {
   const { chooseWallet, openAccount } = useWallet();
   const toast = useToast();

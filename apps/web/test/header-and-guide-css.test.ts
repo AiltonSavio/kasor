@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// QA S1, S9, P12, P16 (2026-11-30): the rules behind four layout findings, read from globals.css. Their measurements
-// (placeholder against real button, Next's box on every step) were taken in a browser; these keep the rules from drifting back.
-
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 const guide = readFileSync(new URL("../src/components/GuideProvider.tsx", import.meta.url), "utf8");
 const selectors = [...css.matchAll(/(?:^|\})\s*([^{}@][^{}]*)\{/g)].flatMap((m) =>

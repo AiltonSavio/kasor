@@ -1,7 +1,3 @@
-// Regressions from the physical Seeker run of 2026-11-26, with its own numbers:
-// Slowbro sold for $73 against a debt of 13.8168 USDC and 59.1832 USDC reached the wallet; the bets on Down and on UC Davis
-// Aggies read "Yes" in the list; two receipts said a bet was still open and no screen led to it; a simulated $10.83 win read
-// "paid to your wallet".
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -115,7 +111,6 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
     ]);
     expect(w.received).toBe("$59.18");
     expect(w.yes).toBe("Sell and receive $59.18");
-    // 73.00 − 13.82 = 59.18: the three figures reconcile to the cent
     expect(7300 - 1382).toBe(5918);
     expect(w.exact).toBe("Exactly 13.8168 USDC repays the Loan and 59.1832 USDC reaches your wallet.");
   });
@@ -267,7 +262,6 @@ describe("3. a bet stays findable after its Loan is repaid or its Card is sold",
 
   it("a bet whose Loan is still open is on its Card's row; one whose Loan has closed gets a row of its own", () => {
     expect(looseBets([down, aggies], [{ card: SLOWBRO, loanNumber: 9n }])).toEqual([down]);
-    // Slowbro borrowed again under a new Loan: the earlier Loan's bet is loose, the new Loan's is not
     expect(looseBets([aggies], [{ card: SLOWBRO, loanNumber: 10n }])).toEqual([aggies]);
     expect(looseBets([down, aggies], [])).toEqual([down, aggies]);
   });

@@ -14,7 +14,6 @@ import { CC_PROGRAM, fixtureAccount, USDC_MINT } from "./litesvm";
 const encode = (a: Address) => new Uint8Array(getAddressEncoder().encode(a));
 const u64 = (n: bigint) => new Uint8Array(new BigUint64Array([n]).buffer);
 
-/** A Quote in the shape of Collector Crypt's response, signed with a test key standing in for its signer. */
 export async function testQuote(
   signer: CryptoKeyPair,
   seller: Address,
@@ -23,7 +22,6 @@ export async function testQuote(
   expiresAt: bigint,
   quoteId = 4242n,
   memoLength?: number,
-  /** Mainnet's allow-listed destination and treasury, for the tests on mainnet's `cc_buyback`. */
   mainnet?: { destinationOwner: Address; treasury: Address },
 ): Promise<CollectorCryptSettleQuote> {
   const destinationOwner =

@@ -298,7 +298,6 @@ describe("the Draw builder and the Player's consent", () => {
     };
     const complete = { ...base, termsVersion: 3, maxFee: 300_000n, minDeadline: 5_000n };
     await expect(getDrawInstructions(complete)).resolves.toHaveLength(3);
-    // JavaScript callers do not get TypeScript's check, so each omission is tried at runtime.
     const withoutVersion = { ...base, maxFee: 300_000n, minDeadline: 5_000n } as unknown as typeof complete;
     const withoutFee = { ...base, termsVersion: 3, minDeadline: 5_000n } as unknown as typeof complete;
     const withoutDeadline = { ...base, termsVersion: 3, maxFee: 300_000n } as unknown as typeof complete;

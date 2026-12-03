@@ -1,4 +1,3 @@
-// DEV ONLY: the Reveal with a real devnet Card (the invented Glimmer Otter stand-in) and no wallet, for design checks.
 "use client";
 
 import { notFound } from "next/navigation";

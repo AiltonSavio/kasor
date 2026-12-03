@@ -1,9 +1,3 @@
-//! Shared fixtures and instruction builders for the pNFT tests. The builders write the instructions' bytes and account
-//! lists by hand, from the interface in `audit/pnft-interface-reconciled.md`, so they do not depend on the program's
-//! generated types: a test fails because the program is wrong, not because it could not be built.
-//!
-//! The real Token Metadata and Auth Rules binaries of one cluster are loaded (`PNFT_CLUSTER=mainnet` switches both and the
-//! rule set; devnet by default), with the real `cc_buyback` the other tests use.
 use super::*;
 use solana_sdk::{
     account::Account,
@@ -18,19 +12,13 @@ pub const TOKEN_METADATA: &str = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 pub const AUTH_RULES: &str = "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg";
 pub const ATA_PROGRAM: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 pub const SYSVAR_INSTRUCTIONS: &str = "Sysvar1nstructions1111111111111111111111111";
-/// The Metaplex Foundation Rule Set, the same address on both clusters.
 pub const FOUNDATION_RULE_SET: &str = "eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9";
-/// Collector Crypt's pNFT collection, the same address on both clusters.
 pub const PNFT_COLLECTION: &str = "CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf";
 pub const POLICY_RENT_DESTINATION_AT: usize = 1676;
 pub const POLICY_OTHER_KEY_AT: usize = 104;
-/// What an account created now costs, in lamports: (data + 128 bytes) at mainnet's 5,080 lamports a byte (SIMD-0437's
-/// current step), a 165-byte token account and an 80-byte TokenRecord. `harness.rs` checks them against the VM.
 pub const TOKEN_ACCOUNT_RENT: u64 = 1_488_440;
 pub const NEW_RECORD_RENT: u64 = 1_056_640;
-/// What the fixture's TokenRecord holds: it was created on devnet at the old 6,960 lamports a byte.
 pub const SOURCE_RECORD_RENT: u64 = 1_447_680;
-/// One signature, as the harness charges it.
 pub const SIGNATURE_FEE: u64 = 5_000;
 pub const STANDARD_PNFT: u8 = 1;
 
@@ -49,7 +37,6 @@ fn so(name: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|_| panic!("fixture {} is missing", path.display()))
 }
 
-/// One of the flat JSON account files in `fixtures/pnft/`: `pubkey`, `owner`, `lamports`, base64 `data`.
 pub fn pnft_account(file: &str) -> (Pubkey, Account) {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let path = fixtures_dir().join("pnft").join(format!("{file}.json"));
@@ -161,8 +148,6 @@ pub fn budget() -> Instruction {
     compute_budget_ix(1_400_000)
 }
 
-/// The addresses a pNFT instruction needs, derived from the mint. `rule_set` is what the instruction passes: the Metadata's
-/// named rule set, or `None` for the absent optional account.
 #[derive(Clone)]
 pub struct Keys {
     pub mint: Pubkey,
@@ -216,7 +201,6 @@ fn opt_w(key: Option<Pubkey>) -> AccountMeta {
     }
 }
 
-/// The six programs and the sysvar every transfer-making instruction ends with, in the program's order.
 fn transfer_tail() -> Vec<AccountMeta> {
     vec![
         r(tm()),
@@ -302,7 +286,6 @@ pub fn draw_pnft_ix(
     }
 }
 
-/// `repay`: the Config, the Pool's token account, the Player's USDC account and the USDC mint, needed for a drawn Loan.
 pub fn reclaim_pnft_ix(
     k: &Keys,
     payer: &Pubkey,
@@ -340,7 +323,6 @@ pub fn reclaim_pnft_ix(
     }
 }
 
-/// Everything `settle_pnft` reads. `player_destination` is the Player's USDC account, read only when the Player settles.
 pub struct SettleKeys {
     pub caller: Pubkey,
     pub payer: Pubkey,
@@ -433,9 +415,6 @@ pub fn forfeit_pnft_ix(
     }
 }
 
-/// A Config ready for lending, a Pool holding 300 USDC, one real devnet pNFT held by `player` (the token account's owner
-/// is the only patched byte string of the starting position), the real Metaplex programs of the cluster, and a policy
-/// whose three key positions (quote signer at 72, another key at 104, rent destination at 1676) hold three keys.
 pub struct PnftSetup {
     pub w: World,
     pub player: Keypair,
@@ -456,8 +435,6 @@ pub fn pnft_setup_with_player(player: Keypair) -> PnftSetup {
     pnft_on(w, player)
 }
 
-/// A pNFT held by `player` in an existing World (a Config, a funded Pool, a Treasury): the Metaplex programs and the pNFT's
-/// accounts are added, and the policy gets its three different keys.
 pub fn pnft_on(mut w: World, player: Keypair) -> PnftSetup {
     w.h.svm.add_program(tm(), &so("mpl_token_metadata"));
     w.h.svm
@@ -499,7 +476,6 @@ pub fn pnft_on(mut w: World, player: Keypair) -> PnftSetup {
     }
 }
 
-/// `pnft_setup` and the Player's Deposit, which must pass.
 pub fn pnft_deposited() -> PnftSetup {
     let mut s = pnft_setup();
     s.deposit().expect("a clean pNFT deposits");
@@ -535,7 +511,6 @@ impl PnftSetup {
         self.loan().map_or(1, |l| l.loan_number)
     }
 
-    /// The instructions of a Draw as the Player would sign them: compute budget, Ed25519 verification, the Draw.
     pub fn draw_ixs(&self, d: &PnftDraw) -> Vec<Instruction> {
         let quote = d.quote();
         let digest = quote_digest_for(
@@ -578,7 +553,6 @@ impl PnftSetup {
         self.w.h.send_logs(&player, &[&attestor], &ixs)
     }
 
-    /// Reclaim by the Player, paid for by `payer` (a different wallet), repaying when the Loan is drawn.
     pub fn reclaim(&mut self, payer: &Keypair, loan_number: u64) -> Result<Vec<String>, String> {
         let repay = self.loan().is_some_and(|l| l.principal > 0);
         let ix = reclaim_pnft_ix(
@@ -600,7 +574,6 @@ impl PnftSetup {
         who
     }
 
-    /// The Sale instructions: compute budget, the Ed25519 verification of the Quote, `settle_pnft`.
     pub fn settle_ixs(&self, sale: &PnftSale) -> Vec<Instruction> {
         let quote = sale.quote();
         let digest = quote_digest_for(
@@ -653,12 +626,10 @@ impl PnftSetup {
         }
     }
 
-    /// A Sale by the Player at the Quote's price, paid for by the Player.
     pub fn sale_by_player(&self, price: u64) -> PnftSale {
         PnftSale::new(self.player_key(), self.player_key(), price)
     }
 
-    /// A Sale by a stranger who also pays, after the Deadline has passed.
     pub fn sale_by_stranger(&mut self, price: u64) -> PnftSale {
         let stranger = self.funded(5_000_000_000);
         let again = Keypair::from_bytes(&stranger.to_bytes()).unwrap();
@@ -678,13 +649,11 @@ impl PnftSetup {
         self.w.h.send_logs(&caller, &[], &[budget(), ix])
     }
 
-    /// The time a forfeiture of this Loan opens.
     pub fn opening(&self) -> i64 {
         let l = self.loan().unwrap();
         l.window_end.max(l.drawn_at + 259_200) + 604_800
     }
 
-    /// Makes `key` an executable account owned by the upgradeable loader, with the program's own ELF as its program data.
     pub fn make_executable(&mut self, key: &Pubkey) {
         let data_address = Pubkey::new_unique();
         let elf = std::fs::read(
@@ -736,12 +705,10 @@ pub struct PnftDraw {
     pub window_end: i64,
     pub loan_number: Option<u64>,
     pub signed_asset: Option<Pubkey>,
-    /// Pads the Quote's memo to this many bytes.
     pub memo_len: Option<usize>,
 }
 
 impl PnftDraw {
-    /// 30 USDC against a Quote of 50 USDC, so the debt is 30.3 USDC.
     pub fn valid() -> Self {
         PnftDraw {
             principal: 30 * USDC,
@@ -771,13 +738,10 @@ pub struct PnftSale {
     pub quote_id: u64,
     pub loan_number: Option<u64>,
     pub rent_destination: Option<Pubkey>,
-    /// The price the Quote's signature covers, when it differs from the one sent (`authorize_and_pay` then refuses).
     pub signed_price: Option<u64>,
     pub signed_asset: Option<Pubkey>,
     pub player_destination: Option<Option<Pubkey>>,
-    /// The payer is the transaction's fee payer, so the caller pays no fee (the caller then only signs).
     pub payer_pays_fee: bool,
-    /// Pads the Quote's memo to this many bytes.
     pub memo_len: Option<usize>,
 }
 
@@ -823,7 +787,6 @@ pub fn assert_refused(result: Result<Vec<String>, String>, reason: &str, what: &
     );
 }
 
-/// Every address whose lamports the pNFT flows move, for before/after comparison.
 pub fn watched(s: &PnftSetup) -> Vec<(&'static str, Pubkey)> {
     vec![
         ("player", s.player.pubkey()),
@@ -853,9 +816,6 @@ pub fn pin_revision(h: &mut Harness, record: &Pubkey, revision: u64) {
     });
 }
 
-/// What the real Auth Rules binary does with an owner transfer out of a program-derived owner under each published
-/// revision of the Foundation rule set, found by running it (the spike): `None` passes, `Some(code)` fails with that
-/// Auth Rules error.
 pub fn old_revision_outcome(revision: u64) -> Option<&'static str> {
     match (cluster().as_str(), revision) {
         ("mainnet", 0 | 1) => Some("0x12"),
@@ -874,8 +834,6 @@ pub fn revisions_published() -> u64 {
     }
 }
 
-/// Copies the Foundation rule set account to a new address (a real account with the same revisions), points the Metadata at
-/// it and makes the instructions pass it. Token Metadata and Auth Rules judge the transfer by that account.
 pub fn repoint_to_clone(s: &mut PnftSetup) -> Pubkey {
     let clone = Pubkey::new_unique();
     let account = s.w.h.svm.get_account(&pk(FOUNDATION_RULE_SET)).unwrap();

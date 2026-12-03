@@ -3,13 +3,11 @@ import { describe, expect, it } from "vitest";
 
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
-/** Every selector (the text before a `{`) that names :hover. */
 const hoverSelectors = [...css.matchAll(/([^{}]+)\{/g)]
   .map((m) => m[1] ?? "")
   .filter((s) => s.includes(":hover"))
   .join("\n");
 
-// What can be pressed on the app's screens, from an inventory of every button, link and control on them (round 20).
 const PRESSABLE = [
   ".btn",
   ".outcome-btn",
@@ -36,8 +34,6 @@ const PRESSABLE = [
   ".story-x",
 ];
 
-/** Pressable but deliberately still under the pointer: the header's seal and "Kasor" (Ailton, 2026-11-26: "the logo on the top left
- * doesn't need to have a hover effect"). It keeps its keyboard focus ring. */
 const STILL = [".wordmark", ".wordmark-seal"];
 
 describe("on a desktop, everything pressable answers the pointer", () => {
@@ -50,8 +46,6 @@ describe("on a desktop, everything pressable answers the pointer", () => {
     expect(hoverSelectors).toContain(cls);
   });
 
-  // QA, 2026-11-27 (defect 8): the selected segment, the selected 50%, the selected tab and the active dot stood still: every
-  // hover rule for them said :not(.on). A selected segment or market is drawn by the indicator above it, so its hover is :has().
   it.each([".seg-c.on:hover", ".quick-pick.on:hover", ".tab.on:hover", ".dot.on:hover"])(
     "the selected control %s answers the pointer too",
     (sel) => {

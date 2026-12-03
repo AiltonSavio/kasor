@@ -5,7 +5,6 @@ import { createLimiter, limitMessage } from "./limiter";
 import { clientAddress } from "./rpcProxy";
 import { type Rpc, readVerdicts } from "./tokenVerdicts";
 
-/** The most that can be asked about: 100,000 USDC, far above any Pack or Loan. */
 const MAX_DUE = 100_000_000_000n;
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -19,14 +18,8 @@ function usableLocale(locale: string | null): string {
   }
 }
 
-/**
- * `GET /api/tokens/verdicts?wallet=<address>&due=<USDC base units>[&currency=brl][&locale=pt-BR]`: the wallet's tokens and
- * whether each can pay what it is short. Mainnet only, read-only; limited per address because each ask spends CoinGecko
- * requests.
- */
 export function createVerdictsRoute(deps: {
   coingecko: () => CoinGecko;
-  /** The mainnet RPC; without one every ask is answered 503. */
   rpc: Rpc | undefined;
   now?: () => number;
   perMinute?: number;

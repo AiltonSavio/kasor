@@ -1,4 +1,3 @@
-/** "just now", "5m ago", "3h ago", "2d ago" for a past time; empty for a missing or unreadable one. */
 export function timeAgo(iso: string | undefined, now: Date): string {
   const t = iso ? Date.parse(iso) : Number.NaN;
   if (Number.isNaN(t)) return "";

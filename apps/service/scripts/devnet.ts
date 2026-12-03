@@ -1,4 +1,3 @@
-// Helpers for the devnet scripts: RPC, key files, sending and confirming a wire transaction.
 import { readFileSync } from "node:fs";
 import {
   type Address,
@@ -27,7 +26,6 @@ export const cardFromEnv = (): Address => address(process.env.CARD ?? "");
 
 const json = (value: unknown) => JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
 
-/** Signs a base64 wire transaction as `signer`, sends it and waits until it is confirmed. */
 export async function signAndSend(wire: string, signer: KeyPairSigner): Promise<Signature> {
   const decoded = getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(wire)));
   const signed = await partiallySignTransaction([signer.keyPair], decoded);

@@ -1,7 +1,3 @@
-// Ticket 68: builds a Player's Phoenix open (deposit + Flight market order) for a throwaway wallet against live mainnet
-// data, twice: with the app's `phoenixOpenInstructions` and with Rise's own high-level client, the SDK the ticket 41
-// spike ran against Phoenix's mainnet programs. Prints PASS when every instruction matches byte for byte. Read only:
-// nothing is signed or sent.
 //   pnpm exec tsx scripts/check-phoenix-open.ts
 import {
   type Authority,
@@ -34,7 +30,6 @@ const ours = await phoenixOpenInstructions(exchange, {
   price,
 });
 
-// The same order through Rise's client: its packet carries the lots and limit ours computed.
 const ourPacket = ours.at(-1)?.data;
 if (!ourPacket) throw new Error("no order built");
 const packet = getPlaceMarketOrderDecoder().decode(ourPacket.slice(8));

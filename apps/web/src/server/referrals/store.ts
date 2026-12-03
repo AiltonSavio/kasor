@@ -1,5 +1,3 @@
-// The referral record (ticket 43): one SQLite file per network. A row is a referral code bound to one activity when it
-// started (a Purchase reserved, a Draw attested), then credited when the activity completed or dropped when it never will.
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
 
@@ -10,23 +8,18 @@ export type ReferralStatus = "pending" | "credited" | "void";
 
 export type Referral = {
   kind: ReferralKind;
-  /** A rip's Purchase id, or the hash of the attested Draw's message. */
   key: string;
   network: Network;
   code: string;
   wallet: string;
   card: string | null;
-  /** A borrow's Loan account, where its Draw is looked for. */
   loan: string | null;
-  /** A borrow's principal and fee as attested, in USDC base units. */
   principal: bigint | null;
   fee: bigint | null;
   boundAt: number;
   status: ReferralStatus;
-  /** What was credited: a rip's paid amount, a borrow's principal. */
   amount: bigint | null;
   signature: string | null;
-  /** When the activity completed: the Card's delivery, or the Draw's block time (ms). */
   convertedAt: number | null;
   voidReason: string | null;
 };
@@ -101,7 +94,6 @@ export function openReferralStore(options: { file: string; network: Network }) {
     network,
     close: () => db.close(),
 
-    /** Binds a code to an activity that has started; false when it was bound already (the first code keeps it). */
     bind(input: {
       kind: ReferralKind;
       key: string;
@@ -136,7 +128,6 @@ export function openReferralStore(options: { file: string; network: Network }) {
     pending: (): Referral[] => all("SELECT * FROM referrals WHERE status = 'pending' ORDER BY bound_at"),
     list: (): Referral[] => all("SELECT * FROM referrals ORDER BY bound_at, kind, key"),
 
-    /** Marks a pending activity completed. */
     credit(
       kind: ReferralKind,
       key: string,
@@ -148,7 +139,6 @@ export function openReferralStore(options: { file: string; network: Network }) {
       ).run(done.amount, done.signature ?? null, done.convertedAt, kind, key);
     },
 
-    /** Marks a pending activity as one that will never complete. */
     drop(kind: ReferralKind, key: string, reason: string) {
       db.prepare(
         "UPDATE referrals SET status = 'void', void_reason = ? WHERE kind = ? AND key = ? AND status = 'pending'",

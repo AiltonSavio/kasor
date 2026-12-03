@@ -3,7 +3,6 @@ import { MIN_GAP_SECONDS, shownForLoan } from "../src/lib/predict/rule";
 
 const HOUR = 3600n;
 const NOW = 1_795_000_000n;
-// A Loan with a full Deadline ahead: 64 hours from now.
 const DEADLINE = NOW + 64n * HOUR;
 
 describe("the time rule: a market closes at least 24 hours before the Loan's Deadline", () => {
@@ -64,14 +63,13 @@ describe("the time rule: a market closes at least 24 hours before the Loan's Dea
   });
 
   it("counts the gap from each Loan's own Deadline, so a Card borrowed against on its second day sees fewer markets", () => {
-    // One Card, one Deadline (64 hours after the pull); two Loans opened a day apart.
     const early = { now: NOW, deadline: DEADLINE };
     const late = { now: NOW + 24n * HOUR, deadline: DEADLINE };
     const closesAtHour20 = NOW + 20n * HOUR;
     const closesAtHour35 = NOW + 35n * HOUR;
-    const closesAtHour45 = NOW + 45n * HOUR; // inside the 24-hour gap before the Deadline
+    const closesAtHour45 = NOW + 45n * HOUR;
     expect(shownForLoan({ kind: "sports", closeTime: closesAtHour20, ...early })).toBe(true);
-    expect(shownForLoan({ kind: "sports", closeTime: closesAtHour20, ...late })).toBe(false); // already closed
+    expect(shownForLoan({ kind: "sports", closeTime: closesAtHour20, ...late })).toBe(false);
     expect(shownForLoan({ kind: "sports", closeTime: closesAtHour35, ...late })).toBe(true);
     expect(shownForLoan({ kind: "sports", closeTime: closesAtHour45, ...early })).toBe(false);
     expect(shownForLoan({ kind: "sports", closeTime: closesAtHour45, ...late })).toBe(false);
@@ -84,7 +82,6 @@ describe("the time rule: a market closes at least 24 hours before the Loan's Dea
     expect(shownForLoan({ kind: "crypto", closeTime: deadline - gap + 1n, now: NOW, deadline, gap })).toBe(
       false,
     );
-    // without it the real gap applies and nothing fits a 15-minute Loan
     expect(shownForLoan({ kind: "crypto", closeTime: NOW + 600n, now: NOW, deadline })).toBe(false);
   });
 });

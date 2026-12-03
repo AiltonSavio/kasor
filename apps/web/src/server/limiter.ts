@@ -1,6 +1,3 @@
-// A small sliding-window limiter: at most `max` hits per `windowMs` for each key. In memory, so each server process
-// counts for itself; a restart forgets. Used by the Attestor route; the starter drip keeps its own counts because it
-// must also remember them across a restart.
 export type LimitResult = { ok: true } | { ok: false; retryAfterSecs: number };
 
 export function createLimiter(options: { windowMs: number; max: number; now?: () => number }) {
@@ -16,7 +13,6 @@ export function createLimiter(options: { windowMs: number; max: number; now?: ()
   };
 
   return {
-    /** Counts one hit for `key` and says whether it is allowed. A refused hit is not counted. */
     hit(key: string): LimitResult {
       const at = now();
       const recent = (hits.get(key) ?? []).filter((t) => t > at - options.windowMs);
@@ -32,7 +28,6 @@ export function createLimiter(options: { windowMs: number; max: number; now?: ()
   };
 }
 
-/** One plain sentence for a refused hit. */
 export function limitMessage(retryAfterSecs: number): string {
   const wait =
     retryAfterSecs >= 90 ? `${Math.ceil(retryAfterSecs / 60)} minutes` : `${retryAfterSecs} seconds`;

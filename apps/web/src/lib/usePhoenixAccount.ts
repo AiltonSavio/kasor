@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { type PhoenixAccountStatus, phoenixAccountStatus } from "./phoenix";
 import { fetchPhoenixMarkPrice, fetchPhoenixTraderState } from "./phoenixDeps";
 
-/** The wallet's Phoenix account and SOL's price, for the ticket's note; both stay undefined until read or when unreadable. */
 export function usePhoenixAccount(wallet: string | undefined, enabled: boolean) {
   const [state, setState] = useState<{ status?: PhoenixAccountStatus; solPrice?: bigint }>({});
   useEffect(() => {

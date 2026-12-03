@@ -1,9 +1,5 @@
-// Fails when a client chunk carries the RPC provider's key or a CoinGecko key. Run after a production `next build` made with
-// the server's settings:
-//
 //   RPC_UPSTREAM_URL=<value> COINGECKO_PRO_API_KEY=<value> COINGECKO_DEMO_API_KEY=<value> \
 //     node scripts/check-client-secrets.mjs [.next/static]
-//
 // A chunk fails if it holds the text `api-key` (CoinGecko's headers `x-cg-pro-api-key` and `x-cg-demo-api-key` contain it),
 // a variable's name, or a value itself (the whole RPC URL, the part after `api-key=`, each CoinGecko key). No value is ever
 // printed.
@@ -19,10 +15,6 @@ function* chunks(dir) {
   }
 }
 
-/**
- * The texts a client chunk must not hold: [what, text] pairs. `upstream` is the value of RPC_UPSTREAM_URL and `coingeckoKeys`
- * the values of the CoinGecko keys, when known.
- */
 export function forbidden(upstream, coingeckoKeys = []) {
   const list = [
     ["the text api-key", "api-key"],
@@ -43,7 +35,6 @@ export function forbidden(upstream, coingeckoKeys = []) {
   return list;
 }
 
-/** Every forbidden text found under `dir`, with the file it was found in. */
 export function findSecrets(dir, upstream, coingeckoKeys = []) {
   const found = [];
   for (const file of chunks(dir)) {

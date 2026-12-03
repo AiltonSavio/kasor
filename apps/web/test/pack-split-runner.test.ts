@@ -1,5 +1,3 @@
-// Ticket 77, ADR 0006/0007: the server's split runner. Each tick reads every split from the chain and takes the one step its
-// state and deadlines allow. Collector Crypt and the chain are fakes; the chain's actions are recorded.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +12,6 @@ const USDC = 1_000_000n;
 const NOW = 1_800_000_000;
 const ANA = "Ana1111111111111111111111111111111111111111";
 const BEN = "Ben1111111111111111111111111111111111111111";
-// a real devnet delivery: Collector Crypt sending split 4's Card to the split (fixture)
 /** The memo as Collector Crypt's answers name it; the chain writes it with ":open" after it. */
 const ANSWER_MEMO = delivery.memo;
 const MEMO = `${ANSWER_MEMO}:open`;
@@ -44,7 +41,6 @@ function split(over: Partial<SplitView>): SplitView {
   };
 }
 
-/** Collector Crypt's openPack answer for the fixture pull with this Card name. */
 function opened(cardName: string): CcAnswer {
   const pull = fixture.pulls.find((p) => p.attributes.some((a) => a.value === cardName));
   if (!pull) throw new Error(cardName);
@@ -243,7 +239,6 @@ describe("confirming the Card", () => {
   });
 
   it("does not confirm a pNFT the split cannot hand over, and says so", async () => {
-    // the real delivery made into a pNFT one, which the shared delivery check accepts
     const tx = structuredClone(delivery.transaction) as {
       meta: Record<string, unknown>;
       transaction: { message: { instructions: Record<string, unknown>[] } };
@@ -264,7 +259,6 @@ describe("confirming the Card", () => {
   });
 
   it("does not confirm a legacy NFT pull, which is a Token Metadata transfer and not a Core one, and says so", async () => {
-    // Collector Crypt's own `nft` standard: the delivery check cannot tell it from a pNFT, and the split hands over Core only
     const tx = structuredClone(delivery.transaction) as {
       meta: Record<string, unknown>;
       transaction: { message: { instructions: Record<string, unknown>[] } };
@@ -360,7 +354,6 @@ describe("confirming the Card", () => {
   });
 
   it("reads a Card with no Card Name trait (as devnet Cards come) by its full metadata name", async () => {
-    // split 5's devnet answer had 17 traits and no Card Name; its json_name held the whole name
     const bare = opened("Gloom");
     const body = bare.body as {
       nftWon: { content: { metadata: { json_name?: string; attributes: { trait_type: string }[] } } };
@@ -385,7 +378,6 @@ describe("confirming the Card", () => {
   });
 
   it("decides a value question from Collector Crypt's Quote, as the program checks it", async () => {
-    // $50 pack, 85% buyback: a $42.50 Quote is a $50 Card, so it beats the pack
     const s = paid({ question: "beat-the-pack", bounds: [0n, 50n * USDC] });
     const quote = {
       price: "42500000",
@@ -397,7 +389,7 @@ describe("confirming the Card", () => {
     };
     const asked: string[][] = [];
     const { runner, actions } = harness([s], {
-      openPack: async () => opened("Gloom"), // insured at $35: the metadata alone would say it lost
+      openPack: async () => opened("Gloom"),
       quote: async (seller, card) => {
         asked.push([seller, card]);
         return { status: 200, body: { quote } };

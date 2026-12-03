@@ -1,4 +1,3 @@
-// A real touch drag on the 3D rip, in a phone-sized browser with a mobile user agent and touch input (not mouse events).
 // Run with the dev server up: BASE_URL=http://localhost:3113 node scripts/check-rip3d-touch.mjs [--cdp ws://...]
 // It drives Chrome over the DevTools protocol (Input.dispatchTouchEvent), so it needs a Chromium with remote debugging:
 // the agent-browser session's `get cdp-url` gives one. Exits 1 when a drag does not tear.
@@ -87,7 +86,6 @@ async function drag(label, from, to, steps = 18, stepMs = 16, expectTear = true)
   return { label, expectTear, phaseAfterDrag: phase, ...end, torn, ok: expectTear ? torn && end.gone : !torn && !end.gone && end.scrollY === 0 };
 }
 
-/** The seal splits under the finger: at three finger positions the visible tear front is where the finger is. */
 async function tracking() {
   await openPack("pack=50");
   await sleep(600);
@@ -114,7 +112,6 @@ async function tracking() {
   return { label: "the tear's front follows the finger at 30%, 60% and 90% of the seal", seen, ok };
 }
 
-/** The teal pack makes premature amber tape visible in a canvas readback, even when the CSS crown is hidden. */
 async function revealCrown() {
   await openPack("manual=1&pack=25");
   await evalJs("window.__rip3d.advance(0)");
@@ -193,12 +190,6 @@ async function revealCrown() {
 
 }
 
-/**
- * Hitches on a phone came from work done for the first time in the middle of the sequence: a program compiled, a texture or
- * buffer uploaded. The scene warms everything before the tear. This runs the whole sequence on a fixed clock and fails when
- * any frame after the first creates a GPU program, texture or geometry, or spends more than the budget in script.
- * (Render time is not counted: this browser draws in software.)
- */
 async function frameBudget() {
   await openPack("manual=1&pack=50");
   await evalJs("window.__rip3d.advance(0)");
@@ -219,10 +210,6 @@ async function frameBudget() {
     ok: r.frames > 300 && r.created.length === 0 && r.worstScriptMs < 40 };
 }
 
-/**
- * After the hand-over the Card's screen belongs to the Player: its buttons must be what is under a finger, 100 ms after the hand-over
- * begins and after the overlay has gone, and a real tap on Keep must reach it. Before it, the overlay still takes the tear.
- */
 async function handOverTouches() {
   await openPack("manual=1&pack=50");
   await evalJs("window.__rip3d.advance(0)");
@@ -237,7 +224,7 @@ async function handOverTouches() {
     rip.advance(16);
     for (let i = 0; i < 5; i++) rip.advance(16);
   })()`);
-  await sleep(120); // the page's own state catches up, as it would in the next frames
+  await sleep(120);
   const probe = `(() => {
     const keep = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Keep");
     if (!keep) return null;

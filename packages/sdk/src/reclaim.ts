@@ -46,7 +46,6 @@ export async function getReclaimUndrawnInstruction(input: {
   expectedLoanNumber: bigint;
 }) {
   const instruction = await getReclaimInstructionAsync({ ...input, config: KASOR_PROGRAM_ADDRESS });
-  // The slot holds the program's own address, which a transaction cannot carry as a writable account.
   return {
     ...instruction,
     accounts: instruction.accounts.map((meta) =>

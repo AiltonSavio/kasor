@@ -11,10 +11,8 @@ use solana_sdk::{
 const WEEK: i64 = 604_800;
 const HOUR_SECS: i64 = 3_600;
 const DAY: i64 = 86_400;
-/// The fee the harness charges the caller for one signature.
 const FEE: u64 = 5_000;
 
-/// A drawn Loan, a stranger who can call `forfeit`, and the Treasury the Config names.
 struct Fx {
     s: Setup,
     caller: Keypair,
@@ -118,9 +116,6 @@ fn is_closed(s: &Setup, key: &Pubkey) -> bool {
         .is_none_or(|a| a.data.is_empty() && a.lamports == 0)
 }
 
-// ---------------------------------------------------------------- when it opens
-
-/// Times are written out, not derived from the Loan: a Loan drawn at `NOW`.
 #[test]
 fn forfeit_is_refused_one_second_before_the_opening_time_and_allowed_at_it() {
     for (window_end, opening_at) in [
@@ -190,10 +185,6 @@ fn a_wrong_loan_number_is_refused() {
     forfeit(&mut f, 1).unwrap();
 }
 
-// ---------------------------------------------------------------- what it does
-
-/// A Drawn version 3 Loan next to a Config with no Treasury (written straight into the account, since `draw` would
-/// refuse): `forfeit` must not send the Card to the all-zero address.
 #[test]
 fn a_forfeiture_is_refused_while_the_treasury_is_unset() {
     let mut f = fx();
@@ -411,7 +402,6 @@ fn a_frozen_card_fails_the_forfeiture_and_leaves_the_loan_and_the_players_rights
         .expect("the Player can still Reclaim");
 }
 
-/// A Loan of a version that is not on the list has no Reclaim either: version 2 was the Default Sale's and is retired.
 #[test]
 fn a_loan_of_a_retired_or_unknown_version_cannot_be_reclaimed_or_forfeited() {
     for version in [0u8, 2, 4, 255] {
@@ -435,8 +425,6 @@ fn a_loan_of_a_retired_or_unknown_version_cannot_be_reclaimed_or_forfeited() {
         refused(&mut f, 1, "UnknownLoanVersion");
     }
 }
-
-// ---------------------------------------------------------------- the exits, in both orders
 
 #[test]
 fn a_reclaim_that_lands_first_keeps_the_card_with_the_player_and_forfeit_then_finds_no_loan() {
@@ -492,7 +480,6 @@ fn after_a_forfeiture_reclaim_finds_no_loan_and_the_card_stays_with_the_treasury
     assert_eq!(f.s.w.h.card_owner(), f.treasury.pubkey());
 }
 
-/// The Card is forfeited, then the Treasury sends it to a second Player, who borrows against it again.
 fn second_loan_on_the_forfeited_card(f: &mut Fx, quote_id: u64) {
     let second = Keypair::new();
     f.s.w.h.fund(&second.pubkey(), 2_000_000_000);
@@ -554,7 +541,6 @@ fn a_forfeited_card_the_treasury_lends_on_again_never_shares_money_with_the_firs
     assert_eq!(f.s.w.h.card_owner(), f.treasury.pubkey());
 }
 
-/// A forfeit signed for Loan 1 must not forfeit Loan 2 of the same Card: the signed bytes are sent after Loan 2 opens.
 #[test]
 fn a_forfeit_signed_for_one_loan_is_refused_after_the_card_is_reclaimed_and_deposited_again() {
     let mut f = fx();
@@ -603,8 +589,6 @@ fn a_forfeit_signed_for_one_loan_is_refused_after_the_card_is_reclaimed_and_depo
     assert_eq!(snapshot(&f), before);
     assert_eq!(loan(&f.s.w, &f.s.card).unwrap().loan_number, 2);
 }
-
-// ---------------------------------------------------------------- the receipt account
 
 #[test]
 fn an_absent_receipt_account_is_not_created() {
@@ -673,8 +657,6 @@ fn damage_claim(f: &mut Fx, how: &str) {
     }
 }
 
-/// Every Claim state with every receipt state: the Card always reaches the Treasury and the Loan always closes; an empty
-/// receipt always closes to the caller; a balance moves only into a Claim account that can receive it.
 #[test]
 fn every_claim_and_receipt_state_forfeits_whole_and_pays_the_right_party() {
     let claims = ["healthy", "frozen", "closed", "another owner", "wrong mint"];
@@ -747,8 +729,6 @@ fn every_claim_and_receipt_state_forfeits_whole_and_pays_the_right_party() {
     }
 }
 
-/// An empty receipt account closes to the caller even when the Claim account cannot receive; the Player's lamports rise
-/// by exactly the Loan's rent and the caller's by the receipt account's rent (less the fee).
 #[test]
 fn an_empty_receipt_account_closes_to_the_caller_even_when_the_claim_account_cannot_receive() {
     for how in ["frozen", "closed", "another owner"] {
@@ -782,8 +762,6 @@ fn an_empty_receipt_account_closes_to_the_caller_even_when_the_claim_account_can
     }
 }
 
-/// Pins the documented rule that USDC left in a receipt account goes to the Player of whichever Loan next sweeps it.
-/// Here it is left by a forfeiture while the first Player's Claim account is frozen.
 #[test]
 fn a_receipt_balance_left_by_one_loan_goes_to_the_player_of_the_next_loan_that_sweeps_it() {
     let mut f = fx();
@@ -811,10 +789,6 @@ fn a_receipt_balance_left_by_one_loan_goes_to_the_player_of_the_next_loan_that_s
     assert_eq!(f.s.w.h.token_balance(&first_claim), first_balance);
 }
 
-// ---------------------------------------------------------------- an executable Player account
-
-/// Marks the Player's wallet address as an executable account owned by the upgradeable loader, as if its keypair had
-/// been used as a program id after the wallet was emptied.
 fn make_player_executable(s: &mut Setup) {
     let key = s.player.pubkey();
     let mut account = s.w.h.svm.get_account(&key).unwrap();
@@ -840,9 +814,6 @@ fn a_forfeiture_still_works_when_the_players_account_has_become_executable() {
     assert_eq!(lamports(&f.s, &f.s.player.pubkey()), player + rent);
 }
 
-// ---------------------------------------------------------------- further cases
-
-/// Removing `has_one = player` would pass every other test: a stranger's account named as the Player is refused.
 #[test]
 fn another_account_named_as_the_player_is_refused() {
     let mut f = fx();
@@ -857,7 +828,7 @@ fn another_account_named_as_the_player_is_refused() {
         1,
     );
     assert_eq!(ix.accounts[3].pubkey, f.s.player.pubkey());
-    ix.accounts[3].pubkey = other; // only the Player account changes; the Claim account is still the real one's
+    ix.accounts[3].pubkey = other;
     let caller = Keypair::from_bytes(&f.caller.to_bytes()).unwrap();
     let before = snapshot(&f);
     let error =
@@ -870,8 +841,6 @@ fn another_account_named_as_the_player_is_refused() {
     assert_eq!(f.s.w.h.card_owner_of(&f.s.card), f.s.custody);
 }
 
-/// The compute units of the three receipt paths of `forfeit`, with a fixed Player key: the address searches cost by their
-/// bump, so the figures are the same in every run (the README quotes them).
 #[test]
 fn a_forfeiture_stays_within_the_compute_budget_on_every_receipt_path() {
     for (path, receipt_amount, swept) in [
@@ -904,8 +873,6 @@ fn a_forfeiture_stays_within_the_compute_budget_on_every_receipt_path() {
     }
 }
 
-/// A token account at the canonical receipt address that is not a USDC account of the Custody is refused, whichever way
-/// it is wrong, and nothing changes.
 #[test]
 fn a_receipt_account_of_the_wrong_mint_or_the_wrong_authority_is_refused() {
     for (what, mint, owner) in [
@@ -924,8 +891,6 @@ fn a_receipt_account_of_the_wrong_mint_or_the_wrong_authority_is_refused() {
     }
 }
 
-/// The Card cannot be moved after the receipt was swept in the same instruction: everything rolls back, the funded
-/// receipt account included.
 #[test]
 fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     let mut f = fx();
@@ -986,10 +951,6 @@ fn a_failed_card_transfer_after_a_funded_sweep_leaves_the_receipt_as_it_was() {
     assert_eq!(loan(&f.s.w, &f.s.card).unwrap().state, LoanState::Drawn);
 }
 
-/// an executable, loader-owned Player account together with a receipt account that can be closed.
-/// The receipt account closes to the caller and only the Loan's rent reaches the Player, so nothing is ever credited to
-/// the Player's wallet by a call into another program (the runtime does not copy an executable account's balance back
-/// after such a call, which made the first version fail with `UnbalancedInstruction`).
 fn executable_player_with_a_receipt(amount: u64) {
     let mut f = fx();
     make_player_executable(&mut f.s);
@@ -1036,8 +997,6 @@ fn an_executable_player_with_a_funded_receipt_account_is_credited_only_the_loans
     executable_player_with_a_receipt(7);
 }
 
-/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
-/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
 fn only_the_first_error(error: &str, first: &str, second: &str) {
     assert!(error.contains(first), "expected {first}, got\n{error}");
     assert!(
@@ -1099,7 +1058,6 @@ fn order_forfeit_checks_the_treasury_before_the_time() {
     only_the_first_error(&error, "TreasuryNotSet", "ForfeitNotOpen");
 }
 
-/// Core forfeiture refuses a Loan of another standard even past its opening time; the Card stays in the Custody.
 #[test]
 fn a_loan_of_another_standard_is_not_forfeited_by_the_core_instruction() {
     for standard in [1u8, 2, 255] {

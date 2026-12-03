@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# Mutation check. Runs the whole clean ./scripts/test.sh first, then one mutant at a time, rebuilt and tested whole.
 # ONE RUN AT A TIME on a machine, and nothing else may touch the tree while it runs.
-# Exits non-zero when: the tree was not clean to start with or a `.orig` file is left over; the clean run fails; a mutant
-# pattern does not match exactly once; a mutant is MISSED (the tests pass); a mutant makes the tests fail without naming
-# a failing test; a build fails for any reason but the version assertion; the final rebuild fails; or the sources differ
-# from what they were at the start. The sources are restored on exit, interruption included.
 # `CHECK_ONLY=1 ./scripts/recheck-mutants.sh` only checks that every pattern matches exactly once.
-# Every run prints how many mutants it selected and how many it completed (reached a verdict for), and exits non-zero
-# when it selected none (an `ONLY` filter that matches nothing must not look like a pass) or completed fewer than it
-# selected.
 # Stale build output: cargo rebuilds a crate only when a source file is newer than its last build, and a tree copied with
 # preserved modification times (rsync -a, git checkout) can carry sources older than the `target/` directory of an earlier
 # commit, so a build could reuse a binary that does not contain the sources under test. Before the clean run every source
@@ -45,13 +37,10 @@ restore() {
 }
 trap 'restore' EXIT
 trap 'restore; exit 130' INT TERM
-# Prints how many times <old> occurs in <file>.
 occurrences() { python3 -c "import sys;print(open(sys.argv[1]).read().count(sys.argv[2]))" "$1" "$2"; }
 apply() { python3 -c "import sys;p,a,b=sys.argv[1:];s=open(p).read()
 if s.count(a)!=1: sys.exit(1)
 open(p,'w').write(s.replace(a,b,1))" "$@"; }
-# run_mutant <name> <test|build> <file> <old> <new> [<file> <old> <new>]...
-# `build` means the build must fail with only the version assertion's error; `test` means a test must fail.
 run_mutant() {
   local name=$1 expect=$2; shift 2
   # ONLY=<regex> runs just the mutants whose name matches, for checking new ones; the full run never sets it.
@@ -83,7 +72,6 @@ run_mutant() {
       else
         cargo test -q -p kasor --no-fail-fast >"$LOG-$name-test.log" 2>&1
         rc=$?
-        # A name counts only when it is listed under a `failures:` heading, after cargo printed `test result: FAILED`.
         failed=$(awk '/^failures:$/{in_list=1; next} /^$/{in_list=0} in_list && /^    [a-z_0-9]+$/{gsub(/ /,""); print}' "$LOG-$name-test.log" | sort -u | tr '\n' ' ')
         if [ $rc -eq 0 ]; then echo "$name: MISSED"; status=1
         elif ! grep -q '^test result: FAILED' "$LOG-$name-test.log" || [ -z "$failed" ]; then
@@ -118,13 +106,10 @@ if [ "${CHECK_ONLY:-}" != 1 ]; then
   echo "clean run first: ./scripts/test.sh"
   if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
   echo "clean run passes"
-  # The build and the tests can rewrite a file of the hashed set (cargo rewrites a stale Cargo.lock): hash again.
   after_clean=$(./scripts/source-hash.sh) || { echo "hashing the sources after the clean run failed"; exit 1; }
   [ "$after_clean" = "$EXPECTED_SOURCE_HASH" ] || { echo "the clean run changed the sources: source hash $after_clean differs from EXPECTED_SOURCE_HASH"; exit 1; }
 fi
 
-# Not here, on purpose: removing the explicit `amount <= forfeited_unpaid` check in repay_forfeited is an equivalent mutant.
-# The later `checked_sub` fails with the same error and the whole transaction, transfer included, rolls back.
 VERSIONS="[VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant list-loses-1 test $S/state.rs "$VERSIONS" "[VERSION_WITH_FORFEIT, VERSION_WITH_FORFEIT];"
 run_mutant current-version-missing-from-list build $S/state.rs "$VERSIONS" "[VERSION_WITHOUT_FORFEIT, VERSION_WITHOUT_FORFEIT];"

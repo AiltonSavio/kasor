@@ -1,5 +1,3 @@
-// Ticket 77: a Borrow that pays for a Pack Split seat. The Attestor is asked for the Draw with the seat in the same
-// transaction, the browser checks that Draw against the seat before the wallet signs, and the outcome names the split.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({
@@ -140,7 +138,6 @@ describe("a Borrow that pays for a Pack Split seat", () => {
   });
 
   it("says the seat went when the transaction failed as a whole, and does not run the same seat again", async () => {
-    // the Draw and the join are one transaction: when it did not land, nothing was borrowed
     hoisted.sendError = new TransactionExpired();
     const out = await run();
     expect(out).toMatchObject({ ok: false, seatGone: true });

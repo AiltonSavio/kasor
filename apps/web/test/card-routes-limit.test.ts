@@ -8,7 +8,6 @@ const from = (ip: string | undefined) =>
     headers: ip ? { "x-forwarded-for": `${ip}, 10.0.0.1` } : {},
   });
 
-// Re-review: neither Card route had a limit, so one browser could make our server ask Collector Crypt without end.
 describe("how often one address may ask the Card routes", () => {
   it("lets through its limit in a minute, then refuses with 429 and when to try again; other addresses are not affected", () => {
     let now = 0;
@@ -28,7 +27,6 @@ describe("how often one address may ask the Card routes", () => {
 
   it("both routes count against it, before anything is read", async () => {
     const ip = "9.9.9.9";
-    // a made-up address answers 404 without asking Collector Crypt, so this spends the allowance and nothing else
     const params = { params: Promise.resolve({ card: "not-a-card" }) };
     for (let i = 0; i < CARD_ROUTE_MAX_PER_MINUTE; i++) {
       const res = await (i % 2 ? dataRoute : pictureRoute)(from(ip), params);

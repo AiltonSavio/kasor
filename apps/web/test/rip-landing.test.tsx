@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 118 (Ailton's Seeker, 2026-12-02): the Card was delivered, but the router's move to the Card's screen never committed,
-// and the rip waited on "Your Card is on its way" for over 10 minutes. A rip whose move does not arrive must not wait forever.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -70,7 +68,6 @@ afterEach(() => {
 
 const deliverWithoutArriving = async () => {
   const rip = rips.begin(PACK, { walletName: "Seeker" });
-  // the router takes the move and never commits it: the address stays on the packs
   await act(async () => rip.deliver(REVEAL, () => undefined));
 };
 
@@ -82,7 +79,6 @@ it("says where the Card is and loads the Card's screen itself when the move to i
   await act(async () => vi.advanceTimersByTime(1000));
   expect(seen.at(-1)?.cardHref).toBe(`/cards/${CARD}`);
   expect(loads).toEqual([`/cards/${CARD}`]);
-  // once: the page load is in flight, it is not asked for again
   await act(async () => vi.advanceTimersByTime(LANDING_WAIT_MS * 3));
   expect(loads).toHaveLength(1);
 });

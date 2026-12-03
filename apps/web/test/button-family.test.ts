@@ -2,15 +2,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Ticket 48: one way to make a button. Every button, chip and button-like control is drawn by components/Button.tsx and styled
-// by the block of globals.css between the two button-family markers. These checks fail when a screen draws its own.
-
 const root = new URL("../src/", import.meta.url).pathname;
 const css = readFileSync(join(root, "app/globals.css"), "utf8");
 const family = /\/\* button-family:start \*\/[\s\S]*?\/\* button-family:end \*\//;
 const outside = css.replace(family, "");
 
-/** A class that names a button, chip or segmented control. Dots, sliders and tags are not buttons. */
 const BUTTONISH =
   /(^|[\s,>+~(:])\.(btn|btn-[\w-]+|[\w-]+-btn|button|pill|chip|seg-c|segmented-c|quick-pick|outcome-btn|answer-key|market-chip|dialog-x|back-arrow|info-btn|story-x|story-back|card-lightbox-close)(?![\w-])/;
 
@@ -22,7 +18,6 @@ const rules = [...outside.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
 const USE =
   "Draw it with <Button> from components/Button.tsx (a variant and a size), not with a class of its own.";
 
-/** The opening tags of the given JSX elements, with their attribute text (arrow functions in props contain `>`, so this walks braces). */
 function openingTags(text: string, tags: string[]): { tag: string; attrs: string }[] {
   const found: { tag: string; attrs: string }[] = [];
   const start = new RegExp(`<(${tags.join("|")})(?=[\\s/>])`, "g");
@@ -45,7 +40,6 @@ function openingTags(text: string, tags: string[]): { tag: string; attrs: string
   return found;
 }
 
-/** The class names a tag's `className` writes out: the words of its string literals, without `${...}` pieces. */
 function classNames(attrs: string): string[] {
   const at = attrs.search(/\bclassName=/);
   if (at < 0) return [];
@@ -63,7 +57,6 @@ const clickable = new Set(
   allTsx.flatMap((f) => openingTags(readFileSync(f, "utf8"), ELEMENTS).flatMap((t) => classNames(t.attrs))),
 );
 
-/** The class names and element of the last compound of each selector in a comma list: what the rule paints. */
 function subjects(selector: string): { classes: string[]; element: string }[] {
   return selector
     .split(",")
@@ -80,7 +73,6 @@ function subjects(selector: string): { classes: string[]; element: string }[] {
 
 const GRADIENT = /-gradient\(/;
 
-/** Rules outside the family that paint a gradient on something a Player taps: a class used by a button or link, or `button`. */
 const gradientButtons = rules
   .filter((r) => GRADIENT.test(r.body))
   .filter((r) =>
@@ -157,10 +149,6 @@ describe("no screen writes a button class by hand", () => {
   });
 });
 
-/**
- * The raw `<button>` elements that stay, by file and first class: each is a control that is not a Button (a tab, a row, a menu
- * entry, a dot, an icon-only close, an image's hit area, a link-looking line). `count` is how many the file holds.
- */
 const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
   "app/dev/rip3d/page.tsx (no class)": {
     count: 2,

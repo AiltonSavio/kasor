@@ -44,7 +44,6 @@ describe("adding a market to our market table", () => {
     };
     const all = await pmMarketTableAddresses(market);
     expect(await marketTableAdditions(market, [])).toEqual(all);
-    // the DAO's fee account is shared by every market in this currency: a second market adds the rest
     expect(await marketTableAdditions(market, [all[4] as never, keys[5] as never])).toEqual(
       all.filter((_, i) => i !== 4),
     );

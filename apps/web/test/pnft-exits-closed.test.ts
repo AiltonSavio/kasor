@@ -1,6 +1,3 @@
-// Closing new pNFT lending must never block a way out. Repay, Take back and Give up on a pNFT Loan already open work while
-// the capabilities answer says `pnft: false`, for each reason it can be false: the reviewed revision has moved, the deployed
-// cc_buyback differs, the gate is off, or one read of the chain failed. The capabilities here are the server's real answer.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { decodePnftMetadata, getPnftLookupTableAddresses } from "@kasor/sdk";

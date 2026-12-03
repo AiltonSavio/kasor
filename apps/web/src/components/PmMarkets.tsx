@@ -20,7 +20,6 @@ type Feed = { markets: Market[]; closed?: string[] };
 const label = { yes: "Yes", no: "No" };
 const cents = (price: number) => `${(price * 100).toFixed(1)}¢`;
 
-/** The rule a market resolves by, under its title: one sentence and a link anyone can open to check it. */
 export function RuleLine({
   market,
   withSource,
@@ -28,7 +27,6 @@ export function RuleLine({
 }: {
   market: Market;
   withSource?: boolean;
-  /** Put the data source behind an info button after the link instead of in the sentence. */
   sourceInfo?: boolean;
 }) {
   const rule = market.rule;
@@ -45,7 +43,6 @@ export function RuleLine({
   );
 }
 
-/** Re-renders each second so a countdown moves; a fixture keeps the time it was given. */
 export function useSecondTick(live: boolean) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -127,7 +124,6 @@ export function PmMarkets({
   busy: boolean;
   disabled: boolean;
   onBuy: (pick: PmPick) => void;
-  /** The Borrow ticket's way back to Perps; the wallet's own bets have no Perps to go back to. */
   onBackToPerps?: () => void;
   fixture?: Market[];
   network?: Network;

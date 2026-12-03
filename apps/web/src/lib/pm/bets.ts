@@ -7,7 +7,6 @@ const QUICK_DOLLARS = [5n, 10n, 15n] as const;
 
 export type QuickBet = { label: string; amount: bigint; disabled: boolean; selected: boolean };
 
-/** The $5, $10, $15 and Max buttons: each sets its exact amount, and is off when the amount is outside what the Card (or wallet) allows. Max is the top of the range. */
 export function quickBets(
   range: { min: bigint; max: bigint } | undefined,
   current: bigint | undefined,
@@ -23,7 +22,6 @@ export function quickBets(
   }));
 }
 
-/** Whether a Loan offers this market: on mainnet only when the market closes at least the gap before the Deadline. */
 export function offeredOnLoan(
   market: Pick<Market, "end">,
   deadline: bigint | undefined,
@@ -33,7 +31,6 @@ export function offeredOnLoan(
   return BigInt(market.end) + pmGapSecondsFor(network) <= deadline;
 }
 
-/** Time left to close in a short figure: "1d 2h", "3h 12m", "2m 05s", "45s", then "Closed". */
 export function closesCountdown(end: number, now: number): string {
   const left = Math.floor(end - now);
   if (left <= 0) return "Closed";
@@ -47,7 +44,6 @@ export function closesCountdown(end: number, now: number): string {
   return `${seconds}s`;
 }
 
-/** The order that spends `amount` of the owner's USDC (a Loan's, or the wallet's own) on the pick. */
 export const buyOrder = (owner: string, pick: PmPick, amount: bigint): Order => ({
   kind: "buy",
   market: pick.market,
@@ -63,7 +59,6 @@ export type DirectBetDeps<Signed> = {
   maybeLanded?: (error: unknown) => boolean;
 };
 
-/** A wallet's bet with its own USDC on a market, with no Card or Loan: the order is built for the wallet, signed once and confirmed. */
 export async function placeDirectBet<Signed>(
   owner: string,
   pick: PmPick,

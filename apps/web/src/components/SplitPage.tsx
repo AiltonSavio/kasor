@@ -30,7 +30,6 @@ import { SplitRip, splitRipSeen } from "./SplitRip";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
 
-/** How often the split is read again until its end. */
 const READ_EVERY_MS = 4_000;
 const ENDED: readonly SplitStage[] = ["won", "lost", "decided", "refunded", "reimbursed"];
 const STEPS: { stage: SplitStage; label: string }[] = [
@@ -45,10 +44,6 @@ const MONEY_BACK: Partial<Record<SplitStage, string>> = {
   reimbursed: "No Card came out. Everyone was paid back.",
 };
 
-/**
- * A Pack Split's own screen (ticket 77): the seats around the pack while it fills and runs (mockup 2A), then the Card and
- * whose it is (mockup 3A). A shared link opens it, and a visitor with a wallet can take a free seat here.
- */
 export function SplitPage({ split: address }: { split: string }) {
   const { wallet, openConnect } = useWallet();
   const [split, setSplit] = useState<SplitSummary | null>();
@@ -98,7 +93,6 @@ export function SplitPage({ split: address }: { split: string }) {
     void loadCardInfo(decided).then(setCard, () => undefined);
   }, [decided]);
 
-  // a holder sees the Card come out of the pack once, as a rip shows it; the result's words follow it onto the stage
   const [rip, setRip] = useState<"on" | "handed" | "done">();
   const holderResult = decided !== undefined && (screen?.stage === "won" || screen?.stage === "lost");
   useEffect(() => {
@@ -142,9 +136,7 @@ export function SplitPage({ split: address }: { split: string }) {
         await navigator.clipboard.writeText(url);
         setCopied(true);
       }
-    } catch {
-      // the share sheet was closed
-    }
+    } catch {}
   }
 
   if (screen.card !== undefined && screen.winner !== undefined) {
@@ -157,7 +149,6 @@ export function SplitPage({ split: address }: { split: string }) {
         card={card}
         rip={rip}
         onHandOver={() => {
-          // the result starts at its top, as the Card lands on its slab, whatever the page scrolled to before
           window.scrollTo({ top: 0 });
           setRip("handed");
         }}
@@ -180,10 +171,6 @@ export function SplitPage({ split: address }: { split: string }) {
   );
 }
 
-/**
- * A split while it fills and runs (ticket 77 mockup 2A, ticket 109 P1b): the seats circling the pack with the time left under
- * it, a free seat pressed to take or invite, then the steps once it is full.
- */
 export function SplitRunning({
   screen,
   pack,
@@ -199,7 +186,6 @@ export function SplitRunning({
   pack: Pack | undefined;
   error: string | undefined;
   copied: boolean;
-  /** The seat being taken. */
   taking: number | undefined;
   hasWallet: boolean;
   onTake: (answer: number) => void;
@@ -220,7 +206,6 @@ export function SplitRunning({
       ))}
     </ol>
   );
-  // full: the pack is being bought and opened, and on a phone the steps stand over it while the seats and the pack blur
   const full = screen.stage === "buying" || screen.stage === "opening";
   const moneyBack = MONEY_BACK[screen.stage];
   return (
@@ -297,7 +282,6 @@ export function SplitRunning({
           </p>
         ) : null}
         {screen.paidBackBy !== undefined ? (
-          // the Card may come out in a shape the rules cannot decide: the Players know what happens then, and when
           <p className="split-waiting">
             Usually a minute or two. Paid back by {formatDeadline(BigInt(screen.paidBackBy))} if the Card
             can't be decided.
@@ -308,7 +292,6 @@ export function SplitRunning({
   );
 }
 
-/** A decided split (ticket 77 mockup 3A, ticket 109 P1c): the Card, the true answer and whose the Card is. */
 export function SplitResult({
   split,
   machine,
@@ -320,12 +303,10 @@ export function SplitResult({
   onRipDone,
 }: {
   split: string;
-  /** The split's pack code, for Split another pack. */
   machine: string | undefined;
   screen: SplitScreen & { card: string; winner: number };
   pack: Pack | undefined;
   card: CardInfo | undefined;
-  /** The holder's one look at the Card coming out of the pack; the words wait under it, then rise in. */
   rip: "on" | "handed" | "done" | undefined;
   onHandOver: () => void;
   onRipDone: () => void;
@@ -361,7 +342,6 @@ export function SplitResult({
           {truth?.label}
         </p>
         <h1 className="split-verdict">{verdict}</h1>
-        {/* a Card's name on chain is cut at 32 characters; the slab shows the whole one, so a cut name is left out */}
         {card && card.name.length < 32 ? <p className="split-card-name">{card.name}</p> : null}
         <div className="split-actions">
           {screen.stage === "won" ? (
@@ -388,7 +368,6 @@ const SEAT_WORDS: Record<SeatAction, (label: string, price: string) => string> =
   connect: (label, price) => `Connect a wallet to take ${label} for ${price}`,
 };
 
-/** A seat: a taken one shows its holder; a free one its price, and the whole seat is the button that takes or invites. */
 function SeatTile({
   seat,
   mine,
@@ -437,7 +416,6 @@ function SeatTile({
   );
 }
 
-/** `kind`: the seats while the split runs, or its result; wide screens lay each out in two columns (mockup B1). */
 function SplitShell({
   children,
   busy,
@@ -447,7 +425,6 @@ function SplitShell({
   children?: React.ReactNode;
   busy?: boolean;
   kind?: "running" | "result";
-  /** The split is full: its pack is being bought and opened. */
   full?: boolean;
 }) {
   return (

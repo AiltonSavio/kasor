@@ -1,6 +1,4 @@
 "use client";
-// The splits filling on a pack (ticket 77), read again every ten seconds while the split screen is open, with the time of the
-// last read: the panel's offer and the Splits filling rows share one read.
 import { useEffect, useState } from "react";
 import { getFillingSplits } from "./client";
 import type { SplitSummary } from "./types";

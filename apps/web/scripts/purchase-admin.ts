@@ -1,13 +1,9 @@
-// Operator commands for the purchase service (ticket 61). The server owns the purchase file, so this writes a command
-// into PURCHASE_ADMIN_DIR and waits for the server's result. Run it as the service's user.
-//
 //   PURCHASE_ADMIN_DIR=<folder> pnpm exec tsx scripts/purchase-admin.ts adopt <payment signature>
 //   ...                                                              adopt-wallet <wallet> [RPC_URL=<rpc>]
 //   ...                                                              record-refund <purchase id> <refund signature> <note>
 //   ...                                                              write-off <purchase id> <note>
 //   ...                                                              deliver <purchase id> <sending signature> <Card> <name>
 //   ...                                                              prove <purchase id> <archival RPC URL> [second RPC URL]
-//
 // adopt: a finalized pack payment the server has no record of (or gave up on) becomes a paid Purchase and is opened.
 // adopt-wallet: every transaction of the wallet's USDC account is offered for adoption; the server keeps only pack
 // payments. record-refund: notes a refund Collector Crypt already made (the server checks that transaction paid the
@@ -36,7 +32,6 @@ async function send(command: Record<string, unknown>): Promise<{ ok: boolean; me
   writeFileSync(`${path}.tmp`, JSON.stringify({ id, ...command }), { mode: 0o600 });
   renameSync(`${path}.tmp`, path);
   const resultPath = join(dir as string, `${id}.result.json`);
-  // a proof against an archive can take minutes; everything else answers within a pass of the server's loop
   const tries = command.action === "prove" ? 1800 : 120;
   for (let i = 0; i < tries; i++) {
     if (existsSync(resultPath)) {
@@ -58,7 +53,6 @@ const flag = argv.indexOf("--revision");
 const revision = flag >= 0 ? Number(argv[flag + 1]) : undefined;
 if (flag >= 0) argv.splice(flag, 2);
 const [action, ...args] = argv;
-/** Prints a command's result and makes the exit code say whether it was applied. */
 const report = (result: { ok: boolean; message: string }) => {
   console.log(result);
   if (!result.ok) process.exitCode = 1;
@@ -89,7 +83,6 @@ if (action === "adopt" && args[0]) {
     const answer = (await res.json().catch(() => undefined)) as
       | { result?: { signature: string; err: unknown }[]; error?: { message: string } }
       | undefined;
-    // a scan that could not read a page has not covered the wallet: it must fail, not report a short list
     if (!res.ok || !answer || answer.error || !Array.isArray(answer.result)) {
       console.error(`the RPC did not return the wallet's transactions (${res.status} ${answer?.error?.message ?? ""}); nothing can be concluded, run it again`);
       process.exit(1);
@@ -103,7 +96,6 @@ if (action === "adopt" && args[0]) {
       if (entry.err !== null) continue;
       offered++;
       const result = await send({ action: "adopt", signature: entry.signature });
-      // a transaction the list named but the server could not read, or a command with no result: the scan is not complete
       if (result.message.startsWith("no result") || result.message.startsWith("the chain has no finalized transaction")) {
         console.error(`${entry.signature}: ${result.message}`);
         process.exit(1);

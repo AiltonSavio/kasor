@@ -1,7 +1,3 @@
-/**
- * The Player's Phoenix open, built with Phoenix's Rise SDK. Kept apart from `phoenix.ts` because Rise brings about
- * 150 KB gzipped (mostly zod) into the bundle: load it with `await import("./phoenixOpen")` when the Player opens.
- */
 import {
   type ActiveTraderBufferAddressArray,
   type Authority,
@@ -44,14 +40,8 @@ import {
   type PhoenixMarket,
 } from "./phoenix";
 
-/** The most a market order may fill away from the price the Player saw, as on Jupiter (200 bps). */
 const MAX_SLIPPAGE_BPS = 200n;
 
-/**
- * The Player's open on Phoenix, signed by the Player alone: their USDC into Phoenix through Ember, deposited in their
- * main account, then a market order wrapped by Flight with Kasor's builder. The order fills all of its size or nothing,
- * within `MAX_SLIPPAGE_BPS` of `price`. Amounts are USDC base units and USD micro-units.
- */
 export async function phoenixOpenInstructions(
   exchange: PhoenixExchange,
   input: {
@@ -104,11 +94,9 @@ export async function phoenixOpenInstructions(
   return [...deposit.instructions, order] as Instruction[];
 }
 
-/** The Player's main Phoenix account (portfolio 0, sub-account 0). */
 export const mainTraderAccount = (authority: Authority) =>
   getPhoenixTraderSubaccountAddress({ authority, traderPdaIndex: 0, subaccountIndex: 0 });
 
-/** The wallet's USDC and Phoenix USDC token accounts, and Ember's vault. */
 export const tokenAccounts = (exchange: PhoenixExchange, wallet: Address) =>
   Promise.all([
     findAssociatedTokenPda({ owner: wallet, mint: USDC_MINT_ADDRESS, tokenProgram: TOKEN_PROGRAM_ADDRESS }),
@@ -128,16 +116,13 @@ export const sharedAccounts = (exchange: PhoenixExchange) => ({
   activeTraderBuffer: exchange.activeTraderBuffer as ActiveTraderBufferAddressArray,
 });
 
-/** The worst price a market order may fill at, in ticks: `MAX_SLIPPAGE_BPS` above `price` to buy, below it to sell. */
 export function limitTicks(buying: boolean, price: bigint, market: PhoenixMarket): bigint {
-  // A tick in USD micro-units: tickSize quote lots (1e-6 USD each) per base lot, times base lots per unit.
   const tick = BigInt(market.tickSize) * 10n ** BigInt(market.baseLotsDecimals);
   return buying
     ? (price * (10_000n + MAX_SLIPPAGE_BPS)) / 10_000n / tick
     : ceilDiv(price * (10_000n - MAX_SLIPPAGE_BPS), 10_000n * tick);
 }
 
-/** A market order for exactly `lots`, all or nothing, wrapped by Flight with Kasor's builder. */
 export function flightMarketOrder(
   exchange: PhoenixExchange,
   input: {

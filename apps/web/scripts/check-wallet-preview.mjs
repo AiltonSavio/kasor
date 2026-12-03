@@ -1,4 +1,3 @@
-// Read-only browser check. Pick a public mainnet address with some SOL and less USDC than the amount.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +17,6 @@ try {
     await tab.send("Page.navigate", { url: new URL("/check-wallet", BASE_URL).href });
     assert(await tab.waitFor('!!document.querySelector("#preview-wallet")'));
     await tab.js("document.fonts.ready.then(() => true)");
-    // A click that opens the wallet dialog also proves hydration before typing; its Close button shuts it again.
     assert(await tab.waitFor(`Boolean(document.querySelector("dialog[open] .preview-wallets")) || (${tab.button("Connect wallet")}?.click(), false)`));
     await tab.js('document.querySelector("dialog[open] .dialog-x").click()');
     assert(await tab.waitFor('!document.querySelector("dialog[open]")'));
@@ -29,7 +27,6 @@ try {
     assert(await tab.waitFor('!!document.querySelector("input[inputmode=decimal]")'));
     await tab.js('document.querySelector("input[inputmode=decimal]").focus()');
     await tab.send("Input.insertText", { text: DUE });
-    // The currency list opens in a dialog; the row with the asked code chooses it and closes the dialog.
     await tab.js('document.querySelector(".currency-field").click()');
     const row = `[...document.querySelectorAll("dialog[open] .currency-row")].find((r) => r.querySelector(".currency-code")?.textContent === ${JSON.stringify(CURRENCY.toUpperCase())})`;
     assert(await tab.waitFor(`Boolean(${row})`), `no ${CURRENCY} in the currency list`);

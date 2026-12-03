@@ -1,4 +1,3 @@
-// Regenerates src/generated from idl/kasor.json. Copy the IDL from target/idl after `scripts/build.sh`.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { rootNodeFromAnchor } from "@codama/nodes-from-anchor";

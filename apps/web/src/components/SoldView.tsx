@@ -9,12 +9,6 @@ import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt
 
 const CENT = 10_000n;
 
-/**
- * A Card that was sold: the caption under the slab gives the sale price, and the panel says where that money went (the Loan it repaid,
- * if there was one, and what the Player received). `price` is absent for a direct Sell, when the Player received all of it. The
- * three rows are whole cents that add up, and under the last one the exact amount that reached the wallet is given, so it can be
- * checked against the explorer.
- */
 export function SoldView({
   card,
   name,
@@ -34,15 +28,10 @@ export function SoldView({
   price?: bigint;
   received: bigint | undefined;
   receipt?: Receipt;
-  /** The closed trade or bet, inside the panel. */
   tail?: ReceiptTail;
-  /** Who sold the Card, when the screen knows. */
   how?: string;
-  /** What else the screen says under the panel. */
   children?: ReactNode;
-  /** Where Done goes. */
   done?: string;
-  /** Share, beside Done, when the sale closed a Loan. */
   share?: ReactNode;
 }) {
   const split = received === undefined ? undefined : saleSplit({ price, received });
@@ -76,12 +65,6 @@ export function SoldView({
   );
 }
 
-/**
- * The split of a sale as the rows of a receipt: what the Card sold for, the Loan repaid out of it (its fee included) and what was
- * left for the Player, the bottom line. A direct Sell has no Loan and shows the one row. `receivedLabel` names where the Player's
- * part went when it is not the wallet (Collect, after the Bot's sale). `exact` is the figure that reached the wallet, to check
- * against the explorer.
- */
 export function saleRows({
   price,
   received,

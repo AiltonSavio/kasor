@@ -79,46 +79,33 @@ import { useIndicator } from "./useIndicator";
 import { useWallet } from "./WalletContext";
 
 type Tab = "perps" | "predictions";
-/** The ticket's own selections: a seat (ticket 77) opens the seat ticket instead. */
 export type TradeSelection = Exclude<TicketSelection, { tab: "seat" }>;
-/** How long the old panel takes to fade out before the new one comes in. */
 const PANEL_OUT_MS = 120;
 
 type ChoiceBase = {
   principal: bigint;
-  /** The earliest Deadline the ticket showed, in unix seconds: the Draw must not set an earlier one. */
   minDeadline: bigint;
-  /** Optional; used once, for a message if the automatic sale fails. */
   email?: string;
 };
 
-/** A perp trade: the market, the side and the leverage. */
 export type PerpChoice = ChoiceBase & {
   market: MarketKey;
   side: Side;
   leverage: Leverage;
 };
 
-/** A bet on a prediction market: the borrowed amount is the amount bet. */
 export type PredictionChoice = ChoiceBase & {
   pick: BetPick;
-  /** The event's title, kept with the bet. */
   title: string;
 };
 
-/** Ticket 77: the Loan pays for a Pack Split seat, its principal the seat's price. */
 export type SeatChoice = ChoiceBase & { seat: SeatTarget; label: string };
 
 export type TicketChoice = PerpChoice | PredictionChoice | (ChoiceBase & { pm: PmPick }) | SeatChoice;
 
-/** Leverage is preselected at 3x; 10x stays the top. */
 const DEFAULT_LEVERAGE: Leverage = 3;
 const RANGES: ChartRange[] = ["1H", "1D", "1W"];
 
-/**
- * The trade ticket: the Card small with what can be borrowed, Perps or Predictions, the market with its live price and
- * 24-hour change, its chart, the amount, the leverage, what the order will be, and Long and Short as the two actions.
- */
 export function TradeTicket({
   reveal,
   limits,
@@ -136,15 +123,12 @@ export function TradeTicket({
   limits: Limits;
   busy: boolean;
   error: string | undefined;
-  /** Set when the Attestor said this Card or wallet cannot borrow at all: no amount is offered. */
   cannotBorrow?: string;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
-  /** Fixed pm-AMM markets for the screenshot route. */
   pmFixture?: { markets: Market[]; now: bigint; network?: Network };
   selection?: TradeSelection;
   onSelect?: (selection: TradeSelection) => void;
-  /** Dev pages only: fixed data for the Predictions tab, so its states can be seen without the network. */
   preview?: {
     tab?: Tab;
     feed: FeedState;
@@ -152,7 +136,6 @@ export function TradeTicket({
     eventId?: string;
     outcomeKey?: string;
     now?: bigint;
-    /** Show the real route's step two: a quote from the server, or "none" for the fallback. */
     mainnet?: boolean;
     quote?: Quote | "none";
   };
@@ -161,8 +144,6 @@ export function TradeTicket({
   const { wallet } = useWallet();
   const phoenix = usePhoenixAccount(wallet?.address, NETWORK === "mainnet");
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
-  // `chosenTab` is the tab the switch shows; `tab` is the panel on screen. A switch first fades the old panel out (120 ms), then
-  // the new one fades in, so the two never jump past each other (round 19).
   const [fixtureSelection, setFixtureSelection] = useState<TradeSelection>(
     preview?.tab === "predictions" ? defaultPredictions : defaultPerps,
   );
@@ -170,8 +151,6 @@ export function TradeTicket({
   const choose = onSelect ?? setFixtureSelection;
   const chosenTab = choice.tab;
   const [tab, setTabNow] = useState<Tab>(chosenTab);
-  // The amount borrowed is the amount traded or bet, so each tab raises the Loan's lowest to its own smallest: $10 of
-  // collateral for a perp, the smallest order for a prediction.
   const rangeFor = (t: Tab) =>
     loanRange
       ? t === "predictions"
@@ -181,7 +160,6 @@ export function TradeTicket({
         : perpsRange(loanRange)
       : undefined;
   const range = rangeFor(tab);
-  // The Card can borrow, but less than a perp trade needs: the Perps tab says so and points to Predictions.
   const perpsTooSmall = tab === "perps" && loanRange !== undefined && range === undefined;
   const [eventId, setEventId] = useState<string | undefined>(preview?.eventId);
   const [strikeId, setStrikeId] = useState<string>();
@@ -205,8 +183,6 @@ export function TradeTicket({
     const first = rangeFor(tab);
     return first ? formatAmount(quickAmount(first, 0.5)) : "";
   });
-  // A new tab with its own smallest amount: an amount it cannot take becomes half of what it can (a Card under $10 opens on
-  // Perps with no amount, and Predictions then offers one).
   const loanMin = loanRange?.min;
   const loanMax = loanRange?.max;
   useEffect(() => {
@@ -221,7 +197,6 @@ export function TradeTicket({
         : formatAmount(quickAmount(r, 0.5));
     });
   }, [tab, loanMin, loanMax, preview]);
-  // The digits in the field glide when a chip sets the amount; typing and the slider set them at once.
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
@@ -241,7 +216,6 @@ export function TradeTicket({
   const [now, setNow] = useState(() => previewNow ?? BigInt(Math.floor(Date.now() / 1000)));
   const { prices, stats } = useMarketPrices();
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
-  // After the first switch between Perps and Predictions, the panel that arrives fades in (see `.panel-anim`).
   const [switched, setSwitched] = useState(false);
   const marketsRef = useRef<HTMLFieldSetElement>(null);
   const marketRing = useIndicator(marketsRef, ".market-chip.on", [market, tab]);
@@ -252,9 +226,7 @@ export function TradeTicket({
     return () => clearInterval(id);
   }, [previewNow]);
 
-  // The chosen market's chart for the chosen range, read again each minute.
   useEffect(() => {
-    // A new market or range starts loading: "could not be read" is for a read that finished without a chart.
     setChart(chartLoadingFrom);
     let cancelled = false;
     const read = async () => {
@@ -273,7 +245,6 @@ export function TradeTicket({
     };
   }, [market, chartRange]);
 
-  // The server says borrowing is off: the sentence replaces the amount and Long and Short stay disabled, before any amount.
   const cannotBorrow = refused ?? (capabilities.borrowing ? undefined : BORROWING_UNAVAILABLE);
   const canBorrow = cannotBorrow === undefined;
   const typed = parseAmount(amountText);
@@ -303,7 +274,6 @@ export function TradeTicket({
     price !== undefined;
   const borrowUpTo = loanRange ? formatUsdc(loanRange.max) : "nothing";
 
-  // Historical Jupiter fixtures remain accessible on the developer preview pages.
   const choices = preview?.choices ?? [];
   const selected = choices.find((c) => c.eventId === eventId);
   const chosen = selected
@@ -348,7 +318,6 @@ export function TradeTicket({
     chosen !== undefined &&
     figures !== undefined &&
     !quoting;
-  // The least the bet pays without the Player being asked again; only for terms that carry the bet's own fee.
   const minPayout = figures && figures.fee !== null ? minPayoutFor(figures.payout) : undefined;
   const selectEvent = (id: string | undefined) => {
     setEventId(id);
@@ -397,7 +366,6 @@ export function TradeTicket({
     }
   };
 
-  // The Deadline rule and the Terms link, behind the info button on the "Repay by" tile it explains.
   const deadlineInfo = (feeSplit?: ReactNode) => (
     <Info label="the Deadline">
       {feeSplit}
@@ -419,12 +387,10 @@ export function TradeTicket({
   );
   const betButton = (
     <Button variant="primary" className="place-bet" sweep disabled={!canBet} onClick={placeBet}>
-      {/* the amount is named only on a button that can be pressed: before a pick there is no amount yet */}
       {canBet && principal !== undefined ? `Place bet · ${formatUsdc(principal)}` : "Place bet"}
     </Button>
   );
 
-  // The amount, or why there is none: on Perps under the chart, on Predictions under the answer keys (round 19).
   const amountArea = !canBorrow ? (
     <p className="error" role="alert">
       {cannotBorrow}
@@ -722,13 +688,11 @@ export function TradeTicket({
                         setOutcomeKey(undefined);
                       }}
                       onOutcome={(key) => {
-                        // the strike an answer was picked on stays the one shown, whatever the prices do next
                         if (eventMode(selected) === "strikes")
                           setStrikeId(key.slice(0, key.lastIndexOf(":")));
                         setOutcomeKey(key);
                       }}
                     />
-                    {/* round 19 pick 1: the amount appears once a side is picked (or to say why there is none) */}
                     {chosen && canBorrow ? amountArea : null}
                     <div className="predict-receipt" aria-live="polite">
                       <p className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}>

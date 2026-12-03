@@ -1,10 +1,5 @@
-// Creates and freezes our own lookup table for programmable NFTs on a cluster, and prints its address for the settings
-// (`PNFT_LOOKUP_TABLE` for the Attestor and the Bot). Without `--send` it prints the plan and changes nothing.
 //   RPC_URL=<cluster> AUTHORITY_KEY=authority.json CC_LOOKUP_TABLE=<Collector Crypt's table> \
 //   CC_RENT_VAULT=<its rent vault> [USDC_MINT=<mint>] pnpm create-pnft-lookup-table [--send]
-// Collector Crypt's table is HKv5pvGE…H9B8 on devnet and HbtcHZ3G…vY6M on mainnet; its rent vault is the `rentVault` of any
-// Quote. The USDC mint is read from the program's Config unless `USDC_MINT` is set. The key pays and is the table's
-// authority until it freezes the table in the last step; a table that fails before that still has the key as authority.
 import { buildSignedTransaction, decodeConfig, findConfigPda } from "@kasor/sdk";
 import { type Address, address, fetchEncodedAccount } from "@solana/kit";
 import { decodeAddressLookupTable, fetchAddressLookupTable } from "@solana-program/address-lookup-table";

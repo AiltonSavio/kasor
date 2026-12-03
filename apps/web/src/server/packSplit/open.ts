@@ -1,7 +1,3 @@
-// Opening a Pack Split (ticket 77, ADR 0006/0007). The server prices the question from the machine's mainnet pulls and
-// co-signs `open_split` with its own prices; the Player only picks the machine, the question and an answer, then signs and
-// pays the first stake. The server keeps a record of each split it signs, because the chain holds the machine and the
-// question only as hashes.
 import { createHash } from "node:crypto";
 import { findSplitPda, getOpenSplitInstructionAsync } from "@kasor/sdk";
 import {
@@ -26,23 +22,15 @@ import { priceQuestion, type QuestionId, splitQuestion } from "./pricing";
 
 const QUESTIONS: readonly QuestionId[] = ["tier", "beat-the-pack", "grade", "gen1"];
 const MAX_ANSWERS = 6;
-/**
- * The least share of a machine's pulls that must be Core assets. The split can move only a Core asset: a pNFT pull is
- * never confirmed, its Players are reimbursed from Kasor's pool, and the pNFT stays in the split. Below this, that cost
- * is too often Kasor's.
- */
 export const MIN_CORE_SHARE = 0.98;
 
-/** What the server remembers about a split it signed, found again by the question hash the chain holds. */
 export type SplitRecord = {
   splitId: string;
   split: string;
-  /** The question hash in hex, as `open_split` put it on chain. */
   question: string;
   machine: string;
   questionId: QuestionId;
   rules: string;
-  /** Names the pulls the prices came from. */
   snapshot: string;
   prices: string[];
 };
@@ -50,11 +38,8 @@ export type SplitRecord = {
 export type OpenSplitDeps = {
   server: KeyPairSigner;
   usdcMint: Address;
-  /** The machines this server offers on its network. */
   packs: () => Promise<Pack[]>;
-  /** The share of the machine's pulls that are Core assets, from its checked-in verdict; undefined when not measured. */
   coreShare: (code: string) => number | undefined;
-  /** The machine's recent mainnet pulls, and a name for that set; undefined when there is no history. */
   pulls: (code: string) => Promise<{ cards: CardFacts[]; snapshot: string } | undefined>;
   splitConfig: () => Promise<{ nextSplitId: bigint; maxPot: bigint; paused: boolean }>;
   blockhash: () => Promise<{ blockhash: Blockhash; lastValidBlockHeight: bigint }>;
@@ -77,11 +62,9 @@ export type OpenSplitReply =
 
 const refuse = (reason: string, message: string): OpenSplitReply => ({ ok: false, reason, message });
 
-/** The question hash `open_split` puts on chain: the rules, the question, the split, its opener and the pulls priced from. */
 const hashOfQuestion = (rules: string, id: string, splitId: bigint, opener: string, snapshot: string) =>
   sha256(`${rules}|${id}|${splitId}|${opener}|${snapshot}`);
 
-/** What a split holds on chain that its record must agree with. */
 export type SplitOnChain = {
   splitId: bigint;
   opener: string;
@@ -90,13 +73,7 @@ export type SplitOnChain = {
   questionKind: number;
 };
 
-/**
- * Whether a record is the one the server signed for this split: its machine and question hash to what the chain holds,
- * and its question is one asked, of the kind the chain holds. Any other record is treated as missing, so the split is
- * refunded or reimbursed rather than decided from it.
- */
 export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
-  // a split signed under other rules is not decided by these ones
   if (!DECIDES_RULES.includes(record.rules) || !QUESTIONS.includes(record.questionId)) return false;
   const kind = record.questionId === "grade" || record.questionId === "gen1" ? 0 : 1;
   const same = (a: Uint8Array | ReadonlyUint8Array, b: Buffer) => Buffer.from(a).equals(b);

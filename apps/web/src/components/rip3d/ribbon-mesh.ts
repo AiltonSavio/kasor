@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { drawTape, RING_COLOURS, TAPE_ASPECT } from "@/lib/rip3d/ring";
 import { ribbonVerts, type Winding } from "@/lib/rip3d/winding";
 
-/** One strip of ticker tape, with a printed outside and an unprinted reverse. */
 export class RibbonMesh {
   readonly group = new THREE.Group();
   private readonly geometry = new THREE.BufferGeometry();
@@ -45,7 +44,6 @@ export class RibbonMesh {
     this.texture.needsUpdate = true;
   }
 
-  /** Lays the ribbon along its path, in the slab's own scale (`width` world units across, `height` up). */
   update(winding: Winding, width: number, height: number, clockMs: number) {
     const v = ribbonVerts(winding, height / width, clockMs, TAPE_ASPECT, this.segments);
     for (let i = 0; i <= this.segments; i++) {

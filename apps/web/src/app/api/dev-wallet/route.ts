@@ -1,5 +1,3 @@
-// DEV ONLY. Signs with a throwaway devnet keypair whose file path is in DEV_WALLET_KEYPAIR (server-side env, never
-// NEXT_PUBLIC_, never committed). In a production build (NODE_ENV=production) every method answers 404.
 import { readFileSync } from "node:fs";
 import {
   createKeyPairFromBytes,
@@ -22,7 +20,6 @@ async function loadKeyPair() {
 export async function GET() {
   if (process.env.NODE_ENV === "production") return disabled();
   const keyPair = await loadKeyPair();
-  // No key configured is an ordinary answer, not an error: the browser would log a 404 as a console error.
   if (!keyPair) return Response.json({ address: null });
   return Response.json({ address: await getAddressFromPublicKey(keyPair.publicKey) });
 }

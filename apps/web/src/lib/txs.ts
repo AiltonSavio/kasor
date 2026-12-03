@@ -21,10 +21,8 @@ import { buildForRuleSet } from "./ruleSet";
 import { depositInstructions, reclaimInstructions } from "./standardTx";
 import type { AppWallet } from "./wallet/types";
 
-/** The largest transaction the network carries, in bytes. */
 export const MAX_TRANSACTION_BYTES = 1_232;
 
-/** A transaction over the packet limit: nothing was signed. A caller can build it again on a lookup table. */
 export class TransactionTooLarge extends Error {
   constructor() {
     super("This transaction is too large to send, so nothing was signed. Try again in a moment.");
@@ -32,7 +30,6 @@ export class TransactionTooLarge extends Error {
   }
 }
 
-/** A transaction that does not fit is refused here, before a wallet is asked to sign what could never be sent. */
 export function assertFits(bytes: Uint8Array): Uint8Array {
   if (bytes.length > MAX_TRANSACTION_BYTES) throw new TransactionTooLarge();
   return bytes;
@@ -54,10 +51,6 @@ export async function unsignedTransaction(
   return assertFits(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
 }
 
-/**
- * An exit's transaction for a Loan. A legacy NFT's Reclaim is built without a lookup table first, so an unreachable table never
- * stops one that fits, and again on our pNFT table when it does not; every other standard is built as the caller gives it.
- */
 export async function exitTransaction(
   loan: Pick<OpenLoan, "standard">,
   payer: Address,
@@ -73,7 +66,6 @@ export async function exitTransaction(
   }
 }
 
-/** First approval: the Deposit moves the Card into its Custody and opens the Loan with nothing owed. */
 export async function deposit(
   wallet: AppWallet,
   card: Address,
@@ -84,10 +76,6 @@ export async function deposit(
   return sendAndConfirm(signed);
 }
 
-/**
- * The `reclaim` instruction for a Loan that was never drawn: no Config and no USDC accounts, so it keeps working while the
- * Config is being migrated. Simulated against the program devnet runs today (scripts/sim-reclaim-undrawn.ts): it succeeds.
- */
 export function undrawnReclaimInstruction(player: Address, card: Address, expectedLoanNumber: bigint) {
   return getReclaimUndrawnInstruction({
     expectedLoanNumber,
@@ -97,7 +85,6 @@ export function undrawnReclaimInstruction(player: Address, card: Address, expect
   });
 }
 
-/** Take back a Card that was never drawn against: the Card returns and nothing is paid. */
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");

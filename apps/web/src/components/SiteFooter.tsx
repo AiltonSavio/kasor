@@ -10,10 +10,6 @@ import { useGuide } from "./GuideProvider";
 import { Seal } from "./Seal";
 import { useShownNetwork } from "./useNav";
 
-/**
- * The foot of every screen (ticket 125, F1 columns), drawn for the network the screen shows: the build's, or a `/dev`
- * fixture's. The devnet strip sits in the Network group.
- */
 export function SiteFooter() {
   const network = useShownNetwork();
   const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }) });
@@ -68,10 +64,6 @@ function FootItem({ item }: { item: FooterItem }) {
   );
 }
 
-/**
- * Solana's logo with its name, in the footer's ink: the official file (`public/solana-logo.svg`, from solana.com's branding
- * folder, unaltered) used as a mask over the text colour.
- */
 function SolanaLogo({ name }: { name: string }) {
   return <span className="foot-chain" role="img" aria-label={name} />;
 }

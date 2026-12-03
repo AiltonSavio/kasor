@@ -10,7 +10,6 @@ const TABS = [
   { key: "pulls", label: "Latest pulls" },
 ] as const;
 
-/** Under the pack, as on Jupiter: "What's inside" (the rarity chart, then the cards) and "Latest pulls". */
 export function PackTabs({ pack }: { pack: Pack }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("inside");
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {

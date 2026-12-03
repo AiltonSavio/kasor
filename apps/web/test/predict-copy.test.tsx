@@ -63,7 +63,6 @@ describe("the Result row of a bet on a receipt", () => {
     expect(result({ kind: "lost" })).toEqual({ value: "Lost", tone: "loss" });
     expect(result({ kind: "failed" }).value).toBe("Not placed");
   });
-  // Seeker run 2026-11-26: a simulated $10.83 win read "paid to your wallet" beside a real $5.90 Collect; the balance never moved.
   it("a simulated bet never says its win was paid, claimed or not", () => {
     for (const claim of ["claim-needed", "waiting", "claimed"] as const) {
       expect(result({ kind: "won", payoutMicro: 10_830_000n, claim }, true)).toEqual({

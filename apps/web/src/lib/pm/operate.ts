@@ -1,16 +1,9 @@
 import lengths from "./lengths.json";
 import { buildTitle, closesAt, parseTitle, type Template, templateDisplay } from "./rules";
 
-/** How long after a market's data is complete the chain clock must read before the answer is signed, so every read is finalized. */
 export const RESOLVE_MARGIN_SECS = 120;
-/** The SDK dates a market's end by the laptop's clock, so the laptop and the chain must agree this closely. */
 const MAX_CLOCK_SKEW_SECS = 60;
 
-/**
- * `now` is the chain's clock; `laptopNow` is the clock the SDK will date the market's end by.
- * `qaMinutes` opens a short market to test resolving: only for data that is already complete, so its answer cannot move.
- * The program takes a market of 10 minutes or more (it refuses 5). The plan names the short title and category the list shows.
- */
 export function planCreate(t: Template, now: number, laptopNow: number, opts: { qaMinutes?: number } = {}) {
   if (Math.abs(laptopNow - now) > MAX_CLOCK_SKEW_SECS)
     throw new Error(
@@ -39,11 +32,6 @@ export type ResolvePlan =
   | { action: "resolve-manual"; answer: "yes" | "no" }
   | { action: "wait" | "skip" | "manual" | "refuse"; reason: string };
 
-/**
- * What to do with a market at the chain's time `now`. A template market resolves from its data once the chain clock is
- * `RESOLVE_MARGIN_SECS` past both its end and the moment its data is complete; before that it waits. A manual answer
- * is for a title no template wrote.
- */
 export function planResolve(m: Due, now: number, manual?: "yes" | "no"): ResolvePlan {
   if (m.winner !== 0) return { action: "skip", reason: "already resolved" };
   const template = parseTitle(m.title);

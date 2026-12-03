@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isEstablished, needsSafetyRead, type VerdictInput, verdictFor } from "@/lib/tokenVerdict";
 
-// Numbers from ticket 110's recordings (2026-12-02 02:4x UTC): mihao at $0.00495, $307k of liquidity, its oldest pool opened
-// 2026-10-25; XORA at $0.0000107, $3.75k of liquidity, its oldest pool opened 2026-11-30 22:47.
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 const dollars = (usd: number) => `$${usd.toFixed(2)}`;
 const MIHAO = "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump";
@@ -17,7 +15,7 @@ const MIHAO_SAFETY = { honeypot: false, top10Pct: 23.87, firstPoolAt: Date.parse
 function mihao(over: Partial<VerdictInput> = {}): VerdictInput {
   return {
     mint: MIHAO,
-    amount: 10_000n * 10n ** 6n, // 10,000 mihao: about $49.50
+    amount: 10_000n * 10n ** 6n,
     decimals: 6,
     frozen: false,
     market: MIHAO_MARKET,
@@ -34,7 +32,6 @@ describe("a token's verdict for the gap", () => {
     const v = verdictFor(mihao());
     expect(v.kind).toBe("can-pay");
     expect(v.reason).toBe("Worth $49.50. About $12.20 of it covers the gap.");
-    // $12.20 at $0.004950286 is 2,464.5 mihao, and $12.20 moves a $307k market about 0.008%
     expect(Number(v.spend) / 1e6).toBeCloseTo(2464.7, 0);
   });
 
@@ -44,14 +41,12 @@ describe("a token's verdict for the gap", () => {
   });
 
   it("can't pay when it is worth less than the gap and the swap's costs", () => {
-    // 2,000 mihao is $9.90: under $12.20 plus 3% ($12.57)
     const v = verdictFor(mihao({ amount: 2_000n * 10n ** 6n }));
     expect(v.kind).toBe("cant-pay");
     expect(v.reason).toBe("Worth $9.90. Covering the gap takes about $12.57.");
   });
 
   it("can't pay when it is worth the gap but not the room the swap needs", () => {
-    // 2,500 mihao is $12.38: over $12.20, under $12.57
     expect(verdictFor(mihao({ amount: 2_500n * 10n ** 6n })).kind).toBe("cant-pay");
   });
 
@@ -64,7 +59,6 @@ describe("a token's verdict for the gap", () => {
   });
 
   it("can't pay when its oldest pool is under three days old, as XORA's was", () => {
-    // 5,000,000 XORA is $53.31; its oldest pool opened 2026-11-30 22:47, 27.9 hours before the recording
     const v = verdictFor(
       mihao({
         mint: "BPNCGPfnMTSArNr6crkfCZCz2VtSq3dJeCtDqLoxpump",
@@ -134,7 +128,6 @@ describe("a token's verdict for the gap", () => {
   });
 
   it("is a thin market when selling the gap would move the price more than 1%", () => {
-    // $40 against $3,751 of liquidity: 40 / (1,875.59 + 40) = 2.09%
     const v = verdictFor(mihao({ gapUsd: 40, market: { ...MIHAO_MARKET, reserveUsd: 3751.17 } }));
     expect(v.kind).toBe("thin-market");
     expect(v.reason).toBe("Its market holds $3751.17. Selling about $40.84 of it would move the price 2.1%.");
@@ -147,11 +140,10 @@ describe("a token's verdict for the gap", () => {
   });
 
   it("skips the safety rules for SOL, whose pools and holders say nothing about it", () => {
-    // Recorded: SOL's top pool was a MONERO / SOL pool opened 2026-12-01 20:41, and ten wallets hold 60% of SOL
     const v = verdictFor(
       mihao({
         mint: "So11111111111111111111111111111111111111112",
-        amount: 400_000_000n, // 0.4 SOL: $28.88
+        amount: 400_000_000n,
         decimals: 9,
         market: {
           symbol: "SOL",

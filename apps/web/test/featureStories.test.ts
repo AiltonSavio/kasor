@@ -6,8 +6,6 @@ import type { GuideStep } from "../src/lib/guideSteps";
 
 const caption = (s: GuideStep | undefined) => (s?.figure.kind === "scene" ? s.figure.caption : undefined);
 
-// Ticket 104: each story is 4 to 5 steps telling, in order, what the ticket lists, and looks as its accepted cover does
-// (ticket 96: C1, C4): step 1 carries the cover's own caption and title.
 describe("the Predictions story", () => {
   const steps = predictionSteps();
   it("opens as the accepted cover C1: Yes pays $1 · No pays $0, Pick a side", () => {
@@ -67,7 +65,6 @@ describe("both stories", () => {
         expect(s.figure.kind, s.title).toBe("scene");
         if (s.figure.kind === "scene")
           expect(existsSync(join(__dirname, "../public", s.figure.art)), s.figure.art).toBe(true);
-        // the Borrow story's longest title, "Keep it, sell it or borrow", is the measured width that fits a 360 px phone
         expect(s.title.length, s.title).toBeLessThanOrEqual(26);
       }
     },

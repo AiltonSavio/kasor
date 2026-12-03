@@ -9,18 +9,10 @@ import { backdropLevel, releaseCloses, sheetOffset } from "@/lib/sheetDrag";
 import { useKeptPicture } from "@/lib/useKeptPicture";
 
 const OPEN_MS = 380;
-/** Exits take about 0.6x of the entrance. */
 const CLOSE_MS = 240;
 const FADE_MS = 140;
 const EASE_TRAVEL = "cubic-bezier(0.32, 0.72, 0, 1)";
 
-/**
- * A Card's slab (children) that opens large when tapped: the page dims and the Card lifts out of it to the middle of the
- * screen, as the same object moving (the small one is hidden meanwhile). A tap anywhere, Escape, the phone's back button or a
- * swipe down puts it back. Under reduced motion it cross-fades instead of travelling. A Card with no picture does not open.
- * The large picture is the one the slab shows: the address this browser keeps for the Card (`card` is its address) before
- * the one the data names.
- */
 export function CardZoom({
   card,
   url: named,
@@ -77,7 +69,6 @@ function Lightbox({
   const closing = useRef(false);
   const reduce = useRef(false);
   const token = useRef(`${Date.now()}-${Math.random()}`);
-  // The page behind re-renders while the Card is open (prices tick): the open and close below must not start again with it.
   const sourceRef = useRef(source);
   const onClosedRef = useRef(onClosed);
   useEffect(() => {
@@ -85,7 +76,6 @@ function Lightbox({
     onClosedRef.current = onClosed;
   });
 
-  /** Plays the Card back onto the small one (or fades it), then closes. Reached through `popstate` only. */
   const finish = useCallback(() => {
     const d = dialog.current;
     const im = img.current;
@@ -119,7 +109,6 @@ function Lightbox({
     card.finished.then(done, done);
   }, []);
 
-  /** Every way of closing goes back one step in history, so the phone's back button and the rest share one path. */
   const requestClose = useCallback(() => {
     if (closing.current) return;
     if (window.history.state?.cardZoom === token.current) window.history.back();
@@ -133,7 +122,6 @@ function Lightbox({
     reduce.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     showQuietly(d);
     document.documentElement.classList.add("dialog-open");
-    // One history step for this open Card, so the phone's back button closes it (React may run this effect twice in dev).
     if (window.history.state?.cardZoom !== token.current)
       window.history.pushState({ cardZoom: token.current }, "");
     const small = sourceRef.current();
@@ -169,8 +157,6 @@ function Lightbox({
     };
   }, [finish]);
 
-  // A drag down moves the Card with the finger and lifts the dim; released far or fast enough it closes, otherwise it
-  // settles back. A press that hardly moved is a tap, which closes.
   const onPointerDown = (e: PointerEvent<HTMLDialogElement>) => {
     const d = dialog.current;
     const im = img.current;

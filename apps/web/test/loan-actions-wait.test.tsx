@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 53: Repay, Give up the Card and Collect on a Loan's screen run on the same wait as Borrow: each action's real steps, a
-// tick only on a confirmed transaction or balance change, a failure that stays with Try again, a double tap that sends once, and
-// the sale's price and Loan repayment still shown before the sale.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +31,6 @@ vi.mock("../src/lib/chain", async (importActual) => ({
   usdcBalance: vi.fn(async () => 1_000_000_000n),
 }));
 type Signer = { signTransaction: (b: Uint8Array) => Promise<Uint8Array> };
-/** The real calls ask the wallet to sign and only then send: when `signFirst` is on, so do these. */
 const signThen = async (wallet: Signer) => {
   if (hoisted.signFirst) hoisted.submitted.push(await wallet.signTransaction(new Uint8Array([1])));
 };
@@ -149,7 +145,6 @@ const press = async (label: string) => {
   if (!b) throw new Error(`no ${label} button: ${text()}`);
   await act(async () => b.click());
 };
-/** The sale's last button, once Collector Crypt's price has been read: asked again until it is there. */
 const saleButton = async () => {
   const find = () =>
     [...document.querySelectorAll("button")].find((b) => /^Sell and receive/.test(b.textContent ?? ""));

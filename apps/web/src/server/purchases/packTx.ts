@@ -1,7 +1,3 @@
-// What a pack payment must look like before a Player is asked to sign it (ticket 61). Collector Crypt builds and
-// pre-signs the transaction; this reads every byte the Player's signature would authorise and refuses anything but the one
-// shape captured on devnet (61/facts-e1-e7.md): compute budget, Memo "<memo>:open", one transferChecked of the pack's
-// price in USDC from the Player to Collector Crypt's treasury, compute budget.
 import { createHash, createPublicKey, verify } from "node:crypto";
 import {
   address,
@@ -13,17 +9,14 @@ import {
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 
 export type PackTemplate = {
-  /** Collector Crypt's wallet for this network: the fee payer of every pack. */
   feePayer: string;
   usdcMint: string;
-  /** Token accounts a pack may pay into. Empty on a network where none has been captured: every pack is refused. */
   treasuries: readonly string[];
 };
 
 export type PackMessage = {
   ok: true;
   memo: string;
-  /** The payment's signature: the fee payer's, present before the Player signs. */
   signature: string;
   messageHash: string;
   blockhash: string;
@@ -64,7 +57,6 @@ export function messageHashOf(bytes: Uint8Array): string {
   return createHash("sha256").update(decode(bytes).messageBytes).digest("hex");
 }
 
-/** Every required signature is present and is a signature of this message. False for bytes that do not decode. */
 export function signaturesVerify(bytes: Uint8Array): boolean {
   try {
     const { messageBytes, signatures } = decode(bytes);
@@ -77,10 +69,6 @@ export function signaturesVerify(bytes: Uint8Array): boolean {
   }
 }
 
-/**
- * The message itself, whoever has signed it: used when a pack is issued and when a payment found on chain is adopted.
- * With `expected`, the Player and the price must match too.
- */
 export async function checkPackMessage(
   bytes: Uint8Array,
   template: PackTemplate,
@@ -178,7 +166,6 @@ export async function checkPackMessage(
   };
 }
 
-/** A pack as Collector Crypt hands it out: the message checks, the memo of the answer, and nobody but them has signed. */
 export async function checkIssuedPack(
   bytes: Uint8Array,
   memo: string,
@@ -192,10 +179,6 @@ export async function checkIssuedPack(
   return checked;
 }
 
-/**
- * Whether these bytes carry a pack memo ("cc-<uuid>:open") in any instruction. Such bytes are a pack payment whatever
- * else is known about them, and are never handled as anything else.
- */
 export function carriesPackMemo(bytes: Uint8Array): boolean {
   try {
     const message = getCompiledTransactionMessageDecoder().decode(decode(bytes).messageBytes);

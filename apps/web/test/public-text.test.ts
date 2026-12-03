@@ -13,8 +13,6 @@ const names: TermsNames = {
   venue: "Jupiter",
 };
 
-// Ailton, 2026-11-23, on a Risks line that said no lawyer had checked the forfeiture rule: it must never be said in
-// public. Whether a lawyer has read anything is not a statement the app makes, anywhere a Player can read.
 describe("nothing a Player can read says whether a lawyer has checked it", () => {
   const texts: Record<string, string> = {
     "the mainnet Terms": mainnetTerms(names)
@@ -33,9 +31,6 @@ describe("nothing a Player can read says whether a lawyer has checked it", () =>
   }
 });
 
-// Ailton, 2026-11-24: "we don't need to say we're not audited". The Terms, the Risks, the guide and the devnet risk statements
-// never say that the program is unaudited. (Saying the app is not endorsed or audited by Collector Crypt or the venue is a
-// different statement and stays.)
 describe("nothing a Player can read says the program is unaudited", () => {
   const texts: Record<string, string> = {
     "the mainnet Terms": mainnetTerms(names)
@@ -54,7 +49,6 @@ describe("nothing a Player can read says the program is unaudited", () => {
   }
 });
 
-// The Terms were approved on 2026-11-24: no line says they are a draft or not yet read.
 describe("nothing a Player can read calls the Terms a draft", () => {
   it("the mainnet Terms and Risks", () => {
     const all = [
@@ -65,8 +59,6 @@ describe("nothing a Player can read calls the Terms a draft", () => {
   });
 });
 
-// While the app takes no email, nothing a Player can read (the Terms, the Risks, the guide, the devnet risk statements)
-// describes one. The operator's own contact address is not a collected email: it is taken out before the check.
 describe("nothing a Player can read describes an email the app does not take", () => {
   it.each(
     Object.entries({

@@ -116,7 +116,6 @@ describe("the transaction the Attestor builds", () => {
 
     const programs = message.instructions.map((i) => message.staticAccounts[i.programAddressIndex]);
     expect(programs).toEqual([COMPUTE_BUDGET, ED25519, KASOR_PROGRAM_ADDRESS]);
-    // The Ed25519 verification is Collector Crypt's own, byte for byte.
     expect(Buffer.from(message.instructions[1]?.data ?? []).toString("base64")).toBe(
       REAL_QUOTE.ed25519Instruction.data,
     );
@@ -147,7 +146,6 @@ describe("the transaction the Attestor builds", () => {
     expect(data.principal).toBe(20n * USDC);
     expect(data.windowEnd).toBe(REAL_WINDOW_END);
     expect(data.ed25519IxIndex).toBe(1);
-    // the Loan in `world` is number 2: `draw` refuses a Loan that has since been replaced
     expect(data.expectedLoanNumber).toBe(2n);
     expect(data.quote.price).toBe(REAL_PRICE);
     expect(data.quote.quoteId).toBe(BigInt(REAL_QUOTE.quoteId));
@@ -168,7 +166,6 @@ describe("the transaction the Attestor builds", () => {
       fee: 200_000n,
       floor: REAL_PRICE,
       windowEnd: REAL_WINDOW_END,
-      // devnet Longest Loan is 900 s, which comes before the window's end minus 4 hours
       deadline: NOW + 900n,
     });
     expect(outcome.lastValidBlockHeight).toBe(1_000n);
@@ -302,7 +299,6 @@ describe("refusals, so the Player is told before signing", () => {
       await attestDraw({ ...t.request, quote: { ...REAL_QUOTE, memo: "other" } }, t.deps),
       "quote-does-not-match",
     );
-    // a Quote for the same Card but another seller, as when the Player's own address was the seller, hashes differently
     const other = await setup();
     other.state.loans.clear();
     const wrongCustody = await attestDraw(
@@ -341,7 +337,6 @@ describe("refusals, so the Player is told before signing", () => {
       attestDraw({ ...t.request, principal: principal.toString(), maxFee: "100000000" }, t.deps);
     refused(await ask(10n * USDC - 1n), "below-smallest-draw");
     expect((await ask(10n * USDC)).ok).toBe(true);
-    // 75% of 29.75 USDC is 22.3125 USDC
     expect((await ask(22_312_500n)).ok).toBe(true);
     refused(await ask(22_312_501n), "above-share-limit");
 
@@ -496,7 +491,6 @@ describe("the check that runs before anything is signed (the one the browser run
       ok: false,
       field: "instructions",
     });
-    // the same three programs in the same order, but the compute budget instruction also names the Attestor
     const [budget, ...rest] = draw as [Instruction, ...Instruction[]];
     const sneaky = { ...budget, accounts: extra.accounts } as Instruction;
     expect(await verifyDrawTransaction(compile([sneaky, ...rest]), expected)).toMatchObject({
@@ -590,7 +584,6 @@ describe("the lookup table", () => {
     const withTable = await attestDraw({ ...t.request, quote }, { ...t.deps, lookupTables: tables });
     if (!withTable.ok) throw new Error(`refused: ${withTable.reason}`);
     expect(Buffer.from(withTable.transaction, "base64").length).toBeLessThanOrEqual(1_232 - 100);
-    // without a table the same Draw does not fit, and that is a named refusal, not a crash
     refused(await attestDraw({ ...t.request, quote }, t.deps), "draw-too-large");
   });
 
@@ -654,7 +647,6 @@ describe("the lookup table", () => {
     expect(await verifyDrawTransaction(compile(tables), { ...expected, lookupTables: tables })).toEqual({
       ok: true,
     });
-    // built on a table the check was not told about
     expect(await verifyDrawTransaction(compile(tables), { ...expected, lookupTables: {} })).toMatchObject({
       ok: false,
       field: "lookupTable",
@@ -701,7 +693,6 @@ describe("the terms the Player accepted", () => {
 
   it("refuses a terms version other than the one this service builds", async () => {
     const t = await setup();
-    // 1 predates forfeiture, 2 was the Default Sale's terms and is retired, 4 does not exist yet
     for (const version of [0, 1, 2, 4]) {
       refused(await attestDraw({ ...t.request, termsVersion: version }, t.deps), "terms-version-unsupported");
     }
@@ -714,7 +705,6 @@ describe("the terms the Player accepted", () => {
     refused(await attestDraw({ ...t.request, maxFee: "199999" }, t.deps), "fee-above-max");
     expect((await attestDraw({ ...t.request, maxFee: "200000" }, t.deps)).ok).toBe(true);
     expect((await attestDraw({ ...t.request, maxFee: 300_000n }, t.deps)).ok).toBe(true);
-    // a Config whose fee was raised after the Player saw the sheet
     const raised = await setup({
       config: { limits: { ...(await world()).state.config.limits, feeBps: 150 } },
     });

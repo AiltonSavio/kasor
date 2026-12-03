@@ -20,7 +20,6 @@ describe("packs out of sight do not float", () => {
 // contrast and got it back at every whole pixel, about 18 times per bob. Moved by whole device pixels the detail stays
 // constant (0.3% spread, against 47%); the pack's filter, its reflection and a layer of its own made no difference.
 describe("the float moves a pack by whole device pixels", () => {
-  /** The easing's stops as [output, input %]: `linear(0, 0 2.1%, 0.05556 2.1%, …, 1)`. */
   const stops = (easing: string) =>
     easing
       .slice("linear(".length, -1)
@@ -33,7 +32,6 @@ describe("the float moves a pack by whole device pixels", () => {
     expect(motion?.to).toBe("-4px");
     const levels = [...new Set(stops(motion?.easing ?? "").map(([out]) => out))];
     expect(levels).toHaveLength(19);
-    // every level is a whole number of device pixels along the 18 the pack travels
     for (const level of levels) expect(Math.abs(level * 18 - Math.round(level * 18))).toBeLessThan(0.001);
   });
 

@@ -8,7 +8,6 @@ const MICRO = 1_000_000;
 const SIZES = [60, 300, 900, 3600, 21_600, 86_400];
 const MAX_CANDLES = 300;
 
-/** Coinbase Exchange candles are `[time, low, high, open, close, volume]`, newest first; this keeps time and close, oldest first. */
 export function parseCandles(body: unknown): Candle[] {
   if (!Array.isArray(body)) return [];
   const out: Candle[] = [];
@@ -22,7 +21,6 @@ export function parseCandles(body: unknown): Candle[] {
   return out.sort((a, b) => a.time - b.time);
 }
 
-/** The finest candle size, in seconds, that keeps a span of `spanSeconds` within the 300 candles one request returns. */
 export function chooseGranularity(spanSeconds: number): number {
   return SIZES.find((g) => spanSeconds / g <= MAX_CANDLES) ?? SIZES[SIZES.length - 1] ?? 86_400;
 }
@@ -47,7 +45,6 @@ export async function fetchCandles(
   }
 }
 
-/** The position's profit and loss at each close, since entry. */
 export function pnlSeries(trade: FilledTrade, candles: Candle[]): PnlPoint[] {
   const size = trade.collateral * BigInt(trade.leverage);
   const direction = trade.side === "long" ? 1n : -1n;
@@ -58,10 +55,6 @@ export function pnlSeries(trade: FilledTrade, candles: Candle[]): PnlPoint[] {
   }));
 }
 
-/**
- * The chart's points: the entry itself, every candle close after it, and the live mark now. Two points at least, so a
- * position opened a moment ago still draws; candles from before the entry are left out.
- */
 export function chartPoints(
   candles: Candle[],
   entry: { time: number; price: bigint },
@@ -76,7 +69,6 @@ export function chartPoints(
 export type ChartRange = "1H" | "1D" | "1W";
 export const RANGE_SECONDS: Record<ChartRange, number> = { "1H": 3600, "1D": 86_400, "1W": 604_800 };
 
-/** Where a chart range starts, in unix seconds, counting back from `nowSeconds`. */
 export function rangeStart(range: ChartRange, nowSeconds: number): number {
   return nowSeconds - RANGE_SECONDS[range];
 }

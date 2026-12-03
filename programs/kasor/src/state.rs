@@ -10,44 +10,26 @@ pub const CLAIM_SEED: &[u8] = b"claim";
 pub const USDC: u64 = 1_000_000;
 pub const HARD_MAX_DRAW_BPS: u16 = 9_500;
 pub const HARD_MAX_FEE_BPS: u16 = 500;
-/// The most a full Loan may owe (the share with its fee on top) as a share of the Buyback Price it was drawn against,
-/// before rounding: `max_draw_bps * (10_000 + fee_bps) <= HARD_MAX_DEBT_BPS * 10_000`. Settle refuses a price below
-/// the debt, so the rest, about 4%, is how far a later price may fall before the Card can no longer be sold. The fee
-/// rounds up to a base unit, so the debt is at most `ceil(0.96 * price)`, which never passes the price.
 pub const HARD_MAX_DEBT_BPS: u16 = 9_600;
 pub const HARD_MAX_LOAN: u64 = 500 * USDC;
 pub const HARD_MAX_OUTSTANDING: u64 = 5_000 * USDC;
 pub const HARD_MAX_WINDOW_SECS: i64 = 31 * 86_400;
 pub const SHORTEST_LONGEST_LOAN_SECS: i64 = 60;
 
-/// The last stretch of a Buyback Window, in which anyone may settle at any price that covers the debt.
 pub const RECOVERY_SECS: i64 = 3_600;
 
-/// Version 2 adds the Treasury and the forfeited total. Version 1 is the layout devnet's Config account still has.
 pub const CONFIG_VERSION: u8 = 2;
-/// The size of a version 1 Config account, discriminator included: the only old size `migrate_config` accepts.
 pub const CONFIG_V1_LEN: usize = 257;
-/// Version 3 can be forfeited. The constants below belong to it; changing one means version 4. Version 2 was the
-/// Default Sale's terms (the Player keeps the surplus); it was never deployed and is refused everywhere as unknown, so
-/// no number ever means two sets of terms a Player can sign.
 pub const LOAN_VERSION: u8 = 3;
-/// The Buyback Window Collector Crypt gives a Card on mainnet, in seconds.
 pub const STANDARD_WINDOW_SECS: i64 = 259_200;
-/// Time after the Buyback Window in which only the Player can take the Card back.
 pub const GRACE_SECS: i64 = 604_800;
 pub const STANDARD_CORE: u8 = 0;
-/// A programmable NFT: a Token Metadata mint held in a token account, not a Core asset.
 pub const STANDARD_PNFT: u8 = 1;
-/// A legacy Token Metadata NFT (token standard 0): an SPL Token mint, no TokenRecord, no rule set.
 pub const STANDARD_LEGACY: u8 = 2;
 
-/// Loans of version 1 predate forfeiture; they keep the exits they were drawn with and can never be forfeited.
 pub const VERSION_WITHOUT_FORFEIT: u8 = 1;
-/// Loans of version 3 can be forfeited once the Grace Period has passed. The forfeiture constants belong to this version alone.
 pub const VERSION_WITH_FORFEIT: u8 = 3;
 
-/// Every Loan version whose open Loans keep Reclaim and Settle. A version is taken off this list never: an open Loan
-/// would lose its exits. Raising `LOAN_VERSION` means adding the new number here, with its exit rules, in the same change.
 pub const SUPPORTED_VERSIONS: [u8; 2] = [VERSION_WITHOUT_FORFEIT, VERSION_WITH_FORFEIT];
 
 pub const fn is_supported_version(version: u8) -> bool {
@@ -66,7 +48,6 @@ const _: () = assert!(
     "LOAN_VERSION is not in SUPPORTED_VERSIONS: add the new version and its exit rules to SUPPORTED_VERSIONS (state.rs), Reclaim, Settle and Forfeit"
 );
 
-/// Draw, Reclaim and Settle accept the versions in `SUPPORTED_VERSIONS` and refuse any other number.
 pub fn require_known_version(version: u8) -> Result<()> {
     check!(
         is_supported_version(version),
@@ -150,9 +131,6 @@ pub struct Config {
     pub forfeited_unpaid: u64,
 }
 
-/// The version 1 Config layout, kept only so `migrate_config` can read an account written before the Treasury existed.
-/// `Limits::longest_loan_secs` is an `Option`, so a version 1 account's fields can end up to eight bytes before the end
-/// of its allocation: the new fields cannot simply be appended at a fixed offset.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ConfigV1 {
     pub version: u8,
@@ -217,21 +195,15 @@ mod version_tests {
     }
 }
 
-// ---------------------------------------------------------------- Pack Split (ticket 77, ADRs 0006 and 0007)
-
 pub const SPLIT_CONFIG_SEED: &[u8] = b"split_config";
 pub const PACK_SPLIT_SEED: &[u8] = b"pack_split";
-/// Each split's reserve: the USDC set aside from Kasor's pool when its pack is paid for, so a reimbursement is always backed.
 pub const SPLIT_RESERVE_SEED: &[u8] = b"split_reserve";
-/// The authority of Kasor's reimbursement pool, the USDC the admin keeps to back paid packs.
 pub const REIMBURSE_SEED: &[u8] = b"reimburse_pool";
 pub const SPLIT_VERSION: u8 = 1;
 pub const MAX_SPLIT_ANSWERS: usize = 6;
 pub const HARD_MAX_SPLIT_POT: u64 = 5_000 * USDC;
 pub const HARD_MAX_IN_FLIGHT: u64 = 10_000 * USDC;
-/// A question Kasor's server answers from the Card's metadata (Grade, Gen 1).
 pub const QUESTION_ATTESTED: u8 = 0;
-/// A question about the Card's value: each answer is a range of insured value, checked against Collector Crypt's Quote.
 pub const QUESTION_VALUE: u8 = 1;
 
 /// What the admin sets for every split opened afterwards; an open split keeps the copy it was opened with.
@@ -382,7 +354,6 @@ impl PackSplit {
             .filter(|a| a.holder != Pubkey::default())
     }
 
-    /// The answer at `index`, refused when the split has no such answer.
     pub fn answer_mut(&mut self, index: u8) -> Result<&mut SplitAnswer> {
         check!(
             index < self.answer_count,

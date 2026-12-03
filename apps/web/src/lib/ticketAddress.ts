@@ -8,7 +8,6 @@ import { cardPath } from "./routes";
 export type TicketSelection =
   | { tab: "perps"; market: MarketKey; side: Side }
   | { tab: "predictions"; market?: string; side?: PmSide }
-  /** Ticket 77: a Pack Split seat paid for by the Loan. */
   | ({ tab: "seat" } & SeatTarget);
 
 export const defaultPerps = { tab: "perps", market: DEFAULT_MARKET, side: "long" } as const;
@@ -17,7 +16,6 @@ export const defaultPredictions = { tab: "predictions" } as const;
 export function parseTicketSelection(query: Pick<URLSearchParams, "get">): TicketSelection {
   const split = query.get("split");
   const answer = query.get("answer") ?? "";
-  // only a whole answer index: a link without one never picks the first seat on the Player's behalf
   if (query.get("tab") === "seat" && /^[0-5]$/.test(answer)) {
     if (split && isAddress(split)) return { tab: "seat", split, answer: Number(answer) };
     const machine = query.get("machine");

@@ -13,7 +13,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     expect(markets.get(MINTS.mihao)).toEqual({
       symbol: "mihao",
       priceUsd: 0.004950286033,
-      reserveUsd: 307001.2657096747, // "307001.2657096746829" as recorded
+      reserveUsd: 307001.2657096747,
       image:
         "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
     });
@@ -58,7 +58,6 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
 
   it("reads the safety checks: the flags, and when the oldest of the token's pools opened", async () => {
     const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
-    // mihao's 20 listed pools: the oldest opened 2026-10-25; XORA's two: a pump.fun pool 2026-11-30 22:47 and its successor
     expect(await cg.safety(MINTS.mihao)).toEqual({
       honeypot: false,
       top10Pct: 23.8702,

@@ -31,7 +31,6 @@ import { findClaimTokenAddress, findPoolTokenAddress } from "./pool";
 
 const COMPUTE_BUDGET_PROGRAM = address("ComputeBudget111111111111111111111111111111");
 const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");
-/** `ComputeBudgetInstruction::SetComputeUnitLimit`: one byte of discriminator and a u32. A unit price is 3. */
 const SET_COMPUTE_UNIT_LIMIT = 2;
 
 /**
@@ -108,11 +107,6 @@ export type DrawCheckResult = { ok: true } | { ok: false; field: DrawCheckField;
 
 const no = (field: DrawCheckField, detail: string): DrawCheckResult => ({ ok: false, field, detail });
 
-/**
- * Every account an instruction's indices can point at: the static accounts, then the writable accounts loaded from each
- * lookup table in order, then the readonly ones. A table that was not given is an error, so nothing is resolved against
- * a table whose content is not known.
- */
 function resolve(
   message: { staticAccounts: readonly Address[]; addressTableLookups?: readonly TableLookup[] },
   tables: Record<Address, Address[]>,
@@ -174,8 +168,6 @@ export async function verifyDrawTransaction(
   if (staticAccounts[0] !== expected.player) return no("signers", "the fee payer is not the Player");
   if (staticAccounts[1] !== expected.attestor) return no("signers", "the second signer is not the Attestor");
 
-  // A Draw is three instructions; with its bet, one swap follows, after at most two token accounts are created; with its
-  // Pack Split seat, one join follows.
   const count = instructions.length;
   if (expected.swap && expected.split) return no("instructions", "a Draw pays for a bet or a seat, not both");
   if (expected.swap ? count < 4 || count > 6 : count !== (expected.split ? 4 : 3)) {
@@ -254,7 +246,6 @@ export async function verifyDrawTransaction(
     );
   }
 
-  // `draw` reads its Quote verification from the instruction right before it (index 1), and from nowhere else.
   if (args.ed25519IxIndex !== 1)
     return no("verification", `draw reads its verification from instruction ${args.ed25519IxIndex}, not 1`);
   if (args.windowEnd !== expected.windowEnd) {
@@ -272,7 +263,6 @@ export async function verifyDrawTransaction(
     return no("verification", "the Ed25519 instruction is not the Quote's own");
   }
 
-  // The accounts the page itself would name for this Card and Player: PDAs, token accounts, collection, policy.
   const [[playerToken], poolToken, claimToken] = await Promise.all([
     findAssociatedTokenPda({
       owner: expected.player,
@@ -356,11 +346,6 @@ export async function verifyDrawTransaction(
   return checkRoles(message, accounts, expected.player, [derived, ...rest]);
 }
 
-/**
- * Whether the message lets each account be written exactly when an instruction it was built from writes it: the fee payer and
- * the accounts the instructions mark writable, and nothing else. A program could otherwise be handed write access, or the
- * Attestor be made writable, by a transaction whose addresses and data are all as expected.
- */
 function checkRoles(
   message: {
     header: {
@@ -408,10 +393,6 @@ type CompiledInstruction = {
   data?: ReadonlyUint8Array;
 };
 
-/**
- * The instructions after `draw` when they are, byte for byte, the ones `getPmSwapInstructions` builds for the expected bet with
- * the whole principal: one of the four ways of creating the Player's YES and NO token accounts, then the swap.
- */
 async function matchSwap(
   tail: readonly CompiledInstruction[],
   staticAccounts: readonly Address[],
@@ -455,10 +436,6 @@ async function matchSwap(
   return undefined;
 }
 
-/**
- * The instruction after `draw` when it is, byte for byte, the `join_split` the SDK builds for the expected seat: the Player
- * takes `answer` of `split` for the whole principal from the Player's own USDC account.
- */
 async function matchJoin(
   tail: readonly CompiledInstruction[],
   staticAccounts: readonly Address[],

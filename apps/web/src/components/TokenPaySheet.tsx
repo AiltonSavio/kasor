@@ -51,10 +51,6 @@ function Attribution({ report }: { report: VerdictsReport }) {
   );
 }
 
-/**
- * Under Rip when the wallet is short on mainnet (Astra R1): the USDC it holds and that any token pays the rest, after two small
- * overlapping marks, SOL and USDC, drawn here.
- */
 export function AnyTokenLine({ held }: { held: bigint }) {
   const sol = useId();
   return (
@@ -86,7 +82,6 @@ export function AnyTokenLine({ held }: { held: bigint }) {
   );
 }
 
-/** A token's picture from CoinGecko, or its first letter on a plain disc where CoinGecko has none. */
 function TokenIcon({ token }: { token: TokenVerdict }) {
   return token.image ? (
     // biome-ignore lint/performance/noImgElement: a token's picture on CoinGecko's own image host, 36 px
@@ -98,7 +93,6 @@ function TokenIcon({ token }: { token: TokenVerdict }) {
   );
 }
 
-/** The gap as one figure, with what is due (a pack's price, a Loan's debt) and the USDC held under it. */
 function Gap({ report, purpose }: { report: VerdictsReport; purpose: Purpose }) {
   return (
     <div className="tp-gap">
@@ -111,10 +105,6 @@ function Gap({ report, purpose }: { report: VerdictsReport; purpose: Purpose }) 
   );
 }
 
-/**
- * The wallet's tokens as picker rows: picture, symbol and verdict, what is held and its value. A row that can pay, or whose
- * market is thin, is a button; one that can't pay is dimmed and says why.
- */
 function TokenRows({
   report,
   refused,
@@ -123,7 +113,6 @@ function TokenRows({
 }: {
   report: VerdictsReport;
   refused?: { mint: string; words: string };
-  /** The token whose quote is being asked for. */
   quoting?: string;
   onPick: (mint: string) => void;
 }) {
@@ -172,12 +161,6 @@ function TokenRows({
   );
 }
 
-/**
- * Paying for a Pack with a token the wallet holds (ticket 112), mainnet only: the wallet's tokens with CoinGecko's verdict on
- * each, can pay first; then a pick's swap quote (what is spent at most, what USDC comes in at least, the most it can slip and
- * the Pack's price in the Player's currency); then two approvals, the swap and the Pack payment. A swap that does not land
- * pays nothing.
- */
 export function TokenPaySheet({
   open,
   purpose = "pack",
@@ -189,7 +172,6 @@ export function TokenPaySheet({
   onClose,
 }: {
   open: boolean;
-  /** What the USDC pays for: a pack (two approvals) or a Loan's Repay (one). */
   purpose?: Purpose;
   state: SheetState;
   onPick: (mint: string) => void;
@@ -218,10 +200,6 @@ export function TokenPaySheet({
 
 export type Purpose = "pack" | "loan";
 
-/**
- * The words that differ between a pack and a Loan. A pack's payment arrives signed by its seller, so the swap is its own
- * approval first; a Repay is built here, so the swap goes in front of it in one transaction (ticket 110).
- */
 const WORDS: Record<Purpose, { due: string; row: string; approvals: string; verb: string }> = {
   pack: {
     due: "pack",
@@ -407,19 +385,12 @@ type TokenPayOptions =
       confirm: (quote: SwapQuote) => void;
     };
 
-/**
- * The sheet's state and its calls: the wallet's verdicts from Kasor's server, then a quote for the token picked. For a pack,
- * Jupiter's transaction, the wallet's signature, then `rip` (two approvals). For a Loan (ticket 113), `quote` fits the swap
- * beside the Repay and `confirm` hands the quote to the Loan screen, whose Repay sends swap and Repay as one approval.
- */
 export function useTokenPay(options: TokenPayOptions) {
   const { wallet } = options;
   const [state, dispatch] = useReducer(sheetReduce, INITIAL_SHEET);
   const [open, setOpen] = useState(false);
-  /** The swap landed and the Pack was then not bought: the USDC is in the wallet, and Rip pays with it. */
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
-  /** What is due in USDC base units (a pack's price, a Loan's debt), from when the sheet opened. */
   const due = useRef(0n);
 
   const load = useCallback(async () => {
@@ -444,10 +415,8 @@ export function useTokenPay(options: TokenPayOptions) {
     }
   }, [wallet]);
 
-  /** A new purchase has started: what the last swap left behind no longer needs saying. */
   const forget = useCallback(() => setSwappedOnly(false), []);
 
-  /** Opens the sheet for an amount due in USDC base units: a pack's price or a Loan's debt. */
   const show = useCallback(
     (amount: bigint) => {
       due.current = amount;

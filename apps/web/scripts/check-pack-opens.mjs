@@ -1,13 +1,4 @@
-// A real-browser check that the pack plainly opens its own screen (ticket 124), at a phone size by touch and at 1440x900 by
-// mouse: the carousel's label names Enter; the middle pack carries its cue, clear of the dots and inside the window; a tap on
-// the middle pack, a tap on the cue, a click on the title's name and Enter each open the pack's screen; a swipe, from the
-// pack or from the cue, changes the pack and opens nothing. With a mouse, the middle pack lifts and takes its gold rim under
-// the pointer and the cursor stays the carousel's grab cursor; a touch screen gets no hover.
-//
 //   BASE_URL=http://localhost:3112 [PAGE=/] [SHOT_DIR=<folder>] node scripts/check-pack-opens.mjs
-//
-// The dev server must already be running. The page is the fixture first screen (`/dev/screens/home`), which needs no live
-// data; `PAGE=/` checks the live one. Starts its own headless Chromium. Exits 1 if any check fails.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { attachTab, sleep, startChromium, WITH_MOUSE } from "./cdp.mjs";
@@ -29,9 +20,7 @@ const tab = await attachTab(chromium.cdpUrl, "about:blank");
 const TITLE = `document.querySelector(".pack-info .pack-title")?.textContent.trim()`;
 const SETTLED = `!!document.querySelector(".pack-info .pack-title-link") && [...document.querySelectorAll(".pack-lift.selected img")].every((i) => i.complete)`;
 
-/** Opens the first screen fresh, on its first pack, and waits until it answers a tap. */
 async function home() {
-  // forget the last pack before the screen reads it: the cookie, and this tab's own note, from a page of the same site
   await tab.send("Network.clearBrowserCookies");
   await tab.send("Page.navigate", { url: `${BASE}/offline.html` });
   await tab.waitFor(`location.pathname === "/offline.html" && document.readyState === "complete"`, 30_000);
@@ -46,7 +35,6 @@ async function home() {
   );
 }
 
-/** Where things stand, in CSS pixels. */
 const GEOMETRY = `(() => {
   const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   return JSON.stringify({
@@ -70,7 +58,6 @@ const GEOMETRY = `(() => {
 const geometry = async () => JSON.parse(await tab.js(GEOMETRY));
 
 const opened = (href) => tab.waitFor(`location.pathname === ${JSON.stringify(href)}`, 30_000);
-/** True when the address has not left the first screen a moment later. */
 const stayed = async () => {
   await sleep(1500);
   return (await tab.js("location.pathname")) === new URL(`${BASE}${PAGE}`).pathname;
@@ -87,14 +74,12 @@ for (const size of sizes) {
   await tab.send("Emulation.setDeviceMetricsOverride", size.metrics);
   await tab.send("Emulation.setTouchEmulationEnabled", { enabled: size.touch, maxTouchPoints: 5 });
 
-  /** A press and release at one point, by finger or by mouse. */
   const press = async (x, y) => {
     if (size.touch) return tab.tapAt(x, y);
     await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
     await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
   };
-  /** A slow drag of most of a step to the left, from a point. */
   const swipe = async (x, y, distance) => {
     const move = (type, px) =>
       size.touch
@@ -113,7 +98,6 @@ for (const size of sizes) {
     await move(up, x - distance);
   };
 
-  // what the screen says
   let first = await home();
   let g = await geometry();
   const label = await tab.js(`document.querySelector(".carousel-viewport").getAttribute("aria-label")`);
@@ -142,7 +126,6 @@ for (const size of sizes) {
   );
   if (SHOTS) await tab.shot(join(SHOTS, `pack-opens-${size.name}.png`));
 
-  // each way in opens the pack's screen
   await press(g.pack.x, g.pack.y);
   check(at("a tap on the middle pack opens the pack's screen"), await opened(first.href), await tab.js("location.pathname"));
 
@@ -162,7 +145,6 @@ for (const size of sizes) {
   await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   check(at("Enter on the carousel opens the pack's screen"), await opened(first.href), await tab.js("location.pathname"));
 
-  // a swipe chooses, and opens nothing
   for (const from of ["pack", "cue"]) {
     first = await home();
     g = await geometry();
@@ -178,7 +160,6 @@ for (const size of sizes) {
     check(at(`after the swipe from the ${from}, the cue belongs to the new middle pack`), cueOf);
   }
 
-  // under the pointer
   first = await home();
   g = await geometry();
   const LOOK = `(() => {

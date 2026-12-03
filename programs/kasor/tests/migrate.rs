@@ -9,7 +9,6 @@ use solana_sdk::{
     signature::{Keypair, Signer},
 };
 
-/// The Config account exactly as the program of `main` wrote it: version 1, 257 bytes, the fields followed by zeros.
 fn downgrade_to_version_1(w: &mut World, longest_loan_secs: Option<i64>) -> ConfigV1 {
     let current = config(w);
     let old = ConfigV1 {
@@ -87,7 +86,6 @@ fn a_version_1_config_migrates_with_every_field_kept_whether_longest_loan_is_set
     }
 }
 
-/// Every instruction that reads the Config fails on the old layout and leaves it alone; only `migrate_config` works.
 #[test]
 fn every_instruction_that_reads_the_config_fails_on_the_old_layout_and_changes_nothing() {
     let mut s = drawn();
@@ -277,8 +275,6 @@ fn only_the_admin_migrates_and_an_unknown_layout_is_refused() {
     }
 }
 
-/// The serialized fields of a version 1 Config can end before the end of its allocation: that is why the new fields are
-/// written after decoding, not appended at a fixed offset.
 #[test]
 fn the_new_fields_do_not_sit_at_a_fixed_offset_when_longest_loan_is_none() {
     let mut w = initialized();
@@ -302,8 +298,6 @@ fn the_new_fields_do_not_sit_at_a_fixed_offset_when_longest_loan_is_none() {
     assert_eq!(bytes.len(), CONFIG_V1_LEN, "Some fills the allocation");
 }
 
-/// The Config account as it stands on devnet (read-only dump, 257 bytes, version 1), with only the admin key replaced by
-/// the test's, because the real admin's key is not ours to sign with.
 #[test]
 fn the_real_devnet_config_migrates_with_every_field_kept() {
     let mut w = initialized();
@@ -341,7 +335,6 @@ fn assert_preserved_except_paused(w: &World, old: &ConfigV1) {
     assert_eq!((c.treasury, c.forfeited_unpaid), (Pubkey::default(), 0));
 }
 
-/// A Deposited Loan's Reclaim takes no Config, so it keeps working on a Config nobody has migrated yet.
 #[test]
 fn a_deposited_loans_reclaim_works_on_an_unmigrated_config() {
     let mut s = setup();
@@ -352,10 +345,6 @@ fn a_deposited_loans_reclaim_works_on_an_unmigrated_config() {
     assert_eq!(s.w.h.card_owner(), player.pubkey());
 }
 
-/// A version 1 Config whose `longest_loan_secs` went from `Some` to `None` before the migration: the account's fields now
-/// end eight bytes before its allocation's end and those eight bytes still hold stale data from the `Some`. Decoding and
-/// rewriting drops them; reading the old bytes in place would take them for the Treasury. (The real devnet Config has
-/// `Some`, so its dump does not exercise this case.)
 #[test]
 fn stale_bytes_after_a_longest_loan_that_went_from_some_to_none_are_not_read_as_the_treasury() {
     let mut w = initialized();
@@ -383,7 +372,6 @@ fn stale_bytes_after_a_longest_loan_that_went_from_some_to_none_are_not_read_as_
     assert_preserved(&w, &none);
 }
 
-/// The no-op branch (a version 2 Config of the new size) still requires the admin: a stranger cannot even call it.
 #[test]
 fn the_noop_branch_of_the_migration_also_requires_the_admin() {
     let mut w = initialized();

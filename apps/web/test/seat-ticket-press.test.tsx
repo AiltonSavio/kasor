@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 77 review: the split screen's Borrow & take presses the Card's seat ticket once, at the price it showed. The ticket
-// shown again (Back after the wallet was declined) and a ticket whose fresh price differs wait for the Player's own press.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

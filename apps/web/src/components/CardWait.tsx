@@ -12,27 +12,16 @@ import { CardImage } from "./CardImage";
 import { Seal } from "./Seal";
 import { useFullScreenFlow } from "./useNav";
 
-/** A way on from the wait; `link` draws it as a plain text link (the least of three, or Back while the wait counts down); `destructive` is the one that costs the Player the Card. */
 export type WaitAction = {
   label: string;
   onClick?: () => void;
-  /** A way on that is an address, not an action: drawn as a link that looks like a button. */
   href?: string;
   link?: boolean;
   destructive?: boolean;
 };
 
-/** How long the wallet may be asked before the wait offers a way out. */
 export const WALLET_PATIENCE_MS = 20_000;
 
-/**
- * The wait after Place bet or Open trade (round 19, "B · The Card takes the stage"). The page blurs and dims, the Card rises
- * under the spotlight, and the run's real steps tick off under it: a brass seal locks onto the slab once it is secured, a brass
- * plate under it engraves the position once it is placed, three dots joined by a hairline show where the run is, one line names
- * the step and a steel hint asks for the wallet only while it waits for it. Success draws a brass check and names the result
- * with its figures; a failure says what happened and offers the way on, primary first. No step log over a button any more.
- * Transforms and opacity only; under reduced motion everything fades.
- */
 export function CardWait({
   state,
   kind,
@@ -48,29 +37,18 @@ export function CardWait({
   onLeave,
   arrival = false,
 }: {
-  /** The borrow run's state, or the state of a Sell, Repay, Give up or Collect run: the same screen for all of them. */
   state: WaitState | RunState;
-  /** The borrow run's kind; a single-action run says its own. */
   kind?: BorrowKind;
-  /** "$15.61" */
   amount: string;
   walletName: string;
   card: { address: string; imageUrl?: string; name: string } | null;
-  /** What the plate under the Card engraves once the position is placed: "Long SOL · 3x · $15.61", "Up · $15.61". */
   plate?: string;
-  /** A bet's plate takes its outcome's colour: Up and Yes green, Down and No red. */
   plateTone?: OutcomeTone;
-  /** The result's figures in plain text, shown with success: "Entry $71.21", "Liquidation $47.47". */
   figures?: string[];
-  /** After a failure that left a Loan: what repaying it is made of, "$15.61 borrowed + $0.15 fee". */
   owedSplit?: string;
-  /** The ways on, primary first: once the run has ended, and Back while it waits for a fresh price. */
   actions: WaitAction[];
-  /** Called once when a refusal's fresh price is ready while this wait is still on screen: the borrow goes on by itself. */
   onFreshPrice?: () => void;
-  /** Leaves a run that waits for the wallet and has waited long (the sign never settles): a quiet Back, claiming nothing. */
   onLeave?: () => void;
-  /** Ticket 77: the wait Borrow & take lands on, standing in for the borrow's own until that one is on screen. */
   arrival?: boolean;
 }) {
   useFullScreenFlow("approval");
@@ -97,13 +75,11 @@ export function CardWait({
   const dotNames = isRunState(state)
     ? runStepNames(state.run)
     : [BORROW_STEP_WORDS.secure.name, BORROW_STEP_WORDS.borrow.name, placeWords(borrowKind).name];
-  // a borrow's Card is locked once it is secured; a single action's Card has nothing to lock
   const secured = !isRunState(state) && dots[0] === "done";
   const placed = state.phase === "done";
   const layer = useRef<HTMLDivElement>(null);
   const ended = state.phase !== "running";
   useEffect(() => {
-    // Focus moves to the wait itself, not to a button: a keyboard reaches the actions with Tab, and a touch shows no ring.
     if (ended && layer.current) focusQuietly(layer.current);
   }, [ended]);
   return createPortal(
@@ -129,7 +105,6 @@ export function CardWait({
         {placed && plate ? (
           <p className={`card-wait-plate engraved tone-${plateTone}`}>{plate}</p>
         ) : state.phase === "failed" && plate ? (
-          // what was tried, struck through: an empty plate would read as broken
           <p className="card-wait-plate struck">
             <s>{plate}</s>
           </p>
@@ -208,7 +183,6 @@ export function CardWait({
   );
 }
 
-/** What a screen reader hears the dialog is: the run it shows. */
 function waitLabel(state: WaitState | RunState, kind: BorrowKind): string {
   if (!isRunState(state)) return placeWords(kind).doing("");
   return {
@@ -220,7 +194,6 @@ function waitLabel(state: WaitState | RunState, kind: BorrowKind): string {
   }[state.run];
 }
 
-/** True once the wallet has been asked for `WALLET_PATIENCE_MS` without answering; false again when it answers. */
 function useStuck(approving: boolean): boolean {
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
@@ -232,7 +205,6 @@ function useStuck(approving: boolean): boolean {
   return stuck;
 }
 
-/** The time now (ms), read again every second while `on`, so a countdown on screen moves. */
 function useSecondTick(on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

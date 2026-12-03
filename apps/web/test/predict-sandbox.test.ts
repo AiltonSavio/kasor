@@ -6,7 +6,6 @@ import type { StoredBet } from "../src/lib/predict/store";
 import { gapSecondsFor, shortSeriesFor } from "../src/lib/predict/switches";
 import { readBetState, runBet } from "../src/lib/predictRun";
 
-// The slimmed lists our /api/predict/events served at 22:28 UTC on 25 Nov 2026: Polymarket's 5- and 15-minute Up-or-Down series among them.
 const feed = JSON.parse(
   readFileSync(new URL("./fixtures/predict-feed-2026-11-25.json", import.meta.url), "utf8"),
 ) as { fetchedAt: number; events: unknown[] };
@@ -63,7 +62,6 @@ describe("a sandbox bet on an Up-or-Down market, end to end", () => {
     const option = choice.options[0];
     const saved: StoredBet[] = [];
     const asked: string[] = [];
-    // open while the bet is placed; closed with its real result once it is read after the close
     let closed = false;
     const getMarket = (async (id: string) => {
       asked.push(id);

@@ -37,7 +37,6 @@ vi.mock("../src/lib/chain", async (importActual) => {
         send: async () => {
           const bytes = new Uint8Array(Buffer.from(b64, "base64"));
           hoisted.simulated.push(bytes);
-          // the network accepts the attempt numbered `acceptCall` (the first is the Foundation's rule set, the second none)
           const accepted = hoisted.simulated.length - 1 === hoisted.acceptCall;
           if (hoisted.simulateThrows)
             throw new Error("429 Too Many Requests: rate limited by api.devnet.solana.com");

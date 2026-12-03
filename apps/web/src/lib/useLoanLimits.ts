@@ -6,11 +6,6 @@ import { readLimits } from "./chain";
 
 let read: Promise<Limits> | undefined;
 
-/**
- * The Config's Loan limits, read once per page load and shared by every screen that states them. Until the read lands (or
- * when it fails) it is what this network's Config is declared with (`NETWORKS` in lib/config), so a figure does not change
- * under the Player's eyes.
- */
 export function useLoanLimits(): LoanTerms {
   const [limits, setLimits] = useState<LoanTerms>(DECLARED_LIMITS);
   useEffect(() => {
@@ -18,7 +13,7 @@ export function useLoanLimits(): LoanTerms {
     read ??= readLimits().then(
       (r) => r.limits,
       (error: unknown) => {
-        read = undefined; // the next screen that opens asks the chain again
+        read = undefined;
         throw error;
       },
     );
@@ -26,7 +21,7 @@ export function useLoanLimits(): LoanTerms {
       (l) => {
         if (live) setLimits(l);
       },
-      () => undefined, // the declared figures stay up: this hook only states amounts, never a Loan's length
+      () => undefined,
     );
     return () => {
       live = false;

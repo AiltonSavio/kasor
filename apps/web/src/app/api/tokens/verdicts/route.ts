@@ -5,10 +5,6 @@ import { createVerdictsRoute } from "@/server/tokenVerdictsRoute";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Mainnet wallets only, on every build: a devnet build reads them for the preview. `MAINNET_RPC_URL` sets the RPC; a mainnet
- * build otherwise uses its own server RPC. A devnet build without it answers 503: mainnet has no public fallback.
- */
 const rpcUrl = process.env.MAINNET_RPC_URL ?? (NETWORK === "mainnet" ? serverRpcUrl() : undefined);
 if (!rpcUrl)
   console.warn(

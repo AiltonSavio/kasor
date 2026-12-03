@@ -1,4 +1,3 @@
-// Ticket 68: what the mainnet ticket says about the trade. The first-trade line is Ailton's approved copy (2026-11-30).
 import { describe, expect, it } from "vitest";
 import { phoenixLoanLines, phoenixTicketNote } from "../src/lib/phoenixWords";
 import { tradeResult } from "../src/lib/receiptText";
@@ -25,7 +24,6 @@ describe("phoenixTicketNote", () => {
   });
 });
 
-// Ticket 69: what the Loan says once a real trade is closed, liquidated, or still open with the repay date ahead.
 describe("phoenixLoanLines", () => {
   const ana = "9JiF5DRCnwZRXQ5db3SYwwo4Aw6SMxRvWvWmqJ8wu32D";
   const open: SimulatedTrade = {

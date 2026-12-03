@@ -1,5 +1,3 @@
-// Ticket 68: on mainnet a perp Loan is refused before the Deposit when the Player already holds a Phoenix position in the
-// Loan's market (Ailton, 2026-11-30: "Refuse before the Loan"), and when Phoenix cannot be read. Devnet never asks Phoenix.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import fresh from "./fixtures/phoenix-trader-state-fresh.json";

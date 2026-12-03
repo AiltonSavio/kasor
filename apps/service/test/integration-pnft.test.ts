@@ -1,8 +1,3 @@
-// The service against the real program with a programmable NFT, on the real Token Metadata, Auth Rules and `cc_buyback`
-// binaries in LiteSVM: the Attestor's Draw is accepted by `draw_pnft`, the Bot's Settle at the Deadline goes through all
-// three programs, the Bot's forfeiture moves the pNFT to the Treasury, and a rule set at a revision nobody reviewed is
-// refused before anything is signed. Needs `target/deploy/kasor.so` (built on the VPS); skipped without it.
-// `PNFT_CLUSTER=mainnet` runs the same with the mainnet binaries and rule set (revision 8).
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -58,7 +53,6 @@ const pnftFixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtur
 const program = fileURLToPath(new URL("../../../target/deploy/kasor.so", import.meta.url));
 const maybe = existsSync(program) ? describe : describe.skip;
 const cluster = process.env.PNFT_CLUSTER ?? "devnet";
-/** The latest revision of the Foundation rule set on each cluster at the time of review. */
 const REVIEWED = cluster === "mainnet" ? 8 : 2;
 
 interface Flat {
@@ -108,7 +102,6 @@ async function world() {
   svm.addProgramFromFile(TOKEN_METADATA_PROGRAM_ADDRESS, `${pnftFixtures}mpl_token_metadata.${cluster}.so`);
   svm.addProgramFromFile(AUTH_RULES_PROGRAM_ADDRESS, `${pnftFixtures}mpl_token_auth_rules.${cluster}.so`);
   for (const who of [admin, player, bot, treasury]) svm.airdrop(who.address, lamports(10_000_000_000n));
-  // the policy keeps three different keys at 72 (the quote signer), 104 and 1676 (the rent destination)
   const rentDestination = (await generateKeyPairSigner()).address;
   const policy = svm.getAccount(POLICY);
   if (!policy.exists) throw new Error("no policy");
@@ -155,7 +148,6 @@ async function world() {
     }),
   ]);
 
-  // our own lookup table, made and frozen by the code the script runs
   const { table, addresses } = await createFrozenPnftLookupTable({
     cluster: svmCluster(svm, admin),
     authority: admin,
@@ -201,7 +193,6 @@ async function world() {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-/** A Draw of 30 USDC against a 50 USDC Quote, through the Attestor, signed by the Player and sent. */
 async function drawThroughAttestor(w: World, reviewed = REVIEWED) {
   const { svm, player, attestor, a } = w;
   const now = w.clock();
@@ -300,7 +291,6 @@ maybe(`a pNFT Loan end to end on the ${cluster} Metaplex binaries`, () => {
       loanNumber: 1n,
       standard: 1,
     });
-    // not before the Deadline
     w.setClock(loan.deadline - 5n);
     await settler.tick();
     expect(sends).toEqual([]);
@@ -334,7 +324,6 @@ maybe(`a pNFT Loan end to end on the ${cluster} Metaplex binaries`, () => {
     if (!drawn.ok) throw new Error(`the Attestor refused: ${drawn.reason}`);
     const loan = decodeLoan(w.svm.getAccount(w.a.loan) as never).data;
     const sends: { size: number }[] = [];
-    // a real, signed Quote one base unit under principal plus fee: no covering Quote
     const { settler, logger, alerts } = bot(
       w,
       async () => w.quote(30_299_999n, w.clock() + 600n, 7003n),

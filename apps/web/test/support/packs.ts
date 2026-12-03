@@ -1,5 +1,3 @@
-// Pack transactions built for tests, signed by a stand-in for Collector Crypt's wallet, in the exact shape captured on
-// devnet (test/fixtures/pack-tx-e1.json), plus the Card-sending transaction a delivery check reads.
 import {
   AccountRole,
   type Address,
@@ -42,7 +40,6 @@ export type BuildOptions = {
   blockhash?: string;
 };
 
-/** A stand-in for Collector Crypt: builds and pre-signs packs for any Player. */
 export async function packFactory() {
   const feePayer = await generateKeyPairSigner();
   const template: PackTemplate = { feePayer: feePayer.address, usdcMint: MINT, treasuries: [TREASURY] };
@@ -75,7 +72,6 @@ export async function packFactory() {
       },
       { programAddress: COMPUTE, data: Uint8Array.from([3, 0x20, 0x4e, 0, 0, 0, 0, 0, 0]) },
     ];
-    // a different blockhash per pack keeps every message, and so every signature, distinct
     const blockhash =
       options.blockhash ?? getBase58Decoder().decode(crypto.getRandomValues(new Uint8Array(32)));
     const message = pipe(
@@ -103,7 +99,6 @@ export async function newPlayer(): Promise<KeyPairSigner> {
   return generateKeyPairSigner();
 }
 
-/** The Player's wallet signs the pack it was handed. */
 export async function signAs(player: KeyPairSigner, transaction: string): Promise<string> {
   const signed = await partiallySignTransaction(
     [player.keyPair],
@@ -112,7 +107,6 @@ export async function signAs(player: KeyPairSigner, transaction: string): Promis
   return base64(new Uint8Array(getTransactionEncoder().encode(signed)));
 }
 
-/** A Card-sending transaction as `getTransaction` (jsonParsed) returns it, in the captured Core shape. */
 export function sendTransaction(options: {
   memo: string;
   card: string;
@@ -149,7 +143,6 @@ export function sendTransaction(options: {
   };
 }
 
-/** A well-formed `openPack` answer. */
 export function openAnswer(card: string, sendSignature: string, name = "2024 #013 Portgas D. Ace PSA 9 J") {
   return {
     success: true,

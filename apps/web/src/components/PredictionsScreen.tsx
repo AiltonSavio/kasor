@@ -6,10 +6,6 @@ import { SiteHeader } from "./SiteHeader";
 import { useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
-/**
- * Predictions: the open markets as a feed, each opening its own screen where a wallet bets its own USDC (ticket 99), and
- * the wallet's positions with their Claim. With no wallet the markets are still shown.
- */
 export function PredictionsScreen() {
   const { wallet, restoring } = useWallet();
   const { balance } = useFunds();

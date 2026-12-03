@@ -16,14 +16,11 @@ import { Tile } from "./Tile";
 
 const cents = (price: bigint | null) => (price === null ? "—" : formatCents(price));
 
-/** A bet whose market has settled shows its result only: no live price and no payout that depends on the result. */
 const isResolved = (state: BetRead["state"]) =>
   state.kind === "won" || state.kind === "lost" || state.kind === "cancelled";
 
-/** The sandbox's bets are simulated; a bet placed through the venue is not. */
 export const isSimulated = (bet: StoredBet) => bet.kind === "stand-in";
 
-/** The small tag that marks a simulated position, with what that means behind its info button. */
 export function SimulatedTag() {
   return (
     <>
@@ -33,10 +30,6 @@ export function SimulatedTag() {
   );
 }
 
-/**
- * A bet's own facts, the same wherever the bet is shown (on its Card while the Loan is open, and on its own screen after):
- * the profit or loss, where it stands in a sentence, the outcome the Player chose in their own words, and the figures.
- */
 export function BetPanel({
   bet,
   read,
@@ -46,14 +39,12 @@ export function BetPanel({
   bet: StoredBet;
   read: BetRead;
   now: bigint;
-  /** The Loan the bet was placed with is still open: the words may speak of repaying it. */
   loanOpen: boolean;
 }) {
   const words = describeBet(read.state, read.figures.pnlUsd, { simulated: isSimulated(bet), loanOpen });
   const summary = bet.kind === "failed" ? undefined : betSummary(bet);
   const outcome = bet.kind === "failed" ? undefined : betOutcome(bet);
   const f = read.figures;
-  /** Only a bet placed through the API has a transaction of its own; a sandbox stand-in has none, so no link is shown for it. */
   const betSignature = bet.kind === "order" && bet.signature !== "" ? bet.signature : undefined;
   return (
     <>
@@ -93,7 +84,6 @@ export function BetPanel({
           />
           <Tile label="Entry price" value={cents(f.entryPriceUsd)} />
           {f.paysIfRightUsd === null ? null : (
-            // each contract pays a dollar, so the payout and the contracts held are the same number
             <Tile label="Contracts" value={formatContracts(f.paysIfRightUsd)} />
           )}
           {isResolved(read.state) ? null : (
@@ -112,7 +102,6 @@ export function BetPanel({
   );
 }
 
-/** When the bet's market closes, with the time left while it is open. On a Loan it sits beside the Loan's own Deadline. */
 export function MarketClosesTile({
   closeTime,
   now,

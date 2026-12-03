@@ -6,55 +6,38 @@ import type { BetRead } from "./predictRun";
 import { resultTone, signedResult, tradeResult, tradeTitle } from "./receiptText";
 import type { SimulatedTrade } from "./trade";
 
-/** The trade or bet the Loan paid for, as a Rip + Trade card shows it. */
 export type ShareVenue = {
   kind: "trade" | "bet";
-  /** "SOL Long 3x", or a bet's pick and question: "YES · Will SOL close above $200?". */
   title: string;
-  /** USDC base units won (positive) or lost (negative); undefined while it is open or unread. */
   result: bigint | undefined;
-  /** A practice trade or bet: no money moved, and the card says so. */
   practice: boolean;
-  /** The card's title: "SOL Perpetual", or a bet's question. */
   heading?: string;
-  /** "Long" or "Short", a bet's pick, coloured by direction. */
   side?: { label: string; tone: "profit" | "loss" };
   leverage?: number;
-  /** What the result is a return on: a trade's collateral, a bet's stake. */
   base?: bigint;
-  /** Two figures under the PNL: where a trade opened and closed, a bet's stake and payout. */
   columns?: { label: string; value: string }[];
 };
 
-/** Which figure leads the card: the PNL in USDC, the return on what was put in, or both. */
 export type ShareChoice = "pnl" | "roi" | "both";
 
 export type ShareFigures = {
   title: string;
   side?: { label: string; tone: "profit" | "loss" };
   leverage?: string;
-  /** The large figure. */
   hero: string;
-  /** The figure under it, when both are shown. */
   sub?: string;
   tone: "profit" | "loss" | undefined;
   columns: { label: string; value: string }[];
 };
 
-/** USD micro-units or USDC base units as a plain figure: 58868480000 reads "58,868.48". */
 function plain(micro: bigint): string {
   return formatCents(micro < 0n ? -micro : micro).slice(1);
 }
 
-/** A signed figure with a true minus sign, or none when it rounds to nothing. */
 function signed(text: string, negative: boolean, zero: boolean): string {
   return zero ? text : `${negative ? "−" : "+"}${text}`;
 }
 
-/**
- * The trade or bet a receipt remembers, as the card's row. A trade is practice on every network in this version; a bet is
- * practice when it is devnet's stand-in. A bet's result is what it paid above its stake, or the stake it lost.
- */
 export function venueOf(input: {
   trade?: SimulatedTrade;
   bet?: StoredBet;
@@ -104,13 +87,9 @@ export function venueOf(input: {
   };
 }
 
-/** What a closed Loan's receipt knows, for the card the Player shares. */
 export type ShareFacts = {
-  /** The Card's name as the app shows it (`useCardNames`). */
   cardName: string;
-  /** The Loan's principal; undefined when this browser does not remember it. */
   borrowed: bigint | undefined;
-  /** The borrow fee paid on it, taken from the profit; without it no profit is claimed. */
   fee?: bigint;
   outcome: { kind: "kept" } | { kind: "sold"; price: bigint };
   venue?: ShareVenue;
@@ -119,11 +98,8 @@ export type ShareFacts = {
 
 export type ShareRow = { label: string; value: string; tone?: "profit" | "loss" };
 
-/** The card's words: one headline, the rows under it, and the tags that say what was not real money. */
 export type ShareLines = {
-  /** The whole headline, for the image's alt text and the shared post. */
   headline: string;
-  /** The headline in two parts, as drawn: what became of the slab, then the profit in green. */
   lead: string;
   gain?: string;
   tone: "profit" | "loss" | undefined;
@@ -131,14 +107,8 @@ export type ShareLines = {
   tags: string[];
 };
 
-/**
- * The words of a Rip + Trade card. The profit is the trade's or bet's result less the borrow fee, and is claimed only when the
- * fee is known and the profit is at least a cent; a practice result says "practice profit", and the tags name practice and devnet, so the card never passes
- * for real money.
- */
 export function shareLines(facts: ShareFacts): ShareLines {
   const { venue } = facts;
-  // without the fee the profit could be overstated, so none is claimed
   const profit =
     venue?.result === undefined || facts.fee === undefined ? undefined : venue.result - facts.fee;
   const gained = profit !== undefined && resultTone(profit) === "profit";
@@ -173,11 +143,9 @@ export function shareLines(facts: ShareFacts): ShareLines {
   };
 }
 
-/** The card's size: 16:9, which X shows whole in the timeline. */
 export const SHARE_WIDTH = 1200;
 export const SHARE_HEIGHT = 675;
 
-/** The app's colours as in globals.css, fixed here so the card looks the same in every browser and in tests. */
 export const SHARE_COLOURS = {
   ground: "#07090c",
   glass: "#11161c",
@@ -192,7 +160,6 @@ export const SHARE_COLOURS = {
   oxbloodInk: "#f1b8af",
 } as const;
 
-/** The part of a 2D canvas context the card is drawn with. */
 export type ShareContext = Pick<
   CanvasRenderingContext2D,
   | "font"
@@ -217,18 +184,14 @@ export type ShareContext = Pick<
 export type ShareFonts = { sans: string; serif: string };
 const FALLBACK_FONTS: ShareFonts = { sans: "system-ui, sans-serif", serif: "Georgia, serif" };
 
-/** What one card shows: its words, and the lead figures when the result is known. */
 export type ShareCardContent = { lines: ShareLines; figures: ShareFigures | undefined };
 
-// Round 2, option C (design/ticket-43-share-card/options/C.png): the figures at the left, the Card's picture at the right,
-// a footer band under a brass line.
 const LEFT = 52;
 const RIGHT = SHARE_WIDTH - 52;
 const ART = { x: 790, y: 30, w: RIGHT - 790, h: 548 };
 const TEXT_MAX = ART.x - 32 - LEFT;
 const FOOT_LINE = 592;
 
-/** The text, cut at the last character that fits with "…" after it. */
 function ellipsize(ctx: ShareContext, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
   let cut = text;
@@ -236,7 +199,6 @@ function ellipsize(ctx: ShareContext, text: string, maxWidth: number): string {
   return `${cut.trimEnd()}…`;
 }
 
-/** Sets the largest font from `start` down to `min` px at which the text fits, and returns the text, cut if it still does not. */
 function fitText(
   ctx: ShareContext,
   text: string,
@@ -257,13 +219,11 @@ function fitText(
 const toneColour = (tone: "profit" | "loss" | undefined) =>
   tone === "profit" ? SHARE_COLOURS.profit : tone === "loss" ? SHARE_COLOURS.loss : SHARE_COLOURS.ivory;
 
-/** "2026-11-30 19:02" in the viewer's own time. */
 function stamp(date: Date): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }
 
-/** A faint engraved rosette behind the figures, as a banknote's guilloche: fine looped lines in brass. */
 function rosette(ctx: ShareContext, cx: number, cy: number, r: number) {
   ctx.strokeStyle = "rgba(201, 165, 92, 0.06)";
   ctx.lineWidth = 1;
@@ -282,7 +242,6 @@ function rosette(ctx: ShareContext, cx: number, cy: number, r: number) {
   }
 }
 
-/** A dark red pill with its words: the tags that say what was not real money. */
 function pill(ctx: ShareContext, text: string, x: number, top: number, font: string): number {
   ctx.font = font;
   const w = ctx.measureText(text).width + 32;
@@ -297,11 +256,6 @@ function pill(ctx: ShareContext, text: string, x: number, top: number, font: str
   return w;
 }
 
-/**
- * Draws a Rip + Trade card, Binance-style and wide for X: the market, side and leverage; the PNL large in green or red with the
- * ROI under it (or one of them, as picked); the entry and exit prices; the pulled Card and the Loan; the practice and devnet
- * tags; the Card's picture at the right; the Kasor seal, name and date in the footer.
- */
 export function drawShareCard(
   ctx: ShareContext,
   content: ShareCardContent,
@@ -324,7 +278,6 @@ export function drawShareCard(
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // The Card's picture, whole, at the right.
   const art = options.art as { width?: number; height?: number } | undefined;
   if (options.art && art?.width && art.height) {
     const scale = Math.min(ART.w / art.width, ART.h / art.height);
@@ -339,7 +292,6 @@ export function drawShareCard(
   if (figures) {
     ctx.fillStyle = SHARE_COLOURS.ivory;
     ctx.fillText(fitText(ctx, figures.title, TEXT_MAX, sans(700), 44, 28), LEFT, 76);
-    // the side and the leverage: "Long | 3x"
     let x = LEFT;
     ctx.font = sans(600)(32);
     if (figures.side) {
@@ -356,7 +308,6 @@ export function drawShareCard(
       ctx.fillStyle = SHARE_COLOURS.ivory;
       ctx.fillText(figures.leverage, x, 122);
     }
-    // the lead figure, its unit beside it
     const unit = figures.hero.endsWith(" USDC") ? "USDC" : undefined;
     const number = unit ? figures.hero.slice(0, -" USDC".length) : figures.hero;
     ctx.font = sans(800)(124);
@@ -375,7 +326,6 @@ export function drawShareCard(
       ctx.fillStyle = toneColour(figures.tone);
       ctx.fillText(figures.sub, LEFT, 300);
     }
-    // two figures in columns: where the trade opened and closed, or a bet's stake and payout
     figures.columns.slice(0, 2).forEach((col, i) => {
       const cx = LEFT + i * 360;
       ctx.font = sans(500)(28);
@@ -387,13 +337,11 @@ export function drawShareCard(
     });
     y = 458;
   } else {
-    // no result to show: what became of the slab leads
     ctx.fillStyle = SHARE_COLOURS.ivory;
     ctx.fillText(fitText(ctx, lines.lead, TEXT_MAX, serif, 96, 56), LEFT, 236);
     y = 330;
   }
 
-  // the pulled Card and the Loan
   const pulled = lines.rows.find((r) => r.label === "Pulled")?.value;
   const borrowed = lines.rows.find((r) => r.label === "Borrowed")?.value;
   ctx.font = sans(500)(30);
@@ -413,7 +361,6 @@ export function drawShareCard(
   let px = LEFT;
   for (const tag of lines.tags) px += pill(ctx, tag, px, y, sans(600)(24)) + 12;
 
-  // the footer band: a brass line, the seal and the name, the date
   ctx.beginPath();
   ctx.moveTo(LEFT, FOOT_LINE);
   ctx.lineTo(RIGHT, FOOT_LINE);
@@ -430,10 +377,6 @@ export function drawShareCard(
   ctx.textAlign = "left";
 }
 
-/**
- * A closed Loan's facts for its card. The borrow fee is what was repaid above the principal: for a repayment the amount paid,
- * for a sale the price less what the Player received. Without the principal neither the fee nor the amount borrowed is known.
- */
 export function closedFacts(input: {
   cardName: string;
   principal?: bigint;
@@ -454,11 +397,6 @@ export function closedFacts(input: {
   };
 }
 
-/**
- * The card's lead figures, Binance-style: the PNL in USDC and the return on what was put in (a trade's collateral, a bet's
- * stake), one or both as the Player picks, with the title, the side and two figures under them. None while the result is
- * unknown.
- */
 export function shareFigures(venue: ShareVenue, choice: ShareChoice): ShareFigures | undefined {
   if (venue.result === undefined || !venue.heading) return undefined;
   const result = venue.result;

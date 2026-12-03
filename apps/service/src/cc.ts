@@ -1,7 +1,6 @@
 import type { CollectorCryptSettleQuote } from "@kasor/sdk";
 import { address } from "@solana/kit";
 
-/** Why Collector Crypt gave no Quote, by what the Settle Bot should do about it. */
 export type QuoteFailure =
   | "api-down"
   | "rate-limited"
@@ -10,7 +9,6 @@ export type QuoteFailure =
   | "not-owner"
   | "signer-mismatch"
   | "rejected"
-  /** Too many requests are already waiting: this one was not sent. */
   | "busy";
 
 export type QuoteOutcome =
@@ -24,9 +22,7 @@ export type WindowOutcome =
   | { kind: "unreachable"; detail: string };
 
 export interface CollectorCrypt {
-  /** The end of a Card's Buyback Window (`buybackExpiresAt`) and its current Buyback Price. */
   buybackWindow(card: string): Promise<WindowOutcome>;
-  /** A Quote for `custody` as the seller: Collector Crypt issues one to the Card's current holder only. */
   requestQuote(input: { card: string; custody: string; sellerProgram: string }): Promise<QuoteOutcome>;
 }
 
@@ -66,10 +62,6 @@ const isAddress = (value: unknown): boolean => {
   }
 };
 
-/**
- * The `quote` object of a response, if every field `settle` passes on is valid: whole numbers inside u64, real addresses,
- * a unix time. Anything else is not a Quote, so a malformed answer can never reach a transaction builder and throw there.
- */
 export function readQuote(body: unknown): CollectorCryptSettleQuote | null {
   const quote = (body as { quote?: Record<string, unknown> } | null)?.quote;
   if (!quote || typeof quote !== "object") return null;
@@ -88,10 +80,8 @@ export function readQuote(body: unknown): CollectorCryptSettleQuote | null {
 export interface CollectorCryptOptions {
   baseUrl: string;
   fetch?: typeof fetch;
-  /** Least time between two requests from this process. */
   minGapMs?: number;
   timeoutMs?: number;
-  /** Most requests waiting or in flight at once; further ones are refused as `busy`. Default 20. */
   maxQueue?: number;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -106,7 +96,6 @@ export function createCollectorCrypt(options: CollectorCryptOptions): CollectorC
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
-  // One request at a time, with a gap after the last one: no loop in this service can hammer the API.
   let queue: Promise<unknown> = Promise.resolve();
   let lastAt = Number.NEGATIVE_INFINITY;
   let pending = 0;
@@ -164,9 +153,7 @@ export function createCollectorCrypt(options: CollectorCryptOptions): CollectorC
         let quote: CollectorCryptSettleQuote | null = null;
         try {
           quote = readQuote(JSON.parse(text));
-        } catch {
-          // falls through to the unreadable case
-        }
+        } catch {}
         if (quote) return { kind: "quote", quote };
         return {
           kind: "unavailable",

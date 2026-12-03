@@ -12,22 +12,10 @@ import { VaultStage } from "./VaultStage";
 
 export const STILL_LOADING_MS = 8000;
 
-/**
- * Every skeleton here is drawn inside the loaded screen's own containers and classes (`.carousel`, `.pack-info`,
- * `.odds-tile`, `.yours-row`, `.card-page-slab`, ...), so each block takes its size and place from the same rule as what
- * replaces it, at every width. A word becomes a `SkLine` inside the element that will hold it: the line box is the
- * element's own, so text and its skeleton are the same height. Nothing jumps when the data arrives (round 19).
- */
-
-/** One block of a loading screen: the shape of what is coming, with a subtle shimmer (still under reduced motion). */
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
   return <span className={className ? `sk ${className}` : "sk"} style={style} aria-hidden="true" />;
 }
 
-/**
- * A word or line of text still being read, as tall as the text of the element it sits in. Its wrapper is inline in a block and
- * becomes the item in a grid or flex parent; either way it holds a line box, so the height is the parent's line height.
- */
 export function SkLine({ width, className }: { width: string; className?: string }) {
   return (
     <span className="sk-text">
@@ -36,7 +24,6 @@ export function SkLine({ width, className }: { width: string; className?: string
   );
 }
 
-/** The info button that will sit after a line, as a round block of its size. */
 function SkInfo() {
   return (
     <span className="info">
@@ -45,11 +32,6 @@ function SkInfo() {
   );
 }
 
-/**
- * After about 8 s a skeleton says so in words, with a Retry: a shimmer that has stopped and says nothing reads as broken. It
- * lives only while the skeleton does, so the clock starts again with each load. It floats over the skeleton, so its arrival
- * moves nothing.
- */
 function StillLoading({ onRetry }: { onRetry?: () => void }) {
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -73,10 +55,8 @@ const Status = ({ children }: { children: string }) => (
   </span>
 );
 
-/** Keys for repeated skeleton blocks, which have no identity but their place. */
 const PLACES = ["p0", "p1", "p2", "p3", "p4", "p5"] as const;
 
-/** A skeleton region: busy for assistive tech, with its "Still loading" note floating over it. */
 function Busy({
   label,
   onRetry,
@@ -97,7 +77,6 @@ function Busy({
   );
 }
 
-/** A pack standing in its slot of the carousel, as `PackCarousel` places it. */
 function PackSlot({ neighbour }: { neighbour?: boolean }) {
   return (
     <div className={neighbour ? "carousel-item sk-neighbour" : "carousel-item"}>
@@ -112,7 +91,6 @@ function PackSlot({ neighbour }: { neighbour?: boolean }) {
   );
 }
 
-/** The four odds tiles of What's inside. */
 function OddsSkeleton() {
   return (
     <div className="inside">
@@ -139,7 +117,6 @@ function OddsSkeleton() {
   );
 }
 
-/** The tabs under a pack, What's inside first, with its tiles and the first cards. */
 function PackTabsSkeleton() {
   return (
     <section className="pack-tabs">
@@ -157,7 +134,6 @@ function PackTabsSkeleton() {
   );
 }
 
-/** The pack's name, its one line of facts and the Rip button, in `.pack-info`. */
 function PackInfoSkeleton() {
   return (
     <div className="pack-info">
@@ -176,10 +152,6 @@ function PackInfoSkeleton() {
   );
 }
 
-/**
- * The first screen while the packs are read: the carousel with the spotlight on its centre pack and the next one peeking in,
- * the pack's name, facts and Rip button, then the odds tiles, all where they will be.
- */
 export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   return (
     <Busy label="Finding packs" onRetry={onRetry} className="sk-packs">
@@ -207,7 +179,6 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   );
 }
 
-/** The Rip button's block, as tall and as rounded as the button. */
 function RipButtonSkeleton() {
   return (
     <span className={buttonClass({ variant: "primary", className: "rip sk-btn" })} aria-hidden="true">
@@ -216,10 +187,6 @@ function RipButtonSkeleton() {
   );
 }
 
-/**
- * A pack's own screen while it is read, in `.pack-page-main`'s order: name, facts, the info button beside them, the pack, the
- * tabs, and the pinned Rip bar.
- */
 export function PackPageSkeleton() {
   return (
     <Busy label="Finding the pack" className="sk-pack-page">
@@ -246,11 +213,6 @@ export function PackPageSkeleton() {
   );
 }
 
-/**
- * A Card's screen while it opens, in the owned Card's layout: the slab on its floor with the back arrow, the name (three
- * lines on a phone, two on a desktop), the set, grade and cert lines, the figure tiles, where the pull sits in its pack, the
- * Buyback Window, and the Borrow and Sell bar (pinned on a phone, in the column on a desktop).
- */
 export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?: () => void }) {
   return (
     <Busy label={label} onRetry={onRetry} className="card-page">
@@ -274,7 +236,6 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
               <SkLine width="6em" />
             </p>
             {NETWORK === "mainnet" ? (
-              // the cert line exists only on mainnet, where the number can be checked against PSA
               <p className="owned-cert">
                 <SkLine width="7.5em" />
               </p>
@@ -339,10 +300,6 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
   );
 }
 
-/**
- * A sold Card's screen while it opens (this browser remembers the sale): the slab on the stage, the title, the lines of the
- * sale's split (three after a Loan, one after a direct Sell) and Done.
- */
 export function SoldSkeleton({ lines }: { lines: 1 | 3 }) {
   return (
     <Busy label="Opening your Card" className="screen rcpt-screen sold-receipt">
@@ -389,7 +346,6 @@ export function SoldSkeleton({ lines }: { lines: 1 | 3 }) {
   );
 }
 
-/** A small rounded tag ("Kept", "Long 5x", "80%") still to come, in the tag's own box. */
 function PillSkeleton() {
   return (
     <span className="pill-tag sk sk-pill-tag" aria-hidden="true">
@@ -398,7 +354,6 @@ function PillSkeleton() {
   );
 }
 
-/** A figure tile whose label and value are still being read; `icon` keeps room for a link icon beside the label. */
 function TileSkeleton({ wide, label, icon }: { wide?: boolean; label?: string; icon?: boolean }) {
   return (
     <div className={wide ? "stat-tile wide" : "stat-tile"}>
@@ -413,16 +368,11 @@ function TileSkeleton({ wide, label, icon }: { wide?: boolean; label?: string; i
   );
 }
 
-/**
- * Your Cards while they are read: the three totals (their labels are known), then a section of rows, each with the slab's
- * thumbnail, a two-line name (Card names wrap), two lines under it, the tag and the figure in the row's own grid.
- */
 export function YoursSkeleton({
   shape = DEFAULT_SHAPE,
   sizes,
 }: {
   shape?: readonly number[];
-  /** The list's own measured heights at this width, when known: the skeleton's boxes take them exactly. */
   sizes?: YoursSizes;
 } = {}) {
   return (
@@ -475,7 +425,6 @@ export function YoursSkeleton({
   );
 }
 
-/** The cards of a grid, each a slab, a two-line name and a value, in `.grid-card`'s own boxes: two full rows at five across. */
 function GridCards() {
   return (
     <ul className="card-grid">
@@ -498,7 +447,6 @@ function GridCards() {
   );
 }
 
-/** The grid of cards under a pack while its first page is read. */
 export function GridSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   return (
     <Busy label="Loading" className="sk-grid" {...(onRetry ? { onRetry } : {})}>
@@ -507,7 +455,6 @@ export function GridSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   );
 }
 
-/** The chart area while a range or a market is read: the chart's own height, so it never collapses to nothing. */
 export function ChartSkeleton({ overlay }: { overlay?: boolean } = {}) {
   return (
     <div className={overlay ? "ticket-chart sk-chart sk-overlay" : "ticket-chart sk-chart"} aria-busy="true">
@@ -518,10 +465,6 @@ export function ChartSkeleton({ overlay }: { overlay?: boolean } = {}) {
   );
 }
 
-/**
- * A split's page while it is read (ticket 77), in the layout it will have: the pack's name, the question and its status, the
- * pack on its stage with two seats on its orbit, the Share invite button and the steps.
- */
 export function SplitPageSkeleton() {
   return (
     <Busy label="Reading the split" className="sk-split">

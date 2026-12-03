@@ -42,8 +42,6 @@ describe("waitForConfirmation", () => {
       TransactionExpired,
     );
   });
-  // Ticket 46, third review: the last read after expiry decides as the loop does, error first, and a signature the chain has seen
-  // but not confirmed is not proof of anything.
   it("after expiry, a final read with an error is the chain's failure, never a success", async () => {
     await expect(
       waitForConfirmation(

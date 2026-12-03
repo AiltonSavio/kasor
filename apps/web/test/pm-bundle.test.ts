@@ -1,6 +1,3 @@
-// Ticket 46: a borrow for a bet is one approval or nothing (Ailton, 2026-12-01: bundle only). The Draw and the swap land together,
-// so a Loan never exists without its bet. What is kept about the bet says what the chain may hold: pending under its signature from
-// the moment the wallet signed (saved before anything is sent), placed once confirmed, forgotten when the chain refused it.
 import { SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } from "@solana/kit";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmationUnknown } from "../src/lib/chain";

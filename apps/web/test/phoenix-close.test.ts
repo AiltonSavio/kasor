@@ -1,5 +1,3 @@
-// Ticket 69: closing a real Phoenix trade and taking its USDC back to repay. Ana drew $30 and went SOL Up at 3x. Each
-// answer below was recorded from Phoenix's mainnet API on 2026-12-01; nothing reaches the network.
 import {
   flight,
   getEmberWithdrawDecoder,
@@ -26,7 +24,6 @@ import unknownUser from "./fixtures/phoenix-trades-unknown-user.json";
 
 describe("phoenixShare: what of the Phoenix account is the Loan's trade", () => {
   it("is everything Phoenix lets the wallet withdraw when the account held nothing before the open", () => {
-    // The recorded account holds $0.803202 and no position; all of it may be withdrawn.
     expect(phoenixShare(collateralOnly, 0n)).toBe(803_202n);
   });
 
@@ -35,7 +32,6 @@ describe("phoenixShare: what of the Phoenix account is the Loan's trade", () => 
   });
 
   it("never asks for more than Phoenix lets the wallet withdraw", () => {
-    // $77.41 of collateral, but open positions hold margin: Phoenix lets $57.86 out.
     expect(phoenixShare(trading, 0n)).toBe(57_860_881n);
   });
 
@@ -47,7 +43,6 @@ describe("phoenixShare: what of the Phoenix account is the Loan's trade", () => 
 
 describe("phoenixLastFill: how a position ended, from Phoenix's fill history", () => {
   it("reads the fill that took the main account's position to zero: price and that it was the Player's own order", () => {
-    // BdHBx… closed 0.03 SOL short at $72.97 with a market order.
     expect(phoenixLastFill(closedHistory, "SOL")).toEqual({
       signature: "3mnvKaVcvcbG7kgASdK9zwSL2sjGWPibTir7YUL4AvgbfoCQsaBjdXXgA1FqZV99h9yYdAJ2ibUPCWSn2cReFqjA",
       price: 72_970_000n,
@@ -58,7 +53,6 @@ describe("phoenixLastFill: how a position ended, from Phoenix's fill history", (
 
   it("says when Phoenix liquidated the position", () => {
     const answer = structuredClone(liquidatedHistory);
-    // The recorded liquidation was in sub-account 1; Kasor trades live in the main account.
     for (const fill of answer.data) fill.subaccountIndex = 0;
     expect(phoenixLastFill(answer, "SOL")).toMatchObject({ liquidated: true, price: 71_600_000n });
   });
@@ -105,7 +99,6 @@ describe("phoenixCloseInstructions: the Player's close, one order", () => {
     const { packet } = packetOf(await phoenixCloseInstructions(exchange, { ...anaLong, side: "short" }));
     expect(packet.side).toBe(Side.Bid);
     expect(packet.orderFlags).toBe(OrderFlags.ReduceOnly);
-    // $73.50 + 2% = $74.97.
     expect(packet.priceInTicks).toBe(7497n);
   });
 
@@ -164,7 +157,6 @@ describe("phoenixWithdrawInstructions: the USDC back to the Player's wallet", ()
 
 describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the wallet", () => {
   const ana = "9JiF5DRCnwZRXQ5db3SYwwo4Aw6SMxRvWvWmqJ8wu32D";
-  // Ana's $30 SOL Up at 3x, filled at $71.40 for 126 lots.
   const open: SimulatedTrade = {
     simulated: false,
     phoenix: {
@@ -185,7 +177,6 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
     filledAt: 1_000,
     entryPrice: 71_400_000n,
   };
-  /** Ana's account holding her 126 lots long, from the recorded account. */
   const holding = (() => {
     const answer = structuredClone(trading);
     const main = answer.snapshot.subaccounts[0];
@@ -195,7 +186,6 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
       .map((p) => ({ ...p, basePositionLots: "126", entryPriceUsd: "71.4" }));
     return answer;
   })();
-  /** Her account once the close filled: SOL rose, $34.12 is left and may all be withdrawn. */
   const afterClose = (collateral = 34_120_000) => {
     const answer = structuredClone(collateralOnly);
     const main = answer.snapshot.subaccounts[0];
@@ -204,7 +194,6 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
     main.margin.withdrawableQuoteCollateral.value = collateral;
     return answer;
   };
-  /** Phoenix's history once her close filled at $72.97 (the recorded close, made hers). */
   const closedFills = (() => {
     const answer = structuredClone(closedHistory);
     const [last] = answer.data;
@@ -254,7 +243,6 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
     const t = deps({ states: [holding, afterClose()] });
     const outcome = await closePhoenixTrade(open, t.deps);
     expect(t.signed).toHaveLength(2);
-    // The close is one reduce-only order selling her 126 lots.
     const packet = getPlaceMarketOrderDecoder().decode(t.signed[0]?.[1]?.data?.slice(8) ?? new Uint8Array());
     expect(packet).toMatchObject({ side: Side.Ask, numBaseLots: 126n, orderFlags: OrderFlags.ReduceOnly });
     const withdraw = t.signed[1]?.find(
@@ -264,7 +252,6 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
     expect(outcome).toEqual({ ok: true, returned: 34_120_000n });
     expect(t.steps).toEqual([1]);
     expect(t.amounts).toEqual(["$34.12"]);
-    // The trade reads closed at Phoenix's fill price as soon as the close lands, then with what came back.
     expect(t.saved.at(-1)).toMatchObject({
       status: "closed",
       exitPrice: 72_970_000n,
@@ -341,7 +328,6 @@ describe("closePhoenixTrade: Close trade on the Loan, then the USDC back to the 
   });
 
   it("review fix: one empty read of a lagging Phoenix node at the tap does not end a trade that is still open", async () => {
-    // The first read misses the position; the next ones show it, so the close goes ahead.
     const t = deps({ states: [afterClose(0), holding, holding, afterClose()] });
     expect(await closePhoenixTrade(open, t.deps)).toEqual({ ok: true, returned: 34_120_000n });
     expect(t.signed).toHaveLength(2);

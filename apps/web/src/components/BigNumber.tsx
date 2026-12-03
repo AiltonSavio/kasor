@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Num } from "./Num";
 
-/** The one big number of a screen: a small label over a very large figure, in the state's tone. */
 export function BigNumber({
   label,
   value,

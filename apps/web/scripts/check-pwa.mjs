@@ -1,10 +1,3 @@
-// The installable app in a real browser (ticket 105). A proxy on a free port stands between Chromium and the dev server,
-// so the check can take the network away and ship a "deploy" without touching the server:
-//   1. Chrome's own installability check finds nothing missing, and the manifest parses without errors;
-//   2. the worker controls the page and Cache Storage holds the offline page and its font only;
-//   3. with the network gone, opening a screen shows Kasor's offline page and an API request fails (nothing cached);
-//   4. a deploy (new HTML, a new worker) reaches the open app on its next open: no stale screen, the old cache gone.
-//
 // BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-pwa.mjs   (from apps/web, with this checkout's dev server up)
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
@@ -17,8 +10,6 @@ const upstream = new URL(process.env.BASE_URL);
 let online = true;
 let release = "A";
 
-// Forwards to the dev server; offline, it drops the connection as a dead network would. Each release marks its HTML,
-// and release B also changes the worker, as a deploy that changes the offline page does.
 const proxy = createServer(async (req, res) => {
   if (!online) return req.socket.destroy();
   const body = req.method === "GET" || req.method === "HEAD" ? undefined : req;
@@ -76,7 +67,6 @@ try {
     tab.js(`(async () => Promise.all((await caches.keys()).map(async (name) =>
       [name, (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)])))()`);
 
-  // 1-2: online, the worker takes over
   await open("/");
   const controlled = await tab.waitFor(`navigator.serviceWorker.controller !== null`, 60_000);
   check(controlled, "the service worker controls the page");
@@ -93,7 +83,6 @@ try {
     `Cache Storage holds the offline page and its font only, after three screens and their API calls: ${JSON.stringify(await cacheContents())}`,
   );
 
-  // 3: offline
   online = false;
   await open("/packs/pokemon_25");
   const offlineText = await tab.js(`document.body.innerText`);
@@ -104,7 +93,6 @@ try {
   check(offlineText.includes("You’re offline") && offlineText.includes("Try again"), "offline, a screen opens on Kasor's offline page");
   const api = await tab.js(`fetch("/api/packs").then((r) => "answered " + r.status, (e) => "failed: " + e.message)`);
   check(api.startsWith("failed"), `offline, an API request fails rather than answering from a cache (${api})`);
-  // The browser learns the network is back as a phone does: offline, then online again.
   const emulate = (offline) =>
     tab.send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await tab.send("Network.enable");
@@ -114,7 +102,6 @@ try {
   const back = await tab.waitFor(`document.querySelector('meta[name="kasor-release"]')?.content === "A"`, 30_000);
   check(back, "back online, the offline page reloads into the screen");
 
-  // 4: a deploy
   release = "B";
   await open("/");
   check(

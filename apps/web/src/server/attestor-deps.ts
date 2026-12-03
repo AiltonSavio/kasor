@@ -17,10 +17,6 @@ const NEEDS_WEBHOOK =
 type AttestorAlertSink = ReturnType<typeof createAttestorAlerts>;
 const sinks = new Map<string, AttestorAlertSink>();
 
-/**
- * The alert sink for a webhook: the log line and one POST an hour for each kind of alert. One sink per webhook for the whole
- * server, so the Attestor's route and the preflight's share one hourly limit instead of each posting its own.
- */
 function alertsFor(webhookUrl: string | undefined, fetchFn?: typeof fetch): AttestorAlertSink {
   const key = webhookUrl ?? "";
   let sink = sinks.get(key);
@@ -34,30 +30,16 @@ function alertsFor(webhookUrl: string | undefined, fetchFn?: typeof fetch): Atte
 type Service = typeof import("@kasor/service");
 type Deps = Parameters<Service["attestDraw"]>[1];
 
-/**
- * What the Attestor needs, including the lookup table the Settle uses (one address, from `lib/lookupTable.ts`): without
- * it a Draw with a long Collector Crypt memo does not fit in one transaction and the service refuses it.
- */
 export async function createAttestorDeps(input: {
   signer: Deps["attestor"];
   rpcUrl: string;
   ccApiBase: string;
-  /** Who may borrow, the buyback allowance check and the email store: required, so a caller cannot leave one out. */
   gate: GateDeps;
-  /**
-   * Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`): required when the gate switches pNFTs on, because a
-   * pNFT Draw does not fit in a packet without it.
-   */
   pnftLookupTable?: Address;
-  /** Our pm-AMM market creator and its markets' lookup table: with both, a bet rides with its Draw in one approval. */
   pm?: Deps["pm"];
-  /** Where an alert about a rule set that changed is posted (`ALERT_WEBHOOK_URL`); required when the gate switches pNFTs on. */
   alertWebhookUrl?: string;
-  /** Replaceable in tests. */
   alertFetch?: typeof fetch;
-  /** Replaceable in tests. */
   loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
-  /** Loads our pNFT table after checking it is frozen, active and ours; replaceable in tests. */
   loadPnftTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
 }): Promise<Deps> {
   const load = input.loadTable ?? loadLookupTable;
@@ -93,9 +75,6 @@ export async function createAttestorDeps(input: {
   };
 }
 
-/**
- * What the preflight needs: the chain and the same gates, and no signer, so a dry run never reads the Attestor's key.
- */
 export function createPreflightDeps(input: {
   rpcUrl: string;
   gate: GateDeps;

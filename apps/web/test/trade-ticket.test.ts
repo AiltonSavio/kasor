@@ -113,7 +113,6 @@ describe("the amount slider", () => {
 });
 
 describe("the quick-pick chips at the smallest Loan", () => {
-  // A $21 Card: the most to borrow is $15.75 and the smallest Loan is $10.
   const range = { min: 10_000_000n, max: 15_750_000n };
 
   it("both round up to the smallest Loan when pressed", () => {

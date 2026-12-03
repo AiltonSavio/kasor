@@ -1,5 +1,3 @@
-// Ticket 77: what the split screen offers for a question. A Player joins a split that is filling with the answer
-// free, at that split's prices; only when none is, the Player opens a new split at today's prices.
 import { describe, expect, it } from "vitest";
 import { splitOffer } from "../src/lib/packSplit/offer";
 import type { QuestionPrices, SplitSummary } from "../src/lib/packSplit/types";

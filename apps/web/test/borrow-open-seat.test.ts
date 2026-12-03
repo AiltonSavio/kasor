@@ -1,6 +1,3 @@
-// Ticket 77: after a Loan paid out to the wallet for a new split, the wallet opens the split (the second approval). The Player
-// never pays more than the Loan borrowed without seeing it, and never pays for two splits: an open whose answer was lost is
-// settled from the chain by its own signature (two Players can prepare the same split address) before another is offered.
 import { describe, expect, it, vi } from "vitest";
 import { openBorrowedSeat } from "../src/lib/borrowRun";
 import { TransactionExpired } from "../src/lib/chain";
@@ -63,7 +60,6 @@ describe("opening the split a Loan paid out for", () => {
     const out = await run(d);
     expect(d.send).not.toHaveBeenCalled();
     expect(out).toMatchObject({ ok: true, retrySeat: { ...OPEN, maxPrice: 10_600_000n } });
-    // the wait shows these words beside Open the split again
     expect(words(out).hint).toMatch(/\$10\.60/);
   });
 

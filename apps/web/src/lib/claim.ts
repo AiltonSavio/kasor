@@ -20,7 +20,6 @@ import { fromBase64, rpc, sendAndConfirm, tokenAccountAmount } from "./chain";
 import { USDC_MINT } from "./config";
 import type { AppWallet } from "./wallet/types";
 
-/** What a stranger's Settle credited to this Player, waiting to be collected. 0 when the account does not exist. */
 export async function readClaimBalance(player: Address): Promise<bigint> {
   const claimToken = await findClaimTokenAddress(player, USDC_MINT);
   const { value } = await rpc
@@ -31,7 +30,6 @@ export async function readClaimBalance(player: Address): Promise<bigint> {
 
 type TokenBalance = { mint: string; owner?: string; uiTokenAmount: { amount: string } };
 
-/** What a wallet's USDC changed by in one transaction, from the balances the transaction itself records. */
 export function usdcChange(
   meta: {
     preTokenBalances?: readonly TokenBalance[] | null;
@@ -50,11 +48,6 @@ export function usdcChange(
   return total(after) - total(before);
 }
 
-/**
- * What a sale or Collect paid into the wallet, read from the confirmed transaction. The balance read before the Collect can be short
- * of it (another sale may have credited the Claim account in between), and the receipt must say what moved. Undefined when
- * the transaction cannot be read.
- */
 export async function readWalletPayout(signature: string, owner: Address): Promise<bigint | undefined> {
   try {
     const tx = await rpc
@@ -70,7 +63,6 @@ export async function readWalletPayout(signature: string, owner: Address): Promi
   }
 }
 
-/** Collect: creates the Player's USDC account if it is missing, then `claim` moves the whole balance into it. */
 export async function collectClaim(wallet: AppWallet): Promise<string> {
   const player = createNoopSigner(wallet.address);
   const [destination] = await findAssociatedTokenPda({

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 68: after the Draw, the perp trade is practice on devnet and a real Phoenix order on mainnet. Ana borrowed $30
-// against her Card (Loan 3) and picked SOL Up at 3x.
 import { address } from "@solana/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PhoenixTradeOutcome } from "../src/lib/phoenixTrade";
@@ -91,7 +89,6 @@ describe("openPerpTrade", () => {
       price: vi.fn(),
     });
     expect(outcome).toEqual({ ok: true, betFailed: message });
-    // The Card has the order to follow: Phoenix's account is read until the position shows.
     const { loadTrade } = await import("../src/lib/trade");
     expect(loadTrade(ref)).toMatchObject({
       simulated: false,

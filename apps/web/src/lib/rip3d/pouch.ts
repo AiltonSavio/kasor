@@ -1,21 +1,12 @@
-/**
- * The pack as a soft foil pouch: the shape of its two sheets at any moment, as plain numbers. A vertex is a point (u, v) of
- * the art, both 0 to 1 from the bottom left, on the front (+1) or back (-1) sheet. Nothing here draws.
- */
 export const POUCH = {
   width: 1,
-  /** The art is 600 x 1000. */
   height: 1000 / 600,
-  /** Where the tear line crosses the art, as a fraction of its height from the bottom. */
   tearV: 0.935,
-  /** How far the middle of a resting sheet stands off the pouch's middle plane. */
   maxDepth: 0.11,
-  /** The torn edge's tooth size. */
   jag: 0.014,
   crimp: 0.058,
 } as const;
 
-/** Where the foil is across the art at the seal: every pack's art leaves the same transparent margin either side. */
 export const PACK_FOIL = { left: 68 / 600, right: 530 / 600 } as const;
 
 export const TEAR_Y = (POUCH.tearV - 0.5) * POUCH.height;
@@ -26,7 +17,6 @@ const smooth = (a: number, b: number, x: number) => {
   return k * k * (3 - 2 * k);
 };
 
-/** How far the foil stands off the middle plane at rest. */
 export function bodyDepth(u: number, v: number): number {
   if (v <= POUCH.crimp || u <= 0 || u >= 1) return 0;
   const top = POUCH.tearV + 0.012;
@@ -36,7 +26,6 @@ export function bodyDepth(u: number, v: number): number {
   return POUCH.maxDepth * across * along * crinkle;
 }
 
-/** The torn edge's height as a function of where along the pouch it is, so body and strip agree. */
 export function jag(u: number): number {
   const tri = Math.abs(((u * 31.7) % 2) - 1) * 2 - 1;
   return POUCH.jag * (0.6 * tri + 0.4 * Math.sin(u * 97 + 2));
@@ -45,16 +34,11 @@ export function jag(u: number): number {
 export type Side = "left" | "right";
 
 export type PouchState = {
-  /** Seconds, for the slow movements that never stop. */
   t: number;
-  /** 1 at rest: the pouch breathes and its foil shifts; 0 holds it still. */
   breathe: number;
-  /** A finger on the pouch, in its own (u, v): it dents toward the finger. `press` is 0 to 1. */
   finger?: { u: number; v: number; press: number };
-  /** Which corner the tear began at, and how far along the seal it has got (0 sealed, 1 torn across). */
   side: Side;
   front: number;
-  /** The mouth's spring after the strip comes free: a damped swing, about -1 to 1. */
   recoil: number;
 };
 
@@ -66,11 +50,9 @@ export const restState = (t = 0): PouchState => ({
   recoil: 0,
 });
 
-/** The mouth's damped spring after the seal lets go: `sinceMs` after the tear completes. */
 export const recoilAt = (sinceMs: number): number =>
   sinceMs <= 0 ? 0 : Math.exp(-sinceMs / 260) * Math.sin((sinceMs / 1000) * 17);
 
-/** One vertex of one sheet, written to `out[at..at+2]`. */
 export function pouchVertex(
   u: number,
   v: number,
@@ -85,19 +67,16 @@ export function pouchVertex(
   let y = (v - 0.5) * POUCH.height;
   let z = sigma * d0;
 
-  // Breathing, and the foil shifting over the surface.
   const breath = s.breathe * (0.07 * Math.sin(s.t * 1.6) + 0.025 * Math.sin(s.t * 2.9 + 1));
   z += sigma * d0 * breath;
   z += sigma * 0.012 * lens * Math.sin(u * 9 + v * 6 - s.t * 1.1) * s.breathe;
 
-  // A finger pushes the foil in around it.
   if (s.finger) {
     const dx = (u - s.finger.u) / 0.22;
     const dy = (v - s.finger.v) / 0.16;
     z -= sigma * 0.05 * s.finger.press * Math.exp(-(dx * dx + dy * dy));
   }
 
-  // The tear: behind its front the sheets part along the cut; ahead of it they are drawn taut.
   const along = s.side === "left" ? u : 1 - u;
   const band = smooth(0.8, POUCH.tearV, v) ** 1.4;
   const behind = smooth(0, 0.2, s.front - along);
@@ -122,7 +101,6 @@ export type Grid = {
   indices: Uint16Array;
 };
 
-/** The (u, v) grid of a sheet between two heights, with its triangles. */
 export function buildGrid(cols: number, rows: number, vFrom: number, vTo: number, flip: boolean): Grid {
   const n = (cols + 1) * (rows + 1);
   const uvs = new Float32Array(n * 2);
@@ -149,7 +127,6 @@ export function buildGrid(cols: number, rows: number, vFrom: number, vTo: number
   return { cols, rows, vFrom, vTo, uvs, indices };
 }
 
-/** Writes every vertex of a sheet. `u` is read from the grid, so a mirrored back sheet still lines up with the front. */
 export function writeSheet(grid: Grid, sigma: 1 | -1, state: PouchState, out: Float32Array): void {
   let at = 0;
   for (let r = 0; r <= grid.rows; r++) {
@@ -164,11 +141,6 @@ export function writeSheet(grid: Grid, sigma: 1 | -1, state: PouchState, out: Fl
 const PEEL_SPAN = 0.4;
 const PEEL_ANGLE = 2.2;
 
-/**
- * The sealed strip above the tear line, as the finger tears it: the part behind the front is free and curls up and away
- * from the pouch like peeled tape, hinged at the front; the part ahead is still sealed flat. `fall` (0 to 1) then lets the
- * whole strip go: it keeps curling as it drops. Writes into `out`.
- */
 export function stripPositions(
   cols: number,
   rows: number,
@@ -219,7 +191,6 @@ export function stripPositions(
   }
 }
 
-/** Where the loose strip is once it has let go, `sinceMs` later: it drops, turning, and fades. Offsets to apply to its mesh. */
 export function stripFall(sinceMs: number): {
   y: number;
   x: number;

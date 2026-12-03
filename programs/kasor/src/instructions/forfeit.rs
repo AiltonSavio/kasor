@@ -63,9 +63,6 @@ pub struct Forfeit<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Anyone may forfeit a Drawn Loan of version 3 once the Grace Period has passed: the Card goes to the Treasury, the Loan
-/// closes with its rent to the Player, and the principal moves from the open total to the forfeited total. No USDC moves
-/// from the caller. If the Card cannot be transferred the whole transaction fails.
 pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_CORE)?;
@@ -73,10 +70,6 @@ pub fn forfeit_handler(ctx: Context<Forfeit>, expected_loan_number: u64) -> Resu
 
     let card = a.card.key();
     let seeds: &[&[u8]] = &[CUSTODY_SEED, card.as_ref(), &[a.loan.custody_bump]];
-    // A positive receipt balance is moved only into a Claim account that can receive; otherwise it is left exactly as
-    // it is, so a Claim account the forfeiture cannot pay into never stops it. An empty receipt account closes to the
-    // caller unless it is frozen; the Loan closes to the Player; the Card goes to the Config's Treasury, which the
-    // caller cannot choose.
     let (receipt_balance, receipt_swept) = engine::sweep_receipt(
         &SweepParts {
             custody: a.custody.to_account_info(),

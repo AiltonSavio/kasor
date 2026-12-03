@@ -5,12 +5,9 @@ import { selectChoices } from "../src/lib/predict/markets";
 import { real } from "./helpers/predict-fixtures";
 import { files, SRC_ROOT, withoutComments } from "./helpers/source-words";
 
-// Every text a Player can read is a string literal or JSX text in the app's source, or a feed's own words (below). None of
-// them holds a word in NEVER_SHOWN. The code keeps its own names (`draw`, `reclaim`, `simulated`); only text is held to this.
 const STRINGS = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
 const JSX_TEXT = />([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g;
 
-/** Text that holds one of the words and is never shown: a value read from the chain or a code, compared with. Each says why. */
 const NOT_SHOWN = new Set([
   '"drawn"',
   '"reclaim"',
@@ -29,7 +26,6 @@ const NOT_SHOWN = new Set([
   '"simulated-trade"',
 ]);
 
-/** An operator's configuration error, written to the server log; the route answers a Player with its own sentence. */
 const OPERATOR_ONLY = /^"PNFT_LOOKUP_TABLE is required when /;
 
 function playerTexts(): { where: string; text: string }[] {

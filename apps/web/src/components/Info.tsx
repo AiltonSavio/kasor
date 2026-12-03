@@ -12,22 +12,7 @@ import {
 import { popoverPlacement } from "@/lib/popover";
 import { usePresence } from "@/lib/usePresence";
 
-/**
- * A small "i" button that opens a popover with the explanation, so a screen does not carry paragraphs. A disclosure: the
- * button says whether it is expanded and the text is always in the page (hidden until opened), so it stays reachable by
- * screen readers and by `aria-describedby`. Closes on Escape (focus back to the button), a tap outside, or the button again.
- */
-export function Info({
-  label,
-  children,
-  id,
-}: {
-  /** What it explains, for the button's name: "More about the Deadline". */
-  label: string;
-  children: ReactNode;
-  /** The text's own id, for a field that points `aria-describedby` at it. */
-  id?: string;
-}) {
+export function Info({ label, children, id }: { label: string; children: ReactNode; id?: string }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState({
     top: 0,
@@ -60,7 +45,6 @@ export function Info({
       setPlace(
         popoverPlacement(
           trigger.getBoundingClientRect(),
-          // Layout size ignores the scale animation on entry.
           { width: panel.offsetWidth, height: panel.offsetHeight },
           { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight },
           bar?.getBoundingClientRect(),

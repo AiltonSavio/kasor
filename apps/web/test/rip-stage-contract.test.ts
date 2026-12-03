@@ -1,5 +1,3 @@
-// Ticket 57 review: the stages the purchase reports to the rip, and the rule they carry. The pack can be torn only once the
-// payment is confirmed or the Pack has opened. It stays closed through reservation, wallet approval and confirmation.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ripPack } from "../src/lib/flow";
 import { tearableStage } from "../src/lib/rip3d/words";

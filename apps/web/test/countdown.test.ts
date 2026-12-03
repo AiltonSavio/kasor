@@ -51,7 +51,6 @@ describe("the countdown's four states", () => {
   it("the bar is the share of the time still left, 0 to 1, whatever the clock says", () => {
     expect(countdown({ ...at(15 * DAY), kind: "window" }).left).toBeCloseTo(0.5);
     expect(countdown({ endsAt: 200, startsAt: 100, now: 50, kind: "window" }).left).toBe(1);
-    // a 15-minute devnet Loan with 5 minutes left
     expect(countdown({ ...at(300, 900), kind: "loan" }).left).toBeCloseTo(1 / 3);
   });
 
@@ -69,7 +68,6 @@ describe("the clock ticks only as often as the figure can change", () => {
 
   it("once a minute before it, on the minute, and never past the last-day threshold", () => {
     expect(tickDelay(10 * DAY, 1_000_000)).toBe(60_000 - (1_000_000 % 60_000));
-    // 30 s before the last day starts: wake when it starts
     expect(tickDelay(LAST_SECS + 30, 0)).toBe(30_000);
   });
 

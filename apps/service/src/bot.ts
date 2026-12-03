@@ -35,43 +35,25 @@ import { readProgramHash } from "./program-hash";
 import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
-/** A message waits until the Deadline is this far past, so a Settle that is about to confirm is not announced as failed. */
 const NOTICE_AFTER_DEADLINE_SECS = 900;
-/** A pending address whose Draw never landed is discarded after this long. */
 const EMAIL_PENDING_MAX_AGE_SECS = 1_800;
-/** The kinds of invalid Quote that point at how Collector Crypt signs, as opposed to one that is merely stale or empty. */
 const SIGNING_PROBLEMS = new Set([
   "policy-unreadable",
   "not-signed-by-the-policy-signer",
   "signature-invalid",
   "not-for-this-custody",
 ]);
-/** What `forfeit` uses with room: the program measured 54,000 to 79,000. */
 const FORFEIT_COMPUTE_UNIT_LIMIT = 200_000;
 const UNSET_TREASURY = "11111111111111111111111111111111";
 
 export interface BotSettings {
-  /** How often to look for Loans drawn since the last look. */
   discoveryIntervalSecs: number;
-  /** The wait after a first failed attempt; each further failure doubles it. */
   retryBaseSecs: number;
   retryMaxSecs: number;
-  /** Below this balance the Bot warns that it may not be able to pay for a Settle. */
   minBotLamports: bigint;
-  /** Seconds after the Deadline before the first attempt, so the cluster's clock is surely past it. */
   deadlineSlackSecs: number;
-  /**
-   * After the Buyback Window ends a Settle can still succeed until a `forfeit` lands, so the Bot goes on asking at this
-   * interval (a few times a day) instead of at the retry backoff.
-   */
   graceRetrySecs: number;
-  /** Seconds after the forfeiture time before `forfeit` is sent, so the cluster's clock is surely past it. */
   forfeitSlackSecs: number;
-  /**
-   * The operator's one switch for every Loan at once, unset by default: when Collector Crypt gave no Quote and no clear
-   * answer (an outage, float, rate limit) this long after the forfeiture time, forfeit anyway. It never applies to the
-   * causes that need a person. Never per Loan, so nobody chooses which Cards to take.
-   */
   forfeitWhenUnknownAfterSecs?: number;
 }
 
@@ -97,7 +79,6 @@ export type AlertEvent =
   | "rule-set-unreadable"
   | "card-cannot-be-moved";
 
-/** Sent to the webhook, and logged, for a Loan that needs a person's eyes. */
 export interface Alert {
   event: AlertEvent;
   text: string;
@@ -120,62 +101,38 @@ export interface BotDeps {
   bot: TransactionSigner;
   logger: Logger;
   settings: BotSettings;
-  /** Unix seconds. */
   now: () => number;
-  /** In [0, 1): spreads the retries. */
   random: () => number;
   postAlert: (alert: Alert) => Promise<void>;
-  /** Where the address a Player left at the Draw is kept; with `mailer`, one message goes out when a due Settle has not confirmed. */
   emails?: EmailStore;
   mailer?: Mailer;
-  /** Where a Settle that was sent is written down before it is broadcast, so its outcome is never lost. */
   settleState: SettleStateStore;
-  /**
-   * Whether the chain this Bot sends to was given our own lookup table for programmable and legacy NFTs. Without it such a
-   * Loan is alerted, not settled and not forfeited: neither transaction fits in a packet without the table.
-   */
   pnftLookupTable: boolean;
-  /**
-   * Watches the Foundation rule set for Cards already in a Custody, which no Draw attempt would reveal: at each discovery the
-   * Bot reads its latest revision and, when it is not `reviewedRevision` (or cannot be read), tells a person through `notify`,
-   * once for each latest revision seen. Absent: nothing is watched.
-   */
   ruleSetWatch?: {
     reviewedRevision: number;
     notify: (notice: { event: "rule-set-revision-unreviewed"; text: string }) => Promise<void>;
   };
-  /**
-   * The SHA-256 of the `cc_buyback` program the pNFT and legacy NFT Settle was tested against. The Bot reads the rent destination from
-   * the policy at a fixed place, and an upgrade can change what those bytes mean without changing the account's size: while
-   * the deployed program's hash differs (or has not been read yet), nothing is sent for a pNFT or legacy Loan, not even a
-   * forfeiture, and a person is told. Core Loans are not affected. Absent: not checked.
-   */
   ccBuybackWatch?: {
     expectedHash: string;
     notify: (notice: { event: "cc-buyback-changed"; text: string }) => Promise<void>;
   };
 }
 
-/** What the Bot needs from a Card, by its standard: a Core asset's collection, a pNFT's rule set as its Metadata names it now. */
 type CardTarget =
   | { standard: typeof STANDARD_CORE; collection: Address }
   | { standard: typeof STANDARD_PNFT; ruleSet: Address | null | typeof RULE_SET_UNKNOWN }
   | { standard: typeof STANDARD_LEGACY };
 
-/** The programs whose refusal of a transfer says something about the rule set passed to it. */
 const RULE_SET_JUDGES = new Set<Address>([TOKEN_METADATA_PROGRAM_ADDRESS, AUTH_RULES_PROGRAM_ADDRESS]);
 
-/** The Metadata's shape is not one this service can read: the rule set to pass is found by simulating. */
 const RULE_SET_UNKNOWN = "unknown" as const;
 
-/** The kind of Card Collector Crypt names in a Quote; a Quote that does not say is read as Core only where that was always so. */
 const QUOTE_STANDARD: Record<number, string> = {
   [STANDARD_CORE]: "core",
   [STANDARD_PNFT]: "pnft",
   [STANDARD_LEGACY]: QUOTE_STANDARD_LEGACY,
 };
 
-/** The program's error for a legacy Card whose token account is frozen in Custody. */
 const LEGACY_CARD_FROZEN = "LegacyCardFrozen";
 const LEGACY_CARD_FROZEN_REASON = "legacy-card-frozen";
 const legacyFrozenText = (loan: Address) =>
@@ -184,21 +141,13 @@ const legacyFrozenText = (loan: Address) =>
 interface Tracked {
   address: Address;
   loan: Loan;
-  /** The Loan number found at discovery; every step of this job is for this number only. */
   loanNumber: bigint;
-  /** The window-end alert has been raised for this job. */
   alerted: boolean;
-  /** The kinds of alert already raised for this job, so each is raised once. */
   raised: Map<AlertEvent, number>;
-  /** A Settle that was sent and whose outcome is not known yet. Nothing else is sent for the Loan until it is resolved. */
   pendingSettle?: { signature: string; lastValidBlockHeight: bigint };
-  /** Consecutive times a pass over this Loan threw; the wait before the next one grows with it. */
   failures: number;
-  /** Since when the answers have been unknown without a break; any valid Quote that is not under the debt ends the run. */
   unknownSince?: number;
-  /** The settle state file could not be read: a Settle may be pending, so the Loan is not forfeited until it is. */
   stateUnreadable?: boolean;
-  /** When to look at this Loan next; `Infinity` once nothing more can be done for it. */
   nextAt: number;
   attempts: number;
   lastReason: string;
@@ -206,25 +155,14 @@ interface Tracked {
 
 type SettleOutcome =
   | { kind: "settled" }
-  /** The Quote is below what a Settle may take, or Collector Crypt refused to issue one: there is no covering Quote. */
   | { kind: "no-covering-quote"; reason: string }
-  /** Collector Crypt could not be asked, so whether a Quote would cover the debt is not known. */
   | { kind: "unknown-quote"; reason: string }
-  /** A covering Quote was there and the Settle failed. It is not forfeited for that: a person looks. */
   | { kind: "failed"; reason: string }
-  /** The price is under the Floor before the recovery time: wait. */
   | { kind: "waiting"; reason: string; recoveryAt: number }
-  /** A Settle was sent and its outcome is unknown; nothing else is sent until it is. */
   | { kind: "stopped"; reason: string };
 
-/** Quote failures a person has to look at, as opposed to ones that clear by themselves. */
 const NEEDS_A_PERSON = new Set<QuoteFailure>(["card-invalid", "not-owner", "signer-mismatch", "rejected"]);
 
-/**
- * Settles Loans at their Deadline. State lives only in memory: the open Loans are read from the program at start and on a
- * timer, each one is then looked at when its Deadline comes and, after a failed attempt, at growing intervals until the
- * end of its Buyback Window.
- */
 export class SettleBot {
   private readonly tracked = new Map<Address, Tracked>();
   private nextDiscoveryAt = Number.NEGATIVE_INFINITY;
@@ -232,7 +170,6 @@ export class SettleBot {
 
   constructor(private readonly deps: BotDeps) {}
 
-  /** Does what is due and returns the unix time at which to call `tick` again. Never throws. */
   async tick(): Promise<number> {
     const { logger, settings } = this.deps;
     try {
@@ -268,10 +205,6 @@ export class SettleBot {
     return Number.isFinite(wake) ? wake : this.deps.now() + settings.discoveryIntervalSecs;
   }
 
-  /**
-   * One Loan's pass. If it throws, only that Loan is affected: the others are still looked at, this one waits longer after
-   * each failure (up to the retry cap), and the person hears of it once.
-   */
   private async processSafely(entry: Tracked): Promise<void> {
     try {
       await this.process(entry);
@@ -296,7 +229,6 @@ export class SettleBot {
     }
   }
 
-  /** Runs until `signal` aborts. `sleep` takes seconds. */
   async run(signal: AbortSignal, sleep: (seconds: number) => Promise<void>): Promise<void> {
     this.deps.logger.info("bot-started", { bot: this.deps.bot.address });
     while (!signal.aborted) {
@@ -307,7 +239,6 @@ export class SettleBot {
     this.deps.logger.info("bot-stopped");
   }
 
-  /** The latest revision (or "unreadable") a person was last told about, so one change is one notice. */
   private toldRevision: number | "unreadable" | undefined;
 
   private async watchRuleSet(): Promise<void> {
@@ -340,7 +271,6 @@ export class SettleBot {
     }
   }
 
-  /** Whether the deployed `cc_buyback` is the one the pNFT and legacy Settles were tested against; undefined until it has been read. */
   private ccBuybackAsTested: boolean | undefined;
   private ccBuybackTold: string | undefined;
 
@@ -353,7 +283,6 @@ export class SettleBot {
       found = await readProgramHash((a) => chain.getAccount(a), (await chain.getConfig()).ccProgram);
     } catch (error) {
       logger.warn("cc-buyback-unreadable", { error: describe(error) });
-      // Held until it has been read once; a read that fails later keeps the last answer.
       if (this.ccBuybackAsTested !== undefined) return;
       found = "unreadable";
     }
@@ -400,7 +329,6 @@ export class SettleBot {
       try {
         pending = await this.deps.settleState.get(loan.card, loan.loanNumber);
       } catch (error) {
-        // A Settle may be pending in a file that cannot be read: the Loan is still looked after, but never forfeited.
         unreadable = true;
         logger.error("settle-state-failed", { loan: address, error: describe(error) });
       }
@@ -434,7 +362,6 @@ export class SettleBot {
     await this.reconcileEmails();
   }
 
-  /** The Loan is gone: say how it ended, from the chain's history when that can be read. Whoever closed it, the job is finished. */
   private async closedByOther(entry: Tracked, how: string) {
     this.tracked.delete(entry.address);
     await this.forgetEmail(entry);
@@ -456,7 +383,6 @@ export class SettleBot {
         receiptSwept: exit.receiptSwept,
       });
     } else if (exit?.kind === "settled" && exit.caller === this.deps.bot.address) {
-      // Our own Settle, whose confirmation we had not seen.
       this.deps.logger.info("loan-settled", {
         ...fields,
         signature: exit.signature,
@@ -498,12 +424,10 @@ export class SettleBot {
     return true;
   }
 
-  /** The time from which anyone may forfeit this Loan; never for a Loan of version 1. */
   private forfeitAt(loan: Loan): number {
     return loan.version === 3 ? Number(forfeitStart(loan.windowEnd, loan.drawnAt)) : Number.POSITIVE_INFINITY;
   }
 
-  /** The second from which `forfeit` is sent: the forfeiture time plus the slack. */
   private forfeitSendAt(loan: Loan): number {
     return this.forfeitAt(loan) + this.deps.settings.forfeitSlackSecs;
   }
@@ -517,13 +441,10 @@ export class SettleBot {
     const now = this.deps.now();
     const windowEnd = Number(entry.loan.windowEnd);
     if (now >= windowEnd) {
-      // The Grace Period: the window has ended but a Settle can still land until a `forfeit` does.
       entry.nextAt = now + settings.graceRetrySecs;
     } else {
-      // Before the window ends the last look is at its end, to raise the alert there.
       entry.nextAt = Math.min(now + wait * jitter, windowEnd);
     }
-    // The second at which a forfeit becomes possible is never slept through.
     const sendAt = this.forfeitSendAt(entry.loan);
     if (now < sendAt) entry.nextAt = Math.min(entry.nextAt, sendAt);
     const after = settings.forfeitWhenUnknownAfterSecs;
@@ -532,7 +453,6 @@ export class SettleBot {
     }
   }
 
-  /** Looks at a Settle that was sent and not seen to confirm. True when it is still unknown and the Loan must wait. */
   private async pendingSettleBlocks(entry: Tracked): Promise<boolean> {
     const pending = entry.pendingSettle;
     if (!pending) return false;
@@ -543,7 +463,6 @@ export class SettleBot {
       this.deps.logger.warn("signature-status-failed", { loan: entry.address, error: describe(error) });
     }
     if (status === "failed") {
-      // It never landed, or failed on chain: nothing is owed to it any more.
       this.deps.logger.info("settle-not-landed", {
         loan: entry.address,
         card: entry.loan.card,
@@ -591,11 +510,6 @@ export class SettleBot {
         `Kasor: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
       );
     }
-    // A pNFT or legacy NFT Loan is held whole while the deployed cc_buyback is not the tested one (the rent destination is read
-    // from the policy at a fixed place). Without our own lookup table it is not held: every transaction is measured before it
-    // is sent, so a Settle that does not fit fails and holds the forfeiture while its Quote covers the debt, and a forfeiture
-    // that fits (a legacy one does, about 790 bytes) is still sent for a valid Quote under it. LEGACY_NFT_ENABLED is not a
-    // condition: it stops new Draws only.
     const kind = loan.standard === STANDARD_PNFT ? "a programmable NFT" : "a legacy NFT";
     if (loan.standard !== STANDARD_CORE && !this.deps.pnftLookupTable) {
       logger.error("pnft-not-configured", fields);
@@ -630,13 +544,11 @@ export class SettleBot {
     }
     if (outcome.kind === "settled") return;
 
-    // Not settled at or after the Deadline: the Player hears of it once, and a forfeit is considered.
     await this.notifyDue(entry);
     if (outcome.kind === "stopped") return;
     const noticeAt = Number(loan.deadline) + NOTICE_AFTER_DEADLINE_SECS;
     const noticeDue = now < noticeAt && (await this.messageStillDue(entry));
     entry.lastReason = outcome.reason;
-    // The run of unknown answers, which the operator's switch counts: any valid Quote that is not under the debt ends it.
     if (outcome.kind === "unknown-quote") entry.unknownSince ??= now;
     else entry.unknownSince = undefined;
     if (now >= this.forfeitSendAt(loan) && target) {
@@ -677,7 +589,6 @@ export class SettleBot {
     if (noticeDue) entry.nextAt = Math.min(entry.nextAt, noticeAt);
   }
 
-  /** One attempt to settle: ask for a Quote for the Custody and send the Settle when it covers what the rules require. */
   private async trySettle(
     entry: Tracked,
     config: Awaited<ReturnType<BotChain["getConfig"]>>,
@@ -697,14 +608,9 @@ export class SettleBot {
       const detail = { ...fields, cause: outcome.cause, status: outcome.status, detail: outcome.detail };
       if (NEEDS_A_PERSON.has(outcome.cause)) logger.error("quote-unavailable", detail);
       else logger.warn("quote-unavailable", detail);
-      // No answer that is a Quote is not an answer that Collector Crypt will not buy: float, a refusal by its edge, a
-      // changed route, a signer rotation, an outage. Only a real Quote under the debt says that.
       return { kind: "unknown-quote", reason: outcome.cause };
     }
     const quote: CollectorCryptSettleQuote = outcome.quote;
-    // The Quote's `standard` is not covered by its signature and no pNFT Quote from Collector Crypt has been recorded: what
-    // the Bot acts on is the Loan's standard and the signed fields below. A Quote that says something else is told to a
-    // person once, under its own alert kind, and is otherwise handled like any other.
     const said = (quote as { standard?: unknown }).standard;
     const wanted = QUOTE_STANDARD[loan.standard];
     if (loan.standard === STANDARD_PNFT ? said !== wanted : said !== undefined && said !== wanted) {
@@ -715,8 +621,6 @@ export class SettleBot {
         `Kasor: Collector Crypt's Quote for Loan ${entry.address} says it is for "${String(said)}" and the Loan's Card is "${wanted}". The Bot goes by the Loan and the Quote's signed fields; this is the first Quote seen with this difference and needs a look.`,
       );
     }
-    // Only a Quote that could have been settled on says anything: it names this Custody and Card, is signed by the policy's
-    // quote signer, has not expired and has a price. Anything else is not an answer, so it never leads to a forfeit.
     let policyData: Uint8Array | null = null;
     try {
       const policy = await chain.getAccount(config.ccPolicy);
@@ -736,8 +640,6 @@ export class SettleBot {
     const debt = loan.principal + loan.fee;
     if (problem) {
       logger.warn("quote-invalid", { ...fields, problem, price: quote.price });
-      // A Quote that names another signer, another Custody or an unreadable policy may mean Collector Crypt changed how it
-      // signs: a person is told at the first one, not at the forfeiture time.
       if (SIGNING_PROBLEMS.has(problem)) {
         entry.lastReason = `quote-invalid:${problem}`;
         await this.raise(
@@ -746,13 +648,10 @@ export class SettleBot {
           `Kasor: a Quote for Loan ${entry.address} could not be validated (${problem}). If its price covers the debt the Bot still settles on it, because cc_buyback checks the Quote itself; a Quote below the debt is not treated as a refusal.`,
         );
       }
-      // Below the debt it says nothing about whether Collector Crypt will buy: unknown, never a forfeit. At or above the debt
-      // the Settle goes ahead as before, since `cc_buyback` verifies the Quote and the payout rule checks the USDC received.
       if (price < debt) return { kind: "unknown-quote", reason: `quote-invalid:${problem}` };
     }
     const recovering = now >= Number(loan.recoveryAt);
     if (price < loan.floor) {
-      // From the recovery time anyone may settle at any price that covers the debt; before it only at the Floor or more.
       if (!recovering) {
         logger.warn("price-below-floor", { ...fields, price: quote.price, floor: loan.floor, recovering });
         return { kind: "waiting", reason: "price-below-floor", recoveryAt: Number(loan.recoveryAt) };
@@ -779,8 +678,6 @@ export class SettleBot {
         );
         return { kind: "failed", reason: "policy-unreadable" };
       }
-      // The SDK refuses to build a pNFT Settle whose memo is over the program's bound, and a Settle that cannot be built is
-      // not a reason to forfeit: it needs a look.
       if (new TextEncoder().encode(quote.memo).length > PNFT_SETTLE_MEMO_MAX_LEN) {
         logger.warn("quote-memo-too-long", { ...fields, bytes: new TextEncoder().encode(quote.memo).length });
         await this.raise(
@@ -866,8 +763,6 @@ export class SettleBot {
     if (!(await this.stillOpen(entry))) return { kind: "settled" };
     logger.warn("settle-failed", { ...fields, error: result.error, programError: result.programError });
     if (result.programError === LEGACY_CARD_FROZEN) {
-      // A frozen token account in Custody means Token Metadata changed the Card. Sending again changes nothing, and a
-      // forfeiture would be refused the same way: one alert, a look again in an hour, nothing else sent.
       entry.lastReason = LEGACY_CARD_FROZEN_REASON;
       await this.raise(entry, "legacy-card-frozen", legacyFrozenText(entry.address));
       entry.nextAt = now + Math.min(this.deps.settings.graceRetrySecs, 3_600);
@@ -886,11 +781,6 @@ export class SettleBot {
     return { kind: "failed", reason };
   }
 
-  /**
-   * Sends a Settle, with its signature written to disk first. If anything goes wrong after the broadcast, such as an RPC
-   * error while waiting for the confirmation, the outcome is unknown, not lost: the written signature is what is asked
-   * about later, and nothing else is sent for the Loan until it is known.
-   */
   private async sendSettle(entry: Tracked, instructions: Instruction[], standard: number) {
     const { chain, settleState } = this.deps;
     try {
@@ -911,30 +801,19 @@ export class SettleBot {
     }
   }
 
-  /**
-   * What the exit instructions need from the Card, by its standard: a Core asset's collection, or the rule set a pNFT's
-   * Metadata names right now. Whatever the Metadata names is passed, so Token Metadata decides whether the transfer is
-   * allowed; the allow-list is the Attestor's, at the Draw. `null` when the account cannot be read.
-   */
   private async readTarget(loan: Loan): Promise<CardTarget | null> {
     const { chain } = this.deps;
     if (loan.standard === STANDARD_PNFT) {
       const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
       if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
-      // The program's lenient reader, not the strict one the Attestor uses at a Draw: a Metadata this reader cannot place
-      // (a field Metaplex added later) must not stop the Card's exit.
       const named = decodeNamedRuleSet(metadata.data);
       if (named.kind === "unknown") {
-        // The program passes whatever rule set it is given and Token Metadata decides: before sending, the Bot tries the
-        // Foundation's, then none (see `ruleSetFor`).
         this.deps.logger.warn("rule-set-unreadable", { loan: loan.card });
         return { standard: STANDARD_PNFT, ruleSet: RULE_SET_UNKNOWN };
       }
       return { standard: STANDARD_PNFT, ruleSet: named.kind === "some" ? named.key : null };
     }
     if (loan.standard === STANDARD_LEGACY) {
-      // The exits read little: Token Metadata checks the Card and the program the Custody's token account. The Bot needs only
-      // to know there is a Metadata, so a Card that was burned shows as unreadable instead of as a failed send.
       const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
       return metadata && metadata.owner === TOKEN_METADATA_PROGRAM_ADDRESS
         ? { standard: STANDARD_LEGACY }
@@ -945,12 +824,6 @@ export class SettleBot {
     return asset ? { standard: STANDARD_CORE, collection: asset.collection } : null;
   }
 
-  /**
-   * The instructions for a pNFT exit. When the Metadata names a rule set, that one is passed. When its shape could not be read
-   * the Bot cannot know which to pass: it alerts once, simulates with the Foundation rule set and then with none, and
-   * returns whichever Token Metadata accepts. When neither is accepted it alerts that the Card cannot be moved and returns
-   * null, so nothing is sent.
-   */
   private async ruleSetFor(
     entry: Tracked,
     named: Address | null | typeof RULE_SET_UNKNOWN,
@@ -974,8 +847,6 @@ export class SettleBot {
         logger.info("rule-set-found-by-simulation", { ...fields, ruleSet });
         return instructions;
       }
-      // Only Token Metadata or Auth Rules refusing says something about the rule set. Anything else (Collector Crypt's
-      // program, our own, the RPC) is an ordinary failure, handled where a send of these instructions fails.
       if (!result.failedProgram || !RULE_SET_JUDGES.has(result.failedProgram)) {
         logger.warn("simulation-failed-elsewhere", {
           ...fields,
@@ -996,7 +867,6 @@ export class SettleBot {
     return null;
   }
 
-  /** A Loan the Bot cannot act on at all: one alert, a look again in an hour, nothing sent. */
   private async cannotAct(entry: Tracked, event: AlertEvent, text: string): Promise<void> {
     entry.lastReason = event;
     await this.raise(entry, event, text);
@@ -1020,7 +890,6 @@ export class SettleBot {
     );
   }
 
-  /** Reads the settle state again after it could not be read: the block ends the moment the file reads. */
   private async rereadSettleState(entry: Tracked): Promise<void> {
     try {
       const pending = await this.deps.settleState.get(entry.loan.card, entry.loanNumber);
@@ -1031,7 +900,6 @@ export class SettleBot {
     }
   }
 
-  /** Sends `forfeit` for a Loan nothing could settle. Anyone may; the Card goes to the Config's Treasury, never to the Bot. */
   private async forfeit(
     entry: Tracked,
     config: Awaited<ReturnType<BotChain["getConfig"]>>,
@@ -1044,7 +912,6 @@ export class SettleBot {
     const retryAt = now + Math.min(settings.graceRetrySecs, 3_600);
     const fail = async (error: string, programError?: string) => {
       if (programError === "ForfeitNotOpen") {
-        // The cluster's clock is not there yet: not a failure, one more try in a minute.
         logger.info("forfeit-not-open-yet", fields);
         entry.nextAt = now + 60;
         return;
@@ -1120,12 +987,10 @@ export class SettleBot {
       );
       return;
     }
-    // It may have landed after all, or someone else forfeited, settled or reclaimed first.
     if (!(await this.stillOpen(entry))) return;
     await fail(result.error, result.programError);
   }
 
-  /** True when a message is still to be sent for this Loan: an active address, nothing sent, logged or in doubt yet. */
   private async messageStillDue(entry: Tracked): Promise<boolean> {
     const { emails } = this.deps;
     if (!emails || !this.deps.mailer || entry.loan.version !== 3) return false;
@@ -1142,11 +1007,6 @@ export class SettleBot {
     }
   }
 
-  /**
-   * The one message to the address left at the Draw: sent only when the Deadline is at least 15 minutes past and the Loan
-   * is still open, and never twice. A marker is written before the send; a marker with no result means the send may have
-   * happened, so it is not repeated and a person is told.
-   */
   private async notifyDue(entry: Tracked): Promise<void> {
     const { emails, mailer, logger } = this.deps;
     const loan = entry.loan;
@@ -1185,7 +1045,6 @@ export class SettleBot {
     try {
       ({ delivered } = await mailer.send({ to: record.email, ...message }));
     } catch (error) {
-      // The error's text may carry the address; only its kind is logged. The marker stays: it is not sent again.
       logger.warn("email-failed", {
         loan: entry.address,
         card: loan.card,
@@ -1208,7 +1067,6 @@ export class SettleBot {
     else logger.warn("email-not-sent", { ...fields, mailer: mailer.name, reason: "the sender only logs" });
   }
 
-  /** The address is kept for one Loan only: gone when the Loan closes, however it closes. */
   private async forgetEmail(entry: Tracked): Promise<void> {
     try {
       await this.deps.emails?.deleteLoan(entry.loan.card, entry.loanNumber);
@@ -1217,11 +1075,6 @@ export class SettleBot {
     }
   }
 
-  /**
-   * Keeps the email store true to the chain. A pending address becomes active only when the Attestor's signature it was
-   * kept under is found in a transaction that landed for that Loan; a pending address whose Loan was drawn by anything else,
-   * or was never drawn within half an hour, is deleted, and so is any address whose Loan is gone or has another number.
-   */
   private async reconcileEmails(): Promise<void> {
     const { emails, chain, logger } = this.deps;
     if (!emails) return;
@@ -1261,7 +1114,6 @@ export class SettleBot {
     }
   }
 
-  /** Raises an alert once per job, or at most once every `every` seconds when that is given. */
   private async raise(
     entry: Tracked,
     event: AlertEvent,
@@ -1289,7 +1141,6 @@ export class SettleBot {
       lastReason: entry.lastReason,
       ...(signature ? { signature } : {}),
     };
-    // The window-end alert keeps its own log name; the others are logged where they happen and here as raised.
     this.deps.logger.error(event === "unsettled-at-window-end" ? event : "alert-raised", { ...alert });
     try {
       await this.deps.postAlert(alert);

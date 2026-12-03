@@ -20,9 +20,7 @@ const text = (html: string) =>
 describe("a pack's facts line", () => {
   it("names the common range and the top pull, with thousands separators, and no Epic odds", () => {
     const words = text(renderToStaticMarkup(<PackFacts pack={op2500} />));
-    // CC's epic range ends at 250,001 for this pack: an open top stated as a round ceiling plus one
     expect(op2500.tiers.find((t) => t.key === "epic")?.to).toBe(250_001);
-    // a wide screen reads "Top pull up to $250,000", a phone "Top pull $250,000" (both spans are in the markup; CSS shows one)
     expect(words).toContain(`Top pull up to Top pull ${formatPrice(250_000)}`);
     expect(words).toMatch(/\$1,250 to \$2,500/);
     expect(words).not.toMatch(/Epic \d/);

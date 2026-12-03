@@ -1,4 +1,3 @@
-// The web app is the real signing path: its route must apply the same gates the Attestor's own server applies.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,7 +73,6 @@ async function setup(delegatedAmount?: bigint) {
   hoisted.window = REAL_WINDOW_END;
   hoisted.price = REAL_PRICE;
   if (delegatedAmount !== undefined) {
-    // a real devnet treasury token account with its allowance set
     const { readFileSync } = await import("node:fs");
     const real = JSON.parse(
       readFileSync(new URL("../../service/test/fixtures/treasury-accounts.json", import.meta.url), "utf8"),
@@ -156,7 +154,6 @@ describe("the route applies the buyback allowance check", () => {
     const t = await setup(REAL_PRICE);
     process.env.ALLOWED_PLAYERS = "*";
     process.env.CC_TREASURY_ACCOUNT = TREASURY;
-    // the real devnet account's delegate is the policy account the world's Config names
     void POLICY;
     expect((await t.post()).ok).toBe(true);
     resetAttestorDepsForTests();
@@ -174,7 +171,6 @@ describe("GET /api/attest/capabilities", () => {
     const dir = mkdtempSync(join(tmpdir(), "cm-web-email-"));
     dirs.push(dir);
     process.env.EMAIL_STORE_DIR = dir;
-    // the gates do not parse with a store set, so no Draw is signed: no email field, and no borrowing
     expect(await (await GET()).json()).toEqual({
       email: false,
       borrowing: false,
@@ -186,18 +182,15 @@ describe("GET /api/attest/capabilities", () => {
   it("answers 200 with borrowing false when the gate settings are absent, malformed, or the key file is not set", async () => {
     process.env.CC_ALLOWANCE_CHECK = "off";
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
-    // absent
     let response = await GET();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ email: false, borrowing: false, pnft: false, legacy: false });
-    // malformed
     for (const wrong of ["everyone", "all", "**", "nonsense,,"]) {
       process.env.ALLOWED_PLAYERS = wrong;
       response = await GET();
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ email: false, borrowing: false, pnft: false, legacy: false });
     }
-    // well formed, but no key to sign with
     process.env.ALLOWED_PLAYERS = "*";
     delete process.env.ATTESTOR_KEY_FILE;
     expect(await (await GET()).json()).toEqual({
@@ -378,7 +371,6 @@ describe("POST /api/attest/preflight, the dry run before the Deposit", () => {
 });
 
 describe("the web server's own log of what it signed and refused", () => {
-  /** The JSON lines the server writes to its stdout while `run` runs. */
   const captured = async (run: () => Promise<unknown>) => {
     const written: string[] = [];
     const spy = vi.spyOn(process.stdout, "write").mockImplementation(((chunk: string | Uint8Array) => {
@@ -436,7 +428,6 @@ describe("the web server's own log of what it signed and refused", () => {
       totals: { outstandingPrincipal: "0", forfeitedUnpaid: "0", maxOutstanding: "1000000000" },
     });
     expect(lines[0]?.deadline).toBeTruthy();
-    // never the transaction, the Quote or the request
     const text = JSON.stringify(lines[0]);
     expect(text).not.toContain("ed25519Instruction");
     expect(text).not.toContain(REAL_QUOTE.memo);

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// QA P9: the "Bet placed" plate carries the outcome's colour, Up green and Down red, as the pills do.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";

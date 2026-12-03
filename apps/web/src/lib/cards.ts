@@ -6,7 +6,6 @@ import { COLLECTION, CORE_PROGRAM } from "./config";
 import { shareInFlight } from "./inFlight";
 import { fetchOwnedPnfts, type OwnedPnft } from "./pnftCards";
 
-/** The part of a Metaplex Core asset account the app reads: its owner, collection, name and metadata URI. */
 export type CoreAsset = {
   address: Address;
   owner: Address;
@@ -23,7 +22,6 @@ function readString(data: Uint8Array, offset: number): { value: string; next: nu
   return { value: new TextDecoder().decode(data.slice(start, start + length)), next: start + length };
 }
 
-/** Parses a Core `AssetV1` account (key 1): owner, update authority, name, URI. Undefined for any other account. */
 export function parseCoreAsset(assetAddress: Address, data: Uint8Array): CoreAsset | undefined {
   if (data[0] !== 1) return undefined;
   const owner = addressDecoder.decode(data.slice(1, 33));
@@ -40,26 +38,21 @@ export function parseCoreAsset(assetAddress: Address, data: Uint8Array): CoreAss
   return { address: assetAddress, owner, collection, name: name.value, uri: uri.value };
 }
 
-/** A Card a wallet holds, of any standard the app can show. */
 export type OwnedCard = {
   address: Address;
   owner: Address;
   name: string;
   uri: string;
   standard: "core" | "pnft" | "legacy";
-  /** False for a Card that can be kept and sold back but not borrowed against. */
   borrowable: boolean;
 };
 
 export type OwnedCardReaders = {
   core: (owner: Address) => Promise<CoreAsset[]>;
-  /** The pNFTs and legacy NFTs, the latter borrowable only when `legacyLending` is true. */
   pnft: (owner: Address, legacyLending: boolean) => Promise<OwnedPnft[]>;
-  /** Whether new Draws against legacy NFT Cards are open now. */
   legacyLending?: () => Promise<boolean>;
 };
 
-/** Every Collector Crypt Card a wallet holds: Core assets, programmable NFTs and legacy NFTs, read together. */
 export async function fetchOwnedCards(
   owner: Address,
   readers: OwnedCardReaders = {
@@ -87,7 +80,6 @@ export async function fetchOwnedCards(
   ];
 }
 
-/** The Core assets a wallet owns that belong to Collector Crypt's collection. */
 export async function fetchOwnedCoreAssets(owner: Address): Promise<CoreAsset[]> {
   const accounts = await rpc
     .getProgramAccounts(CORE_PROGRAM, {
@@ -103,40 +95,29 @@ export async function fetchOwnedCoreAssets(owner: Address): Promise<CoreAsset[]>
   });
 }
 
-/** The image of a Card from its metadata JSON, which is where Collector Crypt keeps it. */
 export function parseCardImage(metadata: unknown): string | undefined {
   if (typeof metadata !== "object" || metadata === null) return undefined;
   const image = (metadata as { image?: unknown }).image;
   return typeof image === "string" && image.length > 0 ? image : undefined;
 }
 
-/** How long a Card's metadata may take before its row is drawn without a picture. */
 export const CARD_IMAGE_TIMEOUT_MS = 6_000;
 const IMAGE_OF = (uri: string) => `kasor:image:${uri}`;
 
 type ImageStorage = Pick<Storage, "getItem" | "setItem">;
-/** Only an address that names its own content is remembered: what another host serves at an address can change. */
 const imageStorage = (uri: string, given?: ImageStorage): ImageStorage | undefined =>
   uri.startsWith("https://arweave.net/")
     ? (given ?? (typeof localStorage === "undefined" ? undefined : localStorage))
     : undefined;
 
-/** The image address this browser already read from the metadata at `uri`, without asking anyone. */
 export function cachedCardImage(uri: string, storage?: ImageStorage): string | undefined {
   try {
     return imageStorage(uri, storage)?.getItem(IMAGE_OF(uri)) ?? undefined;
   } catch {
-    // storage can be blocked: the metadata is read each time
     return undefined;
   }
 }
 
-/**
- * The address of a Card's image, from the metadata its `uri` names. Metadata on Arweave never changes (its address names its
- * content), so that answer is kept in this browser and a second visit does not ask again; and any host is given six seconds, after which the
- * Card is shown without its picture rather than not at all. (Seeker run 2026-11-27: one metadata read took 78 s, and Your
- * Cards showed nothing but its loading rows for all of it.) Never throws.
- */
 export async function fetchCardImage(
   uri: string,
   deps: {
@@ -156,9 +137,7 @@ export async function fetchCardImage(
     if (image) {
       try {
         storage?.setItem(IMAGE_OF(uri), image);
-      } catch {
-        // not remembered
-      }
+      } catch {}
     }
     return image;
   } catch {
@@ -168,11 +147,6 @@ export async function fetchCardImage(
 
 const readingPictures = new Map<string, Promise<string | undefined>>();
 
-/**
- * The address of a Card's picture from Collector Crypt's own record of it, read through our server (which keeps a record
- * for a few minutes): the address a pull gives, on Collector Crypt's CDN. Requests for the same Card at the same moment
- * share one read. Undefined when the record names none or cannot be read. Never throws.
- */
 export function fetchRecordPicture(
   card: string,
   deps: { fetch?: typeof fetch; timeoutMs?: number } = {},
@@ -194,7 +168,6 @@ export type BulkBuyback =
   | { available: true; price: bigint; expiresAt: Date | undefined }
   | { available: false };
 
-/** Reads the `results` of `POST /api/buyback/available/bulk` into a map by Card address. */
 export function parseBulkAvailable(status: number, body: unknown): Map<string, BulkBuyback> {
   const json = checkBody(status, body, "buyback/available/bulk");
   const results = json.results;
@@ -216,10 +189,6 @@ export function parseBulkAvailable(status: number, body: unknown): Map<string, B
   return map;
 }
 
-/**
- * Cards in the wallet that still need a decision: a buyback is available and no Loan exists for them. A Card that
- * was sold back, is past its Buyback Window or sits in a Loan is left out.
- */
 export function selectHeld<T extends { address: Address }>(
   owned: T[],
   loanCards: ReadonlySet<string>,

@@ -1,13 +1,6 @@
-// Frame times of the 3D rip on a real device, without buying a pack: the dev rip screen with fixed data, torn by a real touch
-// swipe along the seal. Reports, per run, the longest frame and the 95th percentile in each part of the screen: the start (the
-// overlay up to the 3D pack on screen), the wait (the pack on screen until the finger lands) and the tear (the finger down
-// until the overlay is gone), and the burst (2.0 s to 3.4 s after the tear by the scene's own clock). Ticket 57 compares these
-// before and after its change; ticket 64 compares the burst.
-//
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote     (a phone's browser; release the forward when done)
 //   CDP_URL=http://localhost:9444 BASE_URL=http://localhost:3147 [QUERY="pack=25&delay=6000"] [RUNS=3] [WAIT_MS=3000] \
 //     [OUT=<file.json>] node scripts/measure-rip-frames.mjs
-//
 // Without CDP_URL it starts its own headless Chromium (CHROMIUM=<command> picks the binary, e.g. a wrapper that keeps the GPU). VIEWPORT=<w>x<h> sizes the window and turns on touch (a desktop
 // window: VIEWPORT=1440x900; ticket 64 measures the wide stage that way).
 import { writeFileSync } from "node:fs";
@@ -57,7 +50,6 @@ for (let run = 1; run <= RUNS; run++) {
     await send("Page.reload");
   }
   if (!(await waitFor(`!!document.querySelector(".rip3d-dev-rest .btn")`, 60_000, 100))) throw new Error("no Rip button");
-  // let the page settle (the 3D code and the pack face load ahead of the tap, as on the pack screen)
   await sleep(3000);
   // a dev server that has just started may reload the page once: wait for the button again right before pressing it
   if (!(await waitFor(`!!document.querySelector(".rip3d-dev-rest .btn")`, 60_000, 100))) throw new Error("no Rip button");
@@ -67,7 +59,6 @@ for (let run = 1; run <= RUNS; run++) {
     await tab.close();
     throw new Error("the 3D pack never showed");
   }
-  // the pack can be torn once its prompt shows (after a simulated payment, when the query has paid=)
   const prompt = `(() => { const h = document.querySelector(".rip3d-hint"); return !!h && getComputedStyle(h).opacity === "1"; })()`;
   if (!(await waitFor(prompt, 30_000, 50))) throw new Error("the tear prompt never showed");
   await sleep(WAIT_MS);
@@ -94,7 +85,6 @@ for (let run = 1; run <= RUNS; run++) {
     start: summary(part(marks.overlay, marks.scene)),
     wait: summary(part(marks.scene, marks.finger)),
     tear: summary(part(marks.finger, marks.gone)),
-    // the burst and the reveal that starts with it: from just before the pack bursts until its glow has fallen back
     burst: summary(frames.filter((f) => f.played >= 2000 && f.played <= 3400)),
   });
   console.log(JSON.stringify(runs.at(-1)));

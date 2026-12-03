@@ -1,5 +1,3 @@
-// QA 2026-11-27, defect 6: the Your Cards skeleton read `document` while rendering, and the server render of /cards (where a
-// remembered wallet is still being restored) failed with "document is not defined".
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SkeletonFromLastVisit } from "../src/components/YoursSizes";

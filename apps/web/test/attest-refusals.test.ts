@@ -53,7 +53,6 @@ describe("why the Attestor refused, in a Player's words", () => {
 
 describe("every reason the Attestor can return has a sentence", () => {
   const source = readFileSync(new URL("../../service/src/attestor.ts", import.meta.url), "utf8");
-  // The service's own unions: what it refuses (RefusalReason) and what it could not check (UnavailableReason).
   const unions = [...source.matchAll(/export type (?:Refusal|Unavailable)Reason =([\s\S]*?);/g)].map(
     (m) => m[1] ?? "",
   );
@@ -86,7 +85,6 @@ describe("what the Player still has depends on when the refusal came", () => {
   const afterText = (reason: string) =>
     plainAttestMessage({ ok: false, kind: "refused", reason, message: "RAW" }, "afterDeposit");
 
-  // These can only come once a Deposit exists, so they are never shown before one.
   const AFTER_ONLY = new Set([
     "loan-not-found",
     "loan-already-drawn",

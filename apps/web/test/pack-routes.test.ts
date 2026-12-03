@@ -3,7 +3,6 @@ import { createPackRoutes } from "@/server/purchases/routes";
 import type { PurchaseService, Reply } from "@/server/purchases/service";
 import { MEMO, newPlayer, packFactory, signAs } from "./support/packs";
 
-/** A pre-signed transaction that is not a pack: the same shape with a memo of its own, standing in for a sale. */
 const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
   ixs.map((ix, i) =>
     i === 1 ? ({ ...ix, programAddress: MEMO, data: new TextEncoder().encode("sale") } as T) : ix,
@@ -216,7 +215,6 @@ describe("sales and Quotes through the same proxy", () => {
   it("forwards a signed sale only when this server issued it and every signature verifies", async () => {
     const factory = await packFactory();
     const ana = await newPlayer();
-    // any pre-signed transaction stands in for a sale: the route knows it only by its message
     const sale = await factory.build(ana.address, { change: asSale });
     const submitted: string[] = [];
     const { routes, calls } = setup({
@@ -240,14 +238,12 @@ describe("sales and Quotes through the same proxy", () => {
     });
     const signed = await signAs(ana, sale.transaction);
 
-    // not issued yet: it goes to the service like any unknown bytes
     await routes.cc("submitTransaction", post({ signedTransaction: signed, network: "devnet" }));
     expect(calls.map((c) => c.method)).toEqual(["submit"]);
     expect(submitted).toEqual([]);
 
     await routes.cc("buyback", post({ playerAddress: ana.address, nftAddress: "Card" }));
 
-    // issued, but the Player's signature is missing: not forwarded
     const unsigned = await routes.cc(
       "submitTransaction",
       post({ signedTransaction: sale.transaction, network: "devnet" }),

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RIP_MARKS, ripMark, ripStages, ripTimingStart } from "../src/lib/ripTiming";
 
 describe("the waits between Rip and the Card on its own screen are told apart", () => {
-  // The Seeker's third pack, 2026-11-26: 44.4 s in the opening screen, which one number could not explain.
   const marks = {
     tap: 0,
     "pack-built": 2_400,

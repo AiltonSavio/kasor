@@ -1,8 +1,4 @@
-// Ticket 61, live on devnet: a pack is paid through a running server and then nobody asks for it again. The server
-// must forward the payment, see it on chain, open the pack and verify the delivery by itself.
-//
 //   BASE_URL=http://localhost:3154 WALLET_KEY_FILE=<throwaway devnet key file> pnpm exec tsx scripts/check-server-settle.ts [step]
-//
 // Steps: `pay` (default) reserves, signs, submits and follows the Purchase to its Card; `refuse` submits bytes the
 // server never issued, and a pack after its cancel; `second-device` reserves on two browsers and approves the second
 // only after the first Card was delivered. Each prints PASS or FAIL lines and exits 1 on a FAIL.
@@ -57,7 +53,6 @@ async function sign(transaction: string): Promise<string> {
   return Buffer.from(new Uint8Array(getTransactionEncoder().encode(signed))).toString("base64");
 }
 
-/** A pack's payment signature: the fee payer's, present before the Player signs. */
 function paymentSignature(transaction: string): string {
   const decoded = getTransactionDecoder().decode(new Uint8Array(Buffer.from(transaction, "base64")));
   const [first] = Object.values(decoded.signatures);
@@ -72,7 +67,6 @@ async function cheapestPack() {
 
 let working: string | undefined = process.env.PACK;
 
-/** Reserves the cheapest pack whose machine sells, and keeps to that pack for the rest of the run. */
 type Reserved =
   | { pack: string; transaction: string; purchase: View }
   | { refused: { status: number; body: Record<string, unknown> } };
@@ -148,7 +142,6 @@ const steps: Record<string, () => Promise<void>> = {
       "refused" in locked && locked.refused.body.code === "PURCHASE_OPEN",
     );
 
-    // from here nothing asks Collector Crypt on the Player's behalf: only the server can open the pack
     const done = await follow(r.purchase.id, (v) => v.card?.final === true, 120, "the server delivered the Card");
     check("the server opened the pack and verified the delivery", done.card?.final === true, done.card);
     check("the payment is final", done.payment === "paid" && done.chain.seen === "finalized", done.signature);
@@ -157,7 +150,6 @@ const steps: Record<string, () => Promise<void>> = {
     check("the wallet's list shows that Card", listed?.card?.address === done.card?.address, listed?.card?.address);
   },
 
-  /** Pays and stops: with the opener switched off the server must hold a paid, unopened pack and nothing more. */
   async "pay-only"() {
     const r = await reserve("check-phone");
     if ("refused" in r) throw new Error("a purchase is already open for this wallet");
@@ -173,7 +165,6 @@ const steps: Record<string, () => Promise<void>> = {
     console.log(`PURCHASE ${r.purchase.id}`);
   },
 
-  /** With no browser and nothing asking: the Purchase named on the command line must reach its Card. */
   async "await-card"() {
     const id = process.argv[3] ?? "";
     const before = await byId(id);
@@ -183,10 +174,6 @@ const steps: Record<string, () => Promise<void>> = {
     console.log(`CARD ${done.card?.address}`);
   },
 
-  /**
-   * For a server started with PURCHASE_FORWARD=off: the signed payment is accepted and never sent, so it can only
-   * expire. The server must prove that from finalized blocks before it says nothing was paid.
-   */
   async expire() {
     const r = await reserve("check-phone");
     if ("refused" in r) throw new Error("a purchase is already open for this wallet");
@@ -213,10 +200,6 @@ const steps: Record<string, () => Promise<void>> = {
     }
   },
 
-  /**
-   * For a server started with PURCHASE_FORWARD=off, which stands for a server killed between accepting a payment and
-   * its first forward: the payment is accepted, nothing is sent, and the Purchase is named for `await-expired`.
-   */
   async "accept-only"() {
     const r = await reserve("check-phone");
     if ("refused" in r) throw new Error("a purchase is already open for this wallet");
@@ -231,7 +214,6 @@ const steps: Record<string, () => Promise<void>> = {
     console.log(`PURCHASE ${r.purchase.id} ${held.signature} at ${new Date().toISOString()}`);
   },
 
-  /** After the restart: the payment's bytes are dead. The server must prove that, and the chain must not have it. */
   async "await-expired"() {
     const id = process.argv[3] ?? "";
     const before = await byId(id);
@@ -304,7 +286,6 @@ const steps: Record<string, () => Promise<void>> = {
     const phone = await reserve("check-phone");
     let seenValidAt: number | undefined;
     if ("refused" in laptop || "refused" in phone) {
-      // leave no Hold behind: the next run would be refused by it for two minutes
       for (const [held, holder] of [
         [laptop, "check-laptop"],
         [phone, "check-phone"],
@@ -331,7 +312,6 @@ const steps: Record<string, () => Promise<void>> = {
       });
       return ((await res.json()) as { result?: { context: { slot: number }; value: boolean } }).result;
     };
-    // seen valid on the finalized chain before anything else happens, so a slow delivery cannot use up the window
     for (let i = 0; i < 10 && seenValidAt === undefined; i++) {
       const v = await validity().catch(() => undefined);
       if (v?.value === true) seenValidAt = v.context.slot;

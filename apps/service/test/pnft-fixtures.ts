@@ -1,5 +1,3 @@
-// The real devnet pNFT the program's tests use (one clean Collector Crypt pNFT, its rule set and its Token Metadata
-// accounts), read as the flat JSON the program's fixtures are in, and the patches the pNFT tests apply to it.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -50,24 +48,18 @@ export const PNFT_RULE_SET = account("rule_set.devnet");
 export const DEVNET_REVIEWED_REVISION = 2;
 export { AUTH_RULES_PROGRAM_ADDRESS, FOUNDATION_RULE_SET_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS };
 
-/** A copy of an account with its data patched. */
 export function patched(source: RawAccount, patch: (data: Uint8Array) => void): RawAccount {
   const data = new Uint8Array(source.data);
   patch(data);
   return { ...source, data };
 }
 
-/** Where the verified collection's key sits in the Metadata: found by its bytes, since the fields before it vary. */
 export function collectionKeyAt(data: Uint8Array, key: Address): number {
   const at = Buffer.from(data).indexOf(Buffer.from(getAddressEncoder().encode(key)));
   if (at < 3) throw new Error("the collection key is not in the Metadata");
   return at;
 }
 
-/**
- * The Custody's holding of the fixture pNFT as the chain would show it: a token account of one owned by `custody`, and
- * the TokenRecord Token Metadata keeps for it, each at the address the program derives.
- */
 export async function custodyHolds(custody: Address) {
   const token = await findPnftTokenAddress(custody, PNFT_MINT);
   const record = await findTokenRecordAddress(PNFT_MINT, token);
@@ -83,7 +75,6 @@ export async function metadataAddress() {
 
 export { TOKEN_PROGRAM_ADDRESS };
 
-/** The twelve addresses of Collector Crypt's devnet lookup table, as dumped on 2026-11-22. */
 export function collectorCryptTableEntries(): Address[] {
   const data = account("cc_lookup_table.devnet").data;
   const entries: Address[] = [];
@@ -92,7 +83,6 @@ export function collectorCryptTableEntries(): Address[] {
   return entries;
 }
 
-/** The data of an Ed25519 verification instruction for one signature in itself over a 32-byte message. */
 export function ed25519Data(publicKey: Address, signature: Uint8Array, message: Uint8Array): string {
   const data = new Uint8Array(144);
   const view = new DataView(data.buffer);
@@ -114,10 +104,6 @@ export function ed25519Data(publicKey: Address, signature: Uint8Array, message: 
   return getBase64Decoder().decode(data);
 }
 
-/**
- * A Quote for `custody` and `card` in the shape of Collector Crypt's response: its digest is the message of the Ed25519
- * instruction, with a zero signature (the Attestor checks what a Quote is for, not who signed it).
- */
 export function quoteFor(input: {
   card: Address;
   custody: Address;

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 60 on the Card's own screen, with the borrow run replaced: Back and leaving the screen stop a run that waits for a
-// fresh price; a Card deposited before Back shows as deposited; a refusal for a spent price is tried again by itself once,
-// from where the Card is (its Custody), and then waits for Continue; after a refusal with the Card in its Custody, Back lands
-// where Continue is; Continue pressed twice starts one run.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -101,7 +97,6 @@ const onLoanOpen = vi.fn();
 const onWaiting = vi.fn();
 const flush = () => act(async () => {});
 const text = () => document.body.textContent ?? "";
-/** Presses the button named `label`, on the wait when it is up (the screen under it may have one of the same name). */
 const press = async (label: string | RegExp) => {
   const scope = document.querySelector(".card-wait") ?? document;
   const b = [...scope.querySelectorAll("button")].find((x) =>
@@ -126,7 +121,6 @@ const show = async (resume: boolean) => {
   );
   await flush();
 };
-/** Opens the ticket and starts one borrow run. */
 const startBorrow = async (resume: boolean, button = "Long") => {
   await press(resume ? "Continue" : /^Borrow and trade/);
   await flush();
@@ -223,7 +217,6 @@ describe("a refusal for a spent price", () => {
     expect(hoisted.runs).toHaveLength(2);
     expect(lastRun().input.resume).toBe(true);
 
-    // refused again: no second automatic run, the sentence and Continue instead
     await act(async () =>
       lastRun().resolve({ ok: false, deposited: true, message: SPENT, freshPriceAt: Date.now() + 5_000 }),
     );
@@ -303,8 +296,6 @@ describe("the borrow result", () => {
   );
 });
 
-// Ticket 46, fourth review: a borrow and bet whose answer was lost may have drawn the Loan. The wait never says it failed, and Back
-// reads the Card again from the chain instead of offering it as deposited with nothing owed.
 describe("a borrow and bet whose answer was lost", () => {
   it("is not called a failure, and Back reads the Card again without offering it as deposited", async () => {
     const { BUNDLE_UNCONFIRMED } =

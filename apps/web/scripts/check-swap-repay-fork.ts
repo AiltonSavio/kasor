@@ -1,9 +1,3 @@
-// Ticket 113: swap a held token into USDC, then Repay, in ONE transaction, built by the app's own path (fitSwapRepay over
-// quoteSwap and swapRepayBytes, the function the Loan screen signs) and run on a local mainnet fork,
-// because kasor is not on mainnet. The fork gets the program devnet runs, devnet's Config with mainnet USDC, a devnet Loan
-// rewritten to Drawn owing 20.20 with its Core Card, and a Player holding 8 USDC and SOL. Nothing touches mainnet: the fork only
-// reads from it, and the transaction is simulated with signature checks off.
-//
 //   1. a fork on :8899: devserve --name repay-token-fork --port 8899 --mem 700M -- surfpool start --network mainnet --no-tui \
 //        --no-deploy --no-studio --port 8899 --ws-port 8900 -y
 //   2. PROGRAM_SO=<kasor .so devnet runs (solana program dump … --url devnet)> NEXT_PUBLIC_NETWORK=mainnet \
@@ -37,7 +31,7 @@ const FORK = "http://127.0.0.1:8899";
 const DEVNET = "https://api.devnet.solana.com";
 const USDC = NETWORKS.mainnet.usdcMint;
 const COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
-const DEVNET_LOAN = "5VuPBYRfXaVvw2B65MSxpzpnYAApJ9VyHvGn3w76uGEH"; // a Deposited devnet Loan (ticket 110's list-devnet-loans.ts)
+const DEVNET_LOAN = "5VuPBYRfXaVvw2B65MSxpzpnYAApJ9VyHvGn3w76uGEH";
 const PRINCIPAL = 20_000_000n;
 const FEE = 200_000n;
 const HELD = 8_000_000n;
@@ -88,7 +82,6 @@ await setAccount(programData, {
 const pointer = Buffer.concat([Buffer.from([2, 0, 0, 0]), Buffer.from(getAddressEncoder().encode(programData))]);
 await setAccount(KASOR_PROGRAM_ADDRESS, { lamports: 1_141_440, owner: LOADER, executable: true, data: hex(pointer) });
 
-// --- Config: devnet's, with mainnet USDC and this one Loan outstanding
 const [config] = await findConfigPda();
 const devConfig = await read(DEVNET, config);
 if (!devConfig) throw new Error("devnet Config not found");
@@ -97,7 +90,6 @@ const cfgBytes = new Uint8Array(b64(devConfig.data[0]).length);
 cfgBytes.set(getConfigCodec().encode({ ...cfg, usdcMint: address(USDC), paused: false, outstandingPrincipal: PRINCIPAL }));
 await setAccount(config, { lamports: devConfig.lamports, owner: KASOR_PROGRAM_ADDRESS, data: hex(cfgBytes) });
 
-// --- the Loan, Drawn and owing 20.20, and its Core Card
 const devLoan = await read(DEVNET, DEVNET_LOAN);
 if (!devLoan) throw new Error("devnet Loan not found");
 const loan = getLoanCodec().decode(b64(devLoan.data[0]));
@@ -122,7 +114,6 @@ const devCard = await read(DEVNET, loan.card);
 if (!devCard) throw new Error("devnet Card not found");
 await setAccount(loan.card, { lamports: devCard.lamports, owner: devCard.owner, data: hex(b64(devCard.data[0])) });
 
-// --- the Pool's USDC account, and the Player's 8 USDC and 1 SOL
 const player = loan.player;
 const [poolAuthority] = await findPoolAuthorityPda();
 const poolToken = await findPoolTokenAddress(address(USDC));
@@ -134,8 +125,6 @@ if (input.given > 0n)
 const [playerUsdc] = await findAssociatedTokenPda({ owner: player, tokenProgram: TOKEN_PROGRAM_ADDRESS, mint: address(USDC) });
 console.log(`fork ready: the Player owes ${PRINCIPAL + FEE}, holds ${HELD} USDC: ${GAP} short`);
 
-// --- the app's own path: fitSwapRepay over quoteSwap (route caps) and swapRepayBytes, the function the Loan screen signs
-// (Jupiter's swap instructions, the app's Repay for this Loan, one compute budget, the tables read from the chain, the size check)
 const openLoan = decodeLoanAccount(address(DEVNET_LOAN), new Uint8Array(drawn));
 const tried: { maxAccounts: number; bytes?: number; tooLarge?: boolean }[] = [];
 const fitted = await fitSwapRepay({
@@ -163,7 +152,6 @@ const fitted = await fitSwapRepay({
 console.log(`quote ${fitted.quote.mode}: at most ${fitted.quote.spendMax} of ${input.mint.slice(0, 6)}… for at least ${fitted.quote.receiveMin} USDC units`);
 console.log("route caps tried:", JSON.stringify(tried));
 
-// --- run it on the fork
 const watched = [playerUsdc, poolToken, DEVNET_LOAN, loan.card];
 const sim = (
   await call<{

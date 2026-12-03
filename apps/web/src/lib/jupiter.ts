@@ -1,11 +1,6 @@
 import { type Leverage, PERPS_MIN_COLLATERAL, type Side } from "./borrow";
 import { MARKETS, type MarketKey } from "./markets";
 
-/**
- * Mainnet only, and never reached in this devnet build: after the Draw confirms, Jupiter's API builds the
- * open-position transaction, the Player signs it, and it is sent back through Jupiter within about 45 seconds
- * (ticket 03). Untested live: nothing here has been sent on mainnet.
- */
 export const JUPITER_PERPS = "https://perps-api.jup.ag/v2";
 const MAX_SLIPPAGE_BPS = "200";
 
@@ -22,7 +17,6 @@ export type IncreaseRequest = {
 export function buildIncreaseRequest(input: {
   wallet: string;
   market: MarketKey;
-  /** Principal in USDC base units; Jupiter needs at least $10 of collateral. */
   principal: bigint;
   side: Side;
   leverage: Leverage;
@@ -42,11 +36,9 @@ export function buildIncreaseRequest(input: {
 
 export type IncreaseResponse = {
   position: string;
-  /** Base64 v0 transaction: signed by Jupiter's API keeper, waiting for the Player. */
   transaction: string;
   entryPriceUsd: string;
   liquidationPriceUsd: string;
-  /** Position size in USD micro-units. */
   sizeUsd: string;
   /** The blockhash's last valid height; the instruction itself expires about 45 seconds after the request. */
   lastValidBlockHeight: string;
@@ -80,7 +72,6 @@ export function parseIncreaseResponse(body: unknown): IncreaseResponse {
   };
 }
 
-/** The body of `POST /v2/transaction/execute`: Jupiter adds its keeper signature and submits. */
 export function buildExecuteRequest(signedTransactionBase64: string) {
   return { action: "increase-position", serializedTxBase64: signedTransactionBase64 };
 }

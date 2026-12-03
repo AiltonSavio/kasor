@@ -1,5 +1,3 @@
-// What a split's page shows (ticket 77, screens 2A and 3A) to the Player looking at it: the seats around the pack, the
-// step it is at, and once the Card is decided whether it is theirs.
 import type { QuestionPrices, SplitSummary } from "./types";
 
 export type SplitStage =
@@ -21,18 +19,14 @@ export type SplitScreen = {
   title: string;
   taken: number;
   of: number;
-  /** Seconds left to fill, while filling. */
   fillsIn?: number;
-  /** While the pack opens: when everyone is paid back if the Card cannot be decided (unix seconds). */
   paidBackBy?: number;
-  /** The viewer's answer, when they hold one. */
   mine?: number;
   seats: Seat[];
   card?: string;
   winner?: number;
 };
 
-/** How long a split has to fill before everyone is refunded (the SplitConfig's join window). */
 export const FILL_MINUTES = 30;
 
 export const shortAddress = (address: string) => `${address.slice(0, 5)}...${address.slice(-4)}`;
@@ -75,7 +69,6 @@ export function splitScreen(split: SplitSummary, me: string | undefined, now: nu
     case "Cancelled":
       return { ...base, stage: allRefunded ? "refunded" : "refunding" };
     case "Done":
-      // decided, but its outcome not read yet
       return { ...base, stage: "opening" };
     case "Closed":
       return { ...base, stage: "refunded" };
@@ -84,33 +77,23 @@ export function splitScreen(split: SplitSummary, me: string | undefined, now: nu
 
 export type SeatAction = "take" | "invite" | "connect";
 
-/**
- * What pressing a seat does while the split fills: a free seat invites someone for the Player who holds a seat, is taken
- * by a visitor with a wallet, and connects one for a visitor without. A taken seat, or any seat once filling ended, does nothing.
- */
 export function seatAction(screen: SplitScreen, index: number, hasWallet: boolean): SeatAction | undefined {
   if (screen.stage !== "filling" || screen.seats[index]?.holder !== undefined) return undefined;
   if (screen.mine !== undefined) return "invite";
   return hasWallet ? "take" : "connect";
 }
 
-/** "22m", "1h 05m": the time left to fill, as the seats show it. */
 export function formatWait(seconds: number): string {
   const minutes = Math.max(1, Math.ceil(seconds / 60));
   if (minutes < 60) return `${minutes}m`;
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
-/** "$9.54", "$15.00": a split's prices always show their cents, so the answers line up. */
 export function formatPrice(micro: bigint): string {
   const cents = (micro + 5_000n) / 10_000n;
   return `$${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
 
-/**
- * The split card under Rip (mockup M4): the cheapest seat on the pack today and, when splits are filling, how many, with a
- * dot for each Player already in one.
- */
 export function splitCard(
   prices: readonly QuestionPrices[],
   splits: readonly Pick<SplitSummary, "state" | "answers">[],

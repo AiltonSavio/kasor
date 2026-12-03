@@ -1,5 +1,3 @@
-// Mounted only in the wrapper's private Next app. The demo player has SOL for fees,
-// no tokens and no Cards. Signing and submission belong to the funded devnet E2E.
 export async function POST(request: Request) {
   const { id, method } = await request.json();
   const context = { slot: 1 };

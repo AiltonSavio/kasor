@@ -87,7 +87,7 @@ describe("the pack screen's line about Cards that cannot be borrowed against", (
     const pull = (unsupported: number, compressed: number) =>
       coreVerdict({ pulls: { supported: 50 - unsupported, unsupported, unknown: 0, compressed }, odds });
     expect(pull(2, 2).compressedOnly).toBe(true);
-    expect(pull(2, 1).compressedOnly).toBeUndefined(); // cnft plus a pNFT counted unsupported (lending off)
-    expect(pull(2, 0).compressedOnly).toBeUndefined(); // pNFT-off share
+    expect(pull(2, 1).compressedOnly).toBeUndefined();
+    expect(pull(2, 0).compressedOnly).toBeUndefined();
   });
 });

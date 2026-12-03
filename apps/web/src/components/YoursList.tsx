@@ -26,7 +26,6 @@ function Frame({
   href,
 }: {
   row: YoursRow;
-  /** Where the row leads when not to the Card's own screen. */
   href?: string;
   glow?: "profit" | "loss" | "flat";
   sub?: React.ReactNode;
@@ -67,10 +66,6 @@ function PnlText({ pnl }: { pnl: bigint }) {
   );
 }
 
-/**
- * What is owed and the time left on a line of their own. A countdown ("7m 36s") is glued to the amount with no-break spaces, so
- * it never drops onto a line alone; a word like "Deadline passed" may still wrap.
- */
 function OwedLine({ owed, deadline, now }: { owed: bigint; deadline: bigint | undefined; now: bigint }) {
   const left = deadline === undefined ? undefined : formatCountdown(deadline - now);
   const tail =
@@ -128,7 +123,6 @@ function BetResult({ pnl }: { pnl: bigint | undefined }) {
   );
 }
 
-/** A bet whose Loan has closed: the row opens the bet's own screen, where it is followed to its result and claimed. */
 function LooseBet({ row }: { row: LooseBetRow }) {
   return (
     <Frame
@@ -146,7 +140,6 @@ function LooseBet({ row }: { row: LooseBetRow }) {
   );
 }
 
-/** A Card the Player holds: its grade as a badge, where it is as quiet text (not a button), the Buyback Window's countdown. */
 function Owned({ row }: { row: OwnedRow }) {
   const ends = row.windowEndsAt ? Math.floor(row.windowEndsAt.getTime() / 1000) : undefined;
   return (
@@ -168,7 +161,6 @@ function Owned({ row }: { row: OwnedRow }) {
   );
 }
 
-/** The rows of Your Cards in their sections: On a perp, On a prediction market, Bets from closed Loans, Owned; a section without rows is not drawn. */
 export function YoursList({ rows, now }: { rows: YoursRow[]; now: bigint }) {
   const { sections } = buildSections(rows);
   return (

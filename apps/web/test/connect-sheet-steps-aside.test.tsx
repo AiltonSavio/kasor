@@ -3,7 +3,6 @@
 // elements on the page, and the connect sheet is a modal dialog: everything outside it is drawn under it and cannot be
 // tapped. So while the phone's wallet takes over, the sheet steps aside; if connecting fails, it comes back and says why, once
 // the adapter's own prompts are closed.
-// The adapter is a stand-in here, whose connect the test settles; `connect-sheet-android.test.tsx` uses the real one.
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -74,7 +73,6 @@ function Grab() {
 
 const sheetOpen = () => Boolean(host.querySelector("dialog[open]"));
 
-/** Opens Connect wallet and taps the phone's wallet; resolves once the stand-in has been asked to connect. */
 async function tapPhoneWallet() {
   await act(async () =>
     root.render(
@@ -133,7 +131,6 @@ describe("tapping the phone's wallet in Connect wallet", () => {
 
   it("waits for the phone wallet's own prompt to close before coming back", async () => {
     await tapPhoneWallet();
-    // the adapter's "no wallet found" prompt stays up after its connect has already failed
     const prompt = document.createElement("mobile-wallet-adapter-error-modal");
     document.body.appendChild(prompt);
     const notFound = Object.assign(new Error("Found no installed wallet"), {

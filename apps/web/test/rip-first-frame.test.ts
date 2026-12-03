@@ -1,6 +1,3 @@
-// Phone test 2026-11-26, defect 6: the first rip of a session asked "Swipe across the top to tear it open" for about seven
-// seconds over an empty stage, while the 3D code and the pack's texture loaded. The prompt waits for the pack it talks about,
-// the flat pack stands in until then, and the main page loads both ahead of the tap.
 import { describe, expect, it } from "vitest";
 import { faceKey, ripStage } from "../src/lib/rip3d/stage";
 

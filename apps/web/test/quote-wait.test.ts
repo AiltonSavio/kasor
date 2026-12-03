@@ -64,10 +64,9 @@ import type { WaitProgress } from "../src/lib/wait";
 
 const CARD = "So11111111111111111111111111111111111111112";
 const PLAYER = "11111111111111111111111111111111";
-const T0 = 1_800_000_000; // unix seconds when the run starts
+const T0 = 1_800_000_000;
 
 let nowMs = T0 * 1000;
-/** How far the server's clock is ahead of this browser's, in ms. */
 let offset = 0;
 const clock = {
   now: () => nowMs,
@@ -142,9 +141,7 @@ describe("a Quote this browser knows is nearly spent is waited out before the De
     await run({ progress });
     const waitMs = (44 + FRESH_AFTER_SECS) * 1000;
     expect(hoisted.log).toEqual([`sleep ${waitMs}`, "deposit", `quote ${T0 + 646}`, `attest ${T0 + 646}`]);
-    // the wait is on screen with the moment the fresh price is ready, then the Deposit is asked for as before
     expect(progress[0]).toEqual({ step: "secure", approving: false, freshPriceAt: (T0 + 46) * 1000 });
-    // the countdown leaves the screen as soon as it is over, not when the wallet is asked (no "Ready in 0 s" meanwhile)
     expect(progress[1]).toEqual({ step: "secure", approving: false });
     expect(progress[2]).toEqual({ step: "secure", approving: true });
   });
@@ -259,7 +256,7 @@ describe("a refusal for a spent Quote says when a fresh one is ready", () => {
   it("carries the moment the fresh price is ready, and a sentence that names Continue", async () => {
     hoisted.quotes.push(T0 + 120);
     hoisted.attest.mockImplementation(async () => {
-      nowMs += 70_000; // a slow answer: the Quote went under the floor on the way
+      nowMs += 70_000;
       return { ok: false, kind: "refused", reason: "quote-expired", message: "RAW" };
     });
     const out = (await run()) as Extract<BorrowOutcome, { ok: false }>;
@@ -291,7 +288,6 @@ describe("only Back stops a run", () => {
 
 describe("the server's clock, not this browser's, decides how long a Quote has left", () => {
   it("reads the offset from our own server's Date header, to the half second", () => {
-    // sent at 10.000 s, answered at 10.400 s, by a server whose clock read 40 s (whole seconds) on the way
     expect(serverClockOffset("Thu, 01 Jan 1970 00:00:40 GMT", 10_000, 10_400)).toBe(40_500 - 10_200);
     expect(serverClockOffset(null, 0, 1)).toBeUndefined();
     expect(serverClockOffset("not a date", 0, 1)).toBeUndefined();
@@ -302,7 +298,6 @@ describe("the server's clock, not this browser's, decides how long a Quote has l
     keepCustodyQuote(CARD, T0 + 30 + 100);
     hoisted.quotes.push(T0 + 900);
     await run();
-    // the fresh price is ready 2 s after the old Quote ends on the server's clock, said in this browser's time
     expect(hoisted.log[0]).toBe(`sleep ${(100 + FRESH_AFTER_SECS) * 1000}`);
   });
 

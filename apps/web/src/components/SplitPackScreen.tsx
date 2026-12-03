@@ -17,10 +17,6 @@ import { PackPageSkeleton } from "./Skeletons";
 import { SplitPanel } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
 
-/**
- * Splitting a pack (ticket 77): what Split beside Rip opens. The pack, then its questions with each answer's price and share
- * of the pack's recent pulls, and how to pay; taking an answer moves to the split's own screen.
- */
 export function SplitPackScreen({ code }: { code: string }) {
   const [pack, setPack] = useState<Pack | null>();
   const questions = useSplitQuestions(code);
@@ -54,7 +50,6 @@ export function SplitPackScreen({ code }: { code: string }) {
   );
 }
 
-/** The split screen's page: the header, the way back to the pack, and its main column. */
 export function SplitPackFrame({ code, children }: { code: string; children: ReactNode }) {
   return (
     <div className="page pack-page split-pack-page">
@@ -71,7 +66,6 @@ export function SplitPackFrame({ code, children }: { code: string; children: Rea
   );
 }
 
-/** The pack on its stage and the answers to take (mockups A1 and P1a), once the pack and its prices are read. */
 export function SplitPackView({
   pack,
   questions,
@@ -102,7 +96,6 @@ export function SplitPackView({
   );
 }
 
-/** Splits filling (mockup A1, wide screens): each split on this pack still taking Players, opening its own page. */
 function FillingRows({ splits, now }: { splits: SplitSummary[]; now: number }) {
   const open = splits.filter((s) => s.state === "Open" && s.joinDeadline > now);
   if (open.length === 0) return null;

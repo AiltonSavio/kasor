@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 43: a closed Loan's receipt offers Share. It opens a sheet with the card, a choice of PNL, ROI or both, buttons that
-// open X, Telegram and WhatsApp with the image copied to paste, the phone's own share sheet where it can take a file, Copy
-// image and Download.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

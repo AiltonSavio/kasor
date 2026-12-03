@@ -12,7 +12,6 @@ import { PreviewVerdicts, PreviewWaiting, type QuoteState } from "./PreviewVerdi
 import { SiteHeader } from "./SiteHeader";
 import "./walletPreview.css";
 
-/** The Pack prices offered as chips; any other amount goes in Custom. */
 const PRICE_CHIPS = ["25", "50", "100", "250", "custom"] as const;
 type PriceChip = (typeof PRICE_CHIPS)[number];
 
@@ -40,7 +39,6 @@ export function WalletPreview({
   const request = useRef<AbortController | undefined>(undefined);
   const results = useRef<HTMLDivElement>(null);
   useEffect(() => () => request.current?.abort(), []);
-  // On a phone the results open below the form: bring their top up once they arrive.
   useEffect(() => {
     const slot = results.current;
     if (state.kind !== "ready" || fixture || !slot) return;
@@ -186,7 +184,6 @@ export function WalletPreview({
             </Button>
             {state.kind === "error" && <p role="alert">{state.message}</p>}
           </form>
-          {/* The results panel opens with the check: shimmering rows while the wallet is read, then the results. */}
           <div
             aria-live="polite"
             ref={results}

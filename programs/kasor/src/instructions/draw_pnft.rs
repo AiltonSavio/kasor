@@ -86,7 +86,6 @@ pub fn draw_pnft_handler(
 ) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_PNFT)?;
-    // The pNFT Settle refuses a longer memo: nothing is lent against a sale price that could not be used.
     check!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
         KasorError::MemoTooLong

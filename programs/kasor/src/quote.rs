@@ -1,11 +1,9 @@
-//! Collector Crypt's signed Quote: the message it signs and the Ed25519 instruction that carries the signature.
 use crate::errors::{check, check_keys_eq, fail, KasorError};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::hash::hashv;
 
 pub const MEMO_MAX_LEN: usize = 256;
-/// The longest Quote memo `settle_pnft` accepts. Collector Crypt's buyback memos are `<prefix>-<uuid>:buyback`, 47 to 53 bytes
-/// on the chain data read; 100 is the most that still fits the 1,232-byte packet with a separate payer and our lookup table.
+/// Collector Crypt's buyback memos are `<prefix>-<uuid>:buyback`, 47 to 53 bytes on the chain data read.
 pub const PNFT_SETTLE_MEMO_MAX_LEN: usize = 100;
 pub const POLICY_LEN: usize = 1_932;
 pub const POLICY_DISCRIMINATOR: [u8; 8] = [0xde, 0x87, 0x07, 0xa3, 0xeb, 0xb1, 0x21, 0x44];
@@ -62,10 +60,6 @@ pub struct Ed25519Fields {
     pub message: [u8; MESSAGE_LEN],
 }
 
-/// Reads the public key and message out of the data of an Ed25519 verification instruction, and
-/// requires that the instruction verified exactly one signature, that signature, key and message all
-/// live in the instruction itself, and that the message is 32 bytes. The precompile already verified
-/// the signature; this fixes which bytes it verified.
 pub fn parse_ed25519_data(data: &[u8]) -> Result<Ed25519Fields> {
     parse_ed25519_data_checked(data).map_err(Into::into)
 }
@@ -80,13 +74,10 @@ fn parse_ed25519_data_checked(data: &[u8]) -> std::result::Result<Ed25519Fields,
     })
 }
 
-/// The public key and the message, of any length, that an Ed25519 verification instruction verified: exactly one
-/// signature, with its signature, key and message all inside the instruction itself.
 pub fn ed25519_signed(data: &[u8]) -> Result<([u8; PUBLIC_KEY_LEN], &[u8])> {
     ed25519_signed_checked(data, None).map_err(Into::into)
 }
 
-/// `expected_len`, when given, is checked before anything is read past the offsets.
 fn ed25519_signed_checked(
     data: &[u8],
     expected_len: Option<usize>,
@@ -134,7 +125,6 @@ fn ed25519_signed_checked(
     Ok((public_key, slice(message_offset, message_size as usize)?))
 }
 
-/// The quote signer's key in a `cc_buyback` policy account, after checking the account's owner, length and discriminator.
 pub fn policy_signer(policy: &AccountInfo, cc_program: &Pubkey) -> Result<[u8; PUBLIC_KEY_LEN]> {
     check_keys_eq!(
         *policy.owner,
@@ -152,7 +142,6 @@ pub fn policy_signer(policy: &AccountInfo, cc_program: &Pubkey) -> Result<[u8; P
         .ok_or_else(|| fail(KasorError::PolicyWrongLength))
 }
 
-/// The rent destination in a `cc_buyback` policy account, after the same checks of owner, length and discriminator.
 pub fn policy_rent_destination(policy: &AccountInfo, cc_program: &Pubkey) -> Result<Pubkey> {
     check_keys_eq!(
         *policy.owner,

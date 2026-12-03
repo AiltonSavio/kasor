@@ -84,7 +84,6 @@ pub fn draw_legacy_handler(
 ) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_LEGACY)?;
-    // The same input limit as the legacy Settle's.
     check!(
         quote.memo.len() <= PNFT_SETTLE_MEMO_MAX_LEN,
         KasorError::MemoTooLong

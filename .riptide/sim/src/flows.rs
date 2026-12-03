@@ -1,26 +1,3 @@
-//! Kasor guided-simulation flows (`lending.v1`).
-//!
-//! Runs the full Core Card lending lifecycle on the real `kasor.so`,
-//! real `cc_buyback.so`, and real `mpl_core.so` in LiteSVM:
-//!   0. initialize at the launch limits: 90% share (`max_draw_bps` 9000), 1% fee, $35 largest Loan, $100 cap
-//!   1. set_treasury + fund_pool (100 USDC, the launch Pool)
-//!   2. deposit_card (Player transfers Collector Crypt Core Card to Custody)
-//!   3. draw at the full share: 90% of a $38 Buyback Price = 34.20 USDC (under the $35 cap); 1% fee = 0.342 USDC;
-//!      debt = 34.542 USDC
-//!   4. negative control #1: stranger settle BEFORE deadline must reject (`OnlyPlayerBeforeDeadline`, 6039)
-//!   5. negative control #2: stranger forfeit BEFORE forfeit_start must reject (`ForfeitNotOpen`, 6058)
-//!   6. warp to `deadline`:
-//!      - negative control #3: stranger settle strictly below floor (`floor - 1` when `drop == 0`,
-//!        or the dropped quote price when `drop > 0`) must reject (`PriceBelowFloor`, 6041) in every run
-//!      - at drop = 0 (positive control): settles at the Floor ($38), pool recovers debt, surplus -> Claim
-//!   7. if open, warp to `recovery_at` (`window_end - 1h`) and attempt permissionless recovery `settle`
-//!      - at drop 100..=900 bps ($37.62..$34.58 >= $34.542 debt): settles, pool stays 100% whole
-//!      - at drop >= 1000 bps ($34.20..$32.30 < $34.542 debt): rejects (`PriceBelowDebt`, 6040)
-//!   8. exit:
-//!      - if settled via buyback: Player calls `claim` to withdraw settlement surplus
-//!      - if buyback dropped below debt: warp to `forfeit_start` (10 days) and stranger calls `forfeit`,
-//!        moving Card to Treasury and recording `forfeited_unpaid = 34.20 USDC` against the Pool cap.
-
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -46,34 +23,25 @@ use crate::types::{
 };
 use crate::Simulation;
 
-// ---------------------------------------------------------------------------
-// Deterministic protocol & fixture addresses.
-// ---------------------------------------------------------------------------
 pub const USDC: u64 = 1_000_000;
-// Launch settings (ticket 16): a $100 Pool, a $100 cap, a $35 largest Loan, a 90% share and a 1% fee.
 pub const INITIAL_POOL_FUND: u64 = 100 * USDC;
 pub const MAX_OUTSTANDING: u64 = 100 * USDC;
 pub const MAX_LOAN: u64 = 35 * USDC;
 pub const MAX_DRAW_BPS: u16 = 9_000;
 pub const FEE_BPS: u16 = 100;
-// The largest Buyback Price whose full 90% share stays under the $35 cap, in whole dollars, so the Loan is drawn at
-// the share and not at the cap.
 pub const OPENING_QUOTE_PRICE: u64 = 38 * USDC;
-pub const PRINCIPAL: u64 = OPENING_QUOTE_PRICE * MAX_DRAW_BPS as u64 / 10_000; // 34.20 USDC
-pub const EXPECTED_FEE: u64 = PRINCIPAL * FEE_BPS as u64 / 10_000; // 0.342 USDC
-pub const EXPECTED_DEBT: u64 = PRINCIPAL + EXPECTED_FEE; // 34.542 USDC
+pub const PRINCIPAL: u64 = OPENING_QUOTE_PRICE * MAX_DRAW_BPS as u64 / 10_000;
+pub const EXPECTED_FEE: u64 = PRINCIPAL * FEE_BPS as u64 / 10_000;
+pub const EXPECTED_DEBT: u64 = PRINCIPAL + EXPECTED_FEE;
 const _: () = assert!(
     PRINCIPAL <= MAX_LOAN && PRINCIPAL <= MAX_OUTSTANDING && MAX_OUTSTANDING <= INITIAL_POOL_FUND
 );
 
-// Exact Anchor error codes from packages/sdk/idl/kasor.json & programs/kasor/src/errors.rs.
 pub const ERR_ONLY_PLAYER_BEFORE_DEADLINE: u32 = 6039;
 pub const ERR_PRICE_BELOW_DEBT: u32 = 6040;
 pub const ERR_PRICE_BELOW_FLOOR: u32 = 6041;
 pub const ERR_FORFEIT_NOT_OPEN: u32 = 6058;
 
-/// Resolve `target/deploy/kasor.so` relative to this crate's manifest directory
-/// (`.riptide/sim` -> `../../target/deploy/kasor.so`) without hardcoded checkout paths.
 pub fn kasor_so_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/kasor.so")
 }
@@ -180,7 +148,6 @@ pub struct Scenario {
     pub forfeit_start: i64,
     pub next_quote_id: u64,
 
-    // Observed on-chain outcomes for invariants.rs
     pub initialized: bool,
     pub treasury_set: bool,
     pub pool_funded: bool,
@@ -371,16 +338,13 @@ pub fn init(sim: &mut Simulation) -> Result<()> {
         sim.world.airdrop(&kp, 1_000_000_000)?;
     }
 
-    // Install upgradeable ProgramData so `initialize` passes upgrade-authority check.
     make_upgradeable(&mut sim.world, program_id, &admin)?;
 
-    // Patch cc_buyback policy signer (offset 72) to our deterministic quote signer.
     sim.world.mutate_account(&pk(POLICY), |acc| {
         acc.data[POLICY_SIGNER_OFFSET..POLICY_SIGNER_OFFSET + 32]
             .copy_from_slice(&quote_signer.to_bytes());
     })?;
 
-    // Patch Core card owner (offset 1..33) to our borrower `player`.
     let card = pk(CARD);
     sim.world.mutate_account(&card, |acc| {
         acc.data[1..33].copy_from_slice(&player.to_bytes());
@@ -479,7 +443,6 @@ fn send_settle(
             collection: meta(s.collection, false, true),
             custody_token: meta(s.custody_token, false, true),
             pool_token: meta(s.pool_token, false, true),
-            // Option<AccountInfo> = None for stranger settle -> program_id
             player_destination: meta(s.program_id, false, false),
             claim_token: meta(s.claim_token, false, true),
             usdc_mint: meta(pk(USDC_MINT), false, false),
@@ -523,7 +486,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
 
     match phase {
         0 => {
-            // Initialize Config + Pool.
             let s = &sim.scenario;
             let (program_data, _) =
                 Pubkey::find_program_address(&[s.program_id.as_ref()], &pk(BPF_LOADER_UPGRADEABLE));
@@ -569,7 +531,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.initialized = out.ok;
         }
         1 => {
-            // Set Treasury and fund the Pool with the launch's 100 USDC.
             let s = &sim.scenario;
             let set_t = set_treasury(s.program_id)
                 .args(SetTreasuryInstructionData {})
@@ -616,7 +577,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.pool_funded = out2.ok;
         }
         2 => {
-            // Player deposits Core Card into Custody.
             let s = &sim.scenario;
             let ix = deposit_card(s.program_id)
                 .args(DepositCardInstructionData {})
@@ -643,7 +603,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.deposited = out.ok;
         }
         3 => {
-            // Player draws 34.20 USDC (the full 90% share) against the $38 opening Buyback Price.
             let (quote, ed_ix, _) = sign_quote(sim, OPENING_QUOTE_PRICE, "draw")?;
             let s = &sim.scenario;
             let ix = draw(s.program_id)
@@ -692,7 +651,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.drawn = out.ok;
         }
         4 => {
-            // Negative control #1: stranger settle BEFORE deadline must reject with OnlyPlayerBeforeDeadline (6039).
             let out = send_settle(sim, OPENING_QUOTE_PRICE, "early_settle_negctrl", true)?;
             assert_anchor_error(
                 &out,
@@ -703,7 +661,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.early_settle_rejected = true;
         }
         5 => {
-            // Negative control #2: stranger forfeit BEFORE forfeit_start must reject with ForfeitNotOpen (6058).
             let s = &sim.scenario;
             let ix = forfeit(s.program_id)
                 .args(ForfeitInstructionData {
@@ -744,10 +701,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.early_forfeit_rejected = true;
         }
         6 => {
-            // Warp to `deadline` (before `recovery_at`):
-            // Negative control #3 (every run): stranger settle strictly below floor must
-            // reject with PriceBelowFloor (6041). For zero-drop runs, probe `floor - 1` so the
-            // floor guard is genuinely exercised in every run, then settle at the $38 floor.
             let deadline = sim.scenario.deadline;
             sim.scenario.now = deadline;
             sim.world.warp_to_timestamp(deadline);
@@ -773,9 +726,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             }
         }
         7 => {
-            // If still open after deadline, warp to `recovery_at` (last hour of window)
-            // where permissionless settlement accepts any price >= debt and rejects below debt
-            // with PriceBelowDebt (6040).
             if !sim.scenario.settled_via_buyback {
                 let rec = sim.scenario.recovery_at;
                 sim.scenario.now = rec;
@@ -794,7 +744,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
         }
         8 => {
             if sim.scenario.settled_via_buyback {
-                // Player claims settlement surplus from Claim ATA.
                 let s = &sim.scenario;
                 let before = spl_balance(&sim.world, &s.player_token);
                 let ix = claim(s.program_id)
@@ -822,7 +771,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
                 let after = spl_balance(&sim.world, &sim.scenario.player_token);
                 sim.scenario.claim_payout = after.saturating_sub(before);
             } else {
-                // Buyback price dropped below debt: warp to `forfeit_start` (10 days) and forfeit.
                 let open = sim.scenario.forfeit_start;
                 sim.scenario.now = open;
                 sim.world.warp_to_timestamp(open);
@@ -865,10 +813,6 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// On-chain state readers used by invariants.rs.
-// ---------------------------------------------------------------------------
-
 pub fn spl_balance(world: &World, key: &Pubkey) -> u64 {
     match world.get_account(key) {
         Some(acc) if acc.data.len() >= SPL_AMOUNT_OFFSET + 8 => u64::from_le_bytes(
@@ -880,15 +824,9 @@ pub fn spl_balance(world: &World, key: &Pubkey) -> u64 {
     }
 }
 
-/// Reads `(outstanding_principal, funded, next_loan_number, forfeited_unpaid)` from Config.
-/// Config layout (after 8-byte discriminator):
-///   version(1) + bump(1) + pool_bump(1) + paused(1) + 5*Pubkey(160) = 164
-///   Limits (with longest_loan_secs = None -> 1 byte): 2+2+8+8+8+8+8+8+1 = 53
-///   => total offset to `outstanding_principal` = 8 + 164 + 53 = 225.
 pub fn read_config_totals(world: &World, config: &Pubkey) -> Option<(u64, u64, u64, u64)> {
     let acc = world.get_account(config)?;
     let d = &acc.data;
-    // Check Option<i64> tag at offset 8 + 164 + 52 = 224.
     let opt_tag = *d.get(224)?;
     let base = if opt_tag == 0 { 225 } else { 233 };
     if d.len() < base + 64 {
@@ -898,7 +836,6 @@ pub fn read_config_totals(world: &World, config: &Pubkey) -> Option<(u64, u64, u
     let outstanding = u64_at(base);
     let funded = u64_at(base + 8);
     let next_loan_number = u64_at(base + 16);
-    // treasury Pubkey at base + 24..base + 56
     let forfeited_unpaid = u64_at(base + 56);
     Some((outstanding, funded, next_loan_number, forfeited_unpaid))
 }

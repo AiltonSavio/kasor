@@ -40,7 +40,6 @@ describe("the sliding indicator", () => {
     expect(html).toContain("transform:translate(-52px, -4px)");
     expect(html).toContain("width:150px");
     expect(html.match(/class="seg-c"/g)).toHaveLength(2);
-    // the real buttons keep their light label when chosen; only the copy in the pill is dark
     expect(css).toMatch(/\.seg-js \.seg-c\.on \{\s*background: transparent;\s*color: var\(--ink\)/);
     expect(css).toMatch(/\.seg-ink \.seg-c \{[^}]*color: var\(--on-accent\)/);
   });
@@ -48,7 +47,7 @@ describe("the sliding indicator", () => {
   it("moves the pill before the screen's own change renders: the change is a transition", () => {
     const src = readFileSync(new URL("../src/components/Segmented.tsx", import.meta.url), "utf8");
     expect(src).toMatch(
-      /setPending\(next\);\s*\/\/[^\n]*\n\s*startTransition\(\(\) => \{\s*onChange\(next\);\s*setPending\(undefined\);/,
+      /setPending\(next\);\s*startTransition\(\(\) => \{\s*onChange\(next\);\s*setPending\(undefined\);/,
     );
   });
 

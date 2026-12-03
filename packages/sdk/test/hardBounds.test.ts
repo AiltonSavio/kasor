@@ -1,5 +1,3 @@
-// The program's hard bounds have one TypeScript copy, HARD_BOUNDS. The program's IDL does not carry them (they are not
-// `#[constant]`), so this guard reads them from the program's source: a change to state.rs fails here until the copy follows.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HARD_BOUNDS } from "../src/hardBounds";

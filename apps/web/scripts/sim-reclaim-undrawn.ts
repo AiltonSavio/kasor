@@ -1,5 +1,3 @@
-// Read-only: simulates `getReclaimUndrawnInstruction` (no Config) and the old shape against the program devnet runs today,
-// for a Deposited Loan found on the chain. Nothing is sent.
 import {
   KASOR_PROGRAM_ADDRESS,
   getReclaimInstructionAsync,

@@ -17,10 +17,8 @@ import {
   world,
 } from "./support";
 
-/** The devnet lane treasury named by the real Quote in the fixtures. */
 const TREASURY = address(REAL_QUOTE.treasury);
 
-/** A token account's bytes with the delegate and delegated amount set; the rest as the real ones. */
 function tokenAccount(input: { delegate: Address | null; delegatedAmount: bigint }): Uint8Array {
   const data = new Uint8Array(Buffer.from(treasuries.devnet.data, "base64"));
   const view = new DataView(data.buffer);

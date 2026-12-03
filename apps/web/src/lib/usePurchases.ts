@@ -1,7 +1,5 @@
 "use client";
 
-// One reader of `GET /api/purchases` per wallet for the whole page (ticket 61): every second while a pack is unfinished,
-// otherwise on load, on focus, every 15 s while the page is visible, and when another tab says something changed.
 import { useEffect, useSyncExternalStore } from "react";
 import { NETWORK } from "./config";
 import { mergePurchases, type PurchaseList, unfinishedPurchase } from "./purchaseWords";
@@ -30,8 +28,6 @@ async function read(wallet: string): Promise<void> {
   const entry = entryFor(wallet);
   try {
     const res = await fetch(`/api/purchases?wallet=${wallet}&network=${NETWORK}`, { cache: "no-store" });
-    // A server with no purchase file at all says so (503, pending "none"): nothing can be waiting, which is an answer.
-    // A server that has one it cannot use says pending "unknown": then this does not know either, and says nothing.
     const body = (await res.json().catch(() => undefined)) as
       | (PurchaseList & { pending?: string })
       | undefined;
@@ -47,16 +43,13 @@ async function read(wallet: string): Promise<void> {
         for (const listener of entry.listeners) listener();
       }
     }
-  } catch {
-    // the next read tries again; what is on screen stays
-  }
+  } catch {}
 }
 
 function schedule(wallet: string) {
   const entry = entryFor(wallet);
   clearTimeout(entry.timer);
   if (entry.users === 0) return;
-  // a pack still opening, or a Card whose delivery is not final yet: read every second until it settles
   const busy =
     entry.list?.purchases.some((p) => unfinishedPurchase(p) || (p.card !== undefined && !p.card.final)) ??
     false;
@@ -70,7 +63,6 @@ function schedule(wallet: string) {
   );
 }
 
-/** Reads the wallet's purchases now, in this tab and in the browser's other tabs: called when a rip starts or ends. */
 export function refreshPurchases(wallet: string): void {
   void read(wallet).finally(() => schedule(wallet));
   try {
@@ -82,10 +74,6 @@ export function refreshPurchases(wallet: string): void {
   }
 }
 
-/**
- * What the server knows about this wallet's paid packs. `purchases` is undefined until the first answer: a screen must
- * not invite a Rip, or claim a pack is opening, before it knows.
- */
 export function usePurchases(wallet: string | undefined) {
   useEffect(() => {
     if (!wallet) return;

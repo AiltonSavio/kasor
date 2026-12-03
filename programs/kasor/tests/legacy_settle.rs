@@ -1,6 +1,3 @@
-//! `settle_legacy` (ticket 116): the Custody sells the Card through mainnet's real `cc_buyback`. Token Metadata moves
-//! it to the Quote's destination, the emptied token account closes to the policy's rent destination, `cc_buyback` pays
-//! the Custody, and the Pool is repaid first.
 mod common;
 
 use common::*;
@@ -114,7 +111,6 @@ fn the_rent_destination_must_be_the_policys_and_the_memo_at_most_100_bytes() {
 fn a_frozen_custody_account_is_refused_by_name() {
     let mut s = legacy_drawn();
     let t = s.k.custody_token;
-    // PATCHED: frozen.
     s.w.h.freeze_token(&t);
     let sale = s.sale_by_player(50 * USDC);
     assert_refused(s.settle(&sale), "LegacyCardFrozen", "frozen");
@@ -174,7 +170,6 @@ fn a_frozen_destination_account_is_refused() {
     let mut s = legacy_drawn();
     let (mint, destination) = (s.k.mint, pk(MAINNET_DESTINATION));
     let token = ata(&destination, &mint);
-    // PATCHED: the Quote destination's account of this mint exists, empty and frozen.
     set_token_account(&mut s.w.h.svm, &token, &mint, &destination, 0);
     s.w.h.freeze_token(&token);
     let sale = s.sale_by_player(50 * USDC);
@@ -248,7 +243,6 @@ fn another_program_in_token_metadatas_place_is_refused() {
 fn a_destination_that_is_not_the_quote_destinations_associated_account_is_refused() {
     let mut s = legacy_drawn();
     let (elsewhere, mint, destination) = (Pubkey::new_unique(), s.k.mint, pk(MAINNET_DESTINATION));
-    // PATCHED: a clean, empty token account of the Quote's destination at another address.
     set_token_account(&mut s.w.h.svm, &elsewhere, &mint, &destination, 0);
     let sale = s.sale_by_player(50 * USDC);
     let mut ixs = s.settle_ixs(&sale);
@@ -300,7 +294,6 @@ fn a_policy_account_at_another_address_is_refused() {
 fn a_receipt_account_that_is_not_the_custodys_associated_one_is_refused() {
     let mut s = legacy_drawn();
     let (other, custody) = (Pubkey::new_unique(), s.k.custody);
-    // PATCHED: an empty USDC account of the Custody's at another address.
     set_token_account(&mut s.w.h.svm, &other, &pk(USDC_MINT), &custody, 0);
     let sale = s.sale_by_player(50 * USDC);
     let mut ixs = s.settle_ixs(&sale);
@@ -318,7 +311,6 @@ fn a_receipt_account_that_is_not_the_custodys_associated_one_is_refused() {
 fn a_pool_account_that_is_not_the_pools_associated_one_is_refused() {
     let mut s = legacy_drawn();
     let other = Pubkey::new_unique();
-    // PATCHED: an empty USDC account owned by the Pool's authority at another address.
     set_token_account(&mut s.w.h.svm, &other, &pk(USDC_MINT), &pool_authority(), 0);
     let sale = s.sale_by_player(50 * USDC);
     let mut ixs = s.settle_ixs(&sale);
@@ -337,7 +329,6 @@ fn a_pool_account_that_is_not_the_pools_associated_one_is_refused() {
 fn a_pool_account_at_the_right_address_but_owned_by_someone_else_is_refused() {
     let mut s = legacy_drawn();
     let thief = Pubkey::new_unique();
-    // PATCHED: the Pool's account names another owner.
     s.w.h
         .patch(&pool_token(), |d| d[32..64].copy_from_slice(thief.as_ref()));
     let sale = s.sale_by_player(50 * USDC);
@@ -355,7 +346,6 @@ fn a_pool_account_at_the_right_address_but_owned_by_someone_else_is_refused() {
 fn a_usdc_account_of_another_owner_is_refused_as_the_players_destination() {
     let mut s = legacy_drawn();
     let (other, thief) = (Pubkey::new_unique(), Pubkey::new_unique());
-    // PATCHED: an empty USDC account of someone else's.
     set_token_account(&mut s.w.h.svm, &other, &pk(USDC_MINT), &thief, 0);
     let mut sale = s.sale_by_player(50 * USDC);
     sale.player_destination = Some(Some(other));
@@ -390,7 +380,6 @@ fn a_stranger_cannot_send_the_players_share_to_an_account_that_is_not_the_claim_
     let mut s = legacy_drawn();
     let sale = s.sale_by_stranger(50 * USDC);
     let (own, stranger) = (Pubkey::new_unique(), sale.caller.pubkey());
-    // PATCHED: an empty USDC account of the stranger's, offered in the Claim account's place.
     set_token_account(&mut s.w.h.svm, &own, &pk(USDC_MINT), &stranger, 0);
     let mut ixs = s.settle_ixs(&sale);
     replace_account(&mut ixs[2], &claim_token_address(&s.player.pubkey()), own);
@@ -409,7 +398,6 @@ fn a_usdc_account_of_the_claim_authority_at_another_address_is_refused() {
     let mut s = legacy_drawn();
     let sale = s.sale_by_stranger(50 * USDC);
     let elsewhere = Pubkey::new_unique();
-    // PATCHED: a USDC account the Player's claim authority owns, but not the associated one `claim` pays out of.
     set_token_account(
         &mut s.w.h.svm,
         &elsewhere,

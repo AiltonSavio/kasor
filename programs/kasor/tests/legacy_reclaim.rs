@@ -1,5 +1,3 @@
-//! `reclaim_legacy` (ticket 116): the Player takes the Card back through Token Metadata, repaying first when the Loan
-//! is drawn; the Custody's emptied token account closes to the payer.
 mod common;
 
 use common::*;
@@ -96,7 +94,6 @@ fn only_the_loans_player_reclaims() {
 fn a_frozen_custody_account_a_frozen_destination_and_a_wrong_loan_number_are_refused() {
     let mut s = legacy_deposited();
     let t = s.k.custody_token;
-    // PATCHED: frozen.
     s.w.h.freeze_token(&t);
     let payer = s.player_key();
     assert_refused(
@@ -107,7 +104,6 @@ fn a_frozen_custody_account_a_frozen_destination_and_a_wrong_loan_number_are_ref
 
     let mut s = legacy_deposited();
     let (t, mint, player) = (s.k.player_token, s.k.mint, s.player.pubkey());
-    // PATCHED: the Player's emptied account is frozen.
     set_token_account(&mut s.w.h.svm, &t, &mint, &player, 0);
     s.w.h.freeze_token(&t);
     let payer = s.player_key();
@@ -131,7 +127,6 @@ fn a_frozen_custody_account_a_frozen_destination_and_a_wrong_loan_number_are_ref
 fn a_destination_with_a_delegate_still_receives_the_card() {
     let mut s = legacy_deposited();
     let (t, mint, player) = (s.k.player_token, s.k.mint, s.player.pubkey());
-    // PATCHED: the Player's emptied account carries a delegate the Player set; it is the Player's own business.
     set_token_account(&mut s.w.h.svm, &t, &mint, &player, 0);
     s.w.h.patch(&t, |d| {
         d[72..76].copy_from_slice(&1u32.to_le_bytes());
@@ -147,7 +142,6 @@ fn a_payer_that_is_not_a_plain_wallet_is_refused() {
     let mut s = legacy_deposited();
     let payer = s.funded(1_000_000_000);
     let mut account = s.w.h.svm.get_account(&payer.pubkey()).unwrap();
-    // PATCHED: the payer is owned by another program.
     account.owner = pk(CORE_PROGRAM);
     s.w.h.svm.set_account(payer.pubkey(), account).unwrap();
     let fee_payer = s.player_key();
@@ -204,7 +198,6 @@ fn another_program_in_token_metadatas_place_is_refused() {
 fn a_destination_that_is_not_the_players_associated_account_is_refused() {
     let mut s = legacy_deposited();
     let (elsewhere, mint, player) = (Pubkey::new_unique(), s.k.mint, s.player.pubkey());
-    // PATCHED: a clean, empty token account of the Player's at another address.
     set_token_account(&mut s.w.h.svm, &elsewhere, &mint, &player, 0);
     s.k.player_token = elsewhere;
     let payer = s.player_key();

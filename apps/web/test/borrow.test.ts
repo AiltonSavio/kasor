@@ -12,7 +12,6 @@ import {
 } from "../src/lib/borrow";
 import { formatUsdc } from "../src/lib/money";
 
-/** The limits read from the devnet Config on 2026-11-22 (`fetchMaybeConfig`, PDA HWHWmyw9...). */
 const DEVNET: Limits = {
   maxDrawBps: 7500,
   feeBps: 100,

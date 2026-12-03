@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 97: Your Cards is a tab a Player can open before connecting. It never leads nowhere.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";

@@ -28,7 +28,7 @@ describe("the bet placed against a real market's price", () => {
     const b = bet();
     const real = BigInt(placed.order.contractsMicro);
     const diff = b.contractsMicro > real ? b.contractsMicro - real : real - b.contractsMicro;
-    expect(diff * 100n).toBeLessThan(real); // within one percent of the live build
+    expect(diff * 100n).toBeLessThan(real);
     expect(b.contractsMicro % 10_000n).toBe(0n); // fills round down to 0.01 of a contract
   });
 

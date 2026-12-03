@@ -1,4 +1,3 @@
-// Ticket 43: the share buttons open X, Telegram or WhatsApp with the post's words and the app's address.
 import { describe, expect, it } from "vitest";
 import { shareIntent } from "@/lib/shareTargets";
 

@@ -7,7 +7,6 @@ import { Collect } from "./Collect";
 import { collectRun } from "./collectRun";
 import { useActionRun } from "./useActionRun";
 
-/** Your Cards collects shares from any number of Cards in one transaction. */
 export function WalletCollect({
   wallet,
   balance,

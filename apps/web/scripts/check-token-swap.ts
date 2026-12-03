@@ -1,6 +1,3 @@
-// Ticket 112: asks live Jupiter for the swap the Pay with another token sheet would offer, through the app's own `quoteSwap`
-// and `swapTransaction`, and has a mainnet node simulate it without signatures: PASS when the wallet's USDC rises by at least
-// the quote's least. Nothing is signed or sent.
 //   SIM_WALLET=<a mainnet wallet holding the token> [INPUT_MINT=<mint, default SOL>] [SHORT=<USDC base units, default 12200000>]
 //   [ESTIMATE=<token base units the gap takes, for the exact-in fallback>] pnpm exec tsx scripts/check-token-swap.ts
 import { address } from "@solana/kit";
@@ -10,7 +7,6 @@ import { NETWORKS } from "../src/lib/config";
 import { WSOL_MINT } from "../src/lib/tokenVerdict";
 import { quoteSwap, swapTransaction } from "../src/lib/tokenSwap";
 
-// a one-off read-only simulation may use the public endpoint; the app never does (src/lib/rpcSetting.ts)
 const RPC = process.env.MAINNET_RPC_URL ?? "https://api.mainnet-beta.solana.com";
 const wallet = process.env.SIM_WALLET;
 if (!wallet) throw new Error("SIM_WALLET=<a mainnet wallet holding the token> is required");

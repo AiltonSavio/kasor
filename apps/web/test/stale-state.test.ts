@@ -1,6 +1,3 @@
-// QA on 2026-11-27 (main 9964251). QA1 #1: after a borrow on desktop the Card screen still offered Keep, Sell and Borrow,
-// because the hand-over re-read the Card and a node that had not caught up (or a busy network) answered with the Card as it
-// was. QA4 #2: a tab left open overstated the wallet by $26.20 after another tab spent from it.
 import { describe, expect, it } from "vitest";
 import { onPlayerReturns } from "../src/lib/onReturn";
 import { handOverToLoan } from "../src/lib/wait";

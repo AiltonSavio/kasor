@@ -45,7 +45,7 @@ describe("the web app manifest", () => {
         .ensureAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
-      const [r, g, b, a] = data.subarray(0, 4); // the top-left corner, outside the seal
+      const [r, g, b, a] = data.subarray(0, 4);
       expect({ r, g, b, a }, icon.src).toEqual({ r: 0x07, g: 0x09, b: 0x0c, a: 255 });
       expect(info.channels).toBe(4);
     }

@@ -2,7 +2,6 @@ import { loadFeed } from "@/server/predictFeed";
 
 export const dynamic = "force-dynamic";
 
-/** The sports and crypto events the Predictions tab chooses from: read from the market API at most once a minute. */
 export async function GET() {
   try {
     return Response.json(await loadFeed());

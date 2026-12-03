@@ -1,6 +1,3 @@
-// The funder side of the starter drip: reads the funder's key file (named in the server's environment) once, and sends
-// one transaction per wallet: devnet SOL, plus devnet USDC from the faucet program the Collector Crypt docs name.
-// The key is never logged or returned.
 import { loadSigner } from "@kasor/service";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
@@ -26,13 +23,11 @@ import type { DripChain, DripConfig } from "./drip";
 const SYSTEM = address("11111111111111111111111111111111");
 const RENT = address("SysvarRent111111111111111111111111111111111");
 const FAUCET = USDC_FAUCET_PROGRAM;
-/** The faucet mints devnet USDC only, whatever network the build is for. */
 const USDC = address(NETWORKS.devnet.usdcMint);
 /** Anchor discriminator of the faucet's `airdrop`, and the bump of its `["faucet-mint"]` PDA (the devnet USDC mint). */
 const AIRDROP = [113, 173, 36, 238, 38, 152, 22, 117];
 const MINT_BUMP = 255;
 
-/** The faucet's `airdrop`: mints `usdc` whole devnet USDC to `owner`'s token account, `payer` paying any account it creates. */
 export async function faucetAirdrop(
   payer: { address: ReturnType<typeof address> },
   owner: ReturnType<typeof address>,

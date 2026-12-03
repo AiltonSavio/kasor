@@ -1,5 +1,3 @@
-// Read-only: for a Card, finds the transaction that drew its Loan, decodes the `draw` instruction from the chain and reads
-// the Loan account, so what the ticket showed can be compared with what landed.
 //   pnpm exec tsx scripts/decode-draw.ts <card address> [out.json]
 import { writeFileSync } from "node:fs";
 import {

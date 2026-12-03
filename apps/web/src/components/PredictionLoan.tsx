@@ -26,7 +26,6 @@ type Props = {
   loan: OpenLoan;
   bet: StoredBet;
   read: BetRead;
-  /** The borrow's transaction, when this browser kept it. */
   receipt?: Receipt;
   now: bigint;
   isPlayer: boolean;
@@ -36,12 +35,10 @@ type Props = {
   facts?: React.ReactNode;
   onClaim: () => void;
   onReclaim: () => void;
-  /** A line under Repay (ticket 113: any token pays the rest). */
   repayNote?: React.ReactNode;
   onGiveUp: () => void;
 };
 
-/** A Card on loan with a bet on a prediction market: the same page as a perp's, with the bet's own facts and states. */
 export function PredictionLoan(p: Props) {
   const nameOf = useCardNames([{ card: p.loan.card, name: p.name }]);
   const name = nameOf(p.loan.card, p.name);

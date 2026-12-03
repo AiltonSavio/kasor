@@ -8,11 +8,6 @@ import { useMarkets, useSecondTick } from "./PmMarkets";
 
 const PLACES = Array.from({ length: HOME_MARKETS_WIDE }, (_, i) => i);
 
-/**
- * Predictions on the first screen (ticket 123, mockup H1): the open markets closing soonest as the Predictions list's cards,
- * and "See all". Blocks hold the cards' places while the markets are read; with no open market, or none readable, the
- * section is not there. The window's width decides how many of the cards show (globals.css).
- */
 export function HomeMarkets() {
   useSecondTick(true);
   const { feed, failed } = useMarkets();

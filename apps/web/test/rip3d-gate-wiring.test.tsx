@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 57 review: the rip screen tells its 3D scene when the pack can be torn, from the purchase's stage. The 3D code is
-// replaced by a recording stand-in (no WebGL here); what is checked is what the screen asks of it, and the Skip button.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

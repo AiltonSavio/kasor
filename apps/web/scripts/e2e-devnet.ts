@@ -1,12 +1,8 @@
-// End to end on devnet with a fresh wallet and no manual step: rip, Deposit, Draw, then one exit.
-//
 //   FUNDER_KEY_FILE=<key file with devnet SOL> ATTESTOR_KEY_FILE=<the Config's Attestor key file> \
 //     pnpm --filter @kasor/web e2e reclaim|settle|leave
-//
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
 // Add --max to borrow the full amount the sheet offers at the signed price.
-// Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
 import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
 import {
   address,
@@ -52,11 +48,9 @@ const check = (label: string, ok: boolean, detail: string) => {
   if (!ok) process.exitCode = 1;
 };
 
-// A fresh wallet that signs with its own key, as the browser's demo wallet does.
 const seed = crypto.getRandomValues(new Uint8Array(32));
 const keyPair = await createKeyPairFromPrivateKeyBytes(seed, true);
 const walletAddress = await getAddressFromPublicKey(keyPair.publicKey);
-// The key goes to disk before the wallet is funded: if this run dies halfway, what it left can be cleaned up with it.
 const keyDir = process.env.E2E_KEY_DIR ?? join(homedir(), ".local/state/kasor/e2e-keys");
 const keyPath = saveKeyFile(keyDir, walletAddress, seed, new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)));
 console.log(`wallet key saved to ${keyPath} (deleted when the run finishes clean)`);
@@ -75,7 +69,6 @@ const funded = await createDripChain({ rpcUrl, funderKeyFile }).send(wallet.addr
 log("starter funds", funded);
 check("USDC arrived", (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n, formatUsdc(await usdcBalance(wallet.address)));
 
-// The first of the known pack types whose machine is not empty; the app itself rips only the machine the Player chose.
 const reveal = await (async () => {
   for (const code of PACK_TYPES) {
     try {

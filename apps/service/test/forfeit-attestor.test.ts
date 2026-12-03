@@ -70,7 +70,6 @@ describe("the cap counts forfeited principal", () => {
   const limits = async () => (await world()).state.config.limits;
 
   it("refuses with its own reason when only the forfeited principal pushes the total over the cap", async () => {
-    // cap 1,000: 970 forfeited and unpaid, 20 open, 20 asked: 1,010
     const t = await setup({ config: { outstandingPrincipal: 20n * USDC, forfeitedUnpaid: 970n * USDC } });
     expect(await attestDraw(t.request, t.deps)).toMatchObject({
       ok: false,
@@ -123,7 +122,7 @@ describe("the list of allowed wallets", () => {
 
   it("cannot be left out of the dependencies: the types refuse", async () => {
     const t = await setup();
-    // @ts-expect-error the three gates are required, so silence cannot switch one off
+    // @ts-expect-error
     const missing: AttestDeps = { attestor: t.deps.attestor, chain: t.deps.chain, cc: t.deps.cc };
     expect(missing.attestor).toBe(t.deps.attestor);
   });
@@ -152,11 +151,9 @@ describe("the email left at the Draw", () => {
       loanNumber: 2n,
       player: t.w.player.address,
     });
-    // the key is the signature the Attestor put in the transaction the Player is to sign
     const signature = attestorSignatureOf(outcome.transaction, t.w.attestor.address);
     expect(signature).toBeTruthy();
     expect(getBase58Decoder().decode(signature as never)).toBe(stored[0]?.attestorSignature);
-    // and until the Bot finds that transaction on chain nothing uses it
     expect(await t.store.get(CARD, 2n)).toBeNull();
   });
 

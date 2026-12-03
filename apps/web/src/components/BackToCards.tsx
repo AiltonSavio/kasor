@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { CARDS } from "@/lib/routes";
 
-/** The back arrow of a Card's screens: always to Your Cards, where every Card is listed. */
 export function BackToCards({ className = "" }: { className?: string }) {
   return (
     <Link href={CARDS} className={`back-arrow ${className}`.trim()} aria-label="Back to Your Cards">

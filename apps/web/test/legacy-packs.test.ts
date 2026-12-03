@@ -1,6 +1,3 @@
-// Pack borrowability with legacy NFT pulls (Collector Crypt's `nft` standard): they count as Cards we can hold only while the
-// Attestor lends against them and the tier sample found such Cards in the pack; with lending off (the default) they are
-// pulls the app cannot borrow against, as before.
 import { beforeEach, describe, expect, it } from "vitest";
 import { CORE_PROGRAM } from "../src/lib/config";
 import { forgetPackPages, machineVerdict, type OwnersOf, parsePullCounts } from "../src/server/packCards";
@@ -113,7 +110,6 @@ describe("a machine whose pulls include legacy NFTs", () => {
       pnftEnabled: true,
       legacyEnabled: true,
     });
-    // the 5 unconfirmed pNFT pulls stay out: 45 of 50
     expect(v).toMatchObject({ shown: true, share: 0.9, method: "pulls" });
   });
 

@@ -146,8 +146,7 @@ pub fn settle_legacy_handler(
         &a.destination_owner.key(),
         KasorError::WrongDestinationToken,
     )?;
-    // The close is paid to the account the policy names now; a Collector Crypt change of the policy is picked up at the
-    // next sale. `cc_buyback` refuses a sale whose emptied token account was not closed to it (`RentNotReturned`).
+    // `cc_buyback` refuses a sale whose emptied token account was not closed to it (`RentNotReturned`).
     check_keys_eq!(
         policy_rent_destination(&a.cc_policy, &a.config.cc_program)?,
         a.rent_destination.key(),

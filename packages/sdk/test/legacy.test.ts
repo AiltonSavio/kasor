@@ -101,11 +101,6 @@ const LIMITS = {
   longestLoanSecs: null,
 };
 
-/**
- * A pool, a Treasury and the real mainnet legacy Card `Ev4HXPM5…` held by a fresh Player, on mainnet's `cc_buyback`,
- * policy and Token Metadata. Patched, as in the program's `tests/common/legacy.rs`: the policy's quote signer and payment
- * mint (bytes 1164..1196, the test USDC), and the mainnet treasury account's mint.
- */
 async function legacyWorld() {
   const quoteKeys = await generateKeyPair();
   const admin = await generateKeyPairSigner();
@@ -171,7 +166,6 @@ async function legacyWorld() {
     }),
   ]);
 
-  // The pNFT lookup table serves the legacy transactions: Collector Crypt's devnet entries plus ours.
   const cc = bytesOf(flat(`${fixtures}pnft/cc_lookup_table.devnet.json`));
   const entries: Address[] = [];
   for (let at = 56; at + 32 <= cc.length; at += 32)

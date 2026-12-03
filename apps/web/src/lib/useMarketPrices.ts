@@ -8,11 +8,6 @@ import { fetchMarketPrice } from "./trade";
 
 const EVERY_MS = 15_000;
 
-/**
- * Every market's live price and 24-hour change, read from Coinbase now and then every 15 seconds while the caller is on
- * screen. The last known values stay when a read fails. The trade ticket's tiles and the ticker ring both use this, so
- * they cannot disagree.
- */
 export function useMarketPrices(): Quotes {
   const [prices, setPrices] = useState<Quotes["prices"]>({});
   const [stats, setStats] = useState<Quotes["stats"]>({});

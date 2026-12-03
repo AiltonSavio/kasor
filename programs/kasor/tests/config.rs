@@ -253,7 +253,6 @@ fn update_config_changes_the_attestor_and_the_limits() {
 
 #[test]
 fn a_share_and_fee_that_keep_the_debt_within_96_percent_are_accepted() {
-    // 9_375 * 10_240 is exactly 96%; 9_142 is the largest share the largest fee leaves room for.
     for (max_draw_bps, fee_bps) in [(9_375, 240), (9_142, 500)] {
         let mut w = initialized();
         let limits = Limits {

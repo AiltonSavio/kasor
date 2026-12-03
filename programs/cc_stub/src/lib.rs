@@ -1,7 +1,3 @@
-//! A test double loaded at `cc_buyback`'s address. It answers `authorize_and_pay` like the real program, paying the
-//! seller's token account from the treasury with the policy PDA as the treasury's delegate, but the amount depends on
-//! the memo's prefix: `exact:` pays the price, `short:` one less, `long:` one more, `none:` nothing, and `debit:` pays
-//! the price and then takes one unit back out of the seller's account with the seller's signature.
 use solana_program::{
     account_info::AccountInfo,
     entrypoint,

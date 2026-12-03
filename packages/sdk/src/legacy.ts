@@ -53,7 +53,6 @@ export function isCollectorCryptLegacyCard(metadata: PnftMetadata | null): boole
   );
 }
 
-/** Throws before anything is signed when the memo is one the program's legacy Draw or Settle would refuse. */
 function assertLegacyMemo(memo: string): void {
   const length = new TextEncoder().encode(memo).length;
   if (length > PNFT_SETTLE_MEMO_MAX_LEN) {
@@ -193,7 +192,6 @@ export async function getReclaimLegacyInstructions(input: {
       usdcMint: input.repay.usdcMint,
     });
   } else {
-    // The program's own address in the Config's slot means "not passed"; a transaction cannot carry it as writable.
     const instruction = await getReclaimLegacyInstructionAsync({
       ...common,
       config: KASOR_PROGRAM_ADDRESS,

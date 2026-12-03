@@ -1,7 +1,3 @@
-// After the Deposit the Attestor can refuse because the loan's terms moved since the ticket showed them: the Deadline would be
-// earlier (`deadline-below-min`) or the fee higher (`fee-above-max`). The sentence used to say "Press Borrow again", a button
-// that is not on the wait or on the deposited Card's screen, and running the borrow again with the terms already shown is
-// refused the same way. So Continue opens the ticket again on terms read afresh, and the sentence says so.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const hoisted = vi.hoisted(() => ({ reason: "deadline-below-min" }));

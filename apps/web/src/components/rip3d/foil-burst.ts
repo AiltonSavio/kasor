@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { type burstAt, foilPanels, fragmentFlight } from "@/lib/rip3d/burst";
 import { pouchVertex, restState } from "@/lib/rip3d/pouch";
 
-/** The pieces share the pack print. Flipping a piece turns its silver lining toward the light. */
 export class FoilBurst {
   readonly group = new THREE.Group();
   private readonly panels = foilPanels();
@@ -27,7 +26,6 @@ export class FoilBurst {
       envMap: environment,
       envMapIntensity: 1.1,
     });
-    // The lining has the same cutout silhouette as the print.
     lining.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <map_fragment>",
@@ -50,7 +48,6 @@ export class FoilBurst {
       geometry.setIndex(edge.flatMap((_, i) => [0, i + 1, 1 + ((i + 1) % edge.length)]));
       geometry.translate(-pivot.x, -pivot.y, -pivot.z);
       geometry.computeVertexNormals();
-      // Each piece has its own materials, so each can catch the light on its own.
       const pieceInk = ink.clone();
       const pieceLining = lining.clone();
       pieceLining.onBeforeCompile = lining.onBeforeCompile;
@@ -58,7 +55,6 @@ export class FoilBurst {
       this.linings.push(pieceLining);
       const piece = new THREE.Group();
       piece.add(new THREE.Mesh(geometry, pieceInk), new THREE.Mesh(geometry, pieceLining));
-      // The pivot stays at the centre of this patch as the piece spins.
       const anchor = new THREE.Group();
       anchor.position.copy(pivot);
       anchor.add(piece);
@@ -76,7 +72,6 @@ export class FoilBurst {
       piece.position.set(flight.x, flight.y, flight.z);
       this.euler.set(flight.pitch, flight.yaw, flight.roll);
       piece.rotation.copy(this.euler);
-      // A piece glints when the side it shows faces the light: the print on its front, the silver lining on its back.
       this.normal.set(0, 0, 1).applyEuler(this.euler);
       const facing = this.normal.dot(this.light);
       const front = Math.max(0, facing) ** 14;

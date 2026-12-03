@@ -20,10 +20,8 @@ import { Dialog } from "./Dialog";
 import { Segmented } from "./Segmented";
 
 type Render = (content: ShareCardContent, input: { imageUrl?: string }) => Promise<Blob>;
-/** What the last copy did: for Copy image itself, or before a platform opened. */
 type Copied = { by: "button" | "platform"; ok: boolean } | undefined;
 
-/** The file name of a shared card: the product and the Card's first characters. */
 const fileName = (card: string) => `${PRODUCT_NAME.toLowerCase()}-${card.slice(0, 8)}.png`;
 
 const CHOICES: { value: ShareChoice; label: string }[] = [
@@ -32,7 +30,6 @@ const CHOICES: { value: ShareChoice; label: string }[] = [
   { value: "both", label: "PNL & ROI" },
 ];
 
-/** Each platform's glyph, drawn simply: X's mark, a paper plane, a chat bubble. */
 const GLYPHS: Record<ShareTarget, ReactNode> = {
   x: (
     <path
@@ -68,7 +65,6 @@ const PLATFORMS: { target: ShareTarget; name: string; label: string }[] = [
   { target: "whatsapp", name: "Share on WhatsApp", label: "WhatsApp" },
 ];
 
-/** The card's words in one line: its alt text and the post. "SOL Perpetual Long 3x: +2.00 USDC, +10.00%". */
 function summary(lines: ShareLines, figures: ShareFigures | undefined): string {
   if (!figures) return lines.headline;
   const head = [figures.title, figures.side?.label, figures.leverage].filter(Boolean).join(" ");
@@ -84,7 +80,6 @@ async function copyPng(blob: Blob): Promise<boolean> {
   }
 }
 
-/** The browser can hand a PNG to the phone's own share sheet. */
 function sharesFiles(): boolean {
   try {
     const probe = new File([new Uint8Array(1)], "probe.png", { type: "image/png" });
@@ -94,11 +89,6 @@ function sharesFiles(): boolean {
   }
 }
 
-/**
- * Share on a closed Loan's receipt: a sheet with the Rip + Trade card, a choice of PNL, ROI or both, buttons that open X,
- * Telegram and WhatsApp with the image copied to paste into the post, the phone's own share sheet where it takes a file,
- * Copy image and Download.
- */
 export function ShareCardButton({
   facts,
   card,
@@ -109,9 +99,7 @@ export function ShareCardButton({
   facts: ShareFacts;
   card: string;
   imageUrl?: string;
-  /** Draws the PNG; replaced in tests. */
   render?: Render;
-  /** The address the card names; this page's own when absent. */
   site?: string;
 }) {
   const [busy, setBusy] = useState(false);
@@ -159,7 +147,6 @@ export function ShareCardButton({
     void paint(next);
   };
 
-  // Share is disabled while the image is made, so the dialog cannot hand focus back to it by itself.
   const close = () => {
     setOpen(false);
     setImage(undefined);
@@ -182,9 +169,7 @@ export function ShareCardButton({
         title: PRODUCT_NAME,
         text: `${post.text} ${post.url}`,
       });
-    } catch {
-      // the Player closed the share sheet
-    }
+    } catch {}
   };
 
   return (

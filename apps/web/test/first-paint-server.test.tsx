@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 59: the main page's first HTML carries the pack the Player will see, drawn by the real carousel, so nothing swaps
-// when the page's code starts. Measured on 2026-11-29: the skeleton's 5em title gave way to the real one 1 to 3 s later and the
-// centred title moved 5 px sideways. An earlier attempt stubbed the carousel out of its test and missed that, before
-// hydration, its packs stood stacked at one spot (slots were set only in layout effects); this test renders the real one.
 import { act } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -58,7 +54,6 @@ async function firstHtml(search: Record<string, string> = {}) {
   return { element, html: renderToString(element) };
 }
 
-/** The page as the browser parses the first HTML, before any of its code runs. */
 function parse(html: string) {
   const host = document.createElement("div");
   host.innerHTML = html;
@@ -66,7 +61,6 @@ function parse(html: string) {
   return host;
 }
 
-/** Each mounted pack's distance from the middle in `--step` units, its scale, and which one is chosen. */
 function slots(host: HTMLElement) {
   return [...host.querySelectorAll<HTMLElement>(".carousel-item")].map((el) => {
     const t = el.style.transform;
@@ -93,7 +87,6 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
   vi.stubGlobal(
     "fetch",
-    // the pack list answers; anything else (a pack's cards) is unavailable, which the page shows on its own
     vi.fn(async (url: string) =>
       url === "/api/packs" ? Response.json({ packs: all }) : new Response("", { status: 503 }),
     ),
@@ -116,7 +109,6 @@ describe("the main page's first HTML", () => {
     const s = slots(host);
     const chosen = s.filter((x) => x.selected);
     expect(chosen).toEqual([{ at: 0, scale: 1, z: 100, shown: true, selected: true }]);
-    // the neighbours in sight stand at their own places, smaller and behind: none on the chosen pack's spot
     const shown = s.filter((x) => x.shown);
     const others = shown.filter((x) => !x.selected);
     expect(others.length).toBeGreaterThan(0);
@@ -138,7 +130,6 @@ describe("the main page's first HTML", () => {
 });
 
 describe("the Player's own choice is in the first HTML, and nothing changes after hydration", () => {
-  /** The request's cookie is `state.cookie`; this tab remembers `tabPack`, which a first load must not use. */
   async function hydrate(search: Record<string, string>, tabPack = other.code) {
     sessionStorage.setItem("kasor:pack", tabPack);
     const { element, html } = await firstHtml(search);
@@ -148,7 +139,6 @@ describe("the Player's own choice is in the first HTML, and nothing changes afte
     await act(async () => {
       root = hydrateRoot(host as HTMLElement, element, { onRecoverableError: (e) => errors.push(e) });
     });
-    // the effects ran and anything they started answered
     await act(async () => new Promise((r) => setTimeout(r, 50)));
     return {
       before,
@@ -198,7 +188,6 @@ describe("Back to the main page", () => {
     });
     act(() => root?.unmount());
     host.remove();
-    // this tab opened another pack's page, and another tab has since moved the shared cookie elsewhere
     const opened = all[2] as Pack;
     rememberPack(opened.code);
     rememberPack(other.code);

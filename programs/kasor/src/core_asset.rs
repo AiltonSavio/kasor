@@ -1,11 +1,9 @@
-//! Reading and moving Metaplex Core assets without the `mpl-core` crate.
 use crate::errors::{check_keys_eq, KasorError};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program::{invoke, invoke_signed};
 
 pub const CORE_PROGRAM: Pubkey = pubkey!("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
 
-/// The authority every Collector Crypt Card gives its permanent freeze delegate.
 const FREEZE_AUTHORITY: Pubkey = pubkey!("EZnkm3wLDss1voAv6NioqWDRVW3n9DTevCLeRcUWAMxg");
 
 const KEY_ASSET_V1: u8 = 1;
@@ -70,8 +68,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Reads a Collector Crypt Card, allowing only the plugins such a Card is pulled with.
-///
 /// A pulled Card's own account carries one plugin, the permanent freeze delegate, whose authority is
 /// either the address `EZnkm3wL...` or the update authority. Every other plugin comes from its holder
 /// (a marketplace listing adds a freeze delegate and a transfer delegate) and is refused, as is an
@@ -167,7 +163,6 @@ pub struct Transfer<'a, 'info> {
 }
 
 impl Transfer<'_, '_> {
-    /// Core `TransferV1`. `signer_seeds` is empty when the authority signed the transaction.
     pub fn invoke(&self, signer_seeds: &[&[&[u8]]]) -> Result<()> {
         let ix = anchor_lang::solana_program::instruction::Instruction {
             program_id: CORE_PROGRAM,
@@ -225,9 +220,6 @@ mod kani_proofs {
     #[kani::proof]
     #[kani::unwind(3)]
     fn proof_read_plugins_no_panic() {
-        // Canonical plugin header (offset 9) with 0 or 1 plugin entry: 64 bytes fits a full
-        // AUTHORITY_ADDRESS entry + FREEZE_AUTHORITY check + plugin body + external-plugins count,
-        // plus arbitrary symbolic plugin offsets and truncations at every byte boundary.
         let mut buf: [u8; 64] = kani::any();
         let len: usize = kani::any();
         kani::assume(len <= buf.len());
@@ -245,8 +237,6 @@ mod kani_proofs {
     #[kani::proof]
     #[kani::unwind(5)]
     fn proof_decode_card_header_no_panic() {
-        // Exercises full Core asset header, owner, collection, 2 variable-length strings, and
-        // optional seq across all lengths up to 75 bytes (full plugin registry is proved above).
         let buf: [u8; 75] = kani::any();
         let len: usize = kani::any();
         kani::assume(len <= buf.len());

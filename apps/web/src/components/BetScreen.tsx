@@ -29,7 +29,6 @@ import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton } from "./Skeletons";
 import { useWallet } from "./WalletContext";
 
-/** Until the first read of a bet comes back, the screen says it is being read. */
 const FIRST_READ: BetRead = {
   state: { kind: "placing" },
   canClaim: false,
@@ -37,15 +36,9 @@ const FIRST_READ: BetRead = {
   figures: { entryPriceUsd: null, markPriceUsd: null, valueUsd: null, pnlUsd: null, paysIfRightUsd: null },
 };
 
-/**
- * A bet on its own screen, `/bets/<card>/<loan number>`: where it stands, its figures and Claim, for as long as the bet lives.
- * The Card's own screen shows the bet only while its Loan is open; after the Loan is repaid or the Card is sold, this is where
- * the bet is followed to its result and claimed. It is found from what this browser remembers of the bet.
- */
 export function BetScreen({ card, loanNumber }: { card: string; loanNumber: string }) {
   const { wallet } = useWallet();
   const ref = useMemo(() => ({ card, loanNumber: BigInt(loanNumber) }), [card, loanNumber]);
-  // undefined: not looked for yet (storage is the browser's); null: this browser remembers no such bet
   const [pm, setPm] = useState<Position | null>(null);
   const [bet, setBet] = useState<StoredBet | null>();
   const [read, setRead] = useState<BetRead>();
@@ -61,7 +54,6 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
     return () => clearInterval(id);
   }, [ref]);
 
-  // The Card the bet was placed with: what the bet kept of it, what a sale kept, or the chain.
   const viewer = wallet?.address;
   useEffect(() => {
     if (!bet || bet.kind === "failed") return;
@@ -78,7 +70,6 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
     };
   }, [bet, card, viewer]);
 
-  // Read now and again as often as the bet's state needs, until nothing more can change.
   const found = bet !== undefined && bet !== null;
   useEffect(() => {
     if (!found) return;
@@ -119,7 +110,6 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
 
   const nameOf = useCardNames(seen ? [{ card, name: seen.name }] : []);
 
-  // A bet still being checked is settled from the chain, and another tab's changes are followed (ticket 46).
   useSettlePending(ref, pm, setPm);
   useEffect(() => {
     const key = loanKey(`pm-${NETWORK}`, ref);
@@ -130,19 +120,16 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
     return () => window.removeEventListener("storage", follow);
   }, [ref]);
 
-  // While the bet's Loan is open its payout is the Card's, with the Repay (ticket 46): unknown until read, and closed only when read.
   const [pmLoanOpen, setPmLoanOpen] = useState<boolean>();
   useEffect(() => {
     if (!pm) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
-    // read again every ten seconds: the Loan can be repaid or sold in another tab, and a failed read is asked again
     const check = async () => {
       try {
         const loan = await fetchLoanForCard(address(card));
         if (live) setPmLoanOpen(loanStillOpen(loan, ref));
       } catch {
-        // unknown: the payout stays off until a read says the Loan is closed
       } finally {
         if (live) timer = setTimeout(check, 10_000);
       }

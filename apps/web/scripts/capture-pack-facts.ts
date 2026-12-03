@@ -1,10 +1,4 @@
-// Ticket 61: what Collector Crypt and the RPC really do, captured on devnet before the server settlement is built.
-//
 //   FUNDER_KEY_FILE=<key file with devnet SOL> pnpm exec tsx scripts/capture-pack-facts.ts <step> [...]
-//
-// Steps: fund, e5b-start, e1, e3, e3c, e3d, e4, e5a, e5b-check, e6, e7, e2 [signature...]. Each writes
-// `<FACTS_DIR>/<step>.json` with the raw answers. One throwaway wallet is made by `fund` and reused by the others.
-// Devnet only: the script refuses any other cluster.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -94,7 +88,6 @@ async function cc(endpoint: string, body: unknown, signal?: AbortSignal) {
   }
 }
 
-/** openPack's answer without the Card's long metadata. */
 function trimOpen(answer: Awaited<ReturnType<typeof cc>>) {
   const body = (answer as { body?: Json }).body;
   if (!body || typeof body !== "object") return answer;
@@ -156,7 +149,6 @@ async function generate(packType: string, player: string) {
   };
 }
 
-/** The first pack type whose machine sells. */
 async function generateAny(player: string) {
   for (const packType of PACK_TYPES) {
     const g = await generate(packType, player);
@@ -186,7 +178,6 @@ async function waitFinal(signature: string, seconds = 90) {
   return { finalized: false, seen, seconds };
 }
 
-/** Core asset: byte 0 is the key, bytes 1..33 the owner. Anything else is returned raw. */
 async function cardOwner(card: string) {
   const r = await rpc<{ value: { owner: string; data: [string, string] } | null }>("getAccountInfo", [
     card,
@@ -225,7 +216,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     save("fund", { wallet: address, signature });
   },
 
-  /** Pay a pack and leave it unopened: the refund (F5) is looked for by `e5b-check` 2 h 20 min later. */
   async "e5b-start"() {
     const w = await wallet();
     const g = await generateAny(w.address);
@@ -265,7 +255,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     save(`e5b-check-${Math.round(minutes)}min`, { minutes, token, balanceBefore, transfers, open, balanceAfter });
   },
 
-  /** The serialized pack transaction, twice per pack type, and how far behind the tip its blockhash's block is. */
   async e1() {
     const w = await wallet();
     const out = [];
@@ -313,7 +302,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     }
   },
 
-  /** (a) two first opens at the same instant; (b) a first open aborted after 100 ms, then asked again. */
   async e3() {
     const w = await wallet();
     const pay = async () => {
@@ -358,14 +346,12 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     });
   },
 
-  /** A repeat of `openPack` for a pack opened earlier (run at 10 minutes and at 3 hours). */
   async e3c() {
     const pack = state.packs.e3a as { memo: string; paidAt: number };
     const minutes = Math.round((Date.now() - pack.paidAt) / 60_000);
     save(`e3c-${minutes}min`, { minutes, answer: trimOpen(await cc("openPack", { memo: pack.memo })) });
   },
 
-  /** `openPack` for an unpaid memo every 1.5 s for 3 minutes: any rate limit? */
   async e3d() {
     const pack = state.packs.e1 as { memo: string };
     const answers = [];
@@ -379,7 +365,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     save("e3d", { counts, first: answers[0], last: answers.at(-1), not200: answers.filter((a) => a.status !== 200).slice(0, 5) });
   },
 
-  /** A pack paid by a plain RPC send; a submit of bytes that already landed; one transaction submitted twice at once. */
   async e4() {
     const w = await wallet();
     const g = await generateAny(w.address);
@@ -417,7 +402,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     });
   },
 
-  /** A signed pack that is never sent: what Collector Crypt says once its blockhash is dead. */
   async e5a() {
     const w = await wallet();
     const g = await generateAny(w.address);
@@ -455,7 +439,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     });
   },
 
-  /** The whole Expiry proof for the never-sent payment of e5a: origin block, then 161 linked blocks with signatures. */
   async e6() {
     const pack = state.packs.e5a as { signature: string; blockhash: string; tipSlot: number };
     const genesis = await rpc<string>("getGenesisHash");
@@ -545,7 +528,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     });
   },
 
-  /** A sale transaction from `buyback`, not submitted: who has signed it, and does signing change the message. */
   async e7() {
     const w = await wallet();
     const card = ((state.packs.e3a as { cards?: string[] }).cards ?? [])[0];
@@ -565,7 +547,6 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     });
   },
 
-  /** The Card-sending transactions, as the chain has them. */
   async e2(args) {
     const fromRuns = ["e3a", "e3b"].flatMap((k) => (state.packs[k] ? [state.packs[k] as Json] : []));
     const e3 = existsSync(join(DIR, "e3.json")) ? JSON.parse(readFileSync(join(DIR, "e3.json"), "utf8")) : undefined;

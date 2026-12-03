@@ -13,7 +13,6 @@ const text = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-// Ailton's pull: insured $12.75, bought back at 85% ($10.84), of which 75% can be borrowed: $8.13.
 const small: Reveal = {
   packType: "pokemon_25",
   buyback: 10_840_000n,

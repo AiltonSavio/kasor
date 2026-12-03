@@ -2,18 +2,11 @@ import Link from "next/link";
 import { formatUsdc } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
 
-/**
- * On the main page, when something is waiting for the Player after a Card closed (their share of a sale, or what was left of a
- * forfeited Card's receipt): one compact line on a solid surface that says so and opens Your Cards, where it is collected on
- * the Card or row it belongs to. It never collects. What waits is money that is the Player's; it is never negative.
- */
 export function ShareNotice({
   amount,
   expected = false,
 }: {
-  /** Undefined while the balance is read. */
   amount: bigint | undefined;
-  /** A share was waiting last time: while reading, the banner's place is kept. */
   expected?: boolean;
 }) {
   if (amount === undefined) {

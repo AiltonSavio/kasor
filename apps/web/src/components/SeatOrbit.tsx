@@ -2,14 +2,8 @@
 
 import { type ReactNode, useEffect, useRef } from "react";
 
-/** One turn of the seats around the pack. Slow enough that a seat's Take or Invite is easy to press. */
 const TURN_MS = 36_000;
 
-/**
- * A split's seats circling its pack (ticket 77): an ellipse wide enough that they pass beside the pack, the far half a little
- * smaller and dimmer. The first seat starts at the top. It stops while the pointer or the focus is on it (a
- * seat's button is then still), and stands still under reduced motion. Positions are written to the seats directly each frame.
- */
 export function SeatOrbit({
   pack,
   seats,
@@ -17,7 +11,6 @@ export function SeatOrbit({
 }: {
   pack: ReactNode;
   seats: ReactNode[];
-  /** The seats blur back behind words drawn over them (a full split on a phone): their overlap is meant. */
   backdrop?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -40,7 +33,6 @@ export function SeatOrbit({
         const rx = Math.max(0, w / 2 - seat.offsetWidth / 2 - 4);
         const ry = Math.max(0, h / 2 - seat.offsetHeight / 2 - 4);
         const angle = -Math.PI / 2 + (i * 2 * Math.PI) / count + turn;
-        // depth: 1 at the front (the bottom of the ellipse), -1 at the back
         const depth = Math.sin(angle);
         const near = (depth + 1) / 2;
         seat.style.transform = `translate(-50%, -50%) translate(${Math.cos(angle) * rx}px, ${depth * ry}px) scale(${0.86 + 0.14 * near})`;
@@ -84,7 +76,6 @@ export function SeatOrbit({
       <div className="seat-orbit-pack">{pack}</div>
       {seats.map((seat, i) => (
         <div
-          // seats keep their places: the i-th seat is always the same answer
           // biome-ignore lint/suspicious/noArrayIndexKey: a seat's index is its answer
           key={i}
           className="seat-orbit-seat"

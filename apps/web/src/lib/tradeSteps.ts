@@ -7,7 +7,6 @@ const STEPS = [
   { key: "closed", reached: "Closed", waiting: "Not closed yet" },
 ] as const;
 
-/** The three steps of a trade as the Card shows them: a step not reached yet says so, so it never reads as the trade's state. */
 export function tradeStepLabels(
   trade: Pick<SimulatedTrade, "status"> & Partial<Pick<SimulatedTrade, "entryPrice" | "exitPrice">>,
 ): { key: string; text: string; done: boolean; current: boolean }[] {

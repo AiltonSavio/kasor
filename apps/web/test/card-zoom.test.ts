@@ -7,7 +7,6 @@ const zoom = readFileSync(new URL("../src/components/CardZoom.tsx", import.meta.
 
 describe("a tapped Card opens large, as the same object moving", () => {
   it("starts drawn over the small Card: centre on centre, scaled down by width", () => {
-    // small Card 100 x 160 at (20, 40); large Card laid out 300 x 480 at (45, 180)
     expect(
       flipTransform({ x: 20, y: 40, width: 100, height: 160 }, { x: 45, y: 180, width: 300, height: 480 }),
     ).toBe("translate(-125px, -300px) scale(0.3333)");

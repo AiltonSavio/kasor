@@ -1,13 +1,6 @@
-/**
- * The art a pack wears: its price's pouch (`./pouches`). A category with a scene of its own (round 29) wears the same pouch
- * with its oval engraved by Astra and printed in the pouch's ink: `public/packs/scene/<category>-<pouch price>.webp`,
- * written by `design/round-29-illustrated-ovals/bake-all.sh` for every pouch. Each Pokémon price has its own scene
- * (ticket 70); the bake picks which scene goes in which pouch.
- */
 import { CATEGORIES, MIXED } from "./packs";
 import { pouchFor, pouchPriceFor } from "./pouches";
 
-/** The categories whose packs show their engraved scene in the oval. */
 export const SCENE_CATEGORIES: readonly string[] = [
   "pokemon",
   "onepiece",
@@ -23,13 +16,6 @@ export const SCENE_CATEGORIES: readonly string[] = [
   "anime",
 ];
 
-/**
- * The scene each named pack wears (tickets 73, 74 and 75), keyed by its name (`PACK_NAMES`, or the Mixed name for its
- * price), so two machines with one name, one on each network, share it. The file is `public/packs/scene/<scene>.webp`: the
- * art printed in the pouch of the pack's price by `bake-all.sh`, or for the named scenes of tickets 73 to 75 by
- * `design/ticket-73-card-game-scenes/bake-named.sh`. Watch and Gem Mint are no category of ours, so their packs find their
- * scenes here only.
- */
 export const PACK_SCENES: Readonly<Record<string, string>> = {
   "Pokémon Meadow": "pokemon-25",
   "Pokémon Riverbank": "pokemon-riverbank",
@@ -89,10 +75,6 @@ export const PACK_SCENES: Readonly<Record<string, string>> = {
   "Gem Mint Ten": "gem-mint-ten",
 };
 
-/**
- * The pouch a pack wears: its own scene, else its category's scene at the nearest price (a machine the name table lacks),
- * printed in that pouch; else the pouch's own engraving.
- */
 export const packArtFor = (pack: { name?: string; price: number; category?: string }): string => {
   const scene = pack.name === undefined ? undefined : PACK_SCENES[pack.name];
   if (scene) return `/packs/scene/${scene}.webp`;
@@ -101,7 +83,6 @@ export const packArtFor = (pack: { name?: string; price: number; category?: stri
   return `/packs/scene/${id}-${pouchPriceFor(pack.price)}.webp`;
 };
 
-/** The lettering's ink and the shadow that lifts it off the foil: the pouch's own. */
 export const packInkFor = (price: number): { ink: string; shadow: string } => {
   const { ink, shadow } = pouchFor(price);
   return { ink, shadow };

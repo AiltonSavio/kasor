@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Away from an Android browser Mobile Wallet Adapter is not offered: a desktop browser lists its extensions as before, and a
-// wallet's in-app browser (Phantom's, Solflare's) keeps the wallet it injects as the only one, which still connects and
-// signs. Neither case registers the adapter, so both share this file; the Android case is in `mobile-wallet-android.test.ts`.
 import type { SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import type { StandardConnectFeature } from "@wallet-standard/features";
@@ -19,7 +16,6 @@ const SIGNED = new Uint8Array([9, 9, 9]);
 // The wallet registry is a package's, which `vi.resetModules` keeps: each test takes its own wallet away again.
 let removeInjected = () => {};
 
-/** A wallet the way Phantom injects itself: connects with one devnet account and signs by returning `SIGNED`. */
 function injectedWallet(): Wallet {
   const account: WalletAccount = {
     address: ADDRESS,
@@ -47,10 +43,6 @@ function injectedWallet(): Wallet {
   };
 }
 
-/**
- * Opens a fresh page in a browser with this user agent where Phantom has injected itself, registers the adapter as the
- * connect sheet does, and returns the wallets the page offers.
- */
 async function openPage(userAgent: string) {
   Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
   Object.defineProperty(navigator, "userAgent", { value: userAgent, configurable: true });

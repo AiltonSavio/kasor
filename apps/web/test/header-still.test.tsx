@@ -1,7 +1,3 @@
-// The header neither moves nor changes on a reload or a page change (Ailton's Seeker, 2026-11-29: "whenever I land on a new
-// page or reload the page, the components on the navbar have a transition effect, where they go like up and down").
-// Measured on the Seeker: a page change moved the header 6 to 8 px with the page (the root View Transition), and a reload
-// drew its two controls as blank blocks for about 0.4 s before the real ones replaced them.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +31,6 @@ describe("a page change leaves the header alone", () => {
   });
 });
 
-/** Runs the head's script against a browser that remembers `stored`, and returns what it left on the page's root. */
 function firstPaint(stored: Record<string, string> | "blocked", build = { demo: true, dev: false }) {
   const dataset: Record<string, string> = {};
   const vars: Record<string, string> = {};

@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -42,13 +43,7 @@ import { InfoTail } from "./InfoTail";
 import { useFullScreenFlow } from "./useNav";
 
 type GuideApi = {
-  /** Shows a story now (from "How it works", Borrow by default); resolves when it is finished or skipped. */
   openGuide: (story?: StoryId) => Promise<GuideEnd>;
-  /**
-   * Before a purchase: shows the first-time guide when it has not been seen. "go" only after a step that says so (the last
-   * step or "Skip and continue"); "cancel" when the Player closed it any other way, and nothing may be spent. Call it before
-   * any wallet approval.
-   */
   beforePurchase: () => Promise<"go" | "cancel">;
 };
 
@@ -65,7 +60,6 @@ const SEAL = "/guide/seal.webp";
 const K_SEAL = "/guide/seal-k.webp";
 const NODE = "/guide/node.webp";
 
-/** The art each step shows: the next step's is fetched while this one is read. */
 const artOf = (figure: GuideFigure): string[] => (figure.kind === "scene" ? [figure.art] : ART[figure.kind]);
 const ART: Record<Exclude<GuideFigure["kind"], "scene">, string[]> = {
   pack: [TORN_PACK, SLAB],
@@ -76,7 +70,6 @@ const ART: Record<Exclude<GuideFigure["kind"], "scene">, string[]> = {
   timeline: [NODE],
 };
 
-/** The sample Card in its slab, on the vault's floor; marked Example where it could read as the Player's own. */
 function Slab({
   example,
   reflect,
@@ -96,7 +89,6 @@ function Slab({
   );
 }
 
-/** The torn pack's lettering, set over its art as the pack screen sets it: the seal, the franchise and the price. */
 function TornPackFace({ price }: { price: number }) {
   const { ink, shadow } = packInkFor(price);
   const seal = 74;
@@ -118,7 +110,6 @@ function TornPackFace({ price }: { price: number }) {
   );
 }
 
-/** A brass seal with words engraved on it by code (the art is blank), in the seal's own units so they scale with it. */
 function Seal({ children }: { children?: ReactNode }) {
   return (
     <span className="g-seal">
@@ -131,7 +122,6 @@ function Seal({ children }: { children?: ReactNode }) {
   );
 }
 
-/** The one object of a step under the spotlight, with its numbers. Never a button: nothing here is pressed. */
 function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
   switch (figure.kind) {
     case "pack":
@@ -244,8 +234,6 @@ function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
         </ol>
       );
     case "scene":
-      // the scene itself is the screen's plate (GuideStory); the step's own figure is its caption, which carries the step's
-      // (i) since a scene step has only a caption and a title, as on its accepted cover
       return (
         <div className="story-fig g-scene">
           <p className="g-caption">
@@ -262,15 +250,8 @@ function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
   }
 }
 
-/** What a tap lands on that is its own control, not the screen's tap to move. */
 const CONTROLS = "button, a, input, select, textarea, label, summary, [role='button']";
 
-/**
- * "How it works" (round 31, G1 · Spotlit object): one progress bar per step, "How it works", Skip (before a purchase) and one X
- * at the top; one real object under the spotlight with its numbers, the title and at most one line, centred between the bars
- * and Next; Next fixed at the bottom with a quiet Back from step 2, Got it on the last. A sideways swipe is Next or Back, and
- * on a touch screen a tap on the left third is Back and anywhere else Next, as in stories apps (ticket 103).
- */
 export function GuideStory({
   story = "borrow",
   purchase,
@@ -278,17 +259,12 @@ export function GuideStory({
   limits: fixed,
   onEnd,
 }: {
-  /** Which feature's story to tell. */
   story?: StoryId;
-  /** Before a first purchase: Skip goes on to it, the X cancels it. */
   purchase: boolean;
-  /** The step to open on, from 0 (the dev screens open each step). */
   startAt?: number;
-  /** Terms to state instead of the Config's (the dev screens' fixed figures). */
   limits?: LoanTerms;
   onEnd: (how: GuideEnd) => void;
 }) {
-  // the network's declared terms until its Config is read, then the Config's: the same read the borrow screens use
   const live = useLoanLimits();
   const limits = fixed ?? live;
   const steps = useMemo(() => storySteps(story)(limits), [story, limits]);
@@ -299,16 +275,11 @@ export function GuideStory({
   }
   const [, rerender] = useState(0);
   const touch = useRef<{ x: number; y: number; at: number } | undefined>(undefined);
-  // an (i) open when the finger went down: that tap closes it and does nothing else
   const infoWasOpen = useRef(false);
-  // when the step last scrolled: a finger that stops a scroll is not a tap. Read at the finger's lift, so the last frame of
-  // the scroll it stopped, which can arrive just after it went down, counts too
   const scrolledAt = useRef(Number.NEGATIVE_INFINITY);
 
   const s = stepper.current;
   const step = steps[s.index] ?? steps[0];
-  // A step taller than the screen scrolls inside the body (a small phone, large text). The body then takes focus itself, so
-  // a keyboard can scroll it; a step that fits adds no stop between the X and Next.
   const body = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   const shown = s.index;
@@ -319,7 +290,6 @@ export function GuideStory({
     const measure = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    // the step's art arrives after its words, and the window can turn or resize
     const sizes = new ResizeObserver(measure);
     sizes.observe(el);
     if (el.firstElementChild) sizes.observe(el.firstElementChild);
@@ -337,7 +307,6 @@ export function GuideStory({
     s.back();
     rerender((n) => n + 1);
   };
-  // a swipe or a tap never finishes the guide: on the last step only Got it does, since it may go on to a purchase
   const go = (move: "next" | "back") => {
     if (s.go(move)) rerender((n) => n + 1);
   };
@@ -347,7 +316,6 @@ export function GuideStory({
     <StoryDialog
       onCancel={close}
       onPointerDownCapture={(e) => {
-        // before the (i)'s own outside-tap listener closes it
         infoWasOpen.current = !!e.currentTarget.querySelector('[aria-expanded="true"]');
       }}
       onTouchStart={(e) => {
@@ -390,7 +358,6 @@ export function GuideStory({
           <span className="visually-hidden" aria-live="polite">
             {s.counter}: {step.title}
           </span>
-          {/* the Predictions and Pack Split stories carry Skip as their accepted covers do (ticket 104) */}
           {purchase || story !== "borrow" ? (
             <Button variant="quiet" size="text" className="story-skip" onClick={() => onEnd("skipped")}>
               Skip
@@ -436,7 +403,6 @@ export function GuideStory({
         </div>
       </div>
       <div className="story-actions guide-actions">
-        {/* on step 1 Back keeps its place, unseen and out of reach, so Next has the same box on every step */}
         <Button variant="quiet" className="story-back" aria-label="Back" onClick={back} inert={s.index === 0}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -450,12 +416,7 @@ export function GuideStory({
   );
 }
 
-/**
- * Mounted once in the layout: opens a story from "How it works", the Borrow story before a first purchase, and the Predictions
- * and Pack Split stories the first time their screens are opened.
- */
 export function GuideProvider({ children }: { children: ReactNode }) {
-  // each story's first-time offer is remembered on its own
   const guides = useRef<Partial<Record<StoryId, ReturnType<typeof createGuide>>>>({});
   const guideFor = useCallback(
     (id: StoryId) => (guides.current[id] ??= createGuide(browserStorage(), id)),
@@ -476,7 +437,6 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const end = (how: GuideEnd) => {
-    // Only a step the Player took counts as seen; closing the purchase guide without one cancels the purchase.
     if (how !== "cancelled") guideFor(story).markSeen();
     setOpen(0);
     finish.current?.(how);
@@ -501,23 +461,21 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   );
 
   const pathname = usePathname();
-  // The first time the Player opens Predictions or Pack Split, that feature's story is offered once (ticket 104).
   useEffect(() => {
     if (open) return;
     const offer = storyToOffer(pathname, (id) => !guideFor(id).shouldShow());
     if (offer) void show(offer, false);
   }, [pathname, open, guideFor, show]);
 
-  // The browser's Back (or any move to another page) closes an open story: before a purchase it cancels the purchase.
   const openedAt = useRef(pathname);
+  const endOnNavigation = useEffectEvent(() => end(purchase ? "cancelled" : "skipped"));
   useEffect(() => {
     if (!open) {
       openedAt.current = pathname;
       return;
     }
-    if (pathname !== openedAt.current) end(purchase ? "cancelled" : "skipped");
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of page matters
-  }, [pathname, purchase, open, end]);
+    if (pathname !== openedAt.current) endOnNavigation();
+  }, [pathname, open]);
 
   return (
     <GuideContext.Provider value={api}>
@@ -527,10 +485,6 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The full screen the story is told on: a modal dialog (focus stays in it, Escape closes it) over the Vault's dark ground, so
- * the page behind is not seen and does not compete. The page keeps its scroll: it is only locked while the story is open.
- */
 function StoryDialog({
   onCancel,
   onPointerDownCapture,

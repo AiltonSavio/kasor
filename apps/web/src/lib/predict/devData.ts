@@ -1,6 +1,5 @@
 import type { PredictChoice } from "./markets";
 
-/** Fixed events for the dev pages: the shapes a Player meets, with prices and close times relative to `now`. Never used outside them. */
 export function devChoices(now: bigint): PredictChoice[] {
   const at = (seconds: number) => now + BigInt(seconds);
   const game = (
@@ -75,7 +74,6 @@ export function devChoices(now: bigint): PredictChoice[] {
   ];
 }
 
-/** An Up-or-Down event for the dev pages: two outcomes named Up and Down, the shape of the five-minute and fifteen-minute rounds. */
 export function devUpDown(now: bigint): PredictChoice {
   const closeTime = now + 9n * 60n;
   return {

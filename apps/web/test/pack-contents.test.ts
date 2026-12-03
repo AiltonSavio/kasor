@@ -1,5 +1,3 @@
-// A pack is named for its franchise only when its cards are that franchise. CC's own pokemon_25 ("Starter Pokémon Gacha Pack")
-// delivered a One Piece Card in the phone test of 2026-11-26: 71 of the first 100 cards of its uncommon tier are not Pokémon.
 import { describe, expect, it } from "vitest";
 import { chipsFor, filterPacks } from "../src/lib/packFilter";
 import {

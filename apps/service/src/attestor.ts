@@ -78,39 +78,16 @@ const UNSET_TREASURY = "11111111111111111111111111111111";
 const _COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const BPS = 10_000n;
 
-/** What a Player's client sends. The end of the Buyback Window is not in it: the Attestor reads that itself. */
 export interface AttestRequest {
   card: string;
   player: string;
-  /** USDC base units, a whole number. */
   principal: string | bigint;
-  /**
-   * What the Player was shown and accepted, all three required and none defaulted: a browser tab opened before the
-   * terms existed sends none of them and is refused, not handed a Draw.
-   */
-  /** The terms version, a whole number; this service builds `TERMS_VERSION` only. */
   termsVersion: number;
-  /** The most the Player accepted as a fee, USDC base units. */
   maxFee: string | bigint;
-  /** The earliest Deadline the Player accepted, unix seconds. */
   minDeadline: string | bigint;
-  /** The `quote` object of Collector Crypt's response for the Card's Custody, or the whole response. */
   quote: unknown;
-  /**
-   * Optional. The bet the Loan pays for, to ride in the same transaction: the whole principal buys `side` of `market` for at
-   * least `minOutput` (outcome-token base units, a whole number). The answer is that transaction or a refusal, never a Draw
-   * without it: `swap-unavailable` and `swap-too-large` mean this bet cannot be borrowed for now.
-   */
   swap?: { market: string; side: "yes" | "no"; minOutput: string | bigint };
-  /**
-   * Optional. The Pack Split seat the Loan pays for (ticket 77): the whole principal takes `answer` of `split`, in the same
-   * transaction. Never with `swap`. A seat that is gone, taken or priced other than the principal is refused, unsigned.
-   */
   split?: { split: string; answer: number };
-  /**
-   * Optional. An address the Player leaves for this Loan alone: one message if the automatic sale has not confirmed by the
-   * Deadline. It is kept only until the Loan closes. Refused as `email-unavailable` where no store is configured.
-   */
   email?: string;
 }
 
@@ -118,58 +95,25 @@ export interface AttestDeps {
   attestor: KeyPairSigner;
   chain: Chain;
   cc: CollectorCrypt;
-  /** Unix seconds. */
   now?: () => bigint;
-  /**
-   * Address lookup tables (address to the addresses it holds) the Draw is built on. The transaction may name these tables and no
-   * others. Without one the Draw is about 1,160 bytes with a 256-byte memo, close to the 1,232 limit.
-   */
   lookupTables?: Record<Address, Address[]>;
-  /**
-   * Our own lookup table for programmable NFTs. A pNFT Draw is compressed with this table alone and a Core Draw with
-   * `lookupTables` alone, so the table the server used is the one the browser, which loads only the Card's own, can read.
-   */
   pnftLookupTables?: Record<Address, Address[]>;
-  /**
-   * Collector Crypt's USDC treasury account, the one `cc_buyback` pays a Settle from as a delegate. When set, the Attestor
-   * reads its delegate and delegated amount before co-signing and refuses a Draw the allowance could not pay. Leave it
-   * out to switch the check off.
-   */
   allowance: { treasury: Address } | "off";
-  /** The release gate, required so it cannot be left out: the Players the Attestor signs for, or `everyone` on purpose. A list, even an empty one, is a list. */
   allowedPlayers: readonly Address[] | "everyone";
-  /** Where the optional email of a Draw is kept; `off` refuses a request that carries an address. Required. */
   emails: EmailStore | "off";
-  /** A Quote must have this long left, so the Player has time to sign and send. Default `QUOTE_MIN_LIFETIME_SECS`. */
   quoteMinLifetimeSecs?: bigint;
-  /**
-   * Programmable NFTs, required so it cannot be left out. `off` refuses every pNFT Card plainly: use it on a cluster whose
-   * program has no pNFT instructions yet. Otherwise the revision of the Metaplex Foundation rule set that was reviewed for
-   * this cluster: a Card is lent against only while the rule set's latest revision is that number, because a new revision
-   * could make a Card in our Custody impossible to move.
-   */
   pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
-  /**
-   * Legacy Token Metadata NFTs (Loan standard 2), required so it cannot be left out. `off` refuses every legacy Draw plainly
-   * (the default until the switch-on condition of ticket 116 holds); on, with the `cc_buyback` hash the legacy Settle was
-   * tested against, a Draw is signed only while the deployed program is that one.
-   */
   legacy: { ccBuybackHash?: string } | "off";
-  /** pm-AMM bets bundled with their Draw: our market creator and the lookup table of its markets. Absent, none is bundled. */
   pm?: PmSettings;
-  /** Unix seconds for the minutes the `cc_buyback` hash is kept; the wall clock when absent. For tests. */
   hashClock?: () => number;
-  /** Told when something needs a person: a rule set whose latest revision is not the reviewed one. Never awaited by a Draw. */
   alert?: (alert: AttestorAlert) => void | Promise<void>;
 }
 
-/** An event the Attestor raises for a person, besides refusing the Draw it came with. */
 export interface AttestorAlert {
   event: "rule-set-revision-unreviewed" | "cc-buyback-changed" | "legacy-card-frozen";
   text: string;
 }
 
-/** The reasons the Attestor refuses a Draw, named so a client can tell the Player. */
 export type RefusalReason =
   | "invalid-request"
   | "loan-not-found"
@@ -220,7 +164,6 @@ export type RefusalReason =
   | "split-price"
   | "split-too-large";
 
-/** The Attestor could not check, which is not a refusal: try again. */
 export type UnavailableReason =
   | "collector-crypt-unreachable"
   | "collector-crypt-busy"
@@ -239,13 +182,10 @@ export interface DrawSummary {
   minDeadline: bigint;
   fee: bigint;
   floor: bigint;
-  /** From Collector Crypt's `buybackExpiresAt`. */
   windowEnd: bigint;
-  /** What the Config implies if the Draw lands now; the program fixes it with its own clock. */
   deadline: bigint;
 }
 
-/** The two running totals and the cap the cap check read from the Config, in USDC base units. */
 export interface AttestTotals {
   outstandingPrincipal: bigint;
   forfeitedUnpaid: bigint;
@@ -255,19 +195,15 @@ export interface AttestTotals {
 export type AttestOutcome = (
   | {
       ok: true;
-      /** Base64 wire transaction, signed by the Attestor and waiting for the Player's signature. */
       transaction: string;
       blockhash: string;
       lastValidBlockHeight: bigint;
       draw: DrawSummary;
-      /** Present when the Draw carries the Player's bet: the market table the transaction also looks addresses up in. */
       swap?: { table: Address };
     }
   | { ok: false; kind: "refused"; reason: RefusalReason; message: string }
-  /** `detail` is for the service's own log: it can hold an RPC URL, so the HTTP wrapper does not send it. */
   | { ok: false; kind: "unavailable"; reason: UnavailableReason; message: string; detail: string }
 ) & {
-  /** What the cap check read, present whenever the Config could be read, so a refusal shows both totals. */
   totals?: AttestTotals;
 };
 
@@ -305,7 +241,6 @@ type ParsedRequest = {
   split?: SeatRequest;
 };
 
-/** A whole number sent as a string of digits or a bigint; never a JavaScript number, which loses precision. */
 function wholeNumber(value: unknown): bigint | null {
   if (typeof value === "bigint") return value >= 0n ? value : null;
   if (typeof value === "string" && /^\d{1,20}$/.test(value)) return BigInt(value);
@@ -369,11 +304,6 @@ function parseRequest(raw: unknown): ParsedRequest | { error: string } {
 const ALLOWANCE_WORDS =
   "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
 
-/**
- * Collector Crypt pays a Settle from its treasury account as a delegate with a spending allowance. A Draw whose Quote
- * is above what is left would fail to settle, so it is refused. Anything the check cannot establish refuses too: the
- * treasury is missing, is not a token account, has another delegate, is not the one the Quote names, or cannot be read.
- */
 async function checkAllowance(
   deps: Pick<AttestDeps, "chain" | "allowance">,
   input: { policy: Address; quote: { price: string; treasury?: string } },
@@ -422,16 +352,10 @@ async function readChain(chain: Chain, input: { loanAddress: Address; card: Addr
   };
 }
 
-/** `attestDraw` with its dependencies bound: the shape the web app's route calls, `attest(input)`. */
 export function createAttestor(deps: AttestDeps): (input: AttestRequest) => Promise<AttestOutcome> {
   return (input) => attestDraw(input, deps);
 }
 
-/**
- * Checks a Draw against the Loan, the Config and Collector Crypt, and when the program would accept it returns the Draw
- * transaction signed by the Attestor and waiting for the Player. A Draw the program would refuse comes back as a named
- * refusal and is never signed. The Attestor signs only the transaction built here, and only `draw` lists its key.
- */
 export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): Promise<AttestOutcome> {
   const seen: { totals?: AttestTotals } = {};
   const outcome = await attest(rawRequest, deps, seen);
@@ -440,7 +364,6 @@ export async function attestDraw(rawRequest: AttestRequest, deps: AttestDeps): P
 
 type Refusal = { reason: RefusalReason; message: string };
 
-/** The release gate: a wallet off the list is refused. The real path and the preflight both call this. */
 function playerRefusal(allowed: AttestDeps["allowedPlayers"], player: Address): Refusal | null {
   if (allowed !== "everyone" && !allowed.includes(player)) {
     return {
@@ -451,7 +374,6 @@ function playerRefusal(allowed: AttestDeps["allowedPlayers"], player: Address): 
   return null;
 }
 
-/** New Draws paused, or no Treasury to forfeit to. */
 function configRefusal(config: Config): Refusal | null {
   if (config.paused) return { reason: "paused", message: "New Draws are paused." };
   if (config.treasury === UNSET_TREASURY) {
@@ -463,11 +385,6 @@ function configRefusal(config: Config): Refusal | null {
   return null;
 }
 
-/**
- * The limits on the size of a Draw, in the order the program checks them: the smallest Draw, the share of the Buyback
- * Price (only when a price is known), the largest single Loan, and the cap on open principal with, and then counting,
- * forfeited principal not yet paid back.
- */
 function sizeRefusal(
   config: Config,
   principal: bigint,
@@ -496,7 +413,6 @@ function sizeRefusal(
         "Principal of forfeited Loans not yet paid back, with the open Loans, would pass the Pool's cap.",
     };
   }
-  // Every limit above held, so the Pool's funds bind exactly when `drawCeiling` names them and the principal is over what it gives.
   const ceiling = drawCeiling({
     cardShare: price === undefined ? principal : (price * BigInt(limits.maxDrawBps)) / BPS,
     maxLoan: limits.maxLoan,
@@ -512,7 +428,6 @@ function sizeRefusal(
   return null;
 }
 
-/** What the Pool's USDC token account holds; undefined when the account is not there, which the program itself then refuses. */
 async function readPoolFunds(chain: Chain, config: Config): Promise<bigint | undefined> {
   const account = await chain.getAccount(await findPoolTokenAddress(config.usdcMint));
   return account ? (decodeTokenAccount(account.data)?.amount ?? undefined) : undefined;
@@ -524,27 +439,15 @@ const totalsOf = (config: Config): AttestTotals => ({
   maxOutstanding: config.limits.maxOutstanding,
 });
 
-/** What the browser asks before the Deposit: a Player, a principal and, when the page knows it, the Card's Buyback Price. */
 export interface PreflightRequest {
   player: string;
   principal: string | bigint;
-  /** The Card's Buyback Price, USDC base units. Without it the share limit and the allowance are not checked. */
   price?: string | bigint;
-  /**
-   * The Card the Player means to deposit. Without it nothing about the Card's kind is checked; with a programmable NFT, the
-   * checks of the real path that need no Custody and no Quote run: pNFTs switched on, Collector Crypt's collection, the
-   * rule set and its reviewed revision.
-   */
   card?: string;
 }
 
 export type PreflightOutcome = { ok: true; totals: AttestTotals } | Extract<AttestOutcome, { ok: false }>;
 
-/**
- * A dry run of every check that needs no Loan and no Quote, in the order of the real path and through the same code, so a
- * Player who would be refused learns it before the Deposit. It signs nothing, stores nothing and fetches no blockhash.
- * It is a courtesy, never a gate: `attestDraw` keeps all its own checks.
- */
 export async function preflightDraw(
   request: PreflightRequest,
   deps: Pick<
@@ -589,9 +492,6 @@ export async function preflightDraw(
     try {
       const account = await deps.chain.getAccount(card);
       if (account?.owner === TOKEN_PROGRAM_ADDRESS) {
-        // After the Deposit the Card is in its Custody and the Player's own account is empty, so a borrow that is resumed
-        // (the Draw failed, the page was closed) is judged by the Custody's holding, as the real Draw is. Before it, by the
-        // Player's own. The chain decides which: a Deposited Loan of this Player.
         const [loanAddress] = await findKasorPda("loan", card);
         const loan = await deps.chain.getLoan(loanAddress);
         const resumed =
@@ -602,7 +502,6 @@ export async function preflightDraw(
         const input = resumed
           ? { card, custody, ccProgram: config.ccProgram }
           : { card, player, ccProgram: config.ccProgram };
-        // The kind comes from the Loan when there is one, else from what the Token Metadata says.
         const legacy = loan ? loan.standard === STANDARD_LEGACY : await isLegacyKind(deps.chain, card);
         const refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
         if (refusal) return result(refusal);
@@ -672,22 +571,12 @@ type PnftDeps = Pick<AttestDeps, "chain" | "pnft" | "alert" | "hashClock">;
 type LegacyDeps = Pick<AttestDeps, "chain" | "legacy" | "alert" | "hashClock">;
 
 const HASH_KEPT_SECS = 300;
-/**
- * What was read of a deployed `cc_buyback`, kept for a few minutes so a Draw or a preflight does not read the whole program
- * each time. Keyed by what does not change between requests (the program and the hash it is compared with), because the web
- * builds its gate object per request. Only a successful read is kept: a failed one is tried again at the next call.
- */
 const programHashes = new Map<string, { at: number; hash: string }>();
 
-/** Forgets what was read of `cc_buyback`; only the tests need it. */
 export function resetProgramHashCacheForTests() {
   programHashes.clear();
 }
 
-/**
- * Whether the deployed `cc_buyback` is the program the pNFT and legacy Settles were tested against: `yes`, `no` (a different program) or
- * `unknown` (it could not be read). No alert; the caller decides what to do with each.
- */
 async function ccBuybackState(
   deps: Pick<AttestDeps, "chain" | "hashClock">,
   ccProgram: Address,
@@ -709,11 +598,6 @@ async function ccBuybackState(
   return kept.hash === expectedHash ? "yes" : "no";
 }
 
-/**
- * Whether a Draw of a kind that depends on the tested `cc_buyback` may be signed as far as `cc_buyback` goes. The Bot sells
- * nothing for such a Card while the program differs, so no new one is lent against meanwhile; unreadable counts as different,
- * and either raises an alert.
- */
 async function ccBuybackAsTested(
   deps: Pick<AttestDeps, "chain" | "alert" | "hashClock">,
   ccProgram: Address,
@@ -734,12 +618,6 @@ async function ccBuybackAsTested(
   return false;
 }
 
-/**
- * Every check on a programmable NFT that needs no Loan and no Quote, in one place for the Draw and for the preflight: the
- * service is switched on for pNFTs, the Metadata is Collector Crypt's verified pNFT collection with no rule set or the
- * Foundation one, the rule set's latest revision is the reviewed one, and, when the Card is meant to be in a Custody, that
- * the Custody holds it cleanly. A rule set at an unreviewed revision also raises an alert. Throws when the chain cannot be read.
- */
 async function pnftRefusal(
   deps: PnftDeps,
   input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
@@ -811,12 +689,6 @@ const LEGACY_REFUSALS: Record<LegacyProblem, Refusal> = {
   },
 };
 
-/**
- * Every check on a legacy NFT that needs no Loan and no Quote, for the Draw and the preflight: the service is switched on for
- * legacy Cards, the deployed `cc_buyback` is the tested one, the Metadata is a plain `NonFungible` of Collector Crypt's
- * verified collection, and the holder (the Custody, or the Player before the Deposit) keeps it in an unfrozen token account
- * with no delegate and no close authority. Throws when the chain cannot be read.
- */
 async function legacyRefusal(
   deps: LegacyDeps,
   input: { card: Address; custody?: Address; player?: Address; ccProgram: Address },
@@ -861,7 +733,6 @@ async function legacyRefusal(
   return null;
 }
 
-/** Whether a mint's Token Metadata says `NonFungible` (a legacy Card) rather than a programmable NFT; unreadable counts as not. */
 async function isLegacyKind(chain: Chain, card: Address): Promise<boolean> {
   const metadata = await chain.getAccount(await findPnftMetadataAddress(card));
   const facts = metadata ? decodePnftMetadata(metadata.data) : null;
@@ -900,16 +771,12 @@ async function attest(
   }
   const { config, loan, cardAccount, token } = read;
   seen.totals = totalsOf(config);
-  // The list is the release gate: a wallet off it is refused here, after the Config was read and before anything about
-  // the Loan, the Card or Collector Crypt is looked at, and the refusal still shows the totals.
   const offList = playerRefusal(deps.allowedPlayers, player);
   if (offList) return refuse(offList.reason, offList.message);
 
   if (!loan) {
-    // A mint with no Loan on a network whose program has no pNFT instructions: say so plainly instead of "deposit it first".
     if (cardAccount?.owner === TOKEN_PROGRAM_ADDRESS) {
       if (deps.pnft === "off" || deps.legacy === "off") {
-        // One kind or both are off: the Token Metadata says which kind this mint is, and that kind's switch decides.
         let legacyKind: boolean;
         try {
           legacyKind = await isLegacyKind(deps.chain, card);
@@ -998,7 +865,6 @@ async function attest(
       "The Quote expires too soon to sign and send: ask Collector Crypt for a new one.",
     );
   }
-  // One function decides whether a Quote is for this Custody and Card; the Bot uses it before it forfeits on a Quote.
   if (!quoteIsForCustody(quote, { ccProgram: config.ccProgram, usdcMint: config.usdcMint, custody, card })) {
     return refuse(
       "quote-does-not-match",
@@ -1006,8 +872,6 @@ async function attest(
     );
   }
 
-  // Collector Crypt's name for the Card's kind is not covered by the Quote's signature, so it is only a sanity check: a Quote
-  // that names another kind is not for this Card.
   if (legacy && quote.standard !== undefined && quote.standard !== QUOTE_STANDARD_LEGACY) {
     return refuse(
       "quote-does-not-match",
@@ -1103,7 +967,6 @@ async function attest(
     : seat
       ? [...drawInstructions, await joinInstruction(seat, player, principal, config.usdcMint)]
       : drawInstructions;
-  // A pNFT or legacy Draw is compressed with our own table alone: neither fits in a packet otherwise.
   const drawTables = pnft || legacy ? deps.pnftLookupTables : deps.lookupTables;
   const tables = bet ? { ...drawTables, [bet.table.address]: bet.table.addresses } : drawTables;
   const unsigned = compileTransaction(
@@ -1133,7 +996,6 @@ async function attest(
       "The Draw does not fit in one transaction; a Quote with a shorter memo is needed.",
     );
   }
-  // The bytes about to be signed are checked by the one function the browser runs on the same transaction.
   const verdict = await verifyDrawTransaction(unsigned, {
     ...(legacy
       ? { standard: STANDARD_LEGACY }
@@ -1161,8 +1023,6 @@ async function attest(
   const [signatures] = await deps.attestor.signTransactions([unsigned]);
   const signature = signatures?.[deps.attestor.address];
   if (!signature) throw new Error("the Attestor's signer returned no signature");
-  // The address waits as pending under this signature, which is in the transaction the Player signs and nowhere else:
-  // only the Bot finding that exact transaction on chain for the Loan makes it active.
   if (email !== undefined && deps.emails !== "off") {
     try {
       await deps.emails.put({
@@ -1204,12 +1064,6 @@ async function attest(
   };
 }
 
-/**
- * Whether a new pNFT Draw could be signed right now, for what the page offers: pNFTs are on, the Foundation rule set's latest
- * revision is the reviewed one, and the deployed `cc_buyback` is the tested one. `no` is a definite refusal (pNFTs off, the
- * revision moved, a different program) and can be kept for a while; `unknown` is a read that failed and should be asked again.
- * It raises no alert; the Draw and the Bot do.
- */
 export async function pnftLendable(
   deps: Pick<AttestDeps, "chain" | "pnft" | "hashClock">,
 ): Promise<"yes" | "no" | "unknown"> {
@@ -1231,10 +1085,6 @@ export async function pnftLendable(
   }
 }
 
-/**
- * Whether new legacy NFT Draws can be made now: the gate is on and the deployed `cc_buyback` is the program the legacy
- * Settle was tested against. `unknown` when the chain could not be read.
- */
 export async function legacyLendable(
   deps: Pick<AttestDeps, "chain" | "legacy" | "hashClock">,
 ): Promise<"yes" | "no" | "unknown"> {
@@ -1247,7 +1097,6 @@ export async function legacyLendable(
   }
 }
 
-/** The Player's join_split taking the seat for the whole principal, from the Player's own USDC account. */
 async function joinInstruction(seat: SeatRequest, player: Address, principal: bigint, usdcMint: Address) {
   const ata = async (owner: Address) =>
     (await findAssociatedTokenPda({ owner, mint: usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];

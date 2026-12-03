@@ -43,7 +43,6 @@ describe("Kasor Prediction", () => {
     expect(eligibleMarket(market, "another", 200)).toBe(false);
     expect(eligibleMarket({ ...market, end: 500 }, "builder", 200)).toBe(false);
     expect(eligibleMarket(market, "builder", 43300)).toBe(false);
-    // a title with a word a Player never reads is left out, as an event from any other feed is
     expect(eligibleMarket({ ...market, title: "Will the final end in a Draw?" }, "builder", 200)).toBe(false);
   });
   it("offers a QA market of ten minutes or more only on devnet with the QA switch on, so a bet and its Claim test within the hour", () => {
@@ -148,7 +147,6 @@ it("lists a position from a closed Loan until three days after its market closed
   expect(listsClosedPosition(position, false, 1000 + 30 * day)).toBe(true);
   expect(listsClosedPosition(position, true, 1000 + 2 * day)).toBe(true);
   expect(listsClosedPosition(position, true, 1000 + 3 * day)).toBe(false);
-  // a record from before the close was kept has no date to count from
   expect(listsClosedPosition({ ...position, end: undefined }, true, 1000 + 30 * day)).toBe(true);
 });
 

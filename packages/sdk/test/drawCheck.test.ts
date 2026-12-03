@@ -85,7 +85,6 @@ async function build(
   return compileTransaction(message);
 }
 
-/** The draw instruction with the account at `index` replaced. */
 const swapped = (index: number, to: Address): Instruction => {
   const last = draw[2] as Instruction & { accounts: { address: Address }[] };
   return {
@@ -225,7 +224,6 @@ describe("a Draw is checked as exactly a Draw, before anything is signed", () =>
     const accounts = (draw[2] as Instruction & { accounts: { address: Address }[] }).accounts;
     expect(accounts.length).toBeGreaterThan(12);
     for (let i = 0; i < accounts.length; i++) {
-      // Signer accounts change the signer set; the rest are the accounts the page derives for itself.
       const result = await verifyDrawTransaction(
         await build([draw[0] as Instruction, draw[1] as Instruction, swapped(i, stranger)]),
         expected,
@@ -312,7 +310,6 @@ describe("the Quote and the window end, which every caller must give", () => {
   it("refuses a `draw` that points at an Ed25519 instruction other than the one right before it", async () => {
     const last = draw[2] as Instruction & { data: Uint8Array };
     const bad = new Uint8Array(last.data);
-    // the last two bytes of the draw data are the u16 index of the Ed25519 instruction
     bad[bad.length - 2] = 0;
     expect(
       await verifyDrawTransaction(
@@ -427,7 +424,6 @@ describe("a pNFT Draw is checked by the same function", () => {
 describe("a Draw with the bet it pays for, checked as exactly that Draw and that swap", () => {
   let market: PmMarket;
   let withSwap: ExpectedDraw;
-  /** The Draw as the Attestor builds it for a bet: the same three instructions with the bundle's compute limit. */
   let bundled: Instruction[];
   let tables: Record<Address, Address[]>;
   const SETTLE_TABLE = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
@@ -571,7 +567,6 @@ describe("a Draw with the bet it pays for, checked as exactly that Draw and that
       amount: 1n,
     });
     const [swap] = await swapFor();
-    // paid by the Player, so no third signer: only the token account's owner is wrong
     const [strangerAta] = await findAssociatedTokenPda({
       owner: stranger,
       tokenProgram: TOKEN_PROGRAM_ADDRESS,

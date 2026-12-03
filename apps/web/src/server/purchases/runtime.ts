@@ -1,7 +1,3 @@
-// The one owner of the purchase file in this process (ticket 61): opens it, proves the lock, starts the lanes, and hands
-// the service to the routes. Kept on `globalThis` so a reload in development reuses the handle and the timers instead of
-// opening the file twice. When anything a sale needs is missing, there is no service and every pack route answers
-// PACKS_PAUSED: packs are never sold into a place nobody chose.
 import {
   appendFileSync,
   closeSync,
@@ -27,10 +23,6 @@ const GENESIS: Record<Network, string> = {
   mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
 };
 
-/**
- * What a pack payment must pay, per network. The devnet treasury was captured on 2026-11-30 (61/facts-e1-e7.md). The
- * mainnet list is empty until ticket 16 captures and reviews one: until then a mainnet build sells no pack.
- */
 export const PACK_TEMPLATES: Record<Network, PackTemplate> = {
   devnet: {
     feePayer: "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv",
@@ -51,14 +43,12 @@ type Running = {
   service?: PurchaseService;
   store?: PurchaseStore;
   paused?: string;
-  /** The chain reader's own provider has confirmed it serves this network. */
   readerOk?: boolean;
   timers: ReturnType<typeof setInterval>[];
 };
 const KEY = Symbol.for("kasor.purchases");
 const slot = globalThis as unknown as { [KEY]?: Running };
 
-/** An alert for one lane: a log line, and a message to `ALERT_WEBHOOK_URL` when it is set. */
 export function alertTo(lane: string) {
   const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
   return (event: string, detail: Record<string, unknown> = {}) => {
@@ -76,7 +66,6 @@ export function alertTo(lane: string) {
 
 const alertLine = alertTo("purchase");
 
-/** A checked copy of the whole file, rows still in the write-ahead log included; the oldest beyond 24 is removed. */
 export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const dest = join(
@@ -89,7 +78,6 @@ export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): 
     const check = copy.prepare("PRAGMA integrity_check").get() as { integrity_check: string };
     if (check.integrity_check !== "ok")
       throw new Error(`the backup failed its check: ${check.integrity_check}`);
-    // nothing is ever deleted, so a copy with fewer Purchases than the file is not a copy of it
     const copied = Number((copy.prepare("SELECT count(*) AS c FROM purchases").get() as { c: number }).c);
     if (copied < store.count())
       throw new Error(`the backup holds ${copied} purchases, the file ${store.count()}`);
@@ -99,11 +87,8 @@ export function backupNow(store: PurchaseStore, dir: string, now = Date.now()): 
   const kept = readdirSync(dir)
     .filter((f) => f.startsWith(`purchases-${store.network}-`) && f.endsWith(".sqlite"))
     .sort();
-  // an older copy is removed only if it holds no more Purchases than the newest: after a restore of an old file the
-  // fuller copies are the ones worth keeping
   const newest = store.count();
   for (const old of kept.slice(0, Math.max(0, kept.length - BACKUPS_KEPT))) {
-    // a copy that cannot be counted is kept: it may be the fuller one
     let held = Number.POSITIVE_INFINITY;
     try {
       const db = new DatabaseSync(join(dir, old), { readOnly: true });
@@ -140,10 +125,8 @@ function sameHost(a: string, b: string): boolean {
   }
 }
 
-/** Why packs cannot be sold from this environment, or undefined when everything a sale needs is set. */
 export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string | undefined {
   if (!env.PURCHASE_DB_FILE) return "PURCHASE_DB_FILE is not set";
-  // a second provider that is the first under another spelling corroborates nothing, on any network
   const first = env.PURCHASE_RPC_URL ?? env.RPC_UPSTREAM_URL ?? NETWORKS[network].rpc;
   if (first && env.PURCHASE_RPC_URL_2 && sameHost(first, env.PURCHASE_RPC_URL_2)) {
     return "PURCHASE_RPC_URL_2 is the same provider as the first RPC";
@@ -163,10 +146,8 @@ export function missingSetting(env: NodeJS.ProcessEnv, network: Network): string
   return undefined;
 }
 
-/** A lane that has not finished one pass after this long is reported once. */
 const LANE_LATE_MS = 30_000;
 
-/** Runs `work` every `ms`, never two passes at once; a pass still running after 30 s raises one alert. */
 export function every(
   running: { timers: ReturnType<typeof setInterval>[] },
   lane: string,
@@ -198,7 +179,6 @@ export function every(
   );
 }
 
-/** Called once when the Node server starts (`instrumentation.ts`). Safe to call again: a running owner is kept. */
 export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (slot[KEY]) return;
   const running: Running = { timers: [] };
@@ -219,14 +199,9 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     const proofs = [proofRpc("first", rpcUrl)];
     if (env.PURCHASE_RPC_URL_2) proofs.push(proofRpc("second", env.PURCHASE_RPC_URL_2));
     const chain = solanaChain(rpcUrl, proofs);
-    // Every provider must serve this network's cluster. No answer is not a yes: until each has answered, nothing is sold
-    // and no verdict is written; a wrong answer raises an alert.
     let missedChecks = 0;
     const checkCluster = async () => {
       const answers = await Promise.all(proofs.map((rpc) => rpc.genesisHash?.().catch(() => undefined)));
-      // The first provider is the one the chain reader uses. While it is on the right cluster, payments already made
-      // are still read and their packs opened, whatever a second provider says or fails to say.
-      // Three checks in a row with no reply and the reader stops too: it is no longer known what it is reading.
       if (answers[0] !== undefined) {
         running.readerOk = answers[0] === GENESIS[NETWORK];
         missedChecks = 0;
@@ -267,7 +242,6 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
     every(running, "chain", 1000, async () => {
       if (running.readerOk) await service.tickChain();
     });
-    // these two keep their own count of calls in flight, so a pass does not wait for the one before it
     for (const [lane, tick] of [
       ["forward", () => service.tickForward()],
       ["open", () => service.tickOpen()],
@@ -308,26 +282,21 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
   }
 }
 
-/** The service, or the reason packs are paused. Routes answer 503 PACKS_PAUSED for the latter. */
 export function purchases(
   use: "sell" | "read" = "sell",
 ): { service: PurchaseService } | { paused: string; configured: boolean } {
   const running = slot[KEY];
-  // with a purchase file named, a pause may be hiding Purchases that are waiting: a reader must not take it for "none"
   const configured = Boolean(process.env.PURCHASE_DB_FILE);
   if (!running) return { paused: "the purchase service has not started", configured };
-  // what is already recorded can always be read and settled; only starting new purchases needs every check to pass
   if (!running.service || (running.paused && use === "sell"))
     return { paused: running.paused ?? "the purchase service is not running", configured };
   return { service: running.service };
 }
 
-/** The open purchase file, for a reader in this process (the referral lane, ticket 43): the file is locked to it. */
 export function purchaseStore(): PurchaseStore | undefined {
   return slot[KEY]?.store;
 }
 
-/** For tests: stops the timers and closes the file. */
 export function stopPurchases(): void {
   const running = slot[KEY];
   if (!running) return;

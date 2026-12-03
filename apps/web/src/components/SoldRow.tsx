@@ -7,10 +7,6 @@ import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
 
-/**
- * A Card that was sold, in Your Cards. The whole row opens the Card (the name is a link stretched over it), and the sale's
- * explorer icon sits inside the row beside the amount received, never as a link of its own under it.
- */
 export function SoldRow({ row: r }: { row: SoldRecord }) {
   const received = r.refund === undefined ? undefined : formatUsdc(BigInt(r.refund));
   return (

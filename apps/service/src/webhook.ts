@@ -1,4 +1,3 @@
-/** One POST of the alert as JSON; `text` is there for webhooks that expect it (Slack, Discord-compatible bridges, ntfy). */
 export async function postAlert(
   url: string,
   alert: { text: string },

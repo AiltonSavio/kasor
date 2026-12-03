@@ -4,7 +4,6 @@ import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 
-/** What's inside: one line, then the four tiers with their odds and the value range of a card in each. */
 export function WhatsInside({ pack }: { pack: Pack }) {
   return (
     <div className="inside">

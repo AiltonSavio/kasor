@@ -11,22 +11,18 @@ import { type Address, getBase64Encoder, type Signature } from "@solana/kit";
 import { rpc } from "./chain";
 import { formatOwed, formatUsdc } from "./money";
 
-/** How a Loan ended, read from the program's own event in the transaction that closed it. */
 type LoanExitBase =
   | {
       kind: "settled";
       loanNumber: bigint;
       card: string;
-      /** Who sent the Settle: the Player (their own give-up) or someone else (the Settle Bot after the Deadline). */
       caller: string;
       player: string;
       price: bigint;
       toPlayer: bigint;
-      /** True when the Player's share went to their Claim account, to Collect. */
       toClaim: boolean;
     }
   | { kind: "reclaimed"; loanNumber: bigint; card: string; player: string; paid: bigint }
-  /** The Grace Period passed: the Card went to our Treasury and the debt was cleared. */
   | {
       kind: "forfeited";
       loanNumber: bigint;
@@ -34,17 +30,13 @@ type LoanExitBase =
       player: string;
       principal: bigint;
       fee: bigint;
-      /** USDC that was waiting in the Card's receipt account and moved to the Player's Claim account. */
       receiptSwept: bigint;
     };
 
-/** How a Loan ended, plus the transaction that closed it when it came from the history. */
 export type LoanExit = LoanExitBase & {
-  /** The transaction that closed the Loan, from the history it was read from. */
   signature?: string;
 };
 
-/** The exit event in one transaction's logs, or undefined when it has none. */
 export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
   for (const line of logs) {
     if (!line.startsWith("Program data: ")) continue;
@@ -86,17 +78,11 @@ export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
           receiptSwept: e.receiptSwept,
         };
       }
-    } catch {
-      // An event that does not decode is not one we can say anything about.
-    }
+    } catch {}
   }
   return undefined;
 }
 
-/**
- * The newest exit in a history (newest transaction first, each as its logs) that belongs to `viewer`. A Card can come
- * back to a machine and be pulled, borrowed against and settled by someone else, so another Player's exit is never shown.
- */
 export function exitForPlayer(
   history: readonly (readonly string[])[],
   viewer: string | undefined,
@@ -109,7 +95,6 @@ export function exitForPlayer(
   return undefined;
 }
 
-/** A closed Loan's ending in a Player's words; only what the confirmed event shows. */
 export function exitMessage(exit: LoanExit | undefined, claimLeft?: bigint): string {
   if (!exit) return "This Loan is closed.";
   if (exit.kind === "reclaimed") {
@@ -137,11 +122,6 @@ export function exitMessage(exit: LoanExit | undefined, claimLeft?: bigint): str
   return `The Card was sold after its Deadline for ${formatUsdc(exit.price)}. Your share of ${share} ${paid}.`;
 }
 
-/**
- * The Claim account is one per Player: every share waiting for them, from every Card, sits in it, and one Collect takes all of it.
- * So a Card cannot tell its own share apart in the balance; it says its share from the event, and when the balance is larger than
- * that share it says what Collect will take in all. Once the balance is empty every Card's share has been collected.
- */
 export function claimNote(exit: LoanExit | undefined, claimLeft: bigint | undefined): string | undefined {
   if (claimLeft === undefined || claimLeft === 0n) return undefined;
   const share =
@@ -154,18 +134,15 @@ export function claimNote(exit: LoanExit | undefined, claimLeft: bigint | undefi
   return `Collect takes everything waiting for you, ${formatUsdc(claimLeft)} in all, including shares from your other Cards.`;
 }
 
-/** Who sold the Card, as the short line under "Card sold". */
 export function saleHow(exit: Extract<LoanExit, { kind: "settled" }>): string {
   return exit.caller === exit.player ? "You gave up the Card" : "Sold at the Deadline";
 }
 
-/** Where the Player's part of a sale went, as the split's last line names it. */
 export function saleShareLabel(exit: Extract<LoanExit, { kind: "settled" }>, claimLeft?: bigint): string {
   if (!exit.toClaim) return "Paid to you";
   return claimLeft === 0n ? "Collected" : "Waiting in Collect";
 }
 
-/** The closed Loan screen's heading for how it ended. */
 export function exitTitle(exit: LoanExit | undefined): string {
   if (exit?.kind === "forfeited") return "The Card became ours";
   if (exit?.kind === "settled") return "Card sold";
@@ -173,10 +150,6 @@ export function exitTitle(exit: LoanExit | undefined): string {
   return "No open Loan";
 }
 
-/**
- * How the Card's last Loan of `viewer` ended, from the newest exit event naming them as the Player; undefined when the
- * history cannot be read or holds none for them.
- */
 export async function fetchLastExit(
   card: Address,
   viewer: string | undefined,
@@ -205,7 +178,6 @@ export async function fetchLastExit(
   return undefined;
 }
 
-/** The exit event of one confirmed transaction (a sale just sent from this screen), or undefined when it cannot be read. */
 export async function fetchExitOf(signature: string): Promise<LoanExit | undefined> {
   try {
     const tx = await rpc

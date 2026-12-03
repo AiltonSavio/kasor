@@ -14,57 +14,34 @@ import { join } from "node:path";
 import type { Address } from "@solana/kit";
 import type { Logger } from "./log";
 
-/**
- * The address a Player left at a Draw, for that Loan alone. It stays `pending`, under the Attestor's own signature of the
- * message it attested, until the Bot finds that exact transaction landed for the Loan; only then is it `active` and only
- * an active record is ever used. It is deleted when the Loan closes and never logged.
- */
 export interface EmailRecord {
   email: string;
   player: Address;
   card: Address;
   loanNumber: bigint;
-  /** The Attestor's signature of the attested message (base58). It is in the transaction the Player signed, and only there. */
   attestorSignature: string;
-  /** Unix seconds when the Draw was attested. */
   createdAt: number;
   state: "pending" | "active";
-  /** Written before a send begins: a record with this and no result is never sent again, and is alerted. */
   sendingAt?: number;
-  /** Unix seconds at which a real message was sent. */
   notifiedAt?: number;
-  /** Unix seconds at which the logging sender took it: logged, not sent. */
   loggedAt?: number;
 }
 
 export interface EmailStore {
-  /**
-   * Keeps a record, pending. Several pending records of one Loan can exist (several attestations); one lands. If a record
-   * with the same key (the same attested message) holds another address, neither is kept: a wrong address is worse than
-   * none.
-   */
   put(record: EmailRecord): Promise<"kept" | "conflict">;
-  /** Every record, pending and active. Throws when the store cannot be read. */
   list(): Promise<EmailRecord[]>;
-  /** The active record of the Loan, if any. */
   get(card: Address, loanNumber: bigint): Promise<EmailRecord | null>;
-  /** Makes the record with this signature active and discards the Loan's other pending records. */
   activate(card: Address, loanNumber: bigint, attestorSignature: string): Promise<void>;
-  /** Replaces a record (its key is Card, Loan number and signature). */
   update(record: EmailRecord): Promise<void>;
   delete(record: EmailRecord): Promise<void>;
-  /** Deletes every record of the Loan. */
   deleteLoan(card: Address, loanNumber: bigint): Promise<void>;
 }
 
 export interface Mailer {
-  /** What this sender is, for the start log. */
   readonly name: string;
-  /** `delivered: false` means the sender took the message and sent nothing (the logging one). */
   send(message: { to: string; subject: string; text: string }): Promise<{ delivered: boolean }>;
 }
 
-/** An ordinary address: one `@`, a dotted domain, no spaces, quotes, commas, brackets or control characters, at most 254. */
 export function isEmail(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 254) return false;
   return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(value) && !value.includes("..");
@@ -132,11 +109,6 @@ interface StoredRecord {
 
 const TEMPORARY_FILE_MAX_AGE_MS = 60_000;
 
-/**
- * One private file per record in `directory` (mode 600), so the Attestor and the Bot, which are separate processes, never
- * overwrite each other's records. Each write goes to a temporary file and is renamed into place; a temporary file a crash
- * left behind is removed once it is a minute old. A file that cannot be read or parsed is an error, never silently skipped.
- */
 export function fileEmailStore(directory: string): EmailStore {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const fileOf = (r: Pick<EmailRecord, "card" | "loanNumber" | "attestorSignature">) => {
@@ -231,11 +203,6 @@ export function fileEmailStore(directory: string): EmailStore {
   };
 }
 
-/**
- * Both processes call this at start. It proves this process can read and write the directory, writes its own marker and
- * says whether the other process has ever started with the same directory, and as which user. Records written by one user
- * (mode 600) are unreadable to another, so a different user is reported.
- */
 export function checkStoreAgreement(
   directory: string,
   role: "attestor" | "bot",
@@ -254,10 +221,6 @@ export function checkStoreAgreement(
   return { peerSeen: true, peerOtherUser: statSync(peer).uid !== process.getuid?.() };
 }
 
-/**
- * Stands in for a mail vendor: it logs that a message was not sent and nothing else. It says `delivered: false`, so the
- * Bot records "logged, not sent". The address, the subject and the text are not logged.
- */
 export function loggingMailer(logger: Logger): Mailer {
   return {
     name: "logging (no email is sent)",
@@ -283,7 +246,6 @@ const MONTHS = [
   "December",
 ];
 
-/** The single message sent when a Settle that was due has not confirmed. */
 export function dueSettleMessage(input: { owedUsdc: string; forfeitDate: Date; card: string }): {
   subject: string;
   text: string;

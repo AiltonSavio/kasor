@@ -1,6 +1,3 @@
-// The closed Loan receipt's two small controls take a tap on 44 px (ui-baseline's tap-target rule, 2026-11-29): the Card's
-// cut name under the title, a button 21 px tall, and the "View transaction" row, 42 px. Their look does not change: an
-// invisible pseudo-element inside the control widens what a finger can hit.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

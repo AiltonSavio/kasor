@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Usage: rust-format.sh <staged .rs file>...
-# Refuses a commit when one of the given files is not formatted or does not parse. Other files in the workspace do not block.
 set -euo pipefail
 out=$(cargo fmt --all --check -- -l 2>&1) && exit 0
 named=0
 bad=()
 while IFS= read -r line; do
-  # rustfmt names an unformatted file by its path alone and a file that does not parse as " --> path:line:column".
   path=${line##*--> }
   path=${path%:*:*}
   [[ "$path" == *.rs ]] || continue

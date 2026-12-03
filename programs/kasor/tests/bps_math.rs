@@ -1,6 +1,3 @@
-//! `rules::share_of` and `rules::share_of_rounded_up` replaced the Draw's 128-bit divisions. They must give what the
-//! divisions gave, for every amount and every share: `price * max_draw_bps / 10_000` rounded down for the share limit,
-//! `principal * fee_bps / 10_000` rounded up for the fee.
 use kasor::rules::{share_of, share_of_rounded_up};
 use proptest::prelude::*;
 

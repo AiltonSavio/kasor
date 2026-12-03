@@ -1,7 +1,5 @@
-/** A point of a market's Yes price over time: unix seconds and a price from 0 to 1. */
 export type ChancePoint = { at: number; yes: number };
 
-/** The line from `from` on: the price that held when the window opens, then every point after it. */
 export function windowed(line: readonly ChancePoint[], from: number): ChancePoint[] {
   const before = line.filter((p) => p.at <= from).at(-1);
   const inside = line.filter((p) => p.at > from);
@@ -10,7 +8,6 @@ export function windowed(line: readonly ChancePoint[], from: number): ChancePoin
     : [...(before ? [before] : []), ...inside];
 }
 
-/** The line as an SVG path of steps: each price flat until the next one. */
 export function stepPath(
   line: readonly ChancePoint[],
   x: (at: number) => number,
@@ -22,7 +19,6 @@ export function stepPath(
   return `M${r(x(first.at))} ${r(y(first.yes))}${rest.map((p) => `H${r(x(p.at))}V${r(y(p.yes))}`).join("")}`;
 }
 
-/** The axis ticks around the prices: whole steps of 10% (25% for a wide range), never past 0 or 100%. */
 export function chanceTicks(min: number, max: number): number[] {
   const round = (n: number) => Math.round(n * 100) / 100;
   for (const step of [0.1, 0.25]) {

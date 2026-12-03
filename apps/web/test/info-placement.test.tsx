@@ -30,7 +30,7 @@ describe("the info popover at the screen's right edge", () => {
   it("stays 12 px inside the edge even while its entrance has it drawn smaller", async () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       const popover = this.classList.contains("info-pop");
-      const w = popover ? 288 : 24; // the popover is 300 wide, drawn at 0.96
+      const w = popover ? 288 : 24;
       const left = popover ? 0 : 322;
       return {
         left,
@@ -50,7 +50,6 @@ describe("the info popover at the screen's right edge", () => {
     await act(async () => root.render(<Info label="the figures">Facts</Info>));
     await act(async () => (host.querySelector(".info-btn") as HTMLElement).click());
     const pop = host.querySelector<HTMLElement>(".info-pop");
-    // The 300px box ends 12px before the 390px viewport edge.
     expect(Number.parseFloat(pop?.style.left ?? "NaN")).toBe(78);
   });
 });

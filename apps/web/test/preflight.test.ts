@@ -515,7 +515,6 @@ describe("the Deposit follows what the Card is", () => {
       onProgress: () => undefined,
       loadDeps: deps,
       ask: allowed,
-      // the bet's own terms are settled before the Deposit: here the Player agrees to the ones on offer
       confirmBet: async () => true,
       betDeps: {
         now: () => NOW,

@@ -8,7 +8,6 @@ const recorded = JSON.parse(
   readFileSync(new URL("./fixtures/pm-history-EsFLs1f3.json", import.meta.url), "utf8"),
 ) as { market: string; signatures: { signature: string }[]; transactions: RpcTransaction[] };
 
-/** An RPC serving the recorded market: newest signatures first, `until` stopping before a known one. */
 function fakeRpc(signatures: { signature: string }[]) {
   const rpc = {
     signatures,
@@ -37,7 +36,6 @@ describe("reading a market's trades from the chain (ticket 100)", () => {
     rpc.calls.length = 0;
     expect(await reader.trades(recorded.market)).toHaveLength(8);
     expect(rpc.calls).toEqual(["getSignaturesForAddress"]);
-    // the newest swap lands: only it is read
     rpc.signatures = recorded.signatures;
     rpc.calls.length = 0;
     expect(await reader.trades(recorded.market)).toHaveLength(9);

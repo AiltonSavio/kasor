@@ -86,9 +86,7 @@ pub struct Quote {
 pub struct Harness {
     pub svm: Svm,
     pub quote_signer: Keypair,
-    /// The calls into other programs the last refused transaction made before it failed, in order.
     pub refused_calls: Vec<Call>,
-    /// While a transaction is signed for later, sends keep the blockhash it was signed with, so it can still land.
     held_blockhash: bool,
 }
 
@@ -158,7 +156,6 @@ impl Harness {
             .unwrap();
     }
 
-    /// Replaces `cc_buyback` with the test double in `programs/cc_stub`, which pays a wrong amount on request.
     pub fn use_stub_cc(&mut self) {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/cc_stub.so");
         let bytes =
@@ -291,8 +288,6 @@ impl Harness {
         self.send_logs(payer, extra, ixs).map(|_| ())
     }
 
-    /// Signs a transaction now and keeps its blockhash valid until `send_signed`: every send in between lands under the
-    /// same blockhash, so the signed bytes can still be sent after other transactions changed the chain.
     pub fn sign_for_later(
         &mut self,
         payer: &Keypair,
@@ -314,7 +309,6 @@ impl Harness {
         )
     }
 
-    /// Sends a transaction signed earlier by `sign_for_later`, byte for byte; releases its blockhash afterwards.
     pub fn send_signed(&mut self, tx: Transaction) -> Result<Vec<String>, String> {
         self.held_blockhash = false;
         self.land(tx)
@@ -337,7 +331,6 @@ impl Harness {
         })
     }
 
-    /// Sends a transaction and returns its logs; `Err` carries the error and the logs.
     pub fn send_logs(
         &mut self,
         payer: &Keypair,
@@ -349,7 +342,6 @@ impl Harness {
     }
 }
 
-/// The data of the first event with this name in a transaction's logs, discriminator removed.
 pub fn event_data(logs: &[String], name: &str) -> Option<Vec<u8>> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let discriminator = &hashv(&[format!("event:{name}").as_bytes()]).to_bytes()[..8];
@@ -500,7 +492,6 @@ pub fn set_token_account(
     .unwrap();
 }
 
-/// The compute units kasor's own instruction reported at its top-level invocation (the last such line in the logs).
 pub fn program_cu(logs: &[String]) -> u64 {
     logs.iter()
         .filter(|l| l.starts_with(&format!("Program {} consumed", kasor::ID)))
@@ -509,8 +500,6 @@ pub fn program_cu(logs: &[String]) -> u64 {
         .expect("a compute unit line from kasor")
 }
 
-/// With `CU_REPORT` set, prints `CU_REPORT <instruction> <units>` for each kasor instruction a landed transaction
-/// ran, to compare builds (run with `--nocapture`).
 fn report_cu(logs: &[String]) {
     let (invoked, consumed) = (
         format!("Program {} invoke [1]", kasor::ID),
@@ -536,7 +525,6 @@ fn report_cu(logs: &[String]) {
     }
 }
 
-/// A fixed key, so the figures that depend on address searches are the same in every run.
 pub fn fixed_player() -> Keypair {
     solana_sdk::signer::keypair::keypair_from_seed(&[7u8; 32]).unwrap()
 }

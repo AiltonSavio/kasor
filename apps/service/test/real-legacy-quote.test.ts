@@ -1,7 +1,3 @@
-// The one real Quote for a legacy Token Metadata Card: mainnet's API, 2026-12-02, for Card Ev4HXPM5's owner, beside the
-// same API's answer when our Custody PDA (which did not hold the Card) was named as seller. It pins the word a legacy
-// Quote for a wallet carries in `standard` (a Quote for a Card held by a program address has not been seen) and the body
-// of a NOT_OWNER refusal.
 import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { classifyQuoteFailure, readQuote } from "../src/cc";
@@ -19,7 +15,6 @@ const policyData = MAINNET_POLICY.data;
 const quote = readQuote(recorded.holder.response);
 if (!quote) throw new Error("the recorded legacy Quote no longer parses");
 
-/** `quoteProblem` calls the Quote's seller `custody`; here it is whichever holder the Quote was asked for. */
 const context = (seller: string, now: number) => ({
   ccProgram: CC_PROGRAM,
   usdcMint: MAINNET_USDC,

@@ -1,5 +1,3 @@
-// Ticket 53 review: a bet that was not placed because the Player left the wait is not a failure: nothing is stored, and the run
-// reports a stop. A real failure is stored with its own words and offers the bet again.
 import { describe, expect, it, vi } from "vitest";
 import { settleFailedBet } from "../src/lib/borrowRun";
 
@@ -35,7 +33,6 @@ describe("a bet that was not placed", () => {
   });
 
   it("after the screen was closed (not Back): a bet that really fails is still stored", () => {
-    // closing the screen aborts the run's signal, but the Player did not leave the wait: only `left` says that
     const { save, args } = input(false);
     args.placed.message = "The market closed.";
     expect(settleFailedBet(args)).toMatchObject({ ok: true, betFailed: "The market closed." });

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 124: the first screen says plainly that the pack opens its own screen. The carousel's label names Enter, the middle
-// pack carries a cue, and the pack's title is a link.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -69,7 +67,6 @@ function packScreen(index: number, onOpen: (pack: Pack) => void = () => undefine
 
 const screen = (index: number) => parse(renderToStaticMarkup(packScreen(index)));
 
-/** Clicks the title's link on the mounted screen; says which packs were opened and whether the browser was left to follow the link. */
 function clickTitle(leaving: boolean, init: MouseEventInit = {}) {
   const opened: string[] = [];
   const host = document.createElement("div");
@@ -124,7 +121,6 @@ describe("the pack's title", () => {
     const link = screen(1).querySelector(".pack-info .pack-title a");
     expect(link?.getAttribute("href")).toBe(packPath("pokemon_50"));
     expect(link?.querySelector("svg")).not.toBeNull();
-    // the heading already says the name: the link adds only what it does
     expect(link?.getAttribute("aria-label")).toBe("Open this pack");
   });
 

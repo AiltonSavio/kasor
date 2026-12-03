@@ -1,5 +1,3 @@
-// Ticket 46: bets are one approval or none, so a market whose addresses are not in our market table refuses every bet. The
-// operator's create therefore adds the market to the table in the same run, and refuses to start without the table's address.
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 

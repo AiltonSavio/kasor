@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 53 review: Back on a Borrow wait that is waiting for the wallet cancels the run at the gap between the wallet and
-// the chain: a signature that comes back after Back is dropped, so neither the deposit nor the Draw is sent, and the old run
-// cannot touch the next one's wait. There is no Back once a signature is back.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,16 +8,12 @@ import { navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
 const hoisted = vi.hoisted(() => ({
   signs: [] as ((bytes: Uint8Array) => void)[],
-  /** What each run would have sent to the chain: the deposit, then the Draw. */
   sent: [] as string[],
   runs: 0,
-  /** After the Draw, the run asks the wallet to sign the bet. */
   betStage: false,
-  /** After the Draw, the run ends with the bet not placed, so the wait offers the bet again. */
   betFailed: false,
 }));
 
-/** A run shaped like the real one: it reports the wallet is asked, signs, and only then sends (deposit, then Draw). */
 vi.mock("../src/lib/borrowRun", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/borrowRun")>()),
   runBorrow: vi.fn(
@@ -216,7 +209,6 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
     await press("Back");
     await act(async () => hoisted.signs[1](new Uint8Array([7])));
     expect(hoisted.sent).toEqual(["deposit"]);
-    // the deposit landed: the screen says the Card is in its Custody, with Continue and Return the Card
     expect(text()).toContain("Card deposited");
     const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent?.trim());
     expect(buttons).toContain("Continue");

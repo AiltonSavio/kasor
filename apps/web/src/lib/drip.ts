@@ -1,4 +1,3 @@
-/** Asks this app's server for the starter funds (devnet SOL and USDC). Devnet sandbox only. */
 export async function requestStarterFunds(
   wallet: string,
 ): Promise<{ ok: true } | { ok: false; message: string }> {

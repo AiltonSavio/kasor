@@ -9,7 +9,6 @@ const NOW = 1_795_448_000n;
 const html = (rows: Parameters<typeof YoursList>[0]["rows"]) =>
   renderToStaticMarkup(<YoursList rows={rows} now={NOW} />);
 
-// The countdown keeps its own clock: the rows are drawn at the fixtures' moment.
 beforeAll(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-23T16:00:00Z"));

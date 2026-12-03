@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type NotShown, wordHits } from "./helpers/source-words";
 
-// On screen the exit that takes the Card back by paying the debt is called Repay. The program, the SDK and the code
-// keep `reclaim`; a Player never reads the word. Same rule as the word Draw.
 const WORD = /\breclaim(ed|ing|s)?\b/i;
 
-/** Pieces of a line never shown to a Player, removed before the line is checked. Each says why. */
 const NOT_SHOWN: NotShown[] = [
   {
     remove: /"reclaim"|"reclaimed"/g,

@@ -1,4 +1,3 @@
-// Ticket 53: Sell, Repay, Give up and Collect run on the same wait as Borrow. Their steps and their wording come from one table.
 import { describe, expect, it } from "vitest";
 import { runDots, runReduce, runStepNames, runWords, startRun } from "../src/lib/runWait";
 import { dotsOf, startWait, waitReduce, waitWords } from "../src/lib/wait";

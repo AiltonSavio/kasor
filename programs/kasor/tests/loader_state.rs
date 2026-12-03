@@ -1,5 +1,3 @@
-//! `loader_state::decode_loader_state` replaced bincode in `initialize`. It must accept and refuse exactly the bytes
-//! `bincode::deserialize::<UpgradeableLoaderState>` does, and read the same values.
 use anchor_lang::solana_program::bpf_loader_upgradeable::UpgradeableLoaderState;
 use kasor::loader_state::{decode_loader_state, LoaderState};
 use proptest::prelude::*;
@@ -26,7 +24,6 @@ fn by_bincode(data: &[u8]) -> Option<LoaderState> {
     })
 }
 
-/// Bytes shaped like a loader account: a variant near the valid range, then a tail whose `Option` tags are 0, 1 or 2.
 fn loader_like() -> impl Strategy<Value = Vec<u8>> {
     (
         prop_oneof![0u32..6, any::<u32>()],

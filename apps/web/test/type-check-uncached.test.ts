@@ -12,7 +12,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const scripts = (pkg: string) => JSON.parse(read(pkg)).scripts as Record<string, string>;
-/** Each `tsc …` command inside the scripts, up to the next `&&`. */
 const typeChecks = (pkg: string) =>
   Object.entries(scripts(pkg)).flatMap(([name, script]) =>
     script
@@ -39,14 +38,11 @@ describe("the type check never trusts a cache from an earlier run", () => {
   });
 });
 
-// On a project of one file with an incremental tsconfig, as the app's is: the app's own type-check commands neither
-// write a cache nor touch one that is there, and still find the error.
 describe("the app's type-check commands leave tsc's cache alone", () => {
   const app = fileURLToPath(new URL("..", import.meta.url));
   let project: string;
   afterEach(() => rmSync(project, { recursive: true, force: true }));
 
-  /** Runs a `tsc …` command of the app on the small project; its exit code and what it printed. */
   const check = (command: string) => {
     const [, ...args] = command.split(" ");
     const run = spawnSync(join(app, "node_modules/.bin/tsc"), [...args, "-p", project], {

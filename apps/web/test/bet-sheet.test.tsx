@@ -16,7 +16,6 @@ vi.mock("../src/components/Dialog", () => ({
 
 const { BetSheet } = await import("../src/components/BetSheet");
 
-/** 2026-12-01 15:00 UTC. */
 const NOW = Date.UTC(2026, 11, 1, 15) / 1000;
 const market: Market = {
   title: buildTitle({ kind: "volume", day: "2026-12-01", threshold: 12000 }),

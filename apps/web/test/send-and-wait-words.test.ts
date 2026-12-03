@@ -1,4 +1,3 @@
-// A send whose answer was lost may have landed; the wait says where the money is when a bet was not placed.
 import { describe, expect, it } from "vitest";
 import { ConfirmationUnknown, mayHaveLanded, TransactionExpired } from "../src/lib/chain";
 import { SendMaybeLanded } from "../src/lib/rpcRetry";

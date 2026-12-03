@@ -1,5 +1,3 @@
-// The Settle Bot for a programmable NFT: the same rules as for a Core Card (Settle first, a Quote must be valid to count as
-// under the debt, nothing is forfeited while a Settle's outcome is unknown), with the pNFT instructions and their accounts.
 import {
   AUTH_RULES_PROGRAM_ADDRESS,
   decodeNamedRuleSet,
@@ -21,11 +19,9 @@ import { CC_PROGRAM, REAL_QUOTE, TREASURY_WALLET } from "./support";
 const BIG = { discoveryIntervalSecs: 100_000_000 };
 const STRANGER = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
 const OTHER_RENT = address("HZ5diKa4mpoTfoWvCqZcvs2bcx396VcDt7Agf62u66DV");
-/** The Loan `createPnft` makes was drawn at T0 - 900 and its window ends at T0 + 3600. */
 const START = Number(forfeitStart(BigInt(T0 + 3_600), BigInt(T0 - 900)));
 const SEND = START + 45;
 
-/** A Quote of Collector Crypt's shape; `null` for one that does not say what kind of Card it is for. */
 const quoteAt = (price: string, standard: string | null = "pnft"): QuoteOutcome => {
   const { standard: _own, ...rest } = REAL_QUOTE as typeof REAL_QUOTE & { standard?: string };
   return {
@@ -33,7 +29,6 @@ const quoteAt = (price: string, standard: string | null = "pnft"): QuoteOutcome 
     quote: { ...rest, price, ...(standard === null ? {} : { standard }) } as never,
   };
 };
-/** A real, valid Quote one base unit under principal plus fee (20.20 USDC). */
 const noCover = quoteAt("20199999");
 
 const startsWith = (data: Uint8Array | undefined, prefix: ArrayLike<number>) =>
@@ -41,7 +36,6 @@ const startsWith = (data: Uint8Array | undefined, prefix: ArrayLike<number>) =>
 const addresses = (instruction: Instruction | undefined) =>
   (instruction?.accounts ?? []).map((a) => a.address as Address);
 
-/** The alerts raised, without the one every Loan gets when its Buyback Window ends unsettled. */
 const raised = (h: Harness) => h.alerts.map((a) => a.event).filter((e) => e !== "unsettled-at-window-end");
 
 async function discovered(loan = {}, settings = {}) {
@@ -62,7 +56,6 @@ describe("a pNFT Loan at its Deadline", () => {
     const names = addresses(settle);
     expect(names[0]).toBe(h.signer.address);
     expect(names[1]).toBe(h.signer.address);
-    // the rent destination is the key at 1676 of the policy, and the rule set the Metadata names
     expect(names).toContain(h.rentDestination);
     expect(names).toContain(FOUNDATION_RULE_SET_ADDRESS);
     expect(h.events("loan-settled")[0]?.fields).toMatchObject({ card: PNFT_MINT, price: "28050000" });
@@ -109,7 +102,6 @@ describe("a pNFT Loan at its Deadline", () => {
   });
 
   describe("a Metadata whose shape the Bot cannot read", () => {
-    /** A token standard Metaplex does not define: the strict reader refuses it, and so does the exit reader. */
     async function unreadable() {
       const h = await discovered();
       const odd = patched(PNFT_METADATA, (d) => {
@@ -223,7 +215,6 @@ describe("a pNFT Loan at its Deadline", () => {
     const odd = patched(PNFT_METADATA, (d) => {
       d[metadataTokenStandardOffset(d) + 1] = 5;
     });
-    // 5 is a standard Metaplex defines: the strict reader reads it and the Card is not a pNFT, but the exit still passes the rule set.
     expect(decodeNamedRuleSet(odd.data)).toEqual({ kind: "some", key: FOUNDATION_RULE_SET_ADDRESS });
     h.accounts.set([...h.accounts.keys()][0] as Address, odd);
     h.at(603);
@@ -247,8 +238,6 @@ describe("a pNFT Loan at its Deadline", () => {
 });
 
 describe("a Quote whose unsigned standard is not the Loan's", () => {
-  // The field is not covered by the Quote's signature and nobody has recorded what Collector Crypt sends for a pNFT: the Bot
-  // trusts the Loan's standard and the signed fields, and tells a person once so that the difference is looked at.
   it("is settled on when it covers the debt, with a person told once under its own alert kind", async () => {
     for (const standard of ["core", null, "nft"]) {
       const h = await discovered();
@@ -418,7 +407,6 @@ describe("what the Bot will not guess", () => {
     await h.bot.tick();
     expect(h.sent).toEqual([]);
     expect(h.events("card-unreadable").length).toBeGreaterThan(0);
-    // a person hears of it at the first look, once, instead of at the window's end
     h.now = SEND + 4_000;
     await h.bot.tick();
     expect(h.alerts.filter((a) => a.event === "card-unreadable")).toHaveLength(1);
@@ -435,7 +423,6 @@ describe("what the Bot will not guess", () => {
   });
 });
 
-/** The offset of the Metadata's token standard option tag, found by walking the fields before it. */
 function metadataTokenStandardOffset(data: Uint8Array): number {
   const view = new DataView(data.buffer, data.byteOffset);
   let o = 65;

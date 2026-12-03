@@ -2,14 +2,12 @@ import { NETWORK } from "./config";
 import { isSignature } from "./explorer";
 import { type LoanRef, loanKey } from "./loanRef";
 
-/** The transactions behind a Card's screens that this app sent and confirmed: once per Card (or wallet), or once per Loan. */
 export type ReceiptKind = "purchase" | "sale" | "collect";
 export type LoanReceiptKind = "borrow" | "repay" | "giveup" | "takeback";
 export type Receipt = { signature: string; network: "mainnet" | "devnet" };
 
 const key = (card: string, kind: ReceiptKind) => `kasor:tx:${card}:${kind}`;
 
-/** Remembers a confirmed transaction's signature in this browser, for the screen that shows its result. A stand-in has none and saves nothing. */
 export function saveReceipt(
   card: string,
   kind: ReceiptKind,
@@ -20,9 +18,7 @@ export function saveReceipt(
   if (!isSignature(signature)) return;
   try {
     (storage ?? localStorage).setItem(key(card, kind), JSON.stringify({ signature, network }));
-  } catch {
-    // storage can be blocked: the screen then shows no link
-  }
+  } catch {}
 }
 
 export function loadReceipt(
@@ -41,7 +37,6 @@ export function loadReceipt(
   }
 }
 
-/** A Loan's own transactions are remembered per Loan: a Card can back several Loans, one after another. */
 export function saveLoanReceipt(
   ref: LoanRef,
   kind: LoanReceiptKind,
@@ -52,9 +47,7 @@ export function saveLoanReceipt(
   if (!isSignature(signature)) return;
   try {
     (storage ?? localStorage).setItem(loanKey(`tx-${kind}`, ref), JSON.stringify({ signature, network }));
-  } catch {
-    // storage can be blocked: the screen then shows no link
-  }
+  } catch {}
 }
 
 export function loadLoanReceipt(

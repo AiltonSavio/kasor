@@ -2,11 +2,6 @@ import { NETWORK } from "@/lib/config";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { Info } from "./Info";
 
-/**
- * The sentence that says what happens at the Deadline, behind the info button beside "Repay by" on a live Card's screen:
- * the sale to Collector Crypt, the Card becoming ours if nobody buys it, and on the sandbox why the Deadline is short.
- * After the Deadline has passed the screen's own warning says it, so only the sandbox note is left.
- */
 export function DeadlineInfo({
   floor,
   owed,
@@ -15,7 +10,6 @@ export function DeadlineInfo({
 }: {
   floor: bigint;
   owed: bigint;
-  /** The day the Card becomes ours, already formatted. */
   oursOn: string;
   overdue: boolean;
 }) {

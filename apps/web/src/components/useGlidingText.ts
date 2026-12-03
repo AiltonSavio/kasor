@@ -1,20 +1,16 @@
 "use client";
 
-import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import { type MutableRefObject, useRef, useState } from "react";
 import { glideText, glideValue } from "@/lib/glide";
+import { useOnChange } from "@/lib/useOnChange";
 
 const GLIDE_MS = 200;
 
-/**
- * What an amount field shows. The value behind it (`target`) is used at once; only the digits on screen glide to it over 200 ms
- * when it was set by a chip, never while the Player types (`typing` is true for that change), and not under reduced motion.
- */
 export function useGlidingText(target: string, typing: MutableRefObject<boolean>): string {
   const [shown, setShown] = useState(target);
   const current = useRef(target);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the target starts a glide
-  useEffect(() => {
+  useOnChange(target, (target) => {
     const to = Number(target);
     const from = Number(current.current);
     const instant =
@@ -43,7 +39,7 @@ export function useGlidingText(target: string, typing: MutableRefObject<boolean>
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [target]);
+  });
 
   return shown;
 }

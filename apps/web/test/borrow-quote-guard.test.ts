@@ -1,6 +1,3 @@
-// The borrow run asks for a bet's terms again before the Card is deposited: a quote below the minimum the ticket showed is
-// put to the Player while nothing is owed, and a no ends the run with nothing signed. (Seeker run 2026-11-26: a bet shown at
-// 46 cents paying $10.58 was opened at 58 cents paying $8.39 after the Loan had already been drawn.)
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const deposit = vi.fn();

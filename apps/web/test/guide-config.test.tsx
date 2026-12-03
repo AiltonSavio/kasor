@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 50: How it works states the network's Config. The first paint is what the network declares (NETWORKS in lib/config:
-// devnet 75% / 1% / $500 a Loan); once the chain's Config is read, its share, cap and fee replace them on every step.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +7,6 @@ import { SPEC_LIMITS } from "../src/lib/borrow";
 let answer: () => Promise<unknown>;
 vi.mock("../src/lib/chain", () => ({ readLimits: () => answer() }));
 
-// a fresh module per test: the Config is read once per page load, and each test is a new page
 const guide = async () => {
   vi.resetModules();
   return (await import("../src/components/GuideProvider")).GuideStory;

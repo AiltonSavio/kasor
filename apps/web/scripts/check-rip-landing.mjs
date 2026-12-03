@@ -1,15 +1,4 @@
-// Ticket 118: a rip whose move to the Card's screen never commits still reaches the Card's screen. On Ailton's Seeker the
-// router took the move and never committed it, and the rip waited on "Your Card is on its way" for over 10 minutes.
-//
-// With the dev server up (a funded one, as check-motion.mjs WITH_RIP=1 needs: it takes the starter drip for a throwaway demo
-// wallet), at 390x844:
-//   - the router's request for the Card's screen (`/cards/<card>?_rsc=`) is held and never answered, so its move never commits;
-//   - LANDING_WAIT_MS after delivery the rip says "Your Card is in Your Cards" and shows "See your Card", a plain link on top;
-//   - the browser asks for the Card's screen as a page, through the service worker as an installed app does, and that page draws
-//     the Card's slab.
-//
 //   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] node scripts/check-rip-landing.mjs
-// Exits 1 if any check fails, or when the starter drip refuses (the rip was then not checked).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { attachTab, sleep, startChromium } from "./cdp.mjs";
@@ -17,7 +6,6 @@ import { attachTab, sleep, startChromium } from "./cdp.mjs";
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-/** `LANDING_WAIT_MS` in src/components/RipProvider.tsx. */
 const LANDING_WAIT_MS = 10_000;
 
 let failed = 0;
@@ -32,7 +20,6 @@ await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, 
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 const shot = (name) => (SHOTS ? tab.shot(join(SHOTS, name)) : undefined);
 
-// The router's request for a Card's screen (`_rsc`) is paused and never answered; everything else goes through.
 const heldRouter = [];
 await tab.send("Fetch.enable", { patterns: [{ urlPattern: `${BASE}/cards/*`, requestStage: "Request" }] });
 tab.on((m) => {
@@ -42,7 +29,6 @@ tab.on((m) => {
     heldRouter.push({ requestId, url: request.url, at: Date.now() });
   else void tab.send("Fetch.continueRequest", { requestId });
 });
-// The pages the tab loads, in order.
 const pageLoads = [];
 await tab.send("Network.enable");
 tab.on((m) => {
@@ -50,8 +36,6 @@ tab.on((m) => {
     pageLoads.push({ path: new URL(m.params.request.url).pathname, at: Date.now() });
 });
 
-// The page reports the rip's words and its link the moment they are drawn: the page load that follows them can replace the
-// page before a read from here would see them.
 let lostSeen;
 await tab.send("Runtime.addBinding", { name: "__ripLost" });
 tab.on((m) => {
@@ -78,7 +62,6 @@ await tab.waitFor(`document.querySelector(".site-header button.btn.chip")?.textC
 await tab.js(`document.querySelector(".site-header button.btn.chip").click()`);
 await tab.waitFor(`[...document.querySelectorAll("dialog[open] .btn")].some((b) => b.textContent.includes("demo wallet"))`);
 await tab.js(`[...document.querySelectorAll("dialog[open] .btn")].find((b) => b.textContent.includes("demo wallet")).click()`);
-// funded when the header shows the wallet and the chosen pack can be ripped with what it holds
 const funded = `(() => { const rip = document.querySelector(".btn.rip"); return !!document.querySelector(".site-header .account-menu") && !!rip && !rip.disabled && /^Rip/.test(rip.textContent.trim()) && !/Your balance is \\$0/.test(document.body.innerText); })()`;
 await tab.waitFor(`${funded} || !!document.querySelector(".error")`, 120_000);
 if (!(await tab.js(funded))) {
@@ -90,7 +73,6 @@ await sleep(1500);
 await tab.js(`document.querySelector(".btn.rip").click()`);
 check("the rip covers the window", await tab.waitFor(`!!document.querySelector(".rip3d")`, 20_000));
 
-// The Card is delivered when the router asks for its screen.
 const until = async (ok, ms) => {
   const end = Date.now() + ms;
   while (Date.now() < end && !ok()) await sleep(100);

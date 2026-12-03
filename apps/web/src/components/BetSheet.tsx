@@ -21,11 +21,6 @@ const KEYS: { key: Key; label: string }[] = [
   { key: "back", label: "Delete" },
 ];
 
-/**
- * A bet on one side of a market on a phone (ticket 99, mockup B1), as a sheet over the market's screen: the side at its
- * price, the balance, the amount typed on a keypad or picked, what the bet pays if the side wins as one figure, and Place
- * bet. A wallet short of USDC is told by how much and where to get more; without a wallet the button connects one.
- */
 export function BetSheet({
   open = true,
   market,
@@ -39,17 +34,13 @@ export function BetSheet({
   onPlaced,
   onClose,
 }: {
-  /** Kept mounted while closed, so the dialog closes and gives focus back to what opened it. */
   open?: boolean;
   market: Market;
   side: PmSide;
   now: number;
-  /** Whether a wallet is connected. */
   wallet: boolean;
-  /** The wallet's USDC; undefined while it is read or without a wallet. */
   balance: bigint | undefined;
   connect: () => void;
-  /** Where a wallet short of USDC gets more (devnet's account dialog); none on mainnet. */
   getUsdc?: () => void;
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;

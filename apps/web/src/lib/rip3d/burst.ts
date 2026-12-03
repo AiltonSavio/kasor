@@ -6,7 +6,6 @@ export type FoilPanel = { edge: UV[]; centre: UV };
 
 const impactMs = HOLD_AT_MS + 1;
 
-/** Junctions of the tears in the printed face, in texture space from the bottom left. */
 const junctions = [
   [0, 0],
   [0.32, 0],
@@ -44,7 +43,6 @@ const faces = [
   [16, 17, 12, 18],
 ];
 
-/** Each shared cut has the same little kinks when traced in either direction. */
 export function foilPanels(): FoilPanel[] {
   return faces.map((face) => {
     const edge: UV[] = [];
@@ -92,7 +90,6 @@ const unit = (i: number, k: number) => {
   return x - Math.floor(x);
 };
 
-/** What each piece is doing at `t` (0 to 1 over the flight): its place, and the turns it has made about its own three axes. */
 export type Flight = {
   x: number;
   y: number;
@@ -100,18 +97,12 @@ export type Flight = {
   pitch: number;
   yaw: number;
   roll: number;
-  /** How much the piece is still fluttering, 1 to 0. */
   flutter: number;
 };
 
 const GRAVITY = 5.2;
 const DRAG = 1.9;
 
-/**
- * Foil, not shards: a fast impulse outward and toward the viewer that drag takes away, gravity that pulls each piece down
- * and clear of the frame, and a spin of its own about its own axes, with a flutter that dies away as it falls. Positions
- * are offsets from the piece's printed place, in the pack's own units; angles in radians.
- */
 export function fragmentFlight(panel: FoilPanel, i: number, t: number): Flight {
   const s = (t * FLIGHT_MS) / 1000;
   const dx = panel.centre.u - 0.5;

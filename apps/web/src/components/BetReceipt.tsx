@@ -9,11 +9,6 @@ import { type BetRead, readBetState } from "@/lib/predictRun";
 import { receiptTail } from "./Receipt";
 import { useWallet } from "./WalletContext";
 
-/**
- * A bet's own panel on a Card whose Loan is gone (kept, or sold): the outcome the Player chose and the question, Stake, Entry
- * price and Result, the line that says a practice bet is not paid, and the way to the bet's own screen, where it is followed to
- * its result and claimed.
- */
 export function BetReceipt({ bet, read }: { bet: StoredBet; read: BetRead | undefined }) {
   const tail = receiptTail({ bet, read });
   return (
@@ -24,10 +19,6 @@ export function BetReceipt({ bet, read }: { bet: StoredBet; read: BetRead | unde
   );
 }
 
-/**
- * The bets placed with this Card whose Loan is closed, on the Card's own screen (kept, or sold): each with where it stands and
- * the way to its own screen. A Card that was repaid or sold must still lead to the bet its Loan paid for.
- */
 export function CardBets({ card }: { card: string }) {
   const { wallet } = useWallet();
   const owner = wallet?.address;
@@ -35,7 +26,6 @@ export function CardBets({ card }: { card: string }) {
   useEffect(() => {
     if (!owner) return setBets([]);
     let cancelled = false;
-    // An open Loan's bet is on the live Card itself; this lists the others. Here the Card has no drawn Loan at all.
     const mine = looseBets(listBets(owner), []).filter((b) => b.card === card);
     setBets(mine.map((bet) => ({ bet })));
     void (async () => {
@@ -43,7 +33,6 @@ export function CardBets({ card }: { card: string }) {
         const read = await readBetState(bet);
         if (cancelled) return;
         setBets((current) => current.map((b) => (b.bet === bet ? { bet, read } : b)));
-        // one keyless read in two seconds: a bet still running was read from the venue
         if (!betIsOver(read.state)) await new Promise((resolve) => setTimeout(resolve, LIVE_READ_GAP_MS));
         if (cancelled) return;
       }

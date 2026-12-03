@@ -1,11 +1,3 @@
-//! A tested reader for the latest revision number of a Metaplex Auth Rules rule set account (ticket 34, tickets 35 and 36
-//! use it to compare a cluster's configured number with the chain's).
-//!
-//! Layout, read from the two real rule set accounts in `fixtures/pnft/` (devnet: 4,837 bytes, 3 revisions; mainnet:
-//! 19,001 bytes, 9 revisions): byte 0 is the key (1); bytes 1..9 are a little-endian `u64`, the offset of the revision map;
-//! the revisions themselves sit between byte 9 and that offset; at the offset the map is the key byte (1), a little-endian
-//! `u32` count N, then N little-endian `u64` offsets, one per revision, ascending, the first being 9. The latest revision
-//! number is N - 1 (revisions are numbered from 0).
 mod common;
 
 use common::*;

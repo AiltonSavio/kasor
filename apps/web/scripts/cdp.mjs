@@ -1,5 +1,3 @@
-// A small Chrome DevTools Protocol client for the scripts that drive a real browser: a headless Chromium started on this
-// machine, or Chrome on a phone reached over `adb forward tcp:<port> localabstract:chrome_devtools_remote`.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,7 +40,6 @@ export async function startChromium({ name, port = 0, command = "chromium", wait
   const browser = spawn(
     command,
     ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-gpu", ...args, "about:blank"],
-    // its own process group, so its helpers can be killed with it
     { stdio: "ignore", detached: true },
   );
   browser.unref();
@@ -60,7 +57,6 @@ export async function startChromium({ name, port = 0, command = "chromium", wait
       try {
         rmSync(profile, { recursive: true, force: true });
       } catch {
-        // a dying process added a file while the folder was being emptied: the next round takes it
       }
       Atomics.wait(pause, 0, 0, 25);
       gone = existsSync(profile) ? 0 : gone + 1;
@@ -82,14 +78,12 @@ export async function startChromium({ name, port = 0, command = "chromium", wait
     stop();
     throw new Error(`${command} ${why}`);
   };
-  // The browser's own word on where its DevTools are: the port, then the path of its browser target.
   let own;
   for (const end = Date.now() + waitMs; !own && Date.now() < end; ) {
     try {
       const [activePort, path] = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n");
       if (Number(activePort) > 0 && path) own = { port: Number(activePort), path };
     } catch {
-      // not written yet
     }
     if (!own) await sleep(50);
   }
@@ -194,7 +188,6 @@ async function attach(cdpUrl, target) {
       try {
         if (await js(expression)) return true;
       } catch {
-        // the page is between two documents
       }
       await sleep(every);
     }
@@ -250,7 +243,6 @@ async function attach(cdpUrl, target) {
     try {
       await fetch(`${cdpUrl}/json/close/${target.id}`);
     } catch {
-      // the browser is gone
     }
     ws.close();
   };

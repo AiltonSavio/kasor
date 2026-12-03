@@ -25,11 +25,9 @@ export function RevealScreen({
   selling?: boolean;
   error?: string;
   wallet?: AppWallet;
-  /** The Reveal after a rip offers Keep; a Card's own screen does not. */
   onKeep?: () => void;
   onSell: () => void;
   onBorrow?: () => void;
-  /** A line under the buttons, for example why borrowing is not offered. */
   note?: string;
 }) {
   const [limits, setLimits] = useState<LimitsRead>();

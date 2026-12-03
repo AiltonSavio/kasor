@@ -1,6 +1,3 @@
-// The Attestor and the preflight for a legacy NFT Card (Loan standard 2), against the real mainnet Card's Metadata. Every
-// refusal asserts its reason name.
-
 import { createHash } from "node:crypto";
 import {
   DRAW_LEGACY_DISCRIMINATOR,
@@ -81,7 +78,6 @@ async function coreTable() {
   return { [CORE_TABLE]: core } as Record<Address, Address[]>;
 }
 
-/** The recorded Quote without the `standard` it carries: each test says what the Quote names. */
 const { standard: _recordedStandard, ...quoteWithoutKind } = REAL_QUOTE as typeof REAL_QUOTE & {
   standard?: string;
 };
@@ -127,7 +123,6 @@ async function setup(
     cc: fakeCc({ kind: "window", windowEnd: REAL_WINDOW_END, price: REAL_PRICE }),
     now: () => NOW,
     ...OPEN_GATES,
-    // pNFTs stay off throughout: legacy Cards are their own switch
     legacy: options.legacy ?? {},
     ...(options.pnft ? { pnft: options.pnft } : {}),
     lookupTables: await coreTable(),
@@ -203,7 +198,6 @@ describe("a legacy NFT Draw through the Attestor", () => {
         lookupTables: await pnftTable(),
       }),
     ).toEqual({ ok: true });
-    // our table alone, though the Core table holds some of the same accounts
     expect(message.addressTableLookups?.map((l) => l.lookupTableAddress)).toEqual([TABLE]);
     expect(resolveAccounts(message, await pnftTable())).toContain(LEGACY_MINT);
     expect(outcome.draw.card).toBe(LEGACY_MINT);
@@ -228,7 +222,6 @@ describe("a legacy NFT Draw through the Attestor", () => {
     const pnftOnly = await setup({ legacy: "off", pnft: { reviewedRuleSetRevision: 2 } });
     pnftOnly.state.loans.clear();
     refused(await attestDraw(pnftOnly.request, pnftOnly.deps), "legacy-not-enabled");
-    // a mint whose Metadata says pNFT is "deposit it first" when pNFTs are on
     pnftOnly.state.accounts.set(LEGACY_METADATA.address, {
       ...PNFT_METADATA,
       address: LEGACY_METADATA.address,
@@ -242,7 +235,6 @@ describe("a legacy NFT Draw through the Attestor", () => {
       address: LEGACY_METADATA.address,
     });
     refused(await attestDraw(legacyOnly.request, legacyOnly.deps), "pnft-not-enabled");
-    // both off: the Metadata still says which kind it is, and an unreadable one is named as a pNFT, as before
     const bothOff = await setup({ legacy: "off" });
     bothOff.state.loans.clear();
     refused(await attestDraw(bothOff.request, bothOff.deps), "legacy-not-enabled");
@@ -343,7 +335,6 @@ describe("a legacy NFT Draw through the Attestor", () => {
 
   it("refuses a Card whose Metadata says pNFT, as a migration would make it, by name", async () => {
     const t = await setup();
-    // a Metadata that decodes as another token standard: the PNFT fixture, rewritten to this mint's address
     t.state.accounts.set(LEGACY_METADATA.address, { ...PNFT_METADATA, address: LEGACY_METADATA.address });
     refused(await attestDraw(t.request, t.deps), "card-not-a-legacy-nft");
   });

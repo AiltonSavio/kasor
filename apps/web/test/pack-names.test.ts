@@ -1,4 +1,3 @@
-// Ticket 71: every pack has a name of its own (Ailton picked scheme A, the scene in its oval, on 2026-11-30).
 import { describe, expect, it } from "vitest";
 import type { Network } from "@/lib/config";
 import { refusalMessage } from "@/lib/flow";
@@ -7,7 +6,6 @@ import { checkedInFranchise } from "@/server/packCoreVerdicts";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
 
-/** Every machine the network could list, before the probes narrow it: the widest set whose names must not repeat. */
 const listable = (network: Network, body: unknown) =>
   listableMachines(body, network, (code) => checkedInFranchise(network, code));
 
@@ -57,7 +55,6 @@ describe("a pack is named for the scene in its oval", () => {
   });
 
   it("a pack that is mostly other franchises takes the Mixed name for its price", () => {
-    // devnet's pokemon_1000 is 87% Pokémon in the checked-in sample, under the 90% a franchise name needs.
     expect(nameOf(dev, "pokemon_1000")).toBe("Mixed Hoard");
     expect(nameOf(main, "pokemon_1000")).toBe("Pokémon Volcano");
   });

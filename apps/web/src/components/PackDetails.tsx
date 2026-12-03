@@ -1,7 +1,6 @@
 import { formatOdds, formatRange, type Pack } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 
-/** What's inside: the four tiers with their odds and the value range of a card in each, from Collector Crypt. */
 export function PackDetails({ pack }: { pack: Pack }) {
   return (
     <div>

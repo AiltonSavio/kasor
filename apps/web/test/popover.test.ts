@@ -8,7 +8,7 @@ describe("popoverPlacement", () => {
   it("centres on the button when there is room", () => {
     const b = { left: 175, width: 24, top: 300, bottom: 324 };
     const { left, above } = popoverPlacement(b, pop, view);
-    expect(left).toBe(37); // 187 centre - 150
+    expect(left).toBe(37);
     expect(above).toBe(false);
   });
 
@@ -19,14 +19,14 @@ describe("popoverPlacement", () => {
 
   it("stays 12px inside the right edge", () => {
     const b = { left: 350, width: 24, top: 300, bottom: 324 };
-    expect(popoverPlacement(b, pop, view).left).toBe(78); // 390 - 12 - 300
+    expect(popoverPlacement(b, pop, view).left).toBe(78);
   });
 
   it("grows out of the button: the origin is where the button sits along the popover", () => {
     const b = { left: 350, width: 24, top: 300, bottom: 324 };
     const { left, originX } = popoverPlacement(b, pop, view);
     expect(left).toBe(78);
-    expect(originX).toBe(284); // the button centre (362) relative to the box's left edge (78)
+    expect(originX).toBe(284);
   });
 
   it("opens above when it does not fit below and there is more room above", () => {
@@ -38,7 +38,7 @@ describe("popoverPlacement", () => {
     const button = { left: 175, width: 24, top: 630, bottom: 654 };
     const bar = { left: 0, width: 390, top: 750, bottom: 844 };
     expect(popoverPlacement(button, pop, view, bar).above).toBe(true);
-    expect(popoverPlacement(button, pop, view, { ...bar, top: 782 }).above).toBe(false); // exactly fits above the bar
+    expect(popoverPlacement(button, pop, view, { ...bar, top: 782 }).above).toBe(false);
   });
 
   it("uses the space beside a desktop action bar", () => {

@@ -140,8 +140,6 @@ fn the_two_real_quote_fixtures_parse_and_verify() {
     }
 }
 
-/// The rent the tests count is what the VM charges: mainnet's current rate. If LiteSVM's mainnet features move to
-/// another SIMD-0437 step, this fails first and names the constants to change.
 #[test]
 fn the_rent_constants_are_what_the_vm_charges() {
     let h = Harness::new();

@@ -1,12 +1,9 @@
-// The one handle on this server's referral file (ticket 43), kept on `globalThis` so a reload in development reuses it,
-// and the lane that credits what completed. Without REFERRAL_DB_FILE no code is bound: the sale and the borrow go on as before.
 import { NETWORK, type Network, serverRpcUrl } from "@/lib/config";
 import { purchaseStore } from "@/server/purchases/runtime";
 import { chainReaders, purchaseReader } from "./live";
 import { reconcileReferrals } from "./reconcile";
 import { openReferralStore, type ReferralStore } from "./store";
 
-/** How often bound referrals are checked against the purchase file and the chain. */
 export const RECONCILE_EVERY_MS = 2 * 60_000;
 
 const KEY = Symbol.for("kasor.referrals");
@@ -30,7 +27,6 @@ export function referralStore(env: NodeJS.ProcessEnv = process.env): ReferralSto
   return store;
 }
 
-/** Called once when the Node server starts, after the purchase service: credits completed referrals every two minutes. */
 export function startReferrals(): void {
   const store = referralStore();
   const held = slot[KEY];

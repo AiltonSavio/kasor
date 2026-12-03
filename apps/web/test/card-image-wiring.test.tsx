@@ -1,8 +1,6 @@
 import { isValidElement, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-// CardImage reads the browser's memory through one React hook. Here that hook answers with the browser's value at once, so
-// the component can be called as a function and what it hands the slab can be read.
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useSyncExternalStore: (_subscribe: unknown, get: () => unknown) => get(),

@@ -4,7 +4,6 @@ import { cardPath } from "@/lib/routes";
 import type { LoanItem } from "@/lib/useYours";
 import { Button } from "./Button";
 
-/** The Player's Cards that need a decision, found on chain so a reload never loses one. */
 export function Yours({
   loans,
   held,

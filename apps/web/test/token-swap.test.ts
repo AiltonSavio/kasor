@@ -18,13 +18,11 @@ import mihaoExactIn from "./fixtures/jupiter/jupiter-quote-mihao.json";
 import solExactOut from "./fixtures/jupiter/jupiter-quote-sol.json";
 import solInstructions from "./fixtures/jupiter/jupiter-swap-instructions-sol.json";
 
-// Recorded by ticket 110 from Jupiter's free API (lite-api.jup.ag/swap/v1) for a 12.20 USDC gap.
 const SOL = "So11111111111111111111111111111111111111112";
 const MIHAO = "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump";
 const GAP = 12_200_000n;
 
 type Answer = { status: number; body: unknown };
-/** A stand-in for Jupiter: answers each request in turn and keeps the URLs it was asked. */
 function jupiter(...answers: Answer[]) {
   const asked: URL[] = [];
   const get = async (url: string) => {
@@ -136,7 +134,6 @@ describe("swapTransaction: Jupiter's transaction, checked before the wallet sees
   const OTHER = address("D9CEogjqcPzcpTqjXW3cZvGMBHAbGh1DFgUTBzm5zQZk");
   const MEMO = address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 
-  /** A v0 transaction with `payer` paying the fee and, when given, a second account that must sign. */
   function transaction(payer: Address, alsoSigns?: Address): string {
     const message = pipe(
       createTransactionMessage({ version: 0 }),
@@ -244,7 +241,6 @@ describe("swapInstructions: Jupiter's swap as instructions to put in front of th
       wrapAndUnwrapSol: true,
       dynamicComputeUnitLimit: true,
     });
-    // setup (create the wrapped SOL account, sync it), the swap, then the cleanup that unwraps
     expect(swap.instructions.map((i) => i.programAddress.slice(0, 6))).toEqual([
       "111111",
       "Tokenk",

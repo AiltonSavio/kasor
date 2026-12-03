@@ -1,7 +1,4 @@
-// Fails when a mainnet bundle ships the demo wallet's code. Run after a mainnet `next` production build:
-//
 //   node scripts/check-mainnet-bundle.mjs [.next/static]
-//
 // The demo wallet is the only code that uses its storage key for anything but deleting it, so the marker is the key written
 // anywhere except as the argument of `removeItem(`: a `getItem("..."`, a `setItem("..."` or `let n="kasor:demo-wallet"`
 // (the minifier keeps the key in a variable when the wallet's own code is in the bundle). A search for the bare key reports a
@@ -28,7 +25,6 @@ function* chunks(dir) {
   }
 }
 
-/** Every marker found in the .js files under `dir`, with the file it was found in. */
 export function findMarkers(dir) {
   const found = [];
   for (const file of chunks(dir)) {

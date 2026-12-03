@@ -78,7 +78,6 @@ describe("a send whose answer was lost after it left", () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("which of sendAndConfirm's two calls failed (ticket 77)", () => {
-  /** An RPC that answers 502 to `failing` and a plausible answer to anything else. */
   const rpcFailing = (failing: string) =>
     vi.fn(async (_url: string, init: { body: string }) => {
       const { method, id } = JSON.parse(init.body) as { method: string; id: number };
@@ -91,7 +90,6 @@ describe("which of sendAndConfirm's two calls failed (ticket 77)", () => {
     vi.stubGlobal("fetch", rpcFailing("getBlockHeight"));
     const failure = await sendAndConfirm(new Uint8Array([1]), 200n).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(NotSent);
-    // the Player reads the app's sentence for a busy network, never the HTTP status
     expect(describeError(failure)).toBe(NETWORK_BUSY);
   });
 

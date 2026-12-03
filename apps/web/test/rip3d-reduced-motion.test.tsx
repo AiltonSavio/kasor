@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Ticket 57, item 5: a Player who asks for reduced motion gets a still pack and a plain Open button, no 3D scene and no tear.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";

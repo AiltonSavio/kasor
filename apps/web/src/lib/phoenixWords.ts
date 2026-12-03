@@ -1,13 +1,10 @@
-/** What the Player reads about Phoenix, the mainnet perps Venue. */
 import { formatOwed, formatUsdc } from "./money";
 import type { PhoenixAccountStatus } from "./phoenix";
 import type { SimulatedTrade } from "./trade";
 
-/** Rent of a Phoenix trader account at 32 positions (1,520 bytes) on mainnet, read 2026-11-30 (`solana rent 1520`). */
 export const PHOENIX_ACCOUNT_RENT_LAMPORTS = 8_371_840n;
 const LAMPORTS_PER_SOL = 1_000_000_000n;
 
-/** The ticket's note under a mainnet trade; `solPrice` in USD micro-units. */
 export function phoenixTicketNote(input: { status?: PhoenixAccountStatus; solPrice?: bigint }): {
   title?: string;
   text: string;
@@ -24,15 +21,9 @@ export function phoenixTicketNote(input: { status?: PhoenixAccountStatus; solPri
   };
 }
 
-/** Under the repay date while a real trade is open: the trade is not part of the Loan, so the Card's sale leaves it alone. */
 export const TRADE_STAYS_LINE =
   "If the Loan is not repaid by then and the Card is sold, your trade stays open on Phoenix and stays yours.";
 
-/**
- * What the Loan says about a real Phoenix trade (ticket 69), with `action`, the label of the one thing the Player can do with
- * it: Close trade while it is open, or move its USDC to the wallet while some is on Phoenix. `owed` is the open Loan's
- * balance (none once the Loan has closed), `balance` the wallet's USDC when read. Undefined for practice.
- */
 export function phoenixLoanLines(
   trade: SimulatedTrade,
   wallet: { owed?: bigint; balance?: bigint },
@@ -60,7 +51,6 @@ export function phoenixLoanLines(
   if (left > 0n)
     return { text: `Your trade is closed. ${formatUsdc(left)} of it is still on Phoenix.`, ...moveLeft };
   if (phoenix.returned === undefined) {
-    // Closed here but not moved yet (Phoenix had not shown the close); closed on Phoenix itself, nothing of it is left there.
     return phoenix.close
       ? { text: "Your trade is closed. Its USDC is still on Phoenix.", action: "Move it to your wallet" }
       : { text: "Your trade is closed on Phoenix." };

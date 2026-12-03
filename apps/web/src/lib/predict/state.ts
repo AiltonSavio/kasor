@@ -6,7 +6,6 @@ type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | undefined =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : undefined;
 
-/** Reads `GET /orders/status/{orderPubkey}`. Right after sending, the API may answer "no order history found": that is pending, not an error. */
 export function parseOrderStatus(body: unknown): OrderStatus {
   const b = obj(body);
   const inner = obj(b?.data);
@@ -19,23 +18,18 @@ export function parseOrderStatus(body: unknown): OrderStatus {
 }
 
 export type Position = {
-  /** The position account, when the API named it. */
   pubkey: string | null;
   marketId: string | null;
-  /** Average entry price, mark price, mark-to-market value and cost, in USD micro-units, as the API gives them. */
   avgPriceUsd: bigint | null;
   markPriceUsd: bigint | null;
   valueUsd: bigint | null;
   costUsd: bigint | null;
-  /** Profit or loss after fees, signed. */
   pnlUsd: bigint | null;
-  /** Unix seconds the position was opened, the event's title, the market's own title (the outcome) and its close. */
   openedAt: bigint | null;
   eventTitle: string | null;
   outcomeTitle: string | null;
   closeTime: bigint | null;
   isYes: boolean;
-  /** Micro-contracts: 1,000,000 is one contract, which pays $1 (1,000,000 micro-USD) if it wins. */
   contractsMicro: bigint;
   openOrders: number;
   claimable: boolean;
@@ -44,7 +38,6 @@ export type Position = {
   result: "yes" | "no" | null;
 };
 
-/** Reads one position of `GET /positions?ownerPubkey=`. */
 export function parsePosition(body: unknown): Position {
   const p = obj(body);
   const micro =
@@ -93,10 +86,6 @@ export type BetState =
   | { kind: "lost" }
   | { kind: "cancelled" };
 
-/**
- * What the Player's bet is doing, from the order's status (while the order account exists) and the position (once any contracts
- * are held). The order is filled by a keeper after it is placed, so "unfilled" is a state the live Card must show.
- */
 export function betState(input: {
   order: OrderStatus | undefined;
   position: Position | undefined;

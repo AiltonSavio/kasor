@@ -5,18 +5,12 @@ import { marketClient } from "@/lib/pm/settings";
 import { createTradeReader, rpcOver } from "@/server/marketHistory";
 import { offeredMarket } from "@/server/offeredMarket";
 
-/** How long an answer is kept before the chain is asked again. */
 const FRESH_MS = 15_000;
-/** The activity rows the screen shows. */
 const ROWS = 20;
 
 let reader: ReturnType<typeof createTradeReader> | undefined;
 const answers = new Map<string, { at: number; history: MarketHistory }>();
 
-/**
- * A market's statistics, activity and price line (ticket 100), from its swaps on chain, read on the server and kept a few
- * seconds. Answers 503 when the chain cannot be read: the screen then leaves these parts out.
- */
 export async function GET(_request: Request, { params }: { params: Promise<{ market: string }> }) {
   const { market: address } = await params;
   const kept = answers.get(address);

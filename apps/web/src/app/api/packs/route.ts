@@ -14,7 +14,6 @@ export async function GET() {
   }
 }
 
-/** The app reports a machine that turned out empty at rip time, so the next list leaves it out. */
 export async function POST(request: Request) {
   const { code } = ((await request.json().catch(() => ({}))) as { code?: string }) ?? {};
   if (typeof code === "string" && code.length < 64) forgetEmptyPack(code);

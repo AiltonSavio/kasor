@@ -1,11 +1,6 @@
 import { PACK_FOIL } from "./pouch";
 import type { TearControl } from "./tear-control";
 
-/**
- * The dotted line across the seal, drawn on the pack (ticket 57, as on MatchPlay): dimmed while the pack is still being paid
- * for (round 31, S1), so the Player is not invited to tear what will not open; shown once it can be torn; gone the moment the
- * tear starts.
- */
 export type TearLineState = "dimmed" | "shown" | "gone";
 
 export function tearLineState(s: { tearable: boolean; tear: TearControl; torn: boolean }): TearLineState {
@@ -13,18 +8,15 @@ export function tearLineState(s: { tearable: boolean; tear: TearControl; torn: b
   return s.tearable ? "shown" : "dimmed";
 }
 
-/** A swipe or a tap may start the tear: the pack is paid for, and it is not already torn or tearing by itself. */
 export const canStartTear = (tearable: boolean, tear: TearControl, torn: boolean): boolean =>
   tearable && !torn && tear.mode !== "finish";
 
-/** Where the line starts and ends across the art: a little past the foil on both sides (Ailton, 2026-11-30). */
 export const TEAR_LINE_ENDS = { from: PACK_FOIL.left - 0.05, to: PACK_FOIL.right + 0.05 } as const;
 
 export const TEAR_LINE_FADE_IN_MS = 320;
 const FADE_OUT_MS = 90;
 const DIMMED = 0.28;
 
-/** The line's opacity one step later: faint while dimmed, it fades in when it shows and leaves at once when the tear starts. */
 export function tearLineOpacity(opacity: number, state: TearLineState, dtMs: number): number {
   if (state === "shown") return Math.min(1, opacity + dtMs / TEAR_LINE_FADE_IN_MS);
   if (state === "dimmed")
@@ -45,11 +37,6 @@ const easeInOut = (t: number) => {
   return k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 };
 
-/**
- * Where along the line (0 the left end, 1 the right) its dashes are drawn darker and thicker, and how strongly. With no finger
- * on the pack the emphasis runs from left to right, the way a tap tears it, then rests; a finger on the pack holds it under the
- * finger. Dark ink, never a light: a bright point on the seal was rejected twice (2026-11-26 and 27).
- */
 export function tearLineHint(seconds: number, fingerU?: number): { at: number; strength: number } {
   if (fingerU !== undefined) return { at: clamp01(fingerU), strength: 1 };
   const k = (seconds % CYCLE_S) / CYCLE_S;

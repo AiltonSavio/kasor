@@ -1,7 +1,3 @@
-// A legacy Token Metadata NFT (token standard 0, an SPL Token mint, Collector Crypt's verified collection) in the app: how it is
-// recognised from its real mainnet Metadata, what the lists and the Card screen say of it with lending off and on, how its Loan
-// decodes and which instructions its Deposit, Repay, Take back and Give up use. Off by default: a server that does not say
-// `legacy` reads as no.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -64,7 +60,6 @@ const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 const RENT = address("9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq");
 const TOKEN_PROGRAM = address("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 
-/** The same Metadata with its collection key replaced, to make a Card of another collection. */
 function withOtherCollection(data: Uint8Array): Uint8Array {
   const copy = data.slice();
   const key = getAddressEncoder().encode(COLLECTOR_CRYPT_PNFT_COLLECTION);

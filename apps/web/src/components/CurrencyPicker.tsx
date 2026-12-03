@@ -52,7 +52,6 @@ import { useState } from "react";
 import { FIAT } from "@/lib/localMoney";
 import { Dialog } from "./Dialog";
 
-/** Each currency's flag: the country that issues it, the EU's for the euro. */
 export const FLAGS: Record<string, FlagComponent> = {
   usd: US,
   aed: AE,
@@ -103,12 +102,10 @@ export const FLAGS: Record<string, FlagComponent> = {
 
 const NAMES = new Intl.DisplayNames(["en"], { type: "currency" });
 
-/** A currency's English name ("Brazilian Real"), or its code when the browser has none. */
 export function currencyName(code: string): string {
   return NAMES.of(code.toUpperCase()) ?? code.toUpperCase();
 }
 
-/** The currencies whose code or name holds what was typed, in the list's order. */
 export function matchCurrencies(query: string): string[] {
   const q = query.trim().toLowerCase();
   return [...FIAT].filter((c) => !q || c.includes(q) || currencyName(c).toLowerCase().includes(q));
@@ -135,7 +132,6 @@ const Chevron = () => (
   </svg>
 );
 
-/** The currency the values show in: a field with the flag, opening a searchable list in the app's dialog. */
 export function CurrencyPicker({
   value,
   onChange,
@@ -145,7 +141,6 @@ export function CurrencyPicker({
   value: string;
   onChange: (code: string) => void;
   labelledBy: string;
-  /** A fixture screen shows the list open. */
   initiallyOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);

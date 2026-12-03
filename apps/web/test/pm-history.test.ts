@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { historyOf, type RpcTransaction, tradesFrom } from "../src/lib/pm/history";
 import networks from "../src/lib/pm/networks.json";
 
-/** Every transaction of devnet market EsFLs1f3… ("More than 300 packs" on 2026-12-01), as the RPC returned them. */
 const recorded = JSON.parse(
   readFileSync(new URL("./fixtures/pm-history-EsFLs1f3.json", import.meta.url), "utf8"),
 ) as { market: string; transactions: RpcTransaction[] };
@@ -33,7 +32,6 @@ describe("a market's trades, read from its swaps on chain (ticket 100)", () => {
       expect(t.yes).toBeGreaterThan(0);
       expect(t.yes).toBeLessThan(1);
     }
-    // a No bought at the 50/50 seed fills a little above 50¢ for No, so Yes reads a little below
     expect(trades[0]?.yes).toBeGreaterThan(0.4);
     expect(trades[0]?.yes).toBeLessThan(0.5);
   });

@@ -10,7 +10,6 @@ export class ConfigError extends Error {
   }
 }
 
-/** Whether the email may be switched on. See `Reader.emailStoreDir`. */
 export const EMAIL_READY = false;
 
 type Env = Record<string, string | undefined>;
@@ -43,7 +42,6 @@ class Reader {
     }
   }
 
-  /** An address that may be absent; present and malformed is a problem. */
   optionalAddress(name: string): Address | undefined {
     if (this.raw(name) === undefined) return undefined;
     return this.address(name);
@@ -59,7 +57,6 @@ class Reader {
     }
   }
 
-  /** A SHA-256 as 64 hexadecimal digits, returned in lower case; undefined when the variable is absent. */
   optionalHash(name: string): string | undefined {
     const value = this.raw(name);
     if (value === undefined) return undefined;
@@ -70,7 +67,6 @@ class Reader {
     return value.toLowerCase();
   }
 
-  /** A whole number in range, or undefined when the variable is absent. */
   optionalInt(name: string, min: number, max: number): number | undefined {
     if (this.raw(name) === undefined) return undefined;
     return this.int(name, min, min, max);
@@ -87,10 +83,6 @@ class Reader {
     return number;
   }
 
-  /**
-   * The release gate: required, and explicit. A comma separated list of wallets, or `*` for everyone. Absent, empty or
-   * misspelled stops the start, so a dropped line can never open borrowing.
-   */
   allowedPlayers(name: string): Address[] | "everyone" {
     const raw = this.raw(name);
     if (raw === undefined) {
@@ -105,7 +97,6 @@ class Reader {
     return this.addressList(name);
   }
 
-  /** Addresses separated by commas; empty or absent gives an empty list. */
   addressList(name: string): Address[] {
     const raw = this.raw(name);
     if (!raw) return [];
@@ -119,11 +110,6 @@ class Reader {
     });
   }
 
-  /**
-   * The email is off. The code is written and tested, but four things must be done before a store is ever switched on, so
-   * setting `EMAIL_STORE_DIR` refuses to start with this message instead of quietly keeping addresses. Turning the email on
-   * later means setting `EMAIL_READY` to true here, with its test.
-   */
   emailStoreDir(): string | undefined {
     const dir = this.raw("EMAIL_STORE_DIR");
     if (dir === undefined) return undefined;
@@ -149,14 +135,12 @@ export interface CommonConfig {
   rpcUrl: string;
   programId: Address;
   ccApiBase: string;
-  /** Least time between two requests to Collector Crypt from this process. */
   ccMinGapMs: number;
 }
 
 function common(r: Reader): CommonConfig {
   const rpcUrl = r.url("RPC_URL", true) ?? "";
   const programId = r.address("PROGRAM_ID");
-  // The SDK's builders derive every address from its own program id, so the service can only serve that program.
   if (programId && programId !== KASOR_PROGRAM_ADDRESS) {
     r.problems.push(`PROGRAM_ID is ${programId} but this build of the SDK targets ${KASOR_PROGRAM_ADDRESS}`);
   }
@@ -168,32 +152,12 @@ function common(r: Reader): CommonConfig {
   };
 }
 
-/** The three gates every Attestor must decide about: who may borrow, the buyback allowance check, the email store. */
 export interface AttestorGate {
-  /** `everyone` only when `ALLOWED_PLAYERS=*`. */
   allowedPlayers: Address[] | "everyone";
-  /** Collector Crypt's USDC treasury account to read the buyback allowance from; undefined when the check is off. */
   allowanceTreasury: Address | undefined;
-  /** Directory that keeps the optional email of a Draw (`EMAIL_STORE_DIR`); undefined means no email is accepted. */
   emailStoreDir: string | undefined;
-  /**
-   * `PNFT_REVIEWED_RULE_SET_REVISION`: the revision of the Metaplex Foundation rule set that was reviewed for this cluster
-   * (devnet 2, mainnet 8 at the time of review). Absent means programmable NFTs are off: every pNFT Card is refused, which
-   * is the setting for a cluster whose program has no pNFT instructions yet.
-   */
   pnftRuleSetRevision: number | undefined;
-  /**
-   * `CC_BUYBACK_PROGRAM_HASH`: SHA-256 of the `cc_buyback` program the pNFT and legacy Settles were tested against. Required
-   * with the reviewed revision and with `LEGACY_NFT_ENABLED=on`: while the deployed program differs, no new pNFT or legacy Draw
-   * is signed, because the Bot would not sell it.
-   */
   ccBuybackHash: string | undefined;
-  /**
-   * `LEGACY_NFT_ENABLED` (`on` or `off`, default `off`): whether new Draws against legacy Token Metadata NFT Cards (Loan
-   * standard 2) are signed. Off until Collector Crypt's API is seen to quote a legacy Card held by a program address and the
-   * production Settle has been simulated with that Quote (ticket 116). Off stops new Draws only: the Bot still settles,
-   * and Players still reclaim, every legacy Loan.
-   */
   legacyNft: boolean;
 }
 
@@ -228,7 +192,6 @@ function readGate(r: Reader): AttestorGate {
   };
 }
 
-/** The gates from the environment, by the one parser both the HTTP wrapper and the web server use. */
 export function loadAttestorGate(env: Env): AttestorGate {
   const r = new Reader(env);
   const gate = readGate(r);
@@ -242,19 +205,14 @@ export interface AttestorConfig extends CommonConfig, AttestorGate {
   host: string;
   port: number;
   quoteMinLifetimeSecs: bigint;
-  /** The lookup table the Draw is built on. */
   lookupTable: Address;
-  /** Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`): required exactly when they are switched on. */
   pnftLookupTable: Address | undefined;
   rateLimitPerMinute: number;
   ccMaxQueue: number;
-  /** Where the Attestor tells a person about a rule set that changed (`ALERT_WEBHOOK_URL`); absent means the log only. */
   alertWebhookUrl: string | undefined;
-  /** Our pm-AMM market creator (`PM_CREATOR`) and its markets' lookup table (`PM_LOOKUP_TABLE`): set both to bundle bets. */
   pm: PmSettings | undefined;
 }
 
-/** `PM_CREATOR` and `PM_LOOKUP_TABLE`, both or neither: a bet cannot ride with its Draw without the two. */
 function readPm(r: Reader): PmSettings | undefined {
   const creator = r.optionalAddress("PM_CREATOR");
   const table = r.optionalAddress("PM_LOOKUP_TABLE");
@@ -305,32 +263,20 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
 export interface BotConfig extends CommonConfig {
   botKeyFile: string;
   lookupTable: Address;
-  /** Our own lookup table for programmable NFTs (`PNFT_LOOKUP_TABLE`); without it a pNFT Loan is alerted, not settled. */
   pnftLookupTable: Address | undefined;
-  /**
-   * The revision of the Foundation rule set that was reviewed (`PNFT_REVIEWED_RULE_SET_REVISION`): the Bot alerts when the
-   * latest differs. Optional with the table: it only alerts, and a legacy-only cluster (no pNFT lending) has no rule set to watch.
-   */
   pnftRuleSetRevision: number | undefined;
-  /** SHA-256 of the `cc_buyback` program the pNFT and legacy Settles were tested against (`CC_BUYBACK_PROGRAM_HASH`), lower case hex. */
   ccBuybackHash: string | undefined;
   discoveryIntervalSecs: number;
   retryBaseSecs: number;
   retryMaxSecs: number;
   graceRetrySecs: number;
-  /** Unset by default; see `BotSettings.forfeitWhenUnknownAfterSecs`. */
   forfeitWhenUnknownAfterSecs: number | undefined;
-  /** Where a Settle that was sent is written down before it is broadcast (`BOT_STATE_DIR`). Required. */
   stateDir: string;
-  /** Which sender the email goes through (`EMAIL_SENDER`). Only `logging` exists: it sends nothing. */
   emailSender: "logging";
-  /** Directory of the optional emails kept at the Draw, shared with the Attestor; undefined means none are sent. */
   emailStoreDir: string | undefined;
   confirmTimeoutSecs: number;
   alertWebhookUrl: string | undefined;
-  /** Below this balance the Bot logs a warning at start and after each failed send. */
   minBotLamports: bigint;
-  /** Simulate instead of sending (`DRY_RUN=1`). */
   dryRun: boolean;
 }
 

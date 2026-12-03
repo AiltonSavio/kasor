@@ -3,10 +3,6 @@ import { createKeyPairSignerFromBytes, type KeyPairSigner } from "@solana/kit";
 
 export class KeyFileError extends Error {}
 
-/**
- * Reads a key file (a JSON array of 64 secret-key bytes, as `solana-keygen` writes it). The error messages name the
- * path and the problem and never include the file's content.
- */
 export async function loadSigner(path: string): Promise<{ signer: KeyPairSigner; looseMode: boolean }> {
   let raw: string;
   let mode: number;

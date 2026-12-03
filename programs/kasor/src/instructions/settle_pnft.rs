@@ -164,8 +164,6 @@ pub fn settle_pnft_handler(
         &a.destination_owner.key(),
         KasorError::WrongDestinationToken,
     )?;
-    // The close is paid to the account the policy names now; a Collector Crypt change of the policy is picked up at the
-    // next sale.
     check_keys_eq!(
         policy_rent_destination(&a.cc_policy, &a.config.cc_program)?,
         a.rent_destination.key(),

@@ -1,15 +1,7 @@
-// The shape of Your Cards the last time it loaded in this browser: how many rows each section had, in order (the Sold
-// section last). The skeleton draws the same sections and rows, so on a return visit nothing moves when the list arrives.
-
 type Store = Pick<Storage, "getItem" | "setItem">;
 
 const key = (wallet: string) => `kasor:yours-shape:${wallet}`;
-/**
- * A first visit, or nothing remembered: one section of one row, the list of a Player who has kept their first Card. The
- * server paints this before the browser can read its storage, so two rows shifted the footer by a row for the commonest list.
- */
 export const DEFAULT_SHAPE: readonly number[] = [1];
-/** More rows than this are below the fold anyway. */
 const MAX_ROWS = 6;
 
 export function readShape(store: Store, wallet: string | undefined): readonly number[] {
@@ -28,7 +20,6 @@ export function readShape(store: Store, wallet: string | undefined): readonly nu
 
 const LAST = "kasor:yours-last";
 
-/** The wallet whose list showed last in this browser: the skeleton's stand-in while a remembered wallet reconnects. */
 export function lastListWallet(store: Store): string | undefined {
   try {
     return store.getItem(LAST) ?? undefined;
@@ -41,16 +32,9 @@ export function saveShape(store: Store, wallet: string, counts: readonly number[
   try {
     store.setItem(key(wallet), JSON.stringify(counts.filter((n) => n > 0)));
     store.setItem(LAST, wallet);
-  } catch {
-    // Storage blocked: the next skeleton is the default one.
-  }
+  } catch {}
 }
 
-/**
- * The measured heights of the list the last time it showed at this window width: the tiles' row and each section's box, in
- * order. With them the skeleton draws the very boxes the list fills, so nothing below moves when it arrives (QA 2026-11-27,
- * defect 6: rows of different kinds are 152 to 186 px tall, a skeleton row 166). Kept only for the width they were measured at.
- */
 export type YoursSizes = { tiles: number; cards: readonly number[] };
 
 const sizesKey = (wallet: string) => `kasor:yours-sizes:${wallet}`;
@@ -72,7 +56,6 @@ export function readSizes(
     const cards = Array.isArray(saved.cards)
       ? saved.cards.filter((n): n is number => typeof n === "number" && n > 0)
       : [];
-    // the skeleton draws at most the first sections (`readShape`); their heights are the first ones measured
     return cards.length >= sections && saved.tiles > 0
       ? { tiles: saved.tiles, cards: cards.slice(0, sections) }
       : undefined;
@@ -84,7 +67,5 @@ export function readSizes(
 export function saveSizes(store: Store, wallet: string, width: number, sizes: YoursSizes): void {
   try {
     store.setItem(sizesKey(wallet), JSON.stringify({ width, tiles: sizes.tiles, cards: sizes.cards }));
-  } catch {
-    // Storage blocked: the next skeleton uses its own row heights.
-  }
+  } catch {}
 }

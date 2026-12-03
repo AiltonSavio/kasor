@@ -114,7 +114,6 @@ describe("the list of allowed wallets and the email directory", () => {
     expect(problems(() => loadAttestorConfig({ ...without, ALLOWED_PLAYERS: "" })).join()).toContain(
       "ALLOWED_PLAYERS",
     );
-    // the wrong spelling of the name is the same as absent
     expect(problems(() => loadAttestorConfig({ ...without, ALLOWED_PLAYER: "*" })).join()).toContain(
       "ALLOWED_PLAYERS",
     );

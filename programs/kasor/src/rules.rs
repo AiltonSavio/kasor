@@ -1,31 +1,23 @@
-//! The pure rules of a Settle: who may call at what price, and how the payout splits.
 use crate::errors::{check, KasorError};
 use crate::state::{GRACE_SECS, STANDARD_WINDOW_SECS};
 use anchor_lang::prelude::*;
 
-/// `floor(amount * bps / 10_000)`, exact for every input, without a 128-bit division (the compiler's routine for one
-/// costs the program about 5 KB). With `amount = q * 10_000 + r`, the product is `q * bps * 10_000 + r * bps`, so the
-/// quotient is `q * bps + floor(r * bps / 10_000)`. `r * bps` is below 2^30 and `q * bps` below 2^80: nothing saturates.
 pub fn share_of(amount: u64, bps: u16) -> u128 {
     let (whole, rest) = split(amount, bps);
     whole.saturating_add(u128::from(rest / 10_000))
 }
 
-/// `ceil(amount * bps / 10_000)`, exact for every input: `q * bps + ceil(r * bps / 10_000)`.
 pub fn share_of_rounded_up(amount: u64, bps: u16) -> u128 {
     let (whole, rest) = split(amount, bps);
     whole.saturating_add(u128::from(rest.div_ceil(10_000)))
 }
 
-/// `(q * bps, r * bps)` for `amount = q * 10_000 + r`.
 fn split(amount: u64, bps: u16) -> (u128, u64) {
     let whole = u128::from(amount / 10_000).saturating_mul(u128::from(bps));
     let rest = (amount % 10_000).saturating_mul(u64::from(bps));
     (whole, rest)
 }
 
-/// The Loan's Player may Settle at any time at a price that covers the debt. Anyone else may from the Deadline on at
-/// or above the Floor, and from `recovery_at` on at any price that covers the debt.
 pub fn check_caller_and_price(
     caller_is_player: bool,
     now: i64,
@@ -45,16 +37,12 @@ pub fn check_caller_and_price(
     Ok(())
 }
 
-/// How the Custody's USDC account is emptied after a sale.
 pub struct Payout {
     pub to_pool: u64,
-    /// Everything else in the account: the Quote's surplus over the debt and any balance that was there before.
     pub to_player_side: u64,
     pub prior_balance: u64,
 }
 
-/// The account went from `before` to `after`; the increase must be exactly `price`. The Pool gets the debt and the
-/// Player's side gets the rest of the whole balance.
 pub fn payout(before: u64, after: u64, price: u64, debt: u64) -> Result<Payout> {
     payout_checked(before, after, price, debt).map_err(Into::into)
 }
@@ -81,8 +69,6 @@ fn payout_checked(
     })
 }
 
-/// When a Loan can be forfeited: the Grace Period after the later of the Buyback Window's end and 72 hours after the
-/// Draw, so on mainnet never earlier than ten days after the Draw, whatever window end the Attestor stated.
 pub fn forfeit_start(window_end: i64, drawn_at: i64) -> Result<i64> {
     forfeit_start_checked(window_end, drawn_at).map_err(Into::into)
 }

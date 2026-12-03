@@ -1,4 +1,3 @@
-/** The three parts of the value bar as fractions of the insured value, each capped at the whole. */
 export function valueBar(v: { insured: number; buyback: number; borrowUpTo: number }): {
   borrow: number;
   buyback: number;

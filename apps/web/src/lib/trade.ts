@@ -4,50 +4,29 @@ import { MARKETS, type MarketKey, marketOf } from "./markets";
 
 export type TradeStatus = "requested" | "open" | "closed";
 
-/**
- * The perp trade a Loan paid for. On devnet it is practice (`simulated`): no order exists anywhere. On mainnet it is a real
- * order on Phoenix, and `phoenix` holds what Phoenix answered. Either has three states: requested (sent, no price yet), open
- * (filled at an entry price) and closed (exited at an exit price).
- */
 export type SimulatedTrade = {
   simulated: boolean;
-  /**
-   * A real Phoenix trade: the wallet whose main Phoenix account holds it, the open's signature, its size in lots and Phoenix's
-   * liquidation price (USD micro-units). An order that may have gone through has only its owner (and signature) until Phoenix
-   * shows the position. Numbers are decimal strings: `lots` in Phoenix base lots, `liquidation` in USD micro-units, the
-   * amounts below in USDC base units.
-   */
   phoenix?: {
     owner: string;
     signature?: string;
     lots?: string;
     liquidation?: string;
-    /** What the main account held before the open's deposit: it stays on Phoenix when the trade's USDC comes back. */
     collateralBefore?: string;
-    /** The Player's close, made from the Loan. */
     close?: string;
-    /** Phoenix liquidated the position. */
     liquidated?: boolean;
-    /** The trade's USDC still on Phoenix after it closed, when the withdraw did not go through. */
     left?: string;
-    /** A withdraw whose answer was lost: what it asked for and when (ms). It may have landed, so it is not sent again soon. */
     sent?: { amount: string; at: number };
-    /** What came back to the wallet, read from the withdraw's transaction, and that transaction. */
     returned?: string;
     withdraw?: string;
   };
   card: string;
-  /** The Loan the trade was made with: a Card can back several Loans, one after another. */
   loanNumber: bigint;
-  /** The perp market the trade follows. A trade remembered before markets existed has none and reads as the default. */
   market: MarketKey;
   side: Side;
   leverage: number;
-  /** USDC base units drawn: the collateral. */
   collateral: bigint;
   status: TradeStatus;
   requestedAt: number;
-  /** Entry price in USD micro-units (1e6); set when the order fills. */
   entryPrice?: bigint;
   filledAt?: number;
   exitPrice?: bigint;
@@ -74,7 +53,6 @@ export async function fetchMarketPrice(market: MarketKey): Promise<bigint> {
   return parseCoinbasePrice(await res.json());
 }
 
-/** A trade with an entry price. */
 export type FilledTrade = SimulatedTrade & { entryPrice: bigint };
 
 export function requestSimulatedTrade(input: {
@@ -109,7 +87,6 @@ export function closeTrade(trade: SimulatedTrade, price: bigint, now: number): F
   return { ...trade, status: "closed", exitPrice: price, closedAt: now, entryPrice: trade.entryPrice };
 }
 
-/** Request and fill in one step, for callers that already have the price. */
 export function openSimulatedTrade(input: {
   card: string;
   loanNumber: bigint;
@@ -123,13 +100,11 @@ export function openSimulatedTrade(input: {
   return fillTrade(requestSimulatedTrade(input), input.entryPrice, input.now);
 }
 
-/** The position is liquidated when the loss reaches the collateral: a move of 1/leverage against the entry. */
 export function liquidationPriceOf(side: Side, leverage: number, entry: bigint): bigint {
   const move = entry / BigInt(leverage);
   return side === "long" ? entry - move : entry + move;
 }
 
-/** What a trade will look like if it fills at `price` now: entry, size and liquidation, from the same rule the live Card uses. */
 export function tradeQuote(input: {
   side: Side;
   leverage: number;
@@ -144,10 +119,8 @@ export function tradeQuote(input: {
   };
 }
 
-/** `liquidationPrice` is undefined for a Phoenix position Phoenix reports no liquidation price for. */
 export type Mark = { pnl: bigint; value: bigint; liquidationPrice: bigint | undefined };
 
-/** Profit or loss, position value and liquidation price of a trade at `price`, in USDC base units / USD micro-units. */
 export function markTrade(trade: FilledTrade, price: bigint): Mark {
   const size = trade.collateral * BigInt(trade.leverage);
   const direction = trade.side === "long" ? 1n : -1n;
@@ -178,12 +151,9 @@ export function saveTrade(trade: SimulatedTrade): void {
     };
     localStorage.setItem(loanKey("simulated-trade", trade), JSON.stringify(stored));
     rememberLastLoan({ card: trade.card, loanNumber: trade.loanNumber });
-  } catch {
-    // storage can be blocked; the trade is then not remembered
-  }
+  } catch {}
 }
 
-/** Reads a saved trade; one saved by the first build (no status) is an open trade. */
 export function parseStoredTrade(raw: string): SimulatedTrade {
   const s = JSON.parse(raw) as Stored & { openedAt?: number };
   return {
@@ -198,7 +168,6 @@ export function parseStoredTrade(raw: string): SimulatedTrade {
   };
 }
 
-/** The trade made with this Loan. */
 export function loadTrade(ref: LoanRef): SimulatedTrade | undefined {
   try {
     const raw = localStorage.getItem(loanKey("simulated-trade", ref));
@@ -208,10 +177,6 @@ export function loadTrade(ref: LoanRef): SimulatedTrade | undefined {
   }
 }
 
-/**
- * What a closed real trade gave back, in USDC base units: what reached the wallet, or what is left of it on Phoenix. Its result
- * against the collateral counts every fee. Undefined for practice and for a trade not settled yet.
- */
 export function realBack(trade: SimulatedTrade): bigint | undefined {
   if (trade.simulated || trade.status !== "closed" || !trade.phoenix) return undefined;
   const { returned, left } = trade.phoenix;
@@ -219,7 +184,6 @@ export function realBack(trade: SimulatedTrade): bigint | undefined {
   return BigInt(returned ?? "0") + BigInt(left ?? "0");
 }
 
-/** Whether a trade has an entry price to mark against. */
 export function isFilled(trade: SimulatedTrade): trade is FilledTrade {
   return trade.entryPrice !== undefined;
 }

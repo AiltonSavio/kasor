@@ -28,9 +28,6 @@ describe("a page transition skipped by the next one", () => {
   });
 });
 
-// Ailton's Seeker, 2026-11-29: "whenever I enter the pack ripping screen, there's a weird blink that happens after a few seconds".
-// The rip moved to the Card's address as a View Transition, so the whole window (the rip included) was captured, cross-faded and
-// shifted 6 to 8 px for one frame and faded back.
 describe("a page change while the rip covers the window", () => {
   afterEach(() => vi.unstubAllGlobals());
 

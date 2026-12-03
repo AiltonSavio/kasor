@@ -1,7 +1,3 @@
-/**
- * The Player's close on Phoenix and the withdraw that brings the USDC back, built with Rise like the open (load it with
- * `await import("./phoenixClose")`). Two transactions: the withdraw's amount is only known once the close has filled.
- */
 import {
   type Authority,
   buildWithdrawIxsResolved,
@@ -27,10 +23,6 @@ import {
   tokenAccounts,
 } from "./phoenixOpen";
 
-/**
- * Closes the Player's position in `market`: a reduce-only market order on the other side for all its `lots`, all or nothing,
- * within the open's slippage of `price`, through Flight with Kasor's builder. Reduce-only, so it can never open a position.
- */
 export async function phoenixCloseInstructions(
   exchange: PhoenixExchange,
   input: { wallet: Address; market: MarketKey; side: Side; lots: bigint; price: bigint },
@@ -53,7 +45,6 @@ export async function phoenixCloseInstructions(
   ];
 }
 
-/** Takes `amount` (USDC base units) out of the Player's main Phoenix account and back to USDC in their wallet, through Ember. */
 export async function phoenixWithdrawInstructions(
   exchange: PhoenixExchange,
   input: { wallet: Address; amount: bigint },
@@ -82,11 +73,6 @@ export async function phoenixWithdrawInstructions(
   return [MOST_COMPUTE, ...(withdraw.instructions as Instruction[])];
 }
 
-/**
- * Solana's most compute for one transaction (1.4M units). Phoenix checks the whole cross-margined account on each close and
- * withdraw: on mainnet (2026-12-01) closing 1 lot in an account with about 90 positions took 1,260,246 units, past the 200,000
- * a transaction gets by default. Without a priority price the limit costs nothing.
- */
 const MOST_COMPUTE: Instruction = {
   programAddress: address("ComputeBudget111111111111111111111111111111"),
   accounts: [],

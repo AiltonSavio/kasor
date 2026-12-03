@@ -4,7 +4,6 @@ export type Stats = { open: bigint; last: bigint };
 
 const MICRO = 1_000_000;
 
-/** Coinbase's 24-hour stats: the price 24 hours ago (`open`) and the last price, in USD micro-units. */
 export function parseStats(body: unknown): Stats | undefined {
   const b = body as { open?: unknown; last?: unknown };
   const open = Number(b?.open);
@@ -13,7 +12,6 @@ export function parseStats(body: unknown): Stats | undefined {
   return { open: BigInt(Math.round(open * MICRO)), last: BigInt(Math.round(last * MICRO)) };
 }
 
-/** The 24-hour change as a fraction: 0.045 is up 4.5%. */
 export function statsChange(stats: Stats): number {
   return Number(stats.last - stats.open) / Number(stats.open);
 }

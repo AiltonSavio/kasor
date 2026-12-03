@@ -1,15 +1,4 @@
-// A real-browser check of the navigation (ticket 97): the phone's tab bar and the wide screen's header links.
-//   - a phone (390x844): the bar is a navigation of three links with 44 px targets; it marks where the Player is; at the end
-//     of a long page the last row stands above it; a pinned bar stands on it; a tap on another tab opens it and a tap on
-//     the current tab scrolls its screen to the top; How it works puts the bar away and closing it brings the bar back;
-//     Your Cards with no wallet points to a pack;
-//   - a wide screen (1440x900): no bar; the header holds the same three links, the current one marked, and the wallet
-//     button stays last.
-//
 //   BASE_URL=http://localhost:3112 [SHOT_DIR=<folder>] node scripts/check-nav.mjs
-//
-// Starts its own headless Chromium; the dev server must already be running (the fixture screens are dev only). Exits 1 if
-// any check fails.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { attachTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
@@ -33,7 +22,6 @@ const open = async (path, ready = `!!document.querySelector(".tabbar")`) => {
   await sleep(600);
   return ok;
 };
-/** The bar as the page draws it: its box, whether it can be seen and reached, its links and which is marked. */
 const BAR = `(() => {
   const bar = document.querySelector(".tabbar");
   if (!bar) return null;
@@ -50,7 +38,6 @@ const BAR = `(() => {
 })()`;
 const bar = () => tab.js(BAR);
 const marked = (b) => b.links.filter((l) => l.current).map((l) => `${l.href}=${l.current}`).join();
-/** At the end of the page: the bottom of the last thing a Player reads or taps, and the top of the highest bar fixed to the window's bottom. */
 const END = `(async () => {
   scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
   await new Promise((r) => setTimeout(r, 300));
@@ -63,7 +50,6 @@ const END = `(async () => {
   return { last: Math.round(last), barTop: Math.round(Math.min(...tops)), scrolled: Math.round(scrollY) };
 })()`;
 
-// ---- a phone ----
 await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 await tab.send("Page.navigate", { url: `${BASE}/terms` });
@@ -98,7 +84,6 @@ for (const [label, path, mark] of [
   await shot(`phone-${label.toLowerCase().replace(" ", "-")}.png`);
 }
 
-// a screen under a tab, with a bar pinned to the bottom
 check("phone: a Card's screen opens (fixture)", await open("/dev/screens/owned", `!!document.querySelector(".pinned-bar")`));
 b = await bar();
 check("phone: a screen under a tab marks the tab as its section", marked(b) === "/cards=true", marked(b));
@@ -108,7 +93,6 @@ await shot("phone-card.png");
 end = await tab.js(END);
 check("phone: at the end of that screen the last row stands above both bars", end.last <= end.barTop, JSON.stringify(end));
 
-// the current tab scrolls its screen to the top (a short window, so the list scrolls)
 await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 520, deviceScaleFactor: 3, mobile: true });
 check("phone: Your Cards opens (fixture)", await open("/dev/screens/yours"));
 await tab.js(`scrollTo({ top: 400, behavior: "instant" }); 1`);
@@ -119,7 +103,6 @@ const atTop = await tab.waitFor(`scrollY === 0`, 5000);
 check("phone: a tap on the current tab scrolls its screen to the top and stays on it", before > 0 && atTop && (await tab.js(`location.pathname`)) === "/dev/screens/yours", `scrolled ${before} before`);
 await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
 
-// a full-screen flow puts the bar away
 check("phone: the terms open again", await open("/terms"));
 await tab.tap(`[...document.querySelectorAll("footer button")].find((el) => el.textContent.trim() === "How it works: Borrow")`);
 const story = await tab.waitFor(`!!document.querySelector("dialog.story[open]")`, 15_000);
@@ -136,7 +119,6 @@ await sleep(300);
 b = await bar();
 check("phone: closing it brings the bar back", closed && b.shown && !b.inert, JSON.stringify({ closed, shown: b.shown, inert: b.inert }));
 
-// ---- a wide screen ----
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 for (const [label, path, mark] of [

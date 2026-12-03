@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// A remembered wallet that does not come back is forgotten, with its address. Otherwise every reload would draw Your Cards
-// and the address from the first paint (the head's script reads both) and then drop to Connect wallet: a jump of the header
-// on every load.
 import type { Address } from "@solana/kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -30,7 +27,6 @@ function Grab() {
   return null;
 }
 
-/** Loads the page with `kind` remembered and waits until the app knows whether the wallet came back. */
 async function load(kind: "demo" | "dev") {
   localStorage.setItem("kasor:wallet", kind);
   localStorage.setItem(WALLET_ADDRESS_KEY, ADDRESS);
@@ -45,7 +41,6 @@ async function load(kind: "demo" | "dev") {
   await vi.waitFor(() => expect(seen.restoring).toBe(false));
 }
 
-/** What the next load's first paint would draw, by the head's script. */
 function nextFirstPaint() {
   delete document.documentElement.dataset.wallet;
   new Function(headerHintScript({ demo: true, dev: true }))();

@@ -1,6 +1,3 @@
-// The Settle Bot for a legacy NFT Loan (standard 2): the same rules as for a pNFT (Settle first, a Quote must be valid to count
-// as under the debt, nothing is forfeited while a Settle's outcome is unknown), with the legacy instructions, no rule set, and
-// no dependence on LEGACY_NFT_ENABLED: that switch stops new Draws only, and the Bot is never told it.
 import {
   FORFEIT_LEGACY_DISCRIMINATOR,
   findPnftMetadataAddress,
@@ -21,7 +18,6 @@ const OTHER_RENT = address("HZ5diKa4mpoTfoWvCqZcvs2bcx396VcDt7Agf62u66DV");
 const START = Number(forfeitStart(BigInt(T0 + 3_600), BigInt(T0 - 900)));
 const SEND = START + 45;
 
-/** A Quote of Collector Crypt's shape; `null` for one that does not say what kind of Card it is for. */
 const quoteAt = (price: string, standard: string | null = "nft"): QuoteOutcome => {
   const { standard: _own, ...rest } = REAL_QUOTE as typeof REAL_QUOTE & { standard?: string };
   return {
@@ -265,13 +261,11 @@ describe("a legacy Card whose token account is frozen in Custody", () => {
     expect(told[0]?.text).toContain("frozen in Custody");
     expect(told[0]?.text).toContain("Token Metadata may have changed");
     expect(told[0]?.text).toContain("a person must look");
-    // the usual retry backoff (15 to 300 seconds) passes: nothing more is sent
     for (const later of [650, 800, 1_500]) {
       h.at(later);
       await h.bot.tick();
     }
     expect(h.sent).toHaveLength(1);
-    // the forfeiture time passes, far more than an hour later: the Settle is tried again, and never a forfeiture
     h.now = SEND + 10;
     await h.bot.tick();
     expect(h.sent).toHaveLength(2);

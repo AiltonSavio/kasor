@@ -48,31 +48,23 @@ export interface BlockhashLifetime {
   lastValidBlockHeight: bigint;
 }
 
-/** What the Attestor reads from the chain. */
 export interface Chain {
   getConfig(): Promise<Config>;
   getLoan(address: Address): Promise<Loan | null>;
-  /** At `confirmed`; `finalized` for what must not change under a fork, such as the entries of a lookup table. */
   getAccount(address: Address, options?: { finalized?: boolean }): Promise<RawAccount | null>;
   getLatestBlockhash(): Promise<BlockhashLifetime>;
 }
 
 export type SendResult =
   | { ok: true; signature: string }
-  /**
-   * The transaction was sent but its outcome is not known: `signature` and the last block height its blockhash is valid
-   * for let the caller find out later with `signatureStatus`.
-   */
   | {
       ok: false;
       error: string;
       programError?: string;
       uncertain: { signature: string; lastValidBlockHeight: bigint };
     }
-  /** `programError` is the name of our program's error when the transaction failed in it. */
   | { ok: false; error: string; programError?: string; uncertain?: undefined };
 
-/** How a Loan that is gone ended, from the exit event in its last transaction. */
 export type LoanExit =
   | {
       kind: "forfeited";
@@ -85,50 +77,32 @@ export type LoanExit =
   | { kind: "settled"; signature: string; caller: Address; price: bigint }
   | { kind: "reclaimed"; signature: string };
 
-/** What the Settle Bot reads and sends. */
 export interface BotChain extends Chain {
   listDrawnLoans(): Promise<{ address: Address; loan: Loan }[]>;
   getBalance(address: Address): Promise<bigint>;
-  /**
-   * What became of a transaction that was sent: `confirmed`, `failed` (it failed on chain, or its blockhash expired without
-   * it ever landing, so it never will), or `unknown` (not seen yet and its blockhash is still valid).
-   */
   signatureStatus(
     signature: string,
     lastValidBlockHeight: bigint,
   ): Promise<"confirmed" | "failed" | "unknown">;
-  /** How Loan number `loanNumber` at `loan` ended, or null when the history shows no exit event. May throw when it cannot be read. */
   exitOf(loan: Address, loanNumber: bigint): Promise<LoanExit | null>;
-  /**
-   * Whether a transaction that landed for this Loan carries the Attestor's signature `attestorSignature` (base58): the proof
-   * that the Draw the Player signed is the one that was attested.
-   */
   findAttestedDraw(loan: Address, attestorSignature: string): Promise<boolean>;
-  /**
-   * Runs the transaction against the cluster without sending it (signatures are not checked): whether Token Metadata and the
-   * programs under it would accept it right now. The Bot uses it only where it has to choose between two accounts to pass.
-   */
   simulate(input: {
     feePayer: TransactionSigner;
     instructions: Instruction[];
     standard: number;
   }): Promise<SimulateResult>;
-  /** `beforeBroadcast` runs with the signature just before the transaction is sent; it is where the signature is written down. */
   send(input: {
     feePayer: TransactionSigner;
     instructions: Instruction[];
-    /** The Card's standard: it decides which lookup table the transaction is compressed with. */
     standard: number;
     beforeBroadcast?: (pending: { signature: string; lastValidBlockHeight: bigint }) => Promise<void>;
   }): Promise<SendResult>;
 }
 
-/** `failedProgram` is the program whose log line says it failed first, which is the innermost one: the cause, not its callers. */
 export type SimulateResult =
   | { ok: true }
   | { ok: false; error: string; programError?: string; failedProgram?: Address };
 
-/** The innermost program that failed in a transaction's logs: the first `Program <id> failed` line. */
 export function failedProgramFromLogs(logs: readonly string[]): Address | undefined {
   for (const line of logs) {
     const m = /^Program (\w{32,44}) failed/.exec(line);
@@ -137,15 +111,11 @@ export function failedProgramFromLogs(logs: readonly string[]): Address | undefi
   return undefined;
 }
 
-/** The most a transaction can be on the wire. */
 export const PACKET_LIMIT = 1_232;
-/** The `programError` of a send that was refused before anything left this process because the transaction does not fit. */
 export const TRANSACTION_TOO_LARGE = "transaction-too-large";
 
-/** Offset of `state` in a Loan account: the discriminator, then `version`, `bump` and `custody_bump`. */
 export const LOAN_STATE_OFFSET = 8 + 3;
 
-/** The name of our program's error in a failed transaction: Anchor's `Error Code` log line, else the `Custom` code. */
 export function programErrorName(error: unknown): string | undefined {
   const json = (() => {
     try {
@@ -163,20 +133,13 @@ export function programErrorName(error: unknown): string | undefined {
   return undefined;
 }
 
-/** The addresses a lookup table holds, to compress the Settle transaction with. */
 export async function loadLookupTable(rpcUrl: string, table: Address): Promise<Record<Address, Address[]>> {
-  // finalized: the Draws signed on it must not resolve an index a fork could take back
   const account = await fetchAddressLookupTable(createRetryingRpc(rpcUrl), table, {
     commitment: "finalized",
   });
   return { [table]: [...account.data.addresses] };
 }
 
-/**
- * Our own lookup table for programmable NFTs, loaded for use: checked first (it exists, is a table the lookup table program
- * owns, has no authority, is not deactivated, holds the program's own accounts), so a table anyone can change, such as
- * Collector Crypt's, is refused at start.
- */
 export async function loadOurPnftTable(
   rpcUrl: string,
   table: Address,
@@ -189,10 +152,6 @@ export async function loadOurPnftTable(
   return { [table]: state?.addresses ?? [] };
 }
 
-/**
- * The exit event of Loan number `loanNumber` in one transaction's logs, if it has one. A Loan address is reused when the
- * same Card is deposited again, so an event for another number is not this Loan's exit.
- */
 export function exitFromLogs(
   signature: string,
   logs: readonly string[],
@@ -226,7 +185,6 @@ export function exitFromLogs(
   return null;
 }
 
-/** The exit of Loan number `loanNumber` in a history of transactions, newest first. */
 export function exitFromHistory(
   loanNumber: bigint,
   history: readonly { signature: string; logs: readonly string[] }[],
@@ -240,16 +198,11 @@ export function exitFromHistory(
 
 export function createChain(options: {
   rpcUrl: string;
-  /** Replaces the RPC client built from `rpcUrl`; for tests. */
   rpc?: ReturnType<typeof createRetryingRpc>;
-  /** Address lookup tables (address to its addresses) a Core Card's transaction is compressed with. */
   lookupTables?: Record<Address, Address[]>;
-  /** Our own lookup table for programmable NFTs: a pNFT's transaction is compressed with this alone, never with the Core one. */
   pnftLookupTables?: Record<Address, Address[]>;
   confirmTimeoutMs?: number;
-  /** Simulate each transaction instead of sending it; `send` then reports a failure that says what the simulation found. */
   dryRun?: boolean;
-  /** Called before each wait after an HTTP 429 from the RPC endpoint (logged, never alerted). */
   onRpcRetry?: (info: { attempt: number; waitMs: number }) => void;
 }): BotChain {
   const rpc = options.rpc ?? createRetryingRpc(options.rpcUrl, { onRetry: options.onRpcRetry });
@@ -424,8 +377,6 @@ export function createChain(options: {
           };
         }
       } catch (error) {
-        // Measured by the SDK before anything is signed, broadcast or written down: a transaction that does not fit would
-        // fail at the RPC, and for a Settle that is a failure nobody should have to wait for.
         if (error instanceof TransactionTooLargeError) {
           return {
             ok: false,
@@ -439,13 +390,10 @@ export function createChain(options: {
           programError: programErrorName(error),
         };
       }
-      // Written down before it is broadcast: an error or a crash from here on leaves the outcome unknown, not lost.
       await beforeBroadcast?.({ signature, lastValidBlockHeight });
       try {
         await rpc.sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" }).send();
       } catch (error) {
-        // A refusal at the preflight simulation means the transaction never entered the cluster. Any other failure (the
-        // connection dropped, a timeout) leaves it unknown whether the cluster received it.
         const definitive = isSolanaError(
           error,
           SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
@@ -474,7 +422,6 @@ export function createChain(options: {
           if ((await rpc.getBlockHeight({ commitment: "confirmed" }).send()) > lastValidBlockHeight) break;
           await new Promise((resolve) => setTimeout(resolve, 1_000));
         }
-        // Its blockhash may have expired a moment ago: look once more before calling the outcome unknown.
         const final = await this.signatureStatus(signature, lastValidBlockHeight).catch(
           () => "unknown" as const,
         );
@@ -484,7 +431,6 @@ export function createChain(options: {
           return { ok: false, error: `${error}; it did not land before its blockhash expired` };
         return { ok: false, error, uncertain: { signature, lastValidBlockHeight } };
       } catch (error) {
-        // The transaction was broadcast and the cluster could not be asked what became of it: unknown, not failed.
         return {
           ok: false,
           error: error instanceof Error ? error.message : String(error),

@@ -165,8 +165,6 @@ fn a_reclaim_for_another_loan_number_is_refused_before_any_payment() {
     assert_eq!(s.w.h.token_balance(&s.player_token), DEBT);
 }
 
-/// Ana signs a Reclaim for Loan 1; another transaction closes that Loan; she deposits the Card again and
-/// draws Loan 2. The first Reclaim, still valid, used to repay Loan 2.
 #[test]
 fn a_reclaim_signed_for_one_loan_cannot_repay_a_later_loan_on_the_same_card() {
     let mut s = drawn();
@@ -198,7 +196,6 @@ fn a_reclaim_signed_for_one_loan_cannot_repay_a_later_loan_on_the_same_card() {
     assert_eq!(s.w.h.token_balance(&s.player_token), 100 * USDC);
 }
 
-/// Baseline for the refactor of ticket 34: the compute units of both Reclaims, printed (run with `--nocapture`).
 #[test]
 fn compute_units_of_a_reclaim() {
     let mut s = setup_with_player(fixed_player());
@@ -213,8 +210,6 @@ fn compute_units_of_a_reclaim() {
     println!("CU reclaim of a drawn Loan: {}", program_cu(&logs));
 }
 
-/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
-/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
 fn only_the_first_error(error: &str, first: &str, second: &str) {
     assert!(error.contains(first), "expected {first}, got\n{error}");
     assert!(
@@ -243,7 +238,6 @@ fn order_reclaim_checks_the_loan_number_before_the_repayment_accounts() {
     only_the_first_error(&error, "LoanNumberMismatch", "RepaymentAccountsMissing");
 }
 
-/// Core Reclaim refuses a Loan of another standard, drawn here, and leaves the Card, the Loan and the totals alone.
 #[test]
 fn a_loan_of_another_standard_is_not_reclaimed_by_the_core_instruction() {
     for standard in [1u8, 2, 255] {

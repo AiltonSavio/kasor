@@ -1,4 +1,3 @@
-// Ticket 97: the phone's tab bar and the wide screen's header links, as a Player and a screen reader meet them.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +24,6 @@ vi.mock("../src/components/WalletContext", () => ({
 const ADDRESS = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
-/** Each link of a rendered navigation: its words, its address and whether it is marked current. */
 const links = (html: string) =>
   [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/g)].map((m) => ({
     label: (m[2] ?? "").replace(/<[^>]+>/g, ""),

@@ -1,7 +1,3 @@
-// Operator commands for the purchase service (ticket 61). No second process can open the purchase file, so the operator's
-// scripts write a command as `<name>.json` into a folder only the service's user can write (written as `.tmp` and renamed,
-// so a half-written file is never read). The service applies it, writes `<name>.result.json` and removes the command.
-// A command's own id makes it apply once, whatever happens to the files.
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -36,8 +32,6 @@ export async function applyCommandFiles(
     }
     try {
       finish(await apply(command as Record<string, unknown>));
-    } catch {
-      // left in place: the next pass tries again, and the command's id keeps it from applying twice
-    }
+    } catch {}
   }
 }

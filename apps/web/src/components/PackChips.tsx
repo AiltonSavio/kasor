@@ -5,10 +5,6 @@ import type { Chip } from "@/lib/packFilter";
 import { Button } from "./Button";
 import { CategoryGlyph } from "./CategoryGlyph";
 
-/**
- * The category filter over the carousel: All, then one glass chip per category with its glyph, brass when chosen. On a phone
- * the row scrolls sideways and keeps the chosen chip in view.
- */
 export function PackChips({
   chips,
   chosen,

@@ -1,7 +1,3 @@
-//! `settle_pnft`: the three direct children `TransferV1`, SPL `CloseAccount` of the emptied pNFT token account to the
-//! policy's rent destination (bytes 1676..1708), and `cc_buyback::authorize_and_pay`, against the real `cc_buyback` and
-//! the real Token Metadata and Auth Rules binaries. The test policy holds three different keys at 72, 104 and 1676, so a
-//! wrong reader cannot pass.
 mod common;
 
 use common::*;
@@ -22,7 +18,6 @@ fn policy_key(s: &PnftSetup, at: usize) -> Pubkey {
     Pubkey::new_from_array(data[at..at + 32].try_into().unwrap())
 }
 
-/// Everything that must not move when a Settle is refused: money, the Loan, the pNFT's place, the accounts it would close.
 fn state_of(s: &PnftSetup) -> Vec<u64> {
     let mut v: Vec<u64> = watched(s).iter().map(|(_, k)| s.lamports(k)).collect();
     v.push(s.w.h.token_balance(&pool_token()));
@@ -41,8 +36,6 @@ fn state_of(s: &PnftSetup) -> Vec<u64> {
     v
 }
 
-/// A refused Settle costs its signers the fee and nothing else: the transaction's fee payer pays one signature for each
-/// signer and one for the Ed25519 verification, and the other signer's balance does not move at all.
 fn assert_only_the_fee_was_paid(
     s: &PnftSetup,
     sale: &PnftSale,
@@ -161,9 +154,6 @@ fn the_player_settles_and_every_lamport_is_accounted_for() {
         rent_before + TOKEN_ACCOUNT_RENT,
         "the emptied token account's rent went to the key at bytes 1676..1708 of the policy"
     );
-    // The Player is caller and payer: one transaction signature and the Ed25519 verification, which is charged like a
-    // signature; the Loan's rent in; the Custody's record refunded; the destination's
-    // token account and TokenRecord paid for. The receipt account was created and closed by the caller: nothing.
     assert_eq!(
         s.lamports(&player),
         before - 2 * SIGNATURE_FEE + loan_rent + NEW_RECORD_RENT
@@ -179,7 +169,6 @@ fn the_player_settles_and_every_lamport_is_accounted_for() {
 
 #[test]
 fn a_pnft_drawn_at_the_95_percent_ceiling_settles_at_the_signed_price() {
-    // USDC base units; the same amounts as the Core cases in settle.rs, through `draw_pnft` and `settle_pnft`.
     for (price, principal, fee_bps, fee, remainder) in [
         (50 * USDC, 47_500_000, 0, 0, 2_500_000),
         (50 * USDC, 47_500_000, 105, 498_750, 2_001_250),
@@ -220,7 +209,6 @@ fn a_pnft_drawn_at_the_95_percent_ceiling_settles_at_the_signed_price() {
     }
 }
 
-/// Token Metadata's own reader, in the real binary, moves a Card whose Custody record is in the older 47-byte form.
 #[test]
 fn a_card_whose_custody_record_has_47_bytes_is_settled_through_token_metadata() {
     let mut s = pnft_drawn();
@@ -247,8 +235,6 @@ fn another_wallet_may_pay_for_the_players_own_settle() {
     sale.payer = Keypair::from_bytes(&payer.to_bytes()).unwrap();
     s.settle(&sale)
         .expect("the Player's Settle with another payer");
-    // The caller (the Player) is the fee payer with two signatures and the Ed25519 verification; the other wallet receives the Custody's record and
-    // pays for the destination's token account and record.
     assert_eq!(
         s.lamports(&player),
         player_before - 3 * SIGNATURE_FEE + loan_rent
@@ -309,8 +295,6 @@ fn an_executable_player_is_credited_only_the_loans_rent_at_a_strangers_settle() 
             before + loan_rent,
             "the Player is credited the Loan's rent only (receipt exists: {receipt_exists})"
         );
-        // The stranger pays the fee and the destination's token account; the record refund and the new record cancel, and
-        // an existing receipt account's rent comes back to the stranger when it closes.
         let receipt_rent = if receipt_exists {
             TOKEN_ACCOUNT_RENT
         } else {
@@ -329,8 +313,6 @@ fn an_executable_player_is_credited_only_the_loans_rent_at_a_strangers_settle() 
     }
 }
 
-/// A stranger's Settle is paid by the stranger: another wallet's signature cannot be put to work for the receipt account
-/// and the destination's accounts of a Settle the Player never asked for.
 #[test]
 fn a_strangers_settle_must_be_paid_by_the_stranger() {
     let mut s = pnft_drawn();
@@ -386,7 +368,6 @@ fn the_rent_destination_is_the_key_at_1676_and_is_read_at_every_sale() {
         "an unrelated account",
     );
 
-    // The policy changes between two sales: the new key is the right one, the old key is refused.
     let new_key = Pubkey::new_unique();
     s.w.h.patch(&pk(POLICY), |d| {
         d[POLICY_RENT_DESTINATION_AT..POLICY_RENT_DESTINATION_AT + 32]
@@ -439,7 +420,6 @@ fn the_shared_settle_refusals_hold_for_a_pnft() {
         "a stranger below the Floor",
     );
 
-    // The destination the Quote names must be the account passed.
     let mut s = pnft_drawn();
     let sale = s.sale_by_player(FLOOR);
     let mut ixs = s.settle_ixs(&sale);
@@ -452,8 +432,6 @@ fn the_shared_settle_refusals_hold_for_a_pnft() {
 
 #[test]
 fn a_refused_buyback_rolls_the_whole_settle_back() {
-    // The Ed25519 check passes for a price one unit higher; `authorize_and_pay` refuses after the transfer and the close
-    // already ran inside this instruction.
     let mut s = pnft_drawn();
     let mut sale = s.sale_by_player(FLOOR);
     sale.signed_price = Some(FLOOR + 1);
@@ -474,7 +452,7 @@ fn a_refused_buyback_rolls_the_whole_settle_back() {
     for (i, (b, a)) in before.iter().zip(after.iter()).enumerate() {
         let name: &str = names.get(i).map_or("other state", |(n, _)| *n);
         if name == "player" {
-            continue; // the Player is the caller here: the fee is asserted above
+            continue;
         }
         assert_eq!(b, a, "{name} is unchanged after the rollback");
     }
@@ -500,7 +478,6 @@ fn a_quote_for_another_asset_is_refused() {
 
 #[test]
 fn a_loan_of_the_other_standard_is_refused_both_ways() {
-    // The Core `settle` on a pNFT Loan, by the Player.
     let mut s = pnft_drawn();
     let player = s.player_key();
     let sale = s.sale_by_player(FLOOR);
@@ -523,7 +500,6 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
     assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
 
-    // `settle_pnft` on a Core Loan.
     let mut c = drawn();
     let player = Keypair::from_bytes(&c.player.to_bytes()).unwrap();
     let k = Keys::new(
@@ -555,7 +531,6 @@ fn a_loan_of_the_other_standard_is_refused_both_ways() {
 #[test]
 fn the_settle_passes_none_or_refuses_another_account() {
     let other = Pubkey::new_unique();
-    // The Metadata names the Foundation rule set, another account is passed.
     let mut s = pnft_drawn();
     s.k.rule_set = Some(other);
     let sale = s.sale_by_player(FLOOR);
@@ -566,7 +541,6 @@ fn the_settle_passes_none_or_refuses_another_account() {
         "another account as the rule set",
     );
 
-    // Repointed to none: allowed, passed as absent, and the Settle completes.
     let mut s = pnft_drawn();
     let metadata = s.k.metadata;
     s.w.h.patch(&metadata, |d| {
@@ -596,7 +570,6 @@ fn the_destination_token_account_must_be_the_destination_owners_own() {
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
     assert_eq!(s.w.h.token_balance(&s.k.custody_token), 1);
 
-    // An existing destination token account of another mint, or with a delegate, is refused.
     for what in ["another owner", "an SPL delegate"] {
         let mut s = pnft_drawn();
         let token = ata(&pk(DESTINATION_OWNER), &s.k.mint);
@@ -657,8 +630,6 @@ fn a_real_rule_set_account_other_than_the_named_one_is_refused() {
     );
 }
 
-/// A Player's own Settle with someone else paying: the receipt account's rent is the payer's too, both ways, so a Player
-/// with little SOL (or a wallet that is an executable account) can settle when a sponsor pays everything.
 #[test]
 fn a_sponsor_pays_for_the_receipt_account_of_the_players_own_settle() {
     for receipt_exists in [false, true] {
@@ -669,7 +640,6 @@ fn a_sponsor_pays_for_the_receipt_account_of_the_players_own_settle() {
         if receipt_exists {
             set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &k.custody, 0);
         }
-        // The Player holds less than the receipt account costs.
         s.w.h
             .svm
             .set_account(
@@ -693,9 +663,6 @@ fn a_sponsor_pays_for_the_receipt_account_of_the_players_own_settle() {
             1_000_000 + loan_rent,
             "the Player is credited the Loan's rent and nothing else (receipt exists: {receipt_exists})"
         );
-        // The payer is the fee payer (two signatures and the Ed25519 check), receives the Custody's record and pays for the
-        // destination's token account and record; the receipt account is created and closed to the payer: nothing, or
-        // its rent when it already existed.
         let receipt_rent = if receipt_exists {
             TOKEN_ACCOUNT_RENT
         } else {
@@ -734,8 +701,6 @@ fn an_executable_player_can_settle_when_a_sponsor_pays() {
     );
 }
 
-/// A payer that carries data is refused whoever owns it: an account of this program, and a System-owned one (a nonce
-/// account has 80 bytes), which passes the owner test alone.
 #[test]
 fn the_payer_must_be_a_plain_wallet() {
     for (owner, what) in [
@@ -748,7 +713,6 @@ fn the_payer_must_be_a_plain_wallet() {
         let mut s = pnft_drawn();
         let mut sale = s.sale_by_player(FLOOR);
         let payer = s.funded(5_000_000_000);
-        // The payer signs but the account carries data.
         s.w.h
             .svm
             .set_account(
@@ -767,8 +731,6 @@ fn the_payer_must_be_a_plain_wallet() {
     }
 }
 
-/// The longest memo `settle_pnft` accepts is 100 bytes (Collector Crypt's buyback memos are about 50), so a Settle with a
-/// separate payer and our lookup table always fits the packet; a longer one is refused by name before anything moves.
 #[test]
 fn the_settles_memo_is_bounded_by_what_fits_the_packet() {
     let mut s = pnft_drawn();
@@ -799,7 +761,6 @@ fn the_exit_reads_the_custodys_associated_token_account_only() {
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 }
 
-/// A TokenRecord already at the destination is read and must be clean (Token Metadata leaves it as it is).
 #[test]
 fn a_destination_record_that_is_locked_or_delegated_is_refused() {
     for (what, change) in [

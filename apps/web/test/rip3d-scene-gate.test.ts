@@ -1,7 +1,3 @@
-// Ticket 57 review: the payment gate inside the 3D scene itself. A pack still being paid for is never torn, by a tap, a swipe,
-// Skip or the keyboard; a tap or a whole swipe made then is remembered and tears the pack the moment it can be torn, and a
-// swipe still under the finger at that moment carries on as a tear. The scene is made without WebGL: its own methods run on
-// the state they read.
 import { describe, expect, it } from "vitest";
 import { RipScene } from "../src/components/rip3d/rip-scene";
 import { idleTear } from "../src/lib/rip3d/tear-control";
@@ -16,10 +12,8 @@ type Gate = {
   heldSwipe?: "left" | "right";
 };
 
-/** The scene's own state, as the gate keeps it. */
 const state = (scene: RipScene) => scene as unknown as Gate;
 
-/** A scene in the state the gate reads, being paid for. */
 function payingScene(): RipScene {
   const scene = Object.create(RipScene.prototype) as RipScene;
   Object.assign(scene, {

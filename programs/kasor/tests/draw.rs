@@ -586,14 +586,6 @@ fn a_draw_with_a_fee_above_max_fee_is_refused_and_one_at_the_fee_is_not() {
     run(&mut s, &a).unwrap();
 }
 
-/// A Draw encoded as an older client wrote it is refused and changes nothing. Arguments are Borsh-positional, so each
-/// historical encoding is the current one with the later arguments removed: bytes 8..16 are `expected_loan_number`,
-/// 16 is `terms_version`, 17..25 `max_fee`, 25..33 `min_deadline`.
-///
-/// The refusal is an abort, not a named error: the shorter data shifts every later field, Borsh reads the quote memo's
-/// length from the wrong bytes and fails to allocate it, so the program panics before Anchor reports a deserialization
-/// error. The transaction fails whole; the sender loses only the fee. The test pins exactly that, so a Draw that is
-/// accepted, or that moves anything, fails it.
 fn an_older_draw_is_refused(removed: std::ops::Range<usize>, what: &str) {
     let mut s = setup();
     let mut a = Attempt::valid(&s);
@@ -626,15 +618,11 @@ fn an_older_draw_is_refused(removed: std::ops::Range<usize>, what: &str) {
     );
 }
 
-/// The Draw of `main` (no consent arguments): an old draw encoding is never accepted and changes nothing. It aborts rather
-/// than returning a named error because the shifted bytes give the quote memo a huge length; do not loosen the assertion.
 #[test]
 fn an_old_draw_encoding_of_main_is_never_accepted_and_changes_nothing() {
     an_older_draw_is_refused(16..33, "the Draw of main");
 }
 
-/// The Draw of `55626db` (terms version and fee, no Deadline): never accepted, changes nothing. It aborts rather than
-/// returning a named error because the shifted bytes give the quote memo a huge length; do not loosen the assertion.
 #[test]
 fn an_old_draw_encoding_of_55626db_is_never_accepted_and_changes_nothing() {
     an_older_draw_is_refused(25..33, "the Draw of 55626db");
@@ -664,7 +652,6 @@ fn a_draw_on_a_loan_with_an_unknown_version_is_refused() {
     }
 }
 
-/// The Player signs a Draw with `max_fee` at the fee they were shown; the admin raises the fee before it lands.
 #[test]
 fn a_draw_signed_for_one_fee_is_refused_after_the_configs_fee_is_raised() {
     let mut s = setup();
@@ -692,7 +679,6 @@ fn a_draw_signed_for_one_fee_is_refused_after_the_configs_fee_is_raised() {
     assert_eq!(s.w.h.token_balance(&s.player_token), 0);
 }
 
-/// The Deadline a plain Draw gets in these tests: 72 hours of window less the 4 hour buffer.
 const DEADLINE: i64 = NOW + 68 * HOUR;
 
 #[test]
@@ -712,7 +698,6 @@ fn a_draw_accepts_a_deadline_equal_to_min_deadline_and_refuses_one_second_above(
     assert_eq!(loan(&s.w, &s.card).unwrap().deadline, DEADLINE);
 }
 
-/// The Player signs a Draw for the Deadline they were shown; the admin then changes a setting that would move it earlier.
 #[test]
 fn a_draw_signed_for_one_deadline_is_refused_after_the_config_moves_it_earlier() {
     let changes: Vec<(&str, Limits)> = vec![
@@ -762,7 +747,6 @@ fn a_draw_signed_for_one_deadline_is_refused_after_the_config_moves_it_earlier()
     }
 }
 
-/// Baseline for the refactor of ticket 34: the compute units of a Draw, printed (run with `--nocapture`).
 #[test]
 fn compute_units_of_a_draw() {
     let mut s = setup_with_player(fixed_player());
@@ -774,8 +758,6 @@ fn compute_units_of_a_draw() {
     println!("CU draw: {}", program_cu(&logs));
 }
 
-/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
-/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
 fn only_the_first_error(error: &str, first: &str, second: &str) {
     assert!(error.contains(first), "expected {first}, got\n{error}");
     assert!(
@@ -894,8 +876,6 @@ fn order_draw_checks_the_total_cap_before_the_fee_ceiling() {
     only_the_first_error(&error, "AboveTotalCap", "FeeAboveMax");
 }
 
-/// A Loan whose standard is not Core (a pNFT, or one this program does not know) is not Drawn by the Core instruction;
-/// the Loan and the Config stay as they were, and the same Loan Draws once its standard is Core again.
 #[test]
 fn a_loan_of_another_standard_is_not_drawn_by_the_core_instruction() {
     for standard in [1u8, 2, 255] {

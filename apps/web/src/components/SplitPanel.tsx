@@ -22,10 +22,6 @@ import { CardImage } from "./CardImage";
 import { SplitIcon } from "./SplitIcon";
 import { useWallet } from "./WalletContext";
 
-/**
- * The split screen's panel (ticket 77, mockups 1A and P1): the questions, each answer's price and share of the pack's recent pulls,
- * and one button that takes the chosen answer, joining a split that is filling with it free, else opening a new one.
- */
 export function SplitPanel({
   pack,
   questions,
@@ -34,7 +30,6 @@ export function SplitPanel({
 }: {
   pack: Pack;
   questions: QuestionPrices[];
-  /** The splits filling on this pack, and when they were read (unix seconds). */
   filling: SplitSummary[];
   now: number;
 }) {
@@ -92,7 +87,6 @@ export function SplitPanel({
     : undefined;
   const chosenCard = pay?.chosen.kind === "card" ? pay.chosen.card : undefined;
   const borrowWith = pay?.cards.find((c) => c.reveal.card.address === chosenCard);
-  // the seat the Loan pays for: the free answer of the split that is filling, or the answer of a new split
   const seat =
     offer.kind === "join"
       ? { split: offer.split.address, answer: picked }
@@ -135,7 +129,6 @@ export function SplitPanel({
             }}
           >
             <SplitIcon name={q.id} size={22} />
-            {/* "Gen 1", "PSA 10": a number never starts a line of its own */}
             <span className="split-question-words">{q.title.replace(/ (?=\d)/g, "\u00a0")}</span>
           </Button>
         ))}
@@ -221,7 +214,6 @@ export function SplitPanel({
           disabled={busy}
           onClick={() => {
             const card = borrowWith.reveal.card.address;
-            // the Card's seat ticket reads the same terms and borrows at once: one press here
             pressOnArrival(card, seat, {
               price,
               imageUrl: borrowWith.reveal.card.imageUrl,
@@ -261,10 +253,6 @@ export function SplitPanel({
   );
 }
 
-/**
- * Pay with (mockup P1): the wallet with its balance, then the Player's Cards that can borrow the seat's price, side by side in
- * a strip that scrolls sideways, each with the most it can borrow.
- */
 function PayWith({
   pay,
   balance,
@@ -338,7 +326,6 @@ function PayWith({
   );
 }
 
-/** The Loan for this seat on the chosen Card: the price borrowed, its fee and its Deadline. */
 function BorrowTerms({
   reveal,
   limits,

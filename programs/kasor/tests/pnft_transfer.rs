@@ -1,5 +1,3 @@
-//! The hand-built `TransferV1` against Metaplex's published builder (`mpl-token-metadata`): the same program, the same data
-//! and every one of the 17 accounts with the same address, signer flag and writable flag, with and without a rule set.
 mod common;
 
 use common::*;

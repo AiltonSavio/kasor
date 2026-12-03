@@ -1,10 +1,3 @@
-//! Property-based and stateful LiteSVM sequence tests for `kasor`.
-//!
-//! - `pure_*` tests verify `rules`, `quote`, `state`, and `pnft_asset` invariants over full
-//!   integer / byte domains without requiring compiled `.so` binaries (run in CI `lint-and-verify`).
-//! - `stateful_*` tests drive real LiteSVM instances with randomized multi-step sequences of Core
-//!   loans, pNFT loans, `cc_stub` adversarial payouts, pool funding/withdrawals, pauses, claims,
-//!   forfeits, and clock warps, asserting solvency, cap, fee, and custody invariants at every step.
 mod common;
 
 use common::*;
@@ -37,10 +30,6 @@ fn fee_for(principal: u64, fee_bps: u16) -> u64 {
         .div_ceil(10_000);
     u64::try_from(fee).unwrap()
 }
-
-// ================================================================================================
-// Part 1: Pure Math & Decoder Property Tests (non-SBF)
-// ================================================================================================
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
@@ -92,7 +81,6 @@ proptest! {
         prop_assert!(s1 >= min_from_window);
         prop_assert_eq!(s1, min_from_draw.max(min_from_window));
 
-        // Monotonic in window_end and drawn_at.
         if w2 >= w1 {
             let sw = forfeit_start(w2, d1).unwrap();
             prop_assert!(sw >= s1);
@@ -209,7 +197,6 @@ proptest! {
                 if let Some(secs) = limits.longest_loan_secs {
                     prop_assert!((SHORTEST_LONGEST_LOAN_SECS..=limits.max_window_secs).contains(&secs));
                 }
-                // Fee at max_loan never overflows and stays bounded by 5% + 1 base unit.
                 let max_fee = fee_for(limits.max_loan, limits.fee_bps);
                 prop_assert!(limits.max_loan.checked_add(max_fee).is_some());
                 prop_assert!(max_fee <= limits.max_loan / 20 + 1);
@@ -250,10 +237,6 @@ proptest! {
         }
     }
 }
-
-// ================================================================================================
-// Part 2: Stateful Multi-Step LiteSVM State-Machine Proptest (Core Loans + Pool + Treasury + Claims)
-// ================================================================================================
 
 #[derive(Debug, Clone)]
 enum CoreOp {
@@ -395,7 +378,6 @@ impl CoreModel {
         let ix = update_config_ix(&w.admin.pubkey(), w.attestor, limits);
         w.h.send(&w.admin, &[], &[ix]).unwrap();
 
-        // Give admin plenty of USDC for funding & repaying forfeited loans.
         w.h.set_token_amount(&w.admin_token, 5_000 * USDC);
         let initial_fund = 300 * USDC;
         let ix = fund_pool_ix(&w.admin.pubkey(), &w.admin_token, initial_fund);
@@ -409,11 +391,9 @@ impl CoreModel {
         }
         let pt0 = player_token_for(&mut w, &p0.pubkey());
         let pt1 = player_token_for(&mut w, &p1.pubkey());
-        // Seed players with USDC for repayments.
         w.h.set_token_amount(&pt0, 1_000 * USDC);
         w.h.set_token_amount(&pt1, 1_000 * USDC);
 
-        // Place 3 Core cards: slot 0 & 1 owned by p0, slot 2 owned by p1.
         w.h.place_card(&p0.pubkey());
         let card0 = pk(CARD);
         let card1 = Pubkey::new_unique();
@@ -507,7 +487,6 @@ impl CoreModel {
         let cfg = config(&self.w);
         let pool_bal = self.w.h.token_balance(&pool_token());
 
-        // 1. Exact accounting conservation: pool_usdc + open_principal + forfeited_unpaid == net_funded + fees
         let lhs = u128::from(pool_bal)
             + u128::from(cfg.outstanding_principal)
             + u128::from(cfg.forfeited_unpaid);
@@ -519,7 +498,6 @@ impl CoreModel {
             cfg.outstanding_principal, cfg.forfeited_unpaid, self.total_funded, self.total_withdrawn, self.total_fees_collected
         );
 
-        // 2. Borrow cap invariant: open_principal + forfeited_unpaid <= max_outstanding
         assert!(
             cfg.outstanding_principal + cfg.forfeited_unpaid <= self.limits.max_outstanding,
             "step {step} ({op:?}): cap exceeded: open={} + forfeited={} > max={}",
@@ -528,7 +506,6 @@ impl CoreModel {
             self.limits.max_outstanding
         );
 
-        // 3. Reference-model counter parity.
         assert_eq!(
             cfg.outstanding_principal, self.outstanding_principal,
             "step {step} ({op:?}): outstanding_principal mismatch"
@@ -550,7 +527,6 @@ impl CoreModel {
             "step {step} ({op:?}): paused mismatch"
         );
 
-        // 4. Claim balances match model.
         for idx in 0..2 {
             let claim_addr = claim_token_address(&self.players[idx].pubkey());
             let actual_claim = self.w.h.token_balance_or_zero(&claim_addr);
@@ -560,7 +536,6 @@ impl CoreModel {
             );
         }
 
-        // 5. No trapped custody & exact card owner + Loan PDA parity.
         for (i, slot) in self.slots.iter().enumerate() {
             let owner = self.w.h.card_owner_of(&slot.card);
             let onchain_loan = loan(&self.w, &slot.card);
@@ -921,7 +896,6 @@ proptest! {
         ops in prop::collection::vec(core_op_strategy(), 10..=26),
     ) {
         let mut model = CoreModel::new(fee_bps);
-        // Every sequence opens at exactly 95% before exercising other operations.
         for op in [
             CoreOp::Deposit { slot: 0 },
             CoreOp::Draw {
@@ -940,10 +914,6 @@ proptest! {
         }
     }
 }
-
-// ================================================================================================
-// Part 3: cc_stub Adversarial Short-Pay + Mixed Core & pNFT Shared Cap/Custody Proptest
-// ================================================================================================
 
 #[derive(Debug, Clone, Copy)]
 enum StubMode {
@@ -998,7 +968,6 @@ proptest! {
             Just(PnftExit::ForfeitAndRepay),
         ],
     ) {
-        // Shared Config with tight cap = core_principal + pnft_principal.
         let core_principal = core_principal_usdc * USDC;
         let pnft_principal = pnft_principal_usdc * USDC;
         let cap = core_principal + pnft_principal;
@@ -1015,7 +984,6 @@ proptest! {
         );
         core.w.h.send(&core.w.admin, &[], &[ix]).unwrap();
 
-        // Draw the Core loan first.
         let mut attempt = Attempt::valid(&core).priced(60 * USDC);
         attempt.principal = core_principal;
         run(&mut core, &attempt).unwrap();
@@ -1028,18 +996,15 @@ proptest! {
         let core_collection = core.collection;
         let core_token = core.player_token;
 
-        // Add a real pNFT loan on the exact same World/Config/Pool.
         let mut s = pnft_on(core.w, Keypair::new());
         s.w.h.set_token_amount(&s.player_usdc, 200 * USDC);
         s.deposit().unwrap();
 
-        // Over-cap pNFT draw must be refused with AboveTotalCap.
         let mut over = PnftDraw::valid();
         over.principal = pnft_principal + USDC;
         over.price = 60 * USDC;
         assert_refused(s.draw(&over), "AboveTotalCap", "over-cap pNFT draw");
 
-        // Exact-cap pNFT draw succeeds.
         let mut at_cap = PnftDraw::valid();
         at_cap.principal = pnft_principal;
         at_cap.price = 60 * USDC;
@@ -1049,7 +1014,6 @@ proptest! {
         prop_assert_eq!(pnft_loan.fee, pnft_fee);
         prop_assert_eq!(config(&s.w).outstanding_principal, cap);
 
-        // Swap in cc_stub and verify every adversarial short/long/none/debit payout reverts atomically.
         s.w.h.use_stub_cc();
         let mut now = NOW;
         if !settle_by_player {
@@ -1116,14 +1080,12 @@ proptest! {
                 .h
                 .send(caller, &[], &[compute_budget_ix(400_000), ed_ix, ix]);
             refused(res, "PayoutMismatch", "cc_stub adversarial payout");
-            // Zero state or balance drift on rollback.
             prop_assert_eq!(s.w.h.token_balance(&pool_token()), pool_before);
             prop_assert_eq!(config(&s.w).outstanding_principal, cfg_before.outstanding_principal);
             prop_assert_eq!(s.w.h.card_owner_of(&core_card), custody);
             prop_assert!(loan(&s.w, &core_card).is_some());
         }
 
-        // Now settle the Core loan with `exact:` via cc_stub and verify conservation.
         qid += 1;
         let price = 60 * USDC;
         let expires_at = now + 600;
@@ -1178,7 +1140,6 @@ proptest! {
         prop_assert!(loan(&s.w, &core_card).is_none());
         prop_assert_eq!(s.w.h.card_owner_of(&core_card), pk(DESTINATION_OWNER));
 
-        // Now exit the pNFT loan via the chosen path and verify zero trapped custody + exact pool balance.
         match pnft_exit {
             PnftExit::Reclaim => {
                 let player = s.player_key();
@@ -1221,7 +1182,6 @@ proptest! {
             }
         }
 
-        // Final invariants: zero open principal, zero forfeited unpaid, zero custody token left, exact pool balance.
         let final_cfg = config(&s.w);
         prop_assert_eq!(final_cfg.outstanding_principal, 0);
         prop_assert_eq!(final_cfg.forfeited_unpaid, 0);

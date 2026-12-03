@@ -142,7 +142,6 @@ pub fn repay_forfeited_ix(
     }
 }
 
-/// A repayment that expects exactly the forfeited total the Config holds now.
 pub fn repay_forfeited_now_ix(w: &World, amount: u64) -> Instruction {
     repay_forfeited_ix(
         &w.admin.pubkey(),
@@ -219,7 +218,6 @@ pub fn world() -> World {
     }
 }
 
-/// The Config exists and the Treasury is still unset.
 pub fn initialized() -> World {
     let mut w = world();
     let ix = initialize_ix(&w.admin.pubkey(), w.attestor, default_limits());
@@ -227,7 +225,6 @@ pub fn initialized() -> World {
     w
 }
 
-/// The Config exists and the Treasury is set, as a Draw requires.
 pub fn initialized_with_treasury() -> World {
     let mut w = initialized();
     let ix = set_treasury_ix(&w.admin.pubkey(), &w.treasury.pubkey());
@@ -295,7 +292,6 @@ pub fn reclaim_ix(
     reclaim_with(player, card, collection, loan_number, None)
 }
 
-/// A Reclaim that carries the accounts needed to pay a debt: the Player's USDC account.
 pub fn reclaim_paid_ix(
     player: &Pubkey,
     card: &Pubkey,
@@ -427,7 +423,6 @@ impl Ed25519Spec {
 }
 
 impl Ed25519Spec {
-    /// Two signatures over the same message, each with its own offsets: the precompile accepts it.
     pub fn two_signatures(
         public_key: Pubkey,
         signature: [u8; 64],
@@ -467,7 +462,6 @@ pub fn compute_budget_ix(units: u32) -> Instruction {
     }
 }
 
-/// Everything `settle` needs about a Loan and a Quote. `player_destination` is only read when the Player settles.
 pub struct SettleAccounts {
     pub caller: Pubkey,
     pub player: Pubkey,

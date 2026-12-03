@@ -1,11 +1,5 @@
-// Draws through the Attestor over HTTP: gets a Quote naming the Card's Custody, asks the Attestor for the transaction,
-// signs it as the Player and sends it. A refusal is printed, not thrown. DRY_RUN=1 asks and prints, and signs nothing.
 //   PLAYER_KEY=player.json CARD=<address> PRINCIPAL_USDC=20 [ATTESTOR_URL=http://127.0.0.1:8787] [DRY_RUN=1] \
 //     [MIN_DEADLINE=<unix seconds>] pnpm devnet-attest
-// ATTESTOR_URL is the base the path `/attest` is added to: the service's own server, or `http://localhost:3111/api` for
-// the web app's route. The request carries the terms the Player accepts, as the browser sends them: this build's terms
-// version, the fee the Config implies as the most accepted, and MIN_DEADLINE as the earliest Deadline accepted (default:
-// a minute from now, which accepts any Deadline the program can set).
 import { decodeLoan, findKasorPda, KASOR_PROGRAM_ADDRESS, TERMS_VERSION } from "@kasor/sdk";
 import { fetchEncodedAccount } from "@solana/kit";
 import { createCollectorCrypt } from "../src/cc";

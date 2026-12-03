@@ -1,4 +1,3 @@
-// The browser that reserved a pack gives it up before the wallet signed (ticket 61).
 import { packRoutes } from "@/server/purchases/packRoutes";
 
 export const runtime = "nodejs";

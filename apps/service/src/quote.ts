@@ -12,7 +12,6 @@ import {
 
 export const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");
 
-/** The least a Quote must have left when the Attestor signs, unless `QUOTE_MIN_LIFETIME_SECS` is set. The browser waits for a fresh Quote below it plus a margin. */
 export const QUOTE_MIN_LIFETIME_SECS = 60;
 
 const DIGITS = /^\d{1,20}$/;
@@ -29,7 +28,6 @@ const i64 = (value: bigint) => {
   return out;
 };
 
-/** The 32 bytes Collector Crypt signs for a Quote; the same hash the program rebuilds at Draw. */
 export function quoteDigest(input: {
   ccProgram: Address;
   seller: Address;
@@ -57,7 +55,6 @@ export function quoteDigest(input: {
     .digest();
 }
 
-/** The 32-byte message of an Ed25519 verification instruction that verifies one signature; null for any other shape. */
 export function ed25519Message(data: Uint8Array): Uint8Array | null {
   if (data.length < 16 || data[0] !== 1) return null;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -67,10 +64,6 @@ export function ed25519Message(data: Uint8Array): Uint8Array | null {
   return data.slice(offset, offset + size);
 }
 
-/**
- * Reads the `quote` object of a Collector Crypt response (or the whole response) into the fields a Draw needs.
- * Returns what is wrong when it cannot.
- */
 export function parseQuote(
   raw: unknown,
 ): { quote: CollectorCryptQuote & { treasury?: string; standard?: string } } | { error: string } {
@@ -118,7 +111,6 @@ export function parseQuote(
   };
 }
 
-/** The Quote as the shared Draw check compares it: numbers as bigint, and the Ed25519 data as Collector Crypt gave it. */
 export function expectedQuote(quote: CollectorCryptQuote) {
   return {
     price: BigInt(quote.price),
@@ -141,7 +133,6 @@ export function readPolicySigner(data: Uint8Array): Address | null {
 
 const THIS_INSTRUCTION = 0xffff;
 
-/** The signature, public key and message of an Ed25519 verification instruction that verifies one signature in itself. */
 export function ed25519Parts(
   data: Uint8Array,
 ): { publicKey: Uint8Array; signature: Uint8Array; message: Uint8Array } | null {
@@ -160,7 +151,6 @@ export function ed25519Parts(
   };
 }
 
-/** True when the Quote's signed message is the digest of this Custody, this Card and the Quote's own fields. */
 export function quoteIsForCustody(
   quote: CollectorCryptQuote,
   context: { ccProgram: Address; usdcMint: Address; custody: Address; card: Address },
@@ -177,11 +167,6 @@ export function quoteIsForCustody(
   return Buffer.compare(Buffer.from(message), Buffer.from(digest)) === 0;
 }
 
-/**
- * Why a Quote is not good enough to settle on, or null when it is: it names this Custody and this Card, it is signed by
- * the quote signer in the policy account, it has not expired and its price is above zero. A Quote that fails any of these
- * says nothing about whether Collector Crypt will buy the Card, so the Bot never forfeits on it.
- */
 export async function quoteProblem(
   quote: CollectorCryptQuote,
   context: {
@@ -189,9 +174,7 @@ export async function quoteProblem(
     usdcMint: Address;
     custody: Address;
     card: Address;
-    /** The data of the `cc_buyback` policy account, or null when it could not be read. */
     policyData: Uint8Array | null;
-    /** Unix seconds. */
     now: number;
   },
 ): Promise<string | null> {

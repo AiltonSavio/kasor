@@ -1,6 +1,3 @@
-// The server's record of each split it signed (ticket 77): one JSON line per split, appended before the Player is handed
-// the transaction. The chain holds only hashes of the machine and the question; this file names them. A line that cannot
-// be read is skipped and reported: the runner refunds and reimburses from the chain alone, so one bad line never stops it.
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { SplitRecord } from "./open";
 import type { BuyTries } from "./runner";
@@ -14,7 +11,6 @@ export function splitRecords(
     try {
       text = existsSync(file) ? readFileSync(file, "utf8") : "";
     } catch (error) {
-      // no record is read: the runner still refunds and reimburses from the chain alone
       alert("split-records-unreadable", { error: String(error) });
       return [];
     }
@@ -39,12 +35,10 @@ export function splitRecords(
   };
   return {
     put: async (record: SplitRecord) => appendFileSync(file, `${JSON.stringify(record)}\n`, { mode: 0o600 }),
-    /** By the question hash in hex, as the split holds it on chain. */
     byQuestion: (questionHex: string) => all().find((r) => r.question === questionHex),
   };
 }
 
-/** How many packs each split has asked for, by split address, kept in one small JSON file across restarts. */
 export function buyTriesFile(
   file: string,
   alert: (event: string, detail?: Record<string, unknown>) => void = () => {},
@@ -67,7 +61,6 @@ export function buyTriesFile(
       throw new Error("a split's count is not a whole number of tries");
     }
   } catch (error) {
-    // counts that cannot be read are not reset to zero: no split asks for another pack until a person looks
     broken = true;
     alert("split-tries-unreadable", { error: String(error) });
   }

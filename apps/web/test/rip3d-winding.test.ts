@@ -21,7 +21,6 @@ describe("the wrap: the ribbon's leading end lays the band down round the slab",
     const heads = [0.2, 0.4, 0.6, 0.8, 1].map((f) => windingAt(WRAP_START_MS + f * WRAP_MS, marks).head);
     for (let i = 1; i < heads.length; i++) expect(heads[i]!).toBeGreaterThan(heads[i - 1]!);
     expect(windingAt(WRAP_START_MS + WRAP_MS, marks).head).toBe(1);
-    // the band never changes size: it is the coil's own radius all through the wrap
     for (const f of [0.3, 0.6, 1]) {
       for (const p of at(WRAP_START_MS + f * WRAP_MS).points.filter((_, i) => i > 60)) {
         const r = Math.hypot(p[0], p[2]);
@@ -42,7 +41,6 @@ describe("the rest: it does not sway, wobble or tighten", () => {
     const a = at(REST + 100);
     const b = at(REST + 1000);
     for (let i = 0; i < a.points.length; i++) expect(dist(a.points[i]!, b.points[i]!)).toBeLessThan(1e-9);
-    // the prices do flow
     expect(b.uv[50]!).not.toBeCloseTo(a.uv[50]!, 3);
   });
 
@@ -77,7 +75,6 @@ describe("smooth motion: no jitter at any point of the ribbon", () => {
       if (lastSecond) jerk = Math.max(jerk, ...second.map((v, i) => Math.abs(v - lastSecond![i]!)));
       lastSecond = second;
     }
-    // slab widths per frame squared: a ribbon carried round at a steady pace turns about 0.1; anything twitchy is far above
     expect(worst).toBeLessThan(0.12);
     expect(jerk).toBeLessThan(0.06);
   });
@@ -102,7 +99,6 @@ describe("the unspooling into the crown", () => {
   it("starts just before the turn, and the card is clear before the face has turned", () => {
     expect(windingAt(flipStartMs - 1000, marks).release).toBe(0);
     expect(windingAt(flipStartMs - 200, marks).release).toBeGreaterThan(0);
-    // by the middle of the turn (about 0.4 of the flip) every turn has left the card
     expect(windingAt(flipStartMs + 0.4 * 1300, marks).release).toBeGreaterThan(0.97);
     const clear = at(flipStartMs + 0.45 * 1300).points;
     for (const p of clear) expect(p[1]).toBeGreaterThan(0.5 * H - 0.35);

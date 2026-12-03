@@ -1,13 +1,3 @@
-//! Ticket 116: can Collector Crypt turn a legacy Card in the Custody into a pNFT? Report section 6 left it open: the
-//! Card's Metadata is mutable under Collector Crypt's update authority, and a migrated Card's token account would be
-//! frozen, which a legacy `TransferV1` cannot move. Run against mainnet's Token Metadata with the Card really deposited;
-//! the update authority of the Card and of its collection is swapped for a test key (PATCHED), so the test can sign what
-//! Collector Crypt's could.
-//!
-//! Answer: no. `Migrate` is removed from Token Metadata (`Removed`, 75) and `Update` refuses a new token standard
-//! (`InvalidTokenStandard`, 135), while an allowed update by the same key passes. If Metaplex ever brought migration
-//! back, the legacy Draw and exits refuse the frozen Custody account by name (`LegacyCardFrozen`, tested in each
-//! instruction's file) and the program would need a change before such a Card could leave.
 mod common;
 
 use common::*;
@@ -130,7 +120,6 @@ fn token_metadata_refuses_a_new_token_standard_from_the_update_authority() {
         assert_eq!(standard_byte(&s), (1, 0));
     }
 
-    // The control: the same key's allowed update passes, so the refusal above is about the standard, not the signer.
     let (mut s, authority) = deposited_with_update_authority();
     let key = |k: Pubkey| k.to_bytes().into();
     let ix = sdk!(UpdateAsUpdateAuthorityV2Builder::new()

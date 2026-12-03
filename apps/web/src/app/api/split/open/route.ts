@@ -5,7 +5,6 @@ import { openSplitDeps } from "@/server/packSplit/runtime";
 
 export const dynamic = "force-dynamic";
 
-/** A split is opened once; a retry or two is normal. Per network address and per Player. */
 const perIp = createLimiter({ windowMs: 60_000, max: 20 });
 const perPlayer = createLimiter({ windowMs: 10 * 60_000, max: 10 });
 
@@ -18,7 +17,6 @@ const limited = (retryAfterSecs: number) =>
     { "retry-after": String(retryAfterSecs) },
   );
 
-/** Prices the question and returns `open_split` signed by the server, for the Player to sign and send. */
 export async function POST(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   const byIp = perIp.hit(forwarded || request.headers.get("x-real-ip") || "unknown");

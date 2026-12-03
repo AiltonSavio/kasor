@@ -202,8 +202,6 @@ fn u64_at(data: &[u8], at: usize) -> u64 {
 
 #[test]
 fn maximum_draw_settles_the_signed_price_including_the_rounded_fee() {
-    // All amounts are USDC base units. 105 bps is the largest fee the Config takes at a 95% share. At 21 the share
-    // rounds down; at 20 and at 2 the fee rounds up to the entire remainder.
     for (price, principal, fee_bps, fee, remainder) in [
         (50 * USDC, 47_500_000, 0, 0, 2_500_000),
         (50 * USDC, 47_500_000, 100, 475_000, 2_025_000),
@@ -629,8 +627,6 @@ fn a_settle_is_not_blocked_by_a_pause() {
     settle(&mut s, &sale).unwrap();
 }
 
-/// Only the fixed SPL Token program ever receives the Pool authority's signature, and `cc_buyback` and Core never
-/// receive that authority at all: it is in no account list of a Settle.
 #[test]
 fn the_pool_authority_is_in_no_account_list_of_a_settle() {
     let mut s = drawn();
@@ -654,9 +650,6 @@ fn the_pool_authority_is_in_no_account_list_of_a_settle() {
     assert!(ix.accounts.iter().all(|m| m.pubkey != pool_authority));
 }
 
-/// What each account a Settle touches may be, and whether Settle must still succeed. A frozen or non-empty
-/// account is an ordinary state of USDC; an account with another owner cannot exist at an associated address on
-/// chain, so those rows only show that the program fails closed.
 #[test]
 fn what_an_adversary_can_put_in_each_account_a_settle_touches() {
     struct Case {
@@ -948,8 +941,6 @@ fn stub_snapshot(s: &Setup) -> (Vec<u8>, u64, u64, Pubkey, bool, bool) {
     )
 }
 
-/// `cc_buyback` is replaced by a double that returns success but pays the wrong amount. `settle` measures the
-/// Custody's account itself and fails, so the whole transaction reverts.
 #[test]
 fn a_cc_buyback_that_pays_the_wrong_amount_is_caught_by_settle_after_its_cpi_succeeded() {
     for prefix in ["short:", "long:", "none:", "debit:"] {
@@ -989,8 +980,6 @@ fn the_same_double_paying_exactly_settles() {
     assert!(loan(&s.w, &s.card).is_none());
 }
 
-/// A stranger who passes the Player's own USDC account, here frozen, as `player_destination` still
-/// pays the Claim account. The program never reads what a stranger passes there.
 #[test]
 fn a_stranger_who_passes_the_players_own_account_still_pays_the_claim_account() {
     let mut s = drawn();
@@ -1004,8 +993,6 @@ fn a_stranger_who_passes_the_players_own_account_still_pays_the_claim_account() 
     assert_eq!(s.w.h.token_balance(&s.player_token), player_before);
 }
 
-/// A stranger's Settle still works once a forfeiture is allowed, as long as nobody has forfeited. If it lands first, a
-/// later forfeit finds no Loan and the Card stays with Collector Crypt's destination.
 #[test]
 fn a_stranger_settles_after_the_forfeiture_opened_and_a_later_forfeit_finds_no_loan() {
     let mut s = drawn();
@@ -1036,7 +1023,6 @@ fn a_stranger_settles_after_the_forfeiture_opened_and_a_later_forfeit_finds_no_l
     assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
 }
 
-/// A version 1 Loan keeps Settle as well as Reclaim.
 #[test]
 fn a_version_1_loan_can_still_be_settled_by_its_player() {
     let mut s = drawn();
@@ -1046,8 +1032,6 @@ fn a_version_1_loan_can_still_be_settled_by_its_player() {
     assert!(loan(&s.w, &s.card).is_none());
 }
 
-/// A version 1 Loan cannot be forfeited, so a Settle after the second a forfeiture would have opened still works, for its Player and
-/// for a stranger, and pays the Player the rest.
 #[test]
 fn a_version_1_loan_is_settled_after_the_time_its_sale_would_have_opened() {
     for by_player in [true, false] {
@@ -1076,8 +1060,6 @@ fn a_version_1_loan_is_settled_after_the_time_its_sale_would_have_opened() {
     }
 }
 
-/// Loans of version 1 and version 3 keep Reclaim and Settle. Which versions are supported is one list in `state.rs`,
-/// checked over every `u8` by its unit test; this test shows the two exits work on both listed versions.
 #[test]
 fn loans_of_version_1_and_3_keep_reclaim_and_settle() {
     for version in [1u8, 3] {
@@ -1097,7 +1079,6 @@ fn loans_of_version_1_and_3_keep_reclaim_and_settle() {
     }
 }
 
-/// Reclaim and a valid Settle are both refused by name once a forfeiture has landed: the Loan no longer exists.
 #[test]
 fn after_a_forfeiture_neither_reclaim_nor_a_valid_settle_works() {
     let mut s = drawn();
@@ -1131,7 +1112,6 @@ fn after_a_forfeiture_neither_reclaim_nor_a_valid_settle_works() {
     assert_eq!(s.w.h.card_owner(), treasury);
 }
 
-/// Once a forfeiture is allowed and nobody has forfeited, the Player can still Settle with a fresh Quote.
 #[test]
 fn the_player_settles_after_the_forfeiture_opened_while_nobody_has_forfeited() {
     let mut s = drawn();
@@ -1146,7 +1126,6 @@ fn the_player_settles_after_the_forfeiture_opened_while_nobody_has_forfeited() {
     assert_eq!(s.w.h.card_owner(), pk(DESTINATION_OWNER));
 }
 
-/// Found by a mutation check: removing the version check from Settle used to break no test.
 #[test]
 fn a_loan_with_an_unknown_version_cannot_be_settled() {
     for version in [0u8, 2, 4, 255] {
@@ -1157,7 +1136,6 @@ fn a_loan_with_an_unknown_version_cannot_be_settled() {
     }
 }
 
-/// An executable Player account does not stop a stranger's Settle either (see the forfeiture test of the same kind).
 #[test]
 fn a_stranger_settles_after_the_deadline_when_the_players_account_has_become_executable() {
     let mut s = drawn();
@@ -1201,7 +1179,6 @@ fn a_stranger_settles_after_the_deadline_when_the_players_account_has_become_exe
     );
 }
 
-/// Settle reads the Config too, so it fails on a Config nobody has migrated and changes nothing.
 #[test]
 fn a_settle_fails_on_a_config_that_has_not_been_migrated() {
     let mut s = drawn();
@@ -1217,7 +1194,6 @@ fn a_settle_fails_on_a_config_that_has_not_been_migrated() {
     assert_eq!(snapshot(&s, &s.card), before);
 }
 
-/// Baseline for the refactor of ticket 34: the compute units of a Player's and of a stranger's Settle, printed.
 #[test]
 fn compute_units_of_a_settle() {
     let mut s = drawn_with_player(fixed_player());
@@ -1232,8 +1208,6 @@ fn compute_units_of_a_settle() {
     println!("CU settle by a stranger: {}", program_cu(&logs));
 }
 
-/// Characterisation (ticket 34, step 0): which error comes back when a request has two faults at once. These pin today's
-/// order of checks so a refactor can be shown to keep it. `first` must appear and `second` must not.
 fn only_the_first_error(error: &str, first: &str, second: &str) {
     assert!(error.contains(first), "expected {first}, got\n{error}");
     assert!(
@@ -1280,8 +1254,6 @@ fn order_settle_checks_the_price_before_the_destination() {
     only_the_first_error(&error, "PriceBelowDebt", "WrongDestination");
 }
 
-/// Core Settle, by the Player and by a stranger, refuses a Loan of another standard; the Card stays in the Custody and
-/// the Loan stays Drawn. The same Loan settles once its standard is Core again.
 #[test]
 fn a_loan_of_another_standard_is_not_settled_by_the_core_instruction() {
     for standard in [1u8, 2, 255] {

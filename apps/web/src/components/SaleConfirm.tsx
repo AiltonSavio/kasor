@@ -13,11 +13,6 @@ export type SaleAsk =
   /** No offer could be had; nothing can be sold from here. */
   | { phase: "failed"; message: string };
 
-/**
- * Before a Card is given up: the price Collector Crypt pays now, the Loan it repays and what is left for the Player, with a
- * last button that names the amount. Nothing is signed until that button is pressed; Back, the close button, Escape and a
- * tap outside all leave the Card and the Loan as they were.
- */
 export function SaleConfirm({
   ask,
   selling,
@@ -25,7 +20,6 @@ export function SaleConfirm({
   onBack,
 }: {
   ask: SaleAsk | undefined;
-  /** The sale has been sent: the button shows it and takes no second press. */
   selling: boolean;
   onConfirm: () => void;
   onBack: () => void;

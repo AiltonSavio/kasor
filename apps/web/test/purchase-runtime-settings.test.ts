@@ -1,5 +1,3 @@
-// Ticket 61: what must be set before a server sells packs. Anything missing means no packs, never a default.
-
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { backupNow, missingSetting as missing } from "@/server/purchases/runtime";
 import { openPurchaseStore } from "@/server/purchases/store";
 
-/** Settings as a test writes them: only the ones it cares about. */
 const missingSetting = (env: Record<string, string | undefined>, network: "devnet" | "mainnet") =>
   missing(env as unknown as NodeJS.ProcessEnv, network);
 
@@ -29,7 +26,6 @@ describe("the settings a sale needs", () => {
     expect(
       missingSetting({ ...same, PURCHASE_RPC_URL_2: "https://other.example" }, "devnet"),
     ).toBeUndefined();
-    // with nothing else set the first provider is the network's public one: naming it again is not a second provider
     expect(
       missingSetting({ ...devnet, PURCHASE_RPC_URL_2: "https://api.devnet.solana.com/" }, "devnet"),
     ).toMatch(/same provider/);
@@ -59,7 +55,6 @@ describe("the settings a sale needs", () => {
     expect(missingSetting({ ...base, PURCHASE_OPENER: "off" }, "mainnet")).toMatch(/test switch/);
     expect(missingSetting({ ...base, PURCHASE_PROVER: "off" }, "mainnet")).toMatch(/test switch/);
     expect(missingSetting({ ...base, PURCHASE_DB_INIT: undefined }, "mainnet")).toMatch(/does not exist/);
-    // everything set: still no packs until a mainnet treasury account has been captured and reviewed (ticket 16)
     expect(missingSetting(base, "mainnet")).toMatch(/treasury/);
   });
 });
@@ -80,14 +75,13 @@ describe("backups", () => {
     for (let i = 0; i < 5; i++) reserve(full, i);
     const fuller = backupNow(full, join(dir, "b"), 1_000);
     full.close();
-    // an older file is restored: it holds fewer Purchases, and is backed up many times over
     const restored = openPurchaseStore({ file: join(dir, "restored.sqlite"), network: "devnet" });
     reserve(restored, 100);
     for (let i = 0; i < 30; i++) backupNow(restored, join(dir, "b"), 2_000_000 + i * 1000);
     restored.close();
     const kept = readdirSync(join(dir, "b"));
     expect(kept).toContain(fuller.split("/").at(-1));
-    expect(kept.length).toBe(25); // the fuller one, and the newest 24
+    expect(kept.length).toBe(25);
     rmSync(dir, { recursive: true, force: true });
   });
 });

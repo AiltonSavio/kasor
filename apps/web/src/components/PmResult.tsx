@@ -5,25 +5,15 @@ import { Button } from "./Button";
 
 type Props = {
   side: "yes" | "no";
-  /** The market's result: 0 before it is posted, 1 YES, 2 NO. */
   winner: number;
-  /** The winning tokens the wallet holds in this market, from every bet on it, in USDC base units (each pays one). */
   winnings: bigint;
-  /** What the Loan owes now. */
   owed: bigint;
   isPlayer: boolean;
   busy?: boolean;
-  /** Take the winnings and repay in one approval. */
   onTake: () => void;
-  /** Open the sale's question with Collector Crypt's price. */
   onSell: () => void;
 };
 
-/**
- * A resolved bet on an open Loan, with the one tap that ends it (ticket 46). A win takes the wallet's winnings on the market and
- * repays this Card's Loan together, so the Card comes back without waiting for the Deadline's sale. A loss sells the Card now:
- * the change is the Player's today and the Pool's USDC is free again, instead of both waiting for the Deadline.
- */
 export function PmResult(p: Props) {
   if (p.winner === 0) return null;
   const won = sideWon(p.side, p.winner);

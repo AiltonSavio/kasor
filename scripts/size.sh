@@ -17,8 +17,8 @@ if [ -n "${SIZE_ARGS:-}" ] || [ "${SBPF_ARCH:-v3}" != v3 ]; then
   out=target/size-variant
   rm -rf "$out"
 fi
-# shellcheck disable=SC2086
-cargo build-sbf --tools-version v1.58 --arch "${SBPF_ARCH:-v3}" --manifest-path programs/kasor/Cargo.toml --sbf-out-dir "$out" ${SIZE_ARGS:-} >&2
+read -ra size_args <<<"${SIZE_ARGS:-}"
+cargo build-sbf --tools-version v1.58 --arch "${SBPF_ARCH:-v3}" --manifest-path programs/kasor/Cargo.toml --sbf-out-dir "$out" "${size_args[@]}" >&2
 so=$out/kasor.so
 echo "bytes $(wc -c <"$so")"
 echo "sha256 $(sha256sum "$so" | cut -d' ' -f1)"

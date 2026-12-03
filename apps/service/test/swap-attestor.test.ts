@@ -60,7 +60,6 @@ beforeAll(async () => {
   ).map((s) => s.address);
 });
 
-/** A pm-AMM `Market` account laid out as the program stores it (443 bytes), open from an hour ago for twelve hours. */
 function marketAccount(
   fields: Partial<{
     authority: Address;
@@ -82,7 +81,6 @@ function marketAccount(
   put(144, vault);
   view.setBigInt64(176, fields.start ?? NOW - 3_600n, true);
   view.setBigInt64(184, fields.end ?? NOW + 11n * 3_600n, true);
-  // l_zero, an I80F48 in a u128: 25 whole units of liquidity
   view.setBigUint64(192 + 6, fields.liquidity ?? 25n, true);
   data[312] = fields.resolved ? 1 : 0;
   data[313] = fields.resolved ? 1 : 0;
@@ -252,7 +250,6 @@ describe("a Draw that carries the Player's bet", () => {
     for (const swap of [
       { market: marketAddress, side: "yes", minOutput: "0" },
       { market: marketAddress, side: "yes", minOutput: "1.5" },
-      // one above u64::MAX: the swap's minimum is a u64
       { market: marketAddress, side: "yes", minOutput: "18446744073709551616" },
       { market: marketAddress, side: "maybe", minOutput: "1" },
       { market: "not-an-address", side: "yes", minOutput: "1" },
@@ -273,7 +270,6 @@ describe("a Draw that carries the Player's bet", () => {
       off.signs(),
     );
     const all = await pmMarketTableAddresses(decodePmMarket(marketAddress, marketAccount().data));
-    // each table fails one condition only: missing, empty, deactivated (with every address), not a lookup table
     for (const table of [
       null,
       tableAccount([]),

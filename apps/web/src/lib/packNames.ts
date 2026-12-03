@@ -1,12 +1,3 @@
-/**
- * Every pack's name, keyed by its machine code (ticket 71; Ailton picked these on 2026-11-30). A pack is named for the scene
- * engraved in its oval (round 29): the Pokémon tiers each have their own, and a category that shares one scene across prices
- * takes a word from it per price. A category with no scene takes the price's word (Select, Reserve, Prestige...). Collector
- * Crypt's own machine and its partner's (`ei...`) can both list one category and price on devnet, so each has a name.
- *
- * No Collector Crypt name or brand, no franchise trademark (a ball's name, "Gold" and "Platinum" are Pokémon games), and short
- * enough for the pack title at 360 px. "Pack" is left out to fit; a sentence adds it (`packInSentence`).
- */
 export const PACK_NAMES: Readonly<Record<string, string>> = {
   pokemon_25: "Pokémon Meadow",
   eipokemon_25: "Pokémon Riverbank",
@@ -82,7 +73,6 @@ export const PACK_NAMES: Readonly<Record<string, string>> = {
   e10_10: "Gem Mint Ten",
 };
 
-/** A pack whose pulls are mostly other franchises (a Mixed pack) is named by its price, for the treasure chest in its oval. */
 export const MIXED_NAMES: Readonly<Record<number, string>> = {
   25: "Mixed Trinket",
   50: "Mixed Coin Purse",
@@ -94,5 +84,4 @@ export const MIXED_NAMES: Readonly<Record<number, string>> = {
   5000: "Mixed Kingdom",
 };
 
-/** "Pokémon Meadow" reads "the Pokémon Meadow pack" in a sentence; a fallback name that already ends in "Pack" is left as it is. */
 export const packInSentence = (name: string): string => (/\bpack$/i.test(name) ? name : `${name} pack`);

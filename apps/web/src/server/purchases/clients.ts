@@ -1,4 +1,3 @@
-// The real Collector Crypt and Solana RPC behind the purchase service (ticket 61). Nothing here logs or returns an RPC URL.
 import type { Block, ProofRpc } from "./expiryProof";
 import type { CcAnswer, ChainStatus, PurchaseDeps } from "./service";
 
@@ -140,7 +139,6 @@ export function solanaChain(
         signature,
         { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 },
       ]);
-      // without its outcome a transaction is not known to have succeeded: it is not offered for adoption
       if (!r?.meta || !("err" in r.meta)) return null;
       return {
         transaction: r.transaction[0],

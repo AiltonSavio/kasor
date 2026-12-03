@@ -22,7 +22,6 @@ import {
 
 const ToastContext = createContext<(text: string) => void>(() => undefined);
 
-/** A short confirmation ("Address copied") that rises from the bottom, stays three seconds and can be swiped down. */
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {

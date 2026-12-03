@@ -1,22 +1,14 @@
-//! Collector Crypt's pack message (ticket 77, ADR 0007): the legacy transaction message Collector Crypt builds and signs
-//! for one pack. `pay_pack` reads it from an Ed25519 instruction to learn whom the pack was asked for, its price, its memo
-//! and where it is paid, and accepts exactly the shape the server's purchase template accepts
-//! (`apps/web/src/server/purchases/packTx.ts`): compute budget, the memo `cc-<uuid>:open`, one transferChecked of six-decimal
-//! USDC from the asker to Collector Crypt's treasury, compute budget, nothing after.
 use crate::errors::{check, fail, KasorError};
 use anchor_lang::prelude::*;
 
 pub const COMPUTE_BUDGET_PROGRAM: Pubkey = pubkey!("ComputeBudget111111111111111111111111111111");
 pub const MEMO_PROGRAM: Pubkey = pubkey!("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
-/// `cc-` and a lowercase UUID, then `:open`.
 pub const PACK_MEMO_LEN: usize = 44;
 const TRANSFER_CHECKED: u8 = 12;
 const USDC_DECIMALS: u8 = 6;
 const SET_COMPUTE_UNIT_LIMIT: u8 = 2;
 const SET_COMPUTE_UNIT_PRICE: u8 = 3;
 
-/// What one pack message says. `requester` is its second signer: the wallet that asked for the pack and that the pack's
-/// Card is delivered to.
 #[derive(Debug, PartialEq, Eq)]
 pub struct PackMessage<'a> {
     pub fee_payer: Pubkey,
@@ -51,7 +43,6 @@ impl<'a> Reader<'a> {
             .ok_or_else(|| fail(KasorError::PackMalformed))
     }
 
-    /// A compact-u16 length.
     fn length(&mut self) -> Result<usize> {
         let mut value: usize = 0;
         for shift in [0u32, 7, 14] {
@@ -99,7 +90,6 @@ fn instruction<'a>(r: &mut Reader<'a>, keys: &[Pubkey]) -> Result<Ix<'a>> {
     })
 }
 
-/// `cc-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:open` with lowercase hex digits.
 pub fn is_pack_memo(memo: &[u8]) -> bool {
     let Some(uuid) = memo
         .strip_prefix(b"cc-")
@@ -130,7 +120,7 @@ pub fn parse_pack_message(message: &[u8]) -> Result<PackMessage<'_>> {
     for _ in 0..key_count {
         keys.push(r.key()?);
     }
-    r.take(32)?; // the recent blockhash
+    r.take(32)?;
     check!(r.length()? == 4, KasorError::PackMalformed);
     let budget_limit = instruction(&mut r, &keys)?;
     let memo = instruction(&mut r, &keys)?;

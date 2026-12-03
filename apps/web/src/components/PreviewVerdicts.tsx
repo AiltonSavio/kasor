@@ -29,7 +29,6 @@ function Credit() {
   );
 }
 
-/** The results panel while the wallet is read: three rows still to come, shimmering. */
 export function PreviewWaiting() {
   return (
     <div className="preview-waiting" aria-busy="true">

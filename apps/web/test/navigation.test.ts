@@ -1,4 +1,3 @@
-// Ticket 97: one navigation model for the phone's tab bar and the wide screen's header links.
 import { describe, expect, it } from "vitest";
 import { fixtureNetwork, fixtureStandsFor } from "../src/lib/devScreens";
 import {

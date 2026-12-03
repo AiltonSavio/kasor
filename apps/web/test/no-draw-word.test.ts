@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type NotShown, wordHits } from "./helpers/source-words";
 
-// On screen the instruction `draw` is called Borrow. The program, the SDK and the code keep `draw`; a Player never reads
-// the word. This reads the app's source with its comments removed and fails on "Draw", "draw", "drawn", "drawing" or
-// "draws" as a whole word. Identifiers such as `drawRange` or `signAndSendDraw` are not whole words and pass; a bare
-// identifier or a string compared with the chain must be listed below with the reason it is never shown.
 const WORD = /\bdraw(n|s|ing)?\b/i;
 
-/**
- * Pieces of a line that are never shown to a Player and are removed before the line is checked: the Loan's state value
- * from the chain, an error code, an import path, a property of the service's reply, local names. Each says why.
- */
 const NOT_SHOWN: NotShown[] = [
   { remove: /"drawn"/g, why: "the Loan state read from the chain, compared with, never shown" },
   { remove: /\bconst drawn\b|\(!drawn\)/g, why: "a local name for that state" },

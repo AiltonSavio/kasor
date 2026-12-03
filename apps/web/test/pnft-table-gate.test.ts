@@ -1,5 +1,3 @@
-// A bad PNFT_LOOKUP_TABLE on the web server is found where the preflight runs, before the Deposit, and the operator's log
-// names the real problem; the Player reads the plain "not open yet" sentence, and a Core Card is not affected.
 import { address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

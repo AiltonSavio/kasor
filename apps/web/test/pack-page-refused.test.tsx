@@ -1,5 +1,3 @@
-// QA S6: a refused Rip reloads the pack list, the refused machine drops out of it, and the pack's page used to fall back to
-// "This pack is not available right now". The Player must read why, and be offered the next pack.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PackDetailScreen } from "../src/components/PackDetailScreen";

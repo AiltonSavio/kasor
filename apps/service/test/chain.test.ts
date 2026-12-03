@@ -206,7 +206,6 @@ describe("a transaction that does not fit is not sent", () => {
     expect(refused.ok === false && refused.uncertain).toBeUndefined();
     expect(broadcasts).toBe(0);
     expect(written).toBe(0);
-    // one that fits goes on to the broadcast
     const fits = await chain.send({
       feePayer,
       standard: STANDARD_CORE,

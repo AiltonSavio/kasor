@@ -1,7 +1,3 @@
-// Ailton, 2026-11-27: "also, should remove this light" (a cone of light under the pack page's facts, onto the pack's crimped top).
-// That cone was the stage spotlight the pack page had from 220ccd0 until fc6182d removed it; his screenshot showed a page loaded
-// before that commit. This keeps it gone: the spotlight image is painted only by the three beams that are meant to have it, and
-// the pack page (and its skeleton) never draws the stage's beam.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -19,7 +15,6 @@ describe("no spotlight over a pack's own page", () => {
   it("the pack page and its skeleton stand on a stage without the beam", () => {
     expect(src("PackDetailScreen.tsx")).toMatch(/<VaultStage className="pack-stage" spotlight=\{false\}/);
     expect(src("Skeletons.tsx")).toMatch(/<VaultStage className="pack-stage" spotlight=\{false\}/);
-    // the beam exists only inside VaultStage, behind its `spotlight` switch
     for (const file of ["PackDetailScreen.tsx", "PackScreen.tsx", "Skeletons.tsx", "PackCarousel.tsx"]) {
       expect(src(file)).not.toContain('className="vault-beam"');
     }

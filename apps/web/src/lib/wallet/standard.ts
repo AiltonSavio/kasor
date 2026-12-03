@@ -18,7 +18,6 @@ function isCapable(wallet: Wallet): wallet is Capable {
   );
 }
 
-/** Wallets that registered through wallet-standard and can sign a Solana transaction. */
 export function listStandardWallets(): Wallet[] {
   return getWallets().get().filter(isCapable);
 }

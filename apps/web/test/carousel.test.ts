@@ -130,8 +130,6 @@ describe("the spotlight", () => {
   });
 });
 
-// Ticket 59: the server draws the carousel before any width is measured, so a slot is written in `--step` units (the CSS
-// works the step out from the window and the case), the same string whether React renders it or the spring paints it.
 describe("slotCss", () => {
   it("puts the chosen pack in the middle at full size, its neighbours a step away, turned and smaller", () => {
     expect(slotCss(0)).toEqual({

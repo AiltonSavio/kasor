@@ -9,7 +9,6 @@ import { Dialog } from "./Dialog";
 const dollars = (units: bigint | null) => (units === null ? "—" : formatUsdc(units));
 const cents = (price: bigint | null) => (price === null ? undefined : formatCents(price));
 
-/** What the dialog says for a set of figures; apart from the component so the words can be tested without a browser. */
 export function betConfirmWords(f: BetFigures): {
   title: string;
   lead: string;
@@ -57,10 +56,6 @@ export function betConfirmWords(f: BetFigures): {
   };
 }
 
-/**
- * The terms on offer now, put to the Player because they are not the ones the ticket showed: the payout fell below the minimum,
- * the fee rose, or nothing could be shown. Nothing is borrowed, signed or placed unless they agree; closing the dialog is a no.
- */
 export function BetConfirm({
   confirm,
 }: {

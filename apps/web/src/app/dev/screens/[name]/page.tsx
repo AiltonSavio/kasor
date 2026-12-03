@@ -1,5 +1,3 @@
-// DEV ONLY: the owned Card, the trade ticket and Your Cards with fixed data and no wallet, for the layout check
-// (scripts/check-layout.mjs) and design checks.
 "use client";
 
 const DEV_SIGNATURE =
@@ -94,13 +92,10 @@ const reveal: Reveal = {
   },
 };
 
-/** The longest sentence the pack page can print above its button, so the layout is checked against the worst case. */
 const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBLE, GENERIC_FAILURE].reduce(
   (a, b) => (b.length > a.length ? b : a),
 );
 
-// The pack page fixtures stand on a pack code the pack list does not know. Its tabs read answers that are fixed here, so no request
-// of the screen fails and the screenshots read nothing live: no cards and no pulls.
 if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
   (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
   answerFetch((url) =>
@@ -125,7 +120,6 @@ const pack: Pack = {
   ],
 } as Pack;
 
-/** One owned Card per countdown state, from the moment the screen opens: plenty, close, last day, closed. */
 function ownedInEveryState(now: Date): OwnedRow[] {
   const after = (secs: number) => new Date(now.getTime() + secs * 1000);
   return [
@@ -155,7 +149,6 @@ function ownedInEveryState(now: Date): OwnedRow[] {
   ];
 }
 
-/** A sandbox bet for the receipts' fixtures. */
 const devBet: StoredBet = {
   kind: "stand-in",
   card: "LooseBetCard1111111111111111111111111111111",
@@ -190,15 +183,7 @@ const PM_MARKETS = [
   pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
 ];
 
-function PmTicketFixture({
-  list,
-  gap,
-}: {
-  /** Show the list of markets instead of the chosen one. */
-  list?: boolean;
-  /** A mainnet Loan whose Deadline leaves no room for any of the markets. */
-  gap?: boolean;
-}) {
+function PmTicketFixture({ list, gap }: { list?: boolean; gap?: boolean }) {
   const [selection, onSelect] = useState<TradeSelection>(
     list ? { tab: "predictions" } : { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" },
   );
@@ -225,7 +210,6 @@ function PmTicketFixture({
   );
 }
 
-/** The fixtures' wallet bet: a winning Yes on yesterday's count, and an open No on today's. */
 function FixturePositions({ only, closed }: { only?: string; closed?: boolean }) {
   const rows = [
     {
@@ -276,7 +260,6 @@ function FixturePositions({ only, closed }: { only?: string; closed?: boolean })
   );
 }
 
-/** The Predictions list: the markets, with no wallet, while they are read, and with none open. */
 function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
   return (
     <div className="page">
@@ -294,11 +277,6 @@ function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | 
   );
 }
 
-/**
- * A market's own screen (ticket 99): open with the wallet's bet on it, closed with its result, and its bet sheet, with
- * enough USDC and short of it.
- */
-/** A fixture market's trades: Yes bought up from 50% to 81% over three hours by four wallets, with one No along the way. */
 const FIXTURE_TRADES: Trade[] = [
   [-10_800, "yes", 5_000_000, 0.53, "7xKpQ2b7M1aT8yW3cVnR5dS9fG4hJ6kL0pZx3mQa"],
   [-9_000, "yes", 12_000_000, 0.6, "RghiL4nB8vC2xZ5mQ1wE7rT3yU9iO6pAs0dFAidu"],
@@ -379,12 +357,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  // the moment the countdowns of wait-fresh and wait-spent start from
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
   if (isSplitFixture(name)) return <SplitFixture name={name} />;
-  // Every pouch, cheapest first, with its lettering and its light (ticket 72): its own engraving (the first category with
-  // no scene), then a scene printed in it (Pokémon).
   if (name === "pouches") {
     const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id))?.id;
     if (!bare)
@@ -419,7 +394,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </main>
     );
   }
-  // Ticket 112, mainnet: the pack page 12.20 USDC short offers another token, and the sheet over it in each of its states.
   const tokenPayState = name.startsWith("token-pay-")
     ? TOKEN_PAY[name.slice("token-pay-".length)]
     : undefined;
@@ -458,9 +432,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </>
     );
   }
-  // The pack page with a $0 wallet: "Need $200 more", then with a two-line error above the button, then with a refusal and its offer.
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
-    // the code is one the pack list does not know, and its tabs read fixed answers (see the top of this file)
     const pokemon = {
       ...pack,
       code: "dev_fixture_pack",
@@ -516,8 +488,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "ticket-minimum") {
-    // A pull worth $26: bought back at $24, of which $18 can be borrowed. 25% and 50% are under the $10 smallest Loan,
-    // so those two chips are disabled and say "Min $10" under their percentage.
     return (
       <TradeTicket
         reveal={{ ...reveal, buyback: 24_000_000n }}
@@ -530,7 +500,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "ticket-small" || name === "predict-small") {
-    // A pull worth $12.75: bought back at $10.84, of which $8.13 can be borrowed. Too little for a perp, enough for a bet.
     const smallReveal: Reveal = { ...reveal, buyback: 10_840_000n };
     return (
       <TradeTicket
@@ -557,12 +526,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "pm-markets") return <PmTicketFixture list />;
   if (name === "pm-gap") return <PmTicketFixture list gap />;
   if (name === "direct-bets") return <MarketListFixture view="list" />;
-  // ticket 97: the two tabs a Player opens before connecting a wallet
   if (name === "direct-bets-no-wallet") return <MarketListFixture view="no-wallet" />;
-  // ticket 98: the list while the markets are read, and with none open
   if (name === "direct-bets-loading") return <MarketListFixture view="loading" />;
   if (name === "direct-bets-none") return <MarketListFixture view="none" />;
-  // ticket 99: a market's own screen and its bet sheet
   if (name === "market") return <MarketFixture view="open" />;
   if (name === "market-closed") return <MarketFixture view="closed" />;
   if (name === "market-sheet") return <MarketFixture view="sheet" />;
@@ -670,8 +636,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     if (preview) return <TradeTicket {...common} preview={preview} />;
   }
   if (name === "share") {
-    // Ticket 43's share sheet on a repaid Loan: a $20 SOL Long 3x from 71.37 to 73.75. `?loss` makes it a Short, `?bet` a won
-    // bet, `?none` a Loan with nothing remembered of its trade.
     const q = new URLSearchParams(window.location.search);
     const trade = {
       simulated: true as const,
@@ -729,7 +693,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   }
   if (name === "sold") {
     const direct = new URLSearchParams(window.location.search).has("direct");
-    // A Card sold after its Loan: 85% of $25 insured, of which the Loan and its 1% fee took $16.09. `?loading` shows its skeleton.
     if (new URLSearchParams(window.location.search).has("loading")) {
       return (
         <div className="page">
@@ -775,7 +738,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "sale-confirm") {
-    // The question before a Card is given up, with the Seeker run's Slowbro: $73, a 13.8168 USDC debt, 59.1832 USDC left.
     const quoting = new URLSearchParams(window.location.search).has("quoting");
     return (
       <div className="page">
@@ -801,8 +763,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   }
   const runName = /^wait-(sell|repay|giveup|collect|close)-(running|paying|done|failed)$/.exec(name);
   if (runName) {
-    // The wait of Sell, Repay, Give up, Collect and Close trade: wait-<sell|repay|giveup|collect|close>-<running|paying|done|failed>.
-    // `running` is the first step, `paying` the last one still in progress.
     const run = runName[1] as RunKind;
     const at = runName[2];
     const last = RUN_STEP_WORDS[run].length - 1;
@@ -834,9 +794,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name.startsWith("wait-")) {
-    // The wait after Place bet / Open trade at each of its states, over the ticket:
-    // wait-<secure|borrow|place|done|failed|lost|fresh|spent>[-bet]. `fresh` waits 42 s for a fresh price before the Deposit,
-    // `spent` is the refusal of a spent price after it, counting down 42 s.
     const [, at, kindWord] = name.split("-");
     const kind = kindWord === "bet" ? "bet" : "trade";
     const events: WaitEvent[] =
@@ -912,7 +869,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "rarity") {
-    // The Rarity line of the rip for each tier, as it shows before the Reveal, side by side.
     return (
       <div className="rarity-preview">
         {TIER_KEYS.map((tier) => (
@@ -928,7 +884,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "sweep") {
-    // The light sweep (ticket 101): a main action at rest, disabled and busy (both flat), and the market's chance.
     return (
       <main className="screen sweep-preview">
         <Button variant="primary" className="rip" sweep>
@@ -950,7 +905,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const home = HOME_SCREENS[name];
   if (home) return <HomeFixtureScreen {...home} />;
   if (name === "skeletons") {
-    // Every loading state, one under the other: for the layout check and for looking at the shapes.
     return (
       <div className="page">
         <SiteHeader />
@@ -1015,8 +969,6 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         </section>
       </>
     );
-    // A reload of Your Cards on the same rows: the skeleton first, then the list (QA 2026-11-27, defect 6). ?sizes=0 draws the
-    // skeleton without the heights the list left last time, as before the fix.
     if (name === "yours-reload") return <YoursReload>{list}</YoursReload>;
     return (
       <div className="page">
@@ -1033,35 +985,26 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
 
 const HOME_PACK = "onepiece_50";
 const HOME_PACKS = homePacks.packs as Pack[];
-// the recorded split questions name their ids as plain strings
 const HOME_CONTENTS = { [HOME_PACK]: homeOnePiece } as HomeFixture["contents"];
 
-/** A demo wallet that holds nothing: the header shows it and the footer's devnet strip offers starter funds. */
 const FIXTURE_WALLET: AppWallet = {
   name: DEMO_WALLET_NAME,
   address: address("FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB"),
   signTransaction: () => Promise.reject(new Error("The fixture wallet signs nothing.")),
 };
 
-/** The first screen's fixtures: the markets each one reads, and whether a wallet is connected (a visitor has none). */
 const HOME_SCREENS: Record<string, { markets: FixtureMarkets; wallet?: true }> = {
   home: { markets: { state: "loaded", list: HOME_MARKETS } },
   "home-markets-loading": { markets: { state: "loading" } },
   "home-markets-none": { markets: { state: "none" } },
   "home-markets-error": { markets: { state: "error" } },
   "home-wallet": { markets: { state: "loaded", list: HOME_MARKETS }, wallet: true },
-  // drawn for mainnet by its name (`fixtureNetwork`)
   "home-mainnet": { markets: { state: "loaded", list: HOME_MARKETS } },
 };
 
-/**
- * The first screen (ticket 122): the real app over a pack list and a pack recorded from devnet on 2026-12-02
- * (`test/fixtures/home/`), the fixture markets and, for `home-wallet`, a demo wallet with nothing in it.
- */
 function HomeFixtureScreen({ markets, wallet }: { markets: FixtureMarkets; wallet?: true }) {
   const { chooseWallet } = useWallet();
   const [ready, setReady] = useState(false);
-  // The answers are in place before the app mounts, so its first requests are already the fixture's.
   useEffect(() => {
     const fixture: HomeFixture = { packs: HOME_PACKS, contents: HOME_CONTENTS, markets };
     rememberPack(HOME_PACK);
@@ -1076,7 +1019,6 @@ function HomeFixtureScreen({ markets, wallet }: { markets: FixtureMarkets; walle
   return ready ? <App initialPacks={HOME_PACKS} initialPackCode={HOME_PACK} /> : null;
 }
 
-/** The main page with the notice that something waits in Your Cards, over the real packs. */
 function PacksWithShare() {
   const [packs, setPacks] = useState<Pack[]>();
   const [index, setIndex] = useState(1);
@@ -1105,7 +1047,6 @@ function PacksWithShare() {
   );
 }
 
-/** Your Cards loading on fixed rows: the skeleton from the last visit for a moment, then the list, whose shape and heights it keeps. */
 function YoursReload({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
   const [sized, setSized] = useState(true);

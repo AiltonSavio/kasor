@@ -9,7 +9,6 @@ import { parseOrderResponse } from "../src/lib/predict/order";
 import { checkOrderTransaction, KNOWN_COSIGNERS, type OrderCheckField } from "../src/lib/predict/orderCheck";
 import build from "./fixtures/predict-order-build-full.json";
 
-// A real build from Jupiter's API on 2026-11-24: a $5 buy on a Polymarket-sourced market for a funded wallet that is not ours.
 const OWNER = "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab";
 const placed = parseOrderResponse(build);
 const shown = { owner: OWNER, amount: 5_000_000n };
@@ -21,7 +20,6 @@ type Msg = {
 };
 type Sigs = Record<string, Uint8Array | null>;
 
-/** Re-encodes the real transaction after a change to its message or its signatures. */
 function mutate(edit: (msg: Msg, sigs: Sigs) => void): string {
   const tx = getTransactionDecoder().decode(Buffer.from(build.transaction, "base64"));
   const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes) as unknown as Msg;
@@ -121,7 +119,7 @@ describe("the order transaction the API returns, checked before the wallet is as
     await fails(
       mutate((m) => {
         const data = new Uint8Array(m.instructions[0].data as Uint8Array);
-        new DataView(data.buffer).setBigUint64(1, 50_000_000_000n, true); // microlamports per unit
+        new DataView(data.buffer).setBigUint64(1, 50_000_000_000n, true);
         m.instructions[0].data = data as never;
       }),
       "computeBudget",
@@ -191,7 +189,7 @@ describe("the order transaction the API returns, checked before the wallet is as
       mutate((m) => {
         const ata = m.instructions[2];
         const idx = [...(ata.accountIndices as number[])];
-        idx[2] = 1; // the wallet the account would belong to
+        idx[2] = 1;
         ata.accountIndices = idx as never;
       }),
       "instructions",

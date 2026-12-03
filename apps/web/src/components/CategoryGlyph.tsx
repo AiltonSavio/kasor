@@ -8,10 +8,6 @@ import {
   type IconShape,
 } from "@/lib/categoryIcon";
 
-/**
- * The line glyphs on a 24-unit grid for the categories without a theme icon of their own (Sports, Anime, Comic); the rest
- * draw their icon from the packs' centre objects (`lib/categoryIcon.ts`).
- */
 const PATHS: Record<string, string[]> = {
   sports: [
     "M8 4h8v5a4 4 0 0 1-8 0z",
@@ -23,10 +19,6 @@ const PATHS: Record<string, string[]> = {
   comic: ["M4 5h16v10H10l-4 4v-4H4z", "M8 9h8M8 12h5"],
 };
 
-/**
- * A category's icon for the pack filter: the object on its packs, simplified to two tones that read at 18 px, the outline in
- * the chip's ink (`currentColor`) and one accent in the object's own colour.
- */
 export function CategoryGlyph({ id }: { id: string }) {
   const lines = PATHS[id];
   if (lines) {
@@ -56,7 +48,6 @@ export function CategoryGlyph({ id }: { id: string }) {
   );
 }
 
-/** Draws two-tone icon shapes (the outline in `currentColor`, the accents in their colours) in the 240 icon view. */
 export function IconSvg({
   shapes,
   size,
@@ -98,5 +89,4 @@ export function IconSvg({
   );
 }
 
-/** Every chip id the category table knows has its own icon or glyph (checked by a test). */
 export const GLYPH_IDS: readonly string[] = [...new Set([...ICON_IDS, ...Object.keys(PATHS)])];

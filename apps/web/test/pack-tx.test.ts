@@ -106,7 +106,6 @@ describe("the pack transactions Collector Crypt really returned (E1)", () => {
   });
 });
 
-// Transactions built here, signed by a stand-in for Collector Crypt's wallet, for the shapes the API never returned.
 const COMPUTE = address("ComputeBudget111111111111111111111111111111");
 const MEMO = address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 const SYSTEM = address("11111111111111111111111111111111");

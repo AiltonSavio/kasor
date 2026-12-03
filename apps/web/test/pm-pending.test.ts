@@ -1,5 +1,3 @@
-// Ticket 46: a Draw with its bet whose answer was lost is kept pending under its signature. When the Card is opened the chain says
-// what became of it, so a bet that never landed is not shown on a later Loan with the same number.
 import { describe, expect, it } from "vitest";
 import { reconcileBet } from "../src/lib/pm/pending";
 import type { Position } from "../src/lib/pm/position";

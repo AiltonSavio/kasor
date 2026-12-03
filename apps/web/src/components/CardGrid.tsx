@@ -23,11 +23,6 @@ const pullKey = (i: Item) => `${i.address}|${i.at ?? ""}`;
 const money = (v: number | undefined) =>
   v === undefined ? "" : `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
-/**
- * A two-column grid of slab images, each with its tier on a corner, its name under it and its value. The first page
- * loads at once and the next pages only when the Player taps "Show more" (never by scrolling, which would keep the
- * footer out of reach), through our own cached route.
- */
 export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls" }) {
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string>();
@@ -39,7 +34,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
     async (after: string | undefined) => {
       const wanted = after ?? "start";
       const mine = generation.current;
-      if (inflight.current === wanted) return; // the same page is already on its way
+      if (inflight.current === wanted) return;
       inflight.current = wanted;
       setState("loading");
       try {
@@ -48,8 +43,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
         const res = await fetch(`/api/packs/${encodeURIComponent(code)}?${qs}`);
         if (!res.ok) throw new Error("bad answer");
         const body = (await res.json()) as PageBody;
-        if (mine !== generation.current) return; // another pack or list has taken over
-        // A page that overlaps the one before, or a card the service lists twice, must not show a card twice.
+        if (mine !== generation.current) return;
         setItems((current) =>
           mergeByKey(after ? current : [], body.items, view === "pulls" ? pullKey : (i) => i.address),
         );
@@ -83,7 +77,6 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
     );
   }
   if (state === "loading" && items.length === 0) {
-    // Retry asks for the first page again (the slow answer, if it ever comes, is ignored), instead of reloading the whole page.
     const retry = () => {
       generation.current++;
       inflight.current = undefined;
@@ -137,7 +130,6 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
   );
 }
 
-/** A pull's tier on the corner of its slab, in the tier's colour; a word that is not a known tier keeps the plain tag. */
 function TierTag({ tier }: { tier: string }) {
   const key = tierOf(tier);
   return (

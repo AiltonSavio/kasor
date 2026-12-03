@@ -1,5 +1,3 @@
-// Phone test 2026-11-26, defect 10: the $100 pack's facts line had no (i) while the $25 one had, because the (i) was drawn only
-// for a pack with pulls that cannot be borrowed against. Every pack's facts line has one; the Core sentence joins it when it applies.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CoreNote } from "../src/components/CoreNote";

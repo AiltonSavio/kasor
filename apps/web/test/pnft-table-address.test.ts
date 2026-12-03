@@ -1,5 +1,3 @@
-// The pNFT lookup table is one setting, on the server. The browser takes its address from the capabilities answer, so the
-// table its Draw check and its exits use is always the one the Attestor compressed the Draw with.
 import { address } from "@solana/kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

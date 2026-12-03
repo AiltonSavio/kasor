@@ -10,7 +10,6 @@ import {
   type ReceiptKind,
 } from "@/lib/receipts";
 
-/** The signature this browser kept for a Card's transaction of this kind, read after the page mounts; undefined when there is none. */
 export function useReceipt(card: string | undefined, kind: ReceiptKind): Receipt | undefined {
   const [receipt, setReceipt] = useState<Receipt>();
   useEffect(() => {
@@ -19,10 +18,6 @@ export function useReceipt(card: string | undefined, kind: ReceiptKind): Receipt
   return receipt;
 }
 
-/**
- * The signature this browser kept for one Loan's transaction of this kind. Read again when `version` changes (a lost borrow and
- * bet that settled on this screen) and when another tab saves it.
- */
 export function useLoanReceipt(
   ref: LoanRef | undefined,
   kind: LoanReceiptKind,
