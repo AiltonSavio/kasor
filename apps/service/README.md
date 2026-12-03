@@ -107,7 +107,7 @@ Every outcome after the Config was read carries `totals`: `outstandingPrincipal`
 
 ## The Settle Bot
 
-On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Loans. It looks at each Loan again only when its Deadline comes (plus 2 seconds), not in between. Then it re-reads the Loan, asks Collector Crypt for a Quote naming the Custody, and if the price is at or above the Loan's Floor (or, from `recovery_at`, at or above principal plus fee) builds and sends Settle. The Bot is always a stranger: the Player's share goes to the Player's Claim account, which `draw` created, and the Bot never names or creates the Player's own USDC account. Every step of a job uses the Loan number found at discovery as `expected_loan_number`. These are logged as separate events (one JSON object per line):
+On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Loans. It looks at each Loan again only when its Deadline comes (plus 2 seconds), not in between. Then it re-reads the Loan, asks Collector Crypt for a Quote naming the Custody, and asks the SDK's Settle rule (`settleRule`, the program's `rules::check_caller_and_price` held to it by `programs/kasor/tests/cases/settle_rule.json`) whether a stranger may sell at that price now: at or above the Loan's Floor from the Deadline, or, from `recovery_at`, at or above principal plus fee. If it may, the Bot builds and sends Settle. The Bot is always a stranger: the Player's share goes to the Player's Claim account, which `draw` created, and the Bot never names or creates the Player's own USDC account. Every step of a job uses the Loan number found at discovery as `expected_loan_number`. These are logged as separate events (one JSON object per line):
 
 | Event | Meaning |
 |---|---|
@@ -139,7 +139,7 @@ On start and then every `DISCOVERY_INTERVAL_SECS` it reads the open (`Drawn`) Lo
 | `forfeit-not-open-yet` | `forfeit` was refused as not open yet (the cluster's clock): tried again a minute later, no alert. |
 | `loan-settled-by-other`, `loan-reclaimed` | Someone else's Settle, or the Player's Reclaim, closed the Loan first. Dropped. |
 | `loan-closed-by-other` | The Loan is gone and the history shows no exit event (or could not be read). Dropped. |
-| `loan-settled` | Settled, with the signature. |
+| `loan-settled` | Settled, with the signature, the price, the Floor and `recovering` (`recovery_at` had come). |
 | `unsettled-at-window-end` | Error level, and one webhook POST: the Loan was still open when its Buyback Window ended. |
 | `bot-balance-low`, `discovery-failed`, `card-unreadable`, `alert-delivery-failed` | Operational warnings. |
 
