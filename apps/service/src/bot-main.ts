@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createAttestorAlerts } from "./alerts";
 import { SettleBot } from "./bot";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
+import { botChainOptions, createChain, loadLookupTable, loadOurPnftTable } from "./chain";
 import { checkStoreAgreement, fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";
@@ -39,13 +39,13 @@ try {
       });
   }
   const bot = new SettleBot({
-    chain: createChain({
-      rpcUrl: config.rpcUrl,
-      lookupTables,
-      pnftLookupTables,
-      confirmTimeoutMs: config.confirmTimeoutSecs * 1_000,
-      onRpcRetry: (retry) => logger.warn("rpc-rate-limited", retry),
-    }),
+    chain: createChain(
+      botChainOptions(config, {
+        lookupTables,
+        pnftLookupTables,
+        onRpcRetry: (retry) => logger.warn("rpc-rate-limited", retry),
+      }),
+    ),
     cc: createCollectorCrypt({ baseUrl: config.ccApiBase, minGapMs: config.ccMinGapMs }),
     bot: signer,
     logger,

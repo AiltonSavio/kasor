@@ -281,10 +281,18 @@ describe("a compiled transaction through the chain", () => {
   ];
   const TOKEN_METADATA = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 
-  async function world(options: { dryRun?: boolean; simulation?: unknown; simulateThrows?: boolean } = {}) {
+  async function world(
+    options: {
+      dryRun?: boolean;
+      botEnv?: Record<string, string>;
+      simulation?: unknown;
+      simulateThrows?: boolean;
+    } = {},
+  ) {
     const { generateKeyPairSigner } = await import("@solana/kit");
-    const { buildSignedTransaction } = await import("@kasor/sdk");
-    const { createChain } = await import("../src/chain");
+    const { buildSignedTransaction, KASOR_PROGRAM_ADDRESS } = await import("@kasor/sdk");
+    const { botChainOptions, createChain } = await import("../src/chain");
+    const { loadBotConfig } = await import("../src/env");
     const feePayer = await generateKeyPairSigner();
     const calls: string[] = [];
     const rpc = {
@@ -302,12 +310,24 @@ describe("a compiled transaction through the chain", () => {
       }),
       getSignatureStatuses: () => ({ send: async () => ({ value: [{ confirmationStatus: "confirmed" }] }) }),
     };
-    const chain = createChain({
-      rpcUrl: "http://127.0.0.1:1",
-      rpc: rpc as never,
-      dryRun: options.dryRun,
-      sleep: async () => {},
-    });
+    const fixed = { rpc: rpc as never, sleep: async () => {} };
+    const chain = options.botEnv
+      ? createChain({
+          ...botChainOptions(
+            loadBotConfig({
+              RPC_URL: "https://api.devnet.solana.com",
+              PROGRAM_ID: KASOR_PROGRAM_ADDRESS,
+              CC_API_BASE: "https://dev-gacha.collectorcrypt.com",
+              BOT_KEY_FILE: "/keys/bot.json",
+              BOT_STATE_DIR: "/var/lib/kasor/bot-state",
+              LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
+              ...options.botEnv,
+            }),
+            {},
+          ),
+          ...fixed,
+        })
+      : createChain({ rpcUrl: "http://127.0.0.1:1", dryRun: options.dryRun, ...fixed });
     const signed = await buildSignedTransaction({ feePayer, instructions: memo, blockhash: BLOCKHASH });
     return { chain, calls, signed, feePayer };
   }
@@ -345,6 +365,19 @@ describe("a compiled transaction through the chain", () => {
     );
     expect(written).toBe(0);
     expect(w.calls).toEqual(["simulate sigVerify=false"]);
+  });
+
+  it("is only simulated by a Bot started with DRY_RUN=1, and sent by one started without", async () => {
+    const send = async (botEnv: Record<string, string>) => {
+      const w = await world({ botEnv });
+      const sent = await w.chain.sendTransaction({ transaction: w.signed, lastValidBlockHeight: 10n });
+      return { error: sent.ok ? undefined : sent.error, calls: w.calls };
+    };
+    expect(await send({ DRY_RUN: "1" })).toEqual({
+      error: "dry run, not sent: simulation succeeded (1234 compute units)",
+      calls: ["simulate sigVerify=false"],
+    });
+    expect(await send({})).toEqual({ error: undefined, calls: ["send"] });
   });
 
   it("is simulated unsigned, and a failure names the innermost program that failed", async () => {

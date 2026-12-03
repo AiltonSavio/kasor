@@ -55,7 +55,7 @@ Both read their configuration from environment variables, check it at start and 
 | `EMAIL_SENDER` | Bot | Default and only value `logging`: the sender logs `email-logged-not-sent` and sends nothing, and the Bot says so at start (`email-sender-logging-only`). No vendor is implemented. |
 | `GRACE_RETRY_SECS` | Bot | After a Loan's Buyback Window has ended, a Settle can still land until a `forfeit` does, so the Bot keeps asking at this interval (a few times a day). Default 21600, least 600. |
 | `ALERT_WEBHOOK_URL` | Bot | If set, one POST (JSON, with a `text` field) for each Loan not settled before its Buyback Window ends. The alert is always logged at error level. |
-| `DRY_RUN` | Bot | `1` simulates each Settle instead of sending it and logs the result as a `settle-failed` with a dry-run message. Default off. |
+| `DRY_RUN` | Bot | `1` sends nothing: each Settle and Forfeit is signed and simulated, and the result is handled as a failed send (`settle-failed` or `forfeit-failed`, with the error `dry run, not sent: simulation succeeded (N compute units)` or the simulation's failure), so its alerts go out too. No signature is written to `BOT_STATE_DIR`. Default off. |
 | `BOT_MIN_LAMPORTS` | Bot | The Bot warns when its balance is below this. Default 50,000,000. |
 
 ## Importing

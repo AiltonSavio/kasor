@@ -36,6 +36,7 @@ import {
   type Transaction,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
+import type { BotConfig } from "./env";
 import { checkPnftTable, tableStateOf } from "./pnft-table";
 import { createRetryingRpc } from "./rpc-retry";
 
@@ -184,7 +185,24 @@ export function exitFromHistory(
   return null;
 }
 
-export function createChain(options: {
+/** The chain options the Settle Bot runs with, from its configuration and the tables it loaded. */
+export function botChainOptions(
+  config: BotConfig,
+  loaded: {
+    lookupTables?: Record<Address, Address[]>;
+    pnftLookupTables?: Record<Address, Address[]>;
+    onRpcRetry?: (info: { attempt: number; waitMs: number }) => void;
+  },
+): ChainOptions {
+  return {
+    rpcUrl: config.rpcUrl,
+    ...loaded,
+    confirmTimeoutMs: config.confirmTimeoutSecs * 1_000,
+    dryRun: config.dryRun,
+  };
+}
+
+export interface ChainOptions {
   rpcUrl: string;
   rpc?: ReturnType<typeof createRetryingRpc>;
   lookupTables?: Record<Address, Address[]>;
@@ -193,7 +211,9 @@ export function createChain(options: {
   sleep?: (ms: number) => Promise<void>;
   dryRun?: boolean;
   onRpcRetry?: (info: { attempt: number; waitMs: number }) => void;
-}): BotChain {
+}
+
+export function createChain(options: ChainOptions): BotChain {
   const rpc = options.rpc ?? createRetryingRpc(options.rpcUrl, { onRetry: options.onRpcRetry });
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
   const justSent = rpcAttemptChain(rpc, "recent");
