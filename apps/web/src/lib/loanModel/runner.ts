@@ -7,6 +7,8 @@ import {
   type CoreReader,
   type ExitIntent,
   initial,
+  isLocal,
+  lookOf,
   type Observation,
   type ReaderKey,
   type Snapshot,
@@ -101,7 +103,8 @@ export function openLoanModel(
         return ports.chain.lastExit(card, viewer);
     }
     const v = s.stored?.venue;
-    const look = v && venueOf(v.key).looks[reader.slice("venue:".length)];
+    const name = lookOf(reader);
+    const look = v && name !== undefined ? venueOf(v.key).looks[name] : undefined;
     if (!v || !look) return Promise.reject(new Error(`no reader ${reader}`));
     return look(
       v.stored,
@@ -113,23 +116,23 @@ export function openLoanModel(
 
   function run(reader: ReaderKey): Promise<void> {
     const at = clock.now();
-    if (reader === "clock" || reader === "stored") {
+    if (isLocal(reader)) {
       const o: Observation | undefined = reader === "clock" ? { of: "clock", at } : recall(at);
       if (o) fold(o);
       return Promise.resolve();
     }
     const mine = generation;
     const venue = s.stored?.venue.key;
+    const look = lookOf(reader);
     const answered = ask(reader).then(
       (value) => {
         if (mine !== generation) return;
-        if (reader.startsWith("venue:")) {
-          if (s.stored?.venue.key === venue)
-            fold({ of: "venue", at, look: reader.slice("venue:".length), value });
-        } else fold({ of: reader, at, value } as Observation);
+        const heard = clock.now();
+        if (look === undefined) fold({ of: reader, at, heard, value } as Observation);
+        else if (s.stored?.venue.key === venue) fold({ of: "venue", at, heard, look, value });
       },
       () => {
-        if (mine === generation) fold({ of: "failed", at, reader });
+        if (mine === generation) fold({ of: "failed", at, heard: clock.now(), reader });
       },
     );
     const done = answered.finally(() => {
@@ -155,9 +158,8 @@ export function openLoanModel(
           next = Math.min(next, when);
           continue;
         }
-        const sync = reader === "clock" || reader === "stored";
         void run(reader);
-        changed ||= sync;
+        changed ||= isLocal(reader);
       }
       if (!changed) break;
     }
@@ -179,7 +181,7 @@ export function openLoanModel(
     },
     readNow: (reader) => {
       const done = run(reader);
-      if (reader === "clock" || reader === "stored") pump();
+      if (isLocal(reader)) pump();
       return done;
     },
     start() {

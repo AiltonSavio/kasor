@@ -31,7 +31,6 @@ export {
   type KeyValue,
   type LoanChain,
   type LoanPorts,
-  type Network,
   systemClock,
   type VenueReads,
 } from "./ports";

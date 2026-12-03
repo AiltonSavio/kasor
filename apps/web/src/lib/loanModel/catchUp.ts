@@ -20,5 +20,5 @@ export function behind(landed: Landed | undefined, seen: Seen): boolean {
   if ("ripped" in landed) return !seen.ours;
   if (seen.loan?.state === "drawn") return false;
   const expected = landed.borrow.loanNumber;
-  return expected === undefined || !seen.loan || seen.loan.loanNumber === expected;
+  return expected === undefined || seen.loan?.loanNumber === expected;
 }

@@ -93,7 +93,7 @@ describe("the open Loan", () => {
     expect(screen.venue.mark?.liquidationPrice).toBe(112_000_000n);
     expect(offers(screen.exits)).toEqual({
       repay: { exit: "repay", open: true, amount: 30_300_000n },
-      "give-up": { exit: "give-up", open: true, amount: 30_300_000n },
+      giveup: { exit: "giveup", open: true, amount: 30_300_000n },
     });
   });
 
@@ -126,6 +126,32 @@ describe("the open Loan", () => {
     expect(offers(screen.exits).repay?.open).toBe(true);
   });
 
+  it("2b. Ben, predict bet that won: Claim open beside Repay", () => {
+    const bet = { kind: "stand-in" } as never;
+    const read = {
+      state: { kind: "won" },
+      canClaim: true,
+      announcedContractsMicro: null,
+      figures: {
+        entryPriceUsd: null,
+        markPriceUsd: null,
+        valueUsd: null,
+        pnlUsd: null,
+        paysIfRightUsd: 64_520_000n,
+      },
+    };
+    const screen = derive(
+      open(ANA, [
+        { of: "stored", at: at(1), for: "loan:7", ref, venue: { key: "predict", stored: bet } },
+        { of: "venue", at: at(2), look: "read", value: { stored: bet, read } },
+      ]),
+    );
+    expect(screen.kind === "open" && offers(screen.exits)).toMatchObject({
+      repay: { open: true },
+      "claim-winnings": { open: true, amount: 64_520_000n },
+    });
+  });
+
   it("6. a viewer who is not the Player sees every Exit listed and none open", () => {
     const screen = derive(
       open("Stranger11111111111111111111111111111111111", [
@@ -136,7 +162,7 @@ describe("the open Loan", () => {
     if (screen.kind !== "open") return;
     expect(screen.exits.map((o) => [o.exit, o.open, o.why])).toEqual([
       ["repay", false, "not-player"],
-      ["give-up", false, "not-player"],
+      ["giveup", false, "not-player"],
     ]);
     const noWallet = derive(
       open(undefined, [{ of: "stored", at: at(1), for: "loan:7", ref, venue: { key: "none", stored: {} } }]),
@@ -170,7 +196,7 @@ describe("a Draw this screen just saw land", () => {
     expect(derive(caughtUp).kind).toBe("open");
   });
 
-  it("keeps today's limit: eight reads that lag, then the ninth read is believed", () => {
+  it("waits for eight reads that lag; the ninth read is believed", () => {
     const reads = (n: number): Observation[] =>
       Array.from({ length: n }, (_, i) => ({
         of: "loan",

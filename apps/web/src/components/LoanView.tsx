@@ -2,9 +2,17 @@
 
 import { useState } from "react";
 import { NETWORK } from "@/lib/config";
-import type { ClosedScreen, ExitIntent, LoanScreen, OpenScreen, VenueView } from "@/lib/loanModel";
+import {
+  type ClosedScreen,
+  type ExitIntent,
+  type LoanScreen,
+  type OpenScreen,
+  PLACING_READ,
+  type VenueKey,
+  type VenueView,
+} from "@/lib/loanModel";
 import { formatOwed, formatUsdc } from "@/lib/money";
-import { sideWon } from "@/lib/pm/market";
+import type { Receipt } from "@/lib/receipts";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { closedFacts, venueOf as shareVenueOf } from "@/lib/shareCard";
 import { SIMULATED_TAG } from "@/lib/simulated";
@@ -237,8 +245,22 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
       </main>
     );
 
-  const saleDialog = (
+  const isPlayer = screen.viewer === "player";
+  const open: OpenParts = {
+    card,
+    screen,
+    exits,
+    pmPanel,
+    receipt: borrowReceipt,
+    repayNote:
+      screen.repay.plan === "token" && screen.repay.held !== undefined && isPlayer ? (
+        <AnyTokenLine held={screen.repay.held} />
+      ) : undefined,
+  };
+  const Layout = OPEN_LAYOUTS[screen.venue.key] as (p: OpenParts) => React.ReactNode;
+  return (
     <>
+      <Layout {...open} />
       {actionLayer}
       {exits.tokenPay.sheet}
       <SaleConfirm
@@ -249,67 +271,9 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
       />
     </>
   );
-  const isPlayer = screen.viewer === "player";
-  const repayNote =
-    screen.repay.plan === "token" && screen.repay.held !== undefined && isPlayer ? (
-      <AnyTokenLine held={screen.repay.held} />
-    ) : undefined;
-
-  if (screen.venue.key === "predict")
-    return (
-      <>
-        <PredictionLoan
-          name={info.name}
-          imageUrl={info.imageUrl}
-          loan={screen.loan}
-          bet={screen.venue.bet}
-          read={screen.venue.read}
-          receipt={borrowReceipt}
-          now={screen.now}
-          isPlayer={isPlayer}
-          busy={exits.busy}
-          facts={<CardData card={card} />}
-          onClaim={exits.claimWinnings}
-          onReclaim={exits.repay}
-          repayNote={repayNote}
-          onGiveUp={exits.openSale}
-        />
-        {saleDialog}
-      </>
-    );
-
-  const venue = screen.venue;
-  const trade = venue.key === "practice" || venue.key === "phoenix" ? venue : undefined;
-  return (
-    <>
-      <PerpLoan
-        name={info.name}
-        imageUrl={info.imageUrl}
-        loan={screen.loan}
-        trade={trade?.trade}
-        receipt={borrowReceipt}
-        position={openPosition(screen, exits, pmPanel)}
-        mark={trade?.mark}
-        price={trade?.price}
-        now={screen.now}
-        points={trade?.points ?? []}
-        isPlayer={isPlayer}
-        busy={exits.busy}
-        steps={trade ? <TradeSteps trade={trade.trade} practice={venue.key === "practice"} /> : undefined}
-        phoenix={
-          venue.key === "phoenix" ? (
-            <PhoenixPanel venue={venue} owed={screen.owed} exits={exits} />
-          ) : undefined
-        }
-        facts={<CardData card={card} />}
-        onReclaim={exits.repay}
-        repayNote={repayNote}
-        onGiveUp={exits.openSale}
-      />
-      {saleDialog}
-    </>
-  );
 }
+
+const locked = (exits: Exits) => exits.busy !== undefined || !!exits.action.wait;
 
 function PhoenixPanel({
   venue,
@@ -326,58 +290,140 @@ function PhoenixPanel({
       owed={owed}
       balance={venue.balance}
       canAct={venue.owns}
-      busy={exits.busy !== undefined || !!exits.action.wait}
+      busy={locked(exits)}
       onAct={exits.closeTrade}
     />
   );
 }
 
-/** What PerpLoan shows above its tiles for a Venue that is not a trade; none lets PerpLoan choose. */
-function openPosition(
-  screen: OpenScreen,
-  exits: Exits,
-  pmPanel: (pm: Pm, loanOpen?: boolean) => React.ReactNode,
-): React.ReactNode | undefined {
-  const venue = screen.venue;
-  if (venue.key === "none")
-    return venue.walletPositionsOf ? (
-      <section aria-label="Wallet positions">
-        <p>This browser has no trade receipt for this Loan. Any positions below belong to your wallet.</p>
-        <PmWalletPositions owner={venue.walletPositionsOf} payoutHere={false} />
-      </section>
-    ) : undefined;
-  if (venue.key !== "pm") return undefined;
-  if (venue.checking)
-    return (
-      <section className="pm-result" aria-labelledby="pm-checking-title" aria-live="polite">
-        <h2 id="pm-checking-title" className="pm-result-title">
-          Checking your bet
-        </h2>
-        <p className="pm-result-text">
-          We are reading from Solana whether your bet went through. Nothing can be done with it until we know.
-        </p>
-      </section>
-    );
-  const read = venue.read;
-  const heldWin = read !== undefined && sideWon(venue.position.side, read.winner) && read.amount > 0;
+type OpenParts<K extends VenueKey = VenueKey> = {
+  card: string;
+  screen: OpenScreen & { venue: Extract<VenueView, { key: K }> };
+  exits: Exits;
+  pmPanel: (pm: Pm, loanOpen?: boolean) => React.ReactNode;
+  receipt?: Receipt;
+  repayNote?: React.ReactNode;
+};
+
+/** The perps layout, with what each Venue puts in it. */
+function PerpLayout({
+  card,
+  screen,
+  exits,
+  receipt,
+  repayNote,
+  position,
+  trade,
+}: OpenParts & { position?: React.ReactNode; trade?: Extract<VenueView, { key: "practice" | "phoenix" }> }) {
   return (
-    <>
-      {read && (venue.position.signature || heldWin) ? (
-        <PmResult
-          side={venue.position.side}
-          winner={read.winner}
-          winnings={BigInt(read.amount)}
-          owed={screen.owed}
-          isPlayer={screen.viewer === "player"}
-          busy={exits.busy !== undefined || !!exits.action.wait}
-          onTake={() => exits.takeWinnings(BigInt(read.amount))}
-          onSell={exits.openSale}
-        />
-      ) : null}
-      {pmPanel(venue, true)}
-    </>
+    <PerpLoan
+      name={screen.card.name}
+      imageUrl={screen.card.imageUrl}
+      loan={screen.loan}
+      trade={trade?.trade}
+      receipt={receipt}
+      position={position}
+      mark={trade?.mark}
+      price={trade?.price}
+      now={screen.now}
+      points={trade?.points ?? []}
+      isPlayer={screen.viewer === "player"}
+      busy={exits.busy}
+      steps={trade ? <TradeSteps trade={trade.trade} practice={trade.key === "practice"} /> : undefined}
+      phoenix={
+        trade?.key === "phoenix" ? <PhoenixPanel venue={trade} owed={screen.owed} exits={exits} /> : undefined
+      }
+      facts={<CardData card={card} />}
+      onReclaim={exits.repay}
+      repayNote={repayNote}
+      onGiveUp={exits.openSale}
+    />
   );
 }
+
+function PmOpen(p: OpenParts<"pm">) {
+  const { screen, exits } = p;
+  const venue = screen.venue;
+  if (venue.checking)
+    return (
+      <PerpLayout
+        {...p}
+        position={
+          <section className="pm-result" aria-labelledby="pm-checking-title" aria-live="polite">
+            <h2 id="pm-checking-title" className="pm-result-title">
+              Checking your bet
+            </h2>
+            <p className="pm-result-text">
+              We are reading from Solana whether your bet went through. Nothing can be done with it until we
+              know.
+            </p>
+          </section>
+        }
+      />
+    );
+  const read = venue.read;
+  const winnings = screen.exits.some((o) => o.exit === "repay-with-winnings");
+  return (
+    <PerpLayout
+      {...p}
+      position={
+        <>
+          {read && (venue.position.signature || winnings) ? (
+            <PmResult
+              side={venue.position.side}
+              winner={read.winner}
+              winnings={BigInt(read.amount)}
+              owed={screen.owed}
+              isPlayer={screen.viewer === "player"}
+              busy={locked(exits)}
+              onTake={() => exits.takeWinnings(BigInt(read.amount))}
+              onSell={exits.openSale}
+            />
+          ) : null}
+          {p.pmPanel(venue, true)}
+        </>
+      }
+    />
+  );
+}
+
+/** Each Venue's open Loan screen. A Venue missing here fails the type check. */
+const OPEN_LAYOUTS: { [K in VenueKey]: (p: OpenParts<K>) => React.ReactNode } = {
+  pm: PmOpen,
+  phoenix: (p) => <PerpLayout {...p} trade={p.screen.venue} />,
+  practice: (p) => <PerpLayout {...p} trade={p.screen.venue} />,
+  predict: ({ card, screen, exits, receipt, repayNote }) => (
+    <PredictionLoan
+      name={screen.card.name}
+      imageUrl={screen.card.imageUrl}
+      loan={screen.loan}
+      bet={screen.venue.bet}
+      read={screen.venue.read ?? PLACING_READ}
+      receipt={receipt}
+      now={screen.now}
+      isPlayer={screen.viewer === "player"}
+      busy={exits.busy}
+      facts={<CardData card={card} />}
+      onClaim={exits.claimWinnings}
+      onReclaim={exits.repay}
+      repayNote={repayNote}
+      onGiveUp={exits.openSale}
+    />
+  ),
+  none: (p) => (
+    <PerpLayout
+      {...p}
+      position={
+        p.screen.venue.walletPositionsOf ? (
+          <section aria-label="Wallet positions">
+            <p>This browser has no trade receipt for this Loan. Any positions below belong to your wallet.</p>
+            <PmWalletPositions owner={p.screen.venue.walletPositionsOf} payoutHere={false} />
+          </section>
+        ) : undefined
+      }
+    />
+  ),
+};
 
 function Closed({
   card,
@@ -411,7 +457,7 @@ function Closed({
         claimLeft={screen.claimLeft}
         collected={screen.collected?.amount}
         collectSignature={screen.collected?.signature}
-        busy={exits.busy !== undefined || !!exits.action.wait}
+        busy={locked(exits)}
         onCollect={exits.collect}
         trade={
           screen.venue.key === "phoenix" ? <PhoenixPanel venue={screen.venue} exits={exits} /> : undefined

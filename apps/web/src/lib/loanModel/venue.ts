@@ -1,3 +1,4 @@
+import type { Network } from "../config";
 import type { LoanRef } from "../loanRef";
 import type { OpenLoan } from "../loans";
 import type { Position } from "../pm/position";
@@ -5,14 +6,14 @@ import type { PositionRead } from "../pm/positionRead";
 import type { StoredBet } from "../predict/store";
 import type { BetRead } from "../predictRun";
 import type { Mark, SimulatedTrade } from "../trade";
-import type { KeyValue, Network, VenueReads } from "./ports";
+import type { KeyValue, VenueReads } from "./ports";
 
 export type VenueKey = "pm" | "phoenix" | "practice" | "predict" | "none";
 
 export type ExitKind =
   | "repay"
   | "repay-with-winnings"
-  | "give-up"
+  | "giveup"
   | "collect"
   | "claim-winnings"
   | "close-trade";
@@ -28,7 +29,8 @@ export type VenueShows = {
   pm: { position: Position; ref: LoanRef; checking: boolean; read?: PositionRead };
   phoenix: TradeShown & { balance?: bigint; owns: boolean };
   practice: TradeShown;
-  predict: { bet: StoredBet; read: BetRead };
+  /** `read` is undefined until the bet is first read. */
+  predict: { bet: StoredBet; read?: BetRead };
   none: { walletPositionsOf?: string };
 };
 
@@ -45,8 +47,8 @@ export type VenueCtx = {
   isPlayer: boolean;
 };
 
-/** When each look last answered, and whether it failed. */
-export type Looked = Partial<Record<string, { at: number; failed: boolean }>>;
+/** For each look: when the last one that answered was asked, when its answer came, and whether it failed. */
+export type Looked = Partial<Record<string, { at: number; heard: number; failed: boolean }>>;
 
 export type LookEnv = { reads: VenueReads; store: KeyValue; network: Network };
 
@@ -81,6 +83,7 @@ export type Venue<K extends VenueKey, S, F> = {
 // biome-ignore lint/suspicious/noExplicitAny: the registry holds adapters of every stored and facts type
 export type AnyVenue = Venue<VenueKey, any, any>;
 
+/** An Exit only the Player may take: open for them, closed (and why) for anyone else. */
 export const playerOffer = (
   exit: ExitKind,
   amount: bigint,
@@ -90,13 +93,18 @@ export const playerOffer = (
     ? { exit, open: true, amount }
     : { exit, open: false, why: ctx.viewer ? "not-player" : "no-wallet", amount };
 
-export const NOW = 0;
+/** Due at once. */
+export const AT_ONCE = 0;
 
 /**
- * The next look `ms` after the last was asked; at once when never asked, or when the look that
- * answered last changed the Position (today's screens looked again on every change).
+ * A look repeated every `ms` from when the last was asked (an interval); at once when never asked,
+ * or when the answer last folded in changed the Position (the screen looks again on every change).
  */
 export function every(ms: number, last: { at: number } | undefined, changedAt?: number): number {
-  if (!last || (changedAt !== undefined && changedAt >= last.at)) return NOW;
+  if (!last || (changedAt !== undefined && changedAt >= last.at)) return AT_ONCE;
   return last.at + ms;
 }
+
+/** A look asked again `ms` after the last answer came back; at once when never asked. */
+export const afterAnswer = (ms: number, last: { heard: number } | undefined): number =>
+  last ? last.heard + ms : AT_ONCE;

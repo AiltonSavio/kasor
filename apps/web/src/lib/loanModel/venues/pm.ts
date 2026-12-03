@@ -1,7 +1,7 @@
 import { sideWon } from "../../pm/market";
 import { type Position, remembered } from "../../pm/position";
 import type { PositionRead } from "../../pm/positionRead";
-import { every, playerOffer, type Venue } from "../venue";
+import { afterAnswer, playerOffer, type Venue } from "../venue";
 
 export const PM_READ_EVERY_MS = 10_000;
 export const PM_SETTLE_EVERY_MS = 4_000;
@@ -22,8 +22,8 @@ export const pm: Venue<"pm", Position, { read?: PositionRead }> = {
   },
   due: (position, _facts, looked) =>
     position.pending
-      ? { settle: every(PM_SETTLE_EVERY_MS, looked.settle) }
-      : { read: every(PM_READ_EVERY_MS, looked.read) },
+      ? { settle: afterAnswer(PM_SETTLE_EVERY_MS, looked.settle) }
+      : { read: afterAnswer(PM_READ_EVERY_MS, looked.read) },
   show: (position, facts, ctx) => ({
     position,
     ref: ctx.ref ?? { card: "", loanNumber: 0n },

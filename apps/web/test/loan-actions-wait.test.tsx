@@ -100,7 +100,7 @@ vi.mock("../src/components/Receipt", async (importActual) => ({
 }));
 
 hoisted.saleOffer = (await vi.importActual<typeof import("../src/lib/sale")>("../src/lib/sale")).saleOffer;
-const { browserStore, soldRecord } = await import("../src/lib/history");
+const { soldRecord } = await import("../src/lib/history");
 const { loadReceipt } = await import("../src/lib/receipts");
 const { LoanView } = await import("../src/components/LoanView");
 const { LoanPortsProvider } = await import("../src/components/useOpenLoan");
@@ -268,11 +268,11 @@ describe("Give up the Card on the wait", () => {
     await act(async () => button.click());
     await act(async () => hoisted.settles[0].resolve({ signature: REAL_SIGNATURE }));
     await act(async () => hoisted.exits[0].resolve(undefined));
-    expect(soldRecord(browserStore(), PLAYER, CARD)).toMatchObject({
+    expect(soldRecord(ports.store, PLAYER, CARD)).toMatchObject({
       signature: REAL_SIGNATURE,
       price: "20000000",
     });
-    expect(soldRecord(browserStore(), PLAYER, CARD)?.refund).toBeUndefined();
+    expect(soldRecord(ports.store, PLAYER, CARD)?.refund).toBeUndefined();
     expect(text()).toContain("Transaction confirmed");
     expect(text()).not.toContain("Paid $9.90");
     await press("Try again");
@@ -412,7 +412,7 @@ describe("the records are written when the chain confirms, not when the receipt 
     );
     act(() => root.unmount());
     mounted = false;
-    expect(soldRecord(browserStore(), PLAYER, CARD)).toMatchObject({ signature: REAL_SIGNATURE });
+    expect(soldRecord(ports.store, PLAYER, CARD)).toMatchObject({ signature: REAL_SIGNATURE });
   });
 
   it("Collect: leaving the screen after the payout keeps its receipt", async () => {
@@ -456,7 +456,7 @@ describe("Back while the wallet never answers cancels the run at the gap between
     await sign(0);
     expect(hoisted.submitted).toHaveLength(0);
     expect(hoisted.settles).toHaveLength(0);
-    expect(soldRecord(browserStore(), PLAYER, CARD)).toBeUndefined();
+    expect(soldRecord(ports.store, PLAYER, CARD)).toBeUndefined();
   });
 
   it("Collect: a sign that returns after Back sends nothing", async () => {

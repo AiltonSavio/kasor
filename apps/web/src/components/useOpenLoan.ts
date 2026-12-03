@@ -25,9 +25,11 @@ export function useOpenLoan(
   input: { viewer?: string; catchUp?: boolean; intent?: ExitIntent },
 ) {
   const ports = useLoanPorts();
-  const { viewer } = input;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: catchUp and intent only seed a new model
-  const model = useMemo(() => openLoanModel({ card, ...input }, ports), [card, viewer, ports]);
+  const { viewer, catchUp, intent } = input;
+  const model = useMemo(
+    () => openLoanModel({ card, viewer, catchUp, intent }, ports),
+    [card, viewer, catchUp, intent, ports],
+  );
   useEffect(() => {
     model.start();
     return () => model.stop();

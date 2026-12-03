@@ -1,6 +1,6 @@
 import type { Candle } from "../../priceHistory";
 import { closeTrade, fillTrade, isFilled, loadTrade, type SimulatedTrade, saveTrade } from "../../trade";
-import { every, NOW, type Venue } from "../venue";
+import { AT_ONCE, every, type Venue } from "../venue";
 import { candlesDue, markAt, PRICE_EVERY_MS, points, readCandles, type TradeFacts, tradeOpen } from "./trade";
 
 /** A practice perps trade: no order anywhere, marked against Coinbase's spot price. */
@@ -40,7 +40,7 @@ export const practice: Venue<"practice", SimulatedTrade, TradeFacts> = {
     const closedSince =
       ctx.loan === null && ctx.closedAt !== undefined && (looked.price?.at ?? -1) < ctx.closedAt;
     return {
-      price: closedSince && isFilled(trade) ? NOW : every(PRICE_EVERY_MS, looked.price, facts.changedAt),
+      price: closedSince && isFilled(trade) ? AT_ONCE : every(PRICE_EVERY_MS, looked.price, facts.changedAt),
       candles: candlesDue(trade, looked),
     };
   },

@@ -90,6 +90,12 @@ describe("how often an open Loan is read again", () => {
     expect(loanPollDelayMs(deadline, deadline + 601n)).toBe(10_000);
   });
 
+  it("counts from when the last read answered, not from when it was asked", () => {
+    expect(due(opened([{ of: "loan", at: at(10_000), heard: at(10_800), value: loan }])).loan).toBe(
+      at(20_800),
+    );
+  });
+
   it("ten seconds after the last read, and again after a read that failed", () => {
     expect(due(opened()).loan).toBe(at(10_000));
     const failed = opened([{ of: "failed", at: at(10_000), reader: "loan" }]);
@@ -128,6 +134,16 @@ describe("an open Loan screen notices that the Loan closed", () => {
   it("closes even when the Card cannot be read again", () => {
     const told = fold(gone, [{ of: "failed", at: at(10_001), reader: "info" }]);
     expect(due(told).lastExit).toBe(0);
+  });
+});
+
+describe("an Exit that finished on this screen", () => {
+  it("keeps the Position it ended for its receipt, instead of recalling the Card's last one", () => {
+    const s = fold(opened(), [
+      { of: "ended", at: at(5), ended: { kind: "returned", repaid: 30_300_000n, fee: 300_000n } },
+    ]);
+    expect(due(s).stored).toBeUndefined();
+    expect(derive(s)).toMatchObject({ kind: "returned-here", venue: { key: "none" } });
   });
 });
 

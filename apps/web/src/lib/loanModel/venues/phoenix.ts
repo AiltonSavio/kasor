@@ -4,7 +4,7 @@ import { EMPTY_READS_TO_CLOSE, followPhoenixTrade } from "../../phoenixFollow";
 import { phoenixLoanLines } from "../../phoenixWords";
 import type { Candle } from "../../priceHistory";
 import { isFilled, loadTrade, realBack, type SimulatedTrade, saveTrade } from "../../trade";
-import { every, NOW, type Venue, type VenueCtx } from "../venue";
+import { AT_ONCE, every, playerOffer, type Venue, type VenueCtx } from "../venue";
 import { candlesDue, markAt, PRICE_EVERY_MS, points, readCandles, type TradeFacts } from "./trade";
 
 type PhoenixFacts = TradeFacts & { emptyReads: number; balance?: bigint };
@@ -65,7 +65,7 @@ export const phoenix: Venue<"phoenix", SimulatedTrade, PhoenixFacts> = {
     return {
       follow: closed || !ownerOf(trade) ? undefined : every(PRICE_EVERY_MS, looked.follow, facts.changedAt),
       candles: candlesDue(trade, looked),
-      balance: closed && owns(trade, ctx) && !looked.balance ? NOW : undefined,
+      balance: closed && owns(trade, ctx) && !looked.balance ? AT_ONCE : undefined,
     };
   },
   show: (trade, facts, ctx) => ({
@@ -82,11 +82,7 @@ export const phoenix: Venue<"phoenix", SimulatedTrade, PhoenixFacts> = {
     const left = trade.phoenix?.left === undefined ? undefined : BigInt(trade.phoenix.left);
     const expected = left ?? trade.collateral + (shownMark(trade, facts.price)?.pnl ?? 0n);
     const amount = expected > 0n ? expected : 0n;
-    return [
-      owns(trade, ctx)
-        ? { exit: "close-trade", open: true, amount }
-        : { exit: "close-trade", open: false, why: ctx.viewer ? "not-player" : "no-wallet", amount },
-    ];
+    return [playerOffer("close-trade", amount, { viewer: ctx.viewer, isPlayer: owns(trade, ctx) })];
   },
   save: (trade, store) => saveTrade(trade, store),
 };

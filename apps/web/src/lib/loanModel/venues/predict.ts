@@ -1,8 +1,8 @@
 import { loadBet, type StoredBet } from "../../predict/store";
 import { type BetRead, nextPollDelayMs } from "../../predictRun";
-import { NOW, playerOffer, type Venue } from "../venue";
+import { AT_ONCE, playerOffer, type Venue } from "../venue";
 
-/** A bet read before its first answer. */
+/** What a bet shows before its first read answers. */
 export const PLACING_READ: BetRead = {
   state: { kind: "placing" },
   canClaim: false,
@@ -29,12 +29,12 @@ export const predict: Venue<"predict", StoredBet, { read?: BetRead }> = {
   },
   due(_bet, facts, looked) {
     const last = looked.read;
-    if (!last) return { read: NOW };
+    if (!last) return { read: AT_ONCE };
     if (last.failed || !facts.read) return {};
     const wait = nextPollDelayMs(facts.read.state);
-    return { read: wait === null ? undefined : last.at + wait };
+    return { read: wait === null ? undefined : last.heard + wait };
   },
-  show: (bet, facts) => ({ bet, read: facts.read ?? PLACING_READ }),
+  show: (bet, facts) => ({ bet, read: facts.read }),
   offers(_bet, facts, ctx) {
     const read = facts.read;
     if (!ctx.loan || !read?.canClaim) return [];

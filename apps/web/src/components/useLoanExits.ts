@@ -5,7 +5,7 @@ import { sendAndConfirmFailure } from "@/lib/errors";
 import { fetchExitOf } from "@/lib/exit";
 import { playerSettle, reclaimWithDebt, repayWithSwap, swapRepayBytes } from "@/lib/exits";
 import { describeError } from "@/lib/flow";
-import { browserStore, recordSold } from "@/lib/history";
+import { recordSold } from "@/lib/history";
 import type { EndedHere, ExitIntent, ExitKind, LoanPorts, LoanScreen, Offer } from "@/lib/loanModel";
 import type { LoanModel } from "@/lib/loanModel/runner";
 import { refOf } from "@/lib/loanRef";
@@ -188,7 +188,7 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
         async (report) => {
           try {
             let offer = shown;
-            if (offerExpired(offer, Math.floor(Date.now() / 1000))) {
+            if (offerExpired(offer, Math.floor(now() / 1000))) {
               const fresh = await prepareSale(loan);
               if (fresh.split.price !== offer.split.price) {
                 setSale({ phase: "ready", offer: fresh, changed: true });
@@ -200,12 +200,12 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
             }
             const { signature } = await playerSettle(watchApproval(player, report), loan, offer.quote);
             saveLoanReceipt(refOf(loan), "giveup", signature);
-            recordSold(browserStore(), player.address, {
+            recordSold(ports.store, player.address, {
               card: loan.card,
               name,
               imageUrl,
               price: offer.split.price.toString(),
-              at: Date.now(),
+              at: now(),
               signature,
             });
             model.observe({ of: "loanEnded", at: now() });
@@ -219,13 +219,13 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
           if (event?.kind !== "settled") return false;
           report.step(2);
           report.amount(formatUsdc(event.toPlayer));
-          recordSold(browserStore(), player.address, {
+          recordSold(ports.store, player.address, {
             card: loan.card,
             name,
             imageUrl,
             refund: event.toPlayer.toString(),
             price: event.price.toString(),
-            at: Date.now(),
+            at: now(),
             signature,
           });
           finishing = () => {
@@ -246,6 +246,7 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
   const claimWinnings = () => {
     if (!wallet || open?.venue.key !== "predict" || action.wait) return;
     const { bet, read } = open.venue;
+    if (!read) return;
     const reread = () => void model.readNow("venue:read");
     void action.begin({
       run: "claim",
@@ -290,13 +291,13 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
       describe: (e) =>
         e instanceof CloseOutcome ? e.message : (sendAndConfirmFailure(e) ?? describeError(e)),
       work: async (report) => {
-        const current = loadTrade(ref) ?? trade;
+        const current = loadTrade(ref, ports.store) ?? trade;
         if (current.status === "closed") report.step(1);
         const outcome = await closePhoenixTrade(
           current,
           phoenixCloseDeps(guardWallet(wallet, report), {
             save: (t) => {
-              saveTrade(t);
+              saveTrade(t, ports.store);
               if (report.current()) recall();
             },
             step: report.step,

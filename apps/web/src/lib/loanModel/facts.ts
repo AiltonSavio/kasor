@@ -1,15 +1,19 @@
+import type { Network } from "../config";
 import type { LoanExit } from "../exit";
 import type { LoanRef } from "../loanRef";
 import type { OpenLoan } from "../loans";
 import type { CardInfo } from "../useYours";
-import type { Network } from "./ports";
 import type { Looked, VenueCtx, VenueKey } from "./venue";
 import { venueOf } from "./venues";
 
-/** One thing read from outside: unknown until a read answers; a failed read keeps what was known. */
+/**
+ * One thing read from outside: unknown until a read answers; a failed read keeps what was known.
+ * `at` is when the read that gave the value was asked (it orders answers); `heard` is when the last
+ * answer, value or failure, came back (cadences that wait for an answer count from it).
+ */
 export type Fact<T> =
-  | { known: false; failures: number; failedAt?: number }
-  | { known: true; value: T; at: number; failures: number; failedAt?: number };
+  | { known: false; failures: number; failedAt?: number; heard?: number }
+  | { known: true; value: T; at: number; failures: number; failedAt?: number; heard?: number };
 
 export type ExitIntent = "repay" | "giveup";
 
@@ -49,7 +53,14 @@ export type Snapshot = {
 export type CoreReader = "clock" | "loan" | "info" | "claim" | "usdc" | "lastExit" | "stored";
 export type ReaderKey = CoreReader | `venue:${string}`;
 
-export type Observation =
+/** Readers that read this browser only: run at once, before subscribers hear of the change. */
+export const isLocal = (reader: ReaderKey): reader is "clock" | "stored" =>
+  reader === "clock" || reader === "stored";
+export const lookOf = (reader: ReaderKey): string | undefined =>
+  reader.startsWith("venue:") ? reader.slice("venue:".length) : undefined;
+
+/** `heard`: when the answer came back, if later than `at` (the runner sets it). */
+export type Observation = { heard?: number } & (
   | { of: "clock"; at: number }
   | { of: "loan"; at: number; value: OpenLoan | null }
   | { of: "info"; at: number; value: CardInfo }
@@ -64,7 +75,8 @@ export type Observation =
   /** An Exit on this screen was confirmed: the Venue closes what it follows. */
   | { of: "loanEnded"; at: number }
   | { of: "ended"; at: number; ended: EndedHere }
-  | { of: "collected"; at: number; amount: bigint; signature: string };
+  | { of: "collected"; at: number; amount: bigint; signature: string }
+);
 
 /** A write the runner applies to storage after a fold. */
 export type Write =
@@ -96,18 +108,21 @@ export function initial(input: {
   };
 }
 
-/** The last time a reader was asked and answered, success or not. */
+/** When the last read that answered (value or failure) was asked. */
 export const askedAt = (f: Fact<unknown>): number | undefined =>
   f.known ? Math.max(f.at, f.failedAt ?? -1) : f.failedAt;
 
-function learn<T>(fact: Fact<T>, value: T, at: number): Fact<T> | undefined {
+/** When the last answer (value or failure) came back. */
+export const heardAt = (f: Fact<unknown>): number | undefined => f.heard ?? askedAt(f);
+
+function learn<T>(fact: Fact<T>, value: T, at: number, heard: number): Fact<T> | undefined {
   if (fact.known && at < fact.at) return undefined;
-  return { known: true, value, at, failures: 0 };
+  return { known: true, value, at, failures: 0, heard };
 }
 
-function fail<T>(fact: Fact<T>, at: number): Fact<T> {
+function fail<T>(fact: Fact<T>, at: number, heard: number): Fact<T> {
   if (fact.known && at < fact.at) return fact;
-  return { ...fact, failures: fact.failures + 1, failedAt: at };
+  return { ...fact, failures: fact.failures + 1, failedAt: at, heard };
 }
 
 /** The Loan as the screen shows it: still open while a closing is being confirmed. */
@@ -128,11 +143,10 @@ export function venueCtx(s: Snapshot): VenueCtx {
   };
 }
 
-const CORE: readonly string[] = ["clock", "loan", "info", "claim", "usdc", "lastExit", "stored"];
-
 /** Fold one observation into the snapshot. Pure: an observation older than the fact it would replace is dropped. */
 export function absorb(s0: Snapshot, o: Observation): { snapshot: Snapshot; writes: Write[] } {
-  const s: Snapshot = { ...s0, now: Math.max(s0.now, o.at) };
+  const heard = o.heard ?? o.at;
+  const s: Snapshot = { ...s0, now: Math.max(s0.now, heard) };
   const writes: Write[] = [];
   const venueWrite = (v: VenueState) => writes.push({ kind: "venue", key: v.key, stored: v.stored });
   switch (o.of) {
@@ -140,7 +154,7 @@ export function absorb(s0: Snapshot, o: Observation): { snapshot: Snapshot; writ
       s.tickedAt = o.at;
       break;
     case "loan": {
-      const loan = learn(s.loan, o.value, o.at);
+      const loan = learn(s.loan, o.value, o.at, heard);
       if (!loan) break;
       const was = shownLoan(s);
       s.loan = loan;
@@ -152,19 +166,19 @@ export function absorb(s0: Snapshot, o: Observation): { snapshot: Snapshot; writ
       break;
     }
     case "info": {
-      const info = learn(s.info, o.value, o.at);
+      const info = learn(s.info, o.value, o.at, heard);
       if (info) s.info = info;
       if (s.closing && o.at >= s.closing.at) s.closing = undefined;
       break;
     }
     case "claim":
-      s.claim = learn(s.claim, o.value, o.at) ?? s.claim;
+      s.claim = learn(s.claim, o.value, o.at, heard) ?? s.claim;
       break;
     case "usdc":
-      s.usdc = learn(s.usdc, o.value, o.at) ?? s.usdc;
+      s.usdc = learn(s.usdc, o.value, o.at, heard) ?? s.usdc;
       break;
     case "lastExit": {
-      const exit = learn(s.lastExit, o.value, o.at);
+      const exit = learn(s.lastExit, o.value, o.at, heard);
       if (!exit) break;
       s.lastExit = exit;
       if (s.viewer && s.info.known)
@@ -200,26 +214,28 @@ export function absorb(s0: Snapshot, o: Observation): { snapshot: Snapshot; writ
         ...v,
         stored: out.stored,
         facts: out.facts,
-        looked: { ...v.looked, [o.look]: { at: o.at, failed: false } },
+        looked: { ...v.looked, [o.look]: { at: o.at, heard, failed: false } },
       };
       s.stored = { ...s.stored, venue: next, ...(out.recall ? { stale: true } : {}) };
       if (out.save) venueWrite(next);
       break;
     }
-    case "failed":
-      if (CORE.includes(o.reader)) {
-        const key = o.reader as Exclude<CoreReader, "clock" | "stored">;
-        s[key] = fail(s[key] as Fact<unknown>, o.at) as never;
-        if (key === "info" && s.closing && o.at >= s.closing.at) s.closing = undefined;
-      } else if (s.stored) {
-        const look = o.reader.slice("venue:".length);
+    case "failed": {
+      const look = lookOf(o.reader);
+      if (look !== undefined) {
+        if (!s.stored) break;
         const v = s.stored.venue;
         s.stored = {
           ...s.stored,
-          venue: { ...v, looked: { ...v.looked, [look]: { at: o.at, failed: true } } },
+          venue: { ...v, looked: { ...v.looked, [look]: { at: o.at, heard, failed: true } } },
         };
+      } else if (!isLocal(o.reader)) {
+        const key = o.reader as Exclude<CoreReader, "clock" | "stored">;
+        s[key] = fail(s[key] as Fact<unknown>, o.at, heard) as never;
+        if (key === "info" && s.closing && o.at >= s.closing.at) s.closing = undefined;
       }
       break;
+    }
     case "intent":
       s.intent = o.exit ? { exit: o.exit, done: false } : s.intent && { ...s.intent, done: true };
       break;

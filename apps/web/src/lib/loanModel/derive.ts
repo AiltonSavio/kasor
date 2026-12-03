@@ -167,7 +167,7 @@ export function derive(s: Snapshot): LoanScreen {
     overdue: loan.deadline - now <= 0n,
     repay: { plan: repayPlan({ owed, balance: held, swaps: s.network === "mainnet" }), held },
     venue: view,
-    exits: [playerOffer("repay", owed, ctx), playerOffer("give-up", owed, ctx), ...offers],
+    exits: [playerOffer("repay", owed, ctx), playerOffer("giveup", owed, ctx), ...offers],
     ...(s.intent && !s.intent.done && isPlayer ? { run: s.intent.exit } : {}),
   };
 }

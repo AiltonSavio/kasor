@@ -10,6 +10,7 @@ describe("a read lags behind a Draw this screen saw land", () => {
     ["no Loan at all yet", { borrow: {} }, null, true],
     ["the Loan drawn", { borrow: {} }, drawn(4n), false],
     ["the same Loan still deposited", { borrow: { loanNumber: 4n } }, deposited(4n), true],
+    ["no Loan at all, when a Loan number was expected", { borrow: { loanNumber: 4n } }, null, false],
     ["another Loan deposited since", { borrow: { loanNumber: 4n } }, deposited(5n), false],
     ["the expected Loan drawn", { borrow: { loanNumber: 4n } }, drawn(4n), false],
   ])("%s", (_name, landed, loan, lags) => {

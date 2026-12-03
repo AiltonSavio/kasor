@@ -1,10 +1,11 @@
+import type { Network } from "../config";
 import type { LoanExit } from "../exit";
 import type { OpenLoan } from "../loans";
 import type { PositionRead } from "../pm/positionRead";
 import type { BetRead } from "../predictRun";
 import type { Candle } from "../priceHistory";
 import type { CardInfo } from "../useYours";
-import type { Clock, KeyValue, LoanPorts, Network } from "./ports";
+import type { Clock, KeyValue, LoanPorts } from "./ports";
 
 /** Let every promise that is already settled run its callbacks. */
 async function settle(): Promise<void> {

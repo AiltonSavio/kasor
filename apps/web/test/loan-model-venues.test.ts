@@ -241,9 +241,14 @@ describe("the predict bet", () => {
   it("reads as it is placed, then as often as its state asks, and stops when it is over", () => {
     const s = withPosition("predict", bet);
     expect(due(s)["venue:read"]).toBe(0);
-    expect(open(s).venue).toMatchObject({ key: "predict", read: { state: { kind: "placing" } } });
+    expect(open(s).venue).toEqual({ key: "predict", bet, read: undefined });
     const placing = absorb(s, look("read", 10, { stored: bet, read: read({ kind: "placing" }) })).snapshot;
     expect(due(placing)["venue:read"]).toBe(at(3_010));
+    const answeredLate = absorb(s, {
+      ...look("read", 10, { stored: bet, read: read({ kind: "placing" }) }),
+      heard: at(900),
+    });
+    expect(due(answeredLate.snapshot)["venue:read"]).toBe(at(3_900));
     const opened = absorb(
       placing,
       look("read", 3_010, { stored: bet, read: read({ kind: "open" } as never) }),
@@ -256,7 +261,7 @@ describe("the predict bet", () => {
     expect(due(lost)["venue:read"]).toBeUndefined();
   });
 
-  it("stops after a read that failed, as today", () => {
+  it("stops after a read that failed", () => {
     const s = absorb(withPosition("predict", bet), {
       of: "failed",
       at: at(5),
@@ -303,7 +308,7 @@ describe("the prediction-market Position", () => {
       look("read", 10, { title: "Rain?", amount: 9, winner: 1, end: 0, worth: 0 }),
     ).snapshot;
     expect(due(lost)["venue:read"]).toBe(at(10_010));
-    expect(open(lost).exits.map((o) => o.exit)).toEqual(["repay", "give-up"]);
+    expect(open(lost).exits.map((o) => o.exit)).toEqual(["repay", "giveup"]);
   });
 });
 
