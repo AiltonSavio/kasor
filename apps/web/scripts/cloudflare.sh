@@ -4,6 +4,7 @@
 #   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> scan      no demo wallet on mainnet, no secret in the build
 #   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> preview   the built Worker in workerd on PORT (8799)
 #   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> settings  the file's settings as Worker secrets
+#   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> create    once per network: the Worker and its storage
 #   SETTINGS=<settings file> scripts/cloudflare.sh <devnet|mainnet> deploy    upload the built Worker
 # SETTINGS is the file a Node server of that network is started with (`NAME=value` lines). The build reads from it what
 # Next inlines (NEXT_PUBLIC_*, and whether RPC_UPSTREAM_URL is set); the Worker gets the rest as secrets. One argument
@@ -15,7 +16,7 @@ cd "$(dirname "$0")/.."
 
 network=${1:-}
 step=${2:-}
-case "$network" in devnet | mainnet) ;; *) echo "usage: scripts/cloudflare.sh <devnet|mainnet> <build|scan|preview|settings|deploy|build-settings>" >&2; exit 2 ;; esac
+case "$network" in devnet | mainnet) ;; *) echo "usage: scripts/cloudflare.sh <devnet|mainnet> <build|scan|preview|settings|create|deploy|build-settings>" >&2; exit 2 ;; esac
 : "${SETTINGS:?set SETTINGS to the settings file of the $network server}"
 [ -r "$SETTINGS" ] || { echo "cannot read $SETTINGS" >&2; exit 2; }
 
@@ -65,12 +66,18 @@ preview)
 settings)
   node scripts/cloudflare-settings.mjs put "$network" "$SETTINGS"
   ;;
+create)
+  # `deploy` fills the cache before it uploads, and the cache's storage is made when the Worker first exists. Wrangler
+  # hands an OpenNext project to that same `deploy` unless it is told the call already comes from it.
+  scan
+  OPEN_NEXT_DEPLOY=true pnpm exec wrangler deploy --env "$network"
+  ;;
 deploy)
   scan
   pnpm exec opennextjs-cloudflare deploy --env="$network"
   ;;
 *)
-  echo "usage: scripts/cloudflare.sh <devnet|mainnet> <build|scan|preview|settings|deploy|build-settings>" >&2
+  echo "usage: scripts/cloudflare.sh <devnet|mainnet> <build|scan|preview|settings|create|deploy|build-settings>" >&2
   exit 2
   ;;
 esac

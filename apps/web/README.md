@@ -284,6 +284,7 @@ visitor can write. Without it, on a laptop, the local proxy's `x-real-ip` or `x-
 SETTINGS=<file> scripts/cloudflare.sh devnet build      # next build, the Worker bundle, then the scan
 SETTINGS=<file> scripts/cloudflare.sh devnet scan       # no demo wallet on mainnet, no secret in the build
 SETTINGS=<file> scripts/cloudflare.sh devnet preview    # the built Worker in workerd, on PORT (8799)
+SETTINGS=<file> scripts/cloudflare.sh devnet create     # once: the Worker and its storage
 SETTINGS=<file> scripts/cloudflare.sh devnet settings   # the file's settings as Worker secrets
 SETTINGS=<file> scripts/cloudflare.sh devnet deploy     # scan again, then upload
 BASE_URL=http://127.0.0.1:8799 PACKS=none node scripts/check-worker.mjs
