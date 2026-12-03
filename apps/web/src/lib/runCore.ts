@@ -1,7 +1,7 @@
 // One run at a time behind a wait. Leaving, or the wallet changing account, ends the run at once:
 // its late result is dropped and its guarded wallet signs nothing more. Stopping aborts the run's
-// signal but keeps the run, so the work decides what a stop means. No React: `useActionRun` and
-// the Borrow session both stand on it.
+// signal but keeps the run, so the work decides what a stop means. No React: `useActionRun`
+// stands on it.
 import type { AppWallet } from "./wallet/types";
 
 export class RunLeft extends Error {
@@ -32,52 +32,58 @@ export type RunOutcome<T> =
   | { kind: "wallet-changed" }
   | { kind: "busy" };
 
+type Flight = { account?: string; abort: AbortController; endedBy?: RunLeft | WalletChanged };
+
 export function createRunCore() {
   let generation = 0;
-  let flying: { account?: string; stop: AbortController } | undefined;
+  let flying: Flight | undefined;
 
-  const end = (reason: Error) => {
+  const endRun = (reason: RunLeft | WalletChanged) => {
     generation++;
-    flying?.stop.abort(reason);
+    if (flying) {
+      flying.endedBy = reason;
+      flying.abort.abort(reason);
+    }
     flying = undefined;
   };
 
   return {
     async begin<T>(work: (run: Run) => Promise<T>, bound: { account?: string } = {}): Promise<RunOutcome<T>> {
       if (flying) return { kind: "busy" };
-      const stop = new AbortController();
-      flying = { account: bound.account, stop };
+      const flight: Flight = { account: bound.account, abort: new AbortController() };
+      flying = flight;
       const mine = ++generation;
       const current = () => generation === mine;
-      const ended = (): RunOutcome<T> =>
-        stop.signal.reason instanceof WalletChanged ? { kind: "wallet-changed" } : { kind: "left" };
+      const { signal } = flight.abort;
+      const endedOutcome = (): RunOutcome<T> =>
+        flight.endedBy instanceof WalletChanged ? { kind: "wallet-changed" } : { kind: "left" };
       const run: Run = {
         current,
-        signal: stop.signal,
+        signal,
         guard: (wallet, approving = () => {}) =>
-          guarded(wallet, approving, () => (stop.signal.aborted ? stop.signal.reason : undefined)),
+          guarded(wallet, approving, () => flight.endedBy ?? (signal.aborted ? signal.reason : undefined)),
       };
       try {
         const value = await work(run);
-        return current() ? { kind: "done", value } : ended();
+        return current() ? { kind: "done", value } : endedOutcome();
       } catch (error) {
-        if (!current()) return ended();
-        return stop.signal.aborted ? { kind: "stopped" } : { kind: "failed", error };
+        if (!current()) return endedOutcome();
+        return signal.aborted ? { kind: "stopped" } : { kind: "failed", error };
       } finally {
         if (current()) flying = undefined;
       }
     },
 
     leave() {
-      end(new RunLeft());
+      endRun(new RunLeft());
     },
 
     stop() {
-      flying?.stop.abort();
+      flying?.abort.abort();
     },
 
     account(address: string | undefined) {
-      if (flying?.account !== undefined && flying.account !== address) end(new WalletChanged());
+      if (flying?.account !== undefined && flying.account !== address) endRun(new WalletChanged());
     },
   };
 }

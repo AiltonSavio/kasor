@@ -92,7 +92,33 @@ describe("the run core", () => {
     });
   });
 
-  it("the same account told again, or a run bound to no account, keeps running", async () => {
+  it("a wallet that changes account after a stop still ends the run as a wallet change", async () => {
+    const core = createRunCore();
+    const sign = vi.fn(async () => new Uint8Array([1]));
+    const waiting = deferred<void>();
+    const settled = deferred<void>();
+    let refused: unknown;
+    const run = core.begin(
+      async (r) => {
+        waiting.resolve();
+        await settled.promise;
+        refused = await r
+          .guard(wallet("Ana", sign))
+          .signTransaction(new Uint8Array())
+          .catch((e) => e);
+      },
+      { account: ANA },
+    );
+    await waiting.promise;
+    core.stop();
+    core.account(BEN);
+    settled.resolve();
+    expect(await run).toEqual({ kind: "wallet-changed" });
+    expect(refused).toBeInstanceOf(WalletChanged);
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it("a run bound to no account keeps running when the wallet's account changes", async () => {
     const core = createRunCore();
     const answer = deferred<string>();
     const unbound = core.begin(() => answer.promise);

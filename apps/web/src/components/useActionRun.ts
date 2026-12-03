@@ -57,7 +57,7 @@ class PayoutUnread extends Error {}
 
 export function useActionRun() {
   const [wait, setWait] = useState<ActionWait>();
-  const [runs] = useState(createRunCore);
+  const [core] = useState(createRunCore);
   const last = useRef<RunStart>(undefined);
   const finishing = useRef<(() => void) | undefined>(undefined);
 
@@ -66,8 +66,8 @@ export function useActionRun() {
       let current = () => false;
       const apply = (event: Parameters<typeof runReduce>[1]) =>
         current() && setWait((w) => (w ? { ...w, state: runReduce(w.state, event) } : w));
-      const outcome = await runs.begin(async (core) => {
-        current = core.current;
+      const outcome = await core.begin(async (inFlight) => {
+        current = inFlight.current;
         last.current = run;
         let at = 0;
         setWait({ state: startRun(run.run), amount: run.amount, walletName: run.walletName, retry: true });
@@ -82,6 +82,7 @@ export function useActionRun() {
           amount: (text) => current() && setWait((w) => (w ? { ...w, amount: text } : w)),
         });
       });
+      if (!current()) return;
       if (outcome.kind === "done") {
         finishing.current = run.finish;
         apply({ type: "done" });
@@ -103,7 +104,7 @@ export function useActionRun() {
           : w,
       );
     },
-    [runs],
+    [core],
   );
 
   const retry = useCallback(() => {
@@ -124,10 +125,10 @@ export function useActionRun() {
   }, []);
 
   const leave = useCallback(() => {
-    runs.leave();
+    core.leave();
     last.current?.onLeave?.();
     setWait(undefined);
-  }, [runs]);
+  }, [core]);
 
   const done = wait?.state.phase === "done";
   useEffect(() => {
