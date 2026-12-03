@@ -166,6 +166,10 @@ for (const size of sizes) {
     const lift = getComputedStyle(document.querySelector(".pack-lift.selected")).transform;
     return JSON.stringify({
       lifted: lift !== "none" && new DOMMatrix(lift).m42 < -1,
+      neighbourOffsets: [...document.querySelectorAll(".carousel-item[aria-hidden='true'] .pack-lift")].map((el) => {
+        const transform = getComputedStyle(el).transform;
+        return transform === "none" ? 0 : new DOMMatrix(transform).m42;
+      }),
       // the gold rim: light around the pack beside the shadow under it
       rim: (getComputedStyle(document.querySelector(".pack-lift.selected .pack-img")).filter.match(/drop-shadow/g) ?? []).length,
       // the cursor the browser shows at the middle of the pack and of the cue: the style of the element under that point
@@ -194,6 +198,11 @@ for (const size of sizes) {
       await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: g[over].x, y: g[over].y });
       await sleep(700);
       const hovered = await look();
+      check(
+        at(`hovering the ${over} keeps every neighbouring pack at rest`),
+        hovered.neighbourOffsets.length > 0 && hovered.neighbourOffsets.every((y) => y === 0),
+        hovered.neighbourOffsets.join(", "),
+      );
       check(
         at(`the pointer over the ${over} lifts the middle pack and gives it its gold rim`),
         hovered.lifted && hovered.rim > rest.rim && hovered.cursors.every((c) => c === "grab"),
