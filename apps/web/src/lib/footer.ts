@@ -1,7 +1,8 @@
 import { PRODUCT_NAME } from "./brand";
 import type { StoryId } from "./guideState";
 import { STORIES } from "./guideStories";
-import { DESTINATIONS } from "./navigation";
+import type { Hidden } from "./hidden";
+import { destinations } from "./navigation";
 import { TERMS, TERMS_RISKS } from "./routes";
 
 export const X_URL = "https://x.com";
@@ -21,13 +22,15 @@ const STORY_NAMES: Record<StoryId, string> = {
   split: "Pack Split",
 };
 
-export function footerGroups({ terms }: { terms: boolean }): FooterGroup[] {
-  const stories = (Object.keys(STORY_NAMES) as StoryId[]).filter((story) => STORIES[story]);
+export function footerGroups({ terms, hidden = [] }: { terms: boolean; hidden?: Hidden[] }): FooterGroup[] {
+  const stories = (Object.keys(STORY_NAMES) as StoryId[]).filter(
+    (story) => STORIES[story] && !hidden.some((h) => h === story),
+  );
   return [
     {
       id: "product",
       title: "Product",
-      items: DESTINATIONS.map(({ label, href }) => ({ kind: "screen", label, href })),
+      items: destinations(hidden).map(({ label, href }) => ({ kind: "screen", label, href })),
     },
     {
       id: "learn",

@@ -19,7 +19,7 @@ export { type Chain, createChain, loadLookupTable, loadOurPnftTable } from "./ch
 export { ConfigError } from "./env";
 export { attestorGateFromEnv, describeGate, type GateDeps } from "./gate";
 export { createAttestorServer } from "./http";
-export { loadSigner } from "./keys";
+export { loadSigner, signerFromJson } from "./keys";
 export { jsonLogger } from "./log";
 export { TableError } from "./pnft-table";
 export { QUOTE_MIN_LIFETIME_SECS } from "./quote";

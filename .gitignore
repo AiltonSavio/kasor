@@ -17,6 +17,11 @@ apps/web/.vitest/
 .riptide/sim/target/
 .riptide/sim/artifacts/*/rerun.sh
 
+# The Cloudflare build, its local state and a local preview's settings
+.open-next/
+.wrangler/
+.dev.vars*
+
 # Keys and state a local Settle Bot or operator run leaves behind
 *-key.json
 bot-state/

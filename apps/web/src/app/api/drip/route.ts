@@ -1,4 +1,7 @@
 import { NETWORKS } from "@/lib/config";
+import { sharedObjects } from "@/server/host";
+import { keySource } from "@/server/serverKey";
+import { visitorAddress } from "@/server/visitor";
 
 export const dynamic = "force-dynamic";
 
@@ -8,16 +11,15 @@ let drip: ((wallet: string, ip: string) => Promise<import("@/server/drip").DripR
 
 export async function POST(request: Request) {
   if (process.env.NEXT_PUBLIC_NETWORK === "mainnet") return notFound();
-  const keyFile = process.env.DRIP_FUNDER_KEY_FILE;
-  if (!keyFile) {
+  const funderKey = keySource(process.env, "DRIP_FUNDER_KEY");
+  if (!funderKey) {
     return Response.json(
       { status: "failed", message: "Starter funds are not switched on for this server." },
       { status: 503 },
     );
   }
   const { wallet } = ((await request.json().catch(() => ({}))) as { wallet?: string }) ?? {};
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || request.headers.get("x-real-ip") || "unknown";
+  const ip = visitorAddress(request);
 
   const mod = await import("@/server/drip");
   if (!drip) {
@@ -35,12 +37,14 @@ export async function POST(request: Request) {
         perDay: num("DRIP_PER_DAY", mod.DEFAULT_DRIP.perDay),
         minFunderLamports: BigInt(Math.round(num("DRIP_FUNDER_MIN_SOL", 0.5) * 1_000_000_000)),
       },
-      store: process.env.DRIP_STATE_FILE
-        ? mod.createFileStore(process.env.DRIP_STATE_FILE)
-        : mod.createMemoryStore(),
+      store:
+        sharedObjects()?.drip ??
+        (process.env.DRIP_STATE_FILE
+          ? mod.createFileStore(process.env.DRIP_STATE_FILE)
+          : mod.createMemoryStore()),
       chain: dripChain.createDripChain({
         rpcUrl: process.env.ATTESTOR_RPC_URL ?? process.env.RPC_UPSTREAM_URL ?? NETWORKS.devnet.rpc,
-        funderKeyFile: keyFile,
+        funderKey,
       }),
     });
   }

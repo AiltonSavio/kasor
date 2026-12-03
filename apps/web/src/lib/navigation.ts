@@ -1,4 +1,5 @@
 import type { Network } from "./config";
+import type { Hidden } from "./hidden";
 import { CARDS, HOME, PREDICTIONS, parseRoute, type Route } from "./routes";
 
 export type Tab = "packs" | "predictions" | "cards";
@@ -40,10 +41,14 @@ export function showsDevnetFunds(path: string): boolean {
 
 export type NavItem = Destination & { current: "page" | "true" | undefined };
 
-export function navItems(path: string): NavItem[] {
+export function destinations(hidden: Hidden[] = []): Destination[] {
+  return DESTINATIONS.filter((d) => !hidden.some((h) => h === d.tab));
+}
+
+export function navItems(path: string, hidden: Hidden[] = []): NavItem[] {
   const route = parseRoute(path).name;
   const tab = TAB_OF[route];
-  return DESTINATIONS.map((d) => ({
+  return destinations(hidden).map((d) => ({
     ...d,
     current: d.tab !== tab ? undefined : ROOT_OF[d.tab] === route ? "page" : "true",
   }));

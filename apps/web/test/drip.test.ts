@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,9 @@ import {
   DEFAULT_DRIP,
   type DripChain,
   type DripConfig,
+  type DripRecords,
+  releaseDrip,
+  reserveDrip,
 } from "../src/server/drip";
 
 const W = (n: number) => `${"1".repeat(31)}${"23456789ABCDEFGH"[n % 16]}`.padEnd(32, "1");
@@ -96,17 +99,77 @@ describe("the starter drip", () => {
   });
 });
 
+const ASK = { ip: "1.1.1.1", at: Date.UTC(2026, 10, 22, 12), perIpPerHour: 5, perDay: 100 };
+
 describe("the file store", () => {
-  it("remembers wallets and counts across a restart", () => {
+  it("remembers wallets and counts across a restart", async () => {
     const path = join(mkdtempSync(join(tmpdir(), "drip-")), "state.json");
     const a = createFileStore(path);
-    a.addWallet(W(1));
-    a.addIpHit("1.1.1.1", 5);
-    a.addDay("2026-11-22");
+    expect(await a.reserve({ ...ASK, wallet: W(1) })).toBe("reserved");
     const b = createFileStore(path);
-    expect(b.hasWallet(W(1))).toBe(true);
-    expect(b.ipHits("1.1.1.1", 0)).toBe(1);
-    expect(b.dayCount("2026-11-22")).toBe(1);
+    expect(await b.reserve({ ...ASK, wallet: W(1) })).toBe("already-dripped");
+    expect(await b.reserve({ ...ASK, wallet: W(2), perIpPerHour: 1 })).toBe("ip-limit");
+    expect(await b.reserve({ ...ASK, wallet: W(2), ip: "2.2.2.2", perDay: 1 })).toBe("daily-limit");
     expect(readFileSync(path, "utf8")).not.toMatch(/secret|private/i);
+  });
+
+  it("still reads the record a server wrote before the stores changed", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "drip-")), "state.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        wallets: [W(1)],
+        ips: [{ ip: "1.1.1.1", at: ASK.at - 1000 }],
+        days: { "2026-11-22": 1 },
+      }),
+    );
+    const store = createFileStore(path);
+    expect(await store.reserve({ ...ASK, wallet: W(1) })).toBe("already-dripped");
+    expect(await store.reserve({ ...ASK, wallet: W(2), perIpPerHour: 1 })).toBe("ip-limit");
+    expect(await store.reserve({ ...ASK, wallet: W(2), perDay: 1, ip: "3.3.3.3" })).toBe("daily-limit");
+    await store.reserve({ ...ASK, wallet: W(3) });
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+      wallets: [W(1), W(3)],
+      ips: [
+        { ip: "1.1.1.1", at: ASK.at - 1000 },
+        { ip: "1.1.1.1", at: ASK.at },
+      ],
+      days: { "2026-11-22": 2 },
+    });
+  });
+});
+
+describe("the drip's record in a Durable Object's storage", () => {
+  function storage() {
+    const kept = new Map<string, unknown>();
+    const records: DripRecords = {
+      get: async <T>(key: string) => kept.get(key) as T | undefined,
+      put: async (key, value) => void kept.set(key, structuredClone(value)),
+      delete: async (key) => void kept.delete(key),
+    };
+    return { records, kept };
+  }
+
+  it("remembers a funded wallet for every instance that asks after", async () => {
+    const { records } = storage();
+    expect(await reserveDrip(records, { ...ASK, wallet: W(1) })).toBe("reserved");
+    expect(await reserveDrip(records, { ...ASK, wallet: W(1), ip: "2.2.2.2" })).toBe("already-dripped");
+  });
+
+  it("a release gives back exactly what the reservation took", async () => {
+    const { records, kept } = storage();
+    await reserveDrip(records, { ...ASK, wallet: W(1) });
+    const before = structuredClone([...kept]);
+    const ask = { ...ASK, wallet: W(2), at: ASK.at + 5 };
+    await reserveDrip(records, ask);
+    await releaseDrip(records, ask);
+    expect([...kept]).toEqual(before);
+  });
+
+  it("forgets an address's requests once they are an hour old", async () => {
+    const { records, kept } = storage();
+    await reserveDrip(records, { ...ASK, wallet: W(1) });
+    await reserveDrip(records, { ...ASK, wallet: W(2), at: ASK.at + 3_600_001 });
+    expect(kept.get("ip:1.1.1.1")).toEqual([ASK.at + 3_600_001]);
   });
 });

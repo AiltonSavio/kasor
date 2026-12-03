@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import { HIDE_HEADER, US_SENTENCE } from "../src/server/country";
+import { VISITOR_HEADER } from "../src/server/visitor";
+import { type Front, serve } from "../worker/entry";
+
+function front(over: Partial<Front> = {}) {
+  const seen: { by: "app" | "origin"; request: Request }[] = [];
+  const answer = (by: "app" | "origin") => async (request: Request) => {
+    seen.push({ by, request });
+    return new Response(`<html><body>${by}</body></html>`, { headers: { "content-type": "text/html" } });
+  };
+  const f: Front = {
+    network: "devnet",
+    country: "BR",
+    visitor: "203.0.113.7",
+    app: answer("app"),
+    origin: answer("origin"),
+    mark: (response, hide) =>
+      new Response(response.body, {
+        headers: { ...Object.fromEntries(response.headers), "x-marked": hide.join(" ") },
+      }),
+    ...over,
+  };
+  return { f, seen };
+}
+const get = (path: string, headers: Record<string, string> = {}) =>
+  new Request(`https://kasor.test${path}`, { headers });
+
+describe("the Worker's front door", () => {
+  it("refuses a United States request on the mainnet build: a page for a screen, JSON for an API", async () => {
+    const { f, seen } = front({ network: "mainnet", country: "US" });
+    const page = await serve(get("/"), f);
+    expect(page.status).toBe(451);
+    expect(page.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(await page.text()).toContain(US_SENTENCE);
+    const api = await serve(get("/api/attest/capabilities"), f);
+    expect(api.status).toBe(451);
+    expect(await api.json()).toEqual({ error: US_SENTENCE, code: "COUNTRY_BLOCKED" });
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    expect(seen).toEqual([]);
+  });
+
+  it("serves the same United States request on the devnet build", async () => {
+    const { f, seen } = front({ network: "devnet", country: "US" });
+    const page = await serve(get("/"), f);
+    expect(page.status).toBe(200);
+    expect(seen.map((s) => s.by)).toEqual(["app"]);
+  });
+
+  it("for South Korea on mainnet marks the page, tells the server, and keeps the Predictions screens away", async () => {
+    const { f, seen } = front({ network: "mainnet", country: "KR" });
+    const page = await serve(get("/"), f);
+    expect(page.headers.get("x-marked")).toBe("predictions");
+    expect(seen[0]?.request.headers.get(HIDE_HEADER)).toBe("predictions");
+    const moved = await serve(get("/predictions/7xKX?side=yes"), f);
+    expect(moved.status).toBe(302);
+    expect(moved.headers.get("location")).toBe("https://kasor.test/");
+    expect(seen).toHaveLength(1);
+  });
+
+  it("marks only pages: an API answer goes out as the server gave it", async () => {
+    const { f } = front({
+      network: "mainnet",
+      country: "KR",
+      app: async () => Response.json({ ok: true }),
+    });
+    expect((await serve(get("/api/packs"), f)).headers.get("x-marked")).toBeNull();
+  });
+
+  it("names the visitor by Cloudflare's address and drops what the visitor claimed", async () => {
+    const { f, seen } = front();
+    await serve(
+      get("/api/attest", { [VISITOR_HEADER]: "10.0.0.1", [HIDE_HEADER]: "x", "x-forwarded-for": "10.0.0.2" }),
+      f,
+    );
+    expect(seen[0]?.request.headers.get(VISITOR_HEADER)).toBe("203.0.113.7");
+    expect(seen[0]?.request.headers.get(HIDE_HEADER)).toBeNull();
+    const { f: unnamed, seen: later } = front({ visitor: undefined });
+    await serve(get("/api/attest", { [VISITOR_HEADER]: "10.0.0.1" }), unnamed);
+    expect(later[0]?.request.headers.get(VISITOR_HEADER)).toBeNull();
+  });
+
+  it("passes the pack, Purchase and Pack Split routes to the server that owns their records", async () => {
+    const { f, seen } = front();
+    for (const path of [
+      "/api/cc/generatePack",
+      "/api/purchases",
+      "/api/purchases/12",
+      "/api/purchases/cancel",
+      "/api/split/open",
+      "/api/split/list",
+    ])
+      await serve(get(path), f);
+    await serve(get("/api/packs"), f);
+    await serve(get("/api/purchasesx"), f);
+    await serve(get("/"), f);
+    expect(seen.map((s) => s.by)).toEqual([
+      "origin",
+      "origin",
+      "origin",
+      "origin",
+      "origin",
+      "origin",
+      "app",
+      "app",
+      "app",
+    ]);
+    expect(seen[0]?.request.headers.get(VISITOR_HEADER)).toBe("203.0.113.7");
+  });
+
+  it("has no route between our servers for a visitor, in any country", async () => {
+    const { f, seen } = front();
+    const answer = await serve(
+      new Request("https://kasor.test/api/internal/referral-borrow", { method: "POST" }),
+      f,
+    );
+    expect(answer.status).toBe(404);
+    expect(seen).toEqual([]);
+  });
+
+  it("answers those routes itself when no such server is set", async () => {
+    const { f, seen } = front({ origin: undefined });
+    await serve(get("/api/purchases"), f);
+    expect(seen.map((s) => s.by)).toEqual(["app"]);
+  });
+
+  it("says the packs are away when that server cannot be reached", async () => {
+    const { f } = front({
+      origin: async () => {
+        throw new Error("tunnel down");
+      },
+    });
+    const answer = await serve(get("/api/purchases"), f);
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({
+      error: "Packs are away for a moment. Try again shortly.",
+      code: "ORIGIN_UNREACHABLE",
+    });
+  });
+});

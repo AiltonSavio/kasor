@@ -1,4 +1,5 @@
 import { createLimiter, limitMessage } from "./limiter";
+import { visitorAddress } from "./visitor";
 
 export const CARD_ROUTE_MAX_PER_MINUTE = 300;
 
@@ -9,8 +10,7 @@ export function createCardRouteGate(options: { max?: number; now?: () => number 
     now: options.now,
   });
   return (request: Request): Response | undefined => {
-    const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    const limit = perIp.hit(forwarded || request.headers.get("x-real-ip") || "unknown");
+    const limit = perIp.hit(visitorAddress(request));
     if (limit.ok) return undefined;
     return Response.json(
       { error: limitMessage(limit.retryAfterSecs) },

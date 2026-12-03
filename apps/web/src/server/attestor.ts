@@ -6,7 +6,6 @@ import {
   jsonLogger,
   legacyLendable,
   loadOurPnftTable,
-  loadSigner,
   type PreflightOutcome,
   pnftLendable,
   preflightDraw,
@@ -20,6 +19,7 @@ import { NET, serverRpcUrl } from "@/lib/config";
 import type { SwapAsk } from "@/lib/pm/bundle";
 import { createAttestorDeps, createPreflightDeps } from "./attestor-deps";
 import { definiteCache } from "./definiteCache";
+import { type KeySource, keySource, signerOf } from "./serverKey";
 
 const attestorRpcUrl = serverRpcUrl;
 
@@ -149,10 +149,10 @@ export function resetAttestorDepsForTests() {
   lastReportedProblem = undefined;
 }
 
-function getDeps(keyFile: string): Promise<Deps> {
+function getDeps(key: KeySource): Promise<Deps> {
   deps ??= (async () => {
     const gate = attestorGateFromEnv(process.env);
-    const { signer } = await loadSigner(keyFile);
+    const signer = await signerOf(key);
     const built = await createAttestorDeps({
       signer,
       rpcUrl: attestorRpcUrl(),
@@ -178,12 +178,12 @@ class Unread extends Error {}
 
 async function lending(
   name: "pnft" | "legacy",
-  keyFile: string,
+  key: KeySource,
   lendable: (deps: Deps) => Promise<"yes" | "no" | "unknown">,
 ): Promise<boolean> {
   try {
     const answer = await lendings.get(name, async () => {
-      const result = await lendable(await getDeps(keyFile));
+      const result = await lendable(await getDeps(key));
       if (result === "unknown") throw new Unread();
       return result;
     });
@@ -198,9 +198,9 @@ async function lending(
   }
 }
 
-const pnftLending = (keyFile: string) => lending("pnft", keyFile, pnftLendable);
+const pnftLending = (key: KeySource) => lending("pnft", key, pnftLendable);
 
-const legacyLending = (keyFile: string) => lending("legacy", keyFile, legacyLendable);
+const legacyLending = (key: KeySource) => lending("legacy", key, legacyLendable);
 
 async function usablePnftTable(): Promise<string | undefined> {
   const table = process.env.PNFT_LOOKUP_TABLE;
@@ -224,14 +224,11 @@ export async function attestorCapabilities(): Promise<{
   const withTable = <T extends object>(answer: T) => ({ ...answer, ...(pnftTable ? { pnftTable } : {}) });
   try {
     const gate = attestorGateFromEnv(process.env);
-    const keyFile = process.env.ATTESTOR_KEY_FILE;
-    const borrowing = Boolean(keyFile);
-    const pnft = borrowing && gate.pnft !== "off" && (await pnftLending(keyFile as string));
+    const key = keySource(process.env, "ATTESTOR_KEY");
+    const borrowing = key !== undefined;
+    const pnft = key !== undefined && gate.pnft !== "off" && (await pnftLending(key));
     const legacy =
-      borrowing &&
-      gate.legacy !== "off" &&
-      pnftTable !== undefined &&
-      (await legacyLending(keyFile as string));
+      key !== undefined && gate.legacy !== "off" && pnftTable !== undefined && (await legacyLending(key));
     return withTable({ email: gate.emails !== "off", borrowing, pnft, legacy });
   } catch (error) {
     if (isConfigError(error)) notConfigured(error);
@@ -244,18 +241,18 @@ export async function attestorCapabilities(): Promise<{
 }
 
 export async function attestDraw(input: AttestInput): Promise<AttestResult> {
-  const keyFile = process.env.ATTESTOR_KEY_FILE;
-  if (!keyFile) {
+  const key = keySource(process.env, "ATTESTOR_KEY");
+  if (!key) {
     return {
       ok: false,
       kind: "unavailable",
       reason: "attestor-not-configured",
-      message: "ATTESTOR_KEY_FILE is not set on this server, so no loan can be started.",
+      message: "Neither ATTESTOR_KEY nor ATTESTOR_KEY_FILE is set on this server, so no loan can be started.",
     };
   }
   let resolved: Deps;
   try {
-    resolved = await getDeps(keyFile);
+    resolved = await getDeps(key);
   } catch (error) {
     if (isConfigError(error) || error instanceof TableError) return notConfigured(error);
     return {

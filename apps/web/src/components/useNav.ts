@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { NETWORK, type Network } from "@/lib/config";
 import { type Flow, type NavItem, navItems, navState, showsDevnetFunds } from "@/lib/navigation";
+import { useHidden } from "./useHidden";
 
 function useScreenPath(): string {
   const path = usePathname() ?? "/";
@@ -12,7 +13,7 @@ function useScreenPath(): string {
 }
 
 export function useNavItems(): NavItem[] {
-  return navItems(useScreenPath());
+  return navItems(useScreenPath(), useHidden());
 }
 
 export function useShowsDevnetFunds(): boolean {

@@ -1,12 +1,13 @@
 import { type AttestInput, attestDraw } from "@/server/attestor";
-import { createLimiter, limitMessage } from "@/server/limiter";
-import { bindDraw } from "@/server/referrals/bind";
-import { referralStore } from "@/server/referrals/runtime";
+import { hiddenFrom } from "@/server/country";
+import { limitMessage, sharedLimiter } from "@/server/limiter";
+import { bindAttestedDraw } from "@/server/referrals/bindAttested";
+import { visitorAddress } from "@/server/visitor";
 
 export const dynamic = "force-dynamic";
 
-const perIp = createLimiter({ windowMs: 60_000, max: 20 });
-const perPlayer = createLimiter({ windowMs: 10 * 60_000, max: 10 });
+const perIp = sharedLimiter("attest-ip", { windowMs: 60_000, max: 20 });
+const perPlayer = sharedLimiter("attest-player", { windowMs: 10 * 60_000, max: 10 });
 
 const refused = (retryAfterSecs: number) =>
   Response.json(
@@ -15,9 +16,7 @@ const refused = (retryAfterSecs: number) =>
   );
 
 export async function POST(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || request.headers.get("x-real-ip") || "unknown";
-  const byIp = perIp.hit(ip);
+  const byIp = await perIp.hit(visitorAddress(request));
   if (!byIp.ok) return refused(byIp.retryAfterSecs);
 
   const input = (await request.json().catch(() => undefined)) as Partial<AttestInput> | undefined;
@@ -32,12 +31,23 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const byPlayer = perPlayer.hit(String(input.player));
+  if (input.swap && hiddenFrom(request).includes("predictions")) {
+    return Response.json(
+      {
+        ok: false,
+        kind: "refused",
+        reason: "predictions-not-offered",
+        message: "Prediction markets are not offered where you are.",
+      },
+      { status: 422 },
+    );
+  }
+  const byPlayer = await perPlayer.hit(String(input.player));
   if (!byPlayer.ok) return refused(byPlayer.retryAfterSecs);
   const result = await attestDraw(input as AttestInput);
   if (result.ok) {
     try {
-      bindDraw(referralStore(), { ref: (input as { ref?: unknown }).ref, outcome: result });
+      await bindAttestedDraw({ ref: (input as { ref?: unknown }).ref, outcome: result });
     } catch (error) {
       console.error(JSON.stringify({ level: "error", msg: "referral-bind", error: String(error) }));
     }

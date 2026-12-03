@@ -246,3 +246,53 @@ measured its sizes: it fits only with our pNFT table).
 
 Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-quote`.
 
+
+## Hosting on Cloudflare
+
+The app and the Attestor run as one Cloudflare Worker per network, built from the Next app by
+[OpenNext](https://opennext.js.org/cloudflare): `kasor-devnet` is the open sandbox and `kasor` the mainnet app
+(`wrangler.jsonc`). The Worker's entry is `worker/index.ts`; what it decides is in `worker/entry.ts`.
+
+| On a Node server | On the Worker |
+|---|---|
+| The Attestor's key and the drip funder's key are files (`ATTESTOR_KEY_FILE`, `DRIP_FUNDER_KEY_FILE`) | Secrets holding the files' contents (`ATTESTOR_KEY`, `DRIP_FUNDER_KEY`) |
+| The Attestor's rate limits are counted in the process | One `RateLimit` Durable Object per limiter key, so they hold across instances |
+| The drip's record of funded wallets is a file (`DRIP_STATE_FILE`) | The `DripLedger` Durable Object, which outlives every deploy |
+| The pack list for the first paint is in Next's cache on disk | Workers KV |
+
+The pack, Purchase and Pack Split routes (`/api/cc/*`, `/api/purchases*`, `/api/split/*`) and the referrals keep their
+records in files that one Node process owns. When the Worker has an `ORIGIN` binding it passes those routes to that
+server, and hands it each attested Draw that came with a referral code (`/api/internal/referral-borrow`; the Worker answers
+404 to a visitor who asks for an `/api/internal/` route). Without the binding the Worker answers the routes itself,
+sells no packs and records no referral. That server runs with `KASOR_HOST=origin` and must be reachable only through
+the Worker.
+
+**Country blocks**, on mainnet only (`src/server/country.ts`): a visitor from the United States is refused every file of
+the app with one sentence (HTTP 451). A visitor from South Korea is not offered prediction markets: the Worker marks the
+page (`data-hide` on `<html>`), the app leaves the Predictions tab, the home markets, the story and the Borrow sheet's
+choice out, the Predictions screens go to the first screen, and the Attestor refuses a Draw that carries a pm-AMM bet.
+The market and quote APIs still answer, so a bet placed elsewhere can be followed and claimed. The devnet sandbox is
+open to everyone.
+
+**The visitor's address** (`src/server/visitor.ts`): with `KASOR_HOST` set (`cloudflare` in the Worker, `origin` on
+the server behind it) every limit counts a visitor by the address the Worker took from Cloudflare, and by nothing the
+visitor can write. Without it, on a laptop, the local proxy's `x-real-ip` or `x-forwarded-for` is used.
+
+`SETTINGS` names the settings file a Node server of that network is started with (`NAME=value` lines):
+
+```sh
+SETTINGS=<file> scripts/cloudflare.sh devnet build      # next build, the Worker bundle, then the scan
+SETTINGS=<file> scripts/cloudflare.sh devnet scan       # no demo wallet on mainnet, no secret in the build
+SETTINGS=<file> scripts/cloudflare.sh devnet preview    # the built Worker in workerd, on PORT (8799)
+SETTINGS=<file> scripts/cloudflare.sh devnet settings   # the file's settings as Worker secrets
+SETTINGS=<file> scripts/cloudflare.sh devnet deploy     # scan again, then upload
+BASE_URL=http://127.0.0.1:8799 PACKS=none node scripts/check-worker.mjs
+```
+
+`check-worker.mjs` checks a running Worker, local or hosted: the first screen, that the build is of the network the
+Worker names, the Attestor's key, that packs are sold through it (`PACKS=none` for a preview with no server behind
+it), the limit past 20 requests a minute, and that the drip funds a new wallet once. Run it
+again after a restart or a redeploy with `DRIP_WALLET=<that wallet>` (and, within the minute, `LIMIT=already-full`): the
+wallet must still be refused and the limit still full. One argument names the network for the build and for the Worker,
+and `deploy` refuses a build of the other network. A `.env` file in this folder would be copied into the Worker, so the
+script stops when it finds one.

@@ -1,0 +1,65 @@
+import type { Hidden } from "../src/lib/hidden";
+import { countryVerdict, HIDE_HEADER } from "../src/server/country";
+import { VISITOR_HEADER } from "../src/server/visitor";
+
+/** What the Worker's front door is handed for one request. `worker/index.ts` fills it from Cloudflare. */
+export type Front = {
+  network: "devnet" | "mainnet";
+  country: string | undefined;
+  visitor: string | undefined;
+  /** The Next app, in this Worker. */
+  app(request: Request): Promise<Response>;
+  /** The Node server that owns the Purchases and the Pack Split records, when one is set. */
+  origin?: (request: Request) => Promise<Response>;
+  /** Writes what is hidden on the page's `<html>`. */
+  mark(response: Response, hide: Hidden[]): Response;
+};
+
+const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split"];
+
+export const ownedByOrigin = (pathname: string) =>
+  ORIGIN_OWNED.some((root) => pathname === root || pathname.startsWith(`${root}/`));
+
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+function refusal(pathname: string, sentence: string): Response {
+  const headers = { "cache-control": "no-store" };
+  if (pathname.startsWith("/api/")) {
+    return Response.json({ error: sentence, code: "COUNTRY_BLOCKED" }, { status: 451, headers });
+  }
+  const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Kasor</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0d;color:#f3efe6;font:18px/1.5 system-ui,sans-serif}p{max-width:32rem;margin:2rem}</style></head><body><p>${escapeHtml(sentence)}</p></body></html>`;
+  return new Response(page, {
+    status: 451,
+    headers: { ...headers, "content-type": "text/html; charset=utf-8" },
+  });
+}
+
+export async function serve(request: Request, front: Front): Promise<Response> {
+  const url = new URL(request.url);
+  // Routes one of our servers calls on the other; a visitor has no business there.
+  if (url.pathname.startsWith("/api/internal/")) return new Response(null, { status: 404 });
+  const verdict = countryVerdict({ network: front.network, country: front.country, pathname: url.pathname });
+  if (verdict.kind === "refuse") return refusal(url.pathname, verdict.sentence);
+  if (verdict.kind === "redirect") return Response.redirect(new URL(verdict.to, url).href, 302);
+
+  const headers = new Headers(request.headers);
+  headers.delete(VISITOR_HEADER);
+  headers.delete(HIDE_HEADER);
+  if (front.visitor) headers.set(VISITOR_HEADER, front.visitor);
+  if (verdict.hide.length > 0) headers.set(HIDE_HEADER, verdict.hide.join(" "));
+  const forwarded = new Request(request, { headers });
+
+  if (front.origin && ownedByOrigin(url.pathname)) {
+    try {
+      return await front.origin(forwarded);
+    } catch {
+      return Response.json(
+        { error: "Packs are away for a moment. Try again shortly.", code: "ORIGIN_UNREACHABLE" },
+        { status: 503, headers: { "cache-control": "no-store", "retry-after": "5" } },
+      );
+    }
+  }
+  const response = await front.app(forwarded);
+  const isPage = response.headers.get("content-type")?.startsWith("text/html") ?? false;
+  return verdict.hide.length > 0 && isPage ? front.mark(response, verdict.hide) : response;
+}
