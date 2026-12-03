@@ -17,7 +17,7 @@ import {
   loadSettleLookupTable,
   TABLE_UNREADABLE,
 } from "./lookupTable";
-import { buildForRuleSet } from "./ruleSet";
+import { pnftExitBytes } from "./ruleSet";
 import { POLICY_UNREADABLE, reclaimInstructions, settleInstructions } from "./standardTx";
 import { mergeComputeBudget } from "./swapRepay";
 import { type SwapQuote, SwapRefused, swapInstructions } from "./tokenSwap";
@@ -32,13 +32,13 @@ export const MEMO_TOO_LONG =
 const POLICY = address("6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq");
 
 /**
- * The exit's transaction, unsigned. For a pNFT the rule set it passes is the one the Metadata names right now, found the way
- * the Bot finds it; a Core Card and a legacy NFT pass none.
+ * The exit's transaction, unsigned. For a pNFT the rule set it passes is the one the Metadata names right now, found by the
+ * SDK's `chooseRuleSet` as for the Bot; a Core Card and a legacy NFT pass none.
  */
 const exitBytes = (
   loan: OpenLoan,
   build: (ruleSet: Address | null) => Promise<Uint8Array>,
-): Promise<Uint8Array> => (loan.standard === "pnft" ? buildForRuleSet(loan.card, build) : build(null));
+): Promise<Uint8Array> => (loan.standard === "pnft" ? pnftExitBytes(loan.card, build) : build(null));
 
 /** Reclaim: the Player's USDC pays principal plus fee into the Pool and the exact Card comes back. */
 export async function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promise<string> {

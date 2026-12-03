@@ -11,4 +11,5 @@ export * from "./pmAmm";
 export * from "./pnft";
 export * from "./pool";
 export * from "./reclaim";
+export * from "./ruleSet";
 export * from "./settle";

@@ -180,14 +180,6 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(true);
   });
 
-  it("Repay falls back to none when only that simulates", async () => {
-    hoisted.acceptCall = 1;
-    const { reclaimWithDebt } = await import("../src/lib/exits");
-    await reclaimWithDebt(wallet, LOAN("drawn"));
-    expect(hoisted.simulated).toHaveLength(2);
-    expect(holds(hoisted.sent[0] as Uint8Array, FOUNDATION_RULE_SET_ADDRESS)).toBe(false);
-  });
-
   it("Take back sends too", async () => {
     const { reclaimUndrawn } = await import("../src/lib/txs");
     await expect(reclaimUndrawn(wallet, MINT)).resolves.toBe("sig");
@@ -225,24 +217,6 @@ describe("an exit on a Metadata only the lenient reader places", () => {
     await expect(playerSettle(wallet, LOAN("drawn"))).resolves.toMatchObject({ signature: "sig" });
   });
 
-  it("a failure that is not Token Metadata's or Auth Rules' is not the rule set's: Repay, Give up and Take back go on with the Foundation's build", async () => {
-    hoisted.failingProgram = "6UjEiB4XzrFmxxfzchy95Vygaeo11uvstBYJTqDTbHjq";
-    hoisted.acceptCall = -1;
-    const { reclaimWithDebt, playerSettle } = await import("../src/lib/exits");
-    const { reclaimUndrawn } = await import("../src/lib/txs");
-    for (const run of [
-      () => reclaimWithDebt(wallet, LOAN("drawn")),
-      () => playerSettle(wallet, LOAN("drawn")),
-      () => reclaimUndrawn(wallet, MINT),
-    ]) {
-      hoisted.simulated = [];
-      hoisted.sent = [];
-      await expect(run()).resolves.toBeTruthy();
-      expect(hoisted.simulated).toHaveLength(1);
-      expect(hoisted.sent).toHaveLength(1);
-    }
-  });
-
   it("an error from the network while simulating is a plain sentence, not the network's own text", async () => {
     hoisted.simulateThrows = true;
     const { reclaimWithDebt } = await import("../src/lib/exits");
@@ -253,9 +227,19 @@ describe("an exit on a Metadata only the lenient reader places", () => {
   });
 
   it("stops with a plain sentence when the network accepts neither", async () => {
-    const { buildForRuleSet, CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
-    await expect(
-      buildForRuleSet(MINT, async () => new Uint8Array([1]), { simulate: async () => "rule-set-refused" }),
-    ).rejects.toThrow(CANNOT_BE_MOVED);
+    hoisted.acceptCall = -1;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    const { CANNOT_BE_MOVED } = await import("../src/lib/ruleSet");
+    await expect(reclaimWithDebt(wallet, LOAN("drawn"))).rejects.toThrow(CANNOT_BE_MOVED);
+    expect(hoisted.simulated).toHaveLength(2);
+    expect(hoisted.sent).toHaveLength(0);
+  });
+
+  it("stops with a plain sentence when the Card has no Metadata", async () => {
+    hoisted.metadata = undefined;
+    const { reclaimWithDebt } = await import("../src/lib/exits");
+    const { DETAILS_UNREADABLE } = await import("../src/lib/ruleSet");
+    await expect(reclaimWithDebt(wallet, LOAN("drawn"))).rejects.toThrow(DETAILS_UNREADABLE);
+    expect(hoisted.sent).toHaveLength(0);
   });
 });

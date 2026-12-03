@@ -4,7 +4,7 @@ import { sendAndConfirm, tokenBalance } from "../chain";
 import type { OpenLoan } from "../loans";
 import { loadPnftLookupTable } from "../lookupTable";
 import { formatUsdc } from "../money";
-import { buildForRuleSet } from "../ruleSet";
+import { pnftExitBytes } from "../ruleSet";
 import { reclaimInstructions } from "../standardTx";
 import { TransactionTooLarge, unsignedTransaction } from "../txs";
 import type { AppWallet } from "../wallet/types";
@@ -41,7 +41,7 @@ type ExitDeps = {
   balance: (owner: Address, mint: Address) => Promise<bigint>;
   unsigned: typeof unsignedTransaction;
   pnftTable: () => Promise<Record<Address, Address[]>>;
-  forRuleSet: typeof buildForRuleSet;
+  forRuleSet: typeof pnftExitBytes;
   send: (signed: Uint8Array) => Promise<string>;
 };
 
@@ -49,7 +49,7 @@ const chainDeps: ExitDeps = {
   balance: tokenBalance,
   unsigned: unsignedTransaction,
   pnftTable: loadPnftLookupTable,
-  forRuleSet: buildForRuleSet,
+  forRuleSet: pnftExitBytes,
   send: (signed) => sendAndConfirm(signed),
 };
 

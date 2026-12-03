@@ -1,6 +1,6 @@
 import {
-  AUTH_RULES_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
+  chooseRuleSet,
   decodeNamedRuleSet,
   FOUNDATION_RULE_SET_ADDRESS,
   findKasorPda,
@@ -156,17 +156,11 @@ export interface BotDeps {
   };
 }
 
-/** What the Bot needs from a Card, by its standard: a Core asset's collection, a pNFT's rule set as its Metadata names it now. */
+/** What the Bot needs from a Card, by its standard: a Core asset's collection, a pNFT's Metadata as it stands now. */
 type CardTarget =
   | { standard: typeof STANDARD_CORE; collection: Address }
-  | { standard: typeof STANDARD_PNFT; ruleSet: Address | null | typeof RULE_SET_UNKNOWN }
+  | { standard: typeof STANDARD_PNFT; metadata: Uint8Array }
   | { standard: typeof STANDARD_LEGACY };
-
-/** The programs whose refusal of a transfer says something about the rule set passed to it. */
-const RULE_SET_JUDGES = new Set<Address>([TOKEN_METADATA_PROGRAM_ADDRESS, AUTH_RULES_PROGRAM_ADDRESS]);
-
-/** The Metadata's shape is not one this service can read: the rule set to pass is found by simulating. */
-const RULE_SET_UNKNOWN = "unknown" as const;
 
 /** The kind of Card Collector Crypt names in a Quote; a Quote that does not say is read as Core only where that was always so. */
 const QUOTE_STANDARD: Record<number, string> = {
@@ -803,7 +797,7 @@ export class SettleBot {
           quote,
         });
       } else {
-        const found = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
+        const found = await this.pnftExit(entry, target.metadata, (ruleSet) =>
           getSettlePnftInstructions({
             caller: this.deps.bot,
             payer: this.deps.bot,
@@ -922,15 +916,10 @@ export class SettleBot {
       const metadata = await chain.getAccount(await findPnftMetadataAddress(loan.card));
       if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
       // The program's lenient reader, not the strict one the Attestor uses at a Draw: a Metadata this reader cannot place
-      // (a field Metaplex added later) must not stop the Card's exit.
-      const named = decodeNamedRuleSet(metadata.data);
-      if (named.kind === "unknown") {
-        // The program passes whatever rule set it is given and Token Metadata decides: before sending, the Bot tries the
-        // Foundation's, then none (see `ruleSetFor`).
+      // (a field Metaplex added later) must not stop the Card's exit, whose rule set is then found by simulating.
+      if (decodeNamedRuleSet(metadata.data).kind === "unknown")
         this.deps.logger.warn("rule-set-unreadable", { loan: loan.card });
-        return { standard: STANDARD_PNFT, ruleSet: RULE_SET_UNKNOWN };
-      }
-      return { standard: STANDARD_PNFT, ruleSet: named.kind === "some" ? named.key : null };
+      return { standard: STANDARD_PNFT, metadata: metadata.data };
     }
     if (loan.standard === STANDARD_LEGACY) {
       // The exits read little: Token Metadata checks the Card and the program the Custody's token account. The Bot needs only
@@ -946,54 +935,58 @@ export class SettleBot {
   }
 
   /**
-   * The instructions for a pNFT exit. When the Metadata names a rule set, that one is passed. When its shape could not be read
-   * the Bot cannot know which to pass: it alerts once, simulates with the Foundation rule set and then with none, and
-   * returns whichever Token Metadata accepts. When neither is accepted it alerts that the Card cannot be moved and returns
-   * null, so nothing is sent.
+   * The instructions for a pNFT exit, with the rule set `chooseRuleSet` finds for its Metadata. When the Metadata's shape could
+   * not be read the Bot alerts once and sends only what simulated cleanly or failed outside the rule set; when Token Metadata
+   * or Auth Rules refuse every rule set it alerts that the Card cannot be moved and returns null, so nothing is sent.
    */
-  private async ruleSetFor(
+  private async pnftExit(
     entry: Tracked,
-    named: Address | null | typeof RULE_SET_UNKNOWN,
+    metadata: Uint8Array,
     build: (ruleSet: Address | null) => Promise<Instruction[]>,
   ): Promise<Instruction[] | null> {
-    if (named !== RULE_SET_UNKNOWN) return build(named);
     const { chain, logger } = this.deps;
+    const choice = await chooseRuleSet(entry.loan.card, build, {
+      readMetadata: async () => metadata,
+      simulate: (instructions) =>
+        chain.simulate({ feePayer: this.deps.bot, instructions, standard: STANDARD_PNFT }),
+    });
+    if (choice.kind === "named") return choice.built;
+    if (choice.kind === "no-metadata") return null;
     const fields = { loan: entry.address, card: entry.loan.card };
     await this.raise(
       entry,
       "rule-set-unreadable",
       `Kasor: the Metadata of Card ${entry.loan.card} (Loan ${entry.address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
     );
-    const failures: string[] = [];
-    let foundation: Instruction[] | null = null;
-    for (const ruleSet of [FOUNDATION_RULE_SET_ADDRESS, null]) {
-      const instructions = await build(ruleSet);
-      foundation ??= instructions;
-      const result = await chain.simulate({ feePayer: this.deps.bot, instructions, standard: STANDARD_PNFT });
-      if (result.ok) {
-        logger.info("rule-set-found-by-simulation", { ...fields, ruleSet });
-        return instructions;
-      }
-      // Only Token Metadata or Auth Rules refusing says something about the rule set. Anything else (Collector Crypt's
-      // program, our own, the RPC) is an ordinary failure, handled where a send of these instructions fails.
-      if (!result.failedProgram || !RULE_SET_JUDGES.has(result.failedProgram)) {
+    switch (choice.kind) {
+      case "guessed":
+        logger.info("rule-set-found-by-simulation", { ...fields, ruleSet: choice.ruleSet });
+        return choice.built;
+      case "failed-elsewhere":
+        // Only Token Metadata or Auth Rules refusing says something about the rule set. Anything else (Collector Crypt's
+        // program, our own, the RPC) is an ordinary failure, handled where a send of these instructions fails.
         logger.warn("simulation-failed-elsewhere", {
           ...fields,
-          error: result.error,
-          failedProgram: result.failedProgram,
+          error: choice.failure.error,
+          failedProgram: choice.failure.failedProgram,
         });
-        return foundation;
+        return choice.built;
+      case "could-not-check":
+        throw choice.error;
+      case "cannot-be-moved": {
+        const failures = choice.failures.map(
+          ({ ruleSet, failure }) => `${ruleSet ?? "no rule set"}: ${failure.programError ?? failure.error}`,
+        );
+        logger.error("card-cannot-be-moved", { ...fields, failures });
+        entry.lastReason = "card-cannot-be-moved";
+        await this.raise(
+          entry,
+          "card-cannot-be-moved",
+          `Kasor: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
+        );
+        return null;
       }
-      failures.push(`${ruleSet ?? "no rule set"}: ${result.programError ?? result.error}`);
     }
-    logger.error("card-cannot-be-moved", { ...fields, failures });
-    entry.lastReason = "card-cannot-be-moved";
-    await this.raise(
-      entry,
-      "card-cannot-be-moved",
-      `Kasor: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
-    );
-    return null;
   }
 
   /** A Loan the Bot cannot act on at all: one alert, a look again in an hour, nothing sent. */
@@ -1077,7 +1070,7 @@ export class SettleBot {
         expectedLoanNumber: entry.loanNumber,
       });
     } else if (target.standard === STANDARD_PNFT) {
-      instructions = await this.ruleSetFor(entry, target.ruleSet, (ruleSet) =>
+      instructions = await this.pnftExit(entry, target.metadata, (ruleSet) =>
         getForfeitPnftInstructions({
           caller: this.deps.bot,
           player: loan.player,

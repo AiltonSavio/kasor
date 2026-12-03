@@ -1,6 +1,5 @@
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
-  decodeNamedRuleSet,
   decodePnftMetadata,
   FOUNDATION_RULE_SET_ADDRESS,
   findPnftMetadataAddress,
@@ -192,25 +191,3 @@ export async function fetchOwnedPnfts(
   }
   return cards;
 }
-
-/**
- * The rule sets an exit may pass for a pNFT, read from its Metadata as it stands now with the lenient reader the program and
- * the Bot use: the one it names (`some`), none (`none`), or, when the Metadata has a shape the app does not know (`unknown`),
- * the Foundation's and then none, for the caller to choose between by simulating, because Token Metadata decides and the
- * exit must not stop on a reader that is stricter than it. Throws only when there is no Metadata at all.
- */
-export async function ruleSetCandidates(
-  mint: Address,
-  readers: PnftReaders = chainReaders,
-): Promise<(Address | null)[]> {
-  const [data] = await readers.readMetadata([mint]);
-  if (!data) throw new Error(DETAILS_UNREADABLE);
-  const named = decodeNamedRuleSet(data);
-  if (named.kind === "some") return [named.key];
-  if (named.kind === "none") return [null];
-  return [FOUNDATION_RULE_SET_ADDRESS, null];
-}
-
-/** What a Player reads when a Card's details cannot be read from the network. */
-export const DETAILS_UNREADABLE =
-  "We could not read this Card's details from the Solana network. Try again in a moment.";
