@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
 ./scripts/build.sh
-diff -q target/idl/card_margin.json packages/sdk/idl/card_margin.json \
+diff -q target/idl/kasor.json packages/sdk/idl/kasor.json \
   || { echo "The SDK's IDL is stale: run ./scripts/generate-sdk.sh and commit the result." >&2; exit 1; }
-cargo test -p card_margin
+cargo test -p kasor
 pnpm install --frozen-lockfile
-pnpm --filter @card-margin/sdk test
+pnpm --filter @kasor/sdk test

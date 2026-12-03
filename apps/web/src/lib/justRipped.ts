@@ -1,7 +1,7 @@
 import { NETWORK } from "./config";
 
-const KEY = "card-margin:just-ripped";
-const PURCHASE_KEY = "card-margin:just-ripped-purchase";
+const KEY = "kasor:just-ripped";
+const PURCHASE_KEY = "kasor:just-ripped-purchase";
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

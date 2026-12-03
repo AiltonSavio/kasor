@@ -21,7 +21,7 @@ import {
   getExtendLookupTableInstruction,
 } from "@solana-program/address-lookup-table";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { CARD_MARGIN_PROGRAM_ADDRESS, findConfigPda, findPoolAuthorityPda } from "./generated";
+import { findConfigPda, findPoolAuthorityPda, KASOR_PROGRAM_ADDRESS } from "./generated";
 import { findPoolTokenAddress } from "./pool";
 
 /** Addresses per `extend` instruction that keep the transaction under the packet limit. */
@@ -145,7 +145,7 @@ export async function getLookupTableAddresses(input: {
   extra?: Address[];
   programAddress?: Address;
 }): Promise<Address[]> {
-  const programAddress = input.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+  const programAddress = input.programAddress ?? KASOR_PROGRAM_ADDRESS;
   const [[config], [poolAuthority]] = await Promise.all([
     findConfigPda({ programAddress }),
     findPoolAuthorityPda({ programAddress }),

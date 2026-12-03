@@ -2,15 +2,15 @@
 // under the debt, nothing is forfeited while a Settle's outcome is unknown), with the pNFT instructions and their accounts.
 import {
   AUTH_RULES_PROGRAM_ADDRESS,
-  CARD_MARGIN_PROGRAM_ADDRESS,
   decodeNamedRuleSet,
   decodePnftMetadata,
   FORFEIT_PNFT_DISCRIMINATOR,
   FOUNDATION_RULE_SET_ADDRESS,
   forfeitStart,
+  KASOR_PROGRAM_ADDRESS,
   SETTLE_PNFT_DISCRIMINATOR,
   TOKEN_METADATA_PROGRAM_ADDRESS,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, address, getAddressEncoder, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";
@@ -177,7 +177,7 @@ describe("a pNFT Loan at its Deadline", () => {
     });
 
     it("sends what it built for the Foundation rule set, through the normal handling, when the simulation fails for another reason", async () => {
-      for (const failedProgram of [CC_PROGRAM, CARD_MARGIN_PROGRAM_ADDRESS, undefined]) {
+      for (const failedProgram of [CC_PROGRAM, KASOR_PROGRAM_ADDRESS, undefined]) {
         const h = await unreadable();
         h.simulateResult = () => ({ ok: false, error: "refused", failedProgram, programError: "Whatever" });
         h.at(603);

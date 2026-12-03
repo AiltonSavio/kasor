@@ -1,10 +1,4 @@
-import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
-  type Config,
-  findCardMarginPda,
-  type Loan,
-  LoanState,
-} from "@card-margin/sdk";
+import { type Config, findKasorPda, KASOR_PROGRAM_ADDRESS, type Loan, LoanState } from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -115,7 +109,7 @@ export async function ata(owner: Address, mint: Address = USDC_MINT): Promise<Ad
 }
 
 export async function loanAddress(card: Address = CARD): Promise<Address> {
-  return (await findCardMarginPda("loan", card))[0];
+  return (await findKasorPda("loan", card))[0];
 }
 
 export interface FakeChainState {
@@ -187,12 +181,12 @@ export async function world(overrides: { config?: Partial<Config>; loan?: Partia
     ]),
     blockhashCalls: 0,
   };
-  return { attestor, player, state, programAddress: CARD_MARGIN_PROGRAM_ADDRESS };
+  return { attestor, player, state, programAddress: KASOR_PROGRAM_ADDRESS };
 }
 
 /** A lookup table holding what every Draw repeats, under an arbitrary address. */
 export async function lookupTableFor(collection: Address = COLLECTION): Promise<Record<Address, Address[]>> {
-  const { getLookupTableAddresses } = await import("@card-margin/sdk");
+  const { getLookupTableAddresses } = await import("@kasor/sdk");
   const addresses = await getLookupTableAddresses({
     usdcMint: USDC_MINT,
     ccPolicy: POLICY,
@@ -214,7 +208,7 @@ export const OPEN_GATES = {
 
 /** Puts the Pool's USDC token account in the fake chain holding `amount`. */
 export async function setPoolFunds(state: FakeChainState, amount: bigint): Promise<void> {
-  const { findPoolTokenAddress } = await import("@card-margin/sdk");
+  const { findPoolTokenAddress } = await import("@kasor/sdk");
   const poolToken = await findPoolTokenAddress(state.config.usdcMint);
   const data = new Uint8Array(165);
   new DataView(data.buffer).setBigUint64(64, amount, true);

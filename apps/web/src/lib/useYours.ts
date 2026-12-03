@@ -1,6 +1,6 @@
 "use client";
 
-import { findCustodyPda } from "@card-margin/sdk";
+import { findCustodyPda } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";

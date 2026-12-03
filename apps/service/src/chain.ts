@@ -1,6 +1,5 @@
 import {
   buildSignedTransaction,
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type Config,
   decodeConfig,
   FORFEITED_EVENT_DISCRIMINATOR,
@@ -10,6 +9,7 @@ import {
   getLoanSize,
   getReclaimedEventDecoder,
   getSettledEventDecoder,
+  KASOR_PROGRAM_ADDRESS,
   LOAN_DISCRIMINATOR,
   type Loan,
   LoanState,
@@ -18,7 +18,7 @@ import {
   STANDARD_LEGACY,
   STANDARD_PNFT,
   TransactionTooLargeError,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   type Blockhash,
@@ -279,7 +279,7 @@ export function createChain(options: {
 
     async getLoan(address) {
       const account = await getAccount(address);
-      if (!account || account.owner !== CARD_MARGIN_PROGRAM_ADDRESS) return null;
+      if (!account || account.owner !== KASOR_PROGRAM_ADDRESS) return null;
       return getLoanDecoder().decode(account.data);
     },
 
@@ -291,7 +291,7 @@ export function createChain(options: {
 
     async listDrawnLoans() {
       const accounts = await rpc
-        .getProgramAccounts(CARD_MARGIN_PROGRAM_ADDRESS, {
+        .getProgramAccounts(KASOR_PROGRAM_ADDRESS, {
           commitment: "confirmed",
           encoding: "base64",
           filters: [

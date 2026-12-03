@@ -1,4 +1,4 @@
-import { forfeitStart, GRACE_SECS, STANDARD_WINDOW_SECS } from "@card-margin/sdk";
+import { forfeitStart, GRACE_SECS, STANDARD_WINDOW_SECS } from "@kasor/sdk";
 
 export { GRACE_SECS, STANDARD_WINDOW_SECS };
 

@@ -1,0 +1,14 @@
+id: no-old-product-name-js
+snapshots:
+  /* Card Margin */ const x = 1;:
+    labels:
+    - source: /* Card Margin */
+      style: primary
+      start: 0
+      end: 17
+  "localStorage.setItem(\"card-margin:guide-seen\", \"1\");":
+    labels:
+    - source: card-margin:guide-seen
+      style: primary
+      start: 22
+      end: 44

@@ -1,0 +1,14 @@
+id: no-old-product-name-tsx
+snapshots:
+  "export function T() { return <div className=\"card-margin\" />; }":
+    labels:
+    - source: card-margin
+      style: primary
+      start: 45
+      end: 56
+  "export function T() { return <h1>Card Margin</h1>; }":
+    labels:
+    - source: Card Margin
+      style: primary
+      start: 33
+      end: 44

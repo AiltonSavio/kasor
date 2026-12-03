@@ -4,12 +4,12 @@
 import { createHash } from "node:crypto";
 import {
   DRAW_LEGACY_DISCRIMINATOR,
-  findCardMarginPda,
+  findKasorPda,
   getPnftLookupTableAddresses,
   STANDARD_LEGACY,
   STANDARD_PNFT,
   verifyDrawTransaction,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -97,7 +97,7 @@ async function setup(
   } = {},
 ) {
   const w = await world();
-  const [custody] = await findCardMarginPda("custody", LEGACY_MINT);
+  const [custody] = await findKasorPda("custody", LEGACY_MINT);
   const loanAddr = await loanAddress(LEGACY_MINT);
   w.state.loans = new Map([
     [

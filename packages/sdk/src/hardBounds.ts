@@ -1,5 +1,5 @@
 /**
- * The program's hard bounds on the Config's Loan settings (programs/card_margin/src/state.rs, `HARD_MAX_*`): `initialize` and
+ * The program's hard bounds on the Config's Loan settings (programs/kasor/src/state.rs, `HARD_MAX_*`): `initialize` and
  * `update_config` refuse a setting past them with SettingOutOfBounds. USDC in base units. test/hardBounds.test.ts holds this
  * copy to the program's source.
  */

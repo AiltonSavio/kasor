@@ -41,8 +41,8 @@ try {
   await click(".site-header button", "Connect wallet");
   await checkFit(".connect-foot p");
   // Restore a fresh throwaway wallet in this browser so the real Account opens without requesting starter funds.
-  await tab.js(`localStorage.setItem("card-margin:demo-wallet", JSON.stringify([...crypto.getRandomValues(new Uint8Array(32))]));
-    localStorage.setItem("card-margin:wallet", "demo");`);
+  await tab.js(`localStorage.setItem("kasor:demo-wallet", JSON.stringify([...crypto.getRandomValues(new Uint8Array(32))]));
+    localStorage.setItem("kasor:wallet", "demo");`);
   await go("/predictions");
   assert(await tab.waitFor('!!document.querySelector(".account-menu .btn.chip")'));
   await tab.js('document.querySelector(".account-menu .btn.chip").click()');

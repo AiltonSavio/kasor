@@ -1,5 +1,5 @@
 {
-  "note": "Real mainnet capture, ticket 120 (ticket 90's read-only probe), 2026-12-02T21:20:37.542Z, slot 476717314: POST https://gacha.collectorcrypt.com/api/buyback for the legacy Token Metadata Card Ev4HXPM5... Nothing was signed or sent. `holder` is the Card's owner at that slot; `custody` names Card Margin's Custody PDA for the Card, which did not hold it.",
+  "note": "Real mainnet capture, ticket 120 (ticket 90's read-only probe), 2026-12-02T21:20:37.542Z, slot 476717314: POST https://gacha.collectorcrypt.com/api/buyback for the legacy Token Metadata Card Ev4HXPM5... Nothing was signed or sent. `holder` is the Card's owner at that slot; `custody` names Kasor's Custody PDA for the Card, which did not hold it.",
   "holder": {
     "request": {
       "playerAddress": "CiFBLzCxsj7Y6R41SYZbqqmmNpXzo59NBZfwmyy48uFe",

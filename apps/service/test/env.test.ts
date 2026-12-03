@@ -1,10 +1,10 @@
-import { CARD_MARGIN_PROGRAM_ADDRESS } from "@card-margin/sdk";
+import { KASOR_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadAttestorConfig, loadBotConfig } from "../src/env";
 
 const common = {
   RPC_URL: "https://api.devnet.solana.com",
-  PROGRAM_ID: CARD_MARGIN_PROGRAM_ADDRESS,
+  PROGRAM_ID: KASOR_PROGRAM_ADDRESS,
   CC_API_BASE: "https://dev-gacha.collectorcrypt.com",
 };
 const attestorEnv = {
@@ -17,7 +17,7 @@ const attestorEnv = {
 const botEnv = {
   ...common,
   BOT_KEY_FILE: "/keys/bot.json",
-  BOT_STATE_DIR: "/var/lib/card-margin/bot-state",
+  BOT_STATE_DIR: "/var/lib/kasor/bot-state",
   LOOKUP_TABLE: "Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs",
 };
 
@@ -305,7 +305,7 @@ describe("Settle Bot configuration", () => {
       retryMaxSecs: 300,
       graceRetrySecs: 21_600,
       forfeitWhenUnknownAfterSecs: undefined,
-      stateDir: "/var/lib/card-margin/bot-state",
+      stateDir: "/var/lib/kasor/bot-state",
       emailSender: "logging",
       emailStoreDir: undefined,
       alertWebhookUrl: undefined,

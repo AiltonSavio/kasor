@@ -1,5 +1,5 @@
 {
-  "name": "@card-margin/service",
+  "name": "@kasor/service",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -21,7 +21,7 @@
     "pm-lookup-table": "tsx scripts/pm-lookup-table.ts"
   },
   "dependencies": {
-    "@card-margin/sdk": "workspace:*",
+    "@kasor/sdk": "workspace:*",
     "@solana-program/address-lookup-table": "^0.16.0",
     "@solana-program/compute-budget": "^0.20.0",
     "@solana-program/token": "^0.18.0",

@@ -4,7 +4,7 @@ import { EMAIL_ON } from "../src/lib/emailOn";
 import { MAINNET_RISKS, mainnetTerms, type TermsNames, termsAvailable } from "../src/lib/termsText";
 
 const names: TermsNames = {
-  product: "Card Margin",
+  product: "Kasor",
   operator: "Ana Example Silva",
   email: "ana@example.com",
   vault: "Collector Crypt",
@@ -112,7 +112,7 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(renamed).toContain("Pledge");
     expect(renamed).toContain("The Vault Co");
     expect(renamed).not.toContain("Collector Crypt");
-    expect(renamed).not.toContain("Card Margin");
+    expect(renamed).not.toContain("Kasor");
   });
 });
 
@@ -174,7 +174,7 @@ describe("the Privacy section follows the email switch", () => {
   it("with the email off: the first sentence and the contact line, nothing about an email address", () => {
     const text = privacy(false);
     expect(text.split("\n")).toHaveLength(2);
-    expect(text).toMatch(/^Card Margin asks for no name and no account\./);
+    expect(text).toMatch(/^Kasor asks for no name and no account\./);
     expect(text).toMatch(/Questions about your data: ana@example\.com\.$/);
     expect(text.replace(names.email, "")).not.toMatch(/e-?mail/i);
   });

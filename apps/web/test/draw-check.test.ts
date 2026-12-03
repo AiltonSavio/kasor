@@ -1,4 +1,4 @@
-import { findPoolTokenAddress, getDrawInstructions, getDrawPnftInstructions } from "@card-margin/sdk";
+import { findPoolTokenAddress, getDrawInstructions, getDrawPnftInstructions } from "@kasor/sdk";
 import {
   type Address,
   address,

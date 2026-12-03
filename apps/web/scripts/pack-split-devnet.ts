@@ -2,7 +2,7 @@
 // other answer, then the split runner buys the real pack from Collector Crypt, opens it and sends the Card to the winner.
 //
 //   SERVER_KEY_FILE=<server key> ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> STATE_DIR=<dir for the records and the table> \
-//     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] [BASE_URL=http://localhost:<port>] pnpm --filter @card-margin/web pack-split-devnet
+//     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] [BASE_URL=http://localhost:<port>] pnpm --filter @kasor/web pack-split-devnet
 //
 // Ana and Ben need devnet SOL and USDC. Prints every signature and the checks it made.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ import {
   findSplitConfigPda,
   getCreateLookupTableInstructions,
   getJoinSplitInstructionAsync,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -211,7 +211,7 @@ const runner = createSplitRunner({
       const res = await fetch(`${CC_API}/api/buyback`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "card-margin" }),
+        body: JSON.stringify({ playerAddress: seller, nftAddress: card, sellerProgram: "kasor" }),
       });
       return { status: res.status, body: await res.json().catch(() => ({})) };
     },

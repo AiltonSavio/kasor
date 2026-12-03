@@ -21,7 +21,7 @@ export const FRESH_AFTER_SECS = 2;
 const SHORTEST_WAIT_MS = 3_000;
 
 /** Where the expiry of the last Quote for a Card is kept: per network, as a Card's Quotes are. */
-export const custodyQuoteKey = (card: string) => `card-margin:custody-quote:${NETWORK}:${card}`;
+export const custodyQuoteKey = (card: string) => `kasor:custody-quote:${NETWORK}:${card}`;
 
 /** Keeps when the Quote Collector Crypt just handed out for this Card's Custody runs out (unix seconds). */
 export function keepCustodyQuote(card: string, expiresAt: number): void {

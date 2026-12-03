@@ -1,4 +1,4 @@
-# Card Margin service
+# Kasor service
 
 Two parts and no database. The Loans on chain are the state.
 
@@ -9,10 +9,10 @@ Two parts and no database. The Loans on chain are the state.
 
 ```sh
 pnpm install
-pnpm --filter @card-margin/service attestor   # HTTP wrapper around attestDraw, 127.0.0.1:8787 by default
-pnpm --filter @card-margin/service bot        # the Settle Bot
-pnpm --filter @card-margin/service test       # unit tests; the LiteSVM test needs target/deploy/card_margin.so
-pnpm --filter @card-margin/service lint
+pnpm --filter @kasor/service attestor   # HTTP wrapper around attestDraw, 127.0.0.1:8787 by default
+pnpm --filter @kasor/service bot        # the Settle Bot
+pnpm --filter @kasor/service test       # unit tests; the LiteSVM test needs target/deploy/kasor.so
+pnpm --filter @kasor/service lint
 ```
 
 Both read their configuration from environment variables, check it at start and stop with every problem listed when it is wrong. Keys are read from files (a JSON array of 64 bytes, as `solana-keygen` writes it) and are never printed. A key file readable by other users is logged as a warning.
@@ -22,7 +22,7 @@ Both read their configuration from environment variables, check it at start and 
 | Variable | Used by | Meaning |
 |---|---|---|
 | `RPC_URL` | both | Solana RPC endpoint (http or https). Required, and the only place the endpoint is set: every read, the lookup table load and every send go through it. Put a provider's key in this URL in the environment, never in the repo. Solana's public devnet endpoint answers HTTP 429 under load; see "When the RPC endpoint answers 429". |
-| `PROGRAM_ID` | both | The Card Margin program id. Required. It must equal the id this build of the SDK targets, because the SDK derives every address from it. |
+| `PROGRAM_ID` | both | The Kasor program id. Required. It must equal the id this build of the SDK targets, because the SDK derives every address from it. |
 | `CC_API_BASE` | both | Collector Crypt's API, for example `https://dev-gacha.collectorcrypt.com` (devnet) or `https://gacha.collectorcrypt.com`. Required. |
 | `CC_MIN_REQUEST_GAP_MS` | both | Least time between two requests to Collector Crypt from one process. Default 1000, least 250. |
 | `ATTESTOR_KEY_FILE` | Attestor | Key file of the Attestor. It must be the Attestor named in the program's Config, or every request is refused with `not-the-configured-attestor`. Required. |
@@ -60,12 +60,12 @@ Both read their configuration from environment variables, check it at start and 
 
 ## Importing
 
-Package `@card-margin/service` (`apps/service/package.json`), entry `src/index.ts`: TypeScript source with no build step, like `@card-margin/sdk`, so the importing app's bundler or `tsx` transpiles it. Add `"@card-margin/service": "workspace:*"`. It exports `attestDraw`, `createAttestor(deps)`, `createChain`, `createCollectorCrypt`, `loadSigner`, `createAttestorServer` and `SettleBot`. An importing server needs the Attestor key file path, an RPC URL and Collector Crypt's API base URL, all passed as arguments to those factories; it reads no environment variable itself.
+Package `@kasor/service` (`apps/service/package.json`), entry `src/index.ts`: TypeScript source with no build step, like `@kasor/sdk`, so the importing app's bundler or `tsx` transpiles it. Add `"@kasor/service": "workspace:*"`. It exports `attestDraw`, `createAttestor(deps)`, `createChain`, `createCollectorCrypt`, `loadSigner`, `createAttestorServer` and `SettleBot`. An importing server needs the Attestor key file path, an RPC URL and Collector Crypt's API base URL, all passed as arguments to those factories; it reads no environment variable itself.
 
 ## The Attestor
 
 ```ts
-import { attestDraw } from "@card-margin/service";
+import { attestDraw } from "@kasor/service";
 
 const outcome = await attestDraw(
   { card, player, principal: "20000000", termsVersion: 3, maxFee: "200000", minDeadline: "1795358941", quote }, // quote: the `quote` of Collector Crypt's response for the Card's Custody
@@ -103,7 +103,7 @@ Every outcome after the Config was read carries `totals`: `outstandingPrincipal`
 
 ### The buyback allowance
 
-`cc_buyback` pays a Settle from Collector Crypt's USDC treasury account as a delegate with a spending allowance. Before co-signing, the Attestor reads that account (`CC_TREASURY_ACCOUNT`; `readTokenAllowance`) and refuses: `buyback-allowance-too-low` when the Quote's price is above the delegated amount (equal passes); `buyback-allowance-unavailable` when the account is missing or is not a token account, has no delegate or a delegate other than the Config's policy account, is not the account the Quote names, or cannot be read (it fails closed). The rule looks at one Draw at a time: it does not add up the Floors of Loans that are already open. `pnpm --filter @card-margin/service read-allowance` reads the account read-only and prints the slot.
+`cc_buyback` pays a Settle from Collector Crypt's USDC treasury account as a delegate with a spending allowance. Before co-signing, the Attestor reads that account (`CC_TREASURY_ACCOUNT`; `readTokenAllowance`) and refuses: `buyback-allowance-too-low` when the Quote's price is above the delegated amount (equal passes); `buyback-allowance-unavailable` when the account is missing or is not a token account, has no delegate or a delegate other than the Config's policy account, is not the account the Quote names, or cannot be read (it fails closed). The rule looks at one Draw at a time: it does not add up the Floors of Loans that are already open. `pnpm --filter @kasor/service read-allowance` reads the account read-only and prints the slot.
 
 ## The Settle Bot
 
@@ -173,7 +173,7 @@ Anyone may Settle after the Deadline, so a second Bot, or a person, can run besi
 
 ## Tests
 
-`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot's decisions under a fake clock) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. The program binary is built on the VPS; copy `target/deploy/card_margin.so` to the repo root's `target/deploy/` to run the integration test, which is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
+`test/` holds the unit tests (Collector Crypt client with saved real responses, the Attestor's refusals and transaction, the HTTP wrapper, configuration, the Bot's decisions under a fake clock) and `test/integration.test.ts`, which runs both parts against the real program, `cc_buyback` and Metaplex Core in LiteSVM. The program binary is built on the VPS; copy `target/deploy/kasor.so` to the repo root's `target/deploy/` to run the integration test, which is skipped without it. `test/integration-pnft.test.ts` does the same for a programmable NFT on the real Token Metadata and Auth Rules binaries (`PNFT_CLUSTER=mainnet` for the mainnet pair and rule set): a Draw through the Attestor, the Bot's Settle at the Deadline, its forfeiture, and a refused rule-set revision.
 
 `scripts/` has the devnet runs: `devnet-deposit.ts` and `devnet-attest.ts` (see the headers).
 

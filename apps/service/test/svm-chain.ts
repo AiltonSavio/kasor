@@ -3,12 +3,12 @@ import {
   buildSignedTransaction,
   decodeConfig,
   decodeLoan,
-  findCardMarginPda,
   findConfigPda,
+  findKasorPda,
   LoanState,
   TransactionTooLargeError,
   transactionSize,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import type { Address, TransactionSigner } from "@solana/kit";
 import { decodeAddressLookupTable } from "@solana-program/address-lookup-table";
 import { FailedTransactionMetadata, type LiteSVM } from "litesvm";
@@ -42,7 +42,7 @@ export function svmChain(
       return { blockhash: svm.latestBlockhash(), lastValidBlockHeight: 0n };
     },
     async listDrawnLoans() {
-      const [loan] = await findCardMarginPda("loan", card);
+      const [loan] = await findKasorPda("loan", card);
       const account = svm.getAccount(loan);
       if (!account.exists) return [];
       const decoded = decodeLoan(account).data;

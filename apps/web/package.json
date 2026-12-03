@@ -1,5 +1,5 @@
 {
-  "name": "@card-margin/web",
+  "name": "@kasor/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,8 +18,8 @@
   },
   "dependencies": {
     "@anchor-lang/core": "1.0.1",
-    "@card-margin/sdk": "workspace:*",
-    "@card-margin/service": "workspace:*",
+    "@kasor/sdk": "workspace:*",
+    "@kasor/service": "workspace:*",
     "@ellipsis-labs/rise": "0.10.0",
     "@pm-amm/sdk": "0.2.0",
     "@solana-mobile/wallet-standard-mobile": "^0.7.1",

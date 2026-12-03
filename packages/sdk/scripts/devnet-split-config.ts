@@ -1,8 +1,8 @@
 // The Pack Split's settings on devnet (ticket 77, ADR 0007): reads the Config and the SplitConfig, then, with CONFIRM=send,
 // creates the SplitConfig (and the reimbursement pool) signed by the Config's admin; once it exists, DECIDE_SECS changes only
 // the decide window of splits opened from then on (every other setting and the pause stay as they are).
-//   ADMIN_KEY=walletA.json SERVER=<the server's address> [CONFIRM=send] pnpm --filter @card-margin/sdk devnet-split-config
-//   ADMIN_KEY=walletA.json DECIDE_SECS=3600 [CONFIRM=send] pnpm --filter @card-margin/sdk devnet-split-config
+//   ADMIN_KEY=walletA.json SERVER=<the server's address> [CONFIRM=send] pnpm --filter @kasor/sdk devnet-split-config
+//   ADMIN_KEY=walletA.json DECIDE_SECS=3600 [CONFIRM=send] pnpm --filter @kasor/sdk devnet-split-config
 // Collector Crypt's devnet pack signer and treasury are the ones its devnet pack transactions name (ticket 61, E1).
 import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";

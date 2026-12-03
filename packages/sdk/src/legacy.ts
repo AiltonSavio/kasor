@@ -3,13 +3,13 @@ import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budge
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { type CollectorCryptQuote, type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   findConfigPda,
   getDepositLegacyInstructionAsync,
   getDrawLegacyInstructionAsync,
   getForfeitLegacyInstructionAsync,
   getReclaimLegacyInstructionAsync,
   getSettleLegacyInstructionAsync,
+  KASOR_PROGRAM_ADDRESS,
 } from "./generated";
 import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
@@ -19,7 +19,7 @@ import {
   PNFT_SETTLE_MEMO_MAX_LEN,
   type PnftMetadata,
 } from "./pnft";
-import { findCardMarginPda, findClaimTokenAddress, findPoolTokenAddress } from "./pool";
+import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 
 const CC_BUYBACK_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 
@@ -66,8 +66,8 @@ function assertLegacyMemo(memo: string): void {
 /** Every address a legacy instruction derives from the mint and the Player. */
 export async function findLegacyAddresses(input: { card: Address; player: Address }) {
   const { card, player } = input;
-  const [custody] = await findCardMarginPda("custody", card);
-  const [loan] = await findCardMarginPda("loan", card);
+  const [custody] = await findKasorPda("custody", card);
+  const [loan] = await findKasorPda("loan", card);
   return {
     loan,
     custody,
@@ -196,12 +196,12 @@ export async function getReclaimLegacyInstructions(input: {
     // The program's own address in the Config's slot means "not passed"; a transaction cannot carry it as writable.
     const instruction = await getReclaimLegacyInstructionAsync({
       ...common,
-      config: CARD_MARGIN_PROGRAM_ADDRESS,
+      config: KASOR_PROGRAM_ADDRESS,
     });
     reclaim = {
       ...instruction,
       accounts: instruction.accounts.map((meta) =>
-        meta.address === CARD_MARGIN_PROGRAM_ADDRESS ? { ...meta, role: AccountRole.READONLY } : meta,
+        meta.address === KASOR_PROGRAM_ADDRESS ? { ...meta, role: AccountRole.READONLY } : meta,
       ),
     } as typeof instruction;
   }

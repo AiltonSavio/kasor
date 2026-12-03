@@ -1,12 +1,12 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
   findClaimTokenAddress,
   forfeitStart,
   getForfeitInstructionDataDecoder,
   getSettleInstructionDataDecoder,
+  KASOR_PROGRAM_ADDRESS,
   LoanState,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { address, generateKeyPair, getBase64Decoder, getBase64Encoder, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { QuoteFailure, QuoteOutcome } from "../src/cc";
@@ -112,7 +112,7 @@ describe("forfeiting an unpaid Loan", () => {
     const instructions = sent?.instructions ?? [];
     expect(instructions.map((i) => i.programAddress)).toEqual([
       "ComputeBudget111111111111111111111111111111",
-      CARD_MARGIN_PROGRAM_ADDRESS,
+      KASOR_PROGRAM_ADDRESS,
     ]);
     const accounts = (instructions[1]?.accounts ?? []).map((a) => a.address);
     expect(accounts).toContain(TREASURY_WALLET);

@@ -9,13 +9,13 @@
 import { combineCodec, fixDecoderSize, fixEncoderSize, getBooleanDecoder, getBooleanEncoder, getBytesDecoder, getBytesEncoder, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount } from '@solana/kit';
 import { getAccountMetaFactory, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findConfigPda } from '../pdas';
-import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
+import { KASOR_PROGRAM_ADDRESS } from '../programs';
 
 export const SET_PAUSED_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([91, 60, 125, 192, 176, 225, 166, 218]);
 
 export function getSetPausedDiscriminatorBytes(): ReadonlyUint8Array { return fixEncoderSize(getBytesEncoder(), 8).encode(SET_PAUSED_DISCRIMINATOR); }
 
-export type SetPausedInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
+export type SetPausedInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountAdmin extends string ? ReadonlySignerAccount<TAccountAdmin> & AccountSignerMeta<TAccountAdmin> : TAccountAdmin, TAccountConfig extends string ? WritableAccount<TAccountConfig> : TAccountConfig, ...TRemainingAccounts]>;
 
 export type SetPausedInstructionData = { discriminator: ReadonlyUint8Array; paused: boolean;  };
@@ -40,9 +40,9 @@ config?: TAccountConfig;
 paused: SetPausedInstructionDataArgs["paused"];
 }
 
-export async function getSetPausedInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: SetPausedAsyncInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<SetPausedInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>> {
+export async function getSetPausedInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: SetPausedAsyncInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<SetPausedInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -71,9 +71,9 @@ config: TAccountConfig;
 paused: SetPausedInstructionDataArgs["paused"];
 }
 
-export function getSetPausedInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: SetPausedInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): SetPausedInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>> {
+export function getSetPausedInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: SetPausedInput<TAccountAdmin, TAccountConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): SetPausedInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -93,7 +93,7 @@ const args = { ...input,  };
 return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("config", accounts.config)], data: getSetPausedInstructionDataEncoder().encode(args as SetPausedInstructionDataArgs), programAddress } as SetPausedInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>>);
 }
 
-export type ParsedSetPausedInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
+export type ParsedSetPausedInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
 accounts: {
 admin: TAccountMetas[0];
 config: TAccountMetas[1];

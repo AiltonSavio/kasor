@@ -1,0 +1,26 @@
+id: no-old-product-name-ts
+snapshots:
+  "const subject = \"Card Margin: your Card has not been sold back yet\";":
+    labels:
+    - source: "Card Margin: your Card has not been sold back yet"
+      style: primary
+      start: 17
+      end: 66
+  export const cardMarginProgram = 1;:
+    labels:
+    - source: cardMarginProgram
+      style: primary
+      start: 13
+      end: 30
+  "import { CARD_MARGIN_PROGRAM_ADDRESS } from \"@card-margin/sdk\";":
+    labels:
+    - source: CARD_MARGIN_PROGRAM_ADDRESS
+      style: primary
+      start: 9
+      end: 36
+  "localStorage.getItem(\"card-margin:wallet\");":
+    labels:
+    - source: card-margin:wallet
+      style: primary
+      start: 22
+      end: 40

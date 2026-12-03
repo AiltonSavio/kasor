@@ -166,7 +166,7 @@ await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
 
 // ---- a reload with a remembered wallet: a throwaway demo wallet made in this profile ----
-await tab.js(`${STORIES_SEEN} localStorage.setItem("card-margin:wallet", "demo"); localStorage.setItem("card-margin:demo-wallet", JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))))); 1`);
+await tab.js(`${STORIES_SEEN} localStorage.setItem("kasor:wallet", "demo"); localStorage.setItem("kasor:demo-wallet", JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))))); 1`);
 await tab.send("Page.reload");
 check("the remembered demo wallet comes back", await tab.waitFor(`!!document.querySelector(".site-header .account-menu")`, 30_000));
 await reload("reload, remembered wallet", ["…"]);
@@ -254,7 +254,7 @@ const sweepsOver = async (ms) => {
 };
 const list = (sweeps) => sweeps.map((s) => `"${s.label}" ${s.moved ? "moves" : "still"}${s.foil ? "" : " (flat)"}`).join(", ");
 
-await tab.js(`localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); 1`);
+await tab.js(`localStorage.removeItem("kasor:wallet"); localStorage.removeItem("kasor:demo-wallet"); 1`);
 await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".btn.rip") && document.querySelector(".site-header button.btn.chip")?.textContent === "Connect wallet"`, 60_000);
 await sleep(500);
@@ -328,7 +328,7 @@ await tab.send("Emulation.setEmulatedMedia", { features: [] });
 
 // ---- a rip: the address changes to the Card's while the rip covers the window, with no View Transition ----
 if (process.env.WITH_RIP) {
-  await tab.js(`localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); ${STORIES_SEEN} 1`);
+  await tab.js(`localStorage.removeItem("kasor:wallet"); localStorage.removeItem("kasor:demo-wallet"); ${STORIES_SEEN} 1`);
   await tab.send("Page.navigate", { url: `${BASE}/` });
   await tab.waitFor(`!!document.querySelector(".pack-title")`, 60_000);
   // the real Connect wallet button, not the held one of the first moments

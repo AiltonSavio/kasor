@@ -174,10 +174,10 @@ export function CardsScreen() {
     };
   }, [marketsInUse]);
 
-  // Each drawn Loan with a bet, as "card:loanNumber:drawnAt", so the effect below runs again only when that set changes.
+  // Each drawn Loan with a bet, as "card:loanNumber", so the effect below runs again only when that set changes.
   const betCards = (yours?.loans ?? [])
     .filter((l) => l.loan.state === "drawn" && loadBet(refOf(l.loan)) !== undefined)
-    .map((l) => `${l.card.address}:${l.loan.loanNumber}:${l.loan.drawnAt}`)
+    .map((l) => `${l.card.address}:${l.loan.loanNumber}`)
     .sort()
     .join(",");
   // The bets' marks are read when the list opens, every minute, and again whenever the Player comes back to it (the tab shows
@@ -188,8 +188,8 @@ export function CardsScreen() {
     let cancelled = false;
     const read = async () => {
       for (const entry of betCards.split(",")) {
-        const [card = "", loanNumber = "0", drawnAt = "0"] = entry.split(":");
-        const stored = loadBet({ card, loanNumber: BigInt(loanNumber), drawnAt: BigInt(drawnAt) });
+        const [card = "", loanNumber = "0"] = entry.split(":");
+        const stored = loadBet({ card, loanNumber: BigInt(loanNumber) });
         if (!stored) continue;
         const r = await readBetState(stored);
         if (cancelled) return;

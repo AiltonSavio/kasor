@@ -3,7 +3,7 @@
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const key = (wallet: string) => `card-margin:share-waiting:${wallet}`;
+const key = (wallet: string) => `kasor:share-waiting:${wallet}`;
 
 export function rememberShare(store: Store, wallet: string, amount: bigint): void {
   try {

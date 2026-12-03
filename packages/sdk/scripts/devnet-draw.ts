@@ -1,7 +1,7 @@
 // Draws against a deposited Card on devnet with the SDK: requests a Quote that names the Card's Custody, builds the
 // Draw transaction on a lookup table (created unless LOOKUP_TABLE is set) and sends it.
 //   PLAYER_KEY=player.json ATTESTOR_KEY=attestor.json CARD=<address> PRINCIPAL_USDC=20 LOAN_NUMBER=1 \
-//   TERMS_VERSION=3 MAX_FEE=<base units> MIN_DEADLINE=<unix seconds> pnpm --filter @card-margin/sdk devnet-draw
+//   TERMS_VERSION=3 MAX_FEE=<base units> MIN_DEADLINE=<unix seconds> pnpm --filter @kasor/sdk devnet-draw
 // The principal, the Loan number and the three terms the Player signs are inputs, never defaults, and are printed
 // before anything is signed.
 import { type Address, address } from "@solana/kit";

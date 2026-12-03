@@ -4,7 +4,7 @@ import { postAlert } from "../src/webhook";
 
 const alert = {
   event: "unsettled-at-window-end",
-  text: "Card Margin: a Loan was not settled",
+  text: "Kasor: a Loan was not settled",
   card: "C",
 } as unknown as Alert;
 

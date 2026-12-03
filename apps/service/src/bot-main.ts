@@ -1,4 +1,4 @@
-// The Settle Bot: `pnpm --filter @card-margin/service bot`. See README.md.
+// The Settle Bot: `pnpm --filter @kasor/service bot`. See README.md.
 import { setTimeout as delay } from "node:timers/promises";
 import { createAttestorAlerts } from "./alerts";
 import { SettleBot } from "./bot";

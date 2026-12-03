@@ -13,7 +13,7 @@ import {
   latestRuleSetRevision,
   TOKEN_METADATA_PROGRAM_ADDRESS,
   TOKEN_STANDARD_PROGRAMMABLE_NFT,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, getAddressDecoder } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { RawAccount } from "./chain";

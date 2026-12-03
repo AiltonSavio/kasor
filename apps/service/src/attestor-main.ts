@@ -1,4 +1,4 @@
-// The Attestor as a local HTTP service: `pnpm --filter @card-margin/service attestor`. See README.md.
+// The Attestor as a local HTTP service: `pnpm --filter @kasor/service attestor`. See README.md.
 
 import { createAttestorAlerts } from "./alerts";
 import { createCollectorCrypt } from "./cc";

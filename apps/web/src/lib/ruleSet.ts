@@ -1,4 +1,4 @@
-import { AUTH_RULES_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS } from "@card-margin/sdk";
+import { AUTH_RULES_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { rpc, toBase64 } from "./chain";
 import { ruleSetCandidates } from "./pnftCards";

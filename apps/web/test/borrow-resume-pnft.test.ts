@@ -2,7 +2,7 @@
 // account, and the server's preflight must still say the borrow can go ahead, so the run reaches the Quote and the Draw.
 // The preflight here is the real one (the service's `preflightDraw` through the web's server module) over a chain whose
 // Custody holds the Card under a Deposited Loan.
-import { STANDARD_PNFT } from "@card-margin/sdk";
+import { STANDARD_PNFT } from "@kasor/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   custodyHolds,
@@ -18,8 +18,8 @@ import { deployCcBuyback, ELF, hashOf } from "./helpers/cc-buyback";
 
 const hoisted = vi.hoisted(() => ({ world: undefined as unknown, deposit: vi.fn(), quoteAsked: vi.fn() }));
 
-vi.mock("@card-margin/service", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@card-margin/service")>();
+vi.mock("@kasor/service", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@kasor/service")>();
   const support = await import("../../service/test/support");
   return {
     ...original,
@@ -57,8 +57,8 @@ beforeEach(async () => {
   saved = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]));
   Object.assign(process.env, ENV);
   const w = await world();
-  const { findCardMarginPda } = await import("@card-margin/sdk");
-  const [custody] = await findCardMarginPda("custody", PNFT_MINT);
+  const { findKasorPda } = await import("@kasor/sdk");
+  const [custody] = await findKasorPda("custody", PNFT_MINT);
   const held = await custodyHolds(custody);
   w.state.loans = new Map([
     [await loanAddress(PNFT_MINT), loanFor(w.player.address, { card: PNFT_MINT, standard: STANDARD_PNFT })],

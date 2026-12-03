@@ -3,7 +3,7 @@ import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budge
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import { getSettleInstructionAsync } from "./generated";
-import { findCardMarginPda, findClaimTokenAddress, findPoolTokenAddress } from "./pool";
+import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 
 const CC_BUYBACK_PROGRAM = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF";
 
@@ -33,7 +33,7 @@ export async function getSettleInstructions(input: {
   computeUnitLimit?: number;
 }): Promise<Instruction[]> {
   const { quote } = input;
-  const [custody] = await findCardMarginPda("custody", input.card);
+  const [custody] = await findKasorPda("custody", input.card);
   const ata = async (owner: Address) => {
     const [account] = await findAssociatedTokenPda({
       owner,

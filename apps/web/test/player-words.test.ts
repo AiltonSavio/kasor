@@ -30,7 +30,7 @@ const NOT_SHOWN = new Set([
 ]);
 
 /** An operator's configuration error, written to the server log; the route answers a Player with its own sentence. */
-const OPERATOR_ONLY = /^"PNFT_LOOKUP_TABLE is required when |^`card-margin:simulated-trade:/;
+const OPERATOR_ONLY = /^"PNFT_LOOKUP_TABLE is required when /;
 
 function playerTexts(): { where: string; text: string }[] {
   return files(SRC_ROOT)

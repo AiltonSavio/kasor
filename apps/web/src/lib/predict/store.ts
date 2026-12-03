@@ -52,8 +52,6 @@ export type StoredBet =
 /** A bet that was placed: every kind but the one that was not. */
 export type PlacedBet = Exclude<StoredBet, { kind: "failed" }>;
 
-/** Where an earlier build remembered a bet, per Card. */
-const LEGACY_KEY = (card: string) => `card-margin:prediction:${card}`;
 const BIG = "$big:";
 
 const replacer = (_: string, v: unknown) => (typeof v === "bigint" ? `${BIG}${v}` : v);
@@ -84,30 +82,14 @@ export function saveBet(bet: StoredBet, storage: Pick<Storage, "setItem"> = loca
   }
 }
 
-/** When a bet was placed, unix seconds; a failed one has no time. */
-const placedAt = (bet: StoredBet): bigint | undefined =>
-  bet.kind === "order" ? bet.placedAt : bet.kind === "stand-in" ? bet.bet.placedAt : undefined;
-
-/**
- * The bet placed with this Loan. One an earlier build remembered per Card is this Loan's only when it was placed after the Loan was
- * drawn (an older one belongs to an earlier Loan of the same Card, and one without a time is never given away); it then moves here.
- */
+/** The bet placed with this Loan. */
 export function loadBet(
   ref: LoanRef,
-  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = localStorage,
+  storage: Pick<Storage, "getItem"> = localStorage,
 ): StoredBet | undefined {
   try {
     const raw = storage.getItem(loanKey("prediction", ref));
-    if (raw) return decodeBet(raw);
-    const legacy = storage.getItem(LEGACY_KEY(ref.card));
-    if (!legacy || ref.drawnAt === undefined) return undefined;
-    const old = JSON.parse(legacy, reviver) as StoredBet;
-    const at = placedAt(old);
-    if (at === undefined || at < ref.drawnAt) return undefined;
-    const bet = { ...old, loanNumber: ref.loanNumber } as StoredBet;
-    saveBet(bet, storage);
-    storage.removeItem(LEGACY_KEY(ref.card));
-    return bet;
+    return raw ? decodeBet(raw) : undefined;
   } catch {
     return undefined;
   }
@@ -140,7 +122,7 @@ export function takenPositions(
   try {
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
-      if (!key?.startsWith("card-margin:prediction:")) continue;
+      if (!key?.startsWith("kasor:prediction:")) continue;
       const bet = decodeBet(storage.getItem(key) ?? "");
       if (bet.kind === "order" && bet.positionPubkey) taken.add(bet.positionPubkey);
     }
@@ -162,12 +144,12 @@ export function listBets(
   try {
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
-      if (!key?.startsWith("card-margin:prediction:")) continue;
+      if (!key?.startsWith("kasor:prediction:")) continue;
       try {
         const bet = decodeBet(storage.getItem(key) ?? "");
         if (bet.kind !== "failed" && bet.owner === owner) bets.push(bet);
       } catch {
-        // an entry of an earlier build, kept per Card: it moves to its Loan when that Loan is read
+        // not a bet this build can read: it is left out
       }
     }
   } catch {

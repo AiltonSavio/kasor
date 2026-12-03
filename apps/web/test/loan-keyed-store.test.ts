@@ -21,8 +21,8 @@ beforeEach(() => {
 });
 
 const card = "Chopper1111111111111111111111111111111111111";
-const first = { card, loanNumber: 41n, drawnAt: 1_000n };
-const second = { card, loanNumber: 57n, drawnAt: 2_000n };
+const first = { card, loanNumber: 41n };
+const second = { card, loanNumber: 57n };
 const SIG = "5a4nxtxkEYzMTBGsYobk5UjYv79njWWPPqSwNBE2YLkDJjSRhzeFxwmB2F7cBELaF7FojpE649WuedZWAV8bpgrW";
 
 const longOn = (ref: typeof first) =>
@@ -34,7 +34,7 @@ const longOn = (ref: typeof first) =>
     leverage: 3,
     collateral: 10_000_000n,
     entryPrice: 71_480_000n,
-    now: Number(ref.drawnAt) * 1000 + 5,
+    now: Number(ref.loanNumber) * 1_000_000,
   });
 const betOn = (ref: typeof first): StoredBet => ({
   kind: "failed",
@@ -64,27 +64,5 @@ describe("a Card reused for a second Loan", () => {
     saveLoanReceipt(first, "repay", SIG, "devnet");
     expect(loadLoanReceipt(second, "repay")).toBeUndefined();
     expect(loadLoanReceipt(first, "repay")?.signature).toBe(SIG);
-  });
-});
-
-describe("what an earlier build remembered per Card", () => {
-  it("belongs to a Loan only when it was made after that Loan was drawn, and moves to it", () => {
-    const old = longOn(first);
-    const { loanNumber: _, ...legacy } = old;
-    memory.set(
-      `card-margin:simulated-trade:${card}`,
-      JSON.stringify({ ...legacy, collateral: "10000000", entryPrice: "71480000" }),
-    );
-    expect(loadTrade(second)).toBeUndefined();
-    expect(loadTrade(first)?.entryPrice).toBe(71_480_000n);
-    expect(memory.has(`card-margin:simulated-trade:${card}:41`)).toBe(true);
-  });
-
-  it("a remembered bet without a time is never given to a Loan", () => {
-    memory.set(
-      `card-margin:prediction:${card}`,
-      JSON.stringify({ kind: "failed", card, owner: "D3nV", message: "x" }),
-    );
-    expect(loadBet(first)).toBeUndefined();
   });
 });

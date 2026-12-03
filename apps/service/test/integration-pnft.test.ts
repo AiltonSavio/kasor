@@ -1,7 +1,7 @@
 // The service against the real program with a programmable NFT, on the real Token Metadata, Auth Rules and `cc_buyback`
 // binaries in LiteSVM: the Attestor's Draw is accepted by `draw_pnft`, the Bot's Settle at the Deadline goes through all
 // three programs, the Bot's forfeiture moves the pNFT to the Treasury, and a rule set at a revision nobody reviewed is
-// refused before anything is signed. Needs `target/deploy/card_margin.so` (built on the VPS); skipped without it.
+// refused before anything is signed. Needs `target/deploy/kasor.so` (built on the VPS); skipped without it.
 // `PNFT_CLUSTER=mainnet` runs the same with the mainnet binaries and rule set (revision 8).
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,7 @@ import {
   LoanState,
   STANDARD_PNFT,
   TOKEN_METADATA_PROGRAM_ADDRESS,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -54,10 +54,8 @@ import { svmChain, svmCluster } from "./svm-chain";
 
 const sdkTest = (name: string) =>
   fileURLToPath(new URL(`../../../packages/sdk/test/${name}`, import.meta.url));
-const pnftFixtures = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
-);
-const program = fileURLToPath(new URL("../../../target/deploy/card_margin.so", import.meta.url));
+const pnftFixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
+const program = fileURLToPath(new URL("../../../target/deploy/kasor.so", import.meta.url));
 const maybe = existsSync(program) ? describe : describe.skip;
 const cluster = process.env.PNFT_CLUSTER ?? "devnet";
 /** The latest revision of the Foundation rule set on each cluster at the time of review. */

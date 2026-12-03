@@ -5,7 +5,7 @@ export type StoryId = "borrow" | "predictions" | "split";
 
 /** Borrow keeps the key from before there were stories, so a device that saw the guide is not offered it again. */
 export const guideSeenKey = (story: StoryId) =>
-  story === "borrow" ? "card-margin:guide-seen" : `card-margin:guide-seen:${story}`;
+  story === "borrow" ? "kasor:guide-seen" : `kasor:guide-seen:${story}`;
 
 /**
  * Whether a story's first-time offer has been seen on this device, each story on its own. A skip counts as seen. Where

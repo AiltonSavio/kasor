@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { COLLECTOR_CRYPT_PNFT_COLLECTION, FOUNDATION_RULE_SET_ADDRESS } from "@card-margin/sdk";
+import { COLLECTOR_CRYPT_PNFT_COLLECTION, FOUNDATION_RULE_SET_ADDRESS } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import {
@@ -12,9 +12,7 @@ import {
   readTokenHolding,
 } from "../src/lib/pnftCards";
 
-const fixtures = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
-);
+const fixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
 const real = (file: string) => {
   const flat = JSON.parse(readFileSync(`${fixtures}${file}.json`, "utf8")) as {
     pubkey: string;

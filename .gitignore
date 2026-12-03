@@ -9,6 +9,7 @@ AGENTS.md
 CLAUDE.md
 **/*-keypair.json
 apps/service/.vitest/
+apps/web/.vitest/
 
 # Riptide run state (auto-added by riptide init)
 .riptide/runs/

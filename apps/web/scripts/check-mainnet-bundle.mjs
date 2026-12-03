@@ -3,7 +3,7 @@
 //   node scripts/check-mainnet-bundle.mjs [.next/static]
 //
 // The demo wallet is the only code that uses its storage key for anything but deleting it, so the marker is the key written
-// anywhere except as the argument of `removeItem(`: a `getItem("..."`, a `setItem("..."` or `let n="card-margin:demo-wallet"`
+// anywhere except as the argument of `removeItem(`: a `getItem("..."`, a `setItem("..."` or `let n="kasor:demo-wallet"`
 // (the minifier keeps the key in a variable when the wallet's own code is in the bundle). A search for the bare key reports a
 // harmless chunk on every build, because `forgetDemoWallet` is compiled into all of them, and a check that cries wolf is
 // ignored. The words "Demo wallet" and the path "/api/drip" are not markers either: other code compares a wallet's name with
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 export const MARKERS = [
   {
-    pattern: /(?<!removeItem\()["'`]card-margin:demo-wallet["'`]/,
+    pattern: /(?<!removeItem\()["'`]kasor:demo-wallet["'`]/,
     what: "the demo wallet's key used for more than deleting it",
   },
 ];

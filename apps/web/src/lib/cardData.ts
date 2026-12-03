@@ -5,7 +5,7 @@ import type { Reveal } from "./flow";
 import type { OpenLoan } from "./loans";
 import { type CardInfo, fetchCardInfo } from "./useYours";
 
-const KEY = (card: string) => `card-margin:reveal:${card}`;
+const KEY = (card: string) => `kasor:reveal:${card}`;
 
 type Stored = {
   name: string;
@@ -16,7 +16,7 @@ type Stored = {
   rarity?: string;
 };
 
-const PACK_OF = (card: string) => `card-margin:pack-of:${card}`;
+const PACK_OF = (card: string) => `kasor:pack-of:${card}`;
 
 /** The pack a Card was ripped from, kept in this browser so its screen can say where the pull sits in that pack. */
 export function packOf(card: string): string | undefined {

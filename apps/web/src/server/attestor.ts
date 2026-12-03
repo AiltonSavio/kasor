@@ -15,7 +15,7 @@ import {
   preflightDraw,
   attestDraw as serviceAttestDraw,
   TableError,
-} from "@card-margin/service";
+} from "@kasor/service";
 import { type Address, address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { CustodyQuote } from "@/lib/cc";

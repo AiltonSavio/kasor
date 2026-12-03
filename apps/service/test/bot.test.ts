@@ -1,9 +1,9 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type CollectorCryptSettleQuote,
   findClaimTokenAddress,
   getSettleInstructionDataDecoder,
-} from "@card-margin/sdk";
+  KASOR_PROGRAM_ADDRESS,
+} from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";
 import { FLOOR, Harness, T0 } from "./bot-harness";
@@ -49,7 +49,7 @@ describe("settling at the Deadline", () => {
     expect(programs).toEqual([
       "ComputeBudget111111111111111111111111111111",
       "Ed25519SigVerify111111111111111111111111111",
-      CARD_MARGIN_PROGRAM_ADDRESS,
+      KASOR_PROGRAM_ADDRESS,
     ]);
     const settle = sent?.instructions[2];
     const accounts = (settle?.accounts ?? []).map((a) => a.address);

@@ -117,16 +117,16 @@ describe("the positions other Cards remember", () => {
         signature: "s",
       });
     const items: Record<string, string> = {
-      "card-margin:prediction:A": bet("A", "POS-A"),
-      "card-margin:prediction:B": bet("B", null),
-      "card-margin:prediction:C": encodeBet({
+      "kasor:prediction:A": bet("A", "POS-A"),
+      "kasor:prediction:B": bet("B", null),
+      "kasor:prediction:C": encodeBet({
         kind: "failed",
         card: "C",
         loanNumber: 7n,
         owner: "O",
         message: "x",
       }),
-      "card-margin:wallet": "demo",
+      "kasor:wallet": "demo",
     };
     const keys = Object.keys(items);
     const storage = {

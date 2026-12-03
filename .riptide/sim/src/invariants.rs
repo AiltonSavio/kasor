@@ -1,4 +1,4 @@
-//! Card Margin guided-sim invariants (evaluated once per iteration in `end`).
+//! Kasor guided-sim invariants (evaluated once per iteration in `end`).
 //!
 //! Hard protocol correctness checks (`ensure!` -> engine error on any breach):
 //!   1. Full setup + deposit + draw lifecycle executed on-chain.

@@ -23,8 +23,8 @@ const hoisted = vi.hoisted(() => ({
   price: 0n,
 }));
 
-vi.mock("@card-margin/service", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@card-margin/service")>();
+vi.mock("@kasor/service", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@kasor/service")>();
   const support = await import("../../service/test/support");
   return {
     ...original,

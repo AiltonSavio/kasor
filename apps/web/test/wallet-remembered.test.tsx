@@ -32,9 +32,9 @@ function Grab() {
 
 /** Loads the page with `kind` remembered and waits until the app knows whether the wallet came back. */
 async function load(kind: "demo" | "dev") {
-  localStorage.setItem("card-margin:wallet", kind);
+  localStorage.setItem("kasor:wallet", kind);
   localStorage.setItem(WALLET_ADDRESS_KEY, ADDRESS);
-  if (kind === "demo") localStorage.setItem("card-margin:demo-wallet", "[1,2,3]");
+  if (kind === "demo") localStorage.setItem("kasor:demo-wallet", "[1,2,3]");
   await act(async () =>
     root.render(
       <WalletProvider>
@@ -86,7 +86,7 @@ describe("a remembered wallet that does not come back", () => {
       arrange();
       await load(kind);
       expect(seen.wallet).toBeUndefined();
-      expect(localStorage.getItem("card-margin:wallet")).toBeNull();
+      expect(localStorage.getItem("kasor:wallet")).toBeNull();
       expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
       expect(nextFirstPaint()).toBe("none");
     },
@@ -105,7 +105,7 @@ describe("a remembered wallet that comes back", () => {
       localStorage.setItem(WALLET_ADDRESS_KEY, "an older address");
       await load(kind);
       expect(seen.wallet?.address).toBe(ADDRESS);
-      expect(localStorage.getItem("card-margin:wallet")).toBe(kind);
+      expect(localStorage.getItem("kasor:wallet")).toBe(kind);
       expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBe(ADDRESS);
       expect(nextFirstPaint()).toBe("back");
     },
@@ -128,10 +128,10 @@ describe("a wallet chosen or let go while the app is open", () => {
     await act(async () =>
       seen.chooseWallet({ name: "Demo wallet", address: ADDRESS, signTransaction: sign }),
     );
-    expect(localStorage.getItem("card-margin:wallet")).toBe("demo");
+    expect(localStorage.getItem("kasor:wallet")).toBe("demo");
     expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBe(ADDRESS);
     await act(async () => seen.chooseWallet(undefined));
-    expect(localStorage.getItem("card-margin:wallet")).toBeNull();
+    expect(localStorage.getItem("kasor:wallet")).toBeNull();
     expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
   });
 
@@ -139,7 +139,7 @@ describe("a wallet chosen or let go while the app is open", () => {
     localStorage.setItem(WALLET_ADDRESS_KEY, "an older address");
     await mount();
     await act(async () => seen.chooseWallet({ name: "Phantom", address: ADDRESS, signTransaction: sign }));
-    expect(localStorage.getItem("card-margin:wallet")).toBeNull();
+    expect(localStorage.getItem("kasor:wallet")).toBeNull();
     expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
     expect(nextFirstPaint()).toBe("none");
   });

@@ -1,4 +1,4 @@
-import type { CollectorCryptSettleQuote } from "@card-margin/sdk";
+import type { CollectorCryptSettleQuote } from "@kasor/sdk";
 import { address } from "@solana/kit";
 
 /** Why Collector Crypt gave no Quote, by what the Settle Bot should do about it. */

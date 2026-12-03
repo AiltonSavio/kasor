@@ -5,7 +5,7 @@ import {
   decodePnftMetadata,
   drawCeiling,
   FOUNDATION_RULE_SET_ADDRESS,
-  findCardMarginPda,
+  findKasorPda,
   findPnftMetadataAddress,
   findPnftTokenAddress,
   findPoolTokenAddress,
@@ -24,7 +24,7 @@ import {
   TOKEN_STANDARD_NON_FUNGIBLE,
   totalAllowance,
   verifyDrawTransaction,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -592,13 +592,13 @@ export async function preflightDraw(
         // After the Deposit the Card is in its Custody and the Player's own account is empty, so a borrow that is resumed
         // (the Draw failed, the page was closed) is judged by the Custody's holding, as the real Draw is. Before it, by the
         // Player's own. The chain decides which: a Deposited Loan of this Player.
-        const [loanAddress] = await findCardMarginPda("loan", card);
+        const [loanAddress] = await findKasorPda("loan", card);
         const loan = await deps.chain.getLoan(loanAddress);
         const resumed =
           (loan?.standard === STANDARD_PNFT || loan?.standard === STANDARD_LEGACY) &&
           loan.state === LoanState.Deposited &&
           loan.player === player;
-        const [custody] = await findCardMarginPda("custody", card);
+        const [custody] = await findKasorPda("custody", card);
         const input = resumed
           ? { card, custody, ccProgram: config.ccProgram }
           : { card, player, ccProgram: config.ccProgram };
@@ -726,8 +726,8 @@ async function ccBuybackAsTested(
   const kept = state === "no" ? programHashes.get(`${ccProgram}:${setting.ccBuybackHash}`) : undefined;
   const text =
     kept === undefined
-      ? `Card Margin: the deployed cc_buyback program could not be read, so no ${kind} Draw is signed: the Bot would not be known to sell it.`
-      : `Card Margin: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the ${kind} Settle was tested against (${setting.ccBuybackHash}). No new ${kind} Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
+      ? `Kasor: the deployed cc_buyback program could not be read, so no ${kind} Draw is signed: the Bot would not be known to sell it.`
+      : `Kasor: the deployed cc_buyback program (SHA-256 ${kept?.hash}) is not the one the ${kind} Settle was tested against (${setting.ccBuybackHash}). No new ${kind} Draw is signed until the layout is re-checked and CC_BUYBACK_PROGRAM_HASH is updated.`;
   Promise.resolve()
     .then(() => deps.alert?.({ event: "cc-buyback-changed", text }))
     .catch(() => undefined);
@@ -750,7 +750,7 @@ async function pnftRefusal(
   const metadataAddress = await findPnftMetadataAddress(input.card);
   const decide = (problem: PnftProblem, detail: string) => {
     if (problem === "rule-set-revision-unreviewed") {
-      const text = `Card Margin: a pNFT Card (${input.card}) was refused because ${detail}. Cards of this kind are refused until the rule set is reviewed and the reviewed revision is raised.`;
+      const text = `Kasor: a pNFT Card (${input.card}) was refused because ${detail}. Cards of this kind are refused until the rule set is reviewed and the reviewed revision is raised.`;
       Promise.resolve()
         .then(() => deps.alert?.({ event: "rule-set-revision-unreviewed", text }))
         .catch(() => undefined);
@@ -826,7 +826,7 @@ async function legacyRefusal(
   const { chain, alert } = deps;
   const decide = (problem: LegacyProblem, detail: string) => {
     if (problem === "frozen" && input.custody) {
-      const text = `Card Margin: the Card ${input.card} was refused because ${detail} in Custody. Token Metadata may have changed it; a person must look.`;
+      const text = `Kasor: the Card ${input.card} was refused because ${detail} in Custody. Token Metadata may have changed it; a person must look.`;
       Promise.resolve()
         .then(() => alert?.({ event: "legacy-card-frozen", text }))
         .catch(() => undefined);
@@ -888,8 +888,8 @@ async function attest(
   const now = (deps.now ?? (() => BigInt(Math.floor(Date.now() / 1_000))))();
 
   const [[loanAddress], [custody]] = await Promise.all([
-    findCardMarginPda("loan", card),
-    findCardMarginPda("custody", card),
+    findKasorPda("loan", card),
+    findKasorPda("custody", card),
   ]);
 
   let read: Awaited<ReturnType<typeof readChain>>;

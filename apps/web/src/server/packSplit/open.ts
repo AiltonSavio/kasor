@@ -3,7 +3,7 @@
 // pays the first stake. The server keeps a record of each split it signs, because the chain holds the machine and the
 // question only as hashes.
 import { createHash } from "node:crypto";
-import { findSplitPda, getOpenSplitInstructionAsync } from "@card-margin/sdk";
+import { findSplitPda, getOpenSplitInstructionAsync } from "@kasor/sdk";
 import {
   type Address,
   appendTransactionMessageInstructions,

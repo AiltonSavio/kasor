@@ -1,7 +1,7 @@
 // End to end on devnet with a fresh wallet and no manual step: rip, Deposit, Draw, then one exit.
 //
 //   FUNDER_KEY_FILE=<key file with devnet SOL> ATTESTOR_KEY_FILE=<the Config's Attestor key file> \
-//     pnpm --filter @card-margin/web e2e reclaim|settle|leave
+//     pnpm --filter @kasor/web e2e reclaim|settle|leave
 //
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.

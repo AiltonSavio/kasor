@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HARD_BOUNDS } from "../src/hardBounds";
 
-const state = readFileSync(new URL("../../../programs/card_margin/src/state.rs", import.meta.url), "utf8");
+const state = readFileSync(new URL("../../../programs/kasor/src/state.rs", import.meta.url), "utf8");
 const USDC = 1_000_000n;
 const rust = (name: string): bigint => {
   const m = new RegExp(`pub const ${name}: \\w+ = ([\\d_]+)( \\* USDC)?;`).exec(state);

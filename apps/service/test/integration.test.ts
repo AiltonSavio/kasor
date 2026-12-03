@@ -1,5 +1,5 @@
 // The service against the real program in LiteSVM: the Attestor's transaction is accepted by `draw`, and the Bot's
-// Settle goes through the real `cc_buyback` and Metaplex Core binaries. Needs `target/deploy/card_margin.so`, which
+// Settle goes through the real `cc_buyback` and Metaplex Core binaries. Needs `target/deploy/kasor.so`, which
 // is built on the VPS (`./scripts/build.sh`) and copied here; without it these tests are skipped.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -9,9 +9,9 @@ import {
   type CollectorCryptSettleQuote,
   decodeConfig,
   decodeLoan,
-  findCardMarginPda,
   findClaimTokenAddress,
   findConfigPda,
+  findKasorPda,
   findPoolTokenAddress,
   findProgramDataAddress,
   forfeitStart,
@@ -22,7 +22,7 @@ import {
   getLookupTableAddresses,
   getSetTreasuryInstructionAsync,
   LoanState,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -51,7 +51,7 @@ import { CC_PROGRAM, OPEN_GATES, POLICY, USDC, USDC_MINT } from "./support";
 
 const sdkTest = (name: string) =>
   fileURLToPath(new URL(`../../../packages/sdk/test/${name}`, import.meta.url));
-const program = fileURLToPath(new URL("../../../target/deploy/card_margin.so", import.meta.url));
+const program = fileURLToPath(new URL("../../../target/deploy/kasor.so", import.meta.url));
 const maybe = existsSync(program) ? describe : describe.skip;
 
 const encode = (a: Address) => new Uint8Array(getAddressEncoder().encode(a));
@@ -259,8 +259,8 @@ async function drawnLoan() {
   svm.warpToSlot(recentSlot + 1n);
   const lookupTables = { [created.lookupTable]: addresses };
 
-  const [custody] = await findCardMarginPda("custody", card);
-  const [loanAddress] = await findCardMarginPda("loan", card);
+  const [custody] = await findKasorPda("custody", card);
+  const [loanAddress] = await findKasorPda("loan", card);
   const chain = svmBotChain(svm, lookupTables, [loanAddress]);
   const clockNow = () => svm.getClock().unixTimestamp;
   const drawTime = clockNow();

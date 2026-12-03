@@ -319,12 +319,12 @@ for (const [path, title, key] of [
   ["/predictions", "Pick a side", "predictions"],
   ["/packs/pokemon_25/split", "Split a pack, one Card", "split"],
 ]) {
-  await js(`localStorage.removeItem("card-margin:guide-seen:${key}"); 1`);
+  await js(`localStorage.removeItem("kasor:guide-seen:${key}"); 1`);
   await load(path);
   check(`first visit to ${path}: its story opens`, (await storyShown()) && (await storyTitle()) === title, await storyTitle());
   await js(`document.querySelector("dialog.story .story-x").click()`);
   await settle();
-  check(`${path}: the X closes it and marks it seen`, (await js(`localStorage.getItem("card-margin:guide-seen:${key}")`)) === "1");
+  check(`${path}: the X closes it and marks it seen`, (await js(`localStorage.getItem("kasor:guide-seen:${key}")`)) === "1");
   await load(path);
   await sleep(2500);
   check(`second visit to ${path}: no story`, !(await js(`!!document.querySelector("dialog.story[open]")`)));
@@ -332,14 +332,14 @@ for (const [path, title, key] of [
 // an offered story closes when the Player goes back, and counts as seen
 await load("/cards");
 await sleep(1500);
-await js(`localStorage.removeItem("card-margin:guide-seen:predictions"); 1`);
+await js(`localStorage.removeItem("kasor:guide-seen:predictions"); 1`);
 await js(`document.querySelector('a[href="/predictions"]').click()`);
 check("a first visit to /predictions by its link: the story opens", await storyShown());
 await js(`history.back()`);
 await sleep(1500);
 check(
   "Back from it: the story closes and is not offered again",
-  !(await js(`!!document.querySelector("dialog.story[open]")`)) && (await js(`localStorage.getItem("card-margin:guide-seen:predictions")`)) === "1",
+  !(await js(`!!document.querySelector("dialog.story[open]")`)) && (await js(`localStorage.getItem("kasor:guide-seen:predictions")`)) === "1",
 );
 await js(`localStorage.clear(); 1`);
 await load("/cards");

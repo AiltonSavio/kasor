@@ -56,7 +56,7 @@ import {
 import { testQuote } from "./quote";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const fixtures = here("../../../programs/card_margin/tests/fixtures/");
+const fixtures = here("../../../programs/kasor/tests/fixtures/");
 const legacyFixtures = `${fixtures}legacy/`;
 
 interface FlatAccount {

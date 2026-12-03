@@ -1,4 +1,4 @@
-import { getLoanEncoder, LoanState } from "@card-margin/sdk";
+import { getLoanEncoder, LoanState } from "@kasor/sdk";
 import { address, getAddressEncoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { decodeLoanAccount, loanAction, PLAYER_OFFSET } from "../src/lib/loans";

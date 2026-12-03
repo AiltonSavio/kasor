@@ -7,7 +7,7 @@ import {
   jsonLogger,
   loadLookupTable,
   loadOurPnftTable,
-} from "@card-margin/service";
+} from "@kasor/service";
 import type { Address } from "@solana/kit";
 import { SETTLE_LOOKUP_TABLE } from "../lib/lookupTable";
 
@@ -31,7 +31,7 @@ function alertsFor(webhookUrl: string | undefined, fetchFn?: typeof fetch): Atte
   return sink;
 }
 
-type Service = typeof import("@card-margin/service");
+type Service = typeof import("@kasor/service");
 type Deps = Parameters<Service["attestDraw"]>[1];
 
 /**

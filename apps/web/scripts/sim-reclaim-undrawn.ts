@@ -1,11 +1,11 @@
 // Read-only: simulates `getReclaimUndrawnInstruction` (no Config) and the old shape against the program devnet runs today,
 // for a Deposited Loan found on the chain. Nothing is sent.
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
+  KASOR_PROGRAM_ADDRESS,
   getReclaimInstructionAsync,
   getReclaimUndrawnInstruction,
   LOAN_DISCRIMINATOR,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   appendTransactionMessageInstructions,
   compileTransaction,
@@ -22,7 +22,7 @@ import { decodeLoanAccount } from "../src/lib/loans";
 import { fromBase64, rpc } from "../src/lib/chain";
 
 const accounts = await rpc
-  .getProgramAccounts(CARD_MARGIN_PROGRAM_ADDRESS, {
+  .getProgramAccounts(KASOR_PROGRAM_ADDRESS, {
     encoding: "base64",
     filters: [{ memcmp: { offset: 0n, bytes: getBase58Decoder().decode(LOAN_DISCRIMINATOR) as never, encoding: "base58" } }],
   })

@@ -3,12 +3,12 @@
 //   pnpm exec tsx scripts/decode-draw.ts <card address> [out.json]
 import { writeFileSync } from "node:fs";
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
+  KASOR_PROGRAM_ADDRESS,
   DRAW_DISCRIMINATOR,
   findLoanPda,
   getDrawInstructionDataDecoder,
   getLoanDecoder,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { address, getBase64Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder, type Signature } from "@solana/kit";
 import { rpc } from "../src/lib/chain";
 
@@ -27,7 +27,7 @@ for (const entry of history) {
   const message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(raw).messageBytes);
   if (message.version !== 0) continue;
   for (const ix of message.instructions) {
-    if (message.staticAccounts[ix.programAddressIndex] !== CARD_MARGIN_PROGRAM_ADDRESS) continue;
+    if (message.staticAccounts[ix.programAddressIndex] !== KASOR_PROGRAM_ADDRESS) continue;
     const data = ix.data ?? new Uint8Array();
     if (!DRAW_DISCRIMINATOR.every((b, i) => data[i] === b)) continue;
     const d = getDrawInstructionDataDecoder().decode(data);

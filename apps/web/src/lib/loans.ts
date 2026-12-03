@@ -1,12 +1,12 @@
 import {
-  CARD_MARGIN_PROGRAM_ADDRESS,
   findLoanPda,
   getLoanDecoder,
+  KASOR_PROGRAM_ADDRESS,
   LOAN_DISCRIMINATOR,
   LoanState,
   STANDARD_LEGACY,
   STANDARD_PNFT,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, address, getBase58Decoder } from "@solana/kit";
 import { fromBase64, rpc } from "./chain";
 
@@ -66,7 +66,7 @@ const base58 = getBase58Decoder();
 /** Every Loan the program holds for this Player, read from the chain so a reload always finds them. */
 export async function fetchPlayerLoans(player: Address): Promise<OpenLoan[]> {
   const accounts = await rpc
-    .getProgramAccounts(CARD_MARGIN_PROGRAM_ADDRESS, {
+    .getProgramAccounts(KASOR_PROGRAM_ADDRESS, {
       commitment: "confirmed",
       encoding: "base64",
       filters: [

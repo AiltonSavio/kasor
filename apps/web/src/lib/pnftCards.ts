@@ -6,7 +6,7 @@ import {
   findPnftMetadataAddress,
   isCollectorCryptLegacyCard,
   TOKEN_STANDARD_PROGRAMMABLE_NFT,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, getAddressDecoder } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { fromBase64, rpc } from "./chain";

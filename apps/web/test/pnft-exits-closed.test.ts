@@ -3,7 +3,7 @@
 // cc_buyback differs, the gate is off, or one read of the chain failed. The capabilities here are the server's real answer.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { decodePnftMetadata, getPnftLookupTableAddresses } from "@card-margin/sdk";
+import { decodePnftMetadata, getPnftLookupTableAddresses } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOUNDATION_RULE_SET_ADDRESS, PNFT_RULE_SET } from "../../service/test/pnft-fixtures";
@@ -22,8 +22,8 @@ const hoisted = vi.hoisted(() => ({
   metadata: new Uint8Array(),
 }));
 
-vi.mock("@card-margin/service", async (importOriginal) => {
-  const original = await importOriginal<typeof import("@card-margin/service")>();
+vi.mock("@kasor/service", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@kasor/service")>();
   const support = await import("../../service/test/support");
   return {
     ...original,
@@ -84,8 +84,8 @@ vi.mock("../src/lib/chain", async (importActual) => ({
     }),
   },
 }));
-vi.mock("@card-margin/sdk", async (importActual) => ({
-  ...(await importActual<typeof import("@card-margin/sdk")>()),
+vi.mock("@kasor/sdk", async (importActual) => ({
+  ...(await importActual<typeof import("@kasor/sdk")>()),
   policyRentDestination: () => "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
 }));
 vi.mock("../src/lib/draw", () => ({
@@ -113,9 +113,7 @@ const { attestorCapabilities, resetAttestorDepsForTests } = await import("../src
 const { parseLookupTable } =
   await vi.importActual<typeof import("../src/lib/lookupTable")>("../src/lib/lookupTable");
 
-const fixtures = fileURLToPath(
-  new URL("../../../programs/card_margin/tests/fixtures/pnft/", import.meta.url),
-);
+const fixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
 const flat = (file: string) => JSON.parse(readFileSync(`${fixtures}${file}.json`, "utf8")).data as string;
 const MINT = decodePnftMetadata(new Uint8Array(Buffer.from(flat("pnft_metadata.devnet"), "base64")))
   ?.mint as Address;

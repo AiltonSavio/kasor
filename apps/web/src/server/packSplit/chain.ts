@@ -2,7 +2,6 @@
 // transaction from Kasor's server key, which also pays its fees.
 import {
   buildSignedTransaction,
-  CARD_MARGIN_PROGRAM_ADDRESS,
   type Config,
   fetchConfig,
   findConfigPda,
@@ -15,10 +14,11 @@ import {
   getRefundStakeInstructionAsync,
   getReimburseStakeInstructionAsync,
   getReleaseLateCardInstructionAsync,
+  KASOR_PROGRAM_ADDRESS,
   PACK_SPLIT_DISCRIMINATOR,
   type PackSplit,
   SplitState,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -198,7 +198,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
 
     async splits() {
       const accounts = await rpc
-        .getProgramAccounts(CARD_MARGIN_PROGRAM_ADDRESS, {
+        .getProgramAccounts(KASOR_PROGRAM_ADDRESS, {
           commitment: "confirmed",
           encoding: "base64",
           filters: [
@@ -229,7 +229,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       const tx = payPackTransaction({
         ccTransaction: new Uint8Array(Buffer.from(pack.transaction, "base64")),
         memo: pack.memo,
-        program: pk(CARD_MARGIN_PROGRAM_ADDRESS),
+        program: pk(KASOR_PROGRAM_ADDRESS),
         server: serverKey,
         feePayer: serverKey,
         accounts: {

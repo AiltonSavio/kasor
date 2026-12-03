@@ -71,7 +71,7 @@ await tab.send("Page.addScriptToEvaluateOnNewDocument", {
 await tab.send("Page.navigate", { url: `${BASE}/` });
 await tab.waitFor(`!!document.querySelector(".pack-title")`, 90_000);
 await tab.js(
-  `localStorage.removeItem("card-margin:wallet"); localStorage.removeItem("card-margin:demo-wallet"); localStorage.setItem("card-margin:guide-seen", "1"); 1`,
+  `localStorage.removeItem("kasor:wallet"); localStorage.removeItem("kasor:demo-wallet"); localStorage.setItem("kasor:guide-seen", "1"); 1`,
 );
 await tab.send("Page.reload");
 await tab.waitFor(`document.querySelector(".site-header button.btn.chip")?.textContent === "Connect wallet"`, 60_000);

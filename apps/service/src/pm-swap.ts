@@ -6,7 +6,7 @@ import {
   type PmMarket,
   type PmSide,
   pmMarketTableAddresses,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import { getAddressLookupTableDecoder } from "@solana-program/address-lookup-table";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";

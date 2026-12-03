@@ -19,7 +19,7 @@ const SHOTS = process.env.SHOT_DIR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** How long after the load event the page is taken as settled: the pack list, the wallet and the balance have answered. */
 const SETTLE_MS = Number(process.env.SETTLE_MS ?? 5000);
-const LAST_PACK_COOKIE = "card-margin-pack";
+const LAST_PACK_COOKIE = "kasor-pack";
 
 let failed = 0;
 const check = (name, ok, detail = "") => {

@@ -1,6 +1,6 @@
 // The app's side of Pack Split (ticket 77): reads the server's split routes, and has the Player's wallet open a split (the
 // server co-signs its prices) or join one (built here: the program checks the price against the split's own).
-import { getJoinSplitInstructionAsync } from "@card-margin/sdk";
+import { getJoinSplitInstructionAsync } from "@kasor/sdk";
 import {
   type Address,
   address,

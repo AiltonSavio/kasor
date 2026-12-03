@@ -1,4 +1,4 @@
-import { decodePmMarket, PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@card-margin/sdk";
+import { decodePmMarket, PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import type { AttestResult } from "@/server/attestor";
 import { definitelyNotLanded, fromBase64, rpc } from "../chain";

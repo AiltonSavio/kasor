@@ -9,7 +9,7 @@ import {
 } from "@solana/kit";
 import type { AppWallet } from "./types";
 
-const KEY = "card-margin:demo-wallet";
+const KEY = "kasor:demo-wallet";
 export const DEMO_WALLET_NAME = "Demo wallet";
 
 function storedSeed(): Uint8Array | undefined {

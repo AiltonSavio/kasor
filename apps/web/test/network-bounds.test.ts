@@ -1,6 +1,6 @@
 // Ticket 50 review: a cluster's declared Config must be one the program accepts (`update_config` refuses a setting past the
 // hard bounds with SettingOutOfBounds), or the app would state terms no Config can have.
-import { HARD_BOUNDS } from "@card-margin/sdk";
+import { HARD_BOUNDS } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import { NETWORKS } from "../src/lib/config";
 

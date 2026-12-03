@@ -1,7 +1,7 @@
 // A Pack Split seat paid for by a Draw (ticket 77): the Player's join_split rides in the Draw's own transaction, so the
 // Player approves once. The Attestor reads the split first and refuses, before signing anything, a seat that is not there to
 // take: the program would refuse the join, and with it the whole transaction, but the Player is told why at once.
-import { CARD_MARGIN_PROGRAM_ADDRESS, getPackSplitDecoder, SplitState } from "@card-margin/sdk";
+import { getPackSplitDecoder, KASOR_PROGRAM_ADDRESS, SplitState } from "@kasor/sdk";
 import { type Address, isAddress } from "@solana/kit";
 import type { Chain } from "./chain";
 
@@ -33,7 +33,7 @@ export async function checkSeat(
     message: "This split is no longer taking Players, so nothing is borrowed for it.",
   };
   const account = await chain.getAccount(input.split);
-  if (!account || account.owner !== CARD_MARGIN_PROGRAM_ADDRESS) return unavailable;
+  if (!account || account.owner !== KASOR_PROGRAM_ADDRESS) return unavailable;
   let split: ReturnType<ReturnType<typeof getPackSplitDecoder>["decode"]>;
   try {
     split = getPackSplitDecoder().decode(account.data);

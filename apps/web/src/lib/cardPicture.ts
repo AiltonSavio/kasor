@@ -6,7 +6,7 @@ import { isAllowedCardImage } from "./rip3d/cardImage";
  * reproduced the phone test of 2026-11-29, and the Card on loan was shown as an empty slab until a reload). So the browser
  * keeps, per Card, the address that last loaded, and a slab asks for that one first whatever the data names this time.
  */
-const KEY = (card: string) => `card-margin:picture:${card}`;
+const KEY = (card: string) => `kasor:picture:${card}`;
 
 type PictureStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

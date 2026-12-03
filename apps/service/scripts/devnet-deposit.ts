@@ -1,5 +1,5 @@
 // Deposits a Card the Player holds: `PLAYER_KEY=player.json CARD=<address> pnpm devnet-deposit`.
-import { buildSignedTransaction, getDepositCardInstructionAsync } from "@card-margin/sdk";
+import { buildSignedTransaction, getDepositCardInstructionAsync } from "@kasor/sdk";
 import { address, getBase64EncodedWireTransaction } from "@solana/kit";
 import { cardFromEnv, rpc, signerFrom } from "./devnet";
 

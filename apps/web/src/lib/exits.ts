@@ -1,5 +1,5 @@
-import type { CollectorCryptSettleQuote } from "@card-margin/sdk";
-import { PNFT_SETTLE_MEMO_MAX_LEN, policyRentDestination } from "@card-margin/sdk";
+import type { CollectorCryptSettleQuote } from "@kasor/sdk";
+import { PNFT_SETTLE_MEMO_MAX_LEN, policyRentDestination } from "@kasor/sdk";
 import { type Address, address, createNoopSigner } from "@solana/kit";
 import {
   findAssociatedTokenPda,

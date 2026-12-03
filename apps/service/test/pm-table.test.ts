@@ -1,4 +1,4 @@
-import { type PmMarket, pmMarketTableAddresses } from "@card-margin/sdk";
+import { type PmMarket, pmMarketTableAddresses } from "@kasor/sdk";
 import { address, generateKeyPairSigner } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { marketTableAdditions } from "../src/pm-swap";

@@ -9,14 +9,14 @@
 import { combineCodec, fixDecoderSize, fixEncoderSize, getBooleanDecoder, getBooleanEncoder, getBytesDecoder, getBytesEncoder, getStructDecoder, getStructEncoder, SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, SolanaError, transformEncoder, type AccountMeta, type AccountSignerMeta, type Address, type FixedSizeCodec, type FixedSizeDecoder, type FixedSizeEncoder, type Instruction, type InstructionWithAccounts, type InstructionWithData, type ReadonlyAccount, type ReadonlySignerAccount, type ReadonlyUint8Array, type WritableAccount } from '@solana/kit';
 import { getAccountMetaFactory, type InstructionAccountInput, type InstructionAccountInputAddress, type InstructionSignerInput, type ResolvedInstructionAccount, type ResolvedInstructionAccountMeta } from '@solana/program-client-core';
 import { findConfigPda, findSplitConfigPda } from '../pdas';
-import { CARD_MARGIN_PROGRAM_ADDRESS } from '../programs';
+import { KASOR_PROGRAM_ADDRESS } from '../programs';
 import { getSplitSettingsDecoder, getSplitSettingsEncoder, type SplitSettings, type SplitSettingsArgs } from '../types';
 
 export const SET_SPLIT_CONFIG_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([157, 183, 178, 245, 241, 5, 199, 241]);
 
 export function getSetSplitConfigDiscriminatorBytes(): ReadonlyUint8Array { return fixEncoderSize(getBytesEncoder(), 8).encode(SET_SPLIT_CONFIG_DISCRIMINATOR); }
 
-export type SetSplitConfigInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountSplitConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
+export type SetSplitConfigInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountAdmin extends string | AccountMeta<string> = string, TAccountConfig extends string | AccountMeta<string> = string, TAccountSplitConfig extends string | AccountMeta<string> = string, TRemainingAccounts extends readonly AccountMeta<string>[] = []> =
 Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<[TAccountAdmin extends string ? ReadonlySignerAccount<TAccountAdmin> & AccountSignerMeta<TAccountAdmin> : TAccountAdmin, TAccountConfig extends string ? ReadonlyAccount<TAccountConfig> : TAccountConfig, TAccountSplitConfig extends string ? WritableAccount<TAccountSplitConfig> : TAccountSplitConfig, ...TRemainingAccounts]>;
 
 export type SetSplitConfigInstructionData = { discriminator: ReadonlyUint8Array; settings: SplitSettings; paused: boolean;  };
@@ -43,9 +43,9 @@ settings: SetSplitConfigInstructionDataArgs["settings"];
 paused: SetSplitConfigInstructionDataArgs["paused"];
 }
 
-export async function getSetSplitConfigInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: SetSplitConfigAsyncInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<SetSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>>> {
+export async function getSetSplitConfigInstructionAsync<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: SetSplitConfigAsyncInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): Promise<SetSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -79,9 +79,9 @@ settings: SetSplitConfigInstructionDataArgs["settings"];
 paused: SetSplitConfigInstructionDataArgs["paused"];
 }
 
-export function getSetSplitConfigInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof CARD_MARGIN_PROGRAM_ADDRESS>(input: SetSplitConfigInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): SetSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>> {
+export function getSetSplitConfigInstruction<TAccountAdmin extends InstructionSignerInput, TAccountConfig extends InstructionAccountInput, TAccountSplitConfig extends InstructionAccountInput, TProgramAddress extends Address = typeof KASOR_PROGRAM_ADDRESS>(input: SetSplitConfigInput<TAccountAdmin, TAccountConfig, TAccountSplitConfig>, config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } } ): SetSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>> {
   // Program address.
-const programAddressInput = config?.programAddress ?? CARD_MARGIN_PROGRAM_ADDRESS;
+const programAddressInput = config?.programAddress ?? KASOR_PROGRAM_ADDRESS;
 const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
 // Account meta helper.
@@ -101,7 +101,7 @@ const args = { ...input,  };
 return Object.freeze({ accounts: [getAccountMeta("admin", accounts.admin), getAccountMeta("config", accounts.config), getAccountMeta("splitConfig", accounts.splitConfig)], data: getSetSplitConfigInstructionDataEncoder().encode(args as SetSplitConfigInstructionDataArgs), programAddress } as SetSplitConfigInstruction<TProgramAddress, ResolvedInstructionAccountMeta<TAccountAdmin, InstructionAccountInputAddress<TAccountAdmin>>, ResolvedInstructionAccountMeta<TAccountConfig, InstructionAccountInputAddress<TAccountConfig>>, ResolvedInstructionAccountMeta<TAccountSplitConfig, InstructionAccountInputAddress<TAccountSplitConfig>>>);
 }
 
-export type ParsedSetSplitConfigInstruction<TProgram extends string = typeof CARD_MARGIN_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
+export type ParsedSetSplitConfigInstruction<TProgram extends string = typeof KASOR_PROGRAM_ADDRESS, TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[]> = { programAddress: Address<TProgram>;
 accounts: {
 admin: TAccountMetas[0];
 config: TAccountMetas[1];

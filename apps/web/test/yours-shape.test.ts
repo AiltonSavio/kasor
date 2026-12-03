@@ -27,7 +27,7 @@ describe("the Your Cards skeleton draws the sections the list had last time", ()
   it("draws one section of one row on a first visit, with no wallet, or from damaged storage", () => {
     const store = memory();
     expect(readShape(store, undefined)).toEqual([1]);
-    store.setItem("card-margin:yours-shape:ana", "{oops");
+    store.setItem("kasor:yours-shape:ana", "{oops");
     expect(readShape(store, "ana")).toEqual([1]);
     saveShape(store, "cy", [0, 0]);
     expect(readShape(store, "cy")).toEqual([1]);
@@ -59,9 +59,9 @@ describe("the list's measured heights (QA 2026-11-27, defect 6)", () => {
 
   it("ignore what is not a list of heights", () => {
     const store = mem();
-    store.setItem("card-margin:yours-sizes:ana", "{oops");
+    store.setItem("kasor:yours-sizes:ana", "{oops");
     expect(readSizes(store, "ana", 390, 1)).toBeUndefined();
-    store.setItem("card-margin:yours-sizes:ana", JSON.stringify({ width: 390, tiles: "x", cards: [1] }));
+    store.setItem("kasor:yours-sizes:ana", JSON.stringify({ width: 390, tiles: "x", cards: [1] }));
     expect(readSizes(store, "ana", 390, 1)).toBeUndefined();
   });
 

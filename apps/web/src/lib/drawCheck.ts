@@ -6,7 +6,7 @@ import {
   STANDARD_PNFT,
   TERMS_VERSION,
   verifyDrawTransaction,
-} from "@card-margin/sdk";
+} from "@kasor/sdk";
 import { type Address, address, getTransactionDecoder } from "@solana/kit";
 import { formatDeadline } from "./borrow";
 import type { CustodyQuote } from "./cc";

@@ -46,7 +46,7 @@ describe("Cards this browser saw sold", () => {
 
   it("survives damaged storage", () => {
     const store = memory();
-    store.setItem("card-margin:sold:ana", "{not json");
+    store.setItem("kasor:sold:ana", "{not json");
     expect(readSold(store, "ana")).toEqual([]);
     recordSold(store, "ana", sale("c1", 1));
     expect(readSold(store, "ana")).toHaveLength(1);

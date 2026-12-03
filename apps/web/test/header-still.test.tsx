@@ -60,10 +60,10 @@ function firstPaint(stored: Record<string, string> | "blocked", build = { demo: 
 }
 
 describe("before the app starts, the page already knows what the header's wallet button will be", () => {
-  const seed = { "card-margin:demo-wallet": "[1,2,3]" };
+  const seed = { "kasor:demo-wallet": "[1,2,3]" };
 
   it("a remembered demo wallet with its address: the button reads the short address from the first paint", () => {
-    const page = firstPaint({ "card-margin:wallet": "demo", ...seed, [WALLET_ADDRESS_KEY]: ADDRESS });
+    const page = firstPaint({ "kasor:wallet": "demo", ...seed, [WALLET_ADDRESS_KEY]: ADDRESS });
     expect(page).toEqual({ wallet: "back", short: '"CsAc…2QZP"' });
   });
 
@@ -73,21 +73,21 @@ describe("before the app starts, the page already knows what the header's wallet
   });
 
   it("a demo wallet whose key is gone, or a build without the demo wallet, does not come back", () => {
-    expect(firstPaint({ "card-margin:wallet": "demo", [WALLET_ADDRESS_KEY]: ADDRESS }).wallet).toBe("none");
+    expect(firstPaint({ "kasor:wallet": "demo", [WALLET_ADDRESS_KEY]: ADDRESS }).wallet).toBe("none");
     const mainnet = { demo: false, dev: false };
     expect(
-      firstPaint({ "card-margin:wallet": "demo", ...seed, [WALLET_ADDRESS_KEY]: ADDRESS }, mainnet).wallet,
+      firstPaint({ "kasor:wallet": "demo", ...seed, [WALLET_ADDRESS_KEY]: ADDRESS }, mainnet).wallet,
     ).toBe("none");
   });
 
   it("the dev wallet comes back in a development build only", () => {
-    const stored = { "card-margin:wallet": "dev", [WALLET_ADDRESS_KEY]: ADDRESS };
+    const stored = { "kasor:wallet": "dev", [WALLET_ADDRESS_KEY]: ADDRESS };
     expect(firstPaint(stored, { demo: true, dev: true }).wallet).toBe("back");
     expect(firstPaint(stored, { demo: true, dev: false }).wallet).toBe("none");
   });
 
   it("a wallet that comes back with no address remembered yet, or blocked storage: the quiet blocks, as before", () => {
-    expect(firstPaint({ "card-margin:wallet": "demo", ...seed })).toEqual({
+    expect(firstPaint({ "kasor:wallet": "demo", ...seed })).toEqual({
       wallet: undefined,
       short: undefined,
     });

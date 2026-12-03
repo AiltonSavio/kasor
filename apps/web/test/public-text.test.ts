@@ -6,7 +6,7 @@ import { RISKS } from "../src/lib/risks";
 import { MAINNET_RISKS, mainnetTerms, type TermsNames } from "../src/lib/termsText";
 
 const names: TermsNames = {
-  product: "Card Margin",
+  product: "Kasor",
   operator: "Ana Example",
   email: "ana@example.com",
   vault: "Collector Crypt",

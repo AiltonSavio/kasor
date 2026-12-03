@@ -159,9 +159,6 @@ export function markTrade(trade: FilledTrade, price: bigint): Mark {
   };
 }
 
-/** Where an earlier build remembered a trade, per Card. */
-const LEGACY_KEY = (card: string) => `card-margin:simulated-trade:${card}`;
-
 type Stored = Omit<SimulatedTrade, "collateral" | "entryPrice" | "exitPrice" | "market" | "loanNumber"> & {
   market?: string;
   loanNumber?: string;
@@ -186,12 +183,12 @@ export function saveTrade(trade: SimulatedTrade): void {
   }
 }
 
-/** Reads a saved trade; one saved by the first build (no status) is an open trade, one saved per Card takes `loanNumber`. */
-export function parseStoredTrade(raw: string, loanNumber?: bigint): SimulatedTrade {
+/** Reads a saved trade; one saved by the first build (no status) is an open trade. */
+export function parseStoredTrade(raw: string): SimulatedTrade {
   const s = JSON.parse(raw) as Stored & { openedAt?: number };
   return {
     ...s,
-    loanNumber: s.loanNumber === undefined ? (loanNumber ?? 0n) : BigInt(s.loanNumber),
+    loanNumber: s.loanNumber === undefined ? 0n : BigInt(s.loanNumber),
     market: marketOf(s.market).key,
     collateral: BigInt(s.collateral),
     entryPrice: s.entryPrice === undefined ? undefined : BigInt(s.entryPrice),
@@ -201,21 +198,11 @@ export function parseStoredTrade(raw: string, loanNumber?: bigint): SimulatedTra
   };
 }
 
-/**
- * The trade made with this Loan. A trade an earlier build remembered per Card is this Loan's only when it was requested after the
- * Loan was drawn (an older one belongs to an earlier Loan of the same Card); it is then moved to this Loan.
- */
+/** The trade made with this Loan. */
 export function loadTrade(ref: LoanRef): SimulatedTrade | undefined {
   try {
     const raw = localStorage.getItem(loanKey("simulated-trade", ref));
-    if (raw) return parseStoredTrade(raw);
-    const legacy = localStorage.getItem(LEGACY_KEY(ref.card));
-    if (!legacy || ref.drawnAt === undefined) return undefined;
-    const trade = parseStoredTrade(legacy, ref.loanNumber);
-    if (trade.requestedAt < Number(ref.drawnAt) * 1000) return undefined;
-    saveTrade(trade);
-    localStorage.removeItem(LEGACY_KEY(ref.card));
-    return trade;
+    return raw ? parseStoredTrade(raw) : undefined;
   } catch {
     return undefined;
   }

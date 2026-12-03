@@ -68,7 +68,7 @@ await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, 
 await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 await tab.send("Page.navigate", { url: `${BASE}/terms` });
 await tab.waitFor(`document.readyState === "complete"`, 60_000);
-await tab.js(`${STORIES_SEEN} localStorage.removeItem("card-margin:wallet"); 1`);
+await tab.js(`${STORIES_SEEN} localStorage.removeItem("kasor:wallet"); 1`);
 
 check("phone: the terms open", await open("/terms"));
 let b = await bar();

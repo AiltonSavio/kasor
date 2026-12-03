@@ -3,7 +3,7 @@
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const key = (wallet: string) => `card-margin:yours-shape:${wallet}`;
+const key = (wallet: string) => `kasor:yours-shape:${wallet}`;
 /**
  * A first visit, or nothing remembered: one section of one row, the list of a Player who has kept their first Card. The
  * server paints this before the browser can read its storage, so two rows shifted the footer by a row for the commonest list.
@@ -26,7 +26,7 @@ export function readShape(store: Store, wallet: string | undefined): readonly nu
   }
 }
 
-const LAST = "card-margin:yours-last";
+const LAST = "kasor:yours-last";
 
 /** The wallet whose list showed last in this browser: the skeleton's stand-in while a remembered wallet reconnects. */
 export function lastListWallet(store: Store): string | undefined {
@@ -53,7 +53,7 @@ export function saveShape(store: Store, wallet: string, counts: readonly number[
  */
 export type YoursSizes = { tiles: number; cards: readonly number[] };
 
-const sizesKey = (wallet: string) => `card-margin:yours-sizes:${wallet}`;
+const sizesKey = (wallet: string) => `kasor:yours-sizes:${wallet}`;
 
 export function readSizes(
   store: Store,

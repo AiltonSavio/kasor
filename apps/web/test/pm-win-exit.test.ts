@@ -1,6 +1,6 @@
 // Ticket 46: a winning bet's payout and the Repay in one approval: the winnings arrive first, the Repay takes what is owed from
 // them, and the Card comes back. Either both happen or neither does.
-import { PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@card-margin/sdk";
+import { PM_AMM_PROGRAM_ADDRESS, type PmMarket } from "@kasor/sdk";
 import {
   type Address,
   address,
