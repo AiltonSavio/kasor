@@ -2,6 +2,7 @@ import {
   COLLECTOR_CRYPT_PNFT_COLLECTION,
   decodePnftMetadata,
   isCollectorCryptLegacyCard,
+  quoteStandardName,
   TOKEN_METADATA_PROGRAM_ADDRESS,
   TOKEN_STANDARD_NON_FUNGIBLE,
 } from "@kasor/sdk";
@@ -10,13 +11,7 @@ import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { RawAccount } from "./chain";
 import { decodeTokenAccount } from "./pnft-asset";
 
-/**
- * What Collector Crypt's Quote API calls a legacy Card in its `standard` field: `nft`, as mainnet's API answered for a wallet
- * holding one on 2026-12-02 (`test/real-legacy-quote.test.ts`). A Quote for a legacy Card held by a program address has not
- * been seen yet. The field is not covered by the Quote's signature, so it is only a sanity check; change it here when such a
- * Quote shows another word.
- */
-export const QUOTE_STANDARD_LEGACY = "nft";
+export const QUOTE_STANDARD_LEGACY = quoteStandardName("legacy");
 
 const STATE_OFFSET = 108;
 const STATE_INITIALIZED = 1;

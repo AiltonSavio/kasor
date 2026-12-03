@@ -1,16 +1,16 @@
 import {
+  type CardStandard,
+  cardStandardOf,
   findLoanPda,
   getLoanDecoder,
   KASOR_PROGRAM_ADDRESS,
   LOAN_DISCRIMINATOR,
   LoanState,
-  STANDARD_LEGACY,
-  STANDARD_PNFT,
 } from "@kasor/sdk";
 import { type Address, address, getBase58Decoder } from "@solana/kit";
 import { fromBase64, rpc } from "./chain";
 
-export type CardStandard = "core" | "pnft" | "legacy";
+export type { CardStandard };
 
 export type OpenLoan = {
   address: Address;
@@ -31,18 +31,12 @@ export type OpenLoan = {
 
 export const PLAYER_OFFSET = 53n;
 
-const STANDARD_OF: Record<number, CardStandard> = {
-  0: "core",
-  [STANDARD_PNFT]: "pnft",
-  [STANDARD_LEGACY]: "legacy",
-};
-
 export function decodeLoanAccount(loanAddress: Address, data: Uint8Array): OpenLoan {
   const loan = getLoanDecoder().decode(data);
   return {
     address: loanAddress,
     state: loan.state === LoanState.Drawn ? "drawn" : "deposited",
-    standard: STANDARD_OF[loan.standard] ?? "unsupported",
+    standard: cardStandardOf(loan.standard) ?? "unsupported",
     card: loan.card,
     player: loan.player,
     loanNumber: loan.loanNumber,

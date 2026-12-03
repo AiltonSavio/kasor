@@ -1,5 +1,6 @@
 import {
   type CollectorCryptSettleQuote,
+  cardStandardOf,
   chooseRuleSet,
   decodeNamedRuleSet,
   FOUNDATION_RULE_SET_ADDRESS,
@@ -17,6 +18,7 @@ import {
   LoanState,
   PNFT_SETTLE_MEMO_MAX_LEN,
   policyRentDestination,
+  quoteStandardName,
   STANDARD_CORE,
   STANDARD_LEGACY,
   STANDARD_PNFT,
@@ -28,7 +30,6 @@ import type { CollectorCrypt, QuoteFailure } from "./cc";
 import { type BotChain, TRANSACTION_TOO_LARGE } from "./chain";
 import { CORE_PROGRAM, parseCoreAsset } from "./core";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
-import { QUOTE_STANDARD_LEGACY } from "./legacy-asset";
 import type { Logger } from "./log";
 import { checkRuleSetRevision } from "./pnft-asset";
 import { readProgramHash } from "./program-hash";
@@ -122,12 +123,6 @@ type CardTarget =
   | { standard: typeof STANDARD_CORE; collection: Address }
   | { standard: typeof STANDARD_PNFT; metadata: Uint8Array }
   | { standard: typeof STANDARD_LEGACY };
-
-const QUOTE_STANDARD: Record<number, string> = {
-  [STANDARD_CORE]: "core",
-  [STANDARD_PNFT]: "pnft",
-  [STANDARD_LEGACY]: QUOTE_STANDARD_LEGACY,
-};
 
 const LEGACY_CARD_FROZEN = "LegacyCardFrozen";
 const LEGACY_CARD_FROZEN_REASON = "legacy-card-frozen";
@@ -611,7 +606,8 @@ export class SettleBot {
     // the Bot acts on is the Loan's standard and the signed fields below. A Quote that says something else is told to a
     // person once, under its own alert kind, and is otherwise handled like any other.
     const said = (quote as { standard?: unknown }).standard;
-    const wanted = QUOTE_STANDARD[loan.standard];
+    const standard = cardStandardOf(loan.standard);
+    const wanted = standard && quoteStandardName(standard);
     if (loan.standard === STANDARD_PNFT ? said !== wanted : said !== undefined && said !== wanted) {
       logger.warn("quote-standard-unexpected", { ...fields, loanStandard: wanted, quoteStandard: said });
       await this.raise(
