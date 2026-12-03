@@ -1,4 +1,5 @@
 import { createLimiter, type LimitResult } from "./limiter";
+import { visitorAddress } from "./visitor";
 
 export const RPC_METHODS: ReadonlySet<string> = new Set([
   "getAccountInfo",
@@ -73,11 +74,6 @@ export function createCallLimiter(max = CALLS_PER_MINUTE, now?: () => number) {
   };
 }
 
-export function clientAddress(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return request.headers.get("x-real-ip") || forwarded || "unknown";
-}
-
 export async function proxyRpc(request: Request, deps: RpcProxyDeps): Promise<Response> {
   const upstream = deps.upstream();
   if (!upstream) return reply(503, "The RPC proxy is not set up.");
@@ -97,7 +93,7 @@ export async function proxyRpc(request: Request, deps: RpcProxyDeps): Promise<Re
     if (problem) return reply(403, problem);
   }
 
-  const allowed = (deps.limit ?? defaultLimit)(clientAddress(request), calls.length);
+  const allowed = (deps.limit ?? defaultLimit)(visitorAddress(request), calls.length);
   if (!allowed.ok)
     return reply(429, "Too many requests. Try again in a moment.", {
       "retry-after": String(allowed.retryAfterSecs),

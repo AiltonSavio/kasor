@@ -209,7 +209,7 @@ const steps: Record<string, (args: string[]) => Promise<void>> = {
     );
     state.wallet = address;
     saveState();
-    const signature = await createDripChain({ rpcUrl: RPC, funderKeyFile }).send(address, {
+    const signature = await createDripChain({ rpcUrl: RPC, funderKey: { kind: "file", path: funderKeyFile } }).send(address, {
       ...DEFAULT_DRIP,
       usdc: 400n,
     });

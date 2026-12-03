@@ -1,5 +1,4 @@
 import { rpcAttemptChain, waitForAttempt } from "@kasor/sdk";
-import { loadSigner } from "@kasor/service";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
   AccountRole,
@@ -20,6 +19,7 @@ import {
 } from "@solana-program/token";
 import { NETWORKS, USDC_FAUCET_PROGRAM } from "../lib/config";
 import type { DripChain, DripConfig } from "./drip";
+import { type KeySource, signerOf } from "./serverKey";
 
 const SYSTEM = address("11111111111111111111111111111111");
 const RENT = address("SysvarRent111111111111111111111111111111111");
@@ -55,12 +55,12 @@ export async function faucetAirdrop(
   };
 }
 
-export function createDripChain(options: { rpcUrl: string; funderKeyFile: string }): DripChain {
+export function createDripChain(options: { rpcUrl: string; funderKey: KeySource }): DripChain {
   const rpc = createRetryingRpc(options.rpcUrl);
-  let signer: ReturnType<typeof loadSigner> | undefined;
+  let signer: ReturnType<typeof signerOf> | undefined;
   const funder = () => {
-    signer ??= loadSigner(options.funderKeyFile);
-    return signer.then((s) => s.signer);
+    signer ??= signerOf(options.funderKey);
+    return signer;
   };
 
   return {

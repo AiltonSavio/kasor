@@ -1,5 +1,6 @@
 import type { Network } from "@/lib/config";
 import { createLimiter, limitMessage } from "@/server/limiter";
+import { visitorAddress } from "@/server/visitor";
 import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
 import type { PurchaseService } from "./service";
 
@@ -22,11 +23,6 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const pausedReply = (pending: "none" | "unknown") =>
   json(503, { error: "Packs are paused for now. Try again later.", code: "PACKS_PAUSED", pending });
-
-function clientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip") || "unknown";
-}
 
 async function readBody(request: Request): Promise<{ text: string } | { status: number }> {
   if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return { status: 413 };
@@ -67,7 +63,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
   const issuedSales = new Map<string, number>();
 
   const limited = (limiter: ReturnType<typeof createLimiter>, request: Request) => {
-    const hit = limiter.hit(clientIp(request));
+    const hit = limiter.hit(visitorAddress(request));
     return hit.ok
       ? undefined
       : json(

@@ -5,6 +5,7 @@ import { PREDICTIONS } from "@/lib/routes";
 import { Button } from "./Button";
 import { MarketCard, MarketCardSkeleton } from "./MarketCard";
 import { useMarkets, useSecondTick } from "./PmMarkets";
+import { useHidden } from "./useHidden";
 
 const PLACES = Array.from({ length: HOME_MARKETS_WIDE }, (_, i) => i);
 
@@ -12,8 +13,9 @@ export function HomeMarkets() {
   useSecondTick(true);
   const { feed, failed } = useMarkets();
   const now = Math.floor(Date.now() / 1000);
+  const hidden = useHidden();
   const chosen = homeMarkets({ markets: feed?.markets, failed }, now);
-  if (chosen === "none") return null;
+  if (chosen === "none" || hidden.includes("predictions")) return null;
   const loading = chosen === "loading";
   return (
     <section className="home-markets" aria-labelledby="home-markets-title" aria-busy={loading || undefined}>

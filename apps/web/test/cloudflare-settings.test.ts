@@ -1,0 +1,109 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { findValues, settingNames, workerSecrets } from "../scripts/cloudflare-settings.mjs";
+
+const KEY = JSON.stringify(Array.from({ length: 64 }, (_, i) => i));
+const dir = () => mkdtempSync(join(tmpdir(), "cf-settings-"));
+
+describe("a server's settings file, read for the Worker", () => {
+  it("names every setting the file sets, comments and blank lines aside", () => {
+    const file = join(dir(), "settings.env");
+    writeFileSync(
+      file,
+      "# the Attestor\nexport ALLOWED_PLAYERS='*'\n\nRPC_UPSTREAM_URL=https://rpc.test/?api-key=k # c\n",
+    );
+    expect(settingNames(file)).toEqual(["ALLOWED_PLAYERS", "RPC_UPSTREAM_URL"]);
+  });
+
+  it("turns each key file into the secret that holds its contents", () => {
+    const keyFile = join(dir(), "attestor.json");
+    writeFileSync(keyFile, `${KEY}\n`);
+    const { secrets, left } = workerSecrets(
+      ["ATTESTOR_KEY_FILE", "DRIP_FUNDER_KEY_FILE", "ALLOWED_PLAYERS"],
+      { ATTESTOR_KEY_FILE: keyFile, DRIP_FUNDER_KEY_FILE: keyFile, ALLOWED_PLAYERS: "*" },
+      "devnet",
+    );
+    expect(secrets).toEqual({ ATTESTOR_KEY: KEY, DRIP_FUNDER_KEY: KEY, ALLOWED_PLAYERS: "*" });
+    expect(left).toEqual([]);
+  });
+
+  it("refuses a key file that is not a key, naming the file and not its contents", () => {
+    const keyFile = join(dir(), "attestor.json");
+    writeFileSync(keyFile, "[1,2,3]");
+    expect(() => workerSecrets(["ATTESTOR_KEY_FILE"], { ATTESTOR_KEY_FILE: keyFile }, "devnet")).toThrow(
+      `${keyFile} is not a JSON array of 64 bytes`,
+    );
+  });
+
+  it("leaves out what only the Node server uses, what the build inlines, and what is unset", () => {
+    const { secrets, left } = workerSecrets(
+      [
+        "PURCHASE_DB_FILE",
+        "REFERRAL_DB_FILE",
+        "DRIP_STATE_FILE",
+        "PACK_SPLIT_SERVER_KEY_FILE",
+        "PACK_SPLIT_RECORDS_FILE",
+        "PACK_SPLIT_LOOKUP_TABLE",
+        "NEXT_PUBLIC_PM_CREATOR",
+        "PM_LOOKUP_TABLE",
+        "ALERT_WEBHOOK_URL",
+      ],
+      {
+        PURCHASE_DB_FILE: "/x.sqlite",
+        PACK_SPLIT_SERVER_KEY_FILE: "/k.json",
+        PM_LOOKUP_TABLE: "T",
+        NEXT_PUBLIC_PM_CREATOR: "C",
+      },
+      "devnet",
+    );
+    expect(secrets).toEqual({ PM_LOOKUP_TABLE: "T" });
+    expect(left).toEqual([
+      "PURCHASE_DB_FILE",
+      "REFERRAL_DB_FILE",
+      "DRIP_STATE_FILE",
+      "PACK_SPLIT_SERVER_KEY_FILE",
+      "PACK_SPLIT_RECORDS_FILE",
+      "PACK_SPLIT_LOOKUP_TABLE",
+      "NEXT_PUBLIC_PM_CREATOR",
+      "ALERT_WEBHOOK_URL",
+    ]);
+  });
+
+  it("gives the mainnet Worker no drip funder", () => {
+    const keyFile = join(dir(), "funder.json");
+    writeFileSync(keyFile, KEY);
+    const { secrets, left } = workerSecrets(
+      ["DRIP_FUNDER_KEY_FILE"],
+      { DRIP_FUNDER_KEY_FILE: keyFile },
+      "mainnet",
+    );
+    expect(secrets).toEqual({});
+    expect(left).toEqual(["DRIP_FUNDER_KEY_FILE"]);
+  });
+});
+
+describe("the search of a build for a secret", () => {
+  it("finds a key however its bytes are written and a URL that carries a key, not a public address or a bare host", () => {
+    const out = dir();
+    writeFileSync(
+      join(out, "a.js"),
+      `const k=new Uint8Array([${Array.from({ length: 64 }, (_, i) => i).join(", ")}])`,
+    );
+    writeFileSync(join(out, "b.js"), 'fetch("https://rpc.test/?api-key=abcdef123456")');
+    writeFileSync(join(out, "d.js"), 'const publicEndpoint = "https://rpc.test"');
+    writeFileSync(join(out, "c.js"), 'const treasury = "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq"');
+    const found = findValues([out], {
+      ATTESTOR_KEY: KEY,
+      RPC_UPSTREAM_URL: "https://rpc.test/?api-key=abcdef123456",
+      ALLOWED_PLAYERS: "*",
+      CC_TREASURY_ACCOUNT: "9ZSgA3PMjeAU8K6CWzgJ8oDnhZwwSgHZu6KP3X95t7Jq",
+      MAINNET_RPC_URL: "https://rpc.test",
+    });
+    expect(found).toEqual([
+      { name: "ATTESTOR_KEY", file: join(out, "a.js") },
+      { name: "RPC_UPSTREAM_URL", file: join(out, "b.js") },
+    ]);
+  });
+});

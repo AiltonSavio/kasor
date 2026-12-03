@@ -16,16 +16,19 @@ export const DEFAULT_DRIP: DripConfig = {
   minFunderLamports: 500_000_000n,
 };
 
+export type DripAsk = { wallet: string; ip: string; at: number; perIpPerHour: number; perDay: number };
+export type DripVerdict = "reserved" | "already-dripped" | "ip-limit" | "daily-limit";
+
+/** The drip's record of who was funded. One writer decides: this process, or the Durable Object on Cloudflare. */
 export interface DripStore {
-  hasWallet(wallet: string): boolean;
-  addWallet(wallet: string): void;
-  removeWallet(wallet: string): void;
-  ipHits(ip: string, sinceMs: number): number;
-  addIpHit(ip: string, atMs: number): void;
-  removeIpHit(ip: string, atMs: number): void;
-  dayCount(day: string): number;
-  addDay(day: string): void;
-  removeDay(day: string): void;
+  reserve(ask: DripAsk): Promise<DripVerdict>;
+  release(ask: DripAsk): Promise<void>;
+}
+
+export interface DripRecords {
+  get<T>(key: string): Promise<T | undefined>;
+  put(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<unknown>;
 }
 
 export interface DripChain {
@@ -54,27 +57,92 @@ const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const HOUR = 3_600_000;
 const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+const walletKey = (wallet: string) => `wallet:${wallet}`;
+const ipKey = (ip: string) => `ip:${ip}`;
+const dayRecord = (day: string) => `day:${day}`;
+
+/** Takes the wallet, one of the address's hourly requests and one of the day's, or says which rule refuses. */
+export async function reserveDrip(records: DripRecords, ask: DripAsk): Promise<DripVerdict> {
+  if (await records.get(walletKey(ask.wallet))) return "already-dripped";
+  const hits = ((await records.get<number[]>(ipKey(ask.ip))) ?? []).filter((t) => t > ask.at - HOUR);
+  if (hits.length >= ask.perIpPerHour) return "ip-limit";
+  const day = dayRecord(dayKey(ask.at));
+  const count = (await records.get<number>(day)) ?? 0;
+  if (count >= ask.perDay) return "daily-limit";
+  await records.put(walletKey(ask.wallet), true);
+  await records.put(ipKey(ask.ip), [...hits, ask.at]);
+  await records.put(day, count + 1);
+  return "reserved";
+}
+
+export async function releaseDrip(records: DripRecords, ask: DripAsk): Promise<void> {
+  await records.delete(walletKey(ask.wallet));
+  const hits = (await records.get<number[]>(ipKey(ask.ip))) ?? [];
+  const i = hits.indexOf(ask.at);
+  if (i >= 0) {
+    const left = hits.toSpliced(i, 1);
+    if (left.length > 0) await records.put(ipKey(ask.ip), left);
+    else await records.delete(ipKey(ask.ip));
+  }
+  const day = dayRecord(dayKey(ask.at));
+  const count = (await records.get<number>(day)) ?? 0;
+  if (count > 1) await records.put(day, count - 1);
+  else await records.delete(day);
+}
+
 type Saved = { wallets: string[]; ips: { ip: string; at: number }[]; days: Record<string, number> };
 
-export function createMemoryStore(initial?: Saved): DripStore & { snapshot(): Saved } {
-  const wallets = new Set<string>(initial?.wallets ?? []);
-  const ips: { ip: string; at: number }[] = [...(initial?.ips ?? [])];
-  const days = new Map<string, number>(Object.entries(initial?.days ?? {}));
-  return {
-    hasWallet: (w) => wallets.has(w),
-    addWallet: (w) => void wallets.add(w),
-    removeWallet: (w) => void wallets.delete(w),
-    ipHits: (ip, since) => ips.filter((h) => h.ip === ip && h.at > since).length,
-    addIpHit: (ip, at) => void ips.push({ ip, at }),
-    removeIpHit: (ip, at) => {
-      const i = ips.findIndex((h) => h.ip === ip && h.at === at);
-      if (i >= 0) ips.splice(i, 1);
-    },
-    dayCount: (d) => days.get(d) ?? 0,
-    addDay: (d) => void days.set(d, (days.get(d) ?? 0) + 1),
-    removeDay: (d) => void days.set(d, Math.max((days.get(d) ?? 0) - 1, 0)),
-    snapshot: () => ({ wallets: [...wallets], ips: [...ips], days: Object.fromEntries(days) }),
+function fromSaved(saved: Saved | undefined): Map<string, unknown> {
+  const kept = new Map<string, unknown>();
+  for (const wallet of saved?.wallets ?? []) kept.set(walletKey(wallet), true);
+  for (const { ip, at } of saved?.ips ?? [])
+    kept.set(ipKey(ip), [...((kept.get(ipKey(ip)) as number[] | undefined) ?? []), at]);
+  for (const [day, count] of Object.entries(saved?.days ?? {})) kept.set(dayRecord(day), count);
+  return kept;
+}
+
+function toSaved(kept: Map<string, unknown>): Saved {
+  const saved: Saved = { wallets: [], ips: [], days: {} };
+  for (const [key, value] of kept) {
+    const name = key.slice(key.indexOf(":") + 1);
+    if (key.startsWith("wallet:")) saved.wallets.push(name);
+    else if (key.startsWith("ip:")) for (const at of value as number[]) saved.ips.push({ ip: name, at });
+    else saved.days[name] = value as number;
+  }
+  return saved;
+}
+
+function localStore(initial: Saved | undefined, saved: (kept: Map<string, unknown>) => void): DripStore {
+  const kept = fromSaved(initial);
+  const records: DripRecords = {
+    get: async <T>(key: string) => kept.get(key) as T | undefined,
+    put: async (key, value) => void kept.set(key, value),
+    delete: async (key) => void kept.delete(key),
   };
+  // One at a time, as a Durable Object runs them: two requests for one wallet must not both find it unfunded.
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const mine = last.then(work);
+    last = mine.catch(() => undefined);
+    return mine;
+  };
+  return {
+    reserve: (ask) =>
+      inTurn(async () => {
+        const verdict = await reserveDrip(records, ask);
+        if (verdict === "reserved") saved(kept);
+        return verdict;
+      }),
+    release: (ask) =>
+      inTurn(async () => {
+        await releaseDrip(records, ask);
+        saved(kept);
+      }),
+  };
+}
+
+export function createMemoryStore(): DripStore {
+  return localStore(undefined, () => undefined);
 }
 
 export function createFileStore(path: string): DripStore {
@@ -82,29 +150,11 @@ export function createFileStore(path: string): DripStore {
   try {
     initial = JSON.parse(readFileSync(path, "utf8")) as Saved;
   } catch {}
-  const memory = createMemoryStore(initial);
-  const save = () => {
+  return localStore(initial, (kept) => {
     const tmp = `${path}.tmp`;
-    writeFileSync(tmp, JSON.stringify(memory.snapshot()), { mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify(toSaved(kept)), { mode: 0o600 });
     renameSync(tmp, path);
-  };
-  const saving =
-    <A extends unknown[]>(fn: (...args: A) => void) =>
-    (...args: A) => {
-      fn(...args);
-      save();
-    };
-  return {
-    hasWallet: memory.hasWallet,
-    ipHits: memory.ipHits,
-    dayCount: memory.dayCount,
-    addWallet: saving(memory.addWallet),
-    removeWallet: saving(memory.removeWallet),
-    addIpHit: saving(memory.addIpHit),
-    removeIpHit: saving(memory.removeIpHit),
-    addDay: saving(memory.addDay),
-    removeDay: saving(memory.removeDay),
-  };
+  });
 }
 
 export function createDrip(deps: {
@@ -115,22 +165,34 @@ export function createDrip(deps: {
 }) {
   const { config, store, chain } = deps;
   const now = deps.now ?? Date.now;
-  let queue: Promise<unknown> = Promise.resolve();
+
+  // A release that fails leaves the wallet marked as funded; say so, and still give the visitor the real answer.
+  const giveBack = (ask: DripAsk) =>
+    store.release(ask).catch((error) =>
+      console.error(
+        JSON.stringify({
+          level: "error",
+          msg: "drip-release-failed",
+          wallet: ask.wallet,
+          error: String(error),
+        }),
+      ),
+    );
 
   const run = async (wallet: string, ip: string): Promise<DripResult> => {
     if (!BASE58.test(wallet)) return { status: "invalid-address", message: "That is not a wallet address." };
-    if (store.hasWallet(wallet)) {
+    const ask: DripAsk = { wallet, ip, at: now(), perIpPerHour: config.perIpPerHour, perDay: config.perDay };
+    const verdict = await store.reserve(ask);
+    if (verdict === "already-dripped") {
       return { status: "already-dripped", message: "This wallet already received its starter funds." };
     }
-    const at = now();
-    if (store.ipHits(ip, at - HOUR) >= config.perIpPerHour) {
+    if (verdict === "ip-limit") {
       return {
         status: "ip-limit",
         message: "Too many starter requests from this network. Try again in an hour.",
       };
     }
-    const day = dayKey(at);
-    if (store.dayCount(day) >= config.perDay) {
+    if (verdict === "daily-limit") {
       return {
         status: "daily-limit",
         message: "The sandbox has given out all of today's starter funds. Try again tomorrow.",
@@ -140,14 +202,13 @@ export function createDrip(deps: {
     try {
       lamports = await chain.funderLamports();
     } catch {
+      await giveBack(ask);
       return { status: "failed", message: "Could not reach the network. Try again in a moment." };
     }
     if (lamports < config.minFunderLamports + config.lamports) {
+      await giveBack(ask);
       return { status: "funder-low", message: "The sandbox is out of starter funds right now." };
     }
-    store.addWallet(wallet);
-    store.addIpHit(ip, at);
-    store.addDay(day);
     try {
       const signature = await chain.send(wallet, config);
       return {
@@ -157,16 +218,10 @@ export function createDrip(deps: {
         usdc: config.usdc.toString(),
       };
     } catch {
-      store.removeWallet(wallet);
-      store.removeIpHit(ip, at);
-      store.removeDay(day);
+      await giveBack(ask);
       return { status: "failed", message: "The starter funds could not be sent. Try again in a moment." };
     }
   };
 
-  return (wallet: string, ip: string): Promise<DripResult> => {
-    const next = queue.then(() => run(wallet, ip));
-    queue = next.catch(() => undefined);
-    return next;
-  };
+  return run;
 }

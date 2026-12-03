@@ -37,6 +37,7 @@ import type { Reveal } from "@/lib/flow";
 import { changeText, type Stats, statsChange } from "@/lib/marketStats";
 import { DEFAULT_MARKET, MARKET_KEYS } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
+import { offeredSelection, ticketKinds } from "@/lib/offers";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import type { Market, Network } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
@@ -74,6 +75,7 @@ import { SkLine } from "./Skeletons";
 import { TicketChart } from "./TicketChart";
 import { Tile } from "./Tile";
 import { useGlidingText } from "./useGlidingText";
+import { useHidden } from "./useHidden";
 import { useIndicator } from "./useIndicator";
 import { useWallet } from "./WalletContext";
 
@@ -125,7 +127,9 @@ export function TradeTicket({
   const [fixtureSelection, setFixtureSelection] = useState<TradeSelection>(
     preview?.tab === "predictions" ? defaultPredictions : defaultPerps,
   );
-  const choice = selection ?? fixtureSelection;
+  const hidden = useHidden();
+  const kinds = ticketKinds(hidden);
+  const choice = offeredSelection(selection ?? fixtureSelection, hidden);
   const choose = onSelect ?? setFixtureSelection;
   const chosenTab = choice.tab;
   const [tab, setTabNow] = useState<Tab>(chosenTab);
@@ -385,15 +389,17 @@ export function TradeTicket({
           </Info>
         </InfoTail>
       </p>
-      <Button
-        disabled={busy}
-        onClick={() => {
-          setSwitched(true);
-          setTab("predictions");
-        }}
-      >
-        Bet with Predictions
-      </Button>
+      {kinds.includes("predictions") ? (
+        <Button
+          disabled={busy}
+          onClick={() => {
+            setSwitched(true);
+            setTab("predictions");
+          }}
+        >
+          Bet with Predictions
+        </Button>
+      ) : null}
     </div>
   ) : (
     <>
@@ -521,19 +527,21 @@ export function TradeTicket({
         <div
           className={`${switched ? "ticket-controls panel-anim" : "ticket-controls"}${chosenTab !== tab ? " panel-out" : ""}`}
         >
-          <Segmented
-            label="Kind of market"
-            value={chosenTab}
-            onChange={(t) => {
-              setSwitched(true);
-              setTab(t);
-            }}
-            disabled={busy}
-            options={[
-              { value: "perps", label: "Perps" },
-              { value: "predictions", label: "Predictions" },
-            ]}
-          />
+          {kinds.length > 1 ? (
+            <Segmented
+              label="Kind of market"
+              value={chosenTab}
+              onChange={(t) => {
+                setSwitched(true);
+                setTab(t);
+              }}
+              disabled={busy}
+              options={[
+                { value: "perps", label: "Perps" },
+                { value: "predictions", label: "Predictions" },
+              ]}
+            />
+          ) : null}
 
           {tab === "perps" ? (
             <>

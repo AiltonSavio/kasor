@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // One Worker per network: `kasor-devnet` is the open sandbox, `kasor` the mainnet app. Build and deploy with
+  // `scripts/cloudflare.sh <devnet|mainnet> <build|preview|deploy>`, which builds for the same network it names here.
+  // There is no name at the top on purpose: a deploy that names no network has nothing to replace.
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": { "enabled": true },
+  "env": {
+    "devnet": {
+      "name": "kasor-devnet",
+      "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor-devnet" }],
+      "vars": { "NEXT_PUBLIC_NETWORK": "devnet", "KASOR_HOST": "cloudflare" },
+      "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }, { "binding": "NEXT_TAG_CACHE_KV" }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "RATE_LIMIT", "class_name": "RateLimit" },
+          { "name": "DRIP_LEDGER", "class_name": "DripLedger" }
+        ]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimit", "DripLedger"] }]
+    },
+    "mainnet": {
+      "name": "kasor",
+      // A United States visitor is refused every file of the mainnet app, so the Worker answers before the assets do.
+      "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS",
+        "run_worker_first": true,
+        "html_handling": "none",
+        "not_found_handling": "none"
+      },
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor" }],
+      "vars": { "NEXT_PUBLIC_NETWORK": "mainnet", "KASOR_HOST": "cloudflare" },
+      "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }, { "binding": "NEXT_TAG_CACHE_KV" }],
+      "durable_objects": { "bindings": [{ "name": "RATE_LIMIT", "class_name": "RateLimit" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimit"] }]
+    }
+  }
+}

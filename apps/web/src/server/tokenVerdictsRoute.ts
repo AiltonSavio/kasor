@@ -2,8 +2,8 @@ import { isAddress } from "@solana/kit";
 import { fiatCode } from "@/lib/localMoney";
 import { type CoinGecko, CoinGeckoUnavailable } from "./coingecko";
 import { createLimiter, limitMessage } from "./limiter";
-import { clientAddress } from "./rpcProxy";
 import { type Rpc, readVerdicts } from "./tokenVerdicts";
+import { visitorAddress } from "./visitor";
 
 const MAX_DUE = 100_000_000_000n;
 
@@ -36,7 +36,7 @@ export function createVerdictsRoute(deps: {
       return reply(400, { error: "The amount due must be whole USDC base units, at most 100,000 USDC." });
     if (!currency) return reply(400, { error: "That currency is not one CoinGecko prices." });
 
-    const hit = limiter.hit(clientAddress(request));
+    const hit = limiter.hit(visitorAddress(request));
     if (!hit.ok)
       return reply(
         429,

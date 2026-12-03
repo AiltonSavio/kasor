@@ -70,7 +70,7 @@ const wallet: AppWallet = {
 log("mode", mode);
 log("fresh wallet", wallet.address);
 
-const funded = await createDripChain({ rpcUrl, funderKeyFile }).send(wallet.address, DEFAULT_DRIP);
+const funded = await createDripChain({ rpcUrl, funderKey: { kind: "file", path: funderKeyFile } }).send(wallet.address, DEFAULT_DRIP);
 log("starter funds", funded);
 check("USDC arrived", (await usdcBalance(wallet.address)) === DEFAULT_DRIP.usdc * 1_000_000n, formatUsdc(await usdcBalance(wallet.address)));
 

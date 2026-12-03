@@ -11136,3 +11136,11 @@ body.borrow-arrived .card-wait .card-wait-card {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* A country's hidden choices (ticket 25). The Worker marks `<html>`; this keeps the server's HTML from showing them
+   before the app has read the mark and left them out itself. */
+html[data-hide~="predictions"] a[href="/predictions"],
+html[data-hide~="predictions"] [data-offer="predictions"],
+html[data-hide~="predictions"] .home-markets {
+  display: none;
+}

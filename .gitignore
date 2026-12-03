@@ -16,3 +16,6 @@ apps/web/.vitest/
 .riptide/last-run.json
 .riptide/sim/target/
 .riptide/sim/artifacts/*/rerun.sh
+.open-next/
+.wrangler/
+.dev.vars*

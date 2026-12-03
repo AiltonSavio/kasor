@@ -2,6 +2,7 @@ import { isAddress } from "@solana/kit";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { type OpenSplitInput, openSplit } from "@/server/packSplit/open";
 import { openSplitDeps } from "@/server/packSplit/runtime";
+import { visitorAddress } from "@/server/visitor";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,7 @@ const limited = (retryAfterSecs: number) =>
   );
 
 export async function POST(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const byIp = perIp.hit(forwarded || request.headers.get("x-real-ip") || "unknown");
+  const byIp = perIp.hit(visitorAddress(request));
   if (!byIp.ok) return limited(byIp.retryAfterSecs);
 
   const input = (await request.json().catch(() => undefined)) as Partial<OpenSplitInput> | undefined;

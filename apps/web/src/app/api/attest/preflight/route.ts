@@ -1,10 +1,11 @@
 import { type PreflightInput, preflight } from "@/server/attestor";
-import { createLimiter, limitMessage } from "@/server/limiter";
+import { limitMessage, sharedLimiter } from "@/server/limiter";
+import { visitorAddress } from "@/server/visitor";
 
 export const dynamic = "force-dynamic";
 
-const perIp = createLimiter({ windowMs: 60_000, max: 20 });
-const perPlayer = createLimiter({ windowMs: 10 * 60_000, max: 10 });
+const perIp = sharedLimiter("preflight-ip", { windowMs: 60_000, max: 20 });
+const perPlayer = sharedLimiter("preflight-player", { windowMs: 10 * 60_000, max: 10 });
 
 const refused = (retryAfterSecs: number) =>
   Response.json(
@@ -13,9 +14,7 @@ const refused = (retryAfterSecs: number) =>
   );
 
 export async function POST(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || request.headers.get("x-real-ip") || "unknown";
-  const byIp = perIp.hit(ip);
+  const byIp = await perIp.hit(visitorAddress(request));
   if (!byIp.ok) return refused(byIp.retryAfterSecs);
 
   const input = (await request.json().catch(() => undefined)) as Partial<PreflightInput> | undefined;
@@ -25,7 +24,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const byPlayer = perPlayer.hit(String(input.player));
+  const byPlayer = await perPlayer.hit(String(input.player));
   if (!byPlayer.ok) return refused(byPlayer.retryAfterSecs);
   const result = await preflight(input as PreflightInput);
   return Response.json(result, { status: result.ok ? 200 : result.kind === "unavailable" ? 503 : 422 });

@@ -8,11 +8,13 @@ import { termsAvailable } from "@/lib/termsText";
 import { DevnetStrip } from "./DevnetStrip";
 import { useGuide } from "./GuideProvider";
 import { Seal } from "./Seal";
+import { useHidden } from "./useHidden";
 import { useShownNetwork } from "./useNav";
 
 export function SiteFooter() {
   const network = useShownNetwork();
-  const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }) });
+  const hidden = useHidden();
+  const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }), hidden });
   return (
     <footer className="site-foot">
       <div className="foot-about">
@@ -58,7 +60,7 @@ function FootItem({ item }: { item: FooterItem }) {
   if (item.kind === "chain") return <SolanaLogo name={item.label} />;
   if (item.kind === "screen") return <Link href={item.href}>{item.label}</Link>;
   return (
-    <button type="button" className="link" onClick={() => void openGuide(item.story)}>
+    <button type="button" className="link" data-offer={item.story} onClick={() => void openGuide(item.story)}>
       {item.label}
     </button>
   );

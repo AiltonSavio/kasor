@@ -5,9 +5,12 @@
       "bombadil/**/*.ts",
       "src/**",
       "test/**",
+      "worker/**",
       "*.ts",
       "*.json",
       "!.next",
+      "!.open-next",
+      "!.wrangler",
       "!next-env.d.ts",
       "!test/fixtures"
     ]
