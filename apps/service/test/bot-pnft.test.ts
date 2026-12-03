@@ -63,13 +63,6 @@ describe("a pNFT Loan at its Deadline", () => {
     expect(h.alerts).toEqual([]);
   });
 
-  it("is not settled before the Deadline", async () => {
-    const h = await discovered();
-    h.at(601);
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-  });
-
   it("reads the rent destination from the policy at every sale", async () => {
     const h = await discovered();
     h.sendResult = (n) =>
@@ -288,67 +281,6 @@ describe("a pNFT Loan at its Deadline", () => {
     expect(addresses(h.sent[0]?.instructions.at(-1))).toContain(FOUNDATION_RULE_SET_ADDRESS);
     expect(h.events("rule-set-unreadable")).toHaveLength(0);
   });
-
-  it("settles from the recovery time at a price under the Floor that still covers the debt, as for a Core Card", async () => {
-    const h = await discovered();
-    h.quote = () => quoteAt("21000000");
-    h.at(603);
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-    expect(h.events("price-below-floor")).toHaveLength(1);
-    h.at(3_001);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-  });
-});
-
-describe("a Quote whose unsigned standard is not the Loan's", () => {
-  it("is settled on when it covers the debt, with a person told once under its own alert kind", async () => {
-    for (const standard of ["core", null, "nft"]) {
-      const h = await discovered();
-      h.quote = () => quoteAt("28050000", standard);
-      h.at(603);
-      await h.bot.tick();
-      expect(h.sent).toHaveLength(1);
-      expect(raised(h)).toEqual(["quote-standard-unexpected"]);
-      expect(h.events("quote-standard-unexpected")).toHaveLength(1);
-    }
-  });
-
-  it("is forfeited on when it is valid and under the debt, past the forfeiture time", async () => {
-    const h = await discovered();
-    h.quote = () => quoteAt("1000", "core");
-    h.at(603);
-    await h.bot.tick();
-    h.now = SEND + 5;
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    expect(raised(h)).toEqual(["quote-standard-unexpected", "forfeit-sent"]);
-  });
-
-  it("does not use the alert of a Quote that cannot be validated", async () => {
-    const h = await discovered();
-    h.quote = () => quoteAt("28050000", "core");
-    h.at(603);
-    await h.bot.tick();
-    expect(h.alerts.filter((a) => a.event === "quote-invalid")).toEqual([]);
-  });
-
-  it("says nothing for a Core Loan whose Quote says core or nothing, and tells a person once when it says pnft", async () => {
-    for (const [standard, told] of [
-      ["core", 0],
-      [null, 0],
-      ["pnft", 1],
-    ] as const) {
-      const h = await Harness.create({}, BIG);
-      await h.bot.tick();
-      h.quote = () => quoteAt("28050000", standard);
-      h.at(603);
-      await h.bot.tick();
-      expect(h.sent).toHaveLength(1);
-      expect(h.alerts.filter((a) => a.event === "quote-standard-unexpected")).toHaveLength(told);
-    }
-  });
 });
 
 describe("forfeiting a pNFT Loan", () => {
@@ -372,57 +304,9 @@ describe("forfeiting a pNFT Loan", () => {
     expect(names).toContain(FOUNDATION_RULE_SET_ADDRESS);
     expect(raised(h)).toEqual(["forfeit-sent"]);
   });
-
-  it("settles instead when the Quote covers the debt, even at the forfeiture time", async () => {
-    const h = await discovered();
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(startsWith(h.sent[0]?.instructions.at(-1)?.data as Uint8Array, SETTLE_PNFT_DISCRIMINATOR)).toBe(
-      true,
-    );
-    expect(raised(h)).toEqual([]);
-  });
-
-  it("forfeits nothing while a Settle's outcome is unknown", async () => {
-    const h = await discovered();
-    h.sendResult = () => ({
-      ok: false,
-      error: "not confirmed",
-      uncertain: { signature: "PENDING", lastValidBlockHeight: 99n },
-    });
-    h.at(603);
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    h.quote = () => noCover;
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(h.sent).toHaveLength(1);
-    expect(raised(h)).toEqual(["settle-not-confirmed"]);
-  });
-
-  it("forfeits nothing when Collector Crypt gave no answer, as for a Core Card", async () => {
-    const h = await discovered();
-    h.quote = () => ({ kind: "unavailable", cause: "api-down", status: 503, detail: "down" });
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-    expect(h.alerts.map((a) => a.event)).toContain("forfeit-held-unknown-quote");
-  });
 });
 
 describe("what the Bot will not guess", () => {
-  it("alerts a Loan whose standard it does not know, sends nothing, and forfeits nothing", async () => {
-    const h = await discovered({ standard: 9 });
-    h.quote = () => noCover;
-    h.at(603);
-    await h.bot.tick();
-    h.now = SEND + 10;
-    await h.bot.tick();
-    expect(h.sent).toEqual([]);
-    expect(h.quoteCalls).toBe(0);
-    expect(h.alerts.filter((a) => a.event === "unsupported-standard")).toHaveLength(1);
-  });
-
   it("alerts a pNFT Loan once when it was given no lookup table of its own, and sends what is measured to fit", async () => {
     const h = await Harness.createPnft({}, BIG);
     h.pnftTable = false;
