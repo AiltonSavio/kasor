@@ -26,7 +26,8 @@ function usableLocale(locale: string | null): string {
  */
 export function createVerdictsRoute(deps: {
   coingecko: () => CoinGecko;
-  rpc: Rpc;
+  /** The mainnet RPC; without one every ask is answered 503. */
+  rpc: Rpc | undefined;
   now?: () => number;
   perMinute?: number;
 }) {
@@ -50,6 +51,7 @@ export function createVerdictsRoute(deps: {
         { "retry-after": String(hit.retryAfterSecs) },
       );
 
+    if (!deps.rpc) return reply(503, { error: "This server can't read wallet tokens." });
     coingecko ??= deps.coingecko();
     try {
       const report = await readVerdicts(

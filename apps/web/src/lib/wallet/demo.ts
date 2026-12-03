@@ -7,10 +7,10 @@ import {
   getTransactionEncoder,
   partiallySignTransaction,
 } from "@solana/kit";
+import { DEMO_WALLET_NAME } from "./names";
 import type { AppWallet } from "./types";
 
 const KEY = "kasor:demo-wallet";
-export const DEMO_WALLET_NAME = "Demo wallet";
 
 function storedSeed(): Uint8Array | undefined {
   try {

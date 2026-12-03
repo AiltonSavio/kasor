@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCoinGecko } from "@/server/coingecko";
 import { createVerdictsRoute } from "@/server/tokenVerdictsRoute";
 import { coinGeckoFake } from "./support/coingeckoFake";
@@ -27,6 +27,11 @@ const ask = (handler: ReturnType<typeof route>, query: string, ip = "1.2.3.4") =
   handler(
     new Request(`http://localhost/api/tokens/verdicts?${query}`, { headers: { "x-forwarded-for": ip } }),
   );
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("GET /api/tokens/verdicts", () => {
   it("answers a wallet and an amount due with the verdicts, in the asked currency", async () => {
@@ -90,6 +95,18 @@ describe("GET /api/tokens/verdicts", () => {
     expect(await res.json()).toEqual({
       error: "This wallet's tokens can't be read right now. Try again in a minute.",
     });
+  });
+
+  it("on a devnet build with no MAINNET_RPC_URL, says this server can't read wallets and asks no RPC", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_NETWORK", undefined);
+    vi.stubEnv("MAINNET_RPC_URL", undefined);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const { GET } = await import("@/app/api/tokens/verdicts/route");
+    const res = await GET(new Request(`http://localhost/api/tokens/verdicts?wallet=${ANA}&due=1000000`));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "This server can't read wallet tokens." });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("limits each address to a few asks a minute", async () => {

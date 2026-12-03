@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { missingRpc } from "./src/lib/rpcSetting";
+
+const noRpc = missingRpc(process.env);
+if (noRpc) throw new Error(noRpc);
 
 const config: NextConfig = {
   transpilePackages: ["@kasor/sdk", "@kasor/service"],

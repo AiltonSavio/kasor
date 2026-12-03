@@ -10,7 +10,8 @@ import { NETWORKS } from "../src/lib/config";
 import { WSOL_MINT } from "../src/lib/tokenVerdict";
 import { quoteSwap, swapTransaction } from "../src/lib/tokenSwap";
 
-const RPC = process.env.MAINNET_RPC_URL ?? NETWORKS.mainnet.rpc;
+// a one-off read-only simulation may use the public endpoint; the app never does (src/lib/rpcSetting.ts)
+const RPC = process.env.MAINNET_RPC_URL ?? "https://api.mainnet-beta.solana.com";
 const wallet = process.env.SIM_WALLET;
 if (!wallet) throw new Error("SIM_WALLET=<a mainnet wallet holding the token> is required");
 const owner = address(wallet);
