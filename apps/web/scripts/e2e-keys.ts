@@ -1,5 +1,11 @@
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+
+/** Where an end-to-end run keeps its fresh wallet keys: `E2E_KEY_DIR`, or the app's state folder. */
+export function keyDir(): string {
+  return process.env.E2E_KEY_DIR ?? join(homedir(), ".local/state/kasor/e2e-keys");
+}
 
 /**
  * Saves the end-to-end run's fresh wallet key (64 bytes: seed then public key, as `solana-keygen` writes it) in

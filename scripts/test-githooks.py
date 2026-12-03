@@ -43,6 +43,8 @@ class HookCase(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         shutil.copytree(ROOT / ".githooks", self.repo / ".githooks")
         shutil.copy(ROOT / "lefthook.yml", self.repo)
+        (self.repo / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts" / "check-doc-links.py", self.repo / "scripts")
         self.write(".gitignore", ".stubs/\n.stub-log\n")
         self.write("apps/web/src/lib/old.ts", "export const old = 1;\n")
         self.write("README.md", "start\n")
@@ -78,6 +80,28 @@ class HookCase(unittest.TestCase):
         return sorted(self.log.read_text().splitlines()) if self.log.exists() else []
 
 
+class CommitMessage(HookCase):
+    def commit(self, message):
+        self.stage("docs/notes.md", "hello\n")
+        return self.run_git("commit", "-m", message)
+
+    def test_a_ticket_number_refuses_the_commit(self):
+        result = self.commit("Fix the fee (ticket 12)")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("name a ticket number or an AI model", result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
+
+    def test_a_model_name_or_trailer_refuses_the_commit(self):
+        for message in ("Fixes from the Opus review", "Fix the fee\n\nCo-Authored-By: Someone <noreply@anthropic.com>"):
+            result = self.commit(message)
+            self.assertEqual(result.returncode, 1, message)
+
+    def test_the_product_word_ticket_passes(self):
+        result = self.commit("Trade ticket: the Deadline sits on the Repay by tile")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotEqual(self.git("rev-parse", "HEAD"), self.base)
+
+
 class PreCommit(HookCase):
     def test_without_lefthook_the_commit_is_refused_with_the_install_page(self):
         self.stage("docs/notes.md", "hello\n")
@@ -90,6 +114,17 @@ class PreCommit(HookCase):
         result = self.run_hook("pre-commit")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.calls(), [])
+
+    def test_a_markdown_link_to_a_missing_path_refuses_the_commit(self):
+        self.stage("docs/notes.md", "see [the plan](missing.md)\n")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("docs/notes.md: missing.md", result.stdout)
+
+    def test_a_markdown_link_to_a_tracked_path_passes(self):
+        self.stage("docs/notes.md", "see [the start](../README.md)\n")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_a_web_change_checks_the_web_app_only(self):
         self.stage("apps/web/src/app/loan/[id]/page.tsx")

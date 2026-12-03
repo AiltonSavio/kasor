@@ -3,16 +3,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 OLD_NAME='card[ _-]?margin'
-OLD_NAME_KEPT='card-margin-bot|\.local/state/card-margin|\.config/card-margin|card-margin-pnft-spike'
-old_name=$(git grep --no-index --exclude-standard -I -n -i -E "$OLD_NAME" -- . \
-  ':!sg-tests/' \
-  ':!docs/devnet-upgrade-*' |
-  sed -E "s#$OLD_NAME_KEPT##g" | grep -i -E "$OLD_NAME" || true)
+# Names outside the repository that keep the old name, as one extended regex (a|b); empty when there are none.
+OLD_NAME_KEPT=''
+old_name=$(git grep --no-index --exclude-standard -I -n -i -E "$OLD_NAME" -- . ':!sg-tests/' |
+  { if [ -n "$OLD_NAME_KEPT" ]; then sed -E "s#$OLD_NAME_KEPT##g"; else cat; fi; } | grep -i -E "$OLD_NAME" || true)
 if [ -n "$old_name" ]; then
   printf '%s\n' "$old_name" >&2
   echo "The product is Kasor: write kasor, Kasor or KASOR in the lines above. If one names something outside the repository that keeps the old name, add it to OLD_NAME_KEPT in scripts/lint.sh." >&2
   exit 1
 fi
+python3 scripts/check-doc-links.py
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
 cargo fmt --all -- --check
 cargo clippy -p kasor -p cc_stub --lib -- -D warnings
