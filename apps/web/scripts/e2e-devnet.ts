@@ -7,6 +7,7 @@
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
 // Add --max to borrow the full amount the sheet offers at the signed price.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
+import { drawFee } from "@kasor/sdk";
 import { checkDrawTransaction, DRAW_TERMS_VERSION, loadDrawCheckDeps } from "../src/lib/drawCheck";
 import {
   address,
@@ -16,7 +17,7 @@ import {
   getTransactionEncoder,
   partiallySignTransaction,
 } from "@solana/kit";
-import { drawRange, feeFor } from "../src/lib/borrow";
+import { drawLimit } from "../src/lib/borrow";
 import { readLimits, usdcBalance } from "../src/lib/chain";
 import { PACK_TYPES } from "../src/lib/config";
 import { homedir } from "node:os";
@@ -96,12 +97,12 @@ check("Loan is Deposited", loanAfterDeposit?.state === "deposited", `loan number
 
 const quote = await requestCustodyQuote(card);
 const { limits } = await readLimits();
-const range = drawRange(BigInt(quote.price), limits);
+const { range } = drawLimit(BigInt(quote.price), limits);
 if (!range) throw new Error("This Card cannot borrow under the current Config");
 const sample = BigInt(quote.price) * 3n / 10n / 1_000_000n * 1_000_000n;
 const target = process.argv.includes("--max") ? range.max : sample < range.min ? range.min : sample;
 const principal = target > range.max ? range.max : target;
-const shownFee = feeFor(principal, limits.feeBps);
+const shownFee = drawFee(principal, limits.feeBps);
 log("terms (base units)", JSON.stringify({
   buyback: quote.price,
   maxDrawBps: limits.maxDrawBps,

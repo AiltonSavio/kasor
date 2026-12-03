@@ -52,17 +52,6 @@ export function parseUsdc(text: string): bigint {
   return BigInt(match[1]) * UNIT + BigInt(fraction);
 }
 
-export const BPS = 10_000n;
-
-/**
- * The most a Player can Draw against a Card: the share of the Buyback Price the program allows, rounded down as
- * the program does, and never above the largest single Loan when that cap is known.
- */
-export function maxDraw(buybackPrice: bigint, maxDrawBps: number, maxLoan?: bigint): bigint {
-  const share = (buybackPrice * BigInt(maxDrawBps)) / BPS;
-  return maxLoan !== undefined && share > maxLoan ? maxLoan : share;
-}
-
 /** A signed amount with the sign and two decimals always shown: "+$6.00". The words carry gain or loss, not colour. */
 export function formatSigned(baseUnits: bigint): string {
   const abs = baseUnits < 0n ? -baseUnits : baseUnits;

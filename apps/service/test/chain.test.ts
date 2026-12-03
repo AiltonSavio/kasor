@@ -275,16 +275,114 @@ describe("the lookup table a transaction is compressed with follows the Card's s
   });
 });
 
-describe("which program a simulation failed in", () => {
-  it("names the innermost failing program, the one whose line comes first", async () => {
-    const { failedProgramFromLogs } = await import("../src/chain");
-    const logs = [
-      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh invoke [1]",
-      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s invoke [2]",
-      "Program metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s failed: custom program error: 0x1",
-      "Program DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh failed: custom program error: 0x1",
-    ];
-    expect(failedProgramFromLogs(logs)).toBe("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
-    expect(failedProgramFromLogs(["Program x invoke [1]", "Program x success"])).toBeUndefined();
+describe("what became of a transaction that was sent", () => {
+  const processedRefusal = {
+    err: { InstructionError: [0, { Custom: 6007 }] },
+    confirmationStatus: "processed",
+  };
+  const confirmed = { err: null, confirmationStatus: "confirmed" };
+  /** An RPC that answers each status read from `statuses` in turn (the last repeats) at one block height. */
+  const rpcWith = (statuses: unknown[], height: bigint) => {
+    let read = 0;
+    return {
+      getLatestBlockhash: () => ({
+        send: async () => ({
+          value: { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k", lastValidBlockHeight: 100n },
+        }),
+      }),
+      sendTransaction: () => ({ send: async () => {} }),
+      getSignatureStatuses: () => ({
+        send: async () => ({ value: [statuses[Math.min(read++, statuses.length - 1)]] }),
+      }),
+      getBlockHeight: () => ({ send: async () => height }),
+    };
+  };
+  const SIGNATURE = "5".repeat(88);
+
+  it("is unknown while its refusal is not confirmed: a fork that is dropped takes the refusal with it", async () => {
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([processedRefusal], 50n) as never,
+    });
+    expect(await chain.signatureStatus(SIGNATURE, 100n)).toBe("unknown");
+  });
+
+  it("failed once its refusal is confirmed, or once it is unseen past its blockhash and still unseen on a second read", async () => {
+    const { createChain } = await import("../src/chain");
+    const refused = { ...processedRefusal, confirmationStatus: "finalized" };
+    const one = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpcWith([refused], 50n) as never });
+    expect(await one.signatureStatus(SIGNATURE, 100n)).toBe("failed");
+    const two = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpcWith([null], 101n) as never });
+    expect(await two.signatureStatus(SIGNATURE, 100n)).toBe("failed");
+  });
+
+  it("is confirmed when it landed between the status read and the read that showed its blockhash expired", async () => {
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([null, confirmed], 101n) as never,
+    });
+    expect(await chain.signatureStatus(SIGNATURE, 100n)).toBe("confirmed");
+  });
+
+  it("a send waits through a refusal that is not confirmed, and succeeds when the transaction then confirms", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([processedRefusal, confirmed], 50n) as never,
+      sleep: async () => {},
+    });
+    const sent = await chain.send({
+      feePayer: await generateKeyPairSigner(),
+      standard: STANDARD_CORE,
+      instructions: [
+        { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
+      ],
+    });
+    expect(sent.ok).toBe(true);
+  });
+
+  it("a send its node's recent statuses never showed asks the history before calling it expired, and finds it landed", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const rpc = {
+      ...rpcWith([null], 101n),
+      getSignatureStatuses: (_: unknown, options?: { searchTransactionHistory?: boolean }) => ({
+        send: async () => ({ value: [options?.searchTransactionHistory ? confirmed : null] }),
+      }),
+    };
+    const chain = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpc as never, sleep: async () => {} });
+    const sent = await chain.send({
+      feePayer: await generateKeyPairSigner(),
+      standard: STANDARD_CORE,
+      instructions: [
+        { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
+      ],
+    });
+    expect(sent.ok).toBe(true);
+  });
+
+  it("a send whose wait runs out with the refusal still unconfirmed is uncertain, not failed, and names what to ask about later", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([processedRefusal], 50n) as never,
+      confirmTimeoutMs: 0,
+      sleep: async () => {},
+    });
+    const sent = await chain.send({
+      feePayer: await generateKeyPairSigner(),
+      standard: STANDARD_CORE,
+      instructions: [
+        { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
+      ],
+    });
+    expect(sent.ok === false && sent.uncertain).toEqual({
+      signature: expect.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/),
+      lastValidBlockHeight: 100n,
+    });
   });
 });
