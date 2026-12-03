@@ -14,6 +14,7 @@ import {
   PNFT_SETTLE_MEMO_MAX_LEN,
   quoteStandardName,
   readExitCard,
+  settleRule,
   signExit,
 } from "@kasor/sdk";
 import type { Address, TransactionPartialSigner } from "@solana/kit";
@@ -139,7 +140,7 @@ type SettleOutcome =
   | { kind: "no-covering-quote"; reason: string }
   | { kind: "unknown-quote"; reason: string }
   | { kind: "failed"; reason: string }
-  | { kind: "waiting"; reason: string; recoveryAt: number }
+  | { kind: "waiting"; reason: string; until: number }
   | { kind: "stopped"; reason: string };
 
 const NEEDS_A_PERSON = new Set<QuoteFailure>(["card-invalid", "not-owner", "signer-mismatch", "rejected"]);
@@ -565,7 +566,7 @@ export class SettleBot {
       }
     }
     this.retryLater(entry, outcome.reason);
-    if (outcome.kind === "waiting") entry.nextAt = Math.min(entry.nextAt, outcome.recoveryAt);
+    if (outcome.kind === "waiting") entry.nextAt = Math.min(entry.nextAt, outcome.until);
     if (noticeDue) entry.nextAt = Math.min(entry.nextAt, noticeAt);
   }
 
@@ -634,14 +635,30 @@ export class SettleBot {
       if (price < debt) return { kind: "unknown-quote", reason: `quote-invalid:${problem}` };
     }
     const recovering = now >= Number(loan.recoveryAt);
-    if (price < loan.floor) {
-      if (!recovering) {
-        logger.warn("price-below-floor", { ...fields, price: quote.price, floor: loan.floor, recovering });
-        return { kind: "waiting", reason: "price-below-floor", recoveryAt: Number(loan.recoveryAt) };
-      }
-      if (price < debt) {
-        logger.warn("price-below-debt", { ...fields, price: quote.price, debt });
-        return { kind: "no-covering-quote", reason: "price-below-debt" };
+    const allowed = settleRule({
+      callerIsPlayer: false,
+      now: BigInt(Math.floor(now)),
+      deadline: loan.deadline,
+      recoveryAt: loan.recoveryAt,
+      price,
+      debt,
+      floor: loan.floor,
+    });
+    if (!allowed.ok) {
+      switch (allowed.error) {
+        case "OnlyPlayerBeforeDeadline":
+          return { kind: "waiting", reason: "before-deadline", until: Number(loan.deadline) };
+        case "PriceBelowFloor":
+          logger.warn("price-below-floor", { ...fields, price: quote.price, floor: loan.floor, recovering });
+          return { kind: "waiting", reason: "price-below-floor", until: Number(loan.recoveryAt) };
+        case "PriceBelowDebt":
+        case "PriceDoesNotCoverDebt":
+          logger.warn("price-below-debt", { ...fields, price: quote.price, debt });
+          return { kind: "no-covering-quote", reason: "price-below-debt" };
+        default: {
+          const unmapped: never = allowed.error;
+          return { kind: "failed", reason: `settle-refused:${unmapped}` };
+        }
       }
     }
 
@@ -676,7 +693,7 @@ export class SettleBot {
         signature: result.signature,
         price: quote.price,
         floor: loan.floor,
-        recovering: price < loan.floor,
+        recovering,
       });
       return { kind: "settled" };
     }
