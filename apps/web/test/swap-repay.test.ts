@@ -56,4 +56,16 @@ describe("fitSwapRepay: a route small enough to send with the Repay in one trans
       "Its swap is too large to send with the Repay.",
     );
   });
+
+  it("says why our lookup table could not be loaded when no route fits without it", async () => {
+    const unreadable = new Error("We could not read what this network needs to send that transaction.");
+    const quote = vi.fn(async (cap: number) => quoteAt(cap));
+    const build = vi.fn(async () => {
+      throw new TransactionTooLarge(unreadable);
+    });
+    const error = await fitSwapRepay({ quote, build }).catch((e) => e);
+    expect(error).toBeInstanceOf(SwapRefused);
+    expect(error.message).toBe(unreadable.message);
+    expect(quote.mock.calls.map(([c]) => c)).toEqual([...SWAP_REPAY_CAPS]);
+  });
 });

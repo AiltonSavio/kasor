@@ -18,7 +18,13 @@ import {
 } from "@kasor/sdk";
 import type { Address, TransactionPartialSigner } from "@solana/kit";
 import type { CollectorCrypt, QuoteFailure } from "./cc";
-import { type BotChain, PACKET_LIMIT, type SendResult, TRANSACTION_TOO_LARGE } from "./chain";
+import {
+  type BotChain,
+  PACKET_LIMIT,
+  programErrorName,
+  type SendResult,
+  TRANSACTION_TOO_LARGE,
+} from "./chain";
 import { dueSettleMessage, type EmailStore, type Mailer } from "./email";
 import type { Logger } from "./log";
 import { checkRuleSetRevision } from "./pnft-asset";
@@ -637,7 +643,7 @@ export class SettleBot {
       }
     }
 
-    const built = await this.buildExit(entry, { kind: "settle", quote });
+    const built = await this.exitFor(entry, { kind: "settle", quote });
     if (!built.ok && built.reason === "policy-unreadable") {
       logger.warn("policy-unreadable", { ...fields, error: built.detail });
       await this.raise(
@@ -734,9 +740,11 @@ export class SettleBot {
 
   /**
    * Builds an Exit of the Loan for the Bot to sign. A rule set found by simulation and a Card that cannot be moved are
-   * logged and alerted here; a network that could not be asked throws, so the Loan's job is retried.
+   * logged and alerted here. A network that could not be asked throws, so the Loan's job is retried, except where the
+   * Bot had an answer of its own before the builder: a policy that cannot be read, and a blockhash that cannot be
+   * fetched, which is a send that failed.
    */
-  private async buildExit(
+  private async exitFor(
     entry: Tracked,
     exit: { kind: "forfeit" } | { kind: "settle"; quote: CollectorCryptSettleQuote },
   ): Promise<ExitResult> {
@@ -769,7 +777,12 @@ export class SettleBot {
       }
       return result;
     }
-    if (result.reason === "could-not-check") throw result.cause;
+    if (result.reason === "could-not-check") {
+      if (result.reading === "policy")
+        return { ...result, reason: "policy-unreadable", detail: "the policy account could not be read" };
+      if (result.reading === "blockhash") return result;
+      throw result.cause;
+    }
     if (result.reason === "cannot-be-moved") {
       const failures = result.failures.map(
         ({ ruleSet, failure }) => `${ruleSet ?? "no rule set"}: ${failure.programError ?? failure.error}`,
@@ -846,7 +859,7 @@ export class SettleBot {
       );
       entry.nextAt = retryAt;
     };
-    const built = await this.buildExit(entry, { kind: "forfeit" });
+    const built = await this.exitFor(entry, { kind: "forfeit" });
     if (!built.ok && built.reason === "treasury-not-set")
       return fail("the Config names no Treasury", "TreasuryNotSet");
     if (!built.ok && built.reason === "cannot-be-moved") {
@@ -1068,6 +1081,8 @@ function notSent(refusal: ExitRefusal): Extract<SendResult, { ok: false; uncerta
       error: `the transaction is ${refusal.size} bytes, over the ${PACKET_LIMIT} byte limit, and was not sent`,
       programError: TRANSACTION_TOO_LARGE,
     };
+  if (refusal.reason === "could-not-check")
+    return { ok: false, error: refusal.detail, programError: programErrorName(refusal.cause) };
   return { ok: false, error: refusal.detail };
 }
 

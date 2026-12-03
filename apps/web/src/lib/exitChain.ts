@@ -70,6 +70,12 @@ export const browserExitChain: ExitChain = {
 
 export const buildPlayerExit = (exit: Exit): Promise<ExitResult> => buildExit(browserExitChain, exit);
 
+/** Why our lookup table could not be loaded, when an Exit did not fit without it. */
+export function tableErrorOf(refusal: ExitRefusal): Error | undefined {
+  if (refusal.reason !== "does-not-fit" || refusal.lookupTable.state !== "unloadable") return undefined;
+  return refusal.lookupTable.error instanceof Error ? refusal.lookupTable.error : undefined;
+}
+
 function playerWords(refusal: ExitRefusal): unknown {
   switch (refusal.reason) {
     case "loan-changed":
@@ -85,11 +91,9 @@ function playerWords(refusal: ExitRefusal): unknown {
     case "cannot-be-moved":
       return new Error(CANNOT_BE_MOVED);
     case "could-not-check":
-      return refusal.guessingRuleSet ? new Error(COULD_NOT_CHECK) : refusal.cause;
+      return refusal.reading === "simulation" ? new Error(COULD_NOT_CHECK) : refusal.cause;
     case "does-not-fit":
-      return refusal.lookupTable.state === "unloadable" && refusal.lookupTable.error instanceof Error
-        ? refusal.lookupTable.error
-        : new TransactionTooLarge();
+      return tableErrorOf(refusal) ?? new TransactionTooLarge();
     case "treasury-not-set":
       return new Error(refusal.detail);
   }

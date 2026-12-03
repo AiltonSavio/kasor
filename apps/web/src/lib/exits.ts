@@ -3,7 +3,7 @@ import { type Address, address } from "@solana/kit";
 import type { CustodyQuote } from "./cc";
 import { sendAndConfirm } from "./chain";
 import { requestCustodyQuote } from "./draw";
-import { buildPlayerExit, exitToSign } from "./exitChain";
+import { buildPlayerExit, exitToSign, tableErrorOf } from "./exitChain";
 import { fetchLoanForCard, type OpenLoan } from "./loans";
 import { loadLookupTables, TABLE_UNREADABLE } from "./lookupTable";
 import { type SwapQuote, SwapRefused, swapInstructions } from "./tokenSwap";
@@ -21,14 +21,17 @@ async function signAndSend(wallet: AppWallet, exit: Exit): Promise<string> {
   return sendAndConfirm(await wallet.signTransaction(bytes));
 }
 
-export function reclaimWithDebt(wallet: AppWallet, loan: OpenLoan): Promise<string> {
+function takeBackCard(wallet: AppWallet, loan: Pick<OpenLoan, "card" | "loanNumber">): Promise<string> {
   return signAndSend(wallet, { kind: "reclaim", ...exitOf(loan, address(wallet.address)) });
 }
+
+export const reclaimWithDebt = (wallet: AppWallet, loan: OpenLoan): Promise<string> =>
+  takeBackCard(wallet, loan);
 
 export async function reclaimUndrawn(wallet: AppWallet, card: Address): Promise<string> {
   const loan = await fetchLoanForCard(card);
   if (!loan) throw new Error("This Card has no Loan to take back.");
-  return reclaimWithDebt(wallet, loan);
+  return takeBackCard(wallet, loan);
 }
 
 export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: SwapQuote): Promise<Uint8Array> {
@@ -46,7 +49,7 @@ export async function swapRepayBytes(loan: OpenLoan, player: Address, quote: Swa
       lookupTables,
     },
   });
-  if (!built.ok && built.reason === "does-not-fit") throw new TransactionTooLarge();
+  if (!built.ok && built.reason === "does-not-fit") throw new TransactionTooLarge(tableErrorOf(built));
   return exitToSign(built);
 }
 

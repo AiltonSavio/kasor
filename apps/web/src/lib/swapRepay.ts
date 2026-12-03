@@ -10,12 +10,13 @@ export async function fitSwapRepay(deps: {
   build: (quote: SwapQuote) => Promise<Uint8Array>;
 }): Promise<{ quote: SwapQuote; bytes: Uint8Array }> {
   let tooLarge = false;
+  let withoutTable: Error | undefined;
   for (const cap of SWAP_REPAY_CAPS) {
     let quote: SwapQuote;
     try {
       quote = await deps.quote(cap);
     } catch (error) {
-      if (tooLarge) throw new SwapRefused(TOO_LARGE);
+      if (tooLarge) throw new SwapRefused(withoutTable?.message ?? TOO_LARGE);
       throw error;
     }
     try {
@@ -23,7 +24,8 @@ export async function fitSwapRepay(deps: {
     } catch (error) {
       if (!(error instanceof TransactionTooLarge)) throw error;
       tooLarge = true;
+      withoutTable = error.withoutTable;
     }
   }
-  throw new SwapRefused(TOO_LARGE);
+  throw new SwapRefused(withoutTable?.message ?? TOO_LARGE);
 }

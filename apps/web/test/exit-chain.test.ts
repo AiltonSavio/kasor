@@ -160,12 +160,13 @@ describe("what a Player reads when an Exit was not built", () => {
       expect((words({ reason, failures: [] }) as Error).message).toBe(sentence);
   });
 
-  it("is 'could not check' when a rule set was being guessed, and the network's own error otherwise", () => {
+  it("is 'could not check' when the simulation of a guessed rule set could not be asked, and the network's own error for any other read", () => {
     const down = new Error("fetch failed");
-    expect((words({ reason: "could-not-check", cause: down, guessingRuleSet: true }) as Error).message).toBe(
+    expect((words({ reason: "could-not-check", cause: down, reading: "simulation" }) as Error).message).toBe(
       COULD_NOT_CHECK,
     );
-    expect(words({ reason: "could-not-check", cause: down })).toBe(down);
+    for (const reading of ["loan", "config", "card", "blockhash", "policy"])
+      expect(words({ reason: "could-not-check", cause: down, reading })).toBe(down);
   });
 
   it("is 'too large' when it does not fit, and why our table could not be loaded when that is the cause", () => {

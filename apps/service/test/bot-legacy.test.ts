@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { QuoteOutcome } from "../src/cc";
 import { Harness, PNFT_TABLE, T0 } from "./bot-harness";
 import { LEGACY_METADATA, LEGACY_MINT } from "./legacy-fixtures";
-import { REAL_QUOTE, TREASURY_WALLET } from "./support";
+import { POLICY, REAL_QUOTE, TREASURY_WALLET } from "./support";
 
 const BIG = { discoveryIntervalSecs: 100_000_000 };
 const STRANGER = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
@@ -232,6 +232,21 @@ describe("a legacy NFT Loan the Bot cannot act on", () => {
     await foreign.bot.tick();
     expect(foreign.sent).toEqual([]);
     expect(foreign.alerts.filter((a) => a.event === "card-unreadable")).toHaveLength(1);
+  });
+
+  it("treats a policy read that throws as a policy that cannot be read, not as a failed job", async () => {
+    const h = await discovered();
+    h.throwingCards.add(POLICY);
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.events("loan-job-failed")).toEqual([]);
+    expect(h.events("policy-unreadable")[0]?.fields).toMatchObject({
+      error: "the policy account could not be read",
+    });
+    expect(h.alerts.find((a) => a.event === "settle-failed")?.text).toContain(
+      "policy account cannot be read for the rent destination (the policy account could not be read)",
+    );
   });
 
   it("alerts a policy that cannot be read, sends nothing, and does not forfeit for it", async () => {

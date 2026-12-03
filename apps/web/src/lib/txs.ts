@@ -20,7 +20,8 @@ import type { AppWallet } from "./wallet/types";
 export const MAX_TRANSACTION_BYTES = 1_232;
 
 export class TransactionTooLarge extends Error {
-  constructor() {
+  /** `withoutTable`: why our lookup table could not be loaded, when the transaction would have gone out on it. */
+  constructor(readonly withoutTable?: Error) {
     super("This transaction is too large to send, so nothing was signed. Try again in a moment.");
     this.name = "TransactionTooLarge";
   }

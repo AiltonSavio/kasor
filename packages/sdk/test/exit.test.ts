@@ -274,15 +274,17 @@ async function world(options: WorldOptions = {}) {
   const simulated: Transaction[] = [];
   const tablesAsked: CardStandard[] = [];
   let failWith: Error | undefined;
+  let failing: string | undefined;
+  const fails = (what: string) => failWith !== undefined && (failing === undefined || failing === what);
   const ours = (asked: CardStandard) => (asked === "core" ? coreTable : pnftTable);
   const chain: ExitChain = {
     async getAccount(a) {
-      if (failWith) throw failWith;
+      if (failWith && fails(a)) throw failWith;
       read.push(a);
       return accounts.get(a) ?? null;
     },
     async getLatestBlockhash() {
-      if (failWith) throw failWith;
+      if (failWith && fails("blockhash")) throw failWith;
       return { blockhash: BLOCKHASH as never, lastValidBlockHeight: 1_234n };
     },
     async simulateTransaction(transaction) {
@@ -313,8 +315,9 @@ async function world(options: WorldOptions = {}) {
     configAddress,
     metadataAddress,
     instructionsOf,
-    failWith(error: Error) {
+    failWith(error: Error, only?: string) {
       failWith = error;
+      failing = only;
     },
   };
 }
@@ -662,13 +665,29 @@ describe("reasons that come back as data", () => {
     expect(result.detail).toContain(w.configAddress);
   });
 
-  it("a read that throws comes back with its cause, never as a throw", async () => {
-    const w = await world();
+  it("a read that throws comes back with its cause and which read it was, never as a throw", async () => {
     const down = new Error("fetch failed");
+    const w = await world({ standard: "legacy" });
     w.failWith(down);
-    const result = refused(await buildExit(w.chain, ask("reclaim", player.address)));
-    expect(result).toMatchObject({ reason: "could-not-check", detail: "fetch failed" });
-    expect(result.reason === "could-not-check" && result.cause).toBe(down);
+    expect(refused(await buildExit(w.chain, askSettle(bot.address)))).toMatchObject({
+      reason: "could-not-check",
+      detail: "fetch failed",
+      cause: down,
+      reading: "loan",
+    });
+    for (const [reading, failing] of [
+      ["config", w.configAddress],
+      ["card", w.metadataAddress],
+      ["policy", POLICY],
+      ["blockhash", "blockhash"],
+    ] as const) {
+      w.failWith(down, failing);
+      expect(refused(await buildExit(w.chain, askSettle(bot.address)))).toMatchObject({
+        reason: "could-not-check",
+        cause: down,
+        reading,
+      });
+    }
   });
 });
 
@@ -757,7 +776,7 @@ describe("the rule set of a pNFT", () => {
       },
     });
     const result = refused(await buildExit(w.chain, ask("reclaim", player.address)));
-    expect(result).toMatchObject({ reason: "could-not-check", guessingRuleSet: true });
+    expect(result).toMatchObject({ reason: "could-not-check", guessingRuleSet: true, reading: "simulation" });
     expect(result.reason === "could-not-check" && result.cause).toBe(down);
   });
 });

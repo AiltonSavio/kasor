@@ -34,6 +34,22 @@ describe("waiting for the Deadline", () => {
   });
 });
 
+describe("a Settle whose build could not ask the network", () => {
+  it("is a failed send when the blockhash cannot be fetched: the settle-failed alert, not a failed job", async () => {
+    const h = await Harness.create();
+    await h.bot.tick();
+    h.blockhashFails = true;
+    h.at(602);
+    await h.bot.tick();
+    expect(h.sent).toEqual([]);
+    expect(h.events("settle-failed")[0]?.fields).toMatchObject({
+      error: "the blockhash could not be fetched",
+    });
+    expect(h.events("loan-job-failed")).toEqual([]);
+    expect(h.alerts.map((a) => a.event)).toEqual(["settle-failed"]);
+  });
+});
+
 describe("settling at the Deadline", () => {
   it("requests a Quote for the Custody, builds the Settle with the Bot as fee payer and sends it once", async () => {
     const h = await Harness.create();

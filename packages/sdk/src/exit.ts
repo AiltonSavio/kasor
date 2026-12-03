@@ -59,7 +59,6 @@ import { getReclaimUndrawnInstruction, getReclaimWithDebtInstruction } from "./r
 import { chooseRuleSet, type RuleSetSimulation } from "./ruleSet";
 import { getSettleInstructions } from "./settle";
 
-/** The compute limit of a Core forfeiture. */
 export const FORFEIT_COMPUTE_UNIT_LIMIT = 200_000;
 /** The most compute units a transaction may use. */
 const MAX_COMPUTE_UNITS = 1_400_000;
@@ -140,9 +139,12 @@ export type ExitRefusal = {
         | "treasury-not-set";
     }
   | { reason: "cannot-be-moved"; failures: { ruleSet: Address | null; failure: SimulationFailure }[] }
-  | { reason: "could-not-check"; cause: unknown }
+  | { reason: "could-not-check"; cause: unknown; reading: ExitRead }
   | { reason: "does-not-fit"; size: number; lookupTable: ExitLookupTable }
 );
+
+/** The read that threw when the network could not be asked. */
+export type ExitRead = "loan" | "config" | "card" | "blockhash" | "policy" | "simulation";
 
 export type ExitResult = BuiltExit | ExitRefusal;
 
@@ -156,7 +158,6 @@ export interface ExitChain {
   lookupTableFor(standard: CardStandard): Promise<LookupTables | null>;
 }
 
-/** What an Exit needs to know of its Card, by standard. */
 export type ExitCard =
   | { standard: "core"; collection: Address }
   | { standard: "pnft"; metadata: Uint8Array }
@@ -180,6 +181,20 @@ export async function readExitCard(
   if (!metadata || metadata.owner !== TOKEN_METADATA_PROGRAM_ADDRESS) return null;
   return standard === "pnft" ? { standard, metadata: metadata.data } : { standard };
 }
+
+class Unread extends Error {
+  constructor(
+    readonly reading: ExitRead,
+    readonly error: unknown,
+  ) {
+    super(`reading the ${reading} failed`);
+  }
+}
+
+const reading = <T>(what: ExitRead, read: Promise<T>): Promise<T> =>
+  read.catch((error: unknown) => {
+    throw new Unread(what, error);
+  });
 
 class DoesNotFit extends Error {
   constructor(readonly size: number) {
@@ -264,7 +279,7 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
     }) as ExitRefusal;
 
   try {
-    const loan = await readLoan(chain, exit.card);
+    const loan = await reading("loan", readLoan(chain, exit.card));
     if (!loan) return refuse("loan-changed", `Card ${exit.card} has no Loan`);
     if (loan.loanNumber !== exit.loanNumber)
       return refuse(
@@ -290,14 +305,14 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
     }
 
     const needsConfig = exit.kind !== "reclaim" || drawn;
-    const [config, card, ours, lifetime] = await Promise.all([
-      needsConfig ? readConfig(chain) : undefined,
-      readExitCard(chain, exit.card, standard),
+    const [config, card, ourTable, lifetime] = await Promise.all([
+      needsConfig ? reading("config", readConfig(chain)) : undefined,
+      reading("card", readExitCard(chain, exit.card, standard)),
       chain.lookupTableFor(standard).then(
         (tables): { tables: LookupTables } | { error?: unknown } => (tables ? { tables } : {}),
         (error: unknown) => ({ error }),
       ),
-      chain.getLatestBlockhash(),
+      reading("blockhash", chain.getLatestBlockhash()),
     ]);
     if (exit.kind === "forfeit" && config?.treasury === UNSET_TREASURY)
       return refuse("treasury-not-set", "the Config names no Treasury");
@@ -305,7 +320,7 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
 
     let rentDestination: Address | undefined;
     if (exit.kind === "settle" && card.standard !== "core" && config) {
-      const policy = await chain.getAccount(config.ccPolicy);
+      const policy = await reading("policy", chain.getAccount(config.ccPolicy));
       if (!policy || policy.owner !== config.ccProgram)
         return refuse("policy-unreadable", "the policy account could not be read");
       try {
@@ -384,11 +399,11 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
         : getSettleLegacyInstructions(sale);
     };
 
-    const ourTables = "tables" in ours ? ours.tables : undefined;
+    const ourTables = "tables" in ourTable ? ourTable.tables : undefined;
     const lookupTables = { ...first?.lookupTables, ...ourTables };
     let lookupTable: ExitLookupTable = ourTables
       ? { state: "not-needed" }
-      : { state: "unloadable", ...("error" in ours ? { error: ours.error } : {}) };
+      : { state: "unloadable", ...("error" in ourTable ? { error: ourTable.error } : {}) };
     const compile = async (ruleSet: Address | null): Promise<ExitTransaction> => {
       const rest = [...prelude, ...(await exitInstructions(ruleSet))];
       const message = pipe(
@@ -423,7 +438,6 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
         readMetadata: async () => card.metadata,
         simulate: (transaction) => chain.simulateTransaction(transaction),
       });
-      guessingRuleSet = choice.kind !== "named" && choice.kind !== "no-metadata";
       switch (choice.kind) {
         case "named":
           return done(
@@ -445,7 +459,10 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
             { failures: choice.failures },
           );
         case "could-not-check":
-          return refuse("could-not-check", describe(choice.error), { cause: choice.error });
+          return refuse("could-not-check", describe(choice.error), {
+            cause: choice.error,
+            reading: "simulation",
+          });
         case "no-metadata":
           return refuse("card-unreadable", `Card ${exit.card} has no Metadata`);
       }
@@ -455,7 +472,9 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
       throw error;
     }
   } catch (error) {
-    return refuse("could-not-check", describe(error), { cause: error });
+    if (error instanceof Unread)
+      return refuse("could-not-check", describe(error.error), { cause: error.error, reading: error.reading });
+    throw error;
   }
 }
 

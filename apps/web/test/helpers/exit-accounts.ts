@@ -9,6 +9,9 @@ import {
   LoanState,
   type LookupTables,
   MPL_CORE_PROGRAM_ADDRESS,
+  STANDARD_CORE,
+  STANDARD_LEGACY,
+  STANDARD_PNFT,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import { type Address, address, getAddressEncoder } from "@solana/kit";
@@ -20,7 +23,12 @@ export const EXIT_CC_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTT
 export const EXIT_RENT_DESTINATION = address("8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR");
 export const EXIT_TREASURY = address("Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z");
 const SYSTEM = address("11111111111111111111111111111111");
-const STANDARD = { core: 0, pnft: 1, legacy: 2, unsupported: 9 } as const;
+const STANDARD = {
+  core: STANDARD_CORE,
+  pnft: STANDARD_PNFT,
+  legacy: STANDARD_LEGACY,
+  unsupported: 9,
+} as const;
 
 /** What is on chain for one Loan: the Loan as the program stores it, and the accounts an Exit of it reads. */
 export type ExitWorld = {

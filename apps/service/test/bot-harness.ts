@@ -83,9 +83,7 @@ export const PNFT_TABLE = address("jg9YrwYVak6zGAuNiM5cvZnhgFe4jDpGFUXR3UDa2Mi")
 export interface Handed {
   feePayer: { address: Address };
   instructions: Instruction[];
-  /** The lookup tables the transaction names. */
   tables: Address[];
-  /** Whether every signature slot is filled. */
   signed: boolean;
 }
 
@@ -96,6 +94,7 @@ export class Harness {
   config: Partial<Config> = {};
   /** Our lookup tables cannot be loaded, though the Bot was started with them. */
   tablesUnloadable = false;
+  blockhashFails = false;
   buildExit: typeof buildExit | undefined;
   private tables!: Record<CardStandard, LookupTables>;
   quoteCalls = 0;
@@ -351,10 +350,13 @@ export class Harness {
         const core = standard === STANDARD_PNFT || standard === STANDARD_LEGACY;
         return this.cards.has(a) && !core ? coreAsset(CUSTODY) : null;
       },
-      getLatestBlockhash: async () => ({
-        blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
-        lastValidBlockHeight: 1n,
-      }),
+      getLatestBlockhash: async () => {
+        if (this.blockhashFails) throw new Error("the blockhash could not be fetched");
+        return {
+          blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
+          lastValidBlockHeight: 1n,
+        };
+      },
       listDrawnLoans: async () => {
         this.discoveryCalls++;
         if (this.discoveryFails) throw new Error("rpc down");
