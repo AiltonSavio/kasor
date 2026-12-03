@@ -2,9 +2,9 @@ import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
 import { closesCountdown } from "@/lib/pm/bets";
 import type { PmSide } from "@/lib/pm/market";
+import type { PositionRead } from "@/lib/pm/positionRead";
 import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
-import type { PositionRead } from "./usePmPosition";
 
 const shares = (micro: number) => (micro / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 2 });
 

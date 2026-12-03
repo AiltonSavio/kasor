@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
 import type { LoanRef } from "@/lib/loanRef";
@@ -8,23 +7,20 @@ import { formatUsdc } from "@/lib/money";
 import type { Position } from "@/lib/pm/position";
 import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
-import { type PositionRead, usePmPosition } from "./usePmPosition";
-
-export type PmRead = PositionRead;
+import { type GivenRead, usePmPosition } from "./usePmPosition";
 
 export function PmPosition({
   position,
   loan,
-  onRead,
+  given,
   payoutHere = true,
 }: {
   position: Position;
   loan?: LoanRef;
-  onRead?: (read: PmRead | undefined) => void;
+  given?: GivenRead;
   payoutHere?: boolean;
 }) {
-  const { read, claim, busy, error, won, claimWinnings, canClaim } = usePmPosition(position, loan);
-  useEffect(() => onRead?.(read), [read, onRead]);
+  const { read, claim, busy, error, won, claimWinnings, canClaim } = usePmPosition(position, loan, given);
   const side = position.side.toUpperCase();
   return (
     <section className="predict-detail" aria-label="Prediction position">
