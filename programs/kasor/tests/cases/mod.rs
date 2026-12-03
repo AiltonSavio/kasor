@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use serde_json::{Map, Value};
 
 pub struct Case {
