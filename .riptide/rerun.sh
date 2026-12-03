@@ -1,12 +1,22 @@
 #!/bin/sh
+# Reproduces the Riptide campaign from a fresh clone: builds the program, runs the buyback price drop sweep, refuses
+# any errored or panicked run, then rebuilds the risk surface and the assessment. `riptide assess` refuses to overwrite
+# an assessment.json or assessment.md whose bytes differ from the ones it renders, so a clean exit means the committed
+# report was reproduced. SKIP_BUILD=1 reuses target/deploy/kasor.so.
 set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-SIM_DIR="$REPO_ROOT/.riptide/sim"
-OUT_DIR="${RIPTIDE_OUT_DIR:-$SIM_DIR/artifacts/buyback-drop-sweep}"
-FLOWS="${RIPTIDE_FLOWS:-9}"
+cd "$REPO_ROOT"
+SIM_DIR=.riptide/sim
+OUT_DIR=.riptide/sim/artifacts/buyback-drop-sweep
+ASSESS_ROOT=.riptide/assess-root
 
-riptide sim run "$SIM_DIR" --flows "$FLOWS" --out "$OUT_DIR"
+if [ "${SKIP_BUILD:-0}" != 1 ]; then
+  ./scripts/build.sh --program-only
+fi
+sha256sum target/deploy/kasor.so
+
+riptide sim run "$SIM_DIR" --flows 9 --out "$OUT_DIR"
 
 python3 - "$OUT_DIR/guided-sim-run.json" <<'PY'
 import json, sys
@@ -33,3 +43,6 @@ if (
     )
     sys.exit(1)
 PY
+
+riptide sim surface "$OUT_DIR" --sim "$SIM_DIR" --out "$ASSESS_ROOT"
+riptide assess "$ASSESS_ROOT" --input .riptide/assessment-input.json --protocol-name Kasor --brief

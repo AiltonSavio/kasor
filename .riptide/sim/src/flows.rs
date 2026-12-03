@@ -2,23 +2,24 @@
 //!
 //! Runs the full Core Card lending lifecycle on the real `kasor.so`,
 //! real `cc_buyback.so`, and real `mpl_core.so` in LiteSVM:
-//!   0. initialize (upgradeable program_data + Config + Pool)
-//!   1. set_treasury + fund_pool (300 USDC)
+//!   0. initialize at the launch limits: 90% share (`max_draw_bps` 9000), 1% fee, $35 largest Loan, $100 cap
+//!   1. set_treasury + fund_pool (100 USDC, the launch Pool)
 //!   2. deposit_card (Player transfers Collector Crypt Core Card to Custody)
-//!   3. draw (75% LTV = 37.50 USDC against $50 buyback quote; 1% fee = 0.375 USDC; debt = 37.875 USDC)
+//!   3. draw at the full share: 90% of a $38 Buyback Price = 34.20 USDC (under the $35 cap); 1% fee = 0.342 USDC;
+//!      debt = 34.542 USDC
 //!   4. negative control #1: stranger settle BEFORE deadline must reject (`OnlyPlayerBeforeDeadline`, 6039)
 //!   5. negative control #2: stranger forfeit BEFORE forfeit_start must reject (`ForfeitNotOpen`, 6058)
 //!   6. warp to `deadline`:
 //!      - negative control #3: stranger settle strictly below floor (`floor - 1` when `drop == 0`,
-//!        or the dropped quote price when `drop > 0`) must reject (`PriceBelowFloor`, 6041) in 24/24 runs
-//!      - at drop = 0 (positive control): settles at floor ($50), pool recovers debt, surplus -> Claim
+//!        or the dropped quote price when `drop > 0`) must reject (`PriceBelowFloor`, 6041) in every run
+//!      - at drop = 0 (positive control): settles at the Floor ($38), pool recovers debt, surplus -> Claim
 //!   7. if open, warp to `recovery_at` (`window_end - 1h`) and attempt permissionless recovery `settle`
-//!      - at drop 500..=2000 bps ($47.50..$40.00 >= $37.875 debt): settles, pool stays 100% whole
-//!      - at drop >= 2500 bps ($37.50..$30.00 < $37.875 debt): rejects (`PriceBelowDebt`, 6040)
+//!      - at drop 100..=900 bps ($37.62..$34.58 >= $34.542 debt): settles, pool stays 100% whole
+//!      - at drop >= 1000 bps ($34.20..$32.30 < $34.542 debt): rejects (`PriceBelowDebt`, 6040)
 //!   8. exit:
 //!      - if settled via buyback: Player calls `claim` to withdraw settlement surplus
 //!      - if buyback dropped below debt: warp to `forfeit_start` (10 days) and stranger calls `forfeit`,
-//!        moving Card to Treasury and recording `forfeited_unpaid = 37.50 USDC` against the Pool cap.
+//!        moving Card to Treasury and recording `forfeited_unpaid = 34.20 USDC` against the Pool cap.
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -49,11 +50,21 @@ use crate::Simulation;
 // Deterministic protocol & fixture addresses.
 // ---------------------------------------------------------------------------
 pub const USDC: u64 = 1_000_000;
-pub const INITIAL_POOL_FUND: u64 = 300 * USDC;
-pub const OPENING_QUOTE_PRICE: u64 = 50 * USDC;
-pub const PRINCIPAL: u64 = 37_500_000; // 75% of 50 USDC (exact max_draw_bps = 7500)
-pub const EXPECTED_FEE: u64 = 375_000; // 1% of 37.50 USDC (fee_bps = 100)
-pub const EXPECTED_DEBT: u64 = PRINCIPAL + EXPECTED_FEE; // 37.875 USDC
+// Launch settings (ticket 16): a $100 Pool, a $100 cap, a $35 largest Loan, a 90% share and a 1% fee.
+pub const INITIAL_POOL_FUND: u64 = 100 * USDC;
+pub const MAX_OUTSTANDING: u64 = 100 * USDC;
+pub const MAX_LOAN: u64 = 35 * USDC;
+pub const MAX_DRAW_BPS: u16 = 9_000;
+pub const FEE_BPS: u16 = 100;
+// The largest Buyback Price whose full 90% share stays under the $35 cap, in whole dollars, so the Loan is drawn at
+// the share and not at the cap.
+pub const OPENING_QUOTE_PRICE: u64 = 38 * USDC;
+pub const PRINCIPAL: u64 = OPENING_QUOTE_PRICE * MAX_DRAW_BPS as u64 / 10_000; // 34.20 USDC
+pub const EXPECTED_FEE: u64 = PRINCIPAL * FEE_BPS as u64 / 10_000; // 0.342 USDC
+pub const EXPECTED_DEBT: u64 = PRINCIPAL + EXPECTED_FEE; // 34.542 USDC
+const _: () = assert!(
+    PRINCIPAL <= MAX_LOAN && PRINCIPAL <= MAX_OUTSTANDING && MAX_OUTSTANDING <= INITIAL_POOL_FUND
+);
 
 // Exact Anchor error codes from packages/sdk/idl/kasor.json & programs/kasor/src/errors.rs.
 pub const ERR_ONLY_PLAYER_BEFORE_DEADLINE: u32 = 6039;
@@ -185,7 +196,11 @@ pub struct Scenario {
     pub claim_payout: u64,
 }
 
-fn make_upgradeable(world: &mut World, program_id: Pubkey, upgrade_authority: &Pubkey) -> Result<()> {
+fn make_upgradeable(
+    world: &mut World,
+    program_id: Pubkey,
+    upgrade_authority: &Pubkey,
+) -> Result<()> {
     let so_path = kasor_so_path();
     let elf = std::fs::read(&so_path)?;
     let loader = pk(BPF_LOADER_UPGRADEABLE);
@@ -383,18 +398,22 @@ pub fn init(sim: &mut Simulation) -> Result<()> {
     let (loan, _) = Pubkey::find_program_address(&[b"loan", card.as_ref()], &program_id);
     let (custody, _) = Pubkey::find_program_address(&[b"custody", card.as_ref()], &program_id);
     let custody_token = ata(&custody, &usdc_mint);
-    let (claim_authority, _) = Pubkey::find_program_address(&[b"claim", player.as_ref()], &program_id);
+    let (claim_authority, _) =
+        Pubkey::find_program_address(&[b"claim", player.as_ref()], &program_id);
     let claim_token = ata(&claim_authority, &usdc_mint);
 
     sim.accounts.config.insert("config", config);
-    sim.accounts.pool_authority.insert("pool_authority", pool_authority);
+    sim.accounts
+        .pool_authority
+        .insert("pool_authority", pool_authority);
     sim.accounts.pool_token.insert("pool_token", pool_token);
     sim.accounts.loan.insert("loan", loan);
     sim.accounts.custody.insert("custody", custody);
 
     sim.world.warp_to_timestamp(BASE_TS);
 
-    let settled_price = ((OPENING_QUOTE_PRICE as u128) * (10_000u128.saturating_sub(drop_bps as u128))
+    let settled_price = ((OPENING_QUOTE_PRICE as u128)
+        * (10_000u128.saturating_sub(drop_bps as u128))
         / 10_000u128)
         .max(1) as u64;
     let window_end = BASE_TS + WINDOW_SECS;
@@ -512,11 +531,11 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
                 .args(InitializeInstructionData {
                     attestor: s.attestor,
                     limits: Limits {
-                        max_draw_bps: 7_500,
-                        fee_bps: 100,
+                        max_draw_bps: MAX_DRAW_BPS,
+                        fee_bps: FEE_BPS,
                         min_draw: 10 * USDC,
-                        max_loan: 200 * USDC,
-                        max_outstanding: 1_000 * USDC,
+                        max_loan: MAX_LOAN,
+                        max_outstanding: MAX_OUTSTANDING,
                         window_buffer_secs: WINDOW_BUFFER_SECS,
                         min_time_left_secs: 2 * HOUR,
                         max_window_secs: WINDOW_SECS,
@@ -550,7 +569,7 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.initialized = out.ok;
         }
         1 => {
-            // Set Treasury and fund Pool with 300 USDC.
+            // Set Treasury and fund the Pool with the launch's 100 USDC.
             let s = &sim.scenario;
             let set_t = set_treasury(s.program_id)
                 .args(SetTreasuryInstructionData {})
@@ -624,7 +643,7 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
             sim.scenario.deposited = out.ok;
         }
         3 => {
-            // Player draws 37.50 USDC (75% max LTV) against $50 opening buyback quote.
+            // Player draws 34.20 USDC (the full 90% share) against the $38 opening Buyback Price.
             let (quote, ed_ix, _) = sign_quote(sim, OPENING_QUOTE_PRICE, "draw")?;
             let s = &sim.scenario;
             let ix = draw(s.program_id)
@@ -726,9 +745,9 @@ pub fn guided_flow(sim: &mut Simulation) -> Result<()> {
         }
         6 => {
             // Warp to `deadline` (before `recovery_at`):
-            // Negative control #3 (all 24/24 runs): stranger settle strictly below floor must
+            // Negative control #3 (every run): stranger settle strictly below floor must
             // reject with PriceBelowFloor (6041). For zero-drop runs, probe `floor - 1` so the
-            // floor guard is genuinely exercised on all 24/24 runs, then settle at the $50 floor.
+            // floor guard is genuinely exercised in every run, then settle at the $38 floor.
             let deadline = sim.scenario.deadline;
             sim.scenario.now = deadline;
             sim.world.warp_to_timestamp(deadline);
