@@ -112,8 +112,6 @@ export type FollowUp<K extends FollowUpKind> = {
   after?: (ctx: AfterCtx<K>) => Promise<AfterResult<K>>;
   /** `after` spends the Player's wallet, not the Loan: its retry does not need the Loan still drawn. */
   ownMoney?: true;
-  /** A Draw whose answer was lost waits to be resolved with the chain, instead of failing. */
-  resolvesLostDraw?: true;
 };
 
 export type FollowUps = { [K in FollowUpKind]: FollowUp<K> };

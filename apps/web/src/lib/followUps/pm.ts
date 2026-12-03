@@ -72,5 +72,4 @@ export const pm: FollowUp<"pm"> = {
       },
     },
   },
-  resolvesLostDraw: true,
 };

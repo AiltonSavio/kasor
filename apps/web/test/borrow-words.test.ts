@@ -253,6 +253,12 @@ describe("a borrow whose answer was lost", () => {
     expect(v(NEW_SPLIT).line).toBe("We could not confirm your borrow");
     expect(v(NEW_SPLIT).hint).toMatch(/the split screen takes the seat from your wallet/);
     expect(labels(v(PM))).toEqual(["Back"]);
+    for (const choice of [TRADE, BET]) {
+      expect(v(choice)).toMatchObject({
+        line: "We could not confirm your borrow",
+        hint: "If it went through, the money is in your wallet: your Card checks with Solana and shows what happened.",
+      });
+    }
   });
 });
 

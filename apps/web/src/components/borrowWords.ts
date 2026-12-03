@@ -58,13 +58,18 @@ function plateOf(choice: TicketChoice, amount: string): { plate: string; tone: O
   }
 }
 
-// Only a follow-up that resolves a lost Draw (`resolvesLostDraw`) is ever unconfirmed: the bet in the Draw, a seat, a new split.
-const UNCONFIRMED_BET = {
-  line: "We could not confirm your borrow and bet",
-  hint: "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.",
+const BORROW_UNCONFIRMED = {
+  line: "We could not confirm your borrow",
+  hint: "If it went through, the money is in your wallet: your Card checks with Solana and shows what happened.",
 };
 
-const UNCONFIRMED: Partial<Record<TicketChoice["kind"], { line: string; hint: string }>> = {
+const UNCONFIRMED: Record<TicketChoice["kind"], { line: string; hint: string }> = {
+  perps: BORROW_UNCONFIRMED,
+  predict: BORROW_UNCONFIRMED,
+  pm: {
+    line: "We could not confirm your borrow and bet",
+    hint: "We could not confirm your borrow and bet. They may have gone through: your Card checks with Solana and shows what happened.",
+  },
   seat: {
     line: "We could not confirm your borrow and seat",
     hint: "We could not confirm your borrow and seat. They may have gone through: your Card checks with Solana and shows what happened.",
@@ -159,7 +164,7 @@ export function borrowWords(s: WaitingState, ctx: { walletName: string; now: num
         ...base,
         phase: "failed",
         dots: dotsAt("borrow", "failed"),
-        ...(UNCONFIRMED[choice.kind] ?? UNCONFIRMED_BET),
+        ...UNCONFIRMED[choice.kind],
         buttons: [leave("Back")],
       };
     case "stopped": {

@@ -106,6 +106,5 @@ export function newSplit(deps?: Partial<NewSplitExternals>): FollowUp<"newSplit"
         deps,
       }),
     ownMoney: true,
-    resolvesLostDraw: true,
   };
 }

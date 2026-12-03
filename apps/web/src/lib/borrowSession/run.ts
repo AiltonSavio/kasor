@@ -311,7 +311,6 @@ export async function drawFor<K extends FollowUpKind>(
     await ports.chain.send(signed, attempt.lastValidBlockHeight);
   } catch (e) {
     if (e instanceof NotSent || definitelyNotLanded(e)) await notLanded(e);
-    if (!followUp.resolvesLostDraw) throw e;
     run.unconfirmed();
     const known = await ports.chain.resolve(attempt, signal);
     if (!known.landed) await notLanded(known.error);

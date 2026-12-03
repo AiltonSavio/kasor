@@ -103,7 +103,6 @@ function betInTheDraw(log: string[]): FollowUp<"pm"> {
         },
       },
     },
-    resolvesLostDraw: true,
   };
 }
 
@@ -485,5 +484,38 @@ describe("a borrow that stopped after the Deposit goes on in place", () => {
     await until(two, (s) => s.at === "idle");
     two.act(borrow());
     expect(await until(two, (s) => s.at === "stopped")).toMatchObject({ why: "cannot-borrow", again: false });
+  });
+});
+
+describe("a trade's Draw whose answer was lost", () => {
+  it("waits as unconfirmed like every Borrow, and opens the trade once the chain shows the Draw landed", async () => {
+    const f = fakePorts();
+    f.ports.followUps.perps = {
+      after: async ({ ref }) => {
+        f.log.push(`trade on Loan ${ref.loanNumber}`);
+        return { ok: true, placed: { trade: SIMULATED } };
+      },
+    };
+    f.sendWill("lost");
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow(TRADE));
+    expect(await until(session, (s) => s.at === "unconfirmed")).toMatchObject({ about: { choice: TRADE } });
+    expect(f.log).not.toContain("trade on Loan 7");
+    await f.resolveWith({ landed: true });
+    expect(await until(session, (s) => s.at === "done")).toMatchObject({ result: { trade: SIMULATED } });
+    expect(f.log.slice(-2)).toEqual(["borrow receipt", "trade on Loan 7"]);
+  });
+
+  it("stops with Continue when the chain shows it did not land, and no trade is opened", async () => {
+    const f = fakePorts();
+    f.sendWill("lost");
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow(TRADE));
+    await until(session, (s) => s.at === "unconfirmed");
+    await f.resolveWith({ landed: false, error: new TransactionExpired() });
+    expect(await until(session, (s) => s.at === "stopped")).toMatchObject({ borrowed: false, again: true });
+    expect(f.log).not.toContain("borrow receipt");
   });
 });

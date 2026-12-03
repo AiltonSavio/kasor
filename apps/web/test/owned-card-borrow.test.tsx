@@ -88,7 +88,6 @@ const betWith = (after?: FollowUp<"pm">["after"]): FollowUp<"pm"> => ({
     record: { keep: async () => ({ ok: true }), resolve: async () => {} },
   },
   ...(after ? { after } : {}),
-  resolvesLostDraw: true,
 });
 
 let f: ReturnType<typeof fakePorts>;
