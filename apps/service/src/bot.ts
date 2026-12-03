@@ -2,23 +2,36 @@ import {
   type BuiltExit,
   buildExit,
   type CollectorCryptSettleQuote,
-  cardStandardOf,
+  type Config,
   type ExitRefusal,
   type ExitResult,
   FOUNDATION_RULE_SET_ADDRESS,
   findKasorPda,
-  forfeitStart,
   KASOR_PROGRAM_ADDRESS,
   type Loan,
   LoanState,
-  PNFT_SETTLE_MEMO_MAX_LEN,
-  quoteStandardName,
   readExitCard,
-  settleRule,
   signExit,
 } from "@kasor/sdk";
 import type { Address, TransactionPartialSigner } from "@solana/kit";
-import type { CollectorCrypt, QuoteFailure } from "./cc";
+import {
+  type Alert,
+  type AlertEvent,
+  alertOf,
+  type BotSettings,
+  decide,
+  type ForfeitAttempt,
+  forfeitAt,
+  type Known,
+  type LoanTracking,
+  type QuoteRead,
+  type Read,
+  type RuleSetGuess,
+  type SettleAttempt,
+  settleStateUnreadableText,
+  type Tell,
+} from "./bot-decision";
+import type { CollectorCrypt } from "./cc";
 import {
   type BotChain,
   PACKET_LIMIT,
@@ -33,63 +46,9 @@ import { readProgramHash } from "./program-hash";
 import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
-const NOTICE_AFTER_DEADLINE_SECS = 900;
 const EMAIL_PENDING_MAX_AGE_SECS = 1_800;
-const SIGNING_PROBLEMS = new Set([
-  "policy-unreadable",
-  "not-signed-by-the-policy-signer",
-  "signature-invalid",
-  "not-for-this-custody",
-]);
 
-export interface BotSettings {
-  discoveryIntervalSecs: number;
-  retryBaseSecs: number;
-  retryMaxSecs: number;
-  minBotLamports: bigint;
-  deadlineSlackSecs: number;
-  graceRetrySecs: number;
-  forfeitSlackSecs: number;
-  forfeitWhenUnknownAfterSecs?: number;
-}
-
-export type AlertEvent =
-  | "unsettled-at-window-end"
-  | "settle-failed"
-  | "settle-not-confirmed"
-  | "forfeit-sent"
-  | "forfeit-failed"
-  | "forfeit-held-unknown-quote"
-  | "forfeit-held-covering-quote"
-  | "loan-job-failed"
-  | "email-send-unresolved"
-  | "settle-state-unreadable"
-  | "quote-invalid"
-  | "quote-standard-unexpected"
-  | "unsupported-standard"
-  | "pnft-not-configured"
-  | "legacy-card-frozen"
-  | "transaction-too-large"
-  | "card-unreadable"
-  | "cc-buyback-changed"
-  | "rule-set-unreadable"
-  | "card-cannot-be-moved";
-
-export interface Alert {
-  event: AlertEvent;
-  text: string;
-  loan: Address;
-  card: Address;
-  player: Address;
-  principal: string;
-  fee: string;
-  floor: string;
-  deadline: number;
-  windowEnd: number;
-  attempts: number;
-  lastReason: string;
-  signature?: string;
-}
+export type { Alert, AlertEvent, BotSettings } from "./bot-decision";
 
 export interface BotDeps {
   chain: BotChain;
@@ -115,35 +74,16 @@ export interface BotDeps {
   };
 }
 
-const LEGACY_CARD_FROZEN = "LegacyCardFrozen";
-const LEGACY_CARD_FROZEN_REASON = "legacy-card-frozen";
-const legacyFrozenText = (loan: Address) =>
-  `Kasor: the Card's token account is frozen in Custody (Loan ${loan}): Token Metadata may have changed; a person must look. Nothing more is sent for it, not even a forfeiture, until then.`;
-
 interface Tracked {
   address: Address;
   loan: Loan;
   loanNumber: bigint;
-  alerted: boolean;
   raised: Map<AlertEvent, number>;
   pendingSettle?: { signature: string; lastValidBlockHeight: bigint };
   failures: number;
-  unknownSince?: number;
   stateUnreadable?: boolean;
-  nextAt: number;
-  attempts: number;
-  lastReason: string;
+  tracking: LoanTracking;
 }
-
-type SettleOutcome =
-  | { kind: "settled" }
-  | { kind: "no-covering-quote"; reason: string }
-  | { kind: "unknown-quote"; reason: string }
-  | { kind: "failed"; reason: string }
-  | { kind: "waiting"; reason: string; until: number }
-  | { kind: "stopped"; reason: string };
-
-const NEEDS_A_PERSON = new Set<QuoteFailure>(["card-invalid", "not-owner", "signer-mismatch", "rejected"]);
 
 export class SettleBot {
   private readonly tracked = new Map<Address, Tracked>();
@@ -177,13 +117,13 @@ export class SettleBot {
       }
       if (this.deps.now() >= this.nextDiscoveryAt) await this.discover();
       for (const entry of [...this.tracked.values()]) {
-        if (entry.nextAt <= this.deps.now()) await this.processSafely(entry);
+        if (entry.tracking.nextAt <= this.deps.now()) await this.processSafely(entry);
       }
     } catch (error) {
       logger.error("tick-failed", { error: describe(error) });
     }
     let wake = this.nextDiscoveryAt;
-    for (const entry of this.tracked.values()) wake = Math.min(wake, entry.nextAt);
+    for (const entry of this.tracked.values()) wake = Math.min(wake, entry.tracking.nextAt);
     return Number.isFinite(wake) ? wake : this.deps.now() + settings.discoveryIntervalSecs;
   }
 
@@ -195,7 +135,7 @@ export class SettleBot {
       entry.failures += 1;
       const { settings } = this.deps;
       const wait = Math.min(settings.retryMaxSecs, settings.retryBaseSecs * 2 ** (entry.failures - 1));
-      entry.nextAt = this.deps.now() + wait;
+      entry.tracking = { ...entry.tracking, nextAt: this.deps.now() + wait };
       this.deps.logger.error("loan-job-failed", {
         loan: entry.address,
         card: entry.loan.card,
@@ -205,8 +145,12 @@ export class SettleBot {
       });
       await this.raise(
         entry,
-        "loan-job-failed",
-        `Kasor: looking at Loan ${entry.address} fails (${error instanceof Error ? error.name : "error"}). The other Loans are not affected; this one is retried with a growing wait.`,
+        alertOf(
+          entry,
+          entry.tracking,
+          "loan-job-failed",
+          `Kasor: looking at Loan ${entry.address} fails (${error instanceof Error ? error.name : "error"}). The other Loans are not affected; this one is retried with a growing wait.`,
+        ),
       );
     }
   }
@@ -320,14 +264,22 @@ export class SettleBot {
         ...(pending ? { pendingSettle: pending } : {}),
         ...(unreadable ? { stateUnreadable: true } : {}),
         loanNumber: loan.loanNumber,
-        alerted: false,
         raised: new Map<AlertEvent, number>(),
         failures: 0,
-        nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
-        attempts: 0,
-        lastReason: "none",
+        tracking: {
+          alerted: false,
+          nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
+          attempts: 0,
+          lastReason: "none",
+        },
       });
-      if (unreadable) await this.raiseUnreadable(this.tracked.get(address) as Tracked);
+      if (unreadable) {
+        const entry = this.tracked.get(address) as Tracked;
+        await this.raise(
+          entry,
+          alertOf(entry, entry.tracking, "settle-state-unreadable", settleStateUnreadableText(address)),
+        );
+      }
       logger.info("loan-discovered", {
         loan: address,
         card: loan.card,
@@ -406,38 +358,93 @@ export class SettleBot {
     return true;
   }
 
-  private forfeitAt(loan: Loan): number {
-    return loan.version === 3 ? Number(forfeitStart(loan.windowEnd, loan.drawnAt)) : Number.POSITIVE_INFINITY;
+  private known(entry: Tracked, read: Read, messageDue: boolean): Known {
+    return {
+      address: entry.address,
+      loan: entry.loan,
+      now: this.deps.now(),
+      random: this.deps.random(),
+      settings: this.deps.settings,
+      tracking: entry.tracking,
+      pendingSettle: entry.pendingSettle !== undefined,
+      stateUnreadable: entry.stateUnreadable === true,
+      messageDue,
+      pnftLookupTable: this.deps.pnftLookupTable,
+      ccBuyback: !this.deps.ccBuybackWatch
+        ? "unwatched"
+        : this.ccBuybackAsTested
+          ? "as-tested"
+          : "not-as-tested",
+      read,
+    };
   }
 
-  private forfeitSendAt(loan: Loan): number {
-    return this.forfeitAt(loan) + this.deps.settings.forfeitSlackSecs;
-  }
-
-  private retryLater(entry: Tracked, reason: string) {
-    const { settings } = this.deps;
-    entry.attempts += 1;
-    entry.lastReason = reason;
-    const wait = Math.min(settings.retryMaxSecs, settings.retryBaseSecs * 2 ** (entry.attempts - 1));
-    const jitter = 0.8 + 0.4 * this.deps.random();
-    const now = this.deps.now();
-    const windowEnd = Number(entry.loan.windowEnd);
-    if (now >= windowEnd) {
-      entry.nextAt = now + settings.graceRetrySecs;
-    } else {
-      entry.nextAt = Math.min(now + wait * jitter, windowEnd);
+  /** One look at a Loan: ask `decide`, say what it says, do the one thing it names, and ask again with the answer. */
+  private async process(entry: Tracked): Promise<void> {
+    if (!(await this.stillOpen(entry))) return;
+    const messageDue = await this.messageStillDue(entry);
+    const read: Read = {};
+    for (;;) {
+      const { tell, tracking, next } = decide(this.known(entry, read, messageDue));
+      entry.tracking = tracking;
+      for (const item of tell) await this.say(entry, item);
+      switch (next.kind) {
+        case "wait":
+        case "hold":
+        case "done":
+          return;
+        case "retry-job":
+          throw next.cause;
+        case "check-pending-settle":
+          read.pendingSettle = await this.pendingSettleStatus(entry);
+          break;
+        case "reread-settle-state":
+          read.settleState = await this.rereadSettleState(entry);
+          break;
+        case "read-card":
+          read.card = {
+            config: await this.deps.chain.getConfig(),
+            card: await readExitCard(this.deps.chain, entry.loan.card, next.standard),
+          };
+          break;
+        case "request-quote":
+          read.quote = await this.requestQuote(
+            entry,
+            read.card?.config ?? (await this.deps.chain.getConfig()),
+          );
+          break;
+        case "send-settle": {
+          const attempt = await this.settle(entry, next.quote);
+          if (!attempt) return;
+          read.settle = attempt;
+          break;
+        }
+        case "send-forfeit": {
+          const attempt = await this.forfeit(entry);
+          if (!attempt) return;
+          read.forfeit = attempt;
+          break;
+        }
+      }
     }
-    const sendAt = this.forfeitSendAt(entry.loan);
-    if (now < sendAt) entry.nextAt = Math.min(entry.nextAt, sendAt);
-    const after = settings.forfeitWhenUnknownAfterSecs;
-    if (after !== undefined && entry.unknownSince !== undefined && now < entry.unknownSince + after) {
-      entry.nextAt = Math.min(entry.nextAt, entry.unknownSince + after);
+  }
+
+  private async say(entry: Tracked, item: Tell): Promise<void> {
+    switch (item.kind) {
+      case "log":
+        return this.deps.logger[item.level](item.event, item.fields);
+      case "alert":
+        return this.raise(entry, item.alert, item.every);
+      case "check-balance":
+        return this.checkBalance(item.when);
+      case "send-player-message":
+        return this.notifyDue(entry, item.unresolved);
     }
   }
 
-  private async pendingSettleBlocks(entry: Tracked): Promise<boolean> {
+  private async pendingSettleStatus(entry: Tracked): Promise<Read["pendingSettle"]> {
     const pending = entry.pendingSettle;
-    if (!pending) return false;
+    if (!pending) return undefined;
     let status: "confirmed" | "failed" | "unknown" = "unknown";
     try {
       status = await this.deps.chain.signatureStatus(pending.signature, pending.lastValidBlockHeight);
@@ -451,160 +458,17 @@ export class SettleBot {
         signature: pending.signature,
       });
       await this.clearSettleState(entry);
-      return false;
     }
-    this.deps.logger.warn("settle-unresolved", {
-      loan: entry.address,
-      card: entry.loan.card,
-      signature: pending.signature,
-      status,
-    });
-    entry.nextAt = this.deps.now() + this.deps.settings.retryBaseSecs;
-    return true;
+    return { signature: pending.signature, status };
   }
 
-  private async process(entry: Tracked): Promise<void> {
-    const { chain, logger } = this.deps;
-    if (!(await this.stillOpen(entry))) return;
-    const loan = entry.loan;
-    const now = this.deps.now();
-    const deadline = Number(loan.deadline);
-    const windowEnd = Number(loan.windowEnd);
-
-    if (now >= windowEnd && !entry.alerted) await this.alert(entry);
-    if (await this.pendingSettleBlocks(entry)) return;
-    if (now < deadline + this.deps.settings.deadlineSlackSecs) {
-      entry.nextAt = deadline + this.deps.settings.deadlineSlackSecs;
-      return;
-    }
-
-    if (entry.stateUnreadable) await this.rereadSettleState(entry);
-    const fields = { loan: entry.address, card: loan.card, attempt: entry.attempts + 1 };
-    const standard = cardStandardOf(loan.standard);
-    if (!standard) {
-      logger.error("unsupported-standard", { ...fields, standard: loan.standard });
-      return this.cannotAct(
-        entry,
-        "unsupported-standard",
-        `Kasor: Loan ${entry.address} is of a kind of Card (${loan.standard}) this Bot does not know. Nothing is sent for it, not even a forfeiture; a person should look.`,
-      );
-    }
-    const kind = standard === "pnft" ? "a programmable NFT" : "a legacy NFT";
-    if (standard !== "core" && !this.deps.pnftLookupTable) {
-      logger.error("pnft-not-configured", fields);
-      await this.raise(
-        entry,
-        "pnft-not-configured",
-        `Kasor: Loan ${entry.address} is ${kind} and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Its Settle does not fit without it, so it is not settled until the table is set; a forfeiture that fits is still sent when it is due.`,
-      );
-    }
-    if (standard !== "core" && this.deps.ccBuybackWatch && !this.ccBuybackAsTested) {
-      logger.error("cc-buyback-not-as-tested", fields);
-      return this.cannotAct(
-        entry,
-        "cc-buyback-changed",
-        `Kasor: Loan ${entry.address} is ${kind} and the deployed cc_buyback is not (or not yet known to be) the program its Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.`,
-      );
-    }
-    const config = await chain.getConfig();
-    const target = await readExitCard(chain, loan.card, standard);
-    if (target?.standard === "pnft" && !target.namesRuleSet)
-      logger.warn("rule-set-unreadable", { loan: loan.card });
-    let outcome: SettleOutcome;
-    if (!target) {
-      logger.warn("card-unreadable", fields);
-      entry.lastReason = "card-unreadable";
-      await this.raise(
-        entry,
-        "card-unreadable",
-        `Kasor: the Card of Loan ${entry.address} (${loan.card}) cannot be read: its account is missing or not the kind this Bot expects. Nothing is sent for it, not even a forfeiture; it needs a look.`,
-      );
-      outcome = { kind: "failed", reason: "card-unreadable" };
-    } else {
-      outcome = await this.trySettle(entry, config, fields);
-    }
-    if (outcome.kind === "settled") return;
-
-    await this.notifyDue(entry);
-    if (outcome.kind === "stopped") return;
-    const noticeAt = Number(loan.deadline) + NOTICE_AFTER_DEADLINE_SECS;
-    const noticeDue = now < noticeAt && (await this.messageStillDue(entry));
-    entry.lastReason = outcome.reason;
-    if (outcome.kind === "unknown-quote") entry.unknownSince ??= now;
-    else entry.unknownSince = undefined;
-    if (now >= this.forfeitSendAt(loan) && target) {
-      if (entry.stateUnreadable) {
-        logger.warn("forfeit-held-settle-state", fields);
-        this.retryLater(entry, "settle-state-unreadable");
-        return;
-      }
-      if (outcome.kind === "no-covering-quote") return this.forfeit(entry, config);
-      if (outcome.kind === "failed") {
-        await this.raise(
-          entry,
-          "forfeit-held-covering-quote",
-          `Kasor: the forfeiture time of Loan ${entry.address} has passed, and a covering Quote exists whose Settle keeps failing (${outcome.reason}). It is not forfeited; a person should look.`,
-        );
-      }
-      if (outcome.kind === "unknown-quote") {
-        const { forfeitWhenUnknownAfterSecs: after } = this.deps.settings;
-        const forced =
-          after !== undefined &&
-          !NEEDS_A_PERSON.has(outcome.reason as QuoteFailure) &&
-          !outcome.reason.startsWith("quote-invalid") &&
-          entry.unknownSince !== undefined &&
-          now - entry.unknownSince >= after;
-        if (forced) return this.forfeit(entry, config);
-        logger.warn("forfeit-held-unknown-quote", { ...fields, cause: outcome.reason });
-        await this.raise(
-          entry,
-          "forfeit-held-unknown-quote",
-          `Kasor: the forfeiture time of Loan ${entry.address} has passed and Collector Crypt gave no clear answer about buying the Card back (${outcome.reason}). It is not forfeited: that needs a clear refusal, or the operator's switch.`,
-          undefined,
-          86_400,
-        );
-      }
-    }
-    this.retryLater(entry, outcome.reason);
-    if (outcome.kind === "waiting") entry.nextAt = Math.min(entry.nextAt, outcome.until);
-    if (noticeDue) entry.nextAt = Math.min(entry.nextAt, noticeAt);
-  }
-
-  private async trySettle(
-    entry: Tracked,
-    config: Awaited<ReturnType<BotChain["getConfig"]>>,
-    fields: { loan: Address; card: Address; attempt: number },
-  ): Promise<SettleOutcome> {
-    const { chain, cc, logger } = this.deps;
-    const loan = entry.loan;
-    const now = this.deps.now();
-    const [custody] = await findKasorPda("custody", loan.card);
-    const outcome = await cc.requestQuote({
-      card: loan.card,
-      custody,
-      sellerProgram: KASOR_PROGRAM_ADDRESS,
-    });
-    if (outcome.kind === "unavailable") {
-      const detail = { ...fields, cause: outcome.cause, status: outcome.status, detail: outcome.detail };
-      if (NEEDS_A_PERSON.has(outcome.cause)) logger.error("quote-unavailable", detail);
-      else logger.warn("quote-unavailable", detail);
-      return { kind: "unknown-quote", reason: outcome.cause };
-    }
-    const quote: CollectorCryptSettleQuote = outcome.quote;
-    // The Quote's `standard` is not covered by its signature and no pNFT Quote from Collector Crypt has been recorded: what
-    // the Bot acts on is the Loan's standard and the signed fields below. A Quote that says something else is told to a
-    // person once, under its own alert kind, and is otherwise handled like any other.
-    const said = (quote as { standard?: unknown }).standard;
-    const standard = cardStandardOf(loan.standard);
-    const wanted = standard && quoteStandardName(standard);
-    if (standard === "pnft" ? said !== wanted : said !== undefined && said !== wanted) {
-      logger.warn("quote-standard-unexpected", { ...fields, loanStandard: wanted, quoteStandard: said });
-      await this.raise(
-        entry,
-        "quote-standard-unexpected",
-        `Kasor: Collector Crypt's Quote for Loan ${entry.address} says it is for "${String(said)}" and the Loan's Card is "${wanted}". The Bot goes by the Loan and the Quote's signed fields; this is the first Quote seen with this difference and needs a look.`,
-      );
-    }
+  /** Collector Crypt's answer, with what is wrong with its Quote when it gave one. */
+  private async requestQuote(entry: Tracked, config: Config): Promise<QuoteRead> {
+    const { chain, cc } = this.deps;
+    const { card } = entry.loan;
+    const [custody] = await findKasorPda("custody", card);
+    const outcome = await cc.requestQuote({ card, custody, sellerProgram: KASOR_PROGRAM_ADDRESS });
+    if (outcome.kind === "unavailable") return outcome;
     let policyData: Uint8Array | null = null;
     try {
       const policy = await chain.getAccount(config.ccPolicy);
@@ -612,129 +476,15 @@ export class SettleBot {
     } catch {
       policyData = null;
     }
-    const problem = await quoteProblem(quote, {
+    const problem = await quoteProblem(outcome.quote, {
       ccProgram: config.ccProgram,
       usdcMint: config.usdcMint,
       custody,
-      card: loan.card,
+      card,
       policyData,
-      now,
+      now: this.deps.now(),
     });
-    const price = BigInt(quote.price);
-    const debt = loan.principal + loan.fee;
-    if (problem) {
-      logger.warn("quote-invalid", { ...fields, problem, price: quote.price });
-      if (SIGNING_PROBLEMS.has(problem)) {
-        entry.lastReason = `quote-invalid:${problem}`;
-        await this.raise(
-          entry,
-          "quote-invalid",
-          `Kasor: a Quote for Loan ${entry.address} could not be validated (${problem}). If its price covers the debt the Bot still settles on it, because cc_buyback checks the Quote itself; a Quote below the debt is not treated as a refusal.`,
-        );
-      }
-      if (price < debt) return { kind: "unknown-quote", reason: `quote-invalid:${problem}` };
-    }
-    const recovering = now >= Number(loan.recoveryAt);
-    const allowed = settleRule({
-      callerIsPlayer: false,
-      now: BigInt(Math.floor(now)),
-      deadline: loan.deadline,
-      recoveryAt: loan.recoveryAt,
-      price,
-      debt,
-      floor: loan.floor,
-    });
-    if (!allowed.ok) {
-      switch (allowed.error) {
-        case "OnlyPlayerBeforeDeadline":
-          return { kind: "waiting", reason: "before-deadline", until: Number(loan.deadline) };
-        case "PriceBelowFloor":
-          logger.warn("price-below-floor", { ...fields, price: quote.price, floor: loan.floor, recovering });
-          return { kind: "waiting", reason: "price-below-floor", until: Number(loan.recoveryAt) };
-        case "PriceBelowDebt":
-        case "PriceDoesNotCoverDebt":
-          logger.warn("price-below-debt", { ...fields, price: quote.price, debt });
-          return { kind: "no-covering-quote", reason: "price-below-debt" };
-        default: {
-          const unmapped: never = allowed.error;
-          return { kind: "failed", reason: `settle-refused:${unmapped}` };
-        }
-      }
-    }
-
-    const built = await this.exitFor(entry, { kind: "settle", quote });
-    if (!built.ok && built.reason === "policy-unreadable") {
-      logger.warn("policy-unreadable", { ...fields, error: built.detail });
-      await this.raise(
-        entry,
-        "settle-failed",
-        `Kasor: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's policy account cannot be read for the rent destination (${built.detail}). It is not forfeited for that; it needs a look.`,
-      );
-      return { kind: "failed", reason: "policy-unreadable" };
-    }
-    if (!built.ok && built.reason === "memo-too-long") {
-      logger.warn("quote-memo-too-long", { ...fields, bytes: new TextEncoder().encode(quote.memo).length });
-      await this.raise(
-        entry,
-        "settle-failed",
-        `Kasor: the Settle of Loan ${entry.address} cannot be built: Collector Crypt's Quote has a memo over ${PNFT_SETTLE_MEMO_MAX_LEN} bytes, which a pNFT or legacy Settle refuses. Nothing is sent and it is not forfeited for that; it needs a look.`,
-      );
-      return { kind: "failed", reason: "quote-memo-too-long" };
-    }
-    if (!built.ok && built.reason === "cannot-be-moved")
-      return { kind: "failed", reason: "rule-set-unusable" };
-    const result = built.ok ? await this.sendSettle(entry, built) : notSent(built);
-    if (result.ok) {
-      this.tracked.delete(entry.address);
-      await this.forgetEmail(entry);
-      await this.clearSettleState(entry);
-      logger.info("loan-settled", {
-        ...fields,
-        signature: result.signature,
-        price: quote.price,
-        floor: loan.floor,
-        recovering,
-      });
-      return { kind: "settled" };
-    }
-    if (!result.uncertain) await this.clearSettleState(entry);
-    if (result.uncertain) {
-      entry.pendingSettle = result.uncertain;
-      logger.warn("settle-not-confirmed", {
-        ...fields,
-        signature: result.uncertain.signature,
-        error: result.error,
-      });
-      await this.raise(
-        entry,
-        "settle-not-confirmed",
-        `Kasor: a Settle of Loan ${entry.address} was sent (signature ${result.uncertain.signature}) and has not been seen to confirm. No forfeit is sent for it until that is known.`,
-        result.uncertain.signature,
-      );
-      entry.nextAt = now + this.deps.settings.retryBaseSecs;
-      return { kind: "stopped", reason: "settle-not-confirmed" };
-    }
-    if (!(await this.stillOpen(entry))) return { kind: "settled" };
-    logger.warn("settle-failed", { ...fields, error: result.error, programError: result.programError });
-    if (result.programError === LEGACY_CARD_FROZEN) {
-      // A frozen token account in Custody means Token Metadata changed the Card. Sending again changes nothing, and a
-      // forfeiture would be refused the same way: one alert, a look again in an hour, nothing else sent.
-      entry.lastReason = LEGACY_CARD_FROZEN_REASON;
-      await this.raise(entry, "legacy-card-frozen", legacyFrozenText(entry.address));
-      entry.nextAt = now + Math.min(this.deps.settings.graceRetrySecs, 3_600);
-      return { kind: "stopped", reason: LEGACY_CARD_FROZEN_REASON };
-    }
-    await this.checkBalance("after-failed-send");
-    const reason = `settle-failed${result.programError ? `:${result.programError}` : ""}`;
-    const tooLarge = result.programError === TRANSACTION_TOO_LARGE;
-    await this.raise(
-      entry,
-      tooLarge ? "transaction-too-large" : "settle-failed",
-      tooLarge
-        ? `Kasor: the Settle of Loan ${entry.address} does not fit in one transaction (${result.error}) and was not sent. It is not forfeited for that; it needs a look.`
-        : `Kasor: the Settle of Loan ${entry.address} failed with a covering Quote (${reason}). It is not forfeited for that; it needs a look.`,
-    );
-    return { kind: "failed", reason };
+    return { kind: "quote", quote: outcome.quote, problem };
   }
 
   /** An Exit the Bot could not sign is a send that failed: nothing was broadcast and nothing is written down. */
@@ -770,69 +520,73 @@ export class SettleBot {
     }
   }
 
-  /**
-   * Builds an Exit of the Loan for the Bot to sign. A rule set found by simulation and a Card that cannot be moved are
-   * logged and alerted here. A network that could not be asked throws, so the Loan's job is retried, except where the
-   * Bot had an answer of its own before the builder: a policy that cannot be read, and a blockhash that cannot be
-   * fetched, which is a send that failed.
-   */
-  private async exitFor(
+  private build(
     entry: Tracked,
     exit: { kind: "forfeit" } | { kind: "settle"; quote: CollectorCryptSettleQuote },
   ): Promise<ExitResult> {
-    const { chain, logger } = this.deps;
-    const result = await (this.deps.buildExit ?? buildExit)(chain, {
+    return (this.deps.buildExit ?? buildExit)(this.deps.chain, {
       ...exit,
       card: entry.loan.card,
       loanNumber: entry.loanNumber,
       by: this.deps.bot.address,
     });
-    const fields = { loan: entry.address, card: entry.loan.card };
-    if (result.ok ? result.notes.ruleSet.kind === "guessed" : result.guessingRuleSet) {
-      await this.raise(
-        entry,
-        "rule-set-unreadable",
-        `Kasor: the Metadata of Card ${entry.loan.card} (Loan ${entry.address}) has a shape this Bot cannot read, so it does not know which rule set the Card names. It tries the Foundation rule set and then none, and sends only what simulates cleanly.`,
-      );
-    }
-    if (result.ok) {
-      const { ruleSet } = result.notes;
-      if (ruleSet.kind === "guessed" && ruleSet.failedElsewhere) {
-        logger.warn("simulation-failed-elsewhere", {
-          ...fields,
-          error: ruleSet.failedElsewhere.error,
-          failedProgram: ruleSet.failedElsewhere.failedProgram,
-        });
-      } else if (ruleSet.kind === "guessed") {
-        logger.info("rule-set-found-by-simulation", { ...fields, ruleSet: ruleSet.ruleSet });
-      }
-      return result;
-    }
-    if (result.reason === "could-not-check") {
-      if (result.reading === "policy")
-        return { ...result, reason: "policy-unreadable", detail: "the policy account could not be read" };
-      if (result.reading === "blockhash") return result;
-      throw result.cause;
-    }
-    if (result.reason === "cannot-be-moved") {
-      const failures = result.failures.map(
-        ({ ruleSet, failure }) => `${ruleSet ?? "no rule set"}: ${failure.programError ?? failure.error}`,
-      );
-      logger.error("card-cannot-be-moved", { ...fields, failures });
-      entry.lastReason = "card-cannot-be-moved";
-      await this.raise(
-        entry,
-        "card-cannot-be-moved",
-        `Kasor: Card ${entry.loan.card} (Loan ${entry.address}) cannot be moved: neither the Foundation rule set nor none simulates cleanly (${failures.join("; ")}). Nothing is sent for it; it needs a look.`,
-      );
-    }
-    return result;
   }
 
-  private async cannotAct(entry: Tracked, event: AlertEvent, text: string): Promise<void> {
-    entry.lastReason = event;
-    await this.raise(entry, event, text);
-    entry.nextAt = this.deps.now() + Math.min(this.deps.settings.graceRetrySecs, 3_600);
+  private async closed(entry: Tracked): Promise<void> {
+    this.tracked.delete(entry.address);
+    await this.forgetEmail(entry);
+    await this.clearSettleState(entry);
+  }
+
+  /** Builds, signs and sends the Settle. Null when the Loan turned out to be closed already. */
+  private async settle(entry: Tracked, quote: CollectorCryptSettleQuote): Promise<SettleAttempt | null> {
+    const built = await this.build(entry, { kind: "settle", quote });
+    const guess = guessOf(built);
+    let result: SendResult;
+    if (built.ok) {
+      result = await this.sendSettle(entry, built);
+    } else {
+      const unbuilt = unbuiltOf(built);
+      if (unbuilt) return { ...guess, ...unbuilt };
+      if (built.reason === "could-not-check" && built.reading === "policy")
+        return { ...guess, kind: "policy-unreadable", detail: "the policy account could not be read" };
+      if (built.reason === "policy-unreadable")
+        return { ...guess, kind: "policy-unreadable", detail: built.detail };
+      if (built.reason === "memo-too-long") return { ...guess, kind: "memo-too-long" };
+      result = notSent(built);
+    }
+    if (result.ok) {
+      await this.closed(entry);
+      return { ...guess, kind: "sent", signature: result.signature };
+    }
+    if (result.uncertain) {
+      entry.pendingSettle = result.uncertain;
+      return { ...guess, kind: "unconfirmed", signature: result.uncertain.signature, error: result.error };
+    }
+    await this.clearSettleState(entry);
+    if (!(await this.stillOpen(entry))) return null;
+    return { ...guess, kind: "failed", error: result.error, programError: result.programError };
+  }
+
+  /** Builds, signs and sends the Forfeit. Null when the Loan turned out to be closed already. */
+  private async forfeit(entry: Tracked): Promise<ForfeitAttempt | null> {
+    const built = await this.build(entry, { kind: "forfeit" });
+    const guess = guessOf(built);
+    let result: SendResult;
+    if (built.ok) {
+      result = await this.signAndSend(built);
+    } else {
+      const unbuilt = unbuiltOf(built);
+      if (unbuilt) return { ...guess, ...unbuilt };
+      if (built.reason === "treasury-not-set") return { ...guess, kind: "treasury-not-set" };
+      result = notSent(built);
+    }
+    if (result.ok) {
+      await this.closed(entry);
+      return { ...guess, kind: "sent", signature: result.signature };
+    }
+    if (!(await this.stillOpen(entry))) return null;
+    return { ...guess, kind: "failed", error: result.error, programError: result.programError };
   }
 
   private async clearSettleState(entry: Tracked): Promise<void> {
@@ -844,75 +598,15 @@ export class SettleBot {
     }
   }
 
-  private async raiseUnreadable(entry: Tracked): Promise<void> {
-    await this.raise(
-      entry,
-      "settle-state-unreadable",
-      `Kasor: the file that says whether a Settle of Loan ${entry.address} is pending cannot be read. The Loan is not forfeited until a person repairs or removes it.`,
-    );
-  }
-
-  private async rereadSettleState(entry: Tracked): Promise<void> {
+  private async rereadSettleState(entry: Tracked): Promise<"readable" | "unreadable"> {
     try {
       const pending = await this.deps.settleState.get(entry.loan.card, entry.loanNumber);
       entry.stateUnreadable = false;
       entry.pendingSettle = pending ?? undefined;
+      return "readable";
     } catch {
-      await this.raiseUnreadable(entry);
+      return "unreadable";
     }
-  }
-
-  private async forfeit(entry: Tracked, config: Awaited<ReturnType<BotChain["getConfig"]>>) {
-    const { logger, settings } = this.deps;
-    const loan = entry.loan;
-    const now = this.deps.now();
-    const fields = { loan: entry.address, card: loan.card, loanNumber: entry.loanNumber };
-    const retryAt = now + Math.min(settings.graceRetrySecs, 3_600);
-    const fail = async (error: string, programError?: string) => {
-      if (programError === "ForfeitNotOpen") {
-        logger.info("forfeit-not-open-yet", fields);
-        entry.nextAt = now + 60;
-        return;
-      }
-      logger.error("forfeit-failed", { ...fields, error, programError });
-      if (programError === LEGACY_CARD_FROZEN) {
-        entry.lastReason = LEGACY_CARD_FROZEN_REASON;
-        await this.raise(entry, "legacy-card-frozen", legacyFrozenText(entry.address));
-        entry.nextAt = retryAt;
-        return;
-      }
-      await this.raise(
-        entry,
-        programError === TRANSACTION_TOO_LARGE ? "transaction-too-large" : "forfeit-failed",
-        programError === TRANSACTION_TOO_LARGE
-          ? `Kasor: the forfeiture of Loan ${entry.address} (Card ${loan.card}) does not fit in one transaction (${error}) and was not sent. It is tried again later.`
-          : `Kasor: forfeiting Loan ${entry.address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
-      );
-      entry.nextAt = retryAt;
-    };
-    const built = await this.exitFor(entry, { kind: "forfeit" });
-    if (!built.ok && built.reason === "treasury-not-set")
-      return fail("the Config names no Treasury", "TreasuryNotSet");
-    if (!built.ok && built.reason === "cannot-be-moved") {
-      entry.nextAt = retryAt;
-      return;
-    }
-    const result = built.ok ? await this.signAndSend(built) : notSent(built);
-    if (result.ok) {
-      this.tracked.delete(entry.address);
-      await this.forgetEmail(entry);
-      await this.clearSettleState(entry);
-      logger.info("loan-forfeit-sent", { ...fields, signature: result.signature, treasury: config.treasury });
-      await this.raise(
-        entry,
-        "forfeit-sent",
-        `Kasor: Loan ${entry.address} (Card ${loan.card}) was forfeited to the Treasury (signature ${result.signature}).`,
-        result.signature,
-      );
-      return;
-    }
-    if (!(await this.stillOpen(entry))) return;
-    await fail(result.error, result.programError);
   }
 
   private async messageStillDue(entry: Tracked): Promise<boolean> {
@@ -931,12 +625,12 @@ export class SettleBot {
     }
   }
 
-  private async notifyDue(entry: Tracked): Promise<void> {
+  /** Sends the Player the one message, unless it went out, may have gone out, or no address was left. */
+  private async notifyDue(entry: Tracked, unresolvedAlert: Alert): Promise<void> {
     const { emails, mailer, logger } = this.deps;
     const loan = entry.loan;
-    if (!emails || !mailer || loan.version !== 3) return;
+    if (!emails || !mailer) return;
     const now = Math.floor(this.deps.now());
-    if (now < Number(loan.deadline) + NOTICE_AFTER_DEADLINE_SECS) return;
     let record: Awaited<ReturnType<EmailStore["get"]>>;
     try {
       record = await emails.get(loan.card, entry.loanNumber);
@@ -945,12 +639,7 @@ export class SettleBot {
       return;
     }
     if (!record || record.notifiedAt !== undefined || record.loggedAt !== undefined) return;
-    const unresolved = async () =>
-      this.raise(
-        entry,
-        "email-send-unresolved",
-        `Kasor: the one message for Loan ${entry.address} may or may not have been sent; it is not sent again.`,
-      );
+    const unresolved = async () => this.raise(entry, unresolvedAlert);
     if (record.sendingAt !== undefined) return unresolved();
     try {
       await emails.update({ ...record, sendingAt: now });
@@ -962,7 +651,7 @@ export class SettleBot {
     const usdc = `${owed / 1_000_000n}.${((owed % 1_000_000n) / 10_000n).toString().padStart(2, "0")}`;
     const message = dueSettleMessage({
       owedUsdc: usdc,
-      forfeitDate: new Date(this.forfeitAt(loan) * 1_000),
+      forfeitDate: new Date(forfeitAt(loan) * 1_000),
       card: `Card ${loan.card}`,
     });
     let delivered: boolean;
@@ -1038,48 +727,19 @@ export class SettleBot {
     }
   }
 
-  private async raise(
-    entry: Tracked,
-    event: AlertEvent,
-    text: string,
-    signature?: string,
-    every?: number,
-  ): Promise<void> {
+  /** Posts an alert once per Loan and event, or again once `every` seconds have passed. */
+  private async raise(entry: Tracked, alert: Alert, every?: number): Promise<void> {
+    const { event } = alert;
     const now = this.deps.now();
     const last = entry.raised.get(event);
     if (last !== undefined && (every === undefined || now - last < every)) return;
     entry.raised.set(event, now);
-    const { loan } = entry;
-    const alert: Alert = {
-      event,
-      text,
-      loan: entry.address,
-      card: loan.card,
-      player: loan.player,
-      principal: loan.principal.toString(),
-      fee: loan.fee.toString(),
-      floor: loan.floor.toString(),
-      deadline: Number(loan.deadline),
-      windowEnd: Number(loan.windowEnd),
-      attempts: entry.attempts,
-      lastReason: entry.lastReason,
-      ...(signature ? { signature } : {}),
-    };
     this.deps.logger.error(event === "unsettled-at-window-end" ? event : "alert-raised", { ...alert });
     try {
       await this.deps.postAlert(alert);
     } catch (error) {
       this.deps.logger.error("alert-delivery-failed", { loan: entry.address, error: describe(error) });
     }
-  }
-
-  private async alert(entry: Tracked): Promise<void> {
-    entry.alerted = true;
-    await this.raise(
-      entry,
-      "unsettled-at-window-end",
-      `Kasor: Loan ${entry.address} (Card ${entry.loan.card}) was not settled before the end of its Buyback Window. Last reason: ${entry.lastReason}.`,
-    );
   }
 
   private async checkBalance(when: string) {
@@ -1110,6 +770,42 @@ function notSent(refusal: ExitRefusal): Extract<SendResult, { ok: false; uncerta
   if (refusal.reason === "could-not-check")
     return { ok: false, error: refusal.detail, programError: programErrorName(refusal.cause) };
   return { ok: false, error: refusal.detail };
+}
+
+function guessOf(built: ExitResult): { guess?: RuleSetGuess } {
+  if (!built.ok) return built.guessingRuleSet ? { guess: {} } : {};
+  const { ruleSet } = built.notes;
+  if (ruleSet.kind !== "guessed") return {};
+  const { failedElsewhere } = ruleSet;
+  return {
+    guess: {
+      found: {
+        ruleSet: ruleSet.ruleSet,
+        ...(failedElsewhere
+          ? {
+              failedElsewhere: { error: failedElsewhere.error, failedProgram: failedElsewhere.failedProgram },
+            }
+          : {}),
+      },
+    },
+  };
+}
+
+/** The refusals that end any Exit before a send: a Card that cannot be moved, and a network that could not be asked. */
+function unbuiltOf(
+  refusal: ExitRefusal,
+): { kind: "cannot-be-moved"; failures: string[] } | { kind: "could-not-ask"; cause: unknown } | null {
+  if (refusal.reason === "cannot-be-moved") {
+    return {
+      kind: "cannot-be-moved",
+      failures: refusal.failures.map(
+        ({ ruleSet, failure }) => `${ruleSet ?? "no rule set"}: ${failure.programError ?? failure.error}`,
+      ),
+    };
+  }
+  if (refusal.reason === "could-not-check" && refusal.reading !== "policy" && refusal.reading !== "blockhash")
+    return { kind: "could-not-ask", cause: refusal.cause };
+  return null;
 }
 
 function describe(error: unknown): string {
