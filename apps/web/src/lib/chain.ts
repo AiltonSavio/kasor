@@ -1,4 +1,13 @@
-import { fetchMaybeConfig, findConfigPda, findPoolTokenAddress } from "@kasor/sdk";
+import {
+  type AttemptChain,
+  type AttemptOutcome,
+  fetchMaybeConfig,
+  findConfigPda,
+  findPoolTokenAddress,
+  resolveAttempt,
+  rpcAttemptChain,
+  type SeenStatus,
+} from "@kasor/sdk";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
   AccountRole,
@@ -214,62 +223,52 @@ export const mayHaveLanded = (error: unknown): boolean =>
   error instanceof SendMaybeLanded || error instanceof ConfirmationUnknown;
 
 export type ConfirmDeps = {
-  /** The status of the signature: the failure, or the confirmation level, or undefined when not seen yet. */
-  status: () => Promise<{ err: unknown; confirmed: boolean } | undefined>;
+  /** What the chain says of the signature, or undefined when it has not seen it. */
+  status: () => Promise<SeenStatus | undefined>;
   blockHeight: () => Promise<bigint>;
   sleep: (ms: number) => Promise<void>;
 };
 
 /**
- * Waits for a sent transaction: returns when it is confirmed, throws when it failed, and throws `TransactionExpired`
- * once the chain has passed `lastValidBlockHeight` without the transaction landing.
+ * Waits for a sent transaction: returns when it is confirmed, throws when its failure is confirmed, and throws
+ * `TransactionExpired` once the chain has passed `lastValidBlockHeight` without the transaction landing.
  */
 async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefined): Promise<void> {
+  const chain: AttemptChain = { status: () => deps.status(), blockHeight: deps.blockHeight };
   // A read the network refuses (the public RPC rate-limits) says nothing about the transaction, which may already have landed:
   // wait and ask again, and give up only when the reads keep failing.
-  let failedReads = 0;
-  const read = async <T>(fn: () => Promise<T>, resets = false): Promise<{ value: T } | undefined> => {
+  let failedLooks = 0;
+  let seen = false;
+  for (let i = 0; i < 90; i++) {
+    let decided: AttemptOutcome;
     try {
-      const value = await fn();
-      if (resets) failedReads = 0;
-      return { value };
+      decided = await resolveAttempt({ signature: "", lastValidBlockHeight }, chain);
+      failedLooks = 0;
     } catch {
-      if (++failedReads >= 12) {
+      if (++failedLooks >= 12) {
         throw new ConfirmationUnknown(
           "Could not read the result from the network. The transaction may have gone through: check before trying again.",
         );
       }
       await deps.sleep(2000);
-      return undefined;
+      continue;
     }
-  };
-  for (let i = 0; i < 90; i++) {
-    const status = (await read(deps.status, true))?.value;
-    if (status?.err) {
+    if (decided.outcome === "landed") return;
+    if (decided.outcome === "not-landed") {
+      if (decided.why === "expired") throw new TransactionExpired();
       console.error(
         "transaction failed on chain",
-        JSON.stringify(status.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
+        JSON.stringify(decided.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
       );
       throw new Error(ON_CHAIN_FAILURE);
     }
-    if (status?.confirmed) return;
-    const height = lastValidBlockHeight === undefined ? undefined : (await read(deps.blockHeight))?.value;
-    if (lastValidBlockHeight !== undefined && height !== undefined && height > lastValidBlockHeight) {
-      // One last look: it may have landed between the two calls. Its error decides first, as in the loop; a signature the chain
-      // has seen but not yet confirmed proves neither outcome.
-      const final = await deps.status();
-      if (final?.err) throw new Error(ON_CHAIN_FAILURE);
-      if (final?.confirmed) return;
-      if (final)
-        throw new ConfirmationUnknown(
-          "The transaction has not confirmed yet. Check your wallet before trying again.",
-        );
-      throw new TransactionExpired();
-    }
+    seen = decided.seen;
     await deps.sleep(1000);
   }
   throw new ConfirmationUnknown(
-    "The transaction did not confirm in time. Check your wallet before trying again.",
+    seen
+      ? "The transaction has not confirmed yet. Check your wallet before trying again."
+      : "The transaction did not confirm in time. Check your wallet before trying again.",
   );
 }
 
@@ -288,17 +287,11 @@ export async function waitForConfirmation(
  */
 /** Waits for a transaction that is already on its way (sent here or by Collector Crypt's server) to confirm. */
 export async function confirmSignature(signature: Signature, lastValidBlockHeight?: bigint): Promise<void> {
+  const justSent = rpcAttemptChain(rpc, "recent");
   await waitForConfirmation(
     {
-      status: async () => {
-        const [s] = (await rpc.getSignatureStatuses([signature]).send()).value;
-        if (!s) return undefined;
-        return {
-          err: s.err,
-          confirmed: s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized",
-        };
-      },
-      blockHeight: () => rpc.getBlockHeight({ commitment: "confirmed" }).send(),
+      status: () => justSent.status(signature),
+      blockHeight: justSent.blockHeight,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     },
     lastValidBlockHeight,

@@ -1,3 +1,4 @@
+import type { SeenStatus } from "@kasor/sdk";
 // Ticket 77: after a Loan paid out to the wallet for a new split, the wallet opens the split (the second approval). The Player
 // never pays more than the Loan borrowed without seeing it, and never pays for two splits: an open whose answer was lost is
 // settled from the chain by its own signature (two Players can prepare the same split address) before another is offered.
@@ -13,7 +14,7 @@ const wallet = {
   address: PLAYER,
   signTransaction: vi.fn(async () => new Uint8Array(70)),
 } as never;
-type Status = { err: unknown; confirmed: boolean } | undefined;
+type Status = SeenStatus | undefined;
 
 function deps(over: Record<string, unknown> = {}) {
   return {
@@ -78,7 +79,7 @@ describe("opening the split a Loan paid out for", () => {
   });
 
   it("settles a lost open by its own signature: confirmed, it is the split, and nothing is opened again", async () => {
-    const d = deps({ status: vi.fn(async () => ({ err: null, confirmed: true })) });
+    const d = deps({ status: vi.fn(async () => ({ seen: "landed" })) });
     expect(await run(d, { attempt })).toEqual({ ok: true, seat: SPLIT });
     expect(d.status).toHaveBeenCalledWith("Sig1");
     expect(d.prepare).not.toHaveBeenCalled();
@@ -86,14 +87,14 @@ describe("opening the split a Loan paid out for", () => {
 
   it("does not open afresh on a failure seen only at processed: the open itself may still land", async () => {
     const d = deps({
-      status: vi.fn(async () => ({ err: { InstructionError: [0, "x"] }, confirmed: false })),
+      status: vi.fn(async () => ({ seen: "unconfirmed" })),
     });
     expect(await run(d, { attempt })).toMatchObject({ ok: true, retrySeat: { attempt } });
     expect(d.prepare).not.toHaveBeenCalled();
   });
 
   it("opens afresh when the lost open failed on chain", async () => {
-    const d = deps({ status: vi.fn(async () => ({ err: { InstructionError: [0, "x"] }, confirmed: true })) });
+    const d = deps({ status: vi.fn(async () => ({ seen: "refused", err: { InstructionError: [0, "x"] } })) });
     expect(await run(d, { attempt })).toEqual({ ok: true, seat: SPLIT });
     expect(d.prepare).toHaveBeenCalledOnce();
   });
@@ -109,10 +110,7 @@ describe("opening the split a Loan paid out for", () => {
   });
 
   it("takes a lost open that shows up just as it expires as the split", async () => {
-    const status = vi
-      .fn()
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce({ err: null, confirmed: true });
+    const status = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce({ seen: "landed" });
     const d = deps({ height: vi.fn(async () => 250n), status });
     expect(await run(d, { attempt })).toEqual({ ok: true, seat: SPLIT });
     expect(d.prepare).not.toHaveBeenCalled();

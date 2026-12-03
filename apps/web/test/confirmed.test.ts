@@ -1,11 +1,9 @@
+import type { SeenStatus } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import { type ConfirmDeps, TransactionExpired, waitForConfirmation } from "../src/lib/chain";
 import { announceConfirmed, onConfirmed } from "../src/lib/confirmed";
 
-const deps = (
-  statuses: ({ err: unknown; confirmed: boolean } | undefined)[],
-  heights: bigint[],
-): ConfirmDeps => {
+const deps = (statuses: (SeenStatus | undefined)[], heights: bigint[]): ConfirmDeps => {
   let s = 0;
   let h = 0;
   return {
@@ -21,10 +19,10 @@ describe("every confirmed transaction refreshes the balances", () => {
     let b = 0;
     const stopA = onConfirmed(() => a++);
     const stopB = onConfirmed(() => b++);
-    await waitForConfirmation(deps([undefined, { err: null, confirmed: true }], [100n]), 150n);
+    await waitForConfirmation(deps([undefined, { seen: "landed" }], [100n]), 150n);
     expect([a, b]).toEqual([1, 1]);
     stopA();
-    await waitForConfirmation(deps([{ err: null, confirmed: true }], [100n]), undefined);
+    await waitForConfirmation(deps([{ seen: "landed" }], [100n]), undefined);
     expect([a, b]).toEqual([1, 2]);
     stopB();
   });
@@ -33,7 +31,7 @@ describe("every confirmed transaction refreshes the balances", () => {
     let n = 0;
     const stop = onConfirmed(() => n++);
     await expect(
-      waitForConfirmation(deps([{ err: "boom", confirmed: false }], [100n]), 150n),
+      waitForConfirmation(deps([{ seen: "refused", err: "boom" }], [100n]), 150n),
     ).rejects.toThrow();
     await expect(waitForConfirmation(deps([undefined], [100n, 151n]), 150n)).rejects.toBeInstanceOf(
       TransactionExpired,

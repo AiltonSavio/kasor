@@ -140,7 +140,7 @@ describe("a transaction the chain refused", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const error = await waitForConfirmation(
       {
-        status: async () => ({ err: { InstructionError: [0, { Custom: 6001 }] }, confirmed: true }),
+        status: async () => ({ seen: "refused", err: { InstructionError: [0, { Custom: 6001 }] } }),
         blockHeight: async () => 1n,
         sleep: async () => undefined,
       },

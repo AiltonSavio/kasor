@@ -1,6 +1,7 @@
 // The funder side of the starter drip: reads the funder's key file (named in the server's environment) once, and sends
 // one transaction per wallet: devnet SOL, plus devnet USDC from the faucet program the Collector Crypt docs name.
 // The key is never logged or returned.
+import { rpcAttemptChain, waitForAttempt } from "@kasor/sdk";
 import { loadSigner } from "@kasor/service";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
@@ -104,13 +105,13 @@ export function createDripChain(options: { rpcUrl: string; funderKeyFile: string
           preflightCommitment: "confirmed",
         })
         .send();
-      for (let i = 0; i < 40; i++) {
-        const [status] = (await rpc.getSignatureStatuses([signature]).send()).value;
-        if (status?.err) throw new Error("the drip transaction failed");
-        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
-          return signature;
-        await new Promise((r) => setTimeout(r, 1000));
-      }
+      const decided = await waitForAttempt(
+        { signature, lastValidBlockHeight: blockhash.lastValidBlockHeight },
+        rpcAttemptChain(rpc, "recent"),
+        { looks: 40, everyMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
+      );
+      if (decided.outcome === "landed") return signature;
+      if (decided.outcome === "not-landed") throw new Error("the drip transaction failed");
       throw new Error("the drip transaction did not confirm");
     },
   };

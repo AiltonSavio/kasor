@@ -1,3 +1,4 @@
+import type { SeenStatus } from "@kasor/sdk";
 import { describe, expect, it } from "vitest";
 import {
   ConfirmationUnknown,
@@ -6,10 +7,7 @@ import {
   waitForConfirmation,
 } from "../src/lib/chain";
 
-function deps(
-  statuses: ({ err: unknown; confirmed: boolean } | undefined)[],
-  heights: bigint[],
-): ConfirmDeps & { sleeps: number } {
+function deps(statuses: (SeenStatus | undefined)[], heights: bigint[]): ConfirmDeps & { sleeps: number } {
   let s = 0;
   let h = 0;
   const d = {
@@ -26,16 +24,21 @@ function deps(
 describe("waitForConfirmation", () => {
   it("returns once the transaction is confirmed", async () => {
     await expect(
-      waitForConfirmation(deps([undefined, { err: null, confirmed: true }], [100n]), 150n),
+      waitForConfirmation(deps([undefined, { seen: "landed" }], [100n]), 150n),
     ).resolves.toBeUndefined();
   });
-  it("throws the chain's failure", async () => {
+  it("throws the chain's failure once it is confirmed", async () => {
     await expect(
       waitForConfirmation(
-        deps([{ err: { InstructionError: [0, "Custom"] }, confirmed: false }], [100n]),
+        deps([{ seen: "refused", err: { InstructionError: [0, "Custom"] } }], [100n]),
         150n,
       ),
     ).rejects.toThrow(/failed on the Solana network/);
+  });
+  it("waits through a failure the chain has not confirmed: on a fork that is dropped, the transaction can still land", async () => {
+    await expect(
+      waitForConfirmation(deps([{ seen: "unconfirmed" }, { seen: "landed" }], [100n]), 150n),
+    ).resolves.toBeUndefined();
   });
   it("reports a transaction that never landed as expired once the chain is past its last valid block height", async () => {
     await expect(waitForConfirmation(deps([undefined], [100n, 151n]), 150n)).rejects.toBeInstanceOf(
@@ -47,21 +50,20 @@ describe("waitForConfirmation", () => {
   it("after expiry, a final read with an error is the chain's failure, never a success", async () => {
     await expect(
       waitForConfirmation(
-        deps([undefined, { err: { InstructionError: [0, "Custom"] }, confirmed: true }], [151n]),
+        deps([undefined, { seen: "refused", err: { InstructionError: [0, "Custom"] } }], [151n]),
         150n,
       ),
     ).rejects.toThrow(/failed on the Solana network/);
   });
   it("after expiry, a final read that is processed but not confirmed is unknown, not expired", async () => {
-    const error = await waitForConfirmation(
-      deps([undefined, { err: null, confirmed: false }], [151n]),
-      150n,
-    ).catch((e) => e);
+    const error = await waitForConfirmation(deps([undefined, { seen: "unconfirmed" }], [151n]), 150n).catch(
+      (e) => e,
+    );
     expect(error).toBeInstanceOf(ConfirmationUnknown);
   });
   it("does not call it expired when it landed just before the check", async () => {
     await expect(
-      waitForConfirmation(deps([undefined, { err: null, confirmed: true }], [151n]), 150n),
+      waitForConfirmation(deps([undefined, { seen: "landed" }], [151n]), 150n),
     ).resolves.toBeUndefined();
   });
   it("without a last valid block height it keeps waiting, then says to check the wallet", async () => {
@@ -72,12 +74,12 @@ describe("waitForConfirmation", () => {
 
   it("keeps waiting through a rate-limited read, since the transaction may already have landed", async () => {
     let calls = 0;
-    const d = deps([{ err: null, confirmed: true }], [100n]);
+    const d = deps([{ seen: "landed" }], [100n]);
     const flaky: ConfirmDeps = {
       ...d,
       status: async () => {
         if (calls++ < 3) throw new Error("HTTP error (429): Too Many Requests");
-        return { err: null, confirmed: true };
+        return { seen: "landed" };
       },
     };
     await expect(waitForConfirmation(flaky, 150n)).resolves.toBeUndefined();

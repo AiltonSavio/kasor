@@ -288,3 +288,92 @@ describe("which program a simulation failed in", () => {
     expect(failedProgramFromLogs(["Program x invoke [1]", "Program x success"])).toBeUndefined();
   });
 });
+
+describe("what became of a transaction that was sent", () => {
+  const processedRefusal = {
+    err: { InstructionError: [0, { Custom: 6007 }] },
+    confirmationStatus: "processed",
+  };
+  const confirmed = { err: null, confirmationStatus: "confirmed" };
+  /** An RPC that answers each status read from `statuses` in turn (the last repeats) at one block height. */
+  const rpcWith = (statuses: unknown[], height: bigint) => {
+    let read = 0;
+    return {
+      getLatestBlockhash: () => ({
+        send: async () => ({
+          value: { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k", lastValidBlockHeight: 100n },
+        }),
+      }),
+      sendTransaction: () => ({ send: async () => {} }),
+      getSignatureStatuses: () => ({
+        send: async () => ({ value: [statuses[Math.min(read++, statuses.length - 1)]] }),
+      }),
+      getBlockHeight: () => ({ send: async () => height }),
+    };
+  };
+  const SIGNATURE = "5".repeat(88);
+
+  it("is unknown while its refusal is not confirmed: a fork that is dropped takes the refusal with it", async () => {
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([processedRefusal], 50n) as never,
+    });
+    expect(await chain.signatureStatus(SIGNATURE, 100n)).toBe("unknown");
+  });
+
+  it("failed once its refusal is confirmed, or once it is unseen past its blockhash and still unseen on a second read", async () => {
+    const { createChain } = await import("../src/chain");
+    const refused = { ...processedRefusal, confirmationStatus: "finalized" };
+    const one = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpcWith([refused], 50n) as never });
+    expect(await one.signatureStatus(SIGNATURE, 100n)).toBe("failed");
+    const two = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: rpcWith([null], 101n) as never });
+    expect(await two.signatureStatus(SIGNATURE, 100n)).toBe("failed");
+  });
+
+  it("is confirmed when it landed between the status read and the read that showed its blockhash expired", async () => {
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([null, confirmed], 101n) as never,
+    });
+    expect(await chain.signatureStatus(SIGNATURE, 100n)).toBe("confirmed");
+  });
+
+  it("a send waits through a refusal that is not confirmed, and succeeds when the transaction then confirms", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([processedRefusal, confirmed], 50n) as never,
+      sleep: async () => {},
+    });
+    const sent = await chain.send({
+      feePayer: await generateKeyPairSigner(),
+      standard: STANDARD_CORE,
+      instructions: [
+        { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
+      ],
+    });
+    expect(sent.ok).toBe(true);
+  });
+
+  it("a send whose looks run out with the refusal still unconfirmed is uncertain, with its signature, not failed", async () => {
+    const { generateKeyPairSigner } = await import("@solana/kit");
+    const { createChain } = await import("../src/chain");
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: rpcWith([processedRefusal], 50n) as never,
+      confirmTimeoutMs: 3_000,
+      sleep: async () => {},
+    });
+    const sent = await chain.send({
+      feePayer: await generateKeyPairSigner(),
+      standard: STANDARD_CORE,
+      instructions: [
+        { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
+      ],
+    });
+    expect(sent.ok === false && sent.uncertain?.lastValidBlockHeight).toBe(100n);
+  });
+});
