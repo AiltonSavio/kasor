@@ -89,10 +89,15 @@ interface Story {
   at: number;
   /** Seconds the look's answers took: the clock when `decide` is asked is `at` plus this. */
   took?: number;
+  /** Seconds the Config and Card reads took: Collector Crypt is asked at `at` plus this. */
+  askedAfter?: number;
   loan?: Partial<Loan>;
   settings?: Partial<BotSettings>;
   tracking?: Partial<LoanTracking>;
-  bot?: Partial<Pick<Known, "stateUnreadable" | "messageDue" | "pnftLookupTable" | "ccBuyback">>;
+  bot?: Partial<Pick<Known, "stateUnreadable" | "pnftLookupTable" | "ccBuyback">> & {
+    /** The Player left an address and the one message has not gone out. */
+    messageDue?: boolean;
+  };
   /** The status of a Settle written down as sent. */
   pending?: "confirmed" | "failed" | "unknown";
   settleState?: "readable" | "unreadable";
@@ -117,15 +122,12 @@ function known(story: Story, at: number, tracking: LoanTracking, read: Read, pen
     loan: drawnLoan(PLAYER, story.loan),
     lookedAt: at,
     now: at + (story.took ?? 0),
-    random: 0.5,
     settings: { ...SETTINGS, ...story.settings },
     tracking,
     pendingSettle,
-    stateUnreadable: false,
-    messageDue: false,
-    pnftLookupTable: true,
-    ccBuyback: "unwatched",
-    ...story.bot,
+    stateUnreadable: story.bot?.stateUnreadable ?? false,
+    pnftLookupTable: story.bot?.pnftLookupTable ?? true,
+    ccBuyback: story.bot?.ccBuyback ?? "unwatched",
     read,
   };
 }
@@ -167,13 +169,23 @@ function look(story: Story, at = story.at, before?: LoanTracking) {
         break;
       case "request-quote":
         if (!story.quote) throw new Error("the story does not say what Collector Crypt answers");
-        read.quote = story.quote;
+        read.quote = { ...story.quote, askedAt: at + (story.askedAfter ?? 0) };
         break;
       case "build-settle":
         read.settleBuild = story.settleBuild ?? { kind: "ready" };
         break;
       case "build-forfeit":
-        read.forfeitBuild = story.forfeitBuild ?? { kind: "ready" };
+        read.forfeitBuild = { ...(story.forfeitBuild ?? { kind: "ready" as const }), startedAt: at };
+        break;
+      case "plan-next-look":
+        // The loop's last question, the same in every story that ends in a retry: left out of `does`.
+        does.pop();
+        read.nextLook = {
+          reason: decision.next.reason,
+          noLaterThan: decision.next.noLaterThan,
+          messageDue: decision.next.readMessageDue && (story.bot?.messageDue ?? false),
+          random: 0.5,
+        };
         break;
       case "send-settle":
         read.settle = story.settle ?? SENT;
@@ -447,6 +459,66 @@ const SLOW_ANSWERS: Story[] = [
     },
     does: [...ASKS, "retry-job"],
     says: ["quote-standard-unexpected", "ALERT quote-standard-unexpected"],
+  },
+];
+
+const WHICH_CLOCK: Story[] = [
+  {
+    story:
+      "the Config and Card reads cross the Recovery Time: the Quote is judged at the time it was asked for, so Settle",
+    at: RECOVERY - 1,
+    askedAfter: 2,
+    took: 3,
+    quote: quoted(21_000_000n),
+    does: SETTLES,
+    says: ["loan-settled"],
+    log: { event: "loan-settled", fields: { recovering: true } },
+  },
+  {
+    story:
+      "a Settle that took 20 seconds and did not confirm: looked at again 15 seconds after the Quote was asked for",
+    at: DUE,
+    took: 20,
+    quote: AT_FLOOR,
+    settle: { kind: "unconfirmed", signature: "UNC", error: "not confirmed" },
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
+    says: ["settle-not-confirmed", "ALERT settle-not-confirmed"],
+    leaves: { nextAt: DUE + 15 },
+  },
+  {
+    story:
+      "a Settle that took 20 seconds and found the Card frozen: looked at again an hour after the Quote was asked for",
+    at: DUE + 1,
+    took: 20,
+    loan: LEGACY_LOAN,
+    card: LEGACY,
+    quote: quoted(FLOOR, { standard: "nft" }),
+    settle: failed("LegacyCardFrozen", "frozen"),
+    does: [...ASKS, "build-settle", "send-settle", "hold"],
+    says: ["settle-failed", "ALERT legacy-card-frozen"],
+    leaves: { nextAt: DUE + 1 + 3_600 },
+  },
+  {
+    story: "a Forfeit that took 20 seconds to be refused as not open: tried again a minute after it began",
+    at: SEND,
+    took: 20,
+    tracking: LATE,
+    quote: UNDER_DEBT,
+    forfeit: failed("ForfeitNotOpen"),
+    does: [...ASKS, "build-forfeit", "send-forfeit", "wait"],
+    says: ["price-below-debt", "MESSAGE", "forfeit-not-open-yet"],
+    leaves: { nextAt: SEND + 60 },
+  },
+  {
+    story:
+      "a failed Settle whose answers cross the window's end: the retry is counted from the clock at the end, so the Grace Period's wait",
+    at: WINDOW_END - 1,
+    took: 2,
+    quote: AT_FLOOR,
+    settle: failed("AllowanceExhausted"),
+    does: [...ASKS, "build-settle", "send-settle", "wait"],
+    says: ["settle-failed", "CHECK BALANCE", "ALERT settle-failed", "MESSAGE"],
+    leaves: { nextAt: WINDOW_END + 1 + SETTINGS.graceRetrySecs },
   },
 ];
 
@@ -1519,6 +1591,7 @@ const TABLES: [string, Story[]][] = [
   ["waiting for the Deadline", WAITING],
   ["settling", SETTLING],
   ["answers that take time or cannot be checked", SLOW_ANSWERS],
+  ["which clock a judgement is made against", WHICH_CLOCK],
   ["a Quote it could not get", NO_ANSWER],
   ["the end of the Buyback Window", WINDOW],
   ["a Settle already sent", PENDING],

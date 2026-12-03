@@ -25,7 +25,6 @@ import {
   forfeitAt,
   type Known,
   type LoanTracking,
-  type QuoteRead,
   type Read,
   type RuleSetGuess,
   type SettleAttempt,
@@ -360,7 +359,7 @@ export class SettleBot {
     return true;
   }
 
-  private known(entry: Tracked, look: Pick<Known, "lookedAt" | "random" | "messageDue" | "read">): Known {
+  private known(entry: Tracked, look: Pick<Known, "lookedAt" | "read">): Known {
     return {
       ...look,
       address: entry.address,
@@ -382,14 +381,8 @@ export class SettleBot {
   /** One look at a Loan: ask `decide`, say what it says, do the one thing it names, and ask again with the answer. */
   private async process(entry: Tracked): Promise<void> {
     if (!(await this.stillOpen(entry))) return;
-    const lookedAt = this.deps.now();
     const read: Read = {};
-    const look = {
-      lookedAt,
-      random: this.deps.random(),
-      messageDue: await this.messageStillDue(entry),
-      read,
-    };
+    const look = { lookedAt: this.deps.now(), read };
     let built: ExitResult | undefined;
     for (;;) {
       const { tell, tracking, next } = decide(this.known(entry, look));
@@ -402,6 +395,14 @@ export class SettleBot {
           return;
         case "retry-job":
           throw next.cause;
+        case "plan-next-look":
+          read.nextLook = {
+            reason: next.reason,
+            noLaterThan: next.noLaterThan,
+            messageDue: next.readMessageDue && (await this.messageStillDue(entry)),
+            random: this.deps.random(),
+          };
+          break;
         case "check-pending-settle":
           read.pendingSettle = await this.pendingSettleStatus(entry);
           break;
@@ -417,7 +418,6 @@ export class SettleBot {
         case "request-quote":
           read.quote = await this.requestQuote(
             entry,
-            lookedAt,
             read.card?.config ?? (await this.deps.chain.getConfig()),
           );
           break;
@@ -425,10 +425,12 @@ export class SettleBot {
           built = await this.build(entry, { kind: "settle", quote: next.quote });
           read.settleBuild = settleBuildOf(built);
           break;
-        case "build-forfeit":
+        case "build-forfeit": {
+          const startedAt = this.deps.now();
           built = await this.build(entry, { kind: "forfeit" });
-          read.forfeitBuild = forfeitBuildOf(built);
+          read.forfeitBuild = { ...forfeitBuildOf(built), startedAt };
           break;
+        }
         case "send-settle": {
           const attempt = built && (await this.settle(entry, built));
           if (!attempt) return;
@@ -479,12 +481,13 @@ export class SettleBot {
   }
 
   /** Collector Crypt's answer, with what is wrong with its Quote when it gave one. */
-  private async requestQuote(entry: Tracked, lookedAt: number, config: Config): Promise<QuoteRead> {
+  private async requestQuote(entry: Tracked, config: Config): Promise<NonNullable<Read["quote"]>> {
     const { chain, cc } = this.deps;
     const { card } = entry.loan;
+    const askedAt = this.deps.now();
     const [custody] = await findKasorPda("custody", card);
     const outcome = await cc.requestQuote({ card, custody, sellerProgram: KASOR_PROGRAM_ADDRESS });
-    if (outcome.kind === "unavailable") return outcome;
+    if (outcome.kind === "unavailable") return { ...outcome, askedAt };
     let policyData: Uint8Array | null = null;
     try {
       const policy = await chain.getAccount(config.ccPolicy);
@@ -499,11 +502,11 @@ export class SettleBot {
         custody,
         card,
         policyData,
-        now: lookedAt,
+        now: askedAt,
       });
-      return { kind: "quote", quote: outcome.quote, problem };
+      return { kind: "quote", quote: outcome.quote, problem, askedAt };
     } catch (cause) {
-      return { kind: "unchecked", quote: outcome.quote, cause };
+      return { kind: "unchecked", quote: outcome.quote, cause, askedAt };
     }
   }
 

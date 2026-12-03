@@ -6336,3 +6336,190 @@ exports[`the Settle Bot's decision: waiting for the Deadline > a pNFT Loan a sec
 exports[`the Settle Bot's decision: waiting for the Deadline > at the Deadline, inside the slack: stil… 1`] = `[]`;
 
 exports[`the Settle Bot's decision: waiting for the Deadline > before the Deadline: wait for it, plus … 1`] = `[]`;
+
+exports[`the Settle Bot's decision: which clock a judgement is made against > a Forfeit that took 20 seconds to be re… 1`] = `
+[
+  {
+    "event": "price-below-debt",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "debt": 20200000n,
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "price": "20199999",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "send-player-message",
+    "unresolved": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "email-send-unresolved",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the one message for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w may or may not have been sent; it is not sent again.",
+      "windowEnd": 1795003600,
+    },
+  },
+  {
+    "event": "forfeit-not-open-yet",
+    "fields": {
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "loanNumber": 2n,
+    },
+    "kind": "log",
+    "level": "info",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: which clock a judgement is made against > a Settle that took 20 seconds and did n… 1`] = `
+[
+  {
+    "event": "settle-not-confirmed",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "error": "not confirmed",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "signature": "UNC",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "settle-not-confirmed",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "signature": "UNC",
+      "text": "Kasor: a Settle of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w was sent (signature UNC) and has not been seen to confirm. No forfeit is sent for it until that is known.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: which clock a judgement is made against > a Settle that took 20 seconds and found… 1`] = `
+[
+  {
+    "event": "settle-failed",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "error": "frozen",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "programError": "LegacyCardFrozen",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "legacy-card-frozen",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "legacy-card-frozen",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the Card's token account is frozen in Custody (Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w): Token Metadata may have changed; a person must look. Nothing more is sent for it, not even a forfeiture, until then.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: which clock a judgement is made against > a failed Settle whose answers cross the… 1`] = `
+[
+  {
+    "event": "settle-failed",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "error": "simulation failed",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "programError": "AllowanceExhausted",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "kind": "check-balance",
+    "when": "after-failed-send",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "settle-failed",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the Settle of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w failed with a covering Quote (settle-failed:AllowanceExhausted). It is not forfeited for that; it needs a look.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+  {
+    "kind": "send-player-message",
+    "unresolved": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "email-send-unresolved",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the one message for Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w may or may not have been sent; it is not sent again.",
+      "windowEnd": 1795003600,
+    },
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: which clock a judgement is made against > the Config and Card reads cross the Rec… 1`] = `
+[
+  {
+    "event": "loan-settled",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "floor": 28050000n,
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "price": "21000000",
+      "recovering": true,
+      "signature": "SIG",
+    },
+    "kind": "log",
+    "level": "info",
+  },
+]
+`;

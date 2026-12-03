@@ -131,11 +131,21 @@ export interface Read {
   pendingSettle?: { signature: string; status: "confirmed" | "failed" | "unknown" };
   settleState?: "readable" | "unreadable";
   card?: { config: Config; card: ExitCard | null };
-  quote?: QuoteRead;
+  /** `askedAt`: the clock just before Collector Crypt was asked, against which the Quote and the Settle rule are judged. */
+  quote?: QuoteRead & { askedAt: number };
   settleBuild?: SettleBuild;
   settle?: SettleAttempt;
-  forfeitBuild?: ForfeitBuild;
+  /** `startedAt`: the clock just before the Forfeit was built, from which its retry is counted. */
+  forfeitBuild?: ForfeitBuild & { startedAt: number };
   forfeit?: ForfeitAttempt;
+  /** Asked for last, once everything has been said: what the next look's time still needs. */
+  nextLook?: NextLook & { messageDue: boolean; random: number };
+}
+
+/** `reason` is why the Loan is looked at again; `noLaterThan` a time the backoff may not pass. */
+export interface NextLook {
+  reason: string;
+  noLaterThan?: number;
 }
 
 export interface Known {
@@ -145,16 +155,12 @@ export interface Known {
   lookedAt: number;
   /** The time now, from which a wait is counted. */
   now: number;
-  /** Between 0 and 1, for the retry's jitter. */
-  random: number;
   settings: BotSettings;
   tracking: LoanTracking;
   /** A Settle of this Loan was written down as sent and is not known to have failed. */
   pendingSettle: boolean;
   /** The record of sent Settles cannot be read. */
   stateUnreadable: boolean;
-  /** The Player left an address and the one message has not gone out. */
-  messageDue: boolean;
   pnftLookupTable: boolean;
   ccBuyback: "unwatched" | "as-tested" | "not-as-tested";
   read: Read;
@@ -177,6 +183,11 @@ export type Next =
   | { kind: "send-settle" }
   | { kind: "build-forfeit" }
   | { kind: "send-forfeit" }
+  /**
+   * Answered with `nextLook`: whether the Player's one message is still due (read only when `readMessageDue`) and a
+   * number between 0 and 1 for the backoff's jitter.
+   */
+  | ({ kind: "plan-next-look"; readMessageDue: boolean } & NextLook)
   | { kind: "wait"; until: number }
   | { kind: "hold"; until: number }
   | { kind: "done" }
@@ -239,7 +250,10 @@ export function decide(known: Known): Decision {
   const tell: Tell[] = [];
   const deadline = Number(loan.deadline);
   const fields = { loan: address, card: loan.card, attempt: tracking.attempts + 1 };
-  const retryAt = now + Math.min(settings.graceRetrySecs, 3_600);
+  const noticeAt = deadline + NOTICE_AFTER_DEADLINE_SECS;
+  const hour = Math.min(settings.graceRetrySecs, 3_600);
+  const askedAt = read.quote?.askedAt ?? lookedAt;
+  const forfeitRetryAt = (read.forfeitBuild?.startedAt ?? now) + hour;
 
   const log = (level: "info" | "warn" | "error", event: string, logged: Fields) =>
     tell.push({ kind: "log", level, event, fields: logged });
@@ -261,7 +275,7 @@ export function decide(known: Known): Decision {
   const cannotAct = (event: AlertEvent, text: string) => {
     tracking.lastReason = event;
     alert(event, text);
-    return hold(retryAt);
+    return hold(now + hour);
   };
   const frozen = () => {
     tracking.lastReason = LEGACY_CARD_FROZEN_REASON;
@@ -271,11 +285,11 @@ export function decide(known: Known): Decision {
     );
   };
 
-  const retryLater = (reason: string) => {
+  const retryLater = (reason: string, random: number) => {
     tracking.attempts += 1;
     tracking.lastReason = reason;
     const backoff = Math.min(settings.retryMaxSecs, settings.retryBaseSecs * 2 ** (tracking.attempts - 1));
-    const jitter = 0.8 + 0.4 * known.random;
+    const jitter = 0.8 + 0.4 * random;
     const windowEnd = Number(loan.windowEnd);
     let nextAt =
       now >= windowEnd ? now + settings.graceRetrySecs : Math.min(now + backoff * jitter, windowEnd);
@@ -290,7 +304,6 @@ export function decide(known: Known): Decision {
 
   /** After a Settle that did not close the Loan: the Player's message, then a Forfeit, a hold or a later look. */
   const conclude = (outcome: SettleOutcome): Decision => {
-    const noticeAt = deadline + NOTICE_AFTER_DEADLINE_SECS;
     if (loan.version === 3 && Math.floor(now) >= noticeAt) {
       tell.push({
         kind: "send-player-message",
@@ -311,7 +324,7 @@ export function decide(known: Known): Decision {
     if (lookedAt >= forfeitAt(loan) + settings.forfeitSlackSecs && read.card?.card) {
       if (known.stateUnreadable) {
         log("warn", "forfeit-held-settle-state", fields);
-        return wait(retryLater("settle-state-unreadable"));
+        return go({ kind: "plan-next-look", readMessageDue: false, reason: "settle-state-unreadable" });
       }
       if (outcome.kind === "no-covering-quote") return go({ kind: "build-forfeit" });
       if (outcome.kind === "failed") {
@@ -337,9 +350,18 @@ export function decide(known: Known): Decision {
         );
       }
     }
-    let nextAt = retryLater(outcome.reason);
-    if (outcome.kind === "waiting") nextAt = Math.min(nextAt, outcome.until);
-    if (lookedAt < noticeAt && known.messageDue) nextAt = Math.min(nextAt, noticeAt);
+    return go({
+      kind: "plan-next-look",
+      readMessageDue: loan.version === 3 && lookedAt < noticeAt,
+      reason: outcome.reason,
+      ...(outcome.kind === "waiting" ? { noLaterThan: outcome.until } : {}),
+    });
+  };
+
+  const afterNextLook = (plan: NonNullable<Read["nextLook"]>): Decision => {
+    let nextAt = retryLater(plan.reason, plan.random);
+    if (plan.noLaterThan !== undefined) nextAt = Math.min(nextAt, plan.noLaterThan);
+    if (plan.messageDue) nextAt = Math.min(nextAt, noticeAt);
     return wait(nextAt);
   };
 
@@ -375,12 +397,12 @@ export function decide(known: Known): Decision {
   const forfeitFailed = (error: string, programError?: string) => {
     if (programError === "ForfeitNotOpen") {
       log("info", "forfeit-not-open-yet", forfeit);
-      return wait(now + 60);
+      return wait((read.forfeitBuild?.startedAt ?? now) + 60);
     }
     log("error", "forfeit-failed", { ...forfeit, error, programError });
     if (programError === LEGACY_CARD_FROZEN) {
       frozen();
-      return hold(retryAt);
+      return hold(forfeitRetryAt);
     }
     const tooLarge = programError === TRANSACTION_TOO_LARGE;
     alert(
@@ -389,7 +411,7 @@ export function decide(known: Known): Decision {
         ? `Kasor: the forfeiture of Loan ${address} (Card ${loan.card}) does not fit in one transaction (${error}) and was not sent. It is tried again later.`
         : `Kasor: forfeiting Loan ${address} (Card ${loan.card}) failed: ${programError ?? error}. Nothing changed; it is tried again later.`,
     );
-    return wait(retryAt);
+    return wait(forfeitRetryAt);
   };
 
   const afterForfeitBuild = (build: ForfeitBuild): Decision => {
@@ -397,7 +419,7 @@ export function decide(known: Known): Decision {
     switch (build.kind) {
       case "cannot-be-moved":
         cannotBeMoved(build.failures);
-        return hold(retryAt);
+        return hold(forfeitRetryAt);
       case "could-not-ask":
         return go({ kind: "retry-job", cause: build.cause });
       case "treasury-not-set":
@@ -460,7 +482,7 @@ export function decide(known: Known): Decision {
           signature: attempt.signature,
           price: quote.price,
           floor: loan.floor,
-          recovering: lookedAt >= Number(loan.recoveryAt),
+          recovering: askedAt >= Number(loan.recoveryAt),
         });
         return go({ kind: "done" });
       case "unconfirmed":
@@ -474,14 +496,14 @@ export function decide(known: Known): Decision {
           `Kasor: a Settle of Loan ${address} was sent (signature ${attempt.signature}) and has not been seen to confirm. No forfeit is sent for it until that is known.`,
           { signature: attempt.signature },
         );
-        tracking.nextAt = now + settings.retryBaseSecs;
+        tracking.nextAt = askedAt + settings.retryBaseSecs;
         return conclude({ kind: "stopped", needsAPerson: false });
       case "failed": {
         const { error, programError } = attempt;
         log("warn", "settle-failed", { ...fields, error, programError });
         if (programError === LEGACY_CARD_FROZEN) {
           frozen();
-          tracking.nextAt = retryAt;
+          tracking.nextAt = askedAt + hour;
           return conclude({ kind: "stopped", needsAPerson: true });
         }
         tell.push({ kind: "check-balance", when: "after-failed-send" });
@@ -541,7 +563,7 @@ export function decide(known: Known): Decision {
     }
     const allowed = settleRule({
       callerIsPlayer: false,
-      now: BigInt(Math.floor(lookedAt)),
+      now: BigInt(Math.floor(askedAt)),
       deadline: loan.deadline,
       recoveryAt: loan.recoveryAt,
       price,
@@ -557,7 +579,7 @@ export function decide(known: Known): Decision {
           ...fields,
           price: quote.price,
           floor: loan.floor,
-          recovering: lookedAt >= Number(loan.recoveryAt),
+          recovering: askedAt >= Number(loan.recoveryAt),
         });
         return conclude({ kind: "waiting", reason: "price-below-floor", until: Number(loan.recoveryAt) });
       case "PriceBelowDebt":
@@ -617,6 +639,7 @@ export function decide(known: Known): Decision {
     return supported();
   };
 
+  if (read.nextLook) return afterNextLook(read.nextLook);
   if (read.forfeit) return afterForfeit(read.forfeit);
   if (read.forfeitBuild) return afterForfeitBuild(read.forfeitBuild);
   if (read.quote?.kind === "quote") {
