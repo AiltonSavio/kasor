@@ -80,6 +80,28 @@ class HookCase(unittest.TestCase):
         return sorted(self.log.read_text().splitlines()) if self.log.exists() else []
 
 
+class CommitMessage(HookCase):
+    def commit(self, message):
+        self.stage("docs/notes.md", "hello\n")
+        return self.run_git("commit", "-m", message)
+
+    def test_a_ticket_number_refuses_the_commit(self):
+        result = self.commit("Fix the fee (ticket 12)")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("name a ticket number or an AI model", result.stdout)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
+
+    def test_a_model_name_or_trailer_refuses_the_commit(self):
+        for message in ("Fixes from the Opus review", "Fix the fee\n\nCo-Authored-By: Someone <noreply@anthropic.com>"):
+            result = self.commit(message)
+            self.assertEqual(result.returncode, 1, message)
+
+    def test_the_product_word_ticket_passes(self):
+        result = self.commit("Trade ticket: the Deadline sits on the Repay by tile")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotEqual(self.git("rev-parse", "HEAD"), self.base)
+
+
 class PreCommit(HookCase):
     def test_without_lefthook_the_commit_is_refused_with_the_install_page(self):
         self.stage("docs/notes.md", "hello\n")

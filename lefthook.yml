@@ -44,6 +44,11 @@ pre-commit:
       only: [merge]
       run: .githooks/checks/merged-tree.sh
 
+commit-msg:
+  jobs:
+    - name: message
+      run: .githooks/checks/commit-message.sh {1}
+
 pre-merge-commit:
   jobs:
     - name: merged-tree
