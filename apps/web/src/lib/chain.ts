@@ -1,12 +1,12 @@
 import {
+  type Attempt,
   type AttemptChain,
   type AttemptOutcome,
   fetchMaybeConfig,
   findConfigPda,
   findPoolTokenAddress,
-  resolveAttempt,
   rpcAttemptChain,
-  type SeenStatus,
+  waitForAttempt,
 } from "@kasor/sdk";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
@@ -222,82 +222,59 @@ export function definitelyNotLanded(error: unknown): boolean {
 export const mayHaveLanded = (error: unknown): boolean =>
   error instanceof SendMaybeLanded || error instanceof ConfirmationUnknown;
 
-export type ConfirmDeps = {
-  /** What the chain says of the signature, or undefined when it has not seen it. */
-  status: () => Promise<SeenStatus | undefined>;
-  blockHeight: () => Promise<bigint>;
-  sleep: (ms: number) => Promise<void>;
-};
+/** The chain a wait asks about its transaction, and, in tests, what replaces the wait between two looks. */
+export type ConfirmDeps = AttemptChain & { sleep?: (ms: number) => Promise<void> };
 
 /**
  * Waits for a sent transaction: returns when it is confirmed, throws when its failure is confirmed, and throws
- * `TransactionExpired` once the chain has passed `lastValidBlockHeight` without the transaction landing.
+ * `TransactionExpired` once the chain has passed its last valid block height without the transaction landing.
  */
-async function settle(deps: ConfirmDeps, lastValidBlockHeight: bigint | undefined): Promise<void> {
-  const chain: AttemptChain = { status: () => deps.status(), blockHeight: deps.blockHeight };
-  // A read the network refuses (the public RPC rate-limits) says nothing about the transaction, which may already have landed:
-  // wait and ask again, and give up only when the reads keep failing.
-  let failedLooks = 0;
-  let seen = false;
-  for (let i = 0; i < 90; i++) {
-    let decided: AttemptOutcome;
-    try {
-      decided = await resolveAttempt({ signature: "", lastValidBlockHeight }, chain);
-      failedLooks = 0;
-    } catch {
-      if (++failedLooks >= 12) {
-        throw new ConfirmationUnknown(
-          "Could not read the result from the network. The transaction may have gone through: check before trying again.",
-        );
-      }
-      await deps.sleep(2000);
-      continue;
-    }
-    if (decided.outcome === "landed") return;
-    if (decided.outcome === "not-landed") {
-      if (decided.why === "expired") throw new TransactionExpired();
-      console.error(
-        "transaction failed on chain",
-        JSON.stringify(decided.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
-      );
-      throw new Error(ON_CHAIN_FAILURE);
-    }
-    seen = decided.seen;
-    await deps.sleep(1000);
+async function settle(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
+  let decided: AttemptOutcome;
+  try {
+    decided = await waitForAttempt(attempt, deps, {
+      more: (looks) => looks < 90,
+      // A read the network refuses (the public RPC rate-limits) says nothing about the transaction, which may already have
+      // landed: wait and ask again, and give up only when the reads keep failing.
+      failedLooks: { most: 12, everyMs: 2000 },
+      sleep: deps.sleep,
+    });
+  } catch {
+    throw new ConfirmationUnknown(
+      "Could not read the result from the network. The transaction may have gone through: check before trying again.",
+    );
+  }
+  if (decided.outcome === "landed") return;
+  if (decided.outcome === "not-landed") {
+    if (decided.why === "expired") throw new TransactionExpired();
+    console.error(
+      "transaction failed on chain",
+      JSON.stringify(decided.err, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
+    );
+    throw new Error(ON_CHAIN_FAILURE);
   }
   throw new ConfirmationUnknown(
-    seen
+    decided.seen
       ? "The transaction has not confirmed yet. Check your wallet before trying again."
       : "The transaction did not confirm in time. Check your wallet before trying again.",
   );
 }
 
 /** Waits for the transaction to confirm, then announces it so every balance on screen is read again. */
-export async function waitForConfirmation(
-  deps: ConfirmDeps,
-  lastValidBlockHeight: bigint | undefined,
-): Promise<void> {
-  await settle(deps, lastValidBlockHeight);
+export async function waitForConfirmation(deps: ConfirmDeps, attempt: Attempt): Promise<void> {
+  await settle(deps, attempt);
   announceConfirmed();
+}
+
+/** Waits for a transaction that is already on its way (sent here or by Collector Crypt's server) to confirm. */
+export async function confirmSignature(signature: Signature, lastValidBlockHeight?: bigint): Promise<void> {
+  await waitForConfirmation(rpcAttemptChain(rpc, "recent"), { signature, lastValidBlockHeight });
 }
 
 /**
  * Sends a signed transaction through the RPC and waits until it is confirmed. With `lastValidBlockHeight` (the
  * Attestor returns it with a Draw) a transaction that expired unsent is reported as expired.
  */
-/** Waits for a transaction that is already on its way (sent here or by Collector Crypt's server) to confirm. */
-export async function confirmSignature(signature: Signature, lastValidBlockHeight?: bigint): Promise<void> {
-  const justSent = rpcAttemptChain(rpc, "recent");
-  await waitForConfirmation(
-    {
-      status: () => justSent.status(signature),
-      blockHeight: justSent.blockHeight,
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-    },
-    lastValidBlockHeight,
-  );
-}
-
 export async function sendAndConfirm(signed: Uint8Array, lastValidBlockHeight?: bigint): Promise<Signature> {
   if (lastValidBlockHeight !== undefined) {
     let height: bigint;

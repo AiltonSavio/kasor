@@ -19,10 +19,13 @@ describe("every confirmed transaction refreshes the balances", () => {
     let b = 0;
     const stopA = onConfirmed(() => a++);
     const stopB = onConfirmed(() => b++);
-    await waitForConfirmation(deps([undefined, { seen: "landed" }], [100n]), 150n);
+    await waitForConfirmation(deps([undefined, { status: "landed" }], [100n]), {
+      signature: "SIG",
+      lastValidBlockHeight: 150n,
+    });
     expect([a, b]).toEqual([1, 1]);
     stopA();
-    await waitForConfirmation(deps([{ seen: "landed" }], [100n]), undefined);
+    await waitForConfirmation(deps([{ status: "landed" }], [100n]), { signature: "SIG" });
     expect([a, b]).toEqual([1, 2]);
     stopB();
   });
@@ -31,11 +34,14 @@ describe("every confirmed transaction refreshes the balances", () => {
     let n = 0;
     const stop = onConfirmed(() => n++);
     await expect(
-      waitForConfirmation(deps([{ seen: "refused", err: "boom" }], [100n]), 150n),
+      waitForConfirmation(deps([{ status: "refused", err: "boom" }], [100n]), {
+        signature: "SIG",
+        lastValidBlockHeight: 150n,
+      }),
     ).rejects.toThrow();
-    await expect(waitForConfirmation(deps([undefined], [100n, 151n]), 150n)).rejects.toBeInstanceOf(
-      TransactionExpired,
-    );
+    await expect(
+      waitForConfirmation(deps([undefined], [100n, 151n]), { signature: "SIG", lastValidBlockHeight: 150n }),
+    ).rejects.toBeInstanceOf(TransactionExpired);
     expect(n).toBe(0);
     stop();
   });

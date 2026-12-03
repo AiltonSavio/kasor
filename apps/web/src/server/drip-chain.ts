@@ -108,7 +108,7 @@ export function createDripChain(options: { rpcUrl: string; funderKeyFile: string
       const decided = await waitForAttempt(
         { signature, lastValidBlockHeight: blockhash.lastValidBlockHeight },
         rpcAttemptChain(rpc, "recent"),
-        { looks: 40, everyMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
+        { more: (looks) => looks < 40 },
       );
       if (decided.outcome === "landed") return signature;
       if (decided.outcome === "not-landed") throw new Error("the drip transaction failed");

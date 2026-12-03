@@ -18,35 +18,33 @@ const chain = (status: Status, height = 50n, afterExpiry: Status = status) => {
 
 describe("a Draw with its bet kept pending under its signature", () => {
   it("is placed once it confirmed: the signature is the bet's", async () => {
-    expect(await reconcileBet(pending, chain({ seen: "landed" }))).toEqual({
+    expect(await reconcileBet(pending, chain({ status: "landed" }))).toEqual({
       ...base,
       signature: "SIG",
     });
   });
 
   it("is forgotten when the chain confirmed its refusal, or when it was never seen and its blockhash has expired", async () => {
-    expect(await reconcileBet(pending, chain({ seen: "refused", err: { Custom: 6007 } }))).toBeNull();
+    expect(await reconcileBet(pending, chain({ status: "refused", err: { Custom: 6007 } }))).toBeNull();
     expect(await reconcileBet(pending, chain(undefined, 101n))).toBeNull();
   });
 
-  it("stays pending while it could still land, or the chain has seen it without confirming it", async () => {
-    expect(await reconcileBet(pending, chain(undefined, 100n))).toEqual(pending);
-    expect(await reconcileBet(pending, chain({ seen: "unconfirmed" }))).toEqual(pending);
-    expect(await reconcileBet(pending, chain(undefined, 101n, { seen: "unconfirmed" }))).toEqual(pending);
+  it("stays pending while it is unseen and could still land", async () => {
+    expect(await reconcileBet(pending, chain(undefined, 100n))).toBe(pending);
   });
 
-  it("hands back the same bet while it is pending: `settleKept` and `useSettlePending` tell that by identity", async () => {
-    expect(await reconcileBet(pending, chain({ seen: "unconfirmed" }))).toBe(pending);
-    expect(await reconcileBet(pending, chain(undefined, 101n, { seen: "unconfirmed" }))).toBe(pending);
+  it("stays pending while the chain has seen it without confirming it, as the same object: `settleKept` and `useSettlePending` tell that by identity", async () => {
+    expect(await reconcileBet(pending, chain({ status: "unconfirmed" }))).toBe(pending);
+    expect(await reconcileBet(pending, chain(undefined, 101n, { status: "unconfirmed" }))).toBe(pending);
   });
 
   it("reads the status once more after seeing the blockhash expire: one that landed meanwhile is kept, one confirmed as refused is forgotten", async () => {
-    expect(await reconcileBet(pending, chain(undefined, 101n, { seen: "landed" }))).toEqual({
+    expect(await reconcileBet(pending, chain(undefined, 101n, { status: "landed" }))).toEqual({
       ...base,
       signature: "SIG",
     });
     expect(
-      await reconcileBet(pending, chain(undefined, 101n, { seen: "refused", err: { Custom: 1 } })),
+      await reconcileBet(pending, chain(undefined, 101n, { status: "refused", err: { Custom: 1 } })),
     ).toBeNull();
   });
 

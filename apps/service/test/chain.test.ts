@@ -358,13 +358,13 @@ describe("what became of a transaction that was sent", () => {
     expect(sent.ok).toBe(true);
   });
 
-  it("a send whose looks run out with the refusal still unconfirmed is uncertain, with its signature, not failed", async () => {
+  it("a send whose wait runs out with the refusal still unconfirmed is uncertain, not failed, and names what to ask about later", async () => {
     const { generateKeyPairSigner } = await import("@solana/kit");
     const { createChain } = await import("../src/chain");
     const chain = createChain({
       rpcUrl: "http://127.0.0.1:1",
       rpc: rpcWith([processedRefusal], 50n) as never,
-      confirmTimeoutMs: 3_000,
+      confirmTimeoutMs: 0,
       sleep: async () => {},
     });
     const sent = await chain.send({
@@ -374,6 +374,9 @@ describe("what became of a transaction that was sent", () => {
         { programAddress: address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: new Uint8Array(8) },
       ],
     });
-    expect(sent.ok === false && sent.uncertain?.lastValidBlockHeight).toBe(100n);
+    expect(sent.ok === false && sent.uncertain).toEqual({
+      signature: expect.stringMatching(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/),
+      lastValidBlockHeight: 100n,
+    });
   });
 });

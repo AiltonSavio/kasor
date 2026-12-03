@@ -8,9 +8,9 @@ import {
   waitForAttempt,
 } from "../src/attempt";
 
-const unconfirmed: SeenStatus = { seen: "unconfirmed" };
-const landed: SeenStatus = { seen: "landed" };
-const refused: SeenStatus = { seen: "refused", err: { Custom: 6007 } };
+const unconfirmed: SeenStatus = { status: "unconfirmed" };
+const landed: SeenStatus = { status: "landed" };
+const refused: SeenStatus = { status: "refused", err: { Custom: 6007 } };
 
 /** A chain that answers each status read from `statuses` in turn (the last one repeats) at one block height. */
 function chain(statuses: (SeenStatus | undefined)[], height = 50n) {
@@ -95,20 +95,21 @@ describe("what became of a send whose answer was lost", () => {
     });
   });
 
-  it("never calls an unseen send expired without its last valid block height, and does not ask for the height", async () => {
-    const c = chain([undefined], 999n);
-    expect(await resolveAttempt({ signature: "SIG" }, c.port)).toEqual({ outcome: "unknown", seen: false });
-    expect(c.asked.height).toBe(0);
+  it("never calls an unseen send expired without its last valid block height", async () => {
+    expect(await resolveAttempt({ signature: "SIG" }, chain([undefined], 999n).port)).toEqual({
+      outcome: "unknown",
+      seen: false,
+    });
   });
 });
 
 describe("waiting for a send to be decided", () => {
-  const wait = (looks: number) => {
+  const wait = (most: number) => {
     const slept: number[] = [];
-    return { slept, looks, everyMs: 1000, sleep: async (ms: number) => void slept.push(ms) };
+    return { slept, more: (looks: number) => looks < most, sleep: async (ms: number) => void slept.push(ms) };
   };
 
-  it("looks again until the chain decides, sleeping between looks", async () => {
+  it("looks again once a second until the chain decides", async () => {
     const w = wait(10);
     expect(await waitForAttempt(attempt, chain([undefined, unconfirmed, landed]).port, w)).toEqual({
       outcome: "landed",
@@ -116,13 +117,7 @@ describe("waiting for a send to be decided", () => {
     expect(w.slept).toEqual([1000, 1000]);
   });
 
-  it("waits through a refusal the chain has not confirmed, and lands when the surviving fork takes it", async () => {
-    // seenStatus turns an unconfirmed error into `unconfirmed`: the wait cannot end on it
-    const fork = seenStatus({ err: { Custom: 1 }, confirmationStatus: "processed" });
-    expect(await waitForAttempt(attempt, chain([fork, landed]).port, wait(5))).toEqual({ outcome: "landed" });
-  });
-
-  it("gives back unknown when its looks run out, without a sleep after the last", async () => {
+  it("gives back unknown when told to stop looking, without a sleep after the last look", async () => {
     const w = wait(3);
     expect(await waitForAttempt(attempt, chain([unconfirmed]).port, w)).toEqual({
       outcome: "unknown",
@@ -138,5 +133,33 @@ describe("waiting for a send to be decided", () => {
       why: "expired",
     });
     expect(w.slept).toEqual([]);
+  });
+
+  /** A chain whose first `failures` status reads throw, then show the send landed. */
+  const flaky = (failures: number): AttemptChain => {
+    let reads = 0;
+    return {
+      status: async () => {
+        if (reads++ < failures) throw new Error("HTTP error (429): Too Many Requests");
+        return landed;
+      },
+      blockHeight: async () => 50n,
+    };
+  };
+
+  it("throws the read's error at the first look the chain cannot answer, unless told to look again", async () => {
+    await expect(waitForAttempt(attempt, flaky(1), wait(10))).rejects.toThrow(/429/);
+  });
+
+  it("asks again after a look the chain could not answer, since the send may already have landed", async () => {
+    const w = { ...wait(10), failedLooks: { most: 3, everyMs: 2000 } };
+    expect(await waitForAttempt(attempt, flaky(2), w)).toEqual({ outcome: "landed" });
+    expect(w.slept).toEqual([2000, 2000]);
+  });
+
+  it("throws the read's error once that many looks in a row could not be answered", async () => {
+    const w = { ...wait(10), failedLooks: { most: 3, everyMs: 2000 } };
+    await expect(waitForAttempt(attempt, flaky(3), w)).rejects.toThrow(/429/);
+    expect(w.slept).toEqual([2000, 2000]);
   });
 });

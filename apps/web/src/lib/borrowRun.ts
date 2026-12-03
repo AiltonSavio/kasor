@@ -199,18 +199,13 @@ export async function openBorrowedSeat(input: {
   deps?: {
     prepare?: typeof prepareOpenSplit;
     send?: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
-    status?: AttemptChain["status"];
-    height?: () => Promise<bigint>;
+    chain?: AttemptChain;
   };
 }): Promise<BorrowOutcome> {
   const { wallet, open } = input;
   const prepare = input.deps?.prepare ?? prepareOpenSplit;
   const send = input.deps?.send ?? sendAndConfirm;
-  const sentEarlier = rpcAttemptChain(rpc, "history");
-  const chain: AttemptChain = {
-    status: input.deps?.status ?? sentEarlier.status,
-    blockHeight: input.deps?.height ?? sentEarlier.blockHeight,
-  };
+  const chain = input.deps?.chain ?? rpcAttemptChain(rpc, "history");
   const seat = { machine: open.machine, question: open.question, answer: open.answer };
   const again = (words: FailedWords, retry: Partial<SeatOpen> = {}): BorrowOutcome => ({
     ok: true,

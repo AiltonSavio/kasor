@@ -242,9 +242,6 @@ export function exitFromHistory(
   return null;
 }
 
-/** How long a send waits between two looks at its transaction. */
-const LOOK_EVERY_MS = 1_000;
-
 export function createChain(options: {
   rpcUrl: string;
   /** Replaces the RPC client built from `rpcUrl`; for tests. */
@@ -263,7 +260,6 @@ export function createChain(options: {
 }): BotChain {
   const rpc = options.rpc ?? createRetryingRpc(options.rpcUrl, { onRetry: options.onRpcRetry });
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 60_000;
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const justSent = rpcAttemptChain(rpc, "recent");
   const sentEarlier = rpcAttemptChain(rpc, "history");
   const base58 = getBase58Decoder();
@@ -465,10 +461,10 @@ export function createChain(options: {
         return definitive ? failure : { ...failure, uncertain: { signature, lastValidBlockHeight } };
       }
       try {
+        const deadline = Date.now() + confirmTimeoutMs;
         const decided = await waitForAttempt({ signature, lastValidBlockHeight }, justSent, {
-          looks: Math.max(1, Math.ceil(confirmTimeoutMs / LOOK_EVERY_MS)),
-          everyMs: LOOK_EVERY_MS,
-          sleep,
+          more: () => Date.now() < deadline,
+          sleep: options.sleep,
         });
         if (decided.outcome === "landed") return { ok: true, signature };
         if (decided.outcome === "not-landed" && decided.why === "refused") {

@@ -4,7 +4,10 @@ import type { GetBlockHeightApi, GetSignatureStatusesApi, Rpc, Signature } from 
  * What the chain says of a signature it has seen. Only a confirmed or finalized answer is final: a status seen before that,
  * a success or a refusal, may be on a fork that is dropped, and the transaction can still land, or land differently.
  */
-export type SeenStatus = { seen: "unconfirmed" } | { seen: "landed" } | { seen: "refused"; err: unknown };
+export type SeenStatus =
+  | { status: "unconfirmed" }
+  | { status: "landed" }
+  | { status: "refused"; err: unknown };
 
 /** A transaction that was signed and may have been sent. Without its last valid block height it can never be called expired. */
 export type Attempt = { signature: string; lastValidBlockHeight?: bigint };
@@ -29,13 +32,13 @@ export function seenStatus(
 ): SeenStatus | undefined {
   if (!status) return undefined;
   if (status.confirmationStatus !== "confirmed" && status.confirmationStatus !== "finalized")
-    return { seen: "unconfirmed" };
-  return status.err ? { seen: "refused", err: status.err } : { seen: "landed" };
+    return { status: "unconfirmed" };
+  return status.err ? { status: "refused", err: status.err } : { status: "landed" };
 }
 
-const decided = (status: SeenStatus): AttemptOutcome => {
-  if (status.seen === "landed") return { outcome: "landed" };
-  if (status.seen === "refused") return { outcome: "not-landed", why: "refused", err: status.err };
+const outcomeOf = (seen: SeenStatus): AttemptOutcome => {
+  if (seen.status === "landed") return { outcome: "landed" };
+  if (seen.status === "refused") return { outcome: "not-landed", why: "refused", err: seen.err };
   return { outcome: "unknown", seen: true };
 };
 
@@ -44,27 +47,52 @@ const decided = (status: SeenStatus): AttemptOutcome => {
  * blockhash has expired and one more read still does not show it, since it may have landed between the two reads.
  */
 export async function resolveAttempt(attempt: Attempt, chain: AttemptChain): Promise<AttemptOutcome> {
-  const status = await chain.status(attempt.signature);
-  if (status) return decided(status);
+  const first = await chain.status(attempt.signature);
+  if (first) return outcomeOf(first);
   const { lastValidBlockHeight } = attempt;
   if (lastValidBlockHeight === undefined || (await chain.blockHeight()) <= lastValidBlockHeight)
     return { outcome: "unknown", seen: false };
   const again = await chain.status(attempt.signature);
-  return again ? decided(again) : { outcome: "not-landed", why: "expired" };
+  return again ? outcomeOf(again) : { outcome: "not-landed", why: "expired" };
 }
 
-/** Looks at an attempt up to `looks` times, `everyMs` apart, until the chain decides it. Still unknown after the last look: unknown. */
+const LOOK_EVERY_MS = 1000;
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** How long to keep looking at an attempt the chain has not decided. */
+export type AttemptWait = {
+  /** Whether to look again after `looks` looks that left it unknown: a number of looks, or a deadline. */
+  more: (looks: number) => boolean;
+  /**
+   * A look the chain could not answer (a read threw) says nothing about the attempt: with this, it is asked again `everyMs`
+   * later, and the read's error is thrown only after `most` such looks in a row. Without it the first one throws.
+   */
+  failedLooks?: { most: number; everyMs: number };
+  /** Replaces the wait between two looks; for tests. */
+  sleep?: (ms: number) => Promise<void>;
+};
+
+/** Looks at an attempt once a second until the chain decides it or `wait.more` says to stop: then it is still unknown. */
 export async function waitForAttempt(
   attempt: Attempt,
   chain: AttemptChain,
-  wait: { looks: number; everyMs: number; sleep: (ms: number) => Promise<void> },
+  wait: AttemptWait,
 ): Promise<AttemptOutcome> {
-  let outcome = await resolveAttempt(attempt, chain);
-  for (let look = 1; look < wait.looks && outcome.outcome === "unknown"; look++) {
-    await wait.sleep(wait.everyMs);
-    outcome = await resolveAttempt(attempt, chain);
+  const sleep = wait.sleep ?? realSleep;
+  let failed = 0;
+  for (let looks = 1; ; looks++) {
+    let outcome: AttemptOutcome;
+    try {
+      outcome = await resolveAttempt(attempt, chain);
+      failed = 0;
+    } catch (error) {
+      if (!wait.failedLooks || ++failed >= wait.failedLooks.most) throw error;
+      await sleep(wait.failedLooks.everyMs);
+      continue;
+    }
+    if (outcome.outcome !== "unknown" || !wait.more(looks)) return outcome;
+    await sleep(LOOK_EVERY_MS);
   }
-  return outcome;
 }
 
 /**

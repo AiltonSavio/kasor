@@ -99,11 +99,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
 
   const justSent = rpcAttemptChain(rpc, "recent");
   async function confirmed(signature: Signature) {
-    const decided = await waitForAttempt({ signature }, justSent, {
-      looks: 60,
-      everyMs: 1_000,
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-    });
+    const decided = await waitForAttempt({ signature }, justSent, { more: (looks) => looks < 60 });
     if (decided.outcome === "landed") return signature;
     if (decided.outcome === "not-landed" && decided.why === "refused")
       throw new Error(`transaction ${signature} failed: ${JSON.stringify(decided.err)}`);
