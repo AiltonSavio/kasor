@@ -1,7 +1,6 @@
 import { mayHaveLanded, sendAndConfirm } from "../chain";
 import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
-import { OVER_BET_SHOWN_SECONDS } from "../looseBets";
 import type { AppWallet } from "../wallet/types";
 import { placeDirectBet } from "./bets";
 import { type Order, orderTransaction } from "./client";
