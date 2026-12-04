@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { hexToRgb, type Rgb } from "@/lib/carousel";
-import { getFillingSplits } from "@/lib/packSplit/client";
-import type { SplitSummary } from "@/lib/packSplit/types";
 import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
-import { SPLIT_CARD_ART, splitCard, splitCardArt } from "@/lib/packSplit/view";
+import { SPLIT_CARD_ART, splitCardArt, splitCardLine } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { splitPackPath } from "@/lib/routes";
 
@@ -62,26 +60,12 @@ export function SplitCard({ pack }: { pack: Pack }) {
   const questions = useSplitQuestions(pack.code);
   const canSplit = (questions?.length ?? 0) > 0;
   const art = useSplitCardArt(pack.code, canSplit);
-  const [filling, setFilling] = useState<{ code: string; splits: SplitSummary[] }>();
-  useEffect(() => {
-    if (!canSplit) return;
-    let live = true;
-    void getFillingSplits(pack.code).then(
-      (splits) => live && setFilling({ code: pack.code, splits }),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [pack.code, canSplit]);
   if (!questions || !canSplit || !art) return null;
-  const card = splitCard(questions, filling?.code === pack.code ? filling.splits : []);
   return (
     <SplitCardView
       code={pack.code}
       accent={hexToRgb(accentFor(pack.price))}
-      line={card.line}
-      players={card.players}
+      line={splitCardLine(questions)}
       art={art}
     />
   );
@@ -91,13 +75,11 @@ export function SplitCardView({
   code,
   accent,
   line,
-  players,
   art,
 }: {
   code: string;
   accent: Rgb;
   line: string;
-  players: number;
   art: readonly string[];
 }) {
   return (
@@ -110,14 +92,6 @@ export function SplitCardView({
       <span className="split-card-text">
         <span className="split-card-title">Split this pack</span>
         <span className="split-card-line">{line}</span>
-        {players > 0 ? (
-          <span className="split-card-dots" aria-hidden="true">
-            {Array.from({ length: Math.min(players, 3) }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: identical dots, one per Player
-              <span key={i} className="split-card-dot" />
-            ))}
-          </span>
-        ) : null}
       </span>
       <span className="split-card-art" aria-hidden="true">
         {art.map((url, i) => (
