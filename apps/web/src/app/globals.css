@@ -9293,6 +9293,19 @@ html[data-unpinned] .tabbar {
   grid-row: 1;
 }
 
+@media (max-width: 599.98px) {
+  /* On a phone the right column is the chance's alone, so the title keeps its room. */
+  .pos-card-loan {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    margin-top: 6px;
+  }
+
+  .pos-card.has-loan .mk-odds {
+    grid-row: 1 / 3;
+  }
+}
+
 .pos-bar {
   --tone: var(--profit);
   grid-column: 1 / -1;
@@ -9343,10 +9356,10 @@ html[data-unpinned] .tabbar {
 }
 
 .mk.lead .pos-card-foot {
-  grid-column: 1;
+  grid-column: 1 / -1;
   grid-row: 4;
   gap: 14px;
-  margin: 0;
+  margin: 14px 0 0;
   font-size: 16px;
 }
 
@@ -9380,17 +9393,17 @@ html[data-unpinned] .tabbar {
 }
 
 @media (min-width: 1024px) {
-  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) {
+  :where(.pb-list:not(.home-markets-list, .pb-list-one)) > .mk:not(.lead) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
     padding-bottom: 14px;
   }
 
-  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-odds {
+  :where(.pb-list:not(.home-markets-list, .pb-list-one)) > .mk:not(.lead) .mk-odds {
     grid-column: 3;
   }
 
-  :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) .mk-sides {
+  :where(.pb-list:not(.home-markets-list, .pb-list-one)) > .mk:not(.lead) .mk-sides {
     grid-column: 4;
     grid-row: 1 / 3;
     align-self: center;
@@ -9945,6 +9958,10 @@ html[data-unpinned] .tabbar {
 @media (min-width: 1024px) {
   .pb-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pb-list.pb-list-one {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .mk.lead {

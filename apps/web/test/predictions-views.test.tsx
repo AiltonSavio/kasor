@@ -40,7 +40,7 @@ describe("Predictions' Markets and Your positions", () => {
     await act(async () => root.render(<PredictionsScreen />));
     expect(node.querySelector("h1")?.textContent).toBe("Predictions");
     expect(node.textContent).toContain("the markets");
-    await press("Your positions");
+    await press("Positions");
     expect(node.textContent).toContain("Connect a wallet to see your positions.");
     expect(node.textContent).not.toContain("the markets");
     expect(window.location.pathname).toBe("/predictions/positions");
@@ -50,7 +50,7 @@ describe("Predictions' Markets and Your positions", () => {
   });
   it("opens on the positions at their own address", async () => {
     await act(async () => root.render(<PredictionsScreen view="positions" />));
-    expect(node.querySelector('.seg-c[aria-pressed="true"]')?.textContent).toBe("Your positions");
+    expect(node.querySelector('.seg-c[aria-pressed="true"]')?.textContent).toBe("Positions");
     expect(node.textContent).toContain("Connect a wallet to see your positions.");
   });
 });

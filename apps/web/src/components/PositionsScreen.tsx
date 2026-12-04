@@ -46,9 +46,13 @@ export function PositionsSkeleton() {
 
 export function NoPositions() {
   return (
-    <div className="positions-none">
-      <p role="status">No positions yet.</p>
-      <Button href={PREDICTIONS} size="compact">
+    <div className="cards-empty mk-empty">
+      {/* biome-ignore lint/performance/noImgElement: static art, sized by its container */}
+      <img className="mk-empty-art" src="/predictions/no-positions.webp" alt="" draggable={false} />
+      <p className="empty-line" role="status">
+        No positions yet.
+      </p>
+      <Button href={PREDICTIONS} variant="primary" size="compact">
         See the markets
       </Button>
     </div>
