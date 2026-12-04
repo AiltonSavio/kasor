@@ -374,6 +374,8 @@ export function OwnedCard({
         onSelect={select}
         onBorrow={borrow}
         onBack={back}
+        pressedAt={pressedAt}
+        onPressUsed={onPressUsed}
       />
     );
 

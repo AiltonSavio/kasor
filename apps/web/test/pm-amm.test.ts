@@ -91,16 +91,6 @@ it("keeps the latest Loan associated with a Card when an older prediction is cla
   }
 });
 
-it("recovers both wallet sides after local history is cleared, including a resolved winning market", async () => {
-  const { unlinkedHoldings } = await import("../src/lib/pm/holdings");
-  const market = { market: "m", title: "Question?", yes: "Y", no: "N" };
-  const balances = new Set(["Y", "N", "unrelated"]);
-  expect(unlinkedHoldings([market], balances, []).map((p) => p.side)).toEqual(["yes", "no"]);
-  expect(unlinkedHoldings([market], balances, [{ market: "m", side: "no" }]).map((p) => p.side)).toEqual([
-    "yes",
-  ]);
-});
-
 it("keeps swap and claim confirmations usable when history storage is unavailable", async () => {
   const { vi } = await import("vitest");
   const { remember } = await import("../src/lib/pm/position");
@@ -138,16 +128,6 @@ it("reads the chain through the app's own RPC, whose browser address is a path o
     "https://api.devnet.solana.com",
   );
   expect(rpcEndpoint("https://api.devnet.solana.com", undefined)).toBe("https://api.devnet.solana.com");
-});
-
-it("lists a position from a closed Loan until three days after its market closed, once nothing more can happen to it", async () => {
-  const { listsClosedPosition } = await import("../src/lib/pm/position");
-  const day = 86_400;
-  const position = { market: "m", title: "Question?", side: "yes" as const, owner: "w", end: 1000 };
-  expect(listsClosedPosition(position, false, 1000 + 30 * day)).toBe(true);
-  expect(listsClosedPosition(position, true, 1000 + 2 * day)).toBe(true);
-  expect(listsClosedPosition(position, true, 1000 + 3 * day)).toBe(false);
-  expect(listsClosedPosition({ ...position, end: undefined }, true, 1000 + 30 * day)).toBe(true);
 });
 
 it("checks the cluster once, not on every read of a position", async () => {

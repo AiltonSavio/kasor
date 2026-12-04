@@ -3,6 +3,7 @@
 import { type Address, address } from "@solana/kit";
 import { useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { claimPress, type Press, peekPress, pressTarget } from "@/lib/arrivalPress";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
@@ -11,7 +12,6 @@ import { isJustRipped } from "@/lib/justRipped";
 import { behind, type Landed } from "@/lib/loanModel";
 import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
-import { claimPress, type Press, peekPress } from "@/lib/packSplit/seatPress";
 import { type Position, remembered } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { readMayLand } from "@/lib/readLanding";
@@ -68,13 +68,20 @@ export function CardScreen({ card }: { card: string }) {
             {
               at: "running",
               about: {
-                choice: {
-                  kind: "seat",
-                  principal: press.price,
-                  minDeadline: 0n,
-                  seat: { split: "", answer: 0 },
-                  label: "",
-                },
+                choice: press.side
+                  ? {
+                      kind: "pm",
+                      principal: press.price,
+                      minDeadline: 0n,
+                      pm: { market: "", side: press.side, minimum: 0, title: "", end: 0 },
+                    }
+                  : {
+                      kind: "seat",
+                      principal: press.price,
+                      minDeadline: 0n,
+                      seat: { split: "", answer: 0 },
+                      label: "",
+                    },
                 owed: press.price,
               },
               step: "secure",
@@ -109,13 +116,13 @@ function useArrivalPress(card: string): [Press | undefined, () => void] {
   const selectionNow = () => (trade ? parseTicketSelection(query) : undefined);
   const [press, setPress] = useState<Press | undefined>(() => {
     const s = selectionNow();
-    return s?.tab === "seat" ? peekPress(card, s) : undefined;
+    return s && pressTarget(s) ? peekPress(card, s) : undefined;
   });
   const arrive = useEffectEvent(() => {
     if (claimed.current) return;
     claimed.current = true;
     const selection = selectionNow();
-    const taken = selection?.tab === "seat" ? claimPress(card, selection) : undefined;
+    const taken = selection && pressTarget(selection) ? claimPress(card, selection) : undefined;
     setPress(taken);
     if (!taken) return;
     document.body.classList.add("borrow-arrived");

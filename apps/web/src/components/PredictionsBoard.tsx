@@ -1,19 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { formatUsdc } from "@/lib/money";
 import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
+import { POSITIONS } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
 import { ChipGlyph, MarketCard, MarketCardSkeleton, MarketChips } from "./MarketCard";
 import { NoMarkets } from "./NoMarkets";
-import { useMarkets, useSecondTick } from "./PmMarkets";
+import { useMarkets, useSecondTick } from "./useMarkets";
 
-export function PredictionsTitle({ balance }: { balance: bigint | undefined }) {
+/** The Predictions title, and the way to the Player's positions with how many are open or to claim once read. */
+export function PredictionsTitle({ positions }: { positions: number | undefined }) {
   return (
     <div className="predictions-head">
       <h1 className="terms-title">Predictions</h1>
-      {balance !== undefined && <span className="predictions-balance">{formatUsdc(balance)} USDC</span>}
+      <Button href={POSITIONS} size="small" className="positions-link">
+        Your positions
+        {positions ? <span className="positions-count">{positions}</span> : null}
+      </Button>
     </div>
   );
 }
@@ -29,23 +33,25 @@ export function MarketsFailed({ retry }: { retry: () => void }) {
   );
 }
 
-export function MarketsSkeleton() {
+export function MarketsSkeleton({ chips = true }: { chips?: boolean }) {
   return (
     <section aria-busy="true" aria-label="Loading markets" className="pb-main mk-skeleton">
-      <div className="chips-row mk-chips" aria-hidden="true">
-        <div className="chips">
-          {MARKET_CHIPS.map((c) => (
-            <span key={c.id} className={buttonClass({ size: "chip", className: "sk" })}>
-              {c.id === "all" ? null : (
-                <span className="mk-chip-sk-label">
-                  <ChipGlyph chip={c.id} />
-                </span>
-              )}
-              <span className="mk-chip-sk-label">{c.label}</span>
-            </span>
-          ))}
+      {chips && (
+        <div className="chips-row mk-chips" aria-hidden="true">
+          <div className="chips">
+            {MARKET_CHIPS.map((c) => (
+              <span key={c.id} className={buttonClass({ size: "chip", className: "sk" })}>
+                {c.id === "all" ? null : (
+                  <span className="mk-chip-sk-label">
+                    <ChipGlyph chip={c.id} />
+                  </span>
+                )}
+                <span className="mk-chip-sk-label">{c.label}</span>
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <div className="pb-list">
         {[0, 1, 2].map((i) => (
           <MarketCardSkeleton key={i} lead={i === 0} />

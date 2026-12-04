@@ -15,6 +15,7 @@ const perp = (card: string, value: bigint, pnl: bigint, owed: bigint): YoursRow 
 });
 const bet = (card: string, value: bigint, pnl: bigint, owed: bigint): YoursRow => ({
   kind: "bet",
+  reading: false,
   card,
   name: card,
   value,

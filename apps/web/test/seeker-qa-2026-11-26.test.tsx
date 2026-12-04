@@ -281,6 +281,7 @@ describe("3. a bet stays findable after its Loan is repaid or its Card is sold",
   it("its row opens the bet's own screen and says where it stands; Positions counts it while it runs", () => {
     const row: LooseBetRow = {
       kind: "loose-bet",
+      reading: false,
       card: SLOWBRO,
       loanNumber: 9n,
       name: "Slowbro",

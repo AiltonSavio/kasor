@@ -7,9 +7,9 @@ vi.mock("../src/components/usePmPosition", () => ({
 
 describe("a wallet's position on the Predictions page (ticket 98)", () => {
   it("is named by its market's short title, as the list names it", { timeout: 60_000 }, async () => {
-    const { HoldingRow } = await import("../src/components/PmWalletPositions");
+    const { HoldingCard } = await import("../src/components/PmWalletPositions");
     const known = renderToStaticMarkup(
-      <HoldingRow
+      <HoldingCard
         position={{
           market: "HX9MWR5xyBMUtqaseKMS1Jssq8z886YZVe4hYtdZshNs",
           title: "QA 46 retry after Borrow?",

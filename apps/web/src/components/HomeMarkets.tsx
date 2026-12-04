@@ -5,8 +5,8 @@ import { PREDICTIONS } from "@/lib/routes";
 import { Button } from "./Button";
 import { MarketCard, MarketCardSkeleton } from "./MarketCard";
 import { NoMarkets } from "./NoMarkets";
-import { useMarkets, useSecondTick } from "./PmMarkets";
 import { useHidden } from "./useHidden";
+import { useMarkets, useSecondTick } from "./useMarkets";
 
 const PLACES = Array.from({ length: HOME_MARKETS_WIDE }, (_, i) => i);
 

@@ -57,4 +57,21 @@ describe("whether a bet can be placed", () => {
     });
     expect(betCheck({ wallet: true, balance: usdc(5), amount: usdc(5), min: MIN })).toEqual({ kind: "ok" });
   });
+  it("with a Card paying, checks the amount against what the Card lends, not the wallet", () => {
+    const lends = { min: usdc(5), max: usdc(32.13) };
+    expect(betCheck({ wallet: true, balance: 0n, amount: usdc(10), min: MIN, lends })).toEqual({
+      kind: "ok",
+    });
+    expect(betCheck({ wallet: true, balance: undefined, amount: usdc(10), min: MIN, lends })).toEqual({
+      kind: "ok",
+    });
+    expect(betCheck({ wallet: true, balance: 0n, amount: usdc(4), min: MIN, lends })).toEqual({
+      kind: "under",
+      min: usdc(5),
+    });
+    expect(betCheck({ wallet: true, balance: 0n, amount: usdc(40), min: MIN, lends })).toEqual({
+      kind: "over",
+      max: usdc(32.13),
+    });
+  });
 });

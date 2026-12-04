@@ -3,7 +3,6 @@ import { act, type ComponentProps, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PmMarkets } from "../src/components/PmMarkets";
-import { formatDeadline } from "../src/lib/borrow";
 import type { Market } from "../src/lib/pm/market";
 import { buildTitle, ruleFor } from "../src/lib/pm/rules";
 import { defaultPredictions } from "../src/lib/ticketAddress";
@@ -58,43 +57,52 @@ afterEach(() => {
 });
 const render = (el: React.ReactElement) => act(async () => root.render(el));
 
-describe("a market's rule, clock and odds", () => {
-  it("a row shows the rule sentence, a link to check it, the time left and both prices", async () => {
-    await render(<Ticket markets={[make("a", 3 * HOUR + 12 * 60)]} />);
-    const text = node.textContent;
-    expect(text).toContain(
+describe("the ticket's markets, drawn as the Predictions screen draws them", () => {
+  it("lists each market as the Predictions screen's market card: title, time left, chance and both prices", async () => {
+    await render(<Ticket markets={[make("a", 3 * HOUR + 12 * 60), make("b", 4 * HOUR)]} />);
+    const cards = node.querySelectorAll("li.mk");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.classList.contains("lead")).toBe(true);
+    const first = cards[0]?.textContent;
+    expect(first).toContain("Will a happen?");
+    expect(first).toContain("Closes in 3h 12m");
+    expect(first).toContain("50%chance");
+    expect(first).toContain("Yes 50¢");
+    expect(first).toContain("No 50¢");
+    expect(node.querySelectorAll("li.mk a")).toHaveLength(0);
+  });
+  it("opens a market from its card, or straight on a side from its Yes or No", async () => {
+    await render(<Ticket markets={[make("a", 3 * HOUR)]} />);
+    const no = [...node.querySelectorAll<HTMLButtonElement>("li.mk button")].find((b) =>
+      b.textContent.startsWith("No"),
+    );
+    await act(async () => no?.click());
+    expect(node.querySelector(".ms-title")?.textContent).toBe("Will a happen?");
+    expect(node.querySelector('[aria-pressed="true"]')?.textContent).toMatch(/^No/);
+  });
+  it("the chosen market shows its screen's head, the short rule in the body and the data source behind Show more", async () => {
+    await render(<Ticket markets={[make("a", 5 * HOUR)]} />);
+    await act(async () => node.querySelector<HTMLButtonElement>(".mk-open")?.click());
+    expect(node.querySelector(".ms-head")).not.toBeNull();
+    expect(node.querySelector(".ms-topline")?.textContent).toContain("Closes in 5h 0m");
+    expect(node.querySelector(".ms-chance")?.textContent).toBe("50%chance");
+    const body = node.querySelector(".ms-rule-text")?.textContent;
+    expect(body).toBe(
       "Yes if more than $50,000 in USDC is paid for packs on 2026-12-01 (00:00 to 24:00 UTC). Otherwise No.",
     );
-    expect(text).toContain("Closes in 3h 12m");
-    expect(text).toContain("Yes 50.0¢");
-    expect(text).toContain("No 50.0¢");
-    const link = node.querySelector<HTMLAnchorElement>("a.rule-check");
+    const more = node.querySelector("details.mk-rule");
+    expect(more?.textContent).toContain("Data from Collector Crypt's treasury account");
+    expect(node.textContent.replace(more?.textContent ?? "", "")).not.toContain("treasury");
+    const link = more?.querySelector<HTMLAnchorElement>("a.rule-check");
     expect(link?.href).toBe(RULE?.verifyUrl);
     expect(link?.rel).toContain("noreferrer");
     expect(link?.textContent).toBe("Check it");
-    expect(node.querySelectorAll("button a, a button")).toHaveLength(0);
-  });
-  it("a row shows the closing time as well as the countdown", async () => {
-    const m = make("a", 3 * HOUR + 12 * 60);
-    await render(<Ticket markets={[m]} />);
-    expect(node.querySelector(".predict-chip")?.textContent).toBe(
-      `Closes in 3h 12m · ${formatDeadline(BigInt(m.end))}`,
-    );
   });
   it("a market with no rule shows no rule line", async () => {
     await render(<Ticket markets={[make("a", 3 * HOUR, false)]} />);
+    await act(async () => node.querySelector<HTMLButtonElement>(".mk-open")?.click());
     expect(node.querySelector(".rule-check")).toBeNull();
-  });
-  it("the chosen market shows the rule, its source, the clock and the odds", async () => {
-    await render(<Ticket markets={[make("a", 5 * HOUR)]} />);
-    await act(async () => node.querySelector<HTMLButtonElement>(".predict-row")?.click());
-    const text = node.textContent;
-    expect(text).toContain("Yes if more than $50,000");
-    expect(text).toContain("Data from Collector Crypt's treasury account");
-    expect(text).not.toMatch(/\.\.|\. \./);
-    expect(text).toContain("Closes in 5h 0m");
-    expect(node.querySelector("a.rule-check")).not.toBeNull();
-    expect(text).toContain("Yes");
+    expect(node.querySelector(".ms-rule-text")).toBeNull();
   });
 });
 

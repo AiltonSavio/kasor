@@ -98,6 +98,8 @@ export function TradeTicket({
   pmFixture,
   selection,
   onSelect,
+  pressedAt,
+  onPressUsed,
 }: {
   reveal: Reveal;
   limits: Limits;
@@ -109,6 +111,9 @@ export function TradeTicket({
   pmFixture?: { markets: Market[]; now: bigint; network?: Network };
   selection?: TradeSelection;
   onSelect?: (selection: TradeSelection) => void;
+  /** A bet's amount chosen on the market's own sheet: the Predictions tab places it on arrival. */
+  pressedAt?: bigint;
+  onPressUsed?: () => void;
   preview?: {
     tab?: Tab;
     feed: FeedState;
@@ -162,6 +167,7 @@ export function TradeTicket({
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
   const [amountText, setAmountText] = useState(() => {
+    if (pressedAt !== undefined) return formatAmount(pressedAt);
     const first = rangeFor(tab);
     return first ? formatAmount(quickAmount(first, 0.5)) : "";
   });
@@ -616,6 +622,11 @@ export function TradeTicket({
                 busy={busy}
                 deadlineInfo={deadlineInfo}
                 onBackToPerps={() => setTab("perps")}
+                press={
+                  pressedAt !== undefined && onPressUsed
+                    ? { amount: pressedAt, used: onPressUsed }
+                    : undefined
+                }
                 selection={choice}
                 onSelect={choose}
                 amount={principal}

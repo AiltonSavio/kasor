@@ -5,6 +5,7 @@ export const TERMS = "/terms";
 export const TERMS_RISKS_ID = "risks";
 export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
 export const PREDICTIONS = "/predictions";
+export const POSITIONS = `${PREDICTIONS}/positions`;
 export const marketPath = (market: string) => `${PREDICTIONS}/${encodeURIComponent(market)}`;
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
@@ -25,6 +26,7 @@ export type Route =
   | { name: "split"; split: string }
   | { name: "split-pack"; code: string }
   | { name: "predictions" }
+  | { name: "positions" }
   | { name: "market"; market: string }
   | { name: "unknown" };
 
@@ -36,6 +38,7 @@ export function parseRoute(path: string): Route {
   if (clean === CHECK_WALLET) return { name: "check-wallet" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };
   if (first === "predictions" && parts.length === 1) return { name: "predictions" };
+  if (first === "predictions" && second === "positions" && parts.length === 2) return { name: "positions" };
   if (first === "predictions" && second && parts.length === 2) return { name: "market", market: second };
   if (first === "cards" && parts.length === 1) return { name: "cards" };
   if (first === "cards" && second && parts.length === 2) return { name: "card", card: second };

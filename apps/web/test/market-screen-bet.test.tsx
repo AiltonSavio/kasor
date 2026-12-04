@@ -19,6 +19,7 @@ vi.mock("../src/components/WalletContext", () => ({
 }));
 vi.mock("../src/components/useFunds", () => ({ MAINNET: false, useFunds: () => ({ balance: 40_000_000n }) }));
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
+vi.mock("../src/components/useBetFunding", () => ({ useBetFunding: () => undefined }));
 vi.mock("../src/lib/pm/position", () => ({ betWithOwnUsdc: mocks.bet }));
 vi.mock("../src/components/PmWalletPositions", async () => {
   const { useEffect } = await import("react");
