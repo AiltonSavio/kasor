@@ -7,7 +7,7 @@ import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/
 import { rpc } from "@/lib/chain";
 import { CC_API, COLLECTION, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
-import { checkedInVerdict } from "../packCoreVerdicts";
+import { splitHandoverShare } from "../packCoreVerdicts";
 import { currentPacks } from "../packs";
 import { collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
@@ -70,7 +70,7 @@ export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<Ope
       server,
       usdcMint: USDC_MINT,
       packs: currentPacks,
-      coreShare: (code) => checkedInVerdict(NETWORK, code, false)?.share,
+      handoverShare: (code) => splitHandoverShare(NETWORK, code),
       pulls: mainnetPulls(),
       stock: (code) => checkedInStock(NETWORK, code),
       staleStock,

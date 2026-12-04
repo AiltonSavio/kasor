@@ -27,3 +27,16 @@ export function checkedInFranchise(
 ): number | undefined {
   return table[network]?.[code]?.franchise;
 }
+
+/**
+ * The share of a pack's pulls a Pack Split can hand to its winner: the checked-in verdict that counts Core and pNFT Cards.
+ * It counts a Legacy NFT against the share, so a pack that gives them is under-counted, never over-counted; a compressed
+ * NFT, which no split instruction moves, counts against it too, and a pack where one was seen has no share.
+ */
+export function splitHandoverShare(
+  network: Network,
+  code: string,
+  table: CheckedInVerdicts = verdicts as CheckedInVerdicts,
+): number | undefined {
+  return checkedInVerdict(network, code, true, table)?.share;
+}

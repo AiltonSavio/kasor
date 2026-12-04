@@ -4,8 +4,6 @@ use common::split::*;
 use common::*;
 use solana_sdk::signature::{Keypair, Signer};
 
-const PRICES: [u64; 4] = [13 * USDC, 7_500_000, 2_750_000, 1_750_000];
-
 #[test]
 fn only_the_admin_creates_the_split_settings_and_only_once_the_treasury_is_set() {
     let mut w = initialized();
@@ -517,9 +515,7 @@ fn a_payment_is_refused_before_the_split_is_full_after_its_buy_window_above_the_
 }
 
 fn paid(terms: kasor::state::SplitTerms) -> (Splits, Vec<Keypair>) {
-    let mut s = splits();
-    let players = s.full_with(terms, &PRICES);
-    s.pay(0).unwrap();
+    let (mut s, players) = paid_split(terms);
     s.w.h.place_card(&split_address(0));
     (s, players)
 }
@@ -781,7 +777,7 @@ fn with_no_card_by_the_deadline_every_stake_comes_back_from_the_reserve_and_a_la
 }
 
 #[test]
-fn a_legacy_pull_is_never_confirmed() {
+fn a_legacy_card_named_to_the_core_confirmation_is_refused() {
     let (mut s, players) = paid(attested_terms());
     let ben = players[1].pubkey();
     let (mint, _, _) = place_legacy_card(&mut s.w.h);

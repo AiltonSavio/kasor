@@ -43,7 +43,11 @@ export function splitOutcomes(file: string) {
       const summary: SplitSummary = {
         ...toSummary(view),
         state: "Closed",
-        outcome: { card: confirmation.card, answer: confirmation.answer },
+        outcome: {
+          card: confirmation.card.address,
+          answer: confirmation.answer,
+          standard: confirmation.card.standard,
+        },
       };
       appendFileSync(file, `${JSON.stringify(summary)}\n`, { mode: 0o600 });
     },

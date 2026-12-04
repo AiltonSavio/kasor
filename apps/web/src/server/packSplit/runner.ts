@@ -1,3 +1,4 @@
+import type { SplitCard } from "@kasor/sdk";
 import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
 import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
@@ -24,7 +25,12 @@ export type SplitView = {
   decideDeadline: number;
 };
 
-export type Confirmation = { answer: number; card: string; deliverySignature: string; quote?: CustodyQuote };
+export type Confirmation = {
+  answer: number;
+  card: SplitCard;
+  deliverySignature: string;
+  quote?: CustodyQuote;
+};
 
 export type BuyTries = { count: number; nextAt: number; gaveUp: boolean };
 
@@ -41,10 +47,12 @@ export type SplitRunnerDeps = {
     confirm(split: SplitView, confirmation: Confirmation): Promise<string>;
     refund(split: SplitView, answer: number): Promise<string>;
     reimburse(split: SplitView, answer: number): Promise<string>;
-    releaseLateCard(split: SplitView, card: string): Promise<string>;
+    releaseLateCard(split: SplitView, card: SplitCard): Promise<string>;
     close(split: SplitView): Promise<string>;
     deliveryTransaction(signature: string): Promise<unknown>;
-    cardAt(split: SplitView, card: string): Promise<"split" | "treasury" | "unknown">;
+    /** The pulled Card and the instruction that moves it; undefined for one no split instruction moves (a compressed NFT). */
+    cardOf(card: string): Promise<SplitCard | undefined>;
+    cardAt(split: SplitView, card: SplitCard): Promise<"split" | "treasury" | "unknown">;
   };
 };
 
@@ -56,7 +64,6 @@ const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : undefin
  * split keeps, has ":open" after it.
  */
 const OPEN = ":open";
-const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
 
 export const BUY_TRIES = 3;
 export const BUY_RETRY_MS = 60_000;
@@ -140,13 +147,14 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       alert(split, "split-delivery-unproven", { card, reason: check.reason });
       return false;
     }
-    const instructions = obj(obj(obj(tx)?.transaction)?.message)?.instructions;
-    const transfer = Array.isArray(instructions) ? obj(instructions[1]) : undefined;
-    if (transfer?.programId !== CORE_PROGRAM) {
-      alert(split, "split-card-not-core", { card });
-      return false;
-    }
     return true;
+  }
+
+  /** The Card as the instruction that moves it names it, or why the split cannot hand it over. */
+  async function movable(split: SplitView, card: string) {
+    const held = await chain.cardOf(card);
+    if (!held) alert(split, "split-card-unsupported", { card });
+    return held;
   }
 
   async function confirm(split: SplitView) {
@@ -158,13 +166,15 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     if (!card) return;
     const { card: address, deliverySignature } = card;
     if (!(await proven(split, address, deliverySignature))) return;
+    const held = await movable(split, address);
+    if (!held) return;
     if (split.question === "grade" || split.question === "gen1") {
       if (!readable(split.question, card.facts)) {
         alert(split, "split-card-unreadable", { card: address });
         return;
       }
       const answer = ATTESTED_ANSWER[split.question](card.facts);
-      await chain.confirm(split, { answer, card: address, deliverySignature });
+      await chain.confirm(split, { answer, card: held, deliverySignature });
       return;
     }
     const reply = await cc.quote(split.address, address);
@@ -177,7 +187,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       return;
     }
     const answer = quotedAnswer(BigInt(quote.price), split.buybackBps, split.bounds);
-    await chain.confirm(split, { answer, card: address, deliverySignature, quote });
+    await chain.confirm(split, { answer, card: held, deliverySignature, quote });
   }
 
   async function step(split: SplitView, now: number) {
@@ -201,8 +211,10 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
         if (released.has(split.address) || now > split.decideDeadline + LATE_CARD_SECS) return;
         const card = await delivered(split);
         if (!card) return;
-        const where = await chain.cardAt(split, card.card);
-        if (where === "split") await chain.releaseLateCard(split, card.card);
+        const held = await movable(split, card.card);
+        if (!held) return;
+        const where = await chain.cardAt(split, held);
+        if (where === "split") await chain.releaseLateCard(split, held);
         if (where !== "unknown") released.add(split.address);
         return;
       }

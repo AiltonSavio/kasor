@@ -10,7 +10,7 @@ use anchor_lang::prelude::*;
 use anchor_spl::associated_token::get_associated_token_address;
 use anchor_spl::token::{CloseAccount, Mint, Token, TokenAccount, TransferChecked};
 
-fn reimburse_pool_address(mint: &Pubkey) -> Pubkey {
+pub(crate) fn reimburse_pool_address(mint: &Pubkey) -> Pubkey {
     get_associated_token_address(
         &Pubkey::find_program_address(&[REIMBURSE_SEED], &crate::ID).0,
         mint,
@@ -28,7 +28,10 @@ pub fn price_in_answer(split: &PackSplit, answer: u8, quote_price: u64) -> bool 
     scaled >= bound(i) && (last || scaled < bound(i.saturating_add(1)))
 }
 
-fn split_signs<R>(split: &PackSplit, f: impl FnOnce(&[&[u8]]) -> Result<R>) -> Result<R> {
+pub(crate) fn split_signs<R>(
+    split: &PackSplit,
+    f: impl FnOnce(&[&[u8]]) -> Result<R>,
+) -> Result<R> {
     let id = split.split_id.to_le_bytes();
     let bump = [split.bump];
     f(&[PACK_SPLIT_SEED, &id, &bump])
@@ -98,57 +101,33 @@ pub struct ConfirmDelivery<'info> {
 }
 
 pub fn confirm_delivery_handler(
-    ctx: Context<ConfirmDelivery>,
+    mut ctx: Context<ConfirmDelivery>,
     answer: u8,
     quote: Option<QuoteArgs>,
     ed25519_ix_index: u16,
     _delivery_signature: [u8; 64],
 ) -> Result<()> {
-    let now = Clock::get()?.unix_timestamp;
-    let split_key = ctx.accounts.split.key();
-    let split = &ctx.accounts.split;
-    check_keys_eq!(
-        split.server,
-        ctx.accounts.split_config.server,
-        KasorError::NotSplitServer
-    );
-    check!(split.state == SplitState::Paid, KasorError::SplitNotPaid);
-    check!(now <= split.decide_deadline, KasorError::DecideClosed);
-    check!(answer < split.answer_count, KasorError::NoSuchAnswer);
-    let holder = split
-        .answers
-        .get(usize::from(answer))
-        .map(|a| a.holder)
-        .ok_or(KasorError::NoSuchAnswer)?;
-    check_keys_eq!(holder, ctx.accounts.winner.key(), KasorError::NotTheHolder);
-
-    let card = read_card(&ctx.accounts.card)?;
-    check_keys_eq!(card.owner, split_key, KasorError::CardNotHeldBySplit);
+    let a = &ctx.accounts;
+    let now = check_answer(&a.split, &a.split_config, answer, &a.winner.key())?;
+    let card = read_card(&a.card)?;
+    check_keys_eq!(card.owner, a.split.key(), KasorError::CardNotHeldBySplit);
     check_keys_eq!(
         card.collection,
-        ctx.accounts.collection.key(),
+        a.collection.key(),
         KasorError::CollectionMismatch
     );
+    check_quote(
+        &a.split,
+        &a.config,
+        &a.cc_policy,
+        &a.instructions,
+        &a.card.key(),
+        answer,
+        quote,
+        ed25519_ix_index,
+        now,
+    )?;
 
-    if split.question_kind == QUESTION_VALUE {
-        let quote = quote.ok_or(KasorError::QuoteRequired)?;
-        check!(quote.expires_at > now, KasorError::QuoteExpired);
-        verify_quote(
-            &ctx.accounts.config,
-            &ctx.accounts.cc_policy,
-            &ctx.accounts.instructions,
-            ed25519_ix_index,
-            &split_key,
-            &ctx.accounts.card.key(),
-            &quote,
-        )?;
-        check!(
-            price_in_answer(split, answer, quote.price),
-            KasorError::AnswerOutOfRange
-        );
-    }
-
-    let a = &ctx.accounts;
     split_signs(&a.split, |seeds| {
         Transfer {
             core_program: &a.core_program.to_account_info(),
@@ -161,24 +140,106 @@ pub fn confirm_delivery_handler(
         }
         .invoke(&[seeds])
     })?;
-    move_usdc(
+    let card = a.card.key();
+    let a = &mut ctx.accounts;
+    finish_decision(
         &a.token_program,
-        &a.split,
+        &mut a.split,
+        &mut a.split_config,
         &a.reserve,
         &a.usdc_mint,
         &a.reimburse_pool,
-        a.reserve.amount,
-    )?;
+        card,
+        answer,
+    )
+}
 
-    let pot = a.split.pot;
-    let config = &mut ctx.accounts.split_config;
-    config.in_flight = config
+/// The checks every confirmation makes before it reads the Card: the server is the split's and the current one, the
+/// split is Paid and still in its decide window, and the named winner holds the answer. Returns the time it read.
+pub(crate) fn check_answer(
+    split: &PackSplit,
+    split_config: &SplitConfig,
+    answer: u8,
+    winner: &Pubkey,
+) -> Result<i64> {
+    let now = Clock::get()?.unix_timestamp;
+    check_keys_eq!(
+        split.server,
+        split_config.server,
+        KasorError::NotSplitServer
+    );
+    check!(split.state == SplitState::Paid, KasorError::SplitNotPaid);
+    check!(now <= split.decide_deadline, KasorError::DecideClosed);
+    check!(answer < split.answer_count, KasorError::NoSuchAnswer);
+    let holder = split
+        .answers
+        .get(usize::from(answer))
+        .map(|a| a.holder)
+        .ok_or(KasorError::NoSuchAnswer)?;
+    check_keys_eq!(holder, *winner, KasorError::NotTheHolder);
+    Ok(now)
+}
+
+/// A value question's answer must agree with Collector Crypt's signed Quote for this Card held by this split.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_quote(
+    split: &Account<PackSplit>,
+    config: &Config,
+    cc_policy: &AccountInfo,
+    instructions: &AccountInfo,
+    card: &Pubkey,
+    answer: u8,
+    quote: Option<QuoteArgs>,
+    ed25519_ix_index: u16,
+    now: i64,
+) -> Result<()> {
+    if split.question_kind != QUESTION_VALUE {
+        return Ok(());
+    }
+    let quote = quote.ok_or(KasorError::QuoteRequired)?;
+    check!(quote.expires_at > now, KasorError::QuoteExpired);
+    verify_quote(
+        config,
+        cc_policy,
+        instructions,
+        ed25519_ix_index,
+        &split.key(),
+        card,
+        &quote,
+    )?;
+    check!(
+        price_in_answer(split, answer, quote.price),
+        KasorError::AnswerOutOfRange
+    );
+    Ok(())
+}
+
+/// After the Card has moved: the reserve goes back to Kasor's pool, the pot leaves the in-flight total, and the split is
+/// Done with its Card and true answer.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn finish_decision<'info>(
+    token_program: &Program<'info, Token>,
+    split: &mut Account<'info, PackSplit>,
+    split_config: &mut Account<'info, SplitConfig>,
+    reserve: &Account<'info, TokenAccount>,
+    usdc_mint: &Account<'info, Mint>,
+    reimburse_pool: &Account<'info, TokenAccount>,
+    card: Pubkey,
+    answer: u8,
+) -> Result<()> {
+    move_usdc(
+        token_program,
+        split,
+        reserve,
+        usdc_mint,
+        reimburse_pool,
+        reserve.amount,
+    )?;
+    split_config.in_flight = split_config
         .in_flight
-        .checked_sub(pot)
+        .checked_sub(split.pot)
         .ok_or(KasorError::InFlightBelowZero)?;
-    let card_key = ctx.accounts.card.key();
-    let split = &mut ctx.accounts.split;
-    split.card = card_key;
+    split.card = card;
     split.true_answer = answer;
     split.state = SplitState::Done;
     Ok(())
@@ -310,13 +371,13 @@ pub struct ReleaseLateCard<'info> {
 }
 
 pub fn release_late_card_handler(ctx: Context<ReleaseLateCard>) -> Result<()> {
-    let split = &ctx.accounts.split;
-    check!(
-        split.state == SplitState::Reimbursed,
-        KasorError::NoLateCard
-    );
+    check_late(&ctx.accounts.split)?;
     let card = read_card(&ctx.accounts.card)?;
-    check_keys_eq!(card.owner, split.key(), KasorError::CardNotHeldBySplit);
+    check_keys_eq!(
+        card.owner,
+        ctx.accounts.split.key(),
+        KasorError::CardNotHeldBySplit
+    );
     check_keys_eq!(
         card.collection,
         ctx.accounts.collection.key(),
@@ -335,6 +396,15 @@ pub fn release_late_card_handler(ctx: Context<ReleaseLateCard>) -> Result<()> {
         }
         .invoke(&[seeds])
     })
+}
+
+/// A Card reaches a split after its reimbursement only to go to Kasor's Treasury.
+pub(crate) fn check_late(split: &PackSplit) -> Result<()> {
+    check!(
+        split.state == SplitState::Reimbursed,
+        KasorError::NoLateCard
+    );
+    Ok(())
 }
 
 #[derive(Accounts)]

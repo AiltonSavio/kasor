@@ -76,7 +76,7 @@ function deps(over: Partial<OpenSplitDeps> = {}) {
     server,
     usdcMint: address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr"),
     packs: async () => [POKEMON_50, ONE_PIECE_25],
-    coreShare: () => 1,
+    handoverShare: () => 1,
     stock: (code) => (code === "eionepiece_25" ? ONE_PIECE_25_STOCK : undefined),
     staleStock: () => undefined,
     pulls: async (code) => (code === "pokemon_50" ? { cards: pulls, snapshot: "snap-1" } : undefined),
@@ -225,15 +225,15 @@ describe("opening a split", () => {
     expect(records).toEqual([]);
   });
 
-  it("refuses a machine whose pulls are not Core often enough for the split to move the Card", async () => {
-    const low = deps({ coreShare: () => 0.9233 });
+  it("refuses a machine whose pulls are not often enough a Card the split can hand over", async () => {
+    const low = deps({ handoverShare: () => 0.9233 });
     expect(
       await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, low.d),
-    ).toMatchObject({ ok: false, reason: "machine-not-core" });
-    const unknown = deps({ coreShare: () => undefined });
+    ).toMatchObject({ ok: false, reason: "cards-not-handed-over" });
+    const unknown = deps({ handoverShare: () => undefined });
     expect(
       await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, unknown.d),
-    ).toMatchObject({ ok: false, reason: "machine-not-core" });
+    ).toMatchObject({ ok: false, reason: "cards-not-handed-over" });
   });
 
   it("refuses a machine the server does not offer", async () => {
@@ -348,7 +348,7 @@ describe("the questions a pack offers", () => {
   it("are none on a pack a split could not be opened on: too dear, not Core enough, not offered, or while paused", async () => {
     const small = deps({ splitConfig: async () => ({ nextSplitId: 4n, maxPot: 20n * USDC, paused: false }) });
     expect(await offeredQuestions("eionepiece_25", small.d)).toEqual([]);
-    expect(await offeredQuestions("eionepiece_25", deps({ coreShare: () => 0.9233 }).d)).toEqual([]);
+    expect(await offeredQuestions("eionepiece_25", deps({ handoverShare: () => 0.9233 }).d)).toEqual([]);
     expect(await offeredQuestions("eionepiece_100", deps().d)).toEqual([]);
     const paused = deps({
       splitConfig: async () => ({ nextSplitId: 4n, maxPot: 250n * USDC, paused: true }),

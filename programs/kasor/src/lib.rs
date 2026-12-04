@@ -253,12 +253,52 @@ pub mod kasor {
         )
     }
 
+    pub fn confirm_delivery_pnft(
+        ctx: Context<ConfirmDeliveryPnft>,
+        answer: u8,
+        quote: Option<QuoteArgs>,
+        ed25519_ix_index: u16,
+        delivery_signature: [u8; 64],
+    ) -> Result<()> {
+        instructions::split_delivery_pnft::confirm_delivery_pnft_handler(
+            ctx,
+            answer,
+            quote,
+            ed25519_ix_index,
+            delivery_signature,
+        )
+    }
+
+    pub fn confirm_delivery_legacy(
+        ctx: Context<ConfirmDeliveryLegacy>,
+        answer: u8,
+        quote: Option<QuoteArgs>,
+        ed25519_ix_index: u16,
+        delivery_signature: [u8; 64],
+    ) -> Result<()> {
+        instructions::split_delivery_legacy::confirm_delivery_legacy_handler(
+            ctx,
+            answer,
+            quote,
+            ed25519_ix_index,
+            delivery_signature,
+        )
+    }
+
     pub fn reimburse_stake(ctx: Context<ReimburseStake>, answer: u8) -> Result<()> {
         instructions::split_delivery::reimburse_stake_handler(ctx, answer)
     }
 
     pub fn release_late_card(ctx: Context<ReleaseLateCard>) -> Result<()> {
         instructions::split_delivery::release_late_card_handler(ctx)
+    }
+
+    pub fn release_late_pnft(ctx: Context<ReleaseLatePnft>) -> Result<()> {
+        instructions::split_delivery_pnft::release_late_pnft_handler(ctx)
+    }
+
+    pub fn release_late_legacy(ctx: Context<ReleaseLateLegacy>) -> Result<()> {
+        instructions::split_delivery_legacy::release_late_legacy_handler(ctx)
     }
 
     pub fn close_split(ctx: Context<CloseSplit>) -> Result<()> {

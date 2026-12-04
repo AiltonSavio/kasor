@@ -23,6 +23,8 @@ pub mod settle;
 pub mod settle_legacy;
 pub mod settle_pnft;
 pub mod split_delivery;
+pub mod split_delivery_legacy;
+pub mod split_delivery_pnft;
 pub mod update_config;
 pub mod withdraw_pool;
 
@@ -51,5 +53,7 @@ pub use settle::*;
 pub use settle_legacy::*;
 pub use settle_pnft::*;
 pub use split_delivery::*;
+pub use split_delivery_legacy::*;
+pub use split_delivery_pnft::*;
 pub use update_config::*;
 pub use withdraw_pool::*;

@@ -47,18 +47,30 @@ export async function getCreateLookupTableInstructions(input: {
   });
   const instructions: Instruction[] = [
     getCreateLookupTableInstruction({ address: lookupTable, authority, payer, recentSlot, bump }),
+    ...getExtendLookupTableInstructions({ lookupTable, authority, payer, addresses }),
   ];
-  for (let i = 0; i < addresses.length; i += ADDRESSES_PER_EXTEND) {
+  return { lookupTable, instructions };
+}
+
+/** Instructions that append `addresses` to an existing lookup table, twenty at a time; `authority` is the table's. */
+export function getExtendLookupTableInstructions(input: {
+  lookupTable: Address;
+  authority: TransactionSigner;
+  payer: TransactionSigner;
+  addresses: Address[];
+}): Instruction[] {
+  const instructions: Instruction[] = [];
+  for (let i = 0; i < input.addresses.length; i += ADDRESSES_PER_EXTEND) {
     instructions.push(
       getExtendLookupTableInstruction({
-        address: lookupTable,
-        authority,
-        payer,
-        addresses: addresses.slice(i, i + ADDRESSES_PER_EXTEND),
+        address: input.lookupTable,
+        authority: input.authority,
+        payer: input.payer,
+        addresses: input.addresses.slice(i, i + ADDRESSES_PER_EXTEND),
       }),
     );
   }
-  return { lookupTable, instructions };
+  return instructions;
 }
 
 /** The largest transaction the network accepts, in bytes. */
