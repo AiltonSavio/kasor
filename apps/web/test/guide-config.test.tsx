@@ -38,9 +38,9 @@ describe("How it works follows the Config", () => {
     answer = () => new Promise((r) => (land = r));
     const GuideStory = await guide();
     await act(async () => root.render(<GuideStory purchase={false} startAt={2} onEnd={() => {}} />));
-    expect(words()).toContain("Borrow up to 75%");
+    expect(words()).toContain("Borrow up to 90%");
     expect(words()).toContain("at most $500 a Loan");
-    expect(words()).toContain("Up to $38.25");
+    expect(words()).toContain("Up to $45.90");
 
     await act(async () =>
       land({ limits: { ...SPEC_LIMITS, maxDrawBps: 9000, feeBps: 50, maxLoan: 35_000_000n } }),
@@ -57,6 +57,6 @@ describe("How it works follows the Config", () => {
     const GuideStory = await guide();
     await act(async () => root.render(<GuideStory purchase={false} startAt={2} onEnd={() => {}} />));
     await act(async () => {});
-    expect(words()).toContain("Borrow up to 75%");
+    expect(words()).toContain("Borrow up to 90%");
   });
 });

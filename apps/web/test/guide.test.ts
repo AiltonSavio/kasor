@@ -148,7 +148,7 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
     expect(GUIDE_STEPS.map((s) => s.title)).toEqual([
       "Rip a pack, get one Card",
       "Keep it, sell it or borrow",
-      "Borrow up to 75%",
+      "Borrow up to 90%",
       "Repay, keep the Card",
       "Don't repay? It's sold",
       "If it can't be sold back",
@@ -170,7 +170,7 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
     expect(GUIDE_STEPS[2]?.figure).toMatchObject({
       kind: "borrow",
       price: "$51",
-      upTo: "Up to $38.25",
+      upTo: "Up to $45.90",
       borrowed: "$30 borrowed",
       notes: ["Fee 1% · $0.30", "Repay $30.30 by the Deadline"],
     });
@@ -204,9 +204,9 @@ describe("the steps (round 31, G1 · Spotlit object)", () => {
 describe("the figures follow the Config", () => {
   const MAINNET: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = NETWORKS.mainnet.limits;
 
-  it("a devnet build states devnet's declared Config, a mainnet build the launch Config, never 75%", () => {
+  it("a devnet build states devnet's declared Config, a mainnet build the launch Config", () => {
     expect(DECLARED_LIMITS).toMatchObject(NETWORKS.devnet.limits);
-    expect(GUIDE_STEPS[2]?.title).toBe("Borrow up to 75%");
+    expect(GUIDE_STEPS[2]?.title).toBe("Borrow up to 90%");
     expect(GUIDE_STEPS[2]?.line).toBe("Of the Buyback Price, and at most $500 a Loan.");
     expect(MAINNET).toMatchObject({ maxDrawBps: 9000, feeBps: 100, maxLoan: 35_000_000n });
     const mainnet = guideSteps(MAINNET);
@@ -219,7 +219,7 @@ describe("the figures follow the Config", () => {
     const at = (limits: typeof MAINNET) => guideSteps(limits)[2]?.figure;
     expect(at(MAINNET)).toMatchObject({ upTo: "Up to $35", cap: 35 / 51, fill: 30 / 51 });
     expect(at({ ...MAINNET, maxLoan: 500_000_000n })).toMatchObject({ upTo: "Up to $45.90", cap: 0.9 });
-    expect(at(SPEC_LIMITS)).toMatchObject({ upTo: "Up to $38.25", cap: 0.75 });
+    expect(at(SPEC_LIMITS)).toMatchObject({ upTo: "Up to $45.90", cap: 0.9 });
   });
 
   it("works the fee, what is repaid and the split out of the Config, so a new fee changes every step at once", () => {

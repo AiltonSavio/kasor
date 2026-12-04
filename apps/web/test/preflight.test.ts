@@ -88,7 +88,7 @@ describe("what can be known is settled before the Deposit is signed", () => {
   });
 
   it("refuses an amount outside what the Card allows", async () => {
-    for (const principal of [1_000_000n, 40_000_000n]) {
+    for (const principal of [1_000_000n, 50_000_000n]) {
       const { deposited, stopped } = await check({ choice: choice({ principal }) });
       expect(stopped).toMatchObject({ borrowed: false });
       expect(deposited).toBe(false);

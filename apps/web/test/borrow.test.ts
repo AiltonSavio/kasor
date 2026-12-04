@@ -34,7 +34,7 @@ describe("the walk-through (Ana, $51 Card, $30 Draw, 5x)", () => {
   });
 
   it("matches the spec's numbers", () => {
-    expect(formatUsdc(drawLimit(51_000_000n, SPEC_LIMITS).range?.max ?? 0n)).toBe("$38.25");
+    expect(formatUsdc(drawLimit(51_000_000n, SPEC_LIMITS).range?.max ?? 0n)).toBe("$45.90");
     expect(formatUsdc(s.fee)).toBe("$0.30");
     expect(formatUsdc(s.owed)).toBe("$30.30");
     expect(formatUsdc(s.position)).toBe("$150");

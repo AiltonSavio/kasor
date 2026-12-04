@@ -12,7 +12,7 @@ export const NETWORKS = {
     ccApi: "https://dev-gacha.collectorcrypt.com",
     marketApi: "https://dev-api.collectorcrypt.com",
     usdcMint: "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr",
-    limits: { maxDrawBps: 7500, feeBps: 100, maxLoan: 500_000_000n, maxOutstanding: 1_000_000_000n },
+    limits: { maxDrawBps: 9000, feeBps: 100, maxLoan: 500_000_000n, maxOutstanding: 1_000_000_000n },
   },
   mainnet: {
     rpc: undefined,

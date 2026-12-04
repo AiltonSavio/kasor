@@ -51,31 +51,31 @@ describe("the smallest Loan is $5; a perp trade still needs $10", () => {
 
   it("the spec's smallest Draw is $5", () => {
     expect(SPEC_LIMITS.minDraw).toBe(5_000_000n);
-    expect(drawLimit(small.buyback, SPEC_LIMITS).range).toEqual({ min: 5_000_000n, max: 8_130_000n });
+    expect(drawLimit(small.buyback, SPEC_LIMITS).range).toEqual({ min: 5_000_000n, max: 9_750_000n });
   });
 
   it("the Perps tab floors at $10 whatever the Config's smallest, and has no range under it", () => {
     expect(PERPS_MIN_COLLATERAL).toBe(10_000_000n);
-    expect(perpsRange({ min: 5_000_000n, max: 38_250_000n })).toEqual({ min: 10_000_000n, max: 38_250_000n });
-    expect(perpsRange({ min: 12_000_000n, max: 38_250_000n })).toEqual({
+    expect(perpsRange({ min: 5_000_000n, max: 45_900_000n })).toEqual({ min: 10_000_000n, max: 45_900_000n });
+    expect(perpsRange({ min: 12_000_000n, max: 45_900_000n })).toEqual({
       min: 12_000_000n,
-      max: 38_250_000n,
+      max: 45_900_000n,
     });
-    expect(perpsRange({ min: 5_000_000n, max: 8_130_000n })).toBeUndefined();
+    expect(perpsRange({ min: 5_000_000n, max: 9_750_000n })).toBeUndefined();
     expect(() =>
       buildIncreaseRequest({ wallet: "w", market: "SOL", principal: 9_990_000n, side: "long", leverage: 2 }),
     ).toThrow(/at least \$10/);
   });
 
   it("Predictions offers $5 up to the most", () => {
-    expect(betRange({ min: 5_000_000n, max: 8_130_000n })).toEqual({ min: 5_000_000n, max: 8_130_000n });
+    expect(betRange({ min: 5_000_000n, max: 9_750_000n })).toEqual({ min: 5_000_000n, max: 9_750_000n });
   });
 
-  it("a Card that can borrow $8.13 opens on Perps saying a trade needs $10, and points to Predictions", () => {
+  it("a Card that can borrow $9.75 opens on Perps saying a trade needs $10, and points to Predictions", () => {
     const words = ticket();
     expect(words).toContain("A trade needs at least $10");
     expect(words).toContain("Bet with Predictions");
-    expect(words).toContain("Borrow up to $8.13");
+    expect(words).toContain("Borrow up to $9.75");
     expect(words).not.toContain("Long");
     expect(words).not.toContain("too small to borrow");
     expect(words).not.toContain("Leverage");
