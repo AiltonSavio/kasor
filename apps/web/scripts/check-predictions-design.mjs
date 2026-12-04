@@ -52,6 +52,18 @@ for (const size of SIZES) {
     ["positions-none", "document.querySelector('.positions-none')"],
   ]) {
     check(`${screen} at ${size.name} draws`, await open(`/dev/screens/${screen}`, size, ready));
+    if (screen === "direct-bets" || screen === "pm-markets") {
+      const box = await tab.js(`(() => {
+        const lead = document.querySelector(".mk.lead");
+        const at = (sel) => lead.querySelector(sel).getBoundingClientRect();
+        return { title: at(".mk-title").bottom, meta: at(".mk-meta").top, chance: at(".mk-chance").top };
+      })()`);
+      check(
+        `${screen} at ${size.name}: the lead card's closing time is under its title, above its chance`,
+        box.meta >= box.title - 1 && box.meta < box.chance,
+        `title ends ${Math.round(box.title)}, time ${Math.round(box.meta)}, chance ${Math.round(box.chance)}`,
+      );
+    }
     await shot(`${screen}-${size.name}.png`);
   }
 }

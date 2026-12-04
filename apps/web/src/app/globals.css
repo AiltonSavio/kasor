@@ -9740,6 +9740,8 @@ html[data-unpinned] .tabbar {
 .bs-balance {
   margin: 0;
   color: var(--steel);
+  font-size: 15px;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
