@@ -1,3 +1,4 @@
+import type { Pack } from "@/lib/packs";
 export const SPLIT_QUESTION_IDS = ["tier", "beat-the-pack", "grade", "gen1"] as const;
 export type SplitQuestionId = (typeof SPLIT_QUESTION_IDS)[number];
 
@@ -13,8 +14,8 @@ export type QuestionPrices = {
 
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
 
-/** A split a Player holds an Answer in, with its pack's name when the pack is still offered. */
-export type SeatedSplit = { split: SplitSummary; pack?: string | undefined };
+/** A split a Player holds an Answer in, with its pack when the pack is still offered. */
+export type SeatedSplit = { split: SplitSummary; pack?: Pack | undefined };
 
 export type SplitSummary = {
   address: string;

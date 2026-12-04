@@ -159,8 +159,8 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
           <h1 className="terms-title">Your Cards</h1>
           <SplitSeatRows
             splits={[
-              { split: gradeSplit(), pack: PACK.name },
-              { split: decided, pack: "One Piece Harbor" },
+              { split: gradeSplit(), pack: PACK },
+              { split: decided, pack: PACK },
             ]}
             owner={ME}
             now={NOW}

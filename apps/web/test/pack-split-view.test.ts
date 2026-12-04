@@ -4,8 +4,8 @@ import {
   formatWait,
   MISSING_AFTER_MS,
   seatAction,
-  splitCard,
   splitCardArt,
+  splitCardLine,
   splitMissing,
   splitScreen,
 } from "../src/lib/packSplit/view";
@@ -115,24 +115,8 @@ describe("the split card under Rip (ticket 77, mockup M4)", () => {
       ],
     },
   ] as never;
-  const filling = (holders: (string | undefined)[], state = "Open") =>
-    ({ state, answers: holders.map((holder) => ({ label: "x", price: "1", holder })) }) as never;
-
-  it("names the cheapest seat on the pack and how many splits are filling, with a dot for each Player in them", () => {
-    expect(splitCard(prices, [filling(["A", undefined]), filling(["B", "C", undefined, undefined])])).toEqual(
-      {
-        line: "2 splits filling · seats from $1.43",
-        players: 3,
-      },
-    );
-  });
-
-  it("says one split, and only the cheapest seat when none is filling", () => {
-    expect(splitCard(prices, [filling(["A", undefined])]).line).toBe("1 split filling · seats from $1.43");
-    expect(splitCard(prices, [filling(["A", "B"], "Full")])).toEqual({
-      line: "Seats from $1.43",
-      players: 0,
-    });
+  it("names the cheapest seat on the pack, and nothing else", () => {
+    expect(splitCardLine(prices)).toBe("Seats from $1.43");
   });
 });
 

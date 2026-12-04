@@ -205,7 +205,7 @@ export function splitReads() {
       const mine = splitsWithSeat(player, live, outcomes.all(), Math.floor(Date.now() / 1000));
       if (mine.length === 0) return [];
       const packs = await (await opening).packs();
-      return mine.map((split) => ({ split, pack: packs.find((p) => p.code === split.machine)?.name }));
+      return mine.map((split) => ({ split, pack: packs.find((p) => p.code === split.machine) }));
     },
     async one(address: string): Promise<SplitSummary | undefined> {
       const find = async () => (await splits()).find((s) => s.address === address);

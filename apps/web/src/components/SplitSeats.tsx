@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { hexToRgb } from "@/lib/carousel";
 import { getMySplits } from "@/lib/packSplit/client";
 import type { SeatedSplit } from "@/lib/packSplit/types";
 import { seatRow } from "@/lib/packSplit/view";
+import { accentFor } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
-import { SplitIcon } from "./SplitIcon";
+import { PackArt } from "./PackArt";
 import { splitRipSeen } from "./SplitRip";
 
 const READ_EVERY_MS = 15_000;
@@ -45,29 +47,41 @@ export function SplitSeatRows({
 }) {
   const rows = splits.flatMap(({ split, pack }) => {
     const row = seatRow(split, owner, now, watched(split.address));
-    return row
-      ? [
-          {
-            ...row,
-            address: split.address,
-            pack: pack ?? "Pack Split",
-            icon: split.question ?? ("tier" as const),
-          },
-        ]
-      : [];
+    return row ? [{ ...row, address: split.address, pack }] : [];
   });
   if (rows.length === 0) return null;
   return (
-    <ul className="yours-card split-seat-rows" aria-label="Your Pack Splits">
+    <ul className="split-seat-rows" aria-label="Your Pack Splits">
       {rows.map((row) => (
         <li key={row.address}>
-          <Link className="split-seat-row" href={splitPath(row.address)}>
-            <SplitIcon name={row.icon} size={24} />
-            <span className="split-seat-row-text">
-              <span className="split-seat-row-pack">{row.pack}</span>
-              <span className="split-seat-row-answer">{row.answer}</span>
+          <Link
+            className="split-seat-row"
+            href={splitPath(row.address)}
+            style={
+              {
+                "--split-accent": hexToRgb(accentFor(row.pack?.price ?? 25)).join(" "),
+              } as React.CSSProperties
+            }
+          >
+            <span className="split-card-light" aria-hidden="true" />
+            <span className="split-seat-row-pack" aria-hidden="true">
+              {row.pack ? <PackArt pack={row.pack} accent={accentFor(row.pack.price)} /> : null}
             </span>
-            <span className="split-seat-row-line">{row.line}</span>
+            <span className="split-seat-row-text">
+              <span className="split-seat-row-name">{row.pack?.name ?? "Pack Split"}</span>
+              <span className="split-seat-row-answer">Your answer: {row.answer}</span>
+              <span className="split-seat-row-line">{row.line}</span>
+            </span>
+            <span className="split-seat-row-go" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M5 12h14M13 6l6 6-6 6"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
           </Link>
         </li>
       ))}
