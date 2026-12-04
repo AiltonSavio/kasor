@@ -10441,14 +10441,7 @@ button.split-seat:disabled {
   padding: 14px 16px 14px 20px;
   border: 1px solid rgb(var(--split-accent, 232 241 250) / 0.38);
   border-radius: var(--radius-tile);
-  background:
-    radial-gradient(120% 160% at 100% 0%, rgb(230 201 138 / 0.22), transparent 55%),
-    linear-gradient(
-      100deg,
-      rgb(var(--split-accent, 157 177 198) / 0.3),
-      rgb(var(--split-accent, 157 177 198) / 0.08) 62%
-    ),
-    var(--glass);
+  background: color-mix(in srgb, rgb(var(--split-accent, 157 177 198)) 20%, var(--glass));
   color: var(--ice);
   text-align: left;
   text-decoration: none;
