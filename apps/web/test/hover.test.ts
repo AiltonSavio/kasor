@@ -32,6 +32,8 @@ const PRESSABLE = [
   ".pack-title-link",
   "a:not([class])",
   ".story-x",
+  ".split-card",
+  ".mk-open",
 ];
 
 const STILL = [".wordmark", ".wordmark-seal"];
@@ -56,6 +58,17 @@ describe("on a desktop, everything pressable answers the pointer", () => {
   it("a selected segment or market brightens the indicator drawn over it", () => {
     expect(hoverSelectors).toContain(".segmented-c:has(.seg-c.on:hover:not(:disabled)) .seg-indicator");
     expect(hoverSelectors).toContain(".market-chips:has(.market-chip.on:hover) .market-ring");
+  });
+
+  it("a row of Yours washes behind the pointer, on top of its Card lifting", () => {
+    expect(hoverSelectors).toContain(".yours-row:hover::before");
+    expect(hoverSelectors).toContain(".yours-sold:has(.yours-stretch:hover)::before");
+  });
+
+  it("the Pack Split card fans its three Cards out, and a market card lifts its picture", () => {
+    expect(hoverSelectors).toContain(".split-card:hover:not(:active) .split-card-slab:nth-child(1)");
+    expect(hoverSelectors).toContain(".split-card:hover:not(:active) .split-card-slab:nth-child(3)");
+    expect(hoverSelectors).toContain(".mk:has(.mk-open:hover:not(:disabled, :active)) .mk-pic > *");
   });
 
   it("hover lives behind a real pointer, and movement only without reduced motion", () => {

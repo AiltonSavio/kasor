@@ -7189,6 +7189,110 @@ html[data-vt="back"]::view-transition-new(root) {
   }
 }
 
+.yours-row {
+  position: relative;
+  isolation: isolate;
+}
+
+.yours-row::before {
+  content: "";
+  position: absolute;
+  inset: 4px -8px;
+  z-index: -1;
+  border-radius: 12px;
+  background: rgb(157 177 198 / 0.08);
+  opacity: 0;
+  transition: opacity 180ms var(--ease-out);
+  pointer-events: none;
+}
+
+.split-card {
+  transition:
+    border-color 180ms var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
+}
+
+.split-card:active {
+  transform: scale(0.985);
+  transition-duration: var(--dur-press);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .yours-row:hover::before,
+  .yours-sold:has(.yours-stretch:hover)::before {
+    opacity: 1;
+  }
+
+  .split-card-light {
+    transition: filter 220ms var(--ease-out);
+  }
+
+  .split-card:hover {
+    border-color: rgb(var(--split-accent, 157 177 198) / 0.85);
+  }
+
+  .split-card:hover .split-card-light {
+    filter: brightness(1.3);
+  }
+
+  .mk {
+    transition:
+      border-color 180ms var(--ease-out),
+      background-color 180ms var(--ease-out);
+  }
+
+  .mk-title {
+    transition: color 180ms var(--ease-out);
+  }
+
+  .mk:has(.mk-open:hover:not(:disabled)) {
+    border-color: var(--line);
+    background-color: color-mix(in srgb, var(--tile) 95%, var(--ivory));
+  }
+
+  .mk:has(.mk-open:hover:not(:disabled)) .mk-title {
+    color: var(--ivory);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .split-card-slab {
+    transition:
+      translate 320ms var(--ease-out),
+      rotate 320ms var(--ease-out);
+  }
+
+  .split-card:hover:not(:active) .split-card-slab:nth-child(1) {
+    translate: -4px -4px;
+    rotate: -3deg;
+  }
+
+  .split-card:hover:not(:active) .split-card-slab:nth-child(2) {
+    translate: 0 -6px;
+  }
+
+  .split-card:hover:not(:active) .split-card-slab:nth-child(3) {
+    translate: 4px -4px;
+    rotate: 3deg;
+  }
+
+  .mk-pic > * {
+    transition:
+      translate 260ms var(--ease-out),
+      scale 260ms var(--ease-out);
+  }
+
+  .mk:has(.mk-open:hover:not(:disabled, :active)) .mk-pic > * {
+    translate: 0 -2px;
+    scale: 1.08;
+  }
+
+  .mk.lead:has(.mk-open:hover:not(:disabled, :active)) .mk-pic > * {
+    translate: 0 -6px;
+    scale: 1.03;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .seg-indicator,
   .market-ring {
@@ -10886,7 +10990,7 @@ button.split-seat:disabled {
   bottom: 0;
   width: 47%;
   max-width: 260px;
-  clip-path: inset(-18px 0 0 -40px round 0 0 26px 0);
+  clip-path: inset(-26px 0 0 -40px round 0 0 26px 0);
   pointer-events: none;
 }
 
