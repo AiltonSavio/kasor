@@ -9,6 +9,7 @@ import {
   forgetProbes,
   listPacks as listPacksFor,
   markEmpty,
+  openPacks,
   probeMachine,
 } from "../src/server/packs";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
@@ -568,5 +569,39 @@ describe("switched-off machines come from Collector Crypt's read-only status (20
     expect(codes).toContain("eibaseball_100");
     expect(codes).not.toContain("eibaseball_50");
     expect(cc.probed).not.toContain("eibaseball_50");
+  });
+});
+
+describe("the server's list of open packs, for Pack Split and the purchase price check", () => {
+  it("keeps a pack the lending list hides because this server cannot lend against its Cards", async () => {
+    const codes = parseMachines(machines).map((p) => p.code);
+    forgetPackList();
+    forgetProbes(Object.fromEntries(codes.map((code) => [code, { rippable: true, at: 50_000_000_000 }])));
+    const options = {
+      fetchFn: fakeCc(new Set()).fetchFn,
+      limiter: free,
+      now: () => 50_000_000_000,
+      coreVerdict: async (pack: { code: string }): Promise<CoreVerdict> =>
+        pack.code === "eionepiece_25"
+          ? { shown: false, share: 0.05, method: "odds" }
+          : { shown: true, share: 1, method: "odds" },
+    };
+    expect((await currentPacks(options)).map((p) => p.code)).not.toContain("eionepiece_25");
+    const open = (await openPacks(options)).map((p) => p.code);
+    expect(open).toContain("eionepiece_25");
+    expect(open).toEqual(expect.arrayContaining((await currentPacks(options)).map((p) => p.code)));
+  });
+
+  it("still leaves out a pack found empty", async () => {
+    const codes = parseMachines(machines).map((p) => p.code);
+    forgetPackList();
+    forgetProbes(Object.fromEntries(codes.map((code) => [code, { rippable: true, at: 50_000_000_000 }])));
+    markEmpty("eionepiece_25", 50_000_000_000);
+    const open = await openPacks({
+      fetchFn: fakeCc(new Set()).fetchFn,
+      limiter: free,
+      now: () => 50_000_000_000,
+    });
+    expect(open.map((p) => p.code)).not.toContain("eionepiece_25");
   });
 });

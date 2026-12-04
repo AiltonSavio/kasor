@@ -8,7 +8,7 @@ import { rpc } from "@/lib/chain";
 import { CC_API, COLLECTION, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
 import { splitHandoverShare } from "../packCoreVerdicts";
-import { currentPacks } from "../packs";
+import { openPacks } from "../packs";
 import { collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
 import { splitChain } from "./chain";
@@ -69,7 +69,7 @@ export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<Ope
     return {
       server,
       usdcMint: USDC_MINT,
-      packs: currentPacks,
+      packs: openPacks,
       handoverShare: (code) => splitHandoverShare(NETWORK, code),
       pulls: mainnetPulls(),
       stock: (code) => checkedInStock(NETWORK, code),
