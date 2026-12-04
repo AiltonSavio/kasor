@@ -84,6 +84,9 @@ jobs:
           cargo build-sbf --tools-version v1.58 --manifest-path programs/cpi_relay/Cargo.toml --sbf-out-dir target/deploy
       - name: Run full Rust LiteSVM suite
         run: cargo test -p kasor
+      - name: Disk left on the runner
+        if: always()
+        run: df -h / && du -sh target
       - name: Run SDK LiteSVM suite
         run: |
           pnpm install --frozen-lockfile

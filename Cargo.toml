@@ -13,6 +13,11 @@ expect_used = "deny"
 cast_possible_truncation = "deny"
 cast_sign_loss = "deny"
 
+# Test binaries keep file and line numbers for backtraces but no full debug info: with it the LiteSVM suite takes
+# 8.5 GB in target/debug (4.8 GB without), more than a hosted CI runner has free.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 overflow-checks = true
 opt-level = "z"
