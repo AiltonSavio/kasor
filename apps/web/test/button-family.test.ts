@@ -268,3 +268,14 @@ describe("no raw <button> outside the named list", () => {
     expect(stale, "An entry of RAW_BUTTONS that no longer matches the code: remove or fix it.").toEqual([]);
   });
 });
+
+describe("hover and a steady Profit (ticket 150)", () => {
+  it("the primary button's hover shows more than the shared 10% tint", () => {
+    expect(css).toMatch(/\.btn\.primary:hover:not\(:disabled, :active\)\s*\{[^}]*box-shadow/);
+  });
+
+  it("the big value keeps one fixed height and tabular figures, and the roll cell does not change the line height", () => {
+    expect(css).toMatch(/\.big-value\s*\{[^}]*height: 1\.05em[^}]*font-variant-numeric: tabular-nums/);
+    expect(css).toMatch(/\.roll-cell\s*\{[^}]*line-height: inherit/);
+  });
+});

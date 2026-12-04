@@ -3690,6 +3690,9 @@ body:has(.pinned-bar) {
   font-size: 44px;
   letter-spacing: -0.02em;
   line-height: 1.05;
+  height: 1.05em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .big-number.tone-profit .big-value {
@@ -6268,7 +6271,7 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   display: inline-block;
   overflow: hidden;
   vertical-align: bottom;
-  line-height: 1.15;
+  line-height: inherit;
 }
 
 .roll-in {
@@ -6972,6 +6975,13 @@ html[data-vt="back"]::view-transition-new(root) {
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled, :active) {
     background: color-mix(in srgb, var(--btn-fill) 90%, var(--ivory));
+  }
+
+  .btn.primary:hover:not(:disabled, :active) {
+    background: color-mix(in srgb, var(--btn-fill) 78%, var(--brass));
+    box-shadow:
+      0 0 0 1px var(--brass),
+      0 0 18px rgb(230 201 138 / 0.35);
   }
 
   .btn.primary.sweep:hover:not(:disabled, :active)::before {
