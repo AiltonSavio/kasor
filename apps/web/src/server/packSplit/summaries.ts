@@ -47,6 +47,7 @@ export function splitOutcomes(file: string) {
       };
       appendFileSync(file, `${JSON.stringify(summary)}\n`, { mode: 0o600 });
     },
+    all,
     byAddress: (address: string) => all().find((s) => s.address === address),
   };
 }

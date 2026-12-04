@@ -44,5 +44,5 @@ One term per thing.
 | Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT or legacy NFT token account in a Settle. |
 
 | Pack Split | Two to six Players share the price of one Pack. Each holds one Answer to a question about the Card that comes out; the Pack is bought only when every Answer is taken, and the Card goes to the holder of the true Answer (ticket 77, ADR 0006). |
-| Answer | One of a Pack Split's choices ("Gen 1 Pokémon", "PSA 10"). Its price is its share of the value the machine's last 1,000 mainnet pulls carried for it, in whole cents; the prices add up to the Pack's price. |
+| Answer | One of a Pack Split's choices ("Gen 1 Pokémon", "PSA 10"). Its price is its share of the Pack's expected value, in whole cents; the prices add up to the Pack's price. A value tier's share is the Pack's stated odds for it times the average insured value of the Cards the Pack holds in it; the other questions' shares come from the value the machine's last 1,000 mainnet pulls carried for each Answer. |
 | Reimbursement pool | Kasor's USDC that backs every paid Pack Split: if no Card is confirmed by the decide deadline, it pays every Player back, so the cost of a lost Card is Kasor's, never a Player's. |

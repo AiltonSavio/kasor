@@ -6,20 +6,18 @@ import { fetchSplitConfig, findSplitConfigPda } from "@kasor/sdk";
 import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
 import { rpc } from "@/lib/chain";
 import { CC_API, COLLECTION, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
-import type { QuestionPrices, SplitSummary } from "@/lib/packSplit/types";
+import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
 import { checkedInVerdict } from "../packCoreVerdicts";
 import { currentPacks } from "../packs";
 import { collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
 import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
-import { MIN_CORE_SHARE, type OpenSplitDeps } from "./open";
-import { answerOdds, priceQuestion, type QuestionId, splitQuestion } from "./pricing";
-
-const QUESTION_IDS: readonly QuestionId[] = ["gen1", "beat-the-pack", "grade", "tier"];
-
+import { type OpenSplitDeps, offeredQuestions } from "./open";
+import { checkedInStock } from "./packStock";
 import { buyTriesFile, splitRecords } from "./records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
+import { splitsWithSeat } from "./seats";
 import { splitOutcomes, toSummary } from "./summaries";
 
 export const TICK_MS = 15_000;
@@ -52,6 +50,13 @@ type Lane = {
 };
 const slot = globalThis as unknown as { [KEY]?: Lane };
 
+const toldStale = new Set<string>();
+function staleStock(code: string) {
+  if (toldStale.has(code)) return;
+  toldStale.add(code);
+  alert("pack-stock-stale", { code, fix: "run scripts/read-pack-stock.ts" });
+}
+
 let deps: Promise<OpenSplitDeps> | undefined;
 
 export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<OpenSplitDeps> | undefined {
@@ -67,6 +72,8 @@ export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<Ope
       packs: currentPacks,
       coreShare: (code) => checkedInVerdict(NETWORK, code, false)?.share,
       pulls: mainnetPulls(),
+      stock: (code) => checkedInStock(NETWORK, code),
+      staleStock,
       splitConfig: async () => {
         const c = (await fetchSplitConfig(rpc, splitConfig)).data;
         return { nextSplitId: c.nextSplitId, maxPot: c.maxPot, paused: c.paused };
@@ -151,6 +158,21 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   console.log(JSON.stringify({ level: "info", msg: "pack-split-runner-on", everyMs: TICK_MS }));
 }
 
+const CONFIG_FOR_MS = 30_000;
+let config: { at: number; value: ReturnType<OpenSplitDeps["splitConfig"]> } | undefined;
+
+/** The split settings for a price list: read at most every 30 s, since every pack screen asks. Opening reads them fresh. */
+function configFor(deps: OpenSplitDeps) {
+  if (!config || Date.now() - config.at > CONFIG_FOR_MS) {
+    const value = deps.splitConfig();
+    value.catch(() => {
+      config = undefined;
+    });
+    config = { at: Date.now(), value };
+  }
+  return config.value;
+}
+
 const READ_FOR_MS = 5_000;
 let read: { at: number; splits: Promise<SplitView[]> } | undefined;
 
@@ -172,31 +194,17 @@ export function splitReads() {
   return {
     async prices(code: string): Promise<QuestionPrices[]> {
       const deps = await opening;
-      const machine = (await deps.packs()).find((p) => p.code === code);
-      if (!machine || (deps.coreShare(code) ?? 0) < MIN_CORE_SHARE) return [];
-      const history = await deps.pulls(code);
-      if (!history) return [];
-      const pot = BigInt(Math.round(machine.price * 1_000_000));
-      return QUESTION_IDS.flatMap((id) => {
-        const question = splitQuestion(id, machine);
-        const prices = priceQuestion(question, history.cards, pot);
-        if (!prices) return [];
-        const odds = answerOdds(question, history.cards);
-        return [
-          {
-            id,
-            title: question.title,
-            answers: question.answers.map((label, i) => ({
-              label,
-              price: String(prices[i]),
-              odds: odds[i] ?? 0,
-            })),
-          },
-        ];
-      });
+      return offeredQuestions(code, { ...deps, splitConfig: () => configFor(deps) });
     },
     async open(code: string): Promise<SplitSummary[]> {
       return (await splits()).filter((s) => s.machine === code && s.state === "Open").map(toSummary);
+    },
+    async mine(player: string): Promise<SeatedSplit[]> {
+      const live = (await splits()).map(toSummary);
+      const mine = splitsWithSeat(player, live, outcomes.all(), Math.floor(Date.now() / 1000));
+      if (mine.length === 0) return [];
+      const packs = await (await opening).packs();
+      return mine.map((split) => ({ split, pack: packs.find((p) => p.code === split.machine)?.name }));
     },
     async one(address: string): Promise<SplitSummary | undefined> {
       const live = (await splits()).find((s) => s.address === address);

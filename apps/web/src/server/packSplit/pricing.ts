@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Pack } from "@/lib/packs";
 import { type CardFacts, GEN1, gen1Answer, gradeAnswer, readable, valueAnswer } from "./answers";
 
@@ -14,9 +15,12 @@ export function priceAnswers(input: {
   for (const pull of input.pulls) {
     if (pull.answer >= 0 && pull.answer < answers) totals[pull.answer] += BigInt(Math.round(pull.valueCents));
   }
-  const total = totals.reduce((a, b) => a + b, 0n);
-  if (total === 0n) throw new Error("No pulls to price this question from.");
+  if (totals.every((t) => t === 0n)) throw new Error("No pulls to price this question from.");
+  return shareOut(totals, pot, floor);
+}
 
+/** The pot shared by each answer's weight, no answer under the floor, adding up to the pot exactly. */
+function shareOut(totals: readonly bigint[], pot: bigint, floor: bigint): bigint[] {
   const atFloor = totals.map(() => false);
   let prices: bigint[] = [];
   for (;;) {
@@ -139,9 +143,12 @@ function toCents(prices: bigint[], pot: bigint): bigint[] {
 export function answerOdds(question: SplitQuestion, pulls: readonly CardFacts[]): number[] {
   const id = question.id;
   const counted = id === "grade" || id === "gen1" ? pulls.filter((card) => readable(id, card)) : pulls;
-  const counts = question.answers.map(
-    (_, i) => counted.filter((card) => question.answerOf(card) === i).length,
+  return wholePercents(
+    question.answers.map((_, i) => counted.filter((card) => question.answerOf(card) === i).length),
   );
+}
+
+function wholePercents(counts: readonly number[]): number[] {
   const total = counts.reduce((a, b) => a + b, 0);
   if (total === 0) return counts.map(() => 0);
   const exact = counts.map((n) => (100 * n) / total);
@@ -152,4 +159,80 @@ export function answerOdds(question: SplitQuestion, pulls: readonly CardFacts[])
     .sort((a, b) => b.r - a.r || a.i - b.i);
   for (const { i } of byRemainder.slice(0, spare)) odds[i] += 1;
   return odds;
+}
+
+/** A pack's whole stock as read on `date`: per tier, how many Cards it held, where its range started and their average insured value. */
+export type StockValues = { date: string; tiers: { n: number; from: number; meanCents: number }[] };
+export type PullHistory = { cards: CardFacts[]; snapshot: string };
+export type Offered = { prices: bigint[]; odds: number[]; snapshot: string };
+
+export const EV_TOLERANCE = 0.02;
+export const STOCK_TOLERANCE = 0.05;
+
+/** Whether a pack's stated odds times its stock's tier averages still add up to the expected value it states. */
+export function stockMatchesEv(odds: readonly number[], stock: StockValues, ev: number | undefined): boolean {
+  if (ev === undefined || ev <= 0 || stock.tiers.length !== odds.length) return false;
+  const expected = odds.reduce((sum, o, i) => sum + (o * (stock.tiers[i]?.meanCents ?? 0)) / 100, 0);
+  return Math.abs(expected - ev) <= ev * EV_TOLERANCE;
+}
+
+/** A question's prices on a pack, or undefined when it is not offered there (ADR 0006: tier from stock, the rest from pulls). */
+export function offeredQuestion(
+  id: QuestionId,
+  machine: Pick<Pack, "price" | "tiers" | "ev">,
+  pot: bigint,
+  sources: { pulls?: PullHistory | undefined; stock?: StockValues | undefined },
+): Offered | undefined {
+  if (id === "tier") return sources.stock && tierFromStock(machine, pot, sources.stock);
+  if (!sources.pulls) return undefined;
+  const question = splitQuestion(id, machine);
+  const prices = priceQuestion(question, sources.pulls.cards, pot);
+  return (
+    prices && { prices, odds: answerOdds(question, sources.pulls.cards), snapshot: sources.pulls.snapshot }
+  );
+}
+
+/**
+ * Whether a stock reading still describes the pack: every tier's range starts where it did (those edges decide the
+ * split), no tier's count has moved 5% (so no tier's average has moved far), and the total still matches the stated
+ * expected value.
+ */
+function stockIsCurrent(machine: Pick<Pack, "tiers" | "ev">, stock: StockValues): boolean {
+  const { tiers, ev } = machine;
+  return (
+    stock.tiers.length === tiers.length &&
+    tiers.every((t, i) => {
+      const read = stock.tiers[i];
+      return (
+        read !== undefined && read.from === t.from && Math.abs(t.stock - read.n) <= read.n * STOCK_TOLERANCE
+      );
+    }) &&
+    stockMatchesEv(
+      tiers.map((t) => t.odds),
+      stock,
+      ev,
+    )
+  );
+}
+
+function tierFromStock(
+  machine: Pick<Pack, "tiers" | "ev">,
+  pot: bigint,
+  stock: StockValues,
+): Offered | undefined {
+  const { tiers } = machine;
+  if (!stockIsCurrent(machine, stock)) return undefined;
+  if (tiers.some((t, i) => t.odds <= 0 || (stock.tiers[i]?.n ?? 0) <= 0)) return undefined;
+  const millionths = tiers.map((t) => Math.round(t.odds * 1_000_000));
+  const weights = tiers.map((_, i) => BigInt(millionths[i] ?? 0) * BigInt(stock.tiers[i]?.meanCents ?? 0));
+  const read = stock.tiers.map((t) => `${t.n}:${t.from}:${t.meanCents}`).join(",");
+  const snapshot = createHash("sha256")
+    .update(`stock|${stock.date}|${read}|${millionths.join(",")}`)
+    .digest("hex")
+    .slice(0, 32);
+  return {
+    prices: toCents(shareOut(weights, pot, (pot * FLOOR_BPS) / 10_000n), pot),
+    odds: wholePercents(millionths),
+    snapshot,
+  };
 }

@@ -105,6 +105,8 @@ export type Pack = {
   buybackPct: number;
   isPublic: boolean;
   tiers: Tier[];
+  /** Collector Crypt's stated expected value of one pull, in dollars. */
+  ev?: number;
   coreShare?: number;
   coreShareFrom?: "pulls" | "odds";
   unsupportedObserved?: true;
@@ -148,6 +150,7 @@ export function parseMachines(body: unknown): Pack[] {
         buybackPct: num(m.instantBuyback) ?? 0,
         isPublic: m.public === true,
         tiers,
+        ...(num(m.ev) === undefined ? {} : { ev: num(m.ev) }),
       },
     ];
   });

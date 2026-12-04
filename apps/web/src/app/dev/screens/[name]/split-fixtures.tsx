@@ -1,9 +1,11 @@
 "use client";
 
 import { address } from "@solana/kit";
+import { SiteHeader } from "@/components/SiteHeader";
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
 import { SplitResult, SplitRunning } from "@/components/SplitPage";
 import type { SplitPayFixture } from "@/components/SplitPanel";
+import { SplitSeatRows } from "@/components/SplitSeats";
 import { useWallet, WalletContext } from "@/components/WalletContext";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { QuestionPrices } from "@/lib/packSplit/types";
@@ -21,6 +23,7 @@ const SPLIT_FIXTURES = [
   "split-won",
   "split-lost",
   "split-decided",
+  "yours-split-seats",
 ] as const;
 type SplitFixtureName = (typeof SPLIT_FIXTURES)[number];
 
@@ -143,6 +146,30 @@ export function SplitFixture({ name }: { name: SplitFixtureName }) {
 }
 
 function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: string }) {
+  if (name === "yours-split-seats") {
+    const decided = gradeSplit({
+      address: "Split2222222222222222222222222222222222222",
+      state: "Closed",
+      outcome: { card: CARD, answer: 1 },
+    });
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <h1 className="terms-title">Your Cards</h1>
+          <SplitSeatRows
+            splits={[
+              { split: gradeSplit(), pack: PACK.name },
+              { split: decided, pack: "One Piece Harbor" },
+            ]}
+            owner={ME}
+            now={NOW}
+            watched={() => false}
+          />
+        </main>
+      </div>
+    );
+  }
   if (name === "split-choose" || name === "split-choose-pay") {
     return (
       <SplitPackFrame code={PACK.code}>

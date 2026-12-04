@@ -766,6 +766,11 @@
       "name": "split-decided",
       "path": "/dev/screens/split-decided",
       "waitFor": ".split-verdict"
+    },
+    {
+      "name": "yours-split-seats",
+      "path": "/dev/screens/yours-split-seats",
+      "waitFor": ".split-seat-row"
     }
   ]
 }

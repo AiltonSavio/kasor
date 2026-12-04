@@ -1,0 +1,830 @@
+{
+  "devnet": {
+    "pokemon_25": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 845,
+          "from": 13,
+          "meanCents": 2078
+        },
+        {
+          "n": 2004,
+          "from": 30,
+          "meanCents": 4199
+        },
+        {
+          "n": 3171,
+          "from": 55,
+          "meanCents": 8660
+        },
+        {
+          "n": 660,
+          "from": 125,
+          "meanCents": 25772
+        }
+      ]
+    },
+    "eipokemon_25": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 573,
+          "from": 12.5,
+          "meanCents": 1850
+        },
+        {
+          "n": 1745,
+          "from": 25,
+          "meanCents": 3797
+        },
+        {
+          "n": 1586,
+          "from": 50,
+          "meanCents": 5897
+        },
+        {
+          "n": 811,
+          "from": 125,
+          "meanCents": 54456
+        }
+      ]
+    },
+    "pokemon_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 2111,
+          "from": 30,
+          "meanCents": 4459
+        },
+        {
+          "n": 2134,
+          "from": 60,
+          "meanCents": 8491
+        },
+        {
+          "n": 526,
+          "from": 110,
+          "meanCents": 12913
+        },
+        {
+          "n": 1204,
+          "from": 250,
+          "meanCents": 137161
+        }
+      ]
+    },
+    "eipokemon_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 1654,
+          "from": 25,
+          "meanCents": 3854
+        },
+        {
+          "n": 690,
+          "from": 50,
+          "meanCents": 5609
+        },
+        {
+          "n": 823,
+          "from": 100,
+          "meanCents": 10973
+        },
+        {
+          "n": 704,
+          "from": 250,
+          "meanCents": 199070
+        }
+      ]
+    },
+    "eipokemon_100": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 1621,
+          "from": 50,
+          "meanCents": 6491
+        },
+        {
+          "n": 823,
+          "from": 100,
+          "meanCents": 10973
+        },
+        {
+          "n": 141,
+          "from": 200,
+          "meanCents": 25788
+        },
+        {
+          "n": 1064,
+          "from": 500,
+          "meanCents": 201902
+        }
+      ]
+    },
+    "eipokemon_250": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 258,
+          "from": 125,
+          "meanCents": 16983
+        },
+        {
+          "n": 173,
+          "from": 250,
+          "meanCents": 30818
+        },
+        {
+          "n": 615,
+          "from": 500,
+          "meanCents": 77165
+        },
+        {
+          "n": 1062,
+          "from": 1250,
+          "meanCents": 304060
+        }
+      ]
+    },
+    "eipokemon_1000": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 537,
+          "from": 500,
+          "meanCents": 72866
+        },
+        {
+          "n": 285,
+          "from": 1000,
+          "meanCents": 131676
+        },
+        {
+          "n": 325,
+          "from": 2000,
+          "meanCents": 351821
+        },
+        {
+          "n": 212,
+          "from": 5000,
+          "meanCents": 1293833
+        }
+      ]
+    },
+    "eipokemon_2500": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 271,
+          "from": 1250,
+          "meanCents": 148353
+        },
+        {
+          "n": 389,
+          "from": 2500,
+          "meanCents": 379460
+        },
+        {
+          "n": 122,
+          "from": 5000,
+          "meanCents": 689070
+        },
+        {
+          "n": 86,
+          "from": 12500,
+          "meanCents": 2835157
+        }
+      ]
+    },
+    "eionepiece_25": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 267,
+          "from": 12.5,
+          "meanCents": 1855
+        },
+        {
+          "n": 64,
+          "from": 25,
+          "meanCents": 3344
+        },
+        {
+          "n": 93,
+          "from": 50,
+          "meanCents": 5182
+        },
+        {
+          "n": 793,
+          "from": 125,
+          "meanCents": 23825
+        }
+      ]
+    },
+    "onepiece_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 437,
+          "from": 25,
+          "meanCents": 3869
+        },
+        {
+          "n": 788,
+          "from": 50,
+          "meanCents": 7301
+        },
+        {
+          "n": 917,
+          "from": 100,
+          "meanCents": 17642
+        },
+        {
+          "n": 295,
+          "from": 250,
+          "meanCents": 119912
+        }
+      ]
+    },
+    "eionepiece_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 378,
+          "from": 25,
+          "meanCents": 3428
+        },
+        {
+          "n": 403,
+          "from": 50,
+          "meanCents": 5712
+        },
+        {
+          "n": 465,
+          "from": 100,
+          "meanCents": 14791
+        },
+        {
+          "n": 223,
+          "from": 250,
+          "meanCents": 82368
+        }
+      ]
+    },
+    "eionepiece_100": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 563,
+          "from": 50,
+          "meanCents": 6526
+        },
+        {
+          "n": 278,
+          "from": 100,
+          "meanCents": 13283
+        },
+        {
+          "n": 409,
+          "from": 200,
+          "meanCents": 24430
+        },
+        {
+          "n": 180,
+          "from": 500,
+          "meanCents": 139362
+        }
+      ]
+    },
+    "eionepiece_250": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 275,
+          "from": 125,
+          "meanCents": 18219
+        },
+        {
+          "n": 160,
+          "from": 250,
+          "meanCents": 35312
+        },
+        {
+          "n": 41,
+          "from": 500,
+          "meanCents": 71955
+        },
+        {
+          "n": 358,
+          "from": 1250,
+          "meanCents": 214630
+        }
+      ]
+    },
+    "eionepiece_1000": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 275,
+          "from": 500,
+          "meanCents": 70046
+        },
+        {
+          "n": 65,
+          "from": 1000,
+          "meanCents": 126285
+        },
+        {
+          "n": 67,
+          "from": 2000,
+          "meanCents": 269240
+        },
+        {
+          "n": 43,
+          "from": 5000,
+          "meanCents": 915539
+        }
+      ]
+    },
+    "eionepiece_2500": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 280,
+          "from": 1250,
+          "meanCents": 155064
+        },
+        {
+          "n": 65,
+          "from": 2500,
+          "meanCents": 337711
+        },
+        {
+          "n": 32,
+          "from": 5000,
+          "meanCents": 874145
+        },
+        {
+          "n": 20,
+          "from": 12500,
+          "meanCents": 2084599
+        }
+      ]
+    },
+    "eiriftbound_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 256,
+          "from": 25,
+          "meanCents": 3544
+        },
+        {
+          "n": 137,
+          "from": 50,
+          "meanCents": 6247
+        },
+        {
+          "n": 153,
+          "from": 100,
+          "meanCents": 14957
+        },
+        {
+          "n": 375,
+          "from": 250,
+          "meanCents": 66539
+        }
+      ]
+    },
+    "eiriftbound_100": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 273,
+          "from": 50,
+          "meanCents": 7116
+        },
+        {
+          "n": 64,
+          "from": 100,
+          "meanCents": 13398
+        },
+        {
+          "n": 69,
+          "from": 200,
+          "meanCents": 26533
+        },
+        {
+          "n": 376,
+          "from": 500,
+          "meanCents": 80022
+        }
+      ]
+    },
+    "eiriftbound_250": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 273,
+          "from": 125,
+          "meanCents": 16788
+        },
+        {
+          "n": 65,
+          "from": 250,
+          "meanCents": 33253
+        },
+        {
+          "n": 165,
+          "from": 500,
+          "meanCents": 70046
+        },
+        {
+          "n": 131,
+          "from": 1250,
+          "meanCents": 229180
+        }
+      ]
+    },
+    "eiriftbound_1000": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 274,
+          "from": 500,
+          "meanCents": 68468
+        },
+        {
+          "n": 65,
+          "from": 1000,
+          "meanCents": 138720
+        },
+        {
+          "n": 24,
+          "from": 2000,
+          "meanCents": 299600
+        },
+        {
+          "n": 25,
+          "from": 5000,
+          "meanCents": 1165298
+        }
+      ]
+    },
+    "eibaseball_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 269,
+          "from": 25,
+          "meanCents": 3774
+        },
+        {
+          "n": 275,
+          "from": 50,
+          "meanCents": 7465
+        },
+        {
+          "n": 285,
+          "from": 100,
+          "meanCents": 18403
+        },
+        {
+          "n": 423,
+          "from": 250,
+          "meanCents": 88637
+        }
+      ]
+    },
+    "eibaseball_100": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 275,
+          "from": 50,
+          "meanCents": 7465
+        },
+        {
+          "n": 182,
+          "from": 100,
+          "meanCents": 16070
+        },
+        {
+          "n": 168,
+          "from": 200,
+          "meanCents": 28225
+        },
+        {
+          "n": 371,
+          "from": 500,
+          "meanCents": 112149
+        }
+      ]
+    },
+    "eibaseball_250": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 275,
+          "from": 125,
+          "meanCents": 18668
+        },
+        {
+          "n": 65,
+          "from": 250,
+          "meanCents": 37256
+        },
+        {
+          "n": 285,
+          "from": 500,
+          "meanCents": 76820
+        },
+        {
+          "n": 96,
+          "from": 1250,
+          "meanCents": 291914
+        }
+      ]
+    },
+    "eibaseball_1000": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 275,
+          "from": 500,
+          "meanCents": 75518
+        },
+        {
+          "n": 65,
+          "from": 1000,
+          "meanCents": 158020
+        },
+        {
+          "n": 26,
+          "from": 2000,
+          "meanCents": 261629
+        },
+        {
+          "n": 20,
+          "from": 5000,
+          "meanCents": 982124
+        }
+      ]
+    },
+    "eifootball_25": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 237,
+          "from": 12.5,
+          "meanCents": 1883
+        },
+        {
+          "n": 263,
+          "from": 25,
+          "meanCents": 3747
+        },
+        {
+          "n": 292,
+          "from": 50,
+          "meanCents": 7686
+        },
+        {
+          "n": 652,
+          "from": 125,
+          "meanCents": 52326
+        }
+      ]
+    },
+    "eifootball_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 263,
+          "from": 25,
+          "meanCents": 3747
+        },
+        {
+          "n": 276,
+          "from": 50,
+          "meanCents": 7471
+        },
+        {
+          "n": 290,
+          "from": 100,
+          "meanCents": 18330
+        },
+        {
+          "n": 421,
+          "from": 250,
+          "meanCents": 87844
+        }
+      ]
+    },
+    "eifootball_100": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 276,
+          "from": 50,
+          "meanCents": 7471
+        },
+        {
+          "n": 186,
+          "from": 100,
+          "meanCents": 16002
+        },
+        {
+          "n": 168,
+          "from": 200,
+          "meanCents": 28112
+        },
+        {
+          "n": 372,
+          "from": 500,
+          "meanCents": 113992
+        }
+      ]
+    },
+    "eifootball_250": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 274,
+          "from": 125,
+          "meanCents": 18735
+        },
+        {
+          "n": 64,
+          "from": 250,
+          "meanCents": 37242
+        },
+        {
+          "n": 284,
+          "from": 500,
+          "meanCents": 76598
+        },
+        {
+          "n": 97,
+          "from": 1250,
+          "meanCents": 305845
+        }
+      ]
+    },
+    "eifootball_1000": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 274,
+          "from": 500,
+          "meanCents": 75318
+        },
+        {
+          "n": 65,
+          "from": 1000,
+          "meanCents": 152692
+        },
+        {
+          "n": 27,
+          "from": 2000,
+          "meanCents": 269312
+        },
+        {
+          "n": 20,
+          "from": 5000,
+          "meanCents": 1075686
+        }
+      ]
+    },
+    "eibasketball_25": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 275,
+          "from": 12.5,
+          "meanCents": 1875
+        },
+        {
+          "n": 257,
+          "from": 25,
+          "meanCents": 3773
+        },
+        {
+          "n": 288,
+          "from": 50,
+          "meanCents": 7664
+        },
+        {
+          "n": 644,
+          "from": 125,
+          "meanCents": 51247
+        }
+      ]
+    },
+    "eibasketball_50": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 257,
+          "from": 25,
+          "meanCents": 3773
+        },
+        {
+          "n": 270,
+          "from": 50,
+          "meanCents": 7441
+        },
+        {
+          "n": 292,
+          "from": 100,
+          "meanCents": 18249
+        },
+        {
+          "n": 416,
+          "from": 250,
+          "meanCents": 86778
+        }
+      ]
+    },
+    "eibasketball_100": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 270,
+          "from": 50,
+          "meanCents": 7441
+        },
+        {
+          "n": 185,
+          "from": 100,
+          "meanCents": 15833
+        },
+        {
+          "n": 171,
+          "from": 200,
+          "meanCents": 28149
+        },
+        {
+          "n": 367,
+          "from": 500,
+          "meanCents": 113204
+        }
+      ]
+    },
+    "eibasketball_250": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 274,
+          "from": 125,
+          "meanCents": 18724
+        },
+        {
+          "n": 64,
+          "from": 250,
+          "meanCents": 37719
+        },
+        {
+          "n": 284,
+          "from": 500,
+          "meanCents": 77075
+        },
+        {
+          "n": 93,
+          "from": 1250,
+          "meanCents": 316171
+        }
+      ]
+    },
+    "eibasketball_1000": {
+      "date": "2026-12-04",
+      "tiers": [
+        {
+          "n": 274,
+          "from": 500,
+          "meanCents": 75801
+        },
+        {
+          "n": 64,
+          "from": 1000,
+          "meanCents": 153604
+        },
+        {
+          "n": 23,
+          "from": 2000,
+          "meanCents": 274355
+        },
+        {
+          "n": 20,
+          "from": 5000,
+          "meanCents": 1052522
+        }
+      ]
+    }
+  },
+  "mainnet": {}
+}

@@ -17,7 +17,13 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Pack } from "../src/lib/packs";
 import { cardFacts } from "../src/server/packSplit/answers";
-import { type OpenSplitDeps, openSplit, recordMatches, type SplitRecord } from "../src/server/packSplit/open";
+import {
+  type OpenSplitDeps,
+  offeredQuestions,
+  openSplit,
+  recordMatches,
+  type SplitRecord,
+} from "../src/server/packSplit/open";
 import fixture from "./fixtures/pack-split-pulls.json";
 
 const USDC = 1_000_000n;
@@ -36,6 +42,29 @@ const POKEMON_50 = {
   ],
 } as unknown as Pack;
 
+/** Devnet's eionepiece_25 on 2026-12-04: a partner pack, whose pulls Collector Crypt's feed does not publish. */
+const ONE_PIECE_25 = {
+  code: "eionepiece_25",
+  price: 25,
+  buybackPct: 100,
+  ev: 25.059168971723285,
+  tiers: [
+    { key: "common", odds: 0.75, from: 12.5, to: 25, stock: 267 },
+    { key: "uncommon", odds: 0.2, from: 25, to: 50, stock: 64 },
+    { key: "rare", odds: 0.04, from: 50, to: 125, stock: 93 },
+    { key: "epic", odds: 0.01, from: 125, to: 2501, stock: 793 },
+  ],
+} as unknown as Pack;
+const ONE_PIECE_25_STOCK = {
+  date: "2026-12-04",
+  tiers: [
+    { n: 267, from: 12.5, meanCents: 1855 },
+    { n: 64, from: 25, meanCents: 3344 },
+    { n: 93, from: 50, meanCents: 5182 },
+    { n: 793, from: 125, meanCents: 23825 },
+  ],
+};
+
 let server: KeyPairSigner;
 beforeAll(async () => {
   server = await generateKeyPairSigner();
@@ -46,8 +75,10 @@ function deps(over: Partial<OpenSplitDeps> = {}) {
   const d: OpenSplitDeps = {
     server,
     usdcMint: address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr"),
-    packs: async () => [POKEMON_50],
+    packs: async () => [POKEMON_50, ONE_PIECE_25],
     coreShare: () => 1,
+    stock: (code) => (code === "eionepiece_25" ? ONE_PIECE_25_STOCK : undefined),
+    staleStock: () => undefined,
     pulls: async (code) => (code === "pokemon_50" ? { cards: pulls, snapshot: "snap-1" } : undefined),
     splitConfig: async () => ({ nextSplitId: 4n, maxPot: 250n * USDC, paused: false }),
     blockhash: async () => ({
@@ -245,5 +276,83 @@ describe("opening a split", () => {
     expect(
       await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, small.d),
     ).toMatchObject({ ok: false, reason: "pot-above-max" });
+  });
+
+  it("opens the tier question on a pack with no pulls, at prices from the odds and stock the pack states", async () => {
+    const { d, records } = deps();
+    const reply = await openSplit(
+      { player: PLAYER, machine: "eionepiece_25", question: "tier", answer: 3 },
+      d,
+    );
+    if (!reply.ok) throw new Error(reply.message);
+    expect(reply.prices).toEqual(["13880000", "6670000", "2070000", "2380000"]);
+    const { data } = await signedOpen(reply.transaction);
+    expect(data.prices).toEqual([13_880_000n, 6_670_000n, 2_070_000n, 2_380_000n]);
+    expect(data.bounds).toEqual([0n, 25n * USDC, 50n * USDC, 125n * USDC, 0n, 0n]);
+    expect(records[0]?.snapshot).toMatch(/^[0-9a-f]{32}$/);
+    expect(
+      recordMatches(records[0] as SplitRecord, {
+        splitId: 4n,
+        opener: PLAYER,
+        machine: data.machine,
+        question: data.question,
+        questionKind: data.questionKind,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("the questions a pack offers", () => {
+  it("are the tier question alone on a pack with no pulls", async () => {
+    expect(await offeredQuestions("eionepiece_25", deps().d)).toEqual([
+      {
+        id: "tier",
+        title: "Which tier?",
+        answers: [
+          { label: "Common", price: "13880000", odds: 75 },
+          { label: "Uncommon", price: "6670000", odds: 20 },
+          { label: "Rare", price: "2070000", odds: 4 },
+          { label: "Epic", price: "2380000", odds: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it("still include the tier question while the pull feed is down, since it needs no pulls", async () => {
+    const down = deps({
+      pulls: async () => {
+        throw new Error("the pull feed answered 502");
+      },
+    });
+    expect((await offeredQuestions("eionepiece_25", down.d)).map((q) => q.id)).toEqual(["tier"]);
+    expect(
+      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "gen1", answer: 0 }, down.d),
+    ).toMatchObject({ ok: false, reason: "question-not-offered" });
+  });
+
+  it("report a pack whose recorded stock no longer prices its tier question, so it is read again", async () => {
+    const stale: string[] = [];
+    const moved = deps({
+      packs: async () => [{ ...ONE_PIECE_25, ev: 27 } as Pack],
+      staleStock: (code) => stale.push(code),
+    });
+    expect(await offeredQuestions("eionepiece_25", moved.d)).toEqual([]);
+    expect(stale).toEqual(["eionepiece_25"]);
+  });
+
+  it("are every question its pulls can price, Gen 1 first, on a pack with pulls", async () => {
+    const questions = await offeredQuestions("pokemon_50", deps().d);
+    expect(questions.map((q) => q.id)).toEqual(["gen1", "beat-the-pack", "grade"]);
+  });
+
+  it("are none on a pack a split could not be opened on: too dear, not Core enough, not offered, or while paused", async () => {
+    const small = deps({ splitConfig: async () => ({ nextSplitId: 4n, maxPot: 20n * USDC, paused: false }) });
+    expect(await offeredQuestions("eionepiece_25", small.d)).toEqual([]);
+    expect(await offeredQuestions("eionepiece_25", deps({ coreShare: () => 0.9233 }).d)).toEqual([]);
+    expect(await offeredQuestions("eionepiece_100", deps().d)).toEqual([]);
+    const paused = deps({
+      splitConfig: async () => ({ nextSplitId: 4n, maxPot: 250n * USDC, paused: true }),
+    });
+    expect(await offeredQuestions("eionepiece_25", paused.d)).toEqual([]);
   });
 });

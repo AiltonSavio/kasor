@@ -33,6 +33,7 @@ import { parseMachines } from "../src/lib/packs";
 import { splitChain } from "../src/server/packSplit/chain";
 import { mainnetPulls } from "../src/server/packSplit/feed";
 import { type OpenSplitReply, openSplit } from "../src/server/packSplit/open";
+import { checkedInStock } from "../src/server/packSplit/packStock";
 import { sharedAddresses } from "../src/server/packSplit/payPack";
 import type { QuestionId } from "../src/server/packSplit/pricing";
 import { splitRecords } from "../src/server/packSplit/records";
@@ -141,6 +142,8 @@ const opened: OpenSplitReply = baseUrl
     packs: async () => devnetMachines.filter((p) => p.code === machine),
     coreShare: (code) => checkedInVerdict("devnet", code, false)?.share,
     pulls: mainnetPulls(),
+    stock: (code) => checkedInStock("devnet", code),
+    staleStock: (code) => console.error(`stale stock: ${code}`),
     splitConfig: async () => {
       const c = (await fetchSplitConfig(rpc, splitConfigAddress)).data;
       return { nextSplitId: c.nextSplitId, maxPot: c.maxPot, paused: c.paused };

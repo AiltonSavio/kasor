@@ -1,5 +1,7 @@
 //   ADMIN_KEY=walletA.json SERVER=<the server's address> [CONFIRM=send] pnpm --filter @kasor/sdk devnet-split-config
 //   ADMIN_KEY=walletA.json DECIDE_SECS=3600 [CONFIRM=send] pnpm --filter @kasor/sdk devnet-split-config
+//   ADMIN_KEY=walletA.json MAX_POT_USDC=5000 IN_FLIGHT_CAP_USDC=10000 [CONFIRM=send] pnpm --filter @kasor/sdk devnet-split-config
+// The reimbursement pool backs every pot in flight: fund it to the in-flight cap first (apps/web/scripts/fund-split-pool-devnet.ts).
 import { address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import {
@@ -38,20 +40,24 @@ console.log(
 );
 if (existing.exists) {
   const c = existing.data;
-  console.log(JSON.stringify({ decideSecs: c.decideSecs.toString(), revision: c.revision.toString() }));
+  console.log(
+    json({ decideSecs: c.decideSecs, maxPot: c.maxPot, inFlightCap: c.inFlightCap, revision: c.revision }),
+  );
   const decide = process.env.DECIDE_SECS;
-  if (!decide || process.env.CONFIRM !== "send") process.exit(0);
+  const maxPot = process.env.MAX_POT_USDC;
+  const inFlightCap = process.env.IN_FLIGHT_CAP_USDC;
+  if ((!decide && !maxPot && !inFlightCap) || process.env.CONFIRM !== "send") process.exit(0);
   const admin = await signerFrom(process.env.ADMIN_KEY);
   if (admin.address !== config.data.admin) throw new Error("ADMIN_KEY is not the Config's admin");
   const settings = {
     server: c.server,
     ccTreasury: c.ccTreasury,
     ccFeePayer: c.ccFeePayer,
-    inFlightCap: c.inFlightCap,
-    maxPot: c.maxPot,
+    inFlightCap: inFlightCap ? BigInt(inFlightCap) * USDC : c.inFlightCap,
+    maxPot: maxPot ? BigInt(maxPot) * USDC : c.maxPot,
     joinSecs: c.joinSecs,
     buySecs: c.buySecs,
-    decideSecs: BigInt(decide),
+    decideSecs: decide ? BigInt(decide) : c.decideSecs,
   };
   const ix = await getSetSplitConfigInstructionAsync({
     admin,

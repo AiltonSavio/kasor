@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef } from "react";
+import { type OrbitHold, orbitHeld, orbitHoldAfter } from "@/lib/packSplit/orbitHold";
 
 const TURN_MS = 36_000;
 
@@ -23,7 +24,7 @@ export function SeatOrbit({
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let turn = 0;
     let last = performance.now();
-    let held = false;
+    let hold: OrbitHold = { hovered: false, keyboard: false };
     let frame = 0;
     const place = () => {
       const w = el.clientWidth;
@@ -41,33 +42,39 @@ export function SeatOrbit({
       });
     };
     const tick = (now: number) => {
-      if (!held) turn += ((now - last) / TURN_MS) * 2 * Math.PI;
+      if (!orbitHeld(hold)) turn += ((now - last) / TURN_MS) * 2 * Math.PI;
       last = now;
       place();
       frame = requestAnimationFrame(tick);
     };
-    const hold = () => {
-      held = true;
+    const pointer = (event: PointerEvent) => {
+      hold = orbitHoldAfter(hold, {
+        type: event.type === "pointerenter" ? "pointerenter" : "pointerleave",
+        pointer: event.pointerType,
+      });
     };
-    const release = () => {
-      held = el.matches(":hover") || el.contains(document.activeElement);
+    const focus = () => {
+      hold = orbitHoldAfter(hold, {
+        type: "focus",
+        keyboardInside: el.querySelector(":focus-visible") !== null,
+      });
     };
-    const releaseLater = () => setTimeout(release);
+    const focusLater = () => setTimeout(focus);
     place();
     const resize = new ResizeObserver(place);
     resize.observe(el);
     if (!still) frame = requestAnimationFrame(tick);
-    el.addEventListener("pointerenter", hold);
-    el.addEventListener("pointerleave", release);
-    el.addEventListener("focusin", hold);
-    el.addEventListener("focusout", releaseLater);
+    el.addEventListener("pointerenter", pointer);
+    el.addEventListener("pointerleave", pointer);
+    el.addEventListener("focusin", focus);
+    el.addEventListener("focusout", focusLater);
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
-      el.removeEventListener("pointerenter", hold);
-      el.removeEventListener("pointerleave", release);
-      el.removeEventListener("focusin", hold);
-      el.removeEventListener("focusout", releaseLater);
+      el.removeEventListener("pointerenter", pointer);
+      el.removeEventListener("pointerleave", pointer);
+      el.removeEventListener("focusin", focus);
+      el.removeEventListener("focusout", focusLater);
     };
   }, [count]);
 

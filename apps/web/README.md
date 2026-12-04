@@ -81,6 +81,11 @@ three are set, and shows the pack page's Split switch only then:
   beside it (`.tries.json`, `.outcomes.jsonl`).
 - `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`).
 
+The value tier question is priced from each pack's stated odds and the stock averages in
+`src/server/packSplit/pack-stock.json`; `pnpm exec tsx scripts/read-pack-stock.ts devnet` reads them again (about ten
+minutes), and a pack whose stated expected value has moved 2% from its recorded stock offers no tier question until
+then. `GET /api/split/mine?player=` lists the splits a Player holds an Answer in, for the rows on Your Cards.
+
 On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in
 `~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:
 `scripts/pack-split-devnet.ts` (the whole split from a script, `BASE_URL` to go through a running server) and

@@ -34,6 +34,7 @@ import { PackFace } from "./PackArt";
 import { PendingPacks } from "./PendingPacks";
 import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
+import { SplitSeats } from "./SplitSeats";
 import { Tile } from "./Tile";
 import { useWalletHoldings } from "./useWalletHoldings";
 import { WalletCollect } from "./WalletCollect";
@@ -425,6 +426,7 @@ export function CardsScreen() {
       <SiteHeader />
       <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
+        {owner && <SplitSeats owner={owner} />}
         {wallet && (
           <WalletCollect key={wallet.address} wallet={wallet} balance={claimable} refresh={refreshClaim} />
         )}

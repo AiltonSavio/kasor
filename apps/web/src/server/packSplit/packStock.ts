@@ -1,0 +1,8 @@
+import type { Network } from "@/lib/config";
+import table from "./pack-stock.json";
+import type { StockValues } from "./pricing";
+
+/** A pack's stock as `scripts/read-pack-stock.ts` last read it. */
+export function checkedInStock(network: Network, code: string): StockValues | undefined {
+  return (table as Record<Network, Record<string, StockValues>>)[network][code];
+}

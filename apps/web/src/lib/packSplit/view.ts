@@ -75,6 +75,31 @@ export function splitScreen(split: SplitSummary, me: string | undefined, now: nu
   }
 }
 
+const SEAT_LINE: Partial<Record<SplitStage, string>> = {
+  buying: "Buying the pack",
+  opening: "Opening the pack",
+  refunding: "Money on its way back",
+  reimbursing: "Money on its way back",
+  won: "The Card is yours",
+  lost: "See what came out",
+};
+
+/** The row on Your Cards that leads back to a split the Player holds an answer in, while there is something to see. */
+export function seatRow(
+  split: SplitSummary,
+  me: string | undefined,
+  now: number,
+  watched: boolean,
+): { answer: string; line: string } | undefined {
+  const screen = splitScreen(split, me, now);
+  const answer = screen.mine === undefined ? undefined : split.answers[screen.mine]?.label;
+  if (answer === undefined) return undefined;
+  if (screen.fillsIn !== undefined) return { answer, line: `${formatWait(screen.fillsIn)} left to fill` };
+  if (watched && (screen.stage === "won" || screen.stage === "lost")) return undefined;
+  const line = SEAT_LINE[screen.stage];
+  return line === undefined ? undefined : { answer, line };
+}
+
 export type SeatAction = "take" | "invite" | "connect";
 
 export function seatAction(screen: SplitScreen, index: number, hasWallet: boolean): SeatAction | undefined {
@@ -109,4 +134,22 @@ export function splitCard(
     line: `${open.length} ${open.length === 1 ? "split" : "splits"} filling · seats from ${from}`,
     players,
   };
+}
+
+export const SPLIT_CARD_ART = 3;
+
+/** The pictures on a pack's split card: its latest pulls, then the Cards it holds, each Card once. */
+export function splitCardArt(
+  pulls: readonly { address: string; image?: string | undefined }[],
+  held: readonly { address: string; image?: string | undefined }[],
+): string[] {
+  const seen = new Set<string>();
+  const art: string[] = [];
+  for (const card of [...pulls, ...held]) {
+    if (!card.image || seen.has(card.address)) continue;
+    seen.add(card.address);
+    art.push(card.image);
+    if (art.length === SPLIT_CARD_ART) break;
+  }
+  return art;
 }
