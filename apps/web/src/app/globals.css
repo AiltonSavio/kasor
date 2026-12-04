@@ -10744,7 +10744,7 @@ button.split-seat:disabled {
   display: grid;
   flex: 0 1 auto;
   gap: 2px;
-  max-width: 56%;
+  max-width: 52%;
   min-width: 0;
 }
 

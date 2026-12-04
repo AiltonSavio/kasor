@@ -121,14 +121,14 @@ describe("the split card under Rip (ticket 77, mockup M4)", () => {
   it("names the cheapest seat on the pack and how many splits are filling, with a dot for each Player in them", () => {
     expect(splitCard(prices, [filling(["A", undefined]), filling(["B", "C", undefined, undefined])])).toEqual(
       {
-        line: "2 splits filling · seats from $1.43",
+        line: "2 filling · from $1.43",
         players: 3,
       },
     );
   });
 
   it("says one split, and only the cheapest seat when none is filling", () => {
-    expect(splitCard(prices, [filling(["A", undefined])]).line).toBe("1 split filling · seats from $1.43");
+    expect(splitCard(prices, [filling(["A", undefined])]).line).toBe("1 filling · from $1.43");
     expect(splitCard(prices, [filling(["A", "B"], "Full")])).toEqual({
       line: "Seats from $1.43",
       players: 0,

@@ -138,7 +138,7 @@ export function splitCard(
   const players = open.reduce((n, s) => n + s.answers.filter((a) => a.holder !== undefined).length, 0);
   if (open.length === 0) return { line: `Seats from ${from}`, players };
   return {
-    line: `${open.length} ${open.length === 1 ? "split" : "splits"} filling · seats from ${from}`,
+    line: `${open.length} filling · from ${from}`,
     players,
   };
 }
