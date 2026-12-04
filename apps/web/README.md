@@ -112,31 +112,31 @@ pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
 - `create ... --qa-minutes 12` (devnet only) opens a short market for testing the resolve path. It needs a day that is already complete, and the program takes nothing shorter than 10 minutes. The app does not list it (a market under 12 hours is not offered).
 - Not built: a SOL price template (no price source that needs no API key) and a Grail or Epic pull template. Its only source is Collector Crypt's own API, not data anyone can check on chain.
 
-A sample systemd user timer that resolves due markets every 5 minutes (for the 15-minute resolution target). It is not installed; put the two files in `~/.config/systemd/user/`, adjust the paths and the key file, then `systemctl --user enable --now pm-resolve-due.timer`:
+Devnet keeps a market open with two systemd user timers (ticket 153); mainnet markets stay a step Ailton authorizes (ticket 16).
+
+- `pm-operator.ts devnet daily` opens today's markets (UTC day of the chain clock) from both templates, one per template that has none, with the median of the last 7 days rounded to two figures (fixed 100 USD and 5 packs when no recent day sold anything), seeded with 25 USDC each. It runs hourly and is safe to repeat: a template that already has a market today is skipped. A day's market lasts 12 to 24 hours, so it cannot open before 00:00 UTC, and the first run after midnight leaves a gap of at most a few minutes after the previous day's market closes; after 12:00 UTC it opens nothing. If the recent days cannot be read it warns and uses the fixed thresholds. A failed creation prints `DAILY FAILED <kind> <day>: <reason>` and exits 1, so the unit shows as failed (`systemctl --user --failed`) and the line is in `journalctl --user -u pm-daily`.
+- `resolve-due` runs every 5 minutes.
+- The creator needs about 50 USDC and 0.05 SOL a day of devnet currency.
 
 ```ini
-# pm-resolve-due.service
+# pm-daily.service (pm-resolve-due.service is the same with `resolve-due` and its own Description)
 [Unit]
-Description=Resolve due prediction markets
+Description=Open today's devnet prediction markets
 
 [Service]
 Type=oneshot
-WorkingDirectory=%h/kasor/apps/web
-Environment=PM_CREATOR_KEY_FILE=%h/.local/state/kasor/creator.json
-EnvironmentFile=-%h/.config/kasor/pm-operator.env
-ExecStart=/usr/bin/env pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
+WorkingDirectory=%h/kasor-origin/apps/web
+Environment=PM_CREATOR_KEY_FILE=%h/.local/state/kasor-sandbox/pm-creator.json
+EnvironmentFile=%h/.config/kasor/pm-operator.env
+ExecStart=/usr/bin/env pnpm exec tsx scripts/pm-operator.ts devnet daily
 
-# pm-resolve-due.timer
-[Unit]
-Description=Resolve due prediction markets every 5 minutes
-
+# pm-daily.timer (pm-resolve-due.timer: OnCalendar=*:0/5)
 [Timer]
-OnCalendar=*:0/5
+OnCalendar=*-*-* *:01:00
 Persistent=true
-
-[Install]
-WantedBy=timers.target
 ```
+
+`pm-operator.env` holds `PM_LOOKUP_TABLE`, `PM_RPC_URL` and `PM_DATA_RPC_URL` (no key). The key file is passed by path and never printed.
 
 ## Sharing and referrals
 

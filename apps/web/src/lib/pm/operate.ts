@@ -52,3 +52,46 @@ export function planResolve(m: Due, now: number, manual?: "yes" | "no"): Resolve
   if (now < readyAt) return { action: "wait", reason: `its data is final in ${readyAt - now} s` };
   return { action: "resolve", template };
 }
+
+export type DayStats = { day: string; count: number; volumeUsd: number };
+
+// Used when no recent day sold a pack, as on a quiet devnet.
+export const FALLBACK_THRESHOLD = { volume: 100, count: 5 } as const;
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function threshold(kind: Template["kind"], history: DayStats[]): number {
+  const m = history.length ? median(history.map((d) => (kind === "count" ? d.count : d.volumeUsd))) : 0;
+  return m >= 1 ? Math.max(1, Number(m.toPrecision(2))) : FALLBACK_THRESHOLD[kind];
+}
+
+/**
+ * Today's markets (UTC day of the chain clock): one per template that has none yet, at the median of the recent
+ * days. A market lasts 12 to 24 hours, so today's cannot open before 00:00 or after 12:00 UTC (`planCreate`).
+ */
+export function planDaily(now: number, existingTitles: string[], history: DayStats[]) {
+  const day = new Date(now * 1000).toISOString().slice(0, 10);
+  const haveToday = new Set(
+    existingTitles.flatMap((title) => {
+      const t = parseTitle(title);
+      return t && t.day === day ? [t.kind] : [];
+    }),
+  );
+  const creates: Template[] = [];
+  const skips: string[] = [];
+  for (const kind of ["volume", "count"] as const) {
+    const template: Template = { kind, day, threshold: threshold(kind, history) };
+    const secs = closesAt(template) - now;
+    if (haveToday.has(kind)) skips.push(`${kind}: ${day} already has a market`);
+    else if (secs < lengths.minSecs || secs > lengths.templateMaxSecs)
+      skips.push(
+        `${kind}: ${day}'s market would last ${(secs / 3600).toFixed(1)} hours, and a market lasts 12 to 24`,
+      );
+    else creates.push(template);
+  }
+  return { creates, skips };
+}

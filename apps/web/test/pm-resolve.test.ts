@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MIN_PACK_USDC, ruleFor, type Template, TREASURY } from "../src/lib/pm/rules";
-import { type Rpc, resolveTemplate } from "../src/lib/pm/sources";
+import { packDays, type Rpc, resolveTemplate } from "../src/lib/pm/sources";
 import { POUCH_PRICES } from "../src/lib/pouches";
 
 const DAY0 = Date.UTC(2026, 11, 5) / 1000;
@@ -124,5 +124,38 @@ describe("resolving a pack market from the treasury account", () => {
     await expect(
       resolveTemplate({ kind: "count", day: "2026-12-05", threshold: 1 }, "mainnet", deps(chain(short))),
     ).rejects.toThrow(/history/);
+  });
+});
+
+describe("estimating each UTC day for a market's threshold", () => {
+  it("counts each day's marked purchases and prices them at the sampled mean pack", async () => {
+    const entries = [
+      open(1, DAY0 + 86400 + 5, 40),
+      open(2, DAY0 + 86399, 100),
+      open(3, DAY0 + 5000, 250),
+      open(4, DAY0 + 3000, 10, { memo: "[44] cc-x4:buyback" }),
+      open(5, DAY0 - 86400 + 7, 30),
+      open(6, DAY0 - 86400 - 1, 999),
+    ];
+    const days = await packDays({ rpc: chain(entries) }, "mainnet", "2026-12-05", 2);
+    expect(days).toEqual([
+      { day: "2026-12-04", count: 1, volumeUsd: 126 },
+      { day: "2026-12-05", count: 2, volumeUsd: 252 },
+    ]);
+  });
+  it("reads at most 25 purchases in full", async () => {
+    const many = [
+      ...Array.from({ length: 100 }, (_, i) => open(i, DAY0 + 200 - i, 50)),
+      open(200, DAY0 - 1, 50),
+    ];
+    let reads = 0;
+    const rpc = chain(many);
+    const counting: Rpc = async (m, p) => {
+      if (m === "getTransaction") reads++;
+      return rpc(m, p);
+    };
+    const [day] = await packDays({ rpc: counting }, "mainnet", "2026-12-05", 1);
+    expect(day).toEqual({ day: "2026-12-05", count: 100, volumeUsd: 5000 });
+    expect(reads).toBeLessThanOrEqual(25);
   });
 });

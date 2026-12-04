@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planCreate, planResolve, RESOLVE_MARGIN_SECS } from "../src/lib/pm/operate";
+import { planCreate, planDaily, planResolve, RESOLVE_MARGIN_SECS } from "../src/lib/pm/operate";
 import { buildTitle, type Template } from "../src/lib/pm/rules";
 
 const DAY = Date.UTC(2026, 11, 5) / 1000;
@@ -87,5 +87,51 @@ describe("resolving a market", () => {
       expect(planResolve(m, day + RESOLVE_MARGIN_SECS - 1).action).toBe("wait");
       expect(planResolve(m, day + RESOLVE_MARGIN_SECS).action).toBe("resolve");
     }
+  });
+});
+
+describe("planning the day's markets", () => {
+  const day = (n: number, count: number, usd: number) => ({
+    day: new Date((DAY - n * 86400) * 1000).toISOString().slice(0, 10),
+    count,
+    volumeUsd: usd,
+  });
+  const week = [day(1, 40, 1200), day(2, 60, 2000), day(3, 20, 800), day(4, 50, 1500)];
+  it("opens both templates for today with the median of the recent days, rounded to two figures", () => {
+    const plan = planDaily(DAY + 60, [], week);
+    expect(plan.creates).toEqual([
+      { kind: "volume", day: "2026-12-05", threshold: 1400 },
+      { kind: "count", day: "2026-12-05", threshold: 45 },
+    ]);
+    expect(plan.skips).toEqual([]);
+  });
+  it("rounds a median to two significant figures and never below one", () => {
+    expect(planDaily(DAY, [], [day(1, 1234, 98765)]).creates).toEqual([
+      { kind: "volume", day: "2026-12-05", threshold: 99000 },
+      { kind: "count", day: "2026-12-05", threshold: 1200 },
+    ]);
+  });
+  it("falls back to fixed thresholds when no recent day sold anything", () => {
+    expect(planDaily(DAY, [], []).creates.map((c) => c.threshold)).toEqual([100, 5]);
+    expect(planDaily(DAY, [], [day(1, 0, 0), day(2, 0, 0)]).creates.map((c) => c.threshold)).toEqual([
+      100, 5,
+    ]);
+  });
+  it("opens only the template that has no market today, whatever its threshold", () => {
+    const have = [buildTitle({ kind: "volume", day: "2026-12-05", threshold: 7 }), "Will it rain?"];
+    const plan = planDaily(DAY + 100, have, week);
+    expect(plan.creates.map((c) => c.kind)).toEqual(["count"]);
+    expect(plan.skips).toEqual([expect.stringContaining("volume")]);
+    expect(planDaily(DAY, [...have, buildTitle({ ...count, day: "2026-12-05" })], week).creates).toEqual([]);
+  });
+  it("opens nothing after the window closes, because a market lasts 12 to 24 hours", () => {
+    const plan = planDaily(DAY + 12 * 3600 - 59, [], week);
+    expect(plan.creates).toEqual([]);
+    expect(plan.skips).toHaveLength(2);
+    expect(planDaily(DAY + 12 * 3600 - 60, [], week).creates).toHaveLength(2);
+  });
+  it("names the UTC day of the chain clock", () => {
+    expect(planDaily(DAY + 86399, [], week).creates).toEqual([]);
+    expect(planDaily(DAY - 1, [], week).creates).toEqual([]);
   });
 });

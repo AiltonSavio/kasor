@@ -3,14 +3,15 @@
 //   pnpm exec tsx scripts/pm-operator.ts devnet create count 2026-12-05 3000
 //   pnpm exec tsx scripts/pm-operator.ts devnet resolve MARKET [--manual yes|no]
 //   pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
+//   pnpm exec tsx scripts/pm-operator.ts devnet daily     (today's markets, from the recent days; a timer runs it)
 import { createRequire } from "node:module";
 import { PublicKey } from "@solana/web3.js";
 import { creatorMarkets, nowSeconds, readMarket } from "../src/lib/pm/client";
 import type { Network } from "../src/lib/pm/market";
-import { planCreate, planResolve } from "../src/lib/pm/operate";
+import { planCreate, planDaily, planResolve } from "../src/lib/pm/operate";
 import type { Template } from "../src/lib/pm/rules";
 import { pacedRpc } from "../src/lib/pm/rpc";
-import { type Resolution, resolveTemplate } from "../src/lib/pm/sources";
+import { packDays, type Resolution, resolveTemplate } from "../src/lib/pm/sources";
 
 const { connectOperator, createMarket } = createRequire(import.meta.url)("./pm-market.cjs");
 type Operator = Awaited<ReturnType<typeof connectOperator>>;
@@ -18,7 +19,9 @@ type Operator = Awaited<ReturnType<typeof connectOperator>>;
 const USAGE = `Usage: pm-operator.ts devnet|mainnet
   create volume DAY USD | count DAY PACKS [--seed 25|50] [--qa-minutes 12]
   resolve MARKET [--manual yes|no]
-  resolve-due`;
+  resolve-due
+  daily [--seed 25|50]`;
+const HISTORY_DAYS = 7;
 
 function flag(args: string[], name: string) {
   const i = args.indexOf(name);
@@ -37,7 +40,10 @@ async function create(op: Operator, args: string[]) {
   if (qa !== undefined && op.network !== "devnet") throw new Error("A QA market is for devnet only.");
   const [kind, a, b] = args;
   if (kind !== "volume" && kind !== "count") throw new Error(USAGE);
-  const template: Template = { kind, day: a, threshold: Number(b) };
+  await open(op, { kind, day: a, threshold: Number(b) }, seed, qa);
+}
+
+async function open(op: Operator, template: Template, seed: number, qa?: string) {
   const plan = planCreate(template, await chainNow(op), nowSeconds(), qa === undefined ? {} : { qaMinutes: Number(qa) });
   console.error(
     `Opening "${plan.title}" for ${(plan.durationSecs / 3600).toFixed(2)} h with ${seed} USDC; the list shows "${plan.short}" under ${plan.category}.`,
@@ -45,6 +51,35 @@ async function create(op: Operator, args: string[]) {
   const { title, durationSecs, short, category } = plan;
   const result = await createMarket(op, { title, durationSecs, seed, minSecs: qa === undefined ? undefined : 600 });
   console.log(JSON.stringify({ network: op.network, action: "create", title, short, category, ...result }));
+}
+
+async function daily(op: Operator, args: string[]) {
+  const seed = Number(flag(args, "--seed") ?? 25);
+  const now = await chainNow(op);
+  const today = new Date(now * 1000).toISOString().slice(0, 10);
+  const yesterday = new Date((now - 86400) * 1000).toISOString().slice(0, 10);
+  const rows = await creatorMarkets(op.client, op.key.publicKey.toBase58());
+  const titles = rows.map(({ publicKey, account }) => readMarket(publicKey, account).title);
+  const wanted = planDaily(now, titles, []);
+  let history: Awaited<ReturnType<typeof packDays>> = [];
+  if (wanted.creates.length)
+    try {
+      history = await packDays({ rpc: dataRpc(op.network) }, op.network, yesterday, HISTORY_DAYS);
+    } catch (e) {
+      console.error(`WARN the recent days could not be read (${(e as Error).message}); using the fixed thresholds.`);
+    }
+  const { creates, skips } = planDaily(now, titles, history);
+  for (const reason of skips) console.error(`${today} skipped, ${reason}`);
+  const failures: string[] = [];
+  for (const template of creates) {
+    try {
+      await open(op, template, seed);
+    } catch (e) {
+      failures.push(`${template.kind} ${template.day}: ${(e as Error).message}`);
+      console.error(`DAILY FAILED ${failures.at(-1)}`);
+    }
+  }
+  if (failures.length) throw new Error(`DAILY FAILED: ${failures.length} of ${creates.length} market(s) for ${today} were not created.`);
 }
 
 async function chainNow(op: Operator): Promise<number> {
@@ -96,6 +131,7 @@ async function main() {
   if (!action) throw new Error(USAGE);
   const op = await connectOperator(network);
   if (action === "create") await create(op, args);
+  else if (action === "daily") await daily(op, args);
   else if (action === "resolve") {
     const manual = flag(args, "--manual");
     if (manual !== undefined && manual !== "yes" && manual !== "no") throw new Error("--manual is yes or no.");

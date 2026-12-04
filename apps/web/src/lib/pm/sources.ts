@@ -95,3 +95,28 @@ export async function resolveTemplate(t: Template, network: Network, deps: Deps)
     ],
   };
 }
+
+const SAMPLE = 25;
+
+/**
+ * An estimate of pack purchases and dollars for `days` UTC days ending with `lastDay`, to pick a market's threshold
+ * (resolution never uses it, see `resolveTemplate`): the memo-marked purchases of one scan of the account's
+ * signatures, and the mean amount of up to SAMPLE of them read in full.
+ */
+export async function packDays(deps: Deps, network: Network, lastDay: string, days: number) {
+  const account = TREASURY[network];
+  const to = closesAt({ kind: "count", day: lastDay, threshold: 1 });
+  const from = to - days * 86400;
+  const opened = await openedBetween(deps.rpc, account, from, to);
+  const step = Math.max(1, Math.floor(opened.length / SAMPLE));
+  const sample = opened.filter((_, i) => i % step === 0).slice(0, SAMPLE);
+  const paid = (
+    await inParallel(sample, (c) => paidIn(deps.rpc, account, networks[network].loanMint, c.signature))
+  ).filter((p) => p >= MIN_PACK_USDC);
+  const mean = paid.length ? Number(paid.reduce((a, b) => a + b, 0n) / BigInt(paid.length) / 1_000_000n) : 0;
+  return Array.from({ length: days }, (_, i) => {
+    const start = from + i * 86400;
+    const count = opened.filter((c) => c.blockTime >= start && c.blockTime < start + 86400).length;
+    return { day: new Date(start * 1000).toISOString().slice(0, 10), count, volumeUsd: count * mean };
+  });
+}
