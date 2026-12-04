@@ -9,7 +9,7 @@ import { formatPrice } from "@/lib/packSplit/view";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
 
-/** Pay from the wallet, or borrow against one of the Player's Cards: Pack Split's seats and the bet sheet share it. */
+/** Pay from the wallet or borrow against one of the Player's Cards, all in one row: Pack Split's seats and the bet sheet share it. */
 export function PayWith({
   pay,
   balance,
@@ -32,17 +32,51 @@ export function PayWith({
   return (
     <fieldset className="split-pay" aria-label="Pay with">
       <legend className="split-pay-label">Pay with</legend>
-      <button
-        type="button"
-        className={`split-pay-source split-pay-wallet${chosen?.kind === "wallet" ? " on" : ""}`}
-        aria-pressed={chosen?.kind === "wallet"}
-        disabled={disabled || short}
-        onClick={() => onPick({ kind: "wallet" })}
-      >
-        <span className="split-pay-name">Wallet</span>
-        <span className="split-pay-amount">{balance !== undefined ? formatUsdc(balance) : "…"}</span>
-        {short ? <span className="split-pay-note">Not enough</span> : null}
-      </button>
+      <div className="split-pay-cards">
+        <button
+          type="button"
+          className={`split-pay-source split-pay-wallet${chosen?.kind === "wallet" ? " on" : ""}`}
+          aria-pressed={chosen?.kind === "wallet"}
+          disabled={disabled || short}
+          onClick={() => onPick({ kind: "wallet" })}
+        >
+          <span className="split-pay-thumb split-pay-wallet-mark" aria-hidden="true">
+            <WalletGlyph />
+          </span>
+          <span className="split-pay-name">Wallet</span>
+          <span className="split-pay-amount">
+            {balance !== undefined ? formatUsdc(balance) : "…"}
+            {short ? <span className="split-pay-note"> · Not enough</span> : null}
+          </span>
+        </button>
+        {failed || reading || !pay
+          ? null
+          : pay.cards.map(({ reveal, max }) => {
+              const on = chosen?.kind === "card" && chosen.card === reveal.card.address;
+              const title = tileName(reveal.card.name);
+              return (
+                <button
+                  key={reveal.card.address}
+                  type="button"
+                  className={`split-pay-source split-pay-card${on ? " on" : ""}`}
+                  aria-pressed={on}
+                  disabled={disabled}
+                  onClick={() => onPick({ kind: "card", card: reveal.card.address })}
+                >
+                  {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
+                  <span className="split-pay-thumb">
+                    <CardImage
+                      card={reveal.card.address}
+                      url={reveal.card.imageUrl}
+                      name={reveal.card.name}
+                    />
+                  </span>
+                  <span className="split-pay-name">{title.name}</span>
+                  <span className="split-pay-amount">up to {formatUsdc(max)}</span>
+                </button>
+              );
+            })}
+      </div>
       {failed ? (
         <div className="split-pay-status">
           <p className="error" role="alert">
@@ -54,31 +88,7 @@ export function PayWith({
         </div>
       ) : reading || !pay ? (
         <p className="muted split-pay-status">Reading your Cards…</p>
-      ) : pay.cards.length === 0 ? null : (
-        <div className="split-pay-cards">
-          {pay.cards.map(({ reveal, max }) => {
-            const on = chosen?.kind === "card" && chosen.card === reveal.card.address;
-            const title = tileName(reveal.card.name);
-            return (
-              <button
-                key={reveal.card.address}
-                type="button"
-                className={`split-pay-source split-pay-card${on ? " on" : ""}`}
-                aria-pressed={on}
-                disabled={disabled}
-                onClick={() => onPick({ kind: "card", card: reveal.card.address })}
-              >
-                {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
-                <span className="split-pay-thumb">
-                  <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
-                </span>
-                <span className="split-pay-name">{title.name}</span>
-                <span className="split-pay-amount">up to {formatUsdc(max)}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      ) : null}
     </fieldset>
   );
 }
@@ -101,5 +111,19 @@ export function BorrowTerms({
       Borrow {formatPrice(price)} · fee {formatOwed(terms.fee)}
       {terms.deadline.ok ? ` · repay by ${formatDeadline(terms.deadline.deadline)}` : ""}
     </p>
+  );
+}
+
+function WalletGlyph() {
+  return (
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17v2.5M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path d="M16 13.5h.01" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
   );
 }

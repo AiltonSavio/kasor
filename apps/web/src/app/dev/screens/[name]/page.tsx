@@ -22,8 +22,13 @@ import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PositionCard } from "@/components/PositionCard";
-import { NoPositions, PositionGroups, PositionsPage, PositionsSkeleton } from "@/components/PositionsScreen";
-import { MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
+import { NoPositions, PositionGroups, PositionsSkeleton, YourPositions } from "@/components/PositionsScreen";
+import {
+  MarketFeed,
+  MarketsSkeleton,
+  PredictionsHead,
+  type PredictionsView,
+} from "@/components/PredictionsBoard";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareCardButton } from "@/components/ShareCardButton";
@@ -259,7 +264,13 @@ const FIXTURE_POSITIONS = [
   },
 ];
 
-function FixturePositionCard({ position }: { position: (typeof FIXTURE_POSITIONS)[number] }) {
+function FixturePositionCard({
+  position,
+  lead,
+}: {
+  position: (typeof FIXTURE_POSITIONS)[number];
+  lead?: boolean;
+}) {
   return (
     <PositionCard
       key={position.market}
@@ -272,6 +283,7 @@ function FixturePositionCard({ position }: { position: (typeof FIXTURE_POSITIONS
       canClaim
       onClaim={() => {}}
       loan={"loan" in position ? position.loan : undefined}
+      lead={lead}
     />
   );
 }
@@ -295,33 +307,38 @@ function FixtureYourBet({ only, closed }: { only: string; closed?: boolean }) {
   );
 }
 
-function PositionsFixture({ view }: { view: "list" | "none" | "loading" }) {
-  return (
-    <PositionsPage>
-      {view === "loading" ? (
-        <PositionsSkeleton />
-      ) : view === "none" ? (
-        <NoPositions />
-      ) : (
-        <PositionGroups
-          held={FIXTURE_POSITIONS}
-          card={(p) => <FixturePositionCard key={p.market} position={p} />}
-        />
-      )}
-    </PositionsPage>
-  );
-}
-
-function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | "none" }) {
+function PredictionsFixture({
+  opened,
+  markets = "list",
+  positions = "list",
+}: {
+  opened: PredictionsView;
+  markets?: "list" | "loading" | "none";
+  positions?: "list" | "none" | "loading" | "no-wallet";
+}) {
+  const [view, setView] = useState(opened);
   return (
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <PredictionsTitle positions={view === "list" ? 2 : undefined} />
-        {view === "loading" ? (
-          <MarketsSkeleton />
+        <PredictionsHead view={view} positions={positions === "list" ? 2 : undefined} onView={setView} />
+        {view === "markets" ? (
+          markets === "loading" ? (
+            <MarketsSkeleton />
+          ) : (
+            <MarketFeed fixture={{ markets: markets === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
+          )
+        ) : positions === "no-wallet" ? (
+          <YourPositions owner={undefined} restoring={false} holdings={undefined} connect={() => {}} />
+        ) : positions === "loading" ? (
+          <PositionsSkeleton />
+        ) : positions === "none" ? (
+          <NoPositions />
         ) : (
-          <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
+          <PositionGroups
+            held={FIXTURE_POSITIONS}
+            card={(p, lead) => <FixturePositionCard key={p.market} position={p} lead={lead} />}
+          />
         )}
       </main>
     </div>
@@ -632,19 +649,22 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "pm-ticket") return <PmTicketFixture />;
   if (name === "pm-markets") return <PmTicketFixture list />;
   if (name === "pm-gap") return <PmTicketFixture list gap />;
-  if (name === "direct-bets") return <MarketListFixture view="list" />;
-  if (name === "direct-bets-no-wallet") return <MarketListFixture view="no-wallet" />;
-  if (name === "direct-bets-loading") return <MarketListFixture view="loading" />;
-  if (name === "direct-bets-none") return <MarketListFixture view="none" />;
+  if (name === "direct-bets") return <PredictionsFixture opened="markets" />;
+  if (name === "direct-bets-no-wallet") return <PredictionsFixture opened="markets" positions="no-wallet" />;
+  if (name === "direct-bets-loading")
+    return <PredictionsFixture opened="markets" markets="loading" positions="loading" />;
+  if (name === "direct-bets-none")
+    return <PredictionsFixture opened="markets" markets="none" positions="none" />;
   if (name === "market") return <MarketFixture view="open" />;
   if (name === "market-closed") return <MarketFixture view="closed" />;
   if (name === "market-sheet") return <MarketFixture view="sheet" />;
   if (name === "market-sheet-short") return <MarketFixture view="short" />;
   if (name === "market-sheet-card") return <MarketFixture view="card" />;
   if (name === "market-sheet-wallet") return <MarketFixture view="wallet" />;
-  if (name === "positions") return <PositionsFixture view="list" />;
-  if (name === "positions-none") return <PositionsFixture view="none" />;
-  if (name === "positions-loading") return <PositionsFixture view="loading" />;
+  if (name === "positions") return <PredictionsFixture opened="positions" />;
+  if (name === "positions-none") return <PredictionsFixture opened="positions" positions="none" />;
+  if (name === "positions-loading") return <PredictionsFixture opened="positions" positions="loading" />;
+  if (name === "positions-no-wallet") return <PredictionsFixture opened="positions" positions="no-wallet" />;
   if (name === "yours-no-wallet") {
     return (
       <div className="page">

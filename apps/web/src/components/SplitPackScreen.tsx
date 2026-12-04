@@ -14,7 +14,7 @@ import { PackArt } from "./PackArt";
 import { PackFacts } from "./PackFacts";
 import { SiteHeader } from "./SiteHeader";
 import { PackPageSkeleton } from "./Skeletons";
-import { SplitPanel } from "./SplitPanel";
+import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
 
 export function SplitPackScreen({ code }: { code: string }) {
@@ -71,11 +71,13 @@ export function SplitPackView({
   questions,
   filling,
   now,
+  payFixture,
 }: {
   pack: Pack;
   questions: QuestionPrices[];
   filling: SplitSummary[];
   now: number;
+  payFixture?: SplitPayFixture;
 }) {
   return (
     <>
@@ -91,7 +93,7 @@ export function SplitPackView({
         </VaultStage>
         <FillingRows splits={filling} now={now} />
       </div>
-      <SplitPanel pack={pack} questions={questions} filling={filling} now={now} />
+      <SplitPanel pack={pack} questions={questions} filling={filling} now={now} payFixture={payFixture} />
     </>
   );
 }
