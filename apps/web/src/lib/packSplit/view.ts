@@ -29,6 +29,13 @@ export type SplitScreen = {
 
 export const FILL_MINUTES = 30;
 
+export const MISSING_AFTER_MS = 15_000;
+
+/** What a split's page shows while the server does not list its split: a split just opened takes a moment to appear. */
+export function splitMissing(sinceOpenedMs: number): "waiting" | "missing" {
+  return sinceOpenedMs < MISSING_AFTER_MS ? "waiting" : "missing";
+}
+
 export const shortAddress = (address: string) => `${address.slice(0, 5)}...${address.slice(-4)}`;
 
 export function splitScreen(split: SplitSummary, me: string | undefined, now: number): SplitScreen {
