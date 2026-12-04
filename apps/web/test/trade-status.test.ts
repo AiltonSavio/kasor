@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tradeStatus } from "@/lib/tradeSteps";
+import { tradeStatus } from "@/lib/tradeStatus";
 
 describe("the status of a trade, in one line", () => {
   it("says a sent order is waiting for its fill", () => {

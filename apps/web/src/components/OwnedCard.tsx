@@ -14,6 +14,7 @@ import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
+import { ownedCardScreen, scrollKeyOf } from "@/lib/ownedCardScreen";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import type { PurchaseView } from "@/lib/purchaseView";
@@ -326,19 +327,16 @@ export function OwnedCard({
     />
   ) : null;
 
-  useScrollTopOnChange(
-    sold !== undefined
-      ? "sold"
-      : view
-        ? "wait"
-        : selection && !rejectDeposit
-          ? undefined
-          : inCustody
-            ? "held"
-            : "owned",
-  );
+  const screen = ownedCardScreen({
+    sold: sold !== undefined,
+    waiting: view !== undefined,
+    checkingChain,
+    ticket: !!selection && !rejectDeposit,
+    held: inCustody,
+  });
+  useScrollTopOnChange(scrollKeyOf(screen));
 
-  if (sold !== undefined) {
+  if (screen === "sold") {
     return (
       <SoldView
         card={reveal.card.address}
@@ -389,7 +387,7 @@ export function OwnedCard({
     </>
   );
 
-  if (view)
+  if (screen === "wait")
     return withTicket(
       underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null,
       <>
@@ -403,8 +401,8 @@ export function OwnedCard({
         />
       </>,
     );
-  if (checkingChain) return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
-  if (selection && !rejectDeposit) {
+  if (screen === "checking") return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
+  if (screen === "ticket" && selection) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return limitsFailed ? (
         <main className="screen" aria-live="polite">
@@ -424,7 +422,7 @@ export function OwnedCard({
     );
   }
 
-  if (inCustody)
+  if (screen === "held")
     return (
       <HeldCard
         reveal={reveal}

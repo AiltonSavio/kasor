@@ -13,7 +13,7 @@ vi.mock("../src/components/GuideProvider", () => ({
   }),
 }));
 
-const { GuideLinks } = await import("../src/components/GuideLink");
+const { GuideLinks } = await import("../src/components/GuideLinks");
 
 afterEach(() => {
   opened.length = 0;

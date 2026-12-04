@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/Button";
-import { GuideLinks } from "@/components/GuideLink";
+import { GuideLinks } from "@/components/GuideLinks";
 import { SiteHeader } from "@/components/SiteHeader";
 import type { LoanTerms } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";

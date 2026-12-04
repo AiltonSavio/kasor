@@ -858,7 +858,7 @@ a.btn {
   font-weight: 500;
 }
 
-.steps-trade {
+.trade-status-block {
   margin-top: 10px;
   font-size: 14px;
   font-weight: 500;
@@ -5862,9 +5862,17 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   margin-left: 4px;
 }
 
-/* The (i) is taller than the facts line: it must not make the line taller, so the skeleton's line and the pack's match. */
+/* The (i) fits inside the facts line, so a pack with one and the skeleton, which has none, draw the line the same height. */
 .pack-facts .info {
-  margin-block: -2px;
+  vertical-align: top;
+}
+
+.pack-facts .info-btn {
+  height: 21px;
+}
+
+.pack-facts .info-btn::after {
+  inset: -12px -10px;
 }
 
 .sk {

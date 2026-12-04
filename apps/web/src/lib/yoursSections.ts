@@ -47,9 +47,10 @@ export const OWNED_SORTS = [
 ] as const;
 export type OwnedSort = (typeof OWNED_SORTS)[number]["key"];
 
-export function sortOwned<T extends OwnedRow>(rows: readonly T[], by: OwnedSort): T[] {
+/** Every Buyback Window is the same length from the pull, so the latest window end is the newest pull. */
+export function sortOwned(rows: readonly OwnedRow[], by: OwnedSort): OwnedRow[] {
   const ends = (r: OwnedRow) => r.windowEndsAt?.getTime();
-  const windowFirst = (a: T, b: T, order: (x: number, y: number) => number) => {
+  const windowFirst = (a: OwnedRow, b: OwnedRow, order: (x: number, y: number) => number) => {
     const x = ends(a);
     const y = ends(b);
     if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;

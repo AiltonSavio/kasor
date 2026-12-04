@@ -1,12 +1,12 @@
 import type { VenueView } from "@/lib/loanModel";
 import { SIMULATED_TAG } from "@/lib/simulated";
 import type { SimulatedTrade } from "@/lib/trade";
-import { tradeStatus } from "@/lib/tradeSteps";
+import { tradeStatus } from "@/lib/tradeStatus";
 
-export function TradeSteps({ trade, practice }: { trade: SimulatedTrade; practice: boolean }) {
+export function TradeStatus({ trade, practice }: { trade: SimulatedTrade; practice: boolean }) {
   const status = tradeStatus(trade);
   return (
-    <div className="steps-trade">
+    <div className="trade-status-block">
       <p className="receipt-block-head">
         Your trade {practice ? <span className="sim-tag">{SIMULATED_TAG}</span> : "on Phoenix"}
       </p>

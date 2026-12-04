@@ -3,11 +3,13 @@ import { formatUsdc } from "@/lib/money";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
+import { PinnedBar } from "./PinnedBar";
 import { Stage } from "./Stage";
 
 export const HELD_TITLE = "Your Card is held";
+export const HELD_LINE = "Nothing is borrowed yet, so you owe nothing.";
 
-/** A Card the program holds with no Loan drawn: the Borrow stopped after the Card was handed over. */
+/** A deposited Card with nothing drawn, where a Borrow session stopped after the Deposit. On screen it is "held". */
 export function HeldCard({
   reveal,
   busy,
@@ -28,11 +30,9 @@ export function HeldCard({
       </Stage>
       <div className="below">
         <h1 className="title">{HELD_TITLE}</h1>
-        <p className="subtitle">
-          Nothing is borrowed yet, so you owe nothing. Borrow against it now, or take it back to your wallet.
-        </p>
+        <p className="subtitle">{HELD_LINE} Borrow against it now, or take it back to your wallet.</p>
       </div>
-      <div className="actions">
+      <PinnedBar className="action-bar">
         {message ? (
           <p className="error" role="alert">
             {message}
@@ -44,7 +44,7 @@ export function HeldCard({
         <Button disabled={busy} onClick={onTakeBack}>
           {busy ? "Taking it back" : "Take it back"}
         </Button>
-      </div>
+      </PinnedBar>
     </main>
   );
 }

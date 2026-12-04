@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { pullStanding } from "../src/lib/packPercentile";
 import type { Pack } from "../src/lib/packs";
+import { pullTier } from "../src/lib/pullTier";
 
 const pack = {
   code: "onepiece_50",
@@ -17,17 +17,17 @@ const pack = {
 
 describe("which tier of its pack a pull sits in, from the published tier ranges", () => {
   it("finds the tier whose range holds the insured value", () => {
-    expect(pullStanding(pack, 45)?.tier).toBe("common");
-    expect(pullStanding(pack, 72)?.tier).toBe("uncommon");
-    expect(pullStanding(pack, 120)?.tier).toBe("rare");
-    expect(pullStanding(pack, 4000)?.tier).toBe("epic");
+    expect(pullTier(pack, 45)).toBe("common");
+    expect(pullTier(pack, 72)).toBe("uncommon");
+    expect(pullTier(pack, 120)).toBe("rare");
+    expect(pullTier(pack, 4000)).toBe("epic");
   });
   it("takes a range's start as inside it and its end as outside", () => {
-    expect(pullStanding(pack, 60)?.tier).toBe("uncommon");
-    expect(pullStanding(pack, 59.99)?.tier).toBe("common");
+    expect(pullTier(pack, 60)).toBe("uncommon");
+    expect(pullTier(pack, 59.99)).toBe("common");
   });
   it("says nothing for a value outside every range", () => {
-    expect(pullStanding(pack, 10)).toBeUndefined();
-    expect(pullStanding(pack, Number.NaN)).toBeUndefined();
+    expect(pullTier(pack, 10)).toBeUndefined();
+    expect(pullTier(pack, Number.NaN)).toBeUndefined();
   });
 });

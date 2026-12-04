@@ -14,7 +14,7 @@ import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
-import { HELD_TITLE } from "./HeldCard";
+import { HELD_LINE, HELD_TITLE } from "./HeldCard";
 import { type LoanActions, OpenLoan, PhoenixPanel, PmPanel } from "./LoanLayout";
 import { ClosedReceipt, DoneButton, type ReceiptTail, receiptTail } from "./Receipt";
 import { SaleConfirm } from "./SaleConfirm";
@@ -22,7 +22,7 @@ import { ShareCardButton } from "./ShareCardButton";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
-import { TradeSteps, tradeVenue } from "./TradeSteps";
+import { tradeVenue } from "./TradeStatus";
 import { useLoanExits } from "./useLoanExits";
 import { useOpenLoan } from "./useOpenLoan";
 import { useLoanReceipt } from "./useReceipt";
@@ -134,10 +134,12 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
           <CardImage card={card} url={info.imageUrl} name={info.name} />
         </Stage>
         <div className="below center">
-          <h1 className="title">{HELD_TITLE}</h1>
+          <h1 className="title">{screen.isPlayer ? HELD_TITLE : "This Card is held"}</h1>
           <p className="subtitle">
-            {nameOf(card, info.name)}. Nothing is borrowed yet, so you owe nothing. Borrow against it or take
-            it back from Your Cards.
+            {nameOf(card, info.name)}.{" "}
+            {screen.isPlayer
+              ? `${HELD_LINE} Collector Crypt's buyback offer for it is not available right now, so it cannot be borrowed against.`
+              : "Nothing is borrowed against it."}
           </p>
         </div>
         <div className="actions">
@@ -148,16 +150,9 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
       </main>
     );
 
-  const trade = tradeVenue(screen.venue);
   return (
     <>
-      <OpenLoan
-        screen={screen}
-        actions={actions}
-        receipt={borrowReceipt}
-        steps={trade ? <TradeSteps trade={trade.trade} practice={trade.key === "practice"} /> : undefined}
-        facts={<CardData card={card} />}
-      />
+      <OpenLoan screen={screen} actions={actions} receipt={borrowReceipt} facts={<CardData card={card} />} />
       {actionLayer}
       {exits.tokenPay.sheet}
       <SaleConfirm
