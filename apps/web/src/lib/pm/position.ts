@@ -97,10 +97,6 @@ export function betWithOwnUsdc(wallet: AppWallet, pick: PmPick, amount: bigint) 
   });
 }
 
-export function listsClosedPosition(position: Position, over: boolean, now: number): boolean {
-  if (!over || position.end === undefined) return true;
-  return now < position.end + Number(OVER_BET_SHOWN_SECONDS);
-}
 export async function prepare(order: Order) {
   if (!builder) throw new Error("Prediction is unavailable.");
   const client = await marketClient();

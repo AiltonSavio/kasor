@@ -19,7 +19,9 @@ export type PerpRow = Base &
 export type BetRow = Base &
   Spark & {
     kind: "bet";
+    /** Undefined while it is being read (`reading`) or when nothing reads it. */
     pnl: bigint | undefined;
+    reading: boolean;
     over?: boolean;
     owed: bigint;
     question: string;
@@ -33,6 +35,7 @@ export type LooseBetRow = Base & {
   question: string;
   outcome: RowOutcome;
   pnl: bigint | undefined;
+  reading: boolean;
   status: string;
   over: boolean;
 };

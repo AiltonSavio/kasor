@@ -37,7 +37,7 @@ export const shortRow: PerpRow = {
 };
 /** A prediction-market position: shown once ticket 24 gives real bets; no running screen builds one today. */
 export const betRow: BetRow = {
-  kind: "bet",
+  kind: "bet", reading: false,
   card: "BetCard111111111111111111111111111111111111",
   name: "Cinder Fox PSA 10",
   value: 120_000_000n,

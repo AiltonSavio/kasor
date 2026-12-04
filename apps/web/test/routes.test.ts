@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardPath, marketPath, packPath, parseRoute, splitPackPath } from "../src/lib/routes";
+import { tabOf } from "../src/lib/navigation";
+import { cardPath, marketPath, POSITIONS, packPath, parseRoute, splitPackPath } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {
@@ -26,6 +27,13 @@ describe("the app's addresses", () => {
     expect(parseRoute(marketPath(market))).toEqual({ name: "market", market });
     expect(parseRoute(`/predictions/${market}/?side=no`)).toEqual({ name: "market", market });
     expect(parseRoute(`/predictions/${market}/more`)).toEqual({ name: "unknown" });
+  });
+
+  it("gives the Player's positions their own screen under Predictions, never read as a market", () => {
+    expect(POSITIONS).toBe("/predictions/positions");
+    expect(parseRoute(POSITIONS)).toEqual({ name: "positions" });
+    expect(parseRoute(`${POSITIONS}/`)).toEqual({ name: "positions" });
+    expect(tabOf(POSITIONS)).toBe("predictions");
   });
 
   it("round-trips a path built from a pack code or a Card address", () => {

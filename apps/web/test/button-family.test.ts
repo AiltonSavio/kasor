@@ -214,10 +214,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "an answer key of a Pack Split, its price and odds in columns, like a bet's outcome key",
   },
-  "components/SplitPanel.tsx split-pay-source": {
+  "components/PayWith.tsx split-pay-source": {
     count: 2,
     reason:
-      "a way to pay for a Pack Split seat: the wallet row with its balance, or a Card tile with its picture and limit",
+      "a way to pay for a Pack Split seat or a bet: the wallet with its balance, or a Card tile with its picture and limit",
   },
   "components/SplitPage.tsx (no class)": {
     count: 1,
@@ -233,6 +233,14 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     reason: "the ticket's icon-only back arrow, disabled while it loads",
   },
   "components/TradeTicket.tsx back-arrow": { count: 1, reason: "the ticket's icon-only back arrow" },
+  "components/PmMarkets.tsx back-arrow": {
+    count: 1,
+    reason: "the chosen market's icon-only back arrow, as the market's screen draws it",
+  },
+  "components/MarketCard.tsx mk-open": {
+    count: 1,
+    reason: "the market card's face: picture, title and time, chosen in place in the trade ticket",
+  },
   "components/SeatTicket.tsx back-arrow": { count: 1, reason: "the seat ticket's icon-only back arrow" },
   "components/TradeTicket.tsx market-chip": {
     count: 1,

@@ -108,19 +108,18 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
         </>
       }
       tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
-      result={<BetResult pnl={row.pnl} />}
+      result={<BetResult pnl={row.pnl} reading={row.reading} />}
     />
   );
 }
 
-function BetResult({ pnl }: { pnl: bigint | undefined }) {
-  return pnl === undefined ? (
+function BetResult({ pnl, reading }: { pnl: bigint | undefined; reading: boolean }) {
+  if (pnl !== undefined) return <PnlText pnl={pnl} />;
+  return reading ? (
     <span className="yours-pnl tone-flat">
       <span className="visually-hidden">Reading the marks of the bet </span>…
     </span>
-  ) : (
-    <PnlText pnl={pnl} />
-  );
+  ) : null;
 }
 
 function LooseBet({ row }: { row: LooseBetRow }) {
@@ -135,7 +134,7 @@ function LooseBet({ row }: { row: LooseBetRow }) {
         </>
       }
       tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
-      result={<BetResult pnl={row.pnl} />}
+      result={<BetResult pnl={row.pnl} reading={row.reading} />}
     />
   );
 }

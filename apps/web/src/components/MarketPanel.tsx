@@ -7,7 +7,16 @@ import { type Market, type PmPick, type PmSide, sidePrice } from "@/lib/pm/marke
 import { Button } from "./Button";
 import { MarketPicture, wholeCents } from "./MarketCard";
 import { QuickBets } from "./QuickBets";
-import { BetPays, type BetResult, CheckLine, PlaceBet, useBet } from "./useBet";
+import {
+  type BetFunding,
+  BetPays,
+  BetPayWith,
+  type BetResult,
+  BorrowLine,
+  CheckLine,
+  PlaceBet,
+  useBet,
+} from "./useBet";
 
 export function MarketPanel({
   market,
@@ -20,6 +29,7 @@ export function MarketPanel({
   getUsdc,
   onBet,
   onPlaced,
+  funding,
 }: {
   market: Market;
   side: PmSide;
@@ -31,8 +41,9 @@ export function MarketPanel({
   getUsdc?: () => void;
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;
+  funding?: BetFunding;
 }) {
-  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced });
+  const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced, funding });
   const { short, category } = marketDisplay(market, now);
   return (
     <div className="bet-panel">
@@ -55,6 +66,7 @@ export function MarketPanel({
           </Button>
         ))}
       </fieldset>
+      <BetPayWith bet={bet} funding={funding} balance={balance} />
       <div className="bp-amount">
         <p className="bp-amount-top">
           <span>Amount</span>
@@ -84,6 +96,7 @@ export function MarketPanel({
         />
       </div>
       <BetPays bet={bet} side={side} />
+      <BorrowLine bet={bet} funding={funding} />
       <CheckLine check={bet.check} getUsdc={getUsdc} />
       <PlaceBet bet={bet} connect={connect} />
     </div>

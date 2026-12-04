@@ -319,6 +319,29 @@
       "path": "/dev/screens/pm-markets"
     },
     {
+      "name": "market-sheet-card",
+      "path": "/dev/screens/market-sheet-card",
+      "waitFor": "dialog[open] .split-pay-card"
+    },
+    {
+      "name": "market-sheet-wallet",
+      "path": "/dev/screens/market-sheet-wallet",
+      "waitFor": "dialog[open] .split-pay-card"
+    },
+    {
+      "name": "positions",
+      "path": "/dev/screens/positions",
+      "waitFor": ".pos-card"
+    },
+    {
+      "name": "positions-none",
+      "path": "/dev/screens/positions-none"
+    },
+    {
+      "name": "positions-loading",
+      "path": "/dev/screens/positions-loading"
+    },
+    {
       "name": "pm-gap",
       "path": "/dev/screens/pm-gap"
     },

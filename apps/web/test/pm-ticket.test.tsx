@@ -102,8 +102,8 @@ describe("the pm-AMM prediction ticket", () => {
         .mockResolvedValue(Response.json({ markets: [] })),
     );
     await act(async () => root.render(<Ticket />));
-    expect(node.querySelector("[aria-busy=true]")?.textContent).toContain("Loading markets");
-    expect(node.querySelectorAll("li")).toHaveLength(3);
+    expect(node.querySelector("[aria-busy=true]")?.getAttribute("aria-label")).toBe("Loading markets");
+    expect(node.querySelectorAll(".mk")).toHaveLength(3);
     await act(async () => respond(new Response(null, { status: 503 })));
     expect(node.querySelector('[role="alert"]')?.textContent).toBe("We could not load the markets.");
     await click("Try again");
@@ -148,7 +148,7 @@ describe("the pm-AMM prediction ticket", () => {
       .mockResolvedValueOnce(Response.json({ markets: [other] }));
     vi.stubGlobal("fetch", read);
     await act(async () => root.render(<Ticket />));
-    expect(node.textContent).toMatch(/Will it be even\?Closes .*Yes 50.0¢/);
+    expect(node.textContent).toMatch(/Will it be even\?Closes .*Yes 50¢/);
     await click(market.title);
     expect(node.textContent).not.toMatch(/Amount|Place bet/);
     await click("No");
@@ -169,5 +169,44 @@ describe("the pm-AMM prediction ticket", () => {
     expect(node.textContent).not.toContain("Place bet");
     await click(other.title);
     expect(node.textContent).not.toMatch(/has closed|Amount/);
+  });
+
+  it("places a bet chosen on the market's sheet once, on arrival with that market, side and amount", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
+    const used = vi.fn();
+    const at = { tab: "predictions", market: "even", side: "no" } as const;
+    await act(async () =>
+      root.render(<PmMarkets {...props} selection={at} press={{ amount: 1000000n, used }} />),
+    );
+    expect(props.onBuy).toHaveBeenCalledTimes(1);
+    expect(props.onBuy).toHaveBeenCalledWith(expect.objectContaining({ market: "even", side: "no" }));
+    expect(used).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(10000));
+    expect(props.onBuy).toHaveBeenCalledTimes(1);
+  });
+  it("hands the ticket over without placing when the amount changed or the market is gone", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
+    const used = vi.fn();
+    const at = { tab: "predictions", market: "even", side: "yes" } as const;
+    await act(async () =>
+      root.render(<PmMarkets {...props} selection={at} press={{ amount: 2000000n, used }} />),
+    );
+    expect(used).toHaveBeenCalledTimes(1);
+    expect(props.onBuy).not.toHaveBeenCalled();
+    act(() => root.unmount());
+    root = createRoot(node);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [] })));
+    const gone = vi.fn();
+    await act(async () =>
+      root.render(
+        <PmMarkets
+          {...props}
+          selection={{ ...at, market: "rain" }}
+          press={{ amount: 1000000n, used: gone }}
+        />,
+      ),
+    );
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(props.onBuy).not.toHaveBeenCalled();
   });
 });

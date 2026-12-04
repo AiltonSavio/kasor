@@ -89,11 +89,17 @@ describe("Your Cards, drawn", () => {
 
 describe("a bet whose marks have not been read yet", () => {
   it("shows no figure: neither a profit nor a loss, and the total does not count it", () => {
-    const unread = { ...betRow, pnl: undefined };
+    const unread = { ...betRow, pnl: undefined, reading: true };
     const out = html([unread]);
     expect(out).not.toMatch(/\$0\.00|yours-pnl tone-(profit|loss)/);
     expect(out).toContain("Reading the marks of the bet");
     expect(buildSections([unread]).totals.positions).toBe(0n);
+  });
+  it("shows nothing where the figure goes when no read is coming, never a lasting …", () => {
+    const out = html([{ ...betRow, pnl: undefined, reading: false }]);
+    expect(out).not.toContain("…");
+    expect(out).not.toContain("Reading the marks");
+    expect(out).toContain('<span class="yours-result"></span>');
   });
 });
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
-import { type Market, sidePrice, yesPrice } from "@/lib/pm/market";
+import { type Market, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
 import { marketPath } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
 import { PackFace } from "./PackArt";
@@ -89,32 +89,65 @@ export function MarketChips({
   );
 }
 
-export function MarketCard({ market, now, lead }: { market: Market; now: number; lead: boolean }) {
+/** A market as a card. It links to the market's screen, or with `onOpen` (the trade ticket) chooses it in place. */
+export function MarketCard({
+  market,
+  now,
+  lead,
+  onOpen,
+  disabled,
+}: {
+  market: Market;
+  now: number;
+  lead: boolean;
+  onOpen?: (side?: PmSide) => void;
+  disabled?: boolean;
+}) {
   const { short, category } = marketDisplay(market, now);
   const yes = yesPrice(market, now);
   const path = marketPath(market.market);
+  const face = (
+    <>
+      <MarketPicture category={category} />
+      <span className="mk-title">{short}</span>
+      <span className="mk-meta">Closes in {closesCountdown(market.end, now)}</span>
+    </>
+  );
   return (
     <li className={lead ? "mk lead" : "mk"}>
-      <Link className="mk-open" href={path}>
-        <MarketPicture category={category} />
-        <span className="mk-title">{short}</span>
-        <span className="mk-meta">Closes in {closesCountdown(market.end, now)}</span>
-      </Link>
+      {onOpen ? (
+        <button type="button" className="mk-open" disabled={disabled} onClick={() => onOpen()}>
+          {face}
+        </button>
+      ) : (
+        <Link className="mk-open" href={path}>
+          {face}
+        </Link>
+      )}
       <span className="mk-odds">
         <span className="mk-chance">{chancePercent(yes)}</span>
         <span className="mk-chance-word">chance</span>
       </span>
       <div className="mk-sides">
-        {(["yes", "no"] as const).map((side) => (
-          <Button
-            key={side}
-            variant={side === "yes" ? "up" : "down"}
-            size="small"
-            href={`${path}?side=${side}`}
-          >
-            {side === "yes" ? "Yes" : "No"} {wholeCents(sidePrice(market, side, now))}
-          </Button>
-        ))}
+        {(["yes", "no"] as const).map((side) => {
+          const words = `${side === "yes" ? "Yes" : "No"} ${wholeCents(sidePrice(market, side, now))}`;
+          const variant = side === "yes" ? "up" : "down";
+          return onOpen ? (
+            <Button
+              key={side}
+              variant={variant}
+              size="small"
+              disabled={disabled}
+              onClick={() => onOpen(side)}
+            >
+              {words}
+            </Button>
+          ) : (
+            <Button key={side} variant={variant} size="small" href={`${path}?side=${side}`}>
+              {words}
+            </Button>
+          );
+        })}
       </div>
     </li>
   );
