@@ -1,5 +1,7 @@
 //   SERVER_KEY_FILE=<server key> ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> STATE_DIR=<dir for the records and the table> \
-//     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] [BASE_URL=http://localhost:<port>] pnpm --filter @kasor/web pack-split-devnet
+//     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] [MORE_KEY_FILES=<key>,<key>] [BASE_URL=http://localhost:<port>] \
+//     pnpm --filter @kasor/web pack-split-devnet
+// A question with more than two answers needs a key in MORE_KEY_FILES for each answer past Ana's and Ben's.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -58,6 +60,12 @@ const serverFile = required("SERVER_KEY_FILE");
 const server = await signerOf(serverFile);
 const ana = await signerOf(required("ANA_KEY_FILE"));
 const ben = await signerOf(required("BEN_KEY_FILE"));
+const more = await Promise.all(
+  (process.env.MORE_KEY_FILES ?? "")
+    .split(",")
+    .filter((f) => f.length > 0)
+    .map(signerOf),
+);
 const stateDir = required("STATE_DIR");
 const machine = process.env.MACHINE ?? "pokemon_25";
 const question = (process.env.QUESTION ?? "gen1") as QuestionId;
@@ -175,6 +183,23 @@ const joinSig = await send(ben, [
   }),
 ]);
 console.log(`Ben takes "${opened.answers[benAnswer]}": ${explorer(joinSig)}`);
+const rest = opened.answers.map((_, i) => i).filter((i) => i !== anaAnswer && i !== benAnswer);
+if (rest.length > more.length) throw new Error(`${rest.length} answers are left: set MORE_KEY_FILES to that many keys`);
+for (const [n, answer] of rest.entries()) {
+  const player = more[n];
+  const sig = await send(player, [
+    await getJoinSplitInstructionAsync({
+      player,
+      split,
+      escrow: await ata(split),
+      playerToken: await ata(player.address),
+      usdcMint,
+      answer,
+      price: BigInt(opened.prices[answer]),
+    }),
+  ]);
+  console.log(`${player.address} takes "${opened.answers[answer]}": ${explorer(sig)}`);
+}
 
 const cc = collectorCrypt(CC_API);
 const chain = splitChain({
