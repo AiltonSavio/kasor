@@ -8889,6 +8889,9 @@ html[data-unpinned] .tabbar {
 
 .predictions-views .seg-c {
   flex: 1;
+  padding-inline: 8px;
+  font-size: 16px;
+  white-space: nowrap;
 }
 
 @media (min-width: 1024px) {
@@ -9318,7 +9321,7 @@ html[data-unpinned] .tabbar {
   border: 0;
   border-right: 1px solid var(--tone);
   border-radius: 0;
-  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  background: color-mix(in srgb, var(--tone) 4%, transparent);
   color: var(--tone);
   font-size: 18px;
   font-weight: 800;
@@ -9349,7 +9352,7 @@ html[data-unpinned] .tabbar {
 
 .mk.lead .pos-card-foot .pos-card-side {
   padding: 6px 20px;
-  background: color-mix(in srgb, currentcolor 14%, transparent);
+  background: color-mix(in srgb, currentcolor 12%, transparent);
   font-size: 18px;
 }
 
