@@ -10,7 +10,7 @@ export const TERMS_NAMES: TermsNames = {
   operator: OPERATOR_NAME.trim(),
   email: OPERATOR_EMAIL.trim(),
   vault: "Collector Crypt",
-  venue: "Jupiter",
+  venue: "Phoenix",
 };
 
 export const TERMS_APPROVED = true;

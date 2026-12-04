@@ -10,7 +10,7 @@ const names: TermsNames = {
   operator: "Ana Example",
   email: "ana@example.com",
   vault: "Collector Crypt",
-  venue: "Jupiter",
+  venue: "Phoenix",
 };
 
 describe("nothing a Player can read says whether a lawyer has checked it", () => {

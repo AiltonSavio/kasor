@@ -66,7 +66,7 @@ export function mainnetTerms(
     {
       heading: "Who may not use it",
       paragraphs: [
-        `People in the United States may not use ${n.product}: ${n.venue}'s terms prohibit wallets there, and the whole app is closed to the United States.`,
+        `People in the United States may not use ${n.product}: ${n.venue}'s terms prohibit people there, and the whole app is closed to the United States.`,
         "People in South Korea may not use the prediction-market choice.",
       ],
     },
@@ -104,7 +104,7 @@ export function MAINNET_RISKS(n: TermsNames): string[] {
     `If ${n.vault} does not buy the Card back and you do not repay, the Card becomes the operator's: seven days after the buyback window ends, and at least ten days after you borrowed, you receive nothing more, whatever the Card is worth. This can happen through no fault of yours.`,
     "In the last hour before the buyback window ends the pool comes first: anyone may sell the Card at any price that repays the Loan, and you may receive less than the borrow sheet showed.",
     "A trade can lose the whole amount you drew. The Card is then what you have left, and you can keep it only by repaying the Loan.",
-    `${n.venue}'s terms prohibit wallets in the United States, so the app is not for US users.`,
+    `${n.venue}'s terms prohibit people in the United States, so the app is not for US users.`,
     "USDC sent to a Card's custody account is not a repayment: it reduces no debt, and it goes to the Player of whichever Loan next collects it, who may be someone else.",
     `Some Cards can only be moved under a transfer rule that ${n.vault}, or the company that publishes the rule, can change at any time. If a change stopped our program from moving your Card, you could not take it back, repay to get it back or give it up until the change was undone, and the dates of your Loan would not wait: once it is undone, a Card whose grace period has ended can become ours at once.`,
     "The USDC issuer can freeze an account. A frozen pool, custody or Claim account blocks the payment that passes through it.",

@@ -8,7 +8,7 @@ const names: TermsNames = {
   operator: "Ana Example Silva",
   email: "ana@example.com",
   vault: "Collector Crypt",
-  venue: "Jupiter",
+  venue: "Phoenix",
 };
 const text = (n: TermsNames = names) =>
   mainnetTerms(n)
@@ -93,7 +93,7 @@ describe("the mainnet Terms say what the ticket lists", () => {
     expect(all).toContain("South Korea");
   });
   it("says the venues' own terms apply, and that Loans are capped", () => {
-    expect(all).toMatch(/Jupiter/);
+    expect(all).toMatch(/Phoenix/);
     expect(all).toMatch(/Collector Crypt's own terms/);
     expect(all).toMatch(/\$500/);
     expect(all).toMatch(/\$1,000/);
@@ -121,7 +121,7 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
   const phrases: [string, string][] = [
     ["buyback is a promise", "Collector Crypt's buyback is a promise"],
     ["move, burn or freeze", "move, burn or freeze any Card"],
-    ["United States", "Jupiter's terms prohibit wallets in the United States"],
+    ["United States", "Phoenix's terms prohibit people in the United States"],
     ["becomes the operator's", "forfeiture: the Card becomes the operator's"],
     ["last hour", "the last hour: the Pool comes first"],
     ["custody account", "USDC sent to a Custody's receipt account is not a repayment"],

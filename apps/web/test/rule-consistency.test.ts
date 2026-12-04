@@ -11,7 +11,7 @@ const names = {
   operator: "Operator",
   email: "hello@example.com",
   vault: "Collector Crypt",
-  venue: "Jupiter Perps",
+  venue: "Phoenix",
 };
 
 describe("the rule after the Deadline is the same wherever a Player reads it", () => {

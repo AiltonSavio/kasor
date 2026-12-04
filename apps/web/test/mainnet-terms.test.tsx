@@ -9,7 +9,7 @@ const NAMES = {
   operator: "Operator",
   email: "hello@example.com",
   vault: "Collector Crypt",
-  venue: "Jupiter",
+  venue: "Phoenix",
 };
 let read: () => Promise<unknown>;
 vi.mock("../src/lib/chain", () => ({ readLimits: () => read() }));
