@@ -10403,14 +10403,25 @@ button.split-seat:disabled {
   color: var(--ivory);
 }
 
-.split-seat-row {
+.split-seat-rows {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 14px;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.split-seat-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 16px;
   align-items: center;
-  min-height: 64px;
-  padding: 12px 0;
-  color: var(--ink);
+  padding: 14px 16px;
+  border: 1px solid rgb(var(--split-accent, 157 177 198) / 0.5);
+  border-radius: 22px;
+  background: color-mix(in srgb, rgb(var(--split-accent, 157 177 198)) 14%, var(--ground));
+  color: var(--ice);
   text-decoration: none;
 }
 
@@ -10419,38 +10430,66 @@ button.split-seat:disabled {
   outline-offset: 2px;
 }
 
-.split-seat-row:active {
-  opacity: 0.72;
+.split-seat-row-pack,
+.split-seat-row-text,
+.split-seat-row-go {
+  position: relative;
 }
 
-.split-seat-row .split-icon {
-  color: var(--brass);
+.split-seat-row-pack {
+  display: block;
+  width: 58px;
 }
 
 .split-seat-row-text {
   display: grid;
-  gap: 2px;
+  gap: 6px;
+  justify-items: start;
   min-width: 0;
 }
 
-.split-seat-row-pack {
+.split-seat-row-name {
+  max-width: 100%;
   overflow: hidden;
-  font-weight: 800;
-  font-size: 18px;
-  line-height: 1.2;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.split-seat-row-answer,
+.split-seat-row-answer {
+  max-width: 100%;
+  padding: 3px 10px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--brass-pale);
+  color: var(--on-accent);
+  font-weight: 700;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .split-seat-row-line {
   color: var(--steel);
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
 
-.split-seat-row-line {
-  text-align: right;
+.split-seat-row-go {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brass-pale);
+  color: var(--on-accent);
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.split-seat-row:active .split-seat-row-go {
+  transform: scale(0.92);
 }
 
 .split-card-name {
@@ -10758,23 +10797,6 @@ button.split-seat:disabled {
   color: var(--steel);
   font-size: 16px;
   font-variant-numeric: tabular-nums;
-}
-
-.split-card-dots {
-  display: flex;
-  margin-top: 6px;
-}
-
-.split-card-dot {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--glass);
-  border-radius: 50%;
-  background: linear-gradient(140deg, var(--brass-pale), var(--brass));
-}
-
-.split-card-dot + .split-card-dot {
-  margin-left: -4px;
 }
 
 /* Three slabs, taller than the card: their tops rise above it, the card's bottom and right edges cut them. */

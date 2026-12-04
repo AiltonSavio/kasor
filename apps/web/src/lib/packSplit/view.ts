@@ -126,21 +126,11 @@ export function formatPrice(micro: bigint): string {
   return `$${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
 
-export function splitCard(
-  prices: readonly QuestionPrices[],
-  splits: readonly Pick<SplitSummary, "state" | "answers">[],
-): { line: string; players: number } {
+export function splitCardLine(prices: readonly QuestionPrices[]): string {
   const cheapest = prices
     .flatMap((q) => q.answers.map((a) => BigInt(a.price)))
     .reduce((low, p) => (low === undefined || p < low ? p : low), undefined as bigint | undefined);
-  const from = cheapest === undefined ? "" : formatPrice(cheapest);
-  const open = splits.filter((s) => s.state === "Open");
-  const players = open.reduce((n, s) => n + s.answers.filter((a) => a.holder !== undefined).length, 0);
-  if (open.length === 0) return { line: `Seats from ${from}`, players };
-  return {
-    line: `${open.length} filling · from ${from}`,
-    players,
-  };
+  return cheapest === undefined ? "" : `Seats from ${formatPrice(cheapest)}`;
 }
 
 export const SPLIT_CARD_ART = 3;
