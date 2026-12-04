@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { hexToRgb, type Rgb } from "@/lib/carousel";
 import { getFillingSplits } from "@/lib/packSplit/client";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import { SPLIT_CARD_ART, splitCard, splitCardArt } from "@/lib/packSplit/view";
-import type { Pack } from "@/lib/packs";
+import { accentFor, type Pack } from "@/lib/packs";
 import { splitPackPath } from "@/lib/routes";
 
 type Pictured = { address: string; image?: string };
@@ -54,22 +55,36 @@ export function SplitCard({ pack }: { pack: Pack }) {
   }, [pack.code, canSplit]);
   if (!questions || !canSplit) return null;
   const card = splitCard(questions, filling?.code === pack.code ? filling.splits : []);
-  return <SplitCardView code={pack.code} line={card.line} players={card.players} art={art} />;
+  return (
+    <SplitCardView
+      code={pack.code}
+      accent={hexToRgb(accentFor(pack.price))}
+      line={card.line}
+      players={card.players}
+      art={art}
+    />
+  );
 }
 
 export function SplitCardView({
   code,
+  accent,
   line,
   players,
   art,
 }: {
   code: string;
+  accent: Rgb;
   line: string;
   players: number;
   art: readonly string[];
 }) {
   return (
-    <Link href={splitPackPath(code)} className="split-card">
+    <Link
+      href={splitPackPath(code)}
+      className="split-card"
+      style={{ "--split-accent": accent.join(" ") } as React.CSSProperties}
+    >
       <span className="split-card-text">
         <span className="split-card-title">Split this pack</span>
         <span className="split-card-line">{line}</span>

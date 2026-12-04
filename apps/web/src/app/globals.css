@@ -10436,13 +10436,19 @@ button.split-seat:disabled {
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 96px;
-  margin-top: 10px;
+  min-height: 104px;
+  margin-top: 20px;
   padding: 14px 16px 14px 20px;
-  overflow: hidden;
-  border: 1px solid rgb(230 201 138 / 0.55);
+  border: 1px solid rgb(var(--split-accent, 232 241 250) / 0.38);
   border-radius: var(--radius-tile);
-  background: var(--glass);
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgb(230 201 138 / 0.22), transparent 55%),
+    linear-gradient(
+      100deg,
+      rgb(var(--split-accent, 157 177 198) / 0.3),
+      rgb(var(--split-accent, 157 177 198) / 0.08) 62%
+    ),
+    var(--glass);
   color: var(--ice);
   text-align: left;
   text-decoration: none;
@@ -10459,7 +10465,7 @@ button.split-seat:disabled {
 
 .split-card-title {
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 26px;
   line-height: 1.1;
 }
 
@@ -10486,39 +10492,42 @@ button.split-seat:disabled {
   margin-left: -4px;
 }
 
+/* The slabs rise above the card's top edge and are cut by its right and bottom edges. */
 .split-card-art {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  width: 46%;
-  max-width: 220px;
+  width: 50%;
+  max-width: 250px;
+  clip-path: inset(-14px 0 0 0 round 0 var(--radius-tile) var(--radius-tile) 0);
   pointer-events: none;
 }
 
 .split-card-slab {
   position: absolute;
-  top: 10px;
-  width: 44%;
+  top: -10px;
+  width: 40%;
   border-radius: 4px;
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.5));
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.55));
   transform-origin: 50% 100%;
 }
 
 .split-card-slab:nth-child(1) {
   left: 0;
-  transform: rotate(-9deg);
+  top: -4px;
+  transform: rotate(-7deg);
 }
 
 .split-card-slab:nth-child(2) {
-  left: 30%;
-  top: 4px;
-  transform: rotate(3deg);
+  left: 31%;
+  z-index: 1;
 }
 
 .split-card-slab:nth-child(3) {
   left: 62%;
-  transform: rotate(14deg);
+  top: -4px;
+  transform: rotate(7deg);
 }
 
 .split-card-chevron {
