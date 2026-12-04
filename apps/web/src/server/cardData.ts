@@ -164,8 +164,11 @@ async function readJson(url: string, fetchFn: typeof fetch, timeoutMs: number): 
   try {
     const res = await fetchFn(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     if (res.ok) return { json: await res.json() };
-    return { missing: res.status === 404 ? "absent" : "unread" };
-  } catch {
+    if (res.status === 404) return { missing: "absent" };
+    console.warn(`card-record: ${url} answered ${res.status}`);
+    return { missing: "unread" };
+  } catch (error) {
+    console.warn(`card-record: ${url} failed: ${error instanceof Error ? error.message : String(error)}`);
     return { missing: "unread" };
   }
 }

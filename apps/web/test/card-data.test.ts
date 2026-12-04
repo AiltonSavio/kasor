@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CardFact,
   cardDetails,
@@ -384,5 +384,22 @@ describe("the picture address alone", () => {
     expect(calls).toHaveLength(RECORDS_KEPT + 1);
     await cardPicture(mint(0), deps);
     expect(calls).toHaveLength(RECORDS_KEPT + 2);
+  });
+
+  it("logs the status or error of a failed record read, so the next failure is visible", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const status = (code: number) =>
+      (async () => new Response("denied", { status: code })) as unknown as typeof fetch;
+    const thrown = (async () => {
+      throw new Error("connect refused");
+    }) as unknown as typeof fetch;
+    await cardPicture("StatusCard", { fetchFn: status(403), network: "devnet" });
+    await cardPicture("ThrownCard", { fetchFn: thrown, network: "devnet" });
+    await cardPicture("AbsentCard", { fetchFn: status(404), network: "devnet" });
+    const lines = warn.mock.calls.map((c) => c.join(" "));
+    warn.mockRestore();
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/card-record.*StatusCard.*403/);
+    expect(lines[1]).toMatch(/card-record.*ThrownCard.*connect refused/);
   });
 });

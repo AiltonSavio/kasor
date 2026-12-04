@@ -49,6 +49,15 @@ if (network === "devnet") {
   check(again.status === 409, `the drip remembers ${wallet}`, `status ${again.status}`);
 }
 
+// The Worker reads each Card's record from Collector Crypt (ticket 152). When that read fails the answer is an empty
+// list of facts, so a deploy that cannot read a known devnet Card must fail here. KNOWN_CARD names another Card.
+if (network === "devnet") {
+  const card = process.env.KNOWN_CARD ?? "BYbbpywfd3AuB98Djq1zqz2rbCHYiLKM6hG84pNoCe1z";
+  const body = await (await fetch(`${base}/api/cards/${card}/data`)).json().catch(() => ({}));
+  const labels = (body.facts ?? []).map((f) => f.label);
+  check(labels.includes("Year") && labels.includes("Grade"), "the Worker reads a known devnet Card's record", `facts: ${labels.join(", ") || "none"}`);
+}
+
 // The Attestor's limit is 20 a minute for one address, counted before the request is read.
 const ask = () => post("/api/attest/preflight", {});
 if (process.env.LIMIT === "already-full") {
