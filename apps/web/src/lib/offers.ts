@@ -1,15 +1,19 @@
 import type { Hidden } from "./hidden";
-import { defaultPerps, type TicketSelection } from "./ticketAddress";
+import { defaultPerps, defaultPredictions, type TicketSelection } from "./ticketAddress";
 
 export type TicketKind = "perps" | "predictions";
 
+const KINDS: TicketKind[] = ["perps", "predictions"];
+
 export function ticketKinds(hidden: Hidden[]): TicketKind[] {
-  return hidden.includes("predictions") ? ["perps"] : ["perps", "predictions"];
+  return KINDS.filter((kind) => !hidden.includes(kind));
 }
 
+/** The selection a visitor is offered: the one asked for, or the other kind's start when theirs is hidden. */
 export function offeredSelection<S extends TicketSelection>(
   selection: S,
   hidden: Hidden[],
-): S | typeof defaultPerps {
-  return selection.tab === "predictions" && hidden.includes("predictions") ? defaultPerps : selection;
+): S | typeof defaultPerps | typeof defaultPredictions {
+  if (!hidden.some((h) => h === selection.tab)) return selection;
+  return selection.tab === "predictions" ? defaultPerps : defaultPredictions;
 }

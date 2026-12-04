@@ -49,6 +49,21 @@ describe("the country blocks", () => {
     );
   });
 
+  it("hide the perps trade from a Canada or United Kingdom visitor on mainnet, and nothing else", () => {
+    for (const country of ["CA", "GB"]) {
+      for (const pathname of ["/", "/predictions", "/cards", "/api/attest"]) {
+        expect(countryVerdict({ network: "mainnet", country, pathname })).toEqual({
+          kind: "serve",
+          hide: ["perps"],
+        });
+      }
+      expect(countryVerdict({ network: "devnet", country, pathname: "/" })).toEqual({
+        kind: "serve",
+        hide: [],
+      });
+    }
+  });
+
   it("leave South Korea's sandbox, every other country and an unknown country alone", () => {
     expect(countryVerdict({ network: "devnet", country: "KR", pathname: "/predictions" })).toEqual({
       kind: "serve",

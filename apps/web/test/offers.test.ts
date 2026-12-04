@@ -11,6 +11,7 @@ describe("what a page hides", () => {
   it("is read from the mark the Worker left on the page", () => {
     expect(hiddenOn(page("predictions"))).toEqual(["predictions"]);
     expect(hiddenOn(page(null))).toEqual([]);
+    expect(hiddenOn(page("perps"))).toEqual(["perps"]);
     expect(hiddenOn(page("something-else"))).toEqual([]);
     expect(hiddenOn(undefined)).toEqual([]);
   });
@@ -43,5 +44,23 @@ describe("where prediction markets are hidden", () => {
     expect(offeredSelection(defaultPredictions, [...hidden])).toEqual(defaultPerps);
     expect(offeredSelection(defaultPerps, [...hidden])).toBe(defaultPerps);
     expect(offeredSelection(defaultPredictions, [])).toBe(defaultPredictions);
+  });
+});
+
+describe("where perps trades are hidden", () => {
+  const hidden = ["perps"] as const;
+
+  it("the navigation and the footer keep every screen", () => {
+    expect(navItems("/", [...hidden]).map((i) => i.label)).toEqual(["Packs", "Predictions", "Your Cards"]);
+    expect(footerGroups({ terms: true, hidden: [...hidden] })).toEqual(footerGroups({ terms: true }));
+  });
+
+  it("the Borrow sheet offers Predictions only, whatever the address asked for", () => {
+    expect(ticketKinds([...hidden])).toEqual(["predictions"]);
+    expect(offeredSelection(defaultPerps, [...hidden])).toEqual(defaultPredictions);
+    expect(offeredSelection({ tab: "perps", market: "BTC", side: "short" }, [...hidden])).toEqual(
+      defaultPredictions,
+    );
+    expect(offeredSelection(defaultPredictions, [...hidden])).toBe(defaultPredictions);
   });
 });

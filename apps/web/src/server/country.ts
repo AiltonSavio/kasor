@@ -11,6 +11,9 @@ export type CountryVerdict =
   | { kind: "refuse"; sentence: string }
   | { kind: "redirect"; to: string };
 
+/** Phoenix, where a perps trade is placed, bars Canada and the United Kingdom beside the United States (its terms, 2.2). */
+const PERPS_NOT_OFFERED = ["CA", "GB"];
+
 const isPredictionsScreen = (pathname: string) =>
   pathname === "/predictions" || pathname.startsWith("/predictions/");
 
@@ -29,6 +32,7 @@ export function countryVerdict(ask: {
     if (isPredictionsScreen(ask.pathname)) return { kind: "redirect", to: "/" };
     return { kind: "serve", hide: ["predictions"] };
   }
+  if (PERPS_NOT_OFFERED.includes(ask.country ?? "")) return { kind: "serve", hide: ["perps"] };
   return { kind: "serve", hide: [] };
 }
 
