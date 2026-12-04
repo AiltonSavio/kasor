@@ -15,7 +15,7 @@ import { MarketCard, wholeCents } from "./MarketCard";
 import { MarketChart, MarketHead, MarketRules, useMarketHistory } from "./MarketScreen";
 import { NoMarkets } from "./NoMarkets";
 import { PinnedBar } from "./PinnedBar";
-import { MarketsSkeleton } from "./PredictionsBoard";
+import { TicketMarketList } from "./PredictionsBoard";
 import { useMarkets, useSecondTick } from "./useMarkets";
 
 type Selection = Extract<TicketSelection, { tab: "predictions" }>;
@@ -134,31 +134,27 @@ export function PmMarkets({
     </div>
   );
   if (!feed && failed) return error;
-  if (!feed) return <MarketsSkeleton chips={false} />;
   if (!market)
     return (
       <div className="predict-list pm-markets-list">
         {error}
         {(closed || closedNotice) && <p role="status">Your selected market has closed.</p>}
-        {markets?.length ? (
-          <>
-            <h2 className="predict-heading">Choose a market</h2>
-            <ul className="pb-list pb-list-one">
-              {markets.map((m, i) => (
-                <MarketCard
-                  key={m.market}
-                  market={m}
-                  now={now}
-                  lead={i === 0}
-                  disabled={busy}
-                  onOpen={(side) => {
-                    setClosedNotice(false);
-                    onSelect({ tab: "predictions", market: m.market, ...(side ? { side } : {}) });
-                  }}
-                />
-              ))}
-            </ul>
-          </>
+        {!feed || markets?.length ? (
+          <TicketMarketList>
+            {markets?.map((m, i) => (
+              <MarketCard
+                key={m.market}
+                market={m}
+                now={now}
+                lead={i === 0}
+                disabled={busy}
+                onOpen={(side) => {
+                  setClosedNotice(false);
+                  onSelect({ tab: "predictions", market: m.market, ...(side ? { side } : {}) });
+                }}
+              />
+            ))}
+          </TicketMarketList>
         ) : held ? (
           <>
             <p role="status">

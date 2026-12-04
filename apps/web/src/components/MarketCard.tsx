@@ -153,14 +153,14 @@ export function MarketCard({
   );
 }
 
-export function MarketCardSkeleton({ lead }: { lead?: boolean }) {
+export function MarketCardSkeleton({ lead, titleLines = 2 }: { lead?: boolean; titleLines?: 1 | 2 }) {
   return (
     <div className={lead ? "mk lead" : "mk"}>
       <span className="mk-open">
         <Skeleton className="mk-pic" />
         <span className="mk-title">
           <SkLine width={lead ? "88%" : "76%"} />
-          <SkLine width={lead ? "62%" : "48%"} />
+          {titleLines === 2 && <SkLine width={lead ? "62%" : "48%"} />}
         </span>
         <span className="mk-meta">
           <SkLine width="40%" />

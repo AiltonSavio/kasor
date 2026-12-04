@@ -18,6 +18,13 @@ const REVEAL: Reveal = {
 };
 
 describe("the Borrow ticket's hand-off", () => {
+  it("opens a Predictions chooser link with the Card and the market list already in place", () => {
+    const html = renderToStaticMarkup(<TicketSkeleton reveal={REVEAL} selection={{ tab: "predictions" }} />);
+    expect(html).toContain("Houndstone");
+    expect(html).toContain("Choose a market");
+    expect(html).toContain("pb-list-one");
+  });
+
   it("draws the ticket's own shape with the Card in place, not a line of text", () => {
     const html = renderToStaticMarkup(<TicketSkeleton reveal={REVEAL} />);
     expect(html).toContain('class="ticket"');

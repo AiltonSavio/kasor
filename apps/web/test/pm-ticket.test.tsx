@@ -96,6 +96,21 @@ describe("the pm-AMM prediction ticket", () => {
     expect(btn).toBeDefined();
     await act(async () => btn?.click());
   }
+  it("keeps the chooser heading and full-width market rows while the feed loads", async () => {
+    const feed = Promise.withResolvers<Response>();
+    stubFeed(() => feed.promise);
+    await act(async () => root.render(<Ticket />));
+    const heading = node.querySelector("h2");
+    const list = node.querySelector(".pm-markets-list .pb-list-one");
+    expect(heading?.textContent).toBe("Choose a market");
+    expect(list?.querySelector(".mk.lead")).toBeTruthy();
+    expect(list?.querySelector(".mk:not(.lead)")).toBeTruthy();
+    expect(list?.querySelector("button, a")).toBeNull();
+    await act(async () => feed.resolve(Response.json({ markets: [market] })));
+    expect(node.querySelector("h2")).toBe(heading);
+    expect(node.querySelector(".pb-list-one")).toBe(list);
+    expect(list?.querySelector("button.mk-open")?.textContent).toContain(market.title);
+  });
   it("retries an unreadable list and offers Perps when no markets are open", async () => {
     let respond!: (r: Response) => void;
     vi.stubGlobal(
@@ -111,7 +126,7 @@ describe("the pm-AMM prediction ticket", () => {
     );
     await act(async () => root.render(<Ticket />));
     expect(node.querySelector("[aria-busy=true]")?.getAttribute("aria-label")).toBe("Loading markets");
-    expect(node.querySelectorAll(".mk")).toHaveLength(3);
+    expect(node.querySelectorAll(".mk")).toHaveLength(2);
     await act(async () => respond(new Response(null, { status: 503 })));
     expect(node.querySelector('[role="alert"]')?.textContent).toBe("We could not load the markets.");
     await click("Try again");

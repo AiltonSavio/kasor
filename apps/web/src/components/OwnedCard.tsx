@@ -412,7 +412,7 @@ export function OwnedCard({
           <Button onClick={() => void openTicket(selection, true)}>Try again</Button>
         </main>
       ) : (
-        <TicketSkeleton reveal={reveal} />
+        <TicketSkeleton reveal={reveal} selection={selection} />
       );
     return withTicket(
       ticketOf(selection, limits, () => {
