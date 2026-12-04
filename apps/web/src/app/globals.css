@@ -3265,7 +3265,7 @@ body:has(.pinned-bar) {
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  margin: 0 0 4px;
+  margin: 0 0 14px;
   font-weight: 800;
   font-size: 20px;
 }
@@ -3275,7 +3275,7 @@ body:has(.pinned-bar) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 4px;
+  margin: 0 0 14px;
 }
 
 .yours-heading-row .yours-heading {

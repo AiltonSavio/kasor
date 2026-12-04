@@ -4,8 +4,8 @@ export default async function Layout({ params, children }: LayoutProps<"/cards/[
   const { card } = await params;
   return (
     <>
-      <CardScreen card={decodeURIComponent(card)} />
       {children}
+      <CardScreen card={decodeURIComponent(card)} />
     </>
   );
 }
