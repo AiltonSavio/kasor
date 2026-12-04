@@ -16,6 +16,7 @@ const SHOTS = process.env.SHOT_DIR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const PHONE_WITH_BARS = { width: 390, height: 658 };
 const SIZES = [
+  { name: "360", width: 360, height: 640, mobile: true },
   { name: "390", width: 390, height: 844, mobile: true },
   { name: "1440", width: 1440, height: 900, mobile: false },
 ];
@@ -51,9 +52,22 @@ for (const size of SIZES) {
     ["pm-ticket", "document.querySelector('.pm-markets .ms-head')"],
     ["market", "document.querySelector('.ms-head')"],
     ["positions", "document.querySelector('.pos-card')"],
-    ["positions-none", "document.querySelector('.positions-none')"],
+    ["positions-none", "document.querySelector('.mk-empty-art')?.complete"],
   ]) {
     check(`${screen} at ${size.name} draws`, await open(`/dev/screens/${screen}`, size, ready));
+    if (screen === "pm-markets" || screen === "direct-bets" || screen === "positions") {
+      const cards = await tab.js(`[...document.querySelectorAll(".mk")].map((c) => {
+        const box = (sel) => c.querySelector(sel)?.getBoundingClientRect();
+        const title = box(".mk-title"), pic = box(".mk-pic");
+        const overlap = !!title && !!pic && pic.width > 0 && pic.left < title.right - 1 && pic.right > title.left + 1 && pic.top < title.bottom - 1 && pic.bottom > title.top + 1;
+        return { width: Math.round(title?.width ?? 0), overlap };
+      })`);
+      check(
+        `${screen} at ${size.name}: every card's title has room and no picture lies over it`,
+        cards.length > 0 && cards.every((c) => c.width >= 120 && !c.overlap),
+        cards.map((c) => `${c.width}${c.overlap ? " over" : ""}`).join(", "),
+      );
+    }
     if (screen === "direct-bets" || screen === "pm-markets") {
       const box = await tab.js(`(() => {
         const lead = document.querySelector(".mk.lead");
@@ -88,7 +102,7 @@ for (const size of SIZES) {
   check(
     `positions at ${size.name}: Markets and Your positions switch under the title`,
     await open("/dev/screens/positions", size, "document.querySelector('.predictions-views .seg-c.on')") &&
-      (await tab.js("document.querySelector('.predictions-views .seg-c.on').textContent.startsWith('Your positions')")),
+      (await tab.js("document.querySelector('.predictions-views .seg-c.on').textContent.startsWith('Positions')")),
   );
 }
 

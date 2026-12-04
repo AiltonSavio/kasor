@@ -35,7 +35,7 @@ export function PredictionsHead({
             value: "positions",
             label: (
               <>
-                Your positions
+                Positions
                 {positions ? <span className="positions-count">{positions}</span> : null}
               </>
             ),
