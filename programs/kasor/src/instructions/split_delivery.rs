@@ -175,7 +175,7 @@ pub fn confirm_delivery_handler(
     config.in_flight = config
         .in_flight
         .checked_sub(pot)
-        .ok_or(KasorError::InFlightCapReached)?;
+        .ok_or(KasorError::InFlightBelowZero)?;
     let card_key = ctx.accounts.card.key();
     let split = &mut ctx.accounts.split;
     split.card = card_key;
@@ -282,7 +282,7 @@ pub fn reimburse_stake_handler(ctx: Context<ReimburseStake>, answer: u8) -> Resu
     config.in_flight = config
         .in_flight
         .checked_sub(pot)
-        .ok_or(KasorError::InFlightCapReached)?;
+        .ok_or(KasorError::InFlightBelowZero)?;
     ctx.accounts.split.state = SplitState::Reimbursed;
     Ok(())
 }

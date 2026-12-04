@@ -56,12 +56,11 @@ pub fn programdata_address(program: &AccountInfo) -> Result<Option<Pubkey>> {
         return Ok(None);
     }
     let data = program.try_borrow_data()?;
-    match decode_loader_state(&data).ok_or(ProgramError::InvalidAccountData)? {
-        LoaderState::Program {
+    match decode_loader_state(&data) {
+        Some(LoaderState::Program {
             programdata_address,
-        } => Ok(Some(programdata_address)),
-        // `Program` has already checked that the account is executable, so it is a program account.
-        _ => unreachable!(),
+        }) => Ok(Some(programdata_address)),
+        _ => Err(ProgramError::InvalidAccountData.into()),
     }
 }
 

@@ -256,6 +256,8 @@ pub enum KasorError {
     LegacyCardFrozen,
     #[msg("The legacy NFT's token account has a delegate or a close authority")]
     LegacyEncumbered,
+    #[msg("The split's pot is larger than the USDC recorded in flight")]
+    InFlightBelowZero,
 }
 
 #[inline(never)]

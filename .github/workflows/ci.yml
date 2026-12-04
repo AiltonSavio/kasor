@@ -77,10 +77,11 @@ jobs:
           curl -sSfL "https://github.com/anza-xyz/agave/releases/download/$AGAVE_VERSION/solana-release-x86_64-unknown-linux-gnu.tar.bz2" \
             | tar -xj -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/solana-release/bin" >> "$GITHUB_PATH"
-      - name: Build kasor & cc_stub SBF binaries
+      - name: Build kasor, cc_stub & cpi_relay SBF binaries
         run: |
           cargo build-sbf --tools-version v1.58 --manifest-path programs/kasor/Cargo.toml --sbf-out-dir target/deploy
           cargo build-sbf --tools-version v1.58 --manifest-path programs/cc_stub/Cargo.toml --sbf-out-dir target/deploy
+          cargo build-sbf --tools-version v1.58 --manifest-path programs/cpi_relay/Cargo.toml --sbf-out-dir target/deploy
       - name: Run full Rust LiteSVM suite
         run: cargo test -p kasor
       - name: Run SDK LiteSVM suite

@@ -4,7 +4,7 @@
 # Stale build output: cargo rebuilds a crate only when a source file is newer than its last build, and a tree copied with
 # preserved modification times (rsync -a, git checkout) can carry sources older than the `target/` directory of an earlier
 # commit, so a build could reuse a binary that does not contain the sources under test. Before the clean run every source
-# under programs/ gets a fresh modification time and the built program files (kasor.so, cc_stub.so and the IDL, by name;
+# under programs/ gets a fresh modification time and the built program files (kasor.so, cc_stub.so, cpi_relay.so and the IDL, by name;
 # never the directory, which may hold a program keypair) are removed, so the clean run and the
 # first mutant build from the files on disk. Each mutant file is touched when it is changed and when it is restored.
 # A mutant is killed only when cargo prints `test result: FAILED` and names a test under `failures:`. The run stops at
@@ -101,8 +101,8 @@ if [ "${CHECK_ONLY:-}" != 1 ]; then
   if in_git && [ -n "$(git status --porcelain -- programs/)" ]; then echo "programs/ has uncommitted changes; refusing to start"; exit 1; fi
   start_snapshot=$(snapshot) || stop "taking the starting snapshot failed"
   find programs -type f -not -path '*/target/*' -exec touch {} + || { echo "touching the sources failed"; exit 1; }
-  rm -f target/deploy/kasor.so target/deploy/cc_stub.so target/idl/kasor.json || { echo "removing the old build output failed"; exit 1; }
-  [ ! -e target/deploy/kasor.so ] && [ ! -e target/deploy/cc_stub.so ] && [ ! -e target/idl/kasor.json ] || { echo "old build output is still there"; exit 1; }
+  rm -f target/deploy/kasor.so target/deploy/cc_stub.so target/deploy/cpi_relay.so target/idl/kasor.json || { echo "removing the old build output failed"; exit 1; }
+  [ ! -e target/deploy/kasor.so ] && [ ! -e target/deploy/cc_stub.so ] && [ ! -e target/deploy/cpi_relay.so ] && [ ! -e target/idl/kasor.json ] || { echo "old build output is still there"; exit 1; }
   echo "clean run first: ./scripts/test.sh"
   if ! ./scripts/test.sh >"$LOG-clean-test.log" 2>&1; then echo "CLEAN RUN FAILED (see $LOG-clean-test.log)"; exit 1; fi
   echo "clean run passes"

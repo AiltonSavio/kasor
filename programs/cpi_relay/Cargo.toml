@@ -1,0 +1,19 @@
+[package]
+name = "cpi_relay"
+version = "0.1.0"
+license-file = "../LICENSE"
+description = "Test double that calls a program by CPI with the accounts and data it was given; never deployed"
+edition = "2021"
+
+[features]
+custom-heap = []
+custom-panic = []
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program = "2.2"
+
+[lints]
+workspace = true

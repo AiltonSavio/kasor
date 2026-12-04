@@ -46,6 +46,25 @@ pub const ED25519_PROGRAM: &str = "Ed25519SigVerify111111111111111111111111111";
 pub const SIGNER_OFFSET: usize = 72;
 pub const NOW: i64 = 1_795_000_000;
 
+fn built_program(name: &str) -> Vec<u8> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/deploy")
+        .join(format!("{name}.so"));
+    std::fs::read(&path)
+        .unwrap_or_else(|_| panic!("run ./scripts/build.sh first: {}", path.display()))
+}
+
+/// The same instruction, sent through the relay so the program receives it by CPI.
+pub fn through_relay(relay: &Pubkey, ix: Instruction) -> Instruction {
+    let mut accounts = vec![AccountMeta::new_readonly(ix.program_id, false)];
+    accounts.extend(ix.accounts);
+    Instruction {
+        program_id: *relay,
+        accounts,
+        data: ix.data,
+    }
+}
+
 pub fn program_data_address() -> Pubkey {
     Pubkey::find_program_address(&[kasor::ID.as_ref()], &bpf_loader_upgradeable::id()).0
 }
@@ -126,9 +145,7 @@ impl Harness {
 
     pub fn with_kasor(upgrade_authority: &Pubkey) -> Self {
         let mut h = Self::new();
-        let so = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/kasor.so");
-        let bytes = std::fs::read(&so)
-            .unwrap_or_else(|_| panic!("build the program first: {}", so.display()));
+        let bytes = built_program("kasor");
         h.svm.add_program(kasor::ID, &bytes);
         h.make_upgradeable(&bytes, upgrade_authority);
         h
@@ -160,10 +177,15 @@ impl Harness {
     }
 
     pub fn use_stub_cc(&mut self) {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/cc_stub.so");
-        let bytes =
-            std::fs::read(&path).unwrap_or_else(|_| panic!("build first: {}", path.display()));
-        self.svm.add_program(pk(CC_PROGRAM), &bytes);
+        self.svm
+            .add_program(pk(CC_PROGRAM), &built_program("cc_stub"));
+    }
+
+    /// Loads `programs/cpi_relay` at a fresh address and returns it.
+    pub fn add_cpi_relay(&mut self) -> Pubkey {
+        let id = Pubkey::new_unique();
+        self.svm.add_program(id, &built_program("cpi_relay"));
+        id
     }
 
     pub fn fund(&mut self, who: &Pubkey, lamports: u64) {

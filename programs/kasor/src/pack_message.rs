@@ -55,6 +55,20 @@ impl<'a> Reader<'a> {
         Err(fail(KasorError::PackMalformed))
     }
 
+    fn left(&self) -> usize {
+        self.data.len().saturating_sub(self.at)
+    }
+
+    /// A count of items at least `size` bytes each, refused when the bytes left cannot hold them.
+    fn count(&mut self, size: usize) -> Result<usize> {
+        let count = self.length()?;
+        check!(
+            count.saturating_mul(size) <= self.left(),
+            KasorError::PackMalformed
+        );
+        Ok(count)
+    }
+
     fn key(&mut self) -> Result<Pubkey> {
         let bytes: [u8; 32] = self
             .take(32)?
@@ -77,7 +91,7 @@ fn instruction<'a>(r: &mut Reader<'a>, keys: &[Pubkey]) -> Result<Ix<'a>> {
             .ok_or_else(|| fail(KasorError::PackMalformed))
     };
     let program = key_at(r.byte()?)?;
-    let count = r.length()?;
+    let count = r.count(1)?;
     let mut accounts = Vec::with_capacity(count);
     for _ in 0..count {
         accounts.push(key_at(r.byte()?)?);
@@ -115,7 +129,7 @@ pub fn parse_pack_message(message: &[u8]) -> Result<PackMessage<'_>> {
         header.first() == Some(&2) && header.get(1) == Some(&1),
         KasorError::PackMalformed
     );
-    let key_count = r.length()?;
+    let key_count = r.count(32)?;
     let mut keys = Vec::with_capacity(key_count);
     for _ in 0..key_count {
         keys.push(r.key()?);

@@ -878,13 +878,13 @@
     "99564981f0552f34e340267c305870cb": {
       "rule": "sol_019_try_deserialize_unchecked",
       "file": "programs/kasor/src/loader_state.rs",
-      "line": 76,
+      "line": 75,
       "match": "try_deserialize_unchecked"
     },
     "870f2e1cfa0c172dcd1de5f571e77906": {
       "rule": "sol_019_try_deserialize_unchecked",
       "file": "programs/kasor/src/loader_state.rs",
-      "line": 79,
+      "line": 78,
       "match": "try_deserialize_unchecked"
     },
     "33c0441badb89af8451b4ef795f37dbe": {

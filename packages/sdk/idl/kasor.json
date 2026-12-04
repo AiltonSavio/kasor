@@ -5269,6 +5269,11 @@
       "code": 6125,
       "name": "LegacyEncumbered",
       "msg": "The legacy NFT's token account has a delegate or a close authority"
+    },
+    {
+      "code": 6126,
+      "name": "InFlightBelowZero",
+      "msg": "The split's pot is larger than the USDC recorded in flight"
     }
   ],
   "types": [

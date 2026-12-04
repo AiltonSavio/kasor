@@ -61,6 +61,7 @@ git log --since=2026-12-01T13:30:00Z            # committed during the event
 |---|---|
 | [`programs/kasor`](programs/kasor) | Anchor program. Holds Cards in Custody and USDC in the Pool, records Loans and enforces their exit terms for Core, pNFT and legacy NFT Cards. Also holds Pack Split |
 | [`programs/cc_stub`](programs/cc_stub) | Test double for Collector Crypt's buyback program that pays a wrong amount on request. Never deployed |
+| [`programs/cpi_relay`](programs/cpi_relay) | Test double that calls Kasor from inside another program, for the instructions that must be called directly. Never deployed |
 | [`packages/sdk`](packages/sdk) | TypeScript client generated from the IDL with Codama, plus the Draw plan, the Settle rule and the Exit builder |
 | [`apps/service`](apps/service) | The **Attestor**, which checks a Draw against Collector Crypt and co-signs it, and the **Settle Bot**, which settles each Loan after its Deadline from its own key |
 | [`apps/web`](apps/web) | Next.js app, phone first: Packs, the rip, Borrow, Loans, prediction markets, perps and Pack Split. Its server imports the Attestor |
@@ -116,6 +117,7 @@ The LiteSVM suite runs against Collector Crypt's real `cc_buyback` and the Metap
 ```
 programs/kasor      Anchor program and its LiteSVM tests
 programs/cc_stub    Buyback test double
+programs/cpi_relay  CPI test double
 packages/sdk        Generated client and transaction builders
 apps/service        Attestor and Settle Bot
 apps/web            Next.js app and its server routes

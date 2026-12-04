@@ -10,5 +10,6 @@ export CARGO_HOME
 cargo build-sbf --tools-version v1.58 --arch v3 --manifest-path programs/kasor/Cargo.toml --sbf-out-dir target/deploy
 [ "${1:-}" = --program-only ] && exit 0
 cargo build-sbf --tools-version v1.58 --arch v3 --manifest-path programs/cc_stub/Cargo.toml --sbf-out-dir target/deploy
+cargo build-sbf --tools-version v1.58 --arch v3 --manifest-path programs/cpi_relay/Cargo.toml --sbf-out-dir target/deploy
 mkdir -p target/idl
 anchor idl build --program-name kasor --out target/idl/kasor.json

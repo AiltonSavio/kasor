@@ -15,8 +15,8 @@ fi
 python3 scripts/check-doc-links.py
 export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
 cargo fmt --all -- --check
-cargo clippy -p kasor -p cc_stub --lib -- -D warnings
-cargo clippy -p kasor -p cc_stub --tests -- \
+cargo clippy -p kasor -p cc_stub -p cpi_relay --lib -- -D warnings
+cargo clippy -p kasor -p cc_stub -p cpi_relay --tests -- \
   -A clippy::unwrap_used \
   -A clippy::expect_used \
   -A clippy::indexing_slicing \

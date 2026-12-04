@@ -807,3 +807,263 @@ fn a_legacy_pull_is_never_confirmed() {
         "the Card stays with the split"
     );
 }
+
+fn funded_caller(s: &mut Splits) -> Keypair {
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    caller
+}
+
+fn close(s: &mut Splits, caller: &Keypair, opener: &Pubkey) -> Result<(), String> {
+    let ix = close_split_ix(&caller.pubkey(), 0, opener);
+    s.w.h.send(caller, &[], &[ix])
+}
+
+fn assert_split_closed(s: &Splits) {
+    assert!(closed(&s.w, &split_address(0)), "the split is closed");
+    assert!(closed(&s.w, &escrow_address(0)));
+    assert!(closed(&s.w, &reserve_address(0)));
+}
+
+#[test]
+fn a_cancelled_split_closes_with_its_rent_to_its_opener_and_to_nobody_else() {
+    let mut s = splits();
+    let (ana, _) = stranger(&mut s.w, 50 * USDC);
+    let (mallory, _) = stranger(&mut s.w, 0);
+    let caller = funded_caller(&mut s);
+    s.open(&ana, &PRICES, 0).unwrap();
+    s.w.h
+        .send(&ana, &[], &[cancel_split_ix(&ana.pubkey(), 0)])
+        .unwrap();
+    refused(
+        close(&mut s, &caller, &mallory.pubkey()),
+        "ConstraintHasOne",
+        "Mallory named as the opener",
+    );
+    let rent_before = s.w.h.svm.get_account(&ana.pubkey()).unwrap().lamports;
+    close(&mut s, &caller, &ana.pubkey()).unwrap();
+    assert_split_closed(&s);
+    assert!(
+        s.w.h.svm.get_account(&ana.pubkey()).unwrap().lamports > rent_before,
+        "the rent went back to Ana"
+    );
+}
+
+#[test]
+fn a_refunding_split_closes_only_once_every_held_answer_is_refunded() {
+    let mut s = splits();
+    let (ana, ana_token) = stranger(&mut s.w, 50 * USDC);
+    let (ben, _) = stranger(&mut s.w, 50 * USDC);
+    let caller = funded_caller(&mut s);
+    s.open(&ana, &PRICES, 0).unwrap();
+    s.join(&ben, 1, PRICES[1]).unwrap();
+    s.w.h.set_time(NOW + 1_801);
+    let refund = |answer: u8, holder: &Pubkey| refund_stake_ix(&caller.pubkey(), 0, answer, holder);
+    s.w.h
+        .send(&caller, &[], &[refund(1, &ben.pubkey())])
+        .unwrap();
+    assert_eq!(pack_split(&s.w, 0).state, SplitState::Refunding);
+    refused(
+        close(&mut s, &caller, &ana.pubkey()),
+        "SplitNotClosable",
+        "Ana's stake still in the escrow",
+    );
+    s.w.h
+        .send(&caller, &[], &[refund(0, &ana.pubkey())])
+        .unwrap();
+    close(&mut s, &caller, &ana.pubkey()).unwrap();
+    assert_split_closed(&s);
+    assert_eq!(s.w.h.token_balance(&ana_token), 50 * USDC);
+}
+
+#[test]
+fn only_the_opener_cancels_a_split() {
+    let mut s = splits();
+    let (ana, _) = stranger(&mut s.w, 50 * USDC);
+    let (ben, ben_token) = stranger(&mut s.w, 0);
+    s.open(&ana, &PRICES, 0).unwrap();
+    refused(
+        s.w.h.send(&ben, &[], &[cancel_split_ix(&ben.pubkey(), 0)]),
+        "ConstraintHasOne",
+        "Ben cancelling Ana's split to take her stake",
+    );
+    assert_eq!(pack_split(&s.w, 0).state, SplitState::Open);
+    assert_eq!(s.w.h.token_balance(&escrow_address(0)), 13 * USDC);
+    assert_eq!(s.w.h.token_balance(&ben_token), 0);
+}
+
+#[test]
+fn a_reimbursement_goes_only_to_the_answers_recorded_holder() {
+    let mut s = splits();
+    let players = s.full(&PRICES);
+    s.pay(0).unwrap();
+    let caller = funded_caller(&mut s);
+    let (ana, ben) = (players[0].pubkey(), players[1].pubkey());
+    s.w.h.set_time(NOW + 86_401);
+    let ana_token = get_associated_token_address(&ana, &pk(USDC_MINT));
+    let before = s.w.h.token_balance(&ana_token);
+    refused(
+        s.w.h.send(
+            &caller,
+            &[],
+            &[reimburse_stake_ix(&caller.pubkey(), 0, 1, &ana, &ana)],
+        ),
+        "NotTheHolder",
+        "Ben's stake sent to Ana",
+    );
+    assert_eq!(s.w.h.token_balance(&ana_token), before);
+    s.w.h
+        .send(
+            &caller,
+            &[],
+            &[reimburse_stake_ix(&caller.pubkey(), 0, 1, &ben, &ana)],
+        )
+        .unwrap();
+    let ben_token = get_associated_token_address(&ben, &pk(USDC_MINT));
+    assert_eq!(
+        s.w.h.token_balance(&ben_token),
+        50 * USDC,
+        "Ben's stake came back to Ben"
+    );
+}
+
+fn genuine_payment(s: &Splits) -> Vec<Instruction> {
+    let message = pack_message(&s.cc.pubkey(), &s.pack_for(0));
+    s.payment(0, &s.cc, message, MEMO, NOW + 600)
+}
+
+#[test]
+fn a_payment_made_from_inside_another_program_is_refused() {
+    let mut s = splits();
+    s.full(&PRICES);
+    let relay = s.w.h.add_cpi_relay();
+    let mut ixs = genuine_payment(&s);
+    let pay = ixs.pop().unwrap();
+    ixs.push(through_relay(&relay, pay));
+    refused(
+        s.w.h.send(&s.server, &[], &ixs),
+        "NotTopLevel",
+        "pay_pack called by another program",
+    );
+    assert_eq!(s.w.h.token_balance(&escrow_address(0)), 25 * USDC);
+}
+
+#[test]
+fn a_payment_with_an_instruction_after_it_is_refused() {
+    let mut s = splits();
+    s.full(&PRICES);
+    let mut ixs = genuine_payment(&s);
+    ixs.push(solana_sdk::system_instruction::transfer(
+        &s.server.pubkey(),
+        &Pubkey::new_unique(),
+        1_000_000,
+    ));
+    refused(
+        s.w.h.send(&s.server, &[], &ixs),
+        "UnexpectedInstruction",
+        "an instruction after pay_pack",
+    );
+    assert_eq!(s.w.h.token_balance(&escrow_address(0)), 25 * USDC);
+}
+
+const ED25519_AT: usize = 1;
+const MEMO_AT: u16 = 2;
+
+#[test]
+fn a_payment_whose_ed25519_instruction_names_an_instruction_index_is_refused() {
+    for (what, slot) in [("signature", 1usize), ("public key", 3), ("message", 6)] {
+        let mut s = splits();
+        s.full(&PRICES);
+        let message = pack_message(&s.cc.pubkey(), &s.pack_for(0));
+        let signature: [u8; 64] = s.cc.sign_message(&message).as_ref().try_into().unwrap();
+        let mut ixs = s.payment(0, &s.cc, message.clone(), MEMO, NOW + 600);
+        assert_eq!(ixs[ED25519_AT].program_id, pk(ED25519_PROGRAM));
+        let mut spec = Ed25519Spec::standard(s.cc.pubkey(), signature, message);
+        spec.offsets[slot] = ED25519_AT as u16;
+        ixs[ED25519_AT] = spec.instruction();
+        refused(
+            s.w.h.send(&s.server, &[], &ixs),
+            "Ed25519ReferencesAnotherInstruction",
+            what,
+        );
+    }
+}
+
+#[test]
+fn a_payment_whose_signed_bytes_are_another_instructions_is_refused() {
+    let mut s = splits();
+    s.full(&PRICES);
+    let message = pack_message(&s.cc.pubkey(), &s.pack_for(0));
+    let mut ixs = s.payment(0, &s.cc, message.clone(), MEMO, NOW + 600);
+    assert_eq!(ixs[MEMO_AT as usize].data, MEMO.as_bytes());
+    let memo_signature: [u8; 64] =
+        s.cc.sign_message(MEMO.as_bytes())
+            .as_ref()
+            .try_into()
+            .unwrap();
+    let mut spec = Ed25519Spec::standard(s.cc.pubkey(), memo_signature, message);
+    spec.offsets[4] = 0;
+    spec.offsets[5] = MEMO.len() as u16;
+    spec.offsets[6] = MEMO_AT;
+    ixs[ED25519_AT] = spec.instruction();
+    refused(
+        s.w.h.send(&s.server, &[], &ixs),
+        "Ed25519ReferencesAnotherInstruction",
+        "Collector Crypt's signature over the memo, not over the pack message",
+    );
+}
+
+#[test]
+fn a_confirmation_of_a_pot_never_counted_in_flight_is_refused_with_its_own_error() {
+    let (mut s, players) = paid(attested_terms());
+    set_in_flight(&mut s.w, 0);
+    let ix = confirm_delivery_ix(&s.server.pubkey(), 0, &players[1].pubkey(), 1, None, 0);
+    refused(
+        s.w.h.send(&s.server, &[], &[ix]),
+        "InFlightBelowZero",
+        "a confirmation that would take in_flight below zero",
+    );
+}
+
+#[test]
+fn a_reimbursement_of_a_pot_never_counted_in_flight_is_refused_with_its_own_error() {
+    let mut s = splits();
+    let players = s.full(&PRICES);
+    s.pay(0).unwrap();
+    let caller = funded_caller(&mut s);
+    s.w.h.set_time(NOW + 86_401);
+    set_in_flight(&mut s.w, 0);
+    let ana = players[0].pubkey();
+    let reimburse = |answer: usize, holder: &Keypair| {
+        reimburse_stake_ix(&caller.pubkey(), 0, answer as u8, &holder.pubkey(), &ana)
+    };
+    let (last, owed) = players.split_last().unwrap();
+    for (answer, p) in owed.iter().enumerate() {
+        s.w.h.send(&caller, &[], &[reimburse(answer, p)]).unwrap();
+    }
+    refused(
+        s.w.h.send(&caller, &[], &[reimburse(owed.len(), last)]),
+        "InFlightBelowZero",
+        "the last reimbursement taking in_flight below zero",
+    );
+}
+#[test]
+fn a_pack_message_whose_length_fields_exceed_its_bytes_is_malformed() {
+    let huge = [0xff, 0xff, 0x7f];
+    let mut many_keys = vec![2, 1, 0];
+    many_keys.extend_from_slice(&huge);
+    let mut many_accounts = vec![2, 1, 0, 2];
+    many_accounts.extend_from_slice(&[1; 32 * 3]);
+    many_accounts.extend_from_slice(&[4, 0]);
+    many_accounts.extend_from_slice(&huge);
+    for (what, message) in [
+        ("two million keys", many_keys),
+        ("two million accounts", many_accounts),
+    ] {
+        let mut s = splits();
+        s.full(&PRICES);
+        let cc = s.cc.insecure_clone();
+        let ixs = s.payment(0, &cc, message, MEMO, NOW + 600);
+        refused(s.w.h.send(&s.server, &[], &ixs), "PackMalformed", what);
+    }
+}

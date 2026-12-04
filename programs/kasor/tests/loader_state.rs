@@ -1,5 +1,8 @@
+use anchor_lang::prelude::{AccountInfo, Pubkey};
+use anchor_lang::solana_program::bpf_loader_upgradeable;
 use anchor_lang::solana_program::bpf_loader_upgradeable::UpgradeableLoaderState;
-use kasor::loader_state::{decode_loader_state, LoaderState};
+use anchor_lang::solana_program::program_error::ProgramError;
+use kasor::loader_state::{decode_loader_state, programdata_address, LoaderState};
 use proptest::prelude::*;
 
 fn by_bincode(data: &[u8]) -> Option<LoaderState> {
@@ -89,4 +92,50 @@ fn every_variant_and_every_truncation_matches_bincode() {
         matched_some > 100,
         "the cases never decoded: {matched_some}"
     );
+}
+
+fn programdata_address_of(state: &UpgradeableLoaderState) -> anchor_lang::Result<Option<Pubkey>> {
+    let key = Pubkey::new_unique();
+    let owner = bpf_loader_upgradeable::ID;
+    let mut lamports = 1;
+    let mut data = bincode::serialize(state).unwrap();
+    let info = AccountInfo::new(
+        &key,
+        false,
+        false,
+        &mut lamports,
+        &mut data,
+        &owner,
+        true,
+        0,
+    );
+    programdata_address(&info)
+}
+
+#[test]
+fn a_loader_account_that_is_not_a_program_is_an_error_not_a_panic() {
+    let programdata = Pubkey::new_unique();
+    assert_eq!(
+        programdata_address_of(&UpgradeableLoaderState::Program {
+            programdata_address: programdata
+        })
+        .unwrap(),
+        Some(programdata)
+    );
+    for state in [
+        UpgradeableLoaderState::Uninitialized,
+        UpgradeableLoaderState::Buffer {
+            authority_address: None,
+        },
+        UpgradeableLoaderState::ProgramData {
+            slot: 7,
+            upgrade_authority_address: Some(Pubkey::new_unique()),
+        },
+    ] {
+        assert_eq!(
+            programdata_address_of(&state),
+            Err(ProgramError::InvalidAccountData.into()),
+            "{state:?}"
+        );
+    }
 }

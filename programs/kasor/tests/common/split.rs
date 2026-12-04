@@ -337,6 +337,16 @@ pub fn split_config(w: &World) -> SplitConfig {
     SplitConfig::try_deserialize(&mut data.as_slice()).unwrap()
 }
 
+pub fn set_in_flight(w: &mut World, in_flight: u64) {
+    let mut config = split_config(w);
+    config.in_flight = in_flight;
+    w.h.patch(&split_config_address(), |data| {
+        let mut bytes = Vec::new();
+        anchor_lang::AccountSerialize::try_serialize(&config, &mut bytes).unwrap();
+        data[..bytes.len()].copy_from_slice(&bytes);
+    });
+}
+
 pub fn pack_split(w: &World, id: u64) -> PackSplit {
     let data = w.h.svm.get_account(&split_address(id)).unwrap().data;
     PackSplit::try_deserialize(&mut data.as_slice()).unwrap()
