@@ -14,6 +14,7 @@ import {
   getRefundStakeInstructionAsync,
   getReimburseStakeInstructionAsync,
   getReleaseLateInstructions,
+  getSplitHandoverTableAddresses,
   KASOR_PROGRAM_ADDRESS,
   PACK_SPLIT_DISCRIMINATOR,
   type PackSplit,
@@ -118,9 +119,14 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
   }
 
   let table: Address[] | undefined;
-  /** The Pack Split lookup table's entries: a pNFT confirmation with a long Quote memo fits a packet only through it. */
+  /**
+   * The Pack Split lookup table's entries: a pNFT confirmation with a long Quote memo fits a packet only through it. Kept
+   * only once they hold the handover's addresses, so a table extended while the server runs is read again.
+   */
   async function lookupTables() {
-    if (!table) {
+    const complete = async (entries: Address[]) =>
+      getSplitHandoverTableAddresses((await configNow()).ccPolicy).every((a) => entries.includes(a));
+    if (!table || !(await complete(table))) {
       const { value } = await rpc
         .getAccountInfo(options.lookupTable, { commitment: "confirmed", encoding: "base64" })
         .send();
