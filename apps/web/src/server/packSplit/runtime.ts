@@ -174,6 +174,7 @@ function configFor(deps: OpenSplitDeps) {
 }
 
 const READ_FOR_MS = 5_000;
+const FRESH_MS = 1_000;
 let read: { at: number; splits: Promise<SplitView[]> } | undefined;
 
 export function splitReads() {
@@ -207,8 +208,16 @@ export function splitReads() {
       return mine.map((split) => ({ split, pack: packs.find((p) => p.code === split.machine)?.name }));
     },
     async one(address: string): Promise<SplitSummary | undefined> {
-      const live = (await splits()).find((s) => s.address === address);
-      return live ? toSummary(live) : outcomes.byAddress(address);
+      const find = async () => (await splits()).find((s) => s.address === address);
+      const decided = () => outcomes.byAddress(address);
+      const live = await find();
+      if (live) return toSummary(live);
+      const known = decided();
+      if (known || !read || Date.now() - read.at < FRESH_MS) return known;
+      // A split opened since the list was read is not on it yet: read the chain again before saying it is not there.
+      read = undefined;
+      const fresh = await find();
+      return fresh ? toSummary(fresh) : decided();
     },
   };
 }

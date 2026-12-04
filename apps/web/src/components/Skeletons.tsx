@@ -128,7 +128,6 @@ function SplitCardSkeleton() {
           <SkLine width="12em" />
         </span>
       </span>
-      <Skeleton className="split-card-chevron sk-icon" />
     </div>
   );
 }
