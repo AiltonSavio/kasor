@@ -3,21 +3,45 @@
 import { useState } from "react";
 import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
-import { POSITIONS } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
 import { ChipGlyph, MarketCard, MarketCardSkeleton, MarketChips } from "./MarketCard";
 import { NoMarkets } from "./NoMarkets";
+import { Segmented } from "./Segmented";
 import { useMarkets, useSecondTick } from "./useMarkets";
 
-/** The Predictions title, and the way to the Player's positions with how many are open or to claim once read. */
-export function PredictionsTitle({ positions }: { positions: number | undefined }) {
+export type PredictionsView = "markets" | "positions";
+
+/** The Predictions title, and the switch between the markets and the Player's positions (with how many are live). */
+export function PredictionsHead({
+  view,
+  positions,
+  onView,
+}: {
+  view: PredictionsView;
+  positions: number | undefined;
+  onView: (view: PredictionsView) => void;
+}) {
   return (
     <div className="predictions-head">
       <h1 className="terms-title">Predictions</h1>
-      <Button href={POSITIONS} size="small" className="positions-link">
-        Your positions
-        {positions ? <span className="positions-count">{positions}</span> : null}
-      </Button>
+      <Segmented
+        label="Markets or your positions"
+        className="predictions-views"
+        value={view}
+        onChange={onView}
+        options={[
+          { value: "markets", label: "Markets" },
+          {
+            value: "positions",
+            label: (
+              <>
+                Your positions
+                {positions ? <span className="positions-count">{positions}</span> : null}
+              </>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

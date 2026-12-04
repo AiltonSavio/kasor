@@ -346,6 +346,10 @@
       "path": "/dev/screens/positions-loading"
     },
     {
+      "name": "positions-no-wallet",
+      "path": "/dev/screens/positions-no-wallet"
+    },
+    {
       "name": "pm-gap",
       "path": "/dev/screens/pm-gap"
     },
@@ -722,6 +726,11 @@
       "name": "split-choose",
       "path": "/dev/screens/split-choose",
       "waitFor": ".split-answer-bar"
+    },
+    {
+      "name": "split-choose-pay",
+      "path": "/dev/screens/split-choose-pay",
+      "waitFor": ".split-pay-card"
     },
     {
       "name": "split-filling",

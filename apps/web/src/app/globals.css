@@ -8883,15 +8883,21 @@ html[data-unpinned] .tabbar {
 }
 
 .predictions-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 20px;
+  display: grid;
+  gap: 14px;
 }
 
-.positions-link {
-  flex: none;
-  gap: 8px;
+.predictions-views .seg-c {
+  flex: 1;
+  padding-inline: 8px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .predictions-views {
+    max-width: 480px;
+  }
 }
 
 .positions-count {
@@ -8902,15 +8908,15 @@ html[data-unpinned] .tabbar {
   padding: 0 7px;
   border-radius: var(--radius-pill);
   background: rgb(157 177 198 / 0.18);
+  margin-left: 8px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.positions-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: -10px;
+.seg-ink .positions-count,
+.seg-c.on .positions-count {
+  background: rgb(7 9 12 / 0.82);
+  color: var(--ivory);
 }
 
 .positions-none {
@@ -9133,6 +9139,11 @@ html[data-unpinned] .tabbar {
   height: 92%;
 }
 
+/* The lead card's picture column holds one pouch: three side by side would run over the title. */
+.mk.lead .mk-pic-packs .mk-pouch:not(:first-child) {
+  display: none;
+}
+
 .mk.lead .mk-seal {
   width: min(100%, 110px);
 }
@@ -9242,7 +9253,7 @@ html[data-unpinned] .tabbar {
 
 .pos-card-foot {
   grid-column: 1 / -1;
-  grid-row: 3;
+  grid-row: 4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -9270,8 +9281,85 @@ html[data-unpinned] .tabbar {
 
 .pos-card-loan {
   position: relative;
-  margin-left: auto;
+  grid-column: 3;
+  grid-row: 2;
+  align-self: end;
+  justify-self: end;
   color: var(--brass-pale);
+  font-size: 14px;
+}
+
+.pos-card.has-loan .mk-odds {
+  grid-row: 1;
+}
+
+.pos-bar {
+  --tone: var(--profit);
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: flex;
+  min-width: 0;
+  margin: 8px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--tone);
+  border-radius: var(--radius-button);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-bar.no {
+  --tone: var(--loss);
+}
+
+.pos-bar .pos-card-side {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 28%;
+  padding: 8px 14px;
+  border: 0;
+  border-right: 1px solid var(--tone);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--tone) 4%, transparent);
+  color: var(--tone);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.pos-bar .pos-card-shares {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 8px 12px;
+  color: var(--ink);
+}
+
+.mk.lead .pos-card-result {
+  font-size: clamp(48px, 14vw, 64px);
+  line-height: 1;
+}
+
+.mk.lead .pos-card-foot {
+  grid-column: 1;
+  grid-row: 4;
+  gap: 14px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.mk.lead .pos-card-foot .pos-card-side {
+  padding: 6px 20px;
+  background: color-mix(in srgb, currentcolor 12%, transparent);
+  font-size: 18px;
+}
+
+.mk.lead .pos-card-loan {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
 }
 
 .pos-card-loan::after {
@@ -9282,7 +9370,7 @@ html[data-unpinned] .tabbar {
 
 .pos-card-claim {
   grid-column: 1 / -1;
-  grid-row: 4;
+  grid-row: 5;
   margin-top: 8px;
 }
 
@@ -9786,7 +9874,11 @@ html[data-unpinned] .tabbar {
 }
 
 .bet-sheet:has(.bs-pay) {
-  gap: clamp(5px, 1svh, 12px);
+  gap: clamp(5px, 0.8svh, 12px);
+}
+
+.bet-sheet:has(.bs-pay) .bs-amount {
+  font-size: clamp(32px, 6svh, 56px);
 }
 
 .bet-sheet:has(.bs-pay) .bs-keys .bs-key {
@@ -9796,6 +9888,10 @@ html[data-unpinned] .tabbar {
 @media (max-width: 600px) {
   .dialog:has(.bet-sheet) {
     max-height: 96svh;
+  }
+
+  .dialog:has(.bet-sheet) .dialog-body {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
 }
 
@@ -10410,15 +10506,6 @@ button.split-seat:disabled {
   cursor: default;
 }
 
-.split-pay-wallet {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  min-height: 56px;
-  padding: 14px 18px;
-  text-align: left;
-}
-
 .split-pay-wallet:disabled {
   opacity: 0.6;
 }
@@ -10465,7 +10552,8 @@ button.split-seat:disabled {
   scrollbar-width: none;
 }
 
-.split-pay-card {
+.split-pay-card,
+.split-pay-wallet {
   position: relative;
   display: grid;
   flex: 0 0 calc((100% - 2 * var(--gutter) - 20px) / 3);
@@ -10482,7 +10570,16 @@ button.split-seat:disabled {
   margin-bottom: 4px;
 }
 
-.split-pay-card .split-pay-name {
+.split-pay-wallet-mark {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 5 / 8;
+  border-radius: 8px;
+  background: rgb(157 177 198 / 0.08);
+  color: var(--brass-pale);
+}
+
+:is(.split-pay-card, .split-pay-wallet) .split-pay-name {
   display: -webkit-box;
   overflow: hidden;
   font-size: 16px;
@@ -10491,7 +10588,7 @@ button.split-seat:disabled {
   -webkit-line-clamp: 2;
 }
 
-.split-pay-card .split-pay-amount {
+:is(.split-pay-card, .split-pay-wallet) .split-pay-amount {
   align-self: end;
   white-space: nowrap;
   color: var(--steel);
@@ -10514,15 +10611,6 @@ button.split-seat:disabled {
   text-align: center;
 }
 
-.bs-pay .split-pay {
-  display: flex;
-  gap: 8px;
-  margin-inline: calc(-1 * var(--gutter));
-  padding: 2px var(--gutter);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
 .bs-pay .split-pay-label {
   position: absolute;
   width: 1px;
@@ -10533,23 +10621,15 @@ button.split-seat:disabled {
 }
 
 .bs-pay .split-pay-cards {
-  display: contents;
+  gap: 8px;
 }
 
 .bs-pay .split-pay-source {
   flex: none;
 }
 
-.bs-pay .split-pay-wallet {
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-height: 0;
-  padding: 6px 14px;
-}
-
-.bs-pay .split-pay-card {
-  grid-template-columns: 30px auto;
+.bs-pay :is(.split-pay-card, .split-pay-wallet) {
+  grid-template-columns: 26px auto;
   grid-template-rows: auto auto;
   justify-items: start;
   align-items: center;
@@ -10561,22 +10641,17 @@ button.split-seat:disabled {
 
 .bs-pay .split-pay-thumb {
   grid-row: 1 / 3;
-  width: 30px;
+  width: 26px;
   margin: 0;
 }
 
-.bs-pay .split-pay-name {
-  font-size: 16px;
-}
-
-.bs-pay .split-pay-card .split-pay-name {
+.bs-pay :is(.split-pay-card, .split-pay-wallet) .split-pay-name {
   max-width: 9.5em;
   font-size: 15px;
   -webkit-line-clamp: 1;
 }
 
-.bs-pay .split-pay-amount,
-.bs-pay .split-pay-card .split-pay-amount {
+.bs-pay :is(.split-pay-card, .split-pay-wallet) .split-pay-amount {
   font-size: 13px;
 }
 
@@ -10837,7 +10912,7 @@ button.split-seat:disabled {
     padding: 2px 0 4px;
   }
 
-  .split-pack-page .split-pay-card {
+  .split-pack-page :is(.split-pay-card, .split-pay-wallet) {
     flex-basis: calc((100% - 40px) / 5);
   }
 

@@ -42,8 +42,9 @@ async function mount(props: Partial<React.ComponentProps<typeof PositionCard>>) 
 }
 
 describe("a position, drawn as a market card", () => {
-  it("is a market card that opens its market, with the side, the shares and what they are worth", async () => {
+  it("is a market card that opens its market, with the side, its shares and their worth where the prices go", async () => {
     const node = await mount({});
+    expect(node.querySelector(".pos-bar.yes")?.textContent).toBe("Yes24.39 shares · worth $24.39");
     expect(node.querySelector("li.mk.pos-card")).not.toBeNull();
     expect(node.querySelector<HTMLAnchorElement>("a.mk-open")?.getAttribute("href")).toBe(
       `/predictions/${MARKET}`,
@@ -51,9 +52,11 @@ describe("a position, drawn as a market card", () => {
     expect(node.querySelector(".pos-card-side")?.textContent).toBe("Yes");
     expect(node.textContent).toContain("24.39 shares · worth $24.39");
   });
-  it("a win shows Won and a Claim button for the whole balance", async () => {
+  it("a win to claim is the lead card: Won where the chance goes, the side and its shares, and Claim", async () => {
     const onClaim = vi.fn();
-    const node = await mount({ onClaim });
+    const node = await mount({ onClaim, lead: true });
+    expect(node.querySelector("li.mk.lead.pos-card")).not.toBeNull();
+    expect(node.querySelector(".pos-card-foot")?.textContent).toBe("Yes24.39 shares");
     expect(node.querySelector(".mk-odds")?.textContent).toBe("Won");
     const claim = node.querySelector("button");
     expect(claim?.textContent).toBe("Claim $24.39");
@@ -61,7 +64,7 @@ describe("a position, drawn as a market card", () => {
     expect(onClaim).toHaveBeenCalledTimes(1);
   });
   it("another wallet cannot claim", async () => {
-    const node = await mount({ canClaim: false });
+    const node = await mount({ canClaim: false, lead: true });
     expect(node.querySelector("button")?.disabled).toBe(true);
   });
   it("an open market shows when it closes and the chance of Yes; a loss shows Lost and no button", async () => {

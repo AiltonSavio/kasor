@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
 import type { Limits } from "@/lib/borrow";
 import { readLimits, usdcBalance } from "@/lib/chain";
+import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
@@ -20,16 +21,21 @@ import { BorrowTerms, PayWith } from "./PayWith";
 import { SplitIcon } from "./SplitIcon";
 import { useWallet } from "./WalletContext";
 
+export type SplitPayFixture = { balance: bigint; limits: Limits; held: Reveal[] };
+
 export function SplitPanel({
   pack,
   questions,
   filling,
   now,
+  payFixture,
 }: {
   pack: Pack;
   questions: QuestionPrices[];
   filling: SplitSummary[];
   now: number;
+  /** A fixture screen's wallet balance, limits and Cards, in place of reading them. */
+  payFixture?: SplitPayFixture;
 }) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
@@ -38,8 +44,9 @@ export function SplitPanel({
   const [balance, setBalance] = useState<bigint>();
   const [busy, setBusy] = useState(false);
   const [payPick, setPayPick] = useState<PaySource>();
-  const yoursRead = useYours(wallet?.address);
-  const [limits, setLimits] = useState<Limits>();
+  const liveYours = useYours(payFixture ? undefined : wallet?.address);
+  const yoursRead = payFixture ? { ...liveYours, yours: { held: payFixture.held } } : liveYours;
+  const [limits, setLimits] = useState<Limits | undefined>(payFixture?.limits);
   const [limitsFailed, setLimitsFailed] = useState(false);
   const loadLimits = useCallback(() => {
     setLimitsFailed(false);
@@ -54,10 +61,10 @@ export function SplitPanel({
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    setBalance(undefined);
-    if (!wallet) return;
+    setBalance(payFixture?.balance);
+    if (!wallet || payFixture) return;
     void usdcBalance(wallet.address).then(setBalance, () => undefined);
-  }, [wallet]);
+  }, [wallet, payFixture]);
 
   const question = questions.find((q) => q.id === chosen) ?? questions[0];
   if (!question) {

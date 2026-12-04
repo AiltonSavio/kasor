@@ -21,7 +21,7 @@ function yesChance(read: PositionRead, side: PmSide): number | undefined {
   return side === "yes" ? price : 1 - price;
 }
 
-/** A Player's position, drawn as the market card it was bought on: the side, the shares, what they are worth, Claim. */
+/** A Player's position, drawn as its market's card: the side and its shares in place of the prices, Claim on a win. */
 export function PositionCard({
   market,
   title,
@@ -34,6 +34,7 @@ export function PositionCard({
   error,
   onClaim,
   loan,
+  lead = false,
 }: {
   market: string;
   title: string;
@@ -46,6 +47,8 @@ export function PositionCard({
   error?: string;
   onClaim: () => void;
   loan?: LoanRef;
+  /** A win still to claim: drawn as the lead market card, with Claim under it. */
+  lead?: boolean;
 }) {
   const { short, category } = marketDisplay({ market, title }, now);
   const won = read !== undefined && sideWon(side, read.winner);
@@ -57,12 +60,16 @@ export function PositionCard({
       : now >= read.end
         ? "Waiting for the result"
         : `Closes in ${closesCountdown(read.end, now)}`;
+  const sideTag = <span className={`pos-card-side ${side}`}>{side === "yes" ? "Yes" : "No"}</span>;
   return (
-    <li className="mk pos-card" aria-busy={read ? undefined : true}>
+    <li
+      className={`mk pos-card${lead ? " lead" : ""}${loan && !lead ? " has-loan" : ""}`}
+      aria-busy={read ? undefined : true}
+    >
       <Link className="mk-open" href={marketPath(market)}>
         <MarketPicture category={category} />
         <span className="mk-title">{short}</span>
-        <span className="mk-meta">{meta ?? <SkLine width="40%" />}</span>
+        {lead ? null : <span className="mk-meta">{meta ?? <SkLine width="40%" />}</span>}
       </Link>
       <span className="mk-odds">
         {!read ? (
@@ -82,19 +89,28 @@ export function PositionCard({
           </span>
         )}
       </span>
-      <p className="pos-card-foot">
-        <span className={`pos-card-side ${side}`}>{side === "yes" ? "Yes" : "No"}</span>
-        {read && (
+      {loan && (
+        <Link className="pos-card-loan" href={betPath(loan)}>
+          From a Loan
+        </Link>
+      )}
+      {lead ? (
+        <p className="pos-card-foot">
+          {sideTag}
+          {read && <span className="pos-card-shares">{shares(read.amount)} shares</span>}
+        </p>
+      ) : (
+        <p className={`pos-bar ${side}`}>
+          {sideTag}
           <span className="pos-card-shares">
-            {shares(read.amount)} shares · worth {formatUsdc(BigInt(read.worth))}
+            {read ? (
+              `${shares(read.amount)} shares · worth ${formatUsdc(BigInt(read.worth))}`
+            ) : (
+              <SkLine width="60%" />
+            )}
           </span>
-        )}
-        {loan && (
-          <Link className="pos-card-loan" href={betPath(loan)}>
-            From a Loan
-          </Link>
-        )}
-      </p>
+        </p>
+      )}
       {won && read.amount > 0 && (
         <Button variant="primary" className="pos-card-claim" disabled={busy || !canClaim} onClick={onClaim}>
           {busy ? "Claiming…" : `Claim ${formatUsdc(BigInt(read.amount))}`}

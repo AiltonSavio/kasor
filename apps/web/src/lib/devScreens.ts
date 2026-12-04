@@ -22,7 +22,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group !== "screens") return cardPath("fixture");
   if (name.startsWith("pack-page") || name.startsWith("token-pay")) return packPath("fixture");
   if (name === "packs-share" || name.startsWith("home")) return HOME;
-  if (name === "split-choose") return splitPackPath("fixture");
+  if (name === "split-choose" || name === "split-choose-pay") return splitPackPath("fixture");
   if (name.startsWith("split-")) return splitPath("fixture");
   if (name.startsWith("direct-bets")) return PREDICTIONS;
   if (name.startsWith("market")) return marketPath("fixture");
