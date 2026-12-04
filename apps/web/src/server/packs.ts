@@ -156,44 +156,68 @@ export async function listPacks(options: Parameters<typeof evaluatePacks>[0] = {
 }
 
 type Options = Parameters<typeof evaluatePacks>[0];
-let good: { packs: Pack[]; at: number } | undefined;
-let running: Promise<Evaluation> | undefined;
+type CachedList = {
+  good?: { packs: Pack[]; at: number };
+  running?: Promise<Evaluation>;
+  /** What this list sets over the caller's options. */
+  over: Partial<Options>;
+};
 const FRESH_MS = 60_000;
 
-function evaluateOnce(options: Options, now: number): Promise<Evaluation> {
-  running ??= evaluatePacks(options)
+/** A pack this server takes as handed over whatever it can lend against: it is the screens' list that is about lending. */
+const EVERY_CARD: CoreVerdict = { shown: true, method: "unknown" };
+
+/** The packs the screens show: those whose Cards Kasor can lend against. */
+const lending: CachedList = { over: {} };
+/** Every pack that is open, for the server's own work (Pack Split, the price of a paid pack). */
+const open: CachedList = { over: { coreVerdict: async () => EVERY_CARD } };
+const lists = [lending, open];
+
+function evaluateOnce(list: CachedList, options: Options, now: number): Promise<Evaluation> {
+  list.running ??= evaluatePacks({ ...options, ...list.over })
     .then((result) => {
-      if (result.complete) good = { packs: result.packs, at: now };
+      if (result.complete) list.good = { packs: result.packs, at: now };
       return result;
     })
     .finally(() => {
-      running = undefined;
+      list.running = undefined;
     });
-  return running;
+  return list.running;
 }
 
 export async function currentPacks(options: Options = {}): Promise<Pack[]> {
-  return (await readPacks(options)).packs;
+  return (await readPacks(lending, options)).packs;
 }
 
 export async function completePacks(options: Options = {}): Promise<Pack[]> {
-  const result = await readPacks(options);
+  const result = await readPacks(lending, options);
   if (!result.complete) throw new Error("the pack list is incomplete");
   return result.packs;
 }
 
-async function readPacks(options: Options = {}): Promise<Evaluation> {
+/**
+ * Every open pack Collector Crypt sells, whether or not this server can lend against its Cards: what a split may open on
+ * and a paid pack is priced from. A server without the Attestor's key (the sandbox's origin) would otherwise refuse the
+ * packs the screens show.
+ */
+export async function openPacks(options: Options = {}): Promise<Pack[]> {
+  return (await readPacks(open, options)).packs;
+}
+
+async function readPacks(list: CachedList, options: Options = {}): Promise<Evaluation> {
   const now = (options.now ?? Date.now)();
-  if (good) {
-    if (now - good.at >= FRESH_MS) void evaluateOnce(options, now).catch(() => undefined);
-    return { packs: good.packs, complete: true };
+  if (list.good) {
+    if (now - list.good.at >= FRESH_MS) void evaluateOnce(list, options, now).catch(() => undefined);
+    return { packs: list.good.packs, complete: true };
   }
-  return evaluateOnce(options, now);
+  return evaluateOnce(list, options, now);
 }
 
 export function forgetPackList(): void {
-  good = undefined;
-  running = undefined;
+  for (const list of lists) {
+    list.good = undefined;
+    list.running = undefined;
+  }
   probing.clear();
 }
 
@@ -206,10 +230,12 @@ export function forgetProbes(answers: Record<string, Probe> = {}): void {
 function markRippable(code: string, now: number): void {
   const before = cache.get(code);
   remember(code, { rippable: true, at: now });
-  if (good && !before?.rippable) good = { ...good, at: 0 };
+  if (before?.rippable) return;
+  for (const list of lists) if (list.good) list.good = { ...list.good, at: 0 };
 }
 
 export function markEmpty(code: string, now = Date.now()): void {
   remember(code, { rippable: false, at: now });
-  if (good) good = { packs: good.packs.filter((p) => p.code !== code), at: 0 };
+  for (const list of lists)
+    if (list.good) list.good = { packs: list.good.packs.filter((p) => p.code !== code), at: 0 };
 }

@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { CC_API, fallbackRpc, NET, NETWORK, NETWORKS, type Network, WINDOW_SECS } from "@/lib/config";
-import { currentPacks } from "@/server/packs";
+import { openPacks } from "@/server/packs";
 import { applyCommandFiles } from "./adminFolder";
 import { collectorCrypt, proofRpc, solanaChain } from "./clients";
 import type { PackTemplate } from "./packTx";
@@ -224,7 +224,7 @@ export async function startPurchases(env: NodeJS.ProcessEnv = process.env): Prom
       template: PACK_TEMPLATES[NETWORK],
       now: Date.now,
       priceOf: async (packType) => {
-        const pack = (await currentPacks()).find((p) => p.code === packType);
+        const pack = (await openPacks()).find((p) => p.code === packType);
         return pack ? Math.round(pack.price * 1_000_000) : undefined;
       },
       alert: alertLine,
