@@ -77,7 +77,7 @@ describe("the wait after Place bet or Open trade follows the real steps", () => 
     expect(at(BET, "place", true, "Phantom").line).toBe("Placing your bet");
     expect(at(TRADE, "place", true, "Demo wallet")).toEqual({
       line: "Opening the trade",
-      hint: "Approving with your demo wallet",
+      hint: undefined,
     });
     expect(at(SEAT, "place", false, "Phantom").line).toBe("Taking your seat");
   });

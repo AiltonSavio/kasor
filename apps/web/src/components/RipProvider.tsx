@@ -33,6 +33,7 @@ export type RipController = {
 type BeginOptions = {
   walletName?: string;
   from?: HTMLElement;
+  stage?: PurchaseStage;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
@@ -75,7 +76,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
       options.from && r
         ? { el: options.from, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }
         : undefined;
-    setActive({ id, pack, stage: "reserving", walletName: options.walletName, from });
+    setActive({ id, pack, stage: options.stage ?? "reserving", walletName: options.walletName, from });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     let asked: string | undefined;
     const askFacts = (card: string) => {

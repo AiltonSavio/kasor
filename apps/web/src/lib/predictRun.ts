@@ -446,7 +446,8 @@ export async function runClaim(input: {
     if (!built.ok) return { ok: false, message: "We could not prepare the claim. Try again in a moment." };
     const verdict = checkClaimTransaction(built.transaction, wallet.address);
     if (!verdict.ok) return { ok: false, message: verdict.message };
-    onProgress(approvalLine(wallet.name, false));
+    const asking = approvalLine(wallet.name);
+    if (asking) onProgress(asking);
     const signed = await wallet.signTransaction(
       Uint8Array.from(atob(built.transaction), (c) => c.charCodeAt(0)),
     );

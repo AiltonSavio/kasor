@@ -9,7 +9,7 @@ import type { AppWallet } from "@/lib/wallet/types";
 
 export { guardWallet, RunLeft };
 
-export const RESULT_HOLD_MS = 1_500;
+export const RESULT_HOLD_MS = 5_000;
 
 export type Report = {
   step: (i: number) => void;

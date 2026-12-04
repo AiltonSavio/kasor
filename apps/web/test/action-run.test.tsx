@@ -107,7 +107,9 @@ describe("the run behind the wait", () => {
       void start(async () => {}, finish);
     });
     expect(finish).not.toHaveBeenCalled();
-    await act(async () => vi.advanceTimersByTime(1_500));
+    await act(async () => vi.advanceTimersByTime(4_900));
+    expect(finish).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(200));
     expect(finish).toHaveBeenCalledTimes(1);
     expect(api.wait).toBeUndefined();
     await act(async () => api.proceed());

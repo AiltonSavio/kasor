@@ -144,12 +144,11 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
 });
 
 describe("approvalLine", () => {
-  it("asks a real wallet's owner to approve, the first time as securing the Card", () => {
-    expect(approvalLine("Phantom", true)).toBe("Securing your Card. Approve in your wallet");
-    expect(approvalLine("Phantom", false)).toBe("Approve in your wallet");
+  it("asks a real wallet's owner to approve", () => {
+    expect(approvalLine("Phantom")).toBe("Approve in your wallet");
   });
-  it("does not ask for an approval a demo or dev wallet gives by itself", () => {
-    expect(approvalLine("Demo wallet", true)).toBe("Securing your Card. Approving with your demo wallet");
-    expect(approvalLine("Dev wallet", false)).toBe("Approving with the dev wallet");
+  it("says nothing for a demo or dev wallet, which signs without asking", () => {
+    expect(approvalLine("Demo wallet")).toBeUndefined();
+    expect(approvalLine("Dev wallet")).toBeUndefined();
   });
 });

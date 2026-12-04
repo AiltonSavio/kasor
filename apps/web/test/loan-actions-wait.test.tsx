@@ -221,6 +221,16 @@ describe("Repay on the wait", () => {
     expect(text()).toContain("Card returned receipt");
   });
 
+  it("keeps the receipt on offer for five seconds, then moves on by itself", async () => {
+    await show(DRAWN);
+    await press("Repay ($10.10)");
+    await act(async () => hoisted.reclaims[0].resolve("sig"));
+    await act(async () => vi.advanceTimersByTime(4_900));
+    expect(text()).toContain("See your receipt");
+    await act(async () => vi.advanceTimersByTime(200));
+    expect(text()).not.toContain("See your receipt");
+  });
+
   it("a double tap sends once", async () => {
     await show(DRAWN);
     await act(async () => {
@@ -552,9 +562,7 @@ describe("Back while the wallet never answers cancels the run at the gap between
     await sign(0);
     expect(hoisted.submitted).toHaveLength(0);
     expect(dots()).toEqual(["now", "todo"]);
-    expect(document.querySelector(".card-wait .card-wait-hint")?.textContent).toBe(
-      "Approving with your demo wallet",
-    );
+    expect(document.querySelector(".card-wait .card-wait-hint")).toBeNull();
   });
 });
 

@@ -36,6 +36,7 @@ import { SeatTicket } from "./SeatTicket";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
+import { TicketSkeleton } from "./TicketSkeleton";
 import { TradeTicket } from "./TradeTicket";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useBorrowSession } from "./useBorrowSession";
@@ -349,17 +350,13 @@ export function OwnedCard({
   if (checkingChain) return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
   if (selection && !rejectDeposit) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
-      return (
+      return limitsFailed ? (
         <main className="screen" aria-live="polite">
-          {limitsFailed ? (
-            <>
-              <p>{LIMITS_UNREAD}</p>
-              <Button onClick={() => void openTicket(selection, true)}>Try again</Button>
-            </>
-          ) : (
-            <p>Opening the Borrow ticket…</p>
-          )}
+          <p>{LIMITS_UNREAD}</p>
+          <Button onClick={() => void openTicket(selection, true)}>Try again</Button>
         </main>
+      ) : (
+        <TicketSkeleton reveal={reveal} />
       );
     const back = () => {
       setError(undefined);

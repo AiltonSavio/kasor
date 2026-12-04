@@ -145,7 +145,7 @@ export function borrowWords(s: WaitingState, ctx: { walletName: string; now: num
             }
           : {
               line: doing,
-              ...(approving ? { hint: approvalLine(ctx.walletName, false) } : {}),
+              ...(approving && approvalLine(ctx.walletName) ? { hint: approvalLine(ctx.walletName) } : {}),
               buttons: [],
             }),
       };

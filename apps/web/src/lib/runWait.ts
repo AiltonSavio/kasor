@@ -73,5 +73,6 @@ export function runWords(
     return { line: state.unsure ? RUN_UNSURE_LINE : failed, hint: state.message };
   }
   const line = steps[state.step].doing(ctx.amount);
-  return state.approving ? { line, hint: approvalLine(ctx.walletName, false) } : { line };
+  const hint = state.approving ? approvalLine(ctx.walletName) : undefined;
+  return hint ? { line, hint } : { line };
 }

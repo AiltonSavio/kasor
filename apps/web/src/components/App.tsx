@@ -21,6 +21,7 @@ import {
   NOTHING_PAID,
   nextInCategory,
   PackStillOpening,
+  type RipStage,
   refusalMessage,
   ripPack,
 } from "@/lib/flow";
@@ -31,6 +32,7 @@ import { formatUsdc } from "@/lib/money";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import { chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
+import { isPaymentStage, type PackPayment } from "@/lib/packPayment";
 import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { formatPrice } from "@/lib/packs";
@@ -45,8 +47,9 @@ import { useKeyedState } from "@/lib/useKeyedState";
 import { refreshPurchases, usePurchases } from "@/lib/usePurchases";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
+import { PackPaymentModal } from "./PackPaymentModal";
 import { PackScreen } from "./PackScreen";
-import { useRip } from "./RipProvider";
+import { type RipController, useRip } from "./RipProvider";
 import { preloadRip3D } from "./rip3d/Rip3D";
 import { ShareNotice } from "./ShareNotice";
 import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
@@ -91,6 +94,7 @@ export function App({
   const [refusal, setRefusal] = useState<string>();
   const [offer, setOffer] = useState<Pack>();
   const [leaving, setLeaving] = useState(false);
+  const [payment, setPayment] = useState<PackPayment>();
   const [claimable, setClaimable] = useState<bigint>();
   const [shareExpected, setShareExpected] = useState(false);
   useLayoutEffect(() => {
@@ -234,32 +238,48 @@ export function App({
     ripTimingStart();
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
-    const rip = ripper.begin(chosen, { walletName: wallet.name, from: pressedPack() });
+    const from = pressedPack();
+    const started: { rip?: RipController } = {};
+    const ripFrom = (stage: RipStage): RipController => {
+      if (!started.rip) {
+        started.rip = ripper.begin(chosen, { walletName: wallet.name, from, stage });
+        setPayment(undefined);
+      }
+      return started.rip;
+    };
+    setPayment({ stage: "reserving" });
     setLeaving(false);
     refreshPurchases(wallet.address);
+    const refuse = (message: string) => {
+      if (started.rip) started.rip.fail();
+      else setPayment({ stage: "reserving", failed: message });
+    };
     try {
       const reveal = await ripPack(
         wallet,
         chosen,
-        (stage) => rip.setStage(stage),
+        (stage) => (isPaymentStage(stage) ? setPayment({ stage }) : ripFrom(stage).setStage(stage)),
         (card) => {
-          rip.expect(card);
+          ripFrom("opening").expect(card);
           router.prefetch(cardPath(card.address));
         },
       );
       if (walletNow.current !== wallet.address) {
-        rip.fail();
+        started.rip?.fail();
+        setPayment(undefined);
         return false;
       }
       stashReveal(reveal);
       saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
       markJustRipped(sessionStorage, reveal.card.address, wallet.address, reveal.purchaseId);
+      const rip = ripFrom("pricing");
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
       return true;
     } catch (e) {
-      rip.fail();
       if (e instanceof CcError && e.refusal) {
-        setRefusal(refusalMessage(e.refusal, chosen.name));
+        const message = refusalMessage(e.refusal, chosen.name);
+        refuse(message);
+        setRefusal(message);
         setOffer(packs ? nextInCategory(packs, chosen.code) : undefined);
         void fetch("/api/packs", {
           method: "POST",
@@ -268,6 +288,7 @@ export function App({
         }).catch(() => undefined);
         void loadPacks();
       } else {
+        refuse(e instanceof PackStillOpening ? e.message : describeError(e));
         setError(e instanceof PackStillOpening ? e : describeError(e));
         if (e instanceof PackStillOpening) {
           void awaitVerdict(e.purchaseId).then((outcome) => {
@@ -322,11 +343,20 @@ export function App({
     ) : undefined,
   };
 
+  const paymentModal = (
+    <PackPaymentModal
+      payment={payment}
+      walletName={wallet?.name ?? ""}
+      onClose={() => setPayment(undefined)}
+    />
+  );
+
   if (view === "pack") {
     const named = packs?.find((p) => p.code === initialPackCode);
     return (
       <>
         {tokenPay.sheet}
+        {paymentModal}
         <PackDetailScreen
           pack={named}
           loading={packs === undefined && !packsError}
@@ -354,6 +384,7 @@ export function App({
   return (
     <>
       {tokenPay.sheet}
+      {paymentModal}
       <PackScreen
         packs={shown}
         total={packs?.length ?? 0}
