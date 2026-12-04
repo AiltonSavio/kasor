@@ -11,7 +11,7 @@ import { type StockValues, stockMatchesEv } from "../src/server/packSplit/pricin
 const network = process.argv[2] === "mainnet" ? "mainnet" : "devnet";
 const only = process.argv.slice(3);
 const api = network === "mainnet" ? "https://gacha.collectorcrypt.com" : "https://dev-gacha.collectorcrypt.com";
-const site = process.env.BASE_URL ?? "https://kasor-devnet.kasor.workers.dev";
+const site = process.env.BASE_URL ?? "https://devnet.kasor.app";
 const file = new URL("../src/server/packSplit/pack-stock.json", import.meta.url);
 const PACE_MS = 1_000;
 

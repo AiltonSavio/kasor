@@ -260,6 +260,11 @@ The app and the Attestor run as one Cloudflare Worker per network, built from th
 [OpenNext](https://opennext.js.org/cloudflare): `kasor-devnet` is the open sandbox and `kasor` the mainnet app
 (`wrangler.jsonc`). The Worker's entry is `worker/index.ts`; what it decides is in `worker/entry.ts`.
 
+The sandbox answers at `devnet.kasor.app` (and still at its `workers.dev` address). Until mainnet is live, `kasor.app`
+and `www.kasor.app` belong to a third, tiny Worker, `kasor-apex` (`wrangler.apex.jsonc`, `worker/apex.ts`), that sends
+every request to the sandbox by a 302, which no browser keeps. At mainnet the two hosts move to `kasor` and `kasor-apex`
+is deleted. Mail to `hello@kasor.app`, the contact the Terms show, is forwarded by Cloudflare Email Routing.
+
 | On a Node server | On the Worker |
 |---|---|
 | The Attestor's key and the drip funder's key are files (`ATTESTOR_KEY_FILE`, `DRIP_FUNDER_KEY_FILE`) | Secrets holding the files' contents (`ATTESTOR_KEY`, `DRIP_FUNDER_KEY`) |

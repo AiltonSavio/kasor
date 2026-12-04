@@ -156,12 +156,12 @@ describe("the mainnet Risks keep every statement of the spec's list", () => {
 });
 
 describe("the operator in the config file", () => {
-  it("is Ailton, with the accents, and his contact email; the text is approved", async () => {
+  it("is Ailton, with the accents, and Kasor's contact address; the text is approved", async () => {
     const { OPERATOR_EMAIL, OPERATOR_NAME, TERMS_APPROVED, TERMS_AVAILABLE_NOW } = await import(
       "../src/lib/operator"
     );
     expect(OPERATOR_NAME).toBe("Ailton Sávio Sacramento Júnior");
-    expect(OPERATOR_EMAIL).toBe("ailtossjr@gmail.com");
+    expect(OPERATOR_EMAIL).toBe("hello@kasor.app");
     expect(TERMS_APPROVED).toBe(true);
     expect(termsAvailable({ ...TERMS_AVAILABLE_NOW, network: "mainnet" })).toBe(true);
   });

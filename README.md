@@ -14,7 +14,7 @@
 
 **Kasor lets a Player borrow USDC against a Collector Crypt Card the moment it is pulled, and put that USDC on a prediction market or a perp trade without selling the Card.** Risk the Card, not your cash: repay and the Card comes back; do nothing and Collector Crypt's buyback repays the Loan.
 
-> **Try it:** [kasor-devnet.kasor.workers.dev](https://kasor-devnet.kasor.workers.dev) is the devnet sandbox. It needs no wallet and no real money: the page makes a practice wallet and funds it with devnet USDC.
+> **Try it:** [devnet.kasor.app](https://devnet.kasor.app) is the devnet sandbox ([kasor.app](https://kasor.app) leads there until mainnet). It needs no wallet and no real money: the page makes a practice wallet and funds it with devnet USDC.
 >
 > **Devnet today.** The program is deployed on Solana devnet as `DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh`. Keys, RPC endpoints and API keys are supplied by whoever runs each part; none are in this repository.
 

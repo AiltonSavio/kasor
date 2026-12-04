@@ -10,6 +10,11 @@
   "env": {
     "devnet": {
       "name": "kasor-devnet",
+      // The sandbox's address is devnet.kasor.app; kasor.app sends visitors here until mainnet (`wrangler.apex.jsonc`).
+      // The workers.dev address stays on. `wrangler triggers deploy --env devnet` applies a change here alone.
+      "workers_dev": true,
+      "preview_urls": false,
+      "routes": [{ "pattern": "devnet.kasor.app", "custom_domain": true }],
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor-devnet" }],
       // Judges at one event share a network address, so the starter drip allows 20 wallets an hour from one; the

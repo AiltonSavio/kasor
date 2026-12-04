@@ -73,7 +73,7 @@ try {
     console.log(JSON.stringify({ card, purchase, market: market.market, title: market.title }));
 
     await tab.send("Page.navigate", { url: new URL(`/predictions/${market.market}?side=yes`, origin).href });
-    const tile = `[...document.querySelectorAll('dialog[open] .split-pay-card')][0]`;
+    const tile = `[...document.querySelectorAll('dialog[open] .split-pay-card:not(.split-pay-sk)')][0]`;
     await wait(tile, "the Card in the bet sheet");
     await shot("sheet-wallet");
     await tab.js(`${tile}.click()`);

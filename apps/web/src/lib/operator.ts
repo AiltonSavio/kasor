@@ -3,7 +3,7 @@ import { NETWORK } from "./config";
 import type { TermsNames } from "./termsText";
 
 export const OPERATOR_NAME = "Ailton Sávio Sacramento Júnior";
-export const OPERATOR_EMAIL = "ailtossjr@gmail.com";
+export const OPERATOR_EMAIL = "hello@kasor.app";
 
 export const TERMS_NAMES: TermsNames = {
   product: PRODUCT_NAME,

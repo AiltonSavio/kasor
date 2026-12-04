@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The bare domain until mainnet is live: `worker/apex.ts` sends it to the devnet sandbox. Deploy with
+  // `pnpm exec wrangler deploy -c wrangler.apex.jsonc`. When the mainnet Worker goes live, move these two hosts to the
+  // `mainnet` environment in `wrangler.jsonc` and delete this Worker (`wrangler delete kasor-apex`).
+  "name": "kasor-apex",
+  "main": "worker/apex.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "kasor.app", "custom_domain": true },
+    { "pattern": "www.kasor.app", "custom_domain": true }
+  ]
+}
