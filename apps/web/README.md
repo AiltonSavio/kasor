@@ -263,7 +263,7 @@ The app and the Attestor run as one Cloudflare Worker per network, built from th
 The sandbox answers at `devnet.kasor.app` (and still at its `workers.dev` address). Until mainnet is live, `kasor.app`
 and `www.kasor.app` belong to a third, tiny Worker, `kasor-apex` (`wrangler.apex.jsonc`, `worker/apex.ts`), that sends
 every request to the sandbox by a 302, which no browser keeps. At mainnet the two hosts move to `kasor` and `kasor-apex`
-is deleted. Mail to `hello@kasor.app`, the contact the Terms show, is forwarded by Cloudflare Email Routing.
+is deleted (`wrangler delete kasor-apex`). Mail to `hello@kasor.app`, the contact the Terms show, is forwarded by Cloudflare Email Routing.
 
 | On a Node server | On the Worker |
 |---|---|

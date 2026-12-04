@@ -1,8 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // The bare domain until mainnet is live: `worker/apex.ts` sends it to the devnet sandbox. Deploy with
-  // `pnpm exec wrangler deploy -c wrangler.apex.jsonc`. When the mainnet Worker goes live, move these two hosts to the
-  // `mainnet` environment in `wrangler.jsonc` and delete this Worker (`wrangler delete kasor-apex`).
+  // Deploy with `pnpm exec wrangler deploy -c wrangler.apex.jsonc`.
   "name": "kasor-apex",
   "main": "worker/apex.ts",
   "compatibility_date": "2026-11-01",

@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // One Worker per network: `kasor-devnet` is the open sandbox, `kasor` the mainnet app. Build and deploy with
   // `scripts/cloudflare.sh <devnet|mainnet> <build|preview|deploy>`, which builds for the same network it names here.
+  // Until mainnet, `kasor.app` belongs to a third Worker, `kasor-apex` (`wrangler.apex.jsonc`).
   // There is no name at the top on purpose: a deploy that names no network has nothing to replace.
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
@@ -10,8 +11,7 @@
   "env": {
     "devnet": {
       "name": "kasor-devnet",
-      // The sandbox's address is devnet.kasor.app; kasor.app sends visitors here until mainnet (`wrangler.apex.jsonc`).
-      // The workers.dev address stays on. `wrangler triggers deploy --env devnet` applies a change here alone.
+      // `wrangler triggers deploy --env devnet` applies a change to these three alone, without a code deploy.
       "workers_dev": true,
       "preview_urls": false,
       "routes": [{ "pattern": "devnet.kasor.app", "custom_domain": true }],
