@@ -9232,6 +9232,12 @@ html[data-unpinned] .tabbar {
   cursor: pointer;
 }
 
+.mk-source {
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
 .mk-question {
   margin: 10px 0 4px;
   font-weight: 700;
@@ -9379,6 +9385,38 @@ html[data-unpinned] .tabbar {
   content: "";
   position: absolute;
   inset: -14px -6px;
+}
+
+.pm-position {
+  display: grid;
+  gap: 12px;
+}
+
+.pm-position-links {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+}
+
+.pm-position-note,
+.bet-position-note {
+  margin: 0;
+  font-size: 15px;
+}
+
+.bet-position {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  max-width: 640px;
+}
+
+.bet-position-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -10px;
 }
 
 .pos-card-claim {
@@ -9591,6 +9629,11 @@ html[data-unpinned] .tabbar {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.ms-ranges .btn {
+  min-width: 44px;
+  justify-content: center;
 }
 
 .ms-activity ul {
@@ -10615,6 +10658,16 @@ button.split-seat:disabled {
 .split-pay-thumb {
   width: 64px;
   margin-bottom: 4px;
+}
+
+.split-pay-thumb-sk {
+  display: block;
+  aspect-ratio: 5 / 8;
+  border-radius: 6px;
+}
+
+.split-pay-sk {
+  cursor: default;
 }
 
 .split-pay-wallet-mark {

@@ -23,7 +23,16 @@ vi.mock("../src/lib/pm/settings", () => ({
 }));
 vi.mock("../src/lib/pm/client", () => ({
   balance: async () => tokens,
-  readMarket: () => ({ title: "Packs bought on 2026-12-05 UTC: more than 3000?" }),
+  readMarket: (_key: unknown, m: { winningSide: number }) => ({
+    title: "Packs bought on 2026-12-05 UTC: more than 3000?",
+    winner: m.winningSide,
+    start: 0,
+    end: 1_000,
+    last: 0,
+    yes: 10_000_000,
+    no: 10_000_000,
+    liquidity: 120_000,
+  }),
 }));
 vi.mock("../src/lib/pm/position", () => ({
   submitOrder: (wallet: unknown, order: unknown) => submitOrder(wallet, order),
@@ -72,14 +81,14 @@ describe("claiming a bet placed with the wallet's own USDC", () => {
       amount: 9_500_000,
       minimum: 0,
     });
-    expect(node.textContent).toContain("Claim confirmed");
+    expect(node.querySelector(".pos-card-result")?.textContent).toBe("Claimed");
     expect(claimButton()).toBeUndefined();
   });
   it("offers nothing on a lost side or a market still waiting for its result", async () => {
     winner = 2;
     await show();
     expect(claimButton()).toBeUndefined();
-    expect(node.textContent).toContain("Your side lost");
+    expect(node.querySelector(".pos-card-result")?.textContent).toBe("Lost");
     winner = 0;
     await show();
     expect(claimButton()).toBeUndefined();

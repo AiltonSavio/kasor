@@ -1,10 +1,12 @@
 "use client";
 
 import { address } from "@solana/kit";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { titleSize } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { browserStore, soldRecord } from "@/lib/history";
+import type { LoanRef } from "@/lib/loanRef";
 import { loanKey } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
@@ -27,6 +29,7 @@ import { PinnedBar } from "./PinnedBar";
 import { PmPosition } from "./PmPosition";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton } from "./Skeletons";
+import type { GivenRead } from "./usePmPosition";
 import { useWallet } from "./WalletContext";
 
 const FIRST_READ: BetRead = {
@@ -141,32 +144,7 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
     };
   }, [pm, card, ref]);
 
-  if (pm)
-    return (
-      <div className="page">
-        <SiteHeader />
-        <main className="screen">
-          {pm.pending ? (
-            <p role="status">Checking your bet with Solana. Nothing can be done with it until we know.</p>
-          ) : pmLoanOpen === true ? (
-            <p>This Card's Loan is open: its winnings are taken together with the Repay, on the Card.</p>
-          ) : pmLoanOpen === undefined ? (
-            <p role="status">Reading this Card's Loan…</p>
-          ) : null}
-          {pm.pending ? null : <PmPosition loan={ref} position={pm} payoutHere={pmLoanOpen === false} />}
-          <div className="actions">
-            {pmLoanOpen === true ? (
-              <Button variant="primary" href={cardPath(card)}>
-                Open the Card
-              </Button>
-            ) : null}
-            <Button variant="secondary" href={CARDS}>
-              Your Cards
-            </Button>
-          </div>
-        </main>
-      </div>
-    );
+  if (pm) return <BetPositionView pm={pm} loanRef={ref} card={card} loanOpen={pmLoanOpen} />;
   if (bet === undefined) {
     return (
       <div className="page">
@@ -233,6 +211,56 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The page of a prediction-market bet bought with a Loan: the bet as its market's card, and what to do next. */
+export function BetPositionView({
+  pm,
+  loanRef,
+  card,
+  loanOpen,
+  given,
+}: {
+  pm: Position;
+  loanRef: LoanRef;
+  card: string;
+  loanOpen: boolean | undefined;
+  given?: GivenRead;
+}) {
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="cards-screen bet-position">
+        <div className="bet-position-head">
+          <Link href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          </Link>
+          <h1 className="terms-title">Your bet</h1>
+        </div>
+        {pm.pending ? (
+          <p className="muted" role="status">
+            Checking your bet with Solana.
+          </p>
+        ) : (
+          <PmPosition loan={loanRef} position={pm} given={given} payoutHere={loanOpen === false} />
+        )}
+        {loanOpen === true ? (
+          <>
+            <p className="muted bet-position-note">Winnings are collected when you repay the Loan.</p>
+            <Button variant="primary" href={cardPath(card)}>
+              Open the Card
+            </Button>
+          </>
+        ) : loanOpen === undefined && !pm.pending ? (
+          <p className="muted bet-position-note" role="status">
+            Reading the Loan…
+          </p>
+        ) : null}
+      </main>
     </div>
   );
 }

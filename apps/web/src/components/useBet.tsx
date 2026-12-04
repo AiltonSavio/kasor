@@ -197,12 +197,28 @@ export function PlaceBet({
 export function BetPayWith({
   bet,
   funding,
+  reading = false,
   balance,
 }: {
   bet: Bet;
   funding: BetFunding | undefined;
+  reading?: boolean;
   balance: bigint | undefined;
 }) {
+  if (reading)
+    return (
+      <div className="bs-pay">
+        <PayWith
+          pay={undefined}
+          balance={balance}
+          failed={undefined}
+          onRetry={() => undefined}
+          reading
+          disabled
+          onPick={() => undefined}
+        />
+      </div>
+    );
   if (!funding || funding.cards.length === 0) return null;
   const chosen = funding.chosen;
   return (

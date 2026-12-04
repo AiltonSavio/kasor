@@ -16,6 +16,7 @@ import { BEN, gradeSplit, ME, NOW } from "../../../../../test/fixtures/pack-spli
 const SPLIT_FIXTURES = [
   "split-choose",
   "split-choose-pay",
+  "split-choose-reading",
   "split-filling",
   "split-filling-visitor",
   "split-buying",
@@ -170,7 +171,7 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
       </div>
     );
   }
-  if (name === "split-choose" || name === "split-choose-pay") {
+  if (name === "split-choose" || name === "split-choose-pay" || name === "split-choose-reading") {
     return (
       <SplitPackFrame code={PACK.code}>
         <SplitPackView
@@ -178,7 +179,13 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
           questions={QUESTIONS}
           filling={[]}
           now={NOW}
-          payFixture={name === "split-choose-pay" ? PAY : undefined}
+          payFixture={
+            name === "split-choose-pay"
+              ? PAY
+              : name === "split-choose-reading"
+                ? { ...PAY, held: undefined }
+                : undefined
+          }
         />
       </SplitPackFrame>
     );

@@ -30,6 +30,7 @@ export function MarketPanel({
   onBet,
   onPlaced,
   funding,
+  fundingReading = false,
 }: {
   market: Market;
   side: PmSide;
@@ -42,6 +43,8 @@ export function MarketPanel({
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;
   funding?: BetFunding;
+  /** The Player's Cards are still being read: their tiles show as placeholders. */
+  fundingReading?: boolean;
 }) {
   const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced, funding });
   const { short, category } = marketDisplay(market, now);
@@ -66,7 +69,7 @@ export function MarketPanel({
           </Button>
         ))}
       </fieldset>
-      <BetPayWith bet={bet} funding={funding} balance={balance} />
+      <BetPayWith bet={bet} funding={funding} reading={fundingReading} balance={balance} />
       <div className="bp-amount">
         <p className="bp-amount-top">
           <span>Amount</span>

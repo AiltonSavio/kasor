@@ -37,6 +37,7 @@ import { DEFAULT_MARKET, MARKET_KEYS } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { offeredSelection, ticketKinds } from "@/lib/offers";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
+import type { MarketHistory } from "@/lib/pm/history";
 import type { Market, Network } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
 import type { PredictChoice } from "@/lib/predict/markets";
@@ -107,7 +108,7 @@ export function TradeTicket({
   cannotBorrow?: string;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
-  pmFixture?: { markets: Market[]; now: bigint; network?: Network };
+  pmFixture?: { markets: Market[]; now: bigint; network?: Network; history?: MarketHistory };
   selection?: TradeSelection;
   onSelect?: (selection: TradeSelection) => void;
   /** A bet's amount chosen on the market's own sheet: the Predictions tab places it on arrival. */
@@ -621,6 +622,7 @@ export function TradeTicket({
               <PmMarkets
                 fixture={pmFixture?.markets}
                 network={pmFixture?.network}
+                historyFixture={pmFixture?.history}
                 now={Number(now)}
                 amountArea={canBorrow ? amountArea : null}
                 busy={busy}

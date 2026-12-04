@@ -733,6 +733,20 @@
       "waitFor": ".split-pay-card"
     },
     {
+      "name": "split-choose-reading",
+      "path": "/dev/screens/split-choose-reading"
+    },
+    {
+      "name": "market-sheet-reading",
+      "path": "/dev/screens/market-sheet-reading",
+      "waitFor": "dialog[open] .split-pay-sk"
+    },
+    {
+      "name": "bet-position",
+      "path": "/dev/screens/bet-position",
+      "waitFor": ".pos-card"
+    },
+    {
       "name": "split-filling",
       "path": "/dev/screens/split-filling",
       "waitFor": ".split-countdown"

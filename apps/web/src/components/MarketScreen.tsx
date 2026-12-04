@@ -14,7 +14,6 @@ import { BetSheet } from "./BetSheet";
 import { Button } from "./Button";
 import { ChanceChart } from "./ChanceChart";
 import { ExplorerLink } from "./ExplorerLink";
-import { Info } from "./Info";
 import { chancePercent, MarketCard, MarketPicture, wholeCents } from "./MarketCard";
 import { MarketPanel } from "./MarketPanel";
 import { PinnedBar } from "./PinnedBar";
@@ -84,6 +83,8 @@ const RESULT: Record<number, { words: string; tone: string }> = {
 };
 
 const shortAddress = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+/** A rule's source names its account in full; the "Check it" link is where to read the whole address. */
+const shortAddresses = (text: string) => text.replace(/[1-9A-HJ-NP-Za-km-z]{32,44}/g, shortAddress);
 function ago(seconds: number): string {
   if (seconds < 60) return "now";
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
@@ -100,30 +101,32 @@ const RANGES = [
 ] as const;
 type Range = (typeof RANGES)[number]["id"];
 
-export function useMarketHistory(address: string, open: boolean): MarketHistory | undefined {
-  const [history, setHistory] = useState<MarketHistory>();
+/** A market's chart, statistics and activity, read again every 15 s while it is open; nothing for no address. */
+export function useMarketHistory(address: string | undefined, open: boolean): MarketHistory | undefined {
+  const [read, setRead] = useState<{ address: string; history: MarketHistory }>();
   useEffect(() => {
+    if (!address) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
-    async function read() {
+    async function load(market: string) {
       try {
-        const res = await fetch(`/api/pm/markets/${encodeURIComponent(address)}/history`, {
+        const res = await fetch(`/api/pm/markets/${encodeURIComponent(market)}/history`, {
           signal: controller.signal,
           cache: "no-store",
         });
         if (!res.ok) throw new Error();
         const body: MarketHistory = await res.json();
-        if (!controller.signal.aborted) setHistory(body);
+        if (!controller.signal.aborted) setRead({ address: market, history: body });
       } catch {}
-      if (open && !controller.signal.aborted) timer = setTimeout(read, 15_000);
+      if (open && !controller.signal.aborted) timer = setTimeout(() => load(market), 15_000);
     }
-    void read();
+    void load(address);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
   }, [address, open]);
-  return history;
+  return read && read.address === address ? read.history : undefined;
 }
 
 export function MarketView({
@@ -147,7 +150,6 @@ export function MarketView({
   history?: MarketHistory;
   panel?: ReactNode;
 }) {
-  const [range, setRange] = useState<Range>("All");
   const back = (
     <Link href={PREDICTIONS} className="back-arrow ms-back" aria-label="Back to the markets">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -181,14 +183,7 @@ export function MarketView({
   const { market } = state;
   const open = state.kind === "open" && market.end > now;
   const { short, category } = marketDisplay(market, now);
-  const yes = yesPrice(market, now);
   const rest = others.filter((m) => m.market !== market.market);
-  const to = open ? now : market.end;
-  const first = history?.line[0]?.at ?? market.start;
-  const span = to - first;
-  const shown = RANGES.filter((r) => r.id === "All" || r.secs < span);
-  const chosen = RANGES.find((r) => r.id === range && shown.includes(r)) ?? RANGES[3];
-  const from = Math.max(first, to - chosen.secs);
   return (
     <main className="cards-screen market-screen">
       <div className="ms-layout">
@@ -199,42 +194,7 @@ export function MarketView({
               Bet placed <ExplorerLink signature={placed} network={NETWORK} what="bet" />
             </p>
           )}
-          {history && history.line.length > 0 && (
-            <section className="ms-chart" aria-label="The chance over time">
-              <p className="ms-legend">
-                <span className="ms-key yes">
-                  Yes {chancePercent(open ? yes : (history.line.at(-1)?.yes ?? yes))}
-                </span>
-                <span className="ms-key no">
-                  No {chancePercent(1 - (open ? yes : (history.line.at(-1)?.yes ?? yes)))}
-                </span>
-              </p>
-              <ChanceChart line={history.line} from={from} to={to} height={260} />
-              <div className="ms-chart-foot">
-                <p className="ms-stats">
-                  {formatUsdc(BigInt(history.volume))} Vol · {plural(history.traders, "trader")} ·{" "}
-                  {plural(history.trades24h, "trade")} today
-                </p>
-                {shown.length > 1 && (
-                  <fieldset className="ms-ranges">
-                    <legend className="visually-hidden">Time range</legend>
-                    {shown.map((r) => (
-                      <Button
-                        key={r.id}
-                        size="chip"
-                        variant="quiet"
-                        selected={r.id === chosen.id}
-                        aria-pressed={r.id === chosen.id}
-                        onClick={() => setRange(r.id)}
-                      >
-                        {r.id}
-                      </Button>
-                    ))}
-                  </fieldset>
-                )}
-              </div>
-            </section>
-          )}
+          {history && <MarketChart market={market} now={now} open={open} history={history} />}
           <MarketRules market={market} />
           {yours}
           {history && history.activity.length > 0 && (
@@ -297,6 +257,62 @@ export function MarketView({
   );
 }
 
+/** The chance of Yes over time, with the volume and a choice of range: the market's screen and the trade ticket share it. */
+export function MarketChart({
+  market,
+  now,
+  open,
+  history,
+  height = 260,
+}: {
+  market: Market;
+  now: number;
+  open: boolean;
+  history: MarketHistory;
+  height?: number;
+}) {
+  const [range, setRange] = useState<Range>("All");
+  if (history.line.length === 0) return null;
+  const yes = open ? yesPrice(market, now) : (history.line.at(-1)?.yes ?? yesPrice(market, now));
+  const to = open ? now : market.end;
+  const first = history.line[0]?.at ?? market.start;
+  const shown = RANGES.filter((r) => r.id === "All" || r.secs < to - first);
+  const chosen = RANGES.find((r) => r.id === range && shown.includes(r)) ?? RANGES[3];
+  const from = Math.max(first, to - chosen.secs);
+  return (
+    <section className="ms-chart" aria-label="The chance over time">
+      <p className="ms-legend">
+        <span className="ms-key yes">Yes {chancePercent(yes)}</span>
+        <span className="ms-key no">No {chancePercent(1 - yes)}</span>
+      </p>
+      <ChanceChart line={history.line} from={from} to={to} height={height} />
+      <div className="ms-chart-foot">
+        <p className="ms-stats">
+          {formatUsdc(BigInt(history.volume))} Vol · {plural(history.traders, "trader")} ·{" "}
+          {plural(history.trades24h, "trade")} today
+        </p>
+        {shown.length > 1 && (
+          <fieldset className="ms-ranges">
+            <legend className="visually-hidden">Time range</legend>
+            {shown.map((r) => (
+              <Button
+                key={r.id}
+                size="chip"
+                variant="quiet"
+                selected={r.id === chosen.id}
+                aria-pressed={r.id === chosen.id}
+                onClick={() => setRange(r.id)}
+              >
+                {r.id}
+              </Button>
+            ))}
+          </fieldset>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** The market's top: back, category, closing time, picture, title and chance (or result). The market's screen and the trade ticket share it. */
 export function MarketHead({
   market,
@@ -353,12 +369,14 @@ export function MarketRules({ market, heading: Heading = "h2" }: { market: Marke
         <summary>Show more</summary>
         <p className="mk-question">{market.title}</p>
         {rule && (
-          <p className="rule-line">
-            <a className="rule-check" href={rule.verifyUrl} target="_blank" rel="noreferrer">
-              Check it
-            </a>
-            <Info label="where the data comes from">Data from {rule.source}.</Info>
-          </p>
+          <>
+            <p className="muted mk-source">Data from {shortAddresses(rule.source)}.</p>
+            <p className="rule-line">
+              <a className="rule-check" href={rule.verifyUrl} target="_blank" rel="noreferrer">
+                Check it
+              </a>
+            </p>
+          </>
         )}
       </details>
     </section>
@@ -438,10 +456,11 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
   useEffect(() => {
     if (arrivedWith && !window.matchMedia(WIDE).matches) setSheet({ side: arrivedWith, open: true });
   }, [arrivedWith]);
-  const funding = useBetFunding(market, now);
+  const { funding, reading: fundingReading } = useBetFunding(market, now);
   const betting = {
     now,
     funding,
+    fundingReading,
     wallet: wallet !== undefined,
     balance: wallet ? balance : undefined,
     connect: openConnect,

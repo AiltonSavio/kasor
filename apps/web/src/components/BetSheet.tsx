@@ -43,6 +43,7 @@ export function BetSheet({
   onPlaced,
   onClose,
   funding,
+  fundingReading = false,
 }: {
   open?: boolean;
   market: Market;
@@ -55,6 +56,8 @@ export function BetSheet({
   onBet: (pick: PmPick, amount: bigint) => Promise<BetResult>;
   onPlaced: (signature: string) => void;
   funding?: BetFunding;
+  /** The Player's Cards are still being read: their tiles show as placeholders. */
+  fundingReading?: boolean;
   onClose: () => void;
 }) {
   const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced, funding });
@@ -80,7 +83,7 @@ export function BetSheet({
             wallet && balance !== undefined && <p className="bs-balance">Balance {formatUsdc(balance)}</p>
           )}
         </div>
-        <BetPayWith bet={bet} funding={funding} balance={balance} />
+        <BetPayWith bet={bet} funding={funding} reading={fundingReading} balance={balance} />
         <output className="bs-amount" aria-live="polite" aria-label="Amount to bet">
           ${bet.text || "0"}
         </output>

@@ -2,8 +2,9 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
-import { formatExact, formatOwed, formatUsdc } from "@/lib/money";
+import { formatOwed, formatUsdc } from "@/lib/money";
 import { offeredOnLoan } from "@/lib/pm/bets";
+import type { MarketHistory } from "@/lib/pm/history";
 import { type Market, marketQuote, type Network, type PmPick, sidePrice } from "@/lib/pm/market";
 import { gapWords, pmGapSecondsFor } from "@/lib/predict/switches";
 import { defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
@@ -11,7 +12,7 @@ import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
 import { InfoTail } from "./InfoTail";
 import { MarketCard, wholeCents } from "./MarketCard";
-import { MarketHead, MarketRules } from "./MarketScreen";
+import { MarketChart, MarketHead, MarketRules, useMarketHistory } from "./MarketScreen";
 import { NoMarkets } from "./NoMarkets";
 import { PinnedBar } from "./PinnedBar";
 import { MarketsSkeleton } from "./PredictionsBoard";
@@ -35,6 +36,7 @@ export function PmMarkets({
   onBuy,
   onBackToPerps,
   fixture,
+  historyFixture,
   network = NETWORK,
   press,
 }: {
@@ -51,6 +53,7 @@ export function PmMarkets({
   onBuy: (pick: PmPick) => void;
   onBackToPerps?: () => void;
   fixture?: Market[];
+  historyFixture?: MarketHistory;
   network?: Network;
   /**
    * A bet chosen on the market's own sheet, to be placed with a Loan from this Card: the ticket presses Place bet
@@ -62,6 +65,8 @@ export function PmMarkets({
   useSecondTick(!fixture);
   const now = marketTime();
   const { feed, failed, retry } = useMarkets(fixture);
+  const liveHistory = useMarketHistory(fixture ? undefined : selection.market, true);
+  const history = historyFixture ?? liveHistory;
   const [closedNotice, setClosedNotice] = useState(false);
   const open = feed?.markets.filter((m) => m.end > now && !m.winner);
   const markets = open?.filter((m) => offeredOnLoan(m, deadline, network));
@@ -192,6 +197,7 @@ export function PmMarkets({
           </button>
         }
       />
+      {history && <MarketChart market={market} now={now} open history={history} height={180} />}
       <fieldset className="bp-sides pm-sides">
         <legend className="visually-hidden">Your answer</legend>
         {(["yes", "no"] as const).map((s) => (
@@ -230,8 +236,8 @@ export function PmMarkets({
                   {deadlineInfo(
                     terms && fee !== undefined && (
                       <span>
-                        The swap fee of {formatExact(BigInt(terms.fee))} comes out of the bet. The borrow fee
-                        of {formatExact(fee)} is added to your Loan.{" "}
+                        Swap fee {formatOwed(BigInt(terms.fee))}, from the bet. Borrow fee {formatOwed(fee)},
+                        added to your Loan.{" "}
                       </span>
                     ),
                   )}

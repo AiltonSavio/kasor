@@ -22,12 +22,10 @@ export function BetPayout({
   return (
     <InfoTail text={paysLine(label, formatUsdc(payout), estimate)}>
       <Info label="what the bet buys">
-        About {formatContracts(shares)} shares{estimate ? " before the fee" : ""}. Each pays $1 if the market
-        settles on {label}.
+        {formatContracts(shares)} shares{estimate ? " before the fee" : ""}, each paying $1 if {label} wins.
         {minimum !== undefined
-          ? ` If the price moves before your bet is placed, your minimum winning payout is ${formatUsdc(minimum)}. ${requote ? "A lower quote needs your approval." : "The bet will not go through at a lower payout."}`
-          : ""}{" "}
-        A loss pays nothing.
+          ? ` If the price moves first, you get at least ${formatUsdc(minimum)}${requote ? ", or are asked again" : ""}.`
+          : ""}
       </Info>
     </InfoTail>
   );

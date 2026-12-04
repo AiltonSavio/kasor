@@ -18,28 +18,32 @@ import { useWallet } from "./WalletContext";
  * The Player's Cards that can pay for a bet on this market. A bet paid by a Card is placed by that Card's own Borrow:
  * the sheet opens the Card's ticket on this market and side, and the ticket presses Place bet on arrival.
  */
-export function useBetFunding(market: Market | undefined, now: number): BetFunding | undefined {
+export function useBetFunding(
+  market: Market | undefined,
+  now: number,
+): { funding: BetFunding | undefined; reading: boolean } {
   const { wallet } = useWallet();
   const router = useRouter();
-  const { yours } = useYours(wallet?.address);
-  const [limits, setLimits] = useState<Limits>();
+  const { yours, error } = useYours(wallet?.address);
+  const [limits, setLimits] = useState<Limits | "failed">();
   const [source, setSource] = useState<PaySource>({ kind: "wallet" });
   useEffect(() => {
     if (!wallet) return;
     let live = true;
     readLimits().then(
       (read) => live && setLimits(read.limits),
-      () => undefined,
+      () => live && setLimits("failed"),
     );
     return () => {
       live = false;
     };
   }, [wallet]);
-  if (!wallet || !market || !limits || !yours) return undefined;
+  if (!wallet || !market || limits === "failed" || error) return { funding: undefined, reading: false };
+  if (!limits || !yours) return { funding: undefined, reading: true };
   const cards = cardsToBetWith({ cards: yours.held, limits, market, now, network: NETWORK });
   const chosen =
     source.kind === "card" ? cards.find((c) => c.reveal.card.address === source.card) : undefined;
-  return {
+  const funding: BetFunding = {
     cards,
     chosen,
     pick: setSource,
@@ -51,4 +55,5 @@ export function useBetFunding(market: Market | undefined, now: number): BetFundi
       router.push(ticketPath(address, target));
     },
   };
+  return { funding, reading: false };
 }
