@@ -152,6 +152,8 @@ export const RECORD_ABSENT_TTL_MS = 60_000;
 export const RECORD_UNREAD_TTL_MS = 10_000;
 export const RECORDS_KEPT = 500;
 const UPSTREAM_TIMEOUT_MS = 4_000;
+// A Worker's fetch sends no User-Agent, and Collector Crypt's CDN answers such a request 403.
+const USER_AGENT = "Kasor/1.0";
 
 export function forgetCardFacts(): void {
   cache.clear();
@@ -162,7 +164,11 @@ type Read = { json: unknown } | { missing: "absent" | "unread" };
 
 async function readJson(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<Read> {
   try {
-    const res = await fetchFn(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetchFn(url, {
+      cache: "no-store",
+      headers: { "user-agent": USER_AGENT },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (res.ok) return { json: await res.json() };
     if (res.status === 404) return { missing: "absent" };
     console.warn(`card-record: ${url} answered ${res.status}`);

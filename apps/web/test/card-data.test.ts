@@ -402,4 +402,16 @@ describe("the picture address alone", () => {
     expect(lines[0]).toMatch(/card-record.*StatusCard.*403/);
     expect(lines[1]).toMatch(/card-record.*ThrownCard.*connect refused/);
   });
+
+  it("names itself when it reads a record, because Collector Crypt's CDN refuses a request with no User-Agent", async () => {
+    const seen: (string | null)[] = [];
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers).get("user-agent"));
+      return new Response(JSON.stringify(devCard), { status: 200 });
+    }) as unknown as typeof fetch;
+    await cardPicture("AgentCard", { fetchFn, network: "devnet" });
+    await cardFacts("AgentFacts", { fetchFn, network: "devnet" });
+    expect(seen.length).toBeGreaterThan(0);
+    for (const agent of seen) expect(agent).toMatch(/\S/);
+  });
 });
