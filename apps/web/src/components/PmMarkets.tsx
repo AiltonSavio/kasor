@@ -11,6 +11,7 @@ import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
+import { NoMarkets } from "./NoMarkets";
 import { PinnedBar } from "./PinnedBar";
 import { AnswerKey, MarketRow } from "./PredictionPanel";
 import { SkLine } from "./Skeletons";
@@ -227,14 +228,7 @@ export function PmMarkets({
             )}
           </>
         ) : (
-          <>
-            <p>No markets are open.</p>
-            {onBackToPerps && (
-              <Button size="small" onClick={onBackToPerps}>
-                Back to Perps
-              </Button>
-            )}
-          </>
+          <NoMarkets />
         )}
       </div>
     );

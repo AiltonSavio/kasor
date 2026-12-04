@@ -31,6 +31,20 @@ describe("loading skeletons", () => {
     }
   });
 
+  it("the home and pack skeletons reserve the Split card's place, in the loaded order", () => {
+    for (const html of [
+      renderToStaticMarkup(<PacksSkeleton />),
+      renderToStaticMarkup(<PackPageSkeleton />),
+    ]) {
+      expect(html.match(/class="split-card"/g)).toHaveLength(1);
+    }
+    const page = renderToStaticMarkup(<PackPageSkeleton />);
+    expect(page.indexOf("pack-stage")).toBeLessThan(page.indexOf("split-card"));
+    expect(page.indexOf("split-card")).toBeLessThan(page.indexOf("pack-tabs"));
+    const home = renderToStaticMarkup(<PacksSkeleton />);
+    expect(home.indexOf("rip sk-btn")).toBeLessThan(home.indexOf("split-card"));
+  });
+
   it("the chart shows a block of its own height while a range or market is read, never nothing", () => {
     const html = renderToStaticMarkup(<TicketChart chart={{ status: "loading" }} label="SOL price, 1W" />);
     expect(html).toContain("sk-chart-box");

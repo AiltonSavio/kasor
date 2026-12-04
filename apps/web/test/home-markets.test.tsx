@@ -127,10 +127,13 @@ describe("the first screen's Predictions section", () => {
     expect(node.querySelector(".home-markets-list a")).toBeNull();
   });
 
-  it("is left out when no market is open", async () => {
+  it("shows the empty state, without a way to the packs, when no market is open", async () => {
     answer(Response.json({ markets: [] }));
     await show();
-    expect(node.innerHTML).toBe("");
+    expect(node.querySelector("h2")?.textContent).toBe("Predictions");
+    expect(node.querySelector(".mk-empty-art")?.getAttribute("src")).toBe("/predictions/empty.webp");
+    expect(node.querySelector('[role="status"]')?.textContent).toBe("No markets are open right now.");
+    expect([...node.querySelectorAll("a")].some((a) => a.textContent === "Rip a pack")).toBe(false);
   });
 
   it("is left out when the markets cannot be read", async () => {

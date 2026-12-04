@@ -132,12 +132,11 @@ describe("the list of markets (ticket 98)", () => {
     await click("Closing soon");
     expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?", "More than 900 packs today?"]);
   });
-  it("shows its art, one sentence and the main way to the packs when no market is open", async () => {
+  it("shows its art, and one sentence when no market is open", async () => {
     await list([]);
     expect(node.querySelector(".mk-empty-art")?.getAttribute("src")).toBe("/predictions/empty.webp");
     expect(node.querySelector('[role="status"]')?.textContent).toBe("No markets are open right now.");
-    const way = node.querySelector<HTMLAnchorElement>('a[href="/"]');
-    expect([way?.textContent, way?.classList.contains("primary")]).toEqual(["Rip a pack", true]);
+    expect(node.querySelector('a[href="/"]')).toBeNull();
     expect(node.querySelector(".chips")).toBeNull();
   });
   it("refreshes prices in place: the same cards, in the same order, with the new figures", async () => {

@@ -107,9 +107,9 @@ describe("the pm-AMM prediction ticket", () => {
     await act(async () => respond(new Response(null, { status: 503 })));
     expect(node.querySelector('[role="alert"]')?.textContent).toBe("We could not load the markets.");
     await click("Try again");
-    expect(node.textContent).toContain("No markets are open.");
-    await click("Back to Perps");
-    expect(props.onBackToPerps).toHaveBeenCalledOnce();
+    expect(node.textContent).toContain("No markets are open right now.");
+    expect(node.textContent).not.toContain("Back to Perps");
+    expect(node.textContent).not.toContain("Rip a pack");
   });
   it("refuses a click at market close even between price reads", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [market] })));

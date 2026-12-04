@@ -4,6 +4,7 @@ import { HOME_MARKETS_WIDE, homeMarkets } from "@/lib/pm/homeMarkets";
 import { PREDICTIONS } from "@/lib/routes";
 import { Button } from "./Button";
 import { MarketCard, MarketCardSkeleton } from "./MarketCard";
+import { NoMarkets } from "./NoMarkets";
 import { useMarkets, useSecondTick } from "./PmMarkets";
 import { useHidden } from "./useHidden";
 
@@ -15,7 +16,7 @@ export function HomeMarkets() {
   const now = Math.floor(Date.now() / 1000);
   const hidden = useHidden();
   const chosen = homeMarkets({ markets: feed?.markets, failed }, now);
-  if (chosen === "none" || hidden.includes("predictions")) return null;
+  if ((chosen === "none" && failed && !feed) || hidden.includes("predictions")) return null;
   const loading = chosen === "loading";
   return (
     <section className="home-markets" aria-labelledby="home-markets-title" aria-busy={loading || undefined}>
@@ -38,6 +39,8 @@ export function HomeMarkets() {
             ))}
           </div>
         </>
+      ) : chosen === "none" ? (
+        <NoMarkets />
       ) : (
         <ul className="pb-list home-markets-list">
           {chosen.map((m) => (

@@ -117,6 +117,22 @@ function OddsSkeleton() {
   );
 }
 
+function SplitCardSkeleton() {
+  return (
+    <div className="split-card" aria-hidden="true">
+      <span className="split-card-text">
+        <span className="split-card-title">
+          <SkLine width="8em" />
+        </span>
+        <span className="split-card-line">
+          <SkLine width="12em" />
+        </span>
+      </span>
+      <Skeleton className="split-card-chevron sk-icon" />
+    </div>
+  );
+}
+
 function PackTabsSkeleton() {
   return (
     <section className="pack-tabs">
@@ -148,6 +164,7 @@ function PackInfoSkeleton() {
         <SkLine width="17em" />
       </p>
       <RipButtonSkeleton />
+      <SplitCardSkeleton />
     </div>
   );
 }
@@ -205,6 +222,7 @@ export function PackPageSkeleton() {
           <Skeleton className="sk-pack" />
         </div>
       </VaultStage>
+      <SplitCardSkeleton />
       <PackTabsSkeleton />
       <PinnedBar className="rip-bar">
         <RipButtonSkeleton />

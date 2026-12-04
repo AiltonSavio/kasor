@@ -4,9 +4,9 @@ import { useState } from "react";
 import { formatUsdc } from "@/lib/money";
 import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
-import { HOME } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
 import { ChipGlyph, MarketCard, MarketCardSkeleton, MarketChips } from "./MarketCard";
+import { NoMarkets } from "./NoMarkets";
 import { useMarkets, useSecondTick } from "./PmMarkets";
 
 export function PredictionsTitle({ balance }: { balance: bigint | undefined }) {
@@ -52,21 +52,6 @@ export function MarketsSkeleton() {
         ))}
       </div>
     </section>
-  );
-}
-
-function NoMarkets() {
-  return (
-    <div className="cards-empty mk-empty">
-      {/* biome-ignore lint/performance/noImgElement: static art, sized by its container */}
-      <img className="mk-empty-art" src="/predictions/empty.webp" alt="" draggable={false} />
-      <p className="empty-line" role="status">
-        No markets are open right now.
-      </p>
-      <Button variant="primary" className="empty-cta" href={HOME}>
-        Rip a pack
-      </Button>
-    </div>
   );
 }
 

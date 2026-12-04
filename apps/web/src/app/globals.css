@@ -2701,7 +2701,7 @@ p > .btn.text:first-child {
   width: var(--art-w);
 }
 
-.pack-page-main:has(> .split-card) .pack-stage {
+.pack-page-main:has(.split-card) .pack-stage {
   --art-peek: 64px;
 }
 
@@ -10439,7 +10439,8 @@ button.split-seat:disabled {
   color: var(--steel);
 }
 
-.pack-page-main > .split-card {
+.pack-page-main > .split-card,
+.pack-page-main > .sk-pack-page > .split-card {
   width: min(100%, 420px);
   margin: 0 auto;
 }

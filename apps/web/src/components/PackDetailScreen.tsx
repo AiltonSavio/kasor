@@ -36,7 +36,7 @@ export type PackDetailProps = {
 export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: PackDetailProps) {
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    if (!page || !pack) return;
+    if (!page) return;
     const stage = page.querySelector<HTMLElement>(".pack-stage");
     const bar = page.querySelector<HTMLElement>(".rip-bar");
     if (!stage || !bar) return;
@@ -51,7 +51,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
       watcher.observe(el);
     }
     return () => watcher.disconnect();
-  }, [page, pack]);
+  }, [page]);
   useEffect(() => {
     if (!pack || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     preloadRip3D().catch(() => undefined);
