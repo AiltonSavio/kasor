@@ -32,11 +32,12 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 vi.mock("../src/components/TradeTicket", () => ({
-  TradeTicket: (p: { onBorrow: (c: unknown) => void }) => (
+  TradeTicket: (p: { onBorrow: (c: unknown) => void; busy?: boolean }) => (
     <>
       <button
         type="button"
         className="ticket-long"
+        disabled={p.busy}
         onClick={() =>
           p.onBorrow({
             kind: "perps",
@@ -138,7 +139,7 @@ const show = async () => {
   await flush();
 };
 const startBorrow = async (button = "Long") => {
-  await press(/^(Borrow and trade|Continue)/);
+  await press(/^(Borrow and trade|Borrow against it)/);
   await press(button);
 };
 
@@ -168,6 +169,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("the ticket under the wait", () => {
+  it("stays on the page while the wait covers it, so the footer never shows through, and takes no press", async () => {
+    await show();
+    await startBorrow();
+    expect(document.querySelector(".card-wait")).not.toBeNull();
+    const under = document.querySelector<HTMLButtonElement>(".ticket-long");
+    expect(under).not.toBeNull();
+    expect(under?.disabled).toBe(true);
+    expect(under?.closest("[inert]")).not.toBeNull();
+  });
+
+  it("is gone with the wait once the Player leaves it", async () => {
+    await show();
+    await startBorrow();
+    await approve();
+    await act(async () => vi.advanceTimersByTime(21_000));
+    await press("Back");
+    expect(document.querySelector(".card-wait")).toBeNull();
+    expect(document.querySelector(".ticket-long")).toBeNull();
+  });
+});
+
 describe("Back on a Borrow wait that waits for the wallet", () => {
   it("a signature that comes back after Back sends neither the deposit nor the Draw", async () => {
     await show();
@@ -191,10 +214,10 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
     await press("Back");
     await approve();
     expect(f.log).not.toContain("send draw: lands");
-    expect(text()).toContain("Card deposited");
+    expect(text()).toContain("Your Card is held");
     const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent?.trim());
-    expect(buttons).toContain("Continue");
-    expect(buttons).toContain("Return the Card");
+    expect(buttons).toContain("Borrow against it");
+    expect(buttons).toContain("Take it back");
     expect(document.querySelector(".ticket-long")).toBeNull();
     expect(onChanged).toHaveBeenCalled();
   });
@@ -204,7 +227,7 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
     await startBorrow();
     await act(async () => vi.advanceTimersByTime(21_000));
     await press("Back");
-    expect(text()).not.toContain("Card deposited");
+    expect(text()).not.toContain("Your Card is held");
     expect(onLoanOpen).not.toHaveBeenCalled();
   });
 
@@ -242,7 +265,7 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
     await press("Back");
     await press("Long");
     await approve();
-    expect(text()).not.toContain("Card deposited");
+    expect(text()).not.toContain("Your Card is held");
     await approve();
     expect(document.querySelector(".card-wait")).not.toBeNull();
   });
@@ -263,7 +286,7 @@ it("keeps the allowance refusal on the Reveal when the Player goes back, with Ke
   await press("Back");
   const buttons = [...host.querySelectorAll("button")];
   expect(text()).toContain(message);
-  expect(text()).not.toContain("Borrow up to");
+  expect(text()).not.toMatch(/Borrow up to \$/);
   expect(buttons.find((b) => b.textContent?.startsWith("Borrow and trade"))?.disabled).toBe(true);
   expect(buttons.find((b) => b.textContent === "Keep")?.disabled).toBe(false);
   expect(buttons.find((b) => b.textContent?.startsWith("Sell for"))?.disabled).toBe(false);
@@ -295,7 +318,7 @@ describe("a run that waits for a fresh price", () => {
     root = createRoot(host);
   });
 
-  it("a Card deposited before Back shows as deposited, with Continue", async () => {
+  it("a Card deposited before Back shows as held, with Borrow against it", async () => {
     f.ports.custody.quote = async () => ({
       price: "150000000",
       expiresAt: Math.floor(f.clock.now() / 1000) + 30,
@@ -309,7 +332,7 @@ describe("a run that waits for a fresh price", () => {
     await approve();
     expect(text()).toContain("Getting a fresh price");
     await press("Back");
-    expect(text()).toContain("Card deposited");
+    expect(text()).toContain("Your Card is held");
     expect(onChanged).toHaveBeenCalled();
   });
 });
@@ -333,7 +356,7 @@ describe("a refusal for a spent price", () => {
     expect(f.log.filter((l) => l === "attest")).toHaveLength(3);
   });
 
-  it("after a run from the Custody, Back lands on the Card's screen, where Continue is", async () => {
+  it("after a run from the Custody, Back lands on the Card's screen, where Borrow against it is", async () => {
     f = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
     f.refuse("collector-crypt-busy");
     await show();
@@ -341,8 +364,8 @@ describe("a refusal for a spent price", () => {
     expect(f.log).not.toContain("deposit");
     await press("Back");
     expect(document.querySelector(".ticket-long")).toBeNull();
-    expect(text()).toContain("Card deposited");
-    expect([...document.querySelectorAll("button")].map((b) => b.textContent)).toContain("Continue");
+    expect(text()).toContain("Your Card is held");
+    expect([...document.querySelectorAll("button")].map((b) => b.textContent)).toContain("Borrow against it");
   });
 
   it("Continue pressed twice starts one run", async () => {
@@ -432,7 +455,7 @@ describe("a borrow and bet whose answer was lost", () => {
     await press("Back");
     expect(onChanged).toHaveBeenCalled();
     expect(text()).toContain("Checking your borrow and bet with Solana");
-    expect(text()).not.toMatch(/nothing is owed|Return the Card|Card deposited/i);
+    expect(text()).not.toMatch(/owe nothing|Take it back|Your Card is held/i);
   });
 });
 

@@ -209,6 +209,15 @@ describe("a Draw this screen just saw land", () => {
   });
 });
 
+describe("a deposited Card with nothing drawn", () => {
+  it("says whether the viewer is its Player, so only the Player reads it as their own", () => {
+    const deposited = { state: "deposited" as const };
+    expect(derive(open(ANA, [], deposited))).toMatchObject({ kind: "deposited", isPlayer: true });
+    expect(derive(open(BOT, [], deposited))).toMatchObject({ kind: "deposited", isPlayer: false });
+    expect(derive(open(undefined, [], deposited))).toMatchObject({ kind: "deposited", isPlayer: false });
+  });
+});
+
 describe("the closed Loan", () => {
   const closed = (owner: string, exit: LoanExit | undefined, claim: bigint, extra: Observation[] = []) =>
     fold(initial({ card: CARD, viewer: ANA, network: "devnet", now: T }), [

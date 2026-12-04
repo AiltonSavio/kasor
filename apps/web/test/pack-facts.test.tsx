@@ -1,6 +1,7 @@
 // One facts line for the main page and a pack's own page (Ailton, 2026-11-26): the common range and the top pull, which differ
 // from pack to pack, instead of "Epic 1%", which is the same on nearly every machine (CC publishes 75/20/4/1). The odds stay on
-// the (i), What's inside and the tier tiles; the (i) stays on the line with the last word.
+// What's inside and the tier tiles. The (i) is there only for a pack with pulls that cannot be borrowed against (ticket 155), on the
+// line with the last word.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -26,8 +27,14 @@ describe("a pack's facts line", () => {
     expect(words).not.toMatch(/Epic \d/);
   });
 
-  it("keeps its (i) inside the last unbreakable run of words", () => {
-    const html = renderToStaticMarkup(<PackFacts pack={op2500} />);
+  it("has no (i) when every pull can be borrowed against", () => {
+    expect(renderToStaticMarkup(<PackFacts pack={{ ...op2500, coreShare: 1 }} />)).not.toContain("info-btn");
+  });
+
+  it("keeps the (i) of a pack with pulls that cannot be borrowed against inside the last unbreakable run of words", () => {
+    const html = renderToStaticMarkup(
+      <PackFacts pack={{ ...op2500, coreShare: 0.98, coreShareFrom: "pulls" }} />,
+    );
     expect(html).toMatch(
       /<span class="nowrap"><span class="facts-long">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/,
     );

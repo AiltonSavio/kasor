@@ -1,3 +1,4 @@
+import { limitSentence } from "@/lib/waitWords";
 import { type SharedObjects, sharedObjects } from "./host";
 
 export type LimitResult = { ok: true } | { ok: false; retryAfterSecs: number };
@@ -70,7 +71,5 @@ export function sharedLimiter(
 }
 
 export function limitMessage(retryAfterSecs: number): string {
-  const wait =
-    retryAfterSecs >= 90 ? `${Math.ceil(retryAfterSecs / 60)} minutes` : `${retryAfterSecs} seconds`;
-  return `Too many requests. Please wait ${wait} and try again.`;
+  return limitSentence(retryAfterSecs);
 }

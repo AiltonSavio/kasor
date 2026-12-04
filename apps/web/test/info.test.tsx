@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeadlineInfo } from "../src/components/DeadlineInfo";
 import { Info } from "../src/components/Info";
 import { Tile } from "../src/components/Tile";
@@ -34,12 +34,41 @@ describe("the info button", () => {
 });
 
 describe("what happens at the Deadline", () => {
-  it("holds the sale, the buyback price, what is left and the day the Card becomes ours", () => {
+  it("says in one short sentence that the Card is sold back and the rest is paid to the Player", () => {
     const html = renderToStaticMarkup(
       <DeadlineInfo floor={238_000_000n} owed={180_280_000n} oursOn="Fri 1 Jan" overdue={false} />,
     );
-    expect(html).toContain("sold back to Collector Crypt for $238");
-    expect(html).toContain("$180.28");
-    expect(html).toContain("becomes ours on Fri 1 Jan");
+    expect(html).toContain(
+      "At the Deadline the Card is sold back for $238, and you get what is left after the $180.28 you owe.",
+    );
+  });
+
+  it("adds that the sandbox's Deadline is short, and nothing more", () => {
+    const html = renderToStaticMarkup(
+      <DeadlineInfo floor={238_000_000n} owed={180_280_000n} oursOn="Fri 1 Jan" overdue={false} />,
+    );
+    const text = html.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'");
+    expect(text).toContain("The sandbox's Deadline is short, so you can watch it happen.");
+    expect(text).not.toContain("mainnet");
+    expect(text).not.toContain("becomes ours");
+  });
+});
+
+describe("what happens at the Deadline, on mainnet", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("says, instead of the sandbox line, when the Card becomes ours", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_NETWORK", "mainnet");
+    vi.stubEnv("RPC_UPSTREAM_URL", "https://rpc.example");
+    const { DeadlineInfo: Mainnet } = await import("../src/components/DeadlineInfo");
+    const text = renderToStaticMarkup(
+      <Mainnet floor={238_000_000n} owed={180_280_000n} oursOn="Fri 1 Jan" overdue={false} />,
+    ).replace(/<[^>]+>/g, " ");
+    expect(text).toContain("If it is not sold and you have not repaid, the Card becomes ours on Fri 1 Jan.");
+    expect(text).not.toContain("sandbox");
   });
 });

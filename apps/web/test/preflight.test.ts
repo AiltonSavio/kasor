@@ -232,8 +232,8 @@ describe("the server's own refusals are asked for before the Deposit", () => {
       });
     });
 
-    it("stops for every other status, a network error, a timeout and a body that cannot be read", async () => {
-      for (const status of [400, 401, 403, 429, 500, 502, 503, 504]) {
+    it("stops for every other status, a network error and a body that cannot be read", async () => {
+      for (const status of [400, 401, 403, 500, 502, 503, 504]) {
         expect(await answer(async () => new Response("{}", { status })), `status ${status}`).toEqual(
           NOT_CLEAR,
         );
@@ -245,7 +245,7 @@ describe("the server's own refusals are asked for before the Deposit", () => {
             { status: 503 },
           ),
         ),
-      ).toEqual(NOT_CLEAR);
+      ).toEqual({ ...NOT_CLEAR, cause: "chain-unreachable" });
       expect(
         await answer(async () => {
           throw new Error("offline");
@@ -263,40 +263,101 @@ describe("the server's own refusals are asked for before the Deposit", () => {
         });
       const pending = answer(never);
       await vi.advanceTimersByTimeAsync(9_000);
-      expect(await pending).toEqual(NOT_CLEAR);
+      expect(await pending).toEqual({ ...NOT_CLEAR, reason: "preflight-timeout" });
       vi.useRealTimers();
     });
 
-    it("never signs the Deposit after any of those, and says so in the Player's words", async () => {
-      const cases: [string, () => Promise<Response>][] = [
-        ["429", async () => new Response("{}", { status: 429 })],
-        ["500", async () => new Response("{}", { status: 500 })],
+    it("keeps how long the server said to wait when it refuses for too many requests", async () => {
+      const limited = (headers?: Record<string, string>) =>
+        answer(async () =>
+          Response.json(
+            { ok: false, kind: "unavailable", reason: "rate-limited", message: "m" },
+            { status: 429, headers },
+          ),
+        );
+      expect(await limited({ "retry-after": "540" })).toEqual({
+        ...NOT_CLEAR,
+        reason: "rate-limited",
+        retryAfterSecs: 540,
+      });
+      expect(await limited()).toEqual({ ...NOT_CLEAR, reason: "rate-limited" });
+      expect(await limited({ "retry-after": "soon" })).toEqual({ ...NOT_CLEAR, reason: "rate-limited" });
+    });
+
+    it("never signs the Deposit after any of those, and tells the Player which it was", async () => {
+      const limited = (secs: string) => async () =>
+        new Response("{}", { status: 429, headers: { "retry-after": secs } });
+      const cases: [string, () => Promise<Response>, string][] = [
+        [
+          "limited for minutes",
+          limited("540"),
+          "Too many requests. Please wait 9 minutes and try again. Keep and Sell still work.",
+        ],
+        [
+          "limited for seconds",
+          limited("40"),
+          "Too many requests. Please wait 40 seconds and try again. Keep and Sell still work.",
+        ],
+        [
+          "limited, no wait given",
+          async () => new Response("{}", { status: 429 }),
+          "Too many requests. Please wait a few minutes and try again. Keep and Sell still work.",
+        ],
+        ["500", async () => new Response("{}", { status: 500 }), BORROWING_UNAVAILABLE],
+        [
+          "503 with a reason we have words for",
+          async () =>
+            Response.json(
+              { ok: false, kind: "unavailable", reason: "chain-unreachable", message: "m" },
+              { status: 503 },
+            ),
+          "We could not reach the Solana network. Try again in a moment. Keep and Sell still work.",
+        ],
         [
           "503",
           async () =>
             Response.json({ ok: false, kind: "unavailable", reason: "x", message: "m" }, { status: 503 }),
+          BORROWING_UNAVAILABLE,
         ],
         [
           "network",
           async () => {
             throw new Error("offline");
           },
+          BORROWING_UNAVAILABLE,
         ],
-        ["unreadable", async () => new Response("<html>", { status: 200 })],
+        ["unreadable", async () => new Response("<html>", { status: 200 }), BORROWING_UNAVAILABLE],
       ];
-      for (const [name, make] of cases) {
+      for (const [name, make, message] of cases) {
         const f = fakePorts();
         f.ports.attestor.preflight = (input) => askPreflight(input, make as never);
         const session = await pressBorrow(f);
         expect(await until(session, (s) => s.at === "stopped"), name).toMatchObject({
           borrowed: false,
-          message: BORROWING_UNAVAILABLE,
+          message,
         });
         expect(f.log, name).not.toContain("deposit");
       }
       expect(BORROWING_UNAVAILABLE).toBe(
         "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.",
       );
+    });
+
+    it("says the check was slow when the server does not answer in time, and signs nothing", async () => {
+      const f = fakePorts();
+      f.ports.attestor.preflight = async () => ({
+        refused: true,
+        unavailable: true,
+        reason: "preflight-timeout",
+        message: "",
+      });
+      const session = await pressBorrow(f);
+      expect(await until(session, (s) => s.at === "stopped")).toMatchObject({
+        borrowed: false,
+        message:
+          "The check before borrowing took too long to answer. Try again in a moment. Keep and Sell still work.",
+      });
+      expect(f.log).not.toContain("deposit");
     });
 
     it("reads a refusal as one", async () => {

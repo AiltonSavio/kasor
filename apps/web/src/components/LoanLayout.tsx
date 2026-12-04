@@ -29,6 +29,7 @@ import { PmWalletPositions } from "./PmWalletPositions";
 import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
+import { TradeStatus, tradeVenue } from "./TradeStatus";
 import type { ExitBusy } from "./useLoanExits";
 
 /** What the Loan screens can start. The Exits hook provides it; a fixture passes one that does nothing. */
@@ -237,19 +238,17 @@ const venueParts = (input: VenueInput<VenueKey>): VenueParts =>
 
 /**
  * The open Loan screen, one layout for every Venue: the Card, the Venue's Position, the debt and the
- * Deadline, the overdue section and the Exits bar. `steps` and `facts` are the live screen's extras.
+ * Deadline, the trade's status, the overdue section and the Exits bar. `facts` is the live screen's extra.
  */
 export function OpenLoan({
   screen,
   actions,
   receipt,
-  steps,
   facts,
 }: {
   screen: OpenScreen;
   actions: LoanActions;
   receipt?: Receipt;
-  steps?: ReactNode;
   facts?: ReactNode;
 }) {
   const { loan, owed } = screen;
@@ -259,6 +258,7 @@ export function OpenLoan({
   const isPlayer = screen.viewer === "player";
   const oursAt = becomesOursAt(loan.windowEnd, loan.drawnAt);
   const parts = venueParts({ venue: screen.venue, screen, actions });
+  const trade = tradeVenue(screen.venue);
   const offer = (exit: ExitKind) => screen.exits.find((o) => o.exit === exit);
   const shut = (exit: ExitKind) => !offer(exit)?.open || actions.busy !== undefined;
   const claim = offer("claim-winnings");
@@ -329,7 +329,7 @@ export function OpenLoan({
               </p>
             </section>
           ) : null}
-          {steps}
+          {trade ? <TradeStatus trade={trade.trade} practice={trade.key === "practice"} /> : null}
           {parts.panel}
           {facts}
           {!isPlayer ? (

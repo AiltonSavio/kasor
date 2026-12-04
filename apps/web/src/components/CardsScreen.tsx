@@ -304,11 +304,13 @@ export function CardsScreen() {
           deadline: item.loan.deadline,
         });
       } else {
+        const held = item.loan.state !== "drawn";
         out.push({
           ...base,
           kind: "owned",
-          status: item.loan.state === "drawn" ? "On loan" : "Deposited, nothing owed",
+          status: held ? "Held, nothing borrowed" : "On loan",
           grade: GRADE.exec(item.card.name)?.[0],
+          windowEndsAt: held && item.buyback?.available ? item.buyback.expiresAt : undefined,
         });
       }
     }

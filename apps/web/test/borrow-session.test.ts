@@ -291,6 +291,58 @@ describe("story 5: the wallet changes account mid-run", () => {
   });
 });
 
+describe("how many checks one Borrow sends the Attestor before the Deposit", () => {
+  const counting = (f: ReturnType<typeof fakePorts>) => {
+    let asked = 0;
+    f.ports.attestor.preflight = async () => {
+      asked++;
+      return { refused: false };
+    };
+    return () => asked;
+  };
+
+  it("sends one for a Borrow that goes through", async () => {
+    const f = fakePorts();
+    const asked = counting(f);
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow());
+    await until(session, (s) => s.at === "done");
+    expect(asked()).toBe(1);
+  });
+
+  it("sends one more when it first waits for a fresh price, as the next borrow of the same Card does: the answer may have changed", async () => {
+    const f = fakePorts();
+    const asked = counting(f);
+    f.ports.custody.keptExpiry = () => Math.floor(f.clock.now() / 1000) + 100;
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow());
+    const waiting = await until(session, (s) => s.at === "running" && s.freshPriceAt !== undefined);
+    await f.clock.advance((waiting.at === "running" ? (waiting.freshPriceAt ?? 0) : 0) - f.clock.now());
+    await until(session, (s) => s.at === "done");
+    expect(f.log).toContain("deposit");
+    expect(asked()).toBe(2);
+  });
+
+  it("sends no more when it runs again after the Deposit: the Card is in its Custody and the Attestor answers next", async () => {
+    const f = fakePorts();
+    const asked = counting(f);
+    f.refuse("quote-expired");
+    f.refuse("quote-expired");
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow());
+    const spent = await until(session, (s) => s.at === "stopped");
+    await f.clock.advance((spent.at === "stopped" ? (spent.freshPriceAt ?? 0) : 0) - f.clock.now());
+    await until(session, (s) => s.at === "stopped" && f.log.filter((l) => l === "attest").length === 2);
+    session.act("again");
+    await until(session, (s) => s.at === "done");
+    expect(f.log.filter((l) => l === "attest")).toHaveLength(3);
+    expect(asked()).toBe(1);
+  });
+});
+
 describe("a spent Quote", () => {
   it("runs again by itself once, when the fresh price is ready; a second spent Quote waits for Continue", async () => {
     const f = fakePorts();

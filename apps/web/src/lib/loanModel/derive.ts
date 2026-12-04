@@ -80,7 +80,7 @@ type EndedScreen = { card: CardInfo; venue: VenueView; signature?: string };
 export type LoanScreen =
   | { kind: "unread"; canAct: boolean; pending?: ExitIntent }
   | { kind: "loading" }
-  | { kind: "deposited"; card: CardInfo; floor: bigint }
+  | { kind: "deposited"; card: CardInfo; floor: bigint; isPlayer: boolean }
   | OpenScreen
   | (EndedScreen & { kind: "sold-here"; price: bigint; received: bigint })
   | (EndedScreen & { kind: "returned-here"; repaid: bigint; fee: bigint })
@@ -121,7 +121,8 @@ export function derive(s: Snapshot): LoanScreen {
   }
   const loan = shownLoan(s);
   if (loan === undefined) return { kind: "loading" };
-  if (loan !== null && loan.state !== "drawn") return { kind: "deposited", card, floor: loan.floor };
+  if (loan !== null && loan.state !== "drawn")
+    return { kind: "deposited", card, floor: loan.floor, isPlayer: venueCtx(s).isPlayer };
   if (s.stored?.for !== storedFor(s)) return { kind: "loading" };
   const { view, offers } = shownVenue(s);
   const isPlayer = venueCtx(s).isPlayer;

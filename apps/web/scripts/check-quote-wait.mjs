@@ -62,7 +62,7 @@ const KEPT = `Number(localStorage.getItem("kasor:custody-quote:${CARD}") ?? NaN)
 const WAIT_TEXT = `document.querySelector(".card-wait")?.innerText.replace(/\\s+/g, " ") ?? ""`;
 const ON_LOAN = `!!${button("Repay")}`;
 const HELD = `!!${button("Borrow and trade")}`;
-const DEPOSITED = `!!${button("Continue")} && /Card deposited/.test(document.body.innerText)`;
+const DEPOSITED = `!!${button("Borrow against it")} && /Your Card is held/.test(document.body.innerText)`;
 
 const openCard = async () => {
   await tab.send("Page.navigate", { url: `${BASE}/cards/${CARD}` });
@@ -71,7 +71,7 @@ const openCard = async () => {
 };
 
 async function borrow(label) {
-  const start = await js(`${HELD}`) ? "Borrow and trade" : "Continue";
+  const start = await js(`${HELD}`) ? "Borrow and trade" : "Borrow against it";
   note(`${label}: press ${start}`, { kept: await js(KEPT), now: Math.floor(Date.now() / 1000) });
   await tap(button(start));
   await must("the trade ticket", `!!document.querySelector(".btn.up:not([disabled])")`, 60_000);

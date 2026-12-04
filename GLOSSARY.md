@@ -16,7 +16,7 @@ One term per thing.
 | Custody | The program-owned address that holds one deposited Card and receives its sale money. One per Card. |
 | Pool | The USDC the program lends. All of it is ours; there are no outside lenders. |
 | Loan | The record for one deposited Card: who owns it, what was drawn, and the exit terms. |
-| Deposit | Move a Card into Custody. Nothing is owed yet. |
+| Deposit | Move a Card into Custody. Nothing is owed yet. On screen, a deposited Card with nothing drawn reads as held ("Your Card is held"), and the word Custody is not shown; the program, the SDK and the code keep `deposit` and `deposited`. |
 | Draw | Borrow USDC from the Pool against a deposited Card. Once per Loan. On screen, and in everything a Player reads, it is called Borrow; the program, the SDK and the code keep `draw` as the instruction's name. |
 | Draw plan | What a Draw settles on before any money moves: its fee and its Deadline, or the reason it is refused. |
 | Borrow session | One Player's run from the Deposit, through the Quote, the Attestor and the Draw, to the Position it funds. It can be left and continued. |

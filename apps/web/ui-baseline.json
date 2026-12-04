@@ -130,6 +130,10 @@
       "path": "/dev/screens/owned"
     },
     {
+      "name": "held",
+      "path": "/dev/screens/held"
+    },
+    {
       "name": "wait-fresh-trade",
       "path": "/dev/screens/wait-fresh-trade",
       "waitFor": ".card-wait"

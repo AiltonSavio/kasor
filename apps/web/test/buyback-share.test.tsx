@@ -7,15 +7,18 @@ import type { Reveal } from "../src/lib/flow";
 import { categoryOf, type Pack } from "../src/lib/packs";
 
 describe("the Buyback Price explanation", () => {
-  it("explains a 98% buyback when both amounts round to the same dollar", () => {
-    expect(buybackInfo({ buyback: 22_000_000n, insured: 22.37, packPct: 100 })).toContain(
-      "$22 ÷ $22.37 = 98%",
+  it("says what a sale pays and its share of the insured value in one sentence", () => {
+    expect(buybackInfo({ buyback: 13_000_000n, insured: 16.25 })).toBe(
+      "A sale pays $13, 80% of the Card's insured value of $16.25.",
     );
   });
 
-  it("uses cents in the arithmetic when the Pack rate is unknown", () => {
-    expect(buybackInfo({ buyback: 13_000_000n, insured: 16.25 })).toBe(
-      "Collector Crypt buys this Card back for 80% of its insured value ($13 ÷ $16.25 = 80%).",
+  it("names the pack's own share in a few words when it differs, and nothing else", () => {
+    expect(buybackInfo({ buyback: 47_000_000n, insured: 46.52, packPct: 100 })).toBe(
+      "A sale pays $47, 101% of the Card's insured value of $46.52. The pack states 100%.",
+    );
+    expect(buybackInfo({ buyback: 22_000_000n, insured: 22.37, packPct: 98 })).toBe(
+      "A sale pays $22, 98% of the Card's insured value of $22.37.",
     );
   });
 
@@ -34,7 +37,7 @@ describe("the Card screen's Buyback Price tile", () => {
       insuredFigure: "$35.00",
       price: "$29.75",
       packPct: 85,
-      info: "Collector Crypt buys this Card back for 85% of its insured value ($29.75 ÷ $35 = 85%).",
+      info: "A sale pays $29.75, 85% of the Card's insured value of $35.",
     },
     {
       rate: "different",
@@ -43,7 +46,7 @@ describe("the Card screen's Buyback Price tile", () => {
       insuredFigure: "$15.82",
       price: "$16.00",
       packPct: 100,
-      info: "Collector Crypt's price for this Card is $16, which is 101% of its insured value ($16 ÷ $15.82 = 101%). The pack states 100%: Collector Crypt worked its price from a different value than the one its record shows now. The Buyback Price is what a sale pays.",
+      info: "A sale pays $16, 101% of the Card's insured value of $15.82. The pack states 100%.",
     },
   ])(
     "keeps the share in the info box for a $rate Pack rate",

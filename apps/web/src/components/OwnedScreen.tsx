@@ -11,8 +11,8 @@ import { WINDOW_SECS } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { valueBar } from "@/lib/ownedBars";
-import { pullStanding } from "@/lib/packPercentile";
 import { formatRange, type Pack } from "@/lib/packs";
+import { pullTier } from "@/lib/pullTier";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import type { CardDetails } from "@/server/cardData";
@@ -86,7 +86,7 @@ export function OwnedScreen({
     setKept(true);
     setTimeout(() => onKeep?.(), 700);
   };
-  const standing = pack && insured !== undefined ? pullStanding(pack, insured) : undefined;
+  const tier = pack && insured !== undefined ? pullTier(pack, insured) : undefined;
   const _bar =
     insured !== undefined && borrowUpTo !== undefined
       ? valueBar({ insured, buyback, borrowUpTo })
@@ -169,7 +169,7 @@ export function OwnedScreen({
             />
           </div>
 
-          {standing && pack ? (
+          {tier && pack ? (
             <section className="owned-section">
               <h2 className="block-title">Where this pull sits in its pack</h2>
               <div className="tier-tiles">
@@ -178,13 +178,13 @@ export function OwnedScreen({
                   .map((t) => (
                     <div
                       key={t.key}
-                      className={t.key === standing.tier ? "tier-tile here" : "tier-tile"}
+                      className={t.key === tier ? "tier-tile here" : "tier-tile"}
                       style={tierStyle(t.key)}
                     >
                       <span className="tier-tile-top">
                         <span className="tier-tile-name">{TIERS[t.key].name}</span>
                         <Pill>{Math.round(t.odds * 100)}%</Pill>
-                        {t.key === standing.tier ? (
+                        {t.key === tier ? (
                           <span className="tier-check" role="img" aria-label="This Card">
                             {"\u2713"}
                           </span>
@@ -194,13 +194,6 @@ export function OwnedScreen({
                     </div>
                   ))}
               </div>
-              <p className="standing">
-                {standing.betterThanPct > 0
-                  ? `A better pull than ${standing.betterThanPct}% of this pack's pulls`
-                  : "The most common kind of pull in this pack"}
-                {" · "}
-                {standing.timesPackPrice.toFixed(1)}x the pack price
-              </p>
             </section>
           ) : null}
 
