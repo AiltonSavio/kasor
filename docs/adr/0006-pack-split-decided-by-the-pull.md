@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# A Pack Split is decided by the Card it pulls: one Player per answer, at prices the app sets from pull history
+# A Pack Split is decided by the Card it pulls: one Player per answer, at prices the app sets from the pack's odds, stock and pull history
 
 Supersedes ADR 0003 (Pyth decides a SOL round) and ADR 0004 (the winner signs the pack payment). Decided by Ailton on 2026-12-01:
 - the round is decided by the pull, not by SOL;
@@ -14,7 +14,7 @@ A round decided by a market needs either an oracle we must trust on timing or a 
 
 ## Walk-through
 
-1. Ana opens a split on the $25 Pokémon machine with the question "Which tier will the Card be?". The app shows each answer's price, worked out from that machine's last 1,000 mainnet pulls: Common $13.00, Uncommon $7.50, Rare $2.75, Epic $1.75. They add up to $25.
+1. Ana opens a split on the $25 Pokémon machine with the question "Which tier will the Card be?". The app shows each answer's price, worked out from that machine's stated odds and the Cards it holds (see "The value tier question" below; the other questions use its last 1,000 mainnet pulls): Common $13.00, Uncommon $7.50, Rare $2.75, Epic $1.75. They add up to $25.
 2. Ana takes Common and pays $13. Ben takes Uncommon ($7.50), Carla takes Rare ($2.75) and Dan takes Epic ($1.75). Every answer is taken.
 3. Kasor's server asks Collector Crypt for a $25 pack from that machine, for the split's escrow address. The program pays for it only when Collector Crypt's signed pack transaction names the escrow as payer and Kasor's server confirms the machine and that the reservation is fresh.
 4. The Card lands in the escrow: an Uncommon PSA 10 Pikachu, insured $42.
@@ -36,6 +36,8 @@ The rules are published as `pack-split-answers-v3` (`apps/web/src/server/packSpl
 - **Gen 1 has two answers, not three.** The pack is bought only when every answer is taken, and "not a Pokémon" almost never comes out of a Pokémon machine, so nobody would take it and the split would never fill.
 - **A question is offered on a machine only when each answer came out at least 3 times in its recent pulls**, for the same reason. Each answer also costs at least 1% of the pot.
 - **A split opens only on a machine whose pulls are at least 98% Core assets** (its checked-in Core verdict). The split can hand over only a Core asset: a pNFT pull is never confirmed, its Players are reimbursed from Kasor's pool, and the pNFT stays in the split. The cost is Kasor's, about the pNFT share times the pot (for `pokemon_25` on devnet, 1.7% of $25, about $0.43 a split). Moving pNFTs needs a program change.
+
+- **The value tier question is priced from what the pack states, not from pulls (2026-12-04).** Collector Crypt's feed publishes no pulls for its partner packs (the `ei...` codes, 30 of the 33 packs on devnet), so the 3-pulls rule hid Pack Split on almost every pack. A pack states each tier's odds and lists its whole stock, and within a tier the Card is a uniform pick, so a tier's price is its stated odds times the average insured value of the Cards the pack holds in it, scaled to the pack price. The stock averages are read by `apps/web/scripts/read-pack-stock.ts` into `apps/web/src/server/packSplit/pack-stock.json`, so anyone can check a split's prices against the repository. Collector Crypt's own expected value for a pack (`ev`) equals those odds times those averages (devnet `eionepiece_25`, 2026-12-04: $25.05 against a stated $25.06), which gives the check. A pack offers no tier question until its stock is read again once its stated expected value has moved more than 2% from the recorded stock, once any tier holds 5% more or fewer Cards than recorded (the expected value alone would let a small tier's average move far), or once a tier's range starts elsewhere (those edges decide the split). The server raises an alert the first time that happens to a pack. A pull feed that is down leaves the tier question offered. Grade, Gen 1 and "beat the pack" keep the pulls rule, since no pack states them. The gates that are not about prices stay: the 98% Core share below and the program's largest pot.
 
 Research and odds are in the vault note "Research/Pack Split question options.md" (2026-12-01). Rookie, autograph, team and position questions are out: those fields are missing or unreliable.
 

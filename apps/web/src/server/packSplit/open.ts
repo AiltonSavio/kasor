@@ -16,11 +16,19 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import type { QuestionPrices } from "@/lib/packSplit/types";
 import type { Pack } from "@/lib/packs";
-import { ANSWER_RULES, type CardFacts, DECIDES_RULES } from "./answers";
-import { priceQuestion, type QuestionId, splitQuestion } from "./pricing";
+import { ANSWER_RULES, DECIDES_RULES } from "./answers";
+import {
+  offeredQuestion,
+  type PullHistory,
+  type QuestionId,
+  type StockValues,
+  splitQuestion,
+} from "./pricing";
 
-const QUESTIONS: readonly QuestionId[] = ["tier", "beat-the-pack", "grade", "gen1"];
+/** In the order a pack's screen shows them. */
+const QUESTIONS: readonly QuestionId[] = ["gen1", "beat-the-pack", "grade", "tier"];
 const MAX_ANSWERS = 6;
 export const MIN_CORE_SHARE = 0.98;
 
@@ -40,7 +48,10 @@ export type OpenSplitDeps = {
   usdcMint: Address;
   packs: () => Promise<Pack[]>;
   coreShare: (code: string) => number | undefined;
-  pulls: (code: string) => Promise<{ cards: CardFacts[]; snapshot: string } | undefined>;
+  pulls: (code: string) => Promise<PullHistory | undefined>;
+  stock: (code: string) => StockValues | undefined;
+  /** Told when a pack's recorded stock can no longer price its tier question. */
+  staleStock: (code: string) => void;
   splitConfig: () => Promise<{ nextSplitId: bigint; maxPot: bigint; paused: boolean }>;
   blockhash: () => Promise<{ blockhash: Blockhash; lastValidBlockHeight: bigint }>;
   putRecord: (record: SplitRecord) => Promise<void>;
@@ -60,7 +71,8 @@ export type OpenSplitReply =
     }
   | { ok: false; reason: string; message: string };
 
-const refuse = (reason: string, message: string): OpenSplitReply => ({ ok: false, reason, message });
+type Refusal = { ok: false; reason: string; message: string };
+const refuse = (reason: string, message: string): Refusal => ({ ok: false, reason, message });
 
 const hashOfQuestion = (rules: string, id: string, splitId: bigint, opener: string, snapshot: string) =>
   sha256(`${rules}|${id}|${splitId}|${opener}|${snapshot}`);
@@ -88,10 +100,11 @@ export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean
 }
 const sha256 = (text: string) => createHash("sha256").update(text).digest();
 
-export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Promise<OpenSplitReply> {
-  if (!QUESTIONS.includes(input.question)) return refuse("no-such-question", "This question is not asked.");
-  if (input.player === deps.server.address) return refuse("player-is-server", "The server cannot play.");
-  const machine = (await deps.packs()).find((p) => p.code === input.machine);
+type Splittable = { machine: Pack; pot: bigint; nextSplitId: bigint };
+
+/** The pack a split may be opened on, or why not: the gates no question's prices can lift. */
+async function splittable(code: string, deps: OpenSplitDeps): Promise<Splittable | Refusal> {
+  const machine = (await deps.packs()).find((p) => p.code === code);
   if (!machine) return refuse("machine-not-offered", "This pack is not offered.");
   if ((deps.coreShare(machine.code) ?? 0) < MIN_CORE_SHARE) {
     return refuse("machine-not-core", "This pack can hold Cards a split cannot hand over.");
@@ -100,19 +113,57 @@ export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Pro
   if (config.paused) return refuse("paused", "Pack Splits are paused.");
   const pot = BigInt(Math.round(machine.price * 1_000_000));
   if (pot > config.maxPot) return refuse("pot-above-max", "This pack costs more than a split may hold.");
+  return { machine, pot, nextSplitId: config.nextSplitId };
+}
+
+/** What a pack's questions are priced from. A pull feed that is down prices nothing, and leaves the tier question alone. */
+const sources = async (machine: Pack, deps: OpenSplitDeps) => ({
+  pulls: await deps.pulls(machine.code).catch(() => undefined),
+  stock: deps.stock(machine.code),
+});
+
+/** Every question a split can be opened with on this pack, priced: none when no split can be opened on it. */
+export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promise<QuestionPrices[]> {
+  const target = await splittable(code, deps);
+  if ("reason" in target) return [];
+  const { machine, pot } = target;
+  const priceFrom = await sources(machine, deps);
+  return QUESTIONS.flatMap((id) => {
+    const offered = offeredQuestion(id, machine, pot, priceFrom);
+    if (!offered && id === "tier" && priceFrom.stock) deps.staleStock(code);
+    if (!offered) return [];
+    const { title, answers } = splitQuestion(id, machine);
+    return [
+      {
+        id,
+        title,
+        answers: answers.map((label, i) => ({
+          label,
+          price: String(offered.prices[i]),
+          odds: offered.odds[i] ?? 0,
+        })),
+      },
+    ];
+  });
+}
+
+export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Promise<OpenSplitReply> {
+  if (!QUESTIONS.includes(input.question)) return refuse("no-such-question", "This question is not asked.");
+  if (input.player === deps.server.address) return refuse("player-is-server", "The server cannot play.");
+  const target = await splittable(input.machine, deps);
+  if ("reason" in target) return target;
+  const { machine, pot } = target;
 
   const question = splitQuestion(input.question, machine);
-  const history = await deps.pulls(machine.code);
-  const prices = history && priceQuestion(question, history.cards, pot);
-  if (!history || !prices) {
-    return refuse("question-not-offered", "This pack's recent pulls cannot price this question.");
-  }
+  const offered = offeredQuestion(question.id, machine, pot, await sources(machine, deps));
+  if (!offered) return refuse("question-not-offered", "This question cannot be priced on this pack.");
+  const { prices, snapshot } = offered;
   if (!Number.isInteger(input.answer) || input.answer < 0 || input.answer >= prices.length) {
     return refuse("no-such-answer", "This question has no such answer.");
   }
 
-  const splitId = config.nextSplitId;
-  const questionHash = hashOfQuestion(ANSWER_RULES, question.id, splitId, input.player, history.snapshot);
+  const splitId = target.nextSplitId;
+  const questionHash = hashOfQuestion(ANSWER_RULES, question.id, splitId, input.player, snapshot);
   const [split] = await findSplitPda({ splitId });
   const ata = async (owner: Address) =>
     (await findAssociatedTokenPda({ owner, mint: deps.usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
@@ -150,7 +201,7 @@ export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Pro
     machine: machine.code,
     questionId: question.id,
     rules: ANSWER_RULES,
-    snapshot: history.snapshot,
+    snapshot,
     prices: priceText,
   });
   return {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatPrice, formatWait, seatAction, splitCard, splitScreen } from "../src/lib/packSplit/view";
+import {
+  formatPrice,
+  formatWait,
+  seatAction,
+  splitCard,
+  splitCardArt,
+  splitScreen,
+} from "../src/lib/packSplit/view";
 import { BEN, gradeSplit, ME, NOW } from "./fixtures/pack-split";
 
 const CARD = "D2FypwuduvUKScphba31rfVgzfgBUNeLUeS32Ni81s69";
@@ -124,5 +131,23 @@ describe("the split card under Rip (ticket 77, mockup M4)", () => {
       line: "Seats from $1.43",
       players: 0,
     });
+  });
+});
+
+describe("the art on a pack's split card", () => {
+  const pull = (n: number, image?: string) => ({ address: `Pull${n}`, image });
+  it("is the three Cards most recently pulled from the pack", () => {
+    const pulls = [pull(1, "a.webp"), pull(2, "b.webp"), pull(3, "c.webp"), pull(4, "d.webp")];
+    expect(splitCardArt(pulls, [])).toEqual(["a.webp", "b.webp", "c.webp"]);
+  });
+
+  it("is filled from the Cards the pack holds when it has too few pulls with a picture, never showing a Card twice", () => {
+    const pulls = [pull(1, "a.webp"), pull(2)];
+    const held = [pull(1, "a.webp"), pull(7, "top.webp"), pull(8, "next.webp"), pull(9, "more.webp")];
+    expect(splitCardArt(pulls, held)).toEqual(["a.webp", "top.webp", "next.webp"]);
+  });
+
+  it("is nothing for a pack with no pictures at all", () => {
+    expect(splitCardArt([], [pull(1)])).toEqual([]);
   });
 });

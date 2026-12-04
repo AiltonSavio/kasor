@@ -13,6 +13,9 @@ export type QuestionPrices = {
 
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
 
+/** A split a Player holds an Answer in, with its pack's name when the pack is still offered. */
+export type SeatedSplit = { split: SplitSummary; pack?: string | undefined };
+
 export type SplitSummary = {
   address: string;
   id: string;

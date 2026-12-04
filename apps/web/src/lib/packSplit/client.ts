@@ -15,7 +15,7 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import { fromBase64, rpc, sendAndConfirm } from "@/lib/chain";
 import { USDC_MINT } from "@/lib/config";
 import type { AppWallet } from "@/lib/wallet/types";
-import type { QuestionPrices, SplitQuestionId, SplitSummary } from "./types";
+import type { QuestionPrices, SeatedSplit, SplitQuestionId, SplitSummary } from "./types";
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: "no-store" });
@@ -31,6 +31,11 @@ export async function getSplitPrices(machine: string): Promise<QuestionPrices[]>
 
 export async function getFillingSplits(machine: string): Promise<SplitSummary[]> {
   return (await getJson<{ splits: SplitSummary[] }>(`/api/split/list?machine=${encodeURIComponent(machine)}`))
+    .splits;
+}
+
+export async function getMySplits(player: string): Promise<SeatedSplit[]> {
+  return (await getJson<{ splits: SeatedSplit[] }>(`/api/split/mine?player=${encodeURIComponent(player)}`))
     .splits;
 }
 

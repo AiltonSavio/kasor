@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { openTab, startChromium, STORIES_SEEN } from "./cdp.mjs";
+import { openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://localhost:3111";
 const output = process.env.SHOT_DIR;
@@ -29,6 +29,29 @@ try {
       console.log(`PASS ${state} ${width}x${height}`);
     }
   }
+  // Ticket 156: on a phone, tapping a seat to share it must not stop the seats turning.
+  await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await tab.send("Page.navigate", { url: `${base}/dev/screens/split-filling` });
+  assert(await tab.waitFor('!!document.querySelector(\'button.split-seat[aria-label^="Invite"]\')'), "a seat to share");
+  const place = 'document.querySelector(".seat-orbit-seat").style.transform';
+  const moves = async () => {
+    const before = await tab.js(place);
+    await sleep(700);
+    return before !== (await tab.js(place));
+  };
+  assert(await moves(), "the seats turn before the tap");
+  const at = await tab.js(
+    '(() => { const r = document.querySelector(\'button.split-seat[aria-label^="Invite"]\').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()',
+  );
+  await tab.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  await tab.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await sleep(400);
+  assert(await tab.js('document.activeElement?.classList.contains("split-seat") === true'), "the tapped seat keeps the focus");
+  assert(await moves(), "the seats keep turning after a seat is tapped to share it");
+  if (output) await tab.shot(join(output, "split-filling-after-share-390x844.png"));
+  console.log("PASS the seats keep turning after a tap");
 } finally {
   await tab.close();
   browser.stop();
