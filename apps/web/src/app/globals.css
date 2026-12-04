@@ -9274,6 +9274,12 @@ html[data-unpinned] .tabbar {
   color: var(--brass-pale);
 }
 
+.pos-card-loan::after {
+  content: "";
+  position: absolute;
+  inset: -14px -6px;
+}
+
 .pos-card-claim {
   grid-column: 1 / -1;
   grid-row: 4;
@@ -9768,7 +9774,15 @@ html[data-unpinned] .tabbar {
 }
 
 .bs-keys .bs-key {
+  position: relative;
   min-height: clamp(40px, 6svh, 48px);
+}
+
+/* A short phone draws the keys under 44 px; the 8 px between rows is theirs to take. */
+.bs-keys .bs-key::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 .bet-sheet:has(.bs-pay) {
