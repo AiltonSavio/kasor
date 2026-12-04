@@ -75,7 +75,7 @@ describe("the smallest Loan is $5; a perp trade needs one lot of its market", ()
     const words = ticket(undefined, small, 300_000_000_000n);
     expect(words).toContain("This Card can borrow up to $9.75. A BTC trade at 3x needs $10.50");
     expect(words).toContain(
-      "The smallest BTC trade is 0.0001 BTC. More leverage or another market needs less.",
+      "The smallest BTC trade is 0.0001 BTC. More leverage needs less, and another market may.",
     );
     expect(words).toContain("2x 3x 5x 10x");
     expect(words).toContain("Bet with Predictions");

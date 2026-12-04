@@ -134,8 +134,7 @@ describe("a wallet connected before a reload", () => {
     const { wallet, asked } = browserWallet(async () => ({ accounts: [ACCOUNT] }));
     getWallets().register(wallet);
     const back = await reconnectStandardWallet(wallet.name, limits);
-    expect(back?.address).toBe(ACCOUNT.address);
-    expect(back?.name).toBe(wallet.name);
+    expect(back).toMatchObject({ address: ACCOUNT.address, name: wallet.name });
     expect(asked).toEqual([true]);
   });
 
@@ -143,7 +142,7 @@ describe("a wallet connected before a reload", () => {
     const { wallet } = browserWallet(async () => ({ accounts: [ACCOUNT] }));
     const waiting = reconnectStandardWallet(wallet.name, limits);
     setTimeout(() => getWallets().register(wallet), 5);
-    expect((await waiting)?.address).toBe(ACCOUNT.address);
+    expect(await waiting).toMatchObject({ address: ACCOUNT.address });
   });
 
   it.each([
@@ -155,10 +154,15 @@ describe("a wallet connected before a reload", () => {
         throw new Error("not trusted");
       },
     ],
-    ["does not answer", () => new Promise<{ accounts: WalletAccount[] }>(() => undefined)],
   ] as const)("does not come back when the wallet %s", async (_, connect) => {
     const { wallet } = browserWallet(connect ?? (async () => ({ accounts: [ACCOUNT] })));
     if (connect) getWallets().register(wallet);
     expect(await reconnectStandardWallet(wallet.name, limits)).toBeUndefined();
+  });
+
+  it("says so when the wallet does not answer in time, which is not a refusal", async () => {
+    const { wallet } = browserWallet(() => new Promise<{ accounts: WalletAccount[] }>(() => undefined));
+    getWallets().register(wallet);
+    expect(await reconnectStandardWallet(wallet.name, limits)).toBe("unanswered");
   });
 });

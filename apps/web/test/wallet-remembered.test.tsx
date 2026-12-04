@@ -145,6 +145,31 @@ describe("a wallet chosen or let go while the app is open", () => {
     expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
   });
 
+  it("a wallet chosen while the remembered one is still being asked is kept when the late answer comes", async () => {
+    let answer: (w: unknown) => void = () => undefined;
+    wallets.browser = () => new Promise((resolve) => (answer = resolve));
+    localStorage.setItem("kasor:wallet", "standard:Phantom");
+    await mount();
+    await act(async () =>
+      seen.chooseWallet({ name: "Demo wallet", address: ADDRESS, signTransaction: sign }),
+    );
+    await act(async () => answer(undefined));
+    expect(seen.restoring).toBe(false);
+    expect(seen.wallet?.name).toBe("Demo wallet");
+    expect(localStorage.getItem("kasor:wallet")).toBe("demo");
+    expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBe(ADDRESS);
+  });
+
+  it("a browser wallet that does not answer in time stays remembered for the next load", async () => {
+    wallets.browser = () => Promise.resolve("unanswered");
+    localStorage.setItem("kasor:wallet", "standard:Phantom");
+    localStorage.setItem(WALLET_ADDRESS_KEY, ADDRESS);
+    await mount();
+    await vi.waitFor(() => expect(seen.restoring).toBe(false));
+    expect(seen.wallet).toBeUndefined();
+    expect(localStorage.getItem("kasor:wallet")).toBe("standard:Phantom");
+  });
+
   it("a browser wallet is remembered by its name with its address, and forgotten on disconnect", async () => {
     await mount();
     await act(async () => seen.chooseWallet({ name: "Phantom", address: ADDRESS, signTransaction: sign }));

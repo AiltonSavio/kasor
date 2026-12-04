@@ -47,7 +47,7 @@ import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
 import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
-import { lotSize, perpsRange, smallestTrade } from "@/lib/smallestTrade";
+import { lotSize, perpsRange, smallestTrade, smallestTradeWords } from "@/lib/smallestTrade";
 import { termsAvailable } from "@/lib/termsText";
 import { defaultPerps, defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
@@ -142,7 +142,8 @@ export function TradeTicket({
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const { prices, stats } = useMarketPrices();
   const price = prices[market];
-  const smallest = price === undefined ? undefined : smallestTrade({ market, leverage, price });
+  const smallest =
+    price === undefined ? undefined : smallestTrade({ market, leverage, price, room: "offered" });
   const rangeFor = (t: Tab) =>
     loanRange
       ? t === "predictions"
@@ -175,10 +176,11 @@ export function TradeTicket({
   });
   const loanMin = loanRange?.min;
   const loanMax = loanRange?.max;
+  const floor = smallest !== undefined && loanMin !== undefined && smallest > loanMin ? smallest : undefined;
   useEffect(() => {
     if (loanMin === undefined || loanMax === undefined) return;
     const loan = { min: loanMin, max: loanMax };
-    const r = tab === "predictions" ? (preview ? betRange(loan) : loan) : perpsRange(loan, smallest);
+    const r = tab === "predictions" ? (preview ? betRange(loan) : loan) : perpsRange(loan, floor);
     if (!r) return;
     setAmountText((text) => {
       const value = parseAmount(text);
@@ -186,7 +188,7 @@ export function TradeTicket({
         ? text
         : formatAmount(quickAmount(r, 0.5));
     });
-  }, [tab, loanMin, loanMax, preview, smallest]);
+  }, [tab, loanMin, loanMax, preview, floor]);
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
@@ -389,10 +391,11 @@ export function TradeTicket({
     <div className="perps-min">
       <p className="perps-min-line">
         <InfoTail
-          text={`This Card can borrow up to ${formatUsdc(loanRange.max)}. A ${market} trade at ${leverage}x needs ${formatUsdc(smallest)}`}
+          text={`This Card can borrow up to ${formatUsdc(loanRange.max)}. ${smallestTradeWords({ market, leverage, smallest }).needs}`}
         >
           <Info label="the smallest trade">
-            The smallest {market} trade is {lotSize(market)}. More leverage or another market needs less.
+            The smallest {market} trade is {lotSize(market)}.{" "}
+            {smallestTradeWords({ market, leverage, smallest }).less}
           </Info>
         </InfoTail>
       </p>

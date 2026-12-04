@@ -88,16 +88,20 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   // Once per page: development's strict mode runs effects twice, and a wallet is asked for its account once.
   const restoreStarted = useRef(false);
+  // A wallet chosen while the remembered one was still being asked wins over its late answer.
+  const chosen = useRef(false);
   useEffect(() => {
     if (restoreStarted.current) return;
     restoreStarted.current = true;
     const done = () => setRestoring(false);
     const back = (w: AppWallet) => {
+      if (chosen.current) return done();
       setWallet(w);
       rememberWalletAddress(w.address);
       done();
     };
     const gone = () => {
+      if (chosen.current) return done();
       try {
         localStorage.removeItem("kasor:wallet");
       } catch {}
@@ -119,7 +123,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       }
       const browserWallet = rememberedStandardWallet(remembered);
       if (browserWallet !== undefined) {
-        reconnectStandardWallet(browserWallet).then((w) => (w ? back(w) : gone()), gone);
+        // A wallet that did not answer in time stays remembered: this load shows Connect, the next one asks again.
+        reconnectStandardWallet(browserWallet).then(
+          (w) => (w === "unanswered" ? done() : w ? back(w) : gone()),
+          gone,
+        );
         return;
       }
     } catch {}
@@ -131,6 +139,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connected = useRef<AppWallet>(undefined);
   connected.current = wallet;
   const chooseWallet = useCallback((w: AppWallet | undefined) => {
+    chosen.current = true;
     const left = connected.current;
     if (left && left !== w) void left.disconnect?.().catch(() => undefined);
     setWallet(w);

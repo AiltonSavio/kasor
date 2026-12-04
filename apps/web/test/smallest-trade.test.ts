@@ -17,19 +17,39 @@ describe("the smallest trade is Phoenix's: one lot of the market", () => {
   });
 
   it("asks for one lot at a price 5% higher, split by the leverage, to the cent above", () => {
-    expect(smallestTrade({ market: "BTC", leverage: 2, price: BTC_TODAY })).toBe(2_660_000n);
-    expect(smallestTrade({ market: "BTC", leverage: 10, price: BTC_TODAY })).toBe(540_000n);
-    expect(smallestTrade({ market: "SOL", leverage: 2, price: 64_510_000n })).toBe(340_000n);
-    expect(smallestTrade({ market: "ETH", leverage: 2, price: 1_552_200_000n })).toBe(820_000n);
+    expect(smallestTrade({ market: "BTC", leverage: 2, price: BTC_TODAY, room: "offered" })).toBe(2_660_000n);
+    expect(smallestTrade({ market: "BTC", leverage: 10, price: BTC_TODAY, room: "offered" })).toBe(540_000n);
+    expect(smallestTrade({ market: "SOL", leverage: 2, price: 64_510_000n, room: "offered" })).toBe(340_000n);
+    expect(smallestTrade({ market: "ETH", leverage: 2, price: 1_552_200_000n, room: "offered" })).toBe(
+      820_000n,
+    );
   });
 
   it("what it asks for still buys a lot after the price rises 5%", () => {
     for (const market of MARKET_KEYS) {
       for (const leverage of [2, 3, 5, 10]) {
         const price = 123_456_789_000n;
-        const principal = smallestTrade({ market, leverage, price });
+        const principal = smallestTrade({ market, leverage, price, room: "offered" });
         const lotDecimals = MARKETS[market].lotDecimals;
         expect(lotsBought({ principal, leverage, price: (price * 105n) / 100n, lotDecimals })).toBe(1n);
+      }
+    }
+  });
+});
+
+describe("the check before the Deposit asks for less room than the ticket offered", () => {
+  it("passes the ticket's smallest amount after the price has risen 2.5%, and still buys a lot 2% later", () => {
+    for (const market of MARKET_KEYS) {
+      for (const leverage of [2, 3, 5, 10]) {
+        const price = 123_456_789_000n;
+        const offered = smallestTrade({ market, leverage, price, room: "offered" });
+        const later = (price * 1025n) / 1000n;
+        const checked = smallestTrade({ market, leverage, price: later, room: "checked" });
+        expect(offered).toBeGreaterThanOrEqual(checked);
+        const lotDecimals = MARKETS[market].lotDecimals;
+        expect(lotsBought({ principal: checked, leverage, price: (later * 102n) / 100n, lotDecimals })).toBe(
+          1n,
+        );
       }
     }
   });
@@ -39,13 +59,17 @@ describe("a Card that can borrow up to $9.94", () => {
   it("trades every market today from the smallest Loan, $5", () => {
     for (const market of MARKET_KEYS) {
       const price = { SOL: 64_510_000n, BTC: BTC_TODAY, ETH: 1_552_200_000n }[market];
-      expect(perpsRange(card, smallestTrade({ market, leverage: 2, price }))).toEqual(card);
+      expect(perpsRange(card, smallestTrade({ market, leverage: 2, price, room: "offered" }))).toEqual(card);
     }
   });
 
   it("is refused BTC at 2x when a lot costs $20, and trades it at 3x from $7", () => {
-    expect(perpsRange(card, smallestTrade({ market: "BTC", leverage: 2, price: BTC_HIGH }))).toBeUndefined();
-    expect(perpsRange(card, smallestTrade({ market: "BTC", leverage: 3, price: BTC_HIGH }))).toEqual({
+    expect(
+      perpsRange(card, smallestTrade({ market: "BTC", leverage: 2, price: BTC_HIGH, room: "offered" })),
+    ).toBeUndefined();
+    expect(
+      perpsRange(card, smallestTrade({ market: "BTC", leverage: 3, price: BTC_HIGH, room: "offered" })),
+    ).toEqual({
       min: 7_000_000n,
       max: 9_940_000n,
     });

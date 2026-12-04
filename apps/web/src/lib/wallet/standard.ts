@@ -55,19 +55,20 @@ function walletNamed(name: string, waitMs: number): Promise<Wallet | undefined> 
 /**
  * The wallet a Player connected before a reload, connected again without a prompt: a silent connect returns the account
  * only while the wallet still trusts this site. Mobile Wallet Adapter answers it from the approval it kept, without
- * opening the wallet app. Undefined when the wallet is not there, no longer trusts the site or does not answer in time.
+ * opening the wallet app. Undefined when the wallet is not there or no longer trusts the site; "unanswered" when it did
+ * not answer in time, which says nothing about its trust.
  */
 export async function reconnectStandardWallet(
   name: string,
   limits = RECONNECT_LIMITS,
-): Promise<AppWallet | undefined> {
+): Promise<AppWallet | "unanswered" | undefined> {
   try {
     if (name === MOBILE_WALLET_NAME) (await import("./mobile")).registerMobileWallet();
     const wallet = await walletNamed(name, limits.registerMs);
     if (!wallet) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), limits.connectMs);
+    const late = new Promise<"unanswered">((resolve) => {
+      timer = setTimeout(() => resolve("unanswered"), limits.connectMs);
     });
     return await Promise.race([connectStandardWallet(wallet, { silent: true }), late]).finally(() =>
       clearTimeout(timer),

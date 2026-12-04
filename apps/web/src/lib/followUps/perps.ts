@@ -1,10 +1,9 @@
 import { address } from "@solana/kit";
 import type { MarketKey } from "../markets";
-import { formatUsdc } from "../money";
 import { openPerpTrade } from "../perpOpen";
 import { fetchPhoenixTraderState, phoenixTradeDeps } from "../phoenixDeps";
 import { phoenixRefusal, placePhoenixTrade } from "../phoenixTrade";
-import { smallestTrade } from "../smallestTrade";
+import { smallestTrade, smallestTradeWords } from "../smallestTrade";
 import { fetchMarketPrice } from "../trade";
 import type { FollowUp } from "./port";
 
@@ -29,15 +28,13 @@ export function perps(x: Partial<PerpsExternals> = {}): FollowUp<"perps"> {
     async check({ choice, player, network }) {
       let smallest: bigint;
       try {
-        smallest = smallestTrade({ ...choice, price: await ext.price(choice.market) });
+        smallest = smallestTrade({ ...choice, price: await ext.price(choice.market), room: "checked" });
       } catch {
         return { ok: false, message: `We could not read the ${choice.market} price. Try again in a moment.` };
       }
       if (choice.principal < smallest) {
-        return {
-          ok: false,
-          message: `A ${choice.market} trade at ${choice.leverage}x needs ${formatUsdc(smallest)}. Choose a larger amount or more leverage.`,
-        };
+        const words = smallestTradeWords({ ...choice, smallest });
+        return { ok: false, message: `${words.needs}. ${words.less}` };
       }
       // On mainnet the trade is a real Phoenix order in the Player's main account: a position they already hold in the
       // market would net with the Loan's, so the Loan is refused here, before anything is signed.

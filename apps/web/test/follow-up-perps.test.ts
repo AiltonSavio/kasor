@@ -34,9 +34,19 @@ describe("the smallest trade, checked before the Deposit", () => {
   it("refuses it when one BTC lot costs $20, with what the trade needs", async () => {
     expect(await checkOn("devnet", async () => fresh, btc, 200_000_000_000n)).toEqual({
       ok: false,
-      message: "A BTC trade at 2x needs $10.50. Choose a larger amount or more leverage.",
+      message: "A BTC trade at 2x needs $10.20. More leverage needs less, and another market may.",
     });
-    expect(await checkOn("mainnet", async () => fresh, btc, 200_000_000_000n)).toMatchObject({ ok: false });
+    expect(
+      await checkOn(
+        "mainnet",
+        async () => fresh,
+        { ...btc, leverage: 10, principal: 5_000_000n },
+        2_000_000_000_000n,
+      ),
+    ).toEqual({
+      ok: false,
+      message: "A BTC trade at 10x needs $20.40. Another market may need less.",
+    });
   });
 
   it("stops before the Deposit when the price cannot be read", async () => {
