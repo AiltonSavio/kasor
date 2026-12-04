@@ -9411,13 +9411,9 @@ html[data-unpinned] .tabbar {
     margin: 0;
   }
 
-  .mk.lead .mk-sides {
-    grid-column: 1;
-    grid-template-columns: repeat(2, minmax(0, 180px));
-  }
-
-  .mk.lead .mk-pic {
-    grid-row: 1 / 5;
+  /* The Markets list leads with its first market in the left column, the next two stacked beside it. */
+  .pb-list.pb-hero > .mk.lead:first-child {
+    grid-row: span 2;
   }
 }
 
@@ -9962,11 +9958,6 @@ html[data-unpinned] .tabbar {
 
   .pb-list.pb-list-one {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mk.lead {
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .ms-layout {
