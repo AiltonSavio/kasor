@@ -32,11 +32,12 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 vi.mock("../src/components/TradeTicket", () => ({
-  TradeTicket: (p: { onBorrow: (c: unknown) => void }) => (
+  TradeTicket: (p: { onBorrow: (c: unknown) => void; busy?: boolean }) => (
     <>
       <button
         type="button"
         className="ticket-long"
+        disabled={p.busy}
         onClick={() =>
           p.onBorrow({
             kind: "perps",
@@ -166,6 +167,28 @@ afterEach(() => {
   document.body.innerHTML = "";
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("the ticket under the wait", () => {
+  it("stays on the page while the wait covers it, so the footer never shows through, and takes no press", async () => {
+    await show();
+    await startBorrow();
+    expect(document.querySelector(".card-wait")).not.toBeNull();
+    const under = document.querySelector<HTMLButtonElement>(".ticket-long");
+    expect(under).not.toBeNull();
+    expect(under?.disabled).toBe(true);
+    expect(under?.closest("[inert]")).not.toBeNull();
+  });
+
+  it("is gone with the wait once the Player leaves it", async () => {
+    await show();
+    await startBorrow();
+    await approve();
+    await act(async () => vi.advanceTimersByTime(21_000));
+    await press("Back");
+    expect(document.querySelector(".card-wait")).toBeNull();
+    expect(document.querySelector(".ticket-long")).toBeNull();
+  });
 });
 
 describe("Back on a Borrow wait that waits for the wallet", () => {

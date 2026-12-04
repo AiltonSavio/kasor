@@ -20,6 +20,13 @@ describe("why the Attestor refused, in a Player's words", () => {
     }
   });
 
+  it("keeps the server's own sentence for its request limit, which says how long to wait", () => {
+    const limited = "Too many requests. Please wait 9 minutes and try again.";
+    expect(
+      plainAttestMessage({ ok: false, kind: "unavailable", reason: "rate-limited", message: limited }),
+    ).toBe(limited);
+  });
+
   it("says a wallet outside the test list is not in the group yet", () => {
     for (const reason of ["player-not-allowed"]) {
       expect(refuse(reason)).toMatch(/small test group.*not in it yet/);

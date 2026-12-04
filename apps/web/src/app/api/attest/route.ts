@@ -7,7 +7,9 @@ import { visitorAddress } from "@/server/visitor";
 export const dynamic = "force-dynamic";
 
 const perIp = sharedLimiter("attest-ip", { windowMs: 60_000, max: 20 });
-const perPlayer = sharedLimiter("attest-player", { windowMs: 10 * 60_000, max: 10 });
+// A Borrow asks once, and once more for each spent Quote; a Loan takes a minute at its fastest. 20 fits ten Loans in
+// ten minutes that each met one spent Quote.
+const perPlayer = sharedLimiter("attest-player", { windowMs: 10 * 60_000, max: 20 });
 
 const refused = (retryAfterSecs: number) =>
   Response.json(

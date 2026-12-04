@@ -7441,6 +7441,10 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 16px;
 }
 
+.ticket-under {
+  display: contents;
+}
+
 .card-wait {
   position: fixed;
   inset: 0 0 auto;

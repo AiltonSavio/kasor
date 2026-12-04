@@ -368,6 +368,26 @@ describe("POST /api/attest/preflight, the dry run before the Deposit", () => {
     expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
     expect(statuses[21]).toBe(429);
   });
+
+  it("lets one wallet ask 30 times in ten minutes, two for each Borrow at a Loan a minute and room to spare, then says how long to wait", async () => {
+    const t = await setup();
+    process.env.ALLOWED_PLAYERS = "*";
+    process.env.CC_ALLOWANCE_CHECK = "off";
+    const body = { player: t.w.player.address, principal: (20n * USDC).toString() };
+    const send = (i: number) =>
+      PREFLIGHT(
+        new Request("http://localhost/api/attest/preflight", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": `10.7.${i}.1` },
+          body: JSON.stringify(body),
+        }),
+      );
+    for (let i = 0; i < 30; i++) expect((await send(i)).status, `request ${i + 1}`).toBe(200);
+    const refused = await send(30);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("600");
+    expect(await refused.json()).toMatchObject({ reason: "rate-limited" });
+  });
 });
 
 describe("the web server's own log of what it signed and refused", () => {

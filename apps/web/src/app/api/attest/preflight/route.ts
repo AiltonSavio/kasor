@@ -5,7 +5,9 @@ import { visitorAddress } from "@/server/visitor";
 export const dynamic = "force-dynamic";
 
 const perIp = sharedLimiter("preflight-ip", { windowMs: 60_000, max: 20 });
-const perPlayer = sharedLimiter("preflight-player", { windowMs: 10 * 60_000, max: 10 });
+// A Borrow asks once, and once more when it first waits for a fresh Quote. A Loan takes a minute at its fastest, so
+// ten minutes of them ask 20 times; 30 leaves room for the ones a Player backs out of.
+const perPlayer = sharedLimiter("preflight-player", { windowMs: 10 * 60_000, max: 30 });
 
 const refused = (retryAfterSecs: number) =>
   Response.json(

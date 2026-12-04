@@ -87,6 +87,8 @@ export function OwnedCard({
     [card],
   );
   const previousChoice = useRef<TicketSelection>(undefined);
+  /** The ticket the Borrow was pressed on: it stays under the wait, which fades in over it. */
+  const [underWait, setUnderWait] = useState<TicketSelection>();
   const [limitsFailed, setLimitsFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cannotBorrow, setCannotBorrow] = useState<string>();
@@ -231,6 +233,7 @@ export function OwnedCard({
     if (!wallet || !limits || isWaiting(borrowing)) return;
     if (selection) {
       previousChoice.current = selection;
+      setUnderWait(selection);
       router.replace(cardPath(card));
     }
     setError(undefined);
@@ -291,7 +294,9 @@ export function OwnedCard({
   });
   const shownBefore = useRef<BorrowView>(undefined);
   useEffect(() => {
-    if (borrowing.at === "gone") void land(borrowing, shownBefore.current);
+    if (borrowing.at !== "gone") return;
+    setUnderWait(undefined);
+    void land(borrowing, shownBefore.current);
   }, [borrowing]);
 
   const ticking =
@@ -334,8 +339,48 @@ export function OwnedCard({
     );
   }
 
+  const ticketBusy = busy || waiting || borrowing.at === "reading";
+  const ticketOf = (shown: TicketSelection, terms: LimitsRead, back: () => void = () => undefined) =>
+    shown.tab === "seat" ? (
+      <SeatTicket
+        reveal={reveal}
+        limits={terms.limits}
+        seat={shown}
+        busy={ticketBusy}
+        error={error}
+        cannotBorrow={cannotBorrow}
+        onBorrow={borrow}
+        onBack={back}
+        pressedAt={pressedAt}
+        onPressUsed={onPressUsed}
+      />
+    ) : (
+      <TradeTicket
+        reveal={reveal}
+        limits={terms.limits}
+        busy={ticketBusy}
+        error={error}
+        cannotBorrow={cannotBorrow}
+        selection={shown}
+        onSelect={select}
+        onBorrow={borrow}
+        onBack={back}
+      />
+    );
+
+  // One shape for the ticket alone and for the ticket under the wait, so the wait fades in over the ticket as it stood.
+  const withTicket = (shown: React.ReactNode, wait: React.ReactNode) => (
+    <>
+      {wait}
+      <div className="ticket-under" inert={wait !== null}>
+        {shown}
+      </div>
+    </>
+  );
+
   if (view)
-    return (
+    return withTicket(
+      underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null,
       <>
         {waitLayer}
         <BetConfirm
@@ -345,7 +390,7 @@ export function OwnedCard({
               : undefined
           }
         />
-      </>
+      </>,
     );
   if (checkingChain) return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
   if (selection && !rejectDeposit) {
@@ -358,39 +403,13 @@ export function OwnedCard({
       ) : (
         <TicketSkeleton reveal={reveal} />
       );
-    const back = () => {
-      setError(undefined);
-      if (window.history.state?.ticketFrom === card) router.back();
-      else router.replace(cardPath(card));
-    };
-    if (selection.tab === "seat") {
-      return (
-        <SeatTicket
-          reveal={reveal}
-          limits={limits.limits}
-          seat={selection}
-          busy={busy || waiting || borrowing.at === "reading"}
-          error={error}
-          cannotBorrow={cannotBorrow}
-          onBorrow={borrow}
-          onBack={back}
-          pressedAt={pressedAt}
-          onPressUsed={onPressUsed}
-        />
-      );
-    }
-    return (
-      <TradeTicket
-        reveal={reveal}
-        limits={limits.limits}
-        busy={busy || waiting || borrowing.at === "reading"}
-        error={error}
-        cannotBorrow={cannotBorrow}
-        selection={selection}
-        onSelect={select}
-        onBorrow={borrow}
-        onBack={back}
-      />
+    return withTicket(
+      ticketOf(selection, limits, () => {
+        setError(undefined);
+        if (window.history.state?.ticketFrom === card) router.back();
+        else router.replace(cardPath(card));
+      }),
+      null,
     );
   }
 
