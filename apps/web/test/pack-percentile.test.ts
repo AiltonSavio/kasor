@@ -15,25 +15,16 @@ const pack = {
   ],
 } as unknown as Pack;
 
-describe("where a pull sits in the pack, from the published odds and tier ranges", () => {
-  it("a common is better than none of the other tiers' pulls", () => {
-    expect(pullStanding(pack, 45)).toMatchObject({ tier: "common", betterThanPct: 0, tierPct: 80 });
-  });
-  it("an uncommon is better than every common pull: 80%", () => {
-    expect(pullStanding(pack, 72)).toMatchObject({ tier: "uncommon", betterThanPct: 80, tierPct: 15 });
-  });
-  it("a rare is better than 95%", () => {
-    expect(pullStanding(pack, 120)).toMatchObject({ tier: "rare", betterThanPct: 95 });
-  });
-  it("an epic is better than 99%", () => {
-    expect(pullStanding(pack, 4000)).toMatchObject({ tier: "epic", betterThanPct: 99 });
+describe("which tier of its pack a pull sits in, from the published tier ranges", () => {
+  it("finds the tier whose range holds the insured value", () => {
+    expect(pullStanding(pack, 45)?.tier).toBe("common");
+    expect(pullStanding(pack, 72)?.tier).toBe("uncommon");
+    expect(pullStanding(pack, 120)?.tier).toBe("rare");
+    expect(pullStanding(pack, 4000)?.tier).toBe("epic");
   });
   it("takes a range's start as inside it and its end as outside", () => {
     expect(pullStanding(pack, 60)?.tier).toBe("uncommon");
     expect(pullStanding(pack, 59.99)?.tier).toBe("common");
-  });
-  it("gives the multiple of the pack price from the insured value", () => {
-    expect(pullStanding(pack, 265)?.timesPackPrice).toBeCloseTo(5.3, 5);
   });
   it("says nothing for a value outside every range", () => {
     expect(pullStanding(pack, 10)).toBeUndefined();

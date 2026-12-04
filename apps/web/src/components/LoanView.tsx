@@ -4,11 +4,9 @@ import { useState } from "react";
 import { NETWORK } from "@/lib/config";
 import type { ExitIntent, LoanScreen, VenueView } from "@/lib/loanModel";
 import { formatOwed, formatUsdc } from "@/lib/money";
+import { CARDS } from "@/lib/routes";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { closedFacts, venueOf as shareVenueOf } from "@/lib/shareCard";
-import { SIMULATED_TAG } from "@/lib/simulated";
-import type { SimulatedTrade } from "@/lib/trade";
-import { tradeStepLabels } from "@/lib/tradeSteps";
 import { useCardNames } from "@/lib/useCardNames";
 import { ActionWait } from "./ActionWait";
 import { Badge } from "./Badge";
@@ -16,6 +14,7 @@ import { Button } from "./Button";
 import { CardData } from "./CardData";
 import { CardImage } from "./CardImage";
 import { ClosedLoan } from "./ClosedLoan";
+import { HELD_TITLE } from "./HeldCard";
 import { type LoanActions, OpenLoan, PhoenixPanel, PmPanel } from "./LoanLayout";
 import { ClosedReceipt, DoneButton, type ReceiptTail, receiptTail } from "./Receipt";
 import { SaleConfirm } from "./SaleConfirm";
@@ -23,35 +22,11 @@ import { ShareCardButton } from "./ShareCardButton";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { Stage } from "./Stage";
+import { TradeSteps, tradeVenue } from "./TradeSteps";
 import { useLoanExits } from "./useLoanExits";
 import { useOpenLoan } from "./useOpenLoan";
 import { useLoanReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
-
-function TradeSteps({ trade, practice }: { trade: SimulatedTrade; practice: boolean }) {
-  return (
-    <div className="steps-trade">
-      <p className="receipt-block-head">
-        Your trade {practice ? <span className="sim-tag">{SIMULATED_TAG}</span> : "on Phoenix"}
-      </p>
-      <ol aria-label="Order status">
-        {tradeStepLabels(trade).map((step) => (
-          <li
-            key={step.key}
-            className={step.done ? "done" : ""}
-            aria-current={step.current ? "step" : undefined}
-          >
-            {step.text}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-/** The Venue when it is a perps trade (practice or Phoenix). */
-const tradeVenue = (venue: VenueView) =>
-  venue.key === "practice" || venue.key === "phoenix" ? venue : undefined;
 
 /** The receipt's tail and the shared card's Venue for a Loan that ended. */
 function endedVenue(venue: VenueView, actions: LoanActions, ofThisLoan = true) {
@@ -159,14 +134,15 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
           <CardImage card={card} url={info.imageUrl} name={info.name} />
         </Stage>
         <div className="below center">
-          <h1 className="title">Card deposited</h1>
+          <h1 className="title">{HELD_TITLE}</h1>
           <p className="subtitle">
-            {nameOf(card, info.name)}. Nothing is owed. Go home to continue or take it back.
+            {nameOf(card, info.name)}. Nothing is borrowed yet, so you owe nothing. Borrow against it or take
+            it back from Your Cards.
           </p>
         </div>
         <div className="actions">
-          <Button variant="primary" href="/">
-            Home
+          <Button variant="primary" href={CARDS}>
+            Your Cards
           </Button>
         </div>
       </main>

@@ -20,22 +20,21 @@ import type { PurchaseView } from "@/lib/purchaseView";
 import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath, splitPath } from "@/lib/routes";
+import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
 import { usePurchases } from "@/lib/usePurchases";
 import { handOverToCard, handOverToLoan } from "@/lib/wait";
 import { ActionWait } from "./ActionWait";
-import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
 import { Button } from "./Button";
 import { type BorrowView, borrowWords, isWaiting } from "./borrowWords";
-import { CardImage } from "./CardImage";
 import { CardWait, useSecondTick } from "./CardWait";
+import { HeldCard } from "./HeldCard";
 import { OwnedScreen } from "./OwnedScreen";
 import { SeatTicket } from "./SeatTicket";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
-import { Stage } from "./Stage";
 import { TicketSkeleton } from "./TicketSkeleton";
 import { TradeTicket } from "./TradeTicket";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
@@ -327,6 +326,18 @@ export function OwnedCard({
     />
   ) : null;
 
+  useScrollTopOnChange(
+    sold !== undefined
+      ? "sold"
+      : view
+        ? "wait"
+        : selection && !rejectDeposit
+          ? undefined
+          : inCustody
+            ? "held"
+            : "owned",
+  );
+
   if (sold !== undefined) {
     return (
       <SoldView
@@ -413,35 +424,16 @@ export function OwnedCard({
     );
   }
 
-  if (inCustody) {
-    const message = error ?? cannotBorrow;
+  if (inCustody)
     return (
-      <main className="screen">
-        <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
-          <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
-        </Stage>
-        <div className="below">
-          <h1 className="title">Card deposited</h1>
-          <p className="subtitle">
-            Your Card is in its Custody and nothing is owed. You can take it back at any time.
-          </p>
-        </div>
-        <div className="actions">
-          {message ? (
-            <p className="error" role="alert">
-              {message}
-            </p>
-          ) : null}
-          <Button variant="primary" disabled={busy} onClick={() => void openTicket()}>
-            Continue
-          </Button>
-          <Button disabled={busy} onClick={giveBack}>
-            {busy ? "Returning your Card" : "Return the Card"}
-          </Button>
-        </div>
-      </main>
+      <HeldCard
+        reveal={reveal}
+        busy={busy}
+        message={error ?? cannotBorrow}
+        onBorrow={() => void openTicket()}
+        onTakeBack={giveBack}
+      />
     );
-  }
 
   const borrowRefusal =
     cannotBorrow ??

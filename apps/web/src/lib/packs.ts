@@ -236,8 +236,6 @@ export const commonRange = (p: Pack) => {
   return t ? { from: t.from, to: t.to } : { from: 0, to: 0 };
 };
 
-export const epicOdds = (p: Pack) => p.tiers.find((x) => x.key === "epic")?.odds ?? 0;
-
 export function formatOdds(odds: number): string {
   const pct = odds * 100;
   return `${Number.isInteger(pct) ? pct : Number(pct.toFixed(1))}%`;

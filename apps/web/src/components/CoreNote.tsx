@@ -1,5 +1,5 @@
 import { oneInN } from "@/lib/coreShare";
-import { commonRange, epicOdds, formatOdds, formatRange, type Pack } from "@/lib/packs";
+import type { Pack } from "@/lib/packs";
 import { Info } from "./Info";
 
 function limitSentence(pack: Pack, n: number | undefined): string | undefined {
@@ -17,15 +17,8 @@ function limitSentence(pack: Pack, n: number | undefined): string | undefined {
     : `Some pulls here are Cards you can keep or sell back, but ${cannot}.`;
 }
 
+/** The (i) on a pack's facts line, there only when some of its pulls cannot be borrowed against. */
 export function CoreNote({ pack }: { pack: Pack }) {
-  const common = pack.tiers.find((t) => t.key === "common");
-  const { from, to } = commonRange(pack);
   const limit = limitSentence(pack, oneInN(pack.coreShare));
-  return (
-    <Info label="what these figures mean">
-      Common: {formatOdds(common?.odds ?? 0)} of pulls, worth {formatRange(from, to)} each. Epic:{" "}
-      {formatOdds(epicOdds(pack))} of pulls.
-      {limit && ` ${limit}`}
-    </Info>
-  );
+  return limit ? <Info label="Cards you cannot borrow against">{limit}</Info> : null;
 }

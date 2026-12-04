@@ -1,18 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { tradeStepLabels } from "@/lib/tradeSteps";
+import { tradeStatus } from "@/lib/tradeSteps";
 
-describe("the steps of a trade", () => {
-  it("says an open trade is not closed yet, rather than reading Closed", () => {
-    const labels = tradeStepLabels({ status: "open", entryPrice: 70_770_000n });
-    expect(labels.map((l) => l.text)).toEqual(["Order sent", "Filled at $70.77", "Not closed yet"]);
-    expect(labels.map((l) => l.done)).toEqual([true, true, false]);
+describe("the status of a trade, in one line", () => {
+  it("says a sent order is waiting for its fill", () => {
+    expect(tradeStatus({ status: "requested" })).toEqual({
+      state: "requested",
+      text: "Order sent · not filled yet",
+    });
   });
-  it("says a sent order is not filled yet", () => {
-    const labels = tradeStepLabels({ status: "requested" });
-    expect(labels.map((l) => l.text)).toEqual(["Order sent", "Not filled yet", "Not closed yet"]);
+  it("says an open trade is open, with its fill price", () => {
+    expect(tradeStatus({ status: "open", entryPrice: 66_630_000n })).toEqual({
+      state: "open",
+      text: "Open · filled at $66.63",
+    });
   });
-  it("reads Closed with its price once it is closed", () => {
-    const labels = tradeStepLabels({ status: "closed", entryPrice: 70_770_000n, exitPrice: 71_000_000n });
-    expect(labels.map((l) => l.text)).toEqual(["Order sent", "Filled at $70.77", "Closed at $71"]);
+  it("says a closed trade is closed, with its close and fill prices", () => {
+    expect(tradeStatus({ status: "closed", entryPrice: 70_770_000n, exitPrice: 71_000_000n })).toEqual({
+      state: "closed",
+      text: "Closed at $71 · filled at $70.77",
+    });
   });
 });

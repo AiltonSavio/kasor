@@ -864,20 +864,30 @@ a.btn {
   font-weight: 500;
 }
 
-.steps-trade ol {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 6px;
+.trade-status {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 6px 14px;
-  color: var(--muted);
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-weight: 600;
 }
 
-.steps-trade li.done {
-  color: var(--ink);
-  font-weight: 700;
+.trade-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--steel);
+}
+
+.trade-status.open::before {
+  background: var(--profit);
+}
+
+.trade-status.requested::before {
+  background: var(--brass-pale);
 }
 
 .center {
@@ -2508,6 +2518,15 @@ p > .btn.text:first-child {
   margin-left: -8px;
 }
 
+.terms-guides {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
 .terms-list {
   margin: 0;
   padding-left: 22px;
@@ -2677,12 +2696,13 @@ p > .btn.text:first-child {
   padding-bottom: 24px;
 }
 
+/* Before the page measures them (a skeleton drawn by the server), the stage's top and the bar's height are those of a pack with a one-line name on a 390x844 phone. */
 .pack-stage {
   --art-gap: 46px;
   --art-room: calc(
     100svh -
-    var(--stage-top, 330px) -
-    var(--action-h, 150px) -
+    var(--stage-top, 227px) -
+    var(--action-h, 168px) -
     var(--art-gap) -
     var(--art-peek, 0px)
   );
@@ -3239,13 +3259,49 @@ body:has(.pinned-bar) {
   margin-top: 14px;
 }
 
+/* As tall as the Owned section's sort control, so the skeleton's headings and every real one match. */
 .yours-heading {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   margin: 0 0 4px;
   font-weight: 800;
   font-size: 20px;
+}
+
+.yours-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 4px;
+}
+
+.yours-heading-row .yours-heading {
+  margin: 0;
+}
+
+.owned-sort select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-button);
+  background: var(--tile)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239db1c6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: 15px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.owned-sort select:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
 }
 
 .yours-count {
@@ -3422,12 +3478,6 @@ body:has(.pinned-bar) {
 .source {
   font-size: 13px;
   font-weight: 500;
-}
-
-.standing {
-  margin: 0;
-  font-weight: 700;
-  font-size: 16px;
 }
 
 .line-row.bare {
@@ -5772,9 +5822,9 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   background: var(--glass);
   box-shadow: 0 14px 36px rgb(0 0 0 / 0.6);
   color: var(--ice);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.4;
   text-align: left;
   letter-spacing: 0;
   text-transform: none;
@@ -5810,6 +5860,11 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
 .inside-line .info,
 .ticket-line-text .info {
   margin-left: 4px;
+}
+
+/* The (i) is taller than the facts line: it must not make the line taller, so the skeleton's line and the pack's match. */
+.pack-facts .info {
+  margin-block: -2px;
 }
 
 .sk {

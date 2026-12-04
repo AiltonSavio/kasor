@@ -23,7 +23,7 @@ vi.mock("../src/lib/operator", () => ({
   },
 }));
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
-vi.mock("../src/components/GuideLink", () => ({ GuideLink: () => null }));
+vi.mock("../src/components/GuideLink", () => ({ GuideLinks: () => null }));
 
 beforeEach(() => {
   vi.resetModules();

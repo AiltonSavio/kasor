@@ -10,13 +10,11 @@ export function buybackInfo(input: {
 }): string | undefined {
   const { insured, packPct } = input;
   if (insured === undefined || !(insured > 0)) return undefined;
-  const price = Number(input.buyback) / 1e6;
-  const pct = Math.round((price / insured) * 100);
-  const sum = `${formatUsdc(input.buyback)} ÷ ${dollars(insured)} = ${pct}%`;
-  if (packPct !== undefined && Math.abs(pct - packPct) >= 1) {
-    return `Collector Crypt's price for this Card is ${formatUsdc(input.buyback)}, which is ${pct}% of its insured value (${sum}). The pack states ${packPct}%: Collector Crypt worked its price from a different value than the one its record shows now. The Buyback Price is what a sale pays.`;
-  }
-  return `Collector Crypt buys this Card back for ${pct}% of its insured value (${sum}).`;
+  const pct = Math.round((Number(input.buyback) / 1e6 / insured) * 100);
+  const sale = `A sale pays ${formatUsdc(input.buyback)}, ${pct}% of the Card's insured value of ${dollars(insured)}.`;
+  return packPct !== undefined && Math.abs(pct - packPct) >= 1
+    ? `${sale} The pack states ${packPct}%.`
+    : sale;
 }
 
 export function shareFigures(input: { buyback: bigint; insured: number | undefined }): {

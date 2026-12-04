@@ -194,13 +194,6 @@ export function OwnedScreen({
                     </div>
                   ))}
               </div>
-              <p className="standing">
-                {standing.betterThanPct > 0
-                  ? `A better pull than ${standing.betterThanPct}% of this pack's pulls`
-                  : "The most common kind of pull in this pack"}
-                {" · "}
-                {standing.timesPackPrice.toFixed(1)}x the pack price
-              </p>
             </section>
           ) : null}
 

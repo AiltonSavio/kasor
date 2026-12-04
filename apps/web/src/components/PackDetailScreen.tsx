@@ -35,8 +35,10 @@ export type PackDetailProps = {
 
 export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: PackDetailProps) {
   const [page, setPage] = useState<HTMLDivElement | null>(null);
+  const shown = pack ? "pack" : loading ? "skeleton" : "none";
+  // The skeleton and the pack are different elements: measure the stage and bar on screen now, never ones kept from before.
   useLayoutEffect(() => {
-    if (!page) return;
+    if (!page || shown === "none") return;
     const stage = page.querySelector<HTMLElement>(".pack-stage");
     const bar = page.querySelector<HTMLElement>(".rip-bar");
     if (!stage || !bar) return;
@@ -51,7 +53,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
       watcher.observe(el);
     }
     return () => watcher.disconnect();
-  }, [page]);
+  }, [page, shown]);
   useEffect(() => {
     if (!pack || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     preloadRip3D().catch(() => undefined);

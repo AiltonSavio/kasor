@@ -40,6 +40,34 @@ export type OwnedRow = Base & { kind: "owned"; grade?: string; windowEndsAt?: Da
 type Spark = { spark?: number[] };
 export type YoursRow = PerpRow | BetRow | LooseBetRow | OwnedRow;
 
+export const OWNED_SORTS = [
+  { key: "newest", label: "Newest first" },
+  { key: "value", label: "Value, high to low" },
+  { key: "time-left", label: "Time left to sell back" },
+] as const;
+export type OwnedSort = (typeof OWNED_SORTS)[number]["key"];
+
+export function sortOwned<T extends OwnedRow>(rows: readonly T[], by: OwnedSort): T[] {
+  const ends = (r: OwnedRow) => r.windowEndsAt?.getTime();
+  const windowFirst = (a: T, b: T, order: (x: number, y: number) => number) => {
+    const x = ends(a);
+    const y = ends(b);
+    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+    return order(x, y);
+  };
+  return [...rows].sort((a, b) =>
+    by === "value"
+      ? b.value === a.value
+        ? 0
+        : b.value > a.value
+          ? 1
+          : -1
+      : by === "newest"
+        ? windowFirst(a, b, (x, y) => y - x)
+        : windowFirst(a, b, (x, y) => x - y),
+  );
+}
+
 export type Section = { key: YoursRow["kind"]; title: string; rows: YoursRow[] };
 export type Totals = { cards: bigint; owed: bigint; positions: bigint };
 

@@ -5,7 +5,6 @@ import {
   candidates,
   categoryOf,
   commonRange,
-  epicOdds,
   formatOdds,
   formatRange,
   offeredPacks,
@@ -25,7 +24,6 @@ describe("parseMachines (the real devnet list, 2026-11-22)", () => {
     const p = packs.find((x) => x.code === "onepiece_50");
     expect(p).toMatchObject({ price: 50, buybackPct: 85, isPublic: true, name: "One Piece Fair Wind" });
     expect(commonRange(p as never)).toEqual({ from: 25, to: 50 });
-    expect(epicOdds(p as never)).toBe(0.01);
     expect(p?.tiers.map((t) => t.key)).toEqual(["common", "uncommon", "rare", "epic"]);
   });
   it("skips entries without a code, a price or all four tiers", () => {

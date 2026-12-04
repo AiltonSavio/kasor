@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { OpenLoan } from "@/components/LoanLayout";
 import { EndedLoan } from "@/components/LoanView";
+import { TradeSteps, tradeVenue } from "@/components/TradeSteps";
 import { LoanPortsProvider, useOpenLoan } from "@/components/useOpenLoan";
 import type { Receipt } from "@/lib/receipts";
 import { CARD, IDLE_ACTIONS, type LoanWorld, PLAYER, worldPorts } from "../../../test/fixtures/loan-worlds";
@@ -19,7 +20,17 @@ export function FixtureLoan({ world }: { world: LoanWorld }) {
 
 function Derived({ receipt }: { receipt: Receipt }) {
   const { screen } = useOpenLoan(CARD, { viewer: PLAYER });
-  if (screen.kind === "open") return <OpenLoan screen={screen} actions={IDLE_ACTIONS} receipt={receipt} />;
+  if (screen.kind === "open") {
+    const trade = tradeVenue(screen.venue);
+    return (
+      <OpenLoan
+        screen={screen}
+        actions={IDLE_ACTIONS}
+        receipt={receipt}
+        steps={trade ? <TradeSteps trade={trade.trade} practice={trade.key === "practice"} /> : undefined}
+      />
+    );
+  }
   if (screen.kind === "closed" || screen.kind === "sold-here" || screen.kind === "returned-here")
     return <EndedLoan card={CARD} screen={screen} actions={IDLE_ACTIONS} onCollect={() => {}} />;
   return null;

@@ -8,19 +8,17 @@ const pack = candidates(parseMachines(machines)).find((p) => p.code === "eipokem
 if (!pack) throw new Error("fixture");
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-describe("every pack's facts line has its (i)", () => {
-  it("a pack whose every pull can be borrowed against still has one, saying what the facts mean", () => {
-    const html = renderToStaticMarkup(<CoreNote pack={{ ...pack, coreShare: 1 }} />);
-    expect(html).toContain("info-btn");
-    expect(text(html)).toMatch(/Common: \d+% of pulls, worth \$[\d.,]+ to \$[\d.,]+ each/);
-    expect(text(html)).not.toMatch(/borrow against/);
+describe("the pack's facts line", () => {
+  it("has no (i) when every pull can be borrowed against", () => {
+    expect(renderToStaticMarkup(<CoreNote pack={{ ...pack, coreShare: 1 }} />)).toBe("");
   });
-  it("one with pulls that cannot be borrowed against says so too", () => {
+  it("has one when some pulls cannot be borrowed against, saying only that", () => {
     const html = renderToStaticMarkup(
       <CoreNote pack={{ ...pack, coreShare: 0.98, coreShareFrom: "pulls" }} />,
     );
-    expect(text(html)).toMatch(
-      /About 1 in 50 pulls here is a Card you can keep or sell back, but not borrow against\./,
+    expect(html).toContain("info-btn");
+    expect(text(html).trim()).toMatch(
+      /^About 1 in 50 pulls here is a Card you can keep or sell back, but not borrow against\.$/,
     );
   });
 });

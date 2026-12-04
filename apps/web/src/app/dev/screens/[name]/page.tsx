@@ -14,6 +14,7 @@ import { borrowWords, type WaitingState } from "@/components/borrowWords";
 import { CardData } from "@/components/CardData";
 import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
+import { HeldCard } from "@/components/HeldCard";
 import { MarketPanel } from "@/components/MarketPanel";
 import { MarketView } from "@/components/MarketScreen";
 import { OwnedScreen } from "@/components/OwnedScreen";
@@ -487,6 +488,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         justRipped={new URLSearchParams(window.location.search).has("ripped")}
       />
     );
+  }
+  if (name === "held") {
+    return <HeldCard reveal={reveal} busy={false} onBorrow={() => {}} onTakeBack={() => {}} />;
   }
   if (name === "ticket-minimum") {
     return (

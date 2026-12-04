@@ -19,17 +19,15 @@ export function DeadlineInfo({
     <Info label="the Deadline">
       {overdue ? null : (
         <span>
-          At the Deadline the Card is sold back to Collector Crypt for {formatUsdc(floor)} and you receive
-          what is left after {formatOwed(owed)}. If Collector Crypt does not buy it and you do not repay, the
-          Card becomes ours on {oursOn}.
+          At the Deadline the Card is sold back for {formatUsdc(floor)}, and you get what is left after the{" "}
+          {formatOwed(owed)} you owe.
         </span>
       )}
       {sandbox ? (
-        <span>
-          The sandbox uses a short Deadline so you can watch the automatic sale; on mainnet it is hours before
-          the buyback window ends.
-        </span>
-      ) : null}
+        <span>The sandbox's Deadline is short, so you can watch it happen.</span>
+      ) : (
+        <span>If it is not sold and you have not repaid, the Card becomes ours on {oursOn}.</span>
+      )}
     </Info>
   );
 }
