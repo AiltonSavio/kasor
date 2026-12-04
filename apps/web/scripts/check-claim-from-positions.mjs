@@ -51,7 +51,7 @@ try {
     console.log(JSON.stringify({ bet: await tab.js("document.querySelector('.ms-placed a').href") }));
   } else {
     await tab.send("Page.navigate", { url: new URL("/predictions", origin).href });
-    await press("Your positions");
+    await press("Positions");
     await wait("location.pathname === '/predictions/positions'", "Your positions");
     const card = `document.querySelector('#pos-toClaim ~ ul a.mk-open[href="/predictions/${market}"]')?.closest('li')`;
     await wait(card, "the won position under To claim");

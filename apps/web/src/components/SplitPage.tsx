@@ -14,6 +14,7 @@ import {
   type SplitScreen,
   type SplitStage,
   seatAction,
+  splitMissing,
   splitScreen,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
@@ -58,10 +59,12 @@ export function SplitPage({ split: address }: { split: string }) {
 
   useEffect(() => {
     let live = true;
+    const opened = Date.now();
     const read = () =>
       getSplit(address).then(
         (s) => {
           if (!live) return;
+          if (!s && splitMissing(Date.now() - opened) === "waiting") return;
           setSplit(s ?? null);
           setNow(Math.floor(Date.now() / 1000));
         },

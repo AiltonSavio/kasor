@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   formatPrice,
   formatWait,
+  MISSING_AFTER_MS,
   seatAction,
   splitCard,
   splitCardArt,
+  splitMissing,
   splitScreen,
 } from "../src/lib/packSplit/view";
 import { BEN, gradeSplit, ME, NOW } from "./fixtures/pack-split";
@@ -149,5 +151,16 @@ describe("the art on a pack's split card", () => {
 
   it("is nothing for a pack with no pictures at all", () => {
     expect(splitCardArt([], [pull(1)])).toEqual([]);
+  });
+});
+
+describe("a split's page while its split is not on the server's list", () => {
+  it("keeps waiting for a split just opened: the server can be a few seconds behind the chain", () => {
+    expect(splitMissing(0)).toBe("waiting");
+    expect(splitMissing(MISSING_AFTER_MS - 1)).toBe("waiting");
+  });
+
+  it("says it could not be found once the wait is over", () => {
+    expect(splitMissing(MISSING_AFTER_MS)).toBe("missing");
   });
 });

@@ -18,8 +18,27 @@ async function cardsOf(code: string, view: "pulls" | "held"): Promise<Pictured[]
   return ((await res.json()) as { items?: Pictured[] }).items ?? [];
 }
 
-/** Real Cards of this pack for the card's art: its latest pulls, and the Cards it holds when those are too few. */
-function useSplitCardArt(code: string, wanted: boolean): string[] {
+const PICTURE_WAIT_MS = 4_000;
+
+/** Settles once the picture is in the browser's cache, or cannot be had, so the card is drawn with its art, not before it. */
+const loaded = (url: string) =>
+  new Promise<boolean>((done) => {
+    const image = new Image();
+    const timer = setTimeout(() => done(false), PICTURE_WAIT_MS);
+    const settle = (ok: boolean) => () => {
+      clearTimeout(timer);
+      done(ok);
+    };
+    image.onload = settle(true);
+    image.onerror = settle(false);
+    image.src = url;
+  });
+
+/**
+ * Real Cards of this pack for the card's art: its latest pulls, and the Cards it holds when those are too few.
+ * Undefined until the pictures have loaded.
+ */
+function useSplitCardArt(code: string, wanted: boolean): string[] | undefined {
   const [read, setRead] = useState<{ code: string; art: string[] }>();
   useEffect(() => {
     if (!wanted) return;
@@ -28,13 +47,15 @@ function useSplitCardArt(code: string, wanted: boolean): string[] {
       const pulls = await cardsOf(code, "pulls").catch(() => []);
       const enough = splitCardArt(pulls, []).length === SPLIT_CARD_ART;
       const held = enough ? [] : await cardsOf(code, "held").catch(() => []);
-      if (live) setRead({ code, art: splitCardArt(pulls, held) });
+      const urls = splitCardArt(pulls, held);
+      const shown = await Promise.all(urls.map(loaded));
+      if (live) setRead({ code, art: urls.filter((_, i) => shown[i]) });
     })();
     return () => {
       live = false;
     };
   }, [code, wanted]);
-  return read?.code === code ? read.art : [];
+  return read?.code === code ? read.art : undefined;
 }
 
 export function SplitCard({ pack }: { pack: Pack }) {
@@ -53,7 +74,7 @@ export function SplitCard({ pack }: { pack: Pack }) {
       live = false;
     };
   }, [pack.code, canSplit]);
-  if (!questions || !canSplit) return null;
+  if (!questions || !canSplit || !art) return null;
   const card = splitCard(questions, filling?.code === pack.code ? filling.splits : []);
   return (
     <SplitCardView
@@ -85,6 +106,7 @@ export function SplitCardView({
       className="split-card"
       style={{ "--split-accent": accent.join(" ") } as React.CSSProperties}
     >
+      <span className="split-card-light" aria-hidden="true" />
       <span className="split-card-text">
         <span className="split-card-title">Split this pack</span>
         <span className="split-card-line">{line}</span>
@@ -97,26 +119,13 @@ export function SplitCardView({
           </span>
         ) : null}
       </span>
-      {art.length > 0 ? (
-        <span className="split-card-art" aria-hidden="true">
-          {art.map((url, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: up to three pictures in a fixed order
-            // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
-            <img key={i} className="split-card-slab" src={url} alt="" loading="lazy" />
-          ))}
-        </span>
-      ) : (
-        <svg
-          className="split-card-chevron"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-        </svg>
-      )}
+      <span className="split-card-art" aria-hidden="true">
+        {art.map((url, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: up to three pictures in a fixed order
+          // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
+          <img key={i} className="split-card-slab" src={url} alt="" />
+        ))}
+      </span>
     </Link>
   );
 }

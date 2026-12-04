@@ -138,7 +138,7 @@ export function PmMarkets({
         {markets?.length ? (
           <>
             <h2 className="predict-heading">Choose a market</h2>
-            <ul className="pb-list">
+            <ul className="pb-list pb-list-one">
               {markets.map((m, i) => (
                 <MarketCard
                   key={m.market}
