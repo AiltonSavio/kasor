@@ -2,7 +2,7 @@
 
 import { largestDraw } from "@kasor/sdk";
 import { useEffect, useState } from "react";
-import { buybackInfo, shareFigures } from "@/lib/buybackShare";
+import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
 import { fetchCardData } from "@/lib/cardDataClient";
 import { displayName, titleSize } from "@/lib/cardName";
@@ -23,7 +23,6 @@ import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
-import { InfoTail } from "./InfoTail";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
@@ -61,9 +60,10 @@ export function OwnedScreen({
 }: Props) {
   const [details, setDetails] = useState<CardDetails>();
   const [limits, setLimits] = useState<LimitsRead>();
+  const [limitsFailed, setLimitsFailed] = useState(false);
   const [now] = useState(() => new Date());
   useEffect(() => {
-    readLimits().then(setLimits, () => undefined);
+    readLimits().then(setLimits, () => setLimitsFailed(true));
     void fetchCardData(reveal.card.address).then(setDetails);
   }, [reveal.card.address]);
 
@@ -75,10 +75,11 @@ export function OwnedScreen({
   const cert = fact("Cert number");
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
   const buyback = Number(reveal.buyback) / 1e6;
-  const borrowUpTo =
+  const largest =
     limits && borrowRefusal === undefined
-      ? Number(largestDraw({ price: reveal.buyback, limits: limits.limits }).max) / 1e6
+      ? largestDraw({ price: reveal.buyback, limits: limits.limits })
       : undefined;
+  const borrowUpTo = largest ? Number(largest.max) / 1e6 : undefined;
   const keepOffered = justRipped === true && onKeep !== undefined;
   const [kept, setKept] = useState(false);
   const keep = () => {
@@ -149,20 +150,28 @@ export function OwnedScreen({
               value={figures.buyback}
               info={priceInfo ? <Info label="the Buyback Price">{priceInfo}</Info> : undefined}
             />
-            {borrowUpTo !== undefined ? (
-              <Tile label="Borrow up to" value={formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} wide />
-            ) : null}
+            <Tile
+              label="Borrow up to"
+              value={borrowUpTo === undefined ? "\u2014" : formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}
+              loading={limits === undefined && !limitsFailed && borrowRefusal === undefined}
+              info={
+                largest && limits ? (
+                  <Info label="the borrow limit">
+                    {borrowInfo({
+                      maxDrawBps: limits.limits.maxDrawBps,
+                      maxLoan: limits.limits.maxLoan,
+                      binding: largest.binding,
+                    })}
+                  </Info>
+                ) : undefined
+              }
+              wide
+            />
           </div>
 
           {standing && pack ? (
             <section className="owned-section">
-              <h2 className="block-title">
-                <InfoTail text="Where this pull sits in its pack">
-                  <Info label="where this pull sits">
-                    From the pack's published odds and tier value ranges.
-                  </Info>
-                </InfoTail>
-              </h2>
+              <h2 className="block-title">Where this pull sits in its pack</h2>
               <div className="tier-tiles">
                 {[...pack.tiers]
                   .sort((a, b) => a.from - b.from)

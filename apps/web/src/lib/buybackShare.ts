@@ -37,3 +37,14 @@ export function shareFigures(input: { buyback: bigint; insured: number | undefin
 }
 
 const dollarsWhole = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+
+export function borrowInfo(input: {
+  maxDrawBps: number;
+  maxLoan: bigint;
+  binding: "card" | "loan" | "total" | "pool";
+}): string {
+  const share = `Kasor lends up to ${input.maxDrawBps / 100}% of the Buyback Price.`;
+  return input.binding === "loan"
+    ? `${share} The Loan cap of ${formatUsdc(input.maxLoan)} is what limits this Card.`
+    : share;
+}

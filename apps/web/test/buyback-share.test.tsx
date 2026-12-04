@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { OwnedScreen } from "../src/components/OwnedScreen";
-import { buybackInfo, shareFigures } from "../src/lib/buybackShare";
+import { borrowInfo, buybackInfo, shareFigures } from "../src/lib/buybackShare";
 import type { Reveal } from "../src/lib/flow";
 import { categoryOf, type Pack } from "../src/lib/packs";
 
@@ -103,5 +103,43 @@ describe("the Card's value figures", () => {
       insured: undefined,
       buyback: "$16",
     });
+  });
+});
+
+describe("the Borrow up to explanation", () => {
+  it("names the share read from the limits", () => {
+    expect(borrowInfo({ maxDrawBps: 9000, maxLoan: 500_000_000n, binding: "card" })).toBe(
+      "Kasor lends up to 90% of the Buyback Price.",
+    );
+    expect(borrowInfo({ maxDrawBps: 7500, maxLoan: 500_000_000n, binding: "card" })).toContain("75%");
+  });
+  it("names the Loan cap only when the cap binds", () => {
+    expect(borrowInfo({ maxDrawBps: 9500, maxLoan: 500_000_000n, binding: "loan" })).toBe(
+      "Kasor lends up to 95% of the Buyback Price. The Loan cap of $500 is what limits this Card.",
+    );
+  });
+});
+
+describe("the Card screen before its limits are read", () => {
+  const reveal: Reveal = {
+    packType: "onepiece_25",
+    buyback: 20_000_000n,
+    buybackEndsAt: undefined,
+    card: {
+      address: "So11111111111111111111111111111111111111112",
+      name: "Shanks",
+      imageUrl: "",
+      insuredValue: 25,
+      rarity: "Common",
+    },
+  };
+  it("mounts the Borrow up to tile with a skeleton value and no info button", () => {
+    const html = renderToStaticMarkup(<OwnedScreen reveal={reveal} canAct onSell={() => {}} />);
+    const screen = new DOMParser().parseFromString(html, "text/html");
+    const tile = [...screen.querySelectorAll(".stat-tile")].find((t) =>
+      t.textContent?.startsWith("Borrow up to"),
+    );
+    expect(tile?.querySelector(".sk-value")).not.toBeNull();
+    expect(screen.querySelector('[aria-label="More about where this pull sits"]')).toBeNull();
   });
 });

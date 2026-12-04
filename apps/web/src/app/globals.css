@@ -7991,20 +7991,6 @@ dialog.story::backdrop {
   -webkit-box-reflect: below 2px linear-gradient(transparent 76%, rgb(255 255 255 / 0.2));
 }
 
-.story-example {
-  position: absolute;
-  top: -12px;
-  right: -6px;
-  padding: 2px 9px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--glass);
-  color: var(--steel);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
 .g-pack,
 .g-choices,
 .g-borrow,

@@ -70,20 +70,11 @@ const ART: Record<Exclude<GuideFigure["kind"], "scene">, string[]> = {
   timeline: [NODE],
 };
 
-function Slab({
-  example,
-  reflect,
-  children,
-}: {
-  example?: boolean;
-  reflect?: boolean;
-  children?: ReactNode;
-}) {
+function Slab({ reflect, children }: { reflect?: boolean; children?: ReactNode }) {
   return (
     <span className="g-slab">
       {/* biome-ignore lint/performance/noImgElement: a static sample slab */}
       <img className={reflect ? "g-reflect" : undefined} src={SLAB} alt="" draggable={false} />
-      {example ? <span className="story-example">Example</span> : null}
       {children}
     </span>
   );
@@ -130,7 +121,7 @@ function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
           <div className="g-rise">
             {/* biome-ignore lint/performance/noImgElement: static pack art */}
             <img className="g-pack-back" src={TORN_PACK} alt="" draggable={false} />
-            <Slab example />
+            <Slab />
             <span className="g-pack-front">
               {/* biome-ignore lint/performance/noImgElement: static pack art */}
               <img src={TORN_PACK} alt="" draggable={false} />
@@ -180,7 +171,7 @@ function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
     case "repay":
       return (
         <div className="story-fig g-repay">
-          <Slab example>
+          <Slab>
             <span className="g-plaque">
               <span className="g-check" aria-hidden="true">
                 {/* biome-ignore lint/performance/noImgElement: static seal art */}
