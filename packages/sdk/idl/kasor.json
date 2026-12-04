@@ -477,6 +477,432 @@
       ]
     },
     {
+      "name": "confirm_delivery_legacy",
+      "discriminator": [
+        118,
+        50,
+        238,
+        240,
+        219,
+        206,
+        10,
+        223
+      ],
+      "accounts": [
+        {
+          "name": "server",
+          "docs": [
+            "Kasor's server, a plain wallet: pays for the winner's token account when it is new and receives the rent of the",
+            "split's emptied token account."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "edition"
+        },
+        {
+          "name": "split_token",
+          "writable": true
+        },
+        {
+          "name": "winner"
+        },
+        {
+          "name": "winner_token",
+          "writable": true
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reimburse_pool",
+          "writable": true
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "QuoteArgs"
+              }
+            }
+          }
+        },
+        {
+          "name": "ed25519_ix_index",
+          "type": "u16"
+        },
+        {
+          "name": "delivery_signature",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "confirm_delivery_pnft",
+      "discriminator": [
+        73,
+        173,
+        30,
+        63,
+        206,
+        21,
+        131,
+        183
+      ],
+      "accounts": [
+        {
+          "name": "server",
+          "docs": [
+            "Kasor's server, a plain wallet: pays for the winner's token account and TokenRecord and receives the rent of",
+            "the split's emptied token account and record."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "edition"
+        },
+        {
+          "name": "split_token",
+          "writable": true
+        },
+        {
+          "name": "split_record",
+          "writable": true
+        },
+        {
+          "name": "winner"
+        },
+        {
+          "name": "winner_token",
+          "writable": true
+        },
+        {
+          "name": "winner_record",
+          "writable": true
+        },
+        {
+          "name": "rule_set",
+          "optional": true
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reimburse_pool",
+          "writable": true
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "auth_rules_program",
+          "address": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg"
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "QuoteArgs"
+              }
+            }
+          }
+        },
+        {
+          "name": "ed25519_ix_index",
+          "type": "u16"
+        },
+        {
+          "name": "delivery_signature",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "deposit_card",
       "discriminator": [
         221,
@@ -3513,6 +3939,241 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "release_late_legacy",
+      "discriminator": [
+        218,
+        127,
+        62,
+        143,
+        8,
+        46,
+        163,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "A plain wallet: pays for the Treasury's token account when it is new and receives the split's."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "split_token",
+          "writable": true
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "treasury_token",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "sysvar_instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "release_late_pnft",
+      "discriminator": [
+        157,
+        109,
+        53,
+        103,
+        121,
+        48,
+        75,
+        247
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "A plain wallet: pays for the Treasury's token account and TokenRecord and receives the split's."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "metadata",
+          "writable": true
+        },
+        {
+          "name": "edition"
+        },
+        {
+          "name": "split_token",
+          "writable": true
+        },
+        {
+          "name": "split_record",
+          "writable": true
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "treasury_token",
+          "writable": true
+        },
+        {
+          "name": "treasury_record",
+          "writable": true
+        },
+        {
+          "name": "rule_set",
+          "optional": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "sysvar_instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "auth_rules_program",
+          "address": "auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg"
         }
       ],
       "args": []

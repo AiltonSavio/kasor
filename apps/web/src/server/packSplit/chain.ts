@@ -3,20 +3,23 @@ import {
   type Config,
   fetchConfig,
   findConfigPda,
+  findPnftMetadataAddress,
+  findPnftTokenAddress,
   findReimburseAuthorityPda,
   findReservePda,
   findSplitConfigPda,
   getCloseSplitInstructionAsync,
-  getConfirmDeliveryInstructionAsync,
+  getConfirmDeliveryInstructions,
   getPackSplitDecoder,
   getRefundStakeInstructionAsync,
   getReimburseStakeInstructionAsync,
-  getReleaseLateCardInstructionAsync,
+  getReleaseLateInstructions,
   KASOR_PROGRAM_ADDRESS,
   PACK_SPLIT_DISCRIMINATOR,
   type PackSplit,
   rpcAttemptChain,
   SplitState,
+  splitCardOf,
   waitForAttempt,
 } from "@kasor/sdk";
 import {
@@ -38,6 +41,7 @@ import {
   getCreateAssociatedTokenIdempotentInstructionAsync,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
+import { parseLookupTable } from "@/lib/lookupTable";
 import { jsonRpc } from "../purchases/clients";
 import { recordMatches, type SplitRecord } from "./open";
 import { payPackTransaction } from "./payPack";
@@ -46,6 +50,7 @@ import type { Confirmation, SplitRunnerDeps, SplitStateName, SplitView } from ".
 
 const DEFAULT_KEY = "11111111111111111111111111111111";
 const RESERVATION_SECS = 60;
+const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
 
 export type SplitChainOptions = {
   rpc: Rpc<SolanaRpcApi>;
@@ -112,11 +117,40 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     return confirmed(signature);
   }
 
-  async function send(instructions: Instruction[]) {
+  let table: Address[] | undefined;
+  /** The Pack Split lookup table's entries: a pNFT confirmation with a long Quote memo fits a packet only through it. */
+  async function lookupTables() {
+    if (!table) {
+      const { value } = await rpc
+        .getAccountInfo(options.lookupTable, { commitment: "confirmed", encoding: "base64" })
+        .send();
+      if (!value)
+        throw new Error(`PACK_SPLIT_LOOKUP_TABLE names ${options.lookupTable}, which does not exist`);
+      table = parseLookupTable(getBase64Encoder().encode(value.data[0]) as Uint8Array);
+    }
+    return { [options.lookupTable]: table };
+  }
+
+  async function send(instructions: Instruction[], withTable = false) {
     const blockhash = (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
-    const signed = await buildSignedTransaction({ feePayer: server, instructions, blockhash });
+    const signed = await buildSignedTransaction({
+      feePayer: server,
+      instructions,
+      blockhash,
+      ...(withTable ? { lookupTables: await lookupTables() } : {}),
+    });
     return sendWire(getBase64EncodedWireTransaction(signed));
   }
+
+  const accountOf = async (at: Address) =>
+    (await rpc.getAccountInfo(at, { commitment: "confirmed", encoding: "base64" }).send()).value;
+  /** The amount a token account holds: bytes 64..72 of its data, or 0 when it does not exist. */
+  const tokenAmount = async (at: Address) => {
+    const account = await accountOf(at);
+    if (!account) return 0n;
+    const data = getBase64Encoder().encode(account.data[0]);
+    return data.length >= 72 ? new DataView(data.buffer, data.byteOffset).getBigUint64(64, true) : 0n;
+  };
 
   const view = (at: Address, s: PackSplit): SplitView => {
     const question = Buffer.from(s.question).toString("hex");
@@ -172,14 +206,32 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       ]);
     },
 
+    async cardOf(card) {
+      const at = address(card);
+      const account = await accountOf(at);
+      if (!account) return undefined;
+      const metadata =
+        account.owner === TOKEN_PROGRAM_ADDRESS ? await accountOf(await findPnftMetadataAddress(at)) : null;
+      return splitCardOf(at, {
+        owner: account.owner,
+        ...(metadata ? { metadata: getBase64Encoder().encode(metadata.data[0]) as Uint8Array } : {}),
+      });
+    },
+
     async cardAt(split, card) {
       try {
-        const { value } = await rpc.getAccountInfo(address(card), { encoding: "base64" }).send();
-        if (!value) return "unknown";
+        const treasury = (await configNow()).treasury;
+        if (card.standard !== "core") {
+          const held = async (owner: Address) => tokenAmount(await findPnftTokenAddress(owner, card.address));
+          if ((await held(split.address as Address)) === 1n) return "split";
+          return (await held(treasury)) === 1n ? "treasury" : "unknown";
+        }
+        const value = await accountOf(card.address);
+        if (!value || value.owner !== CORE_PROGRAM) return "unknown";
         // a Core asset's owner follows its one-byte key
         const owner = getBase58Decoder().decode(getBase64Encoder().encode(value.data[0]).slice(1, 33));
         if (owner === split.address) return "split";
-        return owner === (await configNow()).treasury ? "treasury" : "unknown";
+        return owner === treasury ? "treasury" : "unknown";
       } catch {
         return "unknown";
       }
@@ -242,40 +294,38 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
 
     async confirm(split, c) {
       const config = await configNow();
-      const winner = holderOf(split, c.answer);
-      const instructions: Instruction[] = [];
-      if (c.quote) {
-        instructions.push({
-          programAddress: address(c.quote.ed25519Instruction.programId),
-          data: getBase64Encoder().encode(c.quote.ed25519Instruction.data),
-        });
-      }
       const [reimburseAuthority] = await findReimburseAuthorityPda();
-      instructions.push(
-        await getConfirmDeliveryInstructionAsync({
-          server,
-          split: split.address as Address,
-          card: address(c.card),
-          collection: options.collection,
-          winner,
-          reimbursePool: await ata(reimburseAuthority),
-          ccPolicy: config.ccPolicy,
-          usdcMint: config.usdcMint,
-          answer: c.answer,
-          quote: c.quote
-            ? {
-                price: BigInt(c.quote.price),
-                expiresAt: BigInt(c.quote.expiresAt),
-                quoteId: BigInt(c.quote.quoteId),
-                destinationOwner: address(c.quote.destinationOwner),
-                memo: c.quote.memo,
-              }
-            : null,
-          ed25519IxIndex: 0,
-          deliverySignature: getBase58Encoder().encode(c.deliverySignature),
-        }),
-      );
-      const signature = await send(instructions);
+      const quote = c.quote;
+      const instructions = await getConfirmDeliveryInstructions({
+        server,
+        split: split.address as Address,
+        card: c.card,
+        collection: options.collection,
+        winner: holderOf(split, c.answer),
+        answer: c.answer,
+        ...(quote
+          ? {
+              quote: {
+                args: {
+                  price: BigInt(quote.price),
+                  expiresAt: BigInt(quote.expiresAt),
+                  quoteId: BigInt(quote.quoteId),
+                  destinationOwner: address(quote.destinationOwner),
+                  memo: quote.memo,
+                },
+                verification: {
+                  programAddress: address(quote.ed25519Instruction.programId),
+                  data: getBase64Encoder().encode(quote.ed25519Instruction.data),
+                },
+              },
+            }
+          : {}),
+        deliverySignature: getBase58Encoder().encode(c.deliverySignature) as Uint8Array,
+        reimbursePool: await ata(reimburseAuthority),
+        ccPolicy: config.ccPolicy,
+        usdcMint: config.usdcMint,
+      });
+      const signature = await send(instructions, c.card.standard !== "core");
       options.onConfirmed?.(split, c);
       return signature;
     },
@@ -320,15 +370,14 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     },
 
     async releaseLateCard(split, card) {
-      return send([
-        await getReleaseLateCardInstructionAsync({
-          payer: server,
-          split: split.address as Address,
-          card: address(card),
-          collection: options.collection,
-          treasury: (await configNow()).treasury,
-        }),
-      ]);
+      const instructions = await getReleaseLateInstructions({
+        payer: server,
+        split: split.address as Address,
+        card,
+        collection: options.collection,
+        treasury: (await configNow()).treasury,
+      });
+      return send(instructions, card.standard !== "core");
     },
 
     async close(split) {

@@ -435,9 +435,11 @@ pub fn pnft_setup_with_player(player: Keypair) -> PnftSetup {
     pnft_on(w, player)
 }
 
-pub fn pnft_on(mut w: World, player: Keypair) -> PnftSetup {
-    w.h.svm.add_program(tm(), &so("mpl_token_metadata"));
-    w.h.svm
+/// Loads the real Token Metadata and Auth Rules and puts the devnet Collector Crypt pNFT, its Foundation rule set and a
+/// clean TokenRecord in `owner`'s associated token account.
+pub fn place_pnft(h: &mut Harness, owner: &Pubkey) -> Keys {
+    h.svm.add_program(tm(), &so("mpl_token_metadata"));
+    h.svm
         .add_program(pk(AUTH_RULES), &so("mpl_token_auth_rules"));
     let (mint, mint_account) = pnft_account("pnft_mint.devnet");
     let (metadata, metadata_account) = pnft_account("pnft_metadata.devnet");
@@ -446,9 +448,8 @@ pub fn pnft_on(mut w: World, player: Keypair) -> PnftSetup {
     let (_, record) = pnft_account("pnft_token_record.devnet");
     let (rule_set, rule_set_account) = pnft_account(&format!("rule_set.{}", cluster()));
     assert_eq!(rule_set, pk(FOUNDATION_RULE_SET));
-    token.data[32..64].copy_from_slice(player.pubkey().as_ref());
-    let keys = Keys::new(mint, metadata, edition, &player.pubkey());
-    w.h.fund(&player.pubkey(), 10_000_000_000);
+    token.data[32..64].copy_from_slice(owner.as_ref());
+    let keys = Keys::new(mint, metadata, edition, owner);
     for (key, account) in [
         (mint, mint_account),
         (metadata, metadata_account),
@@ -457,8 +458,14 @@ pub fn pnft_on(mut w: World, player: Keypair) -> PnftSetup {
         (keys.player_record, record),
         (rule_set, rule_set_account),
     ] {
-        w.h.svm.set_account(key, account).unwrap();
+        h.svm.set_account(key, account).unwrap();
     }
+    keys
+}
+
+pub fn pnft_on(mut w: World, player: Keypair) -> PnftSetup {
+    let keys = place_pnft(&mut w.h, &player.pubkey());
+    w.h.fund(&player.pubkey(), 10_000_000_000);
     let rent_destination = Pubkey::new_unique();
     w.h.patch(&pk(POLICY), |d| {
         d[POLICY_OTHER_KEY_AT..POLICY_OTHER_KEY_AT + 32]

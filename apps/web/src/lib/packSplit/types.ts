@@ -1,3 +1,5 @@
+import type { CardStandard } from "@kasor/sdk";
+
 export const SPLIT_QUESTION_IDS = ["tier", "beat-the-pack", "grade", "gen1"] as const;
 export type SplitQuestionId = (typeof SPLIT_QUESTION_IDS)[number];
 
@@ -27,5 +29,6 @@ export type SplitSummary = {
   joinDeadline: number;
   buyDeadline: number;
   decideDeadline: number;
-  outcome?: { card: string; answer: number };
+  /** The decided Card and the answer it made true; `standard` is recorded since pNFT and Legacy Cards can be handed over. */
+  outcome?: { card: string; answer: number; standard?: CardStandard };
 };

@@ -79,7 +79,9 @@ three are set, and shows the pack page's Split switch only then:
   SplitConfig's `server`).
 - `PACK_SPLIT_RECORDS_FILE`: the server's record of each split it signed; the buy tries and the confirmed outcomes sit
   beside it (`.tries.json`, `.outcomes.jsonl`).
-- `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`).
+- `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`). A pNFT
+  or Legacy NFT confirmation also needs the handover's shared accounts in it (ADR 0011): append them once with
+  `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
 
 The value tier question is priced from each pack's stated odds and the stock averages in
 `src/server/packSplit/pack-stock.json`; `pnpm exec tsx scripts/read-pack-stock.ts devnet` reads them again (about ten

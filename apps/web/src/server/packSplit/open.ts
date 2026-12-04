@@ -30,7 +30,8 @@ import {
 /** In the order a pack's screen shows them. */
 const QUESTIONS: readonly QuestionId[] = ["gen1", "beat-the-pack", "grade", "tier"];
 const MAX_ANSWERS = 6;
-export const MIN_CORE_SHARE = 0.98;
+/** The share of a pack's pulls a split must be able to hand to its winner (ADR 0006, amended by ADR 0011). */
+export const MIN_HANDOVER_SHARE = 0.98;
 
 export type SplitRecord = {
   splitId: string;
@@ -47,7 +48,8 @@ export type OpenSplitDeps = {
   server: KeyPairSigner;
   usdcMint: Address;
   packs: () => Promise<Pack[]>;
-  coreShare: (code: string) => number | undefined;
+  /** The share of the pack's pulls a split can hand over: Core, pNFT and Legacy NFT Cards. */
+  handoverShare: (code: string) => number | undefined;
   pulls: (code: string) => Promise<PullHistory | undefined>;
   stock: (code: string) => StockValues | undefined;
   /** Told when a pack's recorded stock can no longer price its tier question. */
@@ -106,8 +108,8 @@ type Splittable = { machine: Pack; pot: bigint; nextSplitId: bigint };
 async function splittable(code: string, deps: OpenSplitDeps): Promise<Splittable | Refusal> {
   const machine = (await deps.packs()).find((p) => p.code === code);
   if (!machine) return refuse("machine-not-offered", "This pack is not offered.");
-  if ((deps.coreShare(machine.code) ?? 0) < MIN_CORE_SHARE) {
-    return refuse("machine-not-core", "This pack can hold Cards a split cannot hand over.");
+  if ((deps.handoverShare(machine.code) ?? 0) < MIN_HANDOVER_SHARE) {
+    return refuse("cards-not-handed-over", "This pack can hold Cards a split cannot hand over.");
   }
   const config = await deps.splitConfig();
   if (config.paused) return refuse("paused", "Pack Splits are paused.");

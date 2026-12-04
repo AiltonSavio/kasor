@@ -40,3 +40,7 @@ The SDK test `pnft.test.ts` measures whole transactions in the Node LiteSVM: Dra
 ## Legacy NFT instructions
 
 Measured with mainnet's Token Metadata and `cc_buyback` in LiteSVM (`tests/legacy_*.rs`, the SDK's `legacy.test.ts`): `deposit_legacy` about 107,000, `draw_legacy` about 85,000, `reclaim_legacy` about 88,000 undrawn and 119,000 drawn, `settle_legacy` about 214,000 to 267,000, `forfeit_legacy` about 129,000. With the pNFT lookup table a Draw is 971 bytes and a Settle 978 (1,154 with a 100-byte memo and a separate payer); without it, 1,216 and 1,316.
+
+## Pack Split handover
+
+Measured with the real Token Metadata, Auth Rules and Foundation rule set in LiteSVM (`tests/pack_split_pnft.rs`, `tests/pack_split_legacy.rs`, `CU_REPORT=1`), the pNFT moving out of a real PackSplit PDA: `confirm_delivery_pnft` about 246,000 to 249,000, `release_late_pnft` about 214,000, `confirm_delivery_legacy` about 115,000 to 117,000, `release_late_legacy` about 93,000, and the Core `confirm_delivery` about 52,000 to 55,000. The SDK's builders ask for 400,000 (pNFT), 300,000 (Legacy NFT) and 200,000 (Core) (`SPLIT_HANDOVER_COMPUTE_UNIT_LIMIT`).

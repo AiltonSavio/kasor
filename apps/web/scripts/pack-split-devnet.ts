@@ -38,7 +38,7 @@ import { sharedAddresses } from "../src/server/packSplit/payPack";
 import type { QuestionId } from "../src/server/packSplit/pricing";
 import { splitRecords } from "../src/server/packSplit/records";
 import { holdRunnerLock } from "../src/server/packSplit/runtime";
-import { checkedInVerdict } from "../src/server/packCoreVerdicts";
+import { splitHandoverShare } from "../src/server/packCoreVerdicts";
 import { createSplitRunner } from "../src/server/packSplit/runner";
 import { collectorCrypt } from "../src/server/purchases/clients";
 
@@ -140,7 +140,7 @@ const opened: OpenSplitReply = baseUrl
     server,
     usdcMint,
     packs: async () => devnetMachines.filter((p) => p.code === machine),
-    coreShare: (code) => checkedInVerdict("devnet", code, false)?.share,
+    handoverShare: (code) => splitHandoverShare("devnet", code),
     pulls: mainnetPulls(),
     stock: (code) => checkedInStock("devnet", code),
     staleStock: (code) => console.error(`stale stock: ${code}`),
@@ -217,6 +217,7 @@ const runner = createSplitRunner({
     releaseLateCard: logged("release", chain.releaseLateCard),
     close: logged("close", chain.close),
     deliveryTransaction: chain.deliveryTransaction,
+    cardOf: chain.cardOf,
     cardAt: chain.cardAt,
   },
 });

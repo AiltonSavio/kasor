@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { buyTriesFile } from "../src/server/packSplit/records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "../src/server/packSplit/runner";
@@ -15,8 +16,10 @@ const BEN = "Ben1111111111111111111111111111111111111111";
 /** The memo as Collector Crypt's answers name it; the chain writes it with ":open" after it. */
 const ANSWER_MEMO = delivery.memo;
 const MEMO = `${ANSWER_MEMO}:open`;
-const CARD = delivery.card;
+const CARD = address(delivery.card);
 const DELIVERY = delivery.signature;
+const HELD = { standard: "core", address: CARD, ruleSet: null } as const;
+const FOUNDATION = address("eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9");
 
 function split(over: Partial<SplitView>): SplitView {
   return {
@@ -85,6 +88,7 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       releaseLateCard: act("releaseLateCard"),
       close: act("close"),
       deliveryTransaction: async (signature) => (signature === DELIVERY ? delivery.transaction : null),
+      cardOf: async () => HELD,
       cardAt: async () => "split" as const,
     },
   };
@@ -220,7 +224,7 @@ describe("confirming the Card", () => {
     });
     await runner.tick();
     expect(asked).toEqual([ANSWER_MEMO]); // openPack takes the memo without ":open"
-    expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: DELIVERY }]]);
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: HELD, deliverySignature: DELIVERY }]]);
   });
 
   it("waits while the delivery transaction is not finalized", async () => {
@@ -238,7 +242,7 @@ describe("confirming the Card", () => {
     expect(alerts).toEqual(["split-delivery-unproven"]);
   });
 
-  it("does not confirm a pNFT the split cannot hand over, and says so", async () => {
+  const tokenMetadataDelivery = () => {
     const tx = structuredClone(delivery.transaction) as {
       meta: Record<string, unknown>;
       transaction: { message: { instructions: Record<string, unknown>[] } };
@@ -248,36 +252,38 @@ describe("confirming the Card", () => {
       data: "D9kCuD4PTuQuyCK",
       accounts: [CARD, delivery.split],
     };
-    const balance = (amount: string) => [{ mint: CARD, owner: delivery.split, uiTokenAmount: { amount } }];
     tx.meta.preTokenBalances = [];
-    tx.meta.postTokenBalances = balance("1");
-    const { runner, actions, alerts, deps } = harness([paid()], { openPack: async () => opened("Gloom") });
-    deps.chain.deliveryTransaction = async () => tx;
+    tx.meta.postTokenBalances = [{ mint: CARD, owner: delivery.split, uiTokenAmount: { amount: "1" } }];
+    return tx;
+  };
+
+  it("confirms a pNFT pull, sent by Token Metadata's transfer, through the pNFT handover with its rule set", async () => {
+    const pnft = { standard: "pnft", address: CARD, ruleSet: FOUNDATION } as const;
+    const s = paid();
+    const { runner, actions, alerts, deps } = harness([s], { openPack: async () => opened("Gloom") });
+    deps.chain.deliveryTransaction = async () => tokenMetadataDelivery();
+    deps.chain.cardOf = async () => pnft;
     await runner.tick();
-    expect(actions).toEqual([]);
-    expect(alerts).toEqual(["split-card-not-core"]);
+    expect(alerts).toEqual([]);
+    expect(actions).toEqual([["confirm", s, { answer: 0, card: pnft, deliverySignature: DELIVERY }]]);
   });
 
-  it("does not confirm a legacy NFT pull, which is a Token Metadata transfer and not a Core one, and says so", async () => {
-    const tx = structuredClone(delivery.transaction) as {
-      meta: Record<string, unknown>;
-      transaction: { message: { instructions: Record<string, unknown>[] } };
-    };
-    tx.transaction.message.instructions[1] = {
-      programId: "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
-      data: "D9kCuD4PTuQuyCK",
-      accounts: [CARD, delivery.split],
-    };
-    const balance = (amount: string) => [{ mint: CARD, owner: delivery.split, uiTokenAmount: { amount } }];
-    tx.meta.preTokenBalances = [];
-    tx.meta.postTokenBalances = balance("1");
-    const { runner, actions, alerts, deps } = harness([paid()], {
-      openPack: async () => opened("Gloom"),
-    });
-    deps.chain.deliveryTransaction = async () => tx;
+  it("confirms a Legacy NFT pull through the Legacy handover", async () => {
+    const legacy = { standard: "legacy", address: CARD, ruleSet: null } as const;
+    const s = paid();
+    const { runner, actions, deps } = harness([s], { openPack: async () => opened("Gloom") });
+    deps.chain.deliveryTransaction = async () => tokenMetadataDelivery();
+    deps.chain.cardOf = async () => legacy;
     await runner.tick();
-    expect(actions.filter((a) => a[0] === "confirm")).toEqual([]);
-    expect(alerts).toEqual(["split-card-not-core"]);
+    expect(actions).toEqual([["confirm", s, { answer: 0, card: legacy, deliverySignature: DELIVERY }]]);
+  });
+
+  it("does not confirm a Card no split instruction moves, such as a compressed NFT, and says so", async () => {
+    const { runner, actions, alerts, deps } = harness([paid()], { openPack: async () => opened("Gloom") });
+    deps.chain.cardOf = async () => undefined;
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-card-unsupported"]);
   });
 
   it("does not confirm a legacy NFT pull sent by a plain Token program transfer either", async () => {
@@ -322,7 +328,7 @@ describe("confirming the Card", () => {
     const s = paid();
     const { runner, actions } = harness([s], { openPack: async () => bare });
     await runner.tick();
-    expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: DELIVERY }]]);
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: HELD, deliverySignature: DELIVERY }]]);
   });
 
   it("waits when a dated full name does not have the number, title and grader it is read by", async () => {
@@ -350,7 +356,7 @@ describe("confirming the Card", () => {
     const s = paid();
     const { runner, actions } = harness([s], { openPack: async () => bare });
     await runner.tick();
-    expect(actions).toEqual([["confirm", s, { answer: 0, card: CARD, deliverySignature: DELIVERY }]]);
+    expect(actions).toEqual([["confirm", s, { answer: 0, card: HELD, deliverySignature: DELIVERY }]]);
   });
 
   it("reads a Card with no Card Name trait (as devnet Cards come) by its full metadata name", async () => {
@@ -364,7 +370,7 @@ describe("confirming the Card", () => {
     const s = paid();
     const { runner, actions } = harness([s], { openPack: async () => bare });
     await runner.tick();
-    expect(actions).toEqual([["confirm", s, { answer: 0, card: CARD, deliverySignature: DELIVERY }]]);
+    expect(actions).toEqual([["confirm", s, { answer: 0, card: HELD, deliverySignature: DELIVERY }]]);
   });
 
   it("waits, and says so, when Collector Crypt's answer has no metadata to decide the question from", async () => {
@@ -397,7 +403,7 @@ describe("confirming the Card", () => {
     });
     await runner.tick();
     expect(asked).toEqual([[s.address, CARD]]);
-    expect(actions).toEqual([["confirm", s, { answer: 1, card: CARD, deliverySignature: DELIVERY, quote }]]);
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: HELD, deliverySignature: DELIVERY, quote }]]);
   });
 
   it("does not confirm a value question without a Quote, and says so", async () => {
@@ -453,7 +459,30 @@ describe("refunds and cleanup", () => {
     const s = split({ state: "Reimbursed", memo: MEMO });
     const { runner, actions } = harness([s], { openPack: async () => opened("Gloom") });
     await runner.tick();
-    expect(actions).toEqual([["releaseLateCard", s, CARD]]);
+    expect(actions).toEqual([["releaseLateCard", s, HELD]]);
+  });
+
+  it("sends a late pNFT to the Treasury through the pNFT release, and a Card no instruction moves nowhere", async () => {
+    const pnft = { standard: "pnft", address: CARD, ruleSet: FOUNDATION } as const;
+    const s = split({ state: "Reimbursed", memo: MEMO });
+    const { runner, actions, deps } = harness([s], { openPack: async () => opened("Gloom") });
+    deps.chain.cardOf = async () => pnft;
+    const where: unknown[] = [];
+    deps.chain.cardAt = async (_, card) => {
+      where.push(card);
+      return "split";
+    };
+    await runner.tick();
+    expect(where).toEqual([pnft]);
+    expect(actions).toEqual([["releaseLateCard", s, pnft]]);
+
+    const other = harness([split({ id: 9n, state: "Reimbursed", memo: MEMO })], {
+      openPack: async () => opened("Gloom"),
+    });
+    other.deps.chain.cardOf = async () => undefined;
+    await other.runner.tick();
+    expect(other.actions).toEqual([]);
+    expect(other.alerts).toEqual(["split-card-unsupported"]);
   });
 
   it("asks no more once the late Card has gone, and none when the split no longer holds it", async () => {
@@ -466,7 +495,7 @@ describe("refunds and cleanup", () => {
     const { runner, actions } = harness([s], { openPack });
     await runner.tick();
     await runner.tick();
-    expect(actions).toEqual([["releaseLateCard", s, CARD]]);
+    expect(actions).toEqual([["releaseLateCard", s, HELD]]);
     expect(asked).toBe(1);
 
     const restarted = harness([s], { openPack });
@@ -486,7 +515,7 @@ describe("refunds and cleanup", () => {
     expect(actions).toEqual([]);
     where = "split";
     await runner.tick();
-    expect(actions).toEqual([["releaseLateCard", s, CARD]]);
+    expect(actions).toEqual([["releaseLateCard", s, HELD]]);
   });
 
   it("stops asking about a reimbursed split a week after its decide deadline", async () => {

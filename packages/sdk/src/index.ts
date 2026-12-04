@@ -18,3 +18,4 @@ export * from "./reclaim";
 export * from "./ruleSet";
 export * from "./settle";
 export * from "./settleRule";
+export * from "./splitHandover";

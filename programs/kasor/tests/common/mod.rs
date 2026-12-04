@@ -270,11 +270,21 @@ impl Harness {
     }
 
     pub fn sign_quote(&self, seller: &Pubkey, price: u64, quote_id: u64) -> Quote {
+        self.sign_quote_for(seller, &pk(CARD), price, quote_id)
+    }
+
+    pub fn sign_quote_for(
+        &self,
+        seller: &Pubkey,
+        card: &Pubkey,
+        price: u64,
+        quote_id: u64,
+    ) -> Quote {
         let expires_at = NOW + 600;
         let memo = format!("harness-{quote_id}:buyback");
         let digest = quote_digest(
             seller,
-            &pk(CARD),
+            card,
             &pk(DESTINATION_OWNER),
             price,
             expires_at,

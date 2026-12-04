@@ -14,6 +14,8 @@ use solana_sdk::{
 };
 
 pub const MACHINE: [u8; 32] = [7; 32];
+/// Ana's, Ben's, Carla's and Dan's prices: a $25 pot.
+pub const PRICES: [u64; 4] = [13 * USDC, 7_500_000, 2_750_000, 1_750_000];
 pub const QUESTION: [u8; 32] = [9; 32];
 
 pub fn split_config_address() -> Pubkey {
@@ -532,5 +534,254 @@ impl Splits {
             paused,
         );
         self.w.h.send(&self.w.admin, &[], &[ix]).unwrap();
+    }
+}
+
+/// A pNFT or Legacy NFT Card's own accounts, as a split's confirmation and late release name them.
+#[derive(Clone, Copy)]
+pub struct TokenCard {
+    pub mint: Pubkey,
+    pub metadata: Pubkey,
+    pub edition: Pubkey,
+    pub rule_set: Option<Pubkey>,
+}
+
+/// Collector Crypt's delivery of the devnet pNFT to `to`: the pNFT starts in a Collector Crypt wallet and moves with
+/// Token Metadata's `TransferV1`, as a pack's delivery transaction moves it.
+pub fn deliver_pnft(w: &mut World, to: &Pubkey) -> TokenCard {
+    let cc = Keypair::new();
+    w.h.fund(&cc.pubkey(), 1_000_000_000);
+    let from = place_pnft(&mut w.h, &cc.pubkey());
+    let to_token = ata(to, &from.mint);
+    let ix = kasor::pnft_asset::transfer_v1_instruction(&kasor::pnft_asset::TransferV1Keys {
+        token: from.player_token,
+        token_owner: cc.pubkey(),
+        destination_token: to_token,
+        destination_owner: *to,
+        mint: from.mint,
+        metadata: from.metadata,
+        edition: from.edition,
+        owner_record: from.player_record,
+        destination_record: token_record(&from.mint, &to_token),
+        authority: cc.pubkey(),
+        payer: cc.pubkey(),
+        system_program: system_program::ID,
+        sysvar_instructions: pk(SYSVAR_INSTRUCTIONS),
+        token_program: anchor_spl::token::ID,
+        associated_token_program: pk(ATA_PROGRAM),
+        auth_rules_program: pk(AUTH_RULES),
+        rule_set: from.rule_set,
+    });
+    w.h.send(&cc, &[], &[budget(), ix])
+        .expect("Collector Crypt's delivery of the pNFT");
+    TokenCard {
+        mint: from.mint,
+        metadata: from.metadata,
+        edition: from.edition,
+        rule_set: from.rule_set,
+    }
+}
+
+/// Mainnet's Collector Crypt Legacy NFT in `to`'s associated token account, with mainnet's Token Metadata and
+/// `cc_buyback` (the policy's signer swapped for the harness's).
+pub fn deliver_legacy(w: &mut World, to: &Pubkey) -> TokenCard {
+    use_mainnet_cc(&mut w.h);
+    let (mint, metadata, edition) = place_legacy_card(&mut w.h);
+    set_token_account(&mut w.h.svm, &ata(to, &mint), &mint, to, 1);
+    TokenCard {
+        mint,
+        metadata,
+        edition,
+        rule_set: None,
+    }
+}
+
+pub fn confirm_delivery_pnft_ix(
+    server: &Pubkey,
+    split_id: u64,
+    card: &TokenCard,
+    winner: &Pubkey,
+    answer: u8,
+    quote: Option<QuoteArgs>,
+    ed25519_ix_index: u16,
+) -> Instruction {
+    let split = split_address(split_id);
+    let (split_token, winner_token) = (ata(&split, &card.mint), ata(winner, &card.mint));
+    Instruction {
+        program_id: kasor::ID,
+        accounts: accounts::ConfirmDeliveryPnft {
+            server: *server,
+            split,
+            split_config: split_config_address(),
+            config: config_address(),
+            card: card.mint,
+            metadata: card.metadata,
+            edition: card.edition,
+            split_token,
+            split_record: token_record(&card.mint, &split_token),
+            winner: *winner,
+            winner_token,
+            winner_record: token_record(&card.mint, &winner_token),
+            rule_set: card.rule_set,
+            reserve: reserve_address(split_id),
+            reimburse_pool: reimburse_pool(),
+            cc_policy: pk(POLICY),
+            instructions: solana_sdk::sysvar::instructions::ID,
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::ID,
+            token_metadata_program: tm(),
+            auth_rules_program: pk(AUTH_RULES),
+        }
+        .to_account_metas(None),
+        data: instruction::ConfirmDeliveryPnft {
+            answer,
+            quote,
+            ed25519_ix_index,
+            delivery_signature: [7; 64],
+        }
+        .data(),
+    }
+}
+
+pub fn release_late_pnft_ix(
+    payer: &Pubkey,
+    split_id: u64,
+    card: &TokenCard,
+    treasury: &Pubkey,
+) -> Instruction {
+    let split = split_address(split_id);
+    let (split_token, treasury_token) = (ata(&split, &card.mint), ata(treasury, &card.mint));
+    Instruction {
+        program_id: kasor::ID,
+        accounts: accounts::ReleaseLatePnft {
+            payer: *payer,
+            config: config_address(),
+            split,
+            card: card.mint,
+            metadata: card.metadata,
+            edition: card.edition,
+            split_token,
+            split_record: token_record(&card.mint, &split_token),
+            treasury: *treasury,
+            treasury_token,
+            treasury_record: token_record(&card.mint, &treasury_token),
+            rule_set: card.rule_set,
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::ID,
+            sysvar_instructions: solana_sdk::sysvar::instructions::ID,
+            token_metadata_program: tm(),
+            auth_rules_program: pk(AUTH_RULES),
+        }
+        .to_account_metas(None),
+        data: instruction::ReleaseLatePnft {}.data(),
+    }
+}
+
+pub fn confirm_delivery_legacy_ix(
+    server: &Pubkey,
+    split_id: u64,
+    card: &TokenCard,
+    winner: &Pubkey,
+    answer: u8,
+    quote: Option<QuoteArgs>,
+    ed25519_ix_index: u16,
+) -> Instruction {
+    let split = split_address(split_id);
+    Instruction {
+        program_id: kasor::ID,
+        accounts: accounts::ConfirmDeliveryLegacy {
+            server: *server,
+            split,
+            split_config: split_config_address(),
+            config: config_address(),
+            card: card.mint,
+            metadata: card.metadata,
+            edition: card.edition,
+            split_token: ata(&split, &card.mint),
+            winner: *winner,
+            winner_token: ata(winner, &card.mint),
+            reserve: reserve_address(split_id),
+            reimburse_pool: reimburse_pool(),
+            cc_policy: pk(POLICY),
+            instructions: solana_sdk::sysvar::instructions::ID,
+            usdc_mint: pk(USDC_MINT),
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::ID,
+            token_metadata_program: tm(),
+        }
+        .to_account_metas(None),
+        data: instruction::ConfirmDeliveryLegacy {
+            answer,
+            quote,
+            ed25519_ix_index,
+            delivery_signature: [7; 64],
+        }
+        .data(),
+    }
+}
+
+pub fn release_late_legacy_ix(
+    payer: &Pubkey,
+    split_id: u64,
+    card: &TokenCard,
+    treasury: &Pubkey,
+) -> Instruction {
+    let split = split_address(split_id);
+    Instruction {
+        program_id: kasor::ID,
+        accounts: accounts::ReleaseLateLegacy {
+            payer: *payer,
+            config: config_address(),
+            split,
+            card: card.mint,
+            metadata: card.metadata,
+            split_token: ata(&split, &card.mint),
+            treasury: *treasury,
+            treasury_token: ata(treasury, &card.mint),
+            token_program: anchor_spl::token::ID,
+            associated_token_program: anchor_spl::associated_token::ID,
+            system_program: system_program::ID,
+            sysvar_instructions: solana_sdk::sysvar::instructions::ID,
+            token_metadata_program: tm(),
+        }
+        .to_account_metas(None),
+        data: instruction::ReleaseLateLegacy {}.data(),
+    }
+}
+
+/// Collector Crypt's signed Quote for the Card `card` held by split `id`, and its Ed25519 instruction.
+pub fn split_quote_for(w: &World, id: u64, card: &Pubkey, price: u64) -> (QuoteArgs, Instruction) {
+    let q = w.h.sign_quote_for(&split_address(id), card, price, 41);
+    let args = QuoteArgs {
+        price: q.price,
+        expires_at: q.expires_at,
+        quote_id: q.quote_id,
+        destination_owner: pk(DESTINATION_OWNER),
+        memo: q.memo.clone(),
+    };
+    (args, q.ed25519_ix)
+}
+
+/// A split of `PRICES` that is full and whose pack is paid for, with no Card delivered yet.
+pub fn paid_split(terms: SplitTerms) -> (Splits, Vec<Keypair>) {
+    let mut s = splits();
+    let players = s.full_with(terms, &PRICES);
+    s.pay(0).unwrap();
+    (s, players)
+}
+
+/// Past the decide window, every stake paid back from the reserve: the split is Reimbursed.
+pub fn reimburse_all(s: &mut Splits, players: &[Keypair]) {
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    s.w.h.set_time(NOW + 86_401);
+    let opener = players[0].pubkey();
+    for (answer, p) in players.iter().enumerate() {
+        let ix = reimburse_stake_ix(&caller.pubkey(), 0, answer as u8, &p.pubkey(), &opener);
+        s.w.h.send(&caller, &[], &[ix]).unwrap();
     }
 }
