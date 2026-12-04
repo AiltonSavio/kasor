@@ -9,8 +9,10 @@ import { useWalletHoldings } from "./useWalletHoldings";
 /** One side the wallet holds, read from Solana and drawn as its market's card, with Claim once it has won. */
 export function HoldingCard({
   position,
+  lead,
 }: {
   position: Holding & Pick<HeldPosition, "loan"> & { owner: string };
+  lead?: boolean;
 }) {
   const { read, claim, busy, error, claimWinnings, canClaim } = usePmPosition(position, position.loan);
   return (
@@ -26,6 +28,7 @@ export function HoldingCard({
       error={error}
       onClaim={claimWinnings}
       loan={position.loan}
+      lead={lead}
     />
   );
 }

@@ -3,7 +3,9 @@
 import { address } from "@solana/kit";
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
 import { SplitResult, SplitRunning } from "@/components/SplitPage";
+import type { SplitPayFixture } from "@/components/SplitPanel";
 import { useWallet, WalletContext } from "@/components/WalletContext";
+import { SPEC_LIMITS } from "@/lib/borrow";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { splitScreen } from "@/lib/packSplit/view";
 import { categoryOf, type Pack, packName } from "@/lib/packs";
@@ -11,6 +13,7 @@ import { BEN, gradeSplit, ME, NOW } from "../../../../../test/fixtures/pack-spli
 
 const SPLIT_FIXTURES = [
   "split-choose",
+  "split-choose-pay",
   "split-filling",
   "split-filling-visitor",
   "split-buying",
@@ -83,6 +86,38 @@ const QUESTIONS: QuestionPrices[] = [
 
 const ignore = () => undefined;
 
+/** A wallet short of the seat's price, and two Cards that can borrow it: the B1 row of the bet sheet. */
+const PAY: SplitPayFixture = {
+  balance: 4_200_000n,
+  limits: SPEC_LIMITS,
+  held: [
+    {
+      packType: PACK.code,
+      buyback: 35_700_000n,
+      buybackEndsAt: new Date((NOW + 70 * 3600) * 1000),
+      card: {
+        address: CARD,
+        name: "2019 #33 Pikachu & Zekrom GX PSA 9 Sun & Moon Team Up",
+        imageUrl: "/slab-glimmer-otter.webp",
+        insuredValue: 42,
+        rarity: "Rare",
+      },
+    },
+    {
+      packType: PACK.code,
+      buyback: 19_900_000n,
+      buybackEndsAt: new Date((NOW + 70 * 3600) * 1000),
+      card: {
+        address: "FixtureGoldeen1111111111111111111111111111",
+        name: "2000 #30 Misty's Goldeen PSA 9 Gym Heroes",
+        imageUrl: "/slab-glimmer-otter.webp",
+        insuredValue: 23,
+        rarity: "Common",
+      },
+    },
+  ],
+};
+
 export function SplitFixture({ name }: { name: SplitFixtureName }) {
   const context = useWallet();
   const viewer =
@@ -108,10 +143,16 @@ export function SplitFixture({ name }: { name: SplitFixtureName }) {
 }
 
 function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: string }) {
-  if (name === "split-choose") {
+  if (name === "split-choose" || name === "split-choose-pay") {
     return (
       <SplitPackFrame code={PACK.code}>
-        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[]} now={NOW} />
+        <SplitPackView
+          pack={PACK}
+          questions={QUESTIONS}
+          filling={[]}
+          now={NOW}
+          payFixture={name === "split-choose-pay" ? PAY : undefined}
+        />
       </SplitPackFrame>
     );
   }
