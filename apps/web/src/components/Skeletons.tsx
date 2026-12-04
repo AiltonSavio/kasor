@@ -117,9 +117,9 @@ function OddsSkeleton() {
   );
 }
 
-function SplitCardSkeleton() {
+export function SplitCardSkeleton() {
   return (
-    <div className="split-card" aria-hidden="true">
+    <div className="split-card" role="status" aria-label="Loading split options" aria-busy="true">
       <span className="split-card-text">
         <span className="split-card-title">
           <SkLine width="8em" />
@@ -127,6 +127,11 @@ function SplitCardSkeleton() {
         <span className="split-card-line">
           <SkLine width="12em" />
         </span>
+      </span>
+      <span className="split-card-art" aria-hidden="true">
+        <Skeleton className="split-card-slab" />
+        <Skeleton className="split-card-slab" />
+        <Skeleton className="split-card-slab" />
       </span>
     </div>
   );
@@ -202,7 +207,7 @@ function RipButtonSkeleton() {
   );
 }
 
-export function PackPageSkeleton() {
+export function PackPageSkeleton({ showSplit = true }: { showSplit?: boolean } = {}) {
   return (
     <Busy label="Finding the pack" className="sk-pack-page">
       <h1 className="pack-title">
@@ -219,6 +224,7 @@ export function PackPageSkeleton() {
           <Skeleton className="sk-pack" />
         </div>
       </VaultStage>
+      {showSplit && <SplitCardSkeleton />}
       <PackTabsSkeleton />
       <PinnedBar className="rip-bar">
         <RipButtonSkeleton />

@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { hexToRgb, type Rgb } from "@/lib/carousel";
-import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
+import type { QuestionPrices } from "@/lib/packSplit/types";
 import { SPLIT_CARD_ART, splitCardArt, splitCardLine } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { splitPackPath } from "@/lib/routes";
+import { SplitCardSkeleton } from "./Skeletons";
 
 type Pictured = { address: string; image?: string };
 
@@ -56,11 +57,11 @@ function useSplitCardArt(code: string, wanted: boolean): string[] | undefined {
   return read?.code === code ? read.art : undefined;
 }
 
-export function SplitCard({ pack }: { pack: Pack }) {
-  const questions = useSplitQuestions(pack.code);
+export function SplitCard({ pack, questions }: { pack: Pack; questions: QuestionPrices[] | undefined }) {
   const canSplit = (questions?.length ?? 0) > 0;
   const art = useSplitCardArt(pack.code, canSplit);
-  if (!questions || !canSplit || !art) return null;
+  if (questions?.length === 0) return null;
+  if (!questions || !art) return <SplitCardSkeleton />;
   return (
     <SplitCardView
       code={pack.code}

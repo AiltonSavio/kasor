@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
+import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
 import { Button } from "./Button";
@@ -19,6 +20,7 @@ import { SplitCard } from "./SplitCard";
 import { VaultStage } from "./VaultStage";
 
 export type PackDetailProps = {
+  code?: string;
   pack: Pack | undefined;
   loading: boolean;
   rip: {
@@ -33,7 +35,8 @@ export type PackDetailProps = {
   offer?: RipOffer;
 };
 
-export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: PackDetailProps) {
+export function PackDetailScreen({ code, pack, loading, rip, error, refusal, offer }: PackDetailProps) {
+  const questions = useSplitQuestions(pack?.code ?? code);
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   const shown = pack ? "pack" : loading ? "skeleton" : "none";
   // The skeleton and the pack are different elements: measure the stage and bar on screen now, never ones kept from before.
@@ -78,7 +81,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
               <PackArt pack={pack} accent={accentFor(pack.price)} />
             </div>
           </VaultStage>
-          <SplitCard pack={pack} />
+          <SplitCard pack={pack} questions={questions} />
           <PackTabs pack={pack} />
           <PinnedBar className="rip-bar">
             <RipRefusal error={error} offer={offer} />
@@ -98,7 +101,7 @@ export function PackDetailScreen({ pack, loading, rip, error, refusal, offer }: 
       ) : (
         <main className="pack-page-main">
           {loading ? (
-            <PackPageSkeleton />
+            <PackPageSkeleton showSplit={questions?.length !== 0} />
           ) : (
             <>
               {refusal ? (

@@ -355,6 +355,7 @@ export function App({
         {tokenPay.sheet}
         {paymentModal}
         <PackDetailScreen
+          code={initialPackCode}
           pack={named}
           loading={packs === undefined && !packsError}
           rip={rip}

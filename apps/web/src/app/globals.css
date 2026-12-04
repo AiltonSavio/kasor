@@ -10900,6 +10900,10 @@ button.split-seat:disabled {
   filter: drop-shadow(-4px 6px 10px rgb(0 0 0 / 0.55));
 }
 
+.split-card-slab.sk {
+  aspect-ratio: 0.6;
+}
+
 .split-card-slab:nth-child(1) {
   left: -4%;
   top: -6px;

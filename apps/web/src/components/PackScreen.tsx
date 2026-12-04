@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
 import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
+import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import type { Pack } from "@/lib/packs";
 import { packPath } from "@/lib/routes";
 import { Button } from "./Button";
@@ -44,6 +45,7 @@ export type PackScreenProps = {
 
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
+  const questions = useSplitQuestions(pack?.code);
   const [entrance, setEntrance] = useState<EntranceState>({});
   const animate = pack ? nextEntrance(entrance, pack.code) : undefined;
   if (animate && (animate.state.prev !== entrance.prev || animate.state.animFor !== entrance.animFor)) {
@@ -117,7 +119,7 @@ export function PackScreen(p: PackScreenProps) {
               </Button>
               {p.rip.hint}
               {p.rip.footnote}
-              <SplitCard pack={pack} />
+              <SplitCard pack={pack} questions={questions} />
             </div>
             <WhatsInside pack={pack} key={`odds-${pack.code}`} />
           </>

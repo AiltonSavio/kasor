@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { groupPositions } from "@/lib/pm/holdings";
 import { POSITIONS, PREDICTIONS } from "@/lib/routes";
 import { YourPositions } from "./PositionsScreen";
@@ -10,13 +10,12 @@ import { useWalletHoldings } from "./useWalletHoldings";
 import { useWallet } from "./WalletContext";
 
 /** Predictions: the markets, or the Player's positions; each has its own address, switched in place. */
-export function PredictionsScreen({ view: opened = "markets" }: { view?: PredictionsView }) {
+export function PredictionsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
-  const [view, setView] = useState(opened);
+  const view = usePathname() === POSITIONS ? "positions" : "markets";
   const holdings = useWalletHoldings(wallet?.address);
   const groups = holdings && groupPositions(holdings.held);
   const show = (next: PredictionsView) => {
-    setView(next);
     window.history.replaceState(null, "", next === "positions" ? POSITIONS : PREDICTIONS);
   };
   return (

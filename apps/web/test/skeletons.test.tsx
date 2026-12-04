@@ -31,15 +31,15 @@ describe("loading skeletons", () => {
     }
   });
 
-  it("the home skeleton reserves the Split card's place after Rip, the pack page's does not", () => {
+  it("reserves the Split button after Rip at home and between the stage and tabs on the pack page", () => {
     const home = renderToStaticMarkup(<PacksSkeleton />);
     expect(home.match(/class="split-card"/g)).toHaveLength(1);
     expect(home.indexOf("rip sk-btn")).toBeLessThan(home.indexOf("split-card"));
-    // A pack's page draws its Split card only once its questions are read, and a stage with a Split card under it is shorter:
-    // a reserved card made the skeleton's pack art smaller than the pack's.
     const page = renderToStaticMarkup(<PackPageSkeleton />);
-    expect(page).not.toContain("split-card");
-    expect(page.indexOf("pack-stage")).toBeLessThan(page.indexOf("pack-tabs"));
+    expect(page.match(/class="split-card"/g)).toHaveLength(1);
+    expect(page.indexOf("pack-stage")).toBeLessThan(page.indexOf("split-card"));
+    expect(page.indexOf("split-card")).toBeLessThan(page.indexOf("pack-tabs"));
+    expect(renderToStaticMarkup(<PackPageSkeleton showSplit={false} />)).not.toContain("split-card");
   });
 
   it("the chart shows a block of its own height while a range or market is read, never nothing", () => {
