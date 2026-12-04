@@ -81,6 +81,11 @@ describe("before the app starts, the page already knows what the header's wallet
     expect(firstPaint(stored, { demo: true, dev: false }).wallet).toBe("none");
   });
 
+  it("a remembered browser wallet, on any build: the short address from the first paint", () => {
+    const stored = { "kasor:wallet": "standard:Phantom", [WALLET_ADDRESS_KEY]: ADDRESS };
+    expect(firstPaint(stored, { demo: false, dev: false })).toEqual({ wallet: "back", short: '"CsAc…2QZP"' });
+  });
+
   it("a wallet that comes back with no address remembered yet, or blocked storage: the quiet blocks, as before", () => {
     expect(firstPaint({ "kasor:wallet": "demo", ...seed })).toEqual({
       wallet: undefined,

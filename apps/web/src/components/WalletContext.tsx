@@ -13,9 +13,9 @@ import {
 import { onConfirmed } from "@/lib/confirmed";
 import { starterIsFor } from "@/lib/ripAction";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
-import { DEMO_WALLET_NAME, DEV_WALLET_NAME } from "@/lib/wallet/names";
+import { reconnectStandardWallet } from "@/lib/wallet/standard";
 import type { AppWallet } from "@/lib/wallet/types";
-import { rememberWalletAddress } from "@/lib/walletHint";
+import { rememberedAs, rememberedStandardWallet, rememberWalletAddress } from "@/lib/walletHint";
 
 type Ctx = {
   wallet: AppWallet | undefined;
@@ -86,14 +86,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const starterRefusal = starterIsFor(refused?.address, wallet?.address) ? refused?.message : undefined;
   useEffect(() => onConfirmed(notifyFunded), [notifyFunded]);
 
+  // Once per page: development's strict mode runs effects twice, and a wallet is asked for its account once.
+  const restoreStarted = useRef(false);
+  // A wallet chosen while the remembered one was still being asked wins over its late answer.
+  const chosen = useRef(false);
   useEffect(() => {
+    if (restoreStarted.current) return;
+    restoreStarted.current = true;
     const done = () => setRestoring(false);
     const back = (w: AppWallet) => {
+      if (chosen.current) return done();
       setWallet(w);
       rememberWalletAddress(w.address);
       done();
     };
     const gone = () => {
+      if (chosen.current) return done();
       try {
         localStorage.removeItem("kasor:wallet");
       } catch {}
@@ -113,6 +121,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         connectDevWallet().then((w) => (w ? back(w) : gone()), gone);
         return;
       }
+      const browserWallet = rememberedStandardWallet(remembered);
+      if (browserWallet !== undefined) {
+        // A wallet that did not answer in time stays remembered: this load shows Connect, the next one asks again.
+        reconnectStandardWallet(browserWallet).then(
+          (w) => (w === "unanswered" ? done() : w ? back(w) : gone()),
+          gone,
+        );
+        return;
+      }
     } catch {}
     done();
   }, []);
@@ -122,17 +139,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connected = useRef<AppWallet>(undefined);
   connected.current = wallet;
   const chooseWallet = useCallback((w: AppWallet | undefined) => {
+    chosen.current = true;
     const left = connected.current;
     if (left && left !== w) void left.disconnect?.().catch(() => undefined);
     setWallet(w);
     try {
-      if (w?.name === DEV_WALLET_NAME) localStorage.setItem("kasor:wallet", "dev");
-      else if (w?.name === DEMO_WALLET_NAME) localStorage.setItem("kasor:wallet", "demo");
+      if (w) localStorage.setItem("kasor:wallet", rememberedAs(w));
       else localStorage.removeItem("kasor:wallet");
     } catch {}
-    rememberWalletAddress(
-      w?.name === DEV_WALLET_NAME || w?.name === DEMO_WALLET_NAME ? w.address : undefined,
-    );
+    rememberWalletAddress(w?.address);
   }, []);
 
   const value = useMemo(

@@ -76,6 +76,20 @@ describe("phaseAt", () => {
     }
   });
 
+  it("keeps each fact on screen for 2.4 s, fully readable for most of it, however many there are", () => {
+    for (const count of [1, 2, 3]) {
+      const phases = scheduleFor(count);
+      expect(phases.find((p) => p.phase === "flip")?.startMs).toBe(3900 + 2400 * count);
+      const readableMs = Array.from({ length: count }, () => 0);
+      for (let ms = 3900; ms < 3900 + 2400 * count; ms += 10) {
+        const cue = detailAt(ms, count);
+        if (cue && cue.opacity >= 0.95) readableMs[cue.index] = (readableMs[cue.index] ?? 0) + 10;
+      }
+      for (const ms of readableMs) expect(ms).toBeGreaterThanOrEqual(1800);
+    }
+    expect(scheduleFor(0).find((p) => p.phase === "flip")?.startMs).toBe(3900);
+  });
+
   it("waits for the real Card at the end of the tunnel, before the burst", () => {
     expect(phaseAt(heldElapsed(60_000, false)).phase).toBe("wind");
     expect(HOLD_AT_MS).toBeLessThan(PHASES.find((p) => p.phase === "burst")!.startMs);

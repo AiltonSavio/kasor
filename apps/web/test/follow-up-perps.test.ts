@@ -15,8 +15,8 @@ const sol: ChoiceOf<"perps"> = {
   minDeadline: 1_800_172_800n,
 };
 
-const checkOn = (network: Network, phoenixState: () => Promise<unknown>, choice = sol) =>
-  perps({ phoenixState }).check?.({
+const checkOn = (network: Network, phoenixState: () => Promise<unknown>, choice = sol, price = 64_510_000n) =>
+  perps({ phoenixState, price: async () => price }).check?.({
     choice,
     player: PLAYER,
     network,
@@ -25,11 +25,45 @@ const checkOn = (network: Network, phoenixState: () => Promise<unknown>, choice 
   });
 
 describe("the smallest trade, checked before the Deposit", () => {
-  it("refuses a perp trade under $10, which Jupiter Perps cannot open, while a $5 Loan is allowed", async () => {
-    expect(await checkOn("devnet", async () => fresh, { ...sol, principal: 7_000_000n })).toEqual({
+  const btc = { ...sol, market: "BTC" as const, leverage: 2 as const, principal: 7_000_000n };
+
+  it("lets a $7 trade through when it buys a lot: BTC at $50,577", async () => {
+    expect(await checkOn("devnet", async () => fresh, btc, 50_577_000_000n)).toMatchObject({ ok: true });
+  });
+
+  it("refuses it when one BTC lot costs $20, with what the trade needs", async () => {
+    expect(await checkOn("devnet", async () => fresh, btc, 200_000_000_000n)).toEqual({
       ok: false,
-      message: "A trade needs at least $10. Choose a larger amount.",
+      message: "A BTC trade at 2x needs $10.20. More leverage needs less, and another market may.",
     });
+    expect(
+      await checkOn(
+        "mainnet",
+        async () => fresh,
+        { ...btc, leverage: 10, principal: 5_000_000n },
+        2_000_000_000_000n,
+      ),
+    ).toEqual({
+      ok: false,
+      message: "A BTC trade at 10x needs $20.40. Another market may need less.",
+    });
+  });
+
+  it("stops before the Deposit when the price cannot be read", async () => {
+    const check = perps({
+      price: async () => {
+        throw new Error("no price");
+      },
+    }).check;
+    expect(
+      await check?.({
+        choice: btc,
+        player: PLAYER,
+        network: "devnet",
+        config: {} as never,
+        confirm: async () => false,
+      }),
+    ).toEqual({ ok: false, message: "We could not read the BTC price. Try again in a moment." });
   });
 });
 

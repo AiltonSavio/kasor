@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { buildExecuteRequest, buildIncreaseRequest, parseIncreaseResponse } from "../src/lib/jupiter";
 import {
   closeTrade,
   fillTrade,
@@ -10,7 +9,6 @@ import {
   requestSimulatedTrade,
 } from "../src/lib/trade";
 import coinbase from "./fixtures/coinbase-sol.json";
-import increase from "./fixtures/jupiter-increase-response.json";
 
 describe("parseCoinbasePrice (real response)", () => {
   it("reads the spot price in USD micro-units", () => {
@@ -45,47 +43,6 @@ describe("a simulated 5x SOL long on $30 (the walk-through)", () => {
     const short = { ...trade, side: "short" as const };
     expect(markTrade(short, 67_200_000n).pnl).toBe(6_000_000n);
     expect(markTrade(short, 70_000_000n).liquidationPrice).toBe(84_000_000n);
-  });
-});
-
-describe("the Jupiter path (request building against ticket 03's saved response)", () => {
-  it("builds the request ticket 03 sent: $30 USDC, 5x long SOL, 2% slippage", () => {
-    expect(
-      buildIncreaseRequest({
-        wallet: "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab",
-        principal: 30_000_000n,
-        market: "SOL",
-        side: "long",
-        leverage: 5,
-      }),
-    ).toEqual({
-      asset: "SOL",
-      inputToken: "USDC",
-      inputTokenAmount: "30000000",
-      side: "long",
-      maxSlippageBps: "200",
-      leverage: "5",
-      walletAddress: "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab",
-    });
-  });
-  it("refuses collateral under Jupiter's $10 minimum", () => {
-    expect(() =>
-      buildIncreaseRequest({ wallet: "w", market: "SOL", principal: 9_000_000n, side: "long", leverage: 2 }),
-    ).toThrow(/\$10/);
-  });
-  it("parses the saved response: position, transaction and quote", () => {
-    const r = parseIncreaseResponse(increase);
-    expect(r.position).toBe("D6JZx7LEyJcGmv87SUihaCFcret1VKs8ato9KwCP9Yxs");
-    expect(r.entryPriceUsd).toBe("70675996");
-    expect(r.liquidationPriceUsd).toBe("56731448");
-    expect(r.sizeUsd).toBe("149301010");
-    expect(r.transaction.length).toBeGreaterThan(500);
-  });
-  it("refuses a response with no transaction", () => {
-    expect(() => parseIncreaseResponse({ positionPubkey: "x" })).toThrow();
-  });
-  it("sends the signed transaction back as an increase-position execute", () => {
-    expect(buildExecuteRequest("AAAA")).toEqual({ action: "increase-position", serializedTxBase64: "AAAA" });
   });
 });
 
