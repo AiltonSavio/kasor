@@ -19,23 +19,31 @@ try {
   await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 
   const wait = async (element, label) => {
-    if (!await tab.waitFor(`Boolean(${element})`, 60_000)) throw new Error(`Waiting for ${label}: ${(await tab.read()).text}`);
+    if (await tab.waitFor(`Boolean(${element})`, 60_000)) return;
+    if (shots) await tab.shot(join(shots, "timeout.png"));
+    const { url, text } = await tab.read();
+    throw new Error(`Waiting for ${label} at ${url}: ${text}`);
   };
-  const press = async (label) => {
-    const button = tab.button(label);
-    const target = `(() => {
-      const control = ${button};
+  const reachable = (label) => `(() => {
+      const control = ${tab.button(label)};
       if (!control) return null;
       control.scrollIntoView({ block: "nearest", behavior: "instant" });
       const box = control.getBoundingClientRect();
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
-      return control.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+      return control.contains(document.elementFromPoint(x, y)) ? control : null;
     })()`;
-    await wait(target, label);
-    const point = await tab.js(target);
-    assert(point, `The ${label} control moved before the tap`);
-    await tab.tapAt(point.x, point.y);
+  const press = async (label) => {
+    const control = reachable(label);
+    await wait(control, label);
+    // Recheck the current element and activate it in one browser task as the overlay moves.
+    const clicked = await tab.js(`(() => {
+      const button = ${control};
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    assert(clicked, `The ${label} control disappeared before activation`);
   };
   // Capture the explorer links shown on this Card for independent ledger verification.
   const receipt = async (what) => {
@@ -71,10 +79,11 @@ try {
   await wait("!document.querySelector('.rip3d')", "the revealed Card");
   const cardPath = await tab.js("location.pathname");
   const purchase = await receipt("purchase");
+  console.log(JSON.stringify({ card: cardPath, purchase }));
   await press("Borrow and trade");
   await press("Open long");
   await press("See your Card");
-  await wait(tab.button("Repay ("), "Repay on the live Card");
+  await wait(reachable("Repay ("), "Repay on the live Card");
   const seconds = (performance.now() - start) / 1000;
   assert.equal(await tab.js("location.pathname"), cardPath);
   const draw = await receipt("borrow");
