@@ -218,7 +218,7 @@ export function MarketView({
               <h2 id="ms-more-heading" className="predict-heading">
                 More markets
               </h2>
-              <ul className="pb-list">
+              <ul className="pb-list pb-list-one">
                 {rest.map((m) => (
                   <MarketCard key={m.market} market={m} now={now} lead={false} />
                 ))}

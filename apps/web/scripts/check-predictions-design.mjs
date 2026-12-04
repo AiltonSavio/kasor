@@ -64,8 +64,9 @@ for (const size of SIZES) {
       })()`);
       check(`${screen} at 1440: the lead card takes one column, not the full width`, lead <= 55, `${lead}% of the list`);
     }
-    if (screen === "pm-markets" || screen === "direct-bets" || screen === "positions") {
-      const cards = await tab.js(`[...document.querySelectorAll(".mk")].map((c) => {
+    if (["pm-markets", "direct-bets", "positions", "market"].includes(screen)) {
+      const cardSelector = screen === "market" ? ".ms-more .mk" : ".mk";
+      const cards = await tab.js(`[...document.querySelectorAll("${cardSelector}")].map((c) => {
         const box = (sel) => c.querySelector(sel)?.getBoundingClientRect();
         const title = box(".mk-title"), pic = box(".mk-pic");
         const overlap = !!title && !!pic && pic.width > 0 && pic.left < title.right - 1 && pic.right > title.left + 1 && pic.top < title.bottom - 1 && pic.bottom > title.top + 1;

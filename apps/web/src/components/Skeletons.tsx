@@ -475,6 +475,31 @@ export function ChartSkeleton({ overlay }: { overlay?: boolean } = {}) {
   );
 }
 
+export function SplitPanelSkeleton() {
+  return (
+    <Busy label="Loading split options" className="split-panel">
+      <div className="split-questions" aria-hidden="true">
+        {[0, 1, 2].map((slot) => (
+          <Skeleton key={slot} className="split-question" />
+        ))}
+      </div>
+      <div className="split-answers" aria-hidden="true">
+        <Skeleton className="split-answer" />
+        <Skeleton className="split-answer" />
+      </div>
+      <span
+        className={buttonClass({ variant: "primary", className: "split-take sk-btn" })}
+        aria-hidden="true"
+      >
+        {"\u00a0"}
+      </span>
+      <div className="split-rule" aria-hidden="true">
+        <SkLine width="12em" />
+      </div>
+    </Busy>
+  );
+}
+
 export function SplitPageSkeleton() {
   return (
     <Busy label="Reading the split" className="sk-split">

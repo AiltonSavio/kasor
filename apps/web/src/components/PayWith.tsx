@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { formatDeadline, type Limits, summarise } from "@/lib/borrow";
 import { tileName } from "@/lib/cardName";
 import type { Reveal } from "@/lib/flow";
@@ -30,10 +31,37 @@ export function PayWith({
 }) {
   const chosen = pay?.chosen;
   const short = pay !== undefined && !pay.wallet.enough && balance !== undefined;
+  const row = useRef<HTMLDivElement>(null);
+  const cards = !failed && !reading ? pay?.cards : undefined;
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [canGoForward, setCanGoForward] = useState(false);
+  useEffect(() => {
+    const el = row.current;
+    if (!el || !cards?.length) return;
+    const measure = () => {
+      setCanGoBack(el.scrollLeft > 1);
+      setCanGoForward(el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+    };
+    measure();
+    el.addEventListener("scroll", measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    for (const tile of el.children) observer.observe(tile);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
+  }, [cards]);
+
+  function scrollPage(direction: number) {
+    const el = row.current;
+    if (el) el.scrollBy({ left: direction * el.clientWidth });
+  }
+
   return (
     <fieldset className="split-pay" aria-label="Pay with">
       <legend className="split-pay-label">Pay with</legend>
-      <div className="split-pay-cards">
+      <div className="split-pay-cards" ref={row}>
         <button
           type="button"
           className={`split-pay-source split-pay-wallet${chosen?.kind === "wallet" ? " on" : ""}`}
@@ -80,6 +108,26 @@ export function PayWith({
                 );
               })}
       </div>
+      {cards?.length && (canGoBack || canGoForward) ? (
+        <div className="split-pay-nav">
+          <Button
+            size="chip"
+            aria-label="Previous payment options"
+            disabled={!canGoBack}
+            onClick={() => scrollPage(-1)}
+          >
+            ←
+          </Button>
+          <Button
+            size="chip"
+            aria-label="Next payment options"
+            disabled={!canGoForward}
+            onClick={() => scrollPage(1)}
+          >
+            →
+          </Button>
+        </div>
+      ) : null}
       {failed ? (
         <div className="split-pay-status">
           <p className="error" role="alert">

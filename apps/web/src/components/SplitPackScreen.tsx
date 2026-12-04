@@ -13,7 +13,7 @@ import { Button } from "./Button";
 import { PackArt } from "./PackArt";
 import { PackFacts } from "./PackFacts";
 import { SiteHeader } from "./SiteHeader";
-import { PackPageSkeleton } from "./Skeletons";
+import { Skeleton, SkLine, SplitPanelSkeleton } from "./Skeletons";
 import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
 
@@ -36,9 +36,7 @@ export function SplitPackScreen({ code }: { code: string }) {
 
   return (
     <SplitPackFrame code={code}>
-      {pack === undefined || (pack && questions === undefined) ? (
-        <PackPageSkeleton />
-      ) : !pack || !questions || questions.length === 0 ? (
+      {pack === null || questions?.length === 0 ? (
         <>
           <p className="packs-empty">This pack can't be split right now.</p>
           <Button href={packPath(code)}>Back to the pack</Button>
@@ -73,8 +71,8 @@ export function SplitPackView({
   now,
   payFixture,
 }: {
-  pack: Pack;
-  questions: QuestionPrices[];
+  pack: Pack | undefined;
+  questions: QuestionPrices[] | undefined;
   filling: SplitSummary[];
   now: number;
   payFixture?: SplitPayFixture;
@@ -82,18 +80,32 @@ export function SplitPackView({
   return (
     <>
       <div className="split-pack-side">
-        <h1 className="pack-title">Split {pack.name}</h1>
+        <h1 className="pack-title">{pack ? `Split ${pack.name}` : <SkLine width="6em" />}</h1>
         <div className="split-pack-facts">
-          <PackFacts pack={pack} />
+          {pack ? (
+            <PackFacts pack={pack} />
+          ) : (
+            <p className="pack-facts">
+              <SkLine width="18.5em" />
+            </p>
+          )}
         </div>
-        <VaultStage className="split-pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+        <VaultStage
+          className="split-pack-stage"
+          spotlight={false}
+          glow={pack ? hexToRgb(accentFor(pack.price)) : undefined}
+        >
           <div className="split-pack-stage-art">
-            <PackArt pack={pack} accent={accentFor(pack.price)} />
+            {pack ? <PackArt pack={pack} accent={accentFor(pack.price)} /> : <Skeleton className="sk-pack" />}
           </div>
         </VaultStage>
         <FillingRows splits={filling} now={now} />
       </div>
-      <SplitPanel pack={pack} questions={questions} filling={filling} now={now} payFixture={payFixture} />
+      {pack && questions ? (
+        <SplitPanel pack={pack} questions={questions} filling={filling} now={now} payFixture={payFixture} />
+      ) : (
+        <SplitPanelSkeleton />
+      )}
     </>
   );
 }

@@ -10642,6 +10642,24 @@ button.split-seat:disabled {
   scrollbar-width: none;
 }
 
+.split-pay-nav {
+  display: none;
+}
+
+@media (any-pointer: fine) {
+  .split-pay-nav {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .split-pay-cards {
+    scroll-behavior: smooth;
+  }
+}
+
 .split-pay-card,
 .split-pay-wallet {
   position: relative;
