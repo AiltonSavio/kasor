@@ -195,15 +195,9 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
     },
     receipts: { borrowed: () => log.push("borrow receipt") },
     clock,
-    // The real adapters, with nothing that leaves the test: a practice trade's price is never read.
+    // The real adapters, with nothing that leaves the test: the market's price is a fixed $150.
     followUps: {
-      ...followUps({
-        perps: {
-          price: async () => {
-            throw new Error("No price in tests");
-          },
-        },
-      }),
+      ...followUps({ perps: { price: async () => 150_000_000n } }),
       ...over.followUps,
     },
   };

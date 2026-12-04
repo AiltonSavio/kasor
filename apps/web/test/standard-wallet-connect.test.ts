@@ -1,9 +1,10 @@
 // A wallet can change what it offers once connected: Mobile Wallet Adapter only learns from the phone's wallet at connect
 // whether it signs without sending. Kasor's server sends what the Player signs, so a wallet that lost signing at connect is
 // refused there, in a sentence, not later in the middle of a purchase.
+import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { describe, expect, it } from "vitest";
-import { connectStandardWallet } from "../src/lib/wallet/standard";
+import { connectStandardWallet, reconnectStandardWallet } from "../src/lib/wallet/standard";
 
 const ACCOUNT: WalletAccount = {
   address: "CsAcFh1vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z52QZP",
@@ -94,5 +95,70 @@ describe("disconnecting a connected wallet", () => {
       features: { ...connect, ...signing },
     } as Wallet);
     expect(wallet.disconnect).toBeUndefined();
+  });
+});
+
+describe("a wallet connected before a reload", () => {
+  const limits = { registerMs: 40, connectMs: 40 };
+  const signing = {
+    "solana:signTransaction": {
+      version: "1.0.0",
+      supportedTransactionVersions: [0],
+      signTransaction: async () => [{ signedTransaction: new Uint8Array([7]) }],
+    },
+  };
+  let serial = 0;
+  function browserWallet(connect: (input?: { silent?: boolean }) => Promise<{ accounts: WalletAccount[] }>) {
+    const asked: (boolean | undefined)[] = [];
+    const wallet = {
+      version: "1.0.0",
+      name: `Reload wallet ${++serial}`,
+      icon: "data:image/svg+xml;base64,AAA",
+      chains: ["solana:devnet"],
+      accounts: [],
+      features: {
+        "standard:connect": {
+          version: "1.0.0",
+          connect: (input?: { silent?: boolean }) => {
+            asked.push(input?.silent);
+            return connect(input);
+          },
+        },
+        ...signing,
+      },
+    } as unknown as Wallet;
+    return { wallet, asked };
+  }
+
+  it("comes back by a silent connect, never a prompting one", async () => {
+    const { wallet, asked } = browserWallet(async () => ({ accounts: [ACCOUNT] }));
+    getWallets().register(wallet);
+    const back = await reconnectStandardWallet(wallet.name, limits);
+    expect(back?.address).toBe(ACCOUNT.address);
+    expect(back?.name).toBe(wallet.name);
+    expect(asked).toEqual([true]);
+  });
+
+  it("comes back when its extension registers after the page has loaded", async () => {
+    const { wallet } = browserWallet(async () => ({ accounts: [ACCOUNT] }));
+    const waiting = reconnectStandardWallet(wallet.name, limits);
+    setTimeout(() => getWallets().register(wallet), 5);
+    expect((await waiting)?.address).toBe(ACCOUNT.address);
+  });
+
+  it.each([
+    ["never registers", undefined],
+    ["no longer trusts the site", async () => ({ accounts: [] })],
+    [
+      "refuses",
+      async () => {
+        throw new Error("not trusted");
+      },
+    ],
+    ["does not answer", () => new Promise<{ accounts: WalletAccount[] }>(() => undefined)],
+  ] as const)("does not come back when the wallet %s", async (_, connect) => {
+    const { wallet } = browserWallet(connect ?? (async () => ({ accounts: [ACCOUNT] })));
+    if (connect) getWallets().register(wallet);
+    expect(await reconnectStandardWallet(wallet.name, limits)).toBeUndefined();
   });
 });

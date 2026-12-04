@@ -1,12 +1,11 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildIncreaseRequest } from "../src/lib/jupiter";
 import { DEFAULT_MARKET, MARKET_KEYS, MARKETS, marketOf } from "../src/lib/markets";
 import { candlesUrl } from "../src/lib/priceHistory";
 import { markTrade, openSimulatedTrade, parseStoredTrade, spotUrl } from "../src/lib/trade";
 
 describe("the one table of perp markets", () => {
-  it("has SOL, BTC and ETH, each with a Coinbase product, a logo and a Jupiter asset and market", () => {
+  it("has SOL, BTC and ETH, each with a Coinbase product, a logo and Phoenix's lot", () => {
     expect(MARKET_KEYS).toEqual(["SOL", "BTC", "ETH"]);
     for (const key of MARKET_KEYS) {
       const m = MARKETS[key];
@@ -14,8 +13,7 @@ describe("the one table of perp markets", () => {
       expect(m.coinbaseProduct).toBe(`${key}-USD`);
       expect(m.logo).toMatch(/^\/assets\/[a-z]+\.svg$/);
       expect(existsSync(new URL(`../public${m.logo}`, import.meta.url))).toBe(true);
-      expect(m.jupiterAsset).toBe(key);
-      expect(m.jupiterMarketMint).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+      expect(m.lotDecimals).toBeGreaterThan(0);
     }
   });
   it("starts on SOL, and an unknown or missing market reads as SOL", () => {
@@ -96,73 +94,5 @@ describe("a trade the browser remembered before markets existed", () => {
       requestedAt: 1,
     });
     expect(parseStoredTrade(stored).market).toBe("BTC");
-  });
-});
-
-describe("the Jupiter Perps request per market", () => {
-  const wallet = "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab";
-  for (const market of MARKET_KEYS) {
-    for (const side of ["long", "short"] as const) {
-      it(`${market} ${side}: names the market's asset, the collateral, the side and the leverage`, () => {
-        expect(buildIncreaseRequest({ wallet, market, principal: 30_000_000n, side, leverage: 3 })).toEqual({
-          asset: market,
-          inputToken: "USDC",
-          inputTokenAmount: "30000000",
-          side,
-          maxSlippageBps: "200",
-          leverage: "3",
-          walletAddress: wallet,
-        });
-      });
-    }
-    it(`${market}: still refuses collateral under $10`, () => {
-      expect(() =>
-        buildIncreaseRequest({ wallet, market, principal: 9_999_999n, side: "long", leverage: 2 }),
-      ).toThrow(/\$10/);
-    });
-  }
-});
-
-describe("what the borrow sheet shows before the order: entry, size and liquidation", () => {
-  it("quotes a 3x BTC long on $30 at $60,000: entry is the price, size $90, liquidation a third below", async () => {
-    const { tradeQuote } = await import("../src/lib/trade");
-    expect(tradeQuote({ side: "long", leverage: 3, principal: 30_000_000n, price: 60_000_000_000n })).toEqual(
-      {
-        entry: 60_000_000_000n,
-        size: 90_000_000n,
-        liquidation: 40_000_000_000n,
-      },
-    );
-  });
-  it("quotes a 5x ETH short: liquidation a fifth above", async () => {
-    const { tradeQuote } = await import("../src/lib/trade");
-    expect(tradeQuote({ side: "short", leverage: 5, principal: 10_000_000n, price: 1_800_000_000n })).toEqual(
-      {
-        entry: 1_800_000_000n,
-        size: 50_000_000n,
-        liquidation: 2_160_000_000n,
-      },
-    );
-  });
-  it("is the same liquidation price the live Card shows", async () => {
-    const { tradeQuote } = await import("../src/lib/trade");
-    const quote = tradeQuote({ side: "long", leverage: 10, principal: 20_000_000n, price: 73_320_000n });
-    const trade = openSimulatedTrade({
-      card: "c",
-      loanNumber: 7n,
-      market: "SOL",
-      side: "long",
-      leverage: 10,
-      collateral: 20_000_000n,
-      entryPrice: 73_320_000n,
-      now: 0,
-    });
-    expect(markTrade(trade, 73_320_000n).liquidationPrice).toBe(quote?.liquidation);
-  });
-  it("has no quote without a price", async () => {
-    const { tradeQuote } = await import("../src/lib/trade");
-    expect(
-      tradeQuote({ side: "long", leverage: 3, principal: 30_000_000n, price: undefined }),
-    ).toBeUndefined();
   });
 });

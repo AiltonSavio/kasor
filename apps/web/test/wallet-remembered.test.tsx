@@ -10,6 +10,10 @@ const wallets = vi.hoisted(() => ({
   dev: (): Promise<unknown> => Promise.resolve(undefined),
   hasDemo: (): boolean => true,
   demo: (): Promise<unknown> => Promise.resolve(undefined),
+  browser: (_name: string): Promise<unknown> => Promise.resolve(undefined),
+}));
+vi.mock("../src/lib/wallet/standard", () => ({
+  reconnectStandardWallet: (name: string) => wallets.browser(name),
 }));
 vi.mock("../src/lib/wallet/dev", () => ({ DEV_WALLET_ENABLED: true, connectDevWallet: () => wallets.dev() }));
 vi.mock("../src/lib/wallet/demo", () => ({
@@ -27,7 +31,7 @@ function Grab() {
   return null;
 }
 
-async function load(kind: "demo" | "dev") {
+async function load(kind: "demo" | "dev" | "standard:Phantom") {
   localStorage.setItem("kasor:wallet", kind);
   localStorage.setItem(WALLET_ADDRESS_KEY, ADDRESS);
   if (kind === "demo") localStorage.setItem("kasor:demo-wallet", "[1,2,3]");
@@ -74,6 +78,11 @@ describe("a remembered wallet that does not come back", () => {
       () => (wallets.demo = () => Promise.reject(new Error("bad key"))),
     ],
     ["the demo wallet's key is gone", "demo", () => (wallets.hasDemo = () => false)],
+    [
+      "the browser wallet is gone or no longer trusts the site",
+      "standard:Phantom",
+      () => (wallets.browser = () => Promise.resolve(undefined)),
+    ],
   ] as const)(
     "%s: the wallet and its address are forgotten, so the next load draws Connect wallet at once",
     async (_, kind, arrange) => {
@@ -92,6 +101,12 @@ describe("a remembered wallet that comes back", () => {
   it.each([
     ["dev", () => (wallets.dev = () => Promise.resolve({ name: "Dev wallet", address: ADDRESS }))],
     ["demo", () => (wallets.demo = () => Promise.resolve({ name: "Demo wallet", address: ADDRESS }))],
+    [
+      "standard:Phantom",
+      () =>
+        (wallets.browser = (name) =>
+          name === "Phantom" ? Promise.resolve({ name, address: ADDRESS }) : Promise.resolve(undefined)),
+    ],
   ] as const)(
     "the %s wallet stays remembered with its address, so the next load draws it at once",
     async (kind, arrange) => {
@@ -130,10 +145,13 @@ describe("a wallet chosen or let go while the app is open", () => {
     expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
   });
 
-  it("a browser wallet does not come back after a reload, so nothing of it is remembered", async () => {
-    localStorage.setItem(WALLET_ADDRESS_KEY, "an older address");
+  it("a browser wallet is remembered by its name with its address, and forgotten on disconnect", async () => {
     await mount();
     await act(async () => seen.chooseWallet({ name: "Phantom", address: ADDRESS, signTransaction: sign }));
+    expect(localStorage.getItem("kasor:wallet")).toBe("standard:Phantom");
+    expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBe(ADDRESS);
+    expect(nextFirstPaint()).toBe("back");
+    await act(async () => seen.chooseWallet(undefined));
     expect(localStorage.getItem("kasor:wallet")).toBeNull();
     expect(localStorage.getItem(WALLET_ADDRESS_KEY)).toBeNull();
     expect(nextFirstPaint()).toBe("none");

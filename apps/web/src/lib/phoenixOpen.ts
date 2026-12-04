@@ -39,6 +39,7 @@ import {
   type PhoenixExchange,
   type PhoenixMarket,
 } from "./phoenix";
+import { lotsBought } from "./smallestTrade";
 
 const MAX_SLIPPAGE_BPS = 200n;
 
@@ -55,10 +56,11 @@ export async function phoenixOpenInstructions(
 ): Promise<Instruction[]> {
   const market = exchange.markets.find((m) => m.symbol === input.market);
   if (!market) throw new Error(`Phoenix lists no ${input.market} market`);
-  const lotsPerUnit = 10n ** BigInt(market.baseLotsDecimals);
-  const lots = (input.principal * BigInt(input.leverage) * lotsPerUnit) / input.price;
+  const lots = lotsBought({ ...input, lotDecimals: market.baseLotsDecimals });
   if (lots < 1n) {
-    throw new Error(`Phoenix's smallest ${input.market} order is ${1 / Number(lotsPerUnit)} ${input.market}`);
+    throw new Error(
+      `Phoenix's smallest ${input.market} order is ${1 / 10 ** market.baseLotsDecimals} ${input.market}`,
+    );
   }
   const buying = input.side === "long";
   const authority = input.wallet as Authority;

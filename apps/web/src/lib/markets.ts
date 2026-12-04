@@ -4,8 +4,8 @@ export type Market = {
   key: MarketKey;
   coinbaseProduct: string;
   logo: string;
-  jupiterAsset: string;
-  jupiterMarketMint: string;
+  /** Phoenix's `baseLotsDecimals`: one lot is 10^-lotDecimals of the asset. */
+  lotDecimals: number;
 };
 
 export const MARKETS: Record<MarketKey, Market> = {
@@ -13,22 +13,19 @@ export const MARKETS: Record<MarketKey, Market> = {
     key: "SOL",
     coinbaseProduct: "SOL-USD",
     logo: "/assets/sol.svg",
-    jupiterAsset: "SOL",
-    jupiterMarketMint: "So11111111111111111111111111111111111111112",
+    lotDecimals: 2,
   },
   BTC: {
     key: "BTC",
     coinbaseProduct: "BTC-USD",
     logo: "/assets/btc.svg",
-    jupiterAsset: "BTC",
-    jupiterMarketMint: "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+    lotDecimals: 4,
   },
   ETH: {
     key: "ETH",
     coinbaseProduct: "ETH-USD",
     logo: "/assets/eth.svg",
-    jupiterAsset: "ETH",
-    jupiterMarketMint: "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+    lotDecimals: 3,
   },
 };
 

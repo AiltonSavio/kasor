@@ -1,9 +1,13 @@
 //   adb forward tcp:9444 localabstract:chrome_devtools_remote     (a phone's browser; release the forward when done)
 //   CDP_URL=http://localhost:9444 BASE_URL=http://localhost:3147 [QUERY="pack=25&delay=6000"] [RUNS=3] [WAIT_MS=3000] \
 //     [OUT=<file.json>] node scripts/measure-rip-frames.mjs
+// Each run also reports `facts`: per fact before the reveal, the milliseconds it was on screen and the milliseconds at 95% strength or more.
+// RECORD=<file.mp4> also saves the last run, from the tear to the end, as a video (needs ffmpeg).
 // Without CDP_URL it starts its own headless Chromium (CHROMIUM=<command> picks the binary, e.g. a wrapper that keeps the GPU). VIEWPORT=<w>x<h> sizes the window and turns on touch (a desktop
 // window: VIEWPORT=1440x900; ticket 64 measures the wide stage that way).
-import { writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { openTab, sleep, startChromium } from "./cdp.mjs";
 
 const CDP = process.env.CDP_URL ?? (await startChromium({ name: "rip-frames", command: process.env.CHROMIUM })).cdpUrl;
@@ -12,6 +16,27 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3111";
 const QUERY = process.env.QUERY ?? "pack=25&delay=6000";
 const RUNS = Number(process.env.RUNS ?? 3);
 const WAIT_MS = Number(process.env.WAIT_MS ?? 3000);
+const RECORD = process.env.RECORD;
+
+/** Writes the screencast's frames as a video that keeps each frame for the time it was on screen. */
+function writeVideo(shots, file) {
+  const dir = `${file}.frames`;
+  mkdirSync(dir, { recursive: true });
+  const list = shots.flatMap((shot, i) => {
+    const name = join(dir, `${String(i).padStart(5, "0")}.jpg`);
+    writeFileSync(name, Buffer.from(shot.data, "base64"));
+    const seconds = Math.max(0.01, (shots[i + 1]?.at ?? shot.at + 0.5) - shot.at);
+    return [`file '${name}'`, `duration ${seconds.toFixed(3)}`];
+  });
+  writeFileSync(join(dir, "list.txt"), list.join("\n"));
+  const even = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+  execFileSync(
+    "ffmpeg",
+    ["-y", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"), "-vf", even, "-fps_mode", "vfr", "-pix_fmt", "yuv420p", file],
+    { stdio: "ignore" },
+  );
+  rmSync(dir, { recursive: true });
+}
 
 const RECORDER = `(() => {
   const p = (window.__frames = { frames: [], marks: {} });
@@ -23,7 +48,13 @@ const RECORDER = `(() => {
     if (overlay && p.marks.overlay === undefined) p.marks.overlay = now;
     if (sceneUp && p.marks.scene === undefined) p.marks.scene = now;
     if (!overlay && p.marks.overlay !== undefined && p.marks.gone === undefined) p.marks.gone = now;
-    p.frames.push({ at: now, ms: now - last, played: window.__rip3d?.scene?.elapsedAfterTear ?? 0 });
+    const fact = [...(document.querySelector(".rip3d-details")?.children ?? [])].find((n) => !n.hidden);
+    p.frames.push({
+      at: now,
+      ms: now - last,
+      played: window.__rip3d?.scene?.elapsedAfterTear ?? 0,
+      ...(fact ? { fact: fact.textContent.replace(/\s+/g, " ").trim(), opacity: Number(fact.style.opacity) } : {}),
+    });
     last = now;
     if (p.marks.gone === undefined) requestAnimationFrame(frame);
   };
@@ -34,6 +65,19 @@ const summary = (frames) => {
   const ms = frames.map((f) => f.ms).sort((a, b) => a - b);
   const q = (p) => (ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.floor(p * ms.length))] * 10) / 10 : null);
   return { frames: ms.length, p95: q(0.95), max: q(1), over50: ms.filter((m) => m > 50).length };
+};
+
+// How long each fact before the reveal (Year, Condition, Rarity) is on screen, and how long at full strength.
+const factTimes = (frames) => {
+  const facts = new Map();
+  for (const f of frames) {
+    if (f.fact === undefined) continue;
+    const t = facts.get(f.fact) ?? { shownMs: 0, readableMs: 0 };
+    t.shownMs += f.ms;
+    if (f.opacity >= 0.95) t.readableMs += f.ms;
+    facts.set(f.fact, t);
+  }
+  return [...facts].map(([fact, t]) => ({ fact, shownMs: Math.round(t.shownMs), readableMs: Math.round(t.readableMs) }));
 };
 
 const runs = [];
@@ -66,6 +110,15 @@ for (let run = 1; run <= RUNS; run++) {
   const y = line.y * line.h + 12;
   const x0 = line.left * line.w + 8;
   const x1 = line.right * line.w - 8;
+  const shots = [];
+  if (RECORD) {
+    tab.on((m) => {
+      if (m.method !== "Page.screencastFrame") return;
+      shots.push({ at: m.params.metadata.timestamp, data: m.params.data });
+      void send("Page.screencastFrameAck", { sessionId: m.params.sessionId });
+    });
+    await send("Page.startScreencast", { format: "jpeg", quality: 70 });
+  }
   await js(`window.__frames.marks.finger = performance.now()`);
   const touch = (type, x) =>
     send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
@@ -76,6 +129,10 @@ for (let run = 1; run <= RUNS; run++) {
   }
   await touch("touchEnd");
   if (!(await waitFor(`window.__frames.marks.gone !== undefined`, 40_000, 100))) throw new Error("the rip never ended");
+  if (RECORD) {
+    await send("Page.stopScreencast");
+    writeVideo(shots, RECORD);
+  }
   const { frames, marks } = await js(`window.__frames`);
   const part = (from, to) => frames.filter((f) => f.at > from && f.at <= to);
   runs.push({
@@ -86,6 +143,7 @@ for (let run = 1; run <= RUNS; run++) {
     wait: summary(part(marks.scene, marks.finger)),
     tear: summary(part(marks.finger, marks.gone)),
     burst: summary(frames.filter((f) => f.played >= 2000 && f.played <= 3400)),
+    facts: factTimes(frames),
   });
   console.log(JSON.stringify(runs.at(-1)));
   await tab.close();

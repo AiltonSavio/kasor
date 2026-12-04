@@ -6,7 +6,7 @@ export const NEAREST_MS = 2900;
 export const SETTLE_MS = 3000;
 const hoverStarts = 3900;
 export const FIRST_DETAIL_MS = 3900;
-export const DETAIL_MS = 1200;
+export const DETAIL_MS = 2400;
 const firstDetail = FIRST_DETAIL_MS;
 const detailDuration = DETAIL_MS;
 

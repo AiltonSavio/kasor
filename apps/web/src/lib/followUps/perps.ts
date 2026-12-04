@@ -1,10 +1,10 @@
 import { address } from "@solana/kit";
-import { PERPS_MIN_COLLATERAL } from "../borrow";
 import type { MarketKey } from "../markets";
 import { formatUsdc } from "../money";
 import { openPerpTrade } from "../perpOpen";
 import { fetchPhoenixTraderState, phoenixTradeDeps } from "../phoenixDeps";
 import { phoenixRefusal, placePhoenixTrade } from "../phoenixTrade";
+import { smallestTrade } from "../smallestTrade";
 import { fetchMarketPrice } from "../trade";
 import type { FollowUp } from "./port";
 
@@ -27,10 +27,16 @@ export function perps(x: Partial<PerpsExternals> = {}): FollowUp<"perps"> {
   const ext = { ...LIVE, ...x };
   return {
     async check({ choice, player, network }) {
-      if (choice.principal < PERPS_MIN_COLLATERAL) {
+      let smallest: bigint;
+      try {
+        smallest = smallestTrade({ ...choice, price: await ext.price(choice.market) });
+      } catch {
+        return { ok: false, message: `We could not read the ${choice.market} price. Try again in a moment.` };
+      }
+      if (choice.principal < smallest) {
         return {
           ok: false,
-          message: `A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}. Choose a larger amount.`,
+          message: `A ${choice.market} trade at ${choice.leverage}x needs ${formatUsdc(smallest)}. Choose a larger amount or more leverage.`,
         };
       }
       // On mainnet the trade is a real Phoenix order in the Player's main account: a position they already hold in the

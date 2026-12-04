@@ -22,8 +22,6 @@ import {
   LEVERAGES,
   type Leverage,
   type Limits,
-  PERPS_MIN_COLLATERAL,
-  perpsRange,
   type Side,
   summarise,
   tooLittleToBorrow,
@@ -49,6 +47,7 @@ import { acceptTerms, minPayoutFor } from "@/lib/predict/terms";
 import { betRange, closesIn, contractsAtPrice, eventMode, outcomesOf } from "@/lib/predict/view";
 import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
+import { lotSize, perpsRange, smallestTrade } from "@/lib/smallestTrade";
 import { termsAvailable } from "@/lib/termsText";
 import { defaultPerps, defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
@@ -138,13 +137,19 @@ export function TradeTicket({
   const choose = onSelect ?? setFixtureSelection;
   const chosenTab = choice.tab;
   const [tab, setTabNow] = useState<Tab>(chosenTab);
+  const perps = choice.tab === "perps" ? choice : undefined;
+  const market = perps?.market ?? DEFAULT_MARKET;
+  const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
+  const { prices, stats } = useMarketPrices();
+  const price = prices[market];
+  const smallest = price === undefined ? undefined : smallestTrade({ market, leverage, price });
   const rangeFor = (t: Tab) =>
     loanRange
       ? t === "predictions"
         ? preview
           ? betRange(loanRange)
           : loanRange
-        : perpsRange(loanRange)
+        : perpsRange(loanRange, smallest)
       : undefined;
   const range = rangeFor(tab);
   const perpsTooSmall = tab === "perps" && loanRange !== undefined && range === undefined;
@@ -162,9 +167,6 @@ export function TradeTicket({
     const timer = setTimeout(() => setTabNow(chosenTab), reduce ? 0 : PANEL_OUT_MS);
     return () => clearTimeout(timer);
   }, [chosenTab, tab]);
-  const perps = choice.tab === "perps" ? choice : undefined;
-  const market = perps?.market ?? DEFAULT_MARKET;
-  const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
   const [chartRange, setChartRange] = useState<ChartRange>("1D");
   const [amountText, setAmountText] = useState(() => {
     if (pressedAt !== undefined) return formatAmount(pressedAt);
@@ -176,7 +178,7 @@ export function TradeTicket({
   useEffect(() => {
     if (loanMin === undefined || loanMax === undefined) return;
     const loan = { min: loanMin, max: loanMax };
-    const r = tab === "predictions" ? (preview ? betRange(loan) : loan) : perpsRange(loan);
+    const r = tab === "predictions" ? (preview ? betRange(loan) : loan) : perpsRange(loan, smallest);
     if (!r) return;
     setAmountText((text) => {
       const value = parseAmount(text);
@@ -184,7 +186,7 @@ export function TradeTicket({
         ? text
         : formatAmount(quickAmount(r, 0.5));
     });
-  }, [tab, loanMin, loanMax, preview]);
+  }, [tab, loanMin, loanMax, preview, smallest]);
   const typingAmount = useRef(false);
   const amountShown = useGlidingText(amountText, typingAmount);
   const [emailText, setEmailText] = useState("");
@@ -202,7 +204,6 @@ export function TradeTicket({
   }, [preview, pmFixture]);
   const previewNow = preview?.now ?? pmFixture?.now;
   const [now, setNow] = useState(() => previewNow ?? BigInt(Math.floor(Date.now() / 1000)));
-  const { prices, stats } = useMarketPrices();
   const [chart, setChart] = useState<ChartLoad>(CHART_LOADING);
   const [switched, setSwitched] = useState(false);
   const marketsRef = useRef<HTMLFieldSetElement>(null);
@@ -247,7 +248,6 @@ export function TradeTicket({
         : summarise({ principal, buyback: reveal.buyback, leverage, now, windowEnd, limits }),
     [principal, reveal.buyback, leverage, now, windowEnd, limits],
   );
-  const price = prices[market];
   const quote =
     principal === undefined ? undefined : tradeQuote({ side: "long", leverage, principal, price });
   const quoteShort =
@@ -385,13 +385,14 @@ export function TradeTicket({
     <p className="error" role="alert">
       {cannotBorrow}
     </p>
-  ) : perpsTooSmall && loanRange ? (
+  ) : perpsTooSmall && loanRange && smallest !== undefined ? (
     <div className="perps-min">
       <p className="perps-min-line">
-        <InfoTail text={`A trade needs at least ${formatUsdc(PERPS_MIN_COLLATERAL)}`}>
+        <InfoTail
+          text={`This Card can borrow up to ${formatUsdc(loanRange.max)}. A ${market} trade at ${leverage}x needs ${formatUsdc(smallest)}`}
+        >
           <Info label="the smallest trade">
-            Jupiter Perps opens a position with at least {formatUsdc(PERPS_MIN_COLLATERAL)}. This Card can
-            borrow up to {formatUsdc(loanRange.max)}.
+            The smallest {market} trade is {lotSize(market)}. More leverage or another market needs less.
           </Info>
         </InfoTail>
       </p>
@@ -743,7 +744,7 @@ export function TradeTicket({
                 )}
               </div>
             </div>
-          ) : perpsTooSmall ? null : (
+          ) : (
             <>
               <Segmented
                 label="Leverage"
@@ -752,44 +753,51 @@ export function TradeTicket({
                 disabled={busy}
                 options={LEVERAGES.map((l) => ({ value: String(l), label: `${l}x` }))}
               />
-
-              <div className="stat-row">
-                <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
-                <Tile
-                  label="Entry price"
-                  loading={price === undefined}
-                  value={price !== undefined ? formatUsdc(price) : ""}
-                />
-                <Tile
-                  label="Liquidation price"
-                  loading={!(quote && quoteShort)}
-                  value={
-                    quote && quoteShort ? (
-                      <span className="liq-pair">
-                        <span>Long {formatUsdc(quote.liquidation)}</span>
-                        <span>Short {formatUsdc(quoteShort.liquidation)}</span>
-                      </span>
-                    ) : (
-                      "—"
-                    )
-                  }
-                />
-                <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
-                <Tile
-                  label="Repay by"
-                  info={deadlineInfo()}
-                  wide
-                  value={
-                    summary?.deadline.ok ? formatDeadline(summary.deadline.deadline) : "Too little time left"
-                  }
-                  chip={summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined}
-                />
-              </div>
-              {NETWORK === "mainnet" ? (
-                <PhoenixTradeNote status={phoenix.status} solPrice={phoenix.solPrice} />
-              ) : principal !== undefined ? (
-                <p className="sim-note">{simulatedTicketNote("trade", formatUsdc(principal))}</p>
-              ) : null}
+              {perpsTooSmall ? null : (
+                <>
+                  <div className="stat-row">
+                    <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
+                    <Tile
+                      label="Entry price"
+                      loading={price === undefined}
+                      value={price !== undefined ? formatUsdc(price) : ""}
+                    />
+                    <Tile
+                      label="Liquidation price"
+                      loading={!(quote && quoteShort)}
+                      value={
+                        quote && quoteShort ? (
+                          <span className="liq-pair">
+                            <span>Long {formatUsdc(quote.liquidation)}</span>
+                            <span>Short {formatUsdc(quoteShort.liquidation)}</span>
+                          </span>
+                        ) : (
+                          "—"
+                        )
+                      }
+                    />
+                    <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
+                    <Tile
+                      label="Repay by"
+                      info={deadlineInfo()}
+                      wide
+                      value={
+                        summary?.deadline.ok
+                          ? formatDeadline(summary.deadline.deadline)
+                          : "Too little time left"
+                      }
+                      chip={
+                        summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
+                      }
+                    />
+                  </div>
+                  {NETWORK === "mainnet" ? (
+                    <PhoenixTradeNote status={phoenix.status} solPrice={phoenix.solPrice} />
+                  ) : principal !== undefined ? (
+                    <p className="sim-note">{simulatedTicketNote("trade", formatUsdc(principal))}</p>
+                  ) : null}
+                </>
+              )}
             </>
           )}
           {capabilities.email ? (

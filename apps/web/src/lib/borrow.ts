@@ -54,14 +54,6 @@ export function drawLimit(
   });
 }
 
-/** Jupiter Perps opens a position only with at least $10 of collateral, and the borrowed amount is the collateral. */
-export const PERPS_MIN_COLLATERAL = 10_000_000n;
-
-export function perpsRange(range: { min: bigint; max: bigint }): { min: bigint; max: bigint } | undefined {
-  const min = range.min > PERPS_MIN_COLLATERAL ? range.min : PERPS_MIN_COLLATERAL;
-  return min > range.max ? undefined : { min, max: range.max };
-}
-
 export function limitReason(binding: DrawBinding): string | undefined {
   if (binding === "pool") return "Limited by what the Pool can lend now.";
   if (binding === "total") return "Limited by the Pool's lending cap right now.";
