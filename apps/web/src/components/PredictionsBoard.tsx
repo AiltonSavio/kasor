@@ -76,7 +76,7 @@ export function MarketsSkeleton({ chips = true }: { chips?: boolean }) {
           </div>
         </div>
       )}
-      <div className="pb-list">
+      <div className="pb-list pb-hero">
         {[0, 1, 2].map((i) => (
           <MarketCardSkeleton key={i} lead={i === 0} />
         ))}
@@ -128,7 +128,7 @@ export function PredictionsBoard({
           </Button>
         </p>
       ) : (
-        <ul className="pb-list">
+        <ul className="pb-list pb-hero">
           {shown.map((m, i) => (
             <MarketCard key={m.market} market={m} now={now} lead={i === 0} />
           ))}
