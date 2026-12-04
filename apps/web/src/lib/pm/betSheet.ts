@@ -21,6 +21,7 @@ export type BetCheck =
   | { kind: "under"; min: bigint }
   | { kind: "reading" }
   | { kind: "short"; by: bigint }
+  | { kind: "over"; max: bigint }
   | { kind: "ok" };
 
 export function betCheck({
@@ -28,14 +29,22 @@ export function betCheck({
   balance,
   amount,
   min,
+  lends,
 }: {
   wallet: boolean;
   balance: bigint | undefined;
   amount: bigint | undefined;
   min: bigint;
+  /** What the Card paying for the bet can borrow; the wallet's balance does not matter then. */
+  lends?: { min: bigint; max: bigint };
 }): BetCheck {
   if (!wallet) return { kind: "connect" };
   if (amount === undefined || amount === 0n) return { kind: "empty" };
+  if (lends) {
+    const least = lends.min > min ? lends.min : min;
+    if (amount < least) return { kind: "under", min: least };
+    return amount > lends.max ? { kind: "over", max: lends.max } : { kind: "ok" };
+  }
   if (amount < min) return { kind: "under", min };
   if (balance === undefined) return { kind: "reading" };
   if (amount > balance) return { kind: "short", by: amount - balance };

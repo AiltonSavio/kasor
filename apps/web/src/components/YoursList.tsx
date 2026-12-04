@@ -1,15 +1,22 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { WINDOW_SECS } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
 import { formatOwed, formatUsdc } from "@/lib/money";
+import { readOwnedSort, saveOwnedSort } from "@/lib/ownedSort";
 import { pnlText, positionState, positionWord } from "@/lib/position";
 import { betPath, cardPath } from "@/lib/routes";
 import {
   type BetRow,
   buildSections,
   type LooseBetRow,
+  OWNED_SORTS,
   type OwnedRow,
+  type OwnedSort,
   type PerpRow,
+  sortOwned,
   type YoursRow,
 } from "@/lib/yoursSections";
 import { Countdown } from "./Countdown";
@@ -108,19 +115,18 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
         </>
       }
       tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
-      result={<BetResult pnl={row.pnl} />}
+      result={<BetResult pnl={row.pnl} reading={row.reading} />}
     />
   );
 }
 
-function BetResult({ pnl }: { pnl: bigint | undefined }) {
-  return pnl === undefined ? (
+function BetResult({ pnl, reading }: { pnl: bigint | undefined; reading: boolean }) {
+  if (pnl !== undefined) return <PnlText pnl={pnl} />;
+  return reading ? (
     <span className="yours-pnl tone-flat">
       <span className="visually-hidden">Reading the marks of the bet </span>…
     </span>
-  ) : (
-    <PnlText pnl={pnl} />
-  );
+  ) : null;
 }
 
 function LooseBet({ row }: { row: LooseBetRow }) {
@@ -135,7 +141,7 @@ function LooseBet({ row }: { row: LooseBetRow }) {
         </>
       }
       tag={<Pill tone={row.outcome.tone}>{row.outcome.label}</Pill>}
-      result={<BetResult pnl={row.pnl} />}
+      result={<BetResult pnl={row.pnl} reading={row.reading} />}
     />
   );
 }
@@ -161,31 +167,64 @@ function Owned({ row }: { row: OwnedRow }) {
   );
 }
 
+function SortControl({ sort, onSort }: { sort: OwnedSort; onSort: (sort: OwnedSort) => void }) {
+  return (
+    <label className="owned-sort">
+      <span className="visually-hidden">Sort Owned Cards</span>
+      <select value={sort} onChange={(e) => onSort(e.target.value as OwnedSort)}>
+        {OWNED_SORTS.map((s) => (
+          <option key={s.key} value={s.key}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function YoursList({ rows, now }: { rows: YoursRow[]; now: bigint }) {
   const { sections } = buildSections(rows);
+  const [sort, setSort] = useState<OwnedSort>("newest");
+  useEffect(() => setSort(readOwnedSort()), []);
+  const choose = (next: OwnedSort) => {
+    setSort(next);
+    saveOwnedSort(next);
+  };
   return (
     <>
-      {sections.map((section) => (
-        <section key={section.key} className="yours-section" aria-labelledby={`sec-${section.key}`}>
-          <h2 id={`sec-${section.key}`} className="yours-heading">
-            {section.title}
-            <span className="yours-count">{section.rows.length}</span>
-          </h2>
-          <ul className="yours-card stagger">
-            {section.rows.map((row) =>
-              row.kind === "perp" ? (
-                <Perp key={row.card} row={row} now={now} />
-              ) : row.kind === "bet" ? (
-                <Bet key={row.card} row={row} now={now} />
-              ) : row.kind === "loose-bet" ? (
-                <LooseBet key={`${row.card}:${row.loanNumber}`} row={row} />
-              ) : (
-                <Owned key={row.card} row={row} />
-              ),
-            )}
-          </ul>
-        </section>
-      ))}
+      {sections.map((section) => {
+        const owned = section.key === "owned";
+        const shown = owned
+          ? sortOwned(
+              section.rows.filter((r): r is OwnedRow => r.kind === "owned"),
+              sort,
+            )
+          : section.rows;
+        return (
+          <section key={section.key} className="yours-section" aria-labelledby={`sec-${section.key}`}>
+            <div className="yours-heading-row">
+              <h2 id={`sec-${section.key}`} className="yours-heading">
+                {section.title}
+                <span className="yours-count">{section.rows.length}</span>
+              </h2>
+              {owned && shown.length > 1 ? <SortControl sort={sort} onSort={choose} /> : null}
+            </div>
+            <ul className="yours-card stagger">
+              {shown.map((row) =>
+                row.kind === "perp" ? (
+                  <Perp key={row.card} row={row} now={now} />
+                ) : row.kind === "bet" ? (
+                  <Bet key={row.card} row={row} now={now} />
+                ) : row.kind === "loose-bet" ? (
+                  <LooseBet key={`${row.card}:${row.loanNumber}`} row={row} />
+                ) : (
+                  <Owned key={row.card} row={row} />
+                ),
+              )}
+            </ul>
+          </section>
+        );
+      })}
     </>
   );
 }

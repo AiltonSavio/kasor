@@ -1,4 +1,5 @@
 import type { AttestResult } from "@/server/attestor";
+import { limitSentence } from "./waitWords";
 
 const POOL_FULL = "The pool is close to its limit right now. Try a smaller amount, or come back later.";
 const ALLOWANCE =
@@ -60,8 +61,8 @@ export const PLAIN: Record<string, string> = {
   "email-unavailable": "Emails are not switched on right now. Leave the email out and borrow again.",
   "email-store-unavailable":
     "We could not keep your email just now. Leave it out and borrow again, or try in a minute.",
+  "rate-limited": limitSentence(undefined),
   "bad-request": "Something in the request was not right. Go back and try again.",
-  "rate-limited": "Too many tries in a short time. Wait a minute and try again.",
   "collector-crypt-unreachable": "We could not reach Collector Crypt. Try again in a moment.",
   "chain-unreachable": "We could not reach the Solana network. Try again in a moment.",
   "loan-not-found": "We could not find the deposit for this Card. Reload the page and try again.",
@@ -153,6 +154,8 @@ export function plainAttestMessage(
   failure: Extract<AttestResult, { ok: false }>,
   moment: RefusalMoment = "afterDeposit",
 ): string {
+  // The server's sentence for its request limit carries how long to wait.
+  if (failure.reason === "rate-limited" && failure.message) return failure.message;
   const base = PLAIN[failure.reason];
   if (base === undefined) return failure.message;
   return CARD_TAIL_REASONS.has(failure.reason) ? base + TAIL[moment] : base;

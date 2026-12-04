@@ -22,10 +22,14 @@ const STORY_NAMES: Record<StoryId, string> = {
   split: "Pack Split",
 };
 
+/** One "How it works" link per story the Player can see, in the footer and on the Terms page. */
+export function guideLinks(hidden: Hidden[] = []): Extract<FooterItem, { kind: "story" }>[] {
+  return (Object.keys(STORY_NAMES) as StoryId[])
+    .filter((story) => STORIES[story] && !hidden.some((h) => h === story))
+    .map((story) => ({ kind: "story", label: `How it works: ${STORY_NAMES[story]}`, story }));
+}
+
 export function footerGroups({ terms, hidden = [] }: { terms: boolean; hidden?: Hidden[] }): FooterGroup[] {
-  const stories = (Object.keys(STORY_NAMES) as StoryId[]).filter(
-    (story) => STORIES[story] && !hidden.some((h) => h === story),
-  );
   return [
     {
       id: "product",
@@ -36,9 +40,7 @@ export function footerGroups({ terms, hidden = [] }: { terms: boolean; hidden?: 
       id: "learn",
       title: "Learn",
       items: [
-        ...stories.map(
-          (story): FooterItem => ({ kind: "story", label: `How it works: ${STORY_NAMES[story]}`, story }),
-        ),
+        ...guideLinks(hidden),
         ...(terms
           ? ([
               { kind: "screen", label: "Risks", href: TERMS_RISKS },

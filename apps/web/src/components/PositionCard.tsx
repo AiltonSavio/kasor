@@ -1,0 +1,115 @@
+import Link from "next/link";
+import { NETWORK } from "@/lib/config";
+import type { LoanRef } from "@/lib/loanRef";
+import { formatUsdc } from "@/lib/money";
+import { closesCountdown } from "@/lib/pm/bets";
+import { marketDisplay } from "@/lib/pm/display";
+import { type PmSide, sideWon } from "@/lib/pm/market";
+import type { PositionRead } from "@/lib/pm/positionRead";
+import { betPath, marketPath } from "@/lib/routes";
+import { Button } from "./Button";
+import { ExplorerLink } from "./ExplorerLink";
+import { chancePercent, MarketPicture } from "./MarketCard";
+import { SkLine } from "./Skeletons";
+
+const shares = (micro: number) => (micro / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 2 });
+
+/** The chance of Yes, from what one share of the held side is worth now. */
+function yesChance(read: PositionRead, side: PmSide): number | undefined {
+  if (read.amount <= 0) return undefined;
+  const price = read.worth / read.amount;
+  return side === "yes" ? price : 1 - price;
+}
+
+/** A Player's position, drawn as the market card it was bought on: the side, the shares, what they are worth, Claim. */
+export function PositionCard({
+  market,
+  title,
+  side,
+  read,
+  now,
+  claim,
+  busy,
+  canClaim,
+  error,
+  onClaim,
+  loan,
+}: {
+  market: string;
+  title: string;
+  side: PmSide;
+  read: PositionRead | undefined;
+  now: number;
+  claim?: string;
+  busy: boolean;
+  canClaim: boolean;
+  error?: string;
+  onClaim: () => void;
+  loan?: LoanRef;
+}) {
+  const { short, category } = marketDisplay({ market, title }, now);
+  const won = read !== undefined && sideWon(side, read.winner);
+  const chance = read && read.winner === 0 ? yesChance(read, side) : undefined;
+  const meta = !read
+    ? undefined
+    : read.winner !== 0
+      ? "Ended"
+      : now >= read.end
+        ? "Waiting for the result"
+        : `Closes in ${closesCountdown(read.end, now)}`;
+  return (
+    <li className="mk pos-card" aria-busy={read ? undefined : true}>
+      <Link className="mk-open" href={marketPath(market)}>
+        <MarketPicture category={category} />
+        <span className="mk-title">{short}</span>
+        <span className="mk-meta">{meta ?? <SkLine width="40%" />}</span>
+      </Link>
+      <span className="mk-odds">
+        {!read ? (
+          <span className="mk-chance">
+            <SkLine width="2.2em" />
+          </span>
+        ) : read.winner === 0 ? (
+          chance !== undefined && (
+            <>
+              <span className="mk-chance">{chancePercent(chance)}</span>
+              <span className="mk-chance-word">chance</span>
+            </>
+          )
+        ) : (
+          <span className={`pos-card-result ${won ? "tone-profit" : "muted"}`}>
+            {won ? (read.amount > 0 ? "Won" : "Claimed") : "Lost"}
+          </span>
+        )}
+      </span>
+      <p className="pos-card-foot">
+        <span className={`pos-card-side ${side}`}>{side === "yes" ? "Yes" : "No"}</span>
+        {read && (
+          <span className="pos-card-shares">
+            {shares(read.amount)} shares · worth {formatUsdc(BigInt(read.worth))}
+          </span>
+        )}
+        {loan && (
+          <Link className="pos-card-loan" href={betPath(loan)}>
+            From a Loan
+          </Link>
+        )}
+      </p>
+      {won && read.amount > 0 && (
+        <Button variant="primary" className="pos-card-claim" disabled={busy || !canClaim} onClick={onClaim}>
+          {busy ? "Claiming…" : `Claim ${formatUsdc(BigInt(read.amount))}`}
+        </Button>
+      )}
+      {claim && (
+        <p className="pos-card-note">
+          <ExplorerLink signature={claim} network={NETWORK} what="winning payout" />
+        </p>
+      )}
+      {error && (
+        <p className="pos-card-note" role="alert">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}

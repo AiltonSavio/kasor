@@ -858,26 +858,36 @@ a.btn {
   font-weight: 500;
 }
 
-.steps-trade {
+.trade-status-block {
   margin-top: 10px;
   font-size: 14px;
   font-weight: 500;
 }
 
-.steps-trade ol {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 6px;
+.trade-status {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 6px 14px;
-  color: var(--muted);
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-weight: 600;
 }
 
-.steps-trade li.done {
-  color: var(--ink);
-  font-weight: 700;
+.trade-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--steel);
+}
+
+.trade-status.open::before {
+  background: var(--profit);
+}
+
+.trade-status.requested::before {
+  background: var(--brass-pale);
 }
 
 .center {
@@ -2508,6 +2518,15 @@ p > .btn.text:first-child {
   margin-left: -8px;
 }
 
+.terms-guides {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
 .terms-list {
   margin: 0;
   padding-left: 22px;
@@ -2669,6 +2688,13 @@ p > .btn.text:first-child {
   outline-offset: 2px;
 }
 
+button.back-arrow {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
 .pack-page-main {
   display: grid;
   justify-items: center;
@@ -2677,12 +2703,13 @@ p > .btn.text:first-child {
   padding-bottom: 24px;
 }
 
+/* Before the page measures them (a skeleton drawn by the server), the stage's top and the bar's height are those of a pack with a one-line name on a 390x844 phone. */
 .pack-stage {
   --art-gap: 46px;
   --art-room: calc(
     100svh -
-    var(--stage-top, 330px) -
-    var(--action-h, 150px) -
+    var(--stage-top, 227px) -
+    var(--action-h, 168px) -
     var(--art-gap) -
     var(--art-peek, 0px)
   );
@@ -3239,13 +3266,49 @@ body:has(.pinned-bar) {
   margin-top: 14px;
 }
 
+/* As tall as the Owned section's sort control, so the skeleton's headings and every real one match. */
 .yours-heading {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 4px;
+  min-height: 44px;
+  margin: 0 0 14px;
   font-weight: 800;
   font-size: 20px;
+}
+
+.yours-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
+.yours-heading-row .yours-heading {
+  margin: 0;
+}
+
+.owned-sort select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-button);
+  background: var(--tile)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239db1c6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 12px center;
+  color: var(--ink);
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: 15px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.owned-sort select:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
 }
 
 .yours-count {
@@ -3422,12 +3485,6 @@ body:has(.pinned-bar) {
 .source {
   font-size: 13px;
   font-weight: 500;
-}
-
-.standing {
-  margin: 0;
-  font-weight: 700;
-  font-size: 16px;
 }
 
 .line-row.bare {
@@ -5772,9 +5829,9 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   background: var(--glass);
   box-shadow: 0 14px 36px rgb(0 0 0 / 0.6);
   color: var(--ice);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.4;
   text-align: left;
   letter-spacing: 0;
   text-transform: none;
@@ -5810,6 +5867,19 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
 .inside-line .info,
 .ticket-line-text .info {
   margin-left: 4px;
+}
+
+/* The (i) fits inside the facts line, so a pack with one and the skeleton, which has none, draw the line the same height. */
+.pack-facts .info {
+  vertical-align: top;
+}
+
+.pack-facts .info-btn {
+  height: 21px;
+}
+
+.pack-facts .info-btn::after {
+  inset: -12px -10px;
 }
 
 .sk {
@@ -7441,6 +7511,10 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 16px;
 }
 
+.ticket-under {
+  display: contents;
+}
+
 .card-wait {
   position: fixed;
   inset: 0 0 auto;
@@ -8810,15 +8884,43 @@ html[data-unpinned] .tabbar {
 
 .predictions-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px 20px;
 }
 
-.predictions-balance {
-  font-weight: 800;
-  font-size: 20px;
+.positions-link {
+  flex: none;
+  gap: 8px;
+}
+
+.positions-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: rgb(157 177 198 / 0.18);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+.positions-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -10px;
+}
+
+.positions-none {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.positions-none > * {
+  margin: 0;
 }
 
 .pb {
@@ -9009,7 +9111,7 @@ html[data-unpinned] .tabbar {
 
 .mk.lead .mk-pic {
   grid-column: 2;
-  grid-row: 1 / 3;
+  grid-row: 1 / 4;
   width: 100%;
   height: 190px;
   border-radius: 0;
@@ -9045,7 +9147,7 @@ html[data-unpinned] .tabbar {
 
 .mk.lead .mk-odds {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 3;
   grid-auto-flow: column;
   justify-content: start;
   align-items: baseline;
@@ -9058,13 +9160,12 @@ html[data-unpinned] .tabbar {
 
 .mk.lead .mk-sides {
   grid-column: 1 / -1;
-  grid-row: 3;
+  grid-row: 4;
 }
 
 .mk.lead .mk-meta {
-  grid-column: 1 / -1;
-  grid-row: 4;
-  margin-top: 8px;
+  grid-column: 1;
+  grid-row: 2;
 }
 
 .mk-skeleton .mk .mk-open {
@@ -9125,73 +9226,72 @@ html[data-unpinned] .tabbar {
   font-weight: 700;
 }
 
-.pos-sub .tone-profit,
-.pos-state.tone-profit {
+.pos-section {
+  display: grid;
+  gap: 10px;
+}
+
+.pos-card-result {
+  font-weight: 800;
+  font-size: 22px;
+}
+
+.pos-card-result.tone-profit {
   color: var(--profit);
 }
 
-.pos-sub .tone-loss {
-  color: var(--loss);
-}
-
-.pos-section {
-  display: grid;
-  gap: 4px;
-}
-
-.pos-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pos-row {
+.pos-card-foot {
+  grid-column: 1 / -1;
+  grid-row: 3;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border-top: 1px solid var(--hairline);
+  gap: 6px 10px;
+  margin: 8px 0 0;
+  color: var(--steel);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
-.pos-main {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.pos-title {
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-
-.pos-sub {
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.pos-side {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
-  flex: none;
-}
-
-.pos-state {
+.pos-card-side {
+  padding: 2px 10px;
+  border: 1px solid currentcolor;
+  border-radius: 6px;
   font-weight: 700;
 }
 
+.pos-card-side.yes {
+  color: var(--profit);
+}
+
+.pos-card-side.no {
+  color: var(--loss);
+}
+
+.pos-card-loan {
+  position: relative;
+  margin-left: auto;
+  color: var(--brass-pale);
+}
+
+.pos-card-loan::after {
+  content: "";
+  position: absolute;
+  inset: -14px -6px;
+}
+
+.pos-card-claim {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  margin-top: 8px;
+}
+
+.pos-card-note {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+}
+
 @media (min-width: 1024px) {
-  .predictions-head {
-    justify-content: flex-start;
-  }
-
-  .predictions-balance {
-    color: var(--steel);
-    font-weight: 400;
-  }
-
   :where(.pb-list:not(.home-markets-list)) > .mk:not(.lead) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
@@ -9216,15 +9316,7 @@ html[data-unpinned] .tabbar {
   }
 
   .mk.lead .mk-pic {
-    grid-row: 1 / 4;
-  }
-
-  .pos-row {
-    padding: 12px 16px;
-    border: 1px solid var(--tile-line);
-    border-radius: 14px;
-    background: var(--tile);
-    margin-top: 10px;
+    grid-row: 1 / 5;
   }
 }
 
@@ -9626,13 +9718,20 @@ html[data-unpinned] .tabbar {
 
 .bet-sheet {
   display: grid;
+  gap: clamp(6px, 1.4svh, 12px);
+}
+
+.bs-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 12px;
 }
 
 .bs-side {
   margin: 0;
   font-weight: 800;
-  font-size: 30px;
+  font-size: clamp(22px, 4svh, 30px);
   font-variant-numeric: tabular-nums;
 }
 
@@ -9647,14 +9746,16 @@ html[data-unpinned] .tabbar {
 .bs-balance {
   margin: 0;
   color: var(--steel);
-  text-align: center;
+  font-size: 15px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .bs-amount {
   display: block;
   font-weight: 800;
-  font-size: 56px;
-  line-height: 1.1;
+  font-size: clamp(36px, 7svh, 56px);
+  line-height: 1.08;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -9672,6 +9773,32 @@ html[data-unpinned] .tabbar {
   gap: 8px;
 }
 
+.bs-keys .bs-key {
+  position: relative;
+  min-height: clamp(40px, 6svh, 48px);
+}
+
+/* A short phone draws the keys under 44 px; the 8 px between rows is theirs to take. */
+.bs-keys .bs-key::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.bet-sheet:has(.bs-pay) {
+  gap: clamp(5px, 1svh, 12px);
+}
+
+.bet-sheet:has(.bs-pay) .bs-keys .bs-key {
+  min-height: clamp(36px, 5.4svh, 48px);
+}
+
+@media (max-width: 600px) {
+  .dialog:has(.bet-sheet) {
+    max-height: 96svh;
+  }
+}
+
 .bs-pays {
   display: flex;
   align-items: baseline;
@@ -9682,7 +9809,7 @@ html[data-unpinned] .tabbar {
 
 .bs-pays-label {
   color: var(--steel);
-  font-size: 19px;
+  font-size: clamp(16px, 2.8svh, 19px);
 }
 
 .bs-pays-value {
@@ -9693,7 +9820,7 @@ html[data-unpinned] .tabbar {
 
 .bs-pays-figure {
   font-weight: 800;
-  font-size: 34px;
+  font-size: clamp(26px, 4.6svh, 34px);
   font-variant-numeric: tabular-nums;
 }
 
@@ -10385,6 +10512,80 @@ button.split-seat:disabled {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.bs-pay .split-pay {
+  display: flex;
+  gap: 8px;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 2px var(--gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bs-pay .split-pay-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.bs-pay .split-pay-cards {
+  display: contents;
+}
+
+.bs-pay .split-pay-source {
+  flex: none;
+}
+
+.bs-pay .split-pay-wallet {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 0;
+  padding: 6px 14px;
+}
+
+.bs-pay .split-pay-card {
+  grid-template-columns: 30px auto;
+  grid-template-rows: auto auto;
+  justify-items: start;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  padding: 6px 12px 6px 8px;
+  text-align: left;
+}
+
+.bs-pay .split-pay-thumb {
+  grid-row: 1 / 3;
+  width: 30px;
+  margin: 0;
+}
+
+.bs-pay .split-pay-name {
+  font-size: 16px;
+}
+
+.bs-pay .split-pay-card .split-pay-name {
+  max-width: 9.5em;
+  font-size: 15px;
+  -webkit-line-clamp: 1;
+}
+
+.bs-pay .split-pay-amount,
+.bs-pay .split-pay-card .split-pay-amount {
+  font-size: 13px;
+}
+
+.bs-pay .split-pay-grade {
+  display: none;
+}
+
+.bet-sheet .split-pay-terms {
+  font-size: 14px;
 }
 
 .seat-ticket {

@@ -18,12 +18,13 @@ import { Info } from "./Info";
 import { chancePercent, MarketCard, MarketPicture, wholeCents } from "./MarketCard";
 import { MarketPanel } from "./MarketPanel";
 import { PinnedBar } from "./PinnedBar";
-import { useMarkets, useSecondTick } from "./PmMarkets";
 import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SweepText } from "./SweepText";
+import { useBetFunding } from "./useBetFunding";
 import { MAINNET, useFunds } from "./useFunds";
+import { useMarkets, useSecondTick } from "./useMarkets";
 import { useWallet } from "./WalletContext";
 
 export type MarketState =
@@ -181,7 +182,6 @@ export function MarketView({
   const open = state.kind === "open" && market.end > now;
   const { short, category } = marketDisplay(market, now);
   const yes = yesPrice(market, now);
-  const rule = market.rule;
   const rest = others.filter((m) => m.market !== market.market);
   const to = open ? now : market.end;
   const first = history?.line[0]?.at ?? market.start;
@@ -193,27 +193,7 @@ export function MarketView({
     <main className="cards-screen market-screen">
       <div className="ms-layout">
         <div className="ms-main">
-          <p className="ms-topline">
-            {back}
-            <span>{CATEGORY_WORD[category]}</span>
-            <span>{open ? `Closes in ${closesCountdown(market.end, now)}` : "Closed"}</span>
-          </p>
-          <div className="ms-head">
-            <MarketPicture category={category} className="ms-pic" />
-            <h1 className="ms-title">{short}</h1>
-            {open ? (
-              <p className="ms-chance">
-                <span className="ms-chance-figure">
-                  <SweepText>{chancePercent(yes)}</SweepText>
-                </span>
-                <span className="ms-chance-word">chance</span>
-              </p>
-            ) : (
-              <p className={`ms-result ${RESULT[market.winner]?.tone ?? "waiting"}`}>
-                {(RESULT[market.winner] ?? RESULT[0])?.words}
-              </p>
-            )}
-          </div>
+          <MarketHead market={market} now={now} open={open} back={back} />
           {placed && (
             <p className="ms-placed" role="status">
               Bet placed <ExplorerLink signature={placed} network={NETWORK} what="bet" />
@@ -255,24 +235,7 @@ export function MarketView({
               </div>
             </section>
           )}
-          <section className="ms-rule" aria-labelledby="ms-rule-heading">
-            <h2 id="ms-rule-heading" className="predict-heading">
-              Rules
-            </h2>
-            {rule && <p className="ms-rule-text">{rule.text}</p>}
-            <details className="mk-rule">
-              <summary>Show more</summary>
-              <p className="mk-question">{market.title}</p>
-              {rule && (
-                <p className="rule-line">
-                  <a className="rule-check" href={rule.verifyUrl} target="_blank" rel="noreferrer">
-                    Check it
-                  </a>
-                  <Info label="where the data comes from">Data from {rule.source}.</Info>
-                </p>
-              )}
-            </details>
-          </section>
+          <MarketRules market={market} />
           {yours}
           {history && history.activity.length > 0 && (
             <section className="ms-activity" aria-labelledby="ms-activity-heading">
@@ -331,6 +294,74 @@ export function MarketView({
         </PinnedBar>
       )}
     </main>
+  );
+}
+
+/** The market's top: back, category, closing time, picture, title and chance (or result). The market's screen and the trade ticket share it. */
+export function MarketHead({
+  market,
+  now,
+  open,
+  back,
+  heading: Heading = "h1",
+}: {
+  market: Market;
+  now: number;
+  open: boolean;
+  back: ReactNode;
+  heading?: "h1" | "h2";
+}) {
+  const { short, category } = marketDisplay(market, now);
+  return (
+    <>
+      <p className="ms-topline">
+        {back}
+        <span>{CATEGORY_WORD[category]}</span>
+        <span>{open ? `Closes in ${closesCountdown(market.end, now)}` : "Closed"}</span>
+      </p>
+      <div className="ms-head">
+        <MarketPicture category={category} className="ms-pic" />
+        <Heading className="ms-title">{short}</Heading>
+        {open ? (
+          <p className="ms-chance">
+            <span className="ms-chance-figure">
+              <SweepText>{chancePercent(yesPrice(market, now))}</SweepText>
+            </span>
+            <span className="ms-chance-word">chance</span>
+          </p>
+        ) : (
+          <p className={`ms-result ${RESULT[market.winner]?.tone ?? "waiting"}`}>
+            {(RESULT[market.winner] ?? RESULT[0])?.words}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The short rule in the body; the full question, "Check it" and the data source behind "Show more". */
+export function MarketRules({ market, heading: Heading = "h2" }: { market: Market; heading?: "h2" | "h3" }) {
+  const rule = market.rule;
+  const id = `ms-rule-heading-${market.market}`;
+  return (
+    <section className="ms-rule" aria-labelledby={id}>
+      <Heading id={id} className="predict-heading">
+        Rules
+      </Heading>
+      {rule && <p className="ms-rule-text">{rule.text}</p>}
+      <details className="mk-rule">
+        <summary>Show more</summary>
+        <p className="mk-question">{market.title}</p>
+        {rule && (
+          <p className="rule-line">
+            <a className="rule-check" href={rule.verifyUrl} target="_blank" rel="noreferrer">
+              Check it
+            </a>
+            <Info label="where the data comes from">Data from {rule.source}.</Info>
+          </p>
+        )}
+      </details>
+    </section>
   );
 }
 
@@ -407,8 +438,10 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
   useEffect(() => {
     if (arrivedWith && !window.matchMedia(WIDE).matches) setSheet({ side: arrivedWith, open: true });
   }, [arrivedWith]);
+  const funding = useBetFunding(market, now);
   const betting = {
     now,
+    funding,
     wallet: wallet !== undefined,
     balance: wallet ? balance : undefined,
     connect: openConnect,

@@ -2,15 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { formatDeadline, type Limits, summarise } from "@/lib/borrow";
-import { tileName } from "@/lib/cardName";
+import { pressOnArrival } from "@/lib/arrivalPress";
+import type { Limits } from "@/lib/borrow";
 import { readLimits, usdcBalance } from "@/lib/chain";
-import type { Reveal } from "@/lib/flow";
-import { formatOwed, formatUsdc } from "@/lib/money";
+import { formatUsdc } from "@/lib/money";
 import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
-import { type PayOptions, type PaySource, payOptions } from "@/lib/packSplit/pay";
-import { pressOnArrival } from "@/lib/packSplit/seatPress";
+import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
 import { FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
@@ -18,7 +16,7 @@ import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
 import { useYours } from "@/lib/useYours";
 import { Button } from "./Button";
-import { CardImage } from "./CardImage";
+import { BorrowTerms, PayWith } from "./PayWith";
 import { SplitIcon } from "./SplitIcon";
 import { useWallet } from "./WalletContext";
 
@@ -214,11 +212,15 @@ export function SplitPanel({
           disabled={busy}
           onClick={() => {
             const card = borrowWith.reveal.card.address;
-            pressOnArrival(card, seat, {
-              price,
-              imageUrl: borrowWith.reveal.card.imageUrl,
-              name: borrowWith.reveal.card.name,
-            });
+            pressOnArrival(
+              card,
+              { tab: "seat", ...seat },
+              {
+                price,
+                imageUrl: borrowWith.reveal.card.imageUrl,
+                name: borrowWith.reveal.card.name,
+              },
+            );
             router.push(ticketPath(card, { tab: "seat", ...seat }));
           }}
         >
@@ -250,99 +252,5 @@ export function SplitPanel({
         </span>
       </p>
     </div>
-  );
-}
-
-function PayWith({
-  pay,
-  balance,
-  failed,
-  onRetry,
-  reading,
-  disabled,
-  onPick,
-}: {
-  pay: PayOptions | undefined;
-  balance: bigint | undefined;
-  failed: string | undefined;
-  onRetry: () => void;
-  reading: boolean;
-  disabled: boolean;
-  onPick: (source: PaySource) => void;
-}) {
-  const chosen = pay?.chosen;
-  const short = pay !== undefined && !pay.wallet.enough && balance !== undefined;
-  return (
-    <fieldset className="split-pay" aria-label="Pay with">
-      <legend className="split-pay-label">Pay with</legend>
-      <button
-        type="button"
-        className={`split-pay-source split-pay-wallet${chosen?.kind === "wallet" ? " on" : ""}`}
-        aria-pressed={chosen?.kind === "wallet"}
-        disabled={disabled || short}
-        onClick={() => onPick({ kind: "wallet" })}
-      >
-        <span className="split-pay-name">Wallet</span>
-        <span className="split-pay-amount">{balance !== undefined ? formatUsdc(balance) : "…"}</span>
-        {short ? <span className="split-pay-note">Not enough</span> : null}
-      </button>
-      {failed ? (
-        <div className="split-pay-status">
-          <p className="error" role="alert">
-            {failed}
-          </p>
-          <Button size="chip" onClick={onRetry}>
-            Try again
-          </Button>
-        </div>
-      ) : reading || !pay ? (
-        <p className="muted split-pay-status">Reading your Cards…</p>
-      ) : pay.cards.length === 0 ? null : (
-        <div className="split-pay-cards">
-          {pay.cards.map(({ reveal, max }) => {
-            const on = chosen?.kind === "card" && chosen.card === reveal.card.address;
-            const title = tileName(reveal.card.name);
-            return (
-              <button
-                key={reveal.card.address}
-                type="button"
-                className={`split-pay-source split-pay-card${on ? " on" : ""}`}
-                aria-pressed={on}
-                disabled={disabled}
-                onClick={() => onPick({ kind: "card", card: reveal.card.address })}
-              >
-                {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
-                <span className="split-pay-thumb">
-                  <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
-                </span>
-                <span className="split-pay-name">{title.name}</span>
-                <span className="split-pay-amount">up to {formatUsdc(max)}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </fieldset>
-  );
-}
-
-function BorrowTerms({
-  reveal,
-  limits,
-  price,
-}: {
-  reveal: Reveal;
-  limits: Limits | undefined;
-  price: bigint;
-}) {
-  if (!limits) return null;
-  const now = BigInt(Math.floor(Date.now() / 1000));
-  const windowEnd = reveal.buybackEndsAt ? BigInt(Math.floor(reveal.buybackEndsAt.getTime() / 1000)) : 0n;
-  const terms = summarise({ principal: price, buyback: reveal.buyback, leverage: 1, now, windowEnd, limits });
-  return (
-    <p className="split-pay-terms">
-      Borrow {formatPrice(price)} · fee {formatOwed(terms.fee)}
-      {terms.deadline.ok ? ` · repay by ${formatDeadline(terms.deadline.deadline)}` : ""}
-    </p>
   );
 }

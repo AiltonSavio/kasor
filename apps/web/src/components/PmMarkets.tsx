@@ -1,103 +1,26 @@
 "use client";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
 import { formatExact, formatOwed, formatUsdc } from "@/lib/money";
-import { closesCountdown, offeredOnLoan } from "@/lib/pm/bets";
-import { type Market, marketQuote, type Network, type PmPick, yesPrice } from "@/lib/pm/market";
+import { offeredOnLoan } from "@/lib/pm/bets";
+import { type Market, marketQuote, type Network, type PmPick, sidePrice } from "@/lib/pm/market";
 import { gapWords, pmGapSecondsFor } from "@/lib/predict/switches";
 import { defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
 import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
-import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
+import { MarketCard, wholeCents } from "./MarketCard";
+import { MarketHead, MarketRules } from "./MarketScreen";
 import { NoMarkets } from "./NoMarkets";
 import { PinnedBar } from "./PinnedBar";
-import { AnswerKey, MarketRow } from "./PredictionPanel";
-import { SkLine } from "./Skeletons";
+import { MarketsSkeleton } from "./PredictionsBoard";
+import { useMarkets, useSecondTick } from "./useMarkets";
 
 type Selection = Extract<TicketSelection, { tab: "predictions" }>;
-type Feed = { markets: Market[]; closed?: string[] };
 const label = { yes: "Yes", no: "No" };
-const cents = (price: number) => `${(price * 100).toFixed(1)}¢`;
 
-export function RuleLine({
-  market,
-  withSource,
-  sourceInfo,
-}: {
-  market: Market;
-  withSource?: boolean;
-  sourceInfo?: boolean;
-}) {
-  const rule = market.rule;
-  if (!rule) return null;
-  return (
-    <p className="rule-line">
-      <span className="rule-text">{rule.text}</span>{" "}
-      {withSource && <span className="rule-source">Data from {rule.source}. </span>}
-      <a className="rule-check" href={rule.verifyUrl} target="_blank" rel="noreferrer">
-        Check it
-      </a>
-      {sourceInfo && <Info label="where the data comes from">Data from {rule.source}.</Info>}
-    </p>
-  );
-}
-
-export function useSecondTick(live: boolean) {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [live]);
-}
-
-export function useMarkets(fixture?: Market[]) {
-  const [feed, setFeed] = useState<Feed>();
-  const [failed, setFailed] = useState(false);
-  const retryNow = useRef<() => void>(undefined);
-  useEffect(() => {
-    if (fixture) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let reading = false;
-    async function refresh() {
-      if (reading) return;
-      reading = true;
-      clearTimeout(timer);
-      try {
-        const res = await fetch("/api/pm/markets", { signal: controller.signal, cache: "no-store" });
-        if (!res.ok) throw new Error();
-        const data: Feed = await res.json();
-        if (!controller.signal.aborted) {
-          setFeed(data);
-          setFailed(false);
-        }
-      } catch {
-        if (!controller.signal.aborted) setFailed(true);
-      } finally {
-        reading = false;
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 10_000);
-      }
-    }
-    retryNow.current = () => {
-      void refresh();
-    };
-    void refresh();
-    return () => {
-      retryNow.current = undefined;
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [fixture]);
-  return {
-    feed: fixture ? { markets: fixture } : feed,
-    failed,
-    retry: () => retryNow.current?.(),
-  };
-}
-
+/** The trade ticket's Predictions tab: the Predictions screen's market cards, then the chosen market as its screen draws it. */
 export function PmMarkets({
   selection,
   onSelect,
@@ -113,6 +36,7 @@ export function PmMarkets({
   onBackToPerps,
   fixture,
   network = NETWORK,
+  press,
 }: {
   selection: Selection;
   onSelect: (next: Selection) => void;
@@ -128,6 +52,11 @@ export function PmMarkets({
   onBackToPerps?: () => void;
   fixture?: Market[];
   network?: Network;
+  /**
+   * A bet chosen on the market's own sheet, to be placed with a Loan from this Card: the ticket presses Place bet
+   * once this market, side and amount are on it, or hands the Player the ticket as it is if something stops it.
+   */
+  press?: { amount: bigint; used: () => void };
 }) {
   const marketTime = () => (fixture ? ticketTime : Math.floor(Date.now() / 1000));
   useSecondTick(!fixture);
@@ -155,6 +84,40 @@ export function PmMarkets({
     }
   }, [market, missing, closed, busy, onSelect]);
 
+  const terms = (() => {
+    if (market && side && amount !== undefined) {
+      try {
+        return marketQuote(market, side, Number(amount), now);
+      } catch {
+        return undefined;
+      }
+    }
+  })();
+  const placeBet = () => {
+    if (!market || !side || !terms) return;
+    if (market.end <= marketTime()) {
+      setClosedNotice(true);
+      onSelect(defaultPredictions);
+      return;
+    }
+    onBuy({ market: market.market, side, minimum: terms.minimum, title: market.title, end: market.end });
+  };
+  const pressed = useRef(false);
+  const settlePress = useEffectEvent((place: boolean) => {
+    pressed.current = true;
+    press?.used();
+    if (place) placeBet();
+  });
+  useEffect(() => {
+    if (!press || pressed.current || !markets) return;
+    if (!market || !side) {
+      if (!selected || missing) settlePress(false);
+      return;
+    }
+    if (busy) return;
+    settlePress(!disabled && !failed && !!terms && amount === press.amount);
+  }, [press, markets, market, side, selected, missing, busy, disabled, failed, terms, amount]);
+
   const error = failed && (
     <div className="predict-list">
       <p role="alert">
@@ -166,53 +129,28 @@ export function PmMarkets({
     </div>
   );
   if (!feed && failed) return error;
-  if (!feed)
-    return (
-      <section aria-busy="true" aria-label="Loading markets" className="predict-list">
-        <h2 className="predict-heading">
-          <span className="visually-hidden">Loading markets</span>
-          <SkLine width="8em" />
-        </h2>
-        <ul className="predict-rows" aria-hidden="true">
-          {["78%", "64%", "85%"].map((width) => (
-            <li className="predict-row" key={width}>
-              <div className="predict-row-main">
-                <SkLine width={width} />
-                <SkLine width="45%" />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
+  if (!feed) return <MarketsSkeleton chips={false} />;
   if (!market)
     return (
-      <div className="predict-list">
+      <div className="predict-list pm-markets-list">
         {error}
         {(closed || closedNotice) && <p role="status">Your selected market has closed.</p>}
         {markets?.length ? (
           <>
             <h2 className="predict-heading">Choose a market</h2>
-            <ul className="predict-rows">
-              {markets.map((m) => (
-                <MarketRow
+            <ul className="pb-list">
+              {markets.map((m, i) => (
+                <MarketCard
                   key={m.market}
-                  title={m.title}
-                  footer={<RuleLine market={m} />}
+                  market={m}
+                  now={now}
+                  lead={i === 0}
                   disabled={busy}
-                  onSelect={() => {
+                  onOpen={(side) => {
                     setClosedNotice(false);
-                    onSelect({ tab: "predictions", market: m.market });
+                    onSelect({ tab: "predictions", market: m.market, ...(side ? { side } : {}) });
                   }}
-                >
-                  <span className="predict-row-meta">
-                    <span className="predict-chip">
-                      Closes in {closesCountdown(m.end, now)} · {formatDeadline(BigInt(m.end))}
-                    </span>
-                    <span className="predict-price tone-profit">Yes {cents(yesPrice(m, now))}</span>
-                    <span className="predict-price">No {cents(1 - yesPrice(m, now))}</span>
-                  </span>
-                </MarketRow>
+                />
               ))}
             </ul>
           </>
@@ -232,49 +170,43 @@ export function PmMarkets({
         )}
       </div>
     );
-  const yes = yesPrice(market, now);
-  const terms = (() => {
-    if (side && amount !== undefined) {
-      try {
-        return marketQuote(market, side, Number(amount), now);
-      } catch {
-        return undefined;
-      }
-    }
-  })();
   return (
     <section className="predict-detail pm-markets" aria-label="Predictions">
       {!side && error}
-      <div className="predict-nav">
-        <Button
-          variant="quiet"
-          size="text"
-          className="predict-back"
-          disabled={busy}
-          onClick={() => onSelect(defaultPredictions)}
-        >
-          ‹ All markets
-        </Button>
-      </div>
-      <div className="predict-outcomes">
-        <h2 className="predict-question">{market.title}</h2>
-        <p className="predict-subline">
-          Closes in {closesCountdown(market.end, now)} · {formatDeadline(BigInt(market.end))}
-        </p>
-        <RuleLine market={market} withSource />
-        <fieldset className="answer-keys" aria-label="Your answer">
-          {(["yes", "no"] as const).map((s) => (
-            <AnswerKey
-              key={s}
-              label={label[s]}
-              price={cents(s === "yes" ? yes : 1 - yes)}
-              on={side === s}
-              disabled={busy}
-              onClick={() => onSelect({ ...selection, side: s })}
-            />
-          ))}
-        </fieldset>
-      </div>
+      <MarketHead
+        market={market}
+        now={now}
+        open
+        heading="h2"
+        back={
+          <button
+            type="button"
+            className="back-arrow ms-back"
+            disabled={busy}
+            aria-label="All markets"
+            onClick={() => onSelect(defaultPredictions)}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+          </button>
+        }
+      />
+      <fieldset className="bp-sides pm-sides">
+        <legend className="visually-hidden">Your answer</legend>
+        {(["yes", "no"] as const).map((s) => (
+          <Button
+            key={s}
+            size="compact"
+            variant={s === side ? (s === "yes" ? "up" : "down") : "secondary"}
+            aria-pressed={s === side}
+            disabled={busy}
+            onClick={() => onSelect({ ...selection, side: s })}
+          >
+            {label[s]} {wholeCents(sidePrice(market, s, now))}
+          </Button>
+        ))}
+      </fieldset>
       {side && (
         <>
           {amountArea}
@@ -318,21 +250,7 @@ export function PmMarkets({
                 className="place-bet"
                 sweep
                 disabled={disabled || failed || !terms}
-                onClick={() => {
-                  if (market.end <= marketTime()) {
-                    setClosedNotice(true);
-                    onSelect(defaultPredictions);
-                    return;
-                  }
-                  if (terms)
-                    onBuy({
-                      market: market.market,
-                      side,
-                      minimum: terms.minimum,
-                      title: market.title,
-                      end: market.end,
-                    });
-                }}
+                onClick={placeBet}
               >
                 {amount !== undefined ? `Place bet · ${formatUsdc(amount)}` : "Place bet"}
               </Button>
@@ -340,6 +258,7 @@ export function PmMarkets({
           </PinnedBar>
         </>
       )}
+      <MarketRules market={market} heading="h3" />
     </section>
   );
 }

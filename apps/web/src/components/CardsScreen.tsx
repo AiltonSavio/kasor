@@ -11,8 +11,7 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatCents, formatOwedCents } from "@/lib/money";
-import type { ClosedSides } from "@/lib/pm/holdings";
-import { listsClosedPosition, positionsFor, remembered } from "@/lib/pm/position";
+import { remembered } from "@/lib/pm/position";
 import { cents, positionState } from "@/lib/position";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
 import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
@@ -33,11 +32,11 @@ import { Button } from "./Button";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
 import { PendingPacks } from "./PendingPacks";
-import { PmWalletPositions } from "./PmWalletPositions";
 import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { SplitSeats } from "./SplitSeats";
 import { Tile } from "./Tile";
+import { useWalletHoldings } from "./useWalletHoldings";
 import { WalletCollect } from "./WalletCollect";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
@@ -116,6 +115,8 @@ export function CardsScreen() {
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
   const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
+  /** The Cards whose bet has been read at least once: a read may find no figure, and then nothing is shown. */
+  const [betsRead, setBetsRead] = useState<Record<string, true>>({});
   const [practiceDone, setPracticeDone] = useState<Record<string, boolean>>({});
 
   const refreshClaim = useCallback(async () => {
@@ -183,6 +184,7 @@ export function CardsScreen() {
         if (cancelled) return;
         const pnl = r.figures.pnlUsd;
         setBetPnl((c) => withBetMark(c, card, pnl));
+        setBetsRead((c) => (c[card] ? c : { ...c, [card]: true }));
         setPracticeDone((c) => ({ ...c, [card]: stored.kind === "stand-in" && betIsOver(r.state) }));
       }
     };
@@ -202,7 +204,7 @@ export function CardsScreen() {
   }, [betCards]);
 
   const owner = wallet?.address;
-  const [walletSides, setWalletSides] = useState<{ owner: string; closed: ClosedSides }>();
+  const holdings = useWalletHoldings(owner);
   const loose: PlacedBet[] = useMemo(
     () =>
       owner && yours
@@ -272,8 +274,8 @@ export function CardsScreen() {
           owed: item.loan.principal + item.loan.fee,
           deadline: item.loan.deadline,
           pnl: undefined,
-          over:
-            !!pm.claim || (walletSides?.owner === owner && !!walletSides?.closed[`${pm.market}:${pm.side}`]),
+          reading: false,
+          over: !!pm.claim || !!holdings?.closed[`${pm.market}:${pm.side}`],
           question: pm.title,
           outcome: { label: pm.side.toUpperCase(), tone: outcomeTone(pm.side) },
         });
@@ -283,6 +285,7 @@ export function CardsScreen() {
           ...base,
           kind: "bet",
           pnl: betPnl[item.card.address],
+          reading: !betsRead[item.card.address],
           practiceResult: practiceDone[item.card.address] === true,
           owed: item.loan.principal + item.loan.fee,
           question: sum.title,
@@ -302,11 +305,13 @@ export function CardsScreen() {
           deadline: item.loan.deadline,
         });
       } else {
+        const held = item.loan.state !== "drawn";
         out.push({
           ...base,
           kind: "owned",
-          status: item.loan.state === "drawn" ? "On loan" : "Deposited, nothing owed",
+          status: held ? "Held, nothing borrowed" : "On loan",
           grade: GRADE.exec(item.card.name)?.[0],
+          windowEndsAt: held && item.buyback?.available ? item.buyback.expiresAt : undefined,
         });
       }
     }
@@ -322,28 +327,6 @@ export function CardsScreen() {
       });
     }
     const sales = owner ? readSold(browserStore(), owner) : [];
-    for (const { ref, position } of owner ? positionsFor(owner) : []) {
-      if (yours.loans.some((l) => l.loan.card === ref.card && l.loan.loanNumber === ref.loanNumber)) continue;
-      const name =
-        out.find((row) => row.card === ref.card)?.name ??
-        sales.find((r) => r.card === ref.card)?.name ??
-        "Prediction";
-      const ended =
-        walletSides?.owner === owner ? walletSides?.closed[`${position.market}:${position.side}`] : undefined;
-      const over = !!position.claim || !!ended;
-      if (!listsClosedPosition(position, over, Math.floor(Date.now() / 1000))) continue;
-      out.push({
-        kind: "loose-bet",
-        ...ref,
-        name,
-        value: 0n,
-        question: position.title,
-        outcome: { label: position.side.toUpperCase(), tone: outcomeTone(position.side) },
-        pnl: undefined,
-        status: position.claim ? "Claimed" : (ended ?? "View position"),
-        over,
-      });
-    }
     for (const bet of loose) {
       const seen = looseReads[`${bet.card}:${bet.loanNumber}`];
       if (seen && !seen.shown) continue;
@@ -359,12 +342,13 @@ export function CardsScreen() {
         question: betSummary(bet).title,
         outcome: betOutcome(bet),
         pnl: seen?.read.figures.pnlUsd ?? undefined,
+        reading: !seen,
         status: seen ? betStatusWord(seen.read.state) : "Reading",
         over: seen ? betIsOver(seen.read.state) : false,
       });
     }
     return out;
-  }, [yours, prices, betPnl, practiceDone, loose, looseReads, owner, walletSides]);
+  }, [yours, prices, betPnl, betsRead, practiceDone, loose, looseReads, owner, holdings]);
 
   const [, setSoldTick] = useState(0);
   useEffect(() => {
@@ -443,7 +427,6 @@ export function CardsScreen() {
       <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
         {owner && <SplitSeats owner={owner} />}
-        {owner && <PmWalletPositions owner={owner} onRead={setWalletSides} />}
         {wallet && (
           <WalletCollect key={wallet.address} wallet={wallet} balance={claimable} refresh={refreshClaim} />
         )}

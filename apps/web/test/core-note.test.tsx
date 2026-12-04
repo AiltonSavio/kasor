@@ -54,10 +54,13 @@ describe("the pack screen's line about Cards that cannot be borrowed against", (
       COMPRESSED_SOME,
     );
   });
-  it("says nothing of it at 100% or when the share is not known (the (i) itself stays)", () => {
-    expect(note({ coreShare: 1, coreShareFrom: "pulls" })).not.toContain("borrow against");
-    expect(note({ coreShare: undefined })).not.toContain("borrow against");
-    expect(note({ coreShare: 1 })).toContain("info-btn");
+  it("is not there at all at 100% or when the share is not known", () => {
+    expect(note({ coreShare: 1, coreShareFrom: "pulls" })).toBe("");
+    expect(note({ coreShare: undefined })).toBe("");
+  });
+  it("holds only the borrow limit, not the common and epic figures the line already shows", () => {
+    const html = text(note({ coreShare: 0.947, coreShareFrom: "pulls" }));
+    expect(html).not.toMatch(/Common:|Epic:/);
   });
   it("warns about an observed unsupported pull without assigning it a frequency", () => {
     const html = note({ unsupportedObserved: true, compressedOnly: true });
@@ -69,7 +72,7 @@ describe("the pack screen's line about Cards that cannot be borrowed against", (
   it("is gone for a pack whose pulls are all Core or pNFT, and stays for a pack with compressed NFTs", () => {
     const odds = { common: 0.8, uncommon: 0.15, rare: 0.04, epic: 0.01 };
     const allHeld = coreVerdict({ pulls: { supported: 50, unsupported: 0, unknown: 0 }, odds });
-    expect(note({ coreShare: allHeld.share, coreShareFrom: "pulls" })).not.toContain("borrow against");
+    expect(note({ coreShare: allHeld.share, coreShareFrom: "pulls" })).toBe("");
     const someNot = coreVerdict({
       pulls: { supported: 49, unsupported: 1, unknown: 0, compressed: 1 },
       odds,

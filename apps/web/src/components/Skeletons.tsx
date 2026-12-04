@@ -158,7 +158,6 @@ function PackInfoSkeleton() {
       </h1>
       <p className="pack-facts">
         <SkLine width="18.5em" />
-        <SkInfo />
       </p>
       <p className="pack-borrow">
         <SkLine width="17em" />
@@ -212,7 +211,6 @@ export function PackPageSkeleton() {
       </h1>
       <p className="pack-facts">
         <SkLine width="18.5em" />
-        <SkInfo />
       </p>
       <p className="pack-borrow">
         <SkLine width="17em" />
@@ -222,7 +220,6 @@ export function PackPageSkeleton() {
           <Skeleton className="sk-pack" />
         </div>
       </VaultStage>
-      <SplitCardSkeleton />
       <PackTabsSkeleton />
       <PinnedBar className="rip-bar">
         <RipButtonSkeleton />
@@ -282,10 +279,6 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
                 </div>
               ))}
             </div>
-            <p className="standing">
-              <SkLine width="18em" />
-              <SkLine width="7em" />
-            </p>
           </section>
           <div className="stat-tile wide window-tile">
             <span className="stat-label">Buyback Window</span>

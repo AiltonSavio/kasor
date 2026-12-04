@@ -1,8 +1,16 @@
 import { drawDeadline, drawFee } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
-import { cannotBorrowReason, plainAttestMessage, SEAT_GONE, TERMS_CHANGED } from "../attestMessages";
+import {
+  cannotBorrowReason,
+  PLAIN,
+  plainAttestMessage,
+  SEAT_GONE,
+  TAIL,
+  TERMS_CHANGED,
+} from "../attestMessages";
 import { drawLimit } from "../borrow";
 import { definitelyNotLanded, type LimitsRead, NotSent, transactionSignature } from "../chain";
+import type { PreflightAnswer } from "../draw";
 import { DRAW_TERMS_VERSION, type DrawCheckDeps } from "../drawCheck";
 import { readEmail } from "../emailField";
 import type { Reveal } from "../flow";
@@ -14,6 +22,7 @@ import type { ConfirmBet } from "../predictRun";
 import { DEPOSIT_ALLOWANCE_SECS, freshQuoteAt, freshQuoteReadyAt, QUOTE_READY_SECS } from "../quoteWait";
 import type { ChoiceOf, FollowUpKind, TicketChoice } from "../ticketChoice";
 import type { WaitProgress, WaitStep } from "../wait";
+import { limitSentence } from "../waitWords";
 import type { AppWallet } from "../wallet/types";
 import type { BorrowPorts } from "./ports";
 
@@ -41,6 +50,17 @@ export class BorrowStop extends Error {
 export const BORROWING_UNAVAILABLE =
   "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.";
 
+const CHECK_SLOW =
+  "The check before borrowing took too long to answer. Try again in a moment. Keep and Sell still work.";
+
+function notClearMessage(answer: Extract<PreflightAnswer, { unavailable: true }>): string {
+  if (answer.reason === "rate-limited")
+    return `${limitSentence(answer.retryAfterSecs)} Keep and Sell still work.`;
+  if (answer.reason === "preflight-timeout") return CHECK_SLOW;
+  const known = answer.cause === undefined ? undefined : PLAIN[answer.cause];
+  return known ? known + TAIL.beforeDeposit : BORROWING_UNAVAILABLE;
+}
+
 export const SEAT_NOT_TAKEN =
   "The seat was not taken, so nothing was borrowed: someone may have taken it first. Go back and pick another.";
 
@@ -64,6 +84,8 @@ export async function checkBeforeDeposit(
     reveal: Reveal;
     choice: Pick<TicketChoice, "principal" | "minDeadline" | "email">;
     now: bigint;
+    /** The Card is in its Custody, so the Attestor's own check is left to the Attestor. */
+    inCustody?: boolean;
   },
 ): Promise<Preflight> {
   const { limits, reveal, choice } = input;
@@ -108,13 +130,15 @@ export async function checkBeforeDeposit(
       cannotBorrow: true,
     };
   }
-  const answer = await ports.attestor.preflight({
-    player: input.player,
-    principal: choice.principal,
-    price: reveal.buyback,
-    card: reveal.card.address,
-  });
-  if (answer.refused && "unavailable" in answer) return { ok: false, message: BORROWING_UNAVAILABLE };
+  const answer: PreflightAnswer = input.inCustody
+    ? { refused: false }
+    : await ports.attestor.preflight({
+        player: input.player,
+        principal: choice.principal,
+        price: reveal.buyback,
+        card: reveal.card.address,
+      });
+  if (answer.refused && "unavailable" in answer) return { ok: false, message: notClearMessage(answer) };
   if (answer.refused && answer.reason === "attestor-not-configured") {
     return {
       ok: false,
@@ -192,15 +216,18 @@ export async function drawFor<K extends FollowUpKind>(
   const followUp = followUpOf(ports.followUps, request.choice);
   let choice = request.choice;
   const card = address(reveal.card.address);
-  const check = () =>
+  // The Attestor's check holds back a Deposit, so it is asked before one and again after a wait for a fresh price.
+  // A Card in its Custody has no Deposit left to hold back: the Attestor itself answers moments later.
+  const check = (inCustody: boolean) =>
     checkBeforeDeposit(ports, {
       player: wallet.address,
       limits,
       reveal,
       choice,
       now: BigInt(Math.floor(Date.now() / 1000)),
+      inCustody,
     });
-  let early = await check();
+  let early = await check(deposited);
   if (!early.ok) throw stopped(early);
   if (!deposited) {
     const kept = ports.custody.keptExpiry(card, Math.floor((clock.now() + offset()) / 1000));
@@ -210,7 +237,7 @@ export async function drawFor<K extends FollowUpKind>(
         : freshQuoteAt(kept, clock.now(), QUOTE_READY_SECS + DEPOSIT_ALLOWANCE_SECS, offset());
     if (at !== undefined) {
       await waitForFreshPrice("secure", at);
-      early = await check();
+      early = await check(false);
       if (!early.ok) throw stopped(early);
     }
   }

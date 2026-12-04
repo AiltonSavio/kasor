@@ -68,17 +68,23 @@ export const signDraw = (wallet: AppWallet, attested: string) => wallet.signTran
 export const sendDraw = (signed: Uint8Array, lastValidBlockHeight: bigint) =>
   sendAndConfirm(signed, lastValidBlockHeight);
 
+/** Why the check gave no clear answer: the server's limit, its outage, or no answer in time. */
+type NotClear =
+  | { reason: "rate-limited"; retryAfterSecs?: number }
+  | { reason: "preflight-unavailable"; cause?: string }
+  | { reason: "preflight-timeout" };
+
 export type PreflightAnswer =
   | { refused: false }
   | { refused: true; reason: string; message: string }
-  | { refused: true; unavailable: true; reason: "preflight-unavailable"; message: string };
+  | ({ refused: true; unavailable: true; message: string } & NotClear);
 
-const NOT_CLEAR: PreflightAnswer = {
+const notClear = (why: NotClear): PreflightAnswer => ({
   refused: true,
   unavailable: true,
-  reason: "preflight-unavailable",
   message: "",
-};
+  ...why,
+});
 
 const PREFLIGHT_TIMEOUT_MS = 8_000;
 
@@ -103,6 +109,13 @@ export async function askPreflight(
     });
     noteServerClock(res.headers.get("date"), sent, Date.now());
     if (res.status === 404) return { refused: false };
+    if (res.status === 429) {
+      const secs = Number(res.headers.get("retry-after"));
+      return notClear({
+        reason: "rate-limited",
+        ...(Number.isFinite(secs) && secs > 0 ? { retryAfterSecs: secs } : {}),
+      });
+    }
     const body = (await res.json()) as { ok?: unknown; kind?: unknown; reason?: unknown; message?: unknown };
     if (res.ok && body.ok === true) return { refused: false };
     if (
@@ -116,9 +129,12 @@ export async function askPreflight(
         message: typeof body.message === "string" ? body.message : "",
       };
     }
-    return NOT_CLEAR;
+    return notClear({
+      reason: "preflight-unavailable",
+      ...(typeof body.reason === "string" ? { cause: body.reason } : {}),
+    });
   } catch {
-    return NOT_CLEAR;
+    return notClear({ reason: controller.signal.aborted ? "preflight-timeout" : "preflight-unavailable" });
   } finally {
     clearTimeout(timer);
   }

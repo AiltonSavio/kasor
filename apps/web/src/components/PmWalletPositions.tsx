@@ -1,119 +1,65 @@
 "use client";
 
-import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { PublicKey } from "@solana/web3.js";
-import { useEffect, useState } from "react";
-import { showsNeverShown } from "@/lib/playerWords";
-import { ata, creatorMarkets, readMarket } from "@/lib/pm/client";
-import { marketDisplay } from "@/lib/pm/display";
-import { type ClosedSides, closedPositionSides, type Holding, unlinkedHoldings } from "@/lib/pm/holdings";
-import { positionsFor } from "@/lib/pm/position";
-import { builder, marketClient } from "@/lib/pm/settings";
+import type { HeldPosition, Holding } from "@/lib/pm/holdings";
 import { PmPosition } from "./PmPosition";
-import { PositionRow } from "./PositionRow";
+import { PositionCard } from "./PositionCard";
 import { usePmPosition } from "./usePmPosition";
+import { useWalletHoldings } from "./useWalletHoldings";
 
-export function HoldingRow({ position }: { position: Holding & { owner: string } }) {
-  const { read, claim, busy, error, claimWinnings, canClaim } = usePmPosition(position);
-  const now = Math.floor(Date.now() / 1000);
+/** One side the wallet holds, read from Solana and drawn as its market's card, with Claim once it has won. */
+export function HoldingCard({
+  position,
+}: {
+  position: Holding & Pick<HeldPosition, "loan"> & { owner: string };
+}) {
+  const { read, claim, busy, error, claimWinnings, canClaim } = usePmPosition(position, position.loan);
   return (
-    <PositionRow
-      title={marketDisplay(position, now).short}
+    <PositionCard
+      market={position.market}
+      title={position.title}
       side={position.side}
       read={read}
-      now={now}
+      now={Math.floor(Date.now() / 1000)}
       claim={claim}
       busy={busy}
       canClaim={canClaim}
       error={error}
       onClaim={claimWinnings}
+      loan={position.loan}
     />
   );
 }
 
 export function PmWalletPositions({
   owner,
-  onRead,
   rows,
   only,
   payoutHere = true,
 }: {
   owner: string;
   only?: string;
-  onRead?: (result: { owner: string; closed: ClosedSides }) => void;
   rows?: boolean;
   payoutHere?: boolean;
 }) {
-  const [result, setResult] = useState<{ owner: string; holdings: Holding[]; failed?: boolean }>();
-  useEffect(() => {
-    if (!builder) return;
-    const creator = builder;
-    let active = true;
-    async function read() {
-      try {
-        const client = await marketClient(),
-          key = new PublicKey(owner);
-        const [markets, tokens] = await Promise.all([
-          creatorMarkets(client, creator),
-          client.connection.getParsedTokenAccountsByOwner(key, { programId: TOKEN_PROGRAM_ID }),
-        ]);
-        const owned = new Set<string>();
-        for (const { account, pubkey } of tokens.value) {
-          const info = account.data.parsed.info;
-          if (info.tokenAmount.amount !== "0" && pubkey.equals(ata(new PublicKey(info.mint), key)))
-            owned.add(info.mint);
-        }
-        const sides = markets.map(({ publicKey, account }) => ({
-          market: publicKey.toBase58(),
-          title: readMarket(publicKey, account).title,
-          yes: account.yesMint.toBase58(),
-          no: account.noMint.toBase58(),
-          winner: account.winningSide,
-        }));
-        const shown = sides.filter(
-          (m) => !showsNeverShown(m.title) && (only === undefined || m.market === only),
-        );
-        const holdings = unlinkedHoldings(
-          shown,
-          owned,
-          positionsFor(owner)
-            .filter((p) => p.position.signature)
-            .map((p) => p.position),
-        );
-        if (active) {
-          setResult({ owner, holdings });
-          onRead?.({ owner, closed: closedPositionSides(sides, owned) });
-        }
-      } catch {
-        if (active) setResult({ owner, holdings: [], failed: true });
-      }
-    }
-    void read();
-    const timer = window.setInterval(read, 60000);
-    window.addEventListener("focus", read);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", read);
-    };
-  }, [owner, onRead, only]);
-  if (result?.owner !== owner) return null;
+  const result = useWalletHoldings(owner);
+  if (!result) return null;
   if (result.failed)
     return <p role="status">Other prediction positions could not be read from your wallet.</p>;
+  const holdings = result.unlinked.filter((h) => only === undefined || h.market === only);
   if (rows)
-    return result.holdings.length === 0 ? null : (
+    return holdings.length === 0 ? null : (
       <section className="pos-section" aria-labelledby="pos-heading">
         <h2 id="pos-heading" className="predict-heading">
           {only ? "Your bet" : "Your positions"}
         </h2>
-        <ul className="pos-list">
-          {result.holdings.map((h) => (
-            <HoldingRow key={h.market + h.side} position={{ ...h, owner }} />
+        <ul className="pb-list pos-list">
+          {holdings.map((h) => (
+            <HoldingCard key={h.market + h.side} position={{ ...h, owner }} />
           ))}
         </ul>
       </section>
     );
-  return result.holdings.map((h) => (
+  return holdings.map((h) => (
     <PmPosition key={h.market + h.side} position={{ ...h, owner }} payoutHere={payoutHere} />
   ));
 }

@@ -14,28 +14,28 @@ import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
+import { ownedCardScreen, scrollKeyOf } from "@/lib/ownedCardScreen";
 import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import type { PurchaseView } from "@/lib/purchaseView";
 import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath, splitPath } from "@/lib/routes";
+import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
 import { usePurchases } from "@/lib/usePurchases";
 import { handOverToCard, handOverToLoan } from "@/lib/wait";
 import { ActionWait } from "./ActionWait";
-import { Badge } from "./Badge";
 import { BetConfirm } from "./BetConfirm";
 import { Button } from "./Button";
 import { type BorrowView, borrowWords, isWaiting } from "./borrowWords";
-import { CardImage } from "./CardImage";
 import { CardWait, useSecondTick } from "./CardWait";
+import { HeldCard } from "./HeldCard";
 import { OwnedScreen } from "./OwnedScreen";
 import { SeatTicket } from "./SeatTicket";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
-import { Stage } from "./Stage";
 import { TicketSkeleton } from "./TicketSkeleton";
 import { TradeTicket } from "./TradeTicket";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
@@ -87,6 +87,8 @@ export function OwnedCard({
     [card],
   );
   const previousChoice = useRef<TicketSelection>(undefined);
+  /** The ticket the Borrow was pressed on: it stays under the wait, which fades in over it. */
+  const [underWait, setUnderWait] = useState<TicketSelection>();
   const [limitsFailed, setLimitsFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cannotBorrow, setCannotBorrow] = useState<string>();
@@ -231,6 +233,7 @@ export function OwnedCard({
     if (!wallet || !limits || isWaiting(borrowing)) return;
     if (selection) {
       previousChoice.current = selection;
+      setUnderWait(selection);
       router.replace(cardPath(card));
     }
     setError(undefined);
@@ -291,7 +294,9 @@ export function OwnedCard({
   });
   const shownBefore = useRef<BorrowView>(undefined);
   useEffect(() => {
-    if (borrowing.at === "gone") void land(borrowing, shownBefore.current);
+    if (borrowing.at !== "gone") return;
+    setUnderWait(undefined);
+    void land(borrowing, shownBefore.current);
   }, [borrowing]);
 
   const ticking =
@@ -322,7 +327,16 @@ export function OwnedCard({
     />
   ) : null;
 
-  if (sold !== undefined) {
+  const screen = ownedCardScreen({
+    sold: sold !== undefined,
+    waiting: view !== undefined,
+    checkingChain,
+    ticket: !!selection && !rejectDeposit,
+    held: inCustody,
+  });
+  useScrollTopOnChange(scrollKeyOf(screen));
+
+  if (screen === "sold") {
     return (
       <SoldView
         card={reveal.card.address}
@@ -334,8 +348,50 @@ export function OwnedCard({
     );
   }
 
-  if (view)
-    return (
+  const ticketBusy = busy || waiting || borrowing.at === "reading";
+  const ticketOf = (shown: TicketSelection, terms: LimitsRead, back: () => void = () => undefined) =>
+    shown.tab === "seat" ? (
+      <SeatTicket
+        reveal={reveal}
+        limits={terms.limits}
+        seat={shown}
+        busy={ticketBusy}
+        error={error}
+        cannotBorrow={cannotBorrow}
+        onBorrow={borrow}
+        onBack={back}
+        pressedAt={pressedAt}
+        onPressUsed={onPressUsed}
+      />
+    ) : (
+      <TradeTicket
+        reveal={reveal}
+        limits={terms.limits}
+        busy={ticketBusy}
+        error={error}
+        cannotBorrow={cannotBorrow}
+        selection={shown}
+        onSelect={select}
+        onBorrow={borrow}
+        onBack={back}
+        pressedAt={pressedAt}
+        onPressUsed={onPressUsed}
+      />
+    );
+
+  // One shape for the ticket alone and for the ticket under the wait, so the wait fades in over the ticket as it stood.
+  const withTicket = (shown: React.ReactNode, wait: React.ReactNode) => (
+    <>
+      {wait}
+      <div className="ticket-under" inert={wait !== null}>
+        {shown}
+      </div>
+    </>
+  );
+
+  if (screen === "wait")
+    return withTicket(
+      underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null,
       <>
         {waitLayer}
         <BetConfirm
@@ -345,10 +401,10 @@ export function OwnedCard({
               : undefined
           }
         />
-      </>
+      </>,
     );
-  if (checkingChain) return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
-  if (selection && !rejectDeposit) {
+  if (screen === "checking") return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
+  if (screen === "ticket" && selection) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return limitsFailed ? (
         <main className="screen" aria-live="polite">
@@ -358,71 +414,26 @@ export function OwnedCard({
       ) : (
         <TicketSkeleton reveal={reveal} />
       );
-    const back = () => {
-      setError(undefined);
-      if (window.history.state?.ticketFrom === card) router.back();
-      else router.replace(cardPath(card));
-    };
-    if (selection.tab === "seat") {
-      return (
-        <SeatTicket
-          reveal={reveal}
-          limits={limits.limits}
-          seat={selection}
-          busy={busy || waiting || borrowing.at === "reading"}
-          error={error}
-          cannotBorrow={cannotBorrow}
-          onBorrow={borrow}
-          onBack={back}
-          pressedAt={pressedAt}
-          onPressUsed={onPressUsed}
-        />
-      );
-    }
-    return (
-      <TradeTicket
-        reveal={reveal}
-        limits={limits.limits}
-        busy={busy || waiting || borrowing.at === "reading"}
-        error={error}
-        cannotBorrow={cannotBorrow}
-        selection={selection}
-        onSelect={select}
-        onBorrow={borrow}
-        onBack={back}
-      />
+    return withTicket(
+      ticketOf(selection, limits, () => {
+        setError(undefined);
+        if (window.history.state?.ticketFrom === card) router.back();
+        else router.replace(cardPath(card));
+      }),
+      null,
     );
   }
 
-  if (inCustody) {
-    const message = error ?? cannotBorrow;
+  if (screen === "held")
     return (
-      <main className="screen">
-        <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
-          <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
-        </Stage>
-        <div className="below">
-          <h1 className="title">Card deposited</h1>
-          <p className="subtitle">
-            Your Card is in its Custody and nothing is owed. You can take it back at any time.
-          </p>
-        </div>
-        <div className="actions">
-          {message ? (
-            <p className="error" role="alert">
-              {message}
-            </p>
-          ) : null}
-          <Button variant="primary" disabled={busy} onClick={() => void openTicket()}>
-            Continue
-          </Button>
-          <Button disabled={busy} onClick={giveBack}>
-            {busy ? "Returning your Card" : "Return the Card"}
-          </Button>
-        </div>
-      </main>
+      <HeldCard
+        reveal={reveal}
+        busy={busy}
+        message={error ?? cannotBorrow}
+        onBorrow={() => void openTicket()}
+        onTakeBack={giveBack}
+      />
     );
-  }
 
   const borrowRefusal =
     cannotBorrow ??

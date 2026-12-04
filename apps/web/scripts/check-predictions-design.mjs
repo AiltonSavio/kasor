@@ -1,0 +1,91 @@
+// The Predictions screens share one market design and the bet sheet fits a phone with its browser bars showing.
+//   BASE_URL=http://localhost:3154 [SHOT_DIR=<folder>] node scripts/check-predictions-design.mjs
+// On the fixture screens it checks, at 390x844 and with Brave's bars showing (390x658 of page, measured on a phone):
+// the bet sheet's Place bet button is fully on screen, with the wallet and with a Card paying; the lead market card's
+// closing time sits under its title; the trade ticket's Predictions tab lists markets with the Predictions screen's
+// market cards and shows a chosen market with that screen's head and rules; the positions page draws market cards.
+// It saves each screen at 390 and 1440 wide when SHOT_DIR is given.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3154";
+const SHOTS = process.env.SHOT_DIR;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const PHONE_WITH_BARS = { width: 390, height: 658 };
+const SIZES = [
+  { name: "390", width: 390, height: 844, mobile: true },
+  { name: "1440", width: 1440, height: 900, mobile: false },
+];
+
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+  if (!ok) failed++;
+};
+
+const chromium = await startChromium({ name: "predictions-design" });
+const tab = await openTab(chromium.cdpUrl, "about:blank");
+await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+
+async function open(path, size, ready) {
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width: size.width,
+    height: size.height,
+    deviceScaleFactor: 2,
+    mobile: size.mobile,
+  });
+  await tab.send("Page.navigate", { url: `${BASE}${path}` });
+  const ok = await tab.waitFor(`!!(${ready})`, 60_000);
+  await sleep(700);
+  return ok;
+}
+const shot = async (file) => SHOTS && tab.shot(join(SHOTS, file));
+
+for (const size of SIZES) {
+  for (const [screen, ready] of [
+    ["direct-bets", "document.querySelector('.mk.lead .mk-meta')"],
+    ["pm-markets", "document.querySelector('.pm-markets-list .mk.lead')"],
+    ["pm-ticket", "document.querySelector('.pm-markets .ms-head')"],
+    ["market", "document.querySelector('.ms-head')"],
+    ["positions", "document.querySelector('.pos-card')"],
+    ["positions-none", "document.querySelector('.positions-none')"],
+  ]) {
+    check(`${screen} at ${size.name} draws`, await open(`/dev/screens/${screen}`, size, ready));
+    if (screen === "direct-bets" || screen === "pm-markets") {
+      const box = await tab.js(`(() => {
+        const lead = document.querySelector(".mk.lead");
+        const at = (sel) => lead.querySelector(sel).getBoundingClientRect();
+        return { title: at(".mk-title").bottom, meta: at(".mk-meta").top, chance: at(".mk-chance").top };
+      })()`);
+      check(
+        `${screen} at ${size.name}: the lead card's closing time is under its title, above its chance`,
+        box.meta >= box.title - 1 && box.meta < box.chance,
+        `title ends ${Math.round(box.title)}, time ${Math.round(box.meta)}, chance ${Math.round(box.chance)}`,
+      );
+    }
+    await shot(`${screen}-${size.name}.png`);
+  }
+}
+
+const phone = { ...PHONE_WITH_BARS, mobile: true, name: "390x658" };
+for (const screen of ["market-sheet", "market-sheet-card", "market-sheet-wallet"]) {
+  check(`${screen} draws`, await open(`/dev/screens/${screen}`, phone, "document.querySelector('dialog[open] .bs-place')"));
+  await sleep(600);
+  const fit = await tab.js(`(() => {
+    const b = document.querySelector("dialog[open] .bs-place").getBoundingClientRect();
+    const body = document.querySelector("dialog[open] .dialog-body");
+    return { top: b.top, bottom: b.bottom, h: innerHeight, scrolls: body.scrollHeight > body.clientHeight + 1 };
+  })()`);
+  check(
+    `${screen}: Place bet is fully on a 390x658 screen, nothing to scroll`,
+    fit.bottom <= fit.h && fit.top >= 0 && !fit.scrolls,
+    `button ${Math.round(fit.top)}-${Math.round(fit.bottom)} of ${fit.h}${fit.scrolls ? ", sheet scrolls" : ""}`,
+  );
+  await shot(`${screen}-390x658.png`);
+}
+
+await tab.close();
+await chromium.stop();
+console.log(failed ? `${failed} FAILED` : "all passed");
+process.exit(failed ? 1 : 0);

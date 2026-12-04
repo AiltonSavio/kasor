@@ -14,13 +14,15 @@ import { borrowWords, type WaitingState } from "@/components/borrowWords";
 import { CardData } from "@/components/CardData";
 import { NoCards } from "@/components/CardsScreen";
 import { CardWait } from "@/components/CardWait";
+import { HeldCard } from "@/components/HeldCard";
 import { MarketPanel } from "@/components/MarketPanel";
 import { MarketView } from "@/components/MarketScreen";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
-import { PositionRow } from "@/components/PositionRow";
+import { PositionCard } from "@/components/PositionCard";
+import { NoPositions, PositionGroups, PositionsPage, PositionsSkeleton } from "@/components/PositionsScreen";
 import { MarketFeed, MarketsSkeleton, PredictionsTitle } from "@/components/PredictionsBoard";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
@@ -41,6 +43,7 @@ import { SweepText } from "@/components/SweepText";
 import { Tile } from "@/components/Tile";
 import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
+import type { BetFunding } from "@/components/useBet";
 import { useWallet } from "@/components/WalletContext";
 import { YoursList } from "@/components/YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
@@ -55,7 +58,9 @@ import { rememberPack } from "@/lib/lastPack";
 import { formatUsdc } from "@/lib/money";
 import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
+import type { PaySource } from "@/lib/packSplit/pay";
 import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import type { BetCard } from "@/lib/pm/borrowToBet";
 import { HOME_MARKETS, LIST_MARKETS, PM_NOW, pmMarket } from "@/lib/pm/fixtureMarkets";
 import { historyOf, type Trade } from "@/lib/pm/history";
 import { yesPrice } from "@/lib/pm/market";
@@ -211,53 +216,99 @@ function PmTicketFixture({ list, gap }: { list?: boolean; gap?: boolean }) {
   );
 }
 
-function FixturePositions({ only, closed }: { only?: string; closed?: boolean }) {
-  const rows = [
-    {
-      market: "fixture-280",
-      title: "More than 280 packs yesterday?",
-      side: "yes" as const,
-      read: {
-        title: "Packs bought on 2026-11-26 UTC: more than 280?",
-        amount: 24_390_000,
-        worth: 24_390_000,
-        winner: 1,
-        end: PM_NOW - 3600,
-      },
+const FIXTURE_POSITIONS = [
+  {
+    market: "fixture-280",
+    title: buildTitle({ kind: "count", day: "2026-11-26", threshold: 280 }),
+    side: "yes" as const,
+    winner: 1,
+    read: {
+      title: "Packs bought on 2026-11-26 UTC: more than 280?",
+      amount: 24_390_000,
+      worth: 24_390_000,
+      winner: 1,
+      end: PM_NOW - 3600,
     },
-    {
-      market: "fixture-300",
-      title: "More than 300 packs today?",
-      side: "no" as const,
-      read: {
-        title: "Packs bought on 2026-11-27 UTC: more than 300?",
-        amount: 16_950_000,
-        worth: 10_000_000,
-        winner: closed ? 2 : 0,
-        end: closed ? PM_NOW - 600 : PM_NOW + 12 * 3600,
-      },
+  },
+  {
+    market: "fixture-300",
+    title: buildTitle({ kind: "count", day: "2026-11-27", threshold: 300 }),
+    side: "no" as const,
+    winner: 0,
+    read: {
+      title: "Packs bought on 2026-11-27 UTC: more than 300?",
+      amount: 16_950_000,
+      worth: 3_220_000,
+      winner: 0,
+      end: PM_NOW + 12 * 3600,
     },
-  ].filter((r) => only === undefined || r.market === only);
+  },
+  {
+    market: "fixture-250k",
+    title: buildTitle({ kind: "volume", day: "2026-11-27", threshold: 250000 }),
+    side: "yes" as const,
+    winner: 0,
+    loan: { card: reveal.card.address, loanNumber: 2n },
+    read: {
+      title: "Pack sales on 2026-11-27 UTC above $250000?",
+      amount: 17_030_000,
+      worth: 9_060_000,
+      winner: 0,
+      end: PM_NOW + 11 * 3600 + 46 * 60,
+    },
+  },
+];
+
+function FixturePositionCard({ position }: { position: (typeof FIXTURE_POSITIONS)[number] }) {
+  return (
+    <PositionCard
+      key={position.market}
+      market={position.market}
+      title={position.title}
+      side={position.side}
+      now={PM_NOW}
+      read={position.read}
+      busy={false}
+      canClaim
+      onClaim={() => {}}
+      loan={"loan" in position ? position.loan : undefined}
+    />
+  );
+}
+
+function FixtureYourBet({ only, closed }: { only: string; closed?: boolean }) {
+  const rows = FIXTURE_POSITIONS.filter((r) => r.market === only).map((r) =>
+    closed ? { ...r, winner: 2, read: { ...r.read, winner: 2, end: PM_NOW - 600, worth: r.read.amount } } : r,
+  );
+  if (rows.length === 0) return null;
   return (
     <section className="pos-section" aria-labelledby="pos-heading">
       <h2 id="pos-heading" className="predict-heading">
-        {only ? "Your bet" : "Your positions"}
+        Your bet
       </h2>
-      <ul className="pos-list">
+      <ul className="pb-list pos-list">
         {rows.map((r) => (
-          <PositionRow
-            key={r.market}
-            title={r.title}
-            side={r.side}
-            now={PM_NOW}
-            read={r.read}
-            busy={false}
-            canClaim
-            onClaim={() => {}}
-          />
+          <FixturePositionCard key={r.market} position={r} />
         ))}
       </ul>
     </section>
+  );
+}
+
+function PositionsFixture({ view }: { view: "list" | "none" | "loading" }) {
+  return (
+    <PositionsPage>
+      {view === "loading" ? (
+        <PositionsSkeleton />
+      ) : view === "none" ? (
+        <NoPositions />
+      ) : (
+        <PositionGroups
+          held={FIXTURE_POSITIONS}
+          card={(p) => <FixturePositionCard key={p.market} position={p} />}
+        />
+      )}
+    </PositionsPage>
   );
 }
 
@@ -266,13 +317,12 @@ function MarketListFixture({ view }: { view: "list" | "no-wallet" | "loading" | 
     <div className="page">
       <SiteHeader />
       <main className="cards-screen predictions-screen">
-        <PredictionsTitle balance={view === "list" || view === "none" ? 48_200_000n : undefined} />
+        <PredictionsTitle positions={view === "list" ? 2 : undefined} />
         {view === "loading" ? (
           <MarketsSkeleton />
         ) : (
           <MarketFeed fixture={{ markets: view === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
         )}
-        {view === "list" && <FixturePositions />}
       </main>
     </div>
   );
@@ -296,9 +346,61 @@ const FIXTURE_TRADES: Trade[] = [
   yes: Number(yes),
 }));
 
-function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" }) {
+const FIXTURE_BET_CARDS: BetCard[] = [
+  {
+    reveal: {
+      ...reveal,
+      buyback: 35_700_000n,
+      card: {
+        ...reveal.card,
+        address: "FixturePikachu1111111111111111111111111111",
+        name: "2019 #33 Pikachu & Zekrom GX PSA 9 Sun & Moon Team Up",
+      },
+    },
+    range: { min: 5_000_000n, max: 32_130_000n },
+    deadline: BigInt(PM_NOW + 66 * 3600),
+  },
+  {
+    reveal: {
+      ...reveal,
+      buyback: 11_900_000n,
+      card: {
+        ...reveal.card,
+        address: "FixtureGoldeen1111111111111111111111111111",
+        name: "2000 #30 Misty's Goldeen PSA 9 Gym Heroes",
+      },
+    },
+    range: { min: 5_000_000n, max: 10_710_000n },
+    deadline: BigInt(PM_NOW + 66 * 3600),
+  },
+];
+
+function useFixtureFunding(on: boolean, startWith: "card" | "wallet"): BetFunding | undefined {
+  const [source, setSource] = useState<PaySource>(
+    startWith === "card"
+      ? { kind: "card", card: FIXTURE_BET_CARDS[0]?.reveal.card.address ?? "" }
+      : { kind: "wallet" },
+  );
+  if (!on) return undefined;
+  return {
+    cards: FIXTURE_BET_CARDS,
+    chosen:
+      source.kind === "card"
+        ? FIXTURE_BET_CARDS.find((c) => c.reveal.card.address === source.card)
+        : undefined,
+    pick: setSource,
+    limits: SPEC_LIMITS,
+    borrow: () => {},
+  };
+}
+
+function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" | "card" | "wallet" }) {
   const [sheet, setSheet] = useState<{ side: "yes" | "no"; open: boolean } | undefined>(
-    view === "sheet" || view === "short" ? { side: "yes", open: true } : undefined,
+    view === "open" || view === "closed" ? undefined : { side: "yes", open: true },
+  );
+  const funding = useFixtureFunding(
+    view === "card" || view === "wallet",
+    view === "card" ? "card" : "wallet",
   );
   const [panelSide, setPanelSide] = useState<"yes" | "no">("yes");
   const close = () => setSheet((s) => s && { ...s, open: false });
@@ -317,6 +419,7 @@ function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" }
     getUsdc: () => {},
     onBet: async () => ({ placed: false as const, maybe: false }),
     onPlaced: close,
+    funding,
   };
   const state =
     view === "closed"
@@ -334,7 +437,7 @@ function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" }
         panel={<MarketPanel market={market} side={panelSide} onSide={setPanelSide} {...betting} />}
         yours={
           view === "open" || view === "closed" ? (
-            <FixturePositions only={market.market} closed={view === "closed"} />
+            <FixtureYourBet only={market.market} closed={view === "closed"} />
           ) : undefined
         }
       />
@@ -488,6 +591,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
+  if (name === "held") {
+    return <HeldCard reveal={reveal} busy={false} onBorrow={() => {}} onTakeBack={() => {}} />;
+  }
   if (name === "ticket-minimum") {
     return (
       <TradeTicket
@@ -534,6 +640,11 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "market-closed") return <MarketFixture view="closed" />;
   if (name === "market-sheet") return <MarketFixture view="sheet" />;
   if (name === "market-sheet-short") return <MarketFixture view="short" />;
+  if (name === "market-sheet-card") return <MarketFixture view="card" />;
+  if (name === "market-sheet-wallet") return <MarketFixture view="wallet" />;
+  if (name === "positions") return <PositionsFixture view="list" />;
+  if (name === "positions-none") return <PositionsFixture view="none" />;
+  if (name === "positions-loading") return <PositionsFixture view="loading" />;
   if (name === "yours-no-wallet") {
     return (
       <div className="page">
@@ -923,6 +1034,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             betRow,
             {
               kind: "loose-bet",
+              reading: false,
               card: "LooseBetCard1111111111111111111111111111111",
               loanNumber: 9n,
               name: "2023 #080 Slowbro PSA 10 Japanese Sv2a- 151 Pokemon",
