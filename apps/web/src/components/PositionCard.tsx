@@ -45,7 +45,8 @@ export function PositionCard({
   busy: boolean;
   canClaim: boolean;
   error?: string;
-  onClaim: () => void;
+  /** Absent where the winnings are not taken here (a Loan's bet, collected with the Repay). */
+  onClaim?: () => void;
   loan?: LoanRef;
   /** A win still to claim: drawn as the lead market card, with Claim under it. */
   lead?: boolean;
@@ -111,7 +112,7 @@ export function PositionCard({
           </span>
         </p>
       )}
-      {won && read.amount > 0 && (
+      {onClaim && won && read.amount > 0 && (
         <Button variant="primary" className="pos-card-claim" disabled={busy || !canClaim} onClick={onClaim}>
           {busy ? "Claiming…" : `Claim ${formatUsdc(BigInt(read.amount))}`}
         </Button>

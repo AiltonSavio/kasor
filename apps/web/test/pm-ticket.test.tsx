@@ -53,20 +53,28 @@ function Ticket() {
   return <PmMarkets {...props} selection={selection} onSelect={onSelect} />;
 }
 
+/** The ticket's market list answers from `read`; a chosen market's chart history is not there (404). */
+function stubFeed(read: (url: string) => Promise<Response>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      url.includes("/history") ? Promise.resolve(new Response(null, { status: 404 })) : read(url),
+    ),
+  );
+}
+
 describe("the pm-AMM prediction ticket", () => {
   it("shows the winning payout and the combined cost, and explains the minimum where the payout is explained", () => {
     const words = renderTerms(800n);
     expect(words).toMatch(/Pays \$1\.\d\d on Yes/);
-    expect(words).toMatch(/shares\. Each pays \$1 if the market settles on Yes/);
-    expect(words).toMatch(/minimum winning payout is \$1\.\d\d/);
-    expect(words).toContain("A loss pays nothing");
+    expect(words).toMatch(/shares, each paying \$1 if Yes wins\./);
+    expect(words).toMatch(/If the price moves first, you get at least \$1\.\d\d\./);
     expect(words).toContain("Fee $0.03 · Repay by");
-    expect(words).toContain("swap fee of 0.02 USDC comes out of the bet");
-    expect(words).toContain("borrow fee of 0.01 USDC is added to your Loan");
+    expect(words).toContain("Swap fee $0.02, from the bet. Borrow fee $0.01, added to your Loan.");
     expect(words).toContain("Your Loan is due before this market closes.");
     expect(renderTerms(BigInt(market.end))).not.toContain("due before");
     expect(words).toContain("Place bet · $1");
-    expect(words).not.toMatch(/You bet|At least|practice|simulated/i);
+    expect(words).not.toMatch(/You bet|practice|simulated/i);
   });
 
   let node: HTMLDivElement, root: Root;
@@ -112,7 +120,7 @@ describe("the pm-AMM prediction ticket", () => {
     expect(node.textContent).not.toContain("Rip a pack");
   });
   it("refuses a click at market close even between price reads", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
+    stubFeed(vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
     await act(async () => root.render(<Ticket />));
     await click(market.title);
     await click("Yes");
@@ -128,7 +136,7 @@ describe("the pm-AMM prediction ticket", () => {
       .mockResolvedValueOnce(Response.json({ markets: [market] }))
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(Response.json({ markets: [market] }));
-    vi.stubGlobal("fetch", read);
+    stubFeed(read);
     await act(async () => root.render(<Ticket />));
     await click(market.title);
     await click("Yes");
@@ -146,7 +154,7 @@ describe("the pm-AMM prediction ticket", () => {
       .mockResolvedValueOnce(Response.json({ markets: [market, other] }))
       .mockResolvedValueOnce(Response.json({ markets: [other, { ...market, no: 20000000 }] }))
       .mockResolvedValueOnce(Response.json({ markets: [other] }));
-    vi.stubGlobal("fetch", read);
+    stubFeed(read);
     await act(async () => root.render(<Ticket />));
     expect(node.textContent).toMatch(/Will it be even\?Closes .*Yes 50¢/);
     await click(market.title);
@@ -172,7 +180,7 @@ describe("the pm-AMM prediction ticket", () => {
   });
 
   it("places a bet chosen on the market's sheet once, on arrival with that market, side and amount", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
+    stubFeed(vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
     const used = vi.fn();
     const at = { tab: "predictions", market: "even", side: "no" } as const;
     await act(async () =>
@@ -185,7 +193,7 @@ describe("the pm-AMM prediction ticket", () => {
     expect(props.onBuy).toHaveBeenCalledTimes(1);
   });
   it("hands the ticket over without placing when the amount changed or the market is gone", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
+    stubFeed(vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
     const used = vi.fn();
     const at = { tab: "predictions", market: "even", side: "yes" } as const;
     await act(async () =>
@@ -195,7 +203,7 @@ describe("the pm-AMM prediction ticket", () => {
     expect(props.onBuy).not.toHaveBeenCalled();
     act(() => root.unmount());
     root = createRoot(node);
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ markets: [] })));
+    stubFeed(vi.fn().mockResolvedValue(Response.json({ markets: [] })));
     const gone = vi.fn();
     await act(async () =>
       root.render(

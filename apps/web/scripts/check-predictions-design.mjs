@@ -53,6 +53,8 @@ for (const size of SIZES) {
     ["market", "document.querySelector('.ms-head')"],
     ["positions", "document.querySelector('.pos-card')"],
     ["positions-none", "document.querySelector('.mk-empty-art')?.complete"],
+    ["bet-position", "document.querySelector('.pm-position .pos-card .pos-bar')"],
+    ["split-choose-reading", "document.querySelector('.split-pay-sk')"],
   ]) {
     check(`${screen} at ${size.name} draws`, await open(`/dev/screens/${screen}`, size, ready));
     if (size.name === "1440" && (screen === "direct-bets" || screen === "positions")) {
@@ -118,7 +120,7 @@ const PHONES = [
   { width: 360, height: 640, mobile: true, name: "360x640" },
 ];
 for (const phone of PHONES) {
-  for (const screen of ["market-sheet", "market-sheet-card", "market-sheet-wallet"]) {
+  for (const screen of ["market-sheet", "market-sheet-card", "market-sheet-wallet", "market-sheet-reading"]) {
     check(
       `${screen} at ${phone.name} draws`,
       await open(`/dev/screens/${screen}`, phone, "document.querySelector('dialog[open] .bs-place')"),

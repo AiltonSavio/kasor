@@ -21,7 +21,8 @@ import { BorrowTerms, PayWith } from "./PayWith";
 import { SplitIcon } from "./SplitIcon";
 import { useWallet } from "./WalletContext";
 
-export type SplitPayFixture = { balance: bigint; limits: Limits; held: Reveal[] };
+/** A fixture's balance, limits and Cards; no Cards stands for the moment they are still being read. */
+export type SplitPayFixture = { balance: bigint; limits: Limits; held?: Reveal[] };
 
 export function SplitPanel({
   pack,
@@ -45,7 +46,9 @@ export function SplitPanel({
   const [busy, setBusy] = useState(false);
   const [payPick, setPayPick] = useState<PaySource>();
   const liveYours = useYours(payFixture ? undefined : wallet?.address);
-  const yoursRead = payFixture ? { ...liveYours, yours: { held: payFixture.held } } : liveYours;
+  const yoursRead = payFixture
+    ? { ...liveYours, yours: payFixture.held ? { held: payFixture.held } : undefined }
+    : liveYours;
   const [limits, setLimits] = useState<Limits | undefined>(payFixture?.limits);
   const [limitsFailed, setLimitsFailed] = useState(false);
   const loadLimits = useCallback(() => {

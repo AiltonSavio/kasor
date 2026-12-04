@@ -18,7 +18,16 @@ vi.mock("../src/lib/pm/settings", () => ({
 }));
 vi.mock("../src/lib/pm/client", () => ({
   balance: async () => hoisted.balance,
-  readMarket: () => ({ title: "Even?" }),
+  readMarket: (_key: unknown, m: { winningSide: number }) => ({
+    title: "Even?",
+    winner: m.winningSide,
+    start: 0,
+    end: 1_000,
+    last: 0,
+    yes: 10_000_000,
+    no: 10_000_000,
+    liquidity: 120_000,
+  }),
 }));
 vi.mock("../src/components/WalletContext", () => ({ useWallet: () => ({ wallet: { address: OWNER } }) }));
 
@@ -54,7 +63,7 @@ async function payoutButtons(payoutHere?: boolean) {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0));
   });
-  expect(host.textContent).toContain("Your side won.");
+  expect(host.querySelector(".pos-card-result")?.textContent).toBe("Won");
   return [...host.querySelectorAll("button")].filter((b) => b.textContent?.includes("$9.51"));
 }
 
@@ -69,7 +78,7 @@ describe("a winning position's own payout", () => {
 });
 
 describe("a winning side with nothing left to take", () => {
-  it("says no winning tokens are left, and that an open Loan still needs repaying", async () => {
+  it("shows the side as claimed, with nothing to claim", async () => {
     hoisted.balance = 0;
     await act(async () => {
       root.render(
@@ -87,7 +96,7 @@ describe("a winning side with nothing left to take", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(host.textContent).toContain("No winning tokens of this market are left in this wallet to take.");
-    expect(host.textContent).toContain("This Card's Loan still needs repaying.");
+    expect(host.querySelector(".pos-card-result")?.textContent).toBe("Claimed");
+    expect(host.querySelector("button")).toBeNull();
   });
 });

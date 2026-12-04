@@ -8,6 +8,7 @@ import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { App } from "@/components/App";
 import { BetConfirm } from "@/components/BetConfirm";
+import { BetPositionView } from "@/components/BetScreen";
 import { BetSheet } from "@/components/BetSheet";
 import { Button } from "@/components/Button";
 import { borrowWords, type WaitingState } from "@/components/borrowWords";
@@ -213,6 +214,11 @@ function PmTicketFixture({ list, gap }: { list?: boolean; gap?: boolean }) {
       pmFixture={{
         markets: gap ? PM_MARKETS.slice(0, 2) : PM_MARKETS,
         now: BigInt(PM_NOW),
+        history: historyOf(FIXTURE_TRADES, {
+          start: PM_NOW - 4 * 3600,
+          seed: 0.5,
+          now: { at: PM_NOW, yes: PM_MARKETS[0] ? yesPrice(PM_MARKETS[0], PM_NOW) : 0.5 },
+        }),
         ...(gap ? { network: "mainnet" as const } : {}),
       }}
       selection={selection}
@@ -411,7 +417,11 @@ function useFixtureFunding(on: boolean, startWith: "card" | "wallet"): BetFundin
   };
 }
 
-function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" | "card" | "wallet" }) {
+function MarketFixture({
+  view,
+}: {
+  view: "open" | "closed" | "sheet" | "short" | "card" | "wallet" | "reading";
+}) {
   const [sheet, setSheet] = useState<{ side: "yes" | "no"; open: boolean } | undefined>(
     view === "open" || view === "closed" ? undefined : { side: "yes", open: true },
   );
@@ -437,6 +447,7 @@ function MarketFixture({ view }: { view: "open" | "closed" | "sheet" | "short" |
     onBet: async () => ({ placed: false as const, maybe: false }),
     onPlaced: close,
     funding,
+    fundingReading: view === "reading",
   };
   const state =
     view === "closed"
@@ -661,6 +672,32 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "market-sheet-short") return <MarketFixture view="short" />;
   if (name === "market-sheet-card") return <MarketFixture view="card" />;
   if (name === "market-sheet-wallet") return <MarketFixture view="wallet" />;
+  if (name === "market-sheet-reading") return <MarketFixture view="reading" />;
+  if (name === "bet-position")
+    return (
+      <BetPositionView
+        pm={{
+          market: "fixture-250k",
+          title: buildTitle({ kind: "volume", day: "2026-11-27", threshold: 250000 }),
+          side: "yes",
+          owner: "Me11111111111111111111111111111111111111111",
+          signature: "5".repeat(87),
+        }}
+        loanRef={{ card: reveal.card.address, loanNumber: 2n }}
+        card={reveal.card.address}
+        loanOpen
+        given={{
+          read: {
+            title: buildTitle({ kind: "volume", day: "2026-11-27", threshold: 250000 }),
+            amount: 31_776_732,
+            worth: 29_870_000,
+            winner: 0,
+            end: PM_NOW + 5 * 3600,
+          },
+          claimed: () => {},
+        }}
+      />
+    );
   if (name === "positions") return <PredictionsFixture opened="positions" />;
   if (name === "positions-none") return <PredictionsFixture opened="positions" positions="none" />;
   if (name === "positions-loading") return <PredictionsFixture opened="positions" positions="loading" />;

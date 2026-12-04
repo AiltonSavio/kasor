@@ -8,6 +8,7 @@ import type { PayOptions, PaySource } from "@/lib/packSplit/pay";
 import { formatPrice } from "@/lib/packSplit/view";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
+import { Skeleton, SkLine } from "./Skeletons";
 
 /** Pay from the wallet or borrow against one of the Player's Cards, all in one row: Pack Split's seats and the bet sheet share it. */
 export function PayWith({
@@ -49,33 +50,35 @@ export function PayWith({
             {short ? <span className="split-pay-note"> · Not enough</span> : null}
           </span>
         </button>
-        {failed || reading || !pay
+        {failed
           ? null
-          : pay.cards.map(({ reveal, max }) => {
-              const on = chosen?.kind === "card" && chosen.card === reveal.card.address;
-              const title = tileName(reveal.card.name);
-              return (
-                <button
-                  key={reveal.card.address}
-                  type="button"
-                  className={`split-pay-source split-pay-card${on ? " on" : ""}`}
-                  aria-pressed={on}
-                  disabled={disabled}
-                  onClick={() => onPick({ kind: "card", card: reveal.card.address })}
-                >
-                  {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
-                  <span className="split-pay-thumb">
-                    <CardImage
-                      card={reveal.card.address}
-                      url={reveal.card.imageUrl}
-                      name={reveal.card.name}
-                    />
-                  </span>
-                  <span className="split-pay-name">{title.name}</span>
-                  <span className="split-pay-amount">up to {formatUsdc(max)}</span>
-                </button>
-              );
-            })}
+          : reading || !pay
+            ? [0, 1].map((i) => <CardTileSkeleton key={i} />)
+            : pay.cards.map(({ reveal, max }) => {
+                const on = chosen?.kind === "card" && chosen.card === reveal.card.address;
+                const title = tileName(reveal.card.name);
+                return (
+                  <button
+                    key={reveal.card.address}
+                    type="button"
+                    className={`split-pay-source split-pay-card${on ? " on" : ""}`}
+                    aria-pressed={on}
+                    disabled={disabled}
+                    onClick={() => onPick({ kind: "card", card: reveal.card.address })}
+                  >
+                    {title.grade ? <span className="split-pay-grade">{title.grade}</span> : null}
+                    <span className="split-pay-thumb">
+                      <CardImage
+                        card={reveal.card.address}
+                        url={reveal.card.imageUrl}
+                        name={reveal.card.name}
+                      />
+                    </span>
+                    <span className="split-pay-name">{title.name}</span>
+                    <span className="split-pay-amount">up to {formatUsdc(max)}</span>
+                  </button>
+                );
+              })}
       </div>
       {failed ? (
         <div className="split-pay-status">
@@ -87,7 +90,9 @@ export function PayWith({
           </Button>
         </div>
       ) : reading || !pay ? (
-        <p className="muted split-pay-status">Reading your Cards…</p>
+        <p className="visually-hidden" role="status">
+          Reading your Cards…
+        </p>
       ) : null}
     </fieldset>
   );
@@ -111,6 +116,21 @@ export function BorrowTerms({
       Borrow {formatPrice(price)} · fee {formatOwed(terms.fee)}
       {terms.deadline.ok ? ` · repay by ${formatDeadline(terms.deadline.deadline)}` : ""}
     </p>
+  );
+}
+
+/** A Card tile while the Player's Cards are read: the shape of the tiles to come, so nothing jumps in. */
+function CardTileSkeleton() {
+  return (
+    <span className="split-pay-source split-pay-card split-pay-sk" aria-hidden="true">
+      <Skeleton className="split-pay-thumb split-pay-thumb-sk" />
+      <span className="split-pay-name">
+        <SkLine width="5em" />
+      </span>
+      <span className="split-pay-amount">
+        <SkLine width="4em" />
+      </span>
+    </span>
   );
 }
 
