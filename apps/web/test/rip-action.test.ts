@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ripAction, starterIsFor } from "../src/lib/ripAction";
+import { ripAction, shortHint, starterIsFor } from "../src/lib/ripAction";
 
 const base = { price: 25, hasWallet: true, balance: 0n, leaving: false, starterOnItsWay: false };
 
@@ -65,5 +65,20 @@ describe("the starter funds belong to one demo wallet (QA review 5)", () => {
     expect(starterIsFor("demo1", "real1")).toBe(false);
     expect(starterIsFor("demo1", undefined)).toBe(false);
     expect(starterIsFor(undefined, "real1")).toBe(false);
+  });
+});
+
+describe("the line under a Rip button that asks for more", () => {
+  it("gives the starter refusal while the wallet is still empty, and points at the account's button", () => {
+    const refusal = "Too many starter requests from this network. Try again in an hour.";
+    expect(shortHint({ price: 25, balance: 0n, starterRefusal: refusal })).toBe(
+      `${refusal} Your account has a button to ask again.`,
+    );
+  });
+
+  it("gives the price and the balance once the wallet holds something, or when nothing was refused", () => {
+    const plain = shortHint({ price: 25, balance: 5_000_000n, starterRefusal: undefined });
+    expect(plain).toContain("This pack costs");
+    expect(shortHint({ price: 25, balance: 5_000_000n, starterRefusal: "refused" })).toBe(plain);
   });
 });

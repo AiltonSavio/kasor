@@ -47,3 +47,18 @@ export function ripAction({
 export function starterIsFor(starterAddress: string | undefined, walletAddress: string | undefined): boolean {
   return starterAddress !== undefined && starterAddress === walletAddress;
 }
+
+/** Why the Rip button asks for more: a refused starter request says so itself, since the balance alone reads as a bug. */
+export function shortHint({
+  price,
+  balance,
+  starterRefusal,
+}: {
+  price: number;
+  balance: bigint | undefined;
+  starterRefusal: string | undefined;
+}): string {
+  if (starterRefusal && (balance === undefined || balance === 0n))
+    return `${starterRefusal} Your account has a button to ask again.`;
+  return `This pack costs ${formatPrice(price)}. Your balance is ${balance !== undefined ? formatUsdc(balance) : "unknown"}.`;
+}

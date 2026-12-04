@@ -32,6 +32,8 @@ type Ctx = {
   notifyFunded: () => void;
   starterOnItsWay: boolean;
   setStarterFor: (address: string | undefined) => void;
+  starterRefusal: string | undefined;
+  refuseStarter: (address: string, message: string) => void;
 };
 
 export const WalletContext = createContext<Ctx>({
@@ -49,6 +51,8 @@ export const WalletContext = createContext<Ctx>({
   notifyFunded: () => undefined,
   starterOnItsWay: false,
   setStarterFor: () => undefined,
+  starterRefusal: undefined,
+  refuseStarter: () => undefined,
 });
 
 export function WalletProvider({ children }: { children: ReactNode }) {
@@ -74,6 +78,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setStarterAddress(address);
   }, []);
   const starterOnItsWay = starterIsFor(starterAddress, wallet?.address);
+  const [refused, setRefused] = useState<{ address: string; message: string }>();
+  const refuseStarter = useCallback(
+    (address: string, message: string) => setRefused({ address, message }),
+    [],
+  );
+  const starterRefusal = starterIsFor(refused?.address, wallet?.address) ? refused?.message : undefined;
   useEffect(() => onConfirmed(notifyFunded), [notifyFunded]);
 
   useEffect(() => {
@@ -141,6 +151,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       notifyFunded,
       starterOnItsWay,
       setStarterFor,
+      starterRefusal,
+      refuseStarter,
     }),
     [
       wallet,
@@ -157,6 +169,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       notifyFunded,
       starterOnItsWay,
       setStarterFor,
+      starterRefusal,
+      refuseStarter,
     ],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

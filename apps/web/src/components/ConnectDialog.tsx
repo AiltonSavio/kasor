@@ -14,8 +14,16 @@ import { Dialog } from "./Dialog";
 import { useWallet } from "./WalletContext";
 
 export function ConnectDialog() {
-  const { wallet, chooseWallet, connectOpen, openConnect, closeConnect, notifyFunded, setStarterFor } =
-    useWallet();
+  const {
+    wallet,
+    chooseWallet,
+    connectOpen,
+    openConnect,
+    closeConnect,
+    notifyFunded,
+    setStarterFor,
+    refuseStarter,
+  } = useWallet();
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [devAvailable, setDevAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -75,6 +83,7 @@ export function ConnectDialog() {
         const r = await requestStarterFunds(demo.address);
         if (!r.ok) {
           setError(r.message);
+          refuseStarter(demo.address, r.message);
           setStarterFor(undefined);
         }
         notifyFunded();
@@ -87,7 +96,7 @@ export function ConnectDialog() {
     } finally {
       setBusy(false);
     }
-  }, [chooseWallet, notifyFunded, setStarterFor]);
+  }, [chooseWallet, notifyFunded, setStarterFor, refuseStarter]);
 
   const rows = walletRows({
     detected: wallets.map((w) => ({ name: w.name, icon: w.icon })),

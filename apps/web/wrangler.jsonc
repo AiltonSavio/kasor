@@ -12,7 +12,9 @@
       "name": "kasor-devnet",
       "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor-devnet" }],
-      "vars": { "NEXT_PUBLIC_NETWORK": "devnet", "KASOR_HOST": "cloudflare" },
+      // Judges at one event share a network address, so the starter drip allows 20 wallets an hour from one; the
+      // day's total stays the cap on what the funder gives out.
+      "vars": { "NEXT_PUBLIC_NETWORK": "devnet", "KASOR_HOST": "cloudflare", "DRIP_PER_IP_PER_HOUR": "20" },
       // The Node server that owns the Purchases, the Pack Split records and the referrals, reached only through a
       // Cloudflare Tunnel (a Workers VPC service; it has no public address).
       "vpc_services": [{ "binding": "ORIGIN", "service_id": "01a23e1a-a2d2-7b50-9bce-7fe850d7e715", "remote": true }],

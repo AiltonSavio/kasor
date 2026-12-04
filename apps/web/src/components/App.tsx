@@ -28,18 +28,16 @@ import {
 import { browserStore } from "@/lib/history";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
-import { formatUsdc } from "@/lib/money";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import { chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { isPaymentStage, type PackPayment } from "@/lib/packPayment";
 import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
-import { formatPrice } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { ripPurchaseMessage } from "@/lib/purchaseWords";
 import { saveReceipt } from "@/lib/receipts";
-import { ripAction } from "@/lib/ripAction";
+import { ripAction, shortHint } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
@@ -82,7 +80,7 @@ export function App({
   lastPack?: string;
   view?: "carousel" | "pack";
 } = {}) {
-  const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor } = useWallet();
+  const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor, starterRefusal } = useWallet();
   const { purchases } = usePurchases(wallet?.address);
   const walletNow = useRef(wallet?.address);
   const ripRun = useRef(0);
@@ -336,9 +334,8 @@ export function App({
         Your swap went through, so the USDC is in your wallet. Rip pays with it.
       </p>
     ) : !message.error && !pending && action.note === "short" && pack ? (
-      <p className="muted pack-hint">
-        This pack costs {formatPrice(pack.price)}. Your balance is{" "}
-        {balance !== undefined ? formatUsdc(balance) : "unknown"}.
+      <p className="muted pack-hint" aria-live="polite">
+        {shortHint({ price: pack.price, balance, starterRefusal })}
       </p>
     ) : undefined,
   };
