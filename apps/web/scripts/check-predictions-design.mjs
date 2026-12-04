@@ -55,6 +55,13 @@ for (const size of SIZES) {
     ["positions-none", "document.querySelector('.mk-empty-art')?.complete"],
   ]) {
     check(`${screen} at ${size.name} draws`, await open(`/dev/screens/${screen}`, size, ready));
+    if (size.name === "1440" && (screen === "direct-bets" || screen === "positions")) {
+      const lead = await tab.js(`(() => {
+        const card = document.querySelector(".mk.lead"), list = card?.closest(".pb-list");
+        return card && list ? Math.round((card.getBoundingClientRect().width / list.getBoundingClientRect().width) * 100) : 100;
+      })()`);
+      check(`${screen} at 1440: the lead card takes one column, not the full width`, lead <= 55, `${lead}% of the list`);
+    }
     if (screen === "pm-markets" || screen === "direct-bets" || screen === "positions") {
       const cards = await tab.js(`[...document.querySelectorAll(".mk")].map((c) => {
         const box = (sel) => c.querySelector(sel)?.getBoundingClientRect();
