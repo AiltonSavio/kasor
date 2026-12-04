@@ -16,7 +16,6 @@ const chromium = await startChromium({ name: "judge-sandbox" });
 try {
   const tab = await attachTab(chromium.cdpUrl, "about:blank");
   await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-
   await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
 
   const wait = async (element, label) => {
@@ -38,7 +37,7 @@ try {
     assert(point, `The ${label} control moved before the tap`);
     await tab.tapAt(point.x, point.y);
   };
-  // The receipt must belong to the Loan the judge just opened, on devnet.
+  // Capture the explorer links shown on this Card for independent ledger verification.
   const receipt = async (what) => {
     const link = `document.querySelector('a[title="View the ${what} on the explorer"]')`;
     await wait(link, what);
@@ -70,23 +69,28 @@ try {
   await wait("location.pathname.startsWith('/cards/')", "the purchased Card");
   if (await tab.js("!!document.querySelector('.rip3d')")) await press("Skip");
   await wait("!document.querySelector('.rip3d')", "the revealed Card");
-  const card = await tab.js("location.pathname");
+  const cardPath = await tab.js("location.pathname");
   const purchase = await receipt("purchase");
   await press("Borrow and trade");
   await press("Open long");
   await press("See your Card");
   await wait(tab.button("Repay ("), "Repay on the live Card");
   const seconds = (performance.now() - start) / 1000;
-  assert.equal(await tab.js("location.pathname"), card);
-  console.log(JSON.stringify({ card, seconds, purchase, draw: await receipt("borrow") }));
+  assert.equal(await tab.js("location.pathname"), cardPath);
+  const draw = await receipt("borrow");
+  console.log(JSON.stringify({ card: cardPath, seconds, purchase, draw }));
   if (shots) await tab.shot(join(shots, "live.png"));
 
   await press("Repay (");
   // The completed repayment opens its receipt automatically.
-  await wait("document.body.innerText.includes('Card returned')", "the returned Card");
-  assert.equal(await tab.js("location.pathname"), card);
-  console.log(JSON.stringify({ repayment: await receipt("repayment") }));
+  const repayment = await receipt("repayment");
+  await wait("[...document.querySelectorAll('h1,h2')].some(el => el.innerText === 'Card returned')", "the returned Card");
+  assert.equal(await tab.js("location.pathname"), cardPath);
+  assert.equal(new Set([purchase, draw, repayment]).size, 3, "Expected three distinct receipts");
+  console.log(JSON.stringify({ repayment }));
   if (shots) await tab.shot(join(shots, "repaid.png"));
+  // Finish the repayment even when the timing check fails.
+  assert(seconds <= 60, `The first live Loan took ${seconds.toFixed(2)} seconds (target 60)`);
 } finally {
   chromium.stop();
 }
