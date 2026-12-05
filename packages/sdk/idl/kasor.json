@@ -477,6 +477,217 @@
       ]
     },
     {
+      "name": "confirm_delivery_compressed",
+      "discriminator": [
+        161,
+        151,
+        119,
+        168,
+        240,
+        183,
+        7,
+        72
+      ],
+      "accounts": [
+        {
+          "name": "server",
+          "docs": [
+            "Kasor's server, a plain wallet: pays Bubblegum's transfer fee."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "split_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "winner"
+        },
+        {
+          "name": "tree_config",
+          "writable": true
+        },
+        {
+          "name": "merkle_tree",
+          "writable": true,
+          "address": "CCTREEA8hbsXNCf77tUEgbHaBFV9CmgfuQWfeNXHQ34h"
+        },
+        {
+          "name": "collection",
+          "address": "CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac"
+        },
+        {
+          "name": "reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  112,
+                  108,
+                  105,
+                  116,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reimburse_pool",
+          "writable": true
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "bubblegum_program",
+          "address": "BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "log_wrapper",
+          "address": "mnoopTCrg4p8ry25e4bcWA9XZjbNjMTfgYVGGEdRsf3"
+        }
+      ],
+      "args": [
+        {
+          "name": "answer",
+          "type": "u8"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "QuoteArgs"
+              }
+            }
+          }
+        },
+        {
+          "name": "ed25519_ix_index",
+          "type": "u16"
+        },
+        {
+          "name": "delivery_signature",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        },
+        {
+          "name": "leaf",
+          "type": {
+            "defined": {
+              "name": "CompressedLeaf"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "confirm_delivery_legacy",
       "discriminator": [
         118,
@@ -3944,6 +4155,118 @@
       "args": []
     },
     {
+      "name": "release_late_compressed",
+      "discriminator": [
+        66,
+        18,
+        86,
+        44,
+        18,
+        248,
+        246,
+        102
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "A plain wallet: pays Bubblegum's transfer fee."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "split",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  95,
+                  115,
+                  112,
+                  108,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "split.split_id",
+                "account": "PackSplit"
+              }
+            ]
+          }
+        },
+        {
+          "name": "leaf_delegate"
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "tree_config",
+          "writable": true
+        },
+        {
+          "name": "merkle_tree",
+          "writable": true
+        },
+        {
+          "name": "collection"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "bubblegum_program",
+          "address": "BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "log_wrapper",
+          "address": "mnoopTCrg4p8ry25e4bcWA9XZjbNjMTfgYVGGEdRsf3"
+        }
+      ],
+      "args": [
+        {
+          "name": "leaf",
+          "type": {
+            "defined": {
+              "name": "CompressedLeaf"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "release_late_legacy",
       "discriminator": [
         218,
@@ -5935,6 +6258,16 @@
       "code": 6126,
       "name": "InFlightBelowZero",
       "msg": "The split's pot is larger than the USDC recorded in flight"
+    },
+    {
+      "code": 6127,
+      "name": "WrongMerkleTree",
+      "msg": "The tree is not Collector Crypt's tree, or not an account compression tree"
+    },
+    {
+      "code": 6128,
+      "name": "WrongCompressionProgram",
+      "msg": "Bubblegum, account compression or noop is not the program named"
     }
   ],
   "types": [
@@ -5953,6 +6286,73 @@
           {
             "name": "amount",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CompressedLeaf",
+      "docs": [
+        "A compressed Card's leaf as the DAS API reads it now, with the root its proof was read against. Nothing here is",
+        "trusted: Bubblegum rebuilds the leaf from these values and the accounts passed and refuses the transfer unless the tree",
+        "holds it. Never stored, because Collector Crypt rewrites a leaf's metadata and so its data hash."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "data_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "creator_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "asset_data_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "flags",
+            "type": "u8"
+          },
+          {
+            "name": "nonce",
+            "docs": [
+              "The leaf's nonce: with the tree, it names the Card."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "index",
+            "docs": [
+              "The leaf's position in the tree, which its proof is checked at."
+            ],
+            "type": "u32"
           }
         ]
       }

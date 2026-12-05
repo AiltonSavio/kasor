@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from './compressedLeaf';
 export * from './limits';
 export * from './loanState';
 export * from './quoteArgs';

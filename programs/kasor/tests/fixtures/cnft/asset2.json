@@ -1,0 +1,43 @@
+{
+ "id": "DgedXhsG8Bi5NAZk2TfHSnk8ZhtDVeMERjF1oD8HmupL",
+ "owner": "MidJLFXyuVs6s7kKuc9BtwZ22jzJ9zNz6T32RKHen4u",
+ "delegate": null,
+ "compression": {
+  "eligible": false,
+  "compressed": true,
+  "data_hash": "5ByWKRWWXX86BfmK3y1AMGqEVoMZmQVGWLSUeJg9noM4",
+  "creator_hash": "EKDHSGbrGztomDfuiV4iqiZ6LschDJPsFiXjZ83f92Md",
+  "collection_hash": "5uaaWMuaaZSLW4rvZGJswj4RjC4JZhw1PNeXgnAXr4Sq",
+  "asset_data_hash": "EKDHSGbrGztomDfuiV4iqiZ6LschDJPsFiXjZ83f92Md",
+  "flags": 0,
+  "asset_hash": "CmDHRePYQFF5qLFmbxcvZ2tMdPeovLeRrZYGF6YuxrDe",
+  "tree": "CCTREEA8hbsXNCf77tUEgbHaBFV9CmgfuQWfeNXHQ34h",
+  "seq": 3144,
+  "leaf_id": 162
+ },
+ "proof": [
+  "21EGQc6DyyQzDc5ZyUaDw78pHMRHqLPpxfaSRyh6fnQk",
+  "GKQPS8Y84kWwp2hkQ7upJquHpnLfnpBFaxi7Ei9msNPC",
+  "2SUVvoYVcyYrDoEzQtHt692mZkK8jCU4m1MNeYUaYm9K",
+  "EaZPP1e2wmqUrxPhKcx3aBYYEWSEsRETUAA8TbCYTGMC",
+  "CNvNZ6Jg1jn8SwotDK2tzRSc7DD5wwMoBXpuwGeDAbMT",
+  "G9p53kEvBi5baV9BGGuf7PXhXMpMPmuCagHcFP625f8P",
+  "6nFvcNrDhJjg38QTAE9nFyzGUSYZVfwM5NiJskQaXVnP",
+  "EBJ25YABbhbpbW4RmFmoX8G2XURuw2t4vHAGGJ1FENKS",
+  "8T5PYjcfvsVbX5Vxf7L9QTguUA4sFSTzUBfjmrSaa29p",
+  "3YChrnQ5tomKMMnB7XyRUjD4bWEiDeCVpAwXzPy7X8Ek",
+  "AbBoiwLsQgsPqfhEyVMdwbKccjPTHH8vYzPfDkfJsWXr",
+  "HjnrJn5vBUUzpCxzjjM9ZnCPuXei2cXKJjX468B9yWD7",
+  "4YCF1CSyTXm1Yi9W9JeYevawupkomdgy2dLxEBHL9euq",
+  "E3oMtCuPEauftdZLX8EZ8YX7BbFzpBCVRYEiLxwPJLY2",
+  "7DiCkBhs5HQLPEsKY6EjfNd3oBswnfRk9UAZcHqczL7m",
+  "FhsNgK6GGU1cRPFbmPhrEZ95Zj8vorjK6GmhFuwmZsUm",
+  "3e2oBSLfSDVdUdS7jRGFKa8nreJUA9sFPEELrHaQyd4J",
+  "GCXyEHiFMtRFTNFT5LNHwxiXZfooBpUMGSkjyz7pfcS5",
+  "752CmMF5k7acEFEmJA7oE3aobbWj7CAZVm3KpDR6HiRV",
+  "D9GGr1ycBmgRbHJyJzmxMk5aoKZmjdezB4NpxopAcgpP"
+ ],
+ "root": "5oZcBeu5YTaPnVW8a4MeWpxRh6mg6kLjS81yrDH2Aw3",
+ "node_index": 1048738,
+ "leaf": "CmDHRePYQFF5qLFmbxcvZ2tMdPeovLeRrZYGF6YuxrDe"
+}

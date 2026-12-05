@@ -785,3 +785,83 @@ pub fn reimburse_all(s: &mut Splits, players: &[Keypair]) {
         s.w.h.send(&caller, &[], &[ix]).unwrap();
     }
 }
+
+#[allow(clippy::too_many_arguments)]
+pub fn confirm_delivery_compressed_ix(
+    server: &Pubkey,
+    split_id: u64,
+    card: &Cnft,
+    root: [u8; 32],
+    winner: &Pubkey,
+    answer: u8,
+    quote: Option<QuoteArgs>,
+    ed25519_ix_index: u16,
+) -> Instruction {
+    let mut accounts = accounts::ConfirmDeliveryCompressed {
+        server: *server,
+        split: split_address(split_id),
+        split_config: split_config_address(),
+        config: config_address(),
+        winner: *winner,
+        tree_config: card.tree_config,
+        merkle_tree: card.tree,
+        collection: card.collection,
+        reserve: reserve_address(split_id),
+        reimburse_pool: reimburse_pool(),
+        cc_policy: pk(POLICY),
+        instructions: solana_sdk::sysvar::instructions::ID,
+        usdc_mint: pk(USDC_MINT),
+        token_program: anchor_spl::token::ID,
+        system_program: system_program::ID,
+        bubblegum_program: pk(BUBBLEGUM),
+        compression_program: pk(ACCOUNT_COMPRESSION),
+        log_wrapper: pk(NOOP),
+    }
+    .to_account_metas(None);
+    accounts.extend(card.proof_metas());
+    Instruction {
+        program_id: kasor::ID,
+        accounts,
+        data: instruction::ConfirmDeliveryCompressed {
+            answer,
+            quote,
+            ed25519_ix_index,
+            delivery_signature: [7; 64],
+            leaf: card.leaf(root),
+        }
+        .data(),
+    }
+}
+
+pub fn release_late_compressed_ix(
+    payer: &Pubkey,
+    split_id: u64,
+    card: &Cnft,
+    root: [u8; 32],
+    treasury: &Pubkey,
+) -> Instruction {
+    let mut accounts = accounts::ReleaseLateCompressed {
+        payer: *payer,
+        config: config_address(),
+        split: split_address(split_id),
+        leaf_delegate: card.delegate,
+        treasury: *treasury,
+        tree_config: card.tree_config,
+        merkle_tree: card.tree,
+        collection: card.collection,
+        system_program: system_program::ID,
+        bubblegum_program: pk(BUBBLEGUM),
+        compression_program: pk(ACCOUNT_COMPRESSION),
+        log_wrapper: pk(NOOP),
+    }
+    .to_account_metas(None);
+    accounts.extend(card.proof_metas());
+    Instruction {
+        program_id: kasor::ID,
+        accounts,
+        data: instruction::ReleaseLateCompressed {
+            leaf: card.leaf(root),
+        }
+        .data(),
+    }
+}
