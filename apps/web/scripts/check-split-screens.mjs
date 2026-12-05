@@ -25,6 +25,18 @@ try {
         assert(await tab.js(`Boolean(document.querySelector('button.split-seat[aria-label^="${verb}"]'))`), `${state}: seat action`);
       }
       await tab.js("document.fonts.ready.then(() => true)");
+      if (state === "won" || state === "lost") {
+        // Ticket 162: a result's actions are pressable where the screen opens, none under the phone's tab bar.
+        const covered = await tab.js(`[...document.querySelectorAll(".split-actions a, .split-actions button")]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            const hit = (y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y));
+            return r.bottom > innerHeight || !hit(r.top + 2) || !hit(r.bottom - 2);
+          })
+          .map((el) => el.textContent)`);
+        assert.deepEqual(covered, [], `${state} ${width}x${height}: actions covered or below the fold`);
+        assert.equal(await tab.js('document.querySelectorAll(".split-actions a").length'), state === "won" ? 2 : 1, `${state}: its actions`);
+      }
       if (output) await tab.shot(join(output, `split-${state}-${width}x${height}.png`));
       console.log(`PASS ${state} ${width}x${height}`);
     }

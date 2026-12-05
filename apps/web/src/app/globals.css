@@ -10520,15 +10520,20 @@ button.split-seat:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * The result fits one phone screen, so its actions stand clear of the tab bar: the Card takes the height left once the
+ * header, the words and the two actions (400px) have theirs. Its stage is 1.72 of its width (the slab and the ring over it).
+ */
 .split-reveal {
+  --slab-w: clamp(180px, calc((var(--screen-h) - 400px) / 1.72), min(72vw, 300px));
   display: grid;
   place-items: center;
-  min-height: 420px;
+  min-height: calc(var(--slab-w) * 1.72);
 }
 
 .split-reveal-card {
-  width: min(72vw, 300px);
-  margin-top: calc(min(72vw, 300px) * 0.26);
+  width: var(--slab-w);
+  margin-top: calc(var(--slab-w) * 0.26);
 }
 
 .split-truth {
