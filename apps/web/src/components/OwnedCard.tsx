@@ -19,6 +19,7 @@ import { rippedFrom } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import type { PurchaseView } from "@/lib/purchaseView";
 import { moneyMustWait } from "@/lib/purchaseWords";
+import { readPacks } from "@/lib/readPacks";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath, splitPath } from "@/lib/routes";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
@@ -139,9 +140,8 @@ export function OwnedCard({
   useEffect(() => {
     const code = reveal.packType || packOf(reveal.card.address);
     if (!code) return;
-    fetch("/api/packs")
-      .then((r) => r.json() as Promise<{ packs?: Pack[] }>)
-      .then((body) => setPack(rippedFrom(body.packs ?? [], code)))
+    readPacks()
+      .then((packs) => setPack(rippedFrom(packs, code)))
       .catch(() => undefined);
   }, [reveal.packType, reveal.card.address]);
   useEffect(() => {

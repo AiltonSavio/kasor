@@ -309,3 +309,17 @@ again after a restart or a redeploy with `DRIP_WALLET=<that wallet>` (and, withi
 wallet must still be refused and the limit still full. One argument names the network for the build and for the Worker,
 and `deploy` refuses a build of the other network. A `.env` file in this folder would be copied into the Worker, so the
 script stops when it finds one.
+
+The Workers Free plan cannot run this app: it stops a request after 10 ms of CPU time, and rendering a screen takes
+hundreds, so Cloudflare answers some requests with HTTP 503 and error 1102 instead of running them. After a deploy,
+and before mainnet opens, run the page check against the hosted site:
+
+```
+BASE_URL=https://<hosted> CARDS=<a Card's address> node scripts/check-hosted-pages.mjs
+```
+
+It opens every Pack page and the Card's page in turn, each with reads its first screen makes (for the Card, one
+through the RPC route its Loan and a Repay use), 200 loads over ten minutes (`LOADS`, `MINUTES`), and fails on any
+5xx, printing Cloudflare's Ray ID for each. In the app, one refused pack list does not show: the read is tried three
+times, and after that the Pack page offers Look again (`scripts/check-pack-list-refused.mjs` holds this in a browser,
+against a dev server).

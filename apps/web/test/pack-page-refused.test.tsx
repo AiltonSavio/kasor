@@ -42,4 +42,14 @@ describe("a pack's page after its Rip was refused and the pack left the list", (
     expect(html).toContain("This pack is not available right now");
     expect(html).not.toContain("Could not read your USDC balance");
   });
+
+  it("offers to look again when the pack list could not be read, and does not call the pack unavailable", () => {
+    const html = renderToStaticMarkup(
+      <PackDetailScreen pack={undefined} loading={false} rip={rip} onRetry={() => {}} />,
+    );
+    expect(html).toContain("This pack could not be loaded. Try again in a moment.");
+    expect(html).toContain("Look again");
+    expect(html).toContain("Back to the packs");
+    expect(html).not.toContain("This pack is not available right now");
+  });
 });

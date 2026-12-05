@@ -8,6 +8,7 @@ import { useFillingSplits } from "@/lib/packSplit/useFillingSplits";
 import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import { formatWait } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
+import { readPacks } from "@/lib/readPacks";
 import { packPath, splitPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { PackArt } from "./PackArt";
@@ -23,12 +24,10 @@ export function SplitPackScreen({ code }: { code: string }) {
   const { filling, now } = useFillingSplits(code);
   useEffect(() => {
     let live = true;
-    void fetch("/api/packs")
-      .then((r) => r.json() as Promise<{ packs?: Pack[] }>)
-      .then(
-        (r) => live && setPack(r.packs?.find((p) => p.code === code) ?? null),
-        () => live && setPack(null),
-      );
+    void readPacks().then(
+      (packs) => live && setPack(packs.find((p) => p.code === code) ?? null),
+      () => live && setPack(null),
+    );
     return () => {
       live = false;
     };

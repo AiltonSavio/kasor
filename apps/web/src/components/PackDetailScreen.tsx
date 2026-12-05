@@ -33,9 +33,20 @@ export type PackDetailProps = {
   error?: string;
   refusal?: string;
   offer?: RipOffer;
+  /** Set when the pack list could not be read: reads it again. */
+  onRetry?: () => void;
 };
 
-export function PackDetailScreen({ code, pack, loading, rip, error, refusal, offer }: PackDetailProps) {
+export function PackDetailScreen({
+  code,
+  pack,
+  loading,
+  rip,
+  error,
+  refusal,
+  offer,
+  onRetry,
+}: PackDetailProps) {
   const questions = useSplitQuestions(pack?.code ?? code);
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   const shown = pack ? "pack" : loading ? "skeleton" : "none";
@@ -106,10 +117,17 @@ export function PackDetailScreen({ code, pack, loading, rip, error, refusal, off
             <>
               {refusal ? (
                 <RipRefusal error={refusal} offer={offer} />
+              ) : onRetry ? (
+                <>
+                  <p className="packs-empty">This pack could not be loaded. Try again in a moment.</p>
+                  <Button onClick={onRetry}>Look again</Button>
+                </>
               ) : (
                 <p className="packs-empty">This pack is not available right now.</p>
               )}
-              <Button href={HOME}>Back to the packs</Button>
+              <Button href={HOME} variant={onRetry && !refusal ? "quiet" : "secondary"}>
+                Back to the packs
+              </Button>
             </>
           )}
         </main>

@@ -36,6 +36,7 @@ import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { ripPurchaseMessage } from "@/lib/purchaseWords";
+import { readPacks } from "@/lib/readPacks";
 import { saveReceipt } from "@/lib/receipts";
 import { ripAction, shortHint } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
@@ -133,10 +134,7 @@ export function App({
   const loadPacks = useCallback(async () => {
     setPacksError(false);
     try {
-      const res = await fetch("/api/packs");
-      const body = (await res.json()) as { packs?: Pack[] };
-      if (!res.ok || !body.packs) throw new Error("no packs");
-      const list = body.packs;
+      const list = await readPacks();
       setPacks(list);
       const shownNow = filterPacks(list, chipRef.current);
       const want = initialPackCode ?? readLastPack();
@@ -361,6 +359,7 @@ export function App({
           rip={rip}
           error={message.error}
           refusal={refusal}
+          {...(packsError ? { onRetry: () => void loadPacks() } : {})}
           offer={
             offer
               ? {

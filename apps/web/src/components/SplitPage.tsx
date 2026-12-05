@@ -18,6 +18,7 @@ import {
   splitScreen,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
+import { readPacks } from "@/lib/readPacks";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import type { CardInfo } from "@/lib/useYours";
 import { Button } from "./Button";
@@ -82,12 +83,10 @@ export function SplitPage({ split: address }: { split: string }) {
   const machine = split?.machine;
   useEffect(() => {
     if (!machine) return;
-    void fetch("/api/packs")
-      .then((r) => r.json() as Promise<{ packs?: Pack[] }>)
-      .then(
-        (r) => setPack(r.packs?.find((p) => p.code === machine)),
-        () => undefined,
-      );
+    void readPacks().then(
+      (packs) => setPack(packs.find((p) => p.code === machine)),
+      () => undefined,
+    );
   }, [machine]);
 
   const decided = screen?.card;
