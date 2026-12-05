@@ -1,52 +1,52 @@
 {
   "devnet": {
     "pokemon_25": {
-      "date": "2026-12-04",
+      "date": "2026-12-05",
       "tiers": [
         {
-          "n": 845,
+          "n": 781,
           "from": 13,
-          "meanCents": 2078
+          "meanCents": 2080
         },
         {
-          "n": 2004,
+          "n": 1986,
           "from": 30,
-          "meanCents": 4199
+          "meanCents": 4198
         },
         {
-          "n": 3171,
+          "n": 3164,
           "from": 55,
-          "meanCents": 8660
+          "meanCents": 8662
         },
         {
-          "n": 660,
+          "n": 659,
           "from": 125,
-          "meanCents": 25772
+          "meanCents": 25785
         }
       ]
     },
     "eipokemon_25": {
-      "date": "2026-12-04",
+      "date": "2026-12-05",
       "tiers": [
         {
-          "n": 573,
+          "n": 534,
           "from": 12.5,
-          "meanCents": 1850
+          "meanCents": 1860
         },
         {
-          "n": 1745,
+          "n": 1714,
           "from": 25,
-          "meanCents": 3797
+          "meanCents": 3806
         },
         {
-          "n": 1586,
+          "n": 1581,
           "from": 50,
-          "meanCents": 5897
+          "meanCents": 5902
         },
         {
           "n": 811,
           "from": 125,
-          "meanCents": 54456
+          "meanCents": 54453
         }
       ]
     },
@@ -201,17 +201,17 @@
       ]
     },
     "eionepiece_25": {
-      "date": "2026-12-04",
+      "date": "2026-12-05",
       "tiers": [
         {
-          "n": 267,
+          "n": 259,
           "from": 12.5,
           "meanCents": 1855
         },
         {
-          "n": 64,
+          "n": 61,
           "from": 25,
-          "meanCents": 3344
+          "meanCents": 3367
         },
         {
           "n": 93,

@@ -8,5 +8,6 @@ export async function GET(request: Request) {
   if (!reads) return Response.json({ questions: [], available: false }, { status: 503 });
   if (!machine || machine.length > 64)
     return Response.json({ error: "machine is required" }, { status: 400 });
-  return Response.json({ questions: await reads.prices(machine), available: true });
+  const [questions, stock] = await Promise.all([reads.prices(machine), reads.stock(machine)]);
+  return Response.json({ questions, available: true, ...(stock ? { stock } : {}) });
 }
