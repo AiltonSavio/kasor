@@ -33,6 +33,8 @@ export type BorrowState =
       about: About;
       step: WaitStep;
       borrowed: boolean;
+      /** The Card is in its Custody and nothing was borrowed against it. */
+      held: boolean;
       why: Exclude<StopWhy, "cancelled">;
       message: string;
       words?: FailedWords;
@@ -173,6 +175,7 @@ export function openBorrowSession(
       about,
       step: "place",
       borrowed: true,
+      held: false,
       why: "failed",
       message,
       ...(words ? { words } : {}),
@@ -209,9 +212,10 @@ export function openBorrowSession(
       about,
       step,
       borrowed: false,
+      held: deposited,
       why,
       message,
-      again: deposited && why !== "cannot-borrow" && why !== "seat-gone",
+      again: deposited && why !== "cannot-borrow" && why !== "seat-gone" && why !== "bet-moved",
       ...(freshPriceAt !== undefined ? { freshPriceAt } : {}),
     });
     if (freshPriceAt !== undefined && deposited) runAgainAt(freshPriceAt);

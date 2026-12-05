@@ -18,6 +18,7 @@ import {
   PROGRAM,
   qaMarketsOn,
 } from "./market";
+import { PayoutChanged } from "./payoutChanged";
 import sdk from "./sdk.cjs";
 
 const { decodeName, PROTOCOL_DAO, PmAmmClient: Client } = sdk as typeof import("@pm-amm/sdk");
@@ -93,7 +94,7 @@ export async function orderTransaction(client: PmAmmClient, network: Network, bu
       order.minimum <= 0 ||
       marketQuote(m, order.side, order.amount, nowSeconds()).payout < order.minimum
     )
-      throw new Error("The payout changed. Choose the market again.");
+      throw new PayoutChanged();
     tx.add(ensure(mint, PROTOCOL_DAO));
     if (!signer.equals(raw.authority)) tx.add(ensure(mint, raw.authority));
     tx.add(

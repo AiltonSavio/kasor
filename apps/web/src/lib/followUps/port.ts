@@ -51,7 +51,7 @@ export type CheckCtx<K extends FollowUpKind> = {
 
 export type Checked<K extends FollowUpKind> =
   | { ok: true; choice: ChoiceOf<K> }
-  | { ok: false; message: string; cancelled?: boolean };
+  | { ok: false; message: string; cancelled?: boolean; chooseAgain?: boolean };
 
 export type DrawExtras = { swap?: SwapAsk; split?: { split: string; answer: number } };
 
@@ -75,6 +75,8 @@ export type Rider<K extends FollowUpKind> = {
   expect: (choice: ChoiceOf<K>, attested: AttestedDraw) => Promise<DrawExpect>;
   /** A Draw that surely did not land means the rider's own target is gone (an open split's seat was taken). */
   notLanded?: "seat-gone";
+  /** Why the network refused the Draw in simulation, when its logs show the rider's own part refused it. */
+  refused?: (logs: readonly string[]) => { why: "bet-moved"; message: string } | undefined;
   /** A record kept before the send, so a lost answer survives a reload (the prediction-market bet). */
   record?: {
     /** Kept before the send; a refusal names why nothing was sent. */

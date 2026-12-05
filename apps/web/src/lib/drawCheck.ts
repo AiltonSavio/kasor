@@ -66,7 +66,7 @@ const stop = (
 ): DrawCheck => ({
   ok: false,
   field,
-  message: `${message} Nothing was signed. Your Card is safe in its Custody; try again, or take it back.`,
+  message: `${message} Nothing was signed.`,
 });
 
 export async function checkDrawTransaction(

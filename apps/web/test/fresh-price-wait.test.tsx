@@ -78,6 +78,7 @@ describe("the wait on screen", () => {
             about,
             step: "place",
             borrowed: true,
+            held: false,
             why: "failed",
             message: "",
             again: false,

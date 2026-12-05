@@ -1,5 +1,10 @@
 import { drawDeadline, drawFee } from "@kasor/sdk";
-import { type Address, address } from "@solana/kit";
+import {
+  type Address,
+  address,
+  isSolanaError,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+} from "@solana/kit";
 import {
   cannotBorrowReason,
   PLAIN,
@@ -13,7 +18,7 @@ import { definitelyNotLanded, type LimitsRead, NotSent, transactionSignature } f
 import type { PreflightAnswer } from "../draw";
 import { DRAW_TERMS_VERSION, type DrawCheckDeps } from "../drawCheck";
 import { readEmail } from "../emailField";
-import type { Reveal } from "../flow";
+import { knownErrorWords, type Reveal } from "../flow";
 import { followUpOf } from "../followUps";
 import type { AfterResult, Carry, KeptAttempt } from "../followUps/port";
 import type { LoanRef } from "../loanRef";
@@ -33,6 +38,7 @@ export type StopWhy =
   | "new-terms"
   | "price-spent"
   | "seat-gone"
+  | "bet-moved"
   | "cancelled"
   | "failed";
 
@@ -63,6 +69,37 @@ function notClearMessage(answer: Extract<PreflightAnswer, { unavailable: true }>
 
 export const SEAT_NOT_TAKEN =
   "The seat was not taken, so nothing was borrowed: someone may have taken it first. Go back and pick another.";
+
+export const DRAW_REFUSED = "The Solana network refused the borrow before it went through.";
+
+/** The step a failure the app cannot name happened in, so the wait never falls to "Something went wrong". */
+const STAGE = {
+  quote: "We could not get Collector Crypt's price for your Card.",
+  deposit: "We could not read your Card's deposit from the Solana network.",
+  attest: "We could not prepare your loan just now.",
+  check: "We could not check the loan before you sign it.",
+  sign: "Your wallet could not sign the borrow.",
+  send: "We could not send the borrow to the Solana network.",
+} as const;
+
+async function staged<T>(stage: keyof typeof STAGE, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    if (e instanceof BorrowStop || knownErrorWords(e) !== undefined) throw e;
+    console.error(e);
+    throw new Error(STAGE[stage], { cause: e });
+  }
+}
+
+/** The program logs of a send the network refused in simulation; undefined for any other failure. */
+function refusalLogs(error: unknown): readonly string[] | undefined {
+  for (let e: unknown = error, depth = 0; e instanceof Error && depth < 4; e = e.cause, depth++) {
+    if (isSolanaError(e, SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE))
+      return (e.context as { logs?: readonly string[] | null }).logs ?? [];
+  }
+  return undefined;
+}
 
 const QUOTE_ASKS = 4;
 
@@ -250,7 +287,10 @@ export async function drawFor<K extends FollowUpKind>(
       config: deps.config,
       confirm: run.confirm,
     });
-    if (!checked.ok) throw new BorrowStop(checked.cancelled ? "cancelled" : "refused", checked.message);
+    if (!checked.ok) {
+      const why = checked.cancelled ? "cancelled" : checked.chooseAgain ? "bet-moved" : "refused";
+      throw new BorrowStop(why, checked.message);
+    }
     choice = checked.choice;
   }
   if (!deposited) {
@@ -260,12 +300,12 @@ export async function drawFor<K extends FollowUpKind>(
     run.deposited();
   }
   progress({ step: "borrow", approving: false });
-  let quote = await ports.custody.quote(card);
+  let quote = await staged("quote", () => ports.custody.quote(card));
   for (let asked = 1; asked < QUOTE_ASKS; asked++) {
     const at = freshQuoteAt(quote.expiresAt, clock.now(), QUOTE_READY_SECS, offset());
     if (at === undefined) break;
     await waitForFreshPrice("borrow", at);
-    quote = await ports.custody.quote(card);
+    quote = await staged("quote", () => ports.custody.quote(card));
   }
   const { range } = drawLimit(BigInt(quote.price), limits.limits);
   if (!range || choice.principal > range.max) {
@@ -273,7 +313,7 @@ export async function drawFor<K extends FollowUpKind>(
       "The Quote's price allows a smaller amount to borrow. Go back and choose a smaller amount.",
     );
   }
-  const loan = await ports.card.loan(card);
+  const loan = await staged("deposit", () => ports.card.loan(card));
   if (loan?.state !== "deposited" || loan.player !== wallet.address) {
     throw new Error("We could not find the deposit for this Card. Reload the page and try again.");
   }
@@ -283,41 +323,46 @@ export async function drawFor<K extends FollowUpKind>(
     maxFee: drawFee(choice.principal, limits.limits.feeBps),
     minDeadline: choice.minDeadline,
   };
-  const attested = await ports.attestor.attest({
-    card,
-    player: address(wallet.address),
-    principal: choice.principal,
-    quote,
-    shown,
-    email: choice.email,
-    ...followUp.rider?.ask(choice),
-  });
+  const attested = await staged("attest", () =>
+    ports.attestor.attest({
+      card,
+      player: address(wallet.address),
+      principal: choice.principal,
+      quote,
+      shown,
+      email: choice.email,
+      ...followUp.rider?.ask(choice),
+    }),
+  );
   if (!attested.ok) {
-    const message = plainAttestMessage(attested, "afterDeposit");
+    const message = plainAttestMessage(attested, "held");
     if (SEAT_GONE.has(attested.reason)) throw new BorrowStop("seat-gone", message);
     if (TERMS_CHANGED.has(attested.reason)) throw new BorrowStop("new-terms", message);
     if (attested.reason === "quote-expired")
       throw new BorrowStop("price-spent", message, freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()));
     throw new BorrowStop(cannotBorrowReason(attested.reason) ? "cannot-borrow" : "refused", message);
   }
-  const expected = followUp.rider ? await followUp.rider.expect(choice, attested) : undefined;
-  const verdict = await ports.drawCheck.check(
-    attested.transaction,
-    {
-      player: address(wallet.address),
-      card,
-      ...shown,
-      principal: choice.principal,
-      loanNumber: loan.loanNumber,
-      quote,
-      windowEnd,
-      ...expected?.shown,
-    },
-    expected?.tables ? { ...deps, lookupTables: { ...deps.lookupTables, ...expected.tables } } : deps,
-  );
+  const rider = followUp.rider;
+  const verdict = await staged("check", async () => {
+    const expected = rider ? await rider.expect(choice, attested) : undefined;
+    return ports.drawCheck.check(
+      attested.transaction,
+      {
+        player: address(wallet.address),
+        card,
+        ...shown,
+        principal: choice.principal,
+        loanNumber: loan.loanNumber,
+        quote,
+        windowEnd,
+        ...expected?.shown,
+      },
+      expected?.tables ? { ...deps, lookupTables: { ...deps.lookupTables, ...expected.tables } } : deps,
+    );
+  });
   if (!verdict.ok) throw new Error(verdict.message);
   progress({ step: "borrow", approving: true });
-  const signed = await ports.chain.sign(wallet, attested.transaction);
+  const signed = await staged("sign", () => ports.chain.sign(wallet, attested.transaction));
   const attempt: KeptAttempt = {
     signature: transactionSignature(signed),
     lastValidBlockHeight: BigInt(attested.lastValidBlockHeight),
@@ -332,6 +377,12 @@ export async function drawFor<K extends FollowUpKind>(
     await record?.resolve({ ...at, landed: false });
     if (!(e instanceof NotSent) && followUp.rider?.notLanded === "seat-gone")
       throw new BorrowStop("seat-gone", SEAT_NOT_TAKEN);
+    const logs = refusalLogs(e);
+    if (logs) {
+      const own = followUp.rider?.refused?.(logs);
+      throw new BorrowStop(own?.why ?? "refused", own?.message ?? DRAW_REFUSED);
+    }
+    if (knownErrorWords(e) === undefined) throw new Error(STAGE.send, { cause: e });
     throw e;
   };
   try {

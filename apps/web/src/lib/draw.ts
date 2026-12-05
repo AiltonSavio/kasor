@@ -52,7 +52,15 @@ export async function requestAttestedDraw(input: {
       ref: currentReferral(),
     }),
   });
-  return (await res.json()) as AttestResult;
+  const answer = (await res.json().catch(() => undefined)) as Partial<AttestResult> | undefined;
+  if (typeof answer?.ok === "boolean") return answer as AttestResult;
+  // A page from in front of the Attestor (the host's own error), not the Attestor's answer.
+  return {
+    ok: false,
+    kind: "unavailable",
+    reason: "attestor-unreachable",
+    message: `The Attestor answered ${res.status} with no answer of its own.`,
+  };
 }
 
 export async function signAndSendDraw(

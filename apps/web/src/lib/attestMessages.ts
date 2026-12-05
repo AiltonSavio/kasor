@@ -65,6 +65,7 @@ export const PLAIN: Record<string, string> = {
   "bad-request": "Something in the request was not right. Go back and try again.",
   "collector-crypt-unreachable": "We could not reach Collector Crypt. Try again in a moment.",
   "chain-unreachable": "We could not reach the Solana network. Try again in a moment.",
+  "attestor-unreachable": "We could not prepare your loan just now.",
   "loan-not-found": "We could not find the deposit for this Card. Reload the page and try again.",
   "loan-already-drawn": "Money was already borrowed against this Card. Open its Loan instead.",
   "not-the-loans-player": "This Card was deposited by a different wallet. Connect that wallet to continue.",
@@ -143,16 +144,17 @@ export const CARD_TAIL_REASONS = new Set([
   "split-too-large",
 ]);
 
-export type RefusalMoment = "beforeDeposit" | "afterDeposit";
+/** A refusal before the Deposit ends by saying what still works; one after it leaves that to the wait's held words. */
+export type RefusalMoment = "beforeDeposit" | "held";
 
 export const TAIL: Record<RefusalMoment, string> = {
   beforeDeposit: " Keep and Sell still work.",
-  afterDeposit: " Your Card is safe: you can take it back.",
+  held: "",
 };
 
 export function plainAttestMessage(
   failure: Extract<AttestResult, { ok: false }>,
-  moment: RefusalMoment = "afterDeposit",
+  moment: RefusalMoment = "held",
 ): string {
   // The server's sentence for its request limit carries how long to wait.
   if (failure.reason === "rate-limited" && failure.message) return failure.message;

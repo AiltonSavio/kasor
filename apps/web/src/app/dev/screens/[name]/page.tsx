@@ -53,11 +53,13 @@ import type { BetFunding } from "@/components/useBet";
 import { useWallet } from "@/components/WalletContext";
 import { YoursList } from "@/components/YoursList";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
+import { PLAIN } from "@/lib/attestMessages";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { About } from "@/lib/borrowSession/session";
 import type { CustodyQuote } from "@/lib/cc";
 import type { Reveal } from "@/lib/flow";
 import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
+import { BET_MOVED } from "@/lib/followUps/pm";
 import { browserStore } from "@/lib/history";
 import { answerFetch, type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";
 import { rememberPack } from "@/lib/lastPack";
@@ -986,6 +988,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         about,
         step: "borrow",
         borrowed: false,
+        held: true,
         why: "price-spent",
         message: "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
         again: true,
@@ -1000,11 +1003,41 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         about,
         step: "secure",
         borrowed: false,
+        held: false,
         why: "failed",
         message: "You declined in your wallet.",
         again: false,
       },
-      lost: { at: "stopped", about, step: "place", borrowed: true, why: "failed", message: "", again: false },
+      held: {
+        at: "stopped",
+        about,
+        step: "borrow",
+        borrowed: false,
+        held: true,
+        why: "refused",
+        message: PLAIN["attestor-unreachable"] ?? "",
+        again: true,
+      },
+      moved: {
+        at: "stopped",
+        about,
+        step: "borrow",
+        borrowed: false,
+        held: true,
+        why: "bet-moved",
+        message: BET_MOVED,
+        again: false,
+      },
+      lost: {
+        at: "stopped",
+        about,
+        step: "place",
+        borrowed: true,
+        held: false,
+        why: "failed",
+        message: "",
+        again: false,
+      },
     };
     const view = borrowWords(states[at] ?? states.failed, { walletName: "Phantom", now: fixtureNow });
     return (
