@@ -5,11 +5,8 @@ import type { Hidden } from "./hidden";
 import { destinations } from "./navigation";
 import { TERMS, TERMS_RISKS } from "./routes";
 
-/** Kasor's handle on X, without the @. Until it is set the footer has no X link. */
-export const X_HANDLE: string | undefined = undefined;
-
-export const xUrl = (handle: string | undefined): string | undefined =>
-  handle ? `https://x.com/${handle}` : undefined;
+/** Kasor's own account on X: never x.com itself. */
+export const X_URL = "https://x.com/kasorapp";
 
 export const FOOTER_INDEPENDENT = `${PRODUCT_NAME} is an independent app.`;
 

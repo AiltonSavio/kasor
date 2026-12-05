@@ -1,17 +1,20 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { DripStore } from "./drip";
 import type { Limit, LimitResult } from "./limiter";
+import type { SharedProbes } from "./probeStore";
 
 /** What a host with more than one instance gives the server to count in: Durable Objects, on Cloudflare. */
 export type SharedObjects = {
   limit(name: string, limit: Limit): Promise<LimitResult>;
   drip?: DripStore;
+  probes?: SharedProbes;
 };
 
 type Namespace<T> = { idFromName(name: string): unknown; get(id: unknown): T };
 export type Bindings = {
   RATE_LIMIT?: Namespace<{ hit(limit: Limit): Promise<LimitResult> }>;
   DRIP_LEDGER?: Namespace<DripStore>;
+  PACK_PROBES?: Namespace<SharedProbes>;
   ORIGIN?: { fetch(request: Request): Promise<Response> };
 };
 
@@ -36,15 +39,23 @@ export function sharedObjects(
     if (process.env.KASOR_HOST === "cloudflare") throw new Error("this Worker has no RATE_LIMIT binding");
     return undefined;
   }
-  const ledger = () => {
-    const namespace = bindings()?.DRIP_LEDGER;
-    if (!namespace) throw new Error("this request has no drip ledger");
-    return namespace.get(namespace.idFromName("drip"));
-  };
+  /** The one object named `name`, asked of the running request every call. */
+  const only =
+    <T>(namespace: () => Namespace<T> | undefined, name: string) =>
+    (): T => {
+      const objects = namespace();
+      if (!objects) throw new Error(`this request has no ${name} object`);
+      return objects.get(objects.idFromName(name));
+    };
+  const ledger = only(() => bindings()?.DRIP_LEDGER, "drip");
+  const probes = only(() => bindings()?.PACK_PROBES, "probes");
   return {
     limit: (name, limit) => limits.get(limits.idFromName(name)).hit(limit),
     ...(bindings()?.DRIP_LEDGER
       ? { drip: { reserve: (ask) => ledger().reserve(ask), release: (ask) => ledger().release(ask) } }
+      : {}),
+    ...(bindings()?.PACK_PROBES
+      ? { probes: { read: () => probes().read(), record: (code, probe) => probes().record(code, probe) } }
       : {}),
   };
 }

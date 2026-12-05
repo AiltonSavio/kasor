@@ -275,6 +275,8 @@ is deleted (`wrangler delete kasor-apex`). Mail to `hello@kasor.app`, the contac
 | The Attestor's key and the drip funder's key are files (`ATTESTOR_KEY_FILE`, `DRIP_FUNDER_KEY_FILE`) | Secrets holding the files' contents (`ATTESTOR_KEY`, `DRIP_FUNDER_KEY`) |
 | The Attestor's rate limits are counted in the process | One `RateLimit` Durable Object per limiter key, so they hold across instances |
 | The drip's record of funded wallets is a file (`DRIP_STATE_FILE`) | The `DripLedger` Durable Object, which outlives every deploy |
+| Collector Crypt's reads and the pack probes (three an hour) are counted in the process | The same `RateLimit` objects; no probe is sent when they cannot be reached |
+| Pack probe answers are a file (`.next/cache/pack-probes-<network>.json`) | The `PackProbes` Durable Object (devnet only), so no instance asks again what another already asked |
 | The pack list for the first paint is in Next's cache on disk | Workers KV |
 
 The pack, Purchase and Pack Split routes (`/api/cc/*`, `/api/purchases*`, `/api/split/*`) and the referrals keep their

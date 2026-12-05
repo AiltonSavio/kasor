@@ -12,6 +12,7 @@ import {
   openPacks,
   probeMachine,
 } from "../src/server/packs";
+import { readStoredProbes, recordStoredProbe, type SharedProbes } from "../src/server/probeStore";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
 
 type Options = Parameters<typeof listPacksFor>[0];
@@ -486,10 +487,19 @@ describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", (
   });
 
   it("probes have their own budget, at most three an hour, apart from the card pages'", async () => {
-    const { ccLimiter, PAGE_BUDGET, PROBES_PER_HOUR, probeLimiter } = await import("../src/server/packCards");
+    const { ccLimiter, PROBES_PER_HOUR, probeLimiter } = await import("../src/server/packCards");
     expect(probeLimiter).not.toBe(ccLimiter);
     expect(PROBES_PER_HOUR).toBeLessThanOrEqual(3);
-    expect(PAGE_BUDGET).toBeLessThanOrEqual(40);
+  });
+
+  it("the card pages' budget is set from what Collector Crypt served, not a guess (ticket 163)", async () => {
+    const { PAGE_BUDGET } = await import("../src/server/packCards");
+    // 2026-12-05: 300 reads of getNfts and getAllWinners in one minute from one address, none refused, on the devnet
+    // host and on the mainnet one (all 300 uncached there); the docs name no limit for them. The budget for ten
+    // minutes stays a tenth of that minute's rate.
+    expect(PAGE_BUDGET).toBeLessThanOrEqual(300);
+    // Both views of each of the 50 devnet machines, read again twice in ten minutes (kept five minutes each).
+    expect(PAGE_BUDGET).toBeGreaterThanOrEqual(2 * 50 * 2);
   });
 });
 
@@ -518,6 +528,84 @@ describe("every probe asks from the one fixed address (2026-11-26)", () => {
         { status: 403 },
       )) as unknown as typeof fetch;
     expect(await probeMachine("x", pending, free)).toBeUndefined();
+  });
+});
+
+describe("probe answers shared by every instance (ticket 166)", () => {
+  /** The `PackProbes` object's own rules over one store, as every instance of the Worker sees it. */
+  const oneProbeStore = (): SharedProbes => {
+    const kept = new Map<string, unknown>();
+    const storage = {
+      get: async <T>(key: string) => kept.get(key) as T | undefined,
+      put: async (key: string, value: unknown) => void kept.set(key, value),
+    };
+    // One call at a time, as a Durable Object runs them.
+    let last: Promise<unknown> = Promise.resolve();
+    const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = last.then(work);
+      last = next.catch(() => undefined);
+      return next;
+    };
+    return {
+      read: () => inTurn(() => readStoredProbes(storage)),
+      record: (code, probe) => inTurn(() => recordStoredProbe(storage, code, probe)),
+    };
+  };
+  const newInstance = () => {
+    forgetProbes();
+    forgetPackList();
+  };
+
+  it("a new instance does not probe a machine another instance already asked about", async () => {
+    const ledger = oneProbeStore();
+    const cc = fakeCc(new Set(["eibaseball_50"]));
+    const now = () => 50_000_000_000;
+    const first = await listPacks({ fetchFn: cc.fetchFn, now, probes: () => ledger });
+    expect(cc.probed).toContain("eibaseball_50");
+    const asked = cc.probed.length;
+    newInstance();
+    const second = await listPacks({ fetchFn: cc.fetchFn, now, probes: () => ledger });
+    expect(cc.probed.slice(asked)).toEqual([]);
+    expect(second.map((p) => p.code)).toEqual(first.map((p) => p.code));
+    expect(second.map((p) => p.code)).not.toContain("eibaseball_50");
+  });
+
+  it("asks again about an empty machine six hours after any instance found it empty", async () => {
+    const ledger = oneProbeStore();
+    const cc = fakeCc(new Set(["eibaseball_50"]));
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 51_000_000_000, probes: () => ledger });
+    const asked = cc.probed.length;
+    newInstance();
+    await listPacks({ fetchFn: cc.fetchFn, now: () => 51_000_000_000 + 6 * 3_600_000, probes: () => ledger });
+    expect(cc.probed.slice(asked)).toEqual(["eibaseball_50"]);
+  });
+
+  it("keeps a visitor's report of an empty machine to the instance that heard it", async () => {
+    const ledger = oneProbeStore();
+    const cc = fakeCc(new Set());
+    const now = () => 52_000_000_000;
+    const before = await listPacks({ fetchFn: cc.fetchFn, now, probes: () => ledger });
+    const code = before[0]?.code as string;
+    markEmpty(code, now());
+    newInstance();
+    const elsewhere = await listPacks({ fetchFn: cc.fetchFn, now, probes: () => ledger });
+    expect(elsewhere.map((p) => p.code)).toContain(code);
+  });
+
+  it("lists and probes as one instance would when the shared answers cannot be reached", async () => {
+    const down: SharedProbes = {
+      read: async () => {
+        throw new Error("Durable Object reset");
+      },
+      record: async () => {
+        throw new Error("Durable Object reset");
+      },
+    };
+    const cc = fakeCc(new Set(["eibaseball_50"]));
+    const packs = await listPacks({ fetchFn: cc.fetchFn, now: () => 53_000_000_000, probes: () => down });
+    expect(cc.probed).toContain("eibaseball_50");
+    expect(packs.map((p) => p.code)).toContain("eibaseball_100");
+    expect(packs.map((p) => p.code)).not.toContain("eibaseball_50");
   });
 });
 

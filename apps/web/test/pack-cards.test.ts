@@ -7,6 +7,7 @@ import {
   type Limiter,
   machineVerdict,
   type OwnersOf,
+  type PackCard,
   type Page,
   type Pull,
   packPage,
@@ -16,11 +17,21 @@ import {
   pullsPage,
 } from "../src/server/packCards";
 import { LimitBusy } from "../src/server/rateLimit";
+import type { PageStore } from "../src/server/sharedPages";
 
 const nfts = readFileSync(new URL("./fixtures/getNfts-onepiece_50.json", import.meta.url), "utf8");
 const winners = readFileSync(new URL("./fixtures/getAllWinners-onepiece_50.json", import.meta.url), "utf8");
 
 beforeEach(() => forgetPackPages());
+
+const shared = (): PageStore<Page<PackCard | Pull>> => {
+  const copies = new Map<string, unknown>();
+  return {
+    get: async (key) =>
+      structuredClone(copies.get(key)) as Awaited<ReturnType<PageStore<Page<PackCard | Pull>>["get"]>>,
+    put: async (key, entry) => void copies.set(key, structuredClone(entry)),
+  };
+};
 
 describe("the cards a pack holds (real devnet response)", () => {
   const { items: cards } = parsePackCards(nfts);
@@ -231,6 +242,127 @@ describe("Latest pulls while the budget is spent (QA 2026-11-27, defect 5: 93 s 
       expect(page?.items).toHaveLength(24);
     }
     expect(calls.length).toBe(2);
+  });
+});
+
+describe("a machine nobody has pulled from yet", () => {
+  const empty = JSON.stringify({ success: true, data: [], hasMore: false });
+  const answering = (calls: string[], body: string, status = 200) =>
+    (async (url: string) => {
+      calls.push(String(url));
+      return new Response(body, { status });
+    }) as unknown as typeof fetch;
+  it("serves an empty page, and reads Collector Crypt once in five minutes", async () => {
+    const calls: string[] = [];
+    const first = await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      now: () => 0,
+    });
+    expect(first).toEqual({ items: [], nextCursor: undefined });
+    const again = await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      now: () => 4 * 60_000,
+    });
+    expect(again?.items).toEqual([]);
+    expect(calls).toHaveLength(1);
+    let refresh: Promise<unknown> | undefined;
+    await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      now: () => 5 * 60_000 + 1,
+      background: (work) => {
+        refresh = work;
+      },
+    });
+    await refresh;
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps the empty page in the shared store for a fresh instance", async () => {
+    const store = shared();
+    const calls: string[] = [];
+    await pullsPage("eionepiece_250", undefined, { fetchFn: answering(calls, empty), store, now: () => 0 });
+    forgetPackPages();
+    const page = await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      store,
+      now: () => 60_000,
+    });
+    expect(page?.items).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("still refuses a body that is not a list, a refused answer, an empty list that says more follows or never says it succeeded, and a feed whose rows are all unreadable", async () => {
+    for (const body of [
+      "<html>busy</html>",
+      JSON.stringify({ success: true, data: [], hasMore: true, nextCursor: "x" }),
+      JSON.stringify({ data: [] }),
+      JSON.stringify({ success: false, data: [] }),
+      JSON.stringify({ success: true }),
+      JSON.stringify({ success: true, data: [{ junk: true }] }),
+    ]) {
+      forgetPackPages();
+      const calls: string[] = [];
+      expect(
+        await pullsPage("eionepiece_250", undefined, { fetchFn: answering(calls, body), now: () => 0 }),
+      ).toBeUndefined();
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it("keeps refusing an empty cards list", async () => {
+    const calls: string[] = [];
+    const body = JSON.stringify({ nfts: [], hasMore: false });
+    expect(
+      await packPage("eionepiece_250", undefined, { fetchFn: answering(calls, body), now: () => 0 }),
+    ).toBeUndefined();
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("pages kept for every instance (ticket 163: 40 of 200 loads answered 503)", () => {
+  // Cloudflare runs many instances, each starting with nothing kept. A page one of them read is in the shared store.
+  const counting = (calls: string[]) =>
+    (async (url: string) => {
+      calls.push(String(url));
+      return new Response(nfts, { status: 200 });
+    }) as unknown as typeof fetch;
+  const spent: Limiter = { acquire: () => Promise.reject(new LimitBusy(300_000)) };
+
+  it("a fresh instance serves the page another one read, without asking Collector Crypt", async () => {
+    const store = shared();
+    const calls: string[] = [];
+    await packPage("onepiece_50", undefined, { fetchFn: counting(calls), store, now: () => 0 });
+    forgetPackPages();
+    const page = await packPage("onepiece_50", undefined, {
+      fetchFn: counting(calls),
+      store,
+      now: () => 60_000,
+    });
+    expect(page?.items.length).toBeGreaterThan(0);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a fresh instance with the budget spent serves the old copy another one read, and refreshes it behind", async () => {
+    const store = shared();
+    const calls: string[] = [];
+    await pullsPage("onepiece_50", undefined, {
+      fetchFn: (async () => new Response(winners)) as unknown as typeof fetch,
+      store,
+      now: () => 0,
+    });
+    forgetPackPages();
+    const background: Promise<unknown>[] = [];
+    const page = await pullsPage("onepiece_50", undefined, {
+      fetchFn: counting(calls),
+      limiter: spent,
+      store,
+      now: () => 3 * 3_600_000,
+      background: (work) => void background.push(work),
+    });
+    expect(page?.items).toHaveLength(24);
+    expect(background).toHaveLength(1);
+    await Promise.all(background);
+    expect(calls).toHaveLength(0);
   });
 });
 
@@ -627,9 +759,8 @@ describe("What's inside leaves out Collector Crypt's devnet test Cards (QA P7)",
   it("the page a pack serves is filtered", async () => {
     const { packPage } = await import("../src/server/packCards");
     const page = await packPage("pokemon_25", undefined, {
-      fetchFn: async () => new Response(body),
-      store: new Map(),
-    } as never);
+      fetchFn: (async () => new Response(body)) as unknown as typeof fetch,
+    });
     expect(page?.items.map((i) => i.address)).toEqual(["d", "e"]);
   });
 });

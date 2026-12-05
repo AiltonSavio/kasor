@@ -33,10 +33,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function footer(xHandle?: string): HTMLElement {
+function footer(): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
-  act(() => createRoot(host).render(xHandle ? <SiteFooter xHandle={xHandle} /> : <SiteFooter />));
+  act(() => createRoot(host).render(<SiteFooter />));
   return host;
 }
 
@@ -90,14 +90,8 @@ describe("the footer", () => {
     expect(opened).toEqual(["borrow", "predictions", "split"]);
   });
 
-  it("has no X link until Kasor's account is set: never one to x.com itself (the hosted run of 2026-12-04)", () => {
-    const host = footer();
-    expect(host.querySelector(".foot-x")).toBeNull();
-    expect(host.querySelector('a[href^="https://x.com"]')).toBeNull();
-  });
-
   it("the X link goes to Kasor's account in a new tab, with a name a screen reader can say", () => {
-    const x = footer("kasorapp").querySelector<HTMLAnchorElement>('a[href="https://x.com/kasorapp"]');
+    const x = footer().querySelector<HTMLAnchorElement>('a[href="https://x.com/kasorapp"]');
     expect(x?.textContent).toBe("X");
     expect(x?.target).toBe("_blank");
     expect(x?.rel).toContain("noopener");

@@ -6,7 +6,7 @@
     "program:build": "./scripts/build.sh",
     "program:test": "./scripts/test.sh",
     "lint": "./scripts/lint.sh",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "git config core.hooksPath >/dev/null || git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.51.3"

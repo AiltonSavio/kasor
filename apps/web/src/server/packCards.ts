@@ -1,7 +1,8 @@
 // What a pack holds and what it paid out lately, from Collector Crypt's own keyless endpoints: `getNfts` (the cards a
 // machine holds, highest insured value first) and `getAllWinners` (its pulls, newest first). Both answer with
-// text/plain, so the body is parsed by hand. Every page is cached for five minutes per machine and cursor, so the
-// pack screen never sends more requests than Collector Crypt's limit allows, and the browser never asks them directly.
+// text/plain, so the body is parsed by hand. Every page is kept five minutes per machine and cursor, in this instance and
+// in the shared store every instance reads, and an older copy is served while a fresh one is read behind; the browser
+// never asks Collector Crypt directly.
 import { address } from "@solana/kit";
 import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { rpc } from "../lib/chain";
@@ -9,7 +10,8 @@ import { CC_API, CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
 import { chainReaders, chunk, METADATA_BATCH, readLegacyCard, readPnftCard } from "../lib/pnftCards";
-import { WindowLimiter } from "./rateLimit";
+import { sharedWindow, type WindowOptions } from "./rateLimit";
+import { KEEP_SECONDS, type KeptPage, type PageStore, sharedPages } from "./sharedPages";
 
 export type PackCard = {
   address: string;
@@ -80,8 +82,7 @@ export function parseListedCards(text: string, network: Network = NETWORK): Page
   return network === "devnet" ? { ...page, items: page.items.filter((c) => !isTestCard(c.name)) } : page;
 }
 
-export function parsePulls(text: string): Page<Pull> {
-  const body = parseJson(text);
+const pullsOf = (body: Record<string, unknown>): Page<Pull> => {
   const list = Array.isArray(body.data) ? body.data : [];
   const items = list.flatMap((item): Pull[] => {
     const r = obj(item);
@@ -105,34 +106,53 @@ export function parsePulls(text: string): Page<Pull> {
     ];
   });
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
-}
+};
+
+export const parsePulls = (text: string): Page<Pull> => pullsOf(parseJson(text));
 
 export type Limiter = { acquire: (maxWaitMs?: number) => Promise<void> };
+type AnyPage = Page<PackCard | Pull>;
 type Deps = {
   now?: () => number;
   fetchFn?: typeof fetch;
   limiter?: Limiter;
+  store?: PageStore<AnyPage>;
   background?: (work: Promise<unknown>) => void;
 };
 
-export const PAGE_BUDGET = 30;
-export const ccLimiter = new WindowLimiter(PAGE_BUDGET, 600_000);
-/** generatePack probes: at most three an hour. Each one that succeeds leaves an unpaid pending pack on Collector Crypt's side. */
+/**
+ * Reads of Collector Crypt's cards and pulls in ten minutes, counted once for every instance. Their docs name no limit
+ * for these reads; on 2026-12-05 both hosts served 300 in one minute from one address without refusing any.
+ */
+export const PAGE_BUDGET = 300;
+export const ccLimiter = sharedWindow("cc-reads", { max: PAGE_BUDGET, windowMs: 600_000 });
+/** A machine's verdict reads up to five pages and has a budget of its own, so it never starves a machine's cards. */
+export const verdictLimiter = sharedWindow("cc-verdicts", { max: PAGE_BUDGET, windowMs: 600_000 });
+/**
+ * generatePack probes: at most three an hour, counted once for every instance. Each one that succeeds leaves an unpaid
+ * pending pack on Collector Crypt's side, so when the shared count cannot be reached no probe is sent.
+ */
 export const PROBES_PER_HOUR = 3;
-export const probeLimiter = new WindowLimiter(PROBES_PER_HOUR, 3_600_000);
+export const probeBudget = (options: Omit<WindowOptions, "unreachable"> = {}) =>
+  sharedWindow(
+    "cc-probes",
+    { max: PROBES_PER_HOUR, windowMs: 3_600_000 },
+    { ...options, unreachable: "refuse" },
+  );
+export const probeLimiter = probeBudget();
 const TTL_MS = 5 * 60_000;
-const STALE_MS = 6 * 3_600_000;
+const STALE_MS = KEEP_SECONDS * 1000;
 export const MAX_PLAYER_WAIT_MS = 8_000;
 const RETRY_MS = 15_000;
 const FETCH_TIMEOUT_MS = 15_000;
-const pages = new Map<string, { at: number; page: Page<PackCard | Pull> }>();
+const pages = new Map<string, KeptPage<AnyPage>>();
 const inflight = new Map<string, Promise<Page<PackCard | Pull> | undefined>>();
 const failedAt = new Map<string, number>();
 
 async function fetchPage<T extends PackCard>(
   key: string,
   path: string,
-  parse: (text: string) => Page<T>,
+  parse: (text: string) => Page<T> | undefined,
   deps: Deps,
   maxWaitMs: number | undefined,
 ): Promise<Page<T> | undefined> {
@@ -148,8 +168,9 @@ async function fetchPage<T extends PackCard>(
       });
       if (!res.ok) return undefined;
       const page = parse(await res.text());
-      if (page.items.length === 0) return undefined;
+      if (!page) return undefined;
       pages.set(key, { at: now, page });
+      await deps.store?.put(key, { at: now, page }).catch(() => undefined);
       return page;
     } catch {
       return undefined;
@@ -164,14 +185,29 @@ async function fetchPage<T extends PackCard>(
   return work as Promise<Page<T> | undefined>;
 }
 
+/** This instance's copy while it is fresh, else the newer of it and the shared store's. */
+async function newestCopy(
+  key: string,
+  now: number,
+  store: Deps["store"],
+): Promise<KeptPage<AnyPage> | undefined> {
+  const mine = pages.get(key);
+  if (mine && now - mine.at < TTL_MS) return mine;
+  const theirs = await store?.get(key).catch(() => undefined);
+  if (!theirs || (mine && mine.at >= theirs.at)) return mine;
+  pages.set(key, theirs);
+  return theirs;
+}
+
 async function cached<T extends PackCard>(
   key: string,
   path: string,
-  parse: (text: string) => Page<T>,
+  parse: (text: string) => Page<T> | undefined,
   deps: Deps,
 ): Promise<Page<T> | undefined> {
   const now = (deps.now ?? Date.now)();
-  const hit = pages.get(key);
+  deps = { ...deps, store: deps.store ?? sharedPages() };
+  const hit = await newestCopy(key, now, deps.store);
   if (hit && now - hit.at < TTL_MS) return hit.page as Page<T>;
   if (hit && now - hit.at < STALE_MS) {
     const tried = failedAt.get(key);
@@ -184,13 +220,29 @@ async function cached<T extends PackCard>(
 
 export const PAGE_SIZE = 20;
 
+/** A cards list with nothing in it counts as a failure, so it is asked again soon. */
+const nonEmpty = <T>(page: Page<T>) => (page.items.length === 0 ? undefined : page);
+
+/**
+ * An empty list of pulls is a real answer (a machine nobody has pulled from yet) only when the body says
+ * `success: true` and does not say `hasMore: true`. Any other body with no pulls (not a list, `success` missing or
+ * false, more pages to come, or rows that cannot be read) counts as a failure. A page with pulls is accepted as before.
+ */
+function parseAnsweredPulls(text: string): Page<Pull> | undefined {
+  const body = parseJson(text);
+  if (!Array.isArray(body.data)) return undefined;
+  const page = pullsOf(body);
+  if (page.items.length > 0) return page;
+  return body.data.length === 0 && body.success === true && body.hasMore !== true ? page : undefined;
+}
+
 export function packPage(code: string, cursor: string | undefined, deps: Deps = {}) {
   const c = encodeURIComponent(code);
   const after = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
   return cached(
     `cards|${code}|${cursor ?? ""}`,
     `/api/getNfts?code=${c}&limit=${PAGE_SIZE}${after}`,
-    (text) => parseListedCards(text),
+    (text) => nonEmpty(parseListedCards(text)),
     deps,
   );
 }
@@ -201,7 +253,7 @@ export function pullsPage(code: string, cursor: string | undefined, deps: Deps =
   return cached(
     `pulls|${code}|${cursor ?? ""}`,
     `/api/getAllWinners?packType=${c}&count=${PAGE_SIZE}${after}`,
-    parsePulls,
+    parseAnsweredPulls,
     deps,
   );
 }
@@ -294,7 +346,7 @@ type VerdictDeps = Deps & {
 
 async function fetchText(path: string, deps: Deps): Promise<string | undefined> {
   try {
-    await (deps.limiter ?? ccLimiter).acquire();
+    await (deps.limiter ?? verdictLimiter).acquire();
     const res = await (deps.fetchFn ?? fetch)(`${CC_API}${path}`, { cache: "no-store" });
     return res.ok ? await res.text() : undefined;
   } catch {

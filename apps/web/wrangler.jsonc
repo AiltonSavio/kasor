@@ -27,10 +27,14 @@
       "durable_objects": {
         "bindings": [
           { "name": "RATE_LIMIT", "class_name": "RateLimit" },
-          { "name": "DRIP_LEDGER", "class_name": "DripLedger" }
+          { "name": "DRIP_LEDGER", "class_name": "DripLedger" },
+          { "name": "PACK_PROBES", "class_name": "PackProbes" }
         ]
       },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimit", "DripLedger"] }]
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["RateLimit", "DripLedger"] },
+        { "tag": "v2", "new_sqlite_classes": ["PackProbes"] }
+      ]
     },
     "mainnet": {
       "name": "kasor",

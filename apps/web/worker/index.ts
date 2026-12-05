@@ -3,6 +3,7 @@ import app from "../.open-next/worker.js";
 import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import { hitStored, type Limit } from "../src/server/limiter";
+import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
 import { serve } from "./entry";
 
 type Env = {
@@ -30,6 +31,17 @@ export class DripLedger extends DurableObject {
 
   release(ask: DripAsk) {
     return releaseDrip(this.ctx.storage, ask);
+  }
+}
+
+/** Every instance's pack probe answers (`server/probeStore.ts`), so no instance asks again what another already asked. */
+export class PackProbes extends DurableObject {
+  read() {
+    return readStoredProbes(this.ctx.storage);
+  }
+
+  record(code: string, probe: Probe) {
+    return recordStoredProbe(this.ctx.storage, code, probe);
   }
 }
 

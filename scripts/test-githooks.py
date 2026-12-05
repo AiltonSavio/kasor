@@ -1,5 +1,6 @@
 """Runs the hooks in .githooks in a throwaway repo that holds this repo's lefthook.yml and .githooks, with pnpm and
 cargo replaced by stubs that record how they were called. Needs lefthook on PATH. Run: python3 scripts/test-githooks.py"""
+import json
 import os
 import shutil
 import subprocess
@@ -242,6 +243,22 @@ class Merge(HookCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("the merged tree fails its tests", result.stdout)
         self.assertEqual(self.calls(), sorted([self.LINT, self.TESTS]))
+
+
+class Prepare(HookCase):
+    """`pnpm install` runs the root package's prepare script in every new worktree."""
+
+    def prepare(self):
+        script = json.loads((ROOT / "package.json").read_text())["scripts"]["prepare"]
+        subprocess.run(["sh", "-c", script], cwd=self.repo, env=self.env, check=True)
+        return self.git("config", "--get", "core.hooksPath")
+
+    def test_points_a_fresh_clone_at_the_repo_hooks(self):
+        self.assertEqual(self.prepare(), ".githooks")
+
+    def test_keeps_a_hooks_path_already_set(self):
+        self.git("config", "core.hooksPath", "/elsewhere/hooks")
+        self.assertEqual(self.prepare(), "/elsewhere/hooks")
 
 
 if __name__ == "__main__":
