@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRODUCT_LINE } from "../src/lib/brand";
-import { FOOTER_INDEPENDENT, footerGroups, X_URL } from "../src/lib/footer";
+import { FOOTER_INDEPENDENT, footerGroups, X_HANDLE, xUrl } from "../src/lib/footer";
 
 const labels = (groups: ReturnType<typeof footerGroups>, title: string) =>
   groups.find((g) => g.title === title)?.items.map((i) => i.label);
@@ -40,8 +40,10 @@ describe("the footer's link groups", () => {
     ]);
   });
 
-  it("the X link goes to x.com itself: Kasor has no account", () => {
-    expect(X_URL).toBe("https://x.com");
+  it("the X link goes to Kasor's own account, and there is none until its handle is set", () => {
+    expect(xUrl("kasorapp")).toBe("https://x.com/kasorapp");
+    expect(xUrl(undefined)).toBeUndefined();
+    expect(xUrl(X_HANDLE)).not.toBe("https://x.com");
   });
 
   it("no word the app never shows, and no partner named", () => {

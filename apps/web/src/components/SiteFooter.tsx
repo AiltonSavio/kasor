@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
-import { FOOTER_INDEPENDENT, type FooterItem, footerGroups, X_URL } from "@/lib/footer";
+import { FOOTER_INDEPENDENT, type FooterItem, footerGroups, X_HANDLE, xUrl } from "@/lib/footer";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
 import { DevnetStrip } from "./DevnetStrip";
@@ -11,7 +11,8 @@ import { Seal } from "./Seal";
 import { useHidden } from "./useHidden";
 import { useShownNetwork } from "./useNav";
 
-export function SiteFooter() {
+export function SiteFooter({ xHandle = X_HANDLE }: { xHandle?: string | undefined }) {
+  const x = xUrl(xHandle);
   const network = useShownNetwork();
   const hidden = useHidden();
   const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }), hidden });
@@ -41,15 +42,17 @@ export function SiteFooter() {
       ))}
       <div className="foot-base">
         <p>{FOOTER_INDEPENDENT}</p>
-        <a className="foot-x" href={X_URL} target="_blank" rel="noopener noreferrer">
-          <span className="visually-hidden">X</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path
-              fill="currentColor"
-              d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
-            />
-          </svg>
-        </a>
+        {x ? (
+          <a className="foot-x" href={x} target="_blank" rel="noopener noreferrer">
+            <span className="visually-hidden">X</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                fill="currentColor"
+                d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
+              />
+            </svg>
+          </a>
+        ) : null}
       </div>
     </footer>
   );
