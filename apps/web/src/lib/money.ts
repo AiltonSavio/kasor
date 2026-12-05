@@ -20,6 +20,9 @@ export function formatOwed(baseUnits: bigint): string {
   return formatUsdc(owedToTheCent(baseUnits));
 }
 
+/** An amount still to add, rounded up to the cent like a debt: adding what it says is always enough. */
+export const formatShortfall = formatOwed;
+
 export function formatOwedCents(baseUnits: bigint): string {
   return formatCents(owedToTheCent(baseUnits));
 }

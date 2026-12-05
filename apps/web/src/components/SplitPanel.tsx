@@ -6,7 +6,7 @@ import { pressOnArrival } from "@/lib/arrivalPress";
 import type { Limits } from "@/lib/borrow";
 import { readLimits, usdcBalance } from "@/lib/chain";
 import type { Reveal } from "@/lib/flow";
-import { formatUsdc } from "@/lib/money";
+import { formatShortfall } from "@/lib/money";
 import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
@@ -238,7 +238,7 @@ export function SplitPanel({
         </Button>
       ) : short !== undefined ? (
         <Button variant="primary" className="split-take" disabled>
-          Need {formatUsdc(short)} more
+          Need {formatShortfall(short)} more
         </Button>
       ) : (
         <Button

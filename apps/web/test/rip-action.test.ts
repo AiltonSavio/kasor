@@ -7,6 +7,12 @@ describe("the Rip button", () => {
   it("says how much more is needed when the balance is short and nothing is coming", () => {
     expect(ripAction(base)).toEqual({ label: "Need $25 more", disabled: true, note: "short" });
   });
+  it("rounds what is missing up to the next cent, so adding it is enough (the hosted run of 2026-12-04)", () => {
+    const ben = 40_953_000n;
+    expect(ripAction({ ...base, price: 250, balance: ben }).label).toBe("Need $209.05 more");
+    expect(ripAction({ ...base, price: 100, balance: ben }).label).toBe("Need $59.05 more");
+    expect(ripAction({ ...base, price: 25, balance: 12_800_000n }).label).toBe("Need $12.20 more");
+  });
   it("says the starter funds are being added while they are on their way, whatever the balance reads", () => {
     for (const balance of [0n, undefined, 5_000_000n]) {
       expect(ripAction({ ...base, balance, starterOnItsWay: true })).toEqual({
