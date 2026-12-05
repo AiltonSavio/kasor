@@ -61,3 +61,21 @@ describe("What's inside loads more Cards only when the Player taps Show more", (
     host.remove();
   });
 });
+
+describe("a machine nobody has pulled from yet", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says there are no pulls yet, with no skeleton and no retry", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ items: [] })));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<CardGrid code="eionepiece_250" view="pulls" />));
+    await flush();
+    expect(host.textContent).toBe("No pulls yet. Be the first to rip this machine.");
+    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelector("[class*=skeleton]")).toBeNull();
+    act(() => root.unmount());
+  });
+});

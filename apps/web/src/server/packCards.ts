@@ -142,7 +142,7 @@ const failedAt = new Map<string, number>();
 async function fetchPage<T extends PackCard>(
   key: string,
   path: string,
-  parse: (text: string) => Page<T>,
+  parse: (text: string) => Page<T> | undefined,
   deps: Deps,
   maxWaitMs: number | undefined,
 ): Promise<Page<T> | undefined> {
@@ -158,7 +158,7 @@ async function fetchPage<T extends PackCard>(
       });
       if (!res.ok) return undefined;
       const page = parse(await res.text());
-      if (page.items.length === 0) return undefined;
+      if (!page) return undefined;
       pages.set(key, { at: now, page });
       await deps.store?.put(key, { at: now, page }).catch(() => undefined);
       return page;
@@ -192,7 +192,7 @@ async function newestCopy(
 async function cached<T extends PackCard>(
   key: string,
   path: string,
-  parse: (text: string) => Page<T>,
+  parse: (text: string) => Page<T> | undefined,
   deps: Deps,
 ): Promise<Page<T> | undefined> {
   const now = (deps.now ?? Date.now)();
@@ -210,13 +210,27 @@ async function cached<T extends PackCard>(
 
 export const PAGE_SIZE = 20;
 
+/** A cards list with nothing in it is kept as a failure, so it is asked again soon. */
+const nonEmpty = <T>(page: Page<T>) => (page.items.length === 0 ? undefined : page);
+
+/**
+ * A winners feed that says it succeeded and holds no pulls is a real answer (a machine nobody has pulled from yet).
+ * A body that is not a list, a refused answer, or rows that cannot be read are failures.
+ */
+function parseAnsweredPulls(text: string): Page<Pull> | undefined {
+  const body = parseJson(text);
+  if (body.success === false || !Array.isArray(body.data)) return undefined;
+  const page = parsePulls(text);
+  return page.items.length === 0 && body.data.length > 0 ? undefined : page;
+}
+
 export function packPage(code: string, cursor: string | undefined, deps: Deps = {}) {
   const c = encodeURIComponent(code);
   const after = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
   return cached(
     `cards|${code}|${cursor ?? ""}`,
     `/api/getNfts?code=${c}&limit=${PAGE_SIZE}${after}`,
-    (text) => parseListedCards(text),
+    (text) => nonEmpty(parseListedCards(text)),
     deps,
   );
 }
@@ -227,7 +241,7 @@ export function pullsPage(code: string, cursor: string | undefined, deps: Deps =
   return cached(
     `pulls|${code}|${cursor ?? ""}`,
     `/api/getAllWinners?packType=${c}&count=${PAGE_SIZE}${after}`,
-    parsePulls,
+    parseAnsweredPulls,
     deps,
   );
 }

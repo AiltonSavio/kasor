@@ -84,7 +84,12 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
     };
     return <GridSkeleton onRetry={retry} />;
   }
-  if (state === "done" && items.length === 0) return <p className="muted grid-empty">Nothing to show yet.</p>;
+  if (state === "done" && items.length === 0)
+    return (
+      <p className="muted grid-empty">
+        {view === "pulls" ? "No pulls yet. Be the first to rip this machine." : "Nothing to show yet."}
+      </p>
+    );
 
   const now = new Date();
   return (
