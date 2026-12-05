@@ -289,7 +289,7 @@ export function MarketChart({
       <div className="ms-chart-foot">
         <p className="ms-stats">
           {formatUsdc(BigInt(history.volume))} Vol · {plural(history.traders, "trader")} ·{" "}
-          {plural(history.trades24h, "trade")} today
+          {plural(history.trades24h, "trade")} {open ? "today" : "on its last day"}
         </p>
         {shown.length > 1 && (
           <fieldset className="ms-ranges">
