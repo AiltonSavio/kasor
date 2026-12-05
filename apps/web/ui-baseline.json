@@ -204,6 +204,16 @@
       "waitFor": ".card-wait"
     },
     {
+      "name": "wait-held-bet",
+      "path": "/dev/screens/wait-held-bet",
+      "waitFor": ".card-wait"
+    },
+    {
+      "name": "wait-moved-bet",
+      "path": "/dev/screens/wait-moved-bet",
+      "waitFor": ".card-wait"
+    },
+    {
       "name": "wait-lost-trade",
       "path": "/dev/screens/wait-lost-trade",
       "waitFor": ".card-wait"
