@@ -1,8 +1,8 @@
 // How many of a machine's cards can our program hold: Metaplex Core assets, and Collector Crypt programmable NFTs under an
 // accepted rule set (a Token-program mint whose Metadata is in the verified collection)? Read-only: GET
 // `getNfts`, `getAllWinners`, `/api/machines` and RPC `getMultipleAccounts`. It never calls generatePack and sends no
-// transaction. Collector Crypt allows about 50 requests per ten minutes, so every request to it is spaced 13 s apart
-// and the whole run takes about an hour. A machine's pool is thousands of cards, so the tier split is a SAMPLE: the
+// transaction. Every request to Collector Crypt is spaced 13 s apart, far under what it serves (its docs name no limit
+// for these reads; 300 in one minute went through on 2026-12-05), and the whole run takes about an hour. A machine's pool is thousands of cards, so the tier split is a SAMPLE: the
 // first page of each tier, which the service sorts by insured value, highest first. The pulls column is the
 // standard of the machine's last 50 real pulls (`nft_standard` on the winners feed), which is what a Player gets.
 //   OUT=<markdown file> CACHE=<json file> [NETWORKS=devnet] pnpm pack-core

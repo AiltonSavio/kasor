@@ -486,10 +486,19 @@ describe("the list never waits for a probe (phone test 2026-11-26, defect 5)", (
   });
 
   it("probes have their own budget, at most three an hour, apart from the card pages'", async () => {
-    const { ccLimiter, PAGE_BUDGET, PROBES_PER_HOUR, probeLimiter } = await import("../src/server/packCards");
+    const { ccLimiter, PROBES_PER_HOUR, probeLimiter } = await import("../src/server/packCards");
     expect(probeLimiter).not.toBe(ccLimiter);
     expect(PROBES_PER_HOUR).toBeLessThanOrEqual(3);
-    expect(PAGE_BUDGET).toBeLessThanOrEqual(40);
+  });
+
+  it("the card pages' budget is set from what Collector Crypt served, not a guess (ticket 163)", async () => {
+    const { PAGE_BUDGET } = await import("../src/server/packCards");
+    // 2026-12-05: 300 reads of getNfts and getAllWinners in one minute from one address, none refused, on the devnet
+    // host and on the mainnet one (all 300 uncached there); the docs name no limit for them. The budget for ten
+    // minutes stays a tenth of that minute's rate.
+    expect(PAGE_BUDGET).toBeLessThanOrEqual(300);
+    // Both views of each of the 50 devnet machines, read again twice in ten minutes (kept five minutes each).
+    expect(PAGE_BUDGET).toBeGreaterThanOrEqual(2 * 50 * 2);
   });
 });
 
