@@ -1,11 +1,24 @@
-import { type Address, address, type Instruction, type TransactionSigner } from "@solana/kit";
+import { AccountRole, type Address, address, type Instruction, type TransactionSigner } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import type { CardStandard } from "./cardStandard";
 import {
+  ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,
+  BUBBLEGUM_PROGRAM_ADDRESS,
+  COLLECTOR_CRYPT_CORE_COLLECTION,
+  COLLECTOR_CRYPT_TREE,
+  COLLECTOR_CRYPT_TREE_CONFIG,
+  type CompressedCard,
+  findTreeConfigAddress,
+  isCompressedCard,
+  NOOP_PROGRAM_ADDRESS,
+} from "./compressed";
+import {
+  getConfirmDeliveryCompressedInstructionAsync,
   getConfirmDeliveryInstructionAsync,
   getConfirmDeliveryLegacyInstructionAsync,
   getConfirmDeliveryPnftInstructionAsync,
   getReleaseLateCardInstructionAsync,
+  getReleaseLateCompressedInstructionAsync,
   getReleaseLateLegacyInstructionAsync,
   getReleaseLatePnftInstructionAsync,
   type QuoteArgsArgs,
@@ -26,32 +39,65 @@ import {
 const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
+/** What a split can hand over: the three standards a Loan takes, and a compressed Card. */
+export type SplitStandard = CardStandard | "compressed";
+
 /**
  * Compute units each standard's confirmation asks for: the measured figure of the whole instruction (docs/compute-units.md)
  * with room for the PDA bump searches of other mints and splits.
  */
-export const SPLIT_HANDOVER_COMPUTE_UNIT_LIMIT: Record<CardStandard, number> = {
+export const SPLIT_HANDOVER_COMPUTE_UNIT_LIMIT: Record<SplitStandard, number> = {
   core: 200_000,
   pnft: 400_000,
   legacy: 300_000,
+  compressed: 300_000,
 };
 
-/** A Card a split holds, as its confirmation and late release name it: a Core asset, or a mint and its rule set. */
-export type SplitCard = { standard: CardStandard; address: Address; ruleSet: Address | null };
+/**
+ * A Card a split holds, as its confirmation and late release name it: a Core asset, a mint and its rule set, or a compressed
+ * Card's address (its leaf and proof are read when it moves).
+ */
+export type SplitCard = { standard: SplitStandard; address: Address; ruleSet: Address | null };
 
-/** What a Card's own account and its Metadata say about which instruction can move it. */
+const withProof = (instruction: Instruction, proof: Address[]): Instruction => ({
+  ...instruction,
+  accounts: [
+    ...(instruction.accounts ?? []),
+    ...proof.map((a) => ({ address: a, role: AccountRole.READONLY })),
+  ],
+});
+
+const compressedOf = (card: SplitCard, compressed: CompressedCard | undefined) => {
+  if (!compressed || compressed.card !== card.address) {
+    throw new Error(`a compressed Card's move needs its leaf and proof, read now: ${card.address}`);
+  }
+  return compressed;
+};
+
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+
+/** What a Card's own account, its Metadata and the DAS API say about which instruction can move it. */
 export type CardAccounts = {
-  owner: string;
+  /** The owner of the account at the Card's address; undefined when there is none. */
+  owner: string | undefined;
   /** The Metadata account's data, for a Token-program mint; undefined when it does not exist. */
   metadata?: Uint8Array;
+  /** The DAS API's `getAsset` answer, read when the address holds no account or only lamports. */
+  asset?: unknown;
 };
 
 /**
  * The standard of a pulled Card, from its account's owner and, for a mint, its Metadata: a Core asset, a programmable NFT,
- * or a Collector Crypt Legacy NFT. `undefined` for anything no split instruction moves (a compressed NFT has no account).
+ * or a Collector Crypt Legacy NFT. A compressed Card has no account (someone may have sent its address lamports), so the
+ * DAS API names it. `undefined` for anything no split instruction moves.
  */
 export function splitCardOf(card: Address, accounts: CardAccounts): SplitCard | undefined {
   if (accounts.owner === CORE_PROGRAM) return { standard: "core", address: card, ruleSet: null };
+  if (accounts.owner === undefined || accounts.owner === SYSTEM_PROGRAM) {
+    return isCompressedCard(card, accounts.asset)
+      ? { standard: "compressed", address: card, ruleSet: null }
+      : undefined;
+  }
   if (accounts.owner !== TOKEN_PROGRAM || !accounts.metadata) return undefined;
   const metadata = decodePnftMetadata(accounts.metadata);
   if (metadata?.mint !== card) return undefined;
@@ -65,8 +111,8 @@ export function splitCardOf(card: Address, accounts: CardAccounts): SplitCard | 
 }
 
 /**
- * The addresses every pNFT and Legacy confirmation repeats beyond the split's payment: append them to the Pack Split lookup
- * table, or a value confirmation with a long Quote memo does not fit in a packet.
+ * The addresses every pNFT, Legacy and compressed confirmation repeats beyond the split's payment: append them to the Pack
+ * Split lookup table, or a value confirmation with a long Quote memo does not fit in a packet.
  */
 export function getSplitHandoverTableAddresses(ccPolicy: Address): Address[] {
   return [
@@ -74,8 +120,14 @@ export function getSplitHandoverTableAddresses(ccPolicy: Address): Address[] {
     AUTH_RULES_PROGRAM_ADDRESS,
     FOUNDATION_RULE_SET_ADDRESS,
     address("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"),
-    address("11111111111111111111111111111111"),
+    address(SYSTEM_PROGRAM),
     ccPolicy,
+    BUBBLEGUM_PROGRAM_ADDRESS,
+    ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,
+    NOOP_PROGRAM_ADDRESS,
+    COLLECTOR_CRYPT_TREE,
+    COLLECTOR_CRYPT_TREE_CONFIG,
+    COLLECTOR_CRYPT_CORE_COLLECTION,
   ];
 }
 
@@ -93,6 +145,8 @@ export async function getConfirmDeliveryInstructions(input: {
   server: TransactionSigner;
   split: Address;
   card: SplitCard;
+  /** A compressed Card's leaf and proof, read just before (`readCompressedCard`). */
+  compressed?: CompressedCard;
   /** The Core collection, for a Core Card. */
   collection: Address;
   winner: Address;
@@ -131,6 +185,17 @@ export async function getConfirmDeliveryInstructions(input: {
     );
     return instructions;
   }
+  if (card.standard === "compressed") {
+    const { tree, leaf, proof } = compressedOf(card, input.compressed);
+    const confirm = await getConfirmDeliveryCompressedInstructionAsync({
+      ...shared,
+      treeConfig: await findTreeConfigAddress(tree),
+      merkleTree: tree,
+      leaf,
+    });
+    instructions.push(withProof(confirm, proof));
+    return instructions;
+  }
   const mint = card.address;
   const fromSplit = await holding(input.split, mint);
   const toWinner = await holding(input.winner, mint);
@@ -166,6 +231,8 @@ export async function getReleaseLateInstructions(input: {
   payer: TransactionSigner;
   split: Address;
   card: SplitCard;
+  /** A compressed Card's leaf and proof, read just before (`readCompressedCard`). */
+  compressed?: CompressedCard;
   collection: Address;
   treasury: Address;
 }): Promise<Instruction[]> {
@@ -184,6 +251,20 @@ export async function getReleaseLateInstructions(input: {
         treasury,
       }),
     ];
+  }
+  if (card.standard === "compressed") {
+    const { tree, leaf, proof, delegate, collection } = compressedOf(card, input.compressed);
+    const release = await getReleaseLateCompressedInstructionAsync({
+      payer,
+      split,
+      leafDelegate: delegate,
+      treasury,
+      treeConfig: await findTreeConfigAddress(tree),
+      merkleTree: tree,
+      collection: collection ?? BUBBLEGUM_PROGRAM_ADDRESS,
+      leaf,
+    });
+    return [budget, withProof(release, proof)];
   }
   const mint = card.address;
   const fromSplit = await holding(split, mint);

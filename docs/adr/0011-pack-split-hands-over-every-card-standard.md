@@ -4,7 +4,7 @@ status: accepted
 
 # Pack Split hands over every Card standard
 
-Amends ADR 0007 (`confirm_delivery`, `release_late_card`) and ADR 0006 ("A split opens only on a machine whose pulls are at least 98% Core").
+Amends ADR 0007 (`confirm_delivery`, `release_late_card`) and ADR 0006 ("A split opens only on a machine whose pulls are at least 98% Core"). Amended by ADR 0012, which adds a compressed Card's confirmation and release and counts compressed pulls in the gate.
 
 ## The problem
 

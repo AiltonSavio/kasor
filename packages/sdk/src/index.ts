@@ -1,6 +1,7 @@
 export * from "./attempt";
 export * from "./cardStandard";
 export * from "./claim";
+export * from "./compressed";
 export * from "./coreAsset";
 export * from "./draw";
 export * from "./drawCheck";

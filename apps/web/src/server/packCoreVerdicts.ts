@@ -6,6 +6,8 @@ export type CheckedInVerdict = {
   date: string;
   core: CoreVerdict;
   pnft: CoreVerdict;
+  /** What a Pack Split hands over: Core, pNFT and compressed pulls. Absent from verdicts read before it existed. */
+  split?: CoreVerdict;
   franchise?: number;
 };
 export type CheckedInVerdicts = Record<Network, Record<string, CheckedInVerdict>>;
@@ -29,14 +31,16 @@ export function checkedInFranchise(
 }
 
 /**
- * The share of a pack's pulls a Pack Split can hand to its winner: the checked-in verdict that counts Core and pNFT Cards.
- * It counts a Legacy NFT against the share, so a pack that gives them is under-counted, never over-counted; a compressed
- * NFT, which no split instruction moves, counts against it too, and a pack where one was seen has no share.
+ * The share of a pack's pulls a Pack Split can hand to its winner: the checked-in verdict that counts Core, pNFT and
+ * compressed pulls. It counts a Legacy NFT against the share, so a pack that gives them is under-counted, never
+ * over-counted. A verdict read before compressed Cards could be handed over falls back to the Core and pNFT one, which
+ * counts them against it.
  */
 export function splitHandoverShare(
   network: Network,
   code: string,
   table: CheckedInVerdicts = verdicts as CheckedInVerdicts,
 ): number | undefined {
-  return checkedInVerdict(network, code, true, table)?.share;
+  const entry = table[network]?.[code];
+  return (entry?.split ?? entry?.pnft)?.share;
 }

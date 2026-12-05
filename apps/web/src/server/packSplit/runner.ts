@@ -50,7 +50,7 @@ export type SplitRunnerDeps = {
     releaseLateCard(split: SplitView, card: SplitCard): Promise<string>;
     close(split: SplitView): Promise<string>;
     deliveryTransaction(signature: string): Promise<unknown>;
-    /** The pulled Card and the instruction that moves it; undefined for one no split instruction moves (a compressed NFT). */
+    /** The pulled Card and the instruction that moves it; undefined for one no split instruction moves. */
     cardOf(card: string): Promise<SplitCard | undefined>;
     cardAt(split: SplitView, card: SplitCard): Promise<"split" | "treasury" | "unknown">;
   };

@@ -218,14 +218,17 @@ function verdictsOf(r: Row) {
   const compressed = Object.entries(r.pulls.other).reduce((a, [k, v]) => a + (k.startsWith("cnft") ? v : 0), 0);
   const tierKeys = Object.keys(r.tiers) as ("common" | "uncommon" | "rare" | "epic")[];
   const confirmed = tierKeys.some((t) => (r.tiers[t]?.pnft ?? 0) > 0);
-  const decide = (pnftOn: boolean) => {
+  // `compressedOn`: a split hands a compressed pull over too. The tier sample cannot tell a compressed Card (no account)
+  // from a missing one, so it still counts them against the share: an under-count, never an over-count.
+  const decide = (pnftOn: boolean, compressedOn = false) => {
     const pnftPulls = pnftOn && confirmed ? 0 : r.pulls.pnft;
+    const handed = compressedOn ? compressed : 0;
     const v = coreVerdict({
       pulls: {
-        supported: r.pulls.core - pnftPulls,
-        unsupported: notCore + (pnftOn ? 0 : pnftPulls),
+        supported: r.pulls.core - pnftPulls + handed,
+        unsupported: notCore - handed + (pnftOn ? 0 : pnftPulls),
         unconfirmedPnft: pnftOn ? pnftPulls : 0,
-        ...(compressed > 0 ? { compressed } : {}),
+        ...(compressed - handed > 0 ? { compressed: compressed - handed } : {}),
         unknown: r.pulls.unknown,
       },
       tiers: tierKeys.map((tier) => ({
@@ -237,7 +240,7 @@ function verdictsOf(r: Row) {
     });
     return v.shown === undefined ? undefined : v;
   };
-  return { core: decide(false), pnft: decide(true) };
+  return { core: decide(false), pnft: decide(true), split: decide(true, true) };
 }
 
 const previous: CheckedInVerdicts = existsSync(VERDICTS_FILE)
@@ -253,7 +256,7 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
         r.odds,
       );
       return v.core && v.pnft
-        ? [[r.code, { date, core: v.core, pnft: v.pnft, ...(franchise === undefined ? {} : { franchise: Math.round(franchise * 1000) / 1000 }) }]]
+        ? [[r.code, { date, core: v.core, pnft: v.pnft, ...(v.split ? { split: v.split } : {}), ...(franchise === undefined ? {} : { franchise: Math.round(franchise * 1000) / 1000 }) }]]
         : [];
     }),
   );

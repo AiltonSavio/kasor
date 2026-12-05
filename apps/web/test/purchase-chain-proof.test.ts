@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkDelivery } from "@/server/purchases/delivery";
 import { type Block, findOrigin, type ProofRpc, proveExpiry } from "@/server/purchases/expiryProof";
 import sends from "./fixtures/card-sends-e2.json";
+import compressed from "./fixtures/cnft-delivery-devnet.json";
 
 const PAYMENT = "payment-signature";
 
@@ -203,7 +204,7 @@ describe("a Card's delivery, as the chain has it (E2)", () => {
     const [a, b] = core as [(typeof core)[number], (typeof core)[number]];
     expect(checkDelivery(a.tx, { ...expectFor(a), memo: b.memo })).toMatchObject({
       ok: false,
-      reason: /memo/,
+      reason: expect.stringMatching(/memo/),
     });
     expect(checkDelivery(a.tx, { ...expectFor(a), card: b.card })).toMatchObject({ ok: false });
     expect(checkDelivery(a.tx, { ...expectFor(a), wallet: pnft.wallet })).toMatchObject({ ok: false });
@@ -211,7 +212,7 @@ describe("a Card's delivery, as the chain has it (E2)", () => {
     expect(checkDelivery(pnft.tx, { ...expectFor(pnft), card: a.card })).toMatchObject({ ok: false });
     expect(checkDelivery(a.tx, { ...expectFor(a), feePayer: a.wallet })).toMatchObject({
       ok: false,
-      reason: /signed/,
+      reason: expect.stringMatching(/signed/),
     });
   });
 
@@ -223,7 +224,10 @@ describe("a Card's delivery, as the chain has it (E2)", () => {
   it("refuses a delivery that failed", () => {
     const a = structuredClone(core[0] as (typeof core)[number]);
     (a.tx.meta as { err: unknown }).err = { InstructionError: [1, "Custom"] };
-    expect(checkDelivery(a.tx, expectFor(a))).toMatchObject({ ok: false, reason: /failed/ });
+    expect(checkDelivery(a.tx, expectFor(a))).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/failed/),
+    });
   });
 
   it("holds any other shape for a person: two memos, two transfers, a missing instruction", () => {
@@ -243,5 +247,60 @@ describe("a Card's delivery, as the chain has it (E2)", () => {
   it("refuses nothing-shaped input without throwing", () => {
     expect(checkDelivery(null, expectFor(core[0] as (typeof core)[number]))).toMatchObject({ ok: false });
     expect(checkDelivery({}, expectFor(core[0] as (typeof core)[number]))).toMatchObject({ ok: false });
+  });
+});
+
+describe("a compressed Card's delivery, as the chain has it", () => {
+  const expected = {
+    memo: compressed.memo,
+    card: compressed.card,
+    wallet: compressed.wallet,
+    feePayer: compressed.feePayer,
+  };
+  const transferOf = (tx: typeof compressed.tx) =>
+    tx.transaction.message.instructions[1] as { accounts: string[]; data: string };
+
+  it("accepts the captured Bubblegum transfer for its own Purchase: the Card is the tree's leaf the transfer names", () => {
+    expect(checkDelivery(compressed.tx, expected)).toEqual({ ok: true, slot: compressed.tx.slot });
+  });
+
+  it("refuses it for another Card, wallet or Purchase", () => {
+    const core = sends.sends[0] as (typeof sends.sends)[number];
+    expect(checkDelivery(compressed.tx, { ...expected, card: core.card })).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/another Card/),
+    });
+    expect(checkDelivery(compressed.tx, { ...expected, wallet: core.wallet })).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/new owner/),
+    });
+    expect(checkDelivery(compressed.tx, { ...expected, memo: core.memo })).toMatchObject({ ok: false });
+  });
+
+  it("refuses the same leaf number in another tree", () => {
+    const tx = structuredClone(compressed.tx);
+    transferOf(tx).accounts[6] = compressed.feePayer;
+    expect(checkDelivery(tx, expected)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/another Card/),
+    });
+  });
+
+  it("refuses a Bubblegum transfer it cannot decode without throwing", () => {
+    for (const [at, value] of [
+      [6, "not an address"],
+      [-1, "0OIl"],
+    ] as const) {
+      const tx = structuredClone(compressed.tx);
+      if (at === -1) transferOf(tx).data = value;
+      else transferOf(tx).accounts[at] = value;
+      expect(checkDelivery(tx, expected)).toMatchObject({ ok: false, unknownShape: true });
+    }
+  });
+
+  it("holds any other Bubblegum instruction for a person", () => {
+    const tx = structuredClone(compressed.tx);
+    transferOf(tx).data = "3QJmV3qfvL9SuYo34YihAf";
+    expect(checkDelivery(tx, expected)).toMatchObject({ ok: false, unknownShape: true });
   });
 });
