@@ -82,8 +82,7 @@ export function parseListedCards(text: string, network: Network = NETWORK): Page
   return network === "devnet" ? { ...page, items: page.items.filter((c) => !isTestCard(c.name)) } : page;
 }
 
-export function parsePulls(text: string): Page<Pull> {
-  const body = parseJson(text);
+const pullsOf = (body: Record<string, unknown>): Page<Pull> => {
   const list = Array.isArray(body.data) ? body.data : [];
   const items = list.flatMap((item): Pull[] => {
     const r = obj(item);
@@ -107,7 +106,9 @@ export function parsePulls(text: string): Page<Pull> {
     ];
   });
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
-}
+};
+
+export const parsePulls = (text: string): Page<Pull> => pullsOf(parseJson(text));
 
 export type Limiter = { acquire: (maxWaitMs?: number) => Promise<void> };
 type AnyPage = Page<PackCard | Pull>;
@@ -210,18 +211,20 @@ async function cached<T extends PackCard>(
 
 export const PAGE_SIZE = 20;
 
-/** A cards list with nothing in it is kept as a failure, so it is asked again soon. */
+/** A cards list with nothing in it counts as a failure, so it is asked again soon. */
 const nonEmpty = <T>(page: Page<T>) => (page.items.length === 0 ? undefined : page);
 
 /**
- * A winners feed that says it succeeded and holds no pulls is a real answer (a machine nobody has pulled from yet).
- * A body that is not a list, a refused answer, or rows that cannot be read are failures.
+ * An empty list of pulls is a real answer (a machine nobody has pulled from yet) only when the body says
+ * `success: true` and does not say `hasMore: true`. Any other body with no pulls (not a list, `success` missing or
+ * false, more pages to come, or rows that cannot be read) counts as a failure. A page with pulls is accepted as before.
  */
 function parseAnsweredPulls(text: string): Page<Pull> | undefined {
   const body = parseJson(text);
-  if (body.success === false || !Array.isArray(body.data)) return undefined;
-  const page = parsePulls(text);
-  return page.items.length === 0 && body.data.length > 0 ? undefined : page;
+  if (!Array.isArray(body.data)) return undefined;
+  const page = pullsOf(body);
+  if (page.items.length > 0) return page;
+  return body.data.length === 0 && body.success === true && body.hasMore !== true ? page : undefined;
 }
 
 export function packPage(code: string, cursor: string | undefined, deps: Deps = {}) {
