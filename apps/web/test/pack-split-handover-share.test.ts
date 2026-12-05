@@ -24,10 +24,10 @@ describe("which devnet packs a split can open on", () => {
     }
   });
 
-  it("stays shut only where a pull no split instruction moves was seen: a compressed NFT", () => {
-    const shut = Object.keys(table.devnet).filter((code) => !opens(code));
-    expect(shut.sort()).toEqual(["eipokemon_250", "onepiece_250"]);
-    for (const code of shut) expect(table.devnet[code].pnft.unsupportedObserved, code).toBe(true);
+  it("opens Aurora and every other devnet pack: a compressed pull is handed over too (read 2026-12-05)", () => {
+    expect(table.devnet.eipokemon_250.pnft.unsupportedObserved).toBe(true);
+    expect(splitHandoverShare("devnet", "eipokemon_250")).toBe(1);
+    expect(Object.keys(table.devnet).filter((code) => !opens(code))).toEqual([]);
   });
 });
 

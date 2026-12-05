@@ -11,6 +11,8 @@ pub const COLLECTOR_CRYPT_CORE_COLLECTION: Pubkey =
 /// Collector Crypt's tree of compressed Cards (depth 20, canopy 14: six proof nodes); the same address on both clusters.
 pub const COLLECTOR_CRYPT_TREE: Pubkey = pubkey!("CCTREEA8hbsXNCf77tUEgbHaBFV9CmgfuQWfeNXHQ34h");
 const TRANSFER_V2: [u8; 8] = [0x77, 0x28, 0x06, 0xeb, 0xea, 0xdd, 0xf8, 0x31];
+/// Borsh's tag for an `Option` that holds a value: `TransferV2` takes the asset data hash and the flags as options.
+const SOME: u8 = 1;
 
 /// A compressed Card's leaf as the DAS API reads it now, with the root its proof was read against. Nothing here is
 /// trusted: Bubblegum rebuilds the leaf from these values and the accounts passed and refuses the transfer unless the tree
@@ -57,9 +59,9 @@ impl TransferV2<'_, '_> {
         data.extend_from_slice(&leaf.root);
         data.extend_from_slice(&leaf.data_hash);
         data.extend_from_slice(&leaf.creator_hash);
-        data.push(1);
+        data.push(SOME);
         data.extend_from_slice(&leaf.asset_data_hash);
-        data.extend_from_slice(&[1, leaf.flags]);
+        data.extend_from_slice(&[SOME, leaf.flags]);
         data.extend_from_slice(&leaf.nonce.to_le_bytes());
         data.extend_from_slice(&leaf.index.to_le_bytes());
 

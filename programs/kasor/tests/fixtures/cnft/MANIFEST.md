@@ -12,3 +12,5 @@ Read-only devnet dumps; nothing here was sent to any cluster. Dumped at devnet s
 | `collection.json` | the Core collection `CCryptUfe…` with its BubblegumV2 plugin | `139242ee7bbf72ff…` |
 | `asset.json` | leaf 161, `3eoiZ9gE…` | `818936433ed0ed9e…` |
 | `asset2.json` | leaf 162 | `19ec31265def9b10…` |
+| `das_get_asset.json` | the DAS API's raw `getAsset` answer for leaf 161, read the same day; the SDK's `readCompressedCard` tests read it | `4abaa4f7da5431bb…` |
+| `das_get_asset_proof.json` | its `getAssetProof` answer (the full 20-node proof) | `b48104fc90dfaa6f…` |

@@ -1,3 +1,4 @@
+import { BUBBLEGUM_PROGRAM_ADDRESS as BUBBLEGUM } from "@kasor/sdk";
 import { getBase58Encoder } from "@solana/kit";
 import { PublicKey } from "@solana/web3.js";
 
@@ -13,7 +14,6 @@ const MEMO = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 /** Core's Transfer with no compression proof, as base58: the only data seen on a delivery. */
 const CORE_TRANSFER_DATA = "24o";
 
-const BUBBLEGUM = "BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY";
 const TRANSFER_V2 = [0x77, 0x28, 0x06, 0xeb, 0xea, 0xdd, 0xf8, 0x31];
 
 /**

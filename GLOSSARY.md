@@ -40,6 +40,7 @@ One term per thing.
 | pNFT | A programmable NFT (Token Metadata `ProgrammableNonFungible`) of Collector Crypt's verified collection, a Card of the second standard. Its Loan has `standard` 1 and its mint is the Loan's Card. |
 | Legacy NFT | A plain Token Metadata NFT (token standard 0, `NonFungible`: an SPL Token mint whose mint and freeze authority are its MasterEdition, with no TokenRecord and no rule set) of Collector Crypt's verified collection, a Card of the third standard. Its Loan has `standard` 2 and its mint is the Loan's Card. Collector Crypt's winners feed calls it `nft`. |
 | Card standard | Which of the three kinds of asset a Card is: Core (Metaplex Core), pNFT or Legacy NFT. A Loan records it as `standard` 0, 1 or 2, and it decides how the Card is moved. |
+| Compressed Card | A Bubblegum V2 leaf in Collector Crypt's tree and Core collection: no account, only a hash in the tree, moved with a Merkle proof the DAS API gives. Its address is Bubblegum's PDA of the tree and the leaf's nonce. A Pack Split hands one over (ADR 0012); no Loan takes one yet. Collector Crypt's winners feed calls it `cnft-core`. |
 | Payer | The plain wallet that signs a pNFT or legacy NFT transfer, pays for the accounts it creates and receives what it closes (a pNFT's TokenRecord, the emptied token account). At a Deposit it is the Player; at the other instructions it is a separate signer. |
 | Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT or legacy NFT token account in a Settle. |
 

@@ -158,6 +158,19 @@ fn a_compressed_confirmation_is_refused_for_another_holder() {
 }
 
 #[test]
+fn a_compressed_card_is_not_confirmed_after_the_decide_window() {
+    let mut d = delivered(attested_terms());
+    let ben = d.ben();
+    d.s.w.h.set_time(NOW + 86_401);
+    refused(
+        d.confirm(&ben, 1),
+        "DecideClosed",
+        "past the decide deadline",
+    );
+    d.assert_still_paid();
+}
+
+#[test]
 fn a_leaf_the_split_does_not_own_is_refused() {
     let (mut s, players) = paid_split(attested_terms());
     let delegate = use_compressed(&mut s.w.h);

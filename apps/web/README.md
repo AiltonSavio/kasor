@@ -82,6 +82,7 @@ three are set, and shows the pack page's Split switch only then:
 - `PACK_SPLIT_LOOKUP_TABLE`: the table of the shared payment accounts (made by `scripts/pack-split-devnet.ts`). A pNFT,
   Legacy NFT or compressed confirmation also needs the handover's shared accounts in it (ADRs 0011, 0012): append them with
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
+  A compressed Card is read with the DAS API (`getAsset`, `getAssetProof`), so the server's RPC must answer them.
 
 The value tier question is priced from each pack's stated odds and the stock averages in
 `src/server/packSplit/pack-stock.json`. A pack whose stated expected value has moved 2% from its reading, or whose
