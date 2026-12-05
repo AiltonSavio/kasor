@@ -82,8 +82,7 @@ export function parseListedCards(text: string, network: Network = NETWORK): Page
   return network === "devnet" ? { ...page, items: page.items.filter((c) => !isTestCard(c.name)) } : page;
 }
 
-export function parsePulls(text: string): Page<Pull> {
-  const body = parseJson(text);
+const pullsOf = (body: Record<string, unknown>): Page<Pull> => {
   const list = Array.isArray(body.data) ? body.data : [];
   const items = list.flatMap((item): Pull[] => {
     const r = obj(item);
@@ -107,7 +106,9 @@ export function parsePulls(text: string): Page<Pull> {
     ];
   });
   return { items, nextCursor: body.hasMore === true ? str(body.nextCursor) : undefined };
-}
+};
+
+export const parsePulls = (text: string): Page<Pull> => pullsOf(parseJson(text));
 
 export type Limiter = { acquire: (maxWaitMs?: number) => Promise<void> };
 type AnyPage = Page<PackCard | Pull>;
@@ -142,7 +143,7 @@ const failedAt = new Map<string, number>();
 async function fetchPage<T extends PackCard>(
   key: string,
   path: string,
-  parse: (text: string) => Page<T>,
+  parse: (text: string) => Page<T> | undefined,
   deps: Deps,
   maxWaitMs: number | undefined,
 ): Promise<Page<T> | undefined> {
@@ -158,7 +159,7 @@ async function fetchPage<T extends PackCard>(
       });
       if (!res.ok) return undefined;
       const page = parse(await res.text());
-      if (page.items.length === 0) return undefined;
+      if (!page) return undefined;
       pages.set(key, { at: now, page });
       await deps.store?.put(key, { at: now, page }).catch(() => undefined);
       return page;
@@ -192,7 +193,7 @@ async function newestCopy(
 async function cached<T extends PackCard>(
   key: string,
   path: string,
-  parse: (text: string) => Page<T>,
+  parse: (text: string) => Page<T> | undefined,
   deps: Deps,
 ): Promise<Page<T> | undefined> {
   const now = (deps.now ?? Date.now)();
@@ -210,13 +211,29 @@ async function cached<T extends PackCard>(
 
 export const PAGE_SIZE = 20;
 
+/** A cards list with nothing in it counts as a failure, so it is asked again soon. */
+const nonEmpty = <T>(page: Page<T>) => (page.items.length === 0 ? undefined : page);
+
+/**
+ * An empty list of pulls is a real answer (a machine nobody has pulled from yet) only when the body says
+ * `success: true` and does not say `hasMore: true`. Any other body with no pulls (not a list, `success` missing or
+ * false, more pages to come, or rows that cannot be read) counts as a failure. A page with pulls is accepted as before.
+ */
+function parseAnsweredPulls(text: string): Page<Pull> | undefined {
+  const body = parseJson(text);
+  if (!Array.isArray(body.data)) return undefined;
+  const page = pullsOf(body);
+  if (page.items.length > 0) return page;
+  return body.data.length === 0 && body.success === true && body.hasMore !== true ? page : undefined;
+}
+
 export function packPage(code: string, cursor: string | undefined, deps: Deps = {}) {
   const c = encodeURIComponent(code);
   const after = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
   return cached(
     `cards|${code}|${cursor ?? ""}`,
     `/api/getNfts?code=${c}&limit=${PAGE_SIZE}${after}`,
-    (text) => parseListedCards(text),
+    (text) => nonEmpty(parseListedCards(text)),
     deps,
   );
 }
@@ -227,7 +244,7 @@ export function pullsPage(code: string, cursor: string | undefined, deps: Deps =
   return cached(
     `pulls|${code}|${cursor ?? ""}`,
     `/api/getAllWinners?packType=${c}&count=${PAGE_SIZE}${after}`,
-    parsePulls,
+    parseAnsweredPulls,
     deps,
   );
 }

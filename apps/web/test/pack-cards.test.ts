@@ -24,6 +24,15 @@ const winners = readFileSync(new URL("./fixtures/getAllWinners-onepiece_50.json"
 
 beforeEach(() => forgetPackPages());
 
+const shared = (): PageStore<Page<PackCard | Pull>> => {
+  const copies = new Map<string, unknown>();
+  return {
+    get: async (key) =>
+      structuredClone(copies.get(key)) as Awaited<ReturnType<PageStore<Page<PackCard | Pull>>["get"]>>,
+    put: async (key, entry) => void copies.set(key, structuredClone(entry)),
+  };
+};
+
 describe("the cards a pack holds (real devnet response)", () => {
   const { items: cards } = parsePackCards(nfts);
   it("reads the address, name, image, insured value and tier of each card, highest value first", () => {
@@ -236,16 +245,82 @@ describe("Latest pulls while the budget is spent (QA 2026-11-27, defect 5: 93 s 
   });
 });
 
+describe("a machine nobody has pulled from yet", () => {
+  const empty = JSON.stringify({ success: true, data: [], hasMore: false });
+  const answering = (calls: string[], body: string, status = 200) =>
+    (async (url: string) => {
+      calls.push(String(url));
+      return new Response(body, { status });
+    }) as unknown as typeof fetch;
+  it("serves an empty page, and reads Collector Crypt once in five minutes", async () => {
+    const calls: string[] = [];
+    const first = await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      now: () => 0,
+    });
+    expect(first).toEqual({ items: [], nextCursor: undefined });
+    const again = await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      now: () => 4 * 60_000,
+    });
+    expect(again?.items).toEqual([]);
+    expect(calls).toHaveLength(1);
+    let refresh: Promise<unknown> | undefined;
+    await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      now: () => 5 * 60_000 + 1,
+      background: (work) => {
+        refresh = work;
+      },
+    });
+    await refresh;
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps the empty page in the shared store for a fresh instance", async () => {
+    const store = shared();
+    const calls: string[] = [];
+    await pullsPage("eionepiece_250", undefined, { fetchFn: answering(calls, empty), store, now: () => 0 });
+    forgetPackPages();
+    const page = await pullsPage("eionepiece_250", undefined, {
+      fetchFn: answering(calls, empty),
+      store,
+      now: () => 60_000,
+    });
+    expect(page?.items).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("still refuses a body that is not a list, a refused answer, an empty list that says more follows or never says it succeeded, and a feed whose rows are all unreadable", async () => {
+    for (const body of [
+      "<html>busy</html>",
+      JSON.stringify({ success: true, data: [], hasMore: true, nextCursor: "x" }),
+      JSON.stringify({ data: [] }),
+      JSON.stringify({ success: false, data: [] }),
+      JSON.stringify({ success: true }),
+      JSON.stringify({ success: true, data: [{ junk: true }] }),
+    ]) {
+      forgetPackPages();
+      const calls: string[] = [];
+      expect(
+        await pullsPage("eionepiece_250", undefined, { fetchFn: answering(calls, body), now: () => 0 }),
+      ).toBeUndefined();
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it("keeps refusing an empty cards list", async () => {
+    const calls: string[] = [];
+    const body = JSON.stringify({ nfts: [], hasMore: false });
+    expect(
+      await packPage("eionepiece_250", undefined, { fetchFn: answering(calls, body), now: () => 0 }),
+    ).toBeUndefined();
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe("pages kept for every instance (ticket 163: 40 of 200 loads answered 503)", () => {
   // Cloudflare runs many instances, each starting with nothing kept. A page one of them read is in the shared store.
-  const shared = (): PageStore<Page<PackCard | Pull>> => {
-    const copies = new Map<string, unknown>();
-    return {
-      get: async (key) =>
-        structuredClone(copies.get(key)) as Awaited<ReturnType<PageStore<Page<PackCard | Pull>>["get"]>>,
-      put: async (key, entry) => void copies.set(key, structuredClone(entry)),
-    };
-  };
   const counting = (calls: string[]) =>
     (async (url: string) => {
       calls.push(String(url));
