@@ -34,7 +34,7 @@ const get = async (url: string) => {
 const stated = (machine: Machine): Pick<Pack, "code" | "tiers" | "ev"> => ({
   code: machine.code,
   ...(machine.ev === undefined ? {} : { ev: machine.ev }),
-  tiers: TIER_KEYS.filter((key) => machine.tierRanges[key]).map((key) => ({
+  tiers: TIER_KEYS.map((key) => ({
     key,
     odds: machine.odds[key] ?? 0,
     from: machine.tierRanges[key]?.start ?? 0,

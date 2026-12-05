@@ -26,7 +26,7 @@ try {
       }
       await tab.js("document.fonts.ready.then(() => true)");
       if (state === "won" || state === "lost") {
-        // Ticket 162: a result's actions are pressable where the screen opens, none under the phone's tab bar.
+        // A result's actions are pressable where the screen opens, none under the phone's tab bar.
         const covered = await tab.js(`[...document.querySelectorAll(".split-actions a, .split-actions button")]
           .filter((el) => {
             const r = el.getBoundingClientRect();

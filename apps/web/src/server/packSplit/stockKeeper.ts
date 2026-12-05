@@ -38,9 +38,13 @@ export function createStockKeeper(deps: StockKeeperDeps) {
       if (typeof result === "string") return failed(code, result);
       failing.delete(code);
       read.set(code, result);
+    } catch (error) {
+      return failed(code, String(error));
+    }
+    try {
       deps.kept?.save(Object.fromEntries(read));
     } catch (error) {
-      failed(code, String(error));
+      deps.alert("pack-stock-not-kept", { code, why: String(error) });
     }
   };
 

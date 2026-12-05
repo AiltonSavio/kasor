@@ -73,6 +73,9 @@ const LOAN_READ_GAP_MS = 1_000;
 type Request = { choice: TicketChoice; limits: LimitsRead; reveal: Reveal };
 type Landed = { ref: LoanRef; choice: TicketChoice; reveal: Reveal };
 
+/** Stops that running the same borrow again cannot get past. */
+const NO_CONTINUE = new Set<StopWhy>(["cannot-borrow", "seat-gone", "bet-moved", "already-borrowed"]);
+
 const order = (step: WaitStep) => WAIT_STEPS.indexOf(step);
 
 /**
@@ -212,10 +215,10 @@ export function openBorrowSession(
       about,
       step,
       borrowed: false,
-      held: deposited,
+      held: deposited && !landed && why !== "already-borrowed",
       why,
       message,
-      again: deposited && why !== "cannot-borrow" && why !== "seat-gone" && why !== "bet-moved",
+      again: deposited && !NO_CONTINUE.has(why),
       ...(freshPriceAt !== undefined ? { freshPriceAt } : {}),
     });
     if (freshPriceAt !== undefined && deposited) runAgainAt(freshPriceAt);

@@ -124,6 +124,21 @@ describe("a pack whose recorded stock has gone stale (Pokémon Riverbank, the ho
     expect(down.alerts).toEqual(['pack-stock-stale {"code":"eipokemon_25","why":"Error: answered 503"}']);
   });
 
+  it("serves a new reading it could not keep, and says the keeping failed", async () => {
+    const { keeper, alerts } = keeperWith({
+      kept: {
+        load: () => ({}),
+        save: () => {
+          throw new Error("disk full");
+        },
+      },
+    });
+    keeper.stale(RIVERBANK.code);
+    await keeper.idle();
+    expect(keeper.stock(RIVERBANK.code)).toEqual(REREAD);
+    expect(alerts).toEqual(['pack-stock-not-kept {"code":"eipokemon_25","why":"Error: disk full"}']);
+  });
+
   it("keeps a new reading across a restart, and drops a kept one older than the recorded reading", async () => {
     let file: Record<string, StockValues> = {};
     const kept = { load: () => file, save: (all: Record<string, StockValues>) => (file = all) };

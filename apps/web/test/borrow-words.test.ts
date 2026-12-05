@@ -150,7 +150,7 @@ describe("a failure before the Loan", () => {
   it("offers Continue when the Card is in its Custody and the run can go on", () => {
     const v = words(stopped({ step: "borrow", held: true, again: true }));
     expect(v.hint).toBe(
-      "You declined in your wallet. Your Card is held for you, and nothing was borrowed, so you owe nothing. Press Continue to try again, or Back to take your Card back.",
+      "You declined in your wallet. Your Card is held for you and you owe nothing. Press Continue to try again, or Back to see your Card, where you can take it back.",
     );
     expect(labels(v)).toEqual(["Continue", "Back"]);
     expect(v.buttons.map((b) => b.move)).toEqual(["again", "leave"]);
@@ -162,7 +162,7 @@ describe("a failure before the Loan", () => {
     );
     expect(v.line).toBe("The trade was not opened");
     expect(v.hint).toBe(
-      "Collector Crypt's price offer ran out. A fresh one is ready in 42 s, and we will try again then. Your Card is held for you, and nothing was borrowed, so you owe nothing. Press Back to take your Card back.",
+      "Collector Crypt's price offer ran out. A fresh one is ready in 42 s, and we will try again then. Your Card is held for you and you owe nothing. Press Back to see your Card, where you can take it back.",
     );
     expect(showsNeverShown(v.hint ?? "")).toBe(false);
     expect(labels(v)).toEqual(["Continue", "Back"]);

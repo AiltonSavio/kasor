@@ -6,11 +6,11 @@ import {
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
 } from "@solana/kit";
 import {
+  BEFORE_DEPOSIT_TAIL,
   cannotBorrowReason,
   PLAIN,
   plainAttestMessage,
   SEAT_GONE,
-  TAIL,
   TERMS_CHANGED,
 } from "../attestMessages";
 import { drawLimit } from "../borrow";
@@ -39,6 +39,7 @@ export type StopWhy =
   | "price-spent"
   | "seat-gone"
   | "bet-moved"
+  | "already-borrowed"
   | "cancelled"
   | "failed";
 
@@ -64,7 +65,7 @@ function notClearMessage(answer: Extract<PreflightAnswer, { unavailable: true }>
     return `${limitSentence(answer.retryAfterSecs)} Keep and Sell still work.`;
   if (answer.reason === "preflight-timeout") return CHECK_SLOW;
   const known = answer.cause === undefined ? undefined : PLAIN[answer.cause];
-  return known ? known + TAIL.beforeDeposit : BORROWING_UNAVAILABLE;
+  return known ? known + BEFORE_DEPOSIT_TAIL : BORROWING_UNAVAILABLE;
 }
 
 export const SEAT_NOT_TAKEN =
@@ -76,19 +77,24 @@ export const DRAW_REFUSED = "The Solana network refused the borrow before it wen
 const STAGE = {
   quote: "We could not get Collector Crypt's price for your Card.",
   deposit: "We could not read your Card's deposit from the Solana network.",
-  attest: "We could not prepare your loan just now.",
+  attest: PLAIN["attestor-unreachable"] as string,
   check: "We could not check the loan before you sign it.",
   sign: "Your wallet could not sign the borrow.",
   send: "We could not send the borrow to the Solana network.",
 } as const;
 
+/** A failure with words of its own as it is; any other as its step's words. */
+function named(stage: keyof typeof STAGE, e: unknown): unknown {
+  if (e instanceof BorrowStop || knownErrorWords(e) !== undefined) return e;
+  console.error(e);
+  return new Error(STAGE[stage], { cause: e });
+}
+
 async function staged<T>(stage: keyof typeof STAGE, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (e) {
-    if (e instanceof BorrowStop || knownErrorWords(e) !== undefined) throw e;
-    console.error(e);
-    throw new Error(STAGE[stage], { cause: e });
+    throw named(stage, e);
   }
 }
 
@@ -280,13 +286,16 @@ export async function drawFor<K extends FollowUpKind>(
   }
   const { deps, windowEnd, standard, ruleSet } = early;
   if (followUp.check) {
-    const checked = await followUp.check({
-      choice,
-      player: wallet.address,
-      network: ports.network,
-      config: deps.config,
-      confirm: run.confirm,
-    });
+    const checkFollowUp = followUp.check;
+    const checked = await staged("check", () =>
+      checkFollowUp({
+        choice,
+        player: wallet.address,
+        network: ports.network,
+        config: deps.config,
+        confirm: run.confirm,
+      }),
+    );
     if (!checked.ok) {
       const why = checked.cancelled ? "cancelled" : checked.chooseAgain ? "bet-moved" : "refused";
       throw new BorrowStop(why, checked.message);
@@ -335,11 +344,12 @@ export async function drawFor<K extends FollowUpKind>(
     }),
   );
   if (!attested.ok) {
-    const message = plainAttestMessage(attested, "held");
+    const message = plainAttestMessage(attested);
     if (SEAT_GONE.has(attested.reason)) throw new BorrowStop("seat-gone", message);
     if (TERMS_CHANGED.has(attested.reason)) throw new BorrowStop("new-terms", message);
     if (attested.reason === "quote-expired")
       throw new BorrowStop("price-spent", message, freshQuoteReadyAt(quote.expiresAt, clock.now(), offset()));
+    if (attested.reason === "loan-already-drawn") throw new BorrowStop("already-borrowed", message);
     throw new BorrowStop(cannotBorrowReason(attested.reason) ? "cannot-borrow" : "refused", message);
   }
   const rider = followUp.rider;
@@ -382,8 +392,7 @@ export async function drawFor<K extends FollowUpKind>(
       const own = followUp.rider?.refused?.(logs);
       throw new BorrowStop(own?.why ?? "refused", own?.message ?? DRAW_REFUSED);
     }
-    if (knownErrorWords(e) === undefined) throw new Error(STAGE.send, { cause: e });
-    throw e;
+    throw named("send", e);
   };
   try {
     await ports.chain.send(signed, attempt.lastValidBlockHeight);

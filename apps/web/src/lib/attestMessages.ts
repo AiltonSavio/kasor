@@ -145,20 +145,17 @@ export const CARD_TAIL_REASONS = new Set([
 ]);
 
 /** A refusal before the Deposit ends by saying what still works; one after it leaves that to the wait's held words. */
-export type RefusalMoment = "beforeDeposit" | "held";
-
-export const TAIL: Record<RefusalMoment, string> = {
-  beforeDeposit: " Keep and Sell still work.",
-  held: "",
-};
+export const BEFORE_DEPOSIT_TAIL = " Keep and Sell still work.";
 
 export function plainAttestMessage(
   failure: Extract<AttestResult, { ok: false }>,
-  moment: RefusalMoment = "held",
+  moment?: "beforeDeposit",
 ): string {
   // The server's sentence for its request limit carries how long to wait.
   if (failure.reason === "rate-limited" && failure.message) return failure.message;
   const base = PLAIN[failure.reason];
   if (base === undefined) return failure.message;
-  return CARD_TAIL_REASONS.has(failure.reason) ? base + TAIL[moment] : base;
+  return moment === "beforeDeposit" && CARD_TAIL_REASONS.has(failure.reason)
+    ? base + BEFORE_DEPOSIT_TAIL
+    : base;
 }

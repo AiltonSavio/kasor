@@ -340,6 +340,21 @@ describe("the questions a pack offers", () => {
     expect(stale).toEqual(["eionepiece_25"]);
   });
 
+  it("do not ask for another reading of a pack a fresh one could not price either: a tier with no chance", async () => {
+    const stale: string[] = [];
+    const tiers = ONE_PIECE_25.tiers.map((t, i) => (i === 3 ? { ...t, odds: 0 } : t));
+    const ev = tiers.reduce(
+      (sum, t, i) => sum + (t.odds * (ONE_PIECE_25_STOCK.tiers[i]?.meanCents ?? 0)) / 100,
+      0,
+    );
+    const emptyTier = deps({
+      packs: async () => [{ ...ONE_PIECE_25, tiers, ev } as Pack],
+      staleStock: (code) => stale.push(code),
+    });
+    expect(await offeredQuestions("eionepiece_25", emptyTier.d)).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
   it("are every question its pulls can price, Gen 1 first, on a pack with pulls", async () => {
     const questions = await offeredQuestions("pokemon_50", deps().d);
     expect(questions.map((q) => q.id)).toEqual(["gen1", "beat-the-pack", "grade"]);

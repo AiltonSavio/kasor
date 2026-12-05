@@ -197,7 +197,7 @@ export function offeredQuestion(
  * split), no tier's count has moved 5% (so no tier's average has moved far), and the total still matches the stated
  * expected value.
  */
-function stockIsCurrent(machine: Pick<Pack, "tiers" | "ev">, stock: StockValues): boolean {
+export function stockIsCurrent(machine: Pick<Pack, "tiers" | "ev">, stock: StockValues): boolean {
   const { tiers, ev } = machine;
   return (
     stock.tiers.length === tiers.length &&

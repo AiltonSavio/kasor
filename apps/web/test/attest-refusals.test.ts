@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  BEFORE_DEPOSIT_TAIL,
   CARD_TAIL_REASONS,
   cannotBorrowReason,
   PLAIN,
   plainAttestMessage,
-  TAIL,
 } from "../src/lib/attestMessages";
 
 const refuse = (reason: string) => plainAttestMessage({ ok: false, kind: "refused", reason, message: "RAW" });
@@ -90,7 +90,7 @@ describe("what the Player still has depends on when the refusal came", () => {
   const beforeText = (reason: string) =>
     plainAttestMessage({ ok: false, kind: "refused", reason, message: "RAW" }, "beforeDeposit");
   const afterText = (reason: string) =>
-    plainAttestMessage({ ok: false, kind: "refused", reason, message: "RAW" }, "held");
+    plainAttestMessage({ ok: false, kind: "refused", reason, message: "RAW" });
 
   const AFTER_ONLY = new Set([
     "loan-not-found",
@@ -119,8 +119,7 @@ describe("what the Player still has depends on when the refusal came", () => {
   });
 
   it("keeps the tails in one place: the held Card's words are the wait's, not each refusal's", () => {
-    expect(TAIL.beforeDeposit).toBe(" Keep and Sell still work.");
-    expect(TAIL.held).toBe("");
+    expect(BEFORE_DEPOSIT_TAIL).toBe(" Keep and Sell still work.");
   });
 });
 
@@ -133,7 +132,7 @@ describe("a bet that cannot ride with its borrow (ticket 46)", () => {
       "swap-market-invalid",
     ]) {
       expect(cannotBorrowReason(reason), reason).toBe(false);
-      expect(plainAttestMessage({ ok: false, kind: "refused", reason, message: "" }, "held"), reason).toMatch(
+      expect(plainAttestMessage({ ok: false, kind: "refused", reason, message: "" }), reason).toMatch(
         /nothing was borrowed/,
       );
     }

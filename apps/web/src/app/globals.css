@@ -10525,7 +10525,7 @@ button.split-seat:disabled {
  * header, the words and the two actions (400px) have theirs. Its stage is 1.72 of its width (the slab and the ring over it).
  */
 .split-reveal {
-  --slab-w: clamp(180px, calc((var(--screen-h) - 400px) / 1.72), min(72vw, 300px));
+  --slab-w: clamp(120px, calc((var(--screen-h) - 400px) / 1.72), min(72vw, 300px));
   display: grid;
   place-items: center;
   min-height: calc(var(--slab-w) * 1.72);

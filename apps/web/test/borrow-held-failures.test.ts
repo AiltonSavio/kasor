@@ -89,7 +89,7 @@ describe("a Card-funded bet that fails once the Card is held (the hosted run of 
     const { state } = await stoppedAfterDeposit((f) => f.attestWith(answer));
     expect(state).toMatchObject({ step: "borrow", borrowed: false, held: true, again: true });
     expect(view(state).hint).toBe(
-      `${PLAIN["attestor-unreachable"]} ${HELD_FACTS} Press Continue to try again, or Back to take your Card back.`,
+      `${PLAIN["attestor-unreachable"]} ${HELD_FACTS} Press Continue to try again, or Back to see your Card, where you can take it back.`,
     );
     expect(labels(state)).toEqual(["Continue", "Back"]);
   });
@@ -102,7 +102,7 @@ describe("a Card-funded bet that fails once the Card is held (the hosted run of 
     });
     expect(state).toMatchObject({ why: "bet-moved", message: BET_MOVED, held: true, again: false });
     expect(view(state).hint).toBe(
-      `${BET_MOVED} ${HELD_FACTS} Press Back to choose again or take your Card back.`,
+      `${BET_MOVED} ${HELD_FACTS} Press Back to see your Card, where you can choose again or take it back.`,
     );
     expect(labels(state)).toEqual(["Back"]);
     expect(f.log).not.toContain("borrow receipt");
@@ -119,7 +119,7 @@ describe("a Card-funded bet that fails once the Card is held (the hosted run of 
     const state = await until(session, (s) => s.at === "stopped");
     expect(state).toMatchObject({ why: "bet-moved", held: true, again: false });
     expect(view(state).hint).toBe(
-      `The payout changed. Choose the market again. ${HELD_FACTS} Press Back to choose again or take your Card back.`,
+      `The payout changed. Choose the market again. ${HELD_FACTS} Press Back to see your Card, where you can choose again or take it back.`,
     );
   });
 
@@ -223,6 +223,20 @@ describe("no failure after Secure your Card falls to the generic text", () => {
     expect(view(state).hint).toContain(HELD_FACTS);
   });
 
+  it("the bet's own check fails on Continue, with the Card already held", async () => {
+    const f = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
+    f.ports.followUps.pm = betInTheDraw({
+      check: async () => {
+        throw foreign();
+      },
+    });
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow(BET));
+    const state = await until(session, (s) => s.at === "stopped");
+    expect(state).toMatchObject({ message: "We could not check the loan before you sign it.", held: true });
+  });
+
   it("the deposit cannot be read back", async () => {
     const f = fakePorts();
     const read = f.ports.card.loan;
@@ -244,6 +258,20 @@ describe("no failure after Secure your Card falls to the generic text", () => {
 });
 
 describe("the held words", () => {
+  it("never say nothing is owed once money was borrowed against the Card", async () => {
+    const { state } = await stoppedAfterDeposit((f) => f.refuse("loan-already-drawn"));
+    expect(state).toMatchObject({ held: false, again: false });
+    expect(view(state).hint).toBe(PLAIN["loan-already-drawn"]);
+  });
+
+  it("say what Continue does once: after a refusal that names it, only Back is added", async () => {
+    const { state } = await stoppedAfterDeposit((f) => f.refuse("quote-does-not-match"));
+    expect(view(state).hint).toBe(
+      `${PLAIN["quote-does-not-match"]} ${HELD_FACTS} Press Back to see your Card, where you can take it back.`,
+    );
+    expect(labels(state)).toEqual(["Continue", "Back"]);
+  });
+
   it("are left out before the Deposit, when the Card never left the wallet", async () => {
     const f = fakePorts();
     f.ports.attestor.preflight = async () => ({ refused: true, reason: "pool-full", message: "RAW" });
