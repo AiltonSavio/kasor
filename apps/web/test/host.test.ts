@@ -17,9 +17,18 @@ function request(name: string, log: string[]): Bindings {
         return "reserved" as const;
       },
       release: async () => void log.push(`${name} ${kind} ${id} release`),
+      read: async () => {
+        log.push(`${name} ${kind} ${id} read`);
+        return {};
+      },
+      record: async () => void log.push(`${name} ${kind} ${id} record`),
     }),
   });
-  return { RATE_LIMIT: namespace("limit"), DRIP_LEDGER: namespace("ledger") };
+  return {
+    RATE_LIMIT: namespace("limit"),
+    DRIP_LEDGER: namespace("ledger"),
+    PACK_PROBES: namespace("probes"),
+  };
 }
 
 describe("the host's shared objects", () => {
@@ -49,8 +58,19 @@ describe("the host's shared objects", () => {
     expect(log).toEqual(["r limit attest-ip:203.0.113.7 hit"]);
   });
 
-  it("have no drip ledger where the Worker has none (mainnet)", () => {
+  it("have no drip ledger and no pack probes where the Worker has none (mainnet)", () => {
     const { RATE_LIMIT } = request("r", []);
     expect(sharedObjects(() => ({ RATE_LIMIT }))?.drip).toBeUndefined();
+    expect(sharedObjects(() => ({ RATE_LIMIT }))?.probes).toBeUndefined();
+  });
+
+  it("keep the pack probes in one object, asked of the request that is running (ticket 166)", async () => {
+    const log: string[] = [];
+    let current = request("first", log);
+    const kept = sharedObjects(() => current);
+    await kept?.probes?.read();
+    current = request("second", log);
+    await kept?.probes?.record("pokemon_50", { rippable: true, at: 1 });
+    expect(log).toEqual(["first probes probes read", "second probes probes record"]);
   });
 });

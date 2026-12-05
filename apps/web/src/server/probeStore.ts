@@ -24,6 +24,27 @@ export function mergeProbes(...tables: (ProbeTable | undefined)[]): Map<string, 
   return out;
 }
 
+/** Probe answers kept where every instance of the server finds them: the `PackProbes` object, on Cloudflare. */
+export type SharedProbes = {
+  read(): Promise<ProbeTable>;
+  record(code: string, probe: Probe): Promise<void>;
+};
+
+export type ProbeStorage = {
+  get<T>(key: string): Promise<T | undefined>;
+  put(key: string, value: unknown): Promise<void>;
+};
+
+export async function readStoredProbes(storage: ProbeStorage): Promise<ProbeTable> {
+  return (await storage.get<ProbeTable>("probes")) ?? {};
+}
+
+/** Keeps the newer answer per machine, so an answer that arrives late never replaces a fresher one. */
+export async function recordStoredProbe(storage: ProbeStorage, code: string, probe: Probe): Promise<void> {
+  const table = mergeProbes(await readStoredProbes(storage), { [code]: probe });
+  await storage.put("probes", Object.fromEntries(table));
+}
+
 export const savedFile = (network: Network) =>
   join(process.cwd(), ".next", "cache", `pack-probes-${network}.json`);
 

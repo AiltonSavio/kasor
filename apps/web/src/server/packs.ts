@@ -2,9 +2,17 @@ import { CC_API, NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
 import { listableMachines, offeredPacks, type Pack, packPolicy } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
+import { sharedObjects } from "./host";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
 import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";
-import { logProbe, type Probe, saveProbes, startingProbes } from "./probeStore";
+import {
+  logProbe,
+  mergeProbes,
+  type Probe,
+  type SharedProbes,
+  saveProbes,
+  startingProbes,
+} from "./probeStore";
 
 let cache: Map<string, Probe> = startingProbes(NETWORK);
 let persist = NETWORK === "devnet";
@@ -71,11 +79,14 @@ export async function evaluatePacks(
     network?: Network;
     coreVerdict?: (pack: Pack) => Promise<CoreVerdict | undefined>;
     isCoreMachine?: (code: string) => Promise<boolean | undefined>;
+    probes?: () => SharedProbes | undefined;
   } = {},
 ): Promise<Evaluation> {
   const network = options.network ?? NETWORK;
   const policy = packPolicy(network);
   const now = (options.now ?? Date.now)();
+  const shared = policy.probe ? (options.probes ?? (() => sharedObjects()?.probes))() : undefined;
+  if (shared) learn(await shared.read().catch(() => undefined));
   const fetchFn = options.fetchFn ?? fetch;
   const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Collector Crypt's machine list answered ${res.status}`);
@@ -126,6 +137,8 @@ export async function evaluatePacks(
             logProbe(network, pack.code, answer === undefined ? "unknown" : answer ? "rips" : "empty or off");
           if (answer === true) markRippable(pack.code, now);
           if (answer === false) markEmpty(pack.code, now);
+          if (answer !== undefined)
+            return shared?.record(pack.code, { rippable: answer, at: now }).catch(() => undefined);
         })
         .finally(() => probing.delete(pack.code));
       (options.background ?? ((w) => void w.catch(() => undefined)))(work);
@@ -225,6 +238,11 @@ export function forgetProbes(answers: Record<string, Probe> = {}): void {
   persist = false;
   cache = new Map(Object.entries(answers));
   probing.clear();
+}
+
+/** Answers other instances found, where newer than this instance's own. */
+function learn(table: Record<string, Probe> | undefined): void {
+  cache = mergeProbes(Object.fromEntries(cache), table);
 }
 
 function markRippable(code: string, now: number): void {

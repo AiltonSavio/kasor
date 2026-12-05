@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { forgetEmptyPack } from "@/server/packCatalogue";
 import { currentPacks } from "@/server/packs";
 
@@ -5,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    return Response.json({ packs: await currentPacks() });
+    return Response.json({ packs: await currentPacks({ background: (work) => after(() => work) }) });
   } catch {
     return Response.json(
       { packs: [], error: "Collector Crypt's pack list could not be read." },

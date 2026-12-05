@@ -10,7 +10,7 @@ import { CC_API, CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";
 import { TIER_KEYS, type TierKey } from "../lib/packs";
 import { chainReaders, chunk, METADATA_BATCH, readLegacyCard, readPnftCard } from "../lib/pnftCards";
-import { sharedWindow, WindowLimiter } from "./rateLimit";
+import { sharedWindow, type WindowOptions } from "./rateLimit";
 import { KEEP_SECONDS, type KeptPage, type PageStore, sharedPages } from "./sharedPages";
 
 export type PackCard = {
@@ -128,9 +128,18 @@ export const PAGE_BUDGET = 300;
 export const ccLimiter = sharedWindow("cc-reads", { max: PAGE_BUDGET, windowMs: 600_000 });
 /** A machine's verdict reads up to five pages and has a budget of its own, so it never starves a machine's cards. */
 export const verdictLimiter = sharedWindow("cc-verdicts", { max: PAGE_BUDGET, windowMs: 600_000 });
-/** generatePack probes: at most three an hour. Each one that succeeds leaves an unpaid pending pack on Collector Crypt's side. */
+/**
+ * generatePack probes: at most three an hour, counted once for every instance. Each one that succeeds leaves an unpaid
+ * pending pack on Collector Crypt's side, so when the shared count cannot be reached no probe is sent.
+ */
 export const PROBES_PER_HOUR = 3;
-export const probeLimiter = new WindowLimiter(PROBES_PER_HOUR, 3_600_000);
+export const probeBudget = (options: Omit<WindowOptions, "unreachable"> = {}) =>
+  sharedWindow(
+    "cc-probes",
+    { max: PROBES_PER_HOUR, windowMs: 3_600_000 },
+    { ...options, unreachable: "refuse" },
+  );
+export const probeLimiter = probeBudget();
 const TTL_MS = 5 * 60_000;
 const STALE_MS = KEEP_SECONDS * 1000;
 export const MAX_PLAYER_WAIT_MS = 8_000;
