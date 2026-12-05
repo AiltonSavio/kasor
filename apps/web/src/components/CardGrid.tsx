@@ -20,6 +20,10 @@ type Item = {
 type PageBody = { items: Item[]; nextCursor?: string };
 
 const pullKey = (i: Item) => `${i.address}|${i.at ?? ""}`;
+const VIEWS = {
+  pulls: { key: pullKey, empty: "No pulls yet. Be the first to rip this pack.", showsTime: true },
+  cards: { key: (i: Item) => i.address, empty: "Nothing to show yet.", showsTime: false },
+};
 const money = (v: number | undefined) =>
   v === undefined ? "" : `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
@@ -44,9 +48,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
         if (!res.ok) throw new Error("bad answer");
         const body = (await res.json()) as PageBody;
         if (mine !== generation.current) return;
-        setItems((current) =>
-          mergeByKey(after ? current : [], body.items, view === "pulls" ? pullKey : (i) => i.address),
-        );
+        setItems((current) => mergeByKey(after ? current : [], body.items, VIEWS[view].key));
         setCursor(body.nextCursor);
         setState(body.nextCursor ? "idle" : "done");
       } catch {
@@ -84,23 +86,14 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
     };
     return <GridSkeleton onRetry={retry} />;
   }
-  if (state === "done" && items.length === 0)
-    return (
-      <p className="muted grid-empty">
-        {view === "pulls" ? "No pulls yet. Be the first to rip this machine." : "Nothing to show yet."}
-      </p>
-    );
+  if (state === "done" && items.length === 0) return <p className="muted grid-empty">{VIEWS[view].empty}</p>;
 
   const now = new Date();
   return (
     <>
       <ul className="card-grid content-in">
         {items.map((item) => (
-          <li
-            key={view === "pulls" ? pullKey(item) : item.address}
-            className="grid-card"
-            data-address={item.address}
-          >
+          <li key={VIEWS[view].key(item)} className="grid-card" data-address={item.address}>
             <div className="grid-slab">
               {item.image ? (
                 // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
@@ -111,7 +104,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
             <span className="grid-name">{displayName(item.name, item.fullName)}</span>
             <span className="grid-value">
               {money(item.insuredValue)}
-              {view === "pulls" && item.at ? (
+              {VIEWS[view].showsTime && item.at ? (
                 <span className="muted grid-time">{timeAgo(item.at, now)}</span>
               ) : null}
             </span>

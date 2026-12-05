@@ -67,15 +67,26 @@ describe("a machine nobody has pulled from yet", () => {
 
   it("says there are no pulls yet, with no skeleton and no retry", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ items: [] })));
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    vi.stubGlobal("fetch", async () => {
+      await gate;
+      return new Response(JSON.stringify({ items: [] }));
+    });
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
     await act(async () => root.render(<CardGrid code="eionepiece_250" view="pulls" />));
+    expect(host.querySelector(".sk-grid")).not.toBeNull();
+    answer();
     await flush();
-    expect(host.textContent).toBe("No pulls yet. Be the first to rip this machine.");
+    expect(host.textContent).toBe("No pulls yet. Be the first to rip this pack.");
     expect(host.querySelector("button")).toBeNull();
-    expect(host.querySelector("[class*=skeleton]")).toBeNull();
+    expect(host.querySelector(".sk-grid")).toBeNull();
+    expect(host.querySelector("[role=status]")).toBeNull();
     act(() => root.unmount());
+    host.remove();
   });
 });
