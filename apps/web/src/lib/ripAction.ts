@@ -1,4 +1,4 @@
-import { formatUsdc } from "./money";
+import { formatShortfall, formatUsdc } from "./money";
 import { formatPrice } from "./packs";
 
 export type RipActionInput = {
@@ -37,7 +37,7 @@ export function ripAction({
       price === undefined
         ? "Rip"
         : hasWallet && short !== undefined
-          ? `Need ${formatUsdc(short)} more`
+          ? `Need ${formatShortfall(short)} more`
           : `Rip · ${formatPrice(price)}`,
     disabled: leaving || (hasWallet && !afford),
     note: hasWallet && short !== undefined ? "short" : undefined,

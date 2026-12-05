@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,9 +15,12 @@ import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
 import { type OpenSplitDeps, offeredQuestions } from "./open";
 import { checkedInStock } from "./packStock";
+import type { StockValues } from "./pricing";
 import { buyTriesFile, splitRecords } from "./records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "./runner";
 import { splitsWithSeat } from "./seats";
+import { createStockKeeper } from "./stockKeeper";
+import { listingPages, readPackStock } from "./stockRead";
 import { splitOutcomes, toSummary } from "./summaries";
 
 export const TICK_MS = 15_000;
@@ -50,11 +53,38 @@ type Lane = {
 };
 const slot = globalThis as unknown as { [KEY]?: Lane };
 
-const toldStale = new Set<string>();
-function staleStock(code: string) {
-  if (toldStale.has(code)) return;
-  toldStale.add(code);
-  alert("pack-stock-stale", { code, fix: "run scripts/read-pack-stock.ts" });
+/** The stock readings the server took itself, beside the split records: they outlive a restart. */
+function keptStock(file: string) {
+  return {
+    load: (): Record<string, StockValues> => {
+      try {
+        return JSON.parse(readFileSync(file, "utf8"));
+      } catch {
+        return {};
+      }
+    },
+    save: (all: Record<string, StockValues>) => {
+      writeFileSync(`${file}.tmp`, `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
+      renameSync(`${file}.tmp`, file);
+    },
+  };
+}
+
+function stockKeeper(recordsFile: string) {
+  const pages = listingPages(CC_API);
+  return createStockKeeper({
+    checkedIn: (code) => checkedInStock(NETWORK, code),
+    read: async (pack) => {
+      const result = await readPackStock(pack, pages, new Date().toISOString().slice(0, 10));
+      if (typeof result !== "string")
+        console.log(JSON.stringify({ level: "info", msg: "pack-stock-reread", code: pack.code, ...result }));
+      return result;
+    },
+    packs: openPacks,
+    now: Date.now,
+    alert,
+    kept: keptStock(`${recordsFile}.stock.json`),
+  });
 }
 
 let deps: Promise<OpenSplitDeps> | undefined;
@@ -66,14 +96,15 @@ export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<Ope
     const server = await createKeyPairSignerFromBytes(secretOf(s.keyFile));
     const records = splitRecords(s.recordsFile, alert);
     const [splitConfig] = await findSplitConfigPda();
+    const stock = stockKeeper(s.recordsFile);
     return {
       server,
       usdcMint: USDC_MINT,
       packs: openPacks,
       handoverShare: (code) => splitHandoverShare(NETWORK, code),
       pulls: mainnetPulls(),
-      stock: (code) => checkedInStock(NETWORK, code),
-      staleStock,
+      stock: stock.stock,
+      staleStock: stock.stale,
       splitConfig: async () => {
         const c = (await fetchSplitConfig(rpc, splitConfig)).data;
         return { nextSplitId: c.nextSplitId, maxPot: c.maxPot, paused: c.paused };
@@ -196,6 +227,10 @@ export function splitReads() {
     async prices(code: string): Promise<QuestionPrices[]> {
       const deps = await opening;
       return offeredQuestions(code, { ...deps, splitConfig: () => configFor(deps) });
+    },
+    /** The stock reading a pack's tier question is priced from, so anyone can check its prices. */
+    async stock(code: string): Promise<StockValues | undefined> {
+      return (await opening).stock(code);
     },
     async open(code: string): Promise<SplitSummary[]> {
       return (await splits()).filter((s) => s.machine === code && s.state === "Open").map(toSummary);

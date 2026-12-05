@@ -67,14 +67,23 @@ describe("a position, drawn as a market card", () => {
     const node = await mount({ canClaim: false, lead: true });
     expect(node.querySelector("button")?.disabled).toBe(true);
   });
-  it("an open market shows when it closes and the chance of Yes; a loss shows Lost and no button", async () => {
+  it("an open market's chance is the chance of the side held, with the side named (the hosted run of 2026-12-04)", async () => {
+    const open = (side: "yes" | "no", amount: number, worth: number) =>
+      mount({ side, read: { title: "t", amount, worth, winner: 0, end: NOW + 3600 } }).then(
+        (node) => node.querySelector(".mk-odds")?.textContent,
+      );
+    expect(await open("no", 9_780_000, 6_360_000)).toBe("65%chance of No");
+    expect(await open("no", 235_000_000, 234_990_000)).toBe(">99%chance of No");
+    expect(await open("yes", 10_000_000, 4_100_000)).toBe("41%chance of Yes");
+  });
+  it("an open market shows when it closes and the chance of the side held; a loss shows Lost and no button", async () => {
     const open = await mount({
       side: "no",
       read: { title: "t", amount: 16_950_000, worth: 10_000_000, winner: 0, end: NOW + 7 * 3600 + 12 * 60 },
     });
     expect(open.textContent).toContain("16.95 shares · worth $10");
     expect(open.querySelector(".mk-meta")?.textContent).toBe("Closes in 7h 12m");
-    expect(open.querySelector(".mk-odds")?.textContent).toBe("41%chance");
+    expect(open.querySelector(".mk-odds")?.textContent).toBe("59%chance of No");
     expect(open.querySelector("button")).toBeNull();
     const lost = await mount({ read: { title: "t", amount: 5_000_000, worth: 0, winner: 2, end: NOW - 60 } });
     expect(lost.querySelector(".mk-odds")?.textContent).toBe("Lost");

@@ -14,11 +14,9 @@ import { SkLine } from "./Skeletons";
 
 const shares = (micro: number) => (micro / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 2 });
 
-/** The chance of Yes, from what one share of the held side is worth now. */
-function yesChance(read: PositionRead, side: PmSide): number | undefined {
-  if (read.amount <= 0) return undefined;
-  const price = read.worth / read.amount;
-  return side === "yes" ? price : 1 - price;
+/** The chance of the side held, from what one of its shares is worth now. */
+function heldChance(read: PositionRead): number | undefined {
+  return read.amount <= 0 ? undefined : read.worth / read.amount;
 }
 
 /** A Player's position, drawn as its market's card: the side and its shares in place of the prices, Claim on a win. */
@@ -53,7 +51,7 @@ export function PositionCard({
 }) {
   const { short, category } = marketDisplay({ market, title }, now);
   const won = read !== undefined && sideWon(side, read.winner);
-  const chance = read && read.winner === 0 ? yesChance(read, side) : undefined;
+  const chance = read && read.winner === 0 ? heldChance(read) : undefined;
   const meta = !read
     ? undefined
     : read.winner !== 0
@@ -81,7 +79,7 @@ export function PositionCard({
           chance !== undefined && (
             <>
               <span className="mk-chance">{chancePercent(chance)}</span>
-              <span className="mk-chance-word">chance</span>
+              <span className="mk-chance-word">chance of {side === "yes" ? "Yes" : "No"}</span>
             </>
           )
         ) : (

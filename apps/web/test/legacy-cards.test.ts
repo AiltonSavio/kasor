@@ -366,8 +366,6 @@ describe("what a Player reads when legacy lending is not open", () => {
     expect(plainAttestMessage(failure, "beforeDeposit")).toBe(
       "Borrowing against this kind of Card is not open yet. Keep and Sell still work.",
     );
-    expect(plainAttestMessage(failure, "afterDeposit")).toBe(
-      "Borrowing against this kind of Card is not open yet. Your Card is safe: you can take it back.",
-    );
+    expect(plainAttestMessage(failure)).toBe("Borrowing against this kind of Card is not open yet.");
   });
 });

@@ -1,6 +1,10 @@
 import { loadMarketTable } from "../lookupTable";
+import { PayoutChanged } from "../pm/payoutChanged";
 import type { ChoiceOf } from "../ticketChoice";
 import type { FollowUp } from "./port";
+
+export const BET_MOVED =
+  "The market's price moved before your bet went in, so no bet was placed. Choose the market again.";
 
 const positionOf = (choice: ChoiceOf<"pm">, owner: string) => ({
   market: choice.pm.market,
@@ -21,10 +25,19 @@ export const pm: FollowUp<"pm"> = {
       return { ok: false, message: "The Loan currency cannot fund this market." };
     const { prepare } = await import("../pm/position");
     const { buyOrder } = await import("../pm/bets");
-    await prepare(buyOrder(player, choice.pm, choice.principal));
+    try {
+      await prepare(buyOrder(player, choice.pm, choice.principal));
+    } catch (e) {
+      if (e instanceof PayoutChanged) return { ok: false, message: e.message, chooseAgain: true };
+      throw e;
+    }
     return { ok: true, choice };
   },
   rider: {
+    refused: (logs) =>
+      logs.some((line) => line.includes("SlippageExceeded"))
+        ? { why: "bet-moved", message: BET_MOVED }
+        : undefined,
     ask: (choice) => ({
       swap: { market: choice.pm.market, side: choice.pm.side, minOutput: String(choice.pm.minimum) },
     }),

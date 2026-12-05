@@ -3,17 +3,18 @@
 // Run from apps/web: `pnpm exec tsx scripts/read-pack-stock.ts [devnet|mainnet] [code ...]`. One request a second;
 // devnet's 33 packs hold about 53,000 Cards, 100 a page, so a full run takes about ten minutes. A pack whose listing
 // disagrees with what it states (a Card outside its tier's range, a count or an expected value that does not match)
-// is reported and left out.
+// is reported and left out. The server takes the same reading itself when a recorded one goes stale (stockKeeper.ts);
+// this script refreshes the recorded ones.
 import { readFileSync, writeFileSync } from "node:fs";
-import { TIER_KEYS } from "../src/lib/packs";
-import { type StockValues, stockMatchesEv } from "../src/server/packSplit/pricing";
+import { type Pack, TIER_KEYS } from "../src/lib/packs";
+import type { StockValues } from "../src/server/packSplit/pricing";
+import { listingPages, readPackStock } from "../src/server/packSplit/stockRead";
 
 const network = process.argv[2] === "mainnet" ? "mainnet" : "devnet";
 const only = process.argv.slice(3);
 const api = network === "mainnet" ? "https://gacha.collectorcrypt.com" : "https://dev-gacha.collectorcrypt.com";
 const site = process.env.BASE_URL ?? "https://devnet.kasor.app";
 const file = new URL("../src/server/packSplit/pack-stock.json", import.meta.url);
-const PACE_MS = 1_000;
 
 type Machine = {
   code: string;
@@ -28,47 +29,21 @@ const get = async (url: string) => {
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
   return (await res.json()) as Record<string, unknown>;
 };
-const pause = () => new Promise((done) => setTimeout(done, PACE_MS));
 
-async function tierCents(code: string, tier: string): Promise<number[]> {
-  const cents: number[] = [];
-  let cursor: string | undefined;
-  do {
-    const after = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
-    const page = await get(`${api}/api/getNfts?code=${encodeURIComponent(code)}&rarity=${tier}&limit=100${after}`);
-    for (const nft of (page.nfts ?? []) as { insured_value?: unknown; rarity?: unknown }[]) {
-      const value = Number(nft.insured_value);
-      if (nft.rarity !== tier || !Number.isFinite(value)) throw new Error(`a ${tier} listing holds another Card`);
-      cents.push(Math.round(value * 100));
-    }
-    cursor = page.hasMore === true && typeof page.nextCursor === "string" ? page.nextCursor : undefined;
-    await pause();
-  } while (cursor);
-  return cents;
-}
-
-async function read(machine: Machine): Promise<StockValues | string> {
-  const tiers: StockValues["tiers"] = [];
-  let expected = 0;
-  for (const tier of TIER_KEYS) {
-    const cents = await tierCents(machine.code, tier);
-    const range = machine.tierRanges[tier];
-    const outside = cents.filter((c) => !range || c < range.start * 100 || c >= range.end * 100).length;
-    if (outside > 0) return `${outside} ${tier} Cards are outside the tier's range`;
-    if (cents.length !== machine.stock[tier]) {
-      return `${tier} lists ${cents.length} Cards, the pack states ${machine.stock[tier]}`;
-    }
-    const meanCents = cents.length === 0 ? 0 : Math.round(cents.reduce((a, b) => a + b, 0) / cents.length);
-    tiers.push({ n: cents.length, from: range?.start ?? 0, meanCents });
-    expected += ((machine.odds[tier] ?? 0) * meanCents) / 100;
-  }
-  const stock = { date: new Date().toISOString().slice(0, 10), tiers };
-  const odds = TIER_KEYS.map((tier) => machine.odds[tier] ?? 0);
-  if (!stockMatchesEv(odds, stock, machine.ev)) {
-    return `odds times averages give $${expected.toFixed(2)}, the pack states $${machine.ev?.toFixed(2)}`;
-  }
-  return stock;
-}
+/** What Collector Crypt states for a machine, in the shape the server's own reread reads a pack in. */
+const stated = (machine: Machine): Pick<Pack, "code" | "tiers" | "ev"> => ({
+  code: machine.code,
+  ...(machine.ev === undefined ? {} : { ev: machine.ev }),
+  tiers: TIER_KEYS.map((key) => ({
+    key,
+    odds: machine.odds[key] ?? 0,
+    from: machine.tierRanges[key]?.start ?? 0,
+    to: machine.tierRanges[key]?.end ?? 0,
+    stock: machine.stock[key] ?? 0,
+  })),
+});
+const pages = listingPages(api);
+const read = (machine: Machine) => readPackStock(stated(machine), pages, new Date().toISOString().slice(0, 10));
 
 const offered = ((await get(`${site}/api/packs`)).packs as { code: string }[]).map((p) => p.code);
 const machines = new Map(((await get(`${api}/api/machines`)).machines as Machine[]).map((m) => [m.code, m]));

@@ -23,7 +23,16 @@ function waitLines(): { file: string; text: string }[] {
       }
       out.push(borrowWords({ at: "done", about, result: {} }, ctx).line);
       const failed = borrowWords(
-        { at: "stopped", about, step: "place", borrowed: true, why: "failed", message: "", again: false },
+        {
+          at: "stopped",
+          about,
+          step: "place",
+          borrowed: true,
+          held: false,
+          why: "failed",
+          message: "",
+          again: false,
+        },
         ctx,
       );
       out.push(failed.line, failed.hint ?? "");

@@ -129,6 +129,7 @@ describe("a failure before the Loan", () => {
     about: about(),
     step: "secure",
     borrowed: false,
+    held: false,
     why: "failed",
     message: "You declined in your wallet.",
     again: false,
@@ -147,16 +148,21 @@ describe("a failure before the Loan", () => {
   });
 
   it("offers Continue when the Card is in its Custody and the run can go on", () => {
-    const v = words(stopped({ step: "borrow", again: true }));
+    const v = words(stopped({ step: "borrow", held: true, again: true }));
+    expect(v.hint).toBe(
+      "You declined in your wallet. Your Card is held for you and you owe nothing. Press Continue to try again, or Back to see your Card, where you can take it back.",
+    );
     expect(labels(v)).toEqual(["Continue", "Back"]);
     expect(v.buttons.map((b) => b.move)).toEqual(["again", "leave"]);
   });
 
   it("for a spent price, counts down to the fresh one and says the app tries again then", () => {
-    const v = words(stopped({ step: "borrow", why: "price-spent", again: true, freshPriceAt: T + 42_000 }));
+    const v = words(
+      stopped({ step: "borrow", held: true, why: "price-spent", again: true, freshPriceAt: T + 42_000 }),
+    );
     expect(v.line).toBe("The trade was not opened");
     expect(v.hint).toBe(
-      "Collector Crypt's price offer ran out. A fresh one is ready in 42 s, and we will try again then. Your Card is safe: Back leaves it in its Custody.",
+      "Collector Crypt's price offer ran out. A fresh one is ready in 42 s, and we will try again then. Your Card is held for you and you owe nothing. Press Back to see your Card, where you can take it back.",
     );
     expect(showsNeverShown(v.hint ?? "")).toBe(false);
     expect(labels(v)).toEqual(["Continue", "Back"]);
@@ -194,6 +200,7 @@ describe("a failure after the Loan paid out", () => {
     about: about(choice),
     step: "place",
     borrowed: true,
+    held: false,
     why: "failed",
     message: "The market closed.",
     again,
@@ -272,6 +279,7 @@ describe("story 6: a fixture screen is a state literal", () => {
         about: about(),
         step: "borrow",
         borrowed: false,
+        held: true,
         why: "refused",
         message: "No.",
         again: true,

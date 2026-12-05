@@ -86,6 +86,7 @@ describe("a borrow that stopped after the Deposit goes on in place", () => {
         about: { choice: { ...choice, kind } as never, owed: 10_100_000n },
         step: borrowed ? "place" : "borrow",
         borrowed,
+        held: !borrowed,
         why: "failed",
         message: NETWORK_BUSY,
         again,

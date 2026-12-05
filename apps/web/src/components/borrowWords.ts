@@ -86,6 +86,19 @@ const RETRY: Partial<Record<TicketChoice["kind"], string>> = {
   newSplit: "Open the split again",
 };
 
+export const HELD_FACTS = "Your Card is held for you and you owe nothing.";
+
+/** What a Player whose Card is held reads under every failure: where the Card is, what is owed and what to press. */
+const HELD_PRESS = {
+  continue: "Press Continue to try again, or Back to see your Card, where you can take it back.",
+  back: "Press Back to see your Card, where you can choose again or take it back.",
+  takeBack: "Press Back to see your Card, where you can take it back.",
+};
+
+/** A message that already says what Continue does is followed by Back alone. */
+const heldPress = (message: string, again: boolean) =>
+  !again ? HELD_PRESS.back : message.includes("Continue") ? HELD_PRESS.takeBack : HELD_PRESS.continue;
+
 export const secondsUntil = (at: number, now: number): number => Math.max(0, Math.ceil((at - now) / 1000));
 
 function dotsAt(step: WaitStep, now: "now" | "failed"): DotState[] {
@@ -198,12 +211,16 @@ export function borrowWords(s: WaitingState, ctx: { walletName: string; now: num
       if (s.freshPriceAt !== undefined) {
         return {
           ...failed,
-          hint: `Collector Crypt's price offer ran out. A fresh one is ready in ${secondsUntil(s.freshPriceAt, ctx.now)} s, and we will try again then. Your Card is safe: Back leaves it in its Custody.`,
+          hint: `Collector Crypt's price offer ran out. A fresh one is ready in ${secondsUntil(s.freshPriceAt, ctx.now)} s, and we will try again then. ${HELD_FACTS} ${HELD_PRESS.takeBack}`,
           freshPriceAt: s.freshPriceAt,
           buttons,
         };
       }
-      return { ...failed, hint: s.message, buttons };
+      return {
+        ...failed,
+        hint: s.held ? `${s.message} ${HELD_FACTS} ${heldPress(s.message, s.again)}` : s.message,
+        buttons,
+      };
     }
   }
 }

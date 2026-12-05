@@ -24,6 +24,7 @@ describe("what the wait says after a swap that was not made", () => {
         about,
         step: "place",
         borrowed: true,
+        held: false,
         why: "failed",
         message: "m",
         again: false,

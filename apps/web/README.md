@@ -84,9 +84,13 @@ three are set, and shows the pack page's Split switch only then:
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
 
 The value tier question is priced from each pack's stated odds and the stock averages in
-`src/server/packSplit/pack-stock.json`; `pnpm exec tsx scripts/read-pack-stock.ts devnet` reads them again (about ten
-minutes), and a pack whose stated expected value has moved 2% from its recorded stock offers no tier question until
-then. `GET /api/split/mine?player=` lists the splits a Player holds an Answer in, for the rows on Your Cards.
+`src/server/packSplit/pack-stock.json`. A pack whose stated expected value has moved 2% from its reading, or whose
+tier holds 5% more or fewer Cards, offers no tier question until it is read again: the server reads that pack itself
+(one request a second, about a minute for 5,000 Cards, at most every ten minutes a pack), keeps the new reading beside
+the split records (`.stock.json`) and logs it as `pack-stock-reread`; it alerts `pack-stock-stale` only when the
+listing cannot be read or disagrees with what the pack states. `GET /api/split/prices?machine=` answers with the
+reading in use (`stock`), so a split's prices can be checked. `pnpm exec tsx scripts/read-pack-stock.ts devnet`
+refreshes the recorded readings (about ten minutes). `GET /api/split/mine?player=` lists the splits a Player holds an Answer in, for the rows on Your Cards.
 
 On mainnet both the route and the runner stay off. One runner per server key on a machine (a lock in
 `~/.local/state/kasor`). Checks on devnet with two funded throwaway keys:

@@ -158,6 +158,13 @@ describe("a market's statistics, activity and price line (ticket 100)", () => {
     expect(node.querySelector(".chance-chart")).not.toBeNull();
     expect(text(".ms-stats")).toBe("$67.65 Vol · 3 traders · 9 trades today");
   });
+  it("a closed market counts the trades of its last day and says so, never today (the hosted run of 2026-12-04)", async () => {
+    const closed = { ...sales, end: NOW - 5 * 86_400 };
+    await show({ state: { kind: "closed", market: closed }, history });
+    expect(text(".ms-stats")).toBe("$67.65 Vol · 3 traders · 9 trades on its last day");
+    await show({ now: sales.end + 1, history });
+    expect(text(".ms-stats")).toBe("$67.65 Vol · 3 traders · 9 trades on its last day");
+  });
   it("lists recent activity: who, bought or sold, which side, how much and when", async () => {
     await show({ history });
     expect([...node.querySelectorAll(".ms-activity li")].map((li) => li.textContent)).toEqual([

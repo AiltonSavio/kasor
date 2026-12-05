@@ -375,8 +375,9 @@ export const COLLECTOR_TROUBLE = "Collector Crypt did not answer properly. Try a
 const CC_DEVELOPER_STRING =
   /^(unexpected\b|(generatePack|submitTransaction|openPack|buyback)[\w/]*\s+(failed|returned no|response))/i;
 
-export function describeError(error: unknown): string {
-  if (error instanceof NotSent) return describeError(error.cause);
+/** The words for a failure this app can name; undefined for one it cannot (a thrown value, a browser or RPC error). */
+export function knownErrorWords(error: unknown): string | undefined {
+  if (error instanceof NotSent) return knownErrorWords(error.cause);
   if (error instanceof SendMaybeLanded) return error.message;
   if (walletDeclined(error)) return DECLINED;
   const phoneWords = phoneWalletFailureWords(error);
@@ -389,11 +390,14 @@ export function describeError(error: unknown): string {
     if (error.fromCollectorCrypt) console.error(error.message);
     return COLLECTOR_TROUBLE;
   }
-  if (foreignError(error)) {
-    console.error(error);
-    return GENERIC_FAILURE;
-  }
-  return (error as Error).message;
+  return foreignError(error) ? undefined : (error as Error).message;
+}
+
+export function describeError(error: unknown): string {
+  const known = knownErrorWords(error);
+  if (known !== undefined) return known;
+  console.error(error);
+  return GENERIC_FAILURE;
 }
 
 export function describeFundsError(error: unknown): string {

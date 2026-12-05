@@ -25,6 +25,7 @@ import {
   type QuestionId,
   type StockValues,
   splitQuestion,
+  stockIsCurrent,
 } from "./pricing";
 
 /** In the order a pack's screen shows them. */
@@ -132,7 +133,8 @@ export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promi
   const priceFrom = await sources(machine, deps);
   return QUESTIONS.flatMap((id) => {
     const offered = offeredQuestion(id, machine, pot, priceFrom);
-    if (!offered && id === "tier" && priceFrom.stock) deps.staleStock(code);
+    if (!offered && id === "tier" && priceFrom.stock && !stockIsCurrent(machine, priceFrom.stock))
+      deps.staleStock(code);
     if (!offered) return [];
     const { title, answers } = splitQuestion(id, machine);
     return [

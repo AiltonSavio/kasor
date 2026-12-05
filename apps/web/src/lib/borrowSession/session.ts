@@ -33,6 +33,8 @@ export type BorrowState =
       about: About;
       step: WaitStep;
       borrowed: boolean;
+      /** The Card is in its Custody and nothing was borrowed against it. */
+      held: boolean;
       why: Exclude<StopWhy, "cancelled">;
       message: string;
       words?: FailedWords;
@@ -70,6 +72,9 @@ const LOAN_READ_GAP_MS = 1_000;
 
 type Request = { choice: TicketChoice; limits: LimitsRead; reveal: Reveal };
 type Landed = { ref: LoanRef; choice: TicketChoice; reveal: Reveal };
+
+/** Stops that running the same borrow again cannot get past. */
+const NO_CONTINUE = new Set<StopWhy>(["cannot-borrow", "seat-gone", "bet-moved", "already-borrowed"]);
 
 const order = (step: WaitStep) => WAIT_STEPS.indexOf(step);
 
@@ -173,6 +178,7 @@ export function openBorrowSession(
       about,
       step: "place",
       borrowed: true,
+      held: false,
       why: "failed",
       message,
       ...(words ? { words } : {}),
@@ -209,9 +215,10 @@ export function openBorrowSession(
       about,
       step,
       borrowed: false,
+      held: deposited && !landed && why !== "already-borrowed",
       why,
       message,
-      again: deposited && why !== "cannot-borrow" && why !== "seat-gone",
+      again: deposited && !NO_CONTINUE.has(why),
       ...(freshPriceAt !== undefined ? { freshPriceAt } : {}),
     });
     if (freshPriceAt !== undefined && deposited) runAgainAt(freshPriceAt);
