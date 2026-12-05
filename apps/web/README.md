@@ -323,3 +323,13 @@ through the RPC route its Loan and a Repay use), 200 loads over ten minutes (`LO
 5xx, printing Cloudflare's Ray ID for each. In the app, one refused pack list does not show: the read is tried three
 times, and after that the Pack page offers Look again (`scripts/check-pack-list-refused.mjs` holds this in a browser,
 against a dev server).
+
+The page check sees only its own requests, and a Worker over its limit refuses some requests and not others. So ask
+Cloudflare too, which counts every visitor's:
+
+```
+CLOUDFLARE_ACCOUNT_ID=<account> HOURS=1 node scripts/check-worker-outcomes.mjs kasor-devnet
+```
+
+It prints the Worker's requests by outcome with their CPU time and fails when any was stopped for going over a limit
+(`exceededResources`) or ended in an exception.
