@@ -1,0 +1,165 @@
+import {
+  type Address,
+  address,
+  getAddressEncoder,
+  getBase58Encoder,
+  getProgramDerivedAddress,
+  getU64Encoder,
+} from "@solana/kit";
+import type { CompressedLeafArgs } from "./generated";
+
+export const BUBBLEGUM_PROGRAM_ADDRESS = address("BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY");
+export const ACCOUNT_COMPRESSION_PROGRAM_ADDRESS = address("mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW");
+export const NOOP_PROGRAM_ADDRESS = address("mnoopTCrg4p8ry25e4bcWA9XZjbNjMTfgYVGGEdRsf3");
+/** Collector Crypt's tree of compressed Cards, the only one a split's confirmation accepts; the same on both clusters. */
+export const COLLECTOR_CRYPT_TREE = address("CCTREEA8hbsXNCf77tUEgbHaBFV9CmgfuQWfeNXHQ34h");
+/** Its TreeConfig, Bubblegum's address of the tree (`findTreeConfigAddress`), written out for the lookup table. */
+export const COLLECTOR_CRYPT_TREE_CONFIG = address("KUg3yscy8HrcRrzWkCjqkMSMcAW8DBqFonov4fDb7F8");
+/** The Core collection of Collector Crypt's Cards, compressed ones included; the same on both clusters. */
+export const COLLECTOR_CRYPT_CORE_COLLECTION = address("CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac");
+
+/** A compressed Card's address: Bubblegum's address of its tree and the leaf's nonce. */
+export async function findCompressedCardAddress(tree: Address, nonce: bigint): Promise<Address> {
+  const [card] = await getProgramDerivedAddress({
+    programAddress: BUBBLEGUM_PROGRAM_ADDRESS,
+    seeds: ["asset", getAddressEncoder().encode(tree), getU64Encoder().encode(nonce)],
+  });
+  return card;
+}
+
+export async function findTreeConfigAddress(tree: Address): Promise<Address> {
+  const [config] = await getProgramDerivedAddress({
+    programAddress: BUBBLEGUM_PROGRAM_ADDRESS,
+    seeds: [getAddressEncoder().encode(tree)],
+  });
+  return config;
+}
+
+const TREE_HEADER = 56;
+
+/** A tree's depth, and how many of its levels its account keeps on chain (the canopy): a proof needs the rest. */
+export type TreeShape = { depth: number; canopyDepth: number };
+
+/**
+ * A tree's shape from its account: a header with its buffer size and depth, the change log (`buffer + 1` entries of a root,
+ * a path and an index), the rightmost proof, then the canopy's `2^(canopy+1) - 2` nodes.
+ */
+export function treeShapeOf(tree: Uint8Array): TreeShape {
+  const view = new DataView(tree.buffer, tree.byteOffset, tree.byteLength);
+  const buffer = view.getUint32(2, true);
+  const depth = view.getUint32(6, true);
+  const nodes = (tree.length - TREE_HEADER - (24 + (buffer + 1) * (40 + 32 * depth))) / 32;
+  return { depth, canopyDepth: Math.round(Math.log2(nodes + 2)) - 1 };
+}
+
+/** A compressed Card as one moment of the tree has it: what a transfer of it names and the proof below the canopy. */
+export type CompressedCard = {
+  card: Address;
+  tree: Address;
+  owner: Address;
+  delegate: Address;
+  /** Its Core collection, or null for a leaf in none. */
+  collection: Address | null;
+  /** Frozen or non-transferable: Bubblegum moves it for nobody but Collector Crypt's delegates. */
+  locked: boolean;
+  leaf: CompressedLeafArgs;
+  proof: Address[];
+};
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json | undefined =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;
+const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : undefined);
+const hash = (v: unknown) => {
+  const s = str(v);
+  if (!s) return undefined;
+  const bytes = getBase58Encoder().encode(s);
+  return bytes.length === 32 ? new Uint8Array(bytes) : undefined;
+};
+
+/**
+ * A Bubblegum V2 Card from the DAS API's `getAsset` and `getAssetProof` answers (their `result`s), with the proof cut to
+ * the levels below the tree's canopy. `undefined` when the answers are not a live V2 leaf, not of the same moment (the
+ * asset's leaf hash is not the proof's leaf: read both again), or the proof is not the tree's full depth.
+ */
+export function readCompressedCard(
+  asset: unknown,
+  proof: unknown,
+  shape: TreeShape,
+): CompressedCard | undefined {
+  const a = obj(asset);
+  const p = obj(proof);
+  const compression = obj(a?.compression);
+  const ownership = obj(a?.ownership);
+  if (a?.interface !== "MplBubblegumV2" || compression?.compressed !== true || a.burnt !== false)
+    return undefined;
+  const id = str(a.id);
+  const tree = str(compression.tree);
+  const owner = str(ownership?.owner);
+  const nodes = Array.isArray(p?.proof) ? p.proof.map(str) : [];
+  const nonce = compression.leaf_id;
+  const nodeIndex = p?.node_index;
+  const dataHash = hash(compression.data_hash);
+  const creatorHash = hash(compression.creator_hash);
+  const assetDataHash = hash(compression.asset_data_hash);
+  const root = hash(p?.root);
+  if (
+    !id ||
+    !tree ||
+    !owner ||
+    p?.tree_id !== tree ||
+    str(p?.leaf) !== str(compression.asset_hash) ||
+    typeof nonce !== "number" ||
+    typeof nodeIndex !== "number" ||
+    typeof compression.flags !== "number" ||
+    !dataHash ||
+    !creatorHash ||
+    !assetDataHash ||
+    !root ||
+    nodes.length !== shape.depth ||
+    nodes.some((n) => n === undefined)
+  ) {
+    return undefined;
+  }
+  const { depth, canopyDepth } = shape;
+  const collection = (Array.isArray(a.grouping) ? a.grouping.map(obj) : []).find(
+    (g) => g?.group_key === "collection",
+  )?.group_value;
+  return {
+    card: address(id),
+    tree: address(tree),
+    owner: address(owner),
+    delegate: address(str(ownership?.delegate) ?? owner),
+    collection: typeof collection === "string" ? address(collection) : null,
+    locked: ownership?.frozen === true || ownership?.non_transferable === true || compression.flags !== 0,
+    leaf: {
+      root,
+      dataHash,
+      creatorHash,
+      assetDataHash,
+      flags: compression.flags,
+      nonce: BigInt(nonce),
+      index: nodeIndex - 2 ** depth,
+    },
+    proof: (nodes as string[]).slice(0, depth - canopyDepth).map((n) => address(n)),
+  };
+}
+
+/** Whether a DAS `getAsset` answer is the Bubblegum V2 Card `card`. */
+export function isCompressedCard(card: Address, asset: unknown): boolean {
+  const a = obj(asset);
+  return a?.id === card && a.interface === "MplBubblegumV2" && obj(a.compression)?.compressed === true;
+}
+
+/**
+ * Why a split's confirmation cannot move this compressed Card, or undefined when it can: the program names the split as its
+ * owner and delegate, Collector Crypt's tree and its collection, and Bubblegum refuses a frozen leaf.
+ */
+export function compressedHandoverRefusal(card: CompressedCard, split: Address): string | undefined {
+  if (card.owner !== split) return "the split does not own it";
+  if (card.delegate !== split) return "it has a delegate";
+  if (card.locked) return "it is frozen or not transferable";
+  if (card.tree !== COLLECTOR_CRYPT_TREE) return "it is in another tree than Collector Crypt's";
+  if (card.collection !== COLLECTOR_CRYPT_CORE_COLLECTION) return "it is not in Collector Crypt's collection";
+  return undefined;
+}

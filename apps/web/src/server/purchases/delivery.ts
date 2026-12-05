@@ -1,3 +1,7 @@
+import { BUBBLEGUM_PROGRAM_ADDRESS as BUBBLEGUM } from "@kasor/sdk";
+import { getBase58Encoder } from "@solana/kit";
+import { PublicKey } from "@solana/web3.js";
+
 export type DeliveryExpectation = { memo: string; card: string; wallet: string; feePayer: string };
 export type DeliveryCheck =
   | { ok: true; slot: number }
@@ -9,6 +13,28 @@ const TOKEN_METADATA = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 const MEMO = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 /** Core's Transfer with no compression proof, as base58: the only data seen on a delivery. */
 const CORE_TRANSFER_DATA = "24o";
+
+const TRANSFER_V2 = [0x77, 0x28, 0x06, 0xeb, 0xea, 0xdd, 0xf8, 0x31];
+
+/**
+ * The compressed Card a Bubblegum `TransferV2` moves: it is no account of the transfer, but Bubblegum's address of the tree
+ * (its seventh account) and the leaf's nonce (the eight bytes before the last four of its data).
+ */
+function compressedCardOf(accounts: unknown[], data: unknown): string | undefined {
+  if (typeof data !== "string" || typeof accounts[6] !== "string") return undefined;
+  try {
+    const bytes = getBase58Encoder().encode(data);
+    if (bytes.length < 8 + 12 || TRANSFER_V2.some((b, i) => bytes[i] !== b)) return undefined;
+    const nonce = bytes.slice(bytes.length - 12, bytes.length - 4);
+    const [card] = PublicKey.findProgramAddressSync(
+      [Buffer.from("asset"), new PublicKey(accounts[6]).toBuffer(), Buffer.from(nonce)],
+      new PublicKey(BUBBLEGUM),
+    );
+    return card.toBase58();
+  } catch {
+    return undefined;
+  }
+}
 
 /** Token Metadata's Transfer of one token, as base58: the only data seen on a pNFT delivery. */
 const PNFT_TRANSFER_DATA = "D9kCuD4PTuQuyCK";
@@ -79,6 +105,13 @@ export function checkDelivery(tx: unknown, expected: DeliveryExpectation): Deliv
     if (after.length !== 1 || after[0] !== "1")
       return no("the Purchase's wallet does not hold the Card after the transfer");
     if (before.some((amount) => amount !== "0")) return no("the Purchase's wallet already held the Card");
+    return { ok: true, slot: root.slot };
+  }
+  if (transfer?.programId === BUBBLEGUM) {
+    const card = compressedCardOf(accounts, transfer.data);
+    if (!card) return no("the Bubblegum instruction is not a transfer", true);
+    if (card !== expected.card) return no("the transfer moves another Card");
+    if (accounts[5] !== expected.wallet) return no("the transfer's new owner is not the Purchase's wallet");
     return { ok: true, slot: root.slot };
   }
   return no("the sending transaction is not the known shape", true);

@@ -258,6 +258,10 @@ pub enum KasorError {
     LegacyEncumbered,
     #[msg("The split's pot is larger than the USDC recorded in flight")]
     InFlightBelowZero,
+    #[msg("The tree is not Collector Crypt's tree, or not an account compression tree")]
+    WrongMerkleTree,
+    #[msg("Bubblegum, account compression or noop is not the program named")]
+    WrongCompressionProgram,
 }
 
 #[inline(never)]

@@ -37,7 +37,7 @@ export function collectorCrypt(api: string, fetchFn: typeof fetch = fetch): Purc
 type RpcError = { code: number; message: string };
 
 export function jsonRpc(url: string, fetchFn: typeof fetch = fetch) {
-  return async function call<T>(method: string, params: unknown[]): Promise<T> {
+  return async function call<T>(method: string, params: unknown[] | Record<string, unknown>): Promise<T> {
     const res = await fetchFn(url, {
       method: "POST",
       headers: { "content-type": "application/json" },

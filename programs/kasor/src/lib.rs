@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 
+pub mod compressed_asset;
 pub mod core_asset;
 pub mod engine;
 pub mod errors;
@@ -14,6 +15,7 @@ pub mod rules;
 pub mod state;
 pub mod tokens;
 
+use compressed_asset::CompressedLeaf;
 use instructions::*;
 use quote::QuoteArgs;
 use state::{Limits, SplitSettings, SplitTerms};
@@ -285,6 +287,24 @@ pub mod kasor {
         )
     }
 
+    pub fn confirm_delivery_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, ConfirmDeliveryCompressed<'info>>,
+        answer: u8,
+        quote: Option<QuoteArgs>,
+        ed25519_ix_index: u16,
+        delivery_signature: [u8; 64],
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        instructions::split_delivery_compressed::confirm_delivery_compressed_handler(
+            ctx,
+            answer,
+            quote,
+            ed25519_ix_index,
+            delivery_signature,
+            leaf,
+        )
+    }
+
     pub fn reimburse_stake(ctx: Context<ReimburseStake>, answer: u8) -> Result<()> {
         instructions::split_delivery::reimburse_stake_handler(ctx, answer)
     }
@@ -299,6 +319,13 @@ pub mod kasor {
 
     pub fn release_late_legacy(ctx: Context<ReleaseLateLegacy>) -> Result<()> {
         instructions::split_delivery_legacy::release_late_legacy_handler(ctx)
+    }
+
+    pub fn release_late_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, ReleaseLateCompressed<'info>>,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        instructions::split_delivery_compressed::release_late_compressed_handler(ctx, leaf)
     }
 
     pub fn close_split(ctx: Context<CloseSplit>) -> Result<()> {

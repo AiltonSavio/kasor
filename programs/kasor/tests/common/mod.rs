@@ -2,6 +2,7 @@
 
 mod card;
 mod cm;
+mod cnft;
 mod flow;
 mod legacy;
 mod pnft;
@@ -11,6 +12,8 @@ mod svm;
 pub use card::*;
 #[allow(unused_imports)]
 pub use cm::*;
+#[allow(unused_imports)]
+pub use cnft::*;
 #[allow(unused_imports)]
 pub use flow::*;
 #[allow(unused_imports)]

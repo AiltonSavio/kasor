@@ -1,6 +1,8 @@
 import {
   buildSignedTransaction,
+  type CompressedCard,
   type Config,
+  compressedHandoverRefusal,
   fetchConfig,
   findConfigPda,
   findPnftMetadataAddress,
@@ -18,9 +20,13 @@ import {
   KASOR_PROGRAM_ADDRESS,
   PACK_SPLIT_DISCRIMINATOR,
   type PackSplit,
+  readCompressedCard,
   rpcAttemptChain,
+  type SplitCard,
   SplitState,
   splitCardOf,
+  type TreeShape,
+  treeShapeOf,
   waitForAttempt,
 } from "@kasor/sdk";
 import {
@@ -52,6 +58,7 @@ import type { Confirmation, SplitRunnerDeps, SplitStateName, SplitView } from ".
 const DEFAULT_KEY = "11111111111111111111111111111111";
 const RESERVATION_SECS = 60;
 const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 
 export type SplitChainOptions = {
   rpc: Rpc<SolanaRpcApi>;
@@ -150,6 +157,33 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
 
   const accountOf = async (at: Address) =>
     (await rpc.getAccountInfo(at, { commitment: "confirmed", encoding: "base64" }).send()).value;
+
+  const das = jsonRpc(options.rpcUrl);
+  const shapes = new Map<Address, TreeShape>();
+  /** A tree's shape never changes, so its million-byte account is read once. */
+  async function shapeOf(tree: Address) {
+    let shape = shapes.get(tree);
+    if (!shape) {
+      const account = await accountOf(tree);
+      if (!account) throw new Error(`the tree ${tree} does not exist`);
+      shape = treeShapeOf(getBase64Encoder().encode(account.data[0]) as Uint8Array);
+      shapes.set(tree, shape);
+    }
+    return shape;
+  }
+  /** A compressed Card's leaf and proof as the DAS API has them now; both answers must be of the same moment. */
+  async function compressedNow(card: Address): Promise<CompressedCard> {
+    const [asset, proof] = await Promise.all([
+      das<{ compression?: { tree?: string } }>("getAsset", { id: card }),
+      das<{ tree_id?: string }>("getAssetProof", { id: card }),
+    ]);
+    const tree = proof?.tree_id;
+    const read = tree ? readCompressedCard(asset, proof, await shapeOf(address(tree))) : undefined;
+    if (!read) throw new Error(`the DAS API's leaf and proof of ${card} do not agree yet`);
+    return read;
+  }
+  const compressedFor = async (card: SplitCard) =>
+    card.standard === "compressed" ? { compressed: await compressedNow(card.address) } : {};
   /** The amount a token account holds: bytes 64..72 of its data, or 0 when it does not exist. */
   const tokenAmount = async (at: Address) => {
     const account = await accountOf(at);
@@ -215,7 +249,9 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     async cardOf(card) {
       const at = address(card);
       const account = await accountOf(at);
-      if (!account) return undefined;
+      if (!account || account.owner === SYSTEM_PROGRAM) {
+        return splitCardOf(at, { owner: account?.owner, asset: await das("getAsset", { id: at }) });
+      }
       const metadata =
         account.owner === TOKEN_PROGRAM_ADDRESS ? await accountOf(await findPnftMetadataAddress(at)) : null;
       return splitCardOf(at, {
@@ -227,6 +263,12 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
     async cardAt(split, card) {
       try {
         const treasury = (await configNow()).treasury;
+        if (card.standard === "compressed") {
+          const asset = await das<{ ownership?: { owner?: string } }>("getAsset", { id: card.address });
+          const owner = asset?.ownership?.owner;
+          if (owner === split.address) return "split";
+          return owner === treasury ? "treasury" : "unknown";
+        }
         if (card.standard !== "core") {
           const held = async (owner: Address) => tokenAmount(await findPnftTokenAddress(owner, card.address));
           if ((await held(split.address as Address)) === 1n) return "split";
@@ -302,10 +344,18 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       const config = await configNow();
       const [reimburseAuthority] = await findReimburseAuthorityPda();
       const quote = c.quote;
+      const compressed = await compressedFor(c.card);
+      const refusal =
+        compressed.compressed && compressedHandoverRefusal(compressed.compressed, split.address as Address);
+      if (refusal)
+        throw new Error(
+          `split ${split.id} cannot hand over the compressed Card ${c.card.address}: ${refusal}`,
+        );
       const instructions = await getConfirmDeliveryInstructions({
         server,
         split: split.address as Address,
         card: c.card,
+        ...compressed,
         collection: options.collection,
         winner: holderOf(split, c.answer),
         answer: c.answer,
@@ -380,6 +430,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
         payer: server,
         split: split.address as Address,
         card,
+        ...(await compressedFor(card)),
         collection: options.collection,
         treasury: (await configNow()).treasury,
       });

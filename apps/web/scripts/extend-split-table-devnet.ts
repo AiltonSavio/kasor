@@ -1,6 +1,8 @@
-// Appends what a pNFT or Legacy NFT confirmation repeats (Token Metadata, Auth Rules, the Foundation rule set, the
-// Associated Token and System programs, Collector Crypt's policy) to the Pack Split lookup table, whose authority is the
-// split server's key. Without them a value confirmation with a long Quote memo does not fit in a packet (ADR 0011).
+// Appends what a pNFT, Legacy NFT or compressed confirmation repeats (Token Metadata, Auth Rules, the Foundation rule set,
+// the Associated Token and System programs, Collector Crypt's policy; Bubblegum, account compression, noop, Collector
+// Crypt's tree, its config and the Core collection) to the Pack Split lookup table, whose authority is the split server's
+// key. Without them a value confirmation with a long Quote memo does not fit in a packet (ADRs 0011, 0012). Only the
+// addresses the table lacks are sent, so it can be run again after a new standard adds some.
 //   SERVER_KEY_FILE=<split server key> PACK_SPLIT_LOOKUP_TABLE=<table> [CONFIRM=send] pnpm exec tsx scripts/extend-split-table-devnet.ts
 import { fetchConfig, findConfigPda, getExtendLookupTableInstructions, getSplitHandoverTableAddresses } from "@kasor/sdk";
 import { loadSigner } from "@kasor/service";

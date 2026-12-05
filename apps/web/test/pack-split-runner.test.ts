@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { buyTriesFile } from "../src/server/packSplit/records";
 import { createSplitRunner, type SplitRunnerDeps, type SplitView } from "../src/server/packSplit/runner";
 import type { CcAnswer } from "../src/server/purchases/service";
+import compressedDelivery from "./fixtures/cnft-delivery-devnet.json";
 import delivery from "./fixtures/pack-split-delivery.json";
 import fixture from "./fixtures/pack-split-pulls.json";
 
@@ -278,7 +279,34 @@ describe("confirming the Card", () => {
     expect(actions).toEqual([["confirm", s, { answer: 0, card: legacy, deliverySignature: DELIVERY }]]);
   });
 
-  it("does not confirm a Card no split instruction moves, such as a compressed NFT, and says so", async () => {
+  it("confirms a compressed pull, sent by Bubblegum's transfer, through the compressed handover", async () => {
+    const card = address(compressedDelivery.card);
+    const compressed = { standard: "compressed", address: card, ruleSet: null } as const;
+    const s = paid({
+      address: compressedDelivery.wallet,
+      ccFeePayer: compressedDelivery.feePayer,
+      memo: `${compressedDelivery.memo}:open`,
+    });
+    const open = opened("Gloom");
+    const body = open.body as { nft_address: string; nftWon: { id: string }; transactionSignature: string };
+    Object.assign(body, { nft_address: card, transactionSignature: "compressed-delivery" });
+    body.nftWon.id = card;
+    const { runner, actions, alerts, deps } = harness([s], { openPack: async () => open });
+    deps.chain.deliveryTransaction = async () => compressedDelivery.tx;
+    const asked: string[] = [];
+    deps.chain.cardOf = async (at) => {
+      asked.push(at);
+      return compressed;
+    };
+    await runner.tick();
+    expect(alerts).toEqual([]);
+    expect(asked).toEqual([card]);
+    expect(actions).toEqual([
+      ["confirm", s, { answer: 0, card: compressed, deliverySignature: "compressed-delivery" }],
+    ]);
+  });
+
+  it("does not confirm a Card no split instruction moves, and says so", async () => {
     const { runner, actions, alerts, deps } = harness([paid()], { openPack: async () => opened("Gloom") });
     deps.chain.cardOf = async () => undefined;
     await runner.tick();
