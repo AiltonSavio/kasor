@@ -1,5 +1,5 @@
 import { address } from "@solana/kit";
-import { fromBase64, toBase64 } from "../chain";
+import { fromBase64, toBase64 } from "../base64";
 import { DEV_WALLET_NAME } from "./names";
 import type { AppWallet } from "./types";
 

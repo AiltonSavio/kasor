@@ -32,6 +32,7 @@ import {
   findAssociatedTokenPda,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
+import { fromBase64, toBase64 } from "./base64";
 import type { Limits } from "./borrow";
 import { RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
 import { announceConfirmed } from "./confirmed";
@@ -143,13 +144,7 @@ export async function buildFaucetTransaction(owner: Address, usdc: bigint): Prom
   return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }
 
-export const toBase64 = (bytes: Uint8Array) => {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-};
-
-export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+export { fromBase64, toBase64 };
 
 /** A signed transaction's id: its first signature (the fee payer's), in base58. The wire starts with the signature count. */
 export const transactionSignature = (signed: Uint8Array): string =>
