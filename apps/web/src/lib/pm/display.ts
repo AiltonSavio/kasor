@@ -1,3 +1,4 @@
+import { type OutsideMarket, subjectArt } from "./outside";
 import { type MarketDisplay, parseTitle, templateDisplay } from "./rules";
 
 export type { MarketCategory, MarketDisplay } from "./rules";
@@ -23,12 +24,26 @@ function shorten(title: string): string {
   return `${(cut > 0 ? room.slice(0, cut) : room.slice(0, -1)).replace(/[\s,;:.-]+$/, "")}${tail}`;
 }
 
-export function marketDisplay(m: { market: string; title: string }, now: number): MarketDisplay {
+const PACK_ART = "/packs/scene/pokemon-25.webp";
+const SEAL_ART = "/brand/kasor-seal-brass.svg";
+
+/** The picture behind a market's card: the real pack art for Kasor's own markets, the subject for an outside one. */
+export type ShownMarket = MarketDisplay & { art: string };
+
+function shown(display: MarketDisplay): ShownMarket {
+  return { ...display, art: display.category === "other" ? SEAL_ART : PACK_ART };
+}
+
+export function marketDisplay(
+  m: { market: string; title: string; outside?: Pick<OutsideMarket, "kind"> },
+  now: number,
+): ShownMarket {
+  if (m.outside) return { short: m.title, category: "world", art: subjectArt(m.outside.kind) };
   const known = SHORT_TITLES_BY_ADDRESS[m.market];
-  if (known) return known;
+  if (known) return shown(known);
   const template = parseTitle(m.title);
-  if (template) return templateDisplay(template, now);
-  return { short: shorten(m.title), category: "other" };
+  if (template) return shown(templateDisplay(template, now));
+  return shown({ short: shorten(m.title), category: "other" });
 }
 
 export type MarketChip = "all" | "closing" | "sales" | "packs" | "new";

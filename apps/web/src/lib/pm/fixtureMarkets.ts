@@ -1,4 +1,5 @@
 import { poolAt } from "./market";
+import { SIMULATED_SENTENCE } from "./outside";
 import { buildTitle, ruleFor } from "./rules";
 
 export const PM_NOW = Date.UTC(2026, 10, 27, 12) / 1000;
@@ -53,4 +54,52 @@ export const HOME_MARKETS = [
     97200,
   ),
   atChance("fixture-500", buildTitle({ kind: "count", day: "2026-11-27", threshold: 500 }), 0.45, 13020),
+];
+
+const world = (
+  id: string,
+  title: string,
+  kind: "nba" | "crypto",
+  yesUsd: number,
+  noUsd: number,
+  closesIn: number,
+) => ({
+  ...pmMarket(`world:${id}`, title, closesIn),
+  creator: "world",
+  mint: "",
+  liquidity: 0,
+  yes: 0,
+  no: 0,
+  rule: {
+    text: `Yes if the Spurs win the game. No if the Pelicans win it. ${SIMULATED_SENTENCE} Its prices and its result come from the same market on Polymarket, read through Jupiter.`,
+    source: "Polymarket, read through Jupiter",
+    verifyUrl: "https://polymarket.com",
+  },
+  outside: { venue: "world" as const, simulated: true as const, kind, marketId: id, yesUsd, noUsd },
+});
+
+export const WORLD_SPURS = world(
+  "fixture-spurs-0",
+  "Will the Spurs beat the Pelicans?",
+  "nba",
+  580_000,
+  430_000,
+  190_000,
+);
+export const WORLD_BITCOIN = world(
+  "fixture-btc-0",
+  "Will Bitcoin be up at 4:00 PM ET?",
+  "crypto",
+  510_000,
+  500_000,
+  2820,
+);
+
+/** Kasor's own markets with two World preview markets among them, as the Predictions list shows them on devnet. */
+export const WORLD_LIST_MARKETS = [
+  WORLD_SPURS,
+  ...LIST_MARKETS.slice(1, 2),
+  WORLD_BITCOIN,
+  ...LIST_MARKETS.slice(0, 1),
+  ...LIST_MARKETS.slice(2),
 ];

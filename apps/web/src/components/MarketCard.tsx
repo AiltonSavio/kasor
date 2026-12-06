@@ -4,9 +4,9 @@ import Link from "next/link";
 import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
 import { type Market, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
+import { VENUE_CHIP } from "@/lib/pm/outside";
 import { marketPath } from "@/lib/routes";
 import { Button, buttonClass } from "./Button";
-import { PackFace } from "./PackArt";
 import { Skeleton, SkLine } from "./Skeletons";
 
 export const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
@@ -18,24 +18,37 @@ export function chancePercent(price: number): string {
   return `${percent}%`;
 }
 
-const POUCHES: Record<Exclude<MarketCategory, "other">, number> = { sales: 1, packs: 3 };
+const artKind = (art: string) =>
+  art.startsWith("/markets/") ? "subject" : art.endsWith(".svg") ? "seal" : "pack";
 
-export function MarketPicture({ category, className }: { category: MarketCategory; className?: string }) {
-  if (category === "other")
-    return (
-      <span className={`mk-pic mk-pic-other ${className ?? ""}`.trim()} aria-hidden="true">
-        {/* biome-ignore lint/performance/noImgElement: the static seal, sized by its container */}
-        <img className="mk-seal" src="/brand/kasor-seal-brass.svg" alt="" draggable={false} />
-      </span>
-    );
+/** A market's picture: on a card it is the background; on a market's screen and in its sheet it is a round thumbnail. */
+export function MarketPicture({
+  category,
+  art,
+  className,
+}: {
+  category: MarketCategory;
+  art: string;
+  className?: string;
+}) {
   return (
     <span className={`mk-pic mk-pic-${category} ${className ?? ""}`.trim()} aria-hidden="true">
-      {Array.from({ length: POUCHES[category] }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: identical pouches in a fixed order
-        <PackFace key={i} className="mk-pouch" src="/packs/pack-25.webp" price={25} />
-      ))}
+      {/* biome-ignore lint/performance/noImgElement: static art, sized by its container */}
+      <img
+        className={`mk-art mk-art-${artKind(art)}`}
+        src={art}
+        alt=""
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+      />
     </span>
   );
+}
+
+/** The chip that marks a market of an outside Venue by its source. */
+export function VenueChip() {
+  return <span className="mk-venue">{VENUE_CHIP}</span>;
 }
 
 const GLYPHS: Record<Exclude<MarketChip, "all">, string[]> = {
@@ -103,13 +116,16 @@ export function MarketCard({
   onOpen?: (side?: PmSide) => void;
   disabled?: boolean;
 }) {
-  const { short, category } = marketDisplay(market, now);
+  const { short, category, art } = marketDisplay(market, now);
   const yes = yesPrice(market, now);
   const path = marketPath(market.market);
   const face = (
     <>
-      <MarketPicture category={category} />
-      <span className="mk-title">{short}</span>
+      <MarketPicture category={category} art={art} />
+      <span className="mk-title">
+        {market.outside && <VenueChip />}
+        {short}
+      </span>
       <span className="mk-meta">Closes in {closesCountdown(market.end, now)}</span>
     </>
   );

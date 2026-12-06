@@ -2,6 +2,7 @@ import { formatAmount } from "../amount";
 import { pmGapSecondsFor } from "../predict/switches";
 import type { Order } from "./client";
 import type { Market, Network, PmPick } from "./market";
+import { isWorldAddress } from "./outside";
 
 const QUICK_DOLLARS = [5n, 10n, 15n] as const;
 
@@ -65,6 +66,7 @@ export async function placeDirectBet<Signed>(
   amount: bigint,
   deps: DirectBetDeps<Signed>,
 ): Promise<{ placed: true; signature: string } | { placed: false; maybe: boolean }> {
+  if (isWorldAddress(pick.market)) return { placed: false, maybe: false };
   try {
     const signature = await deps.send(await deps.sign(buyOrder(owner, pick, amount)));
     return { placed: true, signature };

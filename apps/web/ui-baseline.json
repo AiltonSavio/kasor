@@ -380,6 +380,23 @@
       "path": "/dev/screens/direct-bets-none"
     },
     {
+      "name": "direct-bets-world",
+      "path": "/dev/screens/direct-bets-world"
+    },
+    {
+      "name": "market-world",
+      "path": "/dev/screens/market-world"
+    },
+    {
+      "name": "market-world-sheet",
+      "path": "/dev/screens/market-world-sheet",
+      "waitFor": ".bs-place:not(:disabled)"
+    },
+    {
+      "name": "positions-world",
+      "path": "/dev/screens/positions-world"
+    },
+    {
       "name": "market",
       "path": "/dev/screens/market"
     },

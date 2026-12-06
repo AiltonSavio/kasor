@@ -22,9 +22,11 @@ export function closedPositionSides(
 /** A side the wallet holds, its market's result (0 while open, 1 Yes, 2 No), and the Loan that bought it if one did. */
 export type HeldPosition = Holding & { winner: number; loan?: LoanRef };
 
-/** The positions page's groups: winnings to claim first, then open markets, then sides that lost. */
-export function groupPositions<P extends Pick<HeldPosition, "side" | "winner">>(held: readonly P[]) {
-  const won = (p: P) => sideWon(p.side, p.winner);
+/** The positions page's groups: winnings to claim first, then open markets, then sides that lost. A simulated bet is paid when it wins, so it has nothing to claim. */
+export function groupPositions<P extends Pick<HeldPosition, "side" | "winner"> & { outside?: boolean }>(
+  held: readonly P[],
+) {
+  const won = (p: P) => !p.outside && sideWon(p.side, p.winner);
   return {
     toClaim: held.filter(won),
     open: held.filter((p) => p.winner === 0),

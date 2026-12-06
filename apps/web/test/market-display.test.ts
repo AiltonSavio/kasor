@@ -24,12 +24,14 @@ describe("a market's short title and category", () => {
     expect(shown("Pack sales on 2026-12-01 UTC above $12000?")).toEqual({
       short: "Packs sold today above $12,000?",
       category: "sales",
+      art: "/packs/scene/pokemon-25.webp",
     });
   });
   it("reads a packs bought market as a number of packs", () => {
     expect(shown("Packs bought on 2026-12-01 UTC: more than 10000?")).toEqual({
       short: "More than 10,000 packs today?",
       category: "packs",
+      art: "/packs/scene/pokemon-25.webp",
     });
   });
   it.each([
@@ -57,8 +59,13 @@ describe("a market's short title and category", () => {
     expect(shown("Will the price of SOL close above $250 on the last day of December 2026?")).toEqual({
       short: "Will the price of SOL close above $250…?",
       category: "other",
+      art: "/brand/kasor-seal-brass.svg",
     });
-    expect(shown("Will it be even?")).toEqual({ short: "Will it be even?", category: "other" });
+    expect(shown("Will it be even?")).toEqual({
+      short: "Will it be even?",
+      category: "other",
+      art: "/brand/kasor-seal-brass.svg",
+    });
   });
 });
 

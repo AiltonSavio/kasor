@@ -6,6 +6,7 @@ import { formatUsdc } from "@/lib/money";
 import type { Key } from "@/lib/pm/betSheet";
 import { marketDisplay } from "@/lib/pm/display";
 import { type Market, type PmPick, type PmSide, sidePrice } from "@/lib/pm/market";
+import { PLAY_MONEY_LABEL, SIMULATED_BET } from "@/lib/pm/outside";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { wholeCents } from "./MarketCard";
@@ -77,7 +78,13 @@ export function BetSheet({
             <span className={`bs-side-word ${side}`}>{side === "yes" ? "Yes" : "No"}</span> ·{" "}
             {wholeCents(sidePrice(market, side, now))}
           </p>
-          {funding?.cards.length ? (
+          {market.outside ? (
+            balance !== undefined && (
+              <p className="bs-balance">
+                {PLAY_MONEY_LABEL} {formatUsdc(balance)}
+              </p>
+            )
+          ) : funding?.cards.length ? (
             <p className="bs-balance">Or borrow from a Card</p>
           ) : (
             wallet && balance !== undefined && <p className="bs-balance">Balance {formatUsdc(balance)}</p>
@@ -87,6 +94,7 @@ export function BetSheet({
         <output className="bs-amount" aria-live="polite" aria-label="Amount to bet">
           ${bet.text || "0"}
         </output>
+        {market.outside && <p className="bs-play">{SIMULATED_BET}</p>}
         <QuickBets
           range={bet.range}
           amount={bet.amount}
@@ -110,7 +118,7 @@ export function BetSheet({
         </div>
         <BetPays bet={bet} side={side} />
         <BorrowLine bet={bet} funding={funding} />
-        <CheckLine check={bet.check} getUsdc={getUsdc} />
+        <CheckLine check={bet.check} getUsdc={getUsdc} play={market.outside !== undefined} />
         <PlaceBet bet={bet} connect={connect} sweep />
       </div>
     </Dialog>

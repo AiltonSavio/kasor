@@ -70,6 +70,14 @@ The Player needs SOL for swap fees and token account rent. A separate Player's
 into the curve. The creator funds the market's reserves at risk and can lose liquidity when
 the market resolves.
 
+### World preview on devnet
+
+On devnet the Predictions list also shows a few markets World lists (single NBA and NFL games closing within two days, one
+crypto round), marked "World · Simulated". World gives Kasor no key yet, so a bet on one is play money ($100 per wallet, kept
+in the browser) and signs nothing. Prices and results are read from the same market on Polymarket through Jupiter's keyless
+API (`src/server/worldSource.ts`, cached and spaced inside its limit); `src/lib/pm/worldSelect.ts` chooses the markets.
+World's own API later replaces `worldSource.ts` and the chooser it calls. Mainnet shows none of this.
+
 ## Pack Split (ticket 77, devnet only)
 
 Two to six Players split one Pack; the true Answer wins the Card (ADR 0006 and 0007). The Node server runs it when all

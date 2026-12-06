@@ -7,22 +7,26 @@ import { closesCountdown } from "@/lib/pm/bets";
 import { type MarketCategory, marketDisplay } from "@/lib/pm/display";
 import type { MarketHistory } from "@/lib/pm/history";
 import { type Market, openAt, type PmPick, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
+import { isWorldAddress, SIMULATED_PLACED, worldMarketId } from "@/lib/pm/outside";
+import { placeBet } from "@/lib/pm/placeBet";
 import { marketPath, PREDICTIONS } from "@/lib/routes";
 import { BetSheet } from "./BetSheet";
 import { Button } from "./Button";
 import { ChanceChart } from "./ChanceChart";
 import { ExplorerLink } from "./ExplorerLink";
 import { IntentLink } from "./IntentLink";
-import { chancePercent, MarketCard, MarketPicture, wholeCents } from "./MarketCard";
+import { chancePercent, MarketCard, MarketPicture, VenueChip, wholeCents } from "./MarketCard";
 import { MarketPanel } from "./MarketPanel";
 import { PinnedBar } from "./PinnedBar";
 import { PmWalletPositions } from "./PmWalletPositions";
+import { SimulatedBets } from "./SimulatedPositionCard";
 import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SweepText } from "./SweepText";
 import { useBetFunding } from "./useBetFunding";
 import { MAINNET, useFunds } from "./useFunds";
 import { useMarkets, useSecondTick } from "./useMarkets";
+import { useWorldBets } from "./useWorldBets";
 import { useWallet } from "./WalletContext";
 
 export type MarketState =
@@ -34,7 +38,12 @@ export type MarketState =
 
 const WIDE = "(min-width: 1024px)";
 
-const CATEGORY_WORD: Record<MarketCategory, string> = { sales: "Sales", packs: "Packs", other: "Market" };
+const CATEGORY_WORD: Record<MarketCategory, string> = {
+  sales: "Sales",
+  packs: "Packs",
+  other: "Market",
+  world: "World",
+};
 
 export function useMarket(address: string): { state: MarketState; retry: () => void } {
   const [state, setState] = useState<MarketState>({ kind: "loading" });
@@ -181,7 +190,7 @@ export function MarketView({
   if (state.kind === "loading") return <MarketSkeleton back={back} />;
   const { market } = state;
   const open = state.kind === "open" && market.end > now;
-  const { short, category } = marketDisplay(market, now);
+  const { short, category, art } = marketDisplay(market, now);
   const rest = others.filter((m) => m.market !== market.market);
   return (
     <main className="cards-screen market-screen">
@@ -190,7 +199,13 @@ export function MarketView({
           <MarketHead market={market} now={now} open={open} back={back} />
           {placed && (
             <p className="ms-placed" role="status">
-              Bet placed <ExplorerLink signature={placed} network={NETWORK} what="bet" />
+              {market.outside ? (
+                SIMULATED_PLACED
+              ) : (
+                <>
+                  Bet placed <ExplorerLink signature={placed} network={NETWORK} what="bet" />
+                </>
+              )}
             </p>
           )}
           {history && <MarketChart market={market} now={now} open={open} history={history} />}
@@ -232,7 +247,7 @@ export function MarketView({
         )}
         {!open && (
           <aside className="ms-panel" aria-label="Result">
-            <ClosedPanel market={market} short={short} category={category} />
+            <ClosedPanel market={market} short={short} category={category} art={art} />
           </aside>
         )}
       </div>
@@ -326,16 +341,16 @@ export function MarketHead({
   back: ReactNode;
   heading?: "h1" | "h2";
 }) {
-  const { short, category } = marketDisplay(market, now);
+  const { short, category, art } = marketDisplay(market, now);
   return (
     <>
       <p className="ms-topline">
         {back}
-        <span>{CATEGORY_WORD[category]}</span>
+        {market.outside ? <VenueChip /> : <span>{CATEGORY_WORD[category]}</span>}
         <span>{open ? `Closes in ${closesCountdown(market.end, now)}` : "Closed"}</span>
       </p>
       <div className="ms-head">
-        <MarketPicture category={category} className="ms-pic" />
+        <MarketPicture category={category} art={art} className="ms-pic" />
         <Heading className="ms-title">{short}</Heading>
         {open ? (
           <p className="ms-chance">
@@ -386,16 +401,18 @@ function ClosedPanel({
   market,
   short,
   category,
+  art,
 }: {
   market: Market;
   short: string;
   category: MarketCategory;
+  art: string;
 }) {
   const result = RESULT[market.winner] ?? RESULT[0];
   return (
     <div className="bet-panel closed">
       <div className="bp-market">
-        <MarketPicture category={category} className="bp-pic" />
+        <MarketPicture category={category} art={art} className="bp-pic" />
         <span className="bp-title">{short}</span>
       </div>
       <p className={`ms-result ${result?.tone}`}>{result?.words}</p>
@@ -439,11 +456,12 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
   const { wallet, openConnect, openAccount, notifyFunded } = useWallet();
   const { balance } = useFunds();
   const { state, retry } = useMarket(address);
-  const { feed } = useMarkets();
+  const { feed } = useMarkets(undefined, { world: true });
   useSecondTick(true);
   const now = Math.floor(Date.now() / 1000);
   const market = state.kind === "open" && state.market.end > now ? state.market : undefined;
-  const history = useMarketHistory(address, market !== undefined);
+  const world = isWorldAddress(address);
+  const history = useMarketHistory(world ? undefined : address, market !== undefined);
   const [sheet, setSheet] = useState<{ side: PmSide; open: boolean }>();
   const [panelSide, setPanelSide] = useState<PmSide>(arrivedWith ?? "yes");
   const [placed, setPlaced] = useState<string>();
@@ -455,19 +473,27 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
   useEffect(() => {
     if (arrivedWith && !window.matchMedia(WIDE).matches) setSheet({ side: arrivedWith, open: true });
   }, [arrivedWith]);
-  const { funding, reading: fundingReading } = useBetFunding(market, now);
+  const { funding, reading: fundingReading } = useBetFunding(world ? undefined : market, now);
+  const simulated = useWorldBets(world ? wallet?.address : undefined, reads);
   const betting = {
     now,
     funding,
     fundingReading,
     wallet: wallet !== undefined,
-    balance: wallet ? balance : undefined,
+    balance: wallet ? (world ? simulated.playMoney : balance) : undefined,
     connect: openConnect,
-    getUsdc: MAINNET ? undefined : () => openAccount(),
+    getUsdc: MAINNET || world ? undefined : () => openAccount(),
     onBet: async (pick: PmPick, amount: bigint) => {
-      if (!wallet) throw new Error("No wallet is connected.");
-      const { betWithOwnUsdc } = await import("@/lib/pm/orders");
-      const result = await betWithOwnUsdc(wallet, pick, amount);
+      if (!wallet || !market) throw new Error("No wallet is connected.");
+      const result = await placeBet({
+        market,
+        side: pick.side,
+        amount,
+        now,
+        wallet,
+        pick,
+        own: async (p, a) => (await import("@/lib/pm/orders")).betWithOwnUsdc(wallet, p, a),
+      });
       if (result.placed || result.maybe) {
         notifyFunded();
         setReads((n) => n + 1);
@@ -492,14 +518,17 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
         history={history}
         panel={market && <MarketPanel market={market} side={panelSide} onSide={setPanelSide} {...betting} />}
         yours={
-          wallet && (
+          wallet &&
+          (world ? (
+            <SimulatedBets bets={simulated.held.filter((b) => b.marketId === worldMarketId(address))} />
+          ) : (
             <PmWalletPositions
               rows
               only={address}
               key={`${wallet.address}:${reads}`}
               owner={wallet.address}
             />
-          )
+          ))
         }
       />
       {market && sheet && (

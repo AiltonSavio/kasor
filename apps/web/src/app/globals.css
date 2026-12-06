@@ -7292,20 +7292,12 @@ html[data-vt="back"]::view-transition-new(root) {
     rotate: 3deg;
   }
 
-  .mk-pic > * {
-    transition:
-      translate 260ms var(--ease-out),
-      scale 260ms var(--ease-out);
+  .mk .mk-art {
+    transition: scale 320ms var(--ease-out);
   }
 
-  .mk:has(.mk-open:hover:not(:disabled, :active)) .mk-pic > * {
-    translate: 0 -2px;
-    scale: 1.08;
-  }
-
-  .mk.lead:has(.mk-open:hover:not(:disabled, :active)) .mk-pic > * {
-    translate: 0 -6px;
-    scale: 1.03;
+  .mk:has(.mk-open:hover:not(:disabled, :active)) .mk-art {
+    scale: 1.04;
   }
 }
 
@@ -9080,8 +9072,9 @@ html[data-unpinned] .tabbar {
 
 .mk {
   position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto auto auto;
   gap: 4px 14px;
   min-width: 0;
@@ -9089,6 +9082,7 @@ html[data-unpinned] .tabbar {
   border: 1px solid var(--tile-line);
   border-radius: 18px;
   background: var(--tile);
+  overflow: hidden;
   transition: border-color 160ms var(--ease-out);
 }
 
@@ -9111,7 +9105,7 @@ html[data-unpinned] .tabbar {
 
 .mk-open:focus-visible {
   outline: 3px solid var(--amber);
-  outline-offset: 6px;
+  outline-offset: -4px;
   border-radius: 12px;
 }
 
@@ -9119,9 +9113,8 @@ html[data-unpinned] .tabbar {
   cursor: default;
 }
 
+/* A picture: a round thumbnail on a market's screen and in its sheet. */
 .mk-pic {
-  grid-column: 1;
-  grid-row: 1 / 3;
   position: relative;
   display: flex;
   align-items: center;
@@ -9134,71 +9127,150 @@ html[data-unpinned] .tabbar {
   overflow: hidden;
 }
 
-.mk-pouch {
-  flex: none;
-  width: auto;
-  height: 82%;
-  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.5));
-}
-
-.mk-pic-packs .mk-pouch {
-  height: 72%;
-}
-
-.mk-pic-packs .mk-pouch:first-child {
-  position: relative;
-  z-index: 1;
-  order: 2;
-  height: 88%;
-}
-
-.mk-pic-packs .mk-pouch:nth-child(2) {
-  order: 1;
-  margin-right: -14%;
-  transform: rotate(-10deg);
-}
-
-.mk-pic-packs .mk-pouch:nth-child(3) {
-  order: 3;
-  margin-left: -14%;
-  transform: rotate(10deg);
+.mk-pic-world {
+  background: radial-gradient(circle at 50% 40%, rgb(201 140 70 / 0.34), rgb(24 18 12 / 0.92) 72%);
 }
 
 .mk-pic-other {
   background: radial-gradient(circle at 50% 40%, rgb(201 165 92 / 0.3), rgb(26 22 14 / 0.9) 72%);
 }
 
-.mk-seal {
+.mk-art {
+  flex: none;
+  display: block;
+  user-select: none;
+}
+
+.mk-pic .mk-art-pack {
+  width: auto;
+  height: 96%;
+  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.5));
+}
+
+.mk-pic .mk-art-subject {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 76% 50%;
+}
+
+.mk-pic .mk-art-seal {
   width: 62%;
   height: auto;
 }
 
+/* On a card the picture is its background: large on the right, tilted, cut by the card's edge, fading to the dark. */
+.mk .mk-pic {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.mk .mk-pic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--tile) 92%, transparent) 0%,
+      color-mix(in srgb, var(--tile) 55%, transparent) 30%,
+      transparent 62%
+    ),
+    linear-gradient(
+      90deg,
+      var(--tile) 0%,
+      color-mix(in srgb, var(--tile) 84%, transparent) 32%,
+      color-mix(in srgb, var(--tile) 42%, transparent) 58%,
+      transparent 90%
+    );
+}
+
+.mk .mk-art-pack {
+  position: absolute;
+  top: -52%;
+  right: -9%;
+  width: auto;
+  height: 205%;
+  max-width: none;
+  transform: rotate(24deg);
+  filter: brightness(0.72) saturate(0.9);
+}
+
+.mk .mk-art-subject {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 88%;
+  max-width: 400px;
+  height: 100%;
+  object-fit: cover;
+  object-position: 74% 50%;
+  filter: brightness(1.12);
+}
+
+.mk .mk-art-seal {
+  position: absolute;
+  top: 14%;
+  right: 7%;
+  width: auto;
+  height: 72%;
+  opacity: 0.4;
+  transform: rotate(14deg);
+}
+
 .mk-title {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
   align-self: end;
   font-family: var(--font-display);
   font-size: 21px;
   line-height: 1.12;
   overflow-wrap: anywhere;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.6);
+}
+
+.mk-venue {
+  display: block;
+  width: fit-content;
+  margin-bottom: 8px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: rgb(244 239 228 / 0.1);
+  color: var(--ivory);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-shadow: none;
 }
 
 .mk-meta {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 2;
   align-self: start;
   color: var(--steel);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.7);
 }
 
 .mk-odds {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1 / 3;
   display: grid;
   justify-items: end;
   align-self: center;
   pointer-events: none;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.7);
 }
 
 .mk-chance {
@@ -9224,54 +9296,32 @@ html[data-unpinned] .tabbar {
 }
 
 .mk.lead {
-  grid-template-columns: minmax(0, 1fr) clamp(112px, 34%, 200px);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto auto auto;
   gap: 6px 12px;
   padding: 20px 18px 16px;
-  overflow: hidden;
 }
 
 .mk.lead .mk-open {
   grid-row: 1 / 5;
 }
 
-.mk.lead .mk-pic {
-  grid-column: 2;
-  grid-row: 1 / 4;
-  width: 100%;
-  height: 190px;
-  border-radius: 0;
-  box-shadow: none;
-  background: radial-gradient(ellipse 60% 70% at 50% 30%, rgb(214 234 222 / 0.2), transparent 70%);
-  overflow: visible;
+.mk.lead .mk-art-pack {
+  top: -22%;
+  right: -10%;
+  height: 130%;
 }
 
-.mk.lead .mk-pouch {
-  height: 100%;
-  filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.6));
-}
-
-.mk.lead .mk-pic-packs .mk-pouch {
-  height: 76%;
-}
-
-.mk.lead .mk-pic-packs .mk-pouch:first-child {
-  height: 92%;
-}
-
-/* The lead card's picture column holds one pouch: three side by side would run over the title. */
-.mk.lead .mk-pic-packs .mk-pouch:not(:first-child) {
-  display: none;
-}
-
-.mk.lead .mk-seal {
-  width: min(100%, 110px);
+.mk.lead .mk-art-seal {
+  top: 10%;
+  height: 56%;
 }
 
 .mk.lead .mk-title {
   grid-column: 1;
   grid-row: 1;
   align-self: start;
+  max-width: 78%;
   font-size: clamp(26px, 7.4vw, 34px);
   line-height: 1.06;
 }
@@ -9283,6 +9333,7 @@ html[data-unpinned] .tabbar {
   justify-content: start;
   align-items: baseline;
   gap: 8px;
+  margin-top: 18px;
 }
 
 .mk.lead .mk-chance {
@@ -9318,17 +9369,8 @@ html[data-unpinned] .tabbar {
 }
 
 .mk-skeleton .mk .mk-pic {
-  background: rgb(157 177 198 / 0.07);
+  background: rgb(157 177 198 / 0.04);
   box-shadow: none;
-}
-
-.mk-skeleton .mk.lead .mk-pic {
-  background: rgb(157 177 198 / 0.07);
-  justify-self: center;
-  width: auto;
-  aspect-ratio: 600 / 1000;
-  border-radius: 12px;
-  overflow: hidden;
 }
 
 .mk-empty-art {
@@ -9407,7 +9449,7 @@ html[data-unpinned] .tabbar {
 
 .pos-card-loan {
   position: relative;
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 2;
   align-self: end;
   justify-self: end;
@@ -9552,17 +9594,17 @@ html[data-unpinned] .tabbar {
 
 @media (min-width: 1024px) {
   :where(.pb-list:not(.home-markets-list, .pb-list-one)) > .mk:not(.lead) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
     padding-bottom: 14px;
   }
 
   :where(.pb-list:not(.home-markets-list, .pb-list-one)) > .mk:not(.lead) .mk-odds {
-    grid-column: 3;
+    grid-column: 2;
   }
 
   :where(.pb-list:not(.home-markets-list, .pb-list-one)) > .mk:not(.lead) .mk-sides {
-    grid-column: 4;
+    grid-column: 3;
     grid-row: 1 / 3;
     align-self: center;
     grid-template-columns: repeat(2, 104px);
@@ -10018,6 +10060,23 @@ html[data-unpinned] .tabbar {
   line-height: 1.08;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.bs-play,
+.bp-play {
+  margin: -4px 0 0;
+  color: var(--steel);
+  font-size: 15px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.bp-play {
+  margin: 0;
+}
+
+.ms-topline .mk-venue {
+  margin: 0;
 }
 
 .bet-sheet .quick-bets {

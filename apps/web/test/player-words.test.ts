@@ -27,16 +27,24 @@ const NOT_SHOWN = new Set([
   '"simulated-trade"',
 ]);
 
+/**
+ * Ticket 171: Ailton chose "World · Simulated" and "Simulated bet" for the World preview's markets. Those words live in
+ * this one module, and no other file may say them.
+ */
+const WORLD_PREVIEW_WORDS = "/lib/pm/outside.ts";
+
 const OPERATOR_ONLY = /^"PNFT_LOOKUP_TABLE is required when /;
+
+function playerTextsIn(file: string): { where: string; text: string }[] {
+  const source = withoutComments(readFileSync(file, "utf8"));
+  const found = [...source.matchAll(STRINGS), ...source.matchAll(JSX_TEXT)];
+  return found.map((m) => ({ where: file.replace(SRC_ROOT, "src/"), text: m[1] ?? m[0] }));
+}
 
 function playerTexts(): { where: string; text: string }[] {
   return files(SRC_ROOT)
-    .filter((file) => !file.endsWith("/lib/playerWords.ts"))
-    .flatMap((file) => {
-      const source = withoutComments(readFileSync(file, "utf8"));
-      const found = [...source.matchAll(STRINGS), ...source.matchAll(JSX_TEXT)];
-      return found.map((m) => ({ where: file.replace(SRC_ROOT, "src/"), text: m[1] ?? m[0] }));
-    });
+    .filter((file) => !file.endsWith("/lib/playerWords.ts") && !file.endsWith(WORLD_PREVIEW_WORDS))
+    .flatMap(playerTextsIn);
 }
 
 describe("a Player never reads a word the app keeps for itself", () => {

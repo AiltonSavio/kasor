@@ -8,6 +8,8 @@ import type { PaySource } from "@/lib/packSplit/pay";
 import { type BetCheck, betCheck, MIN_BET, pressKey, QUICK_TOP } from "@/lib/pm/betSheet";
 import type { BetCard } from "@/lib/pm/borrowToBet";
 import { type Market, marketQuote, type PmPick, type PmSide } from "@/lib/pm/market";
+import { SIMULATED_SHORT } from "@/lib/pm/outside";
+import { WORLD_MIN_BET } from "@/lib/pm/worldBets";
 import { formatContracts } from "@/lib/predict/view";
 import { Button } from "./Button";
 import { Info } from "./Info";
@@ -53,14 +55,15 @@ export function useBet({
   const amount = parseAmount(text);
   const card = funding?.chosen;
   const lends = card?.range;
-  const check = betCheck({ wallet, balance, amount, min: MIN_BET, lends });
+  const min = market.outside ? WORLD_MIN_BET : MIN_BET;
+  const check = betCheck({ wallet, balance, amount, min, lends });
   let terms: ReturnType<typeof marketQuote> | undefined;
   if (amount !== undefined && amount > 0n) {
     try {
       terms = marketQuote(market, side, Number(amount), now);
     } catch {}
   }
-  const hasBalance = lends !== undefined || (balance !== undefined && balance >= MIN_BET);
+  const hasBalance = lends !== undefined || (balance !== undefined && balance >= min);
   const write = (next: (text: string) => string) => {
     if (busy) return;
     setSaid(undefined);
@@ -75,7 +78,7 @@ export function useBet({
     said,
     hasBalance,
     card,
-    range: lends ?? { min: MIN_BET, max: balance !== undefined && hasBalance ? balance : QUICK_TOP },
+    range: lends ?? { min, max: balance !== undefined && hasBalance ? balance : QUICK_TOP },
     press: (key: string) => write((t) => pressKey(t, key)),
     type: (typed: string) => write(() => [...typed].reduce(pressKey, "")),
     pick: (dollars: string) => write(() => dollars),
@@ -131,12 +134,29 @@ export function BetPays({ bet, side }: { bet: Bet; side: PmSide }) {
   );
 }
 
-export function CheckLine({ check, getUsdc }: { check: BetCheck; getUsdc?: () => void }) {
+export function CheckLine({
+  check,
+  getUsdc,
+  play = false,
+}: {
+  check: BetCheck;
+  getUsdc?: () => void;
+  /** The bet is paid with play money: there is no USDC to add. */
+  play?: boolean;
+}) {
   if (check.kind === "under")
     return <p className="bs-check muted">The smallest bet is {formatUsdc(check.min)}.</p>;
   if (check.kind === "over")
     return <p className="bs-check">This Card can borrow up to {formatUsdc(check.max)}.</p>;
   if (check.kind !== "short") return null;
+  if (play)
+    return (
+      <div className="bs-short">
+        <p className="bs-check">
+          You're {formatUsdc(check.by)} {SIMULATED_SHORT}.
+        </p>
+      </div>
+    );
   return (
     <div className="bs-short">
       <p className="bs-check">You're {formatUsdc(check.by)} short.</p>

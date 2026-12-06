@@ -163,7 +163,7 @@ export function PredictionsBoard({
 
 export function MarketFeed({ fixture }: { fixture?: { markets: Market[]; now: number } }) {
   useSecondTick(!fixture);
-  const { feed, failed, retry } = useMarkets(fixture?.markets);
+  const { feed, failed, retry } = useMarkets(fixture?.markets, { world: true });
   const now = fixture?.now ?? Math.floor(Date.now() / 1000);
   const open = feed && openAt(feed.markets, now);
   return <PredictionsBoard markets={open} failed={failed} retry={retry} now={now} />;

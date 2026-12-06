@@ -4,6 +4,7 @@ import { formatAmount } from "@/lib/amount";
 import { formatUsdc } from "@/lib/money";
 import { marketDisplay } from "@/lib/pm/display";
 import { type Market, type PmPick, type PmSide, sidePrice } from "@/lib/pm/market";
+import { PLAY_MONEY_LABEL, SIMULATED_BET } from "@/lib/pm/outside";
 import { Button } from "./Button";
 import { MarketPicture, wholeCents } from "./MarketCard";
 import { QuickBets } from "./QuickBets";
@@ -47,11 +48,11 @@ export function MarketPanel({
   fundingReading?: boolean;
 }) {
   const bet = useBet({ market, side, now, wallet, balance, onBet, onPlaced, funding });
-  const { short, category } = marketDisplay(market, now);
+  const { short, category, art } = marketDisplay(market, now);
   return (
     <div className="bet-panel">
       <div className="bp-market">
-        <MarketPicture category={category} className="bp-pic" />
+        <MarketPicture category={category} art={art} className="bp-pic" />
         <span className="bp-title">{short}</span>
       </div>
       <fieldset className="bp-sides">
@@ -73,7 +74,11 @@ export function MarketPanel({
       <div className="bp-amount">
         <p className="bp-amount-top">
           <span>Amount</span>
-          {wallet && balance !== undefined && <span>Balance {formatUsdc(balance)}</span>}
+          {wallet && balance !== undefined && (
+            <span>
+              {market.outside ? PLAY_MONEY_LABEL : "Balance"} {formatUsdc(balance)}
+            </span>
+          )}
         </p>
         <label className="bp-field">
           <span className="visually-hidden">Amount to bet in dollars</span>
@@ -90,6 +95,7 @@ export function MarketPanel({
             onChange={(e) => bet.type(e.target.value)}
           />
         </label>
+        {market.outside && <p className="bp-play">{SIMULATED_BET}</p>}
         <QuickBets
           range={bet.range}
           amount={bet.amount}
@@ -100,7 +106,7 @@ export function MarketPanel({
       </div>
       <BetPays bet={bet} side={side} />
       <BorrowLine bet={bet} funding={funding} />
-      <CheckLine check={bet.check} getUsdc={getUsdc} />
+      <CheckLine check={bet.check} getUsdc={getUsdc} play={market.outside !== undefined} />
       <PlaceBet bet={bet} connect={connect} />
     </div>
   );

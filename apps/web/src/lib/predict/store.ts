@@ -46,16 +46,16 @@ export type PlacedBet = Exclude<StoredBet, { kind: "failed" }>;
 
 const BIG = "$big:";
 
-const replacer = (_: string, v: unknown) => (typeof v === "bigint" ? `${BIG}${v}` : v);
-const reviver = (_: string, v: unknown) =>
+export const bigintReplacer = (_: string, v: unknown) => (typeof v === "bigint" ? `${BIG}${v}` : v);
+export const bigintReviver = (_: string, v: unknown) =>
   typeof v === "string" && v.startsWith(BIG) ? BigInt(v.slice(BIG.length)) : v;
 
 export function encodeBet(bet: StoredBet): string {
-  return JSON.stringify(bet, replacer);
+  return JSON.stringify(bet, bigintReplacer);
 }
 
 export function decodeBet(text: string): StoredBet {
-  const bet = JSON.parse(text, reviver) as StoredBet;
+  const bet = JSON.parse(text, bigintReviver) as StoredBet;
   if (
     (bet.kind !== "order" && bet.kind !== "stand-in" && bet.kind !== "failed") ||
     typeof bet.card !== "string" ||

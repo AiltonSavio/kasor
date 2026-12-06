@@ -33,7 +33,7 @@ export function buildTitle(t: Template): string {
   return title;
 }
 
-export type MarketCategory = "sales" | "packs" | "other";
+export type MarketCategory = "sales" | "packs" | "other" | "world";
 export type MarketDisplay = { short: string; category: MarketCategory };
 
 const dollars = (n: number) => `$${n.toLocaleString("en-US")}`;

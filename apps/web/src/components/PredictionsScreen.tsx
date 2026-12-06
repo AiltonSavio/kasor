@@ -7,6 +7,7 @@ import { YourPositions } from "./PositionsScreen";
 import { MarketFeed, MarketsSkeleton, PredictionsHead, type PredictionsView } from "./PredictionsBoard";
 import { SiteHeader } from "./SiteHeader";
 import { useWalletHoldings } from "./useWalletHoldings";
+import { useWorldBets } from "./useWorldBets";
 import { useWallet } from "./WalletContext";
 
 /** Predictions: the markets, or the Player's positions; each has its own address, switched in place. */
@@ -14,7 +15,8 @@ export function PredictionsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
   const view = usePathname() === POSITIONS ? "positions" : "markets";
   const holdings = useWalletHoldings(wallet?.address);
-  const groups = holdings && groupPositions(holdings.held);
+  const world = useWorldBets(wallet?.address);
+  const groups = holdings && groupPositions([...world.held, ...holdings.held]);
   const show = (next: PredictionsView) => {
     window.history.replaceState(null, "", next === "positions" ? POSITIONS : PREDICTIONS);
   };
@@ -33,6 +35,7 @@ export function PredictionsScreen() {
             restoring={restoring}
             holdings={holdings}
             connect={openConnect}
+            simulated={{ bets: world.held, open: world.open }}
           />
         ) : !wallet && restoring ? (
           <MarketsSkeleton />

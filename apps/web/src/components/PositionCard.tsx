@@ -5,11 +5,12 @@ import { formatUsdc } from "@/lib/money";
 import { closesCountdown } from "@/lib/pm/bets";
 import { marketDisplay } from "@/lib/pm/display";
 import { type PmSide, sideWon } from "@/lib/pm/market";
+import type { SubjectKind } from "@/lib/pm/outside";
 import type { PositionRead } from "@/lib/pm/positionRead";
 import { betPath, marketPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { ExplorerLink } from "./ExplorerLink";
-import { chancePercent, MarketPicture } from "./MarketCard";
+import { chancePercent, MarketPicture, VenueChip } from "./MarketCard";
 import { SkLine } from "./Skeletons";
 
 const shares = (micro: number) => (micro / 1e6).toLocaleString("en-GB", { maximumFractionDigits: 2 });
@@ -33,6 +34,7 @@ export function PositionCard({
   onClaim,
   loan,
   lead = false,
+  simulated,
 }: {
   market: string;
   title: string;
@@ -48,8 +50,13 @@ export function PositionCard({
   loan?: LoanRef;
   /** A win still to claim: drawn as the lead market card, with Claim under it. */
   lead?: boolean;
+  /** A bet on a World preview market: drawn with its subject, marked, and a link only while its market is open. */
+  simulated?: { kind: SubjectKind; linked: boolean };
 }) {
-  const { short, category } = marketDisplay({ market, title }, now);
+  const { short, category, art } = marketDisplay(
+    { market, title, ...(simulated ? { outside: { kind: simulated.kind } } : {}) },
+    now,
+  );
   const won = read !== undefined && sideWon(side, read.winner);
   const chance = read && read.winner === 0 ? heldChance(read) : undefined;
   const meta = !read
@@ -59,17 +66,29 @@ export function PositionCard({
       : now >= read.end
         ? "Waiting for the result"
         : `Closes in ${closesCountdown(read.end, now)}`;
+  const face = (
+    <>
+      <MarketPicture category={category} art={art} />
+      <span className="mk-title">
+        {simulated && <VenueChip />}
+        {short}
+      </span>
+      {lead ? null : <span className="mk-meta">{meta ?? <SkLine width="40%" />}</span>}
+    </>
+  );
   const sideTag = <span className={`pos-card-side ${side}`}>{side === "yes" ? "Yes" : "No"}</span>;
   return (
     <li
       className={`mk pos-card${lead ? " lead" : ""}${loan && !lead ? " has-loan" : ""}`}
       aria-busy={read ? undefined : true}
     >
-      <Link className="mk-open" href={marketPath(market)}>
-        <MarketPicture category={category} />
-        <span className="mk-title">{short}</span>
-        {lead ? null : <span className="mk-meta">{meta ?? <SkLine width="40%" />}</span>}
-      </Link>
+      {simulated && !simulated.linked ? (
+        <div className="mk-open">{face}</div>
+      ) : (
+        <Link className="mk-open" href={marketPath(market)}>
+          {face}
+        </Link>
+      )}
       <span className="mk-odds">
         {!read ? (
           <span className="mk-chance">

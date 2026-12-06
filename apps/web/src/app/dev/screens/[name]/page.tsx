@@ -34,6 +34,7 @@ import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ShareCardButton } from "@/components/ShareCardButton";
 import { ShareNotice } from "@/components/ShareNotice";
+import { SimulatedPositionCard } from "@/components/SimulatedPositionCard";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
   CardScreenSkeleton,
@@ -69,10 +70,18 @@ import { chipsFor } from "@/lib/packFilter";
 import type { PaySource } from "@/lib/packSplit/pay";
 import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
 import type { BetCard } from "@/lib/pm/borrowToBet";
-import { HOME_MARKETS, LIST_MARKETS, PM_NOW, pmMarket } from "@/lib/pm/fixtureMarkets";
+import {
+  HOME_MARKETS,
+  LIST_MARKETS,
+  PM_NOW,
+  pmMarket,
+  WORLD_LIST_MARKETS,
+  WORLD_SPURS,
+} from "@/lib/pm/fixtureMarkets";
 import { historyOf, type Trade } from "@/lib/pm/history";
 import { yesPrice } from "@/lib/pm/market";
 import { buildTitle } from "@/lib/pm/rules";
+import type { HeldWorldBet } from "@/lib/pm/worldBets";
 import { POUCH_PRICES } from "@/lib/pouches";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
@@ -272,6 +281,55 @@ const FIXTURE_POSITIONS = [
   },
 ];
 
+const worldBet = (
+  market: string,
+  title: string,
+  kind: "nba" | "crypto",
+  side: "yes" | "no",
+  winner: number,
+  end: number,
+  entry: bigint,
+): HeldWorldBet => ({
+  outside: true,
+  market,
+  marketId: market.slice(6),
+  title,
+  kind,
+  side,
+  winner,
+  won: winner !== 0 && (winner === 1) === (side === "yes"),
+  end,
+  shares: 17_240_000n,
+  spent: 10_000_000n,
+  entry,
+  placedAt: BigInt(PM_NOW - 3600),
+});
+
+const FIXTURE_WORLD_BETS: HeldWorldBet[] = [
+  worldBet(
+    "world:fixture-spurs-0",
+    "Will the Spurs beat the Pelicans?",
+    "nba",
+    "yes",
+    0,
+    PM_NOW + 190_000,
+    580_000n,
+  ),
+  worldBet(
+    "world:fixture-lakers-0",
+    "Will the Lakers beat the Thunder?",
+    "nba",
+    "no",
+    2,
+    PM_NOW - 7200,
+    520_000n,
+  ),
+];
+
+const WORLD_NOW: Record<string, { yes: number; no: number }> = {
+  "world:fixture-spurs-0": { yes: 610_000, no: 400_000 },
+};
+
 function FixturePositionCard({
   position,
   lead,
@@ -321,8 +379,8 @@ function PredictionsFixture({
   positions = "list",
 }: {
   opened: PredictionsView;
-  markets?: "list" | "loading" | "none";
-  positions?: "list" | "none" | "loading" | "no-wallet";
+  markets?: "list" | "loading" | "none" | "world";
+  positions?: "list" | "none" | "loading" | "no-wallet" | "world";
 }) {
   const [view, setView] = useState(opened);
   return (
@@ -334,7 +392,12 @@ function PredictionsFixture({
           markets === "loading" ? (
             <MarketsSkeleton />
           ) : (
-            <MarketFeed fixture={{ markets: markets === "none" ? [] : LIST_MARKETS, now: PM_NOW }} />
+            <MarketFeed
+              fixture={{
+                markets: markets === "none" ? [] : markets === "world" ? WORLD_LIST_MARKETS : LIST_MARKETS,
+                now: PM_NOW,
+              }}
+            />
           )
         ) : positions === "no-wallet" ? (
           <YourPositions owner={undefined} restoring={false} holdings={undefined} connect={() => {}} />
@@ -342,6 +405,22 @@ function PredictionsFixture({
           <PositionsSkeleton />
         ) : positions === "none" ? (
           <NoPositions />
+        ) : positions === "world" ? (
+          <PositionGroups
+            held={[...FIXTURE_WORLD_BETS, ...FIXTURE_POSITIONS]}
+            card={(p, lead) =>
+              "outside" in p ? (
+                <SimulatedPositionCard
+                  key={p.market + p.side}
+                  bet={p}
+                  lead={lead}
+                  priceNow={WORLD_NOW[p.market]}
+                />
+              ) : (
+                <FixturePositionCard key={p.market} position={p} lead={lead} />
+              )
+            }
+          />
         ) : (
           <PositionGroups
             held={FIXTURE_POSITIONS}
@@ -422,10 +501,10 @@ function useFixtureFunding(on: boolean, startWith: "card" | "wallet"): BetFundin
 function MarketFixture({
   view,
 }: {
-  view: "open" | "closed" | "sheet" | "short" | "card" | "wallet" | "reading";
+  view: "open" | "closed" | "sheet" | "short" | "card" | "wallet" | "reading" | "world" | "world-sheet";
 }) {
   const [sheet, setSheet] = useState<{ side: "yes" | "no"; open: boolean } | undefined>(
-    view === "open" || view === "closed" ? undefined : { side: "yes", open: true },
+    view === "open" || view === "closed" || view === "world" ? undefined : { side: "yes", open: true },
   );
   const funding = useFixtureFunding(
     view === "card" || view === "wallet",
@@ -433,17 +512,20 @@ function MarketFixture({
   );
   const [panelSide, setPanelSide] = useState<"yes" | "no">("yes");
   const close = () => setSheet((s) => s && { ...s, open: false });
-  const market = LIST_MARKETS[1];
+  const outside = view === "world" || view === "world-sheet";
+  const market = outside ? WORLD_SPURS : LIST_MARKETS[1];
   if (!market) return null;
-  const history = historyOf(FIXTURE_TRADES, {
-    start: PM_NOW - 4 * 3600,
-    seed: 0.5,
-    now: { at: PM_NOW, yes: yesPrice(market, PM_NOW) },
-  });
+  const history = outside
+    ? undefined
+    : historyOf(FIXTURE_TRADES, {
+        start: PM_NOW - 4 * 3600,
+        seed: 0.5,
+        now: { at: PM_NOW, yes: yesPrice(market, PM_NOW) },
+      });
   const betting = {
     now: PM_NOW,
     wallet: true,
-    balance: view === "short" ? 3_200_000n : 48_200_000n,
+    balance: outside ? 100_000_000n : view === "short" ? 3_200_000n : 48_200_000n,
     connect: () => {},
     getUsdc: () => {},
     onBet: async () => ({ placed: false as const, maybe: false }),
@@ -461,7 +543,7 @@ function MarketFixture({
       <MarketView
         state={state}
         now={PM_NOW}
-        others={LIST_MARKETS}
+        others={outside ? WORLD_LIST_MARKETS : LIST_MARKETS}
         onSide={(side) => setSheet({ side, open: true })}
         history={history}
         panel={<MarketPanel market={market} side={panelSide} onSide={setPanelSide} {...betting} />}
@@ -672,6 +754,10 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name === "market-closed") return <MarketFixture view="closed" />;
   if (name === "market-sheet") return <MarketFixture view="sheet" />;
   if (name === "market-sheet-short") return <MarketFixture view="short" />;
+  if (name === "direct-bets-world") return <PredictionsFixture opened="markets" markets="world" />;
+  if (name === "market-world") return <MarketFixture view="world" />;
+  if (name === "market-world-sheet") return <MarketFixture view="world-sheet" />;
+  if (name === "positions-world") return <PredictionsFixture opened="positions" positions="world" />;
   if (name === "market-sheet-card") return <MarketFixture view="card" />;
   if (name === "market-sheet-wallet") return <MarketFixture view="wallet" />;
   if (name === "market-sheet-reading") return <MarketFixture view="reading" />;

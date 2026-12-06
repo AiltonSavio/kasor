@@ -32,6 +32,7 @@ One term per thing.
 | Treasury | The one wallet of ours, named in the Config, that receives every forfeited Card, never the caller. |
 | Venue | Where the Player's Position lives: a perps exchange or a prediction market. |
 | Position | The Player's open trade or bet at a Venue, in the Player's own wallet. The program never holds or reads it. |
+| World preview market | A market World lists (a single NBA or NFL game, one crypto round), shown on devnet beside Kasor's own and marked "World · Simulated". A bet on it is a simulated bet with play money ($100 per wallet, kept in the browser) that signs nothing; its prices and its result are read from the same market on Polymarket through Jupiter. |
 | Attestor | Our service key that co-signs a Draw to state when the Card's Buyback Window ends. |
 | Settle Bot | Our service that calls Settle at each Deadline. |
 | Forfeiture | What happens to a Card whose Loan was not repaid or settled once the Grace Period is over: anyone may call `forfeit`, the Card goes to the Treasury, the debt is cleared and the Player receives nothing above it. The Pool's principal stays counted against the cap as forfeited principal until the admin pays it back. |
