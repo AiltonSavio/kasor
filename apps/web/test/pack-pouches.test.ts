@@ -3,15 +3,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { packArtFor, packInkFor } from "../src/lib/packArt";
 import { accentFor, listableMachines } from "../src/lib/packs";
-import { checkedInFranchise } from "../src/server/packCoreVerdicts";
+import { checkedInStock } from "../src/server/packSplit/packStock";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
 
 const LISTED_PRICES = [
   ...new Set(
     [
-      ...listableMachines(devnet, "devnet", (code) => checkedInFranchise("devnet", code)),
-      ...listableMachines(mainnet, "mainnet", (code) => checkedInFranchise("mainnet", code)),
+      ...listableMachines(devnet, "devnet", (code) => checkedInStock("devnet", code)),
+      ...listableMachines(mainnet, "mainnet", (code) => checkedInStock("mainnet", code)),
     ].map((p) => p.price),
   ),
 ].sort((a, b) => a - b);

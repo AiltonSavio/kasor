@@ -1,5 +1,6 @@
-// Reads every offered pack's whole stock from Collector Crypt, tier by tier, and writes each tier's count and average
-// insured value to src/server/packSplit/pack-stock.json: what the tier question of a Pack Split is priced from.
+// Reads every offered pack's whole stock from Collector Crypt, tier by tier, and writes each tier's count, average
+// insured value and Cards per franchise to src/server/packSplit/pack-stock.json: what the tier question of a Pack
+// Split is priced from, and what a pack's contents and name (Mixed under nine in ten of its franchise) are read from.
 // Run from apps/web: `pnpm exec tsx scripts/read-pack-stock.ts [devnet|mainnet] [code ...]`. One request a second;
 // devnet's 33 packs hold about 53,000 Cards, 100 a page, so a full run takes about ten minutes. A pack whose listing
 // disagrees with what it states (a Card outside its tier's range, a count or an expected value that does not match)

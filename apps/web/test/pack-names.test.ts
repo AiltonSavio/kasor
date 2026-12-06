@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Network } from "@/lib/config";
 import { refusalMessage } from "@/lib/flow";
 import { listableMachines, parseMachines } from "@/lib/packs";
-import { checkedInFranchise } from "@/server/packCoreVerdicts";
+import { checkedInStock } from "@/server/packSplit/packStock";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
 
 const listable = (network: Network, body: unknown) =>
-  listableMachines(body, network, (code) => checkedInFranchise(network, code));
+  listableMachines(body, network, (code) => checkedInStock(network, code));
 
 describe.each([
   ["devnet", devnet],

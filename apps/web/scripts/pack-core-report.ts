@@ -14,7 +14,7 @@ import { address } from "@solana/kit";
 import { PROBE_ADDRESS } from "../src/lib/config";
 import { coreVerdict } from "../src/lib/coreShare";
 import { readPnftCard } from "../src/lib/pnftCards";
-import { candidates, franchiseShare, packPolicy, parseMachines } from "../src/lib/packs";
+import { candidates, packPolicy, parseMachines } from "../src/lib/packs";
 import type { CheckedInVerdicts } from "../src/server/packCoreVerdicts";
 
 const CORE = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
@@ -125,7 +125,6 @@ type Row = {
   odds: Record<string, number>;
   tiers: Record<string, { core: number; pnft: number; n: number }>;
   pulls: { core: number; pnft: number; n: number; other: Record<string, number>; unknown: number };
-  franchise: Record<string, { match: number; n: number }>;
 };
 
 const rows: Record<Net, Row[]> = { devnet: [], mainnet: [] };
@@ -142,16 +141,10 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
   for (const pack of candidates(list, names, packPolicy(net).partnerMachines)) {
     if (MACHINES && !MACHINES.has(pack.code)) continue;
     const oddsOf = Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds]));
-    const row: Row = { code: pack.code, price: pack.price, odds: oddsOf, tiers: {}, pulls: { core: 0, pnft: 0, n: 0, other: {}, unknown: 0 }, franchise: {} };
-    const own = new Set(pack.category.cc ?? []);
+    const row: Row = { code: pack.code, price: pack.price, odds: oddsOf, tiers: {}, pulls: { core: 0, pnft: 0, n: 0, other: {}, unknown: 0 } };
     for (const tier of TIERS) {
       const page = await cc(net, `/api/getNfts?code=${pack.code}&rarity=${tier}&limit=${SAMPLE}`);
       const addrs: string[] = (page.nfts ?? []).map((n: { nft_address?: string; id?: string }) => n.nft_address ?? n.id);
-      const categories: (string | undefined)[] = (page.nfts ?? []).map(
-        (n: { attributes?: { trait_type?: string; value?: string }[] }) =>
-          n.attributes?.find((a) => a.trait_type === "Category")?.value,
-      );
-      if (own.size > 0) row.franchise[tier] = { match: categories.filter((c) => c !== undefined && own.has(c)).length, n: addrs.length };
       if (addrs.length === 0) {
         row.tiers[tier] = { core: 0, pnft: 0, n: 0 };
         continue;
@@ -251,12 +244,8 @@ for (const net of (Object.keys(NETWORKS) as Net[]).filter((n) => ONLY.has(n))) {
   previous[net] = Object.fromEntries(
     rows[net].flatMap((r) => {
       const v = verdictsOf(r);
-      const franchise = franchiseShare(
-        (Object.keys(r.franchise) as ("common" | "uncommon" | "rare" | "epic")[]).map((tier) => ({ tier, ...(r.franchise[tier] ?? { match: 0, n: 0 }) })),
-        r.odds,
-      );
       return v.core && v.pnft
-        ? [[r.code, { date, core: v.core, pnft: v.pnft, ...(v.split ? { split: v.split } : {}), ...(franchise === undefined ? {} : { franchise: Math.round(franchise * 1000) / 1000 }) }]]
+        ? [[r.code, { date, core: v.core, pnft: v.pnft, ...(v.split ? { split: v.split } : {}) }]]
         : [];
     }),
   );

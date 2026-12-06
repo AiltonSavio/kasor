@@ -11,6 +11,7 @@ import { splitHandoverShare } from "../packCoreVerdicts";
 import { openPacks } from "../packs";
 import { collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
+import { servedKeeper, serveStockFrom } from "../stockSource";
 import { splitChain } from "./chain";
 import { mainnetPulls } from "./feed";
 import { type OpenSplitDeps, offeredQuestions } from "./open";
@@ -70,7 +71,16 @@ function keptStock(file: string) {
   };
 }
 
-function stockKeeper(recordsFile: string) {
+/** The lane's one stock keeper, made on first use and served to the pack list: both read the same readings. */
+function laneStock(recordsFile: string) {
+  const served = servedKeeper();
+  if (served) return served;
+  const keeper = createLaneKeeper(recordsFile);
+  serveStockFrom(keeper);
+  return keeper;
+}
+
+function createLaneKeeper(recordsFile: string) {
   const pages = listingPages(CC_API);
   return createStockKeeper({
     checkedIn: (code) => checkedInStock(NETWORK, code),
@@ -96,7 +106,7 @@ export function openSplitDeps(env: NodeJS.ProcessEnv = process.env): Promise<Ope
     const server = await createKeyPairSignerFromBytes(secretOf(s.keyFile));
     const records = splitRecords(s.recordsFile, alert);
     const [splitConfig] = await findSplitConfigPda();
-    const stock = stockKeeper(s.recordsFile);
+    const stock = laneStock(s.recordsFile);
     return {
       server,
       usdcMint: USDC_MINT,
@@ -186,6 +196,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
     return off(`the runner could not start: ${String(error)}`);
   }
   slot[KEY] = running;
+  laneStock(s.recordsFile);
   console.log(JSON.stringify({ level: "info", msg: "pack-split-runner-on", everyMs: TICK_MS }));
 }
 

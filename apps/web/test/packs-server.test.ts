@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CoreVerdict } from "../src/lib/coreShare";
 import { candidates, parseMachines } from "../src/lib/packs";
+import type { StockValues } from "../src/server/packSplit/pricing";
+import { createStockKeeper } from "../src/server/packSplit/stockKeeper";
 import {
   completePacks,
   currentPacks,
@@ -691,5 +693,79 @@ describe("the server's list of open packs, for Pack Split and the purchase price
       now: () => 50_000_000_000,
     });
     expect(open.map((p) => p.code)).not.toContain("eionepiece_25");
+  });
+});
+
+describe("a pack's name follows its whole stock", () => {
+  const tiers = (common: Record<string, number>, epic: Record<string, number>): StockValues["tiers"] => [
+    { n: Object.values(common).reduce((a, b) => a + b, 0), from: 600, meanCents: 80_000, categories: common },
+    { n: 3, from: 1000, meanCents: 130_000, categories: { Pokemon: 3 } },
+    { n: 1, from: 1600, meanCents: 500_000, categories: { Pokemon: 1 } },
+    { n: Object.values(epic).reduce((a, b) => a + b, 0), from: 8000, meanCents: 2_000_000, categories: epic },
+  ];
+  // 0.75 x 83/100 + 0.2 + 0.04 + 0.01: 87% Pokémon, read when the pack held 100 Commons.
+  const AT_87: StockValues = {
+    date: "2026-11-26",
+    tiers: tiers({ Pokemon: 83, "One Piece": 17 }, { Pokemon: 2 }),
+  };
+  // 0.75 + 0.2 + 0.04 + 0.01 x 1/2: 99.5% Pokémon, the pack as it now states its stock.
+  const AT_99: StockValues = {
+    date: "2026-12-06",
+    tiers: tiers({ Pokemon: 8 }, { Pokemon: 1, "One Piece": 1 }),
+  };
+
+  it("a pack whose stock moves from 87% to 99% of its franchise changes from its Mixed name to its franchise name at the next stock read, with no file edited", async () => {
+    const keeper = createStockKeeper({
+      checkedIn: (code) => (code === "pokemon_1000" ? AT_87 : undefined),
+      read: async () => AT_99,
+      packs: async () => parseMachines(machines),
+      now: () => 1_000_000_000,
+      alert: () => undefined,
+    });
+    const cc = fakeCc(new Set());
+    const volcano = async () =>
+      (await listPacks({ fetchFn: cc.fetchFn, now: () => 1_000_000_000, stock: keeper })).find(
+        (p) => p.code === "pokemon_1000",
+      );
+
+    expect((await volcano())?.name).toBe("Mixed Hoard");
+    await keeper.idle();
+    const after = await volcano();
+    expect(after?.name).toBe("Pokémon Volcano");
+    expect(after?.mix).toEqual([
+      { id: "pokemon", label: "Pokémon", share: expect.closeTo(0.995, 9) },
+      { id: "onepiece", label: "One Piece", share: expect.closeTo(0.005, 9) },
+    ]);
+  });
+
+  it("asks the keeper to read a pack again when its reading has no franchise counts, so its name can follow its stock", async () => {
+    // A reading that still describes the pack (its counts, edges and expected value as the pack states them), taken
+    // before Cards were counted by franchise, and the same reading with the counts.
+    const volcano = parseMachines(machines).find((p) => p.code === "pokemon_1000");
+    if (!volcano?.ev) throw new Error("fixture");
+    const meanCents = Math.round(volcano.ev * 100);
+    const uncounted: StockValues = {
+      date: "2026-12-05",
+      tiers: volcano.tiers.map((t) => ({ n: t.stock, from: t.from, meanCents })),
+    };
+    const counted: StockValues = {
+      ...uncounted,
+      tiers: uncounted.tiers.map((t) => ({ ...t, categories: { Pokemon: t.n } })),
+    };
+    const asked = async (reading: StockValues) => {
+      const codes: string[] = [];
+      await listPacks({
+        fetchFn: fakeCc(new Set()).fetchFn,
+        now: () => 1_000_000_000,
+        stock: {
+          stock: (code) => (code === "pokemon_1000" ? reading : undefined),
+          stale: (code) => void codes.push(code),
+        },
+      });
+      return codes;
+    };
+
+    expect(await asked(counted)).not.toContain("pokemon_1000");
+    expect(await asked(uncounted)).toContain("pokemon_1000");
   });
 });

@@ -6,15 +6,15 @@ import { PACK_SCENES, packArtFor, SCENE_CATEGORIES } from "../src/lib/packArt";
 import { MIXED_NAMES, PACK_NAMES } from "../src/lib/packNames";
 import { CATEGORIES, listableMachines, MIXED, type Pack } from "../src/lib/packs";
 import { POUCH_PRICES } from "../src/lib/pouches";
-import { checkedInFranchise } from "../src/server/packCoreVerdicts";
+import { checkedInStock } from "../src/server/packSplit/packStock";
 import devnet from "./fixtures/machines-devnet-2026-11-30.json";
 import mainnet from "./fixtures/machines-mainnet-2026-11-30.json";
 
 const labelOf = (id: string) => [...CATEGORIES, MIXED].find((c) => c.id === id)?.label;
 
 const LISTED = {
-  devnet: listableMachines(devnet, "devnet", (code) => checkedInFranchise("devnet", code)),
-  mainnet: listableMachines(mainnet, "mainnet", (code) => checkedInFranchise("mainnet", code)),
+  devnet: listableMachines(devnet, "devnet", (code) => checkedInStock("devnet", code)),
+  mainnet: listableMachines(mainnet, "mainnet", (code) => checkedInStock("mainnet", code)),
 };
 
 const LISTED_PACKS = [...LISTED.devnet, ...LISTED.mainnet];

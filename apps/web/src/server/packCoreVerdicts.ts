@@ -8,7 +8,6 @@ export type CheckedInVerdict = {
   pnft: CoreVerdict;
   /** What a Pack Split hands over: Core, pNFT and compressed pulls. Absent from verdicts read before it existed. */
   split?: CoreVerdict;
-  franchise?: number;
 };
 export type CheckedInVerdicts = Record<Network, Record<string, CheckedInVerdict>>;
 
@@ -20,14 +19,6 @@ export function checkedInVerdict(
 ): CoreVerdict | undefined {
   const entry = table[network]?.[code];
   return entry && (pnftEnabled ? entry.pnft : entry.core);
-}
-
-export function checkedInFranchise(
-  network: Network,
-  code: string,
-  table: CheckedInVerdicts = verdicts as CheckedInVerdicts,
-): number | undefined {
-  return table[network]?.[code]?.franchise;
 }
 
 /**
