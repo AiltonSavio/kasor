@@ -129,8 +129,8 @@ async function run() {
                 `new Promise(resolve => requestAnimationFrame(()=>resolve(Date.now()-${tapped})))`,
               );
               // Measure a direct cold document as well so its bytes are comparable across screens.
-              await tab.send("Page.navigate", { url: "about:blank" });
-              await tab.waitFor("location.href==='about:blank'");
+              await tab.close();
+              tab = await open();
               await tab.send("Network.clearBrowserCache");
             }
             if (visit === "back") {

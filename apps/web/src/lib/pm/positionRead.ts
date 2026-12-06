@@ -30,7 +30,8 @@ export async function readPmPosition(
   );
   const market = readMarket(key, m);
   const winning = position.side === "yes" ? 1 : 2;
-  const yes = yesPrice(market, nowSeconds);
+  // Keep the last tradable price until the market publishes its winner.
+  const yes = yesPrice(market, Math.min(nowSeconds, market.end - 1));
   const price = position.side === "yes" ? yes : 1 - yes;
   return {
     title: market.title,
