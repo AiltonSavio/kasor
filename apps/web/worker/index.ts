@@ -6,8 +6,14 @@ import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import { hitStored, type Limit } from "../src/server/limiter";
 import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
 import { serve } from "./entry";
+import { marketAnswers } from "./marketAnswers";
+import { fromEdge, marketPath } from "./publicCache";
 
 type Env = {
+  PUBLIC_READS: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { market(path: string): Promise<Response> };
+  };
   NEXT_PUBLIC_NETWORK?: string;
   /** The Node server that owns the Purchases and the Pack Split records, reached through a Cloudflare Tunnel. */
   ORIGIN?: { fetch(request: Request): Promise<Response> };
@@ -50,6 +56,16 @@ export class PackProbes extends DurableObject {
 export class PublicReads extends DurableObject {
   private readCatalogue = createCatalogue();
 
+  private marketAnswer = marketAnswers();
+
+  market(path: string) {
+    if (!marketPath(path)) throw new Error("Invalid market path");
+    return this.marketAnswer(() => {
+      console.info("market-chain-read", path);
+      return app.fetch(new Request(`https://kasor.internal${path}`), this.env, this.ctx);
+    });
+  }
+
   catalogue() {
     const storage = this.ctx.storage;
     return this.readCatalogue(
@@ -69,7 +85,11 @@ export class PublicReads extends DurableObject {
 }
 
 export default {
-  async fetch(request: Request & { cf?: { country?: string | null } }, env: Env, ctx: unknown) {
+  async fetch(
+    request: Request & { cf?: { country?: string | null } },
+    env: Env,
+    ctx: { waitUntil(work: Promise<unknown>): void },
+  ) {
     const network = env.NEXT_PUBLIC_NETWORK;
     if (network !== "devnet" && network !== "mainnet") {
       return new Response("NEXT_PUBLIC_NETWORK is not set on this Worker.", { status: 500 });
@@ -79,7 +99,17 @@ export default {
       network,
       country: request.cf?.country ?? undefined,
       visitor: request.headers.get("cf-connecting-ip") ?? undefined,
-      app: (forwarded) => app.fetch(forwarded, env, ctx),
+      app: (forwarded) => {
+        const path = new URL(forwarded.url).pathname;
+        if (forwarded.method === "GET" && marketPath(path)) {
+          return env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName(path)).market(path);
+        }
+        return app.fetch(forwarded, env, ctx);
+      },
+      shared: (forwarded, read) =>
+        fromEdge(forwarded, read, (caches as CacheStorage & { default: Cache }).default, (work) =>
+          ctx.waitUntil(work),
+        ),
       ...(origin
         ? {
             origin: (forwarded) => {

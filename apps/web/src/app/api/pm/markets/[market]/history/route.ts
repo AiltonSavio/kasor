@@ -4,6 +4,7 @@ import { PROGRAM, yesPrice } from "@/lib/pm/market";
 import { marketClient } from "@/lib/pm/settings";
 import { createTradeReader, rpcOver } from "@/server/marketHistory";
 import { offeredMarket } from "@/server/offeredMarket";
+import { publicJson } from "@/server/publicCache";
 
 const FRESH_MS = 15_000;
 const ROWS = 20;
@@ -14,10 +15,15 @@ const answers = new Map<string, { at: number; history: MarketHistory }>();
 export async function GET(_request: Request, { params }: { params: Promise<{ market: string }> }) {
   const { market: address } = await params;
   const kept = answers.get(address);
-  if (kept && Date.now() - kept.at < FRESH_MS) return Response.json(kept.history);
+  if (kept && Date.now() - kept.at < FRESH_MS)
+    return publicJson(kept.history, Math.floor((kept.at + FRESH_MS - Date.now()) / 1000));
   try {
     const found = await offeredMarket(address);
-    if (!found) return Response.json({ error: "No such market." }, { status: 404 });
+    if (!found)
+      return Response.json(
+        { error: "No such market." },
+        { status: 404, headers: { "cache-control": "no-store" } },
+      );
     const { market } = found;
     reader ??= createTradeReader(rpcOver((await marketClient()).connection.rpcEndpoint), PROGRAM);
     const trades = await reader.trades(address);
@@ -31,8 +37,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ mar
     });
     const answer = { ...history, activity: history.activity.slice(0, ROWS) };
     answers.set(address, { at: Date.now(), history: answer });
-    return Response.json(answer, { headers: { "Cache-Control": "no-store" } });
+    return publicJson(answer, 15);
   } catch {
-    return Response.json({ error: "The history could not be read." }, { status: 503 });
+    return Response.json(
+      { error: "The history could not be read." },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
   }
 }

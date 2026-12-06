@@ -1,0 +1,8 @@
+/** Share complete display data for the remaining lifetime. Browser revisits revalidate. */
+export function publicPolicy(seconds: number) {
+  if (seconds < 1) return "no-store";
+  return `public, max-age=0, s-maxage=${seconds}, stale-while-revalidate=1`;
+}
+export function publicJson(body: unknown, seconds: number) {
+  return Response.json(body, { headers: { "cache-control": publicPolicy(seconds) } });
+}

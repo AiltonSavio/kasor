@@ -1,5 +1,6 @@
 import { cardPicture } from "@/server/cardData";
 import { cardRouteGate } from "@/server/cardRouteGate";
+import { publicJson } from "@/server/publicCache";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ card
   if (refused) return refused;
   const { card } = await params;
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(card))
-    return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json({ imageUrl: await cardPicture(card) });
+    return Response.json({ error: "Not found" }, { status: 404, headers: { "cache-control": "no-store" } });
+  const imageUrl = await cardPicture(card);
+  return publicJson({ imageUrl }, imageUrl ? 300 : 0);
 }

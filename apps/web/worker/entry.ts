@@ -1,9 +1,11 @@
 import type { Hidden } from "../src/lib/hidden";
 import { countryVerdict, HIDE_HEADER } from "../src/server/country";
 import { VISITOR_HEADER } from "../src/server/visitor";
+import { sharedPath } from "./publicCache";
 
 /** What the Worker's front door is handed for one request. `worker/index.ts` fills it from Cloudflare. */
 export type Front = {
+  shared?: (request: Request, read: () => Promise<Response>) => Promise<Response>;
   network: "devnet" | "mainnet";
   country: string | undefined;
   visitor: string | undefined;
@@ -49,17 +51,26 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   if (verdict.hide.length > 0) headers.set(HIDE_HEADER, verdict.hide.join(" "));
   const forwarded = new Request(request, { headers });
 
-  if (front.origin && ownedByOrigin(url.pathname)) {
-    try {
-      return await front.origin(forwarded);
-    } catch {
-      return Response.json(
-        { error: "Packs are away for a moment. Try again shortly.", code: "ORIGIN_UNREACHABLE" },
-        { status: 503, headers: { "cache-control": "no-store", "retry-after": "5" } },
-      );
+  const read = async () => {
+    if (front.origin && ownedByOrigin(url.pathname)) {
+      try {
+        return await front.origin(forwarded);
+      } catch {
+        return Response.json(
+          { error: "Packs are away for a moment. Try again shortly.", code: "ORIGIN_UNREACHABLE" },
+          { status: 503, headers: { "cache-control": "no-store", "retry-after": "5" } },
+        );
+      }
     }
+    return front.app(forwarded);
+  };
+  const shared = request.method === "GET" && sharedPath(url.pathname);
+  const response = shared && front.shared ? await front.shared(forwarded, read) : await read();
+  if (url.pathname.startsWith("/api/") && (!response.ok || (!shared && url.pathname !== "/api/card-image"))) {
+    const privateResponse = new Response(response.body, response);
+    privateResponse.headers.set("cache-control", "no-store");
+    return privateResponse;
   }
-  const response = await front.app(forwarded);
   const isPage = response.headers.get("content-type")?.startsWith("text/html") ?? false;
   return verdict.hide.length > 0 && isPage ? front.mark(response, verdict.hide) : response;
 }

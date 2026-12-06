@@ -1,0 +1,16 @@
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+/packs/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/vault/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/brand/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/guide/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/predictions/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/rip/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/install/*
+  Cache-Control: public, max-age=3600, must-revalidate

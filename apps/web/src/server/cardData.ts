@@ -239,12 +239,17 @@ export async function cardFacts(card: string, deps: Deps = {}): Promise<CardFact
 }
 
 export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDetails> {
+  return (await cardDetailsRead(card, deps)).details;
+}
+
+export async function cardDetailsRead(card: string, deps: Deps = {}) {
   const network = deps.network ?? NETWORK;
   const now = (deps.now ?? Date.now)();
   const hit = cache.get(`${network}|${card}`);
-  if (hit && now - hit.at < TTL_MS) return hit.details;
+  if (hit && now - hit.at < TTL_MS)
+    return { details: hit.details, seconds: Math.floor((hit.at + TTL_MS - now) / 1000) };
   const known = keptRecord(`${network}|${card}`, now);
-  if (known && !known.record) return { facts: [] };
+  if (known && !known.record) return { details: { facts: [] }, seconds: 0 };
   const [record, market] = await Promise.all([
     cardRecord(card, deps),
     getJson(
@@ -253,8 +258,9 @@ export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDe
       deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS,
     ),
   ]);
-  if (!record) return { facts: [] };
+  if (!record) return { details: { facts: [] }, seconds: 0 };
   const details = detailsFromRecords(record, market, network);
+  if (!market) return { details, seconds: 0 };
   cache.set(`${network}|${card}`, { at: now, details });
-  return details;
+  return { details, seconds: 300 };
 }

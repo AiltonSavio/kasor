@@ -3,10 +3,11 @@ import { creatorMarkets, nowSeconds, readMarket } from "@/lib/pm/client";
 import { eligibleMarket, qaMarketsOn } from "@/lib/pm/market";
 import { ruleFor } from "@/lib/pm/rules";
 import { builder, marketClient } from "@/lib/pm/settings";
+import { publicJson } from "@/server/publicCache";
 
 export async function GET() {
   const creator = builder;
-  if (!creator) return Response.json({ markets: [] });
+  if (!creator) return publicJson({ markets: [] }, 0);
   try {
     const client = await marketClient();
     const rows = await creatorMarkets(client, creator);
@@ -20,8 +21,11 @@ export async function GET() {
         return rule ? [{ ...m, rule }] : [];
       })
       .sort((a, b) => a.end - b.end);
-    return Response.json({ markets, closed }, { headers: { "Cache-Control": "no-store" } });
+    return publicJson({ markets, closed }, 5);
   } catch {
-    return Response.json({ error: "Markets could not be read." }, { status: 503 });
+    return Response.json(
+      { error: "Markets could not be read." },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
   }
 }
