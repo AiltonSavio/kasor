@@ -2,7 +2,9 @@
 
 import {
   createContext,
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -21,7 +23,10 @@ import { ripMark } from "@/lib/ripTiming";
 import { cardPath } from "@/lib/routes";
 import { tickerLine } from "@/lib/ticker";
 import { useMarketPrices } from "@/lib/useMarketPrices";
-import { Rip3D, type RipCard } from "./rip3d/Rip3D";
+import type { RipCard } from "./rip3d/Rip3D";
+
+// Only the home and pack screens start a rip, and they import the scene themselves; other screens never load it.
+const Rip3D = lazy(() => import("./rip3d/Rip3D").then((m) => ({ default: m.Rip3D })));
 
 export type RipController = {
   setStage: (stage: RipStage) => void;
@@ -180,22 +185,24 @@ function Overlay({
         }
       : undefined;
   return (
-    <Rip3D
-      price={active.pack.price}
-      name={active.pack.name}
-      category={active.pack.category.label}
-      accent={accentFor(active.pack.price)}
-      card={card}
-      expectImage={active.reveal?.card.imageUrl ?? active.image}
-      stage={active.stage}
-      walletName={active.walletName}
-      from={active.from?.rect}
-      reducedMotion={reduced}
-      cardHref={cardHref}
-      getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
-      getTickerText={() => line}
-      onHandOver={onHandOver}
-      onDone={onDone}
-    />
+    <Suspense fallback={null}>
+      <Rip3D
+        price={active.pack.price}
+        name={active.pack.name}
+        category={active.pack.category.label}
+        accent={accentFor(active.pack.price)}
+        card={card}
+        expectImage={active.reveal?.card.imageUrl ?? active.image}
+        stage={active.stage}
+        walletName={active.walletName}
+        from={active.from?.rect}
+        reducedMotion={reduced}
+        cardHref={cardHref}
+        getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
+        getTickerText={() => line}
+        onHandOver={onHandOver}
+        onDone={onDone}
+      />
+    </Suspense>
   );
 }
