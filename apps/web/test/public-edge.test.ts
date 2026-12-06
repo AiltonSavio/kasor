@@ -12,7 +12,9 @@ it("shares a complete split origin answer on the second visit, and retries an in
   };
   const jobs: Promise<unknown>[] = [];
   const read = vi
-    .fn(async () => Response.json({ available: true, questions: [{ id: "tier" }], stock: { tiers: [] } }))
+    .fn(async () =>
+      Response.json({ available: true, questions: [{ id: "tier" }, { id: "grade" }], stock: { tiers: [] } }),
+    )
     .mockResolvedValueOnce(new Response(null, { status: 503, headers: { "cache-control": "no-store" } }))
     .mockResolvedValueOnce(Response.json({ available: true, questions: [] }));
   const visit = () => fromEdge(request, read, cache, (work) => jobs.push(work));

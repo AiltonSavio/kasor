@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Inter_Tight } from "next/font/google";
+import { AccountDialog } from "@/components/AccountDialog";
+import { ConnectDialog } from "@/components/ConnectDialog";
 import { GuideProvider } from "@/components/GuideProvider";
 import { TabBar } from "@/components/Navigation";
 import { ReferralCapture } from "@/components/ReferralCapture";
@@ -9,7 +11,6 @@ import { ServiceWorker } from "@/components/ServiceWorker";
 import { SiteFooter } from "@/components/SiteFooter";
 import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
-import { WalletDialogs } from "@/components/WalletDialogs";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { headerHintScript } from "@/lib/walletHint";
 import "./globals.css";
@@ -48,7 +49,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 {children}
                 <SiteFooter />
                 <TabBar />
-                <WalletDialogs />
+                <ConnectDialog />
+                <AccountDialog />
               </RipProvider>
             </GuideProvider>
           </WalletProvider>

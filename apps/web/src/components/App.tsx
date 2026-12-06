@@ -70,15 +70,20 @@ const useFirstPaint = () =>
     () => true,
   );
 
+// This tab keeps the monotonic refresh deadline across Back navigation.
+let seenCatalogue: { at: number; due: number } | undefined;
+
 export function App({
   initialPackCode,
   catalogueAt,
+  catalogueFreshFor = 0,
   initialPacks,
   lastPack,
   view = "carousel",
 }: {
   initialPackCode?: string;
   catalogueAt?: number;
+  catalogueFreshFor?: number;
   initialPacks?: Pack[];
   lastPack?: string;
   view?: "carousel" | "pack";
@@ -110,11 +115,17 @@ export function App({
         : readPacksList,
     [readPacksList, refused],
   );
+  const retry = useRef({ at: -1, delay: 2000 });
+  useEffect(() => {
+    if (initialPacks) setPacks(initialPacks);
+  }, [initialPacks]);
   useEffect(() => {
     if (catalogueAt === undefined) return;
-    if (initialPacks) setPacks(initialPacks);
-    // The page supplies the selected pack again on refresh. This also retries an empty store during its first build.
-    const due = catalogueAt + 55_000;
+    const observed = performance.now() + catalogueFreshFor;
+    if (!seenCatalogue || catalogueAt > seenCatalogue.at) seenCatalogue = { at: catalogueAt, due: observed };
+    else if (catalogueAt === seenCatalogue.at) seenCatalogue.due = Math.min(seenCatalogue.due, observed);
+    const due = seenCatalogue.at === catalogueAt ? seenCatalogue.due : 0;
+    if (retry.current.at !== catalogueAt) retry.current = { at: catalogueAt, delay: 2000 };
     let timer: number;
     function schedule() {
       window.clearTimeout(timer);
@@ -122,9 +133,10 @@ export function App({
       timer = window.setTimeout(
         () => {
           router.refresh();
+          retry.current.delay = Math.min(60_000, retry.current.delay * 2);
           schedule();
         },
-        Math.max(2000, due - Date.now()),
+        Math.max(retry.current.delay, due - performance.now()),
       );
     }
     schedule();
@@ -133,7 +145,7 @@ export function App({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [catalogueAt, initialPacks, router]);
+  }, [catalogueAt, catalogueFreshFor, router]);
   const [packsError, setPacksError] = useState(false);
   const firstPaint = useFirstPaint();
   const chipParam = useSearchParams().get("c");

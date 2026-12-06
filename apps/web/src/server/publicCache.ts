@@ -6,3 +6,16 @@ export function publicPolicy(seconds: number) {
 export function publicJson(body: unknown, seconds: number) {
   return Response.json(body, { headers: { "cache-control": publicPolicy(seconds) } });
 }
+
+export function splitPriceLifetime(
+  answer: { available?: boolean; questions?: { id?: string }[]; stock?: unknown } | undefined,
+) {
+  const questions = answer?.questions;
+  return answer?.available === true &&
+    answer.stock &&
+    Array.isArray(questions) &&
+    questions.some((q) => q?.id === "tier") &&
+    questions.some((q) => q?.id && q.id !== "tier")
+    ? 60
+    : 0;
+}

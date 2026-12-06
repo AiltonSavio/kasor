@@ -9,7 +9,7 @@ import { useWallet } from "./WalletContext";
 
 export const MAINNET = process.env.NEXT_PUBLIC_NETWORK === "mainnet";
 
-export function useFunds() {
+export function useFunds(active = true) {
   const { wallet, fundedTick, notifyFunded } = useWallet();
   const [reads, setReads] = useKeyedState<
     string | undefined,
@@ -21,7 +21,7 @@ export function useFunds() {
   const [error, setError] = useState<string>();
 
   const read = useCallback(async () => {
-    if (!wallet) return;
+    if (!wallet || !active) return;
     try {
       const { usdcBalance, solBalance } = await import("@/lib/chain");
       const [usdc, lamports] = await withRetries(() =>
@@ -32,7 +32,7 @@ export function useFunds() {
       setReads({ error: BALANCE_UNREAD });
       throw e;
     }
-  }, [wallet, setReads]);
+  }, [wallet, setReads, active]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
   useEffect(() => {

@@ -6,7 +6,8 @@ import { measureRoutes } from "./measure-routes.mjs";
 
 const budgets = {
   // Milliseconds, bytes. The spec gives no time target for Loan or Split.
-  home: { first: 1500, back: 200, js: 2520781 },
+  // Fully settled hosted devnet home in the baseline, including its automatic 3D warm-up.
+  home: { first: 1500, back: 200, js: 2_520_781 },
   pack: { first: 1000, back: 200 },
   predictions: { first: 1500, back: 200, js: 700_000 },
   market: { first: 1500, back: 200, js: 700_000 },
@@ -50,8 +51,10 @@ async function run() {
   let setup,
     cardPath,
     borrowStarted = false;
-  const receipt = (what) =>
-    setup.js(`document.querySelector('a[title="View the ${what} on the explorer"]')?.href`);
+  const receipt = async (what) => {
+    const link = `document.querySelector('a[title="View the ${what} on the explorer"]')`;
+    return (await setup.waitFor(`Boolean(${link})`, 8000)) ? setup.js(`${link}.href`) : undefined;
+  };
   try {
     const measure = async (name, path, ready) => {
       for (const speed of ["full", "4g"]) {
@@ -250,13 +253,14 @@ async function run() {
     cardPath = await setup.js("location.pathname");
     console.log(JSON.stringify({ demoCard: cardPath }));
     if (await setup.js("!!document.querySelector('.rip3d')")) await press(setup, "Skip");
+    console.log(JSON.stringify({ purchase: await receipt("purchase") }));
     await measure("card", cardPath, has(".owned-head .card-title"));
     await measure("cards", "/cards", has(`a.yours-row[href="${cardPath}"]`));
     await press(setup, "Borrow and trade");
     borrowStarted = true;
     await press(setup, "Open long");
     await press(setup, "See your Card");
-    console.log(JSON.stringify({ purchase: await receipt("purchase"), borrow: await receipt("borrow") }));
+    console.log(JSON.stringify({ borrow: await receipt("borrow") }));
     await measure("loan", cardPath, `Boolean(${setup.button("Repay (")})`);
   } finally {
     try {
@@ -265,10 +269,18 @@ async function run() {
           await setup.send("Page.navigate", { url: origin + cardPath });
         await press(setup, "Repay (");
         assert(
-          await setup.waitFor('document.body.innerText.includes("Card returned")', 60000),
+          await setup.waitFor(
+            "[...document.querySelectorAll('h1,h2')].some(el => el.innerText === 'Card returned')",
+            90000,
+          ),
           "Repayment did not finish",
         );
-        console.log(JSON.stringify({ repaid: cardPath, repayment: await receipt("repayment") }));
+        const repayment = await receipt("repayment");
+        assert(
+          repayment && new URL(repayment).searchParams.get("cluster") === "devnet",
+          "Missing devnet repayment receipt",
+        );
+        console.log(JSON.stringify({ repaid: cardPath, repayment }));
       }
     } finally {
       browser.stop();

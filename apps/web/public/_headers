@@ -14,3 +14,11 @@
   Cache-Control: public, max-age=3600, must-revalidate
 /install/*
   Cache-Control: public, max-age=3600, must-revalidate
+/assets/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/coingecko-api.svg
+  Cache-Control: public, max-age=3600, must-revalidate
+/solana-logo.svg
+  Cache-Control: public, max-age=3600, must-revalidate
+/slab-glimmer-otter.webp
+  Cache-Control: public, max-age=3600, must-revalidate

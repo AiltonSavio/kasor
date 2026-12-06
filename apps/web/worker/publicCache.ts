@@ -1,4 +1,4 @@
-import { publicPolicy } from "../src/server/publicCache";
+import { publicPolicy, splitPriceLifetime } from "../src/server/publicCache";
 /** Only route handlers that explicitly opt in can populate the public edge cache. */
 export const marketPath = (path: string) =>
   /^\/api\/pm\/markets(?:\/[1-9A-HJ-NP-Za-km-z]{32,44})?$/.test(path);
@@ -33,14 +33,9 @@ export async function fromEdge(
     const prices = (await answer
       .clone()
       .json()
-      .catch(() => undefined)) as { available?: boolean; questions?: unknown[]; stock?: unknown } | undefined;
-    const complete =
-      prices?.available === true &&
-      Array.isArray(prices.questions) &&
-      prices.questions.length > 0 &&
-      !!prices.stock;
+      .catch(() => undefined)) as Parameters<typeof splitPriceLifetime>[0];
     answer = new Response(answer.body, answer);
-    answer.headers.set("cache-control", publicPolicy(complete ? 60 : 0));
+    answer.headers.set("cache-control", publicPolicy(splitPriceLifetime(prices)));
   }
   const policy = answer.headers.get("cache-control") ?? "";
   if (

@@ -18,6 +18,7 @@ export default async function Page({ params }: { params: Promise<{ code: string 
       view="pack"
       initialPackCode={code}
       catalogueAt={stored?.at ?? 0}
+      catalogueFreshFor={stored ? Math.max(0, stored.at + 55_000 - Date.now()) : 0}
       initialPacks={list ? choices : undefined}
     />
   );

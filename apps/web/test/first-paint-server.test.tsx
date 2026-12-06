@@ -206,3 +206,23 @@ describe("Back to the main page", () => {
     expect(fetch).not.toHaveBeenCalledWith("/api/packs");
   });
 });
+
+it("uses the server's remaining freshness even when the phone clock is five minutes ahead", async () => {
+  const serverNow = Date.now() + 3_600_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(serverNow);
+  const timers = vi.spyOn(window, "setTimeout");
+  try {
+    const { element, html } = await firstHtml();
+    host = parse(html);
+    clock.mockReturnValue(serverNow + 300_000);
+    await act(async () => {
+      root = hydrateRoot(host as HTMLElement, element);
+    });
+    expect(
+      timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 54_000 && delay <= 55_000),
+    ).toBe(true);
+  } finally {
+    timers.mockRestore();
+    clock.mockRestore();
+  }
+});

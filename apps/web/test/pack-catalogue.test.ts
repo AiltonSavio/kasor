@@ -16,6 +16,7 @@ it("serves the shared last good list before rebuilding and preserves it when the
   expect(build).toHaveBeenCalledOnce();
   expect(store.write).not.toHaveBeenCalled();
   expect((await read(store, build, (job) => jobs.push(job)))?.packs).toEqual(packs);
+  expect(jobs).toHaveLength(1);
 });
 
 it("returns immediately on an empty store and shares the first build across requests", async () => {
