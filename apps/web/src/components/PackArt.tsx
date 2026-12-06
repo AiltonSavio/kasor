@@ -19,13 +19,15 @@ const CRIMP = (() => {
   return `polygon(${[...top, ...bottom].join(",")})`;
 })();
 
-export function PackArt({ pack, accent }: { pack: Pack; accent: string }) {
+type Priority = "high" | "low";
+export function PackArt({ pack, accent, priority }: { pack: Pack; accent: string; priority?: Priority }) {
   const [failed, setFailed] = useState(false);
   const category = pack.category.label;
   if (!failed) {
     return (
       <PackFace
         src={packArtFor({ name: pack.name, price: pack.price, category })}
+        priority={priority}
         price={pack.price}
         category={category}
         onError={() => setFailed(true)}
@@ -51,8 +53,10 @@ export function PackFace({
   className,
   style,
   onError,
+  priority,
 }: {
   onError?: () => void;
+  priority?: Priority;
   src: string;
   price: number;
   category?: string;
@@ -68,7 +72,22 @@ export function PackFace({
       aria-hidden="true"
     >
       {/* biome-ignore lint/performance/noImgElement: static pack art, sized by its container */}
-      <img src={src} alt="" draggable={false} onError={onError} />
+      <img
+        src={src}
+        srcSet={
+          src.startsWith("/packs/")
+            ? `${src.replace("/packs/", "/packs/small/")} 300w, ${src} 600w`
+            : undefined
+        }
+        sizes="(max-width: 600px) min(38vw, 150px), 250px"
+        width={PACK_W}
+        height={PACK_H}
+        loading={priority === "low" ? "lazy" : "eager"}
+        fetchPriority={priority}
+        alt=""
+        draggable={false}
+        onError={onError}
+      />
       <svg
         viewBox={`0 0 ${PACK_W} ${PACK_H}`}
         aria-hidden="true"

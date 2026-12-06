@@ -198,21 +198,6 @@ export function App({
   useEffect(() => {
     if (pack) rememberPack(pack.code);
   }, [pack]);
-  const warmName = pack?.name;
-  const warmPrice = pack?.price;
-  const warmCategory = pack?.category.label;
-  useEffect(() => {
-    if (warmPrice === undefined) return;
-    const t = setTimeout(() => {
-      preloadRip3D().catch(() => undefined);
-      packFaceUrl(
-        packArtFor({ name: warmName, price: warmPrice, category: warmCategory }),
-        warmPrice,
-        warmCategory,
-      ).catch(() => undefined);
-    }, 600);
-    return () => clearTimeout(t);
-  }, [warmName, warmPrice, warmCategory]);
   const action = ripAction({
     price: pack?.price,
     hasWallet: wallet !== undefined,
@@ -229,6 +214,14 @@ export function App({
     if (!wallet) {
       openConnect();
       return false;
+    }
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      void preloadRip3D().catch(() => undefined);
+      void packFaceUrl(
+        packArtFor({ ...chosen, category: chosen.category.label }),
+        chosen.price,
+        chosen.category.label,
+      ).catch(() => undefined);
     }
     const run = ++ripRun.current;
     tokenPay.forget();
