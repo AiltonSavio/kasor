@@ -1,3 +1,4 @@
+import { sharedSeconds } from "@/server/catalogueStore";
 import { catalogue } from "@/server/packCatalogue";
 import { publicJson } from "@/server/publicCache";
 
@@ -5,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const list = await catalogue();
-    if (list) return publicJson({ packs: list.packs }, Math.floor((list.at + 55000 - Date.now()) / 1000));
+    if (list) return publicJson({ packs: list.packs }, sharedSeconds(list, Date.now()));
   } catch (error) {
     console.warn("Pack catalogue could not be read", String(error));
   }
