@@ -12,7 +12,9 @@ import { SplitCardSkeleton } from "./Skeletons";
 type Pictured = { address: string; image?: string };
 
 async function cardsOf(code: string, view: "pulls" | "held"): Promise<Pictured[]> {
-  const res = await fetch(`/api/packs/${encodeURIComponent(code)}${view === "pulls" ? "?view=pulls" : ""}`);
+  const res = await fetch(`/api/packs/${encodeURIComponent(code)}${view === "pulls" ? "?view=pulls" : ""}`, {
+    cache: "no-cache",
+  });
   if (!res.ok) return [];
   return ((await res.json()) as { items?: Pictured[] }).items ?? [];
 }

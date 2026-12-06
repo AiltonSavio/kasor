@@ -47,7 +47,7 @@ export function PackCards({ code }: { code: string }) {
   const [contents, setContents] = useState<Contents>();
   useEffect(() => {
     let alive = true;
-    fetch(`/api/packs/${encodeURIComponent(code)}`)
+    fetch(`/api/packs/${encodeURIComponent(code)}`, { cache: "no-cache" })
       .then((r) => (r.ok ? (r.json() as Promise<Contents>) : undefined))
       .then((c) => alive && setContents(c))
       .catch(() => undefined);

@@ -12,6 +12,7 @@ export function fetchCardData(
   return shareInFlight(reading, card, async () => {
     try {
       const res = await doFetch(`/api/cards/${encodeURIComponent(card)}/data`, {
+        cache: "no-cache",
         signal: AbortSignal.timeout(timeoutMs),
       });
       return res.ok ? ((await res.json()) as CardDetails) : undefined;
