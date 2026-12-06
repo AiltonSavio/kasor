@@ -1,5 +1,11 @@
 import { after } from "next/server";
-import { type Catalogue, type CatalogueKeeper, catalogueKeeper, readCatalogue } from "./catalogueStore";
+import {
+  answerPackList,
+  type Catalogue,
+  type CatalogueKeeper,
+  catalogueKeeper,
+  readCatalogue,
+} from "./catalogueStore";
 import { publicCatalogue } from "./host";
 import { evaluatePacks } from "./packs";
 
@@ -41,6 +47,10 @@ const shared = (): CatalogueKeeper | undefined =>
 
 export async function catalogue() {
   return readCatalogue(shared() ?? local, buildCatalogue, after);
+}
+
+export function packListResponse() {
+  return answerPackList(shared() ?? local, buildCatalogue, after);
 }
 
 export async function packsForFirstPaint() {

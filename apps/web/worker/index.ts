@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import app from "../.open-next/worker.js";
 import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
-import { type Catalogue, catalogueKeeper } from "../src/server/catalogueStore";
+import type { Pack } from "../src/lib/packs";
+import { answerPackList, type Catalogue, catalogueKeeper } from "../src/server/catalogueStore";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import type { Namespace, PublicReadsStub } from "../src/server/host";
 import { hitStored, type Limit } from "../src/server/limiter";
@@ -108,6 +109,7 @@ export default {
               ),
             );
         }
+        if (forwarded.method === "GET" && path === "/api/packs") return packList(env, ctx);
         return app.fetch(forwarded, env, ctx);
       },
       shared: (forwarded, read) =>
@@ -136,3 +138,24 @@ export default {
     return answer;
   },
 };
+
+/**
+ * The pack list straight from the shared store, without starting Next: a Worker instance that has not run the app yet
+ * would otherwise load all of it first. Only a visitor handed the rebuild runs the app, after its answer is sent.
+ */
+function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
+  const store = () => env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName("catalogue"));
+  return answerPackList(
+    {
+      read: () => store().catalogue(),
+      built: (list) => store().catalogueBuilt(list),
+      failed: () => store().catalogueFailed(),
+    },
+    async () => {
+      const answer = await app.fetch(new Request("https://kasor.internal/api/internal/catalogue"), env, ctx);
+      if (!answer.ok) throw new Error(`Catalogue build answered ${answer.status}`);
+      return (await answer.json()) as Pack[];
+    },
+    (job) => ctx.waitUntil(job()),
+  );
+}

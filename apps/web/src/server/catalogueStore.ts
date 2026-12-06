@@ -1,4 +1,5 @@
 import type { Pack } from "../lib/packs";
+import { publicJson } from "./publicCache";
 
 export type Catalogue = { at: number; packs: Pack[] };
 type Store = { read(): Promise<Catalogue | undefined>; write(list: Catalogue): Promise<void> };
@@ -91,4 +92,25 @@ export async function readCatalogue(
     });
   }
   return list;
+}
+
+/**
+ * The pack list's answer to a visitor: the stored list at once, shared at the edge for its lifetime, or a 503 that is
+ * never cached. The same answer from the Worker's front door and from the Next route.
+ */
+export async function answerPackList(
+  keeper: CatalogueKeeper,
+  build: () => Promise<Pack[]>,
+  later: Later,
+): Promise<Response> {
+  try {
+    const list = await readCatalogue(keeper, build, later);
+    if (list) return publicJson({ packs: list.packs }, edgeLifetimeSeconds(list, Date.now()));
+  } catch (error) {
+    console.warn("Pack catalogue could not be read", String(error));
+  }
+  return Response.json(
+    { packs: [], error: "Collector Crypt's pack list could not be read." },
+    { status: 503, headers: { "cache-control": "no-store", "retry-after": "2" } },
+  );
 }
