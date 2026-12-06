@@ -11,6 +11,7 @@ import {
   type Transaction,
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { type STANDARD_CORE, STANDARD_LEGACY, STANDARD_PNFT } from "./cardStandard";
 import {
   DRAW_DISCRIMINATOR,
   DRAW_LEGACY_DISCRIMINATOR,
@@ -24,9 +25,9 @@ import {
   getJoinSplitInstructionAsync,
   KASOR_PROGRAM_ADDRESS,
 } from "./generated";
-import { findLegacyAddresses, STANDARD_LEGACY } from "./legacy";
+import { findLegacyAddresses } from "./legacy";
 import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
-import { findPnftAddresses, type STANDARD_CORE, STANDARD_PNFT } from "./pnft";
+import { findPnftAddresses } from "./pnft";
 import { findClaimTokenAddress, findPoolTokenAddress } from "./pool";
 
 const COMPUTE_BUDGET_PROGRAM = address("ComputeBudget111111111111111111111111111111");

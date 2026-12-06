@@ -1,10 +1,10 @@
 import type { Address } from "@solana/kit";
 import {
-  AUTH_RULES_PROGRAM_ADDRESS,
   decodeNamedRuleSet,
   FOUNDATION_RULE_SET_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
-} from "./pnft";
+} from "./cardMetadata";
+import { AUTH_RULES_PROGRAM_ADDRESS } from "./pnft";
 
 /** A simulation's answer. `failedProgram` is the innermost program that failed: the cause, not its callers. */
 export type RuleSetSimulation =

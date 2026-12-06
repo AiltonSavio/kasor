@@ -1,4 +1,5 @@
 export * from "./attempt";
+export * from "./cardMetadata";
 export * from "./cardStandard";
 export * from "./claim";
 export * from "./compressed";

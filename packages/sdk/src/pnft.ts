@@ -10,6 +10,7 @@ import {
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { findPnftMetadataAddress, TOKEN_METADATA_PROGRAM_ADDRESS } from "./cardMetadata";
 import { type CollectorCryptQuote, type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import {
   findConfigPda,
@@ -23,17 +24,8 @@ import {
 } from "./generated";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 
-export const TOKEN_METADATA_PROGRAM_ADDRESS = address("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 export const AUTH_RULES_PROGRAM_ADDRESS = address("auth9SigNpDKz4sJJ1DfCTuZrZNSAgh9sFD3rboVmgg");
-/** The Metaplex Foundation Rule Set, the same address on both clusters. */
-export const FOUNDATION_RULE_SET_ADDRESS = address("eBJLFYPxJmMGKuFwpDWkzxZeUrad92kZRC5BJLpzyT9");
-/** Collector Crypt's pNFT collection, the same address on both clusters. */
-export const COLLECTOR_CRYPT_PNFT_COLLECTION = address("CCryptWBYktukHDQ2vHGtVcmtjXxYzvw8XNVY64YN2Yf");
 const CC_BUYBACK_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
-
-/** `Loan.standard`: 0 is a Metaplex Core asset, 1 a programmable NFT, 2 a legacy NFT (`STANDARD_LEGACY`). */
-export const STANDARD_CORE = 0;
-export const STANDARD_PNFT = 1;
 
 /**
  * Compute-unit limits for the pNFT transactions: the measured use in the tests with the real Token Metadata, Auth Rules and
@@ -66,14 +58,6 @@ async function pda(programAddress: Address, seeds: Seeds): Promise<Address> {
 }
 
 const encode = (a: Address) => getAddressEncoder().encode(a);
-
-export function findPnftMetadataAddress(mint: Address): Promise<Address> {
-  return pda(TOKEN_METADATA_PROGRAM_ADDRESS, [
-    "metadata",
-    encode(TOKEN_METADATA_PROGRAM_ADDRESS),
-    encode(mint),
-  ]);
-}
 
 export function findPnftEditionAddress(mint: Address): Promise<Address> {
   return pda(TOKEN_METADATA_PROGRAM_ADDRESS, [
@@ -124,232 +108,6 @@ export async function findPnftAddresses(input: { card: Address; player: Address 
     playerToken: playerHolding.token,
     playerRecord: playerHolding.record,
   };
-}
-
-/** What the program and the pre-flight read out of a Token Metadata `Metadata` account. */
-export interface PnftMetadata {
-  mint: Address;
-  tokenStandard: number | null;
-  collection: { verified: boolean; key: Address } | null;
-  /** Collection details are present: the Metadata is a collection's own NFT, not a member's. */
-  hasCollectionDetails: boolean;
-  hasProgrammableConfig: boolean;
-  ruleSet: Address | null;
-}
-
-const NAME_MAX = 32;
-const SYMBOL_MAX = 10;
-const URI_MAX = 200;
-const CREATORS_MAX = 5;
-export const TOKEN_STANDARD_PROGRAMMABLE_NFT = 4;
-
-class Reader {
-  private at = 0;
-  private readonly view: DataView;
-  constructor(private readonly data: Uint8Array) {
-    this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  }
-
-  take(n: number): Uint8Array | null {
-    if (this.at + n > this.data.length) return null;
-    const slice = this.data.subarray(this.at, this.at + n);
-    this.at += n;
-    return slice;
-  }
-
-  u8(): number | null {
-    const b = this.take(1);
-    return b ? b[0] : null;
-  }
-
-  u32(): number | null {
-    return this.take(4) ? this.view.getUint32(this.at - 4, true) : null;
-  }
-
-  /** Borsh's `bool` and `Option` tag: only 0 and 1. */
-  flag(): boolean | null {
-    const b = this.u8();
-    return b === 0 ? false : b === 1 ? true : null;
-  }
-
-  key(): Address | null {
-    const b = this.take(32);
-    return b ? getAddressDecoder().decode(b) : null;
-  }
-
-  /** A length-prefixed string of at most `max` bytes that is valid UTF-8, as Borsh requires of a `String`. */
-  skipString(max: number): boolean {
-    const len = this.u32();
-    if (len === null || len > max) return false;
-    const bytes = this.take(len);
-    if (bytes === null) return false;
-    try {
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-}
-
-/**
- * Decodes a `Metadata` account up to and including its programmable configuration, with every length and tag bounded.
- * Mirrors the program's `decode_metadata` and shares its test vectors; `null` for anything either would refuse.
- */
-export function decodePnftMetadata(data: Uint8Array): PnftMetadata | null {
-  const r = new Reader(data);
-  if (r.u8() !== 4) return null;
-  if (!r.take(32)) return null;
-  const mint = r.key();
-  if (!mint) return null;
-  if (!r.skipString(NAME_MAX) || !r.skipString(SYMBOL_MAX) || !r.skipString(URI_MAX)) return null;
-  if (!r.take(2)) return null;
-  const creators = r.flag();
-  if (creators === null) return null;
-  if (creators) {
-    const count = r.u32();
-    if (count === null || count > CREATORS_MAX) return null;
-    for (let i = 0; i < count; i++) {
-      if (!r.take(32) || r.flag() === null || r.u8() === null) return null;
-    }
-  }
-  if (r.flag() === null || r.flag() === null) return null;
-  const nonce = r.flag();
-  if (nonce === null || (nonce && r.u8() === null)) return null;
-  const standardSome = r.flag();
-  if (standardSome === null) return null;
-  let tokenStandard: number | null = null;
-  if (standardSome) {
-    tokenStandard = r.u8();
-    if (tokenStandard === null || tokenStandard > 5) return null;
-  }
-  const collectionSome = r.flag();
-  if (collectionSome === null) return null;
-  let collection: PnftMetadata["collection"] = null;
-  if (collectionSome) {
-    const verified = r.flag();
-    const key = r.key();
-    if (verified === null || !key) return null;
-    collection = { verified, key };
-  }
-  const uses = r.flag();
-  if (uses === null) return null;
-  if (uses) {
-    const method = r.u8();
-    if (method === null || method > 2 || !r.take(16)) return null;
-  }
-  const hasCollectionDetails = r.flag();
-  if (hasCollectionDetails === null) return null;
-  if (hasCollectionDetails) {
-    const variant = r.u8();
-    if (variant === null || variant > 1 || !r.take(8)) return null;
-  }
-  const config = r.flag();
-  if (config === null) return null;
-  if (!config) {
-    return {
-      mint,
-      tokenStandard,
-      collection,
-      hasCollectionDetails,
-      hasProgrammableConfig: false,
-      ruleSet: null,
-    };
-  }
-  if (r.u8() !== 0) return null;
-  const ruleSetSome = r.flag();
-  if (ruleSetSome === null) return null;
-  const ruleSet = ruleSetSome ? r.key() : null;
-  if (ruleSetSome && !ruleSet) return null;
-  return { mint, tokenStandard, collection, hasCollectionDetails, hasProgrammableConfig: true, ruleSet };
-}
-
-/** What a Metadata names as its rule set, read leniently for an exit. */
-export type NamedRuleSet = { kind: "none" } | { kind: "some"; key: Address } | { kind: "unknown" };
-
-/**
- * Walks a `Metadata` account only as far as its rule set, tolerating what `decodePnftMetadata` refuses (string lengths and
- * contents, creators, use methods, anything after the configuration). `unknown` when a tag or a length does not fit, and
- * for a token standard Metaplex does not define: the exit then passes what it has and Token Metadata decides. Mirrors the
- * program's `decode_named_rule_set` and shares its test vectors (`packages/sdk/test/pnft.test.ts`).
- */
-export function decodeNamedRuleSet(data: Uint8Array): NamedRuleSet {
-  const unknown: NamedRuleSet = { kind: "unknown" };
-  const r = new Reader(data);
-  if (r.u8() !== 4) return unknown;
-  if (!r.take(64)) return unknown;
-  for (let i = 0; i < 3; i++) {
-    const len = r.u32();
-    if (len === null || !r.take(len)) return unknown;
-  }
-  if (!r.take(2)) return unknown;
-  const creators = r.flag();
-  if (creators === null) return unknown;
-  if (creators) {
-    const count = r.u32();
-    if (count === null || !r.take(count * 34)) return unknown;
-  }
-  if (!r.take(2)) return unknown;
-  const nonce = r.flag();
-  if (nonce === null || (nonce && !r.take(1))) return unknown;
-  const standard = r.flag();
-  if (standard === null) return unknown;
-  if (standard) {
-    const value = r.u8();
-    if (value === null || value > 5) return unknown;
-  }
-  const collection = r.flag();
-  if (collection === null || (collection && !r.take(33))) return unknown;
-  const uses = r.flag();
-  if (uses === null) return unknown;
-  if (uses) {
-    // The use method is 0 to 2; a value Metaplex does not define may come with another width, so it is not skipped blindly.
-    const method = r.u8();
-    if (method === null || method > 2 || !r.take(16)) return unknown;
-  }
-  const details = r.flag();
-  if (details === null) return unknown;
-  if (details) {
-    const variant = r.u8();
-    if (variant === null || variant > 1 || !r.take(8)) return unknown;
-  }
-  const config = r.flag();
-  if (config === null) return unknown;
-  if (!config) return { kind: "none" };
-  if (r.u8() !== 0) return unknown;
-  const some = r.flag();
-  if (some === null) return unknown;
-  if (!some) return { kind: "none" };
-  const key = r.key();
-  return key ? { kind: "some", key } : unknown;
-}
-
-/**
- * The number of the latest revision in a Metaplex Auth Rules rule set account (devnet 2, mainnet 8 at the time of the spike):
- * byte 0 is the key (1); bytes 1..9 the offset of the revision map; the map is the key (1), a `u32` count N and N `u64`
- * offsets, ascending, the first being 9; the latest revision is N - 1. Throws for anything that is not such an account.
- * The Attestor and the pre-flight refuse a pNFT Draw when this differs from the number reviewed for the cluster.
- */
-export function latestRuleSetRevision(data: Uint8Array): number {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (data.length < 9 || data[0] !== 1) throw new Error("not a rule set account: wrong key or too short");
-  const map = Number(view.getBigUint64(1, true));
-  if (!Number.isSafeInteger(map) || map > data.length)
-    throw new Error("the revision map is past the end of the account");
-  const rest = data.length - map;
-  if (rest < 5 || data[map] !== 1) throw new Error("the revision map has the wrong key or is cut short");
-  const count = view.getUint32(map + 1, true);
-  if (count === 0 || rest !== 5 + 8 * count)
-    throw new Error("the revision map's length does not match its count");
-  let last = -1;
-  for (let i = 0; i < count; i++) {
-    const at = Number(view.getBigUint64(map + 5 + 8 * i, true));
-    if (at < 9 || at >= map || at <= last)
-      throw new Error("the revision offsets are not ascending inside the account");
-    if (i === 0 && at !== 9) throw new Error("the first revision does not start at byte 9");
-    last = at;
-  }
-  return count - 1;
 }
 
 /** Where `cc_buyback`'s policy keeps the account that receives the rent of a closed token account. */

@@ -1,5 +1,10 @@
-import { STANDARD_LEGACY } from "./legacy";
-import { STANDARD_CORE, STANDARD_PNFT } from "./pnft";
+/**
+ * `Loan.standard`: 0 is a Metaplex Core asset, 1 a programmable NFT, 2 a legacy Token Metadata NFT (token standard 0, an
+ * SPL Token mint with no TokenRecord).
+ */
+export const STANDARD_CORE = 0;
+export const STANDARD_PNFT = 1;
+export const STANDARD_LEGACY = 2;
 
 /** Which of the three kinds of asset a Card is. A Loan records it as a number and a Quote names it with a word. */
 export type CardStandard = "core" | "pnft" | "legacy";

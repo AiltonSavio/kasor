@@ -1,6 +1,7 @@
 import { AccountRole, type Address, address, type Instruction, type TransactionSigner } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { findPnftMetadataAddress } from "./cardMetadata";
 import { type CollectorCryptQuote, type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import {
   findConfigPda,
@@ -11,21 +12,10 @@ import {
   getSettleLegacyInstructionAsync,
   KASOR_PROGRAM_ADDRESS,
 } from "./generated";
-import {
-  COLLECTOR_CRYPT_PNFT_COLLECTION,
-  findPnftEditionAddress,
-  findPnftMetadataAddress,
-  findPnftTokenAddress,
-  PNFT_SETTLE_MEMO_MAX_LEN,
-  type PnftMetadata,
-} from "./pnft";
+import { findPnftEditionAddress, findPnftTokenAddress, PNFT_SETTLE_MEMO_MAX_LEN } from "./pnft";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 
 const CC_BUYBACK_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
-
-/** `Loan.standard` of a legacy Token Metadata NFT (token standard 0, an SPL Token mint with no TokenRecord). */
-export const STANDARD_LEGACY = 2;
-export const TOKEN_STANDARD_NON_FUNGIBLE = 0;
 
 /**
  * Compute-unit limits for the legacy transactions: the measured use in the program's tests with mainnet's Token Metadata
@@ -37,21 +27,6 @@ export const LEGACY_DRAW_COMPUTE_UNIT_LIMIT = 200_000;
 export const LEGACY_RECLAIM_COMPUTE_UNIT_LIMIT = 300_000;
 export const LEGACY_SETTLE_COMPUTE_UNIT_LIMIT = 450_000;
 export const LEGACY_FORFEIT_COMPUTE_UNIT_LIMIT = 300_000;
-
-/**
- * Whether a decoded Metadata is a Card `deposit_legacy` accepts: token standard 0, no programmable configuration, no
- * collection details, in Collector Crypt's verified collection. The program also checks the mint and MasterEdition.
- */
-export function isCollectorCryptLegacyCard(metadata: PnftMetadata | null): boolean {
-  return (
-    metadata !== null &&
-    metadata.tokenStandard === TOKEN_STANDARD_NON_FUNGIBLE &&
-    !metadata.hasProgrammableConfig &&
-    !metadata.hasCollectionDetails &&
-    metadata.collection?.verified === true &&
-    metadata.collection.key === COLLECTOR_CRYPT_PNFT_COLLECTION
-  );
-}
 
 function assertLegacyMemo(memo: string): void {
   const length = new TextEncoder().encode(memo).length;
