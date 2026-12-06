@@ -89,6 +89,7 @@ export default {
     env: Env,
     ctx: { waitUntil(work: Promise<unknown>): void },
   ) {
+    const started = Date.now();
     const network = env.NEXT_PUBLIC_NETWORK;
     if (network !== "devnet" && network !== "mainnet") {
       return new Response("NEXT_PUBLIC_NETWORK is not set on this Worker.", { status: 500 });
@@ -136,6 +137,8 @@ export default {
     });
     const answer = new Response(response.body, response);
     answer.headers.set("x-kasor-network", network);
+    if (new URL(request.url).pathname === "/api/packs")
+      answer.headers.append("server-timing", `worker;dur=${Date.now() - started}`);
     return answer;
   },
 };
@@ -144,11 +147,19 @@ export default {
  * The pack list straight from the shared store, without starting Next: a Worker instance that has not run the app yet
  * would otherwise load all of it first. Only a visitor handed the rebuild runs the app, after its answer is sent.
  */
-function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
+async function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
   const store = () => env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName("catalogue"));
-  return answerPackList(
+  let storeMs = 0;
+  const answer = await answerPackList(
     {
-      read: () => store().catalogue(),
+      read: async () => {
+        const started = Date.now();
+        try {
+          return await store().catalogue();
+        } finally {
+          storeMs = Date.now() - started;
+        }
+      },
       built: (list) => store().catalogueBuilt(list),
       failed: () => store().catalogueFailed(),
     },
@@ -159,4 +170,7 @@ function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
     },
     afterAnswer((work) => ctx.waitUntil(work)),
   );
+  const timed = new Response(answer.body, answer);
+  timed.headers.set("server-timing", `store;dur=${storeMs}`);
+  return timed;
 }

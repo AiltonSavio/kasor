@@ -26,6 +26,8 @@ export async function fromEdge(
     const seconds = /\bs-maxage=(\d+)/i.exec(hit.headers.get("cache-control") ?? "")?.[1];
     const response = new Response(hit.body, hit);
     response.headers.set("cache-control", publicPolicy(Number(seconds ?? 0)));
+    // The timings belong to the request that filled the cache, not to this one.
+    response.headers.delete("server-timing");
     return response;
   }
   let answer = await read();

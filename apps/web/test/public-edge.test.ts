@@ -36,6 +36,7 @@ it("retains the shared lifetime on a hit while requiring browsers to revalidate"
         "cache-control": "public, max-age=14400, s-maxage=52, stale-while-revalidate=1",
         age: "8",
         "cf-cache-status": "HIT",
+        "server-timing": "store;dur=180, worker;dur=210",
       },
     },
   );
@@ -46,6 +47,7 @@ it("retains the shared lifetime on a hit while requiring browsers to revalidate"
   );
   expect(response.headers.get("age")).toBe("8");
   expect(response.headers.get("cf-cache-status")).toBe("HIT");
+  expect(response.headers.get("server-timing")).toBeNull();
   expect(await response.json()).toEqual({ packs: [] });
   expect(read).not.toHaveBeenCalled();
 });

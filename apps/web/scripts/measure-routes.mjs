@@ -27,7 +27,7 @@ export async function measureRoutes(origin, market, card, maxMs) {
           const answer = await fetch(new URL(path, origin), { signal: AbortSignal.timeout(10000) });
           status = answer.status;
           headers = Object.fromEntries(
-            ["cache-control", "cf-cache-status"].map((key) => [key, answer.headers.get(key)]),
+            ["cache-control", "cf-cache-status", "server-timing"].map((key) => [key, answer.headers.get(key)]),
           );
           await answer.arrayBuffer();
         } catch {}
