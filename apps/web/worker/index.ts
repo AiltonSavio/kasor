@@ -7,6 +7,7 @@ import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import type { Namespace, PublicReadsStub } from "../src/server/host";
 import { hitStored, type Limit } from "../src/server/limiter";
 import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
+import { afterAnswer } from "./afterAnswer";
 import { serve } from "./entry";
 import { marketAnswers } from "./marketAnswers";
 import { fromEdge, marketPath } from "./publicCache";
@@ -156,6 +157,6 @@ function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
       if (!answer.ok) throw new Error(`Catalogue build answered ${answer.status}`);
       return (await answer.json()) as Pack[];
     },
-    (job) => ctx.waitUntil(job()),
+    afterAnswer((work) => ctx.waitUntil(work)),
   );
 }
