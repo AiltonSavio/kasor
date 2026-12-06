@@ -67,3 +67,36 @@ it("replaces a sold-out pack before the minute expires when its background rebui
     now.mockRestore();
   }
 });
+
+it("starts the rebuild as soon as the edge can no longer hold the list for a whole second", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(54_500);
+  try {
+    const store = { read: async () => ({ at: 0, packs: [] as Pack[] }), write: vi.fn() };
+    const jobs: (() => Promise<unknown>)[] = [];
+    await createCatalogue()(
+      store,
+      async () => [],
+      (job) => jobs.push(job),
+    );
+    expect(jobs).toHaveLength(1);
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it("dates a rebuilt list from when its build started, so the build's own time counts toward its age", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(60_000);
+  try {
+    const store = { read: async () => ({ at: 0, packs: [] as Pack[] }), write: vi.fn() };
+    const jobs: (() => Promise<unknown>)[] = [];
+    const build = async () => {
+      now.mockReturnValue(64_000);
+      return [];
+    };
+    await createCatalogue()(store, build, (job) => jobs.push(job));
+    await jobs[0]?.();
+    expect(store.write).toHaveBeenCalledWith({ packs: [], at: 60_000 });
+  } finally {
+    now.mockRestore();
+  }
+});

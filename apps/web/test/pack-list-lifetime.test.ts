@@ -8,16 +8,25 @@ const { GET } = await import("../src/app/api/packs/route");
 
 afterEach(() => vi.restoreAllMocks());
 
-const policyAt = async (ageMs: number) => {
+const secondsAt = async (ageMs: number) => {
   vi.spyOn(Date, "now").mockReturnValue(list.at + ageMs);
-  return (await GET()).headers.get("cache-control");
+  const policy = (await GET()).headers.get("cache-control") ?? "";
+  return Number(/s-maxage=(\d+)/.exec(policy)?.[1] ?? 0);
 };
 
 it("shares a fresh list at the edge until it is due for a rebuild", async () => {
-  expect(await policyAt(5000)).toBe("public, max-age=0, s-maxage=50, stale-while-revalidate=1");
+  expect(await secondsAt(5000)).toBe(50);
 });
 
-it("keeps sharing a list that is due for a rebuild for a few seconds, so visitors are not sent past the edge while it rebuilds", async () => {
-  expect(await policyAt(54_500)).toBe("public, max-age=0, s-maxage=5, stale-while-revalidate=1");
-  expect(await policyAt(70_000)).toBe("public, max-age=0, s-maxage=5, stale-while-revalidate=1");
+it("while a rebuild is on time, never lets an edge copy outlive the minute a pack list may be shown for, counting the browser's second of revalidation", async () => {
+  // Due at 54 s; a rebuild that lands within 4 s keeps every copy inside the minute.
+  for (let age = 0; age <= 58_000; age += 100) {
+    const seconds = await secondsAt(age);
+    expect(seconds, `at ${age} ms`).toBeGreaterThanOrEqual(1);
+    expect(age / 1000 + seconds + 1, `at ${age} ms`).toBeLessThanOrEqual(60);
+  }
+});
+
+it("keeps sharing a list whose rebuild runs late, a second at a time, so visitors are not all sent past the edge", async () => {
+  expect(await secondsAt(70_000)).toBe(1);
 });

@@ -1,6 +1,7 @@
 import { App } from "@/components/App";
 
 import { nextInCategory } from "@/lib/flow";
+import { freshFor } from "@/server/catalogueStore";
 import { packsForFirstPaint } from "@/server/packCatalogue";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function Page({ params }: { params: Promise<{ code: string 
       view="pack"
       initialPackCode={code}
       catalogueAt={stored?.at ?? 0}
-      catalogueFreshFor={stored ? Math.max(0, stored.at + 55_000 - Date.now()) : 0}
+      catalogueFreshFor={freshFor(stored)}
       initialPacks={list ? choices : undefined}
     />
   );
