@@ -137,4 +137,23 @@ describe("the Worker's front door", () => {
       code: "ORIGIN_UNREACHABLE",
     });
   });
+
+  it("never shares a bet's quote: each one is read fresh and sent no-store, even if the app marks it public", async () => {
+    let shared = 0;
+    const { f, seen } = front({
+      app: async (request) => {
+        seen.push({ by: "app", request });
+        return Response.json({ price: 1 }, { headers: { "cache-control": "public, s-maxage=60" } });
+      },
+      shared: async (_request, read) => {
+        shared++;
+        return read();
+      },
+    });
+    const path = "/api/predict/quote?marketId=m&side=yes&amount=1000000";
+    const answers = [await serve(get(path), f), await serve(get(path), f)];
+    expect(answers.map((a) => a.headers.get("cache-control"))).toEqual(["no-store", "no-store"]);
+    expect(seen).toHaveLength(2);
+    expect(shared).toBe(0);
+  });
 });
