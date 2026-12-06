@@ -44,7 +44,7 @@ export function CardGrid({ code, view }: { code: string; view: "cards" | "pulls"
       try {
         const qs = new URLSearchParams({ view });
         if (after) qs.set("cursor", after);
-        const res = await fetch(`/api/packs/${encodeURIComponent(code)}?${qs}`);
+        const res = await fetch(`/api/packs/${encodeURIComponent(code)}?${qs}`, { cache: "no-cache" });
         if (!res.ok) throw new Error("bad answer");
         const body = (await res.json()) as PageBody;
         if (mine !== generation.current) return;

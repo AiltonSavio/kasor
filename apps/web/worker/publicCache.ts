@@ -21,7 +21,13 @@ export async function fromEdge(
   // Public JSON has no header variants. A request for RSC or a visitor-specific representation never fills this key.
   const key = new Request(request.url);
   const hit = await cache.match(key);
-  if (hit) return hit;
+  if (hit) {
+    // Cache API hits can inherit the zone's four-hour browser TTL. Keep their edge TTL and Age.
+    const seconds = /\bs-maxage=(\d+)/i.exec(hit.headers.get("cache-control") ?? "")?.[1];
+    const response = new Response(hit.body, hit);
+    response.headers.set("cache-control", publicPolicy(Number(seconds ?? 0)));
+    return response;
+  }
   let answer = await read();
   // The independently deployed split origin may predate cache headers.
   if (

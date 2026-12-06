@@ -26,3 +26,26 @@ it("shares a complete split origin answer on the second visit, and retries an in
   expect((await visit()).status).toBe(200);
   expect(read).toHaveBeenCalledTimes(3);
 });
+
+it("retains the shared lifetime on a hit while requiring browsers to revalidate", async () => {
+  const request = new Request("https://kasor.test/api/packs");
+  const stored = Response.json(
+    { packs: [] },
+    {
+      headers: {
+        "cache-control": "public, max-age=14400, s-maxage=52, stale-while-revalidate=1",
+        age: "8",
+        "cf-cache-status": "HIT",
+      },
+    },
+  );
+  const read = vi.fn();
+  const response = await fromEdge(request, read, { match: async () => stored, put: vi.fn() }, vi.fn());
+  expect(response.headers.get("cache-control")).toBe(
+    "public, max-age=0, s-maxage=52, stale-while-revalidate=1",
+  );
+  expect(response.headers.get("age")).toBe("8");
+  expect(response.headers.get("cf-cache-status")).toBe("HIT");
+  expect(await response.json()).toEqual({ packs: [] });
+  expect(read).not.toHaveBeenCalled();
+});

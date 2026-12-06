@@ -154,6 +154,7 @@ export function fetchRecordPicture(
   return shareInFlight(readingPictures, card, async () => {
     try {
       const res = await (deps.fetch ?? fetch)(`/api/cards/${card}/picture`, {
+        cache: "no-cache",
         signal: AbortSignal.timeout(deps.timeoutMs ?? CARD_IMAGE_TIMEOUT_MS),
       });
       const image = res.ok ? ((await res.json()) as { imageUrl?: unknown }).imageUrl : undefined;

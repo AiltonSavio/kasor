@@ -11,7 +11,7 @@ const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 export async function readPacks({ fetch: doFetch = fetch, sleep = pause }: Deps = {}): Promise<Pack[]> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await doFetch("/api/packs");
+      const res = await doFetch("/api/packs", { cache: "no-cache" });
       const body = (await res.json()) as { packs?: Pack[] };
       if (res.ok && body.packs) return body.packs;
       throw new Error("no packs");

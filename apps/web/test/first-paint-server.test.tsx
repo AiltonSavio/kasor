@@ -156,7 +156,7 @@ describe("the Player's own choice is in the first HTML, and nothing changes afte
     expect(before.title).toBe(last.name);
     expect(after).toEqual(before);
     expect(errors).toEqual([]);
-    expect(fetch).not.toHaveBeenCalledWith("/api/packs");
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain("/api/packs");
   });
 
   it("the chip in the address, with the last pack inside it", async () => {
@@ -203,7 +203,7 @@ describe("Back to the main page", () => {
     });
     await act(async () => new Promise((r) => setTimeout(r, 50)));
     expect(title(host)).toBe(opened.name);
-    expect(fetch).not.toHaveBeenCalledWith("/api/packs");
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain("/api/packs");
   });
 });
 
