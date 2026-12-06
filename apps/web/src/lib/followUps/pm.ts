@@ -23,7 +23,7 @@ export const pm: FollowUp<"pm"> = {
     const { DEV_LOAN, MAIN_USDC } = await import("../pm/market");
     if (config.usdcMint !== (network === "devnet" ? DEV_LOAN : MAIN_USDC))
       return { ok: false, message: "The Loan currency cannot fund this market." };
-    const { prepare } = await import("../pm/position");
+    const { prepare } = await import("../pm/orders");
     const { buyOrder } = await import("../pm/bets");
     try {
       await prepare(buyOrder(player, choice.pm, choice.principal));

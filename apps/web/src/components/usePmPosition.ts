@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { LoanRef } from "@/lib/loanRef";
 import { sideWon } from "@/lib/pm/market";
-import { type Position, remember, remembered, submitOrder } from "@/lib/pm/position";
+import { type Position, remember, remembered } from "@/lib/pm/position";
 import { type PositionRead, readPmPosition } from "@/lib/pm/positionRead";
 import { useWallet } from "./WalletContext";
 
@@ -49,6 +49,7 @@ export function usePmPosition(position: Position, loan?: LoanRef, given?: GivenR
     setBusy(true);
     setError("");
     try {
+      const { submitOrder } = await import("@/lib/pm/orders");
       const sig = await submitOrder(wallet, {
         kind: "claim",
         owner: position.owner,

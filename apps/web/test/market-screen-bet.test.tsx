@@ -22,7 +22,7 @@ vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> })
 vi.mock("../src/components/useBetFunding", () => ({
   useBetFunding: () => ({ funding: undefined, reading: false }),
 }));
-vi.mock("../src/lib/pm/position", () => ({ betWithOwnUsdc: mocks.bet }));
+vi.mock("../src/lib/pm/orders", () => ({ betWithOwnUsdc: mocks.bet }));
 vi.mock("../src/components/PmWalletPositions", async () => {
   const { useEffect } = await import("react");
   return {

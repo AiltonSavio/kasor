@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
@@ -8,12 +7,12 @@ import { closesCountdown } from "@/lib/pm/bets";
 import { type MarketCategory, marketDisplay } from "@/lib/pm/display";
 import type { MarketHistory } from "@/lib/pm/history";
 import { type Market, openAt, type PmPick, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
-import { betWithOwnUsdc } from "@/lib/pm/position";
 import { marketPath, PREDICTIONS } from "@/lib/routes";
 import { BetSheet } from "./BetSheet";
 import { Button } from "./Button";
 import { ChanceChart } from "./ChanceChart";
 import { ExplorerLink } from "./ExplorerLink";
+import { IntentLink } from "./IntentLink";
 import { chancePercent, MarketCard, MarketPicture, wholeCents } from "./MarketCard";
 import { MarketPanel } from "./MarketPanel";
 import { PinnedBar } from "./PinnedBar";
@@ -151,11 +150,11 @@ export function MarketView({
   panel?: ReactNode;
 }) {
   const back = (
-    <Link href={PREDICTIONS} className="back-arrow ms-back" aria-label="Back to the markets">
+    <IntentLink href={PREDICTIONS} className="back-arrow ms-back" aria-label="Back to the markets">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
       </svg>
-    </Link>
+    </IntentLink>
   );
   if (state.kind === "missing" || state.kind === "failed")
     return (
@@ -467,6 +466,7 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
     getUsdc: MAINNET ? undefined : () => openAccount(),
     onBet: async (pick: PmPick, amount: bigint) => {
       if (!wallet) throw new Error("No wallet is connected.");
+      const { betWithOwnUsdc } = await import("@/lib/pm/orders");
       const result = await betWithOwnUsdc(wallet, pick, amount);
       if (result.placed || result.maybe) {
         notifyFunded();

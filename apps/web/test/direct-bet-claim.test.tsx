@@ -34,8 +34,10 @@ vi.mock("../src/lib/pm/client", () => ({
     liquidity: 120_000,
   }),
 }));
-vi.mock("../src/lib/pm/position", () => ({
+vi.mock("../src/lib/pm/orders", () => ({
   submitOrder: (wallet: unknown, order: unknown) => submitOrder(wallet, order),
+}));
+vi.mock("../src/lib/pm/position", () => ({
   remember: vi.fn(),
   remembered: () => null,
 }));

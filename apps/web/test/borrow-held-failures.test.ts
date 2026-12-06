@@ -126,7 +126,7 @@ describe("a Card-funded bet that fails once the Card is held (the hosted run of 
   it("the bet's own check names a moved payout as one to choose again", async () => {
     vi.doMock("../src/lib/pm/market", () => ({ DEV_LOAN: "USDC", MAIN_USDC: "USDC" }));
     vi.doMock("../src/lib/pm/bets", () => ({ buyOrder: () => ({}) }));
-    vi.doMock("../src/lib/pm/position", () => ({
+    vi.doMock("../src/lib/pm/orders", () => ({
       prepare: async () => {
         throw new PayoutChanged();
       },
@@ -145,7 +145,7 @@ describe("a Card-funded bet that fails once the Card is held (the hosted run of 
     });
     vi.doUnmock("../src/lib/pm/market");
     vi.doUnmock("../src/lib/pm/bets");
-    vi.doUnmock("../src/lib/pm/position");
+    vi.doUnmock("../src/lib/pm/orders");
   });
 
   it("a send the network refused for another reason says the borrow was refused, and Continue stays", async () => {
