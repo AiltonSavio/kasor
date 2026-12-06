@@ -1,102 +1,104 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
-import { createCatalogue } from "../src/server/catalogueStore";
+import { type Catalogue, catalogueKeeper, readCatalogue } from "../src/server/catalogueStore";
 
-it("serves the shared last good list before rebuilding and preserves it when the rebuild fails", async () => {
-  const packs = [{ code: "pokemon_25" }] as Pack[];
-  const store = { read: async () => ({ at: 1, packs }), write: vi.fn() };
-  const build = vi.fn(async () => {
+afterEach(() => vi.restoreAllMocks());
+
+const packs = [{ code: "pokemon_25" }] as Pack[];
+
+function stored(first?: Catalogue) {
+  let saved = first;
+  return {
+    read: async () => saved,
+    write: vi.fn(async (list: Catalogue) => {
+      saved = list;
+    }),
+  };
+}
+
+/** One visitor's read, with the rebuild it was handed kept to run when the test says. */
+function visitor(keeper: ReturnType<typeof catalogueKeeper>, build: () => Promise<Pack[]>) {
+  const jobs: (() => Promise<unknown>)[] = [];
+  const visit = () => readCatalogue(keeper, build, (job) => jobs.push(job));
+  return { visit, jobs, runJobs: () => Promise.all(jobs.splice(0).map((job) => job())) };
+}
+
+it("answers at once with the last good list while its rebuild is still running", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(50_000);
+  const keeper = catalogueKeeper(stored({ at: 0, packs }));
+  const { visit, runJobs } = visitor(keeper, () => new Promise<Pack[]>(() => undefined));
+  expect((await visit())?.packs).toEqual(packs);
+  void runJobs();
+  expect((await visit())?.packs).toEqual(packs);
+});
+
+it("keeps the last good list when a rebuild fails, and waits before trying again", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(50_000);
+  const store = stored({ at: 0, packs });
+  const keeper = catalogueKeeper(store);
+  const build = vi.fn(async (): Promise<Pack[]> => {
     throw new Error("machine list unavailable");
   });
-  const jobs: (() => Promise<unknown>)[] = [];
-  const read = createCatalogue();
-  expect((await read(store, build, (job) => jobs.push(job)))?.packs).toEqual(packs);
-  expect(build).not.toHaveBeenCalled();
-  await jobs[0]?.();
+  const { visit, jobs, runJobs } = visitor(keeper, build);
+  expect((await visit())?.packs).toEqual(packs);
+  await runJobs();
   expect(build).toHaveBeenCalledOnce();
   expect(store.write).not.toHaveBeenCalled();
-  expect((await read(store, build, (job) => jobs.push(job)))?.packs).toEqual(packs);
+  expect((await visit())?.packs).toEqual(packs);
+  expect(jobs).toHaveLength(0);
+  now.mockReturnValue(55_001);
+  await visit();
   expect(jobs).toHaveLength(1);
 });
 
-it("returns immediately on an empty store and shares the first build across requests", async () => {
-  const packs = [{ code: "pokemon_25" }] as Pack[];
-  let saved: { packs: Pack[]; at: number } | undefined;
-  const store = {
-    read: async () => saved,
-    write: async (next: { packs: Pack[]; at: number }) => {
-      saved = next;
-    },
-  };
+it("hands one rebuild to one visitor: an empty store answers nothing at once and is filled by a single build", async () => {
+  const keeper = catalogueKeeper(stored());
   const build = vi.fn(async () => packs);
-  const jobs: (() => Promise<unknown>)[] = [];
-  const read = createCatalogue();
-  const visit = () => read(store, build, (job) => jobs.push(job));
-  expect(await Promise.all([visit(), visit()])).toEqual([undefined, undefined]);
-  expect(build).not.toHaveBeenCalled();
-  await Promise.all(jobs.map((job) => job()));
+  const { visit, runJobs } = visitor(keeper, build);
+  expect(await Promise.all([visit(), visit(), visit()])).toEqual([undefined, undefined, undefined]);
+  await runJobs();
   expect(build).toHaveBeenCalledOnce();
   expect((await visit())?.packs).toEqual(packs);
 });
 
-it("replaces a sold-out pack before the minute expires when its background rebuild succeeds", async () => {
-  const now = vi.spyOn(Date, "now").mockReturnValue(55000);
-  try {
-    const pack = { code: "pokemon_25" } as Pack;
-    let saved = { packs: [pack], at: 0 };
-    const store = {
-      read: async () => saved,
-      write: async (list: typeof saved) => {
-        saved = list;
-      },
-    };
-    const jobs: (() => Promise<unknown>)[] = [];
-    const visit = () =>
-      read(
-        store,
-        async () => [],
-        (job) => jobs.push(job),
-      );
-    const read = createCatalogue();
-    expect((await visit())?.packs).toEqual([pack]);
-    await jobs[0]?.();
-    now.mockReturnValue(60000);
-    expect((await visit())?.packs).toEqual([]);
-    expect(jobs).toHaveLength(1);
-  } finally {
-    now.mockRestore();
-  }
+it("lets another visitor rebuild when the one that was handed it never reports back", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(40_000);
+  const keeper = catalogueKeeper(stored({ at: 0, packs }));
+  const { visit, jobs } = visitor(keeper, async () => packs);
+  await visit();
+  jobs.length = 0;
+  now.mockReturnValue(45_000);
+  await visit();
+  expect(jobs).toHaveLength(0);
+  now.mockReturnValue(70_001);
+  await visit();
+  expect(jobs).toHaveLength(1);
 });
 
 it("starts the rebuild at its rebuild point, counted in whole seconds as the edge counts", async () => {
-  const now = vi.spyOn(Date, "now").mockReturnValue(39_500);
-  try {
-    const store = { read: async () => ({ at: 0, packs: [] as Pack[] }), write: vi.fn() };
-    const jobs: (() => Promise<unknown>)[] = [];
-    await createCatalogue()(
-      store,
-      async () => [],
-      (job) => jobs.push(job),
-    );
-    expect(jobs).toHaveLength(1);
-  } finally {
-    now.mockRestore();
-  }
+  vi.spyOn(Date, "now").mockReturnValue(39_500);
+  const { visit, jobs } = visitor(catalogueKeeper(stored({ at: 0, packs })), async () => packs);
+  await visit();
+  expect(jobs).toHaveLength(1);
+});
+
+it("replaces a sold-out pack within the minute when its rebuild succeeds", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(40_000);
+  const { visit, runJobs } = visitor(catalogueKeeper(stored({ at: 0, packs })), async () => []);
+  expect((await visit())?.packs).toEqual(packs);
+  await runJobs();
+  now.mockReturnValue(45_000);
+  expect((await visit())?.packs).toEqual([]);
 });
 
 it("dates a rebuilt list from when its build started, so the build's own time counts toward its age", async () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(60_000);
-  try {
-    const store = { read: async () => ({ at: 0, packs: [] as Pack[] }), write: vi.fn() };
-    const jobs: (() => Promise<unknown>)[] = [];
-    const build = async () => {
-      now.mockReturnValue(64_000);
-      return [];
-    };
-    await createCatalogue()(store, build, (job) => jobs.push(job));
-    await jobs[0]?.();
-    expect(store.write).toHaveBeenCalledWith({ packs: [], at: 60_000 });
-  } finally {
-    now.mockRestore();
-  }
+  const store = stored({ at: 0, packs });
+  const { visit, runJobs } = visitor(catalogueKeeper(store), async () => {
+    now.mockReturnValue(64_000);
+    return [];
+  });
+  await visit();
+  await runJobs();
+  expect(store.write).toHaveBeenCalledWith({ packs: [], at: 60_000 });
 });

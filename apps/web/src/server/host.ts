@@ -1,5 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import type { Catalogue } from "./catalogueStore";
+import type { Catalogue, CatalogueRead } from "./catalogueStore";
 import type { DripStore } from "./drip";
 import type { Limit, LimitResult } from "./limiter";
 import type { SharedProbes } from "./probeStore";
@@ -12,7 +12,9 @@ export type SharedObjects = {
 };
 
 export type PublicReadsStub = {
-  catalogue(): Promise<Catalogue | undefined>;
+  catalogue(): Promise<CatalogueRead>;
+  catalogueBuilt(list: Catalogue): Promise<void>;
+  catalogueFailed(): Promise<void>;
   market(path: string): Promise<Response>;
 };
 export type Namespace<T> = { idFromName(name: string): unknown; get(id: unknown): T };

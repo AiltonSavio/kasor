@@ -12,7 +12,7 @@ it("uses the same complete catalogue for first paint even when the shared read t
   const packs = [{ code: "pokemon_25" }] as Pack[];
   read.mockImplementationOnce(async () => {
     await new Promise((r) => setTimeout(r, 110));
-    return { at: Date.now(), packs };
+    return { list: { at: Date.now(), packs }, rebuild: false };
   });
   expect((await packsForFirstPaint())?.packs).toBe(packs);
 });

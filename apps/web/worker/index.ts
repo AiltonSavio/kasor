@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import app from "../.open-next/worker.js";
 import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
-import { type Catalogue, createCatalogue } from "../src/server/catalogueStore";
+import { type Catalogue, catalogueKeeper } from "../src/server/catalogueStore";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import type { Namespace, PublicReadsStub } from "../src/server/host";
 import { hitStored, type Limit } from "../src/server/limiter";
@@ -52,7 +52,10 @@ export class PackProbes extends DurableObject {
 
 /** Shared display data only. One named object owns the last complete catalogue across deploys. */
 export class PublicReads extends DurableObject {
-  private readCatalogue = createCatalogue();
+  private keeper = catalogueKeeper({
+    read: () => this.ctx.storage.get<Catalogue>("catalogue"),
+    write: (list) => this.ctx.storage.put("catalogue", list),
+  });
 
   private marketAnswer = marketAnswers();
 
@@ -64,21 +67,17 @@ export class PublicReads extends DurableObject {
     });
   }
 
+  /** The list, and whether the caller is to rebuild it. The build runs in the caller's Worker, never in this object. */
   catalogue() {
-    const storage = this.ctx.storage;
-    return this.readCatalogue(
-      { read: () => storage.get<Catalogue>("catalogue"), write: (list) => storage.put("catalogue", list) },
-      async () => {
-        const answer = await app.fetch(
-          new Request("https://kasor.internal/api/internal/catalogue"),
-          this.env,
-          this.ctx,
-        );
-        if (!answer.ok) throw new Error(`Catalogue build answered ${answer.status}`);
-        return (await answer.json()) as Catalogue["packs"];
-      },
-      (job) => this.ctx.waitUntil(job()),
-    );
+    return this.keeper.read();
+  }
+
+  catalogueBuilt(list: Catalogue) {
+    return this.keeper.built(list);
+  }
+
+  catalogueFailed() {
+    return this.keeper.failed();
   }
 }
 

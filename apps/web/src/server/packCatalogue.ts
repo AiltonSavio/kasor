@@ -1,16 +1,15 @@
 import { after } from "next/server";
-import { type Catalogue, createCatalogue } from "./catalogueStore";
+import { type Catalogue, type CatalogueKeeper, catalogueKeeper, readCatalogue } from "./catalogueStore";
 import { publicCatalogue } from "./host";
 import { evaluatePacks } from "./packs";
 
-const readLocal = createCatalogue();
 let saved: Catalogue | undefined;
-const memory = {
+const local = catalogueKeeper({
   read: async () => saved,
   write: async (next: Catalogue) => {
     saved = next;
   },
-};
+});
 
 export async function buildCatalogue() {
   const started = Date.now();
@@ -24,8 +23,24 @@ export async function buildCatalogue() {
   return result.packs;
 }
 
+/** The shared object, asked again for each call: a Durable Object stub belongs to the request that made it. */
+function sharedObject() {
+  const object = publicCatalogue();
+  if (!object) throw new Error("this request has no catalogue object");
+  return object;
+}
+
+const shared = (): CatalogueKeeper | undefined =>
+  publicCatalogue()
+    ? {
+        read: () => sharedObject().catalogue(),
+        built: (list) => sharedObject().catalogueBuilt(list),
+        failed: () => sharedObject().catalogueFailed(),
+      }
+    : undefined;
+
 export async function catalogue() {
-  return publicCatalogue()?.catalogue() ?? readLocal(memory, buildCatalogue, after);
+  return readCatalogue(shared() ?? local, buildCatalogue, after);
 }
 
 export async function packsForFirstPaint() {

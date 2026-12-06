@@ -29,34 +29,66 @@ export function edgeLifetimeSeconds(list: Catalogue, now: number) {
 export const freshFor = (list: Catalogue | undefined) =>
   list ? Math.max(0, list.at + REBUILD_AFTER_MS - Date.now()) : 0;
 
-export function createCatalogue() {
+/** A rebuild that has not reported back by then is taken as lost, and the next visitor is handed it. */
+const REBUILD_LEASE_MS = 30_000;
+
+/** What the store answers a visitor: the list, and whether this visitor is the one to rebuild it. */
+export type CatalogueRead = { list: Catalogue | undefined; rebuild: boolean };
+
+/** The side of the store that answers visitors. On Cloudflare it lives in one Durable Object; on a lone server, in memory. */
+export type CatalogueKeeper = {
+  read(): Promise<CatalogueRead>;
+  built(list: Catalogue): Promise<void>;
+  failed(): Promise<void>;
+};
+
+/**
+ * Keeps the last good list and hands its rebuild to one visitor at a time. It never builds itself, so a visitor never
+ * waits behind a build. A failed build leaves the list as it was and backs off before the next one is handed out.
+ */
+export function catalogueKeeper(storage: Store): CatalogueKeeper {
+  let leaseUntil = 0;
   let retryAt = 0;
   let retryMs = 5000;
-  let building: Promise<Catalogue> | undefined;
-  return async (store: Store, build: () => Promise<Pack[]>, later: Later): Promise<Catalogue | undefined> => {
-    const saved = await store.read();
-    const refresh = () => {
-      building ??= (async () => {
-        const at = Date.now();
-        const list = { packs: await build(), at };
-        await store.write(list);
-        retryAt = 0;
-        retryMs = 5000;
-        return list;
-      })()
-        .catch((error) => {
-          retryAt = Date.now() + retryMs;
-          retryMs = Math.min(60_000, retryMs * 2);
-          throw error;
-        })
-        .finally(() => {
-          building = undefined;
-        });
-      return building;
-    };
-    if (Date.now() >= retryAt && (!saved || dueForRebuild(saved, Date.now()))) {
-      later(() => refresh().catch((error) => console.warn("Pack catalogue refresh failed", String(error))));
-    }
-    return saved;
+  return {
+    async read() {
+      const list = await storage.read();
+      const now = Date.now();
+      const rebuild = now >= leaseUntil && now >= retryAt && (!list || dueForRebuild(list, now));
+      if (rebuild) leaseUntil = now + REBUILD_LEASE_MS;
+      return { list, rebuild };
+    },
+    async built(list) {
+      await storage.write(list);
+      leaseUntil = 0;
+      retryAt = 0;
+      retryMs = 5000;
+    },
+    async failed() {
+      leaseUntil = 0;
+      retryAt = Date.now() + retryMs;
+      retryMs = Math.min(60_000, retryMs * 2);
+    },
   };
+}
+
+/** A visitor's read: the stored list at once and, when handed the rebuild, the build after the answer is sent. */
+export async function readCatalogue(
+  keeper: CatalogueKeeper,
+  build: () => Promise<Pack[]>,
+  later: Later,
+): Promise<Catalogue | undefined> {
+  const { list, rebuild } = await keeper.read();
+  if (rebuild) {
+    later(async () => {
+      const at = Date.now();
+      try {
+        await keeper.built({ packs: await build(), at });
+      } catch (error) {
+        console.warn("Pack catalogue refresh failed", String(error));
+        await keeper.failed();
+      }
+    });
+  }
+  return list;
 }
