@@ -58,9 +58,13 @@ describe("a World preview market (ticket 171)", () => {
     expect(subjectArt("nba")).not.toBe(subjectArt("nfl"));
   });
 
-  it("gives Kasor's own markets the real pack art, not a pack face with a price", () => {
-    const own = marketDisplay({ market: "x", title: "Packs bought on 2026-12-06 UTC: more than 300?" }, NOW);
-    expect(own.category).toBe("packs");
-    expect(own.art).toBe("/packs/scene/pokemon-25.webp");
+  it("gives Kasor's own markets a picture of their own subject, never a pack's art", () => {
+    const packs = marketDisplay(
+      { market: "x", title: "Packs bought on 2026-12-06 UTC: more than 300?" },
+      NOW,
+    );
+    const sales = marketDisplay({ market: "y", title: "Pack sales on 2026-12-06 UTC above $12000?" }, NOW);
+    expect(packs.art).toBe("/markets/own-packs.webp");
+    expect(sales.art).toBe("/markets/own-sales.webp");
   });
 });

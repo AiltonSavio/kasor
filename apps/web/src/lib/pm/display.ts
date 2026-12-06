@@ -24,14 +24,17 @@ function shorten(title: string): string {
   return `${(cut > 0 ? room.slice(0, cut) : room.slice(0, -1)).replace(/[\s,;:.-]+$/, "")}${tail}`;
 }
 
-const PACK_ART = "/packs/scene/pokemon-25.webp";
-const SEAL_ART = "/brand/kasor-seal-brass.svg";
+const OWN_ART: Record<Exclude<MarketDisplay["category"], "world">, string> = {
+  sales: "/markets/own-sales.webp",
+  packs: "/markets/own-packs.webp",
+  other: "/brand/kasor-seal-brass.svg",
+};
 
-/** The picture behind a market's card: the real pack art for Kasor's own markets, the subject for an outside one. */
+/** The picture behind a market's card: drawn in outline, of what the market is about. */
 export type ShownMarket = MarketDisplay & { art: string };
 
 function shown(display: MarketDisplay): ShownMarket {
-  return { ...display, art: display.category === "other" ? SEAL_ART : PACK_ART };
+  return { ...display, art: OWN_ART[display.category as keyof typeof OWN_ART] };
 }
 
 export function marketDisplay(

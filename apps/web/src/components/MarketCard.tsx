@@ -18,8 +18,7 @@ export function chancePercent(price: number): string {
   return `${percent}%`;
 }
 
-const artKind = (art: string) =>
-  art.startsWith("/markets/") ? "subject" : art.endsWith(".svg") ? "seal" : "pack";
+const artKind = (art: string) => (art.endsWith(".svg") ? "seal" : "subject");
 
 /** A market's picture: on a card it is the background; on a market's screen and in its sheet it is a round thumbnail. */
 export function MarketPicture({

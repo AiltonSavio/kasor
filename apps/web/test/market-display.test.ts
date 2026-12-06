@@ -24,14 +24,14 @@ describe("a market's short title and category", () => {
     expect(shown("Pack sales on 2026-12-01 UTC above $12000?")).toEqual({
       short: "Packs sold today above $12,000?",
       category: "sales",
-      art: "/packs/scene/pokemon-25.webp",
+      art: "/markets/own-sales.webp",
     });
   });
   it("reads a packs bought market as a number of packs", () => {
     expect(shown("Packs bought on 2026-12-01 UTC: more than 10000?")).toEqual({
       short: "More than 10,000 packs today?",
       category: "packs",
-      art: "/packs/scene/pokemon-25.webp",
+      art: "/markets/own-packs.webp",
     });
   });
   it.each([

@@ -75,11 +75,11 @@ describe("the market card (ticket 171)", () => {
     expect(node.querySelectorAll("li.mk")).toHaveLength(1);
   });
 
-  it("draws Kasor's own market on the real pack art, with no chip and no price printed on it", async () => {
+  it("draws Kasor's own market on its own picture, with no chip and no pack price", async () => {
     await list([own]);
     const card = cards()[0];
     expect(card?.querySelector(".mk-venue")).toBeNull();
-    expect(card?.querySelector(".mk-pic img")?.getAttribute("src")).toBe("/packs/scene/pokemon-25.webp");
+    expect(card?.querySelector(".mk-pic img")?.getAttribute("src")).toBe("/markets/own-packs.webp");
     expect(card?.textContent).not.toContain("$25");
     expect(card?.querySelector(".mk-pouch")).toBeNull();
   });
