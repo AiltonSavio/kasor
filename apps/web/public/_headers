@@ -1,0 +1,24 @@
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+/packs/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/vault/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/brand/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/guide/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/predictions/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/rip/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/install/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/assets/*
+  Cache-Control: public, max-age=3600, must-revalidate
+/coingecko-api.svg
+  Cache-Control: public, max-age=3600, must-revalidate
+/solana-logo.svg
+  Cache-Control: public, max-age=3600, must-revalidate
+/slab-glimmer-otter.webp
+  Cache-Control: public, max-age=3600, must-revalidate

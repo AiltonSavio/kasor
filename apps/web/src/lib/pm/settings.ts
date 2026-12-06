@@ -1,5 +1,5 @@
 import { NETWORK, RPC_URL } from "../config";
-import { connect } from "./client";
+
 export const builder = process.env.NEXT_PUBLIC_PM_CREATOR;
 export const rpcEndpoint = (
   rpc: string = RPC_URL,
@@ -15,4 +15,6 @@ export function memoClient<T>(make: () => Promise<T>): () => Promise<T> {
     return made;
   };
 }
-export const marketClient = memoClient(() => connect(NETWORK, rpcEndpoint()));
+export const marketClient = memoClient(async () =>
+  (await import("./client")).connect(NETWORK, rpcEndpoint()),
+);

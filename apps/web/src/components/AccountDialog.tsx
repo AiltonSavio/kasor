@@ -12,7 +12,7 @@ import { useWallet } from "./WalletContext";
 
 export function AccountDialog() {
   const { wallet, chooseWallet, accountOpen, accountShowsAddress, closeAccount } = useWallet();
-  const { balance, busy, error, starter, faucet, fundingAction, faucetAmount } = useFunds();
+  const { balance, busy, error, starter, faucet, fundingAction, faucetAmount } = useFunds(accountOpen);
   const [menu, dispatch] = useReducer(accountMenuReducer, initialMenu);
 
   useEffect(() => {

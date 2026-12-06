@@ -179,12 +179,7 @@ async function readJson(url: string, fetchFn: typeof fetch, timeoutMs: number): 
   }
 }
 
-async function getJson(url: string, fetchFn: typeof fetch, timeoutMs: number): Promise<unknown> {
-  const read = await readJson(url, fetchFn, timeoutMs);
-  return "json" in read ? read.json : undefined;
-}
-
-function keptRecord(key: string, now: number): { record: unknown } | undefined {
+function keptRecord(key: string, now: number): { record: unknown; until: number } | undefined {
   const hit = records.get(key);
   if (!hit) return undefined;
   if (now >= hit.until) {
@@ -230,6 +225,16 @@ async function cardRecord(card: string, deps: Deps): Promise<unknown> {
   });
 }
 
+function recordSeconds(card: string, deps: Deps) {
+  const hit = records.get(`${deps.network ?? NETWORK}|${card}`);
+  return hit ? Math.max(0, Math.floor((hit.until - (deps.now ?? Date.now)()) / 1000)) : 0;
+}
+
+export async function cardPictureRead(card: string, deps: Deps = {}) {
+  const imageUrl = await cardPicture(card, deps);
+  return { imageUrl, seconds: imageUrl ? recordSeconds(card, deps) : 0 };
+}
+
 export async function cardPicture(card: string, deps: Deps = {}): Promise<string | undefined> {
   return recordPicture(rec(await cardRecord(card, deps)));
 }
@@ -239,22 +244,29 @@ export async function cardFacts(card: string, deps: Deps = {}): Promise<CardFact
 }
 
 export async function cardDetails(card: string, deps: Deps = {}): Promise<CardDetails> {
+  return (await cardDetailsRead(card, deps)).details;
+}
+
+export async function cardDetailsRead(card: string, deps: Deps = {}) {
   const network = deps.network ?? NETWORK;
   const now = (deps.now ?? Date.now)();
   const hit = cache.get(`${network}|${card}`);
-  if (hit && now - hit.at < TTL_MS) return hit.details;
+  if (hit && now - hit.at < TTL_MS)
+    return { details: hit.details, seconds: Math.floor((hit.at + TTL_MS - now) / 1000) };
   const known = keptRecord(`${network}|${card}`, now);
-  if (known && !known.record) return { facts: [] };
+  if (known && !known.record) return { details: { facts: [] }, seconds: 0 };
   const [record, market] = await Promise.all([
     cardRecord(card, deps),
-    getJson(
+    readJson(
       `${recordUrl(card, network)}/market`,
       deps.fetchFn ?? fetch,
       deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS,
     ),
   ]);
-  if (!record) return { facts: [] };
-  const details = detailsFromRecords(record, market, network);
-  cache.set(`${network}|${card}`, { at: now, details });
-  return details;
+  if (!record) return { details: { facts: [] }, seconds: 0 };
+  const details = detailsFromRecords(record, "json" in market ? market.json : undefined, network);
+  if ("missing" in market && market.missing === "unread") return { details, seconds: 0 };
+  const seconds = recordSeconds(card, deps);
+  cache.set(`${network}|${card}`, { at: (deps.now ?? Date.now)() + seconds * 1000 - TTL_MS, details });
+  return { details, seconds };
 }

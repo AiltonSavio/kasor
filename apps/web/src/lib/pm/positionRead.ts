@@ -1,5 +1,3 @@
-import { PublicKey } from "@solana/web3.js";
-import { balance, readMarket } from "./client";
 import { yesPrice } from "./market";
 import type { Position } from "./position";
 import { marketClient } from "./settings";
@@ -17,7 +15,11 @@ export async function readPmPosition(
   position: Pick<Position, "market" | "owner" | "side">,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<PositionRead> {
-  const c = await marketClient();
+  const [{ balance, readMarket }, { PublicKey }, c] = await Promise.all([
+    import("./client"),
+    import("@solana/web3.js"),
+    marketClient(),
+  ]);
   const key = new PublicKey(position.market);
   const m = await c.fetchMarket(key);
   if (!m) throw new Error("Market unavailable.");
@@ -28,7 +30,8 @@ export async function readPmPosition(
   );
   const market = readMarket(key, m);
   const winning = position.side === "yes" ? 1 : 2;
-  const yes = yesPrice(market, nowSeconds);
+  // Keep the last tradable price until the market publishes its winner.
+  const yes = yesPrice(market, Math.min(nowSeconds, market.end - 1));
   const price = position.side === "yes" ? yes : 1 - yes;
   return {
     title: market.title,

@@ -9,7 +9,8 @@ declare module "cloudflare:workers" {
     setAlarm(at: number): Promise<void>;
   };
   export abstract class DurableObject {
-    protected ctx: { storage: DurableStorage };
+    protected ctx: { storage: DurableStorage; waitUntil(work: Promise<unknown>): void };
+    protected env: unknown;
   }
 }
 

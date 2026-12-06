@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { buildFaucetTransaction, sendAndConfirm, solBalance, usdcBalance } from "@/lib/chain";
 import { FAUCET_USDC } from "@/lib/config";
-import { describeFundsError } from "@/lib/flow";
 import { onPlayerReturns } from "@/lib/onReturn";
 import { withRetries } from "@/lib/rpcRetry";
 import { useKeyedState } from "@/lib/useKeyedState";
@@ -11,7 +9,7 @@ import { useWallet } from "./WalletContext";
 
 export const MAINNET = process.env.NEXT_PUBLIC_NETWORK === "mainnet";
 
-export function useFunds() {
+export function useFunds(active = true) {
   const { wallet, fundedTick, notifyFunded } = useWallet();
   const [reads, setReads] = useKeyedState<
     string | undefined,
@@ -23,8 +21,9 @@ export function useFunds() {
   const [error, setError] = useState<string>();
 
   const read = useCallback(async () => {
-    if (!wallet) return;
+    if (!wallet || !active) return;
     try {
+      const { usdcBalance, solBalance } = await import("@/lib/chain");
       const [usdc, lamports] = await withRetries(() =>
         Promise.all([usdcBalance(wallet.address), solBalance(wallet.address)]),
       );
@@ -33,7 +32,7 @@ export function useFunds() {
       setReads({ error: BALANCE_UNREAD });
       throw e;
     }
-  }, [wallet, setReads]);
+  }, [wallet, setReads, active]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `fundedTick` is the signal to read the balances again
   useEffect(() => {
@@ -50,6 +49,7 @@ export function useFunds() {
       setReads((was) => (was?.error ? { error: was.error } : undefined));
       notifyFunded();
     } catch (e) {
+      const { describeFundsError } = await import("@/lib/flow");
       setError(describeFundsError(e));
     } finally {
       setBusy(false);
@@ -67,6 +67,7 @@ export function useFunds() {
   const faucet = () =>
     run(async () => {
       if (!wallet) return;
+      const { buildFaucetTransaction, sendAndConfirm } = await import("@/lib/chain");
       const signed = await wallet.signTransaction(await buildFaucetTransaction(wallet.address, FAUCET_USDC));
       await sendAndConfirm(signed);
     });

@@ -2,8 +2,6 @@
 
 import type { Wallet } from "@wallet-standard/base";
 import { useCallback, useEffect, useState } from "react";
-import { solBalance, usdcBalance } from "@/lib/chain";
-import { describeError } from "@/lib/flow";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import { MOBILE_WALLET_NAME, phoneWalletPromptsClosed } from "@/lib/wallet/phone";
 import { connectSheet, walletRows } from "@/lib/wallet/rows";
@@ -30,22 +28,23 @@ export function ConnectDialog() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
+    if (!connectOpen) return;
     setWallets(listStandardWallets());
     const off = onWalletsChange(() => setWallets(listStandardWallets()));
     // Only an Android browser can reach the phone's wallets, so only it loads the adapter; it lists through `register`.
     if (/android/i.test(navigator.userAgent))
       void import("@/lib/wallet/mobile").then((m) => m.registerMobileWallet());
     return off;
-  }, []);
+  }, [connectOpen]);
   useEffect(() => {
-    if (!DEV_WALLET_ENABLED) return;
+    if (!connectOpen || !DEV_WALLET_ENABLED) return;
     fetch("/api/dev-wallet")
       .then((r) => (r.ok ? (r.json() as Promise<{ address: string | null }>) : { address: null }))
       .then(
         (body) => setDevAvailable(Boolean(body.address)),
         () => setDevAvailable(false),
       );
-  }, []);
+  }, [connectOpen]);
   useEffect(() => {
     if (!connectOpen) setError(undefined);
   }, [connectOpen]);
@@ -59,7 +58,7 @@ export function ConnectDialog() {
         chooseWallet(await connector());
       } catch (e) {
         if (stepAside) await phoneWalletPromptsClosed();
-        setError(describeError(e));
+        setError((await import("@/lib/flow")).describeError(e));
         if (stepAside) openConnect();
       } finally {
         setBusy(false);
@@ -77,6 +76,7 @@ export function ConnectDialog() {
       const demo = await openDemoWallet();
       chooseWallet(demo);
       setStarterFor(demo.address);
+      const { usdcBalance, solBalance } = await import("@/lib/chain");
       const [usdc, lamports] = await Promise.all([usdcBalance(demo.address), solBalance(demo.address)]);
       if (usdc === 0n && lamports === 0n) {
         const { requestStarterFunds } = await import("@/lib/drip");
@@ -92,7 +92,7 @@ export function ConnectDialog() {
       }
     } catch (e) {
       setStarterFor(undefined);
-      setError(describeError(e));
+      setError((await import("@/lib/flow")).describeError(e));
     } finally {
       setBusy(false);
     }

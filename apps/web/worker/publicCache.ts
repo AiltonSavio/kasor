@@ -1,0 +1,55 @@
+import { publicPolicy, splitPriceLifetime } from "../src/server/publicCache";
+/** Only route handlers that explicitly opt in can populate the public edge cache. */
+export const marketPath = (path: string) =>
+  /^\/api\/pm\/markets(?:\/[1-9A-HJ-NP-Za-km-z]{32,44})?$/.test(path);
+export function sharedPath(path: string) {
+  return (
+    marketPath(path) ||
+    path === "/api/split/prices" ||
+    /^\/api\/packs(?:\/[a-zA-Z0-9_]+)?$/.test(path) ||
+    /^\/api\/pm\/markets\/[1-9A-HJ-NP-Za-km-z]{32,44}\/history$/.test(path) ||
+    /^\/api\/cards\/[1-9A-HJ-NP-Za-km-z]{32,44}\/(data|picture)$/.test(path)
+  );
+}
+
+export async function fromEdge(
+  request: Request,
+  read: () => Promise<Response>,
+  cache: Pick<Cache, "match" | "put">,
+  later: (work: Promise<unknown>) => void,
+) {
+  // Public JSON has no header variants. A request for RSC or a visitor-specific representation never fills this key.
+  const key = new Request(request.url);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  let answer = await read();
+  // The independently deployed split origin may predate cache headers.
+  if (
+    new URL(key.url).pathname === "/api/split/prices" &&
+    answer.ok &&
+    !answer.headers.has("cache-control") &&
+    answer.headers.get("content-type")?.startsWith("application/json")
+  ) {
+    const prices = (await answer
+      .clone()
+      .json()
+      .catch(() => undefined)) as Parameters<typeof splitPriceLifetime>[0];
+    answer = new Response(answer.body, answer);
+    answer.headers.set("cache-control", publicPolicy(splitPriceLifetime(prices)));
+  }
+  const policy = answer.headers.get("cache-control") ?? "";
+  if (
+    answer.status === 200 &&
+    /\bpublic\b/.test(policy) &&
+    /\bs-maxage=[1-9]/.test(policy) &&
+    answer.headers.get("content-type")?.startsWith("application/json") &&
+    !answer.headers.has("set-cookie")
+  ) {
+    later(
+      cache
+        .put(key, answer.clone())
+        .catch((error) => console.warn("Public cache write failed", String(error))),
+    );
+  }
+  return answer;
+}

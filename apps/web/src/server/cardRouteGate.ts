@@ -14,7 +14,7 @@ export function createCardRouteGate(options: { max?: number; now?: () => number 
     if (limit.ok) return undefined;
     return Response.json(
       { error: limitMessage(limit.retryAfterSecs) },
-      { status: 429, headers: { "retry-after": String(limit.retryAfterSecs) } },
+      { status: 429, headers: { "retry-after": String(limit.retryAfterSecs), "cache-control": "no-store" } },
     );
   };
 }

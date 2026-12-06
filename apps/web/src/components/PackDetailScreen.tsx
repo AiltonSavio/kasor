@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import { accentFor, type Pack } from "@/lib/packs";
@@ -13,7 +13,6 @@ import { PackFacts } from "./PackFacts";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
-import { preloadRip3D } from "./rip3d/Rip3D";
 import { SiteHeader } from "./SiteHeader";
 import { PackPageSkeleton } from "./Skeletons";
 import { SplitCard } from "./SplitCard";
@@ -68,10 +67,6 @@ export function PackDetailScreen({
     }
     return () => watcher.disconnect();
   }, [page, shown]);
-  useEffect(() => {
-    if (!pack || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    preloadRip3D().catch(() => undefined);
-  }, [pack]);
   return (
     <div className="page pack-page" ref={setPage}>
       <SiteHeader />
@@ -83,13 +78,13 @@ export function PackDetailScreen({
         </Link>
       </div>
       {pack ? (
-        <main className="pack-page-main">
+        <main className={questions?.length === 0 ? "pack-page-main" : "pack-page-main with-split"}>
           <h1 className="pack-title">{pack.name}</h1>
           <PackFacts pack={pack} />
           <PackBorrow pack={pack} />
           <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
             <div className="pack-page-art">
-              <PackArt pack={pack} accent={accentFor(pack.price)} />
+              <PackArt pack={pack} priority="high" accent={accentFor(pack.price)} />
             </div>
           </VaultStage>
           <SplitCard pack={pack} questions={questions} />
@@ -110,7 +105,7 @@ export function PackDetailScreen({
           </PinnedBar>
         </main>
       ) : (
-        <main className="pack-page-main">
+        <main className={questions?.length === 0 ? "pack-page-main" : "pack-page-main with-split"}>
           {loading ? (
             <PackPageSkeleton showSplit={questions?.length !== 0} />
           ) : (

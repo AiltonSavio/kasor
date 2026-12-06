@@ -70,13 +70,20 @@ const useFirstPaint = () =>
     () => true,
   );
 
+// This tab keeps the monotonic refresh deadline across Back navigation.
+let seenCatalogue: { at: number; due: number } | undefined;
+
 export function App({
   initialPackCode,
+  catalogueAt,
+  catalogueFreshFor = 0,
   initialPacks,
   lastPack,
   view = "carousel",
 }: {
   initialPackCode?: string;
+  catalogueAt?: number;
+  catalogueFreshFor?: number;
   initialPacks?: Pack[];
   lastPack?: string;
   view?: "carousel" | "pack";
@@ -99,7 +106,46 @@ export function App({
   useLayoutEffect(() => {
     setShareExpected(expectShare(browserStore(), wallet?.address));
   }, [wallet]);
-  const [packs, setPacks] = useState<Pack[] | undefined>(initialPacks);
+  const [readPacksList, setPacks] = useState<Pack[] | undefined>(initialPacks);
+  const [refused, setRefused] = useState<{ code: string; until: number }>();
+  const packs = useMemo(
+    () =>
+      refused && Date.now() < refused.until
+        ? readPacksList?.filter((p) => p.code !== refused.code)
+        : readPacksList,
+    [readPacksList, refused],
+  );
+  const retry = useRef({ at: -1, delay: 2000 });
+  useEffect(() => {
+    if (initialPacks) setPacks(initialPacks);
+  }, [initialPacks]);
+  useEffect(() => {
+    if (catalogueAt === undefined) return;
+    const observed = performance.now() + catalogueFreshFor;
+    if (!seenCatalogue || catalogueAt > seenCatalogue.at) seenCatalogue = { at: catalogueAt, due: observed };
+    else if (catalogueAt === seenCatalogue.at) seenCatalogue.due = Math.min(seenCatalogue.due, observed);
+    const due = seenCatalogue.at === catalogueAt ? seenCatalogue.due : 0;
+    if (retry.current.at !== catalogueAt) retry.current = { at: catalogueAt, delay: 2000 };
+    let timer: number;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      timer = window.setTimeout(
+        () => {
+          router.refresh();
+          retry.current.delay = Math.min(60_000, retry.current.delay * 2);
+          schedule();
+        },
+        Math.max(retry.current.delay, due - performance.now()),
+      );
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [catalogueAt, catalogueFreshFor, router]);
   const [packsError, setPacksError] = useState(false);
   const firstPaint = useFirstPaint();
   const chipParam = useSearchParams().get("c");
@@ -144,7 +190,7 @@ export function App({
       setPacksError(true);
     }
   }, [initialPackCode]);
-  const served = useRef(initialPacks !== undefined && firstPaint);
+  const served = useRef(catalogueAt !== undefined || initialPacks !== undefined);
   useEffect(() => {
     if (!served.current) void loadPacks();
   }, [loadPacks]);
@@ -172,7 +218,12 @@ export function App({
 
   const shown = useMemo(() => (packs ? filterPacks(packs, chip) : undefined), [packs, chip]);
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
-  const pack = shown ? chosenPack(shown, selected, lastIndex.current) : undefined;
+  const pack =
+    view === "pack"
+      ? packs?.find((p) => p.code === initialPackCode)
+      : shown
+        ? chosenPack(shown, selected, lastIndex.current)
+        : undefined;
   const index = pack && shown ? shown.indexOf(pack) : 0;
   lastIndex.current = index;
   const setIndex = (next: number) => {
@@ -193,21 +244,6 @@ export function App({
   useEffect(() => {
     if (pack) rememberPack(pack.code);
   }, [pack]);
-  const warmName = pack?.name;
-  const warmPrice = pack?.price;
-  const warmCategory = pack?.category.label;
-  useEffect(() => {
-    if (warmPrice === undefined) return;
-    const t = setTimeout(() => {
-      preloadRip3D().catch(() => undefined);
-      packFaceUrl(
-        packArtFor({ name: warmName, price: warmPrice, category: warmCategory }),
-        warmPrice,
-        warmCategory,
-      ).catch(() => undefined);
-    }, 600);
-    return () => clearTimeout(t);
-  }, [warmName, warmPrice, warmCategory]);
   const action = ripAction({
     price: pack?.price,
     hasWallet: wallet !== undefined,
@@ -224,6 +260,14 @@ export function App({
     if (!wallet) {
       openConnect();
       return false;
+    }
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      void preloadRip3D().catch(() => undefined);
+      void packFaceUrl(
+        packArtFor({ ...chosen, category: chosen.category.label }),
+        chosen.price,
+        chosen.category.label,
+      ).catch(() => undefined);
     }
     const run = ++ripRun.current;
     tokenPay.forget();
@@ -277,12 +321,7 @@ export function App({
         refuse(message);
         setRefusal(message);
         setOffer(packs ? nextInCategory(packs, chosen.code) : undefined);
-        void fetch("/api/packs", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code: chosen.code, refusal: e.refusal }),
-        }).catch(() => undefined);
-        void loadPacks();
+        setRefused({ code: chosen.code, until: Date.now() + 60_000 });
       } else {
         refuse(e instanceof PackStillOpening ? e.message : describeError(e));
         setError(e instanceof PackStillOpening ? e : describeError(e));

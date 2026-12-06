@@ -117,6 +117,7 @@ type Deps = {
   fetchFn?: typeof fetch;
   limiter?: Limiter;
   store?: PageStore<AnyPage>;
+  onFreshFor?: (seconds: number) => void;
   background?: (work: Promise<unknown>) => void;
 };
 
@@ -208,6 +209,7 @@ async function cached<T extends PackCard>(
   const now = (deps.now ?? Date.now)();
   deps = { ...deps, store: deps.store ?? sharedPages() };
   const hit = await newestCopy(key, now, deps.store);
+  if (hit && now - hit.at < STALE_MS) deps.onFreshFor?.(Math.floor((hit.at + TTL_MS - now) / 1000));
   if (hit && now - hit.at < TTL_MS) return hit.page as Page<T>;
   if (hit && now - hit.at < STALE_MS) {
     const tried = failedAt.get(key);

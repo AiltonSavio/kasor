@@ -304,7 +304,12 @@ export function PackCarousel({
                 <div className="vault-case">
                   <div className="vault-pack">
                     <div className="pack-float">
-                      <PackArt pack={pack} accent={accents[i] ?? "#fdb52a"} />
+                      <PackArt
+                        pack={pack}
+                        priority={i === index ? "high" : "low"}
+                        sizes="min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)"
+                        accent={accents[i] ?? "#fdb52a"}
+                      />
                     </div>
                   </div>
                 </div>

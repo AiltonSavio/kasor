@@ -1166,6 +1166,18 @@ a.btn {
   opacity: calc(0.36 + 0.64 * var(--near));
 }
 
+@media (max-width: 600px) {
+  .stage-floor {
+    background-image: url("/vault/small/ground.webp");
+  }
+  .vault-beam {
+    background-image: url("/vault/small/spot.webp");
+  }
+  .vault-case::before {
+    background-image: url("/vault/small/case.webp");
+  }
+}
+
 .vault-case::after {
   content: "";
   position: absolute;
@@ -2732,7 +2744,7 @@ button.back-arrow {
   width: var(--art-w);
 }
 
-.pack-page-main:has(.split-card) .pack-stage {
+.pack-page-main.with-split .pack-stage {
   --art-peek: 64px;
 }
 

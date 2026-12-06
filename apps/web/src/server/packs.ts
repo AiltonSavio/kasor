@@ -33,9 +33,10 @@ export async function probeMachine(
   code: string,
   fetchFn: typeof fetch = fetch,
   limiter: Limiter = probeLimiter,
+  maxWaitMs?: number,
 ): Promise<boolean | undefined> {
   try {
-    await limiter.acquire();
+    await limiter.acquire(maxWaitMs);
     const res = await fetchFn(`${CC_API}/api/generatePack`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -79,6 +80,7 @@ export async function evaluatePacks(
     limiter?: Limiter;
     background?: (work: Promise<unknown>) => void;
     network?: Network;
+    requireStatus?: boolean;
     coreVerdict?: (pack: Pack) => Promise<CoreVerdict | undefined>;
     isCoreMachine?: (code: string) => Promise<boolean | undefined>;
     probes?: () => SharedProbes | undefined;
@@ -90,13 +92,14 @@ export async function evaluatePacks(
   const policy = packPolicy(network);
   const now = (options.now ?? Date.now)();
   const shared = policy.probe ? (options.probes ?? (() => sharedObjects()?.probes))() : undefined;
-  if (shared) learn(await shared.read().catch(() => undefined));
+  if (shared) learn(options.requireStatus ? await shared.read() : await shared.read().catch(() => undefined));
   const fetchFn = options.fetchFn ?? fetch;
   const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Collector Crypt's machine list answered ${res.status}`);
   const body = await res.json();
   const stock = options.stock ?? (await stockSource());
   const list = listableMachines(body, network, (code) => stock.stock(code));
+  let capabilities: ReturnType<typeof attestorCapabilities> | undefined;
   const verdictOf =
     options.coreVerdict ??
     (options.isCoreMachine
@@ -105,7 +108,8 @@ export async function evaluatePacks(
           return core === undefined ? undefined : { shown: core, share: core ? 1 : 0, method: "pulls" };
         }
       : async (pack: Pack) => {
-          const { pnft: pnftEnabled, legacy: legacyEnabled } = await attestorCapabilities();
+          capabilities ??= attestorCapabilities();
+          const { pnft: pnftEnabled, legacy: legacyEnabled } = await capabilities;
           return (
             (legacyEnabled ? undefined : checkedInVerdict(network, pack.code, pnftEnabled)) ??
             machineVerdict(
@@ -116,11 +120,13 @@ export async function evaluatePacks(
         });
   const closed = await readClosed(fetchFn);
   const verdicts = new Map<string, CoreVerdict>();
+  if (!closed && options.requireStatus) throw new Error("Collector Crypt machine status is unavailable");
   let complete = true;
   const rippable = new Set<string>();
   const check = async (pack: Pack) => {
     const verdict = await verdictOf(pack);
     if (verdict === undefined || verdict.shown === undefined) {
+      if (options.requireStatus) console.warn("Pack eligibility unavailable", pack.code);
       complete = false;
       return;
     }
@@ -136,7 +142,9 @@ export async function evaluatePacks(
     if (!needsProbe(known, now)) return;
     if (!probing.has(pack.code)) {
       probing.add(pack.code);
-      const work = probeMachine(pack.code, fetchFn, options.limiter)
+      // A machine first becomes an offer once it passes its probe. Previously refused machines stay
+      // closed while that discovery runs under its separate hourly budget.
+      const work = probeMachine(pack.code, fetchFn, options.limiter, options.requireStatus ? 0 : undefined)
         .then((answer) => {
           if (persist)
             logProbe(network, pack.code, answer === undefined ? "unknown" : answer ? "rips" : "empty or off");

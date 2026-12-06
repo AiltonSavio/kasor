@@ -35,7 +35,10 @@ await tab.send("Network.enable");
 
 const WATCH = `(() => {
   if (window.__paint) return;
-  const p = (window.__paint = { frames: [] });
+  const p = (window.__paint = { frames: [], shifts: [] });
+  new PerformanceObserver(list => {
+    for(const e of list.getEntries()) if (!e.hadRecentInput) p.shifts.push({value:e.value, nodes:e.sources.map(s=>s.node?.className)});
+  }).observe({type:"layout-shift",buffered:true});
   const box = (el) => {
     if (!el) return null;
     const r = el.getBoundingClientRect();
@@ -84,10 +87,12 @@ async function load(path) {
   await sleep(SETTLE_MS);
   const frames = await tab.js("window.__paint.frames");
   frames.documents = documents - before;
+  frames.shifts = await tab.js("window.__paint.shifts");
   return frames;
 }
 
 function checkRun(label, frames, expect = {}) {
+  check(`${label}: zero layout shift`, frames.shifts.length === 0, JSON.stringify(frames.shifts));
   const first = frames[0];
   const settled = frames.at(-1);
   check(`${label}: the page loads once and stays`, frames.documents === 1, `${frames.documents} documents`);

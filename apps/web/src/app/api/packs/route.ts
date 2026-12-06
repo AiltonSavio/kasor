@@ -1,22 +1,21 @@
-import { after } from "next/server";
-import { forgetEmptyPack } from "@/server/packCatalogue";
-import { currentPacks } from "@/server/packs";
+import { catalogue } from "@/server/packCatalogue";
+import { publicJson } from "@/server/publicCache";
 
 export const dynamic = "force-dynamic";
-
 export async function GET() {
   try {
-    return Response.json({ packs: await currentPacks({ background: (work) => after(() => work) }) });
-  } catch {
-    return Response.json(
-      { packs: [], error: "Collector Crypt's pack list could not be read." },
-      { status: 502 },
-    );
+    const list = await catalogue();
+    if (list) return publicJson({ packs: list.packs }, Math.floor((list.at + 55000 - Date.now()) / 1000));
+  } catch (error) {
+    console.warn("Pack catalogue could not be read", String(error));
   }
+  return Response.json(
+    { packs: [], error: "Collector Crypt's pack list could not be read." },
+    { status: 503, headers: { "cache-control": "no-store", "retry-after": "2" } },
+  );
 }
 
-export async function POST(request: Request) {
-  const { code } = ((await request.json().catch(() => ({}))) as { code?: string }) ?? {};
-  if (typeof code === "string" && code.length < 64) forgetEmptyPack(code);
-  return Response.json({ ok: true });
+// Older clients report a refused rip here. Only a verified upstream read changes the shared list.
+export function POST() {
+  return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
 }

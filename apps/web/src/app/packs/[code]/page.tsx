@@ -1,6 +1,25 @@
 import { App } from "@/components/App";
 
+import { nextInCategory } from "@/lib/flow";
+import { packsForFirstPaint } from "@/server/packCatalogue";
+
+export const dynamic = "force-dynamic";
+
 export default async function Page({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  return <App view="pack" initialPackCode={decodeURIComponent(code)} />;
+  const stored = await packsForFirstPaint();
+  const list = stored?.packs;
+  const pack = list?.find((p) => p.code === code);
+  const alternative = list && nextInCategory(list, code);
+  const choices = pack ? [pack, ...(alternative ? [alternative] : [])] : [];
+  return (
+    <App
+      key={code}
+      view="pack"
+      initialPackCode={code}
+      catalogueAt={stored?.at ?? 0}
+      catalogueFreshFor={stored ? Math.max(0, stored.at + 55_000 - Date.now()) : 0}
+      initialPacks={list ? choices : undefined}
+    />
+  );
 }

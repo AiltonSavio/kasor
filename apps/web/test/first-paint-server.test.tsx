@@ -14,7 +14,9 @@ const state = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
 }));
 
-vi.mock("../src/server/packCatalogue", () => ({ packsForFirstPaint: async () => state.packs }));
+vi.mock("../src/server/packCatalogue", () => ({
+  packsForFirstPaint: async () => state.packs && { packs: state.packs, at: Date.now() },
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
@@ -22,7 +24,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => undefined, prefetch: () => undefined }),
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined, prefetch: () => undefined }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock("../src/components/WalletContext", () => ({
@@ -177,9 +179,9 @@ describe("the Player's own choice is in the first HTML, and nothing changes afte
 });
 
 // Spec review, 2026-11-30: Next's router hands back the page as first drawn on Back, with its first pack list and the cookie
-// another tab may have moved since. A later mount is not a first paint: it asks for the list again and opens on this tab's pack.
+// another tab may have moved since. A later mount is not a first paint: it keeps the supplied list and opens on this tab's pack.
 describe("Back to the main page", () => {
-  it("opens on the pack this tab last looked at, and reads the list again", async () => {
+  it("opens on the pack this tab last looked at, and uses the list the page already has", async () => {
     state.cookie = all[0]?.code;
     const { element, html } = await firstHtml();
     host = parse(html);
@@ -201,6 +203,26 @@ describe("Back to the main page", () => {
     });
     await act(async () => new Promise((r) => setTimeout(r, 50)));
     expect(title(host)).toBe(opened.name);
-    expect(fetch).toHaveBeenCalledWith("/api/packs");
+    expect(fetch).not.toHaveBeenCalledWith("/api/packs");
   });
+});
+
+it("uses the server's remaining freshness even when the phone clock is five minutes ahead", async () => {
+  const serverNow = Date.now() + 3_600_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(serverNow);
+  const timers = vi.spyOn(window, "setTimeout");
+  try {
+    const { element, html } = await firstHtml();
+    host = parse(html);
+    clock.mockReturnValue(serverNow + 300_000);
+    await act(async () => {
+      root = hydrateRoot(host as HTMLElement, element);
+    });
+    expect(
+      timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 54_000 && delay <= 55_000),
+    ).toBe(true);
+  } finally {
+    timers.mockRestore();
+    clock.mockRestore();
+  }
 });

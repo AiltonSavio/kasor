@@ -1,38 +1,33 @@
-import { revalidateTag, unstable_cache } from "next/cache";
 import { after } from "next/server";
-import type { Pack } from "../lib/packs";
-import { completePacks, markEmpty } from "./packs";
+import { type Catalogue, createCatalogue } from "./catalogueStore";
+import { publicCatalogue } from "./host";
+import { evaluatePacks } from "./packs";
 
-const PACK_LIST_TAG = "pack-list";
+const readLocal = createCatalogue();
+let saved: Catalogue | undefined;
+const memory = {
+  read: async () => saved,
+  write: async (next: Catalogue) => {
+    saved = next;
+  },
+};
 
-const FIRST_PAINT_WAIT_MS = 100;
-
-const sharedPackList = unstable_cache(() => completePacks(), [PACK_LIST_TAG], {
-  revalidate: 60,
-  tags: [PACK_LIST_TAG],
-});
-
-export async function packsForFirstPaint(
-  read: () => Promise<Pack[]> = sharedPackList,
-  waitMs = FIRST_PAINT_WAIT_MS,
-  keepAlive: (work: () => Promise<unknown>) => void = after,
-): Promise<Pack[] | undefined> {
-  const reading = read().catch(() => undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<"late">((resolve) => {
-    timer = setTimeout(() => resolve("late"), waitMs);
+export async function buildCatalogue() {
+  const started = Date.now();
+  const result = await evaluatePacks({ requireStatus: true, background: (work) => after(() => work) });
+  console.info("Pack catalogue evaluation", {
+    ms: Date.now() - started,
+    packs: result.packs.length,
+    complete: result.complete,
   });
-  try {
-    const first = await Promise.race([reading, late]);
-    if (first !== "late") return first;
-    keepAlive(() => reading);
-    return undefined;
-  } finally {
-    clearTimeout(timer);
-  }
+  if (!result.complete) throw new Error("Pack eligibility could not be confirmed");
+  return result.packs;
 }
 
-export function forgetEmptyPack(code: string): void {
-  markEmpty(code);
-  revalidateTag(PACK_LIST_TAG, { expire: 0 });
+export async function catalogue() {
+  return publicCatalogue()?.catalogue() ?? readLocal(memory, buildCatalogue, after);
+}
+
+export async function packsForFirstPaint() {
+  return catalogue().catch(() => undefined);
 }

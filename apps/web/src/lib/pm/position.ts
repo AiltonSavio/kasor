@@ -3,7 +3,7 @@ import { NETWORK } from "../config";
 import { type LoanRef, lastLoan, loanKey, rememberLastLoan } from "../loanRef";
 import type { AppWallet } from "../wallet/types";
 import { placeDirectBet } from "./bets";
-import { type Order, orderTransaction } from "./client";
+import type { Order } from "./client";
 import type { PmPick } from "./market";
 import { builder, marketClient } from "./settings";
 
@@ -98,7 +98,7 @@ export function betWithOwnUsdc(wallet: AppWallet, pick: PmPick, amount: bigint) 
 
 export async function prepare(order: Order) {
   if (!builder) throw new Error("Prediction is unavailable.");
-  const client = await marketClient();
+  const [{ orderTransaction }, client] = await Promise.all([import("./client"), marketClient()]);
   const tx = await orderTransaction(client, NETWORK, builder, order);
   const lifetime = await client.connection.getLatestBlockhash();
   tx.recentBlockhash = lifetime.blockhash;
