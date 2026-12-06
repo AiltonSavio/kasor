@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import app from "../.open-next/worker.js";
 import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
+import { type Catalogue, createCatalogue } from "../src/server/catalogueStore";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import { hitStored, type Limit } from "../src/server/limiter";
 import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
@@ -42,6 +43,28 @@ export class PackProbes extends DurableObject {
 
   record(code: string, probe: Probe) {
     return recordStoredProbe(this.ctx.storage, code, probe);
+  }
+}
+
+/** Shared display data only. One named object owns the last complete catalogue across deploys. */
+export class PublicReads extends DurableObject {
+  private readCatalogue = createCatalogue();
+
+  catalogue() {
+    const storage = this.ctx.storage;
+    return this.readCatalogue(
+      { read: () => storage.get<Catalogue>("catalogue"), write: (list) => storage.put("catalogue", list) },
+      async () => {
+        const answer = await app.fetch(
+          new Request("https://kasor.internal/api/internal/catalogue"),
+          this.env,
+          this.ctx,
+        );
+        if (!answer.ok) throw new Error(`Catalogue build answered ${answer.status}`);
+        return (await answer.json()) as Catalogue["packs"];
+      },
+      (job) => this.ctx.waitUntil(job()),
+    );
   }
 }
 

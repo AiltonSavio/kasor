@@ -77,6 +77,7 @@ export async function evaluatePacks(
     limiter?: Limiter;
     background?: (work: Promise<unknown>) => void;
     network?: Network;
+    requireStatus?: boolean;
     coreVerdict?: (pack: Pack) => Promise<CoreVerdict | undefined>;
     isCoreMachine?: (code: string) => Promise<boolean | undefined>;
     probes?: () => SharedProbes | undefined;
@@ -92,6 +93,7 @@ export async function evaluatePacks(
   if (!res.ok) throw new Error(`Collector Crypt's machine list answered ${res.status}`);
   const body = await res.json();
   const list = listableMachines(body, network, (code) => checkedInFranchise(network, code));
+  let capabilities: ReturnType<typeof attestorCapabilities> | undefined;
   const verdictOf =
     options.coreVerdict ??
     (options.isCoreMachine
@@ -100,7 +102,8 @@ export async function evaluatePacks(
           return core === undefined ? undefined : { shown: core, share: core ? 1 : 0, method: "pulls" };
         }
       : async (pack: Pack) => {
-          const { pnft: pnftEnabled, legacy: legacyEnabled } = await attestorCapabilities();
+          capabilities ??= attestorCapabilities();
+          const { pnft: pnftEnabled, legacy: legacyEnabled } = await capabilities;
           return (
             (legacyEnabled ? undefined : checkedInVerdict(network, pack.code, pnftEnabled)) ??
             machineVerdict(
@@ -111,6 +114,7 @@ export async function evaluatePacks(
         });
   const closed = await readClosed(fetchFn);
   const verdicts = new Map<string, CoreVerdict>();
+  if (!closed && options.requireStatus) throw new Error("Collector Crypt machine status is unavailable");
   let complete = true;
   const rippable = new Set<string>();
   const check = async (pack: Pack) => {

@@ -1,4 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import type { Catalogue } from "./catalogueStore";
 import type { DripStore } from "./drip";
 import type { Limit, LimitResult } from "./limiter";
 import type { SharedProbes } from "./probeStore";
@@ -12,6 +13,7 @@ export type SharedObjects = {
 
 type Namespace<T> = { idFromName(name: string): unknown; get(id: unknown): T };
 export type Bindings = {
+  PUBLIC_READS?: Namespace<{ catalogue(): Promise<Catalogue> }>;
   RATE_LIMIT?: Namespace<{ hit(limit: Limit): Promise<LimitResult> }>;
   DRIP_LEDGER?: Namespace<DripStore>;
   PACK_PROBES?: Namespace<SharedProbes>;
@@ -63,4 +65,10 @@ export function sharedObjects(
 /** The Node server that owns the Purchases, the Pack Split records and the referrals, when this is the Worker. */
 export function originServer(bindings: () => Bindings | undefined = hostBindings) {
   return bindings()?.ORIGIN;
+}
+
+export function publicCatalogue() {
+  const objects = hostBindings()?.PUBLIC_READS;
+  if (!objects && process.env.KASOR_HOST === "cloudflare") throw new Error("Missing PUBLIC_READS binding");
+  return objects?.get(objects.idFromName("catalogue"));
 }

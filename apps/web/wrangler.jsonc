@@ -26,14 +26,15 @@
       "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }, { "binding": "NEXT_TAG_CACHE_KV" }],
       "durable_objects": {
         "bindings": [
-          { "name": "RATE_LIMIT", "class_name": "RateLimit" },
+          { "name": "RATE_LIMIT", "class_name": "RateLimit" }, { "name": "PUBLIC_READS", "class_name": "PublicReads" },
           { "name": "DRIP_LEDGER", "class_name": "DripLedger" },
           { "name": "PACK_PROBES", "class_name": "PackProbes" }
         ]
       },
       "migrations": [
         { "tag": "v1", "new_sqlite_classes": ["RateLimit", "DripLedger"] },
-        { "tag": "v2", "new_sqlite_classes": ["PackProbes"] }
+        { "tag": "v2", "new_sqlite_classes": ["PackProbes"] },
+        { "tag": "v3", "new_sqlite_classes": ["PublicReads"] }
       ]
     },
     "mainnet": {
@@ -49,8 +50,8 @@
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "kasor" }],
       "vars": { "NEXT_PUBLIC_NETWORK": "mainnet", "KASOR_HOST": "cloudflare" },
       "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }, { "binding": "NEXT_TAG_CACHE_KV" }],
-      "durable_objects": { "bindings": [{ "name": "RATE_LIMIT", "class_name": "RateLimit" }] },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimit"] }]
+      "durable_objects": { "bindings": [{ "name": "RATE_LIMIT", "class_name": "RateLimit" }, { "name": "PUBLIC_READS", "class_name": "PublicReads" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimit"] }, { "tag": "v2", "new_sqlite_classes": ["PublicReads"] }]
     }
   }
 }

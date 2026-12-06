@@ -144,7 +144,7 @@ export function App({
       setPacksError(true);
     }
   }, [initialPackCode]);
-  const served = useRef(initialPacks !== undefined && firstPaint);
+  const served = useRef(initialPacks !== undefined);
   useEffect(() => {
     if (!served.current) void loadPacks();
   }, [loadPacks]);
@@ -172,7 +172,12 @@ export function App({
 
   const shown = useMemo(() => (packs ? filterPacks(packs, chip) : undefined), [packs, chip]);
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
-  const pack = shown ? chosenPack(shown, selected, lastIndex.current) : undefined;
+  const pack =
+    view === "pack"
+      ? packs?.find((p) => p.code === initialPackCode)
+      : shown
+        ? chosenPack(shown, selected, lastIndex.current)
+        : undefined;
   const index = pack && shown ? shown.indexOf(pack) : 0;
   lastIndex.current = index;
   const setIndex = (next: number) => {
