@@ -43,9 +43,12 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
     expect(franchiseShareMin("pokemon_25", "devnet")).toBe(0.5);
   });
 
-  it("every other pack keeps the 9-in-10 rule: pokemon_1000 (87%) and onepiece_250 stay Mixed on devnet", () => {
-    const out = withContents(packs, share, "devnet");
+  it("every other pack keeps the 9-in-10 rule: a pokemon_1000 at 87% is Mixed on devnet, at 99.7% it is Pokémon", () => {
+    const out = withContents(packs, (code) => (code === "pokemon_1000" ? 0.867 : share(code)), "devnet");
     expect(out.find((p) => p.code === "pokemon_1000")?.category).toEqual(MIXED);
+    expect(withContents(packs, share, "devnet").find((p) => p.code === "pokemon_1000")?.category.id).toBe(
+      "pokemon",
+    );
     expect(franchiseShareMin("pokemon_1000", "devnet")).toBe(0.9);
     expect(franchiseShareMin("onepiece_250", "devnet")).toBe(0.9);
   });

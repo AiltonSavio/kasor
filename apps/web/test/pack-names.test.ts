@@ -54,8 +54,9 @@ describe("a pack is named for the scene in its oval", () => {
     expect(nameOf(dev, "eionepiece_50")).toBe("One Piece Trade Wind");
   });
 
-  it("a pack that is mostly other franchises takes the Mixed name for its price", () => {
-    expect(nameOf(dev, "pokemon_1000")).toBe("Mixed Hoard");
+  it("a devnet pack that is nine in ten its franchise keeps the franchise's name", () => {
+    expect(nameOf(dev, "pokemon_1000")).toBe("Pokémon Volcano");
+    expect(nameOf(dev, "onepiece_250")).toBe("One Piece High Seas");
     expect(nameOf(main, "pokemon_1000")).toBe("Pokémon Volcano");
   });
 
