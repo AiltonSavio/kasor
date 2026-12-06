@@ -28,7 +28,8 @@ export function buildTitle(t: Template): string {
     t.kind === "volume"
       ? `Pack sales on ${t.day} UTC above $${t.threshold}?`
       : `Packs bought on ${t.day} UTC: more than ${t.threshold}?`;
-  if (Buffer.byteLength(title) > TITLE_BYTES) throw new Error(`The title is over ${TITLE_BYTES} bytes.`);
+  if (new TextEncoder().encode(title).length > TITLE_BYTES)
+    throw new Error(`The title is over ${TITLE_BYTES} bytes.`);
   return title;
 }
 
