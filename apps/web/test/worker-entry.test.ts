@@ -138,7 +138,7 @@ describe("the Worker's front door", () => {
     });
   });
 
-  it("never shares a bet's quote: each one is read fresh and sent no-store, even if the app marks it public", async () => {
+  it("never shares a bet's quote at the edge: every request reaches the app and is sent no-store, even if the app marks it public", async () => {
     let shared = 0;
     const { f, seen } = front({
       app: async (request) => {
