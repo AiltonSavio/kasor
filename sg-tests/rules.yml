@@ -94,3 +94,16 @@ valid:
 invalid:
   - 'localStorage.setItem("card-margin:guide-seen", "1");'
   - '/* Card Margin */ const x = 1;'
+---
+id: no-buffer-in-browser-code-ts
+valid:
+  - 'const bytes = new TextEncoder().encode(title).length;'
+  - 'const raw = await res.arrayBuffer();'
+invalid:
+  - 'const bytes = Buffer.byteLength(title);'
+---
+id: no-buffer-in-browser-code-tsx
+valid:
+  - 'export function T({ t }: { t: string }) { return <span>{new TextEncoder().encode(t).length}</span>; }'
+invalid:
+  - 'export function T({ t }: { t: string }) { return <span>{Buffer.byteLength(t)}</span>; }'

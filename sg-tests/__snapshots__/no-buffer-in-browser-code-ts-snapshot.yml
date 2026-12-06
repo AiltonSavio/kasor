@@ -1,0 +1,8 @@
+id: no-buffer-in-browser-code-ts
+snapshots:
+  const bytes = Buffer.byteLength(title);:
+    labels:
+    - source: Buffer
+      style: primary
+      start: 14
+      end: 20

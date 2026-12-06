@@ -1,0 +1,8 @@
+id: no-buffer-in-browser-code-tsx
+snapshots:
+  "export function T({ t }: { t: string }) { return <span>{Buffer.byteLength(t)}</span>; }":
+    labels:
+    - source: Buffer
+      style: primary
+      start: 56
+      end: 62

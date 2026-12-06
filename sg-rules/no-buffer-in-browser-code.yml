@@ -1,0 +1,28 @@
+id: no-buffer-in-browser-code-ts
+language: typescript
+severity: error
+files:
+  - apps/web/src/lib/**/*.ts
+  - apps/web/src/components/**/*.ts
+message: >-
+  Browser code must not use Node's `Buffer`: the bundler then ships a 22 KB
+  polyfill to every screen. Use `TextEncoder`, `Uint8Array` or the
+  `@solana/kit` codecs instead.
+rule:
+  kind: identifier
+  regex: "^Buffer$"
+---
+id: no-buffer-in-browser-code-tsx
+language: tsx
+severity: error
+files:
+  - apps/web/src/lib/**/*.tsx
+  - apps/web/src/components/**/*.tsx
+  - apps/web/src/app/**/page.tsx
+message: >-
+  Browser code must not use Node's `Buffer`: the bundler then ships a 22 KB
+  polyfill to every screen. Use `TextEncoder`, `Uint8Array` or the
+  `@solana/kit` codecs instead.
+rule:
+  kind: identifier
+  regex: "^Buffer$"
