@@ -219,7 +219,7 @@ it("uses the server's remaining freshness even when the phone clock is five minu
       root = hydrateRoot(host as HTMLElement, element);
     });
     expect(
-      timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 54_000 && delay <= 55_000),
+      timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 39_000 && delay <= 40_000),
     ).toBe(true);
   } finally {
     timers.mockRestore();

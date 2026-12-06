@@ -6,16 +6,19 @@ type Later = (job: () => Promise<unknown>) => void;
 
 /** How old a pack list may be on screen (the spec's "How stale may a screen be"). */
 const SHOWN_AT_MOST_MS = 60_000;
-/** A stored list this old is rebuilt after the answer that finds it, so the rebuild lands inside the minute. */
-const REBUILD_AFTER_MS = 55_000;
+/**
+ * A stored list this old is rebuilt after the answer that finds it. A rebuild takes several seconds, so this leaves it the
+ * rest of the minute to land while the edge still holds the old list.
+ */
+const REBUILD_AFTER_MS = 40_000;
 
 /** Due once the edge can no longer hold the list for a whole second before the rebuild point. */
 const dueForRebuild = (list: Catalogue, now: number) => list.at + REBUILD_AFTER_MS - now < 1000;
 
 /**
- * Seconds the edge may share this list for. A fresh list until its rebuild point; a list being rebuilt for what is left
- * of its minute, less the browsers' second of stale-while-revalidate, and at least a second, so a late rebuild does not
- * send every visitor past the edge.
+ * Seconds the edge may share this list for. A fresh list until its rebuild point, so the next visitor past the edge starts
+ * the rebuild; a list being rebuilt for what is left of its minute, less the browsers' second of stale-while-revalidate,
+ * and at least a second, so a rebuild that runs late does not send every visitor past the edge.
  */
 export function edgeLifetimeSeconds(list: Catalogue, now: number) {
   if (!dueForRebuild(list, now)) return Math.floor((list.at + REBUILD_AFTER_MS - now) / 1000);

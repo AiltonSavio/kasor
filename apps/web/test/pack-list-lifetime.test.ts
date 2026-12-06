@@ -15,11 +15,14 @@ const secondsAt = async (ageMs: number) => {
 };
 
 it("shares a fresh list at the edge until it is due for a rebuild", async () => {
-  expect(await secondsAt(5000)).toBe(50);
+  expect(await secondsAt(5000)).toBe(35);
 });
 
-it("while a rebuild is on time, never lets an edge copy outlive the minute a pack list may be shown for, counting the browser's second of revalidation", async () => {
-  // Due at 54 s; a rebuild that lands within 4 s keeps every copy inside the minute.
+it("once due, holds the list at the edge for the rest of its minute, so a slow rebuild lands before visitors go past the edge", async () => {
+  expect(await secondsAt(40_000)).toBe(19);
+});
+
+it("never lets an edge copy outlive the minute a pack list may be shown for, counting the browser's second of revalidation", async () => {
   for (let age = 0; age <= 58_000; age += 100) {
     const seconds = await secondsAt(age);
     expect(seconds, `at ${age} ms`).toBeGreaterThanOrEqual(1);

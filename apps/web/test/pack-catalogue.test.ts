@@ -68,8 +68,8 @@ it("replaces a sold-out pack before the minute expires when its background rebui
   }
 });
 
-it("starts the rebuild as soon as the edge can no longer hold the list for a whole second", async () => {
-  const now = vi.spyOn(Date, "now").mockReturnValue(54_500);
+it("starts the rebuild at its rebuild point, counted in whole seconds as the edge counts", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(39_500);
   try {
     const store = { read: async () => ({ at: 0, packs: [] as Pack[] }), write: vi.fn() };
     const jobs: (() => Promise<unknown>)[] = [];
