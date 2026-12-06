@@ -2,7 +2,7 @@
 
 import { type Address, address } from "@solana/kit";
 import { useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { claimPress, type Press, peekPress, pressTarget } from "@/lib/arrivalPress";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
@@ -27,12 +27,14 @@ import { Button } from "./Button";
 import { borrowWords } from "./borrowWords";
 import { CardData } from "./CardData";
 import { CardWait } from "./CardWait";
-import { LoanView } from "./LoanView";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
+
+// Drawn only for a Card with a Loan.
+const LoanView = lazy(() => import("./LoanView").then((m) => ({ default: m.LoanView })));
 
 type Loaded =
   /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
@@ -374,7 +376,9 @@ function CardForViewer({
           <CardData card={card} />
         </SoldView>
       ) : (
-        <LoanView card={card} opened={loaded?.kind === "loan" ? loaded.opened : undefined} />
+        <Suspense fallback={<CardScreenSkeleton label="Opening your Card" />}>
+          <LoanView card={card} opened={loaded?.kind === "loan" ? loaded.opened : undefined} />
+        </Suspense>
       )}
       {loaded?.kind === "other" ? <CardData card={card} /> : null}
     </div>

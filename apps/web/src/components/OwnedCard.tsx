@@ -2,7 +2,7 @@
 
 import { address } from "@solana/kit";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claim";
@@ -28,21 +28,23 @@ import type { TicketChoice } from "@/lib/ticketChoice";
 import { usePurchases } from "@/lib/usePurchases";
 import { handOverToCard, handOverToLoan } from "@/lib/wait";
 import { ActionWait } from "./ActionWait";
-import { BetConfirm } from "./BetConfirm";
 import { Button } from "./Button";
 import { type BorrowView, borrowWords, isWaiting } from "./borrowWords";
 import { CardWait, useSecondTick } from "./CardWait";
 import { HeldCard } from "./HeldCard";
 import { OwnedScreen } from "./OwnedScreen";
-import { SeatTicket } from "./SeatTicket";
 import { CardScreenSkeleton } from "./Skeletons";
 import { SoldView } from "./SoldView";
 import { TicketSkeleton } from "./TicketSkeleton";
-import { TradeTicket } from "./TradeTicket";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useBorrowSession } from "./useBorrowSession";
 import { useReceipt } from "./useReceipt";
 import { useWallet } from "./WalletContext";
+
+// Drawn only after the Player opens a ticket or confirms a bet, so a Card opens without their code.
+const TradeTicket = lazy(() => import("./TradeTicket").then((m) => ({ default: m.TradeTicket })));
+const SeatTicket = lazy(() => import("./SeatTicket").then((m) => ({ default: m.SeatTicket })));
+const BetConfirm = lazy(() => import("./BetConfirm").then((m) => ({ default: m.BetConfirm })));
 
 export function OwnedCard({
   reveal,
@@ -349,35 +351,38 @@ export function OwnedCard({
   }
 
   const ticketBusy = busy || waiting || borrowing.at === "reading";
-  const ticketOf = (shown: TicketSelection, terms: LimitsRead, back: () => void = () => undefined) =>
-    shown.tab === "seat" ? (
-      <SeatTicket
-        reveal={reveal}
-        limits={terms.limits}
-        seat={shown}
-        busy={ticketBusy}
-        error={error}
-        cannotBorrow={cannotBorrow}
-        onBorrow={borrow}
-        onBack={back}
-        pressedAt={pressedAt}
-        onPressUsed={onPressUsed}
-      />
-    ) : (
-      <TradeTicket
-        reveal={reveal}
-        limits={terms.limits}
-        busy={ticketBusy}
-        error={error}
-        cannotBorrow={cannotBorrow}
-        selection={shown}
-        onSelect={select}
-        onBorrow={borrow}
-        onBack={back}
-        pressedAt={pressedAt}
-        onPressUsed={onPressUsed}
-      />
-    );
+  const ticketOf = (shown: TicketSelection, terms: LimitsRead, back: () => void = () => undefined) => (
+    <Suspense fallback={<TicketSkeleton reveal={reveal} selection={shown} />}>
+      {shown.tab === "seat" ? (
+        <SeatTicket
+          reveal={reveal}
+          limits={terms.limits}
+          seat={shown}
+          busy={ticketBusy}
+          error={error}
+          cannotBorrow={cannotBorrow}
+          onBorrow={borrow}
+          onBack={back}
+          pressedAt={pressedAt}
+          onPressUsed={onPressUsed}
+        />
+      ) : (
+        <TradeTicket
+          reveal={reveal}
+          limits={terms.limits}
+          busy={ticketBusy}
+          error={error}
+          cannotBorrow={cannotBorrow}
+          selection={shown}
+          onSelect={select}
+          onBorrow={borrow}
+          onBack={back}
+          pressedAt={pressedAt}
+          onPressUsed={onPressUsed}
+        />
+      )}
+    </Suspense>
+  );
 
   // One shape for the ticket alone and for the ticket under the wait, so the wait fades in over the ticket as it stood.
   const withTicket = (shown: React.ReactNode, wait: React.ReactNode) => (
@@ -394,13 +399,15 @@ export function OwnedCard({
       underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null,
       <>
         {waitLayer}
-        <BetConfirm
-          confirm={
-            borrowing.at === "asking"
-              ? { figures: borrowing.figures, answer: (yes: boolean) => session.act(yes ? "yes" : "no") }
-              : undefined
-          }
-        />
+        <Suspense fallback={null}>
+          <BetConfirm
+            confirm={
+              borrowing.at === "asking"
+                ? { figures: borrowing.figures, answer: (yes: boolean) => session.act(yes ? "yes" : "no") }
+                : undefined
+            }
+          />
+        </Suspense>
       </>,
     );
   if (screen === "checking") return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
