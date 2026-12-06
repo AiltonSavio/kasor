@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
 import { Button } from "./Button";
+import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
 import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
@@ -71,11 +71,11 @@ export function PackDetailScreen({
     <div className="page pack-page" ref={setPage}>
       <SiteHeader />
       <div className="pack-page-bar">
-        <Link href={HOME} className="back-arrow" aria-label="Back to the packs">
+        <IntentLink href={HOME} className="back-arrow" aria-label="Back to the packs">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
-        </Link>
+        </IntentLink>
       </div>
       {pack ? (
         <main className={questions?.length === 0 ? "pack-page-main" : "pack-page-main with-split"}>

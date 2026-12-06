@@ -11,6 +11,7 @@ import { accentFor, type Pack } from "@/lib/packs";
 import { readPacks } from "@/lib/readPacks";
 import { packPath, splitPath } from "@/lib/routes";
 import { Button } from "./Button";
+import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
 import { PackFacts } from "./PackFacts";
 import { SiteHeader } from "./SiteHeader";
@@ -52,11 +53,11 @@ export function SplitPackFrame({ code, children }: { code: string; children: Rea
     <div className="page pack-page split-pack-page">
       <SiteHeader />
       <div className="pack-page-bar">
-        <Link href={packPath(code)} className="back-arrow" aria-label="Back to the pack">
+        <IntentLink href={packPath(code)} className="back-arrow" aria-label="Back to the pack">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
-        </Link>
+        </IntentLink>
       </div>
       <main className="pack-page-main">{children}</main>
     </div>

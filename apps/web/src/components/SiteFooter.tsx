@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { FOOTER_INDEPENDENT, type FooterItem, footerGroups, X_URL } from "@/lib/footer";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
 import { DevnetStrip } from "./DevnetStrip";
 import { useGuide } from "./GuideProvider";
+import { IntentLink } from "./IntentLink";
 import { Seal } from "./Seal";
 import { useHidden } from "./useHidden";
 import { useShownNetwork } from "./useNav";
@@ -58,7 +58,7 @@ export function SiteFooter() {
 function FootItem({ item }: { item: FooterItem }) {
   const { openGuide } = useGuide();
   if (item.kind === "chain") return <SolanaLogo name={item.label} />;
-  if (item.kind === "screen") return <Link href={item.href}>{item.label}</Link>;
+  if (item.kind === "screen") return <IntentLink href={item.href}>{item.label}</IntentLink>;
   return (
     <button type="button" className="link" data-offer={item.story} onClick={() => void openGuide(item.story)}>
       {item.label}

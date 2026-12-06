@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { type KeyboardEvent, useEffect, useId, useReducer, useRef } from "react";
 import {
   accountMenuReducer,
@@ -12,6 +11,7 @@ import {
 import { CARDS } from "@/lib/routes";
 import { usePresence } from "@/lib/usePresence";
 import { Button } from "./Button";
+import { IntentLink } from "./IntentLink";
 import { useToast } from "./Toasts";
 import { useWallet } from "./WalletContext";
 
@@ -85,9 +85,9 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
       </Button>
       {present ? (
         <div className={closing ? "menu closing" : "menu"} role="menu" id={id} aria-label="Account">
-          <Link href={CARDS} role="menuitem" className="menu-item" onClick={() => close(false)}>
+          <IntentLink href={CARDS} role="menuitem" className="menu-item" onClick={() => close(false)}>
             Your Cards
-          </Link>
+          </IntentLink>
           <button type="button" role="menuitem" className="menu-item" onClick={copy}>
             Copy address
           </button>

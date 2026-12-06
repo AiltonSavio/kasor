@@ -1,7 +1,6 @@
 "use client";
 
 import { address } from "@solana/kit";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { titleSize } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
@@ -25,6 +24,7 @@ import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
+import { IntentLink } from "./IntentLink";
 import { PinnedBar } from "./PinnedBar";
 import { PmPosition } from "./PmPosition";
 import { SiteHeader } from "./SiteHeader";
@@ -234,11 +234,11 @@ export function BetPositionView({
       <SiteHeader />
       <main className="cards-screen bet-position">
         <div className="bet-position-head">
-          <Link href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
+          <IntentLink href={CARDS} className="back-arrow" aria-label="Back to Your Cards">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
             </svg>
-          </Link>
+          </IntentLink>
           <h1 className="terms-title">Your bet</h1>
         </div>
         {pm.pending ? (

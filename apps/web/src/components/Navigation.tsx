@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 import { NAV_ICON } from "@/lib/navIcons";
 import { type NavItem, tapOn } from "@/lib/navigation";
 import { scrollToTop } from "@/lib/scrollTop";
 import { IconSvg } from "./CategoryGlyph";
+import { IntentLink } from "./IntentLink";
 import { useBarHidden, useNavItems } from "./useNav";
 
 function NavLink({ item, className, children }: { item: NavItem; className: string; children: ReactNode }) {
@@ -15,9 +15,9 @@ function NavLink({ item, className, children }: { item: NavItem; className: stri
     scrollToTop();
   };
   return (
-    <Link href={item.href} className={className} aria-current={item.current} onClick={onClick}>
+    <IntentLink href={item.href} className={className} aria-current={item.current} onClick={onClick}>
       {children}
-    </Link>
+    </IntentLink>
   );
 }
 
