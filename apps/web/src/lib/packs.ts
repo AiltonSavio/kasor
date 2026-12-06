@@ -44,36 +44,81 @@ export function franchiseShareMin(code: string, network: Network): number {
   return isDevnetPokemon25(code, network) ? DEVNET_POKEMON_25_SHARE_MIN : FRANCHISE_SHARE_MIN;
 }
 
-export type FranchiseTier = { tier: TierKey; match: number; n: number };
+/** A stock reading's counts, tier by tier in `TIER_KEYS` order, as far as a pack's contents need them. */
+export type StockCounts = {
+  tiers: readonly { n: number; categories?: Readonly<Partial<Record<string, number>>> }[];
+};
 
-export function franchiseShare(
-  tiers: readonly FranchiseTier[],
-  odds: Partial<Record<TierKey, number>>,
-): number | undefined {
-  let weighted = 0;
+/** One franchise's share of a pack's pulls. */
+export type MixShare = { id: string; label: string; share: number };
+
+const franchiseOf = (value: string): Pick<Category, "id" | "label"> =>
+  CATEGORIES.find((c) => c.cc?.includes(value)) ?? { id: value.toLowerCase(), label: value };
+
+/**
+ * Each franchise's share of a pack's pulls, largest first: every tier's Cards counted over its whole stock, weighed by
+ * the tier's stated odds. A Card with no Category counts in its tier and in no franchise. Undefined when the reading
+ * has no counts for a tier the pack can pull from.
+ */
+export function packMix(pack: Pick<Pack, "tiers">, stock: StockCounts): MixShare[] | undefined {
+  const shares = new Map<string, MixShare>();
   let weight = 0;
-  for (const t of tiers) {
-    const o = odds[t.tier] ?? 0;
-    if (t.n > 0 && o > 0) {
-      weighted += o * (t.match / t.n);
-      weight += o;
+  for (const tier of pack.tiers) {
+    if (tier.odds <= 0) continue;
+    const read = stock.tiers[TIER_KEYS.indexOf(tier.key)];
+    if (!read?.categories) return undefined;
+    if (read.n <= 0) continue;
+    weight += tier.odds;
+    for (const [value, count = 0] of Object.entries(read.categories)) {
+      const { id, label } = franchiseOf(value);
+      const entry = shares.get(id) ?? { id, label, share: 0 };
+      entry.share += (tier.odds * count) / read.n;
+      shares.set(id, entry);
     }
   }
-  return weight > 0 ? weighted / weight : undefined;
+  if (weight === 0) return undefined;
+  return [...shares.values()]
+    .map((m) => ({ ...m, share: m.share / weight }))
+    .sort((a, b) => b.share - a.share || a.label.localeCompare(b.label));
 }
 
+/** A franchise under this share of pulls is not named: its "1 pull in N" would be a rounding of nothing. */
+const NAMED_SHARE_MIN = 0.005;
+
+/**
+ * What else a pack gives besides its franchise, in a Player's words, one sentence per other franchise ("About 1 pull
+ * in 16 is a Pokémon Card"). None when the franchise rounds to every pull, or the pack has no reading. The franchise
+ * is the one its code names, so a pack renamed Mixed still says what it gives besides it.
+ */
+export function otherFranchises(pack: Pick<Pack, "code" | "mix">): string[] {
+  const franchise = categoryOf(pack.code).id;
+  const own = pack.mix?.find((m) => m.id === franchise);
+  if (!pack.mix || (own && own.share >= 1 - NAMED_SHARE_MIN)) return [];
+  return pack.mix
+    .filter((m) => m !== own && m.share >= NAMED_SHARE_MIN)
+    .map((m) => {
+      const article = /^[AEIOU]/i.test(m.label) && !/^One\b/.test(m.label) ? "an" : "a";
+      return `About 1 pull in ${Math.round(1 / m.share)} is ${article} ${m.label} Card`;
+    });
+}
+
+/**
+ * Each pack with the franchises its stock reading gives, and renamed Mixed when its own franchise is under its
+ * share. A pack with no reading keeps its name.
+ */
 export function withContents(
   packs: readonly Pack[],
-  shareOf: (code: string) => number | undefined,
+  stockOf: (code: string) => StockCounts | undefined,
   network: Network = NETWORK,
 ): Pack[] {
   return packs.map((p) => {
-    const share = shareOf(p.code);
-    return share !== undefined &&
-      share < franchiseShareMin(p.code, network) - 1e-9 &&
-      p.category.id !== MIXED.id
-      ? { ...p, category: MIXED, name: packName({ ...p, category: MIXED }) }
-      : p;
+    const stock = stockOf(p.code);
+    const mix = stock && packMix(p, stock);
+    if (!mix) return p;
+    const share = mix.find((m) => m.id === p.category.id)?.share ?? 0;
+    return share < franchiseShareMin(p.code, network) - 1e-9 && p.category.id !== MIXED.id
+      ? { ...p, mix, category: MIXED, name: packName({ ...p, category: MIXED }) }
+      : { ...p, mix };
   });
 }
 
@@ -107,6 +152,8 @@ export type Pack = {
   tiers: Tier[];
   /** Collector Crypt's stated expected value of one pull, in dollars. */
   ev?: number;
+  /** Each franchise's share of the pack's pulls, largest first, from its last stock reading. */
+  mix?: MixShare[];
   coreShare?: number;
   coreShareFrom?: "pulls" | "odds";
   unsupportedObserved?: true;
@@ -209,7 +256,7 @@ export function candidates(
 export function listableMachines(
   body: unknown,
   network: Network,
-  shareOf: (code: string) => number | undefined,
+  stockOf: (code: string) => StockCounts | undefined,
 ): Pack[] {
   const names = Object.fromEntries(
     ((body as { machines?: { code?: string; name?: string }[] }).machines ?? []).flatMap((m) =>
@@ -217,7 +264,7 @@ export function listableMachines(
     ),
   );
   return candidates(
-    withContents(parseMachines(body), shareOf, network),
+    withContents(parseMachines(body), stockOf, network),
     names,
     packPolicy(network).partnerMachines,
   );

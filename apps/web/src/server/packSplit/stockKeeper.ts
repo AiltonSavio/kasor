@@ -1,5 +1,5 @@
 import type { Pack } from "@/lib/packs";
-import type { StockValues } from "./pricing";
+import { newerReading, type StockValues } from "./pricing";
 
 /** A pack found stale is not read again sooner than this, whether the last reading held or not. */
 export const REREAD_GAP_MS = 10 * 60_000;
@@ -50,9 +50,7 @@ export function createStockKeeper(deps: StockKeeperDeps) {
 
   return {
     stock(code: string): StockValues | undefined {
-      const recorded = deps.checkedIn(code);
-      const mine = read.get(code);
-      return mine && (!recorded || mine.date >= recorded.date) ? mine : recorded;
+      return newerReading(read.get(code), deps.checkedIn(code));
     },
     /** The reading served for this pack no longer describes it. */
     stale(code: string): void {
@@ -61,6 +59,8 @@ export function createStockKeeper(deps: StockKeeperDeps) {
       asked.set(code, deps.now());
       queue = queue.then(() => reread(code));
     },
+    /** The packs this server has read itself. */
+    codes: (): string[] => [...read.keys()],
     /** Settles once no reading is under way. */
     idle: (): Promise<void> => queue,
   };

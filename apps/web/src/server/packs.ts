@@ -1,10 +1,11 @@
 import { CC_API, NETWORK, type Network, PROBE_ADDRESS } from "../lib/config";
 import type { CoreVerdict } from "../lib/coreShare";
-import { listableMachines, offeredPacks, type Pack, packPolicy } from "../lib/packs";
+import { listableMachines, offeredPacks, type Pack, packMix, packPolicy } from "../lib/packs";
 import { attestorCapabilities } from "./attestor";
 import { sharedObjects } from "./host";
 import { type Limiter, machineVerdict, probeLimiter } from "./packCards";
-import { checkedInFranchise, checkedInVerdict } from "./packCoreVerdicts";
+import { checkedInVerdict } from "./packCoreVerdicts";
+import { stockIsCurrent } from "./packSplit/pricing";
 import {
   logProbe,
   mergeProbes,
@@ -13,6 +14,7 @@ import {
   saveProbes,
   startingProbes,
 } from "./probeStore";
+import { type StockSource, stockSource } from "./stockSource";
 
 let cache: Map<string, Probe> = startingProbes(NETWORK);
 let persist = NETWORK === "devnet";
@@ -82,6 +84,8 @@ export async function evaluatePacks(
     coreVerdict?: (pack: Pack) => Promise<CoreVerdict | undefined>;
     isCoreMachine?: (code: string) => Promise<boolean | undefined>;
     probes?: () => SharedProbes | undefined;
+    /** Where each pack's stock reading, and so its contents and name, comes from. */
+    stock?: StockSource;
   } = {},
 ): Promise<Evaluation> {
   const network = options.network ?? NETWORK;
@@ -93,7 +97,8 @@ export async function evaluatePacks(
   const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Collector Crypt's machine list answered ${res.status}`);
   const body = await res.json();
-  const list = listableMachines(body, network, (code) => checkedInFranchise(network, code));
+  const stock = options.stock ?? (await stockSource());
+  const list = listableMachines(body, network, (code) => stock.stock(code));
   let capabilities: ReturnType<typeof attestorCapabilities> | undefined;
   const verdictOf =
     options.coreVerdict ??
@@ -169,6 +174,12 @@ export async function evaluatePacks(
       includesUnconfirmed: verdict?.includesUnconfirmed,
     };
   });
+  // A pack with no reading, one that no longer describes it, or one taken before Cards were counted by franchise is
+  // read again, so its contents and name follow its stock.
+  for (const pack of chosen) {
+    const reading = stock.stock(pack.code);
+    if (!reading || !stockIsCurrent(pack, reading) || !packMix(pack, reading)) stock.stale(pack.code);
+  }
   return { packs: chosen, complete };
 }
 

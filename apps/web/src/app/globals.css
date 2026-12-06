@@ -2677,6 +2677,10 @@ p > .btn.text:first-child {
   margin: 4px 0 8px;
 }
 
+.odds-tiles + .inside-line {
+  margin-top: 8px;
+}
+
 .card-row.static {
   cursor: default;
 }

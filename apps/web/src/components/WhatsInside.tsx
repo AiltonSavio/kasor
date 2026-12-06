@@ -1,4 +1,4 @@
-import { formatOdds, formatRange, type Pack } from "@/lib/packs";
+import { formatOdds, formatRange, otherFranchises, type Pack } from "@/lib/packs";
 
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
@@ -21,6 +21,11 @@ export function WhatsInside({ pack }: { pack: Pack }) {
           </li>
         ))}
       </ul>
+      {otherFranchises(pack).map((line) => (
+        <p key={line} className="muted inside-line">
+          {line}.
+        </p>
+      ))}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Pack, Tier } from "../src/lib/packs";
+import { type Pack, packMix, type Tier } from "../src/lib/packs";
 import { offeredQuestion, type StockValues } from "../src/server/packSplit/pricing";
 import { createStockKeeper, REREAD_GAP_MS } from "../src/server/packSplit/stockKeeper";
 import { readPackStock, type StockPage } from "../src/server/packSplit/stockRead";
@@ -179,12 +179,59 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
     expect(await readPackStock(SMALL, pageOf(listing), "2026-12-05")).toEqual({
       date: "2026-12-05",
       tiers: [
-        { n: 3, from: 12.5, meanCents: 2000 },
-        { n: 1, from: 25, meanCents: 3000 },
-        { n: 1, from: 50, meanCents: 6000 },
-        { n: 1, from: 125, meanCents: 20000 },
+        { n: 3, from: 12.5, meanCents: 2000, categories: {} },
+        { n: 1, from: 25, meanCents: 3000, categories: {} },
+        { n: 1, from: 50, meanCents: 6000, categories: {} },
+        { n: 1, from: 125, meanCents: 20000, categories: {} },
       ],
     });
+  });
+
+  it("gives the franchise share of a tier's whole stock, not of its first page", async () => {
+    // A Rare tier of 250 Cards: the first page of 100 (highest insured value first) is all One Piece, the 150 after
+    // it Pokémon. Every other tier is One Piece.
+    const rare = [
+      ...Array.from({ length: 100 }, () => ({ value: 100, category: "One Piece" })),
+      ...Array.from({ length: 150 }, () => ({ value: 60, category: "Pokemon" })),
+    ];
+    const piece = (value: number) => ({ value, category: "One Piece" });
+    const cards: Record<string, { value: number; category: string }[]> = {
+      common: [piece(20)],
+      uncommon: [piece(30)],
+      rare,
+      epic: [piece(200)],
+    };
+    const pack = {
+      ...SMALL,
+      code: "onepiece_250",
+      category: { id: "onepiece", label: "One Piece", order: 20, chip: "onepiece", cc: ["One Piece"] },
+      ev: 0.75 * 20 + 0.2 * 30 + 0.04 * 76 + 0.01 * 200,
+      tiers: SMALL.tiers.map((t) => ({ ...t, stock: cards[t.key]?.length ?? 0 })),
+    } as Pack;
+    const pages = async (_code: string, tier: string, cursor?: string): Promise<StockPage> => {
+      const all = cards[tier] ?? [];
+      const from = cursor ? Number(cursor) : 0;
+      const nfts = all.slice(from, from + 100).map((c) => ({
+        insured_value: String(c.value),
+        rarity: tier,
+        attributes: [{ trait_type: "Category", value: c.category }],
+      }));
+      return from + 100 < all.length ? { nfts, next: String(from + 100) } : { nfts };
+    };
+
+    const stock = await readPackStock(pack, pages, "2026-12-06");
+    if (typeof stock === "string") throw new Error(stock);
+    expect(stock.tiers.map((t) => t.categories)).toEqual([
+      { "One Piece": 1 },
+      { "One Piece": 1 },
+      { "One Piece": 100, Pokemon: 150 },
+      { "One Piece": 1 },
+    ]);
+    // 0.75 + 0.2 + 0.04 x 100/250 + 0.01: a first-page sample would say every pull is One Piece.
+    expect(packMix(pack, stock)).toEqual([
+      { id: "onepiece", label: "One Piece", share: expect.closeTo(0.976, 9) },
+      { id: "pokemon", label: "Pokémon", share: expect.closeTo(0.024, 9) },
+    ]);
   });
 
   it("says why instead when the listing disagrees with what the pack states", async () => {

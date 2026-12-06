@@ -12,7 +12,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 0.85,
       "split": {
         "shown": true,
         "share": 1,
@@ -31,7 +30,6 @@
         "share": 0.9999,
         "method": "odds"
       },
-      "franchise": 0.824,
       "split": {
         "shown": true,
         "share": 1,
@@ -50,7 +48,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -69,7 +66,6 @@
         "share": 1,
         "method": "pulls"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -88,7 +84,6 @@
         "share": 1,
         "method": "pulls"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -107,7 +102,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 0.992,
       "split": {
         "shown": true,
         "share": 1,
@@ -126,7 +120,6 @@
         "method": "odds",
         "unsupportedObserved": true
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -145,7 +138,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 0.997,
       "split": {
         "shown": true,
         "share": 1,
@@ -164,7 +156,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -183,7 +174,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -202,7 +192,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -221,7 +210,6 @@
         "share": 1,
         "method": "pulls"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -240,7 +228,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -259,7 +246,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -278,7 +264,6 @@
         "method": "odds",
         "unsupportedObserved": true
       },
-      "franchise": 0.937,
       "split": {
         "shown": true,
         "share": 1,
@@ -297,7 +282,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -316,7 +300,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -335,7 +318,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -354,7 +336,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -373,7 +354,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -392,7 +372,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -411,7 +390,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -430,7 +408,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -449,7 +426,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -468,7 +444,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -487,7 +462,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -506,7 +480,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -525,7 +498,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -544,7 +516,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -563,7 +534,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -582,7 +552,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -601,7 +570,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -620,7 +588,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -639,7 +606,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -658,7 +624,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -677,7 +642,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -696,7 +660,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -715,7 +678,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -734,7 +696,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -753,7 +714,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -772,7 +732,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,
@@ -791,7 +750,6 @@
         "share": 1,
         "method": "odds"
       },
-      "franchise": 1,
       "split": {
         "shown": true,
         "share": 1,

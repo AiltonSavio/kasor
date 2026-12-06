@@ -162,7 +162,24 @@ function wholePercents(counts: readonly number[]): number[] {
 }
 
 /** A pack's whole stock as read on `date`: per tier, how many Cards it held, where its range started and their average insured value. */
-export type StockValues = { date: string; tiers: { n: number; from: number; meanCents: number }[] };
+export type StockValues = {
+  date: string;
+  tiers: {
+    n: number;
+    from: number;
+    meanCents: number;
+    /** How many of the tier's Cards carry each value of Collector Crypt's "Category" attribute. */
+    categories?: Partial<Record<string, number>>;
+  }[];
+};
+
+/** The later of two readings of one pack, the first on a tie; either may be missing. */
+export function newerReading(
+  a: StockValues | undefined,
+  b: StockValues | undefined,
+): StockValues | undefined {
+  return a && (!b || a.date >= b.date) ? a : b;
+}
 export type PullHistory = { cards: CardFacts[]; snapshot: string };
 export type Offered = { prices: bigint[]; odds: number[]; snapshot: string };
 

@@ -1,34 +1,69 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chipsFor, filterPacks } from "../src/lib/packFilter";
 import {
   candidates,
   FRANCHISE_SHARE_MIN,
-  franchiseShare,
   franchiseShareMin,
   MIXED,
+  packMix,
   parseMachines,
+  type StockCounts,
+  TIER_KEYS,
   withContents,
 } from "../src/lib/packs";
-import { checkedInFranchise } from "../src/server/packCoreVerdicts";
 import machines from "./fixtures/pack-core-machines-devnet.json";
 
 const packs = parseMachines(machines);
-const share = (code: string) => checkedInFranchise("devnet", code);
 
-describe("the share of a pack's cards that are its franchise", () => {
-  it("weights each tier's sample by the tier's odds, leaving out a tier with no sample", () => {
-    const odds = { common: 0.75, uncommon: 0.2, rare: 0.04, epic: 0.01 };
-    const s = franchiseShare(
-      [
-        { tier: "common", match: 100, n: 100 },
-        { tier: "uncommon", match: 29, n: 100 },
-        { tier: "rare", match: 79, n: 100 },
-        { tier: "epic", match: 0, n: 0 },
+/** A reading where every tier is `share` Pokémon and the rest One Piece. */
+const pokemonAt = (share: number): StockCounts => ({
+  tiers: TIER_KEYS.map(() => ({
+    n: 1000,
+    categories: { Pokemon: Math.round(share * 1000), "One Piece": 1000 - Math.round(share * 1000) },
+  })),
+});
+/** Readings for the Pokémon packs named; every other pack has none, and keeps its name. */
+const readings =
+  (shares: Record<string, number>) =>
+  (code: string): StockCounts | undefined => {
+    const share = shares[code];
+    return share === undefined ? undefined : pokemonAt(share);
+  };
+/** Devnet's Pokémon packs that matter here: the two $25 packs, pokemon_50 and pokemon_1000 read in full. */
+const DEVNET = { pokemon_25: 0.85, eipokemon_25: 0.82, pokemon_50: 1, pokemon_1000: 0.997 };
+const share = readings(DEVNET);
+
+describe("the share of a pack's cards that are each franchise", () => {
+  it("weighs each tier's counts by the tier's odds, leaving out a tier with no Cards", () => {
+    const pack = { tiers: packs[0]?.tiers ?? [] };
+    const mix = packMix(pack, {
+      tiers: [
+        { n: 100, categories: { Pokemon: 100 } },
+        { n: 100, categories: { Pokemon: 29, "One Piece": 71 } },
+        { n: 100, categories: { Pokemon: 79, Lorcana: 21 } },
+        { n: 0, categories: {} },
       ],
-      odds,
-    );
-    expect(s).toBeCloseTo((0.75 + 0.2 * 0.29 + 0.04 * 0.79) / 0.99, 6);
-    expect(franchiseShare([], odds)).toBeUndefined();
+    });
+    expect(pack.tiers.map((t) => t.odds)).toEqual([0.75, 0.2, 0.04, 0.01]);
+    expect(mix).toEqual([
+      { id: "pokemon", label: "Pokémon", share: expect.closeTo((0.75 + 0.2 * 0.29 + 0.04 * 0.79) / 0.99, 9) },
+      { id: "onepiece", label: "One Piece", share: expect.closeTo((0.2 * 0.71) / 0.99, 9) },
+      { id: "lorcana", label: "Lorcana", share: expect.closeTo((0.04 * 0.21) / 0.99, 9) },
+    ]);
+  });
+
+  it("has no share for a reading taken before Cards were counted by franchise", () => {
+    expect(packMix(packs[0] ?? { tiers: [] }, { tiers: TIER_KEYS.map(() => ({ n: 10 })) })).toBeUndefined();
+  });
+
+  it("is read from the stock alone: no checked-in verdict holds a franchise share", () => {
+    const verdicts = JSON.parse(
+      readFileSync(new URL("../src/server/pack-core.json", import.meta.url), "utf8"),
+    ) as Record<string, Record<string, object>>;
+    const entries = Object.values(verdicts).flatMap((network) => Object.entries(network));
+    expect(entries.length).toBeGreaterThan(30);
+    expect(entries.filter(([, verdict]) => "franchise" in verdict).map(([code]) => code)).toEqual([]);
   });
 });
 
@@ -38,13 +73,12 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
     for (const code of ["pokemon_25", "eipokemon_25", "pokemon_50"]) {
       expect(out.find((p) => p.code === code)?.category.id).toBe("pokemon");
     }
-    expect(share("pokemon_25")).toBeLessThan(0.9);
     expect(FRANCHISE_SHARE_MIN).toBe(0.9);
     expect(franchiseShareMin("pokemon_25", "devnet")).toBe(0.5);
   });
 
   it("every other pack keeps the 9-in-10 rule: a pokemon_1000 at 87% is Mixed on devnet, at 99.7% it is Pokémon", () => {
-    const out = withContents(packs, (code) => (code === "pokemon_1000" ? 0.867 : share(code)), "devnet");
+    const out = withContents(packs, readings({ ...DEVNET, pokemon_1000: 0.867 }), "devnet");
     expect(out.find((p) => p.code === "pokemon_1000")?.category).toEqual(MIXED);
     expect(withContents(packs, share, "devnet").find((p) => p.code === "pokemon_1000")?.category.id).toBe(
       "pokemon",
@@ -54,11 +88,7 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
   });
 
   it("mainnet keeps the 9-in-10 rule for every pack, the two $25 Pokémon codes included", () => {
-    const out = withContents(
-      packs,
-      (code) => (["pokemon_25", "eipokemon_25"].includes(code) ? 0.85 : 1),
-      "mainnet",
-    );
+    const out = withContents(packs, readings({ pokemon_25: 0.85, eipokemon_25: 0.85 }), "mainnet");
     for (const code of ["pokemon_25", "eipokemon_25"]) {
       const p = out.find((x) => x.code === code);
       expect(p?.category).toEqual(MIXED);
@@ -68,14 +98,14 @@ describe("a pack whose cards are mostly something else is a Mixed Pack", () => {
   });
 
   it("a pack under half its franchise becomes a Mixed Pack, keeping its price", () => {
-    const out = withContents(packs, (code) => (code === "pokemon_25" ? 0.4 : 1), "devnet");
+    const out = withContents(packs, readings({ pokemon_25: 0.4 }), "devnet");
     const p25 = out.find((p) => p.code === "pokemon_25");
     expect(p25?.category).toEqual(MIXED);
     expect(p25?.name).toBe("Mixed Trinket");
     expect(p25?.price).toBe(25);
   });
 
-  it("a pack with no checked-in contents keeps its name; Mixed has its own chip", () => {
+  it("a pack with no stock reading keeps its name; Mixed has its own chip", () => {
     const out = withContents(packs, () => undefined, "devnet");
     expect(out.find((p) => p.code === "pokemon_25")?.category.id).toBe("pokemon");
     expect(MIXED.chip).toBe("mixed");
