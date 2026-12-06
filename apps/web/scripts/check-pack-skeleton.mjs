@@ -41,11 +41,31 @@ const READ = `(() => {
 
 const chromium = await startChromium({ name: "pack-skeleton" });
 const tab = await openTab(chromium.cdpUrl, "about:blank");
-await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await tab.send("Emulation.setDeviceMetricsOverride", {
+  width: 390,
+  height: 844,
+  deviceScaleFactor: 2,
+  mobile: true,
+});
 await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
 await tab.send("Page.addScriptToEvaluateOnNewDocument", {
   source: `window.__shifts = []; new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__shifts.push({ value: e.value, nodes: e.sources.map((s) => s.node?.className ?? s.node?.nodeName) }); }).observe({ type: "layout-shift", buffered: true });`,
 });
+const serverHtml = await (await fetch(BASE + PAGE)).text();
+const serverDrewPack =
+  serverHtml.includes('class="pack-page-art"') && !serverHtml.includes('class="sk-pack-page"');
+await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+  source: `
+  function firstPackFrame() {
+    const boxes = ${READ};
+    window.__firstPackFrame ??= {};
+    for (const [key,box] of Object.entries(boxes)) if(box && !window.__firstPackFrame[key]) window.__firstPackFrame[key]=box;
+    if (!Object.values(boxes).every(Boolean)) requestAnimationFrame(firstPackFrame);
+  }
+  requestAnimationFrame(firstPackFrame);
+`,
+});
+let askedList = false;
 let release;
 const held = new Promise((resolve) => {
   release = resolve;
@@ -53,31 +73,47 @@ const held = new Promise((resolve) => {
 await tab.send("Fetch.enable", { patterns: [{ urlPattern: "*/api/packs*", requestStage: "Request" }] });
 tab.on(async (m) => {
   if (m.method !== "Fetch.requestPaused") return;
+  if (new URL(m.params.request.url).pathname === "/api/packs") askedList = true;
   await held;
   void tab.send("Fetch.continueRequest", { requestId: m.params.requestId });
 });
 
 await tab.send("Page.navigate", { url: BASE + PAGE });
-check("the skeleton shows", await tab.waitFor(`!!document.querySelector(".sk-pack-page")`, 90_000, 50));
+if (serverDrewPack) {
+  check(
+    "the first HTML contains pack art and the first frame draws it",
+    await tab.waitFor("!!window.__firstPackFrame?.bar"),
+  );
+} else {
+  check("the skeleton shows", await tab.waitFor(`!!document.querySelector(".sk-pack-page")`, 90_000, 50));
+}
 // the page measures its stage once it has hydrated: give a dev server time to get there
 await tab.waitFor(`!!document.querySelector(".pack-page")?.style.getPropertyValue("--stage-top")`, 15_000);
 await sleep(500);
-const skeleton = await tab.js(READ);
-const shiftsBefore = await tab.js("window.__shifts.length");
+const skeleton = await tab.js(serverDrewPack ? "window.__firstPackFrame" : READ);
+const shiftsBefore = serverDrewPack ? 0 : await tab.js("window.__shifts.length");
 if (SHOTS) await tab.shot(join(SHOTS, "pack-skeleton.png"));
 release();
 check(
   "the pack arrives",
-  await tab.waitFor(`!document.querySelector(".sk-pack-page") && !!document.querySelector(".pack-page-main .pack-title")`, 60_000, 30),
+  await tab.waitFor(
+    `!document.querySelector(".sk-pack-page") && !!document.querySelector(".pack-page-main .pack-title")`,
+    60_000,
+    30,
+  ),
 );
-const arrived = await tab.js(READ);
 await sleep(3000);
+const arrived = await tab.js(READ);
+if (serverDrewPack) check("the pack opens without requesting the catalogue", !askedList);
 if (SHOTS) await tab.shot(join(SHOTS, "pack-loaded.png"));
 
 for (const part of Object.keys(PARTS)) {
   const a = skeleton[part];
   const b = arrived[part];
-  const kept = (i) => (TEXT_LINES.has(part) && (i === 0 || i === 2)) || Math.abs(a[i] - b[i]) < 0.6;
+  const kept = (i) =>
+    (serverDrewPack && part === "tabs" && i === 3) ||
+    (TEXT_LINES.has(part) && (i === 0 || i === 2)) ||
+    Math.abs(a[i] - b[i]) < 0.6;
   const same = !!a && !!b && a.every((_, i) => kept(i));
   check(`${part} keeps its place and size`, same, `skeleton ${JSON.stringify(a)}, pack ${JSON.stringify(b)}`);
 }

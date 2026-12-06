@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { buildFaucetTransaction, sendAndConfirm, solBalance, usdcBalance } from "@/lib/chain";
 import { FAUCET_USDC } from "@/lib/config";
-import { describeFundsError } from "@/lib/flow";
 import { onPlayerReturns } from "@/lib/onReturn";
 import { withRetries } from "@/lib/rpcRetry";
 import { useKeyedState } from "@/lib/useKeyedState";
@@ -25,6 +23,7 @@ export function useFunds() {
   const read = useCallback(async () => {
     if (!wallet) return;
     try {
+      const { usdcBalance, solBalance } = await import("@/lib/chain");
       const [usdc, lamports] = await withRetries(() =>
         Promise.all([usdcBalance(wallet.address), solBalance(wallet.address)]),
       );
@@ -50,6 +49,7 @@ export function useFunds() {
       setReads((was) => (was?.error ? { error: was.error } : undefined));
       notifyFunded();
     } catch (e) {
+      const { describeFundsError } = await import("@/lib/flow");
       setError(describeFundsError(e));
     } finally {
       setBusy(false);
@@ -67,6 +67,7 @@ export function useFunds() {
   const faucet = () =>
     run(async () => {
       if (!wallet) return;
+      const { buildFaucetTransaction, sendAndConfirm } = await import("@/lib/chain");
       const signed = await wallet.signTransaction(await buildFaucetTransaction(wallet.address, FAUCET_USDC));
       await sendAndConfirm(signed);
     });

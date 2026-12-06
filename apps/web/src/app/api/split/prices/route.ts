@@ -17,5 +17,8 @@ export async function GET(request: Request) {
       { status: 400, headers: { "cache-control": "no-store" } },
     );
   const [questions, stock] = await Promise.all([reads.prices(machine), reads.stock(machine)]);
-  return publicJson({ questions, available: true, ...(stock ? { stock } : {}) }, questions.length ? 60 : 0);
+  return publicJson(
+    { questions, available: true, ...(stock ? { stock } : {}) },
+    questions.length && stock ? 60 : 0,
+  );
 }

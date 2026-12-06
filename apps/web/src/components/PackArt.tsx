@@ -20,7 +20,17 @@ const CRIMP = (() => {
 })();
 
 type Priority = "high" | "low";
-export function PackArt({ pack, accent, priority }: { pack: Pack; accent: string; priority?: Priority }) {
+export function PackArt({
+  pack,
+  accent,
+  priority,
+  sizes,
+}: {
+  pack: Pack;
+  accent: string;
+  priority?: Priority;
+  sizes?: string;
+}) {
   const [failed, setFailed] = useState(false);
   const category = pack.category.label;
   if (!failed) {
@@ -28,6 +38,7 @@ export function PackArt({ pack, accent, priority }: { pack: Pack; accent: string
       <PackFace
         src={packArtFor({ name: pack.name, price: pack.price, category })}
         priority={priority}
+        sizes={sizes}
         price={pack.price}
         category={category}
         onError={() => setFailed(true)}
@@ -54,9 +65,11 @@ export function PackFace({
   style,
   onError,
   priority,
+  sizes,
 }: {
   onError?: () => void;
   priority?: Priority;
+  sizes?: string;
   src: string;
   price: number;
   category?: string;
@@ -79,7 +92,7 @@ export function PackFace({
             ? `${src.replace("/packs/", "/packs/small/")} 300w, ${src} 600w`
             : undefined
         }
-        sizes="(max-width: 600px) min(38vw, 150px), 250px"
+        sizes={sizes ?? "(max-width: 600px) 58vw, 300px"}
         width={PACK_W}
         height={PACK_H}
         loading={priority === "low" ? "lazy" : "eager"}

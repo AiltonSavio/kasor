@@ -3,6 +3,7 @@ import app from "../.open-next/worker.js";
 import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
 import { type Catalogue, createCatalogue } from "../src/server/catalogueStore";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
+import type { Namespace, PublicReadsStub } from "../src/server/host";
 import { hitStored, type Limit } from "../src/server/limiter";
 import { type Probe, readStoredProbes, recordStoredProbe } from "../src/server/probeStore";
 import { serve } from "./entry";
@@ -10,10 +11,7 @@ import { marketAnswers } from "./marketAnswers";
 import { fromEdge, marketPath } from "./publicCache";
 
 type Env = {
-  PUBLIC_READS: {
-    idFromName(name: string): unknown;
-    get(id: unknown): { market(path: string): Promise<Response> };
-  };
+  PUBLIC_READS: Namespace<PublicReadsStub>;
   NEXT_PUBLIC_NETWORK?: string;
   /** The Node server that owns the Purchases and the Pack Split records, reached through a Cloudflare Tunnel. */
   ORIGIN?: { fetch(request: Request): Promise<Response> };
@@ -102,7 +100,14 @@ export default {
       app: (forwarded) => {
         const path = new URL(forwarded.url).pathname;
         if (forwarded.method === "GET" && marketPath(path)) {
-          return env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName(path)).market(path);
+          return env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName(path))
+            .market(path)
+            .catch(() =>
+              Response.json(
+                { error: "Markets could not be read." },
+                { status: 503, headers: { "cache-control": "no-store", "retry-after": "1" } },
+              ),
+            );
         }
         return app.fetch(forwarded, env, ctx);
       },

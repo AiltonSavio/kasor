@@ -78,7 +78,7 @@ export function PackDetailScreen({
         </Link>
       </div>
       {pack ? (
-        <main className="pack-page-main">
+        <main className={questions?.length === 0 ? "pack-page-main" : "pack-page-main with-split"}>
           <h1 className="pack-title">{pack.name}</h1>
           <PackFacts pack={pack} />
           <PackBorrow pack={pack} />
@@ -105,7 +105,7 @@ export function PackDetailScreen({
           </PinnedBar>
         </main>
       ) : (
-        <main className="pack-page-main">
+        <main className={questions?.length === 0 ? "pack-page-main" : "pack-page-main with-split"}>
           {loading ? (
             <PackPageSkeleton showSplit={questions?.length !== 0} />
           ) : (

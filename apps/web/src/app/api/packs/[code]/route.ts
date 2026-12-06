@@ -12,7 +12,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const cursor = url.searchParams.get("cursor") ?? undefined;
   if (cursor && !/^[\w=.|-]{1,200}$/.test(cursor))
     return Response.json({ error: "Bad cursor" }, { status: 400, headers: { "cache-control": "no-store" } });
+  let freshFor = 60;
   const page = await (url.searchParams.get("view") === "pulls" ? pullsPage : packPage)(code, cursor, {
+    onFreshFor: (seconds) => {
+      freshFor = Math.min(60, seconds);
+    },
     background: (work) => after(() => work),
   });
   if (!page)
@@ -20,5 +24,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       { error: "Not available now" },
       { status: 503, headers: { "retry-after": "10", "cache-control": "no-store" } },
     );
-  return publicJson(page, 60);
+  return publicJson(page, freshFor);
 }

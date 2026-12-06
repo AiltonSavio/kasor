@@ -11,9 +11,13 @@ export type SharedObjects = {
   probes?: SharedProbes;
 };
 
-type Namespace<T> = { idFromName(name: string): unknown; get(id: unknown): T };
+export type PublicReadsStub = {
+  catalogue(): Promise<Catalogue | undefined>;
+  market(path: string): Promise<Response>;
+};
+export type Namespace<T> = { idFromName(name: string): unknown; get(id: unknown): T };
 export type Bindings = {
-  PUBLIC_READS?: Namespace<{ catalogue(): Promise<Catalogue> }>;
+  PUBLIC_READS?: Namespace<PublicReadsStub>;
   RATE_LIMIT?: Namespace<{ hit(limit: Limit): Promise<LimitResult> }>;
   DRIP_LEDGER?: Namespace<DripStore>;
   PACK_PROBES?: Namespace<SharedProbes>;

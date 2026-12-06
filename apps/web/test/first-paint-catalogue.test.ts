@@ -14,7 +14,7 @@ it("uses the same complete catalogue for first paint even when the shared read t
     await new Promise((r) => setTimeout(r, 110));
     return { at: Date.now(), packs };
   });
-  expect(await packsForFirstPaint()).toBe(packs);
+  expect((await packsForFirstPaint())?.packs).toBe(packs);
 });
 
 it("allows the screen to retry an unavailable catalogue", async () => {

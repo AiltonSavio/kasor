@@ -29,5 +29,5 @@ export async function catalogue() {
 }
 
 export async function packsForFirstPaint() {
-  return (await catalogue().catch(() => undefined))?.packs;
+  return catalogue().catch(() => undefined);
 }

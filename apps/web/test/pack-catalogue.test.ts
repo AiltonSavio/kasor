@@ -10,10 +10,59 @@ it("serves the shared last good list before rebuilding and preserves it when the
   });
   const jobs: (() => Promise<unknown>)[] = [];
   const read = createCatalogue();
-  expect((await read(store, build, (job) => jobs.push(job))).packs).toEqual(packs);
+  expect((await read(store, build, (job) => jobs.push(job)))?.packs).toEqual(packs);
   expect(build).not.toHaveBeenCalled();
   await jobs[0]?.();
   expect(build).toHaveBeenCalledOnce();
   expect(store.write).not.toHaveBeenCalled();
-  expect((await read(store, build, (job) => jobs.push(job))).packs).toEqual(packs);
+  expect((await read(store, build, (job) => jobs.push(job)))?.packs).toEqual(packs);
+});
+
+it("returns immediately on an empty store and shares the first build across requests", async () => {
+  const packs = [{ code: "pokemon_25" }] as Pack[];
+  let saved: { packs: Pack[]; at: number } | undefined;
+  const store = {
+    read: async () => saved,
+    write: async (next: { packs: Pack[]; at: number }) => {
+      saved = next;
+    },
+  };
+  const build = vi.fn(async () => packs);
+  const jobs: (() => Promise<unknown>)[] = [];
+  const read = createCatalogue();
+  const visit = () => read(store, build, (job) => jobs.push(job));
+  expect(await Promise.all([visit(), visit()])).toEqual([undefined, undefined]);
+  expect(build).not.toHaveBeenCalled();
+  await Promise.all(jobs.map((job) => job()));
+  expect(build).toHaveBeenCalledOnce();
+  expect((await visit())?.packs).toEqual(packs);
+});
+
+it("replaces a sold-out pack before the minute expires when its background rebuild succeeds", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(55000);
+  try {
+    const pack = { code: "pokemon_25" } as Pack;
+    let saved = { packs: [pack], at: 0 };
+    const store = {
+      read: async () => saved,
+      write: async (list: typeof saved) => {
+        saved = list;
+      },
+    };
+    const jobs: (() => Promise<unknown>)[] = [];
+    const visit = () =>
+      read(
+        store,
+        async () => [],
+        (job) => jobs.push(job),
+      );
+    const read = createCatalogue();
+    expect((await visit())?.packs).toEqual([pack]);
+    await jobs[0]?.();
+    now.mockReturnValue(60000);
+    expect((await visit())?.packs).toEqual([]);
+    expect(jobs).toHaveLength(1);
+  } finally {
+    now.mockRestore();
+  }
 });

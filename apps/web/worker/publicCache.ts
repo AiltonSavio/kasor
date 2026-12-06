@@ -1,3 +1,4 @@
+import { publicPolicy } from "../src/server/publicCache";
 /** Only route handlers that explicitly opt in can populate the public edge cache. */
 export const marketPath = (path: string) =>
   /^\/api\/pm\/markets(?:\/[1-9A-HJ-NP-Za-km-z]{32,44})?$/.test(path);
@@ -14,14 +15,33 @@ export function sharedPath(path: string) {
 export async function fromEdge(
   request: Request,
   read: () => Promise<Response>,
-  cache: Cache,
+  cache: Pick<Cache, "match" | "put">,
   later: (work: Promise<unknown>) => void,
 ) {
   // Public JSON has no header variants. A request for RSC or a visitor-specific representation never fills this key.
   const key = new Request(request.url);
   const hit = await cache.match(key);
   if (hit) return hit;
-  const answer = await read();
+  let answer = await read();
+  // The independently deployed split origin may predate cache headers.
+  if (
+    new URL(key.url).pathname === "/api/split/prices" &&
+    answer.ok &&
+    !answer.headers.has("cache-control") &&
+    answer.headers.get("content-type")?.startsWith("application/json")
+  ) {
+    const prices = (await answer
+      .clone()
+      .json()
+      .catch(() => undefined)) as { available?: boolean; questions?: unknown[]; stock?: unknown } | undefined;
+    const complete =
+      prices?.available === true &&
+      Array.isArray(prices.questions) &&
+      prices.questions.length > 0 &&
+      !!prices.stock;
+    answer = new Response(answer.body, answer);
+    answer.headers.set("cache-control", publicPolicy(complete ? 60 : 0));
+  }
   const policy = answer.headers.get("cache-control") ?? "";
   if (
     answer.status === 200 &&

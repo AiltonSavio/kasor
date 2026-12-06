@@ -14,7 +14,9 @@ const state = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
 }));
 
-vi.mock("../src/server/packCatalogue", () => ({ packsForFirstPaint: async () => state.packs }));
+vi.mock("../src/server/packCatalogue", () => ({
+  packsForFirstPaint: async () => state.packs && { packs: state.packs, at: Date.now() },
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
@@ -22,7 +24,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => undefined, prefetch: () => undefined }),
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined, prefetch: () => undefined }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock("../src/components/WalletContext", () => ({

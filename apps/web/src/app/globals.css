@@ -2740,7 +2740,7 @@ button.back-arrow {
   width: var(--art-w);
 }
 
-.pack-page-main:has(.split-card) .pack-stage {
+.pack-page-main.with-split .pack-stage {
   --art-peek: 64px;
 }
 

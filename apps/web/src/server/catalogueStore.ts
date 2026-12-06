@@ -6,7 +6,7 @@ type Later = (job: () => Promise<unknown>) => void;
 
 export function createCatalogue() {
   let building: Promise<Catalogue> | undefined;
-  return async (store: Store, build: () => Promise<Pack[]>, later: Later): Promise<Catalogue> => {
+  return async (store: Store, build: () => Promise<Pack[]>, later: Later): Promise<Catalogue | undefined> => {
     const saved = await store.read();
     const refresh = () => {
       building ??= (async () => {
@@ -19,8 +19,7 @@ export function createCatalogue() {
       });
       return building;
     };
-    if (!saved) return refresh();
-    if (Date.now() - saved.at >= 60_000) {
+    if (!saved || Date.now() - saved.at >= 55_000) {
       later(() => refresh().catch((error) => console.warn("Pack catalogue refresh failed", String(error))));
     }
     return saved;

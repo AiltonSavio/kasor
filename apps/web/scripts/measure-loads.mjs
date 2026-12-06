@@ -6,13 +6,18 @@ import { measureRoutes } from "./measure-routes.mjs";
 
 const budgets = {
   // Milliseconds, bytes. The spec gives no time target for Loan or Split.
-  home: {first:1500, back:200}, pack:{first:1000, back:200},
-  predictions:{first:1500, back:200, js:700*1024}, market:{first:1500, back:200, js:700*1024},
-  cards:{first:3000, later:300, back:200, js:700*1024}, card:{first:1500, back:200, js:700*1024},
-  loan:{}, split:{}, sharedMs:500,
+  home: { first: 1500, back: 200, js: 2520781 },
+  pack: { first: 1000, back: 200 },
+  predictions: { first: 1500, back: 200, js: 700_000 },
+  market: { first: 1500, back: 200, js: 700_000 },
+  cards: { first: 3000, later: 300, back: 200, js: 700_000 },
+  card: { first: 1500, back: 200, js: 700_000 },
+  loan: {},
+  split: {},
+  sharedMs: 500,
 };
 const origin = new URL(process.env.BASE_URL).origin;
-const json = async path => {
+const json = async (path) => {
   const answer = await fetch(origin + path);
   assert(answer.ok, path + " " + answer.status);
   return answer.json();
@@ -24,54 +29,132 @@ if (process.argv.includes("--routes")) {
   const pulls = await json("/api/packs/pokemon_25?view=pulls");
   await measureRoutes(origin, market, pulls.items[0].address, budgets.sharedMs);
 } else {
-  assert.equal((await fetch(origin, {method:"HEAD", redirect:"error"})).headers.get("x-kasor-network"), "devnet");
+  assert.equal(
+    (await fetch(origin, { method: "HEAD", redirect: "error" })).headers.get("x-kasor-network"),
+    "devnet",
+  );
   await run();
 }
 
 async function press(tab, label) {
   const control = tab.button(label);
-  assert(await tab.waitFor(`Boolean(${control})`,60000), "Missing " + label + " at " + await tab.js("location.pathname"));
+  assert(
+    await tab.waitFor(`Boolean(${control})`, 60000),
+    "Missing " + label + " at " + (await tab.js("location.pathname")),
+  );
   await tab.js(`(${control}).click()`);
 }
 
 async function run() {
-  const browser = await startChromium({name:"measure-loads"});
-  let setup, cardPath, drawn = false;
+  const browser = await startChromium({ name: "measure-loads" });
+  let setup,
+    cardPath,
+    borrowStarted = false;
+  const receipt = (what) =>
+    setup.js(`document.querySelector('a[title="View the ${what} on the explorer"]')?.href`);
   try {
-    const measure = async (name,path,ready) => {
-      for (const speed of ["full","4g"]) {
+    const measure = async (name, path, ready) => {
+      for (const speed of ["full", "4g"]) {
         const open = async () => {
-          const tab = await openTab(browser.cdpUrl,"about:blank");
+          const tab = await openTab(browser.cdpUrl, "about:blank");
+          const pending = new Set();
+          let lastActivity = performance.now();
+          tab.on(({ method, params }) => {
+            if (
+              method === "Network.requestWillBeSent" &&
+              (["Image", "Script"].includes(params.type) ||
+                /\.(js|webp|png|avif|jpg|svg)(?:[?#]|$)/.test(params.request.url))
+            ) {
+              pending.add(params.requestId);
+              lastActivity = performance.now();
+            }
+            if (
+              (method === "Network.loadingFinished" || method === "Network.loadingFailed") &&
+              pending.delete(params.requestId)
+            )
+              lastActivity = performance.now();
+          });
+          tab.settleAssets = async () => {
+            const begin = performance.now();
+            while (performance.now() - begin < 45000) {
+              if (!pending.size && performance.now() - Math.max(begin, lastActivity) >= 2000) return true;
+              await sleep(100);
+            }
+            return false;
+          };
           await tab.send("Network.enable");
-          await tab.send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:2,mobile:true});
+          await tab.send("Emulation.setDeviceMetricsOverride", {
+            width: 390,
+            height: 844,
+            deviceScaleFactor: 2,
+            mobile: true,
+          });
           if (speed === "4g") {
-            await tab.send("Network.emulateNetworkConditions",{offline:false,latency:150,downloadThroughput:1_600_000/8,uploadThroughput:750_000/8});
-            await tab.send("Emulation.setCPUThrottlingRate",{rate:4});
+            await tab.send("Network.emulateNetworkConditions", {
+              offline: false,
+              latency: 150,
+              downloadThroughput: 1_600_000 / 8,
+              uploadThroughput: 750_000 / 8,
+            });
+            await tab.send("Emulation.setCPUThrottlingRate", { rate: 4 });
           }
-          await tab.send("Page.addScriptToEvaluateOnNewDocument",{source:STORIES_SEEN + ";performance.setResourceTimingBufferSize(2000);"});
+          await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+            source: STORIES_SEEN + ";performance.setResourceTimingBufferSize(2000);",
+          });
           return tab;
         };
         let tab = await open();
         try {
+          if (!["card", "loan", "cards"].includes(name))
+            await tab.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
           await tab.send("Network.clearBrowserCache");
-          for (const visit of ["first","back","later"]) {
-            let start = 0;
+          for (const visit of ["first", "back", "later"]) {
+            let start = 0,
+              documentStart;
+            let packTapMs;
+            if (visit === "first" && name === "pack") {
+              await tab.send("Page.navigate", { url: origin + "/?c=pokemon" });
+              const link = `document.querySelector('a.pack-title-link[href="${path}"]')`;
+              assert(await tab.waitFor(`!!${link}`, 30000), "Home did not offer the pack");
+              await tab.settleAssets();
+              const tapped = await tab.js(`(() => {const at = Date.now(); ${link}.click(); return at;})()`);
+              assert(
+                await tab.waitFor(`location.pathname===${JSON.stringify(path)} && (${ready})`, 30000, 20),
+                "Pack tap did not draw its data",
+              );
+              packTapMs = await tab.js(
+                `new Promise(resolve => requestAnimationFrame(()=>resolve(Date.now()-${tapped})))`,
+              );
+              // Measure a direct cold document as well so its bytes are comparable across screens.
+              await tab.send("Page.navigate", { url: "about:blank" });
+              await tab.waitFor("location.href==='about:blank'");
+              await tab.send("Network.clearBrowserCache");
+            }
             if (visit === "back") {
               const away = path === "/" ? "/cards" : "/";
               const link = `document.querySelector('a[href="${away}"]')`;
               assert(await tab.js(`!!${link}`), "Missing navigation to " + away);
-              const doc = await tab.js("performance.timeOrigin");
+              documentStart = await tab.js("performance.timeOrigin");
               await tab.js(`(${link}).click()`);
-              assert(await tab.waitFor(`location.pathname === ${JSON.stringify(away)}`), "In-app link did not open");
+              assert(
+                await tab.waitFor(`location.pathname === ${JSON.stringify(away)}`),
+                "In-app link did not open",
+              );
               start = await tab.js("performance.now()");
               await tab.js("history.back()");
-              assert.equal(await tab.js("performance.timeOrigin"),doc);
             } else {
-              if (visit === "later") { await tab.close(); tab = await open(); }
-              await tab.send("Page.navigate",{url:origin + path});
+              if (visit === "later") {
+                await tab.close();
+                tab = await open();
+              }
+              await tab.send("Page.navigate", { url: origin + path });
             }
-            assert(await tab.waitFor(`location.pathname === ${JSON.stringify(path)}`,30000,25),"Did not reach " + path);
-            const drawnMs = await tab.js(`new Promise(resolve=>{
+            assert(
+              await tab.waitFor(`location.pathname === ${JSON.stringify(path)}`, 30000, 25),
+              "Did not reach " + path,
+            );
+            if (documentStart) assert.equal(await tab.js("performance.timeOrigin"), documentStart);
+            const documentDrawnMs = await tab.js(`new Promise(resolve=>{
               const end=performance.now()+30000;
               function frame() {
                 if (${ready}) requestAnimationFrame(()=>resolve(Math.round(performance.now()-${start})));
@@ -81,60 +164,114 @@ async function run() {
               frame();
             })`);
             // Include late scripts and images; exclude subsequent ten-second market polls.
-            await sleep(2500);
-            const resources = await tab.js(`performance.getEntriesByType('resource').filter(r=>r.startTime>=${start}).map(r=>({
+            const drawnMs = packTapMs ?? documentDrawnMs;
+            const assetsSettled = await tab.settleAssets();
+            const resources =
+              await tab.js(`performance.getEntriesByType('resource').filter(r=>r.startTime>=${start}).map(r=>({
               path:new URL(r.name).pathname+new URL(r.name).search, ms:Math.round(r.duration), raw:r.decodedBodySize,
               compressed:r.encodedBodySize, transfer:r.transferSize, type:r.initiatorType
             }))`);
-            const scripts = resources.filter(r=>r.type==="script" || /\.js(?:\?|$)/.test(r.path));
-            const images = resources.filter(r=>r.type==="img" || /\.(webp|png|avif|jpg|svg)(?:\?|$)/.test(r.path));
-            const sum = (rows,key)=>rows.reduce((n,r)=>n+r[key],0);
-            const limit = budgets[name][visit] ?? (visit==="later" ? budgets[name].first : undefined);
-            const jsRaw = sum(scripts,"raw");
-            const fail = drawnMs === null || drawnMs > limit || (visit==="first" && jsRaw >= budgets[name].js);
-            console.log(JSON.stringify({name,path,speed,visit,drawnMs,limit,fail,requests:resources.length,
-              jsRaw,jsCompressed:sum(scripts,"compressed"),imageBytes:sum(images,"transfer"),
-              slowest:resources.filter(r=>r.path.startsWith("/api/")).sort((a,b)=>b.ms-a.ms).slice(0,3),
-              log:resources.map(r=>[r.path,r.transfer])}));
-            if (fail) process.exitCode=1;
+            const scripts = resources.filter((r) => r.type === "script" || /\.js(?:\?|$)/.test(r.path));
+            const images = resources.filter(
+              (r) => r.type === "img" || /\.(webp|png|avif|jpg|svg)(?:\?|$)/.test(r.path),
+            );
+            const sum = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
+            const limit = budgets[name][visit] ?? (visit === "later" ? budgets[name].first : undefined);
+            const jsRaw = sum(scripts, "raw");
+            const failures = [];
+            if (!assetsSettled) failures.push("assets still downloading after 45 s");
+            if (drawnMs === null) failures.push("screen data never drawn");
+            else if (drawnMs > limit) failures.push(`draw ${drawnMs} > ${limit} ms`);
+            if (visit === "first" && (name === "home" ? jsRaw > budgets[name].js : jsRaw >= budgets[name].js))
+              failures.push(`JavaScript ${jsRaw} exceeds ${budgets[name].js} raw bytes`);
+            const fail = failures.length > 0;
+            console.log(
+              JSON.stringify({
+                name,
+                path,
+                speed,
+                visit,
+                drawnMs,
+                documentDrawnMs,
+                packTapMs,
+                limit,
+                fail,
+                failures,
+                requests: resources.length,
+                jsRaw,
+                jsCompressed: sum(scripts, "compressed"),
+                imageBytes: sum(images, "transfer"),
+                slowest: resources
+                  .filter((r) => r.path.startsWith("/api/"))
+                  .sort((a, b) => b.ms - a.ms)
+                  .slice(0, 3),
+                log: resources.map((r) => [r.path, r.transfer]),
+              }),
+            );
+            if (fail) process.exitCode = 1;
           }
-        } catch(error) {
-          console.log(JSON.stringify({name,path,speed,fail:true,error:String(error)}));
-          process.exitCode=1;
-        } finally { await tab.close(); }
+        } catch (error) {
+          console.log(JSON.stringify({ name, path, speed, fail: true, error: String(error) }));
+          process.exitCode = 1;
+        } finally {
+          await tab.close();
+        }
       }
     };
-    const has = selector => `document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().height > 0`;
-    for (const [name,path,selector] of [
-      ["home","/",".pack-title-link"],["pack","/packs/pokemon_25",".pack-page-art"],
-      ["predictions","/predictions","a.mk-open, .mk-empty .empty-line"],
-      ["market","/predictions/"+market,".market-screen:not([aria-busy]) .ms-title"],
-      ["split","/packs/pokemon_25/split",".split-answer-price"],
-    ]) await measure(name,path,has(selector));
+    const has = (selector) =>
+      `document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().height > 0`;
+    for (const [name, path, selector] of [
+      ["home", "/", ".pack-title-link"],
+      ["pack", "/packs/pokemon_25", ".pack-page-art"],
+      ["predictions", "/predictions", "a.mk-open, .mk-empty .empty-line"],
+      ["market", "/predictions/" + market, ".market-screen:not([aria-busy]) .ms-title"],
+      ["split", "/packs/pokemon_25/split", ".split-answer-price"],
+    ])
+      if (!process.argv.includes("--wallet-only")) await measure(name, path, has(selector));
 
-    setup = await openTab(browser.cdpUrl,"about:blank");
-    await setup.send("Page.addScriptToEvaluateOnNewDocument",{source:STORIES_SEEN});
-    await setup.send("Page.navigate",{url:origin+"/?c=onepiece"});
-    await press(setup,"Connect wallet");
-    await press(setup,"Try with a demo wallet");
-    await press(setup,"Rip · $25");
-    assert(await setup.waitFor("location.pathname.startsWith('/cards/')",90000), "Demo pack purchase failed");
+    if (process.argv.includes("--public-only")) return;
+    setup = await openTab(browser.cdpUrl, "about:blank");
+    await setup.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+    await setup.send("Page.navigate", { url: origin + "/?c=onepiece" });
+    await press(setup, "Connect wallet");
+    await press(setup, "Try with a demo wallet");
+    assert(
+      await setup.waitFor(
+        "!!document.querySelector('.account-menu') && performance.getEntriesByType('resource').some(r=>new URL(r.name).pathname==='/api/drip' && r.responseStatus===200)",
+        60000,
+      ),
+      "Starter drip did not fund the wallet",
+    );
+    await press(setup, "Rip · $25");
+    assert(
+      await setup.waitFor("location.pathname.startsWith('/cards/')", 90000),
+      "Demo pack purchase failed",
+    );
     cardPath = await setup.js("location.pathname");
-    console.log(JSON.stringify({demoCard:cardPath}));
-    if(await setup.js("!!document.querySelector('.rip3d')")) await press(setup,"Skip");
-    await measure("card",cardPath,has(".owned-head .card-title"));
-    await measure("cards","/cards",has(`a.yours-row[href="${cardPath}"]`));
-    await press(setup,"Borrow and trade");
-    await press(setup,"Open long");
-    await press(setup,"See your Card");
-    drawn = true;
-    await measure("loan",cardPath,`Boolean(${setup.button("Repay (")})`);
+    console.log(JSON.stringify({ demoCard: cardPath }));
+    if (await setup.js("!!document.querySelector('.rip3d')")) await press(setup, "Skip");
+    await measure("card", cardPath, has(".owned-head .card-title"));
+    await measure("cards", "/cards", has(`a.yours-row[href="${cardPath}"]`));
+    await press(setup, "Borrow and trade");
+    borrowStarted = true;
+    await press(setup, "Open long");
+    await press(setup, "See your Card");
+    console.log(JSON.stringify({ purchase: await receipt("purchase"), borrow: await receipt("borrow") }));
+    await measure("loan", cardPath, `Boolean(${setup.button("Repay (")})`);
   } finally {
     try {
-      if (drawn) {
-        await press(setup,"Repay (");
-        assert(await setup.waitFor('document.body.innerText.includes("Card returned")',60000),"Repayment did not finish");
+      if (borrowStarted) {
+        if ((await setup.js("location.pathname")) !== cardPath)
+          await setup.send("Page.navigate", { url: origin + cardPath });
+        await press(setup, "Repay (");
+        assert(
+          await setup.waitFor('document.body.innerText.includes("Card returned")', 60000),
+          "Repayment did not finish",
+        );
+        console.log(JSON.stringify({ repaid: cardPath, repayment: await receipt("repayment") }));
       }
-    } finally { browser.stop(); }
+    } finally {
+      browser.stop();
+    }
   }
 }

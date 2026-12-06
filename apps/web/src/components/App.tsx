@@ -72,11 +72,13 @@ const useFirstPaint = () =>
 
 export function App({
   initialPackCode,
+  catalogueAt,
   initialPacks,
   lastPack,
   view = "carousel",
 }: {
   initialPackCode?: string;
+  catalogueAt?: number;
   initialPacks?: Pack[];
   lastPack?: string;
   view?: "carousel" | "pack";
@@ -99,7 +101,39 @@ export function App({
   useLayoutEffect(() => {
     setShareExpected(expectShare(browserStore(), wallet?.address));
   }, [wallet]);
-  const [packs, setPacks] = useState<Pack[] | undefined>(initialPacks);
+  const [readPacksList, setPacks] = useState<Pack[] | undefined>(initialPacks);
+  const [refused, setRefused] = useState<{ code: string; until: number }>();
+  const packs = useMemo(
+    () =>
+      refused && Date.now() < refused.until
+        ? readPacksList?.filter((p) => p.code !== refused.code)
+        : readPacksList,
+    [readPacksList, refused],
+  );
+  useEffect(() => {
+    if (catalogueAt === undefined) return;
+    if (initialPacks) setPacks(initialPacks);
+    // The page supplies the selected pack again on refresh. This also retries an empty store during its first build.
+    const due = catalogueAt + 55_000;
+    let timer: number;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      timer = window.setTimeout(
+        () => {
+          router.refresh();
+          schedule();
+        },
+        Math.max(2000, due - Date.now()),
+      );
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [catalogueAt, initialPacks, router]);
   const [packsError, setPacksError] = useState(false);
   const firstPaint = useFirstPaint();
   const chipParam = useSearchParams().get("c");
@@ -144,7 +178,7 @@ export function App({
       setPacksError(true);
     }
   }, [initialPackCode]);
-  const served = useRef(initialPacks !== undefined);
+  const served = useRef(catalogueAt !== undefined || initialPacks !== undefined);
   useEffect(() => {
     if (!served.current) void loadPacks();
   }, [loadPacks]);
@@ -275,12 +309,7 @@ export function App({
         refuse(message);
         setRefusal(message);
         setOffer(packs ? nextInCategory(packs, chosen.code) : undefined);
-        void fetch("/api/packs", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ code: chosen.code, refusal: e.refusal }),
-        }).catch(() => undefined);
-        void loadPacks();
+        setRefused({ code: chosen.code, until: Date.now() + 60_000 });
       } else {
         refuse(e instanceof PackStillOpening ? e.message : describeError(e));
         setError(e instanceof PackStillOpening ? e : describeError(e));

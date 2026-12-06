@@ -204,7 +204,10 @@ export function CardsScreen() {
   }, [betCards]);
 
   const owner = wallet?.address;
-  const holdings = useWalletHoldings(owner);
+  const hasMarketLoan = yours?.loans.some(
+    (item) => item.loan.state === "drawn" && remembered(refOf(item.loan)),
+  );
+  const holdings = useWalletHoldings(hasMarketLoan ? owner : undefined);
   const loose: PlacedBet[] = useMemo(
     () =>
       owner && yours

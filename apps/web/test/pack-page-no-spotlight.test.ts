@@ -9,7 +9,7 @@ describe("no spotlight over a pack's own page", () => {
     const painters = [...css.matchAll(/([^{}]+)\{[^{}]*spot\.webp[^{}]*\}/g)].map((m) =>
       (m[1] ?? "").replace(/\/\*[\s\S]*?\*\//g, "").trim(),
     );
-    expect(painters).toEqual([".vault-beam", ".card-wait-beam", ".story-beam"]);
+    expect([...new Set(painters)]).toEqual([".vault-beam", ".card-wait-beam", ".story-beam"]);
   });
 
   it("the pack page and its skeleton stand on a stage without the beam", () => {

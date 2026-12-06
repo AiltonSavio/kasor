@@ -8,8 +8,14 @@ export function marketAnswers(now = Date.now) {
   return async (read: () => Promise<Response>): Promise<Response> => {
     async function load() {
       const response = await read();
-      const answer = { text: await response.text(), status: response.status, expires: now() + 5000 };
-      if (response.status === 200) kept = answer;
+      const share =
+        response.status === 200 && /\bs-maxage=5\b/.test(response.headers.get("cache-control") ?? "");
+      const answer = {
+        text: await response.text(),
+        status: response.status,
+        expires: share ? now() + 5000 : 0,
+      };
+      if (share) kept = answer;
       return answer;
     }
     let answer = kept;
@@ -24,7 +30,7 @@ export function marketAnswers(now = Date.now) {
       status: answer.status,
       headers: {
         "content-type": "application/json",
-        "cache-control": answer.status === 200 ? publicPolicy(seconds) : "no-store",
+        "cache-control": answer.status === 200 ? publicPolicy(seconds - 1) : "no-store",
       },
     });
   };
