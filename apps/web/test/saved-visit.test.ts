@@ -182,3 +182,46 @@ it("discards a copy it cannot read", () => {
   restoreSavedVisit(newDataClient(), store, { version: "v1", owner: ANA });
   expect(store.items.size).toBe(0);
 });
+
+it("draws the saved copy but reads afresh for anything that asks, within its lifetime too", async () => {
+  const store = device();
+  saveVisit(anaVisit(), store, { version: "v1", owner: ANA });
+  vi.setSystemTime(NOW - 30_000); // a reload half a minute after the save: within the record's 5 minutes
+  const next = newDataClient();
+  restoreSavedVisit(next, store, { version: "v1", owner: ANA });
+
+  const now = { ...info, owner: address(BEN) };
+  const read = await next.fetchQuery({ ...cardInfoRead(LOANED, ANA), queryFn: async () => now });
+  expect(read.owner).toBe(BEN);
+  const list = await next.fetchQuery({ ...packListRead(), queryFn: async () => [] });
+  expect(list).toEqual([]);
+});
+
+it("saves no Buyback Price a Card's own screen would sell at, nor balances other than USDC", () => {
+  const client = anaVisit();
+  client.setQueryData(["card", LOANED, "buyback"], offers.get(LOANED), { updatedAt: NOW - 60_000 });
+  const store = device();
+  saveVisit(client, store, { version: "v1", owner: ANA });
+  const next = newDataClient();
+  restoreSavedVisit(next, store, { version: "v1", owner: ANA });
+  expect(next.getQueryData(["card", LOANED, "buyback"])).toBeUndefined();
+  expect(next.getQueryData(claimRead(ANA).queryKey)).toBeUndefined();
+});
+
+it("keeps the newest answer of each read when two tabs save, whichever saves last", () => {
+  const store = device();
+  const fresh = anaVisit();
+  fresh.setQueryData(ownedCardsRead(ANA).queryKey, [held], { updatedAt: NOW - 1000 });
+  const older = anaVisit();
+  older.setQueryData(ownedCardsRead(ANA).queryKey, [], { updatedAt: NOW - 120_000 });
+  older.setQueryData(usdcRead(ANA).queryKey, 1n, { updatedAt: NOW - 500 });
+
+  saveVisit(fresh, store, { version: "v1", owner: ANA });
+  saveVisit(older, store, { version: "v1", owner: ANA });
+
+  const next = newDataClient();
+  restoreSavedVisit(next, store, { version: "v1", owner: ANA });
+  expect(next.getQueryData(ownedCardsRead(ANA).queryKey)).toEqual([held]);
+  expect(next.getQueryData(usdcRead(ANA).queryKey)).toBe(1n);
+  expect(next.getQueryData(cardPictureRead(held).queryKey)).toBe("https://example.com/pikachu.webp");
+});

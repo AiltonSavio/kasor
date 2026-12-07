@@ -55,11 +55,11 @@ export function useUsdcBalance(address: string | undefined, active = true) {
 }
 
 export function useSol(address: string | undefined, active = true) {
-  const { amount, saved, failed } = useBalance(solRead(address), active);
-  return { sol: amount, saved, failed };
+  const { amount, failed } = useBalance(solRead(address), active);
+  return { sol: amount, failed };
 }
 
 export function useClaimBalance(address: string | undefined) {
-  const { amount, saved, failed, refetch } = useBalance(claimRead(address));
-  return { claim: amount, saved, failed, refresh: async () => void (await refetch()) };
+  const { amount, failed, refetch } = useBalance(claimRead(address));
+  return { claim: amount, failed, refresh: async () => void (await refetch()) };
 }

@@ -4,9 +4,13 @@ import { type QueryClient, queryOptions, skipToken, useQuery, useQueryClient } f
 import { NETWORK } from "../config";
 import type { MarketHistory } from "../pm/history";
 import type { Market } from "../pm/market";
+import { isWorldAddress } from "../pm/outside";
 import type { Results } from "../pm/worldBets";
 import { fetchPredictFeed } from "../predict/client";
+import { preloadScreen, type Screens } from "../preload";
+import { marketPath } from "../routes";
 import { SHOWN_FOR } from "./client";
+import { shownFromSavedCopy } from "./savedVisit";
 
 export type MarketFeed = { markets: Market[]; closed?: string[] };
 
@@ -54,6 +58,7 @@ export const worldMarketsRead = () =>
 
 /** With `world`, the World preview's markets join Kasor's own, soonest closing first. A failed read keeps the list held. */
 export function useMarkets(fixture?: Market[], options: { world?: boolean } = {}) {
+  const client = useQueryClient();
   const own = useQuery({ ...marketListRead(), enabled: !fixture });
   const world = useQuery({
     ...worldMarketsRead(),
@@ -67,6 +72,8 @@ export function useMarkets(fixture?: Market[], options: { world?: boolean } = {}
       : feed;
   return {
     feed: fixture ? { markets: fixture } : joined,
+    /** The list is the one saved on the last visit, shown while this visit's read runs: not one to quote a bet on. */
+    saved: !fixture && shownFromSavedCopy(client, marketListRead().queryKey),
     failed: own.isError,
     retry: () => void own.refetch(),
   };
@@ -116,11 +123,16 @@ export const marketHistoryRead = (address: string | undefined, { live = false } 
     refetchInterval: live ? SHOWN_FOR.marketHistory : false,
   });
 
-/** The market as a list already holds it, open, to draw while its own read is on its way. */
+/**
+ * The market as a list read on this visit holds it, open, to draw while its own read is on its way. A list saved on
+ * the last visit is not used: the screen would offer a bet on its old prices.
+ */
 function listed(client: QueryClient, address: string): MarketAnswer | undefined {
+  const read = <T>(key: readonly unknown[]) =>
+    shownFromSavedCopy(client, key) ? undefined : client.getQueryData<T>(key);
   const market =
-    client.getQueryData(marketListRead().queryKey)?.markets.find((m) => m.market === address) ??
-    client.getQueryData(worldMarketsRead().queryKey)?.find((m) => m.market === address);
+    read<MarketFeed>(marketListRead().queryKey)?.markets.find((m) => m.market === address) ??
+    read<Market[]>(worldMarketsRead().queryKey)?.find((m) => m.market === address);
   return market && { kind: "open", market };
 }
 
@@ -142,4 +154,12 @@ export function marketChanged(client: QueryClient, address: string) {
     client.invalidateQueries({ queryKey: marketRead(address).queryKey }),
     client.invalidateQueries({ queryKey: marketListRead().queryKey }),
   ]);
+}
+
+/** A market's screen, the market and its history (`lib/preload.ts`). A World preview market has neither read of its own. */
+export function preloadMarket(client: QueryClient, screens: Screens, address: string) {
+  preloadScreen(screens, marketPath(address));
+  if (isWorldAddress(address)) return;
+  void client.prefetchQuery(marketRead(address));
+  void client.prefetchQuery(marketHistoryRead(address));
 }

@@ -97,6 +97,8 @@ export function PackScreen(p: PackScreenProps) {
                   href={packPath(pack.code)}
                   prefetch={false}
                   onPointerDown={() => p.onIntent?.(pack)}
+                  onPointerEnter={() => p.onIntent?.(pack)}
+                  onFocus={() => p.onIntent?.(pack)}
                   className="pack-title-link"
                   aria-label="Open this pack"
                   onClick={(e) => {

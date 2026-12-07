@@ -6,13 +6,17 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
+import type { OwnedCard } from "../cards";
+import type { OpenLoan } from "../loans";
 import { walletKey } from "./client";
 
 /**
  * The last visit, saved on the device and shown on the next one while each read refreshes (the spec's table "How stale
  * may a screen be"). Two slots: the reads every visitor shares (the pack and market lists), and one wallet's Cards, Loans
- * and balances, with the owner it belongs to. Only the reads named here are saved. A Loan's own record, which its screen
- * reads for debt and Deadline, a quote and anything an action signs are never saved.
+ * and USDC balance, with the owner it belongs to. Only the reads named here are saved. A Loan's own record, which its
+ * screen reads for debt and Deadline, a Card's own Buyback Price, which its screen sells at, a quote and anything an
+ * action signs are never saved. What is restored is drawn at once and counts as out of date: any read of it, a screen's
+ * or an action's, goes to the network.
  */
 export const SAVED_SHARED = "kasor:saved:shared";
 export const SAVED_WALLET = "kasor:saved:wallet";
@@ -27,11 +31,11 @@ export type SavedVisitOptions = { version: string; owner: string | undefined };
 type Slot = { version: string; owner?: string; state: unknown };
 
 const SHARED_SUBJECTS = new Set(["packs", "markets", "world-markets"]);
-const WALLET_PARTS = new Set(["loans", "owned", "sales", "usdc", "sol", "claim"]);
+const WALLET_PARTS = new Set(["loans", "owned", "sales", "usdc"]);
 
 const isShared = (key: QueryKey) => key.length === 1 && SHARED_SUBJECTS.has(key[0] as string);
 
-/** The wallet's own reads, and the records and prices of the Cards its Loans and wallet hold. */
+/** The wallet's own reads, and the records and pictures of the Cards its Loans and wallet hold, with their prices. */
 function walletPart(owner: string, cards: ReadonlySet<string>) {
   return (key: QueryKey): boolean => {
     const [subject, first, part, viewer] = key;
@@ -39,7 +43,7 @@ function walletPart(owner: string, cards: ReadonlySet<string>) {
     if (subject === "buybacks") return key.length > 1 && key.slice(1).every((c) => cards.has(c as string));
     if (subject !== "card" || !cards.has(first as string)) return false;
     if (part === "info") return viewer === owner && key.length === 4;
-    return (part === "picture" || part === "buyback") && key.length === 3;
+    return part === "picture" && key.length === 3;
   };
 }
 
@@ -48,8 +52,8 @@ function cardsOf(owner: string, listed: (key: QueryKey) => unknown): Set<string>
   const loans = listed([...walletKey(owner), "loans"]);
   const owned = listed([...walletKey(owner), "owned"]);
   return new Set([
-    ...(Array.isArray(loans) ? loans.map((l: { card: string }) => l.card) : []),
-    ...(Array.isArray(owned) ? owned.map((c: { address: string }) => c.address) : []),
+    ...(Array.isArray(loans) ? (loans as OpenLoan[]).map((l) => l.card as string) : []),
+    ...(Array.isArray(owned) ? (owned as OwnedCard[]).map((c) => c.address as string) : []),
   ]);
 }
 
@@ -84,42 +88,75 @@ function write(store: SavedStore, name: string, slot: Slot | undefined) {
   }
 }
 
-const saved = (client: QueryClient, keep: (key: QueryKey) => boolean) =>
-  dehydrate(client, {
-    shouldDehydrateQuery: (query: Query) => query.state.status === "success" && keep(query.queryKey),
-  });
+type Saved = ReturnType<typeof dehydrate>["queries"];
 
-/** Saves the shared reads and the owner's, replacing the last copy; with no owner, no wallet's copy is kept. */
-export function saveVisit(client: QueryClient, store: SavedStore, { version, owner }: SavedVisitOptions) {
-  write(store, SAVED_SHARED, { version, state: saved(client, isShared) });
-  if (!owner) return write(store, SAVED_WALLET, undefined);
-  const cards = cardsOf(owner, (key) => client.getQueryData(key));
-  write(store, SAVED_WALLET, { version, owner, state: saved(client, walletPart(owner, cards)) });
+const answered = (client: QueryClient): Saved =>
+  dehydrate(client, { shouldDehydrateQuery: (query: Query) => query.state.status === "success" }).queries;
+
+/** This tab's answers and the device's, the newer of each read: another tab may have read something since. */
+function newest(mine: Saved, slot: Slot | undefined): Saved {
+  const byRead = new Map(mine.map((q) => [q.queryHash, q]));
+  for (const q of (slot?.state as { queries?: Saved } | undefined)?.queries ?? []) {
+    const held = byRead.get(q.queryHash);
+    if (!held || held.state.dataUpdatedAt < q.state.dataUpdatedAt) byRead.set(q.queryHash, q);
+  }
+  return [...byRead.values()];
 }
 
-/** Removes the wallet's saved copy: on Disconnect, or when another wallet is chosen. */
-export function forgetSavedWallet(store: SavedStore) {
-  write(store, SAVED_WALLET, undefined);
+const found = (queries: Saved) => (key: QueryKey) =>
+  queries.find((q) => q.queryHash === hashKey(key))?.state.data;
+
+/**
+ * Saves the shared reads and the owner's, each the newest this tab or the device holds; with no owner, no wallet's copy
+ * is kept.
+ */
+export function saveVisit(client: QueryClient, store: SavedStore, { version, owner }: SavedVisitOptions) {
+  const mine = answered(client);
+  const shared = newest(mine, peek(store, SAVED_SHARED, version)).filter((q) => isShared(q.queryKey));
+  write(store, SAVED_SHARED, { version, state: { mutations: [], queries: shared } });
+  if (!owner) return write(store, SAVED_WALLET, undefined);
+  const device = peek(store, SAVED_WALLET, version);
+  const all = newest(mine, device?.owner === owner ? device : undefined);
+  const keep = walletPart(owner, cardsOf(owner, found(all)));
+  write(store, SAVED_WALLET, {
+    version,
+    owner,
+    state: { mutations: [], queries: all.filter((q) => keep(q.queryKey)) },
+  });
 }
 
 /** When each client took its saved copy: an answer older than that came from it. */
 const restoredAt = new WeakMap<QueryClient, number>();
 
-function read(store: SavedStore, name: string, version: string): Slot | undefined {
+/** The slot this version saved, if it can be read. */
+function peek(store: SavedStore, name: string, version: string): Slot | undefined {
   try {
     const text = store.getItem(name);
-    if (text === null) return undefined;
-    const slot = decode(text) as Slot;
+    const slot = text === null ? undefined : (decode(text) as Slot);
     if (slot?.version === version && slot.state) return slot;
   } catch {}
-  write(store, name, undefined);
   return undefined;
 }
 
-/** A slot's reads that `keep` allows, into the cache. A read the cache holds a newer answer for keeps it. */
+/** The slot this version saved; one from another version, or that cannot be read, is removed. */
+function read(store: SavedStore, name: string, version: string): Slot | undefined {
+  const slot = peek(store, name, version);
+  if (!slot) write(store, name, undefined);
+  return slot;
+}
+
+/**
+ * A slot's reads that `keep` allows, into the cache, marked out of date: drawn, and read again by whoever asks. A read
+ * the cache holds a newer answer for keeps it.
+ */
 function restore(client: QueryClient, slot: Slot, keep: (key: QueryKey) => boolean) {
-  const state = slot.state as ReturnType<typeof dehydrate>;
-  hydrate(client, { mutations: [], queries: state.queries.filter((q) => keep(q.queryKey)) });
+  const queries = (slot.state as ReturnType<typeof dehydrate>).queries.filter((q) => keep(q.queryKey));
+  hydrate(client, { mutations: [], queries });
+  const restored = new Set(queries.map((q) => q.queryHash));
+  void client.invalidateQueries({
+    predicate: (q) => restored.has(q.queryHash) && shownFromSavedCopy(client, q.queryKey),
+    refetchType: "none",
+  });
 }
 
 /**
@@ -136,9 +173,8 @@ export function restoreSavedVisit(
   if (shared) restore(client, shared, isShared);
   const wallet = read(store, SAVED_WALLET, version);
   if (!wallet) return;
-  if (!owner || wallet.owner !== owner) return forgetSavedWallet(store);
-  const queries = (wallet.state as ReturnType<typeof dehydrate>).queries;
-  const cards = cardsOf(owner, (key) => queries.find((q) => q.queryHash === hashKey(key))?.state.data);
+  if (!owner || wallet.owner !== owner) return write(store, SAVED_WALLET, undefined);
+  const cards = cardsOf(owner, found((wallet.state as ReturnType<typeof dehydrate>).queries));
   restore(client, wallet, walletPart(owner, cards));
 }
 

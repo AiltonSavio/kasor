@@ -65,7 +65,10 @@ export function PmMarkets({
   const marketTime = () => (fixture ? ticketTime : Math.floor(Date.now() / 1000));
   useSecondTick(!fixture);
   const now = marketTime();
-  const { feed, failed, retry } = useMarkets(fixture);
+  // A bet is quoted from this list: one saved on the last visit is waited past.
+  const list = useMarkets(fixture);
+  const { failed, retry } = list;
+  const feed = list.saved ? undefined : list.feed;
   const liveHistory = useMarketHistory(fixture ? undefined : selection.market, true);
   const history = historyFixture ?? liveHistory;
   const [closedNotice, setClosedNotice] = useState(false);

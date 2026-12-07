@@ -51,6 +51,39 @@ The open Loan's own reader (`src/lib/loanModel`) keeps its reads and its schedul
 the Loan, the Card's record and the wallet's balances the cache heard of in the last `SHOWN_FOR.loanArrival`, so it
 does not read them again at once.
 
+## The last visit, saved on the device
+
+`savedVisit.ts` saves the shared lists (`["packs"]`, `["markets"]`, `["world-markets"]`) and one wallet's Cards,
+Loans, sales and USDC balance, with the records and pictures of that wallet's Cards and their batch of Buyback Prices.
+`DataProvider` puts them back before any screen asks, once the page has taken over the server's markup; `SaveVisit`
+saves a moment after a read lands and when the page is left. A read is saved only when `savedVisit.ts` names it: a new
+read is not saved until it is added there, and nothing an action signs or decides on may be.
+
+- What is restored is drawn at once and marked out of date (invalidated): any read of it, a screen's or an action's
+  `fetchQuery`, goes to the network, whatever its lifetime. `shownFromSavedCopy(client, key)` says whether what the
+  cache holds came from the device and has not been read again since.
+- Something that would quote or sign from a held copy waits past a saved one: a market's screen does not draw a market
+  from a saved list (`listed` in `markets.ts`), and the trade ticket's Predictions tab waits for this visit's list
+  (`useMarkets().saved`).
+- The wallet's copy belongs to one owner: the connected wallet, or the remembered address while it comes back or after
+  it did not answer. It is restored only for that address, removed on Disconnect and when a wallet no longer trusts the
+  site, and replaced at once when another wallet is chosen. A copy saved by another build (`NEXT_PUBLIC_APP_BUILD`, set
+  per build in `next.config.ts`) is discarded.
+- Balances: `useUsdcBalance` returns this visit's amount as `balance`, the one an action decides on, and the last
+  visit's as `saved`, which a screen may show marked as refreshing (the account dialog does).
+- A Loan's own record (`["card", card, "loan"]`) and a Card's own Buyback Price (`["card", card, "buyback"]`, what its
+  screen sells at) are never saved, and the open Loan's screen takes nothing from a saved copy (`handOver` in
+  `useOpenLoan.ts`).
+
+## Preloading the next screen
+
+`src/lib/preload.ts` holds the rule, `preloadsInView`: a finger down, a pointer over or focus always preloads; being in
+view for a moment (`SEEN_AFTER_MS`), and a known wallet's Cards on the home screen, only when the Player does not save
+data and the connection is not 3G or slower. Each preload sits beside its reads, so a screen loads only what it
+preloads: `preloadPack` (`packPages.ts`), `preloadMarket` (`markets.ts`), `preloadCard` and `preloadYourCards`
+(`preload.ts`, loading the Card reads lazily). A link takes one with `usePreload` (`components/usePreload.ts`) and
+`prefetch={false}`; the screen itself is fetched whole (`preloadScreen`), not only its shell.
+
 ## Tests
 
 `test/helpers/dataRoot.tsx` has `createRoot`, `hydrateRoot` and `withData`, each with a fresh cache. `test/setup.ts`

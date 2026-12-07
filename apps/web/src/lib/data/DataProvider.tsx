@@ -7,6 +7,15 @@ import { rememberedWalletAddress } from "../walletHint";
 import { newDataClient, walletChanged } from "./client";
 import { restoreSavedVisit, SAVED_VERSION, saveVisit } from "./savedVisit";
 
+/** The device's storage; none where the browser refuses it (a private window may). */
+function deviceStore(): Storage | undefined {
+  try {
+    return localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /** How long the cache stays quiet before what changed is saved; leaving the page saves at once. */
 const SAVE_AFTER_MS = 2000;
 
@@ -15,9 +24,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [client] = useState(newDataClient);
   // The last visit goes in once the page has taken over the server's markup, never into it, and before any screen asks.
   useLayoutEffect(() => {
-    try {
-      restoreSavedVisit(client, localStorage, { version: SAVED_VERSION, owner: rememberedWalletAddress() });
-    } catch {}
+    const store = deviceStore();
+    if (store) restoreSavedVisit(client, store, { version: SAVED_VERSION, owner: rememberedWalletAddress() });
   }, [client]);
   // A Player coming back to the window, not only to the tab, finds stale reads refreshed.
   useEffect(
@@ -53,22 +61,19 @@ export function RefreshWalletReads() {
 }
 
 /**
- * Saves the visit on the device for the next one (`savedVisit.ts`): a moment after a read lands, and when the page is
- * left. The wallet's part follows the wallet: the remembered one while it comes back, none after Disconnect, and a newly
- * chosen wallet's copy replaces the last one's at once. Mounted once, inside the wallet.
+ * Saves the visit on the device for the next one (`savedVisit.ts`): a moment after a read lands, when the page is left,
+ * and at once when the wallet changes. The wallet's part belongs to the address the device remembers, read at each
+ * save: the connected wallet, or the remembered one while it comes back or after it did not answer. Disconnect, in this
+ * tab or another, forgets that address, so no tab saves that wallet's copy again. Mounted once, inside the wallet.
  */
 export function SaveVisit() {
-  const { wallet, restoring } = useWallet();
+  const { wallet } = useWallet();
   const client = useQueryClient();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a wallet chosen or left is saved for, or forgotten, at once
   useEffect(() => {
-    let store: Storage;
-    try {
-      store = localStorage;
-    } catch {
-      return;
-    }
-    const owner = wallet?.address ?? (restoring ? rememberedWalletAddress() : undefined);
-    const save = () => saveVisit(client, store, { version: SAVED_VERSION, owner });
+    const store = deviceStore();
+    if (!store) return;
+    const save = () => saveVisit(client, store, { version: SAVED_VERSION, owner: rememberedWalletAddress() });
     save();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = client.getQueryCache().subscribe((event) => {
@@ -85,6 +90,6 @@ export function SaveVisit() {
       window.removeEventListener("pagehide", save);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [wallet, restoring, client]);
+  }, [wallet, client]);
   return null;
 }

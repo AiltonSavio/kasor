@@ -38,6 +38,8 @@ export const SHOWN_FOR = {
   betLoan: 10_000,
   /** How fresh a read must be for an open Loan's screen to take it on arrival instead of reading it again. */
   loanArrival: 5_000,
+  /** A known wallet's Cards read behind the home screen: once per half minute there, not on every return to it. */
+  yoursInBackground: 30_000,
   /** Purchases: every second while one is under way, so its Card shows as it lands; otherwise every 15 s. */
   purchasesUnderWay: 1000,
   purchases: 15_000,

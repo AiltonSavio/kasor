@@ -1,4 +1,4 @@
-// BASE_URL=https://devnet.kasor.app node scripts/measure-loads.mjs [--routes]
+// BASE_URL=https://devnet.kasor.app [ONLY=home,pack] node scripts/measure-loads.mjs [--routes | --public-only | --wallet-only]
 // JSON lines. One throwaway demo wallet buys a $25 pack, borrows, and repays at the end.
 import assert from "node:assert/strict";
 import { openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
@@ -57,7 +57,9 @@ async function run() {
     return (await setup.waitFor(`Boolean(${link})`, 8000)) ? setup.js(`${link}.href`) : undefined;
   };
   try {
+    const wanted = (name) => !process.env.ONLY || process.env.ONLY.split(",").includes(name);
     const measure = async (name, path, ready) => {
+      if (!wanted(name)) return;
       for (const speed of ["full", "4g"]) {
         const open = async () => {
           const tab = await openTab(browser.cdpUrl, "about:blank");
@@ -197,7 +199,7 @@ async function run() {
             const assetsSettled = await tab.settleAssets();
             const resources =
               await tab.js(`performance.getEntriesByType('resource').filter(r=>r.startTime>=${start}).map(r=>({
-              path:new URL(r.name).pathname+new URL(r.name).search, ms:Math.round(r.duration), raw:r.decodedBodySize,
+              path:new URL(r.name).pathname+new URL(r.name).search, at:Math.round(r.startTime-${start}), ms:Math.round(r.duration), raw:r.decodedBodySize,
               compressed:r.encodedBodySize, transfer:r.transferSize, type:r.initiatorType
             }))`);
             const scripts = resources.filter((r) => r.type === "script" || /\.js(?:\?|$)/.test(r.path));
@@ -206,7 +208,11 @@ async function run() {
             );
             const sum = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
             const limit = budgets[name][visit] ?? (visit === "later" ? budgets[name].first : undefined);
-            const jsRaw = sum(scripts, "raw");
+            // The screen's own JavaScript: what started before its data was drawn. What starts after is the next
+            // screens' code, preloaded (ticket 170), and is reported apart.
+            const ownScripts = drawnMs === null ? scripts : scripts.filter((r) => r.at <= drawnMs);
+            const jsRaw = sum(ownScripts, "raw");
+            const jsPreloaded = sum(scripts, "raw") - jsRaw;
             const failures = [];
             if (!assetsSettled) failures.push("assets still downloading after 45 s");
             if (drawnMs === null) failures.push("screen data never drawn");
@@ -243,13 +249,14 @@ async function run() {
                 chainReads: arrival.length,
                 readTwice,
                 jsRaw,
+                jsPreloaded,
                 jsCompressed: sum(scripts, "compressed"),
                 imageBytes: sum(images, "transfer"),
                 slowest: resources
                   .filter((r) => r.path.startsWith("/api/"))
                   .sort((a, b) => b.ms - a.ms)
                   .slice(0, 3),
-                log: resources.map((r) => [r.path, r.transfer]),
+                log: resources.map((r) => [r.path, r.transfer, r.at]),
               }),
             );
             if (fail) process.exitCode = 1;
@@ -297,6 +304,7 @@ async function run() {
     console.log(JSON.stringify({ purchase: await receipt("purchase") }));
     await measure("card", cardPath, has(".owned-head .card-title"));
     await measure("cards", "/cards", has(`a.yours-row[href="${cardPath}"]`));
+    if (!wanted("loan")) return;
     await press(setup, "Borrow and trade");
     borrowStarted = true;
     await press(setup, "Open long");

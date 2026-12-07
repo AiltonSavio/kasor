@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { preloadMarket } from "@/lib/data/markets";
 import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
 import { type Market, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
 import { VENUE_CHIP } from "@/lib/pm/outside";
-import { preloadMarket } from "@/lib/preload";
 import { marketPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { usePreload } from "./usePreload";

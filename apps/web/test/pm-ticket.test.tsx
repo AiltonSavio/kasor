@@ -209,6 +209,32 @@ describe("the pm-AMM prediction ticket", () => {
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(props.onBuy).toHaveBeenCalledTimes(1);
   });
+  it("quotes no bet from the market list saved on the last visit, only from this visit's", async () => {
+    const { marketListRead } = await import("../src/lib/data/markets");
+    const { newDataClient } = await import("../src/lib/data/client");
+    const { restoreSavedVisit, saveVisit } = await import("../src/lib/data/savedVisit");
+    const items = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => items.get(k) ?? null,
+      setItem: (k: string, v: string) => void items.set(k, v),
+      removeItem: (k: string) => void items.delete(k),
+    };
+    const last = newDataClient();
+    const old = { ...market, yes: 2_000_000, no: 18_000_000 };
+    last.setQueryData(marketListRead().queryKey, { markets: [old] }, { updatedAt: Date.now() - 3_600_000 });
+    saveVisit(last, store, { version: "v", owner: undefined });
+    restoreSavedVisit(root.client, store, { version: "v", owner: undefined });
+    let answer: (r: Response) => void = () => undefined;
+    stubFeed(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const at = { tab: "predictions", market: "even", side: "no" } as const;
+    await act(async () =>
+      root.render(<PmMarkets {...props} selection={at} press={{ amount: 1000000n, used: vi.fn() }} />),
+    );
+    expect(props.onBuy).not.toHaveBeenCalled();
+
+    await act(async () => answer(Response.json({ markets: [market] })));
+    expect(props.onBuy).toHaveBeenCalledTimes(1);
+  });
   it("hands the ticket over without placing when the amount changed or the market is gone", async () => {
     stubFeed(vi.fn().mockResolvedValue(Response.json({ markets: [market] })));
     const used = vi.fn();

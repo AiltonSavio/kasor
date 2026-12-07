@@ -17,6 +17,8 @@ export function AccountDialog() {
   const { busy, starter, faucet, fundingAction, faucetAmount } = funds;
   const usdc = useUsdcBalance(wallet?.address, accountOpen);
   const balance = usdc.balance;
+  // The last visit's balance, from the device, while this visit's read is on its way.
+  const lastVisit = balance === undefined ? usdc.saved : undefined;
   const error = funds.error ?? (usdc.failed ? BALANCE_UNREAD : undefined);
   const [menu, dispatch] = useReducer(accountMenuReducer, initialMenu);
 
@@ -53,20 +55,16 @@ export function AccountDialog() {
             blocked={menu.blocked}
             onCopy={copy}
           />
-          <div
-            className={`stat-tile wide account-balance${balance === undefined && usdc.saved !== undefined ? " refreshing" : ""}`}
-          >
+          <div className={`stat-tile wide account-balance${lastVisit !== undefined ? " refreshing" : ""}`}>
             <span className="stat-label">
               USDC balance
-              {balance === undefined && usdc.saved !== undefined ? (
-                <span className="stat-refreshing"> · Refreshing</span>
-              ) : null}
+              {lastVisit !== undefined ? <span className="stat-refreshing"> · Refreshing</span> : null}
             </span>
             <span className="stat-value">
               {balance !== undefined ? (
                 <Num value={formatUsdc(balance)} />
-              ) : usdc.saved !== undefined ? (
-                <Num value={formatUsdc(usdc.saved)} />
+              ) : lastVisit !== undefined ? (
+                <Num value={formatUsdc(lastVisit)} />
               ) : (
                 "Reading"
               )}

@@ -1,9 +1,12 @@
 "use client";
 
-import { infiniteQueryOptions, queryOptions, useQuery } from "@tanstack/react-query";
+import { infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { getSplitPrices } from "../packSplit/reads";
 import type { QuestionPrices } from "../packSplit/types";
+import { preloadScreen, type Screens } from "../preload";
+import { packPath } from "../routes";
 import { SHOWN_FOR } from "./client";
+import { fillingSplitsRead } from "./splits";
 
 export type PackCardItem = {
   address: string;
@@ -46,4 +49,12 @@ export const splitPricesRead = (code: string | undefined) =>
 export function useSplitQuestions(code: string | undefined): QuestionPrices[] | undefined {
   const read = useQuery(splitPricesRead(code));
   return read.data ?? (read.isError ? [] : undefined);
+}
+
+/** A pack's screen, the first page of its Cards and its Pack Split prices and filling splits (`lib/preload.ts`). */
+export function preloadPack(client: QueryClient, screens: Screens, code: string) {
+  preloadScreen(screens, packPath(code));
+  void client.prefetchInfiniteQuery(packPagesRead(code, "cards"));
+  void client.prefetchQuery(splitPricesRead(code));
+  void client.prefetchQuery(fillingSplitsRead(code));
 }
