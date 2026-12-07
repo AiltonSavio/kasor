@@ -119,11 +119,7 @@ async function chainNow(op: Operator): Promise<number> {
   return time;
 }
 
-async function resolveOne(
-  op: Operator,
-  address: string,
-  manual?: { answer: "yes" | "no"; evidence: string },
-): Promise<boolean> {
+async function resolveOne(op: Operator, address: string, manual?: Resolution): Promise<boolean> {
   const market = new PublicKey(address);
   const raw = await op.client.fetchMarket(market);
   if (!raw || !raw.authority.equals(op.key.publicKey) || !op.mint.equals(raw.collateralMint))
@@ -133,7 +129,7 @@ async function resolveOne(
   let resolution: Resolution;
   if (plan.action === "resolve")
     resolution = await resolveTemplate(plan.template, op.network, { rpc: dataRpc(op.network) });
-  else if (plan.action === "resolve-manual") resolution = manualResolution(plan.answer, manual?.evidence);
+  else if (plan.action === "resolve-manual") resolution = { answer: plan.answer, lines: manual?.lines ?? [] };
   else {
     console.error(`${address} "${m.title}": ${plan.action}, ${plan.reason}`);
     if (plan.action === "refuse") throw new Error(`${address}: ${plan.reason}`);
@@ -168,10 +164,9 @@ async function main() {
     const evidence = flag(args, "--evidence");
     if (answer !== undefined && answer !== "yes" && answer !== "no") throw new Error("--manual is yes or no.");
     if (evidence !== undefined && answer === undefined) throw new Error("--evidence goes with --manual.");
-    if (answer) manualResolution(answer, evidence);
+    const manual = answer ? manualResolution(answer, evidence) : undefined;
     if (args.length !== 1) throw new Error(USAGE);
-    const op = await connectOperator(network);
-    await resolveOne(op, args[0], answer && evidence ? { answer, evidence } : undefined);
+    await resolveOne(await connectOperator(network), args[0], manual);
     return;
   }
   const op = await connectOperator(network);

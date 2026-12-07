@@ -1,19 +1,19 @@
 {
   "yEE4cqmZckaJyR4bt3HcNgrwwNFSGGLvp2mxcQtgthV": {
     "short": "One Piece banlist changes by Dec 31?",
-    "rule": "Yes if Bandai announces a new change to the official One Piece Card Game banned and restricted list (a new entry on that page or a notice on its official news page) after 2026-12-07 and before 2026-12-31 00:00 UTC, whatever date the change takes effect. Otherwise No. The entry announced on 2026-11-17 does not count.",
-    "source": "Bandai's official One Piece Card Game banned and restricted list and its news page",
+    "rule": "Yes if Bandai's official English One Piece Card Game site (its banned and restricted list page or its news page) shows a new list change announced from 2026-12-08 to 2026-12-30, by the announcement date the site gives, whatever date the change takes effect. The change announced on 2026-11-17 does not count. Otherwise No.",
+    "source": "Bandai's English One Piece Card Game banned and restricted list (en.onepiece-cardgame.com/rules/restriction) and news page (en.onepiece-cardgame.com/news)",
     "url": "https://en.onepiece-cardgame.com/rules/restriction/"
   },
   "KmLg8EZKiMQph9BGtWvZVWX2J5dNFgBi1k5HMd5mCTh": {
     "short": "Frontline Legend wins NA Regional?",
-    "rule": "Yes if the Champion of the Riftbound North American Regional Championship (Las Vegas, December 11 to 13, 2026) plays a Legend whose champion's first tag in Riot's Data Dragon champion data is Fighter or Tank (Frontline: Darius, Garen, Volibear, Lee Sin, Yasuo, Sett, Jax, Leona, Ornn and others). Otherwise No, and No if no Champion is named by 2026-12-20. The market closes when round 1 starts, Dec 11 11:00 PT.",
-    "source": "Riot's official Riftbound NA Regional Championship page, its broadcast and results",
+    "rule": "Yes if the winner of the Riftbound North American Regional Championship (Las Vegas, December 11 to 13, 2026) plays the Legend of a Frontline champion: one whose first tag in Riot's Data Dragon champion data, version 16.23.1, is Fighter or Tank (such as Darius, Garen, Volibear, Lee Sin, Yasuo, Sett, Jax, Leona or Ornn). Otherwise No, and No if no winner is named by 2026-12-20. The market closes when round 1 starts, Dec 11 11:00 PT.",
+    "source": "Riot's official Riftbound NA Regional page, the official broadcast (twitch.tv/riftbound) and its results",
     "url": "https://playriftbound.com/en-us/news/organizedplay/north-american-regional-championship-info"
   },
   "YGto7LV2VpfrKds65KXBuPdKMXc7hdbugU6KP6MrYNz": {
     "short": "Legacy previews before Dec 14?",
-    "rule": "Yes if an official Riftbound channel (playriftbound.com, or Riftbound's official X, YouTube or Twitch, the Convergence Fest broadcast included) shows at least one card from Legacy (Set 6) before 2026-12-14 00:00 Pacific Time (08:00 UTC). Otherwise No.",
+    "rule": "Yes if an official Riftbound channel (playriftbound.com, or Riftbound's official X, YouTube or Twitch, the Convergence Fest broadcast included) shows at least one whole card from Legacy, the set Riot dates for 2027-01-29, with its name and text readable, before 2026-12-14 00:00 Pacific Time (08:00 UTC). A silhouette, part of a card or its art alone does not count. Otherwise No.",
     "source": "Riot's official Riftbound announcement of Legacy and its preview season",
     "url": "https://playriftbound.com/en-us/news/announcements/products-and-sets-into-2027/"
   }

@@ -1,7 +1,7 @@
 import { showsNeverShown } from "../playerWords";
 import type { EventMarket } from "./events";
 import lengths from "./lengths.json";
-import type { Network } from "./market";
+import type { Network, PmSide } from "./market";
 import { buildTitle, closesAt, parseTitle, type Template, TITLE_BYTES, templateDisplay } from "./rules";
 
 export const RESOLVE_MARGIN_SECS = 120;
@@ -60,7 +60,8 @@ export function planEvent(network: Network, input: EventInput, now: number, lapt
     throw new Error(`The question must be 1 to ${TITLE_BYTES} bytes.`);
   if (parseTitle(question))
     throw new Error("A template writes that question; open it with create volume|count.");
-  if (showsNeverShown(question)) throw new Error("The app never shows a question with that word.");
+  if ([question, short, rule, source].some(showsNeverShown))
+    throw new Error("The app never shows a word in the question, --short, --rule or --source.");
   if (!short.trim() || short.length > MAX_SHORT)
     throw new Error(`--short must be 1 to ${MAX_SHORT} characters.`);
   if (!rule.trim()) throw new Error("--rule must say how the market resolves.");
@@ -79,10 +80,10 @@ export function planEvent(network: Network, input: EventInput, now: number, lapt
 type Due = { title: string; end: number; winner: number };
 export type ResolvePlan =
   | { action: "resolve"; template: Template }
-  | { action: "resolve-manual"; answer: "yes" | "no" }
+  | { action: "resolve-manual"; answer: PmSide }
   | { action: "wait" | "skip" | "manual" | "refuse"; reason: string };
 
-export function planResolve(m: Due, now: number, manual?: "yes" | "no"): ResolvePlan {
+export function planResolve(m: Due, now: number, manual?: PmSide): ResolvePlan {
   if (m.winner !== 0) return { action: "skip", reason: "already resolved" };
   const template = parseTitle(m.title);
   if (manual) {
@@ -97,7 +98,11 @@ export function planResolve(m: Due, now: number, manual?: "yes" | "no"): Resolve
       : { action: "resolve-manual", answer: manual };
   }
   if (!template)
-    return { action: "manual", reason: "no template wrote this title; resolve it with --manual yes|no" };
+    return {
+      action: "manual",
+      reason:
+        'no template wrote this title; resolve it with --manual yes|no --evidence "<https url> <what it shows>"',
+    };
   const readyAt = Math.max(m.end, closesAt(template)) + RESOLVE_MARGIN_SECS;
   if (now < readyAt) return { action: "wait", reason: `its data is final in ${readyAt - now} s` };
   return { action: "resolve", template };
@@ -106,7 +111,7 @@ export function planResolve(m: Due, now: number, manual?: "yes" | "no"): Resolve
 const EVIDENCE = /^https:\/\/\S+\s+\S/;
 
 /** A market answered by hand: the operator names the official page and what it shows, kept in the output. */
-export function manualResolution(answer: "yes" | "no", evidence: string | undefined) {
+export function manualResolution(answer: PmSide, evidence: string | undefined) {
   if (!evidence || !EVIDENCE.test(evidence.trim()))
     throw new Error('--manual needs --evidence "<https url> <what it shows>".');
   return {

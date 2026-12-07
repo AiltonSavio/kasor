@@ -5,10 +5,11 @@ const now = Math.floor(Date.now() / 1000);
 const title = buildTitle({ kind: "count", day: "2099-01-01", threshold: 3000 });
 const row = (name: string) => ({ publicKey: name, account: { name } });
 const EVENT = "Will One Piece's banned or restricted list change before Dec 31?";
+const EVENT_ADDRESS = "yEE4cqmZckaJyR4bt3HcNgrwwNFSGGLvp2mxcQtgthV";
 
 vi.mock("@/lib/pm/events.json", () => ({
   default: {
-    "Will One Piece's banned or restricted list change before Dec 31?": {
+    yEE4cqmZckaJyR4bt3HcNgrwwNFSGGLvp2mxcQtgthV: {
       short: "One Piece banlist changes by Dec 31?",
       rule: "Yes if Bandai announces a change before 2026-12-31 00:00 UTC. Otherwise No.",
       source: "Bandai's official One Piece Card Game banned and restricted list",
@@ -22,7 +23,7 @@ vi.mock("@/lib/pm/client", () => ({
   nowSeconds: () => now,
   creatorMarkets: async () => [row(EVENT), row(title), row("Will it rain?")],
   readMarket: (_key: string, account: { name: string }) => ({
-    market: account.name,
+    market: account.name === EVENT ? EVENT_ADDRESS : account.name,
     creator: "creator",
     mint: "m",
     title: account.name,

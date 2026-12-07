@@ -168,19 +168,20 @@ describe("opening a market on a dated event", () => {
       },
     });
   });
-  it("lasts 12 hours to 31 days", () => {
+  it("lasts 12 hours to 31 days, less the minute creation may take to land, as a template market does", () => {
     const late = Date.UTC(2026, 11, 30, 11, 59) / 1000;
     expect(planEvent("devnet", banlist, late, late).durationSecs).toBe(12 * 3600 + 60);
     expect(() => planEvent("devnet", banlist, late + 1, late + 1)).toThrow(/12 hours to 31 days/);
     expect(
-      planEvent("devnet", banlist, Date.UTC(2026, 10, 30) / 1000, Date.UTC(2026, 10, 30) / 1000).durationSecs,
-    ).toBe(31 * 86400);
+      planEvent("devnet", banlist, Date.UTC(2026, 10, 30, 0, 1) / 1000, Date.UTC(2026, 10, 30, 0, 1) / 1000)
+        .durationSecs,
+    ).toBe(31 * 86400 - 60);
     expect(() =>
       planEvent(
         "devnet",
         banlist,
-        Date.UTC(2026, 10, 29, 23, 59) / 1000,
-        Date.UTC(2026, 10, 29, 23, 59) / 1000,
+        Date.UTC(2026, 10, 30, 0, 0, 59) / 1000,
+        Date.UTC(2026, 10, 30, 0, 0, 59) / 1000,
       ),
     ).toThrow(/12 hours to 31 days/);
   });
@@ -201,6 +202,9 @@ describe("opening a market on a dated event", () => {
       /template/,
     ],
     ["a question the app never shows", { question: "Will the final end in a Draw?" }, /never shows/],
+    ["a short title the app never shows", { short: "Ends in a Draw?" }, /never shows/],
+    ["a rule the app never shows", { rule: "Yes if the final ends in a Draw. Otherwise No." }, /never shows/],
+    ["a source the app never shows", { source: "The Draw page" }, /never shows/],
     ["a short title over 40 characters", { short: "x".repeat(41) }, /40 characters/],
     [
       "a source page that is not https",

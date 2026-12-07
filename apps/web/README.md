@@ -133,12 +133,12 @@ pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
   ```sh
   pnpm exec tsx scripts/pm-operator.ts devnet create event --until 2026-12-31T00:00:00Z \
     --short "One Piece banlist changes by Dec 31?" \
-    --rule "Yes if Bandai announces ... before 2026-12-31 00:00 UTC. Otherwise No." \
+    --rule "Yes if Bandai's site shows a new list change announced from 2026-12-08 to 2026-12-30 ... Otherwise No." \
     --source "Bandai's official One Piece Card Game banned and restricted list" \
     --url https://en.onepiece-cardgame.com/rules/restriction/ \
     "Will One Piece's banned or restricted list change before Dec 31?"
   pnpm exec tsx scripts/pm-operator.ts devnet resolve "$MARKET" --manual no \
-    --evidence "https://en.onepiece-cardgame.com/rules/restriction/ latest entry effective November 27, 2026"
+    --evidence "https://en.onepiece-cardgame.com/rules/restriction/ latest change announced November 17, 2026; none announced Dec 8 to 30"
   ```
 - `resolve-due` resolves what it can, prints why it skipped the rest, and exits non-zero if any market failed. The signature is printed before the transaction is sent, so check it before repeating a command that stopped half way.
 - `create ... --qa-minutes 12` (devnet only) opens a short market for testing the resolve path. It needs a day that is already complete, and the program takes nothing shorter than 10 minutes. The app does not list it (a market under 12 hours is not offered).

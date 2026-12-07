@@ -3,7 +3,6 @@ import { capitalPhi, estimateSwapOutput, phi, phiInv, priceFromReserves } from "
 import { showsNeverShown } from "../playerWords";
 import { placeSimulatedBet } from "../predict/sim";
 import { eventFor } from "./events";
-import lengths from "./lengths.json";
 import networks from "./networks.json";
 import type { OutsideMarket } from "./outside";
 
@@ -46,6 +45,7 @@ export const sideWon = (side: PmSide, winner: number): boolean => winner === (si
 const MIN_SECS = 43_200;
 const QA_MIN_SECS = 600;
 const MAX_SECS = 172_800;
+const EVENT_MAX_SECS = 31 * 86_400;
 
 export function qaMarketsOn(network: Network, setting = process.env.NEXT_PUBLIC_PM_QA_MARKETS): boolean {
   return network === "devnet" && setting === "on";
@@ -64,7 +64,7 @@ export function eligibleMarket(
     m.start <= now &&
     m.end > now &&
     duration >= (qa ? QA_MIN_SECS : MIN_SECS) &&
-    duration <= (eventFor(m.market) ? lengths.eventMaxSecs : MAX_SECS) &&
+    duration <= (eventFor(m.market) ? EVENT_MAX_SECS : MAX_SECS) &&
     m.liquidity > 0 &&
     m.winner === 0
   );
