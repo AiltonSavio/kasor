@@ -3,8 +3,9 @@ import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
 import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
 import { readOpenAnswer } from "../purchases/service";
-import { factsOf, populationOf, quotedAnswer, rarityAnswer, readable } from "./answers";
+import { factsOf, populationOf, quotedAnswer, readable } from "./answers";
 import { ATTESTED_ANSWER, type QuestionId } from "./pricing";
+import { answerOf, decidableFrom, stockQuestion } from "./questions";
 
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
 
@@ -174,22 +175,35 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     if (!(await proven(split, address, deliverySignature))) return;
     const held = await movable(split, address);
     if (!held) return;
-    if (split.question === "rarity") {
-      if (!split.cuts) {
+    const stocked = stockQuestion(split.question);
+    if (stocked) {
+      if (stocked.answers.kind === "cut" && !split.cuts) {
         alert(split, "split-unknown", { step: "confirm" });
         return;
       }
-      const reply = await cc.population(address);
-      if (reply.status !== 200) {
-        alert(split, "split-population-unread", { card: address, status: reply.status });
+      if (!decidableFrom(stocked, card.facts)) {
+        alert(split, "split-card-unreadable", { card: address });
         return;
       }
-      const population = populationOf(reply.body);
-      const answer = rarityAnswer(population, split.cuts);
-      await chain.confirm(split, { answer, card: held, deliverySignature, evidence: { population } });
+      let population: number | null = null;
+      if (stocked.fact === "population") {
+        const reply = await cc.population(address);
+        if (reply.status !== 200) {
+          alert(split, "split-population-unread", { card: address, status: reply.status });
+          return;
+        }
+        population = populationOf(reply.body);
+      }
+      const answer = answerOf(stocked, card.facts, population, split.cuts);
+      await chain.confirm(split, {
+        answer,
+        card: held,
+        deliverySignature,
+        ...(stocked.fact === "population" ? { evidence: { population } } : {}),
+      });
       return;
     }
-    if (split.question === "grade" || split.question === "gen1" || split.question === "types") {
+    if (split.question === "grade" || split.question === "gen1") {
       if (!readable(split.question, card.facts)) {
         alert(split, "split-card-unreadable", { card: address });
         return;

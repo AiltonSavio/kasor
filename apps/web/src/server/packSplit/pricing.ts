@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
 import type { Pack } from "@/lib/packs";
+import { type CardFacts, GEN1, gen1Answer, gradeAnswer, readable, valueAnswer } from "./answers";
 import {
-  type CardFacts,
-  GEN1,
-  gen1Answer,
-  gradeAnswer,
-  POPULATION_CUTS,
-  readable,
-  typesAnswer,
-  valueAnswer,
-} from "./answers";
+  FACTS,
+  labelsOf,
+  type StockQuestion,
+  type StockQuestionId,
+  stockQuestion,
+  type Tally,
+} from "./questions";
+
+export type { Tally } from "./questions";
 
 export type PricedPull = { valueCents: number; answer: number };
 
@@ -47,11 +48,15 @@ function shareOut(totals: readonly bigint[], pot: bigint, floor: bigint): bigint
   return prices;
 }
 
-export type QuestionId = "tier" | "beat-the-pack" | "grade" | "gen1" | "rarity" | "types";
+/** The questions no longer offered that still decide the splits opened on them, and the ones priced from the stock. */
+export type QuestionId = "tier" | "beat-the-pack" | "grade" | "gen1" | StockQuestionId;
 
 /** Decided by the server from the Card it reads (`question_kind` 0), not by a Quote. */
-export const ATTESTED_QUESTIONS: readonly QuestionId[] = ["grade", "gen1", "rarity", "types"];
-/** A question whose most and least likely Answers are further apart than this, in points of chance, is not offered. */
+export const isAttested = (id: QuestionId): boolean => id === "grade" || id === "gen1" || !!stockQuestion(id);
+/**
+ * A cut question tries 3 cuts, then 2, then 1, and keeps the first whose most and least likely Answers are within this
+ * many points of chance; when none is, the one with the closest chances. Uneven questions are still offered.
+ */
 export const SPREAD_LIMIT = 10;
 
 export const QUESTION_ATTESTED = 0;
@@ -84,39 +89,14 @@ const valueQuestion = (
   answerOf: (card) => valueAnswer(card.insuredValueCents, bounds),
 });
 
-const copies = (n: number) => n.toLocaleString("en-US");
-const RARITY_NAMES: Record<number, string[]> = {
-  2: ["Common", "Rare"],
-  3: ["Common", "Scarce", "Rare"],
-  4: ["Common", "Uncommon", "Scarce", "Rare"],
-};
-
-/** Each Answer's name with its copies, Common (the most copies) first and Rare, which holds Cards with no count, last. */
-export function rarityAnswers(cuts: readonly number[]): string[] {
-  const names = RARITY_NAMES[cuts.length + 1] ?? [];
-  const high = [...cuts].reverse();
-  return names.map((name, i) => {
-    const from = high[i];
-    const below = high[i - 1];
-    if (from === undefined) {
-      const first = cuts[0] ?? 0;
-      return first <= 1 ? `${name}: no count` : `${name}: under ${copies(first)} copies or no count`;
-    }
-    if (below === undefined) return `${name}: ${copies(from)}+ copies`;
-    return `${name}: ${copies(from)} to ${copies(below - 1)} copies`;
-  });
-}
-
 export function questionText(
   id: QuestionId,
   packPrice: number,
   cuts: readonly number[] = [],
 ): { title: string; answers: string[] } {
+  const stocked = stockQuestion(id);
+  if (stocked) return { title: stocked.title, answers: labelsOf(stocked, cuts) };
   switch (id) {
-    case "rarity":
-      return { title: "How rare is it?", answers: rarityAnswers(cuts) };
-    case "types":
-      return { title: "Single or dual type?", answers: ["Single type", "Dual type"] };
     case "tier":
       return { title: "Which tier?", answers: ["Common", "Uncommon", "Rare", "Epic"] };
     case "beat-the-pack":
@@ -128,6 +108,8 @@ export function questionText(
       return { title: "What grade?", answers: ["PSA 10", "PSA 9", "PSA 8 or lower", "Not PSA"] };
     case "gen1":
       return { title: "Is it a Gen 1 Pokémon?", answers: ["Gen 1 Pokémon", "Anything else"] };
+    default:
+      throw new Error(`no text for ${id}`);
   }
 }
 
@@ -148,18 +130,16 @@ export function splitQuestion(
       return valueQuestion(id, title, answers, [0n, usd(machine.price)]);
     case "grade":
     case "gen1":
-    case "types":
       return { id, title, answers, kind: QUESTION_ATTESTED, bounds: [], answerOf: ATTESTED_ANSWER[id] };
-    case "rarity":
+    default:
       return { id, title, answers, kind: QUESTION_ATTESTED, bounds: [] };
   }
 }
 
 /** The answer a pulled Card makes true, read from its facts alone. */
-export const ATTESTED_ANSWER: Record<"grade" | "gen1" | "types", (card: CardFacts) => number> = {
+export const ATTESTED_ANSWER: Record<"grade" | "gen1", (card: CardFacts) => number> = {
   grade: gradeAnswer,
   gen1: (card) => (gen1Answer(card) === GEN1.first ? 0 : 1),
-  types: typesAnswer,
 };
 
 export function priceQuestion(
@@ -217,9 +197,6 @@ function wholePercents(counts: readonly number[]): number[] {
   return odds;
 }
 
-/** A tier's Cards by some fact of theirs: for each value, how many Cards and their insured value in cents. */
-export type Tally = Partial<Record<string, [n: number, cents: number]>>;
-
 /** A pack's whole stock as read on `date`: per tier, how many Cards it held, where its range started and their average insured value. */
 export type StockValues = {
   date: string;
@@ -229,10 +206,8 @@ export type StockValues = {
     meanCents: number;
     /** How many of the tier's Cards carry each value of Collector Crypt's "Category" attribute. */
     categories?: Partial<Record<string, number>>;
-    /** By graded population, keyed by the cut at or below it (`populationBand`): what "How rare is it?" is cut and priced from. */
-    population?: Tally;
-    /** By "single" or "dual" type (`typesAnswer`). */
-    types?: Tally;
+    /** By each fact the stock questions are asked on (`factKeys`): what they are cut and priced from. */
+    tallies?: Partial<Record<(typeof FACTS)[number], Tally>>;
   }[];
 };
 
@@ -270,8 +245,8 @@ export function offeredQuestion(
   sources: { pulls?: PullHistory | undefined; stock?: StockValues | undefined },
 ): Offered | undefined {
   if (id === "tier") return sources.stock && tierFromStock(machine, pot, sources.stock);
-  if (id === "rarity") return sources.stock && rarityFromStock(machine, pot, sources.stock);
-  if (id === "types") return sources.stock && typesFromStock(machine, pot, sources.stock);
+  const stocked = stockQuestion(id);
+  if (stocked) return sources.stock && fromStock(stocked, machine, pot, sources.stock);
   if (!sources.pulls) return undefined;
   const question = splitQuestion(id, machine);
   const prices = priceQuestion(question, sources.pulls.cards, pot);
@@ -305,7 +280,7 @@ export function stockIsCurrent(machine: Pick<Pack, "tiers" | "ev">, stock: Stock
 
 /** Whether the reading tallies every tier's Cards by population and by type: one taken before ADR 0013 does not. */
 export function stockIsTallied(stock: StockValues): boolean {
-  return stock.tiers.every((t) => t.population !== undefined && t.types !== undefined);
+  return stock.tiers.every((t) => FACTS.every((fact) => t.tallies?.[fact] !== undefined));
 }
 
 function tierFromStock(
@@ -333,19 +308,16 @@ function tierFromStock(
 /** A tier's tally, and the share of pulls each Card it holds comes out in. */
 type TierTally = { perCard: number; tally: Tally };
 
-/**
- * Each tier's share of pulls per Card it holds, when the reading describes the pack and holds the tally for every tier
- * that can come out; what a question priced from the stock weighs each tallied Card by.
- */
+/** Each tier's tally of the fact, when the reading describes the pack and tallies every tier that can come out. */
 function tallied(
   machine: Pick<Pack, "tiers" | "ev">,
   stock: StockValues,
-  fact: "population" | "types",
+  fact: StockQuestion["fact"],
 ): TierTally[] | undefined {
   if (!stockIsCurrent(machine, stock)) return undefined;
   const tiers = machine.tiers.map((t, i) => {
     const read = stock.tiers[i];
-    const tally = read?.[fact];
+    const tally = read?.tallies?.[fact];
     if (!read || !tally) return undefined;
     const counted = Object.values(tally).reduce((sum, v) => sum + (v?.[0] ?? 0), 0);
     if (counted !== read.n || (t.odds > 0 && read.n === 0)) return undefined;
@@ -354,17 +326,16 @@ function tallied(
   return tiers.every((t) => t !== undefined) ? tiers : undefined;
 }
 
-/** Each answer's chance (a share of pulls) and expected insured value in cents, summed over the tallied Cards. */
-function byAnswer(
-  tiers: { perCard: number; tally: Tally }[],
-  answers: number,
-  answerOf: (key: string) => number,
-) {
+type ByAnswer = { chances: number[]; values: number[] };
+
+/** Each Answer's chance (a share of pulls) and expected insured value in cents, summed over the tallied Cards. */
+function byAnswer(tiers: TierTally[], answers: number, answerOf: (key: string) => number): ByAnswer {
   const chances = Array.from({ length: answers }, () => 0);
   const values = Array.from({ length: answers }, () => 0);
   for (const { perCard, tally } of tiers) {
     for (const [key, v] of Object.entries(tally)) {
       const answer = answerOf(key);
+      if (answer < 0 || answer >= answers) continue;
       chances[answer] = (chances[answer] ?? 0) + perCard * (v?.[0] ?? 0);
       values[answer] = (values[answer] ?? 0) + perCard * (v?.[1] ?? 0);
     }
@@ -374,81 +345,87 @@ function byAnswer(
 
 const spreadOf = (chances: readonly number[]) => 100 * (Math.max(...chances) - Math.min(...chances));
 
-function stockOffer(
-  stock: StockValues,
-  fact: "population" | "types",
-  pot: bigint,
-  answers: { chances: number[]; values: number[] },
-  terms: string,
-): Offered {
-  const read = stock.tiers.map((t) => `${t.n}:${t.from}:${JSON.stringify(t[fact])}`).join(",");
-  const snapshot = createHash("sha256")
-    .update(`${fact}|${stock.date}|${read}|${terms}`)
-    .digest("hex")
-    .slice(0, 32);
-  const weights = answers.values.map((v) => BigInt(Math.round(v * 1_000_000)));
-  return {
-    prices: toCents(shareOut(weights, pot, (pot * FLOOR_BPS) / 10_000n), pot),
-    odds: wholePercents(answers.chances.map((c) => Math.round(c * 1_000_000))),
-    snapshot,
-  };
-}
-
-/** The Answer a population band makes true under these cuts: Rare, the last, for "none". */
-const bandAnswer = (cuts: readonly number[]) => (key: string) =>
-  key === "none" ? cuts.length : cuts.length - cuts.filter((cut) => Number(key) >= cut).length;
-
-/**
- * "How rare is it?" on this pack: the 3 cuts from `POPULATION_CUTS` that give the four Answers the closest chances, or 2,
- * or 1, the most Answers whose chances are within `SPREAD_LIMIT` points of each other; the first such cuts on a tie.
- */
-export function rarityCuts(machine: Pick<Pack, "tiers" | "ev">, stock: StockValues): number[] | undefined {
-  const tiers = tallied(machine, stock, "population");
-  return tiers && cutsFor(tiers);
-}
-
-function cutsFor(tiers: TierTally[]): number[] | undefined {
-  for (const count of [3, 2, 1]) {
-    let best: { cuts: number[]; spread: number } | undefined;
-    for (const indexes of choose(POPULATION_CUTS.length, count)) {
-      const cuts = indexes.map((i) => POPULATION_CUTS[i] ?? 0);
-      const spread = spreadOf(byAnswer(tiers, count + 1, bandAnswer(cuts)).chances);
-      if (!best || spread < best.spread) best = { cuts, spread };
-    }
-    if (best && best.spread <= SPREAD_LIMIT) return best.cuts;
-  }
-  return undefined;
-}
-
-/** Every rising choice of `k` indexes below `n`. */
-function* choose(n: number, k: number, from = 0): Generator<number[]> {
+/** Every rising choice of `k` items of `list`. */
+function* choose<T>(list: readonly T[], k: number, from = 0): Generator<T[]> {
   if (k === 0) {
     yield [];
     return;
   }
-  for (let i = from; i <= n - k; i++) for (const rest of choose(n, k - 1, i + 1)) yield [i, ...rest];
+  for (let i = from; i <= list.length - k; i++) {
+    for (const rest of choose(list, k - 1, i + 1)) yield [list[i] as T, ...rest];
+  }
 }
 
-function rarityFromStock(
+/**
+ * The cuts of a cut question on this pack: 3, 2 or 1 of its candidates, every Answer with some chance; the first count
+ * whose closest cuts come within `SPREAD_LIMIT`, else the closest of any count; the first such cuts on a tie.
+ */
+function cutsFor(question: StockQuestion, tiers: TierTally[]): number[] | undefined {
+  const { answers } = question;
+  if (answers.kind !== "cut") return undefined;
+  const candidates = answers.candidates([...new Set(tiers.flatMap((t) => Object.keys(t.tally)))]);
+  let closest: { cuts: number[]; spread: number } | undefined;
+  for (const count of [3, 2, 1]) {
+    let best: { cuts: number[]; spread: number } | undefined;
+    for (const cuts of choose(candidates, count)) {
+      const { chances } = byAnswer(tiers, count + 1, (key) =>
+        answers.answerOf(answers.valueOfKey(key), cuts),
+      );
+      if (chances.some((c) => c <= 0)) continue;
+      const spread = spreadOf(chances);
+      if (!best || spread < best.spread) best = { cuts, spread };
+    }
+    if (best && best.spread <= SPREAD_LIMIT) return best.cuts;
+    if (best && (!closest || best.spread < closest.spread)) closest = best;
+  }
+  return closest?.cuts;
+}
+
+/** The cuts a cut question takes on this pack, or undefined when the stock cannot price it. */
+export function cutsOn(
+  question: StockQuestion,
+  machine: Pick<Pack, "tiers" | "ev">,
+  stock: StockValues,
+): number[] | undefined {
+  const tiers = tallied(machine, stock, question.fact);
+  return tiers && cutsFor(question, tiers);
+}
+
+/**
+ * A stock question on this pack: an Answer's chance is the sum over tiers of the tier's stated odds times its share of
+ * Cards making the Answer true, its price the same over their insured value, scaled to the pack price. Offered when
+ * every Answer has some chance, however uneven.
+ */
+function fromStock(
+  question: StockQuestion,
   machine: Pick<Pack, "tiers" | "ev">,
   pot: bigint,
   stock: StockValues,
 ): Offered | undefined {
-  const tiers = tallied(machine, stock, "population");
-  const cuts = tiers && cutsFor(tiers);
-  if (!tiers || !cuts) return undefined;
-  const answers = byAnswer(tiers, cuts.length + 1, bandAnswer(cuts));
-  return { ...stockOffer(stock, "population", pot, answers, `cuts=${cuts.join(",")}`), cuts };
-}
-
-function typesFromStock(
-  machine: Pick<Pack, "tiers" | "ev">,
-  pot: bigint,
-  stock: StockValues,
-): Offered | undefined {
-  const tiers = tallied(machine, stock, "types");
+  const tiers = tallied(machine, stock, question.fact);
   if (!tiers) return undefined;
-  const answers = byAnswer(tiers, 2, (key) => (key === "dual" ? 1 : 0));
-  if (spreadOf(answers.chances) > SPREAD_LIMIT) return undefined;
-  return stockOffer(stock, "types", pot, answers, "single,dual");
+  const { answers } = question;
+  const cuts = answers.kind === "cut" ? cutsFor(question, tiers) : undefined;
+  if (answers.kind === "cut" && !cuts) return undefined;
+  const seats =
+    answers.kind === "cut"
+      ? byAnswer(tiers, (cuts ?? []).length + 1, (key) =>
+          answers.answerOf(answers.valueOfKey(key), cuts ?? []),
+        )
+      : byAnswer(tiers, answers.keys.length, (key) => answers.keys.indexOf(key));
+  if (seats.chances.some((c) => c <= 0)) return undefined;
+  const read = stock.tiers
+    .map((t) => `${t.n}:${t.from}:${JSON.stringify(t.tallies?.[question.fact])}`)
+    .join(",");
+  const snapshot = createHash("sha256")
+    .update(`${question.id}|${stock.date}|${read}|${cuts ? `cuts=${cuts.join(",")}` : ""}`)
+    .digest("hex")
+    .slice(0, 32);
+  const weights = seats.values.map((v) => BigInt(Math.round(v * 1_000_000)));
+  return {
+    prices: toCents(shareOut(weights, pot, (pot * FLOOR_BPS) / 10_000n), pot),
+    odds: wholePercents(seats.chances.map((c) => Math.round(c * 1_000_000))),
+    snapshot,
+    ...(cuts ? { cuts } : {}),
+  };
 }

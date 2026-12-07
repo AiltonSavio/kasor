@@ -10,7 +10,7 @@ Supersedes ADR 0003 (Pyth decides a SOL round) and ADR 0004 (the winner signs th
 - the app sets the prices, because people price badly;
 - the first questions are value tier, "beat the pack", Grade and Gen 1.
 
-Amended by ADR 0013 (2026-12-06, 2026-12-07): "Single or dual type?" and Grade are offered, and "How rare is it?" is built but not offered for now; Gen 1, value tier and "beat the pack" are not offered, though splits opened on them are still decided.
+Amended by ADR 0013 (2026-12-06, 2026-12-07): "How rare is it?" on every pack and each pack type's own fandom questions are offered; Grade, Gen 1, value tier and "beat the pack" are not, though splits opened on them are still decided.
 
 A round decided by a market needs either an oracle we must trust on timing or a pm-AMM market per round, at about 0.035 SOL of permanent rent each, which Ailton cannot carry now. He accepted that a bet on a random draw fits a "prediction market" hackathon less well.
 

@@ -1,5 +1,6 @@
 import speciesList from "./pokemonSpecies.json";
 import typeList from "./pokemonTypes.json";
+import championList from "./riftboundChampions.json";
 
 export const ANSWER_RULES = "pack-split-answers-v4";
 
@@ -27,6 +28,8 @@ export type CardFacts = {
   gradingCompany: string;
   grade: string;
   insuredValueCents: number;
+  /** The Card's year: its Year trait, or the year its full name starts with. */
+  year?: number;
 };
 
 type Attribute = { trait_type: string; value: string };
@@ -43,6 +46,11 @@ export function cardTitle(fullName: string): string {
   return name.split(GRADER)[0]?.trim() ?? "";
 }
 
+function yearOf(text: string): { year?: number } {
+  const year = /^\s*(\d{4})\b/.exec(text)?.[1];
+  return year ? { year: Number(year) } : {};
+}
+
 export function cardFacts(attributes: readonly Attribute[], fullName = ""): CardFacts {
   const trait = (name: string) => attributes.find((a) => a.trait_type === name)?.value.trim() ?? "";
   return {
@@ -51,6 +59,7 @@ export function cardFacts(attributes: readonly Attribute[], fullName = ""): Card
     gradingCompany: trait("Grading Company"),
     grade: trait("The Grade"),
     insuredValueCents: Math.round(Number(trait("Insured Value")) * 100),
+    ...yearOf(trait("Year") || fullName),
   };
 }
 
@@ -67,8 +76,8 @@ export function factsOf(metadata: unknown): CardFacts {
   return cardFacts(attributes, text(m?.json_name) || text(m?.description));
 }
 
-export function readable(question: "grade" | "gen1" | "types", card: CardFacts): boolean {
-  if (question !== "grade") return card.name !== "" && card.category !== "";
+export function readable(question: "grade" | "gen1", card: CardFacts): boolean {
+  if (question === "gen1") return card.name !== "" && card.category !== "";
   return card.gradingCompany !== "" && (card.gradingCompany.toUpperCase() !== "PSA" || card.grade !== "");
 }
 
@@ -111,6 +120,91 @@ export function gen1Answer(card: CardFacts): number {
   const species = speciesOf(card);
   if (species === undefined) return GEN1.notPokemon;
   return generation[species] === 1 ? GEN1.first : GEN1.later;
+}
+
+export type Region = "kanto" | "johto-sinnoh" | "unova-paldea";
+
+/** Generation 1, 2 to 4, or 5 to 9; a trainer, an item or another game counts with Johto to Sinnoh. */
+export function regionOf(card: CardFacts): Region {
+  const gen = generation[speciesOf(card) ?? ""];
+  if (gen === 1) return "kanto";
+  return gen !== undefined && gen >= 5 ? "unova-paldea" : "johto-sinnoh";
+}
+
+export type Family = "fire" | "water" | "grass" | "mystic";
+
+const FAMILY_OF_TYPE: Readonly<Record<string, Family>> = {
+  fire: "fire",
+  fighting: "fire",
+  ground: "fire",
+  rock: "fire",
+  steel: "fire",
+  water: "water",
+  ice: "water",
+  flying: "water",
+  electric: "water",
+  grass: "grass",
+  bug: "grass",
+  poison: "grass",
+  normal: "grass",
+  psychic: "mystic",
+  ghost: "mystic",
+  dark: "mystic",
+  fairy: "mystic",
+  dragon: "mystic",
+};
+
+/** The family of the species' first type; a trainer, an item or another game counts with Grass and Bug, beside Normal. */
+export function familyOf(card: CardFacts): Family {
+  return FAMILY_OF_TYPE[types[speciesOf(card) ?? ""]?.[0] ?? ""] ?? "grass";
+}
+
+/**
+ * The ten Straw Hat Pirates (Wikidata P463 "Straw Hat Pirates"), by the words their names are written with, and
+ * Usopp's alias Sogeking.
+ */
+const STRAW_HATS = new Set([
+  "luffy",
+  "zoro",
+  "nami",
+  "usopp",
+  "sogeking",
+  "sanji",
+  "chopper",
+  "robin",
+  "franky",
+  "brook",
+  "jinbe",
+  "jinbei",
+  "jimbei",
+]);
+
+/** A One Piece Card naming a Straw Hat; every other character, a DON!! card, an event card or another game is "other". */
+export function crewOf(card: CardFacts): "straw-hat" | "other" {
+  if (card.category.toLowerCase() !== "one piece") return "other";
+  const words = card.name.toLowerCase().split(/[^a-z]+/);
+  return words.some((w) => STRAW_HATS.has(w)) ? "straw-hat" : "other";
+}
+
+export type Role = "frontline" | "damage" | "casters";
+
+const ROLE_OF_TAG: Readonly<Record<string, Role>> = {
+  Fighter: "frontline",
+  Tank: "frontline",
+  Marksman: "damage",
+  Assassin: "damage",
+  Mage: "casters",
+  Support: "casters",
+};
+const squash = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "");
+const championTag: ReadonlyMap<string, string> = new Map(
+  Object.entries(championList.champions).map(([name, tag]) => [squash(name), tag]),
+);
+
+/** The champion before " - " and its first League tag; a rune, a spell, a battlefield or gear counts with the casters. */
+export function roleOf(card: CardFacts): Role {
+  const champion = squash(card.name.split(" - ")[0] ?? "");
+  return ROLE_OF_TAG[championTag.get(champion) ?? ""] ?? "casters";
 }
 
 /** Dual when the species' default form has two types; a trainer, an item or another game counts as single. */

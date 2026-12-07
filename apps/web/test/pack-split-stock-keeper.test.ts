@@ -175,6 +175,17 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
       return from + 2 < all.length ? { nfts, next: String(from + 2) } : { nfts };
     };
 
+  /** The tallies of Cards with no name, year or count: every fact files them under its catch-all key. */
+  const blank = (n: number, cents: number) => ({
+    population: { none: [n, cents] },
+    types: { single: [n, cents] },
+    region: { "johto-sinnoh": [n, cents] },
+    family: { grass: [n, cents] },
+    crew: { other: [n, cents] },
+    role: { casters: [n, cents] },
+    year: { none: [n, cents] },
+  });
+
   it("counts each tier's Cards over every page and averages their insured value", async () => {
     expect(await readPackStock(SMALL, pageOf(listing), "2026-12-05")).toEqual({
       date: "2026-12-05",
@@ -184,32 +195,28 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
           from: 12.5,
           meanCents: 2000,
           categories: {},
-          population: { none: [3, 6000] },
-          types: { single: [3, 6000] },
+          tallies: blank(3, 6000),
         },
         {
           n: 1,
           from: 25,
           meanCents: 3000,
           categories: {},
-          population: { none: [1, 3000] },
-          types: { single: [1, 3000] },
+          tallies: blank(1, 3000),
         },
         {
           n: 1,
           from: 50,
           meanCents: 6000,
           categories: {},
-          population: { none: [1, 6000] },
-          types: { single: [1, 6000] },
+          tallies: blank(1, 6000),
         },
         {
           n: 1,
           from: 125,
           meanCents: 20000,
           categories: {},
-          population: { none: [1, 20000] },
-          types: { single: [1, 20000] },
+          tallies: blank(1, 20000),
         },
       ],
     });
@@ -242,14 +249,25 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
 
     const stock = await readPackStock(pack, pages, "2026-12-07");
     if (typeof stock === "string") throw new Error(stock);
-    expect(stock.tiers[0]?.population).toEqual({
+    expect(stock.tiers[0]?.tallies?.population).toEqual({
       "10000": [1, 1800],
       "7500": [1, 2000],
       "250": [1, 2200],
       none: [1, 2400],
       "0": [1, 1300],
     });
-    expect(stock.tiers[0]?.types).toEqual({ single: [3, 5500], dual: [2, 4200] });
+    expect(stock.tiers[0]?.tallies?.types).toEqual({ single: [3, 5500], dual: [2, 4200] });
+    expect(stock.tiers[0]?.tallies?.region).toEqual({
+      kanto: [4, 7300],
+      "johto-sinnoh": [1, 2400],
+    });
+    expect(stock.tiers[0]?.tallies?.year).toEqual({
+      "2023": [1, 1800],
+      "1999": [1, 2000],
+      "2021": [1, 2200],
+      "2022": [1, 2400],
+      "2024": [1, 1300],
+    });
   });
 
   it("gives the franchise share of a tier's whole stock, not of its first page", async () => {
@@ -299,10 +317,25 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
     ]);
   });
 
+  it("takes a listing a few Cards off the count the pack states (Collector Crypt's listing lags it), counting what it lists", async () => {
+    const lagging = {
+      ...SMALL,
+      tiers: SMALL.tiers.map((t) => (t.key === "common" ? { ...t, stock: 60 } : t)),
+    } as Pack;
+    const commons = Array.from({ length: 58 }, () => 20);
+    const stock = await readPackStock(lagging, pageOf({ ...listing, common: commons }), "2026-12-07");
+    if (typeof stock === "string") throw new Error(stock);
+    expect(stock.tiers[0]?.n).toBe(58);
+  });
+
   it("says why instead when the listing disagrees with what the pack states", async () => {
-    expect(await readPackStock(SMALL, pageOf({ ...listing, common: [18, 20] }), "d")).toBe(
-      "common lists 2 Cards, the pack states 3",
-    );
+    const sixty = {
+      ...SMALL,
+      tiers: SMALL.tiers.map((t) => (t.key === "common" ? { ...t, stock: 60 } : t)),
+    } as Pack;
+    expect(
+      await readPackStock(sixty, pageOf({ ...listing, common: Array.from({ length: 56 }, () => 20) }), "d"),
+    ).toBe("common lists 56 Cards, the pack states 60");
     expect(await readPackStock(SMALL, pageOf({ ...listing, common: [18, 20, 26] }), "d")).toBe(
       "1 common Cards are outside the tier's range",
     );

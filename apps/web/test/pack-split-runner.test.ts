@@ -738,4 +738,26 @@ describe("deciding rarity and type", () => {
     await runner.tick();
     expect(actions).toEqual([["confirm", s, { answer: 1, card: HELD, deliverySignature: DELIVERY }]]);
   });
+
+  it("decides an era from the Card's year under the split's cuts: a 2016 Venusaur EX is 2016 to 2019", async () => {
+    const s = paid({
+      question: "era",
+      cuts: [2016, 2020],
+      answers: split({}).answers.concat(split({}).answers[0] ?? []),
+    });
+    const { runner, actions } = harness([s], { openPack: async () => opened("Venusaur EX") });
+    await runner.tick();
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: HELD, deliverySignature: DELIVERY }]]);
+  });
+
+  it("decides the region from the Card's Pokémon: a Pikachu is Kanto", async () => {
+    const s = paid({
+      question: "region",
+      cuts: undefined,
+      answers: split({}).answers.concat(split({}).answers[0] ?? []),
+    });
+    const { runner, actions } = harness([s], { openPack: async () => opened("Pikachu V-Union") });
+    await runner.tick();
+    expect(actions).toEqual([["confirm", s, { answer: 0, card: HELD, deliverySignature: DELIVERY }]]);
+  });
 });

@@ -92,11 +92,11 @@ three are set, and shows the pack page's Split switch only then:
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
   A compressed Card is read with the DAS API (`getAsset`, `getAssetProof`), so the server's RPC must answer them.
 
-A split asks "Single or dual type?" or "What grade?" (ADR 0013). "How rare is it?" (cut per pack at round population
-counts) is built but not offered for now. A stock-priced question whose Answers' chances are over 10 points apart is
-not offered on that pack. Rarity and type are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts
-every tier's Cards and their insured value by graded population and by type. A pack whose stated expected value has
-moved 2% from its reading, whose tier holds 5% more or fewer Cards, or whose reading has no such counts, offers neither
+A split asks "How rare is it?" on every pack, and each pack type its own questions: Pokémon single or dual type,
+region and type family; One Piece Straw Hat or not; Riftbound the champion's role; sports the era (ADR 0013, the table
+`STOCK_QUESTIONS` in `src/server/packSplit/questions.ts`). They are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts
+every tier's Cards and their insured value by each fact the questions ask about. A pack whose stated expected value has
+moved 2% from its reading, whose tier holds 5% more or fewer Cards, or whose reading has no such counts, offers none
 until it is read again: the server reads that pack itself
 (one request a second, about a minute for 5,000 Cards, at most every ten minutes a pack), keeps the new reading beside
 the split records (`.stock.json`) and logs it as `pack-stock-reread`; it alerts `pack-stock-stale` only when the

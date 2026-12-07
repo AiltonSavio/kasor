@@ -3,6 +3,8 @@ import {
   ANSWER_RULES,
   type CardFacts,
   cardFacts,
+  crewOf,
+  familyOf,
   GEN1,
   GRADE,
   gen1Answer,
@@ -11,6 +13,8 @@ import {
   populationOf,
   RARITY,
   rarityAnswer,
+  regionOf,
+  roleOf,
   TYPES,
   typesAnswer,
   valueAnswer,
@@ -64,6 +68,7 @@ describe("the published answer rules", () => {
       gradingCompany: "CGC",
       grade: "NEAR MINT 7",
       insuredValueCents: 22_500,
+      year: 2016,
     });
   });
 });
@@ -219,5 +224,74 @@ describe("Single or dual type?", () => {
     expect(typesAnswer(card({ name: "Professor's Research" }))).toBe(TYPES.single);
     expect(typesAnswer(card({ name: "Pikachu Doll" }))).toBe(TYPES.single);
     expect(typesAnswer(card({ name: "Charizard", category: "One Piece" }))).toBe(TYPES.single);
+  });
+});
+
+describe("Which region?", () => {
+  it("reads the region the Pokémon's species comes from: Pikachu Kanto, Lugia Johto to Sinnoh, Greninja Unova to Paldea", () => {
+    expect(regionOf(card({ name: "Pikachu" }))).toBe("kanto");
+    expect(regionOf(card({ name: "Lugia-Holo" }))).toBe("johto-sinnoh");
+    expect(regionOf(card({ name: "Greninja ex" }))).toBe("unova-paldea");
+  });
+
+  it("counts a trainer Card, or a Card from another game, with Johto to Sinnoh", () => {
+    expect(regionOf(card({ name: "Professor's Research" }))).toBe("johto-sinnoh");
+    expect(regionOf(card({ name: "Sabo", category: "One Piece" }))).toBe("johto-sinnoh");
+  });
+});
+
+describe("Which type family?", () => {
+  it("groups by the species' first type: Charizard Fire, Pikachu Water and Sky, Bulbasaur Grass, Gengar Mystic", () => {
+    expect(familyOf(card({ name: "Charizard" }))).toBe("fire");
+    expect(familyOf(card({ name: "Pikachu" }))).toBe("water");
+    expect(familyOf(card({ name: "Bulbasaur" }))).toBe("grass");
+    expect(familyOf(card({ name: "Dark Gengar" }))).toBe("mystic");
+  });
+
+  it("counts a trainer Card with Grass and Bug, beside Normal", () => {
+    expect(familyOf(card({ name: "Professor's Research" }))).toBe("grass");
+  });
+});
+
+describe("Straw Hat or not?", () => {
+  const piece = (name: string) => card({ name, category: "One Piece" });
+
+  it("finds the ten crew members in the names Collector Crypt gives them", () => {
+    expect(crewOf(piece("Monkey D. Luffy"))).toBe("straw-hat");
+    expect(crewOf(piece("Monkey.D.Luffy"))).toBe("straw-hat");
+    expect(crewOf(piece("Tony Tony Chopper"))).toBe("straw-hat");
+    expect(crewOf(piece("Nico Robin"))).toBe("straw-hat");
+    expect(crewOf(piece("Roronoa Zoro"))).toBe("straw-hat");
+    expect(crewOf(piece("Jinbe"))).toBe("straw-hat");
+  });
+
+  it("counts everyone else, a DON!! card and a Card from another game as not a Straw Hat", () => {
+    expect(crewOf(piece("Boa Hancock"))).toBe("other");
+    expect(crewOf(piece("Sabo"))).toBe("other");
+    expect(crewOf(piece("DON!! Card"))).toBe("other");
+    expect(crewOf(card({ name: "Nami", category: "Pokemon" }))).toBe("other");
+  });
+});
+
+describe("What role is the champion?", () => {
+  const rift = (name: string) => card({ name, category: "Riftbound" });
+
+  it("reads the champion before the title and its first League tag: Ezreal Damage, Darius Frontline, Viktor Casters", () => {
+    expect(roleOf(rift("Ezreal - Prodigal Explorer"))).toBe("damage");
+    expect(roleOf(rift("Darius - Hand of Noxus"))).toBe("frontline");
+    expect(roleOf(rift("Viktor"))).toBe("casters");
+    expect(roleOf(rift("Miss Fortune - Bounty Hunter"))).toBe("damage");
+  });
+
+  it("counts a rune, a spell or a battlefield with the casters", () => {
+    expect(roleOf(rift("Fury Rune"))).toBe("casters");
+  });
+});
+
+describe("Which era?", () => {
+  it("reads the Card's year from its Year trait, or the year its full name starts with", () => {
+    expect(cardFacts([{ trait_type: "Year", value: "2021" }], "Shohei Ohtani").year).toBe(2021);
+    expect(cardFacts([], "2018 #1 Shohei Ohtani PSA 10 Topps").year).toBe(2018);
+    expect(cardFacts([], "Shohei Ohtani").year).toBeUndefined();
   });
 });

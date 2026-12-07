@@ -1,7 +1,19 @@
 import type { SplitStandard } from "@kasor/sdk";
 import type { Pack } from "@/lib/packs";
 
-export const SPLIT_QUESTION_IDS = ["rarity", "types", "grade", "tier", "beat-the-pack", "gen1"] as const;
+export const SPLIT_QUESTION_IDS = [
+  "rarity",
+  "types",
+  "region",
+  "family",
+  "crew",
+  "role",
+  "era",
+  "grade",
+  "tier",
+  "beat-the-pack",
+  "gen1",
+] as const;
 export type SplitQuestionId = (typeof SPLIT_QUESTION_IDS)[number];
 
 export type SeatTarget =

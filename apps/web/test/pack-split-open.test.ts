@@ -130,7 +130,7 @@ describe("opening a split", () => {
     );
     if (!reply.ok) throw new Error(reply.message);
     expect(reply.answers).toEqual(["Single type", "Dual type"]);
-    expect(reply.prices).toEqual(["25780000", "24220000"]);
+    expect(reply.prices).toEqual(["25950000", "24050000"]);
     expect(reply.splitId).toBe("4");
 
     const signed = await signedOpen(reply.transaction);
@@ -138,7 +138,7 @@ describe("opening a split", () => {
     expect(signed.serverSigned).toBe(true);
     expect(signed.playerSigned).toBe(false);
     expect(signed.data.splitId).toBe(4n);
-    expect(signed.data.prices).toEqual([25_780_000n, 24_220_000n]);
+    expect(signed.data.prices).toEqual([25_950_000n, 24_050_000n]);
     expect(signed.data.answer).toBe(1);
     expect(signed.data.buybackBps).toBe(10_000);
     expect(signed.data.questionKind).toBe(0);
@@ -155,7 +155,7 @@ describe("opening a split", () => {
         questionId: "types",
         rules: "pack-split-answers-v4",
         snapshot: expect.stringMatching(/^[0-9a-f]{32}$/),
-        prices: ["25780000", "24220000"],
+        prices: ["25950000", "24050000"],
       },
     ]);
   });
@@ -187,14 +187,6 @@ describe("opening a split", () => {
     expect(recordMatches(uncut, onChain)).toBe(false);
   });
 
-  it("does not open How rare is it? for now: the grade question is asked instead", async () => {
-    const { d, records } = deps();
-    expect(
-      await openSplit({ player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 }, d),
-    ).toMatchObject({ ok: false, reason: "no-such-question" });
-    expect(records).toEqual([]);
-  });
-
   it("opens single or dual type on a Pokémon pack, at prices adding up to the pack price", async () => {
     const { d } = deps();
     const reply = await openSplit(
@@ -209,7 +201,10 @@ describe("opening a split", () => {
 
   it("trusts a record only for the split it was signed for, as the chain's hashes show", async () => {
     const { d, records } = deps();
-    const reply = await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, d);
+    const reply = await openSplit(
+      { player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 },
+      d,
+    );
     if (!reply.ok) throw new Error(reply.message);
     const { data } = await signedOpen(reply.transaction);
     const onChain = {
@@ -229,12 +224,15 @@ describe("opening a split", () => {
 
   it("does not use a record signed under other rules, even one the chain's hash agrees with", async () => {
     const { d, records } = deps();
-    const reply = await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, d);
+    const reply = await openSplit(
+      { player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 },
+      d,
+    );
     if (!reply.ok) throw new Error(reply.message);
     const { data } = await signedOpen(reply.transaction);
     const v1 = { ...records[0], rules: "pack-split-answers-v1" };
     const question = createHash("sha256")
-      .update(`pack-split-answers-v1|grade|${data.splitId}|${PLAYER}|${v1.snapshot}`)
+      .update(`pack-split-answers-v1|rarity|${data.splitId}|${PLAYER}|${v1.snapshot}`)
       .digest();
     const onChain = {
       splitId: data.splitId,
@@ -269,9 +267,9 @@ describe("opening a split", () => {
     expect(opened("pack-split-answers-v3", "tier", 0)).toBe(false);
   });
 
-  it("no longer opens the value questions or Gen 1: rarity and type replace them", async () => {
+  it("no longer opens the value questions, Gen 1 or Grade: the stock questions replace them", async () => {
     const { d, records } = deps();
-    for (const question of ["tier", "beat-the-pack", "gen1"] as const) {
+    for (const question of ["tier", "beat-the-pack", "gen1", "grade"] as const) {
       expect(
         await openSplit({ player: PLAYER, machine: "pokemon_50", question, answer: 0 }, d),
       ).toMatchObject({
@@ -285,7 +283,7 @@ describe("opening a split", () => {
   it("refuses the server's own address as the Player, whose signature would pay the stake", async () => {
     const { d, records } = deps();
     const reply = await openSplit(
-      { player: server.address, machine: "pokemon_50", question: "grade", answer: 0 },
+      { player: server.address, machine: "eipokemon_50", question: "rarity", answer: 0 },
       d,
     );
     expect(reply).toMatchObject({ ok: false, reason: "player-is-server" });
@@ -295,18 +293,18 @@ describe("opening a split", () => {
   it("refuses a machine whose pulls are not often enough a Card the split can hand over", async () => {
     const low = deps({ handoverShare: () => 0.9233 });
     expect(
-      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, low.d),
+      await openSplit({ player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 }, low.d),
     ).toMatchObject({ ok: false, reason: "cards-not-handed-over" });
     const unknown = deps({ handoverShare: () => undefined });
     expect(
-      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, unknown.d),
+      await openSplit({ player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 }, unknown.d),
     ).toMatchObject({ ok: false, reason: "cards-not-handed-over" });
   });
 
   it("refuses a machine the server does not offer", async () => {
     const { d, records } = deps();
     const reply = await openSplit(
-      { player: PLAYER, machine: "pokemon_1000", question: "grade", answer: 0 },
+      { player: PLAYER, machine: "pokemon_1000", question: "rarity", answer: 0 },
       d,
     );
     expect(reply).toMatchObject({ ok: false, reason: "machine-not-offered" });
@@ -316,7 +314,7 @@ describe("opening a split", () => {
   it("refuses a question the machine's history cannot price", async () => {
     const { d } = deps();
     const reply = await openSplit(
-      { player: PLAYER, machine: "eionepiece_25", question: "grade", answer: 0 },
+      { player: PLAYER, machine: "eionepiece_25", question: "rarity", answer: 0 },
       d,
     );
     expect(reply).toMatchObject({ ok: false, reason: "question-not-offered" });
@@ -325,7 +323,7 @@ describe("opening a split", () => {
   it("refuses an answer the question does not have, and a question it does not know", async () => {
     const { d } = deps();
     expect(
-      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 4 }, d),
+      await openSplit({ player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 4 }, d),
     ).toMatchObject({
       ok: false,
       reason: "no-such-answer",
@@ -340,28 +338,41 @@ describe("opening a split", () => {
       splitConfig: async () => ({ nextSplitId: 4n, maxPot: 250n * USDC, paused: true }),
     });
     expect(
-      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, paused.d),
+      await openSplit({ player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 }, paused.d),
     ).toMatchObject({ ok: false, reason: "paused" });
     const small = deps({ splitConfig: async () => ({ nextSplitId: 4n, maxPot: 25n * USDC, paused: false }) });
     expect(
-      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, small.d),
+      await openSplit({ player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 }, small.d),
     ).toMatchObject({ ok: false, reason: "pot-above-max" });
   });
 });
 
 describe("the questions a pack offers", () => {
-  it("are single or dual type on a Pokémon pack priced from its stock, and not How rare is it? for now", async () => {
+  it("are How rare is it? first, then the Pokémon questions, on a Pokémon pack priced from its stock", async () => {
     const questions = await offeredQuestions("eipokemon_50", deps().d);
-    expect(questions).toEqual([
-      {
-        id: "types",
-        title: "Single or dual type?",
-        answers: [
-          { label: "Single type", price: "25780000", odds: 52 },
-          { label: "Dual type", price: "24220000", odds: 48 },
-        ],
-      },
-    ]);
+    expect(questions.map((q) => q.id)).toEqual(["rarity", "types", "region", "family"]);
+    expect(questions[0]).toEqual({
+      id: "rarity",
+      title: "How rare is it?",
+      answers: [
+        { label: "Common: 7,500+ copies", price: "10730000", odds: 24 },
+        { label: "Uncommon: 2,000 to 7,499 copies", price: "12220000", odds: 27 },
+        { label: "Scarce: 300 to 1,999 copies", price: "13580000", odds: 25 },
+        { label: "Rare: under 300 copies or no count", price: "13470000", odds: 24 },
+      ],
+    });
+  });
+
+  it("do not ask a question of another pack type: no Straw Hat, champion role or era on a Pokémon pack", async () => {
+    const { d } = deps();
+    for (const question of ["crew", "role", "era"] as const) {
+      expect(
+        await openSplit({ player: PLAYER, machine: "eipokemon_50", question, answer: 0 }, d),
+      ).toMatchObject({
+        ok: false,
+        reason: "no-such-question",
+      });
+    }
   });
 
   it("still include the stock's questions while the pull feed is down, since they need no pulls", async () => {
@@ -370,10 +381,15 @@ describe("the questions a pack offers", () => {
         throw new Error("the pull feed answered 502");
       },
     });
-    expect((await offeredQuestions("eipokemon_50", down.d)).map((q) => q.id)).toEqual(["types"]);
+    expect((await offeredQuestions("eipokemon_50", down.d)).map((q) => q.id)).toEqual([
+      "rarity",
+      "types",
+      "region",
+      "family",
+    ]);
     expect(
-      await openSplit({ player: PLAYER, machine: "pokemon_50", question: "grade", answer: 0 }, down.d),
-    ).toMatchObject({ ok: false, reason: "question-not-offered" });
+      await openSplit({ player: PLAYER, machine: "eipokemon_50", question: "rarity", answer: 0 }, down.d),
+    ).toMatchObject({ ok: true });
   });
 
   it("report a pack whose recorded stock no longer describes it, or was read before Cards were tallied, so it is read again", async () => {
@@ -387,9 +403,8 @@ describe("the questions a pack offers", () => {
     expect(stale).toEqual(["eipokemon_50", "eionepiece_25"]);
   });
 
-  it("are the grade question alone on a pack with pulls and no stock reading", async () => {
-    const questions = await offeredQuestions("pokemon_50", deps().d);
-    expect(questions.map((q) => q.id)).toEqual(["grade"]);
+  it("are none on a pack with no stock reading: every question is priced from the stock", async () => {
+    expect(await offeredQuestions("pokemon_50", deps().d)).toEqual([]);
   });
 
   it("are none on a pack a split could not be opened on: too dear, not Core enough, not offered, or while paused", async () => {

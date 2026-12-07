@@ -20,7 +20,7 @@ import type { QuestionPrices } from "@/lib/packSplit/types";
 import type { Pack } from "@/lib/packs";
 import { ANSWER_RULES, DECIDES_RULES } from "./answers";
 import {
-  ATTESTED_QUESTIONS,
+  isAttested,
   offeredQuestion,
   type PullHistory,
   type QuestionId,
@@ -29,14 +29,19 @@ import {
   stockIsCurrent,
   stockIsTallied,
 } from "./pricing";
+import { askedOn, STOCK_QUESTIONS, stockQuestion } from "./questions";
 
 /**
- * The questions a split opens with, in the order a pack's screen shows them. "How rare is it?" is built and decided but
- * not offered for now (Ailton, 2026-12-07): the grade question is asked instead. Put "rarity" first here to offer it.
+ * The questions a split opens with, in the order a pack's screen shows them: "How rare is it?" on every pack, then its
+ * own pack type's (ADR 0013). Each is asked only on its pack types (`askedOn`).
  */
-const QUESTIONS: readonly QuestionId[] = ["types", "grade"];
+const QUESTIONS: readonly QuestionId[] = STOCK_QUESTIONS.map((q) => q.id);
 /** The questions a split may have opened with and is still decided by, offered or not. */
-const DECIDED: readonly QuestionId[] = [...QUESTIONS, "rarity", "gen1", "beat-the-pack", "tier"];
+const DECIDED: readonly QuestionId[] = [...QUESTIONS, "grade", "gen1", "beat-the-pack", "tier"];
+const asked = (id: QuestionId, code: string) => {
+  const stocked = stockQuestion(id);
+  return !!stocked && askedOn(stocked, code);
+};
 const MAX_ANSWERS = 6;
 /** The share of a pack's pulls a split must be able to hand to its winner (ADR 0006, amended by ADR 0011). */
 export const MIN_HANDOVER_SHARE = 0.98;
@@ -105,8 +110,9 @@ export type SplitOnChain = {
 
 export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
   if (!DECIDES_RULES.includes(record.rules) || !DECIDED.includes(record.questionId)) return false;
-  if ((record.questionId === "rarity") !== (record.cuts !== undefined)) return false;
-  const kind = ATTESTED_QUESTIONS.includes(record.questionId) ? 0 : 1;
+  const cut = stockQuestion(record.questionId)?.answers.kind === "cut";
+  if (cut !== (record.cuts !== undefined)) return false;
+  const kind = isAttested(record.questionId) ? 0 : 1;
   const same = (a: Uint8Array | ReadonlyUint8Array, b: Buffer) => Buffer.from(a).equals(b);
   return (
     kind === split.questionKind &&
@@ -157,6 +163,7 @@ export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promi
   const { stock } = priceFrom;
   if (stock && !(stockIsCurrent(machine, stock) && stockIsTallied(stock))) deps.staleStock(code);
   return QUESTIONS.flatMap((id) => {
+    if (!asked(id, code)) return [];
     const offered = offeredQuestion(id, machine, pot, priceFrom);
     if (!offered) return [];
     const { title, answers } = splitQuestion(id, machine, offered.cuts);
@@ -175,7 +182,7 @@ export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promi
 }
 
 export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Promise<OpenSplitReply> {
-  if (!QUESTIONS.includes(input.question)) return refuse("no-such-question", "This question is not asked.");
+  if (!asked(input.question, input.machine)) return refuse("no-such-question", "This question is not asked.");
   if (input.player === deps.server.address) return refuse("player-is-server", "The server cannot play.");
   const target = await splittable(input.machine, deps);
   if ("reason" in target) return target;
