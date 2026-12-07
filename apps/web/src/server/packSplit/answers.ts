@@ -1,11 +1,25 @@
 import speciesList from "./pokemonSpecies.json";
+import typeList from "./pokemonTypes.json";
 
-export const ANSWER_RULES = "pack-split-answers-v3";
+export const ANSWER_RULES = "pack-split-answers-v4";
 
-export const DECIDES_RULES: readonly string[] = ["pack-split-answers-v2", ANSWER_RULES];
+export const DECIDES_RULES: readonly string[] = [
+  "pack-split-answers-v2",
+  "pack-split-answers-v3",
+  ANSWER_RULES,
+];
 
 export const GRADE = { psa10: 0, psa9: 1, psa8OrLower: 2, notPsa: 3 } as const;
 export const GEN1 = { first: 0, later: 1, notPokemon: 2 } as const;
+/** With four seats; fewer seats drop Uncommon, then Scarce, and Rare is always the last. */
+export const RARITY = { common: 0, uncommon: 1, scarce: 2, rare: 3 } as const;
+export const TYPES = { single: 0, dual: 1 } as const;
+
+/** The only numbers a pack's rarity bands may be cut at, in graded copies. */
+export const POPULATION_CUTS: readonly number[] = [
+  1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1_000, 1_500,
+  2_000, 3_000, 5_000, 7_500, 10_000, 20_000,
+];
 
 export type CardFacts = {
   name: string;
@@ -40,13 +54,14 @@ export function cardFacts(attributes: readonly Attribute[], fullName = ""): Card
   };
 }
 
-const record = (v: unknown): Record<string, unknown> | undefined =>
+const asRecord = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 
 export function factsOf(metadata: unknown): CardFacts {
-  const m = record(metadata);
+  const m = asRecord(metadata);
   const attributes = (Array.isArray(m?.attributes) ? m.attributes : []).filter(
-    (a): a is Attribute => typeof record(a)?.trait_type === "string" && typeof record(a)?.value === "string",
+    (a): a is Attribute =>
+      typeof asRecord(a)?.trait_type === "string" && typeof asRecord(a)?.value === "string",
   );
   const text = (v: unknown) => (typeof v === "string" ? v : "");
   return cardFacts(attributes, text(m?.json_name) || text(m?.description));
@@ -67,10 +82,12 @@ export function gradeAnswer(card: CardFacts): number {
 }
 
 const generation: Readonly<Record<string, number>> = speciesList.species;
+const types: Readonly<Record<string, readonly string[]>> = typeList.types;
 const ITEM_WORDS = new Set(["doll", "bag", "phone"]);
 
-export function gen1Answer(card: CardFacts): number {
-  if (card.category.toLowerCase() !== "pokemon") return GEN1.notPokemon;
+/** The first Pokémon species a Pokémon Card names, as PokéAPI names it; undefined for a trainer, an item or another game. */
+function speciesOf(card: CardFacts): string | undefined {
+  if (card.category.toLowerCase() !== "pokemon") return undefined;
   const words = card.name
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
@@ -82,13 +99,36 @@ export function gen1Answer(card: CardFacts): number {
     .filter(Boolean);
   for (let i = 0; i < words.length; i++) {
     for (const length of [3, 2, 1]) {
-      const gen = generation[words.slice(i, i + length).join("-")];
-      if (gen === undefined) continue;
-      if (ITEM_WORDS.has(words[i + length] ?? "")) return GEN1.notPokemon;
-      return gen === 1 ? GEN1.first : GEN1.later;
+      const species = words.slice(i, i + length).join("-");
+      if (generation[species] === undefined) continue;
+      return ITEM_WORDS.has(words[i + length] ?? "") ? undefined : species;
     }
   }
-  return GEN1.notPokemon;
+  return undefined;
+}
+
+export function gen1Answer(card: CardFacts): number {
+  const species = speciesOf(card);
+  if (species === undefined) return GEN1.notPokemon;
+  return generation[species] === 1 ? GEN1.first : GEN1.later;
+}
+
+/** Dual when the species' default form has two types; a trainer, an item or another game counts as single. */
+export function typesAnswer(card: CardFacts): number {
+  const species = speciesOf(card);
+  return species !== undefined && (types[species]?.length ?? 0) > 1 ? TYPES.dual : TYPES.single;
+}
+
+/** The seat of a Card with this many graded copies at its grade: Rare (the last) below the first cut or with no count. */
+export function rarityAnswer(population: number | null, cuts: readonly number[]): number {
+  const reached = population === null ? 0 : cuts.filter((cut) => population >= cut).length;
+  return cuts.length - reached;
+}
+
+/** The graded copies at the Card's grade in Collector Crypt's record of it (`/cards/publicNft/<mint>`), or null. */
+export function populationOf(record: unknown): number | null {
+  const count = asRecord(asRecord(record)?.population)?.gradePopulation;
+  return typeof count === "number" && Number.isFinite(count) && count >= 0 ? count : null;
 }
 
 export function valueAnswer(insuredValueCents: number, bounds: readonly bigint[]): number {

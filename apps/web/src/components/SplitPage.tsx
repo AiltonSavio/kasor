@@ -21,6 +21,7 @@ import { accentFor, type Pack } from "@/lib/packs";
 import { readPacks } from "@/lib/readPacks";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import type { CardInfo } from "@/lib/useYours";
+import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";
@@ -388,7 +389,7 @@ function SeatTile({
   const price = formatPrice(BigInt(seat.price));
   const body = (
     <>
-      <span className="split-seat-label">{seat.label}</span>
+      <AnswerLabel className="split-seat-label" label={seat.label} />
       {seat.holder ? (
         <span className="split-seat-holder">
           <SplitIcon name="check" size={16} />

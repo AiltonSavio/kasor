@@ -7,6 +7,12 @@ import {
   GRADE,
   gen1Answer,
   gradeAnswer,
+  POPULATION_CUTS,
+  populationOf,
+  RARITY,
+  rarityAnswer,
+  TYPES,
+  typesAnswer,
   valueAnswer,
 } from "../src/server/packSplit/answers";
 import fixture from "./fixtures/pack-split-pulls.json";
@@ -32,7 +38,7 @@ const card = (facts: Partial<CardFacts>): CardFacts => ({
 
 describe("the published answer rules", () => {
   it("names its version, so a split records which rules decided it", () => {
-    expect(ANSWER_RULES).toBe("pack-split-answers-v3");
+    expect(ANSWER_RULES).toBe("pack-split-answers-v4");
   });
 
   it("v3 reads a plain name (a newer Card with no year and number), up to any grader in it", () => {
@@ -153,5 +159,65 @@ describe("value questions", () => {
     const tiers = [0n, 30n * USDC, 100n * USDC, 500n * USDC];
     expect(valueAnswer(pulled("Plusle").insuredValueCents, tiers)).toBe(1);
     expect(valueAnswer(pulled("Mew EX").insuredValueCents, tiers)).toBe(3);
+  });
+});
+
+describe("How rare is it?", () => {
+  const cuts = [300, 2_000, 7_500];
+
+  it("puts a PSA 10 Pikachu with 11,760 graded copies in Common, as the eipokemon_50 walk-through says", () => {
+    expect(rarityAnswer(11_760, cuts)).toBe(RARITY.common);
+  });
+
+  it("puts each count in the band whose lower cut it reaches, the cut itself included", () => {
+    expect(rarityAnswer(7_500, cuts)).toBe(RARITY.common);
+    expect(rarityAnswer(7_499, cuts)).toBe(RARITY.uncommon);
+    expect(rarityAnswer(2_000, cuts)).toBe(RARITY.uncommon);
+    expect(rarityAnswer(1_999, cuts)).toBe(2);
+    expect(rarityAnswer(300, cuts)).toBe(2);
+    expect(rarityAnswer(299, cuts)).toBe(3);
+    expect(rarityAnswer(0, cuts)).toBe(3);
+  });
+
+  it("counts a Card with no population as Rare, the last seat, however many seats the pack has", () => {
+    expect(rarityAnswer(null, cuts)).toBe(3);
+    expect(rarityAnswer(null, [300, 2_000])).toBe(2);
+    expect(rarityAnswer(null, [300])).toBe(1);
+  });
+
+  it("chooses cuts from one fixed list of round numbers", () => {
+    expect(POPULATION_CUTS).toEqual([
+      1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1_000,
+      1_500, 2_000, 3_000, 5_000, 7_500, 10_000, 20_000,
+    ]);
+  });
+
+  it("reads the population from Collector Crypt's record of the Card, and none from a record without one", () => {
+    expect(
+      populationOf({ population: { grade: "g10", gradePopulation: 11_760, totalPopulation: 80_000 } }),
+    ).toBe(11_760);
+    expect(populationOf({ population: null })).toBeNull();
+    expect(populationOf({ population: { gradePopulation: "lots" } })).toBeNull();
+    expect(populationOf({ population: { gradePopulation: -1 } })).toBeNull();
+    expect(populationOf({})).toBeNull();
+  });
+});
+
+describe("Single or dual type?", () => {
+  it("reads Pikachu as single type and Charizard as dual (Fire and Flying)", () => {
+    expect(typesAnswer(card({ name: "Pikachu" }))).toBe(TYPES.single);
+    expect(typesAnswer(card({ name: "Charizard-Holo 1st Edition" }))).toBe(TYPES.dual);
+    expect(typesAnswer(card({ name: "Dark Gengar" }))).toBe(TYPES.dual);
+  });
+
+  it("gives a Mega or regional form its species' own types", () => {
+    expect(typesAnswer(card({ name: "Mega Charizard X EX" }))).toBe(TYPES.dual);
+    expect(typesAnswer(card({ name: "Alolan Vulpix" }))).toBe(TYPES.single);
+  });
+
+  it("counts a trainer Card, an item named after a Pokémon, or a Card outside Pokémon as single", () => {
+    expect(typesAnswer(card({ name: "Professor's Research" }))).toBe(TYPES.single);
+    expect(typesAnswer(card({ name: "Pikachu Doll" }))).toBe(TYPES.single);
+    expect(typesAnswer(card({ name: "Charizard", category: "One Piece" }))).toBe(TYPES.single);
   });
 });

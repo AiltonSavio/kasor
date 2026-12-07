@@ -1,5 +1,6 @@
 import { type Pack, TIER_KEYS } from "@/lib/packs";
-import { type StockValues, stockMatchesEv } from "./pricing";
+import { cardFacts, POPULATION_CUTS, TYPES, typesAnswer } from "./answers";
+import { type StockValues, stockMatchesEv, type Tally } from "./pricing";
 
 /** One page of a pack's listing in one tier, and the cursor of the next when there is one. */
 export type StockPage = {
@@ -7,6 +8,9 @@ export type StockPage = {
     insured_value?: unknown;
     rarity?: unknown;
     attributes?: { trait_type?: unknown; value?: unknown }[];
+    gradePopulation?: unknown;
+    name?: unknown;
+    description?: unknown;
   }[];
   next?: string;
 };
@@ -20,6 +24,18 @@ type Stated = Pick<Pack, "code" | "tiers" | "ev">;
  * that disagrees with what the pack states (a Card outside its tier's range, a count or an expected value that does
  * not match) is not a reading: the sentence says why.
  */
+/** The cut a population sits in: the largest of `POPULATION_CUTS` at or below it, "0" under the first, "none" for no count. */
+export function populationBand(count: unknown): string {
+  if (typeof count !== "number" || !Number.isFinite(count) || count < 0) return "none";
+  return String(POPULATION_CUTS.findLast((cut) => cut <= count) ?? 0);
+}
+
+const add = (tally: Tally, key: string, cents: number) => {
+  const [n, sum] = tally[key] ?? [0, 0];
+  tally[key] = [n + 1, sum + cents];
+};
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+
 export async function readPackStock(
   pack: Stated,
   page: StockPageRead,
@@ -30,6 +46,8 @@ export async function readPackStock(
     const stated = pack.tiers.find((t) => t.key === key);
     const cents: number[] = [];
     const categories: Record<string, number> = {};
+    const population: Tally = {};
+    const types: Tally = {};
     let cursor: string | undefined;
     do {
       const { nfts, next } = await page(pack.code, key, cursor);
@@ -37,9 +55,18 @@ export async function readPackStock(
         const value = Number(nft.insured_value);
         if (nft.rarity !== key || !Number.isFinite(value))
           throw new Error(`a ${key} listing holds another Card`);
-        cents.push(Math.round(value * 100));
-        const category = nft.attributes?.find((a) => a.trait_type === "Category")?.value;
-        if (typeof category === "string") categories[category] = (categories[category] ?? 0) + 1;
+        const card = Math.round(value * 100);
+        cents.push(card);
+        const attributes = (nft.attributes ?? []).flatMap((a) =>
+          typeof a.trait_type === "string" && typeof a.value === "string"
+            ? [{ trait_type: a.trait_type, value: a.value }]
+            : [],
+        );
+        const category = attributes.find((a) => a.trait_type === "Category")?.value;
+        if (category !== undefined) categories[category] = (categories[category] ?? 0) + 1;
+        add(population, populationBand(nft.gradePopulation), card);
+        const facts = cardFacts(attributes, text(nft.description) || text(nft.name));
+        add(types, typesAnswer(facts) === TYPES.dual ? "dual" : "single", card);
       }
       cursor = next;
     } while (cursor);
@@ -48,7 +75,7 @@ export async function readPackStock(
     if (cents.length !== stated?.stock)
       return `${key} lists ${cents.length} Cards, the pack states ${stated?.stock}`;
     const meanCents = cents.length === 0 ? 0 : Math.round(cents.reduce((a, b) => a + b, 0) / cents.length);
-    tiers.push({ n: cents.length, from: stated.from, meanCents, categories });
+    tiers.push({ n: cents.length, from: stated.from, meanCents, categories, population, types });
   }
   const stock = { date, tiers };
   const odds = TIER_KEYS.map((key) => pack.tiers.find((t) => t.key === key)?.odds ?? 0);

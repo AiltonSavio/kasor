@@ -78,6 +78,7 @@ function harness(splits: SplitView[], cc: Partial<SplitRunnerDeps["cc"]> = {}) {
       generatePack: async () => ({ status: 200, body: { transaction: "Q0NUeA==", memo: ANSWER_MEMO } }),
       openPack: async () => ({ status: 200, body: { code: "WAITING_FOR_WEBHOOK" } }),
       quote: async () => ({ status: 500, body: {} }),
+      population: async () => ({ status: 500, body: {} }),
       ...cc,
     },
     chain: {
@@ -644,5 +645,97 @@ describe("refunds and cleanup", () => {
     await runner.tick();
     expect(actions).toEqual([["close", next]]);
     expect(alerts).toEqual(["split-step-failed"]);
+  });
+});
+
+describe("deciding the fandom questions", () => {
+  const paid = (over: Partial<SplitView> = {}) =>
+    split({
+      state: "Paid",
+      memo: MEMO,
+      question: "rarity",
+      cuts: [300, 2_000, 7_500],
+      answers: [ANA, BEN, ANA, BEN].map((holder) => ({ price: 1n, holder, refunded: false })),
+      ...over,
+    });
+  const record = (population: unknown): CcAnswer => ({
+    status: 200,
+    body: { itemName: "2023 Pikachu", population },
+  });
+
+  it("puts a PSA 10 Pikachu with 11,760 graded copies in Common, and records the count it read", async () => {
+    const s = paid();
+    const asked: string[] = [];
+    const { runner, actions } = harness([s], {
+      openPack: async () => opened("Pikachu V-Union"),
+      population: async (card) => {
+        asked.push(card);
+        return record({ grade: "g10", gradePopulation: 11_760, totalPopulation: 80_000 });
+      },
+    });
+    await runner.tick();
+    expect(asked).toEqual([CARD]);
+    expect(actions).toEqual([
+      [
+        "confirm",
+        s,
+        { answer: 0, card: HELD, deliverySignature: DELIVERY, evidence: { population: 11_760 } },
+      ],
+    ]);
+  });
+
+  it("decides by the cuts the split opened with, whatever the pack's stock says now", async () => {
+    const s = paid({ cuts: [100, 1_000, 20_000] });
+    const { runner, actions } = harness([s], {
+      openPack: async () => opened("Pikachu V-Union"),
+      population: async () => record({ gradePopulation: 11_760 }),
+    });
+    await runner.tick();
+    expect(actions).toEqual([
+      [
+        "confirm",
+        s,
+        { answer: 1, card: HELD, deliverySignature: DELIVERY, evidence: { population: 11_760 } },
+      ],
+    ]);
+  });
+
+  it("counts a Card with no population as Rare", async () => {
+    const s = paid();
+    const { runner, actions } = harness([s], {
+      openPack: async () => opened("Pikachu V-Union"),
+      population: async () => record(null),
+    });
+    await runner.tick();
+    expect(actions).toEqual([
+      ["confirm", s, { answer: 3, card: HELD, deliverySignature: DELIVERY, evidence: { population: null } }],
+    ]);
+  });
+
+  it("waits, and says so, while Collector Crypt's record of the Card cannot be read", async () => {
+    const { runner, actions, alerts } = harness([paid()], {
+      openPack: async () => opened("Pikachu V-Union"),
+      population: async () => ({ status: 503, body: {} }),
+    });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-population-unread"]);
+  });
+
+  it("does not decide a rarity split whose cuts it has no record of", async () => {
+    const { runner, actions, alerts } = harness([paid({ cuts: undefined })], {
+      openPack: async () => opened("Pikachu V-Union"),
+      population: async () => record({ gradePopulation: 11_760 }),
+    });
+    await runner.tick();
+    expect(actions).toEqual([]);
+    expect(alerts).toEqual(["split-unknown"]);
+  });
+
+  it("decides single or dual type from the Card's name: a Charizard is dual", async () => {
+    const s = paid({ question: "types", cuts: undefined, answers: split({}).answers });
+    const { runner, actions } = harness([s], { openPack: async () => opened("Full Art/Charizard Vstar") });
+    await runner.tick();
+    expect(actions).toEqual([["confirm", s, { answer: 1, card: HELD, deliverySignature: DELIVERY }]]);
   });
 });

@@ -1,7 +1,7 @@
 import type { SplitStandard } from "@kasor/sdk";
 import type { Pack } from "@/lib/packs";
 
-export const SPLIT_QUESTION_IDS = ["tier", "beat-the-pack", "grade", "gen1"] as const;
+export const SPLIT_QUESTION_IDS = ["rarity", "types", "grade", "tier", "beat-the-pack", "gen1"] as const;
 export type SplitQuestionId = (typeof SPLIT_QUESTION_IDS)[number];
 
 export type SeatTarget =
@@ -31,5 +31,11 @@ export type SplitSummary = {
   buyDeadline: number;
   decideDeadline: number;
   /** The decided Card and the answer it made true; `standard` is recorded since pNFT and Legacy Cards can be handed over. */
-  outcome?: { card: string; answer: number; standard?: SplitStandard };
+  outcome?: {
+    card: string;
+    answer: number;
+    standard?: SplitStandard;
+    /** "How rare is it?": the graded copies the Card was decided by, null when it had no count. */
+    population?: number | null;
+  };
 };

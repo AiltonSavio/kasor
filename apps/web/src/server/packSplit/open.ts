@@ -20,16 +20,20 @@ import type { QuestionPrices } from "@/lib/packSplit/types";
 import type { Pack } from "@/lib/packs";
 import { ANSWER_RULES, DECIDES_RULES } from "./answers";
 import {
+  ATTESTED_QUESTIONS,
   offeredQuestion,
   type PullHistory,
   type QuestionId,
   type StockValues,
   splitQuestion,
   stockIsCurrent,
+  stockIsTallied,
 } from "./pricing";
 
-/** In the order a pack's screen shows them. */
-const QUESTIONS: readonly QuestionId[] = ["gen1", "beat-the-pack", "grade", "tier"];
+/** The questions a split opens with, in the order a pack's screen shows them: "How rare is it?" is every pack's default. */
+const QUESTIONS: readonly QuestionId[] = ["rarity", "types", "grade"];
+/** The questions a split may have opened with and is still decided by, offered or not. */
+const DECIDED: readonly QuestionId[] = [...QUESTIONS, "gen1", "beat-the-pack", "tier"];
 const MAX_ANSWERS = 6;
 /** The share of a pack's pulls a split must be able to hand to its winner (ADR 0006, amended by ADR 0011). */
 export const MIN_HANDOVER_SHARE = 0.98;
@@ -43,6 +47,8 @@ export type SplitRecord = {
   rules: string;
   snapshot: string;
   prices: string[];
+  /** "How rare is it?": its cuts in graded copies, which its question hash covers. */
+  cuts?: number[];
 };
 
 export type OpenSplitDeps = {
@@ -77,8 +83,14 @@ export type OpenSplitReply =
 type Refusal = { ok: false; reason: string; message: string };
 const refuse = (reason: string, message: string): Refusal => ({ ok: false, reason, message });
 
-const hashOfQuestion = (rules: string, id: string, splitId: bigint, opener: string, snapshot: string) =>
-  sha256(`${rules}|${id}|${splitId}|${opener}|${snapshot}`);
+const hashOfQuestion = (
+  rules: string,
+  id: string,
+  splitId: bigint,
+  opener: string,
+  snapshot: string,
+  cuts: readonly number[] | undefined,
+) => sha256(`${rules}|${id}|${splitId}|${opener}|${snapshot}${cuts ? `|cuts=${cuts.join(",")}` : ""}`);
 
 export type SplitOnChain = {
   splitId: bigint;
@@ -89,15 +101,23 @@ export type SplitOnChain = {
 };
 
 export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
-  if (!DECIDES_RULES.includes(record.rules) || !QUESTIONS.includes(record.questionId)) return false;
-  const kind = record.questionId === "grade" || record.questionId === "gen1" ? 0 : 1;
+  if (!DECIDES_RULES.includes(record.rules) || !DECIDED.includes(record.questionId)) return false;
+  if ((record.questionId === "rarity") !== (record.cuts !== undefined)) return false;
+  const kind = ATTESTED_QUESTIONS.includes(record.questionId) ? 0 : 1;
   const same = (a: Uint8Array | ReadonlyUint8Array, b: Buffer) => Buffer.from(a).equals(b);
   return (
     kind === split.questionKind &&
     same(split.machine, sha256(record.machine)) &&
     same(
       split.question,
-      hashOfQuestion(record.rules, record.questionId, split.splitId, split.opener, record.snapshot),
+      hashOfQuestion(
+        record.rules,
+        record.questionId,
+        split.splitId,
+        split.opener,
+        record.snapshot,
+        record.cuts,
+      ),
     )
   );
 }
@@ -119,7 +139,7 @@ async function splittable(code: string, deps: OpenSplitDeps): Promise<Splittable
   return { machine, pot, nextSplitId: config.nextSplitId };
 }
 
-/** What a pack's questions are priced from. A pull feed that is down prices nothing, and leaves the tier question alone. */
+/** What a pack's questions are priced from. A pull feed that is down prices nothing, and leaves the stock's questions alone. */
 const sources = async (machine: Pack, deps: OpenSplitDeps) => ({
   pulls: await deps.pulls(machine.code).catch(() => undefined),
   stock: deps.stock(machine.code),
@@ -131,12 +151,12 @@ export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promi
   if ("reason" in target) return [];
   const { machine, pot } = target;
   const priceFrom = await sources(machine, deps);
+  const { stock } = priceFrom;
+  if (stock && !(stockIsCurrent(machine, stock) && stockIsTallied(stock))) deps.staleStock(code);
   return QUESTIONS.flatMap((id) => {
     const offered = offeredQuestion(id, machine, pot, priceFrom);
-    if (!offered && id === "tier" && priceFrom.stock && !stockIsCurrent(machine, priceFrom.stock))
-      deps.staleStock(code);
     if (!offered) return [];
-    const { title, answers } = splitQuestion(id, machine);
+    const { title, answers } = splitQuestion(id, machine, offered.cuts);
     return [
       {
         id,
@@ -158,16 +178,16 @@ export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Pro
   if ("reason" in target) return target;
   const { machine, pot } = target;
 
-  const question = splitQuestion(input.question, machine);
-  const offered = offeredQuestion(question.id, machine, pot, await sources(machine, deps));
+  const offered = offeredQuestion(input.question, machine, pot, await sources(machine, deps));
   if (!offered) return refuse("question-not-offered", "This question cannot be priced on this pack.");
-  const { prices, snapshot } = offered;
+  const { prices, snapshot, cuts } = offered;
+  const question = splitQuestion(input.question, machine, cuts);
   if (!Number.isInteger(input.answer) || input.answer < 0 || input.answer >= prices.length) {
     return refuse("no-such-answer", "This question has no such answer.");
   }
 
   const splitId = target.nextSplitId;
-  const questionHash = hashOfQuestion(ANSWER_RULES, question.id, splitId, input.player, snapshot);
+  const questionHash = hashOfQuestion(ANSWER_RULES, question.id, splitId, input.player, snapshot, cuts);
   const [split] = await findSplitPda({ splitId });
   const ata = async (owner: Address) =>
     (await findAssociatedTokenPda({ owner, mint: deps.usdcMint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
@@ -207,6 +227,7 @@ export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Pro
     rules: ANSWER_RULES,
     snapshot,
     prices: priceText,
+    ...(cuts ? { cuts } : {}),
   });
   return {
     ok: true,

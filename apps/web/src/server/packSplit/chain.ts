@@ -215,6 +215,7 @@ export function splitChain(options: SplitChainOptions): SplitRunnerDeps["chain"]
       machine: record?.machine,
       question: record?.questionId as QuestionId | undefined,
       bounds: s.questionKind === 1 ? s.bounds.slice(0, count) : [],
+      cuts: record?.cuts,
       buybackBps: s.buybackBps,
       ccFeePayer: s.ccFeePayer,
       pot: s.pot,

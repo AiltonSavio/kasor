@@ -49,21 +49,24 @@ const PACK: Pack = {
   ],
 } as Pack;
 
+/** As offered on pokemon_25: the research's rarity cuts (75, 750 and 5,000 copies), single or dual type, and grade. */
 const QUESTIONS: QuestionPrices[] = [
   {
-    id: "gen1",
-    title: "Is it a Gen 1 Pokémon?",
+    id: "rarity",
+    title: "How rare is it?",
     answers: [
-      { label: "Gen 1 Pokémon", price: "9890000", odds: 38 },
-      { label: "Anything else", price: "15110000", odds: 62 },
+      { label: "Common: 5,000+ copies", price: "5580000", odds: 22 },
+      { label: "Uncommon: 750 to 4,999 copies", price: "6730000", odds: 26 },
+      { label: "Scarce: 75 to 749 copies", price: "6360000", odds: 27 },
+      { label: "Rare: under 75 copies or no count", price: "6330000", odds: 25 },
     ],
   },
   {
-    id: "beat-the-pack",
-    title: "Worth $25 or more?",
+    id: "types",
+    title: "Single or dual type?",
     answers: [
-      { label: "Under $25", price: "8370000", odds: 48 },
-      { label: "$25 or more", price: "16630000", odds: 52 },
+      { label: "Single type", price: "12900000", odds: 52 },
+      { label: "Dual type", price: "12100000", odds: 48 },
     ],
   },
   {
@@ -74,16 +77,6 @@ const QUESTIONS: QuestionPrices[] = [
       { label: "PSA 9", price: "7480000", odds: 38 },
       { label: "PSA 8 or lower", price: "2830000", odds: 8 },
       { label: "Not PSA", price: "5780000", odds: 28 },
-    ],
-  },
-  {
-    id: "tier",
-    title: "Which tier?",
-    answers: [
-      { label: "Common", price: "14950000", odds: 76 },
-      { label: "Uncommon", price: "6240000", odds: 19 },
-      { label: "Rare", price: "2860000", odds: 4 },
-      { label: "Epic", price: "950000", odds: 1 },
     ],
   },
 ];

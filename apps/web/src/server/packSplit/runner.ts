@@ -3,7 +3,7 @@ import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
 import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
 import { readOpenAnswer } from "../purchases/service";
-import { factsOf, quotedAnswer, readable } from "./answers";
+import { factsOf, populationOf, quotedAnswer, rarityAnswer, readable } from "./answers";
 import { ATTESTED_ANSWER, type QuestionId } from "./pricing";
 
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
@@ -15,6 +15,8 @@ export type SplitView = {
   machine: string | undefined;
   question: QuestionId | undefined;
   bounds: bigint[];
+  /** "How rare is it?": the cuts its record holds, which the split's question hash covers. */
+  cuts?: number[] | undefined;
   buybackBps: number;
   ccFeePayer: string;
   pot: bigint;
@@ -30,6 +32,8 @@ export type Confirmation = {
   card: SplitCard;
   deliverySignature: string;
   quote?: CustodyQuote;
+  /** "How rare is it?": the graded copies Collector Crypt's record gave when the Card was confirmed, null for none. */
+  evidence?: { population: number | null };
 };
 
 export type BuyTries = { count: number; nextAt: number; gaveUp: boolean };
@@ -40,6 +44,8 @@ export type SplitRunnerDeps = {
   alert: (event: string, detail?: Record<string, unknown>) => void;
   cc: Pick<PurchaseDeps["cc"], "generatePack" | "openPack"> & {
     quote(seller: string, card: string): Promise<CcAnswer>;
+    /** Collector Crypt's public record of the Card (`/cards/publicNft/<mint>`), which holds its graded population. */
+    population(card: string): Promise<CcAnswer>;
   };
   chain: {
     splits(): Promise<SplitView[]>;
@@ -168,8 +174,23 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
     if (!(await proven(split, address, deliverySignature))) return;
     const held = await movable(split, address);
     if (!held) return;
-    if (split.question === "grade" || split.question === "gen1") {
-      if (!readable(split.question, card.facts)) {
+    if (split.question === "rarity") {
+      if (!split.cuts) {
+        alert(split, "split-unknown", { step: "confirm" });
+        return;
+      }
+      const reply = await cc.population(address);
+      if (reply.status !== 200) {
+        alert(split, "split-population-unread", { card: address, status: reply.status });
+        return;
+      }
+      const population = populationOf(reply.body);
+      const answer = rarityAnswer(population, split.cuts);
+      await chain.confirm(split, { answer, card: held, deliverySignature, evidence: { population } });
+      return;
+    }
+    if (split.question === "grade" || split.question === "gen1" || split.question === "types") {
+      if (!readable(split.question === "types" ? "gen1" : split.question, card.facts)) {
         alert(split, "split-card-unreadable", { card: address });
         return;
       }

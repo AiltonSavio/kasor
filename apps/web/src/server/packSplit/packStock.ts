@@ -8,5 +8,5 @@ export function checkedInStock(network: Network, code: string): StockValues | un
 }
 
 export function checkedInStocks(network: Network): Record<string, StockValues> {
-  return (table as Record<Network, Record<string, StockValues>>)[network];
+  return (table as unknown as Record<Network, Record<string, StockValues>>)[network];
 }
