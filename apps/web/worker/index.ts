@@ -2,12 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import app from "../.open-next/worker.js";
 import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
 import type { Pack } from "../src/lib/packs";
-import {
-  answerPackList,
-  type Catalogue,
-  catalogueKeeper,
-  catalogueMemory,
-} from "../src/server/catalogueStore";
+import { answerPackList, type Catalogue, catalogueKeeper, readCatalogue } from "../src/server/catalogueStore";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import type { Namespace, PublicReadsStub } from "../src/server/host";
 import { hitStored, type Limit } from "../src/server/limiter";
@@ -150,29 +145,23 @@ export default {
   },
 };
 
-/** This Worker instance's copy of the last pack list it read, so a visitor past the edge does not wait on an idle store. */
-const packMemory = catalogueMemory();
-
 /**
- * The pack list from this instance's copy, or from the shared store when it has none young enough, without starting
- * Next: an instance that has not run the app yet would otherwise load all of it first. Only a visitor handed the rebuild
- * runs the app, after its answer is sent.
+ * The pack list straight from the shared store, without starting Next: a Worker instance that has not run the app yet
+ * would otherwise load all of it first. Only a visitor handed the rebuild runs the app, after its answer is sent.
  */
 async function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
   const store = () => env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName("catalogue"));
   const timings: string[] = [];
-  let answered = false;
   const answer = await answerPackList(() =>
-    packMemory.read(
+    readCatalogue(
       {
         read: async () => {
           const started = Date.now();
           const read = await store().catalogue();
-          if (!answered)
-            timings.push(
-              `store;dur=${Date.now() - started}${read.rebuild ? ';desc="rebuild"' : ""}`,
-              ...(read.objectMs === undefined ? [] : [`object;dur=${read.objectMs}`]),
-            );
+          timings.push(
+            `store;dur=${Date.now() - started}${read.rebuild ? ';desc="rebuild"' : ""}`,
+            ...(read.objectMs === undefined ? [] : [`object;dur=${read.objectMs}`]),
+          );
           return read;
         },
         built: (list) => store().catalogueBuilt(list),
@@ -190,8 +179,7 @@ async function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void
       afterAnswer((work) => ctx.waitUntil(work)),
     ),
   );
-  answered = true;
   const timed = new Response(answer.body, answer);
-  timed.headers.set("server-timing", timings.length ? timings.join(", ") : "memory");
+  if (timings.length) timed.headers.set("server-timing", timings.join(", "));
   return timed;
 }

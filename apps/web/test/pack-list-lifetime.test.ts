@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
 import { answerPackList, type CatalogueKeeper, readCatalogue } from "../src/server/catalogueStore";
+import { REFRESH_AT_HEADER } from "../src/server/publicCache";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -23,15 +24,19 @@ const answerAt = (ageMs: number) => {
 const secondsAt = async (ageMs: number) =>
   Number(/s-maxage=(\d+)/.exec((await answerAt(ageMs)).headers.get("cache-control") ?? "")?.[1] ?? 0);
 
-it("answers the stored list, shared at the edge until it is due for a rebuild", async () => {
+const refreshAt = async (ageMs: number) => Number((await answerAt(ageMs)).headers.get(REFRESH_AT_HEADER));
+
+it("answers the stored list, shared at the edge for the rest of its minute and refreshed from its rebuild point", async () => {
   const answer = await answerAt(5000);
   expect(answer.status).toBe(200);
   expect(await answer.json()).toEqual({ packs });
-  expect(await secondsAt(5000)).toBe(35);
+  expect(await secondsAt(5000)).toBe(54);
+  expect(await refreshAt(5000)).toBe(40_000);
 });
 
-it("once due, holds the list at the edge for the rest of its minute, so a slow rebuild lands before visitors go past the edge", async () => {
+it("once due, asks the edge to refresh again every two seconds until the rebuilt list replaces it", async () => {
   expect(await secondsAt(40_000)).toBe(19);
+  expect(await refreshAt(40_000)).toBe(42_000);
 });
 
 it("never lets an edge copy outlive the minute a pack list may be shown for, counting the browser's second of revalidation", async () => {

@@ -1,4 +1,5 @@
-import { publicPolicy, splitPriceLifetime } from "../src/server/publicCache";
+import { publicPolicy, REFRESH_AT_HEADER, splitPriceLifetime } from "../src/server/publicCache";
+import { afterAnswer } from "./afterAnswer";
 /** Only route handlers that explicitly opt in can populate the public edge cache. */
 export const marketPath = (path: string) =>
   /^\/api\/pm\/markets(?:\/[1-9A-HJ-NP-Za-km-z]{32,44})?$/.test(path);
@@ -28,6 +29,15 @@ export async function fromEdge(
     response.headers.set("cache-control", publicPolicy(Number(seconds ?? 0)));
     // The timings belong to the request that filled the cache, not to this one.
     response.headers.delete("server-timing");
+    if (Date.now() >= Number(hit.headers.get(REFRESH_AT_HEADER) ?? Number.POSITIVE_INFINITY))
+      afterAnswer(later)(async () => {
+        try {
+          const fresh = await read();
+          if (shareable(fresh)) await cache.put(key, fresh);
+        } catch (error) {
+          console.warn("Public cache refresh failed", String(error));
+        }
+      });
     return response;
   }
   let answer = await read();
@@ -45,14 +55,7 @@ export async function fromEdge(
     answer = new Response(answer.body, answer);
     answer.headers.set("cache-control", publicPolicy(splitPriceLifetime(prices)));
   }
-  const policy = answer.headers.get("cache-control") ?? "";
-  if (
-    answer.status === 200 &&
-    /\bpublic\b/.test(policy) &&
-    /\bs-maxage=[1-9]/.test(policy) &&
-    answer.headers.get("content-type")?.startsWith("application/json") &&
-    !answer.headers.has("set-cookie")
-  ) {
+  if (shareable(answer)) {
     later(
       cache
         .put(key, answer.clone())
@@ -60,4 +63,15 @@ export async function fromEdge(
     );
   }
   return answer;
+}
+
+function shareable(answer: Response) {
+  const policy = answer.headers.get("cache-control") ?? "";
+  return (
+    answer.status === 200 &&
+    /\bpublic\b/.test(policy) &&
+    /\bs-maxage=[1-9]/.test(policy) &&
+    answer.headers.get("content-type")?.startsWith("application/json") === true &&
+    !answer.headers.has("set-cookie")
+  );
 }

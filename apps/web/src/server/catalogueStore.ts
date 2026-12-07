@@ -1,5 +1,5 @@
 import type { Pack } from "../lib/packs";
-import { publicJson } from "./publicCache";
+import { publicJson, REFRESH_AT_HEADER } from "./publicCache";
 
 export type Catalogue = { at: number; packs: Pack[] };
 type Store = { read(): Promise<Catalogue | undefined>; write(list: Catalogue): Promise<void> };
@@ -16,15 +16,20 @@ const REBUILD_AFTER_MS = 40_000;
 /** Due once the edge can no longer hold the list for a whole second before the rebuild point. */
 const dueForRebuild = (list: Catalogue, now: number) => list.at + REBUILD_AFTER_MS - now < 1000;
 
+/** How often the edge asks again while a list is being rebuilt, so the rebuilt list replaces its copy soon after it lands. */
+const REFRESH_WHILE_REBUILDING_MS = 2000;
+
 /**
- * Seconds the edge may share this list for. A fresh list until its rebuild point, so the next visitor past the edge starts
- * the rebuild; a list being rebuilt for what is left of its minute, less the browsers' second of stale-while-revalidate,
- * and at least a second, so a rebuild that runs late does not send every visitor past the edge.
+ * Seconds the edge may share this list for: what is left of its minute, less the browsers' second of
+ * stale-while-revalidate, and at least a second, so a rebuild that runs late does not send every visitor past the edge.
  */
 export function edgeLifetimeSeconds(list: Catalogue, now: number) {
-  if (!dueForRebuild(list, now)) return Math.floor((list.at + REBUILD_AFTER_MS - now) / 1000);
   return Math.max(1, Math.floor((list.at + SHOWN_AT_MOST_MS - now) / 1000) - 1);
 }
+
+/** When the edge should refresh its copy behind an answer: at the rebuild point, then every two seconds until it lands. */
+const edgeRefreshAt = (list: Catalogue, now: number) =>
+  dueForRebuild(list, now) ? now + REFRESH_WHILE_REBUILDING_MS : list.at + REBUILD_AFTER_MS;
 
 /** Milliseconds until a stored list is due for a rebuild, for a screen drawn from it. */
 export const freshFor = (list: Catalogue | undefined) =>
@@ -94,51 +99,19 @@ export async function readCatalogue(
   return list;
 }
 
-/** The oldest list a server answers from memory: the edge can still share it for a second within its minute. */
-const ANSWERED_FROM_MEMORY_MS = SHOWN_AT_MOST_MS - 2000;
-
 /**
- * One server's copy of the last list it read or built. The store is slow on the first call after it has sat idle, and the
- * edge keeps it idle between misses, so a server that holds a list young enough answers from it and reads the store after
- * the answer. A server with nothing kept, or only a list near the end of its minute, waits for the store.
- */
-export function catalogueMemory() {
-  let kept: Catalogue | undefined;
-  const keep = (list: Catalogue | undefined) => {
-    if (list && (!kept || list.at > kept.at)) kept = list;
-    return kept;
-  };
-  return {
-    async read(keeper: CatalogueKeeper, build: () => Promise<Pack[]>, later: Later) {
-      const remembering: CatalogueKeeper = {
-        ...keeper,
-        built: async (list) => {
-          await keeper.built(list);
-          keep(list);
-        },
-      };
-      if (!kept || Date.now() - kept.at > ANSWERED_FROM_MEMORY_MS)
-        return keep(await readCatalogue(remembering, build, later));
-      later(async () => {
-        try {
-          keep(await readCatalogue(remembering, build, later));
-        } catch (error) {
-          console.warn("Pack catalogue could not be read after an answer", String(error));
-        }
-      });
-      return kept;
-    },
-  };
-}
-
-/**
- * The pack list's answer to a visitor: the list at once, shared at the edge for its lifetime, or a 503 that is never
- * cached. The same answer from the Worker's front door and from the Next route.
+ * The pack list's answer to a visitor: the list at once, shared at the edge for its lifetime with the point to refresh it,
+ * or a 503 that is never cached. The same answer from the Worker's front door and from the Next route.
  */
 export async function answerPackList(read: () => Promise<Catalogue | undefined>): Promise<Response> {
   try {
     const list = await read();
-    if (list) return publicJson({ packs: list.packs }, edgeLifetimeSeconds(list, Date.now()));
+    if (list) {
+      const now = Date.now();
+      const answer = publicJson({ packs: list.packs }, edgeLifetimeSeconds(list, now));
+      answer.headers.set(REFRESH_AT_HEADER, String(edgeRefreshAt(list, now)));
+      return answer;
+    }
   } catch (error) {
     console.warn("Pack catalogue could not be read", String(error));
   }

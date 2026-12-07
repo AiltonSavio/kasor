@@ -1,3 +1,9 @@
+/**
+ * When the edge's copy of an answer should be refreshed, in milliseconds since the epoch. Past it the edge still answers
+ * from its copy and fetches a new one after the answer, so no visitor waits for the server while the copy is good.
+ */
+export const REFRESH_AT_HEADER = "x-kasor-refresh-at";
+
 /** Share complete display data for the remaining lifetime. Browser revisits revalidate. */
 export function publicPolicy(seconds: number) {
   if (seconds < 1) return "no-store";
