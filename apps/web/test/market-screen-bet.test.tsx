@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   notifyFunded: vi.fn(),
   bet: vi.fn(),
   positionReads: 0,
+  fundingWanted: [] as boolean[],
 }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
@@ -20,7 +21,10 @@ vi.mock("../src/components/WalletContext", () => ({
 vi.mock("../src/components/useFunds", () => ({ MAINNET: false, useFunds: () => ({ balance: 40_000_000n }) }));
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 vi.mock("../src/components/useBetFunding", () => ({
-  useBetFunding: () => ({ funding: undefined, reading: false }),
+  useBetFunding: (_market: unknown, _now: number, wanted: boolean) => {
+    mocks.fundingWanted.push(wanted);
+    return { funding: undefined, reading: false };
+  },
 }));
 vi.mock("../src/lib/pm/orders", () => ({ betWithOwnUsdc: mocks.bet }));
 vi.mock("../src/components/PmWalletPositions", async () => {
@@ -123,5 +127,38 @@ describe("a bet from a market's screen (ticket 99)", () => {
     expect(pick.side).toBe("no");
     expect(node.querySelector(".ms-placed")?.textContent).toContain("Bet placed");
     act(() => root.unmount());
+  });
+
+  it("on a phone reads which Cards could pay only once the bet sheet opens; beside the market, at once", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.endsWith("/history")
+        ? { ok: false, status: 503, json: async () => ({}) }
+        : {
+            ok: true,
+            status: 200,
+            json: async () =>
+              url.includes("/api/pm/markets/") ? { market, open: true } : { markets: [market] },
+          },
+    );
+    windowOf(false);
+    const node = document.createElement("div");
+    const root = createRoot(node);
+    mocks.fundingWanted.length = 0;
+    await act(async () => root.render(<MarketScreen address={market.market} />));
+    expect(mocks.fundingWanted).not.toContain(true);
+    const yes = [...node.querySelectorAll(".ms-sides button")].find((b) =>
+      b.textContent?.startsWith("Yes"),
+    ) as HTMLButtonElement | undefined;
+    await act(async () => yes?.click());
+    expect(mocks.fundingWanted.at(-1)).toBe(true);
+    act(() => root.unmount());
+
+    windowOf(true);
+    const wide = createRoot(document.createElement("div"));
+    mocks.fundingWanted.length = 0;
+    await act(async () => wide.render(<MarketScreen address={market.market} />));
+    expect(mocks.fundingWanted.at(-1)).toBe(true);
+    act(() => wide.unmount());
   });
 });
