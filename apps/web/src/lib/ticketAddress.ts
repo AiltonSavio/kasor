@@ -20,7 +20,9 @@ export function parseTicketSelection(query: Pick<URLSearchParams, "get">): Ticke
     if (split && isAddress(split)) return { tab: "seat", split, answer: Number(answer) };
     const machine = query.get("machine");
     const question = SPLIT_QUESTION_IDS.find((id) => id === query.get("question"));
-    if (machine && question) return { tab: "seat", machine, question, answer: Number(answer) };
+    const label = query.get("label");
+    if (machine && question)
+      return { tab: "seat", machine, question, answer: Number(answer), ...(label === null ? {} : { label }) };
   }
   const market = query.get("market");
   const side = query.get("side");
@@ -45,6 +47,7 @@ export function ticketPath(card: string, choice: TicketSelection = defaultPerps)
     else {
       query.set("machine", choice.machine);
       query.set("question", choice.question);
+      if (choice.label !== undefined) query.set("label", choice.label);
     }
     query.set("answer", String(choice.answer));
     return `${cardPath(card)}/trade?${query}`;

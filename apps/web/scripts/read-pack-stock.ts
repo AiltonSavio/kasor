@@ -6,7 +6,9 @@
 // disagrees with what it states (a Card outside its tier's range, a count or an expected value that does not match)
 // is reported and left out. The server takes the same reading itself when a recorded one goes stale (stockKeeper.ts);
 // this script refreshes the recorded ones.
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { type Pack, TIER_KEYS } from "../src/lib/packs";
 import type { StockValues } from "../src/server/packSplit/pricing";
 import { listingPages, readPackStock } from "../src/server/packSplit/stockRead";
@@ -62,6 +64,8 @@ for (const code of only.length > 0 ? only : offered) {
   writeFileSync(file, `${JSON.stringify(table, null, 2)}\n`);
   console.log(code, typeof result === "string" ? `LEFT OUT: ${result}` : JSON.stringify(result.tiers));
 }
+// The tallies' [count, cents] pairs go on one line each, as Biome lays the file out.
+execFileSync("pnpm", ["exec", "biome", "format", "--write", fileURLToPath(file)], { stdio: "ignore" });
 console.log(`${Object.keys(table[network] ?? {}).length} packs priced, ${left.length} left out`);
 for (const line of left) console.log(line);
 process.exit(left.length > 0 ? 1 : 0);

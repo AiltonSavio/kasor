@@ -11,11 +11,12 @@ import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
-import { FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSplit/view";
+import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
 import { useYours } from "@/lib/useYours";
+import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { BorrowTerms, PayWith } from "./PayWith";
 import { SplitIcon } from "./SplitIcon";
@@ -98,7 +99,7 @@ export function SplitPanel({
   const seat =
     offer.kind === "join"
       ? { split: offer.split.address, answer: picked }
-      : { machine: pack.code, question: question.id, answer: picked };
+      : { machine: pack.code, question: question.id, answer: picked, label: question.answers[picked]?.label };
 
   async function take() {
     if (!wallet || !pick) return;
@@ -112,6 +113,7 @@ export function SplitPanel({
           machine: pack.code,
           question: question.id,
           answer: picked,
+          label: question.answers[picked]?.label,
         });
       if (split) router.push(splitPath(split));
     } catch (e) {
@@ -177,7 +179,7 @@ export function SplitPanel({
             ) : (
               <span className="split-check" aria-hidden="true" />
             )}
-            <span className="split-answer-label">{a.label}</span>
+            <AnswerLabel className="split-answer-label" label={a.label} />
             <span className="split-answer-price">{a.taken ? "Taken" : formatPrice(BigInt(a.price))}</span>
             <span className="split-answer-odds">{a.odds}%</span>
             <span className="split-answer-bar" aria-hidden="true">
@@ -234,7 +236,7 @@ export function SplitPanel({
             router.push(ticketPath(card, { tab: "seat", ...seat }));
           }}
         >
-          Borrow & take {pick.label}
+          Borrow & take {answerParts(pick.label).name}
         </Button>
       ) : short !== undefined ? (
         <Button variant="primary" className="split-take" disabled>
@@ -248,7 +250,7 @@ export function SplitPanel({
           pending={busy}
           onClick={() => void take()}
         >
-          {pick ? `Take ${pick.label} · ${formatPrice(price)}` : "Every answer is taken"}
+          {pick ? `Take ${answerParts(pick.label).name} · ${formatPrice(price)}` : "Every answer is taken"}
         </Button>
       )}
       <p className="muted split-rule">

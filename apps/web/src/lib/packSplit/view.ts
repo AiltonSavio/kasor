@@ -126,6 +126,12 @@ export function formatPrice(micro: bigint): string {
   return `$${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
 
+/** A seat's label as its name and, after ": ", what it covers ("Rare: under 300 copies or no count"). */
+export function answerParts(label: string): { name: string; detail?: string } {
+  const at = label.indexOf(": ");
+  return at < 0 ? { name: label } : { name: label.slice(0, at), detail: label.slice(at + 2) };
+}
+
 export function splitCardLine(prices: readonly QuestionPrices[]): string {
   const cheapest = prices
     .flatMap((q) => q.answers.map((a) => BigInt(a.price)))

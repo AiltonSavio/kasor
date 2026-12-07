@@ -34,6 +34,17 @@ export function collectorCrypt(api: string, fetchFn: typeof fetch = fetch): Purc
   };
 }
 
+/** Collector Crypt's public record of a Card on its marketplace API (`marketApi`), which holds its graded population. */
+export function cardRecord(marketApi: string, fetchFn: typeof fetch = fetch) {
+  return async (card: string): Promise<CcAnswer> => {
+    const res = await fetchFn(`${marketApi}/cards/publicNft/${encodeURIComponent(card)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  };
+}
+
 type RpcError = { code: number; message: string };
 
 export function jsonRpc(url: string, fetchFn: typeof fetch = fetch) {

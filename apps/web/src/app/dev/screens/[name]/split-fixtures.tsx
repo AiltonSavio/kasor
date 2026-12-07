@@ -49,41 +49,43 @@ const PACK: Pack = {
   ],
 } as Pack;
 
+/** As offered on a Pokémon pack: How rare is it? (the research's pokemon_25 cuts: 75, 750 and 5,000 copies), then its own three. */
 const QUESTIONS: QuestionPrices[] = [
   {
-    id: "gen1",
-    title: "Is it a Gen 1 Pokémon?",
+    id: "rarity",
+    title: "How rare is it?",
     answers: [
-      { label: "Gen 1 Pokémon", price: "9890000", odds: 38 },
-      { label: "Anything else", price: "15110000", odds: 62 },
+      { label: "Common: 5,000+ copies", price: "5580000", odds: 22 },
+      { label: "Uncommon: 750 to 4,999 copies", price: "6730000", odds: 26 },
+      { label: "Scarce: 75 to 749 copies", price: "6360000", odds: 27 },
+      { label: "Rare: under 75 copies or no count", price: "6330000", odds: 25 },
     ],
   },
   {
-    id: "beat-the-pack",
-    title: "Worth $25 or more?",
+    id: "types",
+    title: "Single or dual type?",
     answers: [
-      { label: "Under $25", price: "8370000", odds: 48 },
-      { label: "$25 or more", price: "16630000", odds: 52 },
+      { label: "Single type", price: "12900000", odds: 52 },
+      { label: "Dual type", price: "12100000", odds: 48 },
     ],
   },
   {
-    id: "grade",
-    title: "What grade?",
+    id: "region",
+    title: "Which region?",
     answers: [
-      { label: "PSA 10", price: "8900000", odds: 26 },
-      { label: "PSA 9", price: "7480000", odds: 38 },
-      { label: "PSA 8 or lower", price: "2830000", odds: 8 },
-      { label: "Not PSA", price: "5780000", odds: 28 },
+      { label: "Kanto: Gen 1", price: "10470000", odds: 37 },
+      { label: "Johto to Sinnoh: Gen 2 to 4, and Trainers", price: "8390000", odds: 32 },
+      { label: "Unova to Paldea: Gen 5 to 9", price: "6140000", odds: 31 },
     ],
   },
   {
-    id: "tier",
-    title: "Which tier?",
+    id: "family",
+    title: "Which type family?",
     answers: [
-      { label: "Common", price: "14950000", odds: 76 },
-      { label: "Uncommon", price: "6240000", odds: 19 },
-      { label: "Rare", price: "2860000", odds: 4 },
-      { label: "Epic", price: "950000", odds: 1 },
+      { label: "Fire and Fighting: Fire, Fighting, Ground, Rock, Steel", price: "5620000", odds: 22 },
+      { label: "Water and Sky: Water, Ice, Flying, Electric", price: "6310000", odds: 26 },
+      { label: "Grass and Bug: Grass, Bug, Poison, Normal, and Trainers", price: "6260000", odds: 27 },
+      { label: "Mystic: Psychic, Ghost, Dark, Fairy, Dragon", price: "6810000", odds: 25 },
     ],
   },
 ];

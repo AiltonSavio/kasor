@@ -4,7 +4,9 @@ import { questionText } from "./pricing";
 import type { Confirmation, SplitView } from "./runner";
 
 export function toSummary(view: SplitView): SplitSummary {
-  const text = view.question ? questionText(view.question, Number(view.pot) / 1_000_000) : undefined;
+  const text = view.question
+    ? questionText(view.question, Number(view.pot) / 1_000_000, view.cuts)
+    : undefined;
   return {
     address: view.address,
     id: view.id.toString(),
@@ -47,6 +49,7 @@ export function splitOutcomes(file: string) {
           card: confirmation.card.address,
           answer: confirmation.answer,
           standard: confirmation.card.standard,
+          ...(confirmation.evidence ? { population: confirmation.evidence.population } : {}),
         },
       };
       appendFileSync(file, `${JSON.stringify(summary)}\n`, { mode: 0o600 });
