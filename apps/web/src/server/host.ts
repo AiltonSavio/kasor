@@ -12,7 +12,8 @@ export type SharedObjects = {
 };
 
 export type PublicReadsStub = {
-  catalogue(): Promise<CatalogueRead>;
+  /** `objectMs`: the time spent inside the object, for the answer's Server-Timing. */
+  catalogue(): Promise<CatalogueRead & { objectMs?: number }>;
   catalogueBuilt(list: Catalogue): Promise<void>;
   catalogueFailed(): Promise<void>;
   market(path: string): Promise<Response>;

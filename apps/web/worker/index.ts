@@ -70,8 +70,10 @@ export class PublicReads extends DurableObject {
   }
 
   /** The list, and whether the caller is to rebuild it. The build runs in the caller's Worker, never in this object. */
-  catalogue() {
-    return this.keeper.read();
+  async catalogue() {
+    const started = Date.now();
+    const read = await this.keeper.read();
+    return { ...read, objectMs: Date.now() - started };
   }
 
   catalogueBuilt(list: Catalogue) {
@@ -150,12 +152,17 @@ export default {
 async function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
   const store = () => env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName("catalogue"));
   let storeMs = 0;
+  let objectMs: number | undefined;
+  let rebuild = false;
   const answer = await answerPackList(
     {
       read: async () => {
         const started = Date.now();
         try {
-          return await store().catalogue();
+          const read = await store().catalogue();
+          objectMs = read.objectMs;
+          rebuild = read.rebuild;
+          return read;
         } finally {
           storeMs = Date.now() - started;
         }
@@ -171,6 +178,12 @@ async function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void
     afterAnswer((work) => ctx.waitUntil(work)),
   );
   const timed = new Response(answer.body, answer);
-  timed.headers.set("server-timing", `store;dur=${storeMs}`);
+  timed.headers.set(
+    "server-timing",
+    [
+      `store;dur=${storeMs}${rebuild ? ';desc="rebuild"' : ""}`,
+      ...(objectMs === undefined ? [] : [`object;dur=${objectMs}`]),
+    ].join(", "),
+  );
   return timed;
 }
