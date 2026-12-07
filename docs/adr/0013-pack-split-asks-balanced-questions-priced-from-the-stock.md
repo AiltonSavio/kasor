@@ -4,7 +4,9 @@ status: accepted
 
 # Pack Split asks balanced questions, priced from the pack's stock, with "How rare is it?" on every pack
 
-Amends ADR 0006. Decided by Ailton on 2026-12-06: the value questions (tier, "beat the pack") felt like a bet on price, and the old questions' chances were far apart (Grade 22 to 89 points between its likeliest and least likely Answer). The rule is "balanced": 2 to 4 Answers, chances as equal as the pack's stock allows, broad natural groups.
+Amends ADR 0006.
+
+**Amended 2026-12-07 by Ailton: "How rare is it?" is not offered for now; the old grade question is asked instead.** Devnet's Cards mostly have no population, so rarity balanced on only 4 of the 37 devnet packs. Rarity stays built and decided (a split opened on it is still decided by its cuts), and offering it again is one line: put `"rarity"` back in `QUESTIONS` (`open.ts`). Offered now: "Single or dual type?" and "What grade?". Decided by Ailton on 2026-12-06: the value questions (tier, "beat the pack") felt like a bet on price, and the old questions' chances were far apart (Grade 22 to 89 points between its likeliest and least likely Answer). The rule is "balanced": 2 to 4 Answers, chances as equal as the pack's stock allows, broad natural groups.
 
 ## Walk-through
 

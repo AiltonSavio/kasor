@@ -49,18 +49,8 @@ const PACK: Pack = {
   ],
 } as Pack;
 
-/** As offered on pokemon_25: the research's rarity cuts (75, 750 and 5,000 copies), single or dual type, and grade. */
+/** As offered on a Pokémon pack: single or dual type, and grade. */
 const QUESTIONS: QuestionPrices[] = [
-  {
-    id: "rarity",
-    title: "How rare is it?",
-    answers: [
-      { label: "Common: 5,000+ copies", price: "5580000", odds: 22 },
-      { label: "Uncommon: 750 to 4,999 copies", price: "6730000", odds: 26 },
-      { label: "Scarce: 75 to 749 copies", price: "6360000", odds: 27 },
-      { label: "Rare: under 75 copies or no count", price: "6330000", odds: 25 },
-    ],
-  },
   {
     id: "types",
     title: "Single or dual type?",

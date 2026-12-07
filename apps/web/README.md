@@ -92,9 +92,9 @@ three are set, and shows the pack page's Split switch only then:
   `SERVER_KEY_FILE=<server key> PACK_SPLIT_LOOKUP_TABLE=<table> CONFIRM=send pnpm exec tsx scripts/extend-split-table-devnet.ts`.
   A compressed Card is read with the DAS API (`getAsset`, `getAssetProof`), so the server's RPC must answer them.
 
-A split asks "How rare is it?" (every pack, cut per pack at round population counts), "Single or dual type?" or
-"What grade?" (ADR 0013); a question whose Answers' chances are over 10 points apart is not offered on that pack. The
-first two are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts
+A split asks "Single or dual type?" or "What grade?" (ADR 0013). "How rare is it?" (cut per pack at round population
+counts) is built but not offered for now. A stock-priced question whose Answers' chances are over 10 points apart is
+not offered on that pack. Rarity and type are priced from each pack's stated odds and its stock in `src/server/packSplit/pack-stock.json`, which counts
 every tier's Cards and their insured value by graded population and by type. A pack whose stated expected value has
 moved 2% from its reading, whose tier holds 5% more or fewer Cards, or whose reading has no such counts, offers neither
 until it is read again: the server reads that pack itself

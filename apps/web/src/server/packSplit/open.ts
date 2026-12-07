@@ -30,10 +30,13 @@ import {
   stockIsTallied,
 } from "./pricing";
 
-/** The questions a split opens with, in the order a pack's screen shows them: "How rare is it?" is every pack's default. */
-const QUESTIONS: readonly QuestionId[] = ["rarity", "types", "grade"];
+/**
+ * The questions a split opens with, in the order a pack's screen shows them. "How rare is it?" is built and decided but
+ * not offered for now (Ailton, 2026-12-07): the grade question is asked instead. Put "rarity" first here to offer it.
+ */
+const QUESTIONS: readonly QuestionId[] = ["types", "grade"];
 /** The questions a split may have opened with and is still decided by, offered or not. */
-const DECIDED: readonly QuestionId[] = [...QUESTIONS, "gen1", "beat-the-pack", "tier"];
+const DECIDED: readonly QuestionId[] = [...QUESTIONS, "rarity", "gen1", "beat-the-pack", "tier"];
 const MAX_ANSWERS = 6;
 /** The share of a pack's pulls a split must be able to hand to its winner (ADR 0006, amended by ADR 0011). */
 export const MIN_HANDOVER_SHARE = 0.98;
