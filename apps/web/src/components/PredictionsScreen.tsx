@@ -1,12 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useWalletHoldings } from "@/lib/data/positions";
 import { groupPositions } from "@/lib/pm/holdings";
 import { POSITIONS, PREDICTIONS } from "@/lib/routes";
 import { YourPositions } from "./PositionsScreen";
-import { MarketFeed, MarketsSkeleton, PredictionsHead, type PredictionsView } from "./PredictionsBoard";
+import { MarketFeed, PredictionsHead, type PredictionsView } from "./PredictionsBoard";
 import { SiteHeader } from "./SiteHeader";
-import { useWalletHoldings } from "./useWalletHoldings";
 import { useWorldBets } from "./useWorldBets";
 import { useWallet } from "./WalletContext";
 
@@ -37,9 +37,8 @@ export function PredictionsScreen() {
             connect={openConnect}
             simulated={{ bets: world.held, open: world.open }}
           />
-        ) : !wallet && restoring ? (
-          <MarketsSkeleton />
         ) : (
+          // The markets are the same for every visitor, so they never wait for the wallet.
           <MarketFeed />
         )}
       </main>

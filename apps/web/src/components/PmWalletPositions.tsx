@@ -1,10 +1,10 @@
 "use client";
 
+import { useWalletHoldings } from "@/lib/data/positions";
 import type { HeldPosition, Holding } from "@/lib/pm/holdings";
 import { PmPosition } from "./PmPosition";
 import { PositionCard } from "./PositionCard";
 import { usePmPosition } from "./usePmPosition";
-import { useWalletHoldings } from "./useWalletHoldings";
 
 /** One side the wallet holds, read from Solana and drawn as its market's card, with Claim once it has won. */
 export function HoldingCard({

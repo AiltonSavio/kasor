@@ -1,17 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { NETWORK } from "@/lib/config";
+import { worldMarketsRead, worldResultsRead } from "@/lib/data/markets";
 import type { Market } from "@/lib/pm/market";
-import {
-  type HeldWorldBet,
-  heldWorldBets,
-  loadWorldBets,
-  playMoneyLeft,
-  type Results,
-} from "@/lib/pm/worldBets";
-
-const EVERY_MS = 60_000;
+import { type HeldWorldBet, heldWorldBets, loadWorldBets, playMoneyLeft } from "@/lib/pm/worldBets";
 
 export type WorldBets = {
   held: HeldWorldBet[];
@@ -22,46 +15,24 @@ export type WorldBets = {
 };
 
 /**
- * A wallet's simulated bets on the World preview, with each market's result once it is decided. `version` is raised
- * when a bet is placed. Nothing is read where the preview does not run.
+ * A wallet's simulated bets on the World preview (kept in this browser), with each market's result once it is decided.
+ * Nothing is read where the preview does not run.
  */
-export function useWorldBets(owner: string | undefined, version = 0): WorldBets {
-  const [read, setRead] = useState<{ results: Results; open: Market[] }>({ results: {}, open: [] });
+export function useWorldBets(owner: string | undefined): WorldBets {
   const on = owner !== undefined && NETWORK === "devnet";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new bet (`version`) is read at once
-  useEffect(() => {
-    if (!on || !owner) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function load() {
-      const now = Math.floor(Date.now() / 1000);
-      const ended = loadWorldBets(owner as string)
-        .filter((b) => Number(b.bet.closeTime) <= now)
-        .map((b) => b.bet.marketId);
-      try {
-        const query = ended.length > 0 ? `?ids=${encodeURIComponent([...new Set(ended)].join(","))}` : "";
-        const res = await fetch(`/api/pm/world${query}`, { cache: "no-store" });
-        if (res.ok) {
-          const body: { markets: Market[]; results: Results } = await res.json();
-          if (active)
-            setRead((was) => ({ results: { ...was.results, ...body.results }, open: body.markets }));
-        }
-      } catch {}
-      if (active) timer = setTimeout(load, EVERY_MS);
-    }
-    void load();
-    window.addEventListener("focus", load);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      window.removeEventListener("focus", load);
-    };
-  }, [on, owner, version]);
-  if (!on || !owner) return { held: [], playMoney: 0n, open: [] };
   const now = Math.floor(Date.now() / 1000);
-  return {
-    held: heldWorldBets(owner, read.results, now),
-    playMoney: playMoneyLeft(owner, read.results),
-    open: read.open,
-  };
+  const ended = on
+    ? [
+        ...new Set(
+          loadWorldBets(owner)
+            .filter((b) => Number(b.bet.closeTime) <= now)
+            .map((b) => b.bet.marketId),
+        ),
+      ].sort()
+    : [];
+  const open = useQuery({ ...worldMarketsRead(), enabled: on }).data ?? [];
+  // A new bet ending asks for a new set of results: the ones already known stay shown meanwhile.
+  const results = useQuery({ ...worldResultsRead(ended), placeholderData: keepPreviousData }).data ?? {};
+  if (!on || !owner) return { held: [], playMoney: 0n, open: [] };
+  return { held: heldWorldBets(owner, results, now), playMoney: playMoneyLeft(owner, results), open };
 }

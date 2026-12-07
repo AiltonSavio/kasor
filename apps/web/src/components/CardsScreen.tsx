@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { withBetMark } from "@/lib/betMarks";
 import { fetchCardInfo } from "@/lib/cardInfo";
 import { readClaimBalance } from "@/lib/claimRead";
+import { useWalletHoldings } from "@/lib/data/positions";
 import { usePurchases } from "@/lib/data/purchases";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
@@ -39,7 +40,6 @@ import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { SplitSeats } from "./SplitSeats";
 import { Tile } from "./Tile";
-import { useWalletHoldings } from "./useWalletHoldings";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
 

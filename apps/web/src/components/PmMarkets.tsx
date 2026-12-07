@@ -2,7 +2,7 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
-import { useMarkets } from "@/lib/data/markets";
+import { useMarketHistory, useMarkets } from "@/lib/data/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { offeredOnLoan } from "@/lib/pm/bets";
 import type { MarketHistory } from "@/lib/pm/history";
@@ -14,7 +14,7 @@ import { Button } from "./Button";
 import { InfoTail } from "./InfoTail";
 import { MarketCard, wholeCents } from "./MarketCard";
 import { TicketMarketList } from "./MarketListSkeleton";
-import { MarketChart, MarketHead, MarketRules, useMarketHistory } from "./MarketScreen";
+import { MarketChart, MarketHead, MarketRules } from "./MarketScreen";
 import { NoMarkets } from "./NoMarkets";
 import { PinnedBar } from "./PinnedBar";
 import { useSecondTick } from "./useSecondTick";
