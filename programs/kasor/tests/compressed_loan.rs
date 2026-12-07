@@ -29,14 +29,6 @@ fn send_draw(s: &mut CompressedSetup, ixs: &[Instruction]) -> Result<Vec<String>
     s.w.h.send_logs(&player, &[&attestor], ixs)
 }
 
-fn refused_with(result: Result<Vec<String>, String>, reason: &str, what: &str) {
-    let error = result.expect_err(what);
-    assert!(
-        error.contains(reason),
-        "{what}: expected {reason}, got\n{error}"
-    );
-}
-
 /// The neighbour of the Card's leaf (162, under the same canopy node), as dumped.
 fn neighbour(s: &CompressedSetup) -> Cnft {
     dumped_leaf(&s.w.h, "asset2")
@@ -98,7 +90,7 @@ fn a_card_other_than_the_leafs_asset_id_is_refused_at_every_step() {
     let real = std::mem::replace(&mut s.card, other);
     let ix = s.deposit_ix(real.leaf(tree_root(&s.w.h, &real.tree)));
     let player = s.player_key();
-    refused_with(
+    assert_refused(
         send(&mut s, &player, &[ix]),
         "WrongCompressedCard",
         "leaf 161 named as leaf 162's Card",
@@ -117,7 +109,7 @@ fn a_card_other_than_the_leafs_asset_id_is_refused_at_every_step() {
     let reclaim = s.reclaim_ix(&player, &player, 1, None, s.leaf());
     s.card = loans_card;
     let player_key = s.player_key();
-    refused_with(
+    assert_refused(
         send(&mut s, &player_key, &[reclaim]),
         "WrongCompressedCard",
         "the Loan of leaf 161 naming leaf 162",
@@ -132,13 +124,30 @@ fn a_leaf_the_depositor_does_not_hold_is_refused() {
     s.w.h.fund(&thief.pubkey(), 1_000_000_000);
     let mut ix = s.deposit_ix(s.leaf());
     replace_account(&mut ix, &s.player.pubkey(), thief.pubkey());
-    refused_with(
+    assert_refused(
         send(&mut s, &thief, &[ix]),
         NOT_IN_TREE,
         "someone else's leaf",
     );
     assert!(s.holds(&s.player.pubkey()));
     assert!(s.loan().is_none());
+}
+
+#[test]
+fn a_listed_card_with_a_marketplace_delegate_is_refused_at_the_deposit() {
+    let mut s = compressed_setup();
+    let player = s.player_key();
+    let marketplace = Pubkey::new_unique();
+    let ix = delegate_v2_ix(&s.card, &marketplace, s.root());
+    send(&mut s, &player, &[ix]).expect("the Player lists the Card: Bubblegum gives it a delegate");
+    // The Deposit names the Player as owner and delegate, which is no longer the leaf.
+    let ix = s.deposit_ix(s.leaf());
+    assert_refused(send(&mut s, &player, &[ix]), NOT_IN_TREE, "a listed Card");
+    assert!(s.loan().is_none());
+    assert!(
+        !s.holds(&player.pubkey()),
+        "the leaf no longer reads as the Player's with no delegate"
+    );
 }
 
 #[test]
@@ -175,7 +184,7 @@ fn a_deposit_takes_only_collector_crypts_tree_and_collection_and_the_real_progra
     ] {
         let mut ix = s.deposit_ix(s.leaf());
         replace_account(&mut ix, &key, with);
-        refused_with(send(&mut s, &player, &[ix]), reason, what);
+        assert_refused(send(&mut s, &player, &[ix]), reason, what);
     }
     assert!(s.holds(&s.player.pubkey()));
     s.deposit()
@@ -191,7 +200,7 @@ fn a_draw_proves_on_chain_that_the_custody_still_holds_the_card() {
     s.move_by_collector_crypt(&Pubkey::new_unique());
     assert!(!s.holds(&custody));
     let ixs = s.draw_ixs(&CardDraw::valid());
-    refused_with(
+    assert_refused(
         send_draw(&mut s, &ixs),
         NOT_IN_TREE,
         "a Card that left the Custody",
@@ -215,7 +224,7 @@ fn a_draw_lends_only_against_an_unfrozen_card_in_collector_crypts_collection() {
             &d,
             kasor::compressed_asset::CompressedLeaf { flags, ..leaf },
         );
-        refused_with(send_draw(&mut s, &ixs), reason, what);
+        assert_refused(send_draw(&mut s, &ixs), reason, what);
     }
     // A leaf whose hashes are not the leaf's (as after Collector Crypt rewrote its metadata) is not in the tree.
     let mut ixs = s.draw_ixs(&d);
@@ -225,7 +234,7 @@ fn a_draw_lends_only_against_an_unfrozen_card_in_collector_crypts_collection() {
         &d,
         kasor::compressed_asset::CompressedLeaf { data_hash, ..leaf },
     );
-    refused_with(
+    assert_refused(
         send_draw(&mut s, &ixs),
         NOT_IN_TREE,
         "a leaf the tree does not hold",
@@ -234,14 +243,14 @@ fn a_draw_lends_only_against_an_unfrozen_card_in_collector_crypts_collection() {
     let copy = copy_of_the_tree(&mut s);
     let mut ixs = s.draw_ixs(&d);
     replace_account(ixs.last_mut().unwrap(), &s.card.tree, copy);
-    refused_with(
+    assert_refused(
         send_draw(&mut s, &ixs),
         "WrongCompressedCard",
         "a copy of the tree",
     );
     let mut ixs = s.draw_ixs(&d);
     replace_account(ixs.last_mut().unwrap(), &s.card.tree, pk(USDC_MINT));
-    refused_with(
+    assert_refused(
         send_draw(&mut s, &ixs),
         "WrongMerkleTree",
         "a token mint as the tree",
@@ -252,7 +261,7 @@ fn a_draw_lends_only_against_an_unfrozen_card_in_collector_crypts_collection() {
         &pk(ACCOUNT_COMPRESSION),
         Pubkey::new_unique(),
     );
-    refused_with(
+    assert_refused(
         send_draw(&mut s, &ixs),
         "WrongCompressionProgram",
         "another account compression",
@@ -279,7 +288,7 @@ fn a_draw_with_a_proof_the_tree_still_remembers_lands_and_one_it_forgot_does_not
     let stale = s.draw_ixs(&d);
     let fresh_node = move_the_neighbour(&mut s);
     restock(&mut s, 64);
-    refused_with(
+    assert_refused(
         send_draw(&mut s, &stale),
         NOT_IN_TREE,
         "a proof read before the neighbour moved and a burst",
@@ -298,7 +307,7 @@ fn a_settle_with_a_stale_proof_changes_nothing_and_a_fresh_one_sells_the_card() 
     let fresh_node = move_the_neighbour(&mut s);
     restock(&mut s, 64);
     let pool = s.w.h.token_balance(&pool_token());
-    refused_with(
+    assert_refused(
         s.w.h.send_logs(&caller, &[], &stale),
         NOT_IN_TREE,
         "a stale proof",
@@ -330,7 +339,7 @@ fn a_card_collector_crypt_took_out_of_the_custody_cannot_be_sold_reclaimed_or_fo
 
     let sale = CardSale::new(copy_keypair(&player), copy_keypair(&player), 50 * USDC);
     let ixs = s.sale_ixs(&sale, s.leaf());
-    refused_with(s.w.h.send_logs(&player, &[], &ixs), NOT_IN_TREE, "Settle");
+    assert_refused(s.w.h.send_logs(&player, &[], &ixs), NOT_IN_TREE, "Settle");
 
     s.w.h.set_token_amount(&s.player_usdc.clone(), DEBT);
     let reclaim = s.reclaim_ix(
@@ -340,7 +349,7 @@ fn a_card_collector_crypt_took_out_of_the_custody_cannot_be_sold_reclaimed_or_fo
         Some(&s.player_usdc.clone()),
         s.leaf(),
     );
-    refused_with(send(&mut s, &player, &[reclaim]), NOT_IN_TREE, "Reclaim");
+    assert_refused(send(&mut s, &player, &[reclaim]), NOT_IN_TREE, "Reclaim");
 
     let opening = {
         let l = s.loan().unwrap();
@@ -351,7 +360,7 @@ fn a_card_collector_crypt_took_out_of_the_custody_cannot_be_sold_reclaimed_or_fo
     s.w.h.fund(&caller.pubkey(), 1_000_000_000);
     let treasury = s.w.treasury.pubkey();
     let forfeit = s.forfeit_ix(&caller.pubkey(), &treasury, 1, s.leaf());
-    refused_with(send(&mut s, &caller, &[forfeit]), NOT_IN_TREE, "Forfeit");
+    assert_refused(send(&mut s, &caller, &[forfeit]), NOT_IN_TREE, "Forfeit");
 
     let loan = s.loan().unwrap();
     assert_eq!(
@@ -380,7 +389,7 @@ fn every_exit_names_the_tree_by_the_cards_asset_id() {
             s.leaf(),
         );
         replace_account(&mut reclaim, &s.card.tree, with);
-        refused_with(
+        assert_refused(
             send(&mut s, &player, &[reclaim]),
             reason,
             &format!("Reclaim, {what}"),
@@ -389,7 +398,7 @@ fn every_exit_names_the_tree_by_the_cards_asset_id() {
         let sale = CardSale::new(copy_keypair(&player), copy_keypair(&player), 50 * USDC);
         let mut ixs = s.sale_ixs(&sale, s.leaf());
         replace_account(ixs.last_mut().unwrap(), &s.card.tree, with);
-        refused_with(
+        assert_refused(
             s.w.h.send_logs(&player, &[], &ixs),
             reason,
             &format!("Settle, {what}"),
@@ -408,7 +417,7 @@ fn every_exit_names_the_tree_by_the_cards_asset_id() {
             s.leaf(),
         );
         replace_account(&mut reclaim, &pk(key), Pubkey::new_unique());
-        refused_with(
+        assert_refused(
             send(&mut s, &player, &[reclaim]),
             "WrongCompressionProgram",
             what,
@@ -429,7 +438,7 @@ fn a_stranger_settles_only_into_the_players_claim_account() {
     let theirs = player_token_for(&mut s.w, &stranger.pubkey());
     let claim = claim_token_address(&s.player.pubkey());
     replace_account(ixs.last_mut().unwrap(), &claim, theirs);
-    refused_with(
+    assert_refused(
         s.w.h.send_logs(&stranger, &[], &ixs),
         "WrongClaimToken",
         "the stranger's own account",
@@ -456,12 +465,8 @@ fn a_destination_the_quote_was_not_signed_for_is_refused_even_when_collector_cry
             .send_logs(&player, &[], &ixs)
             .expect_err("another allow-listed destination");
     assert!(
-        error.contains(&format!("Program {CC_PROGRAM} failed")),
-        "cc_buyback refuses the Quote it did not sign:\n{error}"
-    );
-    assert!(
-        !error.contains("DestinationNotAllowed"),
-        "both destinations are allow-listed:\n{error}"
+        error.contains("Ed25519MessageMismatch"),
+        "cc_buyback refuses the Quote it did not sign, though both destinations are allow-listed:\n{error}"
     );
     assert!(
         s.holds(&s.custody()),
@@ -478,7 +483,7 @@ fn a_quote_memo_longer_than_a_compressed_transaction_fits_is_refused() {
         ..CardDraw::valid()
     };
     let ixs = s.draw_ixs(&d);
-    refused_with(send_draw(&mut s, &ixs), "MemoTooLong", "Draw");
+    assert_refused(send_draw(&mut s, &ixs), "MemoTooLong", "Draw");
 
     let ixs = s.draw_ixs(&CardDraw::valid());
     send_draw(&mut s, &ixs).unwrap();
@@ -486,7 +491,7 @@ fn a_quote_memo_longer_than_a_compressed_transaction_fits_is_refused() {
     let mut sale = CardSale::new(copy_keypair(&player), copy_keypair(&player), 50 * USDC);
     sale.memo_len = Some(kasor::quote::PNFT_SETTLE_MEMO_MAX_LEN + 1);
     let ixs = s.sale_ixs(&sale, s.leaf());
-    refused_with(s.w.h.send_logs(&player, &[], &ixs), "MemoTooLong", "Settle");
+    assert_refused(s.w.h.send_logs(&player, &[], &ixs), "MemoTooLong", "Settle");
 }
 
 #[test]
@@ -528,7 +533,7 @@ fn compute_units_of_every_compressed_step() {
         println!("{name}_compressed: {units} CU");
         assert!(
             units < u64::from(COMPRESSED_UNITS),
-            "{name} fits the budget the SDK asks for"
+            "{name} fits the 600,000 units the tests ask for"
         );
     }
 }

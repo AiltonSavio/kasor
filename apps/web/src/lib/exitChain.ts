@@ -38,7 +38,7 @@ const OUR_TABLE: Record<CardStandard, () => Promise<LookupTables | null>> = {
   core: () => loadLookupTables([SETTLE_LOOKUP_TABLE]),
   pnft: () => loadPnftLookupTable(),
   legacy: () => loadPnftLookupTable(),
-  // No table is configured for this standard yet: its Exit is built without one and refused when it does not fit.
+  // This chain reads no compressed Card from the DAS API yet, so the SDK refuses its Exits as an unsupported standard.
   compressed: async () => null,
 };
 

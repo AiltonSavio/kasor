@@ -208,6 +208,37 @@ pub fn transfer_v2_ix(
     }
 }
 
+/// Bubblegum `DelegateV2` by the leaf's owner, who pays: `card` gets `delegate`, as a marketplace listing gives it one.
+pub fn delegate_v2_ix(card: &Cnft, delegate: &Pubkey, root: [u8; 32]) -> Instruction {
+    let mut args = root.to_vec();
+    args.extend_from_slice(&card.data_hash);
+    args.extend_from_slice(&card.creator_hash);
+    args.push(1);
+    args.extend_from_slice(&solana_keccak_hasher::hashv(&[card.collection.as_ref()]).to_bytes());
+    args.push(1);
+    args.extend_from_slice(&card.asset_data_hash);
+    args.extend_from_slice(&[1, card.flags]);
+    args.extend_from_slice(&card.nonce.to_le_bytes());
+    args.extend_from_slice(&card.index.to_le_bytes());
+    let mut accounts = vec![
+        AccountMeta::new(card.tree_config, false),
+        AccountMeta::new(card.owner, true),
+        AccountMeta::new_readonly(card.owner, true),
+        AccountMeta::new_readonly(card.delegate, false),
+        AccountMeta::new_readonly(*delegate, false),
+        AccountMeta::new(card.tree, false),
+        AccountMeta::new_readonly(pk(NOOP), false),
+        AccountMeta::new_readonly(pk(ACCOUNT_COMPRESSION), false),
+        AccountMeta::new_readonly(system_program::ID, false),
+    ];
+    accounts.extend(card.proof_metas());
+    Instruction {
+        program_id: pk(BUBBLEGUM),
+        accounts,
+        data: instruction_data("delegate_v2", &args),
+    }
+}
+
 /// Collector Crypt's delivery of leaf 161 to `to`, by its permanent transfer delegate.
 pub fn deliver_compressed(h: &mut Harness, delegate: &Keypair, to: &Pubkey) -> Cnft {
     let card = dumped_leaf(h, "asset");

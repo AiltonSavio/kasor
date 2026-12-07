@@ -276,7 +276,8 @@ for_every_standard! {
         let mut sale = c.sale_by_player(FLOOR);
         sale.signed_price = Some(FLOOR + 1);
         let before = snapshot(&c);
-        c.settle(&sale).expect_err("a Quote signed for another price");
+        let error = c.settle(&sale).expect_err("a Quote signed for another price");
+        assert!(error.contains("Ed25519MessageMismatch"), "cc_buyback refuses it:\n{error}");
         assert_eq!(snapshot(&c), before, "nothing changed");
         assert!(c.holds_card(&c.custody()));
         reclaim_paying(&mut c, 1).expect("the Player can still Reclaim");

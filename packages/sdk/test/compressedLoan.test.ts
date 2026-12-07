@@ -340,7 +340,7 @@ function chainOf(w: World, holder: () => Address): ExitChain {
     async lookupTableFor(standard) {
       return standard === "compressed" ? w.lookupTables : null;
     },
-    async readCompressedCard(card) {
+    async compressedCard(card) {
       return card === CARD ? cardNow(w.svm, holder()) : null;
     },
   };
@@ -512,8 +512,8 @@ describe("a compressed Loan through the SDK, on devnet's Bubblegum, tree and cc_
     const w = await compressedWorld();
     await depositAndDraw(w);
     const exit: Exit = { kind: "reclaim", card: CARD, loanNumber: 1n, by: w.player.address };
-    const { readCompressedCard: _, ...noReader } = chainOf(w, () => w.custody);
-    expect(await buildExit(noReader, exit)).toMatchObject({ ok: false, reason: "card-unreadable" });
+    const { compressedCard: _, ...noReader } = chainOf(w, () => w.custody);
+    expect(await buildExit(noReader, exit)).toMatchObject({ ok: false, reason: "unsupported-standard" });
     expect(
       await buildExit(
         chainOf(w, () => w.player.address),
@@ -526,14 +526,14 @@ describe("a compressed Loan through the SDK, on devnet's Bubblegum, tree and cc_
     });
     const frozen: ExitChain = {
       ...chainOf(w, () => w.custody),
-      async readCompressedCard() {
+      async compressedCard() {
         return { ...cardNow(w.svm, w.custody), locked: true };
       },
     };
     expect(await buildExit(frozen, exit)).toMatchObject({ ok: false, reason: "cannot-be-moved" });
     const down: ExitChain = {
       ...chainOf(w, () => w.custody),
-      async readCompressedCard() {
+      async compressedCard() {
         throw new Error("DAS 503");
       },
     };

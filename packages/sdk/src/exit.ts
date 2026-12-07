@@ -165,9 +165,10 @@ export interface ExitChain {
   lookupTableFor(standard: CardStandard): Promise<LookupTables | null>;
   /**
    * A compressed Card's leaf and proof from the DAS API, read now (`fetchCompressedCard`); `null` when the API has no live
-   * leaf of one moment for it, a throw when the API cannot be asked. Without it a compressed Card's Exit is not built.
+   * leaf of one moment for it, a throw when the API cannot be asked. A chain without it builds no compressed Exit
+   * (`unsupported-standard`).
    */
-  readCompressedCard?(card: Address): Promise<CompressedCard | null | undefined>;
+  compressedCard?(card: Address): Promise<CompressedCard | null>;
 }
 
 export type ExitCard =
@@ -187,12 +188,12 @@ export async function exitCardAddress(card: Address, standard: CardStandard): Pr
  * `null` when the account is missing or is not what the standard says, so a burned Card shows as unreadable.
  */
 export async function readExitCard(
-  chain: Pick<ExitChain, "getAccount" | "readCompressedCard">,
+  chain: Pick<ExitChain, "getAccount" | "compressedCard">,
   card: Address,
   standard: CardStandard,
 ): Promise<ExitCard | null> {
   if (standard === "compressed") {
-    const compressed = await chain.readCompressedCard?.(card);
+    const compressed = await chain.compressedCard?.(card);
     return compressed ? { standard, compressed } : null;
   }
   const account = await chain.getAccount(await exitCardAddress(card, standard));
@@ -323,6 +324,8 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
     standard = cardStandardOf(loan.standard);
     if (!standard)
       return refuse("unsupported-standard", `the Loan of Card ${exit.card} is of standard ${loan.standard}`);
+    if (standard === "compressed" && !chain.compressedCard)
+      return refuse("unsupported-standard", "this chain reads no compressed Card from the DAS API");
     if (exit.kind === "settle" && standard !== "core") {
       const bytes = new TextEncoder().encode(exit.quote.memo).length;
       if (bytes > PNFT_SETTLE_MEMO_MAX_LEN)

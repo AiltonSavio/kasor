@@ -214,7 +214,7 @@ export function createChain(options: ChainOptions): BotChain {
     core: options.lookupTables,
     pnft: options.pnftLookupTables,
     legacy: options.pnftLookupTables,
-    // No compressed table is configured yet: a compressed Exit is built without one and refused when it does not fit.
+    // This chain reads no compressed Card from the DAS API yet, so the SDK refuses its Exits as an unsupported standard.
     compressed: undefined,
   };
   const json = (value: unknown) =>
