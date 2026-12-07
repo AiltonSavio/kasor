@@ -58,6 +58,7 @@ import { PLAIN } from "@/lib/attestMessages";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { About } from "@/lib/borrowSession/session";
 import type { CustodyQuote } from "@/lib/cc";
+import { usePackList } from "@/lib/data/packs";
 import { COLLECTOR_TROUBLE } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
 import { refusalMessage } from "@/lib/flow";
@@ -1298,14 +1299,8 @@ function HomeFixtureScreen({ markets, wallet }: { markets: FixtureMarkets; walle
 }
 
 function PacksWithShare() {
-  const [packs, setPacks] = useState<Pack[]>();
+  const { packs } = usePackList();
   const [index, setIndex] = useState(1);
-  useEffect(() => {
-    fetch("/api/packs")
-      .then((r) => r.json())
-      .then((b: { packs?: Pack[] }) => setPacks(b.packs))
-      .catch(() => undefined);
-  }, []);
   return (
     <PackScreen
       packs={packs}

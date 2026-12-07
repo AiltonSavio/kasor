@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
 import { readWalletPayout } from "../src/lib/claimRead";
@@ -10,6 +9,7 @@ import { browserStore, recordSold, soldRecord } from "../src/lib/history";
 import { loadReceipt } from "../src/lib/receipts";
 import { SendMaybeLanded } from "../src/lib/rpcRetry";
 import { fakePorts, flush } from "./helpers/borrow-ports";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const REAL_SIGNATURE =
   "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";

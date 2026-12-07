@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarketFeed } from "../src/components/PredictionsBoard";
 import { WORLD_BITCOIN, WORLD_SPURS } from "../src/lib/pm/fixtureMarkets";
 import type { Market } from "../src/lib/pm/market";
 import { buildTitle } from "../src/lib/pm/rules";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("../src/components/Dialog", () => ({
   Dialog: ({ open, title, children }: { open: boolean; title: string; children: ReactNode }) =>

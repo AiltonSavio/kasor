@@ -31,10 +31,6 @@ export function edgeLifetimeSeconds(list: Catalogue, now: number) {
 const edgeRefreshAt = (list: Catalogue, now: number) =>
   dueForRebuild(list, now) ? now + REFRESH_WHILE_REBUILDING_MS : list.at + REBUILD_AFTER_MS;
 
-/** Milliseconds until a stored list is due for a rebuild, for a screen drawn from it. */
-export const freshFor = (list: Catalogue | undefined) =>
-  list ? Math.max(0, list.at + REBUILD_AFTER_MS - Date.now()) : 0;
-
 /** A rebuild that has not reported back by then is taken as lost, and the next visitor is handed it. */
 const REBUILD_LEASE_MS = 30_000;
 

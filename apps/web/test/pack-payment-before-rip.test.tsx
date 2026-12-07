@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/components/App";
 import type { RipStage } from "../src/lib/flow";
 import { candidates, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const h = vi.hoisted(() => ({
   walletName: "Demo wallet",
@@ -46,9 +46,9 @@ vi.mock("../src/lib/packFace", async (original) => ({
   ...(await original<typeof import("../src/lib/packFace")>()),
   packFaceUrl: () => Promise.resolve(""),
 }));
-vi.mock("../src/lib/usePurchases", () => {
-  const stable = { purchases: [] };
-  return { refreshPurchases: () => undefined, usePurchases: () => stable };
+vi.mock("../src/lib/data/purchases", () => {
+  const stable = { purchases: [], refresh: () => undefined };
+  return { askOtherTabsToReadPurchases: () => undefined, usePurchases: () => stable };
 });
 vi.mock("../src/lib/chain", async (original) => ({
   ...(await original<typeof import("../src/lib/chain")>()),

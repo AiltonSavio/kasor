@@ -1,8 +1,9 @@
 "use client";
 
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
-import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
+import { useSplitQuestions } from "@/lib/data/packPages";
+import { takeOpenedFromHome } from "@/lib/homeReturn";
 import { accentFor, type Pack } from "@/lib/packs";
 import { HOME } from "@/lib/routes";
 import { Button } from "./Button";
@@ -48,6 +49,11 @@ export function PackDetailScreen({
 }: PackDetailProps) {
   const questions = useSplitQuestions(pack?.code ?? code);
   const [page, setPage] = useState<HTMLDivElement | null>(null);
+  // Opened from the home screen, the back arrow is Back: the home comes back as the Player left it, from what the router kept.
+  const fromHome = useRef(false);
+  useEffect(() => {
+    if (code && takeOpenedFromHome(code)) fromHome.current = true;
+  }, [code]);
   const shown = pack ? "pack" : loading ? "skeleton" : "none";
   // The skeleton and the pack are different elements: measure the stage and bar on screen now, never ones kept from before.
   useLayoutEffect(() => {
@@ -71,7 +77,16 @@ export function PackDetailScreen({
     <div className="page pack-page" ref={setPage}>
       <SiteHeader />
       <div className="pack-page-bar">
-        <IntentLink href={HOME} className="back-arrow" aria-label="Back to the packs">
+        <IntentLink
+          href={HOME}
+          className="back-arrow"
+          aria-label="Back to the packs"
+          onClick={(e) => {
+            if (!fromHome.current || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            window.history.back();
+          }}
+        >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>

@@ -11,6 +11,7 @@ import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { WalletDialogs } from "@/components/WalletDialogs";
 import { PRODUCT_NAME } from "@/lib/brand";
+import { DataProvider, RefreshWalletReads } from "@/lib/data/DataProvider";
 import { headerHintScript } from "@/lib/walletHint";
 import "./globals.css";
 
@@ -38,21 +39,24 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             }),
           }}
         />
-        <ToastProvider>
-          <WalletProvider>
-            <GuideProvider>
-              <RipProvider>
-                <RouteTransition />
-                <ReferralCapture />
-                <ServiceWorker />
-                {children}
-                <SiteFooter />
-                <TabBar />
-                <WalletDialogs />
-              </RipProvider>
-            </GuideProvider>
-          </WalletProvider>
-        </ToastProvider>
+        <DataProvider>
+          <ToastProvider>
+            <WalletProvider>
+              <RefreshWalletReads />
+              <GuideProvider>
+                <RipProvider>
+                  <RouteTransition />
+                  <ReferralCapture />
+                  <ServiceWorker />
+                  {children}
+                  <SiteFooter />
+                  <TabBar />
+                  <WalletDialogs />
+                </RipProvider>
+              </GuideProvider>
+            </WalletProvider>
+          </ToastProvider>
+        </DataProvider>
       </body>
     </html>
   );

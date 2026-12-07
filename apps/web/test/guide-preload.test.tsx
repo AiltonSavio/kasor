@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { createRoot } from "./helpers/dataRoot";
 
 vi.mock("../src/lib/chain", () => ({ readLimits: () => new Promise(() => {}) }));
 const { GuideStory } = await import("../src/components/GuideStory");

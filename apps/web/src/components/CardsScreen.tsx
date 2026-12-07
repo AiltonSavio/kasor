@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { withBetMark } from "@/lib/betMarks";
 import { fetchCardInfo } from "@/lib/cardInfo";
 import { readClaimBalance } from "@/lib/claimRead";
+import { usePurchases } from "@/lib/data/purchases";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
@@ -27,7 +28,6 @@ import { readSalePayout } from "@/lib/salePayout";
 import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
-import { usePurchases } from "@/lib/usePurchases";
 import { useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";

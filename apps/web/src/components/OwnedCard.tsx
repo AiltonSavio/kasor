@@ -7,6 +7,8 @@ import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
+import { usePackList } from "@/lib/data/packs";
+import { usePurchases } from "@/lib/data/purchases";
 import { describeError, SalePriceChanged } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
@@ -16,16 +18,13 @@ import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { ownedCardScreen, scrollKeyOf } from "@/lib/ownedCardScreen";
 import { rippedFrom } from "@/lib/packSelection";
-import type { Pack } from "@/lib/packs";
 import type { PurchaseView } from "@/lib/purchaseView";
 import { moneyMustWait } from "@/lib/purchaseWords";
-import { readPacks } from "@/lib/readPacks";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath, splitPath } from "@/lib/routes";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
-import { usePurchases } from "@/lib/usePurchases";
 import { handOverToCard, handOverToLoan } from "@/lib/wait";
 import { ActionWait } from "./ActionWait";
 import { Button } from "./Button";
@@ -139,14 +138,8 @@ export function OwnedCard({
   const [sold, setSold] = useState<bigint>();
   const [soldReceipt, setSoldReceipt] = useState<Receipt>();
   const purchase = useReceipt(reveal.card.address, "purchase");
-  const [pack, setPack] = useState<Pack>();
-  useEffect(() => {
-    const code = reveal.packType || packOf(reveal.card.address);
-    if (!code) return;
-    readPacks()
-      .then((packs) => setPack(rippedFrom(packs, code)))
-      .catch(() => undefined);
-  }, [reveal.packType, reveal.card.address]);
+  const packList = usePackList().packs;
+  const pack = packList && rippedFrom(packList, reveal.packType || packOf(reveal.card.address));
   useEffect(() => {
     readLimits().then(setLimits, () => setLimitsFailed(true));
   }, []);

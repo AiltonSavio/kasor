@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readPacks } from "../src/lib/readPacks";
+import { readPacks } from "../src/lib/data/readPacks";
 
 const list = { packs: [{ code: "meadow_25" }] };
 const refused = () => new Response("error code: 1102", { status: 503 });

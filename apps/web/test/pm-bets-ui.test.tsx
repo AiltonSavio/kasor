@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act, type ComponentProps, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PmMarkets } from "../src/components/PmMarkets";
 import type { Market } from "../src/lib/pm/market";
 import { buildTitle, ruleFor } from "../src/lib/pm/rules";
 import { defaultPredictions } from "../src/lib/ticketAddress";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const NOW = 1_000_000;
 const HOUR = 3600;

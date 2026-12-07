@@ -1,20 +1,15 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
-import { usdcBalance } from "@/lib/chain";
-import { readClaimBalance } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
+import { walletChanged } from "@/lib/data/client";
+import { usePackList } from "@/lib/data/packs";
+import { askOtherTabsToReadPurchases, usePurchases } from "@/lib/data/purchases";
+import { useClaimBalance, useUsdcBalance } from "@/lib/data/wallet";
 import { describeError } from "@/lib/errorWords";
 import {
   awaitVerdict,
@@ -26,6 +21,7 @@ import {
   ripPack,
 } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
+import { openPackFromHome } from "@/lib/homeReturn";
 import { markJustRipped } from "@/lib/justRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { packArtFor } from "@/lib/packArt";
@@ -36,14 +32,11 @@ import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { ripPurchaseMessage } from "@/lib/purchaseWords";
-import { readPacks } from "@/lib/readPacks";
 import { saveReceipt } from "@/lib/receipts";
 import { ripAction, shortHint } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
-import { useKeyedState } from "@/lib/useKeyedState";
-import { refreshPurchases, usePurchases } from "@/lib/usePurchases";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackPaymentModal } from "./PackPaymentModal";
@@ -72,30 +65,27 @@ const useFirstPaint = () =>
     () => true,
   );
 
-// This tab keeps the monotonic refresh deadline across Back navigation.
-let seenCatalogue: { at: number; due: number } | undefined;
-
 export function App({
   initialPackCode,
-  catalogueAt,
-  catalogueFreshFor = 0,
+  catalogueAge = 0,
   initialPacks,
   lastPack,
   view = "carousel",
 }: {
   initialPackCode?: string;
-  catalogueAt?: number;
-  catalogueFreshFor?: number;
+  /** How old `initialPacks` was when the server sent it, by the server's own clock. */
+  catalogueAge?: number;
   initialPacks?: Pack[];
   lastPack?: string;
   view?: "carousel" | "pack";
 } = {}) {
-  const { wallet, openConnect, fundedTick, starterOnItsWay, setStarterFor, starterRefusal } = useWallet();
-  const { purchases } = usePurchases(wallet?.address);
+  const { wallet, openConnect, starterOnItsWay, setStarterFor, starterRefusal } = useWallet();
+  const { purchases, refresh: refreshPurchases } = usePurchases(wallet?.address);
   const walletNow = useRef(wallet?.address);
   const ripRun = useRef(0);
   walletNow.current = wallet?.address;
   const router = useRouter();
+  const data = useQueryClient();
   const guide = useGuide();
   const ripper = useRip();
   const [error, setError] = useState<string | PackStillOpening>();
@@ -103,12 +93,17 @@ export function App({
   const [offer, setOffer] = useState<Pack>();
   const [leaving, setLeaving] = useState(false);
   const [payment, setPayment] = useState<PackPayment>();
-  const [claimable, setClaimable] = useState<bigint>();
   const [shareExpected, setShareExpected] = useState(false);
   useLayoutEffect(() => {
     setShareExpected(expectShare(browserStore(), wallet?.address));
   }, [wallet]);
-  const [readPacksList, setPacks] = useState<Pack[] | undefined>(initialPacks);
+  // Counted on this device's clock, so a phone whose clock is off neither refreshes the list at once nor keeps it too long.
+  const [servedAt] = useState(() => Date.now() - catalogueAge);
+  const packList = usePackList(initialPacks ? { packs: initialPacks, at: servedAt } : undefined, {
+    live: true,
+  });
+  const readPacksList = packList.packs;
+  const packsError = packList.failed;
   const [refused, setRefused] = useState<{ code: string; until: number }>();
   const packs = useMemo(
     () =>
@@ -117,106 +112,38 @@ export function App({
         : readPacksList,
     [readPacksList, refused],
   );
-  const retry = useRef({ at: -1, delay: 2000 });
-  useEffect(() => {
-    if (initialPacks) setPacks(initialPacks);
-  }, [initialPacks]);
-  useEffect(() => {
-    if (catalogueAt === undefined) return;
-    const observed = performance.now() + catalogueFreshFor;
-    if (!seenCatalogue || catalogueAt > seenCatalogue.at) seenCatalogue = { at: catalogueAt, due: observed };
-    else if (catalogueAt === seenCatalogue.at) seenCatalogue.due = Math.min(seenCatalogue.due, observed);
-    const due = seenCatalogue.at === catalogueAt ? seenCatalogue.due : 0;
-    if (retry.current.at !== catalogueAt) retry.current = { at: catalogueAt, delay: 2000 };
-    let timer: number;
-    function schedule() {
-      window.clearTimeout(timer);
-      if (document.hidden) return;
-      timer = window.setTimeout(
-        () => {
-          router.refresh();
-          retry.current.delay = Math.min(60_000, retry.current.delay * 2);
-          schedule();
-        },
-        Math.max(retry.current.delay, due - performance.now()),
-      );
-    }
-    schedule();
-    document.addEventListener("visibilitychange", schedule);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", schedule);
-    };
-  }, [catalogueAt, catalogueFreshFor, router]);
-  const [packsError, setPacksError] = useState(false);
   const firstPaint = useFirstPaint();
   const chipParam = useSearchParams().get("c");
   const [first] = useState(() =>
-    firstChoice(initialPacks ?? [], chipParam, firstPaint ? lastPack : readLastPack()),
+    firstChoice(readPacksList ?? [], chipParam, firstPaint ? lastPack : readLastPack()),
   );
   const [selected, setSelected] = useState(first.selected);
   const lastIndex = useRef(0);
   const [chip, setChipState] = useState(first.chip);
   const chipRef = useRef(first.chip);
   const chosenByPlayer = useRef(false);
-  const [read, setRead] = useKeyedState<string | undefined, { balance?: bigint; error?: string }>(
-    wallet?.address,
-  );
-  const balance = read?.balance;
-  const balanceError = read?.error;
-
-  const refreshClaim = useCallback(async () => {
-    if (!wallet) return setClaimable(0n);
-    try {
-      const amount = await readClaimBalance(wallet.address);
-      rememberShare(browserStore(), wallet.address, amount);
-      setClaimable(amount);
-    } catch {
-      setClaimable(0n);
-    }
-  }, [wallet]);
+  const usdc = useUsdcBalance(wallet?.address);
+  const balance = usdc.balance;
+  const balanceError = usdc.failed ? "Could not read your USDC balance. Try again in a moment." : undefined;
+  const { claim, failed: claimUnread } = useClaimBalance(wallet?.address);
   useEffect(() => {
-    void refreshClaim();
-  }, [refreshClaim]);
+    if (wallet && claim !== undefined) rememberShare(browserStore(), wallet.address, claim);
+  }, [wallet, claim]);
+  const claimable = !wallet ? 0n : (claim ?? (claimUnread ? 0n : undefined));
 
-  const loadPacks = useCallback(async () => {
-    setPacksError(false);
-    try {
-      const list = await readPacks();
-      setPacks(list);
-      const shownNow = filterPacks(list, chipRef.current);
-      const want = initialPackCode ?? readLastPack();
-      if (!chosenByPlayer.current && want && shownNow.some((p) => p.code === want)) setSelected(want);
-    } catch {
-      setPacks(undefined);
-      setPacksError(true);
-    }
-  }, [initialPackCode]);
-  const served = useRef(catalogueAt !== undefined || initialPacks !== undefined);
+  // A list that arrives after the first draw opens on the pack asked for, unless the Player has chosen one already.
+  const listArrived = useRef(readPacksList !== undefined);
   useEffect(() => {
-    if (!served.current) void loadPacks();
-  }, [loadPacks]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: starter funds trigger a fresh balance read
-  useEffect(() => {
-    if (!wallet) return;
-    let current = true;
-    void usdcBalance(wallet.address).then(
-      (amount) => {
-        if (current) setRead({ balance: amount });
-      },
-      () => {
-        if (!current) return;
-        setRead((was) => ({
-          balance: was?.balance,
-          error: "Could not read your USDC balance. Try again in a moment.",
-        }));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [wallet, fundedTick, setRead]);
+    if (!readPacksList || listArrived.current) return;
+    listArrived.current = true;
+    const want = initialPackCode ?? readLastPack();
+    if (
+      !chosenByPlayer.current &&
+      want &&
+      filterPacks(readPacksList, chipRef.current).some((p) => p.code === want)
+    )
+      setSelected(want);
+  }, [readPacksList, initialPackCode]);
 
   const shown = useMemo(() => (packs ? filterPacks(packs, chip) : undefined), [packs, chip]);
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
@@ -329,7 +256,8 @@ export function App({
         setError(e instanceof PackStillOpening ? e : describeError(e));
         if (e instanceof PackStillOpening) {
           void awaitVerdict(e.purchaseId).then((outcome) => {
-            refreshPurchases(wallet.address);
+            void walletChanged(data, wallet.address);
+            askOtherTabsToReadPurchases(wallet.address);
             if (ripRun.current !== run || walletNow.current !== wallet.address) return;
             if (outcome === "nothing-paid") setError(NOTHING_PAID);
             else if (outcome === "settled") setError(undefined);
@@ -338,7 +266,9 @@ export function App({
       }
       return false;
     } finally {
-      refreshPurchases(wallet.address);
+      // The rip's payment is confirmed by the server, not this page: its balance, purchases and claim are read again here.
+      void walletChanged(data, wallet.address);
+      askOtherTabsToReadPurchases(wallet.address);
     }
   };
 
@@ -400,7 +330,7 @@ export function App({
           rip={rip}
           error={message.error}
           refusal={refusal}
-          {...(packsError ? { onRetry: () => void loadPacks() } : {})}
+          {...(packsError ? { onRetry: packList.retry } : {})}
           offer={
             offer
               ? {
@@ -430,13 +360,16 @@ export function App({
         chip={chip}
         onChip={setChip}
         packsError={packsError}
-        onRetryPacks={() => void loadPacks()}
+        onRetryPacks={packList.retry}
         index={index}
         onIndex={setIndex}
         onOpen={(opened) => {
           const el = document.querySelector<HTMLElement>(".carousel-item .pack-lift.selected .pack-img");
           runPageTransition(
-            () => router.push(packPath(opened.code)),
+            () => {
+              openPackFromHome(opened.code);
+              router.push(packPath(opened.code));
+            },
             el ? { hero: { el, name: "pack-art" } } : {},
           );
         }}
