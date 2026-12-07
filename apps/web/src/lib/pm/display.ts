@@ -1,3 +1,4 @@
+import { eventFor } from "./events";
 import { type OutsideMarket, subjectArt } from "./outside";
 import { type MarketDisplay, parseTitle, templateDisplay } from "./rules";
 
@@ -27,6 +28,7 @@ function shorten(title: string): string {
 const OWN_ART: Record<Exclude<MarketDisplay["category"], "world">, string> = {
   sales: "/markets/own-sales.webp",
   packs: "/markets/own-packs.webp",
+  events: "/markets/own-events.webp",
   other: "/brand/kasor-seal-brass.svg",
 };
 
@@ -42,6 +44,8 @@ export function marketDisplay(
   now: number,
 ): ShownMarket {
   if (m.outside) return { short: m.title, category: "world", art: subjectArt(m.outside.kind) };
+  const event = eventFor(m.market);
+  if (event) return shown({ short: event.short, category: "events" });
   const known = SHORT_TITLES_BY_ADDRESS[m.market];
   if (known) return shown(known);
   const template = parseTitle(m.title);
@@ -49,11 +53,12 @@ export function marketDisplay(
   return shown({ short: shorten(m.title), category: "other" });
 }
 
-export type MarketChip = "all" | "closing" | "sales" | "packs" | "new";
+export type MarketChip = "all" | "closing" | "events" | "sales" | "packs" | "new";
 
 export const MARKET_CHIPS: readonly { id: MarketChip; label: string }[] = [
   { id: "all", label: "All" },
   { id: "closing", label: "Closing soon" },
+  { id: "events", label: "Events" },
   { id: "sales", label: "Sales" },
   { id: "packs", label: "Packs" },
   { id: "new", label: "New" },

@@ -41,6 +41,7 @@ const WIDE = "(min-width: 1024px)";
 const CATEGORY_WORD: Record<MarketCategory, string> = {
   sales: "Sales",
   packs: "Packs",
+  events: "Events",
   other: "Market",
   world: "World",
 };

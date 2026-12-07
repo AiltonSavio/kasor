@@ -85,11 +85,12 @@ async function connectOperator(network) {
   return { network, conn, key, mint, client, keyFile: file, rpc };
 }
 
-async function createMarket(op, { title, durationSecs, seed, minSecs = lengths.minSecs }) {
+async function createMarket(op, { title, durationSecs, seed, minSecs = lengths.minSecs, maxSecs = lengths.maxSecs }) {
   requireTable();
   if (!title.trim() || Buffer.byteLength(title) > 64 || !Number.isSafeInteger(durationSecs) || ![25, 50].includes(seed))
     throw new Error("Use 25 or 50 USDC and a question up to 64 bytes.");
-  if (durationSecs < minSecs || durationSecs > lengths.maxSecs) throw new Error("A market lasts 12 to 48 hours.");
+  if (durationSecs < minSecs || durationSecs > maxSecs)
+    throw new Error(`This market must last ${minSecs} to ${maxSecs} seconds; it would last ${durationSecs}.`);
   const result = await op.client.send.createMarket({ name: title, durationSecs, depositUsdc: seed, initialPriceBps: 5000 });
   addToTable(op.network, result.marketPda.toString(), op.keyFile, op.rpc);
   return result;

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { planCreate, planDaily, planResolve, RESOLVE_MARGIN_SECS } from "../src/lib/pm/operate";
+import {
+  manualResolution,
+  planCreate,
+  planDaily,
+  planEvent,
+  planResolve,
+  RESOLVE_MARGIN_SECS,
+} from "../src/lib/pm/operate";
 import { buildTitle, type Template } from "../src/lib/pm/rules";
 
 const DAY = Date.UTC(2026, 11, 5) / 1000;
@@ -133,5 +140,99 @@ describe("planning the day's markets", () => {
   it("names the UTC day of the chain clock", () => {
     expect(planDaily(DAY + 86399, [], week).creates).toEqual([]);
     expect(planDaily(DAY - 1, [], week).creates).toEqual([]);
+  });
+});
+
+describe("opening a market on a dated event", () => {
+  const OPEN = Date.UTC(2026, 11, 8) / 1000;
+  const banlist = {
+    question: "Will One Piece's banned or restricted list change before Dec 31?",
+    until: "2026-12-31T00:00:00Z",
+    short: "One Piece banlist changes by Dec 31?",
+    rule: "Yes if Bandai announces a change to its official One Piece Card Game banned and restricted list before 2026-12-31 00:00 UTC. Otherwise No.",
+    source: "Bandai's official One Piece Card Game banned and restricted list",
+    url: "https://en.onepiece-cardgame.com/rules/restriction/",
+  };
+  it("lasts until the time asked, and prints the events table line for its address", () => {
+    const plan = planEvent("devnet", banlist, OPEN, OPEN);
+    expect(plan.title).toBe(banlist.question);
+    expect(plan.durationSecs).toBe(23 * 86400);
+    expect(plan.short).toBe("One Piece banlist changes by Dec 31?");
+    expect(plan.category).toBe("events");
+    expect(JSON.parse(`{${plan.tableLine("MARKET")}}`)).toEqual({
+      MARKET: {
+        short: banlist.short,
+        rule: banlist.rule,
+        source: banlist.source,
+        url: banlist.url,
+      },
+    });
+  });
+  it("lasts 12 hours to 31 days", () => {
+    const late = Date.UTC(2026, 11, 30, 11, 59) / 1000;
+    expect(planEvent("devnet", banlist, late, late).durationSecs).toBe(12 * 3600 + 60);
+    expect(() => planEvent("devnet", banlist, late + 1, late + 1)).toThrow(/12 hours to 31 days/);
+    expect(
+      planEvent("devnet", banlist, Date.UTC(2026, 10, 30) / 1000, Date.UTC(2026, 10, 30) / 1000).durationSecs,
+    ).toBe(31 * 86400);
+    expect(() =>
+      planEvent(
+        "devnet",
+        banlist,
+        Date.UTC(2026, 10, 29, 23, 59) / 1000,
+        Date.UTC(2026, 10, 29, 23, 59) / 1000,
+      ),
+    ).toThrow(/12 hours to 31 days/);
+  });
+  it("needs a close time with its time zone, so the rule's hour is the market's", () => {
+    expect(() => planEvent("devnet", { ...banlist, until: "2026-12-31T00:00:00" }, OPEN, OPEN)).toThrow(
+      /time zone/,
+    );
+    expect(() => planEvent("devnet", { ...banlist, until: "Dec 31" }, OPEN, OPEN)).toThrow(/time zone/);
+    expect(
+      planEvent("devnet", { ...banlist, until: "2026-12-30T16:00:00-08:00" }, OPEN, OPEN).durationSecs,
+    ).toBe(23 * 86400);
+  });
+  it.each([
+    ["a question over 64 bytes", { question: `${"x".repeat(64)}?` }, /64 bytes/],
+    [
+      "a question a template would read",
+      { question: "Packs bought on 2026-12-08 UTC: more than 300?" },
+      /template/,
+    ],
+    ["a question the app never shows", { question: "Will the final end in a Draw?" }, /never shows/],
+    ["a short title over 40 characters", { short: "x".repeat(41) }, /40 characters/],
+    [
+      "a source page that is not https",
+      { url: "http://en.onepiece-cardgame.com/rules/restriction/" },
+      /https/,
+    ],
+    ["no rule", { rule: " " }, /rule/],
+  ])("refuses %s before anything is sent", (_name, change, error) => {
+    expect(() => planEvent("devnet", { ...banlist, ...change }, OPEN, OPEN)).toThrow(error);
+  });
+  it("is for devnet only: mainnet shows no markets of Kasor's own", () => {
+    expect(() => planEvent("mainnet", banlist, OPEN, OPEN)).toThrow(/devnet only/);
+  });
+  it("refuses a laptop clock that disagrees with the chain", () => {
+    expect(() => planEvent("devnet", banlist, OPEN, OPEN + 100)).toThrow(/clock/);
+  });
+});
+
+describe("answering a market by hand", () => {
+  const evidence =
+    "https://en.onepiece-cardgame.com/rules/restriction/ latest entry: effective from November 27, 2026, announced November 17";
+  it("records the official page and what it shows, the line the JSON output keeps", () => {
+    expect(manualResolution("no", evidence)).toEqual({
+      answer: "no",
+      lines: ["MANUAL answer given by the operator from the official page.", `Evidence: ${evidence}`],
+    });
+  });
+  it.each([
+    ["no evidence", undefined],
+    ["a page with nothing said about it", "https://en.onepiece-cardgame.com/rules/restriction/"],
+    ["words with no page", "the list did not change"],
+  ])("refuses %s", (_name, given) => {
+    expect(() => manualResolution("yes", given)).toThrow(/--evidence "<https url> <what it shows>"/);
   });
 });

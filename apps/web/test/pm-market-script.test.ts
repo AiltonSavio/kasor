@@ -28,3 +28,16 @@ describe("the command that adds a new market to the table", () => {
     expect(command.env.RPC_URL).toBe("https://api.devnet.solana.com");
   });
 });
+
+describe("answering a market by hand from the operator script", () => {
+  it("refuses --manual without the official page's evidence, before reaching the network", () => {
+    const out = spawnSync(
+      "pnpm",
+      ["exec", "tsx", "scripts/pm-operator.ts", "devnet", "resolve", "MARKET", "--manual", "no"],
+      { env: { PATH: process.env.PATH ?? "", NODE_ENV: "test" }, encoding: "utf8" },
+    );
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('--evidence "<https url> <what it shows>"');
+    expect(out.stderr).not.toContain("PM_CREATOR_KEY_FILE");
+  });
+});

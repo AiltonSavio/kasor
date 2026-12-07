@@ -84,8 +84,15 @@ describe("the list's filter chips", () => {
   ];
   const ids = (chip: Parameters<typeof marketsFor>[0]) => marketsFor(chip, markets, NOW).map((m) => m.market);
 
-  it("offers All, Closing soon, one chip per template category, and New", () => {
-    expect(MARKET_CHIPS.map((c) => c.label)).toEqual(["All", "Closing soon", "Sales", "Packs", "New"]);
+  it("offers All, Closing soon, Events, one chip per template category, and New", () => {
+    expect(MARKET_CHIPS.map((c) => c.label)).toEqual([
+      "All",
+      "Closing soon",
+      "Events",
+      "Sales",
+      "Packs",
+      "New",
+    ]);
   });
   it("keeps the list's order under every chip", () => {
     expect(ids("all")).toEqual(["sales-closing", "count-new", "other"]);

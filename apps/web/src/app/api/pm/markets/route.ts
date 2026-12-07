@@ -1,7 +1,7 @@
 import { NETWORK } from "@/lib/config";
 import { creatorMarkets, nowSeconds, readMarket } from "@/lib/pm/client";
+import { marketRule } from "@/lib/pm/events";
 import { eligibleMarket, qaMarketsOn } from "@/lib/pm/market";
-import { ruleFor } from "@/lib/pm/rules";
 import { builder, marketClient } from "@/lib/pm/settings";
 import { publicJson } from "@/server/publicCache";
 
@@ -17,7 +17,7 @@ export async function GET() {
     const markets = all
       .filter((m) => eligibleMarket(m, creator, now, { qa: qaMarketsOn(NETWORK) }))
       .flatMap((m) => {
-        const rule = ruleFor(m.title, NETWORK);
+        const rule = marketRule(m, NETWORK);
         return rule ? [{ ...m, rule }] : [];
       })
       .sort((a, b) => a.end - b.end);

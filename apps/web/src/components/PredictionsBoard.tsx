@@ -86,6 +86,7 @@ export function MarketsSkeleton() {
 
 const NONE_UNDER: Record<Exclude<MarketChip, "all">, string> = {
   closing: "No market closes in the next few hours.",
+  events: "No events markets right now.",
   sales: "No sales markets right now.",
   packs: "No packs markets right now.",
   new: "No new markets right now.",

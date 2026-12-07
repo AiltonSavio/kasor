@@ -107,7 +107,7 @@ describe("the list of markets (ticket 98)", () => {
   it("narrows the list with a chip, and offers all again when a chip has none", async () => {
     await list([sales, count]);
     const chips = [...node.querySelectorAll(".chips button")].map((b) => b.textContent);
-    expect(chips).toEqual(["All", "Closing soon", "Sales", "Packs", "New"]);
+    expect(chips).toEqual(["All", "Closing soon", "Events", "Sales", "Packs", "New"]);
     await click("Packs");
     expect(cards().map((c) => c.title)).toEqual(["More than 300 packs today?"]);
     expect(node.querySelector('.chips button[aria-pressed="true"]')?.textContent).toBe("Packs");

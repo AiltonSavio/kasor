@@ -1,14 +1,21 @@
+import { showsNeverShown } from "../playerWords";
+import type { EventMarket } from "./events";
 import lengths from "./lengths.json";
-import { buildTitle, closesAt, parseTitle, type Template, templateDisplay } from "./rules";
+import type { Network } from "./market";
+import { buildTitle, closesAt, parseTitle, type Template, TITLE_BYTES, templateDisplay } from "./rules";
 
 export const RESOLVE_MARGIN_SECS = 120;
 const MAX_CLOCK_SKEW_SECS = 60;
 
-export function planCreate(t: Template, now: number, laptopNow: number, opts: { qaMinutes?: number } = {}) {
+function checkClock(now: number, laptopNow: number) {
   if (Math.abs(laptopNow - now) > MAX_CLOCK_SKEW_SECS)
     throw new Error(
       `This machine's clock is ${Math.abs(laptopNow - now)} s from the chain's. Fix the clock first.`,
     );
+}
+
+export function planCreate(t: Template, now: number, laptopNow: number, opts: { qaMinutes?: number } = {}) {
+  checkClock(now, laptopNow);
   if (opts.qaMinutes !== undefined) {
     if (closesAt(t) > now) throw new Error("A QA market needs data that is already complete.");
     if (!(opts.qaMinutes >= 10)) throw new Error("A QA market lasts at least 10 minutes.");
@@ -24,6 +31,49 @@ export function planCreate(t: Template, now: number, laptopNow: number, opts: { 
       `The data is complete in ${(durationSecs / 3600).toFixed(1)} hours; a market lasts 12 to 24 hours.`,
     );
   return { title: buildTitle(t), durationSecs, ...templateDisplay(t, now) };
+}
+
+export type EventInput = EventMarket & { question: string; until: string };
+
+const MAX_SHORT = 40;
+const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * A market on a dated official event, open until `until`, and the line that lists it in `events.json` once its
+ * address is known. Everything is checked before the seed is spent.
+ */
+export function planEvent(network: Network, input: EventInput, now: number, laptopNow: number) {
+  if (network !== "devnet")
+    throw new Error("Event markets are devnet only: mainnet shows no markets of our own.");
+  checkClock(now, laptopNow);
+  const { question, until, short, rule, source, url } = input;
+  if (!ZONED_TIME.test(until))
+    throw new Error(
+      `--until needs an ISO time with its time zone, such as 2026-12-31T00:00:00Z (got "${until}").`,
+    );
+  const durationSecs = Date.parse(until) / 1000 - now;
+  if (durationSecs < lengths.minSecs || durationSecs > lengths.eventMaxSecs)
+    throw new Error(
+      `The market would last ${(durationSecs / 86400).toFixed(2)} days; an event market lasts 12 hours to 31 days.`,
+    );
+  if (!question.trim() || new TextEncoder().encode(question).length > TITLE_BYTES)
+    throw new Error(`The question must be 1 to ${TITLE_BYTES} bytes.`);
+  if (parseTitle(question))
+    throw new Error("A template writes that question; open it with create volume|count.");
+  if (showsNeverShown(question)) throw new Error("The app never shows a question with that word.");
+  if (!short.trim() || short.length > MAX_SHORT)
+    throw new Error(`--short must be 1 to ${MAX_SHORT} characters.`);
+  if (!rule.trim()) throw new Error("--rule must say how the market resolves.");
+  if (!source.trim()) throw new Error("--source must name the official page.");
+  if (!/^https:\/\/\S+$/.test(url)) throw new Error("--url must be the official page's https address.");
+  const entry: EventMarket = { short, rule, source, url };
+  return {
+    title: question,
+    durationSecs,
+    short,
+    category: "events" as const,
+    tableLine: (address: string) => `${JSON.stringify(address)}: ${JSON.stringify(entry)}`,
+  };
 }
 
 type Due = { title: string; end: number; winner: number };
@@ -51,6 +101,18 @@ export function planResolve(m: Due, now: number, manual?: "yes" | "no"): Resolve
   const readyAt = Math.max(m.end, closesAt(template)) + RESOLVE_MARGIN_SECS;
   if (now < readyAt) return { action: "wait", reason: `its data is final in ${readyAt - now} s` };
   return { action: "resolve", template };
+}
+
+const EVIDENCE = /^https:\/\/\S+\s+\S/;
+
+/** A market answered by hand: the operator names the official page and what it shows, kept in the output. */
+export function manualResolution(answer: "yes" | "no", evidence: string | undefined) {
+  if (!evidence || !EVIDENCE.test(evidence.trim()))
+    throw new Error('--manual needs --evidence "<https url> <what it shows>".');
+  return {
+    answer,
+    lines: ["MANUAL answer given by the operator from the official page.", `Evidence: ${evidence.trim()}`],
+  };
 }
 
 export type DayStats = { day: string; count: number; volumeUsd: number };

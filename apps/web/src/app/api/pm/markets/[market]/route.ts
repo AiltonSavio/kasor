@@ -1,6 +1,6 @@
 import { NETWORK } from "@/lib/config";
+import { marketRule } from "@/lib/pm/events";
 import { isWorldAddress } from "@/lib/pm/outside";
-import { ruleFor } from "@/lib/pm/rules";
 import { offeredMarket } from "@/server/offeredMarket";
 import { publicJson } from "@/server/publicCache";
 import { loadWorldMarkets } from "@/server/worldSource";
@@ -24,7 +24,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ mar
         { error: "No such market." },
         { status: 404, headers: { "cache-control": "no-store" } },
       );
-    const rule = ruleFor(found.market.title, NETWORK);
+    const rule = marketRule(found.market, NETWORK);
     return publicJson({ market: rule ? { ...found.market, rule } : found.market, open: found.open }, 5);
   } catch {
     return Response.json(

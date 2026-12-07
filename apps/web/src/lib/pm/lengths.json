@@ -1,1 +1,1 @@
-{ "minSecs": 43260, "templateMaxSecs": 86400, "maxSecs": 172740 }
+{ "minSecs": 43260, "templateMaxSecs": 86400, "maxSecs": 172740, "eventMaxSecs": 2678400 }

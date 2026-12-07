@@ -51,6 +51,7 @@ export function VenueChip() {
 
 const GLYPHS: Record<Exclude<MarketChip, "all">, string[]> = {
   closing: ["M12 7v5l3 2", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"],
+  events: ["M4.5 6.5h15v13h-15z", "M4.5 10.5h15", "M8.5 4v4M15.5 4v4", "M15.5 16h.01"],
   sales: ["M3.5 12.5l8-8H20v8.5l-8 8z", "M15.5 8.5h.01"],
   packs: ["M7 3.5h10l-.6 2v13l.6 2H7l.6-2v-13z", "M8 9h8"],
   new: ["M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z", "M18.5 16.5v4M16.5 18.5h4"],

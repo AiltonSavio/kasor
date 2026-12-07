@@ -1,14 +1,17 @@
 // Daily market operator. Run in apps/web with PM_CREATOR_KEY_FILE set (see README, "Daily operator workflow"):
 //   pnpm exec tsx scripts/pm-operator.ts devnet create volume 2026-12-05 250000 [--seed 25]
 //   pnpm exec tsx scripts/pm-operator.ts devnet create count 2026-12-05 3000
-//   pnpm exec tsx scripts/pm-operator.ts devnet resolve MARKET [--manual yes|no]
+//   pnpm exec tsx scripts/pm-operator.ts devnet create event --until 2026-12-31T00:00:00Z --short "..." \
+//     --rule "Yes if ... Otherwise No." --source "the official page's name" --url https://... "QUESTION?"
+//   pnpm exec tsx scripts/pm-operator.ts devnet resolve MARKET [--manual yes|no --evidence "<https url> <what it shows>"]
 //   pnpm exec tsx scripts/pm-operator.ts devnet resolve-due
 //   pnpm exec tsx scripts/pm-operator.ts devnet daily     (today's markets, from the recent days; a timer runs it)
 import { createRequire } from "node:module";
 import { PublicKey } from "@solana/web3.js";
 import { creatorMarkets, nowSeconds, readMarket } from "../src/lib/pm/client";
 import type { Network } from "../src/lib/pm/market";
-import { planCreate, planDaily, planResolve } from "../src/lib/pm/operate";
+import lengths from "../src/lib/pm/lengths.json";
+import { manualResolution, planCreate, planDaily, planEvent, planResolve } from "../src/lib/pm/operate";
 import type { Template } from "../src/lib/pm/rules";
 import { pacedRpc } from "../src/lib/pm/rpc";
 import { packDays, type Resolution, resolveTemplate } from "../src/lib/pm/sources";
@@ -19,7 +22,8 @@ type Operator = Awaited<ReturnType<typeof connectOperator>>;
 
 const USAGE = `Usage: pm-operator.ts devnet|mainnet
   create volume DAY USD | count DAY PACKS [--seed 25|50] [--qa-minutes 12]
-  resolve MARKET [--manual yes|no]
+  create event --until ISO_TIME --short TEXT --rule TEXT --source TEXT --url URL [--seed 25|50] QUESTION
+  resolve MARKET [--manual yes|no --evidence "URL WHAT_IT_SHOWS"]
   resolve-due
   daily [--seed 25|50]`;
 const HISTORY_DAYS = 7;
@@ -39,9 +43,34 @@ async function create(op: Operator, args: string[]) {
   const seed = Number(flag(args, "--seed") ?? 25);
   const qa = flag(args, "--qa-minutes");
   if (qa !== undefined && op.network !== "devnet") throw new Error("A QA market is for devnet only.");
+  if (args[0] === "event") {
+    if (qa !== undefined) throw new Error("An event market has no QA length.");
+    return createEvent(op, args, seed);
+  }
   const [kind, a, b] = args;
   if (kind !== "volume" && kind !== "count") throw new Error(USAGE);
   await open(op, { kind, day: a, threshold: Number(b) }, seed, qa);
+}
+
+async function createEvent(op: Operator, args: string[], seed: number) {
+  const text = (name: string) => flag(args, name) ?? "";
+  const input = {
+    until: text("--until"),
+    short: text("--short"),
+    rule: text("--rule"),
+    source: text("--source"),
+    url: text("--url"),
+  };
+  if (args.length !== 2) throw new Error(USAGE);
+  const plan = planEvent(op.network, { ...input, question: args[1] }, await chainNow(op), nowSeconds());
+  const { title, durationSecs, short, category } = plan;
+  console.error(
+    `Opening "${title}" for ${(durationSecs / 86400).toFixed(2)} days with ${seed} USDC; the list shows "${short}" under Events once its line is in events.json.`,
+  );
+  const result = await createMarket(op, { title, durationSecs, seed, maxSecs: lengths.eventMaxSecs });
+  const tableLine = plan.tableLine(result.marketPda.toString());
+  console.error(`Add this line to apps/web/src/lib/pm/events.json:\n  ${tableLine}`);
+  console.log(JSON.stringify({ network: op.network, action: "create", title, short, category, tableLine, ...result }));
 }
 
 async function open(op: Operator, template: Template, seed: number, qa?: string) {
@@ -90,18 +119,21 @@ async function chainNow(op: Operator): Promise<number> {
   return time;
 }
 
-async function resolveOne(op: Operator, address: string, manual?: "yes" | "no"): Promise<boolean> {
+async function resolveOne(
+  op: Operator,
+  address: string,
+  manual?: { answer: "yes" | "no"; evidence: string },
+): Promise<boolean> {
   const market = new PublicKey(address);
   const raw = await op.client.fetchMarket(market);
   if (!raw || !raw.authority.equals(op.key.publicKey) || !op.mint.equals(raw.collateralMint))
     throw new Error(`${address}: wrong market creator or currency.`);
   const m = readMarket(market, raw);
-  const plan = planResolve(m, await chainNow(op), manual);
+  const plan = planResolve(m, await chainNow(op), manual?.answer);
   let resolution: Resolution;
   if (plan.action === "resolve")
     resolution = await resolveTemplate(plan.template, op.network, { rpc: dataRpc(op.network) });
-  else if (plan.action === "resolve-manual")
-    resolution = { answer: plan.answer, lines: ["MANUAL answer given by the operator; no data checked."] };
+  else if (plan.action === "resolve-manual") resolution = manualResolution(plan.answer, manual?.evidence);
   else {
     console.error(`${address} "${m.title}": ${plan.action}, ${plan.reason}`);
     if (plan.action === "refuse") throw new Error(`${address}: ${plan.reason}`);
@@ -131,15 +163,21 @@ async function resolveDue(op: Operator) {
 async function main() {
   const [network, action, ...args] = process.argv.slice(2);
   if (!action) throw new Error(USAGE);
+  if (action === "resolve") {
+    const answer = flag(args, "--manual");
+    const evidence = flag(args, "--evidence");
+    if (answer !== undefined && answer !== "yes" && answer !== "no") throw new Error("--manual is yes or no.");
+    if (evidence !== undefined && answer === undefined) throw new Error("--evidence goes with --manual.");
+    if (answer) manualResolution(answer, evidence);
+    if (args.length !== 1) throw new Error(USAGE);
+    const op = await connectOperator(network);
+    await resolveOne(op, args[0], answer && evidence ? { answer, evidence } : undefined);
+    return;
+  }
   const op = await connectOperator(network);
   if (action === "create") await create(op, args);
   else if (action === "daily") await daily(op, args);
-  else if (action === "resolve") {
-    const manual = flag(args, "--manual");
-    if (manual !== undefined && manual !== "yes" && manual !== "no") throw new Error("--manual is yes or no.");
-    if (args.length !== 1) throw new Error(USAGE);
-    await resolveOne(op, args[0], manual);
-  } else if (action === "resolve-due") await resolveDue(op);
+  else if (action === "resolve-due") await resolveDue(op);
   else throw new Error(USAGE);
 }
 main().catch((e) => {
