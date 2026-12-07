@@ -14,8 +14,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { storyToOffer } from "@/lib/guideOffer";
 import { browserStorage, createGuide, type GuideEnd, runWithGuide, type StoryId } from "@/lib/guideState";
-import { storyToOffer } from "@/lib/guideStories";
 
 /** The story itself, loaded when one opens: most visits never show one. */
 const GuideStory = lazy(() => import("./GuideStory").then((m) => ({ default: m.GuideStory })));

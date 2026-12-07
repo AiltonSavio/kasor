@@ -18,9 +18,10 @@ import { definitelyNotLanded, type LimitsRead, NotSent, transactionSignature } f
 import type { PreflightAnswer } from "../draw";
 import { DRAW_TERMS_VERSION, type DrawCheckDeps } from "../drawCheck";
 import { readEmail } from "../emailField";
-import { knownErrorWords, type Reveal } from "../flow";
-import { followUpOf } from "../followUps";
-import type { AfterResult, Carry, KeptAttempt } from "../followUps/port";
+import { knownErrorWords } from "../errorWords";
+import type { Reveal } from "../flow";
+
+import { type AfterResult, type Carry, followUpOf, type KeptAttempt } from "../followUps/port";
 import type { LoanRef } from "../loanRef";
 import type { CardStandard } from "../loans";
 import type { ConfirmBet } from "../predictRun";
@@ -30,29 +31,7 @@ import type { WaitProgress, WaitStep } from "../wait";
 import { limitSentence } from "../waitWords";
 import type { AppWallet } from "../wallet/types";
 import type { BorrowPorts } from "./ports";
-
-/** Why a run stopped before its follow-up: each is a value the session shows, never a throw to the screen. */
-export type StopWhy =
-  | "refused"
-  | "cannot-borrow"
-  | "new-terms"
-  | "price-spent"
-  | "seat-gone"
-  | "bet-moved"
-  | "already-borrowed"
-  | "cancelled"
-  | "failed";
-
-export class BorrowStop extends Error {
-  constructor(
-    readonly why: StopWhy,
-    message: string,
-    readonly freshPriceAt?: number,
-  ) {
-    super(message);
-    this.name = "BorrowStop";
-  }
-}
+import { BorrowStop } from "./stop";
 
 export const BORROWING_UNAVAILABLE =
   "Borrowing is not available right now. Try again in a moment. Keep and Sell still work.";
@@ -256,7 +235,7 @@ export async function drawFor<K extends FollowUpKind>(
     await clock.sleep(Math.max(0, at - clock.now()), signal);
     progress({ step, approving: false });
   };
-  const followUp = followUpOf(ports.followUps, request.choice);
+  const followUp = followUpOf(await ports.followUps(), request.choice);
   let choice = request.choice;
   const card = address(reveal.card.address);
   // The Attestor's check holds back a Deposit, so it is asked before one and again after a wait for a fresh price.
@@ -415,7 +394,7 @@ export async function placeAfter<K extends FollowUpKind>(
   run: RunHooks,
   carry?: Carry<K>,
 ): Promise<AfterResult<K>> {
-  const followUp = followUpOf(ports.followUps, landed.choice);
+  const followUp = followUpOf(await ports.followUps(), landed.choice);
   if (!followUp.after) return { ok: true, placed: {} };
   return followUp.after({
     choice: landed.choice,

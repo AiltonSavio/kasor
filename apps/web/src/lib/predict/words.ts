@@ -152,12 +152,3 @@ export function betStatusWord(state: BetState): string {
       return "Not placed";
   }
 }
-
-export function betIsOver(state: BetState): boolean {
-  return (
-    state.kind === "lost" ||
-    state.kind === "cancelled" ||
-    state.kind === "failed" ||
-    (state.kind === "won" && state.claim === "claimed")
-  );
-}

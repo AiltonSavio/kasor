@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { awaitVerdict, describeError, NOT_SENT, NOTHING_PAID, ripPack, UNCONFIRMED } from "../src/lib/flow";
+import { describeError } from "../src/lib/errorWords";
+import { awaitVerdict, NOT_SENT, NOTHING_PAID, ripPack, UNCONFIRMED } from "../src/lib/flow";
 import { CARD, stubPackServer, view, withCard } from "./support/packServer";
 
 afterEach(() => vi.unstubAllGlobals());

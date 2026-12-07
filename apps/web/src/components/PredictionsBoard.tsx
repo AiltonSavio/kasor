@@ -1,10 +1,11 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
 import { Button, buttonClass } from "./Button";
-import { ChipGlyph, MarketCard, MarketCardSkeleton, MarketChips } from "./MarketCard";
+import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
+import { MarketCardSkeleton } from "./MarketListSkeleton";
 import { NoMarkets } from "./NoMarkets";
 import { Segmented } from "./Segmented";
 import { useMarkets, useSecondTick } from "./useMarkets";
@@ -54,31 +55,6 @@ export function MarketsFailed({ retry }: { retry: () => void }) {
         Try again
       </Button>
     </div>
-  );
-}
-
-export function TicketMarketList({ children }: { children?: ReactNode }) {
-  const loading = children === undefined;
-  return (
-    <>
-      <h2 className="predict-heading">Choose a market</h2>
-      <ul
-        className={`pb-list pb-list-one${loading ? " mk-skeleton" : ""}`}
-        aria-busy={loading || undefined}
-        aria-label={loading ? "Loading markets" : undefined}
-      >
-        {children ?? (
-          <>
-            <li aria-hidden="true">
-              <MarketCardSkeleton lead />
-            </li>
-            <li aria-hidden="true">
-              <MarketCardSkeleton titleLines={1} />
-            </li>
-          </>
-        )}
-      </ul>
-    </>
   );
 }
 

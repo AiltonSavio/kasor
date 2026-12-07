@@ -1,7 +1,8 @@
 "use client";
 
 import { CARDS } from "@/lib/routes";
-import { CardWait, type WaitAction } from "./CardWait";
+import type { WaitAction } from "./CardWait";
+import { CardWait } from "./LazyCardWait";
 import type { useActionRun } from "./useActionRun";
 
 export function ActionWait({

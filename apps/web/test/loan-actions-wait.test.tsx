@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const REAL_SIGNATURE =
   "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";
@@ -173,6 +173,9 @@ const show = async (loan: typeof DRAWN | null) => {
   await flush();
   await flush();
 };
+
+// The wait screen is loaded when a wait first shows; loading it once here keeps that out of each test's timing.
+beforeAll(() => import("../src/components/CardWait"));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });

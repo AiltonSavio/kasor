@@ -24,7 +24,7 @@ describe("the vault stage", () => {
   });
 
   it("is the stage of the carousel, of the pack page and of the pack page's skeleton", () => {
-    for (const file of ["PackCarousel.tsx", "PackDetailScreen.tsx", "Skeletons.tsx"]) {
+    for (const file of ["PackCarousel.tsx", "PackDetailScreen.tsx", "PackSkeletons.tsx"]) {
       const src = readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
       expect(src).toContain("<VaultStage");
     }
@@ -38,7 +38,7 @@ describe("the vault stage", () => {
     );
     expect(html).not.toContain("vault-beam");
     for (const layer of ["stage-door", "stage-floor", "stage-light"]) expect(html).toContain(layer);
-    for (const file of ["PackDetailScreen.tsx", "Skeletons.tsx"]) {
+    for (const file of ["PackDetailScreen.tsx", "PackSkeletons.tsx"]) {
       const src = readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
       expect(src).toMatch(/<VaultStage className="pack-stage" spotlight=\{false\}/);
     }

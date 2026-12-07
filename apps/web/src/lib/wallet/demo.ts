@@ -1,10 +1,4 @@
-import {
-  createKeyPairFromPrivateKeyBytes,
-  getAddressFromPublicKey,
-  getTransactionDecoder,
-  getTransactionEncoder,
-  partiallySignTransaction,
-} from "@solana/kit";
+import { createKeyPairFromPrivateKeyBytes, getAddressFromPublicKey } from "@solana/kit";
 import { DEMO_WALLET_NAME } from "./names";
 import type { AppWallet } from "./types";
 
@@ -45,9 +39,8 @@ export async function openDemoWallet(): Promise<AppWallet> {
     name: DEMO_WALLET_NAME,
     address: walletAddress,
     async signTransaction(transaction) {
-      const decoded = getTransactionDecoder().decode(transaction);
-      const signed = await partiallySignTransaction([keyPair], decoded);
-      return new Uint8Array(getTransactionEncoder().encode(signed));
+      const { signWithDemoKey } = await import("./demoSign");
+      return signWithDemoKey(keyPair, transaction);
     },
   };
 }

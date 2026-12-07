@@ -9,7 +9,7 @@ import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
-import { behind, type Landed } from "@/lib/loanModel";
+import { behind, type Landed } from "@/lib/loanModel/catchUp";
 import type { LoanRef } from "@/lib/loanRef";
 import { fetchLoanForCard } from "@/lib/loans";
 import { type Position, remembered } from "@/lib/pm/position";
@@ -17,24 +17,25 @@ import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { readMayLand } from "@/lib/readLanding";
 import { ripMark } from "@/lib/ripTiming";
 import { CARDS, cardPath } from "@/lib/routes";
+import { readSalePayout } from "@/lib/salePayout";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
-import { readSalePayout } from "@/lib/soldOnChain";
 import { parseTicketSelection } from "@/lib/ticketAddress";
 import { fetchCardInfo } from "@/lib/useYours";
 
-import { CardBets } from "./BetReceipt";
 import { Button } from "./Button";
 import { borrowWords } from "./borrowWords";
+import { CardBetsWhenAny } from "./CardBetsWhenAny";
 import { CardData } from "./CardData";
-import { CardWait } from "./CardWait";
+import { CardWait } from "./LazyCardWait";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
-import { SoldView } from "./SoldView";
 import { useWallet } from "./WalletContext";
 
 // Drawn only for a Card with a Loan.
 const LoanView = lazy(() => import("./LoanView").then((m) => ({ default: m.LoanView })));
+/** A sold Card's screen and its receipt, loaded only for a sold Card. */
+const SoldView = lazy(() => import("./SoldView").then((m) => ({ default: m.SoldView })));
 
 type Loaded =
   /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
@@ -362,19 +363,21 @@ function CardForViewer({
             setFailed(false);
             setLoadedNow({ kind: "loan", opened: { then } });
           }}
-          bets={<CardBets card={card} />}
+          bets={<CardBetsWhenAny card={card} />}
         />
       ) : loaded.kind === "sold" ? (
-        <SoldView
-          card={card}
-          name={loaded.name}
-          imageUrl={loaded.imageUrl}
-          received={loaded.received}
-          receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
-        >
-          <CardBets card={card} />
-          <CardData card={card} />
-        </SoldView>
+        <Suspense fallback={<SoldSkeleton lines={loaded.received === undefined ? 1 : 3} />}>
+          <SoldView
+            card={card}
+            name={loaded.name}
+            imageUrl={loaded.imageUrl}
+            received={loaded.received}
+            receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
+          >
+            <CardBetsWhenAny card={card} />
+            <CardData card={card} />
+          </SoldView>
+        </Suspense>
       ) : (
         <Suspense fallback={<CardScreenSkeleton label="Opening your Card" />}>
           <LoanView card={card} opened={loaded?.kind === "loan" ? loaded.opened : undefined} />

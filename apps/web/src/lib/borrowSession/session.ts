@@ -1,9 +1,9 @@
 import { drawFee } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import type { LimitsRead } from "../chain";
-import { describeError, type Reveal } from "../flow";
-import { followUpOf } from "../followUps";
-import type { Carry, Placed } from "../followUps/port";
+import { describeError } from "../errorWords";
+import type { Reveal } from "../flow";
+import { type Carry, followUpOf, type Placed } from "../followUps/port";
 import type { LoanRef } from "../loanRef";
 import type { BetFigures } from "../predictRun";
 import { createRunCore, type Run } from "../runCore";
@@ -11,7 +11,11 @@ import type { FollowUpKind, TicketChoice } from "../ticketChoice";
 import { type FailedWords, WAIT_STEPS, type WaitProgress, type WaitStep } from "../wait";
 import type { AppWallet } from "../wallet/types";
 import type { BorrowPorts } from "./ports";
-import { BorrowStop, drawFor, placeAfter, type RunHooks, type StopWhy } from "./run";
+import type { RunHooks } from "./run";
+import { BorrowStop, type StopWhy } from "./stop";
+
+/** The Borrow's own steps, loaded on the first press: opening a Card's screen only reads. */
+const steps = () => import("./run");
 
 /** The borrow a Player chose, and what it will owe. */
 export type About = { choice: TicketChoice; owed: bigint };
@@ -187,6 +191,7 @@ export function openBorrowSession(
 
   const follow = async (run: Run, hooks: RunHooks, about: About, after: Landed, again?: unknown) => {
     landed = after;
+    const { placeAfter } = await steps();
     const out = await placeAfter(ports, after.reveal, after, hooks, again as Carry<FollowUpKind>);
     if (!run.current()) return;
     if (!out.ok) {
@@ -256,6 +261,7 @@ export function openBorrowSession(
       async (run) => {
         const hooks = hooksFor(run, about, signer);
         try {
+          const { drawFor } = await steps();
           const after = await drawFor(ports, next.reveal, next, deposited, hooks);
           await follow(run, hooks, about, { ...after, reveal: next.reveal });
         } catch (e) {
@@ -270,12 +276,12 @@ export function openBorrowSession(
     const after = landed;
     const signer = wallet;
     if (!after || !signer) return;
-    const followUp = followUpOf(ports.followUps, after.choice);
     void core.begin(
       async (run) => {
         set({ at: "running", about, step: "place", wallet: false });
         const hooks = hooksFor(run, about, signer);
         try {
+          const followUp = followUpOf(await ports.followUps(), after.choice);
           if (!followUp.ownMoney) {
             const loan = await ports.card.loan(card).catch(() => undefined);
             if (loan?.state !== "drawn" || loan.loanNumber !== after.ref.loanNumber) {

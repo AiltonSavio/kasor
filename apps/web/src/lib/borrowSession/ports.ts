@@ -5,29 +5,15 @@ import { fetchBuyback } from "../cardData";
 import type { CustodyQuote } from "../cc";
 import { rpc, TransactionExpired } from "../chain";
 import { NETWORK } from "../config";
-import {
-  askPreflight,
-  type PreflightAnswer,
-  requestAttestedDraw,
-  requestCustodyQuote,
-  sendDraw,
-  signDraw,
-} from "../draw";
-import {
-  checkDrawTransaction,
-  type DrawCheck,
-  type DrawCheckDeps,
-  loadDrawCheckDeps,
-  type ShownDraw,
-} from "../drawCheck";
-import { type FollowUpExternals, type FollowUps, followUps } from "../followUps";
-import type { KeptAttempt, Network } from "../followUps/port";
+import type { PreflightAnswer, requestAttestedDraw } from "../draw";
+import type { DrawCheck, DrawCheckDeps, ShownDraw } from "../drawCheck";
+import type { FollowUpExternals } from "../followUps";
+import type { FollowUps, KeptAttempt, Network } from "../followUps/port";
 import type { LoanRef } from "../loanRef";
 import { type CardStandard, fetchLoanForCard, type OpenLoan } from "../loans";
 import { keptCustodyQuoteExpiry, type QuoteClock, realClock } from "../quoteWait";
 import { saveLoanReceipt } from "../receipts";
 import { ON_CHAIN_FAILURE } from "../rpcRetry";
-import { deposit } from "../txs";
 import { type CardInfo, fetchCardInfo } from "../useYours";
 import type { AppWallet } from "../wallet/types";
 
@@ -74,7 +60,8 @@ export type BorrowPorts = {
   };
   receipts: { borrowed: (ref: LoanRef, signature: string) => void };
   clock: QuoteClock;
-  followUps: FollowUps;
+  /** Every follow-up's adapter, loaded when a Borrow first needs one. */
+  followUps: () => Promise<FollowUps>;
 };
 
 async function windowEnd(card: string): Promise<Date | undefined> {
@@ -104,26 +91,45 @@ async function untilKnown(attempt: KeptAttempt, signal: AbortSignal, clock: Quot
   throw signal.reason;
 }
 
-/** The browser's ports: the app's own modules, the Player's RPC and Collector Crypt. */
+const attestation = () => import("../draw");
+const drawCheck = () => import("../drawCheck");
+
+/**
+ * The browser's ports: the app's own modules, the Player's RPC and Collector Crypt. What only a Borrow uses (asking the
+ * attestor, building, checking, signing and sending its transactions, the follow-ups) is loaded on its first call, so
+ * a Card's screen opens without it.
+ */
 export function browserPorts(
   over: Partial<BorrowPorts> & { externals?: FollowUpExternals } = {},
 ): BorrowPorts {
   const clock = over.clock ?? realClock;
+  let adapters: Promise<FollowUps> | undefined;
   return {
     network: NETWORK,
     card: { read: (card, player) => fetchCardInfo(card, player), windowEnd, loan: fetchLoanForCard },
-    attestor: { preflight: (ask) => askPreflight(ask), attest: requestAttestedDraw },
-    custody: { quote: requestCustodyQuote, keptExpiry: keptCustodyQuoteExpiry },
-    drawCheck: { load: loadDrawCheckDeps, check: checkDrawTransaction },
+    attestor: {
+      preflight: async (ask) => (await attestation()).askPreflight(ask),
+      attest: async (ask) => (await attestation()).requestAttestedDraw(ask),
+    },
+    custody: {
+      quote: async (card) => (await attestation()).requestCustodyQuote(card),
+      keptExpiry: keptCustodyQuoteExpiry,
+    },
+    drawCheck: {
+      load: async (card, standard) => (await drawCheck()).loadDrawCheckDeps(card, standard),
+      check: async (transaction, shown, deps) =>
+        (await drawCheck()).checkDrawTransaction(transaction, shown, deps),
+    },
     chain: {
-      deposit: (wallet, card, standard) => deposit(wallet, card, standard),
-      sign: signDraw,
-      send: sendDraw,
+      deposit: async (wallet, card, standard) => (await import("../txs")).deposit(wallet, card, standard),
+      sign: async (wallet, transaction) => (await attestation()).signDraw(wallet, transaction),
+      send: async (signed, lastValidBlockHeight) =>
+        (await attestation()).sendDraw(signed, lastValidBlockHeight),
       resolve: (attempt, signal) => untilKnown(attempt, signal, clock),
     },
     receipts: { borrowed: (ref, signature) => saveLoanReceipt(ref, "borrow", signature) },
     clock,
-    followUps: followUps(over.externals),
+    followUps: () => (adapters ??= import("../followUps").then((m) => m.followUps(over.externals))),
     ...over,
   };
 }

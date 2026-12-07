@@ -3,7 +3,8 @@
 import { HOME_MARKETS_WIDE, homeMarkets } from "@/lib/pm/homeMarkets";
 import { PREDICTIONS } from "@/lib/routes";
 import { Button } from "./Button";
-import { MarketCard, MarketCardSkeleton } from "./MarketCard";
+import { MarketCard } from "./MarketCard";
+import { MarketCardSkeleton } from "./MarketListSkeleton";
 import { NoMarkets } from "./NoMarkets";
 import { useHidden } from "./useHidden";
 import { useMarkets, useSecondTick } from "./useMarkets";

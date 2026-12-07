@@ -27,7 +27,7 @@ function tradeFailingOnce(log: string[]): FollowUp<"perps"> {
 describe("story 1: Ana's trade fails after the Draw landed", () => {
   it("offers the trade again, and again runs the trade only, after one check that the Loan is still drawn under the same Loan number", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = tradeFailingOnce(f.log);
+    f.adapters.perps = tradeFailingOnce(f.log);
     const ana = fakeWallet();
     const session = openBorrowSession(CARD, f.ports, ana.wallet);
     await until(session, (s) => s.at === "idle");
@@ -61,7 +61,7 @@ describe("story 1: Ana's trade fails after the Draw landed", () => {
 
   it("lands on the Card instead when the Loan is no longer drawn under that Loan number", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = tradeFailingOnce(f.log);
+    f.adapters.perps = tradeFailingOnce(f.log);
     const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow(TRADE));
@@ -109,7 +109,7 @@ function betInTheDraw(log: string[]): FollowUp<"pm"> {
 describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
   it("keeps the pending bet before the send, waits as unconfirmed, and finishes when the chain shows it landed", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = betInTheDraw(f.log);
+    f.adapters.pm = betInTheDraw(f.log);
     f.sendWill("lost");
     const session = openBorrowSession(CARD, f.ports, fakeWallet(BEN).wallet);
     await until(session, (s) => s.at === "idle");
@@ -123,7 +123,7 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
 
   it("stops with Continue when the chain shows it did not land, and the pending bet is forgotten", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = betInTheDraw(f.log);
+    f.adapters.pm = betInTheDraw(f.log);
     f.sendWill("lost");
     const session = openBorrowSession(CARD, f.ports, fakeWallet(BEN).wallet);
     await until(session, (s) => s.at === "idle");
@@ -140,7 +140,7 @@ describe("story 2: Ben's bet rides in the Draw and its answer is lost", () => {
 
   it("Back while it is unconfirmed lands on the Card, which checks with Solana; the pending bet stays kept", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = betInTheDraw(f.log);
+    f.adapters.pm = betInTheDraw(f.log);
     f.sendWill("lost");
     const session = openBorrowSession(CARD, f.ports, fakeWallet(BEN).wallet);
     await until(session, (s) => s.at === "idle");
@@ -266,7 +266,7 @@ describe("story 5: the wallet changes account mid-run", () => {
 
   it("lets go of a Borrow stopped after its Draw, so the new account never tries the old Loan's trade", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = tradeFailingOnce(f.log);
+    f.adapters.perps = tradeFailingOnce(f.log);
     const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
@@ -392,7 +392,7 @@ describe("a question about moved terms", () => {
 
   it("waits for the Player; no takes them back to the ticket with nothing signed", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = asksFirst(f.log);
+    f.adapters.perps = asksFirst(f.log);
     const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
@@ -410,7 +410,7 @@ describe("a question about moved terms", () => {
 
   it("leaving counts as no", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = asksFirst(f.log);
+    f.adapters.perps = asksFirst(f.log);
     const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
@@ -422,7 +422,7 @@ describe("a question about moved terms", () => {
 
   it("yes goes on to the Deposit", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = asksFirst(f.log);
+    f.adapters.perps = asksFirst(f.log);
     const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
@@ -474,7 +474,7 @@ describe("where leave lands", () => {
 
   it("on the Loan once the Draw landed, with the exit the Player pressed", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = tradeFailingOnce(f.log);
+    f.adapters.perps = tradeFailingOnce(f.log);
     const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
     await until(session, (s) => s.at === "idle");
     session.act(borrow());
@@ -542,7 +542,7 @@ describe("a borrow that stopped after the Deposit goes on in place", () => {
 describe("a trade's Draw whose answer was lost", () => {
   it("waits as unconfirmed like every Borrow, and opens the trade once the chain shows the Draw landed", async () => {
     const f = fakePorts();
-    f.ports.followUps.perps = {
+    f.adapters.perps = {
       after: async ({ ref }) => {
         f.log.push(`trade on Loan ${ref.loanNumber}`);
         return { ok: true, placed: { trade: SIMULATED } };

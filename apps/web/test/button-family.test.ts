@@ -166,7 +166,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "an invisible hit area laid over the Card image",
   },
-  "components/CardZoom.tsx card-lightbox-close": { count: 1, reason: "the lightbox's icon-only close cross" },
+  "components/CardLightbox.tsx card-lightbox-close": {
+    count: 1,
+    reason: "the lightbox's icon-only close cross",
+  },
   "components/TokenPaySheet.tsx tp-row": {
     count: 1,
     reason: "a token choice drawn as a list row with its value and verdict",

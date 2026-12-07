@@ -141,7 +141,7 @@ describe("a Borrow that opens a new Pack Split (two approvals)", () => {
   it("borrows to the wallet with a plain Draw, then opens the split holding the answer", async () => {
     const { f, asked, checked } = watched();
     const open = externals();
-    f.ports.followUps.newSplit = newSplit(open.deps);
+    f.adapters.newSplit = newSplit(open.deps);
     const session = await start(f, OPENING);
     await until(session, (s) => s.at === "running" && s.step === "place");
     await f.clock.advance(SEAT_STEP_MS);
@@ -155,7 +155,7 @@ describe("a Borrow that opens a new Pack Split (two approvals)", () => {
     const { f } = watched();
     const open = externals();
     open.prepare.mockRejectedValueOnce(new Error("User rejected the request."));
-    f.ports.followUps.newSplit = newSplit(open.deps);
+    f.adapters.newSplit = newSplit(open.deps);
     const session = await start(f, OPENING);
     const stopped = await until(session, (s) => s.at === "stopped");
     expect(stopped).toMatchObject({ borrowed: true, why: "failed", again: true, step: "place" });
@@ -174,7 +174,7 @@ describe("a Borrow that opens a new Pack Split (two approvals)", () => {
   it("leaves a Draw whose answer was lost unconfirmed: the Loan may be open, its money in the wallet", async () => {
     const { f } = watched();
     const open = externals();
-    f.ports.followUps.newSplit = newSplit(open.deps);
+    f.adapters.newSplit = newSplit(open.deps);
     f.ports.chain.send = async () => {
       throw new Error("RPC answered 502");
     };

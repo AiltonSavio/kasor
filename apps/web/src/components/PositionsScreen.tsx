@@ -6,7 +6,7 @@ import type { Market } from "@/lib/pm/market";
 import type { HeldWorldBet } from "@/lib/pm/worldBets";
 import { PREDICTIONS } from "@/lib/routes";
 import { Button } from "./Button";
-import { MarketCardSkeleton } from "./MarketCard";
+import { MarketCardSkeleton } from "./MarketListSkeleton";
 import { HoldingCard } from "./PmWalletPositions";
 import { SimulatedPositionCard } from "./SimulatedPositionCard";
 import type { WalletHoldings } from "./useWalletHoldings";

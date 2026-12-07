@@ -1,4 +1,4 @@
-import { isSolanaError, type Signature } from "@solana/kit";
+import type { Signature } from "@solana/kit";
 import {
   type BuybackAvailability,
   type Card,
@@ -11,8 +11,9 @@ import {
   parseOpenPack,
   parseSubmit,
 } from "./cc";
-import { confirmSignature, fromBase64, NotSent, toBase64 } from "./chain";
+import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, NETWORK, PACK_TYPES } from "./config";
+import { SalePriceChanged } from "./errorWords";
 import { holderKey } from "./holderKey";
 import { packInSentence } from "./packNames";
 import type { Pack } from "./packs";
@@ -21,18 +22,7 @@ import { LAST_STILL_OPENING } from "./purchaseWords";
 import { currentReferral } from "./referral";
 import { warmCardImage } from "./rip3d/cardImage";
 import { ripMark } from "./ripTiming";
-import {
-  CONNECTION_LOST,
-  connectionLost,
-  DECLINED,
-  FUNDS_LOST,
-  GENERIC_FAILURE,
-  NETWORK_BUSY,
-  phoneWalletFailureWords,
-  rpcTurnedAway,
-  SendMaybeLanded,
-  walletDeclined,
-} from "./rpcRetry";
+import { connectionLost, SendMaybeLanded } from "./rpcRetry";
 import type { AppWallet } from "./wallet/types";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -332,15 +322,6 @@ export async function ripPackDirect(
   };
 }
 
-export class SalePriceChanged extends Error {
-  constructor(readonly offered: bigint) {
-    super(
-      "Collector Crypt's price for this Card has changed. Nothing was sold. Check the new price and try again.",
-    );
-    this.name = "SalePriceChanged";
-  }
-}
-
 export async function sellCard(
   wallet: AppWallet,
   cardAddress: string,
@@ -354,54 +335,6 @@ export async function sellCard(
   if (atLeast !== undefined && refund < atLeast) throw new SalePriceChanged(refund);
   const signature = await signAndSubmit(wallet, transaction);
   return { signature, refund };
-}
-
-function foreignError(error: unknown): boolean {
-  return (
-    !(error instanceof Error) ||
-    error instanceof TypeError ||
-    error instanceof SyntaxError ||
-    error instanceof RangeError ||
-    error instanceof ReferenceError ||
-    (typeof DOMException !== "undefined" && error instanceof DOMException) ||
-    isSolanaError(error)
-  );
-}
-
-export const TOO_MANY = "Too many requests right now. Wait a moment and try again.";
-
-export const COLLECTOR_TROUBLE = "Collector Crypt did not answer properly. Try again in a moment.";
-
-const CC_DEVELOPER_STRING =
-  /^(unexpected\b|(generatePack|submitTransaction|openPack|buyback)[\w/]*\s+(failed|returned no|response))/i;
-
-/** The words for a failure this app can name; undefined for one it cannot (a thrown value, a browser or RPC error). */
-export function knownErrorWords(error: unknown): string | undefined {
-  if (error instanceof NotSent) return knownErrorWords(error.cause);
-  if (error instanceof SendMaybeLanded) return error.message;
-  if (walletDeclined(error)) return DECLINED;
-  const phoneWords = phoneWalletFailureWords(error);
-  if (phoneWords) return phoneWords;
-  if (error instanceof CcError && error.machineEmpty) return "The pack machine is empty. Try again later.";
-  if (rpcTurnedAway(error)) return NETWORK_BUSY;
-  if (connectionLost(error)) return CONNECTION_LOST;
-  if (error instanceof CcError && error.status === 429) return TOO_MANY;
-  if (error instanceof CcError && (CC_DEVELOPER_STRING.test(error.message) || error.fromCollectorCrypt)) {
-    if (error.fromCollectorCrypt) console.error(error.message);
-    return COLLECTOR_TROUBLE;
-  }
-  return foreignError(error) ? undefined : (error as Error).message;
-}
-
-export function describeError(error: unknown): string {
-  const known = knownErrorWords(error);
-  if (known !== undefined) return known;
-  console.error(error);
-  return GENERIC_FAILURE;
-}
-
-export function describeFundsError(error: unknown): string {
-  return error instanceof SendMaybeLanded ? FUNDS_LOST : describeError(error);
 }
 
 export function refusalMessage(refusal: "empty" | "off", packName: string): string {

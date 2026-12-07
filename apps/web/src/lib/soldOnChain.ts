@@ -1,18 +1,8 @@
 import { findClaimTokenAddress } from "@kasor/sdk";
 import type { Address, Signature } from "@solana/kit";
 import { rpc } from "./chain";
-import { readWalletPayout } from "./claimRead";
 import { USDC_MINT } from "./config";
 import { exitFromLogs } from "./exit";
-import { browserStore, recordSalePayout, type SoldRecord } from "./history";
-
-export async function readSalePayout(sale: SoldRecord, wallet: Address): Promise<bigint | undefined> {
-  if (sale.refund !== undefined) return BigInt(sale.refund);
-  if (!sale.signature) return undefined;
-  const amount = await readWalletPayout(sale.signature, wallet);
-  if (amount !== undefined) recordSalePayout(browserStore(), wallet, sale.card, sale.signature, amount);
-  return amount;
-}
 
 export type SettledSale = { card: string; price: bigint; received: bigint; at: number; signature?: string };
 

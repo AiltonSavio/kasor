@@ -1,7 +1,7 @@
 import type { Reveal } from "@/lib/flow";
 import type { TicketSelection } from "@/lib/ticketAddress";
 import { GlowSlab } from "./GlowSlab";
-import { TicketMarketList } from "./PredictionsBoard";
+import { TicketMarketList } from "./MarketListSkeleton";
 import { Skeleton, SkLine } from "./Skeletons";
 
 /**

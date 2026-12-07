@@ -1,6 +1,6 @@
 import { approvalLine } from "./approval";
 import { sendAndConfirm } from "./chain";
-import { describeError } from "./flow";
+import { describeError } from "./errorWords";
 import { getMarket, type LiveMarket, postClaim, postExecute, postOrder } from "./predict/api";
 import { fetchQuote } from "./predict/client";
 import type { PredictChoice, PredictOption } from "./predict/markets";

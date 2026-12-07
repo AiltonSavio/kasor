@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { flipTransform } from "../src/lib/cardZoom";
 
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-const zoom = readFileSync(new URL("../src/components/CardZoom.tsx", import.meta.url), "utf8");
+const zoom = ["CardZoom.tsx", "CardLightbox.tsx"]
+  .map((file) => readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8"))
+  .join("\n");
 
 describe("a tapped Card opens large, as the same object moving", () => {
   it("starts drawn over the small Card: centre on centre, scaled down by width", () => {

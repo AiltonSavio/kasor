@@ -2,7 +2,7 @@
 // adapter wraps the protocol's error in a plain Error (`new Error(message, { cause })`); its own words name websockets and
 // ports, so none of them reaches the screen.
 import { describe, expect, it } from "vitest";
-import { describeError } from "../src/lib/flow";
+import { describeError } from "../src/lib/errorWords";
 import { DECLINED, NO_PHONE_WALLET, PHONE_WALLET_UNREACHABLE } from "../src/lib/rpcRetry";
 
 function fromAdapter(name: string, code: string | number, message: string): Error {

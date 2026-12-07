@@ -58,7 +58,7 @@ const labels = (s: BorrowState) => view(s).buttons.map((b) => b.label);
 
 async function stoppedAfterDeposit(arrange: (f: ReturnType<typeof fakePorts>) => void, choice = BET) {
   const f = fakePorts();
-  f.ports.followUps.pm = betInTheDraw();
+  f.adapters.pm = betInTheDraw();
   arrange(f);
   const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
   await until(session, (s) => s.at === "idle");
@@ -110,7 +110,7 @@ describe("a Card-funded bet that fails once the Card is held (the hosted run of 
 
   it("Ben presses Continue with the Card held and the payout has moved: the same words, not the bare refusal", async () => {
     const f = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
-    f.ports.followUps.pm = betInTheDraw({
+    f.adapters.pm = betInTheDraw({
       check: async () => ({ ok: false, message: new PayoutChanged().message, chooseAgain: true }),
     });
     const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
@@ -184,7 +184,7 @@ describe("no failure after Secure your Card falls to the generic text", () => {
     [
       "the bet cannot be checked",
       (f) => {
-        f.ports.followUps.pm = betInTheDraw({
+        f.adapters.pm = betInTheDraw({
           rider: {
             ask: () => ({}),
             expect: async () => {
@@ -225,7 +225,7 @@ describe("no failure after Secure your Card falls to the generic text", () => {
 
   it("the bet's own check fails on Continue, with the Card already held", async () => {
     const f = fakePorts({ loan: { state: "deposited", player: ANA, loanNumber: 7n } as never });
-    f.ports.followUps.pm = betInTheDraw({
+    f.adapters.pm = betInTheDraw({
       check: async () => {
         throw foreign();
       },

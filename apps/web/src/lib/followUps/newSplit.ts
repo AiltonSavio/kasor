@@ -7,7 +7,7 @@ import {
   sendAndConfirm,
   transactionSignature,
 } from "../chain";
-import { describeError } from "../flow";
+import { describeError } from "../errorWords";
 import { prepareOpenSplit } from "../packSplit/client";
 import { formatPrice } from "../packSplit/view";
 import type { FailedWords, WaitProgress } from "../wait";

@@ -1,6 +1,6 @@
 import { PRODUCT_NAME } from "./brand";
+import { WRITTEN_STORIES } from "./guideOffer";
 import type { StoryId } from "./guideState";
-import { STORIES } from "./guideStories";
 import type { Hidden } from "./hidden";
 import { destinations } from "./navigation";
 import { TERMS, TERMS_RISKS } from "./routes";
@@ -26,7 +26,7 @@ const STORY_NAMES: Record<StoryId, string> = {
 /** One "How it works" link per story the Player can see, in the footer and on the Terms page. */
 export function guideLinks(hidden: Hidden[] = []): Extract<FooterItem, { kind: "story" }>[] {
   return (Object.keys(STORY_NAMES) as StoryId[])
-    .filter((story) => STORIES[story] && !hidden.some((h) => h === story))
+    .filter((story) => WRITTEN_STORIES.includes(story) && !hidden.some((h) => h === story))
     .map((story) => ({ kind: "story", label: `How it works: ${STORY_NAMES[story]}`, story }));
 }
 

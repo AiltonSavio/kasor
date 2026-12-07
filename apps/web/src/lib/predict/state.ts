@@ -112,3 +112,13 @@ export function betState(input: {
     claim: position.claimed ? "claimed" : position.claimable ? "claim-needed" : "waiting",
   };
 }
+
+/** A bet with nothing left to happen: lost, cancelled, failed, or won and claimed. */
+export function betIsOver(state: BetState): boolean {
+  return (
+    state.kind === "lost" ||
+    state.kind === "cancelled" ||
+    state.kind === "failed" ||
+    (state.kind === "won" && state.claim === "claimed")
+  );
+}

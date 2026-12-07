@@ -14,8 +14,9 @@ import { Button } from "./Button";
 import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
 import { PackFacts } from "./PackFacts";
+import { SplitPanelSkeleton } from "./PackSkeletons";
 import { SiteHeader } from "./SiteHeader";
-import { Skeleton, SkLine, SplitPanelSkeleton } from "./Skeletons";
+import { Skeleton, SkLine } from "./Skeletons";
 import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
 

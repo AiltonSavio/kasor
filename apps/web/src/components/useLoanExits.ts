@@ -3,10 +3,10 @@
 import { address } from "@solana/kit";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { sendAndConfirmFailure } from "@/lib/errors";
+import { describeError } from "@/lib/errorWords";
 import { fetchExitOf } from "@/lib/exit";
 import { KEEP_EXIT_READS_MS } from "@/lib/exitReads";
 import { playerSettle, reclaimWithDebt, repayWithSwap, swapRepayBytes, warmExit } from "@/lib/exits";
-import { describeError } from "@/lib/flow";
 import { recordSold } from "@/lib/history";
 import type { EndedHere, ExitIntent, ExitKind, LoanPorts, LoanScreen, Offer } from "@/lib/loanModel";
 import type { LoanModel } from "@/lib/loanModel/runner";

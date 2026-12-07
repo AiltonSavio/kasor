@@ -118,6 +118,11 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
     draw: {} as never,
     swap: { table: "Table1111111111111111111111111111111111111" },
   });
+  // The real adapters, with nothing that leaves the test: the market's price is a fixed $150.
+  const adapters: FollowUps = {
+    ...followUps({ perps: { price: async () => 150_000_000n } }),
+    ...over.followUps,
+  };
   const ports: BorrowPorts = {
     network: "devnet",
     card: {
@@ -195,14 +200,12 @@ export function fakePorts(over: { followUps?: Partial<FollowUps>; loan?: OpenLoa
     },
     receipts: { borrowed: () => log.push("borrow receipt") },
     clock,
-    // The real adapters, with nothing that leaves the test: the market's price is a fixed $150.
-    followUps: {
-      ...followUps({ perps: { price: async () => 150_000_000n } }),
-      ...over.followUps,
-    },
+    followUps: async () => adapters,
   };
   return {
     ports,
+    /** The adapters the ports hand out; a test swaps one in place. */
+    adapters,
     log,
     clock,
     loans,

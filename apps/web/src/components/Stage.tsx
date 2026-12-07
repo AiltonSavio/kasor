@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { BackToCards } from "./BackToCards";
 import { Floor } from "./Floor";
-import { TickerRing } from "./TickerRing";
+
+const TickerRing = lazy(() => import("./TickerRing").then((m) => ({ default: m.TickerRing })));
 
 export function Stage({
   children,
@@ -21,7 +22,11 @@ export function Stage({
       <div className={compact ? "stage-slab" : "stage-slab has-ring"}>
         {children}
         {badge}
-        {compact ? null : <TickerRing />}
+        {compact ? null : (
+          <Suspense fallback={null}>
+            <TickerRing />
+          </Suspense>
+        )}
       </div>
     </div>
   );

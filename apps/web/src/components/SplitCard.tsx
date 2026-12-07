@@ -7,7 +7,7 @@ import type { QuestionPrices } from "@/lib/packSplit/types";
 import { SPLIT_CARD_ART, splitCardArt, splitCardLine } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { splitPackPath } from "@/lib/routes";
-import { SplitCardSkeleton } from "./Skeletons";
+import { SplitCardSkeleton } from "./PackSkeletons";
 
 type Pictured = { address: string; image?: string };
 

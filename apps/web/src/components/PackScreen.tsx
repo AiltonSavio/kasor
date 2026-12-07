@@ -13,9 +13,9 @@ import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
 import { PackFacts } from "./PackFacts";
+import { PacksSkeleton } from "./PackSkeletons";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
-import { PacksSkeleton } from "./Skeletons";
 import { SplitCard } from "./SplitCard";
 import { WhatsInside } from "./WhatsInside";
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { guideSteps } from "../src/lib/guideSteps";
-import { STORIES, storyForPath, storyToOffer } from "../src/lib/guideStories";
+import { storyForPath, storyToOffer, WRITTEN_STORIES } from "../src/lib/guideOffer";
+import type { StoryId } from "../src/lib/guideState";
+import { STORIES } from "../src/lib/guideStories";
 
-const allWritten = { borrow: guideSteps, predictions: guideSteps, split: guideSteps };
+const allWritten: StoryId[] = ["borrow", "predictions", "split"];
 
 describe("which story How it works opens (ticket 103)", () => {
   it("on a Predictions screen, the Predictions story: the list and a bet's own screen", () => {
@@ -28,8 +29,8 @@ describe("which story How it works opens (ticket 103)", () => {
       expect(storyForPath(path, allWritten), path).toBe("borrow");
   });
   it("Borrow while a feature's story is not written yet", () => {
-    expect(storyForPath("/predictions", { borrow: guideSteps })).toBe("borrow");
-    expect(storyForPath("/splits/JCx9abc", { borrow: guideSteps })).toBe("borrow");
+    expect(storyForPath("/predictions", ["borrow"])).toBe("borrow");
+    expect(storyForPath("/splits/JCx9abc", ["borrow"])).toBe("borrow");
   });
   it("with today's stories, Predictions and Pack Split screens open their own (ticket 104)", () => {
     expect(storyForPath("/predictions")).toBe("predictions");
@@ -60,5 +61,11 @@ describe("the story offered the first time a feature is opened (ticket 104)", ()
   it("never Borrow on opening a screen: Borrow is offered before the first purchase", () => {
     for (const path of ["/", "/packs/pokemon_50", "/cards", "/cards/abc", "/terms"])
       expect(storyToOffer(path, none), path).toBeUndefined();
+  });
+});
+
+describe("the names of the written stories", () => {
+  it("are the stories that have steps, so the footer and the offer on arrival name each written story", () => {
+    expect([...WRITTEN_STORIES].sort()).toEqual(Object.keys(STORIES).sort());
   });
 });

@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
 import { readWalletPayout } from "../src/lib/claimRead";
-import { type Reveal, SalePriceChanged } from "../src/lib/flow";
+import { SalePriceChanged } from "../src/lib/errorWords";
+import type { Reveal } from "../src/lib/flow";
 import { browserStore, recordSold, soldRecord } from "../src/lib/history";
 import { loadReceipt } from "../src/lib/receipts";
 import { SendMaybeLanded } from "../src/lib/rpcRetry";
@@ -13,6 +14,7 @@ import { fakePorts, flush } from "./helpers/borrow-ports";
 const REAL_SIGNATURE =
   "5ysNjYkz8CChxyYxt92xwHeU5sUWWoThEbs2V2J6AmQiG8vbvaqKDnE2gF6GrmeKJSFHGAq19F3g1f3ZY5BGNKem";
 const hoisted = vi.hoisted(() => ({
+  sellCalls: 0,
   sales: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void; wallet: unknown }[],
   signFirst: false,
   signs: [] as ((bytes: Uint8Array) => void)[],
@@ -21,6 +23,7 @@ const hoisted = vi.hoisted(() => ({
 vi.mock("../src/lib/flow", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/flow")>()),
   sellCard: vi.fn(async (wallet: { signTransaction: (b: Uint8Array) => Promise<Uint8Array> }) => {
+    hoisted.sellCalls += 1;
     if (hoisted.signFirst) hoisted.submitted.push(await wallet.signTransaction(new Uint8Array([1])));
     return new Promise((resolve, reject) => {
       hoisted.sales.push({ resolve, reject, wallet });
@@ -84,7 +87,12 @@ const press = async (label: string) => {
   if (!b) throw new Error(`no ${label} button: ${text()}`);
   await act(async () => b.click());
 };
-const sell = () => act(async () => (document.querySelector(".sell") as HTMLButtonElement).click());
+/** Presses Sell, which loads its sending code on the press, and waits for the sale to start. */
+const sell = async () => {
+  const before = hoisted.sellCalls;
+  await act(async () => (document.querySelector(".sell") as HTMLButtonElement).click());
+  await act(() => vi.waitFor(() => expect(hoisted.sellCalls).toBeGreaterThan(before)));
+};
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
@@ -148,7 +156,7 @@ describe("Sell on the wait", () => {
   });
 
   it("opening a sold Card or Your Cards repairs a missing payout by the saved signature", async () => {
-    const { readSalePayout } = await import("../src/lib/soldOnChain");
+    const { readSalePayout } = await import("../src/lib/salePayout");
     const owner = "11111111111111111111111111111111" as never;
     const pending = { card: REVEAL.card.address, name: "Shanks", at: 10, signature: REAL_SIGNATURE };
     recordSold(browserStore(), owner, pending);

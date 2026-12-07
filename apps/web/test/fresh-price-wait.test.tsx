@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { borrowWords, type WaitingState } from "../src/components/borrowWords";
-import { CardWait, useSecondTick } from "../src/components/CardWait";
+import { CardWait } from "../src/components/CardWait";
+import { useSecondTick } from "../src/components/useSecondTick";
 
 vi.mock("../src/components/CardImage", () => ({ CardImage: () => <div className="card-image" /> }));
 

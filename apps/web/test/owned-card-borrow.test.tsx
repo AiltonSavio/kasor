@@ -112,8 +112,13 @@ const press = async (label: string | RegExp) => {
   await act(async () => b.click());
   await flush();
 };
-/** Approves the wallet's next pending signature. */
+/** Approves the wallet's next pending signature, once the Borrow's code has loaded and asked. */
 const approve = async () => {
+  await act(() =>
+    vi.waitFor(() => {
+      if (hoisted.signs.length === 0) throw new Error("the wallet was not asked");
+    }),
+  );
   const sign = hoisted.signs.shift();
   if (!sign) throw new Error("the wallet was not asked");
   await act(async () => sign(new Uint8Array([7])));
@@ -232,7 +237,7 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
   });
 
   it("leaving during the follow-up's approval lands on the Loan, which has paid out", async () => {
-    f.ports.followUps.pm = betWith(async ({ wallet, progress }) => {
+    f.adapters.pm = betWith(async ({ wallet, progress }) => {
       progress({ step: "place", approving: true });
       await wallet.signTransaction(new Uint8Array([3]));
       return { ok: true, placed: {} };
@@ -400,10 +405,10 @@ describe("the borrow result", () => {
   ] as const)(
     "after %s, announces %s once and waits for %s",
     async (button, after, result, action, destination) => {
-      f.ports.followUps.perps = {
+      f.adapters.perps = {
         after: async () => ({ ok: true, placed: { trade: { market: "SOL" } as never } }),
       };
-      f.ports.followUps.pm = betWith(after);
+      f.adapters.pm = betWith(after);
       let attest: () => void = () => {};
       const answer = new Promise<void>((resolve) => {
         attest = resolve;
@@ -443,7 +448,7 @@ describe("the borrow result", () => {
 
 describe("a borrow and bet whose answer was lost", () => {
   it("is not called a failure, and Back reads the Card again without offering it as deposited", async () => {
-    f.ports.followUps.pm = betWith();
+    f.adapters.pm = betWith();
     f.sendWill("lost");
     await show();
     await startBorrow("Place bet");
@@ -478,7 +483,7 @@ describe("terms that moved after the Deposit", () => {
 describe("a bet whose order fills at once", () => {
   it("does not say it is waiting for the order to fill", async () => {
     // A round market's bet fills when it is placed: well after the screen opened.
-    f.ports.followUps.pm = betWith(async () => ({
+    f.adapters.pm = betWith(async () => ({
       ok: true,
       placed: {
         bet: {

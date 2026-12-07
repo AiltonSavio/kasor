@@ -58,7 +58,7 @@ export function ConnectDialog() {
         chooseWallet(await connector());
       } catch (e) {
         if (stepAside) await phoneWalletPromptsClosed();
-        setError((await import("@/lib/flow")).describeError(e));
+        setError((await import("@/lib/errorWords")).describeError(e));
         if (stepAside) openConnect();
       } finally {
         setBusy(false);
@@ -92,7 +92,7 @@ export function ConnectDialog() {
       }
     } catch (e) {
       setStarterFor(undefined);
-      setError((await import("@/lib/flow")).describeError(e));
+      setError((await import("@/lib/errorWords")).describeError(e));
     } finally {
       setBusy(false);
     }

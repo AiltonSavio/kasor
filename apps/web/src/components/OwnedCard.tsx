@@ -7,8 +7,8 @@ import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
-import { reclaimUndrawn } from "@/lib/exits";
-import { describeError, type Reveal, SalePriceChanged, sellCard } from "@/lib/flow";
+import { describeError, SalePriceChanged } from "@/lib/errorWords";
+import type { Reveal } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
@@ -30,21 +30,22 @@ import { handOverToCard, handOverToLoan } from "@/lib/wait";
 import { ActionWait } from "./ActionWait";
 import { Button } from "./Button";
 import { type BorrowView, borrowWords, isWaiting } from "./borrowWords";
-import { CardWait, useSecondTick } from "./CardWait";
 import { HeldCard } from "./HeldCard";
+import { CardWait } from "./LazyCardWait";
 import { OwnedScreen } from "./OwnedScreen";
-import { CardScreenSkeleton } from "./Skeletons";
-import { SoldView } from "./SoldView";
+import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { TicketSkeleton } from "./TicketSkeleton";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useBorrowSession } from "./useBorrowSession";
 import { useReceipt } from "./useReceipt";
+import { useSecondTick } from "./useSecondTick";
 import { useWallet } from "./WalletContext";
 
 // Drawn only after the Player opens a ticket or confirms a bet, so a Card opens without their code.
 const TradeTicket = lazy(() => import("./TradeTicket").then((m) => ({ default: m.TradeTicket })));
 const SeatTicket = lazy(() => import("./SeatTicket").then((m) => ({ default: m.SeatTicket })));
 const BetConfirm = lazy(() => import("./BetConfirm").then((m) => ({ default: m.BetConfirm })));
+const SoldView = lazy(() => import("./SoldView").then((m) => ({ default: m.SoldView })));
 
 export function OwnedCard({
   reveal,
@@ -195,6 +196,7 @@ export function OwnedCard({
         async (report) => {
           setError(undefined);
           try {
+            const { sellCard } = await import("@/lib/flow");
             const { signature } = await sellCard(watchApproval(wallet, report), card, reveal.buyback);
             saveReceipt(card, "sale", signature);
             recordSold(browserStore(), wallet.address, {
@@ -248,6 +250,7 @@ export function OwnedCard({
     setError(undefined);
     try {
       const loan = await fetchLoanForCard(address(card));
+      const { reclaimUndrawn } = await import("@/lib/exits");
       const signature = await reclaimUndrawn(wallet, address(card));
       if (loan) saveLoanReceipt(refOf(loan), "takeback", signature);
       await onChanged();
@@ -340,13 +343,15 @@ export function OwnedCard({
 
   if (screen === "sold") {
     return (
-      <SoldView
-        card={reveal.card.address}
-        name={reveal.card.name}
-        imageUrl={reveal.card.imageUrl}
-        received={sold}
-        receipt={soldReceipt}
-      />
+      <Suspense fallback={<SoldSkeleton lines={sold === undefined ? 1 : 3} />}>
+        <SoldView
+          card={reveal.card.address}
+          name={reveal.card.name}
+          imageUrl={reveal.card.imageUrl}
+          received={sold}
+          receipt={soldReceipt}
+        />
+      </Suspense>
     );
   }
 

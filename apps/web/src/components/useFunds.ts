@@ -49,7 +49,7 @@ export function useFunds(active = true) {
       setReads((was) => (was?.error ? { error: was.error } : undefined));
       notifyFunded();
     } catch (e) {
-      const { describeFundsError } = await import("@/lib/flow");
+      const { describeFundsError } = await import("@/lib/errorWords");
       setError(describeFundsError(e));
     } finally {
       setBusy(false);

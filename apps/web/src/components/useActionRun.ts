@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { describeError } from "@/lib/flow";
+import { describeError } from "@/lib/errorWords";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { createRunCore, guardWallet, RunLeft } from "@/lib/runCore";
 import { type RunKind, type RunState, runDots, runReduce, startRun } from "@/lib/runWait";

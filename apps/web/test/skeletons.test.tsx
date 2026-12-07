@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { PackPageSkeleton, PacksSkeleton } from "../src/components/PackSkeletons";
 import {
   CardScreenSkeleton,
   ChartSkeleton,
   GridSkeleton,
-  PackPageSkeleton,
-  PacksSkeleton,
   SoldSkeleton,
   YoursSkeleton,
 } from "../src/components/Skeletons";

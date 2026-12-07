@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CcError } from "../src/lib/cc";
-import { COLLECTOR_TROUBLE, describeError, describeFundsError, TOO_MANY } from "../src/lib/flow";
+import { COLLECTOR_TROUBLE, describeError, describeFundsError, TOO_MANY } from "../src/lib/errorWords";
 import {
   CONNECTION_LOST,
   DECLINED,

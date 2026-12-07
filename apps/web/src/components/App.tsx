@@ -15,9 +15,9 @@ import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
 import { readClaimBalance } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
+import { describeError } from "@/lib/errorWords";
 import {
   awaitVerdict,
-  describeError,
   NOTHING_PAID,
   nextInCategory,
   PackStillOpening,

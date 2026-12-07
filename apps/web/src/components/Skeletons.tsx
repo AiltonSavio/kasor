@@ -8,7 +8,6 @@ import { Button, buttonClass } from "./Button";
 import { CardStage } from "./CardStage";
 import { PinnedBar } from "./PinnedBar";
 import { SaleSeal } from "./Seal";
-import { VaultStage } from "./VaultStage";
 
 export const STILL_LOADING_MS = 8000;
 
@@ -24,7 +23,7 @@ export function SkLine({ width, className }: { width: string; className?: string
   );
 }
 
-function SkInfo() {
+export function SkInfo() {
   return (
     <span className="info">
       <Skeleton className="info-btn sk-icon" />
@@ -57,7 +56,7 @@ const Status = ({ children }: { children: string }) => (
 
 const PLACES = ["p0", "p1", "p2", "p3", "p4", "p5"] as const;
 
-function Busy({
+export function Busy({
   label,
   onRetry,
   className,
@@ -74,162 +73,6 @@ function Busy({
       <StillLoading {...(onRetry ? { onRetry } : {})} />
       {children}
     </div>
-  );
-}
-
-function PackSlot({ neighbour }: { neighbour?: boolean }) {
-  return (
-    <div className={neighbour ? "carousel-item sk-neighbour" : "carousel-item"}>
-      <div className={neighbour ? "pack-lift" : "pack-lift selected"}>
-        <div className="vault-case">
-          <div className="vault-pack">
-            <Skeleton className="sk-pack" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function OddsSkeleton() {
-  return (
-    <div className="inside">
-      <p className="muted inside-line">
-        <SkLine width="8.5em" />
-        <SkInfo />
-      </p>
-      <ul className="odds-tiles">
-        {[0, 1, 2, 3].map((i) => (
-          <li key={i} className="odds-tile">
-            <span className="odds-name">
-              <SkLine width="5em" />
-            </span>
-            <span className="odds-pct">
-              <SkLine width="2em" />
-            </span>
-            <span className="odds-range">
-              <SkLine width="6em" />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export function SplitCardSkeleton() {
-  return (
-    <div className="split-card" role="status" aria-label="Loading split options" aria-busy="true">
-      <span className="split-card-text">
-        <span className="split-card-title">
-          <SkLine width="8em" />
-        </span>
-        <span className="split-card-line">
-          <SkLine width="12em" />
-        </span>
-      </span>
-      <span className="split-card-art" aria-hidden="true">
-        <Skeleton className="split-card-slab" />
-        <Skeleton className="split-card-slab" />
-        <Skeleton className="split-card-slab" />
-      </span>
-    </div>
-  );
-}
-
-function PackTabsSkeleton() {
-  return (
-    <section className="pack-tabs">
-      <div className="tabs">
-        <span className="tab on">
-          <SkLine width="6.6em" />
-        </span>
-        <span className="tab">
-          <SkLine width="6em" />
-        </span>
-      </div>
-      <OddsSkeleton />
-      <GridCards />
-    </section>
-  );
-}
-
-function PackInfoSkeleton() {
-  return (
-    <div className="pack-info">
-      <h1 className="pack-title">
-        <SkLine width="5em" />
-      </h1>
-      <p className="pack-facts">
-        <SkLine width="18.5em" />
-      </p>
-      <p className="pack-borrow">
-        <SkLine width="17em" />
-      </p>
-      <RipButtonSkeleton />
-      <SplitCardSkeleton />
-    </div>
-  );
-}
-
-export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
-  return (
-    <Busy label="Finding packs" onRetry={onRetry} className="sk-packs">
-      <div className="chips-row" aria-hidden="true">
-        <div className="chips">
-          {[46, 104, 112, 100, 108].map((w) => (
-            <Skeleton key={w} className="sk-chip" style={{ width: w }} />
-          ))}
-        </div>
-      </div>
-      <VaultStage className="carousel packs-free sk-carousel">
-        <div className="carousel-viewport" aria-hidden="true">
-          <PackSlot />
-          <PackSlot neighbour />
-        </div>
-        <div className="dots" aria-hidden="true">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={i === 0 ? "dot on" : "dot"} />
-          ))}
-        </div>
-      </VaultStage>
-      <PackInfoSkeleton />
-      <OddsSkeleton />
-    </Busy>
-  );
-}
-
-function RipButtonSkeleton() {
-  return (
-    <span className={buttonClass({ variant: "primary", className: "rip sk-btn" })} aria-hidden="true">
-      {"\u00a0"}
-    </span>
-  );
-}
-
-export function PackPageSkeleton({ showSplit = true }: { showSplit?: boolean } = {}) {
-  return (
-    <Busy label="Finding the pack" className="sk-pack-page">
-      <h1 className="pack-title">
-        <SkLine width="5em" />
-      </h1>
-      <p className="pack-facts">
-        <SkLine width="18.5em" />
-      </p>
-      <p className="pack-borrow">
-        <SkLine width="17em" />
-      </p>
-      <VaultStage className="pack-stage" spotlight={false}>
-        <div className="pack-page-art">
-          <Skeleton className="sk-pack" />
-        </div>
-      </VaultStage>
-      {showSplit && <SplitCardSkeleton />}
-      <PackTabsSkeleton />
-      <PinnedBar className="rip-bar">
-        <RipButtonSkeleton />
-      </PinnedBar>
-    </Busy>
   );
 }
 
@@ -441,7 +284,7 @@ export function YoursSkeleton({
   );
 }
 
-function GridCards() {
+export function GridCards() {
   return (
     <ul className="card-grid">
       {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
@@ -478,74 +321,5 @@ export function ChartSkeleton({ overlay }: { overlay?: boolean } = {}) {
       <StillLoading />
       <Skeleton className="sk-chart-box" />
     </div>
-  );
-}
-
-export function SplitPanelSkeleton() {
-  return (
-    <Busy label="Loading split options" className="split-panel">
-      <div className="split-questions" aria-hidden="true">
-        {[0, 1, 2].map((slot) => (
-          <Skeleton key={slot} className="split-question" />
-        ))}
-      </div>
-      <div className="split-answers" aria-hidden="true">
-        <Skeleton className="split-answer" />
-        <Skeleton className="split-answer" />
-      </div>
-      <span
-        className={buttonClass({ variant: "primary", className: "split-take sk-btn" })}
-        aria-hidden="true"
-      >
-        {"\u00a0"}
-      </span>
-      <div className="split-rule" aria-hidden="true">
-        <SkLine width="12em" />
-      </div>
-    </Busy>
-  );
-}
-
-export function SplitPageSkeleton() {
-  return (
-    <Busy label="Reading the split" className="sk-split">
-      <div className="split-head">
-        <p className="split-pack-name">
-          <SkLine width="8em" />
-        </p>
-        <h1 className="split-title">
-          <SkLine width="9em" />
-        </h1>
-        <p className="split-status">
-          <SkLine width="10em" />
-        </p>
-      </div>
-      <div className="split-stage-block">
-        <div className="seat-orbit">
-          <div className="seat-orbit-pack">
-            <VaultStage className="split-stage" spotlight={false}>
-              <div className="split-pack-art">
-                <Skeleton className="sk-pack" />
-              </div>
-            </VaultStage>
-          </div>
-          <Skeleton className="sk-orbit-seat top" />
-          <Skeleton className="sk-orbit-seat bottom" />
-        </div>
-      </div>
-      <div className="split-side">
-        <span
-          className={buttonClass({ variant: "primary", className: "split-invite sk-btn" })}
-          aria-hidden="true"
-        >
-          {" "}
-        </span>
-        <div className="split-steps">
-          <SkLine width="9em" />
-          <SkLine width="6em" />
-          <SkLine width="14em" />
-        </div>
-      </div>
-    </Busy>
   );
 }

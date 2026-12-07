@@ -5,7 +5,7 @@ import { borrowWords } from "../src/components/borrowWords";
 import { LoanUnread } from "../src/components/LoanView";
 import { fundingActionFor } from "../src/components/useFunds";
 import { readLimits, solBalance } from "../src/lib/chain";
-import { describeError } from "../src/lib/flow";
+import { describeError } from "../src/lib/errorWords";
 import { NETWORK_BUSY, withRetries } from "../src/lib/rpcRetry";
 
 const httpError = (statusCode: number) =>

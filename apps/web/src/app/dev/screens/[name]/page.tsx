@@ -22,6 +22,7 @@ import { OwnedScreen } from "@/components/OwnedScreen";
 import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
+import { PacksSkeleton } from "@/components/PackSkeletons";
 import { PositionCard } from "@/components/PositionCard";
 import { NoPositions, PositionGroups, PositionsSkeleton, YourPositions } from "@/components/PositionsScreen";
 import {
@@ -40,7 +41,6 @@ import {
   CardScreenSkeleton,
   ChartSkeleton,
   GridSkeleton,
-  PacksSkeleton,
   SoldSkeleton,
   YoursSkeleton,
 } from "@/components/Skeletons";
@@ -58,8 +58,9 @@ import { PLAIN } from "@/lib/attestMessages";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { About } from "@/lib/borrowSession/session";
 import type { CustodyQuote } from "@/lib/cc";
+import { COLLECTOR_TROUBLE } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
-import { COLLECTOR_TROUBLE, refusalMessage } from "@/lib/flow";
+import { refusalMessage } from "@/lib/flow";
 import { BET_MOVED } from "@/lib/followUps/pm";
 import { browserStore } from "@/lib/history";
 import { answerFetch, type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";

@@ -12,10 +12,10 @@ import { BetPayout } from "./BetPayout";
 import { Button } from "./Button";
 import { InfoTail } from "./InfoTail";
 import { MarketCard, wholeCents } from "./MarketCard";
+import { TicketMarketList } from "./MarketListSkeleton";
 import { MarketChart, MarketHead, MarketRules, useMarketHistory } from "./MarketScreen";
 import { NoMarkets } from "./NoMarkets";
 import { PinnedBar } from "./PinnedBar";
-import { TicketMarketList } from "./PredictionsBoard";
 import { useMarkets, useSecondTick } from "./useMarkets";
 
 type Selection = Extract<TicketSelection, { tab: "predictions" }>;

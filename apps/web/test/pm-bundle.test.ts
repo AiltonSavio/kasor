@@ -55,7 +55,7 @@ async function pressBorrow(f: ReturnType<typeof fakePorts>) {
 describe("a borrow for a bet", () => {
   it("is one approval: pending under its signature before it is sent, placed once confirmed", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = bet();
+    f.adapters.pm = bet();
     const asked: unknown[] = [];
     const attest = f.ports.attestor.attest;
     f.ports.attestor.attest = (ask) => {
@@ -83,7 +83,7 @@ describe("a borrow for a bet", () => {
     "borrows nothing after %s: the Attestor is asked once and nothing is signed",
     async (reason) => {
       const f = fakePorts();
-      f.ports.followUps.pm = bet();
+      f.adapters.pm = bet();
       f.refuse(reason);
       const session = await pressBorrow(f);
       expect(await until(session, (s) => s.at === "stopped")).toMatchObject({ borrowed: false });
@@ -95,7 +95,7 @@ describe("a borrow for a bet", () => {
 
   it("refuses to sign a Draw without the bet (a server that dropped it)", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = { ...pm, check: undefined };
+    f.adapters.pm = { ...pm, check: undefined };
     f.attestWith({
       ok: true,
       transaction: "CQkJ",
@@ -114,7 +114,7 @@ describe("a borrow for a bet", () => {
 
   it("refuses to sign a bundle the browser's own check rejects", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = bet();
+    f.adapters.pm = bet();
     f.ports.drawCheck.check = async () =>
       ({ ok: false, message: "The loan the server prepared places a different bet." }) as never;
     const session = await pressBorrow(f);
@@ -125,7 +125,7 @@ describe("a borrow for a bet", () => {
 
   it("sends nothing when this browser cannot save the pending bet", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = bet();
+    f.adapters.pm = bet();
     const full = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("QuotaExceededError");
     });
@@ -138,7 +138,7 @@ describe("a borrow for a bet", () => {
 
   it("sends nothing while another tab's borrow and bet for this Card is unresolved: only one can land", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = bet();
+    f.adapters.pm = bet();
     keepAttempt(REF, { market: pick.market, side: "yes", title: "Rain?", owner: ANA }, PENDING("OtherTab"));
     const session = await pressBorrow(f);
     const stopped = await until(session, (s) => s.at === "stopped");
@@ -158,7 +158,7 @@ describe("a borrow for a bet", () => {
     ]) {
       localStorage.clear();
       const f = fakePorts();
-      f.ports.followUps.pm = bet();
+      f.adapters.pm = bet();
       f.ports.chain.send = async () => {
         throw failure;
       };
@@ -170,7 +170,7 @@ describe("a borrow for a bet", () => {
 
   it("forgets the bet when the chain refused the bundle: no Loan, no bet", async () => {
     const f = fakePorts();
-    f.ports.followUps.pm = bet();
+    f.adapters.pm = bet();
     f.ports.chain.send = async () => {
       throw new Error(ON_CHAIN_FAILURE);
     };

@@ -117,3 +117,8 @@ export type FollowUp<K extends FollowUpKind> = {
 };
 
 export type FollowUps = { [K in FollowUpKind]: FollowUp<K> };
+
+/** The adapter for a choice, typed by the choice's own kind. */
+export function followUpOf<K extends FollowUpKind>(all: FollowUps, choice: ChoiceOf<K>): FollowUp<K> {
+  return all[choice.kind as K] as FollowUp<K>;
+}

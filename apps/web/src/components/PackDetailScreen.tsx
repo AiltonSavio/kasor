@@ -10,11 +10,11 @@ import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
 import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
+import { PackPageSkeleton } from "./PackSkeletons";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
-import { PackPageSkeleton } from "./Skeletons";
 import { SplitCard } from "./SplitCard";
 import { VaultStage } from "./VaultStage";
 

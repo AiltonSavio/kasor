@@ -452,7 +452,7 @@ describe("the Deposit follows what the Card is", () => {
       maxOrder: null,
     };
     const { f, deposits } = recording({ standard: "pnft", borrowable: true, ruleSet: RULE_SET });
-    f.ports.followUps.predict = predict({
+    f.adapters.predict = predict({
       now: () => NOW,
       getMarket: async () => ({ open: true, closeTime: NOW + 3600n, ...rainPrice, result: null }),
     });

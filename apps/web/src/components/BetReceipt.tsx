@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import { type BetRead, readBetState } from "@/lib/predict/betRead";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
+import { betIsOver } from "@/lib/predict/state";
 import { listBets, type PlacedBet, type StoredBet } from "@/lib/predict/store";
-import { betIsOver } from "@/lib/predict/words";
 import { receiptTail } from "./Receipt";
 import { useWallet } from "./WalletContext";
 

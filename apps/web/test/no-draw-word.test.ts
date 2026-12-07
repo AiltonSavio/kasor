@@ -10,7 +10,7 @@ const NOT_SHOWN: NotShown[] = [
     remove: /"loan-already-drawn"|"below-smallest-draw"|"draw-too-large"/g,
     why: "error codes of the Attestor's reply; the message beside each is what is shown",
   },
-  { remove: /from "\.\.?\/draw"/g, why: "an import path" },
+  { remove: /from "\.\.?\/draw"|import\("\.\.?\/draw"\)/g, why: "an import path" },
   {
     remove: /\bdraw: \{|outcome\.draw\b|\bconst draw\b|\bdraw \?/g,
     why: "a property of the service's reply and a local name",

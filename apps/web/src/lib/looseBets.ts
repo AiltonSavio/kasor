@@ -1,6 +1,6 @@
 import type { BetState } from "./predict/state";
+import { betIsOver } from "./predict/state";
 import { betSummary, type PlacedBet } from "./predict/store";
-import { betIsOver } from "./predict/words";
 
 export const OVER_BET_SHOWN_SECONDS = 3n * 86_400n;
 
