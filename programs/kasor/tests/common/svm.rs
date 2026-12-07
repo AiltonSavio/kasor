@@ -90,6 +90,16 @@ impl Svm {
         sysvar.write(&mut self.0);
     }
 
+    /// Whether `tx` would land now; nothing changes.
+    pub fn simulates(&self, tx: Transaction) -> bool {
+        let wire = bincode::serialize(&tx).expect("a transaction serializes");
+        let tx: solana_transaction_v4::Transaction =
+            bincode::deserialize(&wire).expect("the same wire bytes in Solana 4.x");
+        self.0
+            .simulate_transaction(solana_transaction_v4::versioned::VersionedTransaction::from(tx))
+            .is_ok()
+    }
+
     pub fn send_transaction(&mut self, tx: Transaction) -> Result<Landed, Refused> {
         let keys = tx.message.account_keys.clone();
         let wire = bincode::serialize(&tx).expect("a transaction serializes");

@@ -229,8 +229,8 @@ pub fn move_compressed(h: &mut Harness, delegate: &Keypair, card: &Cnft, to: &Pu
 }
 
 /// Whether `who` owns the leaf now: only then does a transfer naming `who` as its owner verify against the tree. The
-/// check moves nothing: the delegate sends the leaf from `who` to `who`.
-pub fn compressed_owned_by(h: &mut Harness, delegate: &Keypair, card: &Cnft, who: &Pubkey) -> bool {
+/// check moves nothing: the delegate's transfer from `who` to `who` is only simulated.
+pub fn compressed_owned_by(h: &Harness, delegate: &Keypair, card: &Cnft, who: &Pubkey) -> bool {
     let as_held = card.held_by(who);
     let ix = transfer_v2_ix(
         &as_held,
@@ -239,7 +239,7 @@ pub fn compressed_owned_by(h: &mut Harness, delegate: &Keypair, card: &Cnft, who
         who,
         tree_root(h, &card.tree),
     );
-    h.send(delegate, &[], &[budget(), ix]).is_ok()
+    h.simulates(delegate, &[], &[budget(), ix])
 }
 
 /// The node at `level` of the path the tree's latest change rewrote (level 0 is the leaf). A test reads it to keep a

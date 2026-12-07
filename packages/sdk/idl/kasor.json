@@ -1214,6 +1214,134 @@
       "args": []
     },
     {
+      "name": "deposit_compressed",
+      "discriminator": [
+        87,
+        81,
+        95,
+        198,
+        199,
+        126,
+        181,
+        104
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "docs": [
+            "Holds the Card, signs the transfer, pays Bubblegum's transfer fee and the Loan's rent."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tree_config",
+          "writable": true
+        },
+        {
+          "name": "merkle_tree",
+          "writable": true,
+          "address": "CCTREEA8hbsXNCf77tUEgbHaBFV9CmgfuQWfeNXHQ34h"
+        },
+        {
+          "name": "collection",
+          "address": "CCryptUfeFSZ3Fgc9FLeKrhLVAP67FSqi1GuVoj9CRac"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "bubblegum_program",
+          "address": "BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "log_wrapper",
+          "address": "mnoopTCrg4p8ry25e4bcWA9XZjbNjMTfgYVGGEdRsf3"
+        }
+      ],
+      "args": [
+        {
+          "name": "leaf",
+          "type": {
+            "defined": {
+              "name": "CompressedLeaf"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "deposit_legacy",
       "discriminator": [
         156,
@@ -1677,6 +1805,225 @@
         {
           "name": "window_end",
           "type": "i64"
+        },
+        {
+          "name": "ed25519_ix_index",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "draw_compressed",
+      "discriminator": [
+        210,
+        34,
+        200,
+        69,
+        161,
+        40,
+        103,
+        189
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "attestor",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "loan",
+          "docs": [
+            "Derived from the Card it records: a Draw has no room for the Card's address, which the leaf's tree and nonce give."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.card",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.card",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "destination_owner"
+        },
+        {
+          "name": "merkle_tree"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "player_token",
+          "writable": true
+        },
+        {
+          "name": "claim_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "terms_version",
+          "type": "u8"
+        },
+        {
+          "name": "max_fee",
+          "type": "u64"
+        },
+        {
+          "name": "min_deadline",
+          "type": "i64"
+        },
+        {
+          "name": "principal",
+          "type": "u64"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "defined": {
+              "name": "SaleQuote"
+            }
+          }
+        },
+        {
+          "name": "window_end",
+          "type": "i64"
+        },
+        {
+          "name": "leaf",
+          "type": {
+            "defined": {
+              "name": "CompressedLeaf"
+            }
+          }
         },
         {
           "name": "ed25519_ix_index",
@@ -2235,6 +2582,165 @@
         {
           "name": "expected_loan_number",
           "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "forfeit_compressed",
+      "discriminator": [
+        32,
+        213,
+        18,
+        221,
+        205,
+        214,
+        153,
+        227
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone, the Treasury and the Player included: a plain wallet that pays Bubblegum's transfer fee and receives the",
+            "receipt account's rent when that account is closed here. Cannot choose the recipient."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "leaf_delegate"
+        },
+        {
+          "name": "treasury"
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "tree_config",
+          "writable": true
+        },
+        {
+          "name": "merkle_tree",
+          "writable": true
+        },
+        {
+          "name": "collection"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "bubblegum_program",
+          "address": "BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "log_wrapper",
+          "address": "mnoopTCrg4p8ry25e4bcWA9XZjbNjMTfgYVGGEdRsf3"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "leaf",
+          "type": {
+            "defined": {
+              "name": "CompressedLeaf"
+            }
+          }
         }
       ]
     },
@@ -3485,6 +3991,169 @@
         {
           "name": "expected_loan_number",
           "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "reclaim_compressed",
+      "discriminator": [
+        101,
+        164,
+        110,
+        102,
+        124,
+        118,
+        198,
+        253
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "docs": [
+            "Signs, repays and receives the Card and the Loan's rent."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "A plain wallet that signs and pays Bubblegum's transfer fee: the Player or anyone they bring."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "leaf_delegate"
+        },
+        {
+          "name": "tree_config",
+          "writable": true
+        },
+        {
+          "name": "merkle_tree",
+          "writable": true
+        },
+        {
+          "name": "collection"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "bubblegum_program",
+          "address": "BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "log_wrapper",
+          "address": "mnoopTCrg4p8ry25e4bcWA9XZjbNjMTfgYVGGEdRsf3"
+        },
+        {
+          "name": "config",
+          "docs": [
+            "The accounts below are only needed to repay a drawn Loan; a Loan that was never drawn takes the Card back without them."
+          ],
+          "writable": true,
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_token",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "player_usdc",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "usdc_mint",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "leaf",
+          "type": {
+            "defined": {
+              "name": "CompressedLeaf"
+            }
+          }
         }
       ]
     },
@@ -4929,6 +5598,210 @@
       ]
     },
     {
+      "name": "settle_compressed",
+      "discriminator": [
+        83,
+        166,
+        83,
+        13,
+        71,
+        63,
+        127,
+        243
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "The Player, or anyone after the Deadline: a plain wallet that pays Bubblegum's transfer fee and the receipt account",
+            "and receives the receipt account's rent when it closes."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "card"
+              }
+            ]
+          }
+        },
+        {
+          "name": "card"
+        },
+        {
+          "name": "destination_owner"
+        },
+        {
+          "name": "leaf_delegate"
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "pool_token",
+          "writable": true
+        },
+        {
+          "name": "payout",
+          "docs": [
+            "account when anyone else does. Checked by the handler and by the payout."
+          ],
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "cc_policy"
+        },
+        {
+          "name": "treasury_token",
+          "writable": true
+        },
+        {
+          "name": "quote_marker",
+          "writable": true
+        },
+        {
+          "name": "rent_vault",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "memo_program",
+          "address": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+        },
+        {
+          "name": "cc_program"
+        },
+        {
+          "name": "tree_config",
+          "writable": true
+        },
+        {
+          "name": "merkle_tree",
+          "writable": true
+        },
+        {
+          "name": "collection"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "bubblegum_program",
+          "address": "BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "log_wrapper",
+          "address": "mnoopTCrg4p8ry25e4bcWA9XZjbNjMTfgYVGGEdRsf3"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "quote",
+          "type": {
+            "defined": {
+              "name": "SaleQuote"
+            }
+          }
+        },
+        {
+          "name": "leaf",
+          "type": {
+            "defined": {
+              "name": "CompressedLeaf"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "settle_legacy",
       "discriminator": [
         23,
@@ -6268,6 +7141,16 @@
       "code": 6128,
       "name": "WrongCompressionProgram",
       "msg": "Bubblegum, account compression or noop is not the program named"
+    },
+    {
+      "code": 6129,
+      "name": "WrongCompressedCard",
+      "msg": "The Card is not the asset id of the tree and leaf nonce passed"
+    },
+    {
+      "code": 6130,
+      "name": "CompressedCardLocked",
+      "msg": "The compressed Card is frozen or cannot be transferred"
     }
   ],
   "types": [
@@ -6896,6 +7779,34 @@
           {
             "name": "paid",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SaleQuote",
+      "docs": [
+        "A Quote without its destination, which the instruction takes as an account instead: a compressed Card's Draw and Settle",
+        "carry the leaf and its proof and have no room to name the destination twice."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "price",
+            "type": "u64"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          },
+          {
+            "name": "quote_id",
+            "type": "u64"
+          },
+          {
+            "name": "memo",
+            "type": "string"
           }
         ]
       }

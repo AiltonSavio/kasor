@@ -103,12 +103,16 @@ export function readCompressedCard(
   const creatorHash = hash(compression.creator_hash);
   const assetDataHash = hash(compression.asset_data_hash);
   const root = hash(p?.root);
+  const leafHash = hash(p?.leaf);
+  const assetHash = hash(compression.asset_hash);
   if (
     !id ||
     !tree ||
     !owner ||
     p?.tree_id !== tree ||
-    str(p?.leaf) !== str(compression.asset_hash) ||
+    !leafHash ||
+    !assetHash ||
+    leafHash.some((byte, i) => byte !== assetHash[i]) ||
     typeof nonce !== "number" ||
     typeof nodeIndex !== "number" ||
     typeof compression.flags !== "number" ||
@@ -143,6 +147,32 @@ export function readCompressedCard(
     },
     proof: (nodes as string[]).slice(0, depth - canopyDepth).map((n) => address(n)),
   };
+}
+
+/** One call of the DAS API (`getAsset` or `getAssetProof`): its `result`, or a throw when the API cannot be asked. */
+export type DasCall = (method: "getAsset" | "getAssetProof", params: { id: Address }) => Promise<unknown>;
+
+/**
+ * Card `card` as the DAS API has it now, read just before a transaction that moves or proves it: `getAsset` and
+ * `getAssetProof` together, checked to be of one moment and to be that Card, Bubblegum's address of its tree and nonce.
+ * `undefined` when they are not (read again: the indexer may not have caught up); a throw when the API cannot be asked.
+ */
+export async function fetchCompressedCard(input: {
+  card: Address;
+  das: DasCall;
+  /** The tree's shape, read once from its account (`treeShapeOf`). */
+  treeShape: (tree: Address) => Promise<TreeShape>;
+}): Promise<CompressedCard | undefined> {
+  const [asset, proof] = await Promise.all([
+    input.das("getAsset", { id: input.card }),
+    input.das("getAssetProof", { id: input.card }),
+  ]);
+  const tree = str(obj(proof)?.tree_id);
+  if (!tree) return undefined;
+  const read = readCompressedCard(asset, proof, await input.treeShape(address(tree)));
+  if (!read || read.card !== input.card) return undefined;
+  if ((await findCompressedCardAddress(read.tree, BigInt(read.leaf.nonce))) !== input.card) return undefined;
+  return read;
 }
 
 /** Whether a DAS `getAsset` answer is the Bubblegum V2 Card `card`. */

@@ -214,6 +214,8 @@ export function createChain(options: ChainOptions): BotChain {
     core: options.lookupTables,
     pnft: options.pnftLookupTables,
     legacy: options.pnftLookupTables,
+    // No compressed table is configured yet: a compressed Exit is built without one and refused when it does not fit.
+    compressed: undefined,
   };
   const json = (value: unknown) =>
     JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));

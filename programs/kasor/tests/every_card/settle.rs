@@ -244,10 +244,12 @@ for_every_standard! {
             sale.player_destination = Some(Some(destination));
             settle_refused(&mut c, &sale, "WrongPlayerDestination");
         }
-        let mut c = C::drawn();
-        let mut sale = c.sale_by_player(FLOOR);
-        sale.player_destination = Some(None);
-        settle_refused(&mut c, &sale, "PlayerDestinationMissing");
+        if C::NAMES_PLAYER_DESTINATION_APART {
+            let mut c = C::drawn();
+            let mut sale = c.sale_by_player(FLOOR);
+            sale.player_destination = Some(None);
+            settle_refused(&mut c, &sale, "PlayerDestinationMissing");
+        }
 
         let mut c = C::drawn();
         let elsewhere = token_of(&Pubkey::new_unique());
@@ -609,11 +611,17 @@ for_every_standard! {
             } else {
                 Pubkey::new_unique()
             };
-            let sale = c.sale_by_player(FLOOR);
+            // A compressed Player's Settle names one payout account, the Player's own: the Claim account is a stranger's.
+            let sale = if what == "claim" && !C::NAMES_PLAYER_DESTINATION_APART {
+                c.sale_by_stranger(FLOOR)
+            } else {
+                c.sale_by_player(FLOOR)
+            };
             let mut ixs = c.settle_ixs(&sale);
             replace_account(ixs.last_mut().unwrap(), &key, replacement);
             let before = snapshot(&c);
             let result = c.send_settle(&sale, &ixs);
+            let reason = if what == "destination owner" { C::WRONG_DESTINATION } else { reason };
             refused_and_unchanged(&c, &before, result, reason);
             assert!(c.holds_card(&c.custody()), "{what}");
         }

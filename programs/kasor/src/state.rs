@@ -26,6 +26,8 @@ pub const GRACE_SECS: i64 = 604_800;
 pub const STANDARD_CORE: u8 = 0;
 pub const STANDARD_PNFT: u8 = 1;
 pub const STANDARD_LEGACY: u8 = 2;
+/// A Bubblegum V2 leaf: `Loan.card` is its asset id, and the Custody owns the leaf.
+pub const STANDARD_COMPRESSED: u8 = 3;
 
 pub const VERSION_WITHOUT_FORFEIT: u8 = 1;
 pub const VERSION_WITH_FORFEIT: u8 = 3;

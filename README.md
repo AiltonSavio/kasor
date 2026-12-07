@@ -61,7 +61,7 @@ git log --since=2026-12-01T13:30:00Z            # committed during the event
 
 | Piece | What it does |
 |---|---|
-| [`programs/kasor`](programs/kasor) | Anchor program. Holds Cards in Custody and USDC in the Pool, records Loans and enforces their exit terms for Core, pNFT and legacy NFT Cards. Also holds Pack Split |
+| [`programs/kasor`](programs/kasor) | Anchor program. Holds Cards in Custody and USDC in the Pool, records Loans and enforces their exit terms for Core, pNFT, legacy NFT and compressed Cards. Also holds Pack Split |
 | [`programs/cc_stub`](programs/cc_stub) | Test double for Collector Crypt's buyback program that pays a wrong amount on request. Never deployed |
 | [`programs/cpi_relay`](programs/cpi_relay) | Test double that calls Kasor from inside another program, for the instructions that must be called directly. Never deployed |
 | [`packages/sdk`](packages/sdk) | TypeScript client generated from the IDL with Codama, plus the Draw plan, the Settle rule and the Exit builder |

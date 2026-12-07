@@ -145,7 +145,7 @@ function namingNoRuleSet(): Uint8Array {
   return data;
 }
 
-const STANDARD_NUMBER: Record<CardStandard, number> = { core: 0, pnft: 1, legacy: 2 };
+const STANDARD_NUMBER: Record<CardStandard, number> = { core: 0, pnft: 1, legacy: 2, compressed: 3 };
 
 type Account = { owner: Address; data: Uint8Array };
 
