@@ -75,5 +75,5 @@ The Draw has one byte to spare at the 100-byte memo cap (`PNFT_SETTLE_MEMO_MAX_L
 
 ## Measured
 
-- **Program size:** 705,720 bytes on `main` before (sha256 `89919e86…ad9d`), 773,800 after (+68,080, sBPF v3): about 0.35 SOL more rent at 5,080 lamports a byte.
+- **Program size:** 705,720 bytes on `main` before (sha256 `89919e86…ad9d`), 773,896 after (sha256 `e58805d2…0a7c`, +68,176, sBPF v3): about 0.35 SOL more rent at 5,080 lamports a byte.
 - **Compute (LiteSVM):** `deposit_compressed` about 175,000, `draw_compressed` 127,000 to 139,000, `reclaim_compressed` about 183,000, `settle_compressed` about 260,000 to 268,000, `forfeit_compressed` about 178,000 to 187,000.
