@@ -1,12 +1,15 @@
 "use client";
 
 import { address } from "@solana/kit";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { packOf } from "@/lib/cardData";
-import { type LimitsRead, readLimits } from "@/lib/chain";
+import type { LimitsRead } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
+import { cardLoanRead } from "@/lib/data/cards";
+import { loanLimitsRead } from "@/lib/data/limits";
 import { usePackList } from "@/lib/data/packs";
 import { usePurchases } from "@/lib/data/purchases";
 import { describeError, SalePriceChanged } from "@/lib/errorWords";
@@ -14,7 +17,6 @@ import type { Reveal } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
-import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { ownedCardScreen, scrollKeyOf } from "@/lib/ownedCardScreen";
 import { rippedFrom } from "@/lib/packSelection";
@@ -76,7 +78,11 @@ export function OwnedCard({
   const { purchases } = usePurchases(wallet?.address);
 
   const router = useRouter();
-  const [limits, setLimits] = useState<LimitsRead>();
+  const client = useQueryClient();
+  const terms = useQuery(loanLimitsRead());
+  // Terms the ticket showed that no longer hold count as unread until Continue reads them again.
+  const [termsStale, setTermsStale] = useState(false);
+  const limits = termsStale ? undefined : terms.data;
   const card = reveal.card.address;
   const openedFromCard = useRef<"borrow" | "continue" | undefined>(undefined);
   const select = useCallback(
@@ -92,7 +98,7 @@ export function OwnedCard({
   const previousChoice = useRef<TicketSelection>(undefined);
   /** The ticket the Borrow was pressed on: it stays under the wait, which fades in over it. */
   const [underWait, setUnderWait] = useState<TicketSelection>();
-  const [limitsFailed, setLimitsFailed] = useState(false);
+  const limitsFailed = terms.isError && !limits;
   const [busy, setBusy] = useState(false);
   const [cannotBorrow, setCannotBorrow] = useState<string>();
   const [justRipped, setJustRipped] = useState(false);
@@ -129,7 +135,7 @@ export function OwnedCard({
   const termsMoved = borrowing.at === "stopped" && borrowing.why === "new-terms";
   useEffect(() => {
     // The terms the ticket showed no longer hold: the next ticket reads them again.
-    if (termsMoved) setLimits(undefined);
+    if (termsMoved) setTermsStale(true);
   }, [termsMoved]);
   const [checkingChain, setCheckingChain] = useState(false);
   // The wait stays on screen while the Player is handed over to a split or to a Card being read again.
@@ -140,9 +146,6 @@ export function OwnedCard({
   const purchase = useReceipt(reveal.card.address, "purchase");
   const packList = usePackList().packs;
   const pack = packList && rippedFrom(packList, reveal.packType || packOf(reveal.card.address));
-  useEffect(() => {
-    readLimits().then(setLimits, () => setLimitsFailed(true));
-  }, []);
 
   const [readingTerms, setReadingTerms] = useState(false);
   const openTicket = async (choice?: TicketSelection, replace = false) => {
@@ -152,10 +155,9 @@ export function OwnedCard({
     if (!limits) {
       setReadingTerms(true);
       try {
-        setLimits(await readLimits());
-        setLimitsFailed(false);
+        await client.fetchQuery({ ...loanLimitsRead(), staleTime: 0 });
+        setTermsStale(false);
       } catch {
-        setLimitsFailed(true);
         setError(LIMITS_UNREAD);
         return;
       } finally {
@@ -242,7 +244,7 @@ export function OwnedCard({
     setBusy(true);
     setError(undefined);
     try {
-      const loan = await fetchLoanForCard(address(card));
+      const loan = (await client.fetchQuery({ ...cardLoanRead(card), staleTime: 0 })) ?? undefined;
       const { reclaimUndrawn } = await import("@/lib/exits");
       const signature = await reclaimUndrawn(wallet, address(card));
       if (loan) saveLoanReceipt(refOf(loan), "takeback", signature);

@@ -1,14 +1,14 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
-import { loadCardInfo } from "@/lib/cardData";
 import type { CardInfo } from "@/lib/cardInfo";
 import { hexToRgb } from "@/lib/carousel";
+import { cardInfoRead } from "@/lib/data/cards";
 import { usePackList } from "@/lib/data/packs";
+import { useSplit } from "@/lib/data/splits";
 import { joinSplitWithWallet } from "@/lib/packSplit/client";
-import { getSplit } from "@/lib/packSplit/reads";
-import type { SplitSummary } from "@/lib/packSplit/types";
 import {
   formatPrice,
   formatWait,
@@ -17,7 +17,6 @@ import {
   type SplitScreen,
   type SplitStage,
   seatAction,
-  splitMissing,
   splitScreen,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
@@ -35,7 +34,6 @@ import { SplitRip } from "./SplitRip";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
 
-const READ_EVERY_MS = 4_000;
 const ENDED: readonly SplitStage[] = ["won", "lost", "decided", "refunded", "reimbursed"];
 const STEPS: { stage: SplitStage; label: string }[] = [
   { stage: "buying", label: "Buying the pack" },
@@ -51,45 +49,19 @@ const MONEY_BACK: Partial<Record<SplitStage, string>> = {
 
 export function SplitPage({ split: address }: { split: string }) {
   const { wallet, openConnect } = useWallet();
-  const [split, setSplit] = useState<SplitSummary | null>();
-  const [card, setCard] = useState<CardInfo>();
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [busy, setBusy] = useState<number>();
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const { split, now, refresh } = useSplit(address, {
+    ended: (held, at) => ENDED.includes(splitScreen(held, wallet?.address, at).stage),
+  });
   const screen = split ? splitScreen(split, wallet?.address, now) : undefined;
-  const ended = screen ? ENDED.includes(screen.stage) : false;
-
-  useEffect(() => {
-    let live = true;
-    const opened = Date.now();
-    const read = () =>
-      getSplit(address).then(
-        (s) => {
-          if (!live) return;
-          if (!s && splitMissing(Date.now() - opened) === "waiting") return;
-          setSplit(s ?? null);
-          setNow(Math.floor(Date.now() / 1000));
-        },
-        () => undefined,
-      );
-    void read();
-    if (ended) return;
-    const timer = setInterval(read, READ_EVERY_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [address, ended]);
 
   const machine = split?.machine;
   const pack = usePackList().packs?.find((p) => p.code === machine);
 
   const decided = screen?.card;
-  useEffect(() => {
-    if (!decided) return;
-    void loadCardInfo(decided).then(setCard, () => undefined);
-  }, [decided]);
+  const card = useQuery({ ...cardInfoRead(decided ?? ""), enabled: decided !== undefined }).data;
 
   const [rip, setRip] = useState<"on" | "handed" | "done">();
   const holderResult = decided !== undefined && (screen?.stage === "won" || screen?.stage === "lost");
@@ -118,8 +90,7 @@ export function SplitPage({ split: address }: { split: string }) {
     setError(undefined);
     try {
       await joinSplitWithWallet(wallet, split, answer);
-      const fresh = await getSplit(address);
-      if (fresh) setSplit(fresh);
+      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "The seat could not be taken.");
     }

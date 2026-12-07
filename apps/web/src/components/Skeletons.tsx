@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { NETWORK } from "@/lib/config";
+import { formatUsdc } from "@/lib/money";
 import { TIER_KEYS } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { DEFAULT_SHAPE, type YoursSizes } from "@/lib/yoursShape";
@@ -8,6 +9,7 @@ import { Button, buttonClass } from "./Button";
 import { CardStage } from "./CardStage";
 import { PinnedBar } from "./PinnedBar";
 import { SaleSeal } from "./Seal";
+import { Tile } from "./Tile";
 
 export const STILL_LOADING_MS = 8000;
 
@@ -76,22 +78,40 @@ export function Busy({
   );
 }
 
-export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?: () => void }) {
+/** A Card's screen while it is read. `known`: the Card's name, picture and Buyback Price, when known already. */
+export function CardScreenSkeleton({
+  label,
+  onRetry,
+  known,
+}: {
+  label: string;
+  onRetry?: () => void;
+  known?: { name: string; imageUrl?: string | undefined; price?: bigint | undefined };
+}) {
   return (
     <Busy label={label} onRetry={onRetry} className="card-page">
       <div className="card-page-grid">
         <CardStage>
           <div className="glow-slab has-ring">
-            <Skeleton className="sk-slab" />
+            {known?.imageUrl ? (
+              // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
+              <img className="sk-slab known-slab" src={known.imageUrl} alt="" />
+            ) : (
+              <Skeleton className="sk-slab" />
+            )}
           </div>
         </CardStage>
         <div className="card-page-body owned-body">
           <div className="owned-head">
-            <h1 className="card-title sk-lines">
-              <SkLine width="15em" />
-              <SkLine width="13em" />
-              <SkLine width="11em" />
-            </h1>
+            {known ? (
+              <h1 className="card-title">{known.name}</h1>
+            ) : (
+              <h1 className="card-title sk-lines">
+                <SkLine width="15em" />
+                <SkLine width="13em" />
+                <SkLine width="11em" />
+              </h1>
+            )}
             <p className="muted card-set">
               <SkLine width="17em" />
             </p>
@@ -106,7 +126,11 @@ export function CardScreenSkeleton({ label, onRetry }: { label: string; onRetry?
           </div>
           <div className="stat-row">
             <TileSkeleton icon />
-            <TileSkeleton />
+            {known?.price !== undefined ? (
+              <Tile label="Buyback Price" value={formatUsdc(known.price)} />
+            ) : (
+              <TileSkeleton />
+            )}
             <TileSkeleton wide />
           </div>
           <section className="owned-section">

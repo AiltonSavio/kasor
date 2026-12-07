@@ -2,7 +2,7 @@ import { QueryClient, type QueryKey } from "@tanstack/react-query";
 
 /**
  * How long a screen may show a held answer before it asks again, and how often a polled read is asked. `packs`,
- * `packPage`, `splitPrices`, `markets`, `marketHistory`, `balance` and `yours` are the spec's table "How stale may a
+ * `packPage`, `splitPrices`, `markets`, `marketHistory`, `balance`, `yours` and `cardRecord` are the spec's table "How stale may a
  * screen be"; the others are named here, each with its reason. A read's definition
  * takes its lifetime from here; a screen that needs fresher passes its own `staleTime` beside the read.
  */
@@ -23,11 +23,21 @@ export const SHOWN_FOR = {
   /** The result of a World preview market a wallet bet on, until it is decided. */
   worldResults: 60_000,
   fillingSplits: 10_000,
+  /** A running Pack Split's own page, at the pace it was read before. */
+  split: 4_000,
   /** A wallet's prediction positions, and one side's shares, at the pace they were read before. */
   holdings: 60_000,
   position: 10_000,
   /** The table: a wallet's Cards and Loans are read again on each screen's arrival. */
   yours: 0,
+  /** The table: a Card's record and picture, 5 minutes. */
+  cardRecord: 5 * 60_000,
+  /** A Card's Buyback Price is a price, held as long as the table holds the pack list's prices. */
+  buyback: 60_000,
+  /** Whether the Loan a bet was placed with is still open, on a bet's screen: as often as it was read before. */
+  betLoan: 10_000,
+  /** How fresh a read must be for an open Loan's screen to take it on arrival instead of reading it again. */
+  loanArrival: 5_000,
   /** Purchases: every second while one is under way, so its Card shows as it lands; otherwise every 15 s. */
   purchasesUnderWay: 1000,
   purchases: 15_000,
@@ -52,7 +62,19 @@ export const walletKey = (address: string) => ["wallet", address] as const;
 export const walletRead = <const T extends readonly unknown[]>(address: string, ...rest: T) =>
   [...walletKey(address), ...rest] as const satisfies QueryKey;
 
-/** After the Player's own action: every read of that wallet is refreshed now, and the ones on no screen when next shown. */
+/**
+ * After the Player's own action: every read of that wallet, what an action can move on a Card (its record, Loan and
+ * Buyback Price, also when read in a batch) and the lending limits are refreshed now; those on no screen when next shown.
+ */
 export function walletChanged(client: QueryClient, address: string) {
-  return client.invalidateQueries({ queryKey: walletKey(address) });
+  return Promise.all([
+    client.invalidateQueries({ queryKey: walletKey(address) }),
+    client.invalidateQueries({
+      predicate: ({ queryKey: [subject, , part] }) =>
+        subject === "card" && (part === "info" || part === "loan" || part === "buyback"),
+    }),
+    client.invalidateQueries({ queryKey: ["buybacks"] }),
+    // A Borrow or a repayment moves what the Pool has lent.
+    client.invalidateQueries({ queryKey: ["loan-limits"] }),
+  ]);
 }

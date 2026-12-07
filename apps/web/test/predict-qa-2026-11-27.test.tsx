@@ -12,6 +12,7 @@ import { paysLine } from "../src/lib/predict/question";
 import type { BetState } from "../src/lib/predict/state";
 import type { StoredBet } from "../src/lib/predict/store";
 import { formatContracts } from "../src/lib/predict/view";
+import { withData } from "./helpers/dataRoot";
 
 const text = (html: string) =>
   html
@@ -34,23 +35,25 @@ const reveal: Reveal = {
 const now = BigInt(Math.floor(Date.now() / 1000));
 const ticket = (quote?: "none") =>
   renderToStaticMarkup(
-    <TradeTicket
-      reveal={reveal}
-      limits={SPEC_LIMITS}
-      busy={false}
-      error={undefined}
-      onBorrow={() => {}}
-      onBack={() => {}}
-      preview={{
-        tab: "predictions",
-        now,
-        feed: "ready",
-        choices: devChoices(now),
-        eventId: "g1",
-        outcomeKey: "g1-a:yes",
-        ...(quote ? { mainnet: true, quote } : {}),
-      }}
-    />,
+    withData(
+      <TradeTicket
+        reveal={reveal}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        onBorrow={() => {}}
+        onBack={() => {}}
+        preview={{
+          tab: "predictions",
+          now,
+          feed: "ready",
+          choices: devChoices(now),
+          eventId: "g1",
+          outcomeKey: "g1-a:yes",
+          ...(quote ? { mainnet: true, quote } : {}),
+        }}
+      />,
+    ),
   );
 
 describe("#3 a receipt without a quote does not state a payout as fact", () => {
@@ -90,7 +93,9 @@ const read = (state: BetState): BetRead => ({
   },
 });
 const panel = (state: BetState, loanOpen: boolean) =>
-  text(renderToStaticMarkup(<BetPanel bet={bet} read={read(state)} now={50n} loanOpen={loanOpen} />));
+  text(
+    renderToStaticMarkup(withData(<BetPanel bet={bet} read={read(state)} now={50n} loanOpen={loanOpen} />)),
+  );
 
 describe("#4 a resolved bet shows its result only", () => {
   it.each([

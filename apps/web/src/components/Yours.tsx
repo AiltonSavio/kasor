@@ -1,7 +1,7 @@
+import type { LoanItem } from "@/lib/data/cards";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { cardPath } from "@/lib/routes";
-import type { LoanItem } from "@/lib/useYours";
 import { Button } from "./Button";
 
 export function Yours({

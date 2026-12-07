@@ -1,8 +1,10 @@
 "use client";
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { getFillingSplits } from "../packSplit/reads";
+import { useRef, useState } from "react";
+import { getFillingSplits, getSplit } from "../packSplit/reads";
 import type { SplitSummary } from "../packSplit/types";
+import { splitMissing } from "../packSplit/view";
 import { SHOWN_FOR } from "./client";
 
 /** A pack's Pack Splits still taking seats. */
@@ -18,4 +20,36 @@ export const fillingSplitsRead = (code: string) =>
 export function useFillingSplits(code: string): { filling: SplitSummary[]; now: number } {
   const read = useQuery(fillingSplitsRead(code));
   return { filling: read.data ?? [], now: Math.floor((read.dataUpdatedAt || Date.now()) / 1000) };
+}
+
+/** One Pack Split; none when it is not (or not yet) found. */
+export const splitRead = (address: string) =>
+  queryOptions({
+    queryKey: ["split", address],
+    queryFn: async () => (await getSplit(address)) ?? null,
+    staleTime: SHOWN_FOR.split,
+  });
+
+/**
+ * A split's page: its split, read again on its lifetime until `ended` says it is over, and the time (seconds) it was
+ * read at. A split just opened may not be found for a moment: until then it is still being read, not missing.
+ */
+export function useSplit(
+  address: string,
+  { ended }: { ended: (split: SplitSummary, now: number) => boolean },
+) {
+  const [opened] = useState(() => Date.now());
+  const read = useQuery({
+    ...splitRead(address),
+    refetchInterval: (query) => {
+      const held = query.state.data;
+      return held && ended(held, Math.floor(query.state.dataUpdatedAt / 1000)) ? false : SHOWN_FOR.split;
+    },
+  });
+  // A split found once stays shown through a later empty read while a new split may still be settling.
+  const found = useRef<SplitSummary | undefined>(undefined);
+  if (read.data) found.current = read.data;
+  const missing = read.data === null && splitMissing(Date.now() - opened) === "missing";
+  const split = read.data ?? (missing ? null : found.current);
+  return { split, now: Math.floor((read.dataUpdatedAt || Date.now()) / 1000), refresh: () => read.refetch() };
 }

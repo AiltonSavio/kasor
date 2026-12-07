@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShareCardButton } from "@/components/ShareCardButton";
 import type { ShareFacts } from "@/lib/shareCard";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const facts: ShareFacts = {
   cardName: "Charizard ex",

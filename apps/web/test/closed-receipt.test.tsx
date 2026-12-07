@@ -6,6 +6,7 @@ import { SoldView } from "../src/components/SoldView";
 import type { StoredBet } from "../src/lib/predict/store";
 import { ofLoan, shortName } from "../src/lib/receiptText";
 import { closeTrade, openSimulatedTrade } from "../src/lib/trade";
+import { withData } from "./helpers/dataRoot";
 import { closedScreen } from "./helpers/loan-screens";
 
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
@@ -68,13 +69,15 @@ const settled = {
 const returned = (steps: ReturnType<typeof receiptTail>) =>
   text(
     renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({ exit: reclaimed as never, mine: true, name: "Glimmer Otter" })}
-        tail={steps}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({ exit: reclaimed as never, mine: true, name: "Glimmer Otter" })}
+          tail={steps}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     ),
   );
 
@@ -114,13 +117,15 @@ describe("Card returned", () => {
 
   it("a result that rounds to zero has no sign and no colour", () => {
     const html = renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({ exit: reclaimed as never, mine: true })}
-        tail={receiptTail({ trade: closed(72_000_100n), devnet: true })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({ exit: reclaimed as never, mine: true })}
+          tail={receiptTail({ trade: closed(72_000_100n), devnet: true })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
     expect(text(html)).toContain("Result $0.00");
     expect(html).not.toContain("rcpt-value profit");
@@ -152,12 +157,14 @@ describe("Card returned", () => {
   it("a Loan that owed nothing says so instead of repaying $0", () => {
     const words = text(
       renderToStaticMarkup(
-        <ClosedLoan
-          card="c"
-          screen={closedScreen({ exit: { ...reclaimed, paid: 0n } as never, mine: true })}
-          busy={false}
-          onCollect={() => {}}
-        />,
+        withData(
+          <ClosedLoan
+            card="c"
+            screen={closedScreen({ exit: { ...reclaimed, paid: 0n } as never, mine: true })}
+            busy={false}
+            onCollect={() => {}}
+          />,
+        ),
       ),
     );
     expect(words).toContain("Nothing was owed");
@@ -194,12 +201,14 @@ describe("Card returned", () => {
 
   it("links the transaction as its own row", () => {
     const html = renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({ exit: reclaimed as never, mine: true })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({ exit: reclaimed as never, mine: true })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
     expect(html).toContain(`/tx/${SIG}`);
     expect(text(html)).toContain("View transaction");
@@ -210,16 +219,18 @@ describe("the borrow fee of a Loan read from the chain", () => {
   const screen = (drawRemembered: boolean) =>
     text(
       renderToStaticMarkup(
-        <ClosedLoan
-          card="c"
-          screen={closedScreen({
-            exit: reclaimed as never,
-            mine: true,
-            trade: drawRemembered ? closed() : undefined,
-          })}
-          busy={false}
-          onCollect={() => {}}
-        />,
+        withData(
+          <ClosedLoan
+            card="c"
+            screen={closedScreen({
+              exit: reclaimed as never,
+              mine: true,
+              trade: drawRemembered ? closed() : undefined,
+            })}
+            busy={false}
+            onCollect={() => {}}
+          />,
+        ),
       ),
     );
   it("is what was repaid above what was drawn", () => {
@@ -244,12 +255,14 @@ describe("who sold the Card", () => {
   const sold = (exit: object) =>
     text(
       renderToStaticMarkup(
-        <ClosedLoan
-          card="c"
-          screen={closedScreen({ exit: exit as never, mine: false })}
-          busy={false}
-          onCollect={() => {}}
-        />,
+        withData(
+          <ClosedLoan
+            card="c"
+            screen={closedScreen({ exit: exit as never, mine: false })}
+            busy={false}
+            onCollect={() => {}}
+          />,
+        ),
       ),
     );
   it("says the Player gave it up, or that it sold at the Deadline", () => {
@@ -259,16 +272,18 @@ describe("who sold the Card", () => {
   it("a Bot sale paid into Collect offers Collect and says it is waiting", () => {
     const words = text(
       renderToStaticMarkup(
-        <ClosedLoan
-          card="c"
-          screen={closedScreen({
-            exit: { ...settled, caller: "BOT", toClaim: true } as never,
-            mine: false,
-            claim: 20_700_000n,
-          })}
-          busy={false}
-          onCollect={() => {}}
-        />,
+        withData(
+          <ClosedLoan
+            card="c"
+            screen={closedScreen({
+              exit: { ...settled, caller: "BOT", toClaim: true } as never,
+              mine: false,
+              claim: 20_700_000n,
+            })}
+            busy={false}
+            onCollect={() => {}}
+          />,
+        ),
       ),
     );
     expect(words).toContain("Waiting in Collect $20.70");
@@ -280,16 +295,18 @@ describe("who sold the Card", () => {
 describe("after Collect (QA P4)", () => {
   const words = () =>
     renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({
-          exit: { ...settled, caller: "BOT", toClaim: true, signature: SIG.replace("5UJ", "4UJ") } as never,
-          mine: false,
-          collected: { amount: 15_900_000n, signature: SIG },
-        })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({
+            exit: { ...settled, caller: "BOT", toClaim: true, signature: SIG.replace("5UJ", "4UJ") } as never,
+            mine: false,
+            collected: { amount: 15_900_000n, signature: SIG },
+          })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
   it("says the collection once: the row, then View sale and View payout", () => {
     const html = words();
@@ -310,16 +327,18 @@ describe("after Collect, the receipt names its own transaction (review of P4)", 
   const COLLECT = SIG.replace("5UJ", "4UJ");
   const collectedOn = (exit: object, mine: boolean) =>
     renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({
-          exit: exit as never,
-          mine: mine,
-          collected: { amount: 14_000_000n, signature: COLLECT },
-        })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({
+            exit: exit as never,
+            mine: mine,
+            collected: { amount: 14_000_000n, signature: COLLECT },
+          })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
   it("a repayment keeps its own label, shows the amount collected, and links the payout", () => {
     const plain = text(collectedOn(reclaimed, true));
@@ -341,16 +360,18 @@ describe("after Collect, the receipt names its own transaction (review of P4)", 
   });
   it("a sale whose Collect also took other Cards' shares says the total", () => {
     const html = renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({
-          exit: { ...settled, caller: "BOT", toClaim: true } as never,
-          mine: false,
-          collected: { amount: 34_700_000n, signature: COLLECT },
-        })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({
+            exit: { ...settled, caller: "BOT", toClaim: true } as never,
+            mine: false,
+            collected: { amount: 34_700_000n, signature: COLLECT },
+          })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
     const plain = text(html);
     expect(plain).toContain("Collected $20.70");
@@ -367,13 +388,15 @@ describe("Card sold", () => {
   it("states the price and the split, then the payout as the bottom line", () => {
     const words = text(
       renderToStaticMarkup(
-        <ClosedLoan
-          card="c"
-          screen={closedScreen({ exit: settled as never, mine: false, name: "Glimmer Otter" })}
-          tail={receiptTail({ trade: closed(68_100_000n), devnet: true })}
-          busy={false}
-          onCollect={() => {}}
-        />,
+        withData(
+          <ClosedLoan
+            card="c"
+            screen={closedScreen({ exit: settled as never, mine: false, name: "Glimmer Otter" })}
+            tail={receiptTail({ trade: closed(68_100_000n), devnet: true })}
+            busy={false}
+            onCollect={() => {}}
+          />,
+        ),
       ),
     );
     expect(words).toContain("Card sold");
@@ -386,13 +409,15 @@ describe("Card sold", () => {
   it("a Sold screen carries the same rows", () => {
     const words = text(
       renderToStaticMarkup(
-        <SoldView
-          card="c"
-          name="Glimmer Otter"
-          price={51_000_000n}
-          received={20_700_000n}
-          tail={receiptTail({ trade: closed(), devnet: true })}
-        />,
+        withData(
+          <SoldView
+            card="c"
+            name="Glimmer Otter"
+            price={51_000_000n}
+            received={20_700_000n}
+            tail={receiptTail({ trade: closed(), devnet: true })}
+          />,
+        ),
       ),
     );
     expect(words).toContain("Sold for $51");
@@ -417,30 +442,34 @@ describe("the Card's short name", () => {
 
   it("gives the full name on tap, in the same case the title uses", () => {
     const html = renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({
-          exit: reclaimed as never,
-          mine: true,
-          name: "2016 #RC29 Full Art/Pikachu PSA 10 Special Edition Gold",
-        })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({
+            exit: reclaimed as never,
+            mine: true,
+            name: "2016 #RC29 Full Art/Pikachu PSA 10 Special Edition Gold",
+          })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="2016 #RC29 Full Art/Pikachu PSA 10 Special Edition Gold"');
     const caps = renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({
-          exit: reclaimed as never,
-          mine: true,
-          name: "2024 #CPABM BRADEN MONTGOMERY PSA 9 ROOKIE CARD",
-        })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({
+            exit: reclaimed as never,
+            mine: true,
+            name: "2024 #CPABM BRADEN MONTGOMERY PSA 9 ROOKIE CARD",
+          })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
     expect(caps).toContain('aria-label="2024 #CPABM Braden Montgomery PSA 9 Rookie Card"');
   });

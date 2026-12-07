@@ -5,6 +5,7 @@ import { TradeTicket } from "../src/components/TradeTicket";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
 import { devChoices } from "../src/lib/predict/devData";
+import { withData } from "./helpers/dataRoot";
 
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 const reveal: Reveal = {
@@ -22,22 +23,24 @@ const reveal: Reveal = {
 const now = BigInt(Math.floor(Date.now() / 1000));
 const ticket = (outcomeKey?: string) =>
   renderToStaticMarkup(
-    <TradeTicket
-      reveal={reveal}
-      limits={SPEC_LIMITS}
-      busy={false}
-      error={undefined}
-      onBorrow={() => {}}
-      onBack={() => {}}
-      preview={{
-        tab: "predictions",
-        now,
-        feed: "ready",
-        choices: devChoices(now),
-        eventId: "g1",
-        ...(outcomeKey ? { outcomeKey } : {}),
-      }}
-    />,
+    withData(
+      <TradeTicket
+        reveal={reveal}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        onBorrow={() => {}}
+        onBack={() => {}}
+        preview={{
+          tab: "predictions",
+          now,
+          feed: "ready",
+          choices: devChoices(now),
+          eventId: "g1",
+          ...(outcomeKey ? { outcomeKey } : {}),
+        }}
+      />,
+    ),
   );
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
