@@ -3,8 +3,8 @@ import type { LoanRef } from "../loanRef";
 import type { OpenLoan } from "../loans";
 import type { Position } from "../pm/position";
 import type { PositionRead } from "../pm/positionRead";
+import type { BetRead } from "../predict/betRead";
 import type { StoredBet } from "../predict/store";
-import type { BetRead } from "../predictRun";
 import type { Mark, SimulatedTrade } from "../trade";
 import type { KeyValue, VenueReads } from "./ports";
 

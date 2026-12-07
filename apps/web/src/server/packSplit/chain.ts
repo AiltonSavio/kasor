@@ -4,6 +4,7 @@ import {
   type Config,
   compressedHandoverRefusal,
   fetchConfig,
+  findAssociatedTokenPda,
   findConfigPda,
   findPnftMetadataAddress,
   findPnftTokenAddress,
@@ -25,6 +26,7 @@ import {
   type SplitCard,
   SplitState,
   splitCardOf,
+  TOKEN_PROGRAM_ADDRESS,
   type TreeShape,
   treeShapeOf,
   waitForAttempt,
@@ -43,11 +45,7 @@ import {
   type SolanaRpcApi,
 } from "@solana/kit";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import {
-  findAssociatedTokenPda,
-  getCreateAssociatedTokenIdempotentInstructionAsync,
-  TOKEN_PROGRAM_ADDRESS,
-} from "@solana-program/token";
+import { getCreateAssociatedTokenIdempotentInstructionAsync } from "@solana-program/token";
 import { parseLookupTable } from "@/lib/lookupTable";
 import { jsonRpc } from "../purchases/clients";
 import { recordMatches, type SplitRecord } from "./open";

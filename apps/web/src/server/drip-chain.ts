@@ -1,4 +1,10 @@
-import { rpcAttemptChain, waitForAttempt } from "@kasor/sdk";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  findAssociatedTokenPda,
+  rpcAttemptChain,
+  TOKEN_PROGRAM_ADDRESS,
+  waitForAttempt,
+} from "@kasor/sdk";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
   AccountRole,
@@ -12,11 +18,6 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners,
 } from "@solana/kit";
-import {
-  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
-  findAssociatedTokenPda,
-  TOKEN_PROGRAM_ADDRESS,
-} from "@solana-program/token";
 import { NETWORKS, USDC_FAUCET_PROGRAM } from "../lib/config";
 import type { DripChain, DripConfig } from "./drip";
 import { type KeySource, signerOf } from "./serverKey";

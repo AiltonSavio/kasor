@@ -5,8 +5,8 @@ import type { OpenLoan } from "../loans";
 import type { MarketKey } from "../markets";
 import type { Position } from "../pm/position";
 import type { PositionRead } from "../pm/positionRead";
+import type { BetRead } from "../predict/betRead";
 import type { StoredBet } from "../predict/store";
-import type { BetRead } from "../predictRun";
 import type { Candle } from "../priceHistory";
 import type { CardInfo } from "../useYours";
 

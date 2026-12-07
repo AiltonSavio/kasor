@@ -1,0 +1,16 @@
+id: token-addresses-from-sdk-tsx
+snapshots:
+  "import { TOKEN_PROGRAM_ADDRESS } from \"@solana-program/token\";":
+    labels:
+    - source: TOKEN_PROGRAM_ADDRESS
+      style: primary
+      start: 9
+      end: 30
+    - source: "\"@solana-program/token\""
+      style: secondary
+      start: 38
+      end: 61
+    - source: import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+      style: secondary
+      start: 0
+      end: 62

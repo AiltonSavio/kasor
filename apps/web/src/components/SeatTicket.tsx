@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { drawLimit, formatDeadline, formatTimeLeft, type Limits, summarise } from "@/lib/borrow";
 import type { Reveal } from "@/lib/flow";
 import { formatOwed, formatUsdc } from "@/lib/money";
-import { getSplit, getSplitPrices } from "@/lib/packSplit/client";
+import { getSplit, getSplitPrices } from "@/lib/packSplit/reads";
 import type { SeatTarget } from "@/lib/packSplit/types";
 import { formatPrice } from "@/lib/packSplit/view";
 import type { SeatChoice } from "@/lib/ticketChoice";

@@ -1,6 +1,5 @@
 import { AccountRole, type Address, address, type Instruction, type TransactionSigner } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { findPnftMetadataAddress } from "./cardMetadata";
 import { type CollectorCryptQuote, type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import {
@@ -14,6 +13,7 @@ import {
 } from "./generated";
 import { findPnftEditionAddress, findPnftTokenAddress, PNFT_SETTLE_MEMO_MAX_LEN } from "./pnft";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 const CC_BUYBACK_PROGRAM = address("CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF");
 

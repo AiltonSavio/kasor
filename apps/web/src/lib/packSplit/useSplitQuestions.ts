@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getSplitPrices } from "./client";
+import { getSplitPrices } from "./reads";
 import type { QuestionPrices } from "./types";
 
 const kept = new Map<string, Promise<QuestionPrices[]>>();

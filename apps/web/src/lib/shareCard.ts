@@ -1,8 +1,8 @@
 import { PRODUCT_NAME } from "./brand";
 import { formatCents } from "./money";
+import type { BetRead } from "./predict/betRead";
 import { betOutcome } from "./predict/outcome";
 import { betSummary, type StoredBet } from "./predict/store";
-import type { BetRead } from "./predictRun";
 import { resultTone, signedResult, tradeResult, tradeTitle } from "./receiptText";
 import type { SimulatedTrade } from "./trade";
 

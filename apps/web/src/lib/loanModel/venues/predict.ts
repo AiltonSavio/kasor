@@ -1,5 +1,5 @@
+import { type BetRead, nextPollDelayMs } from "../../predict/betRead";
 import { loadBet, type StoredBet } from "../../predict/store";
-import { type BetRead, nextPollDelayMs } from "../../predictRun";
 import { AT_ONCE, playerOffer, type Venue } from "../venue";
 
 /** What a bet shows before its first read answers. */

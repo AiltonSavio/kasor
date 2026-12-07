@@ -1,13 +1,13 @@
 import { address } from "@solana/kit";
 import { usdcBalance } from "../chain";
-import { readClaimBalance } from "../claim";
+import { readClaimBalance } from "../claimRead";
 import { NETWORK } from "../config";
 import { fetchLastExit } from "../exit";
 import { fetchLoanForCard } from "../loans";
 import { fetchPhoenixFills, fetchPhoenixMarkPrice, fetchPhoenixTraderState } from "../phoenixDeps";
 import { settleKept } from "../pm/pending";
 import { readPmPosition } from "../pm/positionRead";
-import { readBetState } from "../predictRun";
+import { readBetState } from "../predict/betRead";
 import { fetchCandles } from "../priceHistory";
 import { fetchMarketPrice } from "../trade";
 import { fetchCardInfo } from "../useYours";

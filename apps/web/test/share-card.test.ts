@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { BetRead } from "@/lib/predict/betRead";
 import type { StoredBet } from "@/lib/predict/store";
-import type { BetRead } from "@/lib/predictRun";
 import {
   closedFacts,
   drawShareCard,

@@ -9,7 +9,7 @@ vi.mock("../src/lib/chain", () => ({ readLimits: () => answer() }));
 
 const guide = async () => {
   vi.resetModules();
-  return (await import("../src/components/GuideProvider")).GuideStory;
+  return (await import("../src/components/GuideStory")).GuideStory;
 };
 
 let host: HTMLElement;

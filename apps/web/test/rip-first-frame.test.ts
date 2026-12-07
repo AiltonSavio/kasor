@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { faceKey, ripStage } from "../src/lib/rip3d/stage";
+import { faceKey } from "../src/lib/packFace";
+import { ripStage } from "../src/lib/rip3d/stage";
 
 describe("what the rip shows before its 3D scene is up", () => {
   it("the flat pack, and no prompt, until the scene is ready", () => {

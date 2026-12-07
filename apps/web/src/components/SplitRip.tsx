@@ -3,26 +3,11 @@
 import { useEffect, useState } from "react";
 import { accentFor, type Pack } from "@/lib/packs";
 import { type Fact, fetchRipFacts, ripDetails } from "@/lib/ripDetails";
+import { markSplitRipSeen } from "@/lib/splitRipSeen";
 import { tickerLine } from "@/lib/ticker";
 import { useMarketPrices } from "@/lib/useMarketPrices";
 import type { CardInfo } from "@/lib/useYours";
 import { Rip3D } from "./rip3d/Rip3D";
-
-const SEEN = (split: string) => `kasor:split-ripped:${split}`;
-
-export function splitRipSeen(split: string): boolean {
-  try {
-    return localStorage.getItem(SEEN(split)) !== null;
-  } catch {
-    return true;
-  }
-}
-
-function markSeen(split: string) {
-  try {
-    localStorage.setItem(SEEN(split), "1");
-  } catch {}
-}
 
 export function SplitRip({
   split,
@@ -82,7 +67,7 @@ export function SplitRip({
       getSlabRect={() => document.querySelector(".split-reveal-card")?.getBoundingClientRect()}
       getTickerText={() => line}
       onHandOver={() => {
-        markSeen(split);
+        markSplitRipSeen(split);
         onHandOver();
       }}
       onDone={onDone}

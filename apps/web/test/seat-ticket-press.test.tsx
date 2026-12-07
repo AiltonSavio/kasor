@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 
 const hoisted = vi.hoisted(() => ({ price: "10470000" }));
-vi.mock("../src/lib/packSplit/client", () => ({
+vi.mock("../src/lib/packSplit/reads", () => ({
   getSplit: vi.fn(),
   getSplitPrices: vi.fn(async () => [
     {

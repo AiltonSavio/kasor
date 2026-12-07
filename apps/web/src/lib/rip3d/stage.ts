@@ -94,5 +94,3 @@ export const arrivalFrom = (from: Rect, to: Rect): { dx: number; dy: number; sca
   dy: from.top - to.top,
   scale: from.width / to.width,
 });
-
-export const faceKey = (src: string, price: number, category?: string) => `${src}|${price}|${category ?? ""}`;

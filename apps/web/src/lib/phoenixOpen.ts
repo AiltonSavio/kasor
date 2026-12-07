@@ -29,8 +29,8 @@ import {
   ticks,
   USDC_MINT_ADDRESS,
 } from "@ellipsis-labs/rise";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import type { Address, Instruction } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { Side } from "./borrow";
 import type { MarketKey } from "./markets";
 import {

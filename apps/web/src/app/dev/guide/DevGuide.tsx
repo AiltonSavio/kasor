@@ -2,7 +2,7 @@
 
 import { notFound } from "next/navigation";
 import { use, useEffect, useMemo, useState } from "react";
-import { GuideStory } from "@/components/GuideProvider";
+import { GuideStory } from "@/components/GuideStory";
 import { DECLARED_LIMITS } from "@/lib/borrow";
 import { centreOffset, guideEdges } from "@/lib/guideCentre";
 import type { GuideEnd, StoryId } from "@/lib/guideState";

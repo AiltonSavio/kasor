@@ -67,7 +67,10 @@ export function useFunds(active = true) {
   const faucet = () =>
     run(async () => {
       if (!wallet) return;
-      const { buildFaucetTransaction, sendAndConfirm } = await import("@/lib/chain");
+      const [{ buildFaucetTransaction }, { sendAndConfirm }] = await Promise.all([
+        import("@/lib/faucet"),
+        import("@/lib/chain"),
+      ]);
       const signed = await wallet.signTransaction(await buildFaucetTransaction(wallet.address, FAUCET_USDC));
       await sendAndConfirm(signed);
     });

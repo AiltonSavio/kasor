@@ -1,9 +1,9 @@
 import { type Address, address, type Instruction, type TransactionSigner } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
 import { getSettleInstructionAsync } from "./generated";
 import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 const CC_BUYBACK_PROGRAM = "CcBuyM7sDhedBGLZxivBvgZVdqzrQAG66KYHgnTTEpLF";
 

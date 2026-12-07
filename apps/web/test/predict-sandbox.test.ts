@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readBetState } from "../src/lib/predict/betRead";
 import { selectChoices } from "../src/lib/predict/markets";
 import { MIN_GAP_SECONDS } from "../src/lib/predict/rule";
 import type { StoredBet } from "../src/lib/predict/store";
 import { gapSecondsFor, shortSeriesFor } from "../src/lib/predict/switches";
-import { readBetState, runBet } from "../src/lib/predictRun";
+import { runBet } from "../src/lib/predictRun";
 
 const feed = JSON.parse(
   readFileSync(new URL("./fixtures/predict-feed-2026-11-25.json", import.meta.url), "utf8"),

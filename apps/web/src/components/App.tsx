@@ -13,7 +13,7 @@ import {
 import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { usdcBalance } from "@/lib/chain";
-import { readClaimBalance } from "@/lib/claim";
+import { readClaimBalance } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
 import {
   awaitVerdict,

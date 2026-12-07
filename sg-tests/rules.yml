@@ -107,3 +107,17 @@ valid:
   - 'export function T({ t }: { t: string }) { return <span>{new TextEncoder().encode(t).length}</span>; }'
 invalid:
   - 'export function T({ t }: { t: string }) { return <span>{Buffer.byteLength(t)}</span>; }'
+---
+id: token-addresses-from-sdk-ts
+valid:
+  - 'import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";'
+  - 'import { getTransferInstruction } from "@solana-program/token";'
+invalid:
+  - 'import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";'
+  - 'import { getTransferInstruction, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";'
+---
+id: token-addresses-from-sdk-tsx
+valid:
+  - 'import { TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";'
+invalid:
+  - 'import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";'

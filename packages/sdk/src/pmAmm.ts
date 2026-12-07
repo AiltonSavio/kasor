@@ -7,11 +7,8 @@ import {
   getU64Encoder,
   type Instruction,
 } from "@solana/kit";
-import {
-  findAssociatedTokenPda,
-  getCreateAssociatedTokenIdempotentInstruction,
-  TOKEN_PROGRAM_ADDRESS,
-} from "@solana-program/token";
+import { getCreateAssociatedTokenIdempotentInstruction } from "@solana-program/token";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 /** The $PREDICT pm-AMM program, the same address on devnet and mainnet. */
 export const PM_AMM_PROGRAM_ADDRESS = address("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");

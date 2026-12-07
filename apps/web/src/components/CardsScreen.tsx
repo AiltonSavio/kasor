@@ -1,9 +1,9 @@
 "use client";
 
 import { address } from "@solana/kit";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
-import { readClaimBalance } from "@/lib/claim";
+import { readClaimBalance } from "@/lib/claimRead";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
@@ -13,11 +13,11 @@ import type { MarketKey } from "@/lib/markets";
 import { formatCents, formatOwedCents } from "@/lib/money";
 import { remembered } from "@/lib/pm/position";
 import { cents, positionState } from "@/lib/position";
+import { type BetRead, readBetState } from "@/lib/predict/betRead";
 import { LIVE_READ_GAP_MS } from "@/lib/predict/livePrices";
 import { betOutcome, outcomeTone } from "@/lib/predict/outcome";
-import { betSummary, listBets, type PlacedBet } from "@/lib/predict/store";
+import { betSummary, listBets, loadBet, type PlacedBet } from "@/lib/predict/store";
 import { betIsOver, betStatusWord } from "@/lib/predict/words";
-import { type BetRead, loadBet, readBetState } from "@/lib/predictRun";
 import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
 import { tradeResult } from "@/lib/receiptText";
 import { HOME } from "@/lib/routes";
@@ -29,17 +29,20 @@ import { fetchCardInfo, useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import { Button } from "./Button";
+import { CollectWhenDue } from "./CollectWhenDue";
 import { Num } from "./Num";
 import { PackFace } from "./PackArt";
-import { PendingPacks } from "./PendingPacks";
 import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { SplitSeats } from "./SplitSeats";
 import { Tile } from "./Tile";
 import { useWalletHoldings } from "./useWalletHoldings";
-import { WalletCollect } from "./WalletCollect";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
+
+/** Loaded only while the wallet has a pack purchase to show: most visits have none. */
+const PendingPacks = lazy(() => import("./PendingPacks").then((m) => ({ default: m.PendingPacks })));
+
 import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
@@ -415,9 +418,12 @@ export function CardsScreen() {
     ...sold.map((r) => r.card),
     ...gone,
   ]);
-  const fromPacks = wallet ? (
-    <PendingPacks purchases={purchases ?? []} shown={shownCards} now={now.getTime()} />
-  ) : null;
+  const fromPacks =
+    wallet && purchases?.length ? (
+      <Suspense fallback={null}>
+        <PendingPacks purchases={purchases} shown={shownCards} now={now.getTime()} />
+      </Suspense>
+    ) : null;
   const packsKnown = purchases !== undefined;
   const packsPending = (purchases ?? []).some(
     (p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)),
@@ -431,7 +437,7 @@ export function CardsScreen() {
         <h1 className="terms-title">Your Cards</h1>
         {owner && <SplitSeats owner={owner} />}
         {wallet && (
-          <WalletCollect key={wallet.address} wallet={wallet} balance={claimable} refresh={refreshClaim} />
+          <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={refreshClaim} />
         )}
         {!wallet && restoring ? (
           <SkeletonFromLastVisit wallet={undefined} />

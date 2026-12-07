@@ -4,10 +4,10 @@ import {
   FOUNDATION_RULE_SET_ADDRESS,
   findPnftMetadataAddress,
   isCollectorCryptLegacyCard,
+  TOKEN_PROGRAM_ADDRESS,
   TOKEN_STANDARD_PROGRAMMABLE_NFT,
 } from "@kasor/sdk";
 import { type Address, getAddressDecoder } from "@solana/kit";
-import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { fromBase64, rpc } from "./chain";
 
 export const METADATA_BATCH = 100;

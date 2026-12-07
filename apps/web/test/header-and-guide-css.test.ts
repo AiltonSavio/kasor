@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-const guide = readFileSync(new URL("../src/components/GuideProvider.tsx", import.meta.url), "utf8");
+const guide = readFileSync(new URL("../src/components/GuideStory.tsx", import.meta.url), "utf8");
 const selectors = [...css.matchAll(/(?:^|\})\s*([^{}@][^{}]*)\{/g)].flatMap((m) =>
   (m[1] ?? "").split(",").map((s) => s.trim()),
 );

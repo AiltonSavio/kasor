@@ -11,8 +11,8 @@ import {
 } from "../src/lib/loanModel";
 import type { OpenLoan } from "../src/lib/loans";
 import type { Position } from "../src/lib/pm/position";
+import type { BetRead } from "../src/lib/predict/betRead";
 import type { StoredBet } from "../src/lib/predict/store";
-import type { BetRead } from "../src/lib/predictRun";
 import type { SimulatedTrade } from "../src/lib/trade";
 
 const T = 1_800_000_000_000;

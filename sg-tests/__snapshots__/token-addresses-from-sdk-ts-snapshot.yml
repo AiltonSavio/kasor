@@ -1,0 +1,34 @@
+id: token-addresses-from-sdk-ts
+snapshots:
+  "import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from \"@solana-program/token\";":
+    labels:
+    - source: findAssociatedTokenPda
+      style: primary
+      start: 9
+      end: 31
+    - source: "\"@solana-program/token\""
+      style: secondary
+      start: 62
+      end: 85
+    - source: >-
+        import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from
+        "@solana-program/token";
+      style: secondary
+      start: 0
+      end: 86
+  "import { getTransferInstruction, TOKEN_PROGRAM_ADDRESS } from \"@solana-program/token\";":
+    labels:
+    - source: TOKEN_PROGRAM_ADDRESS
+      style: primary
+      start: 33
+      end: 54
+    - source: "\"@solana-program/token\""
+      style: secondary
+      start: 62
+      end: 85
+    - source: >-
+        import { getTransferInstruction, TOKEN_PROGRAM_ADDRESS } from
+        "@solana-program/token";
+      style: secondary
+      start: 0
+      end: 86

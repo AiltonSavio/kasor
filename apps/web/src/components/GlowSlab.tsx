@@ -1,6 +1,9 @@
+import { lazy, Suspense } from "react";
 import { glowClass, type PositionState } from "@/lib/position";
 import { CardImage } from "./CardImage";
-import { TickerRing } from "./TickerRing";
+
+/** The price ring, drawn only around a Card on its own screen: a list of Cards does not load it. */
+const TickerRing = lazy(() => import("./TickerRing").then((m) => ({ default: m.TickerRing })));
 
 export function GlowSlab({
   card,
@@ -25,7 +28,11 @@ export function GlowSlab({
       data-vt-hero={hero ? "" : undefined}
     >
       <CardImage card={card} url={url} name={name} />
-      {ring ? <TickerRing /> : null}
+      {ring ? (
+        <Suspense fallback={null}>
+          <TickerRing />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

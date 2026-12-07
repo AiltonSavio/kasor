@@ -22,9 +22,9 @@ import {
   getCreateLookupTableInstruction,
   getExtendLookupTableInstruction,
 } from "@solana-program/address-lookup-table";
-import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { findConfigPda, findPoolAuthorityPda, KASOR_PROGRAM_ADDRESS } from "./generated";
 import { findPoolTokenAddress } from "./pool";
+import { TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 const ADDRESSES_PER_EXTEND = 20;
 

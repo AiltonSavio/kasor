@@ -3,8 +3,9 @@
 // text/plain, so the body is parsed by hand. Every page is kept five minutes per machine and cursor, in this instance and
 // in the shared store every instance reads, and an older copy is served while a fresh one is read behind; the browser
 // never asks Collector Crypt directly.
+
+import { TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address } from "@solana/kit";
-import { TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { rpc } from "../lib/chain";
 import { CC_API, CORE_PROGRAM, NETWORK, type Network } from "../lib/config";
 import { type CoreVerdict, coreVerdict, type PullCounts, type TierShare } from "../lib/coreShare";

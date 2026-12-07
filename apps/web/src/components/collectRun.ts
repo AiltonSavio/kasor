@@ -1,4 +1,4 @@
-import { collectClaim, readWalletPayout } from "@/lib/claim";
+import { readWalletPayout } from "@/lib/claimRead";
 import { formatUsdc } from "@/lib/money";
 import { saveReceipt } from "@/lib/receipts";
 import type { AppWallet } from "@/lib/wallet/types";
@@ -19,6 +19,7 @@ export function collectRun(
     walletName: wallet.name,
     work: withConfirmedPayout(
       async (report) => {
+        const { collectClaim } = await import("@/lib/claim");
         const signature = await collectClaim(watchApproval(wallet, report));
         saveReceipt(wallet.address, "collect", signature);
         onConfirmed?.(signature);

@@ -1,9 +1,8 @@
 "use client";
 
-import { findCustodyPda } from "@kasor/sdk";
+import { findAssociatedTokenPda, findCustodyPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { address } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { useCallback, useEffect, useState } from "react";
 import { fetchLegacyLending } from "./capabilities";
 import { keptPicture } from "./cardPicture";

@@ -1,6 +1,6 @@
 import { type Address, address, getAddressEncoder, getProgramDerivedAddress } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { findPoolAuthorityPda, KASOR_PROGRAM_ADDRESS } from "./generated";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 /** The Pool's USDC token account: the associated token account of the Pool authority. */
 export async function findPoolTokenAddress(

@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
-import { getMySplits } from "@/lib/packSplit/client";
+import { getMySplits } from "@/lib/packSplit/reads";
 import type { SeatedSplit } from "@/lib/packSplit/types";
 import { seatRow } from "@/lib/packSplit/view";
 import { accentFor } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
+import { splitRipSeen } from "@/lib/splitRipSeen";
 import { PackArt } from "./PackArt";
-import { splitRipSeen } from "./SplitRip";
 
 const READ_EVERY_MS = 15_000;
 

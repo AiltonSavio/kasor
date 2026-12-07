@@ -6,7 +6,7 @@ vi.mock("../src/lib/chain", async (importOriginal) => ({
 }));
 
 import { fetchCardImage } from "../src/lib/cards";
-import { usdcChange } from "../src/lib/claim";
+import { usdcChange } from "../src/lib/claimRead";
 import { SalePriceChanged, sellCard } from "../src/lib/flow";
 import { formatOwed, owedToTheCent } from "../src/lib/money";
 import { describeBet } from "../src/lib/predict/words";

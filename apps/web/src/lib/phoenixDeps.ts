@@ -1,6 +1,6 @@
 import { address, type Signature } from "@solana/kit";
 import { confirmSignature, sendAndConfirm } from "./chain";
-import { readWalletPayout } from "./claim";
+import { readWalletPayout } from "./claimRead";
 import type { MarketKey } from "./markets";
 import { PHOENIX_API, parsePhoenixMarkPrice, phoenixRegisterRequest } from "./phoenix";
 import type { PhoenixCloseDeps, PhoenixTradeDeps } from "./phoenixTrade";

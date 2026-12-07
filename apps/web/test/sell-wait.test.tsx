@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
-import { readWalletPayout } from "../src/lib/claim";
+import { readWalletPayout } from "../src/lib/claimRead";
 import { type Reveal, SalePriceChanged } from "../src/lib/flow";
 import { browserStore, recordSold, soldRecord } from "../src/lib/history";
 import { loadReceipt } from "../src/lib/receipts";
@@ -27,7 +27,7 @@ vi.mock("../src/lib/flow", async (importActual) => ({
     });
   }),
 }));
-vi.mock("../src/lib/claim", () => ({ readWalletPayout: vi.fn(async () => 150_000_000n) }));
+vi.mock("../src/lib/claimRead", () => ({ readWalletPayout: vi.fn(async () => 150_000_000n) }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
   readLimits: vi.fn(async () => new Promise(() => {})),

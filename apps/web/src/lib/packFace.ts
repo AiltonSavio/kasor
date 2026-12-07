@@ -1,7 +1,8 @@
 import { packInkFor } from "./packArt";
 import { formatPrice } from "./packs";
-import { faceKey } from "./rip3d/stage";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
+/** The cache key of a drawn pack face: the same art, price and category draw the same face. */
+export const faceKey = (src: string, price: number, category?: string) => `${src}|${price}|${category ?? ""}`;
 
 export const PACK_W = 600;
 export const PACK_H = 1000;

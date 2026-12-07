@@ -1,0 +1,42 @@
+id: token-addresses-from-sdk-ts
+language: typescript
+severity: error
+files:
+  - apps/web/src/**/*.ts
+  - packages/sdk/src/**/*.ts
+message: >-
+  Import `findAssociatedTokenPda`, `TOKEN_PROGRAM_ADDRESS` and
+  `ASSOCIATED_TOKEN_PROGRAM_ADDRESS` from `@kasor/sdk` (in the SDK,
+  `./tokenAccount`), not `@solana-program/token`: that client defines every
+  instruction when it loads, which ships about 40 KB of transaction code to a
+  screen that only reads.
+rule:
+  kind: import_specifier
+  regex: "^(findAssociatedTokenPda|TOKEN_PROGRAM_ADDRESS|ASSOCIATED_TOKEN_PROGRAM_ADDRESS)\\b"
+  inside:
+    kind: import_statement
+    stopBy: end
+    has:
+      kind: string
+      regex: "@solana-program/token"
+---
+id: token-addresses-from-sdk-tsx
+language: tsx
+severity: error
+files:
+  - apps/web/src/**/*.tsx
+message: >-
+  Import `findAssociatedTokenPda`, `TOKEN_PROGRAM_ADDRESS` and
+  `ASSOCIATED_TOKEN_PROGRAM_ADDRESS` from `@kasor/sdk`, not
+  `@solana-program/token`: that client defines every instruction when it
+  loads, which ships about 40 KB of transaction code to a screen that only
+  reads.
+rule:
+  kind: import_specifier
+  regex: "^(findAssociatedTokenPda|TOKEN_PROGRAM_ADDRESS|ASSOCIATED_TOKEN_PROGRAM_ADDRESS)\\b"
+  inside:
+    kind: import_statement
+    stopBy: end
+    has:
+      kind: string
+      regex: "@solana-program/token"

@@ -1,7 +1,7 @@
 import { findClaimTokenAddress } from "@kasor/sdk";
 import type { Address, Signature } from "@solana/kit";
 import { rpc } from "./chain";
-import { readWalletPayout } from "./claim";
+import { readWalletPayout } from "./claimRead";
 import { USDC_MINT } from "./config";
 import { exitFromLogs } from "./exit";
 import { browserStore, recordSalePayout, type SoldRecord } from "./history";

@@ -1,7 +1,7 @@
 import { AccountRole, type Address, type TransactionSigner } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { findConfigPda, getReclaimInstructionAsync, KASOR_PROGRAM_ADDRESS } from "./generated";
 import { findPoolTokenAddress } from "./pool";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 /**
  * `reclaim` for a drawn Loan: the Player's USDC account pays principal plus fee into the Pool and the Card comes

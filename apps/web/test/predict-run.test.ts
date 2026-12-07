@@ -1,17 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { nextPollDelayMs, readBetState } from "../src/lib/predict/betRead";
 import type { PredictChoice, PredictOption } from "../src/lib/predict/markets";
 import { placeSimulatedBet } from "../src/lib/predict/sim";
 import { decodeBet, encodeBet, type StoredBet } from "../src/lib/predict/store";
 import { type AcceptedTerms, acceptTerms, simTerms } from "../src/lib/predict/terms";
-import {
-  type BetPick,
-  type ConfirmBet,
-  checkBetBeforeLoan,
-  nextPollDelayMs,
-  readBetState,
-  runBet,
-  runClaim,
-} from "../src/lib/predictRun";
+import { type BetPick, type ConfirmBet, checkBetBeforeLoan, runBet, runClaim } from "../src/lib/predictRun";
 import build from "./fixtures/predict-order-build-full.json";
 
 const OWNER = "Hk8L4ScWRYhtEbTcZDVfPwuAA1hqQaK7ShqH2ZKEShab";

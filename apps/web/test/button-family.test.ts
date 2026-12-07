@@ -246,7 +246,7 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "a chip of a group whose one ring slides between choices",
   },
-  "components/GuideProvider.tsx story-x": { count: 1, reason: "the guide's icon-only close cross" },
+  "components/GuideStory.tsx story-x": { count: 1, reason: "the guide's icon-only close cross" },
   "components/DevnetStrip.tsx link": {
     count: 1,
     reason: "a line of words that reads as a link in the footer",

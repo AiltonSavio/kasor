@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getFillingSplits } from "./client";
+import { getFillingSplits } from "./reads";
 import type { SplitSummary } from "./types";
 
 const FILLING_EVERY_MS = 10_000;

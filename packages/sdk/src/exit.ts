@@ -19,11 +19,7 @@ import {
   getSetComputeUnitLimitInstruction,
   getSetComputeUnitPriceInstruction,
 } from "@solana-program/compute-budget";
-import {
-  findAssociatedTokenPda,
-  getCreateAssociatedTokenIdempotentInstructionAsync,
-  TOKEN_PROGRAM_ADDRESS,
-} from "@solana-program/token";
+import { getCreateAssociatedTokenIdempotentInstructionAsync } from "@solana-program/token";
 import { decodeNamedRuleSet, findPnftMetadataAddress, TOKEN_METADATA_PROGRAM_ADDRESS } from "./cardMetadata";
 import { type CardStandard, cardStandardOf } from "./cardStandard";
 import { MPL_CORE_PROGRAM_ADDRESS, parseCoreAsset } from "./coreAsset";
@@ -56,6 +52,7 @@ import { findKasorPda } from "./pool";
 import { getReclaimUndrawnInstruction, getReclaimWithDebtInstruction } from "./reclaim";
 import { chooseRuleSet, type RuleSetSimulation } from "./ruleSet";
 import { getSettleInstructions } from "./settle";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 export const FORFEIT_COMPUTE_UNIT_LIMIT = 200_000;
 /** The most compute units a transaction may use. */

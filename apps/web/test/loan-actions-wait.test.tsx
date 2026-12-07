@@ -11,6 +11,7 @@ const hoisted = vi.hoisted(() => ({
   reclaims: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
   settles: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void }[],
   collects: [] as { resolve: (s: string) => void; reject: (e: unknown) => void }[],
+  collectCalls: 0,
   exits: [] as { resolve: (v: unknown) => void }[],
   signFirst: false,
   signs: [] as ((bytes: Uint8Array) => void)[],
@@ -42,9 +43,13 @@ vi.mock("../src/lib/exit", async (importActual) => ({
 vi.mock("../src/lib/claim", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/claim")>()),
   collectClaim: vi.fn(async (wallet: Signer) => {
+    hoisted.collectCalls += 1;
     await signThen(wallet);
     return pending(hoisted.collects);
   }),
+}));
+vi.mock("../src/lib/claimRead", async (importActual) => ({
+  ...(await importActual<typeof import("../src/lib/claimRead")>()),
   readWalletPayout: vi.fn(async () => 4_900_000n),
 }));
 vi.mock("../src/lib/sale", async (importActual) => ({
@@ -121,6 +126,12 @@ const text = () => document.body.textContent ?? "";
 const dots = () =>
   [...document.querySelectorAll(".wait-dot")].map((d) => d.className.replace("wait-dot ", ""));
 const flush = () => act(async () => {});
+/** Presses Collect, which loads its sending code on the press, and waits for the Collect to start. */
+const pressCollect = async () => {
+  const before = hoisted.collectCalls;
+  await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+  await act(() => vi.waitFor(() => expect(hoisted.collectCalls).toBeGreaterThan(before)));
+};
 const press = async (label: string) => {
   const scope = document.querySelector(".card-wait") ?? document;
   const b = [...scope.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);
@@ -344,7 +355,7 @@ describe("Give up (Sell Card to repay) on the wait", () => {
 describe("Collect on the wait", () => {
   it("Collecting $X, then Paid with the amount the chain says moved", async () => {
     await show(null);
-    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await pressCollect();
     expect(text()).toContain("Collecting $5");
     expect(dots()).toEqual(["now", "todo"]);
     await act(async () => hoisted.collects[0].resolve("sig"));
@@ -353,7 +364,7 @@ describe("Collect on the wait", () => {
   });
 
   it("reads the confirmed Collect again when its transaction data is unavailable", async () => {
-    const { readWalletPayout } = await import("../src/lib/claim");
+    const { readWalletPayout } = await import("../src/lib/claimRead");
     vi.mocked(readWalletPayout).mockResolvedValueOnce(undefined);
     await show(null);
     await press("Collect");
@@ -401,7 +412,7 @@ it("Collect from Your Cards shows the same steps for the whole wallet and ends o
 
 it("leaving an unread wallet Collect shows its signature and disables another Collect while refreshing", async () => {
   const { WalletCollect } = await import("../src/components/WalletCollect");
-  const { readWalletPayout } = await import("../src/lib/claim");
+  const { readWalletPayout } = await import("../src/lib/claimRead");
   vi.mocked(readWalletPayout).mockResolvedValueOnce(undefined);
   const wallet = { name: "Demo wallet", address: PLAYER as never, signTransaction: vi.fn() };
   const refresh = vi.fn(() => new Promise<void>(() => {}));
@@ -443,7 +454,7 @@ describe("the records are written when the chain confirms, not when the receipt 
   it("Collect: leaving the screen after the payout keeps its receipt", async () => {
     localStorage.clear();
     await show(null);
-    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await pressCollect();
     await act(async () => hoisted.collects[0].resolve(REAL_SIGNATURE));
     act(() => root.unmount());
     mounted = false;
@@ -487,7 +498,7 @@ describe("Back while the wallet never answers cancels the run at the gap between
   it("Collect: a sign that returns after Back sends nothing", async () => {
     hoisted.signFirst = true;
     await show(null);
-    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await pressCollect();
     await stuck();
     await press("Back");
     await sign(0);
@@ -544,10 +555,10 @@ describe("Back while the wallet never answers cancels the run at the gap between
   it("after leaving, Collect works again", async () => {
     hoisted.signFirst = true;
     await show(null);
-    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await pressCollect();
     await stuck();
     await press("Back");
-    await act(async () => (document.querySelector(".collect") as HTMLButtonElement).click());
+    await pressCollect();
     expect(document.querySelector(".card-wait")).not.toBeNull();
     expect(hoisted.signs).toHaveLength(2);
   });

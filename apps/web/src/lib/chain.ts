@@ -4,48 +4,29 @@ import {
   type AttemptOutcome,
   drawLimitsOf,
   fetchMaybeConfig,
+  findAssociatedTokenPda,
   findConfigPda,
   findPoolTokenAddress,
   rpcAttemptChain,
+  TOKEN_PROGRAM_ADDRESS,
   waitForAttempt,
 } from "@kasor/sdk";
 import { createRetryingRpc } from "@kasor/service/rpc-retry";
 import {
-  AccountRole,
   type Address,
-  address,
-  appendTransactionMessageInstruction,
   type Base64EncodedWireTransaction,
-  compileTransaction,
-  createTransactionMessage,
   getBase58Decoder,
-  getTransactionEncoder,
   isSolanaError,
-  pipe,
   type Signature,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
-  setTransactionMessageFeePayer,
-  setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import {
-  ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
-  findAssociatedTokenPda,
-  TOKEN_PROGRAM_ADDRESS,
-} from "@solana-program/token";
 import { fromBase64, toBase64 } from "./base64";
 import type { Limits } from "./borrow";
-import { RPC_URL, USDC_FAUCET_PROGRAM, USDC_MINT } from "./config";
+import { RPC_URL, USDC_MINT } from "./config";
 import { announceConfirmed } from "./confirmed";
 import { connectionLost, ON_CHAIN_FAILURE, SendMaybeLanded } from "./rpcRetry";
 
 export const rpc = createRetryingRpc(RPC_URL);
-
-const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
-const RENT_SYSVAR = address("SysvarRent111111111111111111111111111111111");
-/** Anchor discriminator of the faucet's `airdrop`: the first 8 bytes of sha256("global:airdrop"). */
-const AIRDROP_DISCRIMINATOR = [113, 173, 36, 238, 38, 152, 22, 117];
-/** Bump of the faucet's `["faucet-mint"]` PDA, which is the devnet USDC mint. */
-const FAUCET_MINT_BUMP = 255;
 
 export async function solBalance(owner: Address): Promise<bigint> {
   return (await rpc.getBalance(owner, { commitment: "confirmed" }).send()).value;
@@ -104,44 +85,6 @@ export async function readLimits(): Promise<LimitsRead> {
       ...(poolFunds === undefined ? {} : { poolFunds }),
     },
   };
-}
-
-/** Devnet only: the faucet program the Collector Crypt docs name mints any amount of devnet USDC to the signer. */
-export async function buildFaucetTransaction(owner: Address, usdc: bigint): Promise<Uint8Array> {
-  const [token] = await findAssociatedTokenPda({
-    owner,
-    tokenProgram: TOKEN_PROGRAM_ADDRESS,
-    mint: USDC_MINT,
-  });
-  const data = new Uint8Array(17);
-  data.set(AIRDROP_DISCRIMINATOR, 0);
-  data[8] = FAUCET_MINT_BUMP;
-  new DataView(data.buffer).setBigUint64(9, usdc * 1_000_000n, true);
-  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
-  const message = pipe(
-    createTransactionMessage({ version: 0 }),
-    (m) => setTransactionMessageFeePayer(owner, m),
-    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
-    (m) =>
-      appendTransactionMessageInstruction(
-        {
-          programAddress: USDC_FAUCET_PROGRAM,
-          data,
-          accounts: [
-            { address: USDC_MINT, role: AccountRole.WRITABLE },
-            { address: token, role: AccountRole.WRITABLE },
-            { address: owner, role: AccountRole.WRITABLE_SIGNER },
-            { address: owner, role: AccountRole.READONLY },
-            { address: SYSTEM_PROGRAM, role: AccountRole.READONLY },
-            { address: TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
-            { address: ASSOCIATED_TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
-            { address: RENT_SYSVAR, role: AccountRole.READONLY },
-          ],
-        },
-        m,
-      ),
-  );
-  return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }
 
 export { fromBase64, toBase64 };

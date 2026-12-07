@@ -5,13 +5,13 @@ import { BetPanel } from "../src/components/BetPanel";
 import { TradeTicket } from "../src/components/TradeTicket";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
+import type { BetRead } from "../src/lib/predict/betRead";
 import { devChoices } from "../src/lib/predict/devData";
 import { isCryptoPriceEvent, selectChoices } from "../src/lib/predict/markets";
 import { paysLine } from "../src/lib/predict/question";
 import type { BetState } from "../src/lib/predict/state";
 import type { StoredBet } from "../src/lib/predict/store";
 import { formatContracts } from "../src/lib/predict/view";
-import type { BetRead } from "../src/lib/predictRun";
 
 const text = (html: string) =>
   html

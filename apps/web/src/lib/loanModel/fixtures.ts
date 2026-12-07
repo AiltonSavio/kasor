@@ -2,7 +2,7 @@ import type { Network } from "../config";
 import type { LoanExit } from "../exit";
 import type { OpenLoan } from "../loans";
 import type { PositionRead } from "../pm/positionRead";
-import type { BetRead } from "../predictRun";
+import type { BetRead } from "../predict/betRead";
 import type { Candle } from "../priceHistory";
 import type { CardInfo } from "../useYours";
 import type { Clock, KeyValue, LoanPorts } from "./ports";

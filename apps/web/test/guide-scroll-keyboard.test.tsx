@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/chain", () => ({ readLimits: () => new Promise(() => {}) }));
-const { GuideStory } = await import("../src/components/GuideProvider");
+const { GuideStory } = await import("../src/components/GuideStory");
 
 let host: HTMLElement;
 let root: Root;

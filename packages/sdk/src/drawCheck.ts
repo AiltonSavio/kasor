@@ -10,7 +10,6 @@ import {
   type ReadonlyUint8Array,
   type Transaction,
 } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { type STANDARD_CORE, STANDARD_LEGACY, STANDARD_PNFT } from "./cardStandard";
 import {
   DRAW_DISCRIMINATOR,
@@ -29,6 +28,7 @@ import { findLegacyAddresses } from "./legacy";
 import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
 import { findPnftAddresses } from "./pnft";
 import { findClaimTokenAddress, findPoolTokenAddress } from "./pool";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 const COMPUTE_BUDGET_PROGRAM = address("ComputeBudget111111111111111111111111111111");
 const ED25519_PROGRAM = address("Ed25519SigVerify111111111111111111111111111");

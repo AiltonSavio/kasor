@@ -54,7 +54,7 @@ vi.mock("../src/lib/chain", async (original) => ({
   ...(await original<typeof import("../src/lib/chain")>()),
   usdcBalance: async () => 100_000_000n,
 }));
-vi.mock("../src/lib/claim", () => ({ readClaimBalance: async () => 0n }));
+vi.mock("../src/lib/claimRead", () => ({ readClaimBalance: async () => 0n }));
 vi.mock("../src/lib/flow", async (original) => ({
   ...(await original<typeof import("../src/lib/flow")>()),
   ripPack: h.ripPack,

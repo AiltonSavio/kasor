@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import { findSplitPda, getOpenSplitInstructionAsync } from "@kasor/sdk";
+import {
+  findAssociatedTokenPda,
+  findSplitPda,
+  getOpenSplitInstructionAsync,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@kasor/sdk";
 import {
   type Address,
   appendTransactionMessageInstructions,
@@ -15,7 +20,6 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import type { Pack } from "@/lib/packs";
 import { ANSWER_RULES, DECIDES_RULES } from "./answers";

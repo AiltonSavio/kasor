@@ -7,7 +7,7 @@ import type { OpenLoan } from "../../src/lib/loans";
 import type { BetFiguresRead } from "../../src/lib/predict/figures";
 import type { BetState } from "../../src/lib/predict/state";
 import { type StoredBet, saveBet } from "../../src/lib/predict/store";
-import type { BetRead } from "../../src/lib/predictRun";
+import type { BetRead } from "../../src/lib/predict/betRead";
 import type { Candle } from "../../src/lib/priceHistory";
 import type { Receipt } from "../../src/lib/receipts";
 import { closeTrade, openSimulatedTrade, type SimulatedTrade, saveTrade } from "../../src/lib/trade";

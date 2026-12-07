@@ -77,7 +77,7 @@ describe("a mainnet build", () => {
     HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
       this.setAttribute("open", "");
     };
-    const { GuideStory } = await import("../src/components/GuideProvider");
+    const { GuideStory } = await import("../src/components/GuideStory");
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);

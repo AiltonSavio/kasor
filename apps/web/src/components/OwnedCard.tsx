@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { packOf } from "@/lib/cardData";
 import { type LimitsRead, readLimits } from "@/lib/chain";
-import { readWalletPayout } from "@/lib/claim";
+import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
 import { reclaimUndrawn } from "@/lib/exits";
 import { describeError, type Reveal, SalePriceChanged, sellCard } from "@/lib/flow";

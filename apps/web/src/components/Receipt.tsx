@@ -5,10 +5,10 @@ import { type ReactNode, useState } from "react";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents } from "@/lib/money";
+import type { BetRead } from "@/lib/predict/betRead";
 import { betOutcome } from "@/lib/predict/outcome";
 import { betSummary, type StoredBet } from "@/lib/predict/store";
 import { receiptBetResult } from "@/lib/predict/words";
-import type { BetRead } from "@/lib/predictRun";
 import {
   contractCents,
   resultTone,

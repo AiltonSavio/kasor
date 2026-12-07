@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/chain", () => ({ readLimits: () => new Promise(() => {}) }));
-const { GuideStory } = await import("../src/components/GuideProvider");
+const { GuideStory } = await import("../src/components/GuideStory");
 
 const preloaded = () =>
   [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]')].map((l) =>

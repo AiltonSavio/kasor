@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { loadCardInfo } from "@/lib/cardData";
 import { hexToRgb } from "@/lib/carousel";
-import { getSplit, joinSplitWithWallet } from "@/lib/packSplit/client";
+import { joinSplitWithWallet } from "@/lib/packSplit/client";
+import { getSplit } from "@/lib/packSplit/reads";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
   formatPrice,
@@ -20,6 +21,7 @@ import {
 import { accentFor, type Pack } from "@/lib/packs";
 import { readPacks } from "@/lib/readPacks";
 import { cardPath, splitPackPath } from "@/lib/routes";
+import { splitRipSeen } from "@/lib/splitRipSeen";
 import type { CardInfo } from "@/lib/useYours";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
@@ -28,7 +30,7 @@ import { SeatOrbit } from "./SeatOrbit";
 import { SiteHeader } from "./SiteHeader";
 import { SplitPageSkeleton } from "./Skeletons";
 import { SplitIcon } from "./SplitIcon";
-import { SplitRip, splitRipSeen } from "./SplitRip";
+import { SplitRip } from "./SplitRip";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
 
