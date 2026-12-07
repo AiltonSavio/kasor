@@ -1,10 +1,12 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
 import type { Limits } from "@/lib/borrow";
-import { readLimits, usdcBalance } from "@/lib/chain";
+import { loanLimitsRead } from "@/lib/data/limits";
+import { useUsdcBalance } from "@/lib/data/wallet";
 import type { Reveal } from "@/lib/flow";
 import { formatShortfall } from "@/lib/money";
 import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
@@ -43,32 +45,20 @@ export function SplitPanel({
   const router = useRouter();
   const [chosen, setChosen] = useState<SplitQuestionId>();
   const [answer, setAnswer] = useState<number>();
-  const [balance, setBalance] = useState<bigint>();
   const [busy, setBusy] = useState(false);
   const [payPick, setPayPick] = useState<PaySource>();
   const liveYours = useYours(payFixture ? undefined : wallet?.address);
   const yoursRead = payFixture
     ? { ...liveYours, yours: payFixture.held ? { held: payFixture.held } : undefined }
     : liveYours;
-  const [limits, setLimits] = useState<Limits | undefined>(payFixture?.limits);
-  const [limitsFailed, setLimitsFailed] = useState(false);
-  const loadLimits = useCallback(() => {
-    setLimitsFailed(false);
-    void readLimits().then(
-      (l) => setLimits(l.limits),
-      () => setLimitsFailed(true),
-    );
-  }, []);
-  useEffect(() => {
-    if (wallet && !limits) loadLimits();
-  }, [wallet, limits, loadLimits]);
+  const limitsRead = useQuery({ ...loanLimitsRead(), enabled: !payFixture && wallet !== undefined });
+  const limits: Limits | undefined = payFixture?.limits ?? limitsRead.data?.limits;
+  const limitsFailed = limitsRead.isError;
+  const loadLimits = () => void limitsRead.refetch();
   const [error, setError] = useState<string>();
 
-  useEffect(() => {
-    setBalance(payFixture?.balance);
-    if (!wallet || payFixture) return;
-    void usdcBalance(wallet.address).then(setBalance, () => undefined);
-  }, [wallet, payFixture]);
+  const liveBalance = useUsdcBalance(wallet?.address, !payFixture).balance;
+  const balance = payFixture ? payFixture.balance : liveBalance;
 
   const question = questions.find((q) => q.id === chosen) ?? questions[0];
   if (!question) {

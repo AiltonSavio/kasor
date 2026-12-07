@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildTitle, ruleFor } from "../src/lib/pm/rules";
+import { createRoot } from "./helpers/dataRoot";
 
 const mocks = vi.hoisted(() => ({
   notifyFunded: vi.fn(),
@@ -18,7 +18,10 @@ vi.mock("../src/components/WalletContext", () => ({
     notifyFunded: mocks.notifyFunded,
   }),
 }));
-vi.mock("../src/components/useFunds", () => ({ MAINNET: false, useFunds: () => ({ balance: 40_000_000n }) }));
+vi.mock("../src/components/useFunds", () => ({ MAINNET: false }));
+vi.mock("../src/lib/data/wallet", () => ({
+  useUsdcBalance: () => ({ balance: 40_000_000n, failed: false }),
+}));
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
 vi.mock("../src/components/useBetFunding", () => ({
   useBetFunding: (_market: unknown, _now: number, wanted: boolean) => {

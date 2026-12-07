@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import { App } from "@/components/App";
 import { LAST_PACK_COOKIE } from "@/lib/lastPack";
-import { freshFor } from "@/server/catalogueStore";
 import { packsForFirstPaint } from "@/server/packCatalogue";
 
 export default async function Page() {
@@ -9,8 +8,7 @@ export default async function Page() {
   return (
     <App
       initialPacks={list?.packs}
-      catalogueAt={list?.at ?? 0}
-      catalogueFreshFor={freshFor(list)}
+      catalogueAge={list && Date.now() - list.at}
       lastPack={jar.get(LAST_PACK_COOKIE)?.value}
     />
   );

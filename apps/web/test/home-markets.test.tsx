@@ -2,12 +2,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeMarkets } from "../src/components/HomeMarkets";
 import { HOME_MARKETS, PM_NOW, pmMarket } from "../src/lib/pm/fixtureMarkets";
 import { HOME_MARKETS_PHONE, HOME_MARKETS_WIDE, homeMarkets } from "../src/lib/pm/homeMarkets";
 import type { Market } from "../src/lib/pm/market";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const ids = (chosen: Market[] | "loading" | "none") =>
   Array.isArray(chosen) ? chosen.map((m) => m.market) : chosen;

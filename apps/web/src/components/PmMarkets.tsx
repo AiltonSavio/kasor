@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { NETWORK } from "@/lib/config";
+import { useMarkets } from "@/lib/data/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { offeredOnLoan } from "@/lib/pm/bets";
 import type { MarketHistory } from "@/lib/pm/history";
@@ -16,7 +17,7 @@ import { TicketMarketList } from "./MarketListSkeleton";
 import { MarketChart, MarketHead, MarketRules, useMarketHistory } from "./MarketScreen";
 import { NoMarkets } from "./NoMarkets";
 import { PinnedBar } from "./PinnedBar";
-import { useMarkets, useSecondTick } from "./useMarkets";
+import { useSecondTick } from "./useSecondTick";
 
 type Selection = Extract<TicketSelection, { tab: "predictions" }>;
 const label = { yes: "Yes", no: "No" };

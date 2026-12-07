@@ -13,6 +13,7 @@ import {
 } from "react";
 import { preload } from "react-dom";
 import type { LoanTerms } from "@/lib/borrow";
+import { useLoanLimits } from "@/lib/data/limits";
 import {
   type GuideEnd,
   guideStepper,
@@ -28,7 +29,6 @@ import { packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
-import { useLoanLimits } from "@/lib/useLoanLimits";
 import { Button } from "./Button";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";

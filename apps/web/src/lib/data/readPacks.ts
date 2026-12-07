@@ -1,4 +1,4 @@
-import type { Pack } from "./packs";
+import type { Pack } from "../packs";
 
 /** How long to wait before asking for the pack list again. One refused request must not read as "no packs". */
 const WAITS_MS = [1000, 3000];

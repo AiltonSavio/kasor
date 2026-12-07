@@ -2,6 +2,8 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { NETWORK } from "@/lib/config";
+import { useMarkets } from "@/lib/data/markets";
+import { useUsdcBalance } from "@/lib/data/wallet";
 import { formatUsdc } from "@/lib/money";
 import { closesCountdown } from "@/lib/pm/bets";
 import { type MarketCategory, marketDisplay } from "@/lib/pm/display";
@@ -24,8 +26,8 @@ import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SweepText } from "./SweepText";
 import { useBetFunding } from "./useBetFunding";
-import { MAINNET, useFunds } from "./useFunds";
-import { useMarkets, useSecondTick } from "./useMarkets";
+import { MAINNET } from "./useFunds";
+import { useSecondTick } from "./useSecondTick";
 import { useWorldBets } from "./useWorldBets";
 import { useWallet } from "./WalletContext";
 
@@ -468,7 +470,7 @@ function useWide() {
 
 export function MarketScreen({ address, side: arrivedWith }: { address: string; side?: PmSide }) {
   const { wallet, openConnect, openAccount, notifyFunded } = useWallet();
-  const { balance } = useFunds();
+  const { balance } = useUsdcBalance(wallet?.address);
   const { state, retry } = useMarket(address);
   const { feed } = useMarkets(undefined, { world: true });
   useSecondTick(true);

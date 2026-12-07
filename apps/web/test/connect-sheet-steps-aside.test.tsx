@@ -5,11 +5,11 @@
 // the adapter's own prompts are closed.
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectDialog } from "../src/components/ConnectDialog";
 import { useWallet, WalletProvider } from "../src/components/WalletContext";
 import { DECLINED, NO_PHONE_WALLET } from "../src/lib/rpcRetry";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const ADDRESS = "CsAcFh1vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z52QZP";
 

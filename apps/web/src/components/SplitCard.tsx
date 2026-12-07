@@ -1,23 +1,15 @@
 "use client";
 
+import { useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { hexToRgb, type Rgb } from "@/lib/carousel";
+import { packPagesRead } from "@/lib/data/packPages";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { SPLIT_CARD_ART, splitCardArt, splitCardLine } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { splitPackPath } from "@/lib/routes";
 import { SplitCardSkeleton } from "./PackSkeletons";
-
-type Pictured = { address: string; image?: string };
-
-async function cardsOf(code: string, view: "pulls" | "held"): Promise<Pictured[]> {
-  const res = await fetch(`/api/packs/${encodeURIComponent(code)}${view === "pulls" ? "?view=pulls" : ""}`, {
-    cache: "no-cache",
-  });
-  if (!res.ok) return [];
-  return ((await res.json()) as { items?: Pictured[] }).items ?? [];
-}
 
 const PICTURE_WAIT_MS = 4_000;
 
@@ -36,27 +28,33 @@ const loaded = (url: string) =>
   });
 
 /**
- * Real Cards of this pack for the card's art: its latest pulls, and the Cards it holds when those are too few.
- * Undefined until the pictures have loaded.
+ * Real Cards of this pack for the card's art: its latest pulls, and the Cards it holds when those are too few. Both are the
+ * first pages the pack's tabs show. Undefined until the pictures have loaded.
  */
 function useSplitCardArt(code: string, wanted: boolean): string[] | undefined {
-  const [read, setRead] = useState<{ code: string; art: string[] }>();
+  const pulls = useInfiniteQuery({ ...packPagesRead(code, "pulls"), enabled: wanted });
+  const firstPulls = pulls.isError ? [] : pulls.data?.pages[0]?.items;
+  const enough = firstPulls !== undefined && splitCardArt(firstPulls, []).length === SPLIT_CARD_ART;
+  const held = useInfiniteQuery({
+    ...packPagesRead(code, "cards"),
+    enabled: wanted && firstPulls !== undefined && !enough,
+  });
+  const firstHeld = enough ? [] : held.isError ? [] : held.data?.pages[0]?.items;
+  const urls = firstPulls && firstHeld ? splitCardArt(firstPulls, firstHeld) : undefined;
+  const wantedKey = urls && JSON.stringify(urls);
+  const [read, setRead] = useState<{ key: string; art: string[] }>();
   useEffect(() => {
-    if (!wanted) return;
+    if (wantedKey === undefined) return;
+    const list = JSON.parse(wantedKey) as string[];
     let live = true;
-    void (async () => {
-      const pulls = await cardsOf(code, "pulls").catch(() => []);
-      const enough = splitCardArt(pulls, []).length === SPLIT_CARD_ART;
-      const held = enough ? [] : await cardsOf(code, "held").catch(() => []);
-      const urls = splitCardArt(pulls, held);
-      const shown = await Promise.all(urls.map(loaded));
-      if (live) setRead({ code, art: urls.filter((_, i) => shown[i]) });
-    })();
+    void Promise.all(list.map(loaded)).then((shown) => {
+      if (live) setRead({ key: wantedKey, art: list.filter((_, i) => shown[i]) });
+    });
     return () => {
       live = false;
     };
-  }, [code, wanted]);
-  return read?.code === code ? read.art : undefined;
+  }, [wantedKey]);
+  return read && read.key === wantedKey ? read.art : undefined;
 }
 
 export function SplitCard({ pack, questions }: { pack: Pack; questions: QuestionPrices[] | undefined }) {

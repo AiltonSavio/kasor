@@ -2,10 +2,10 @@
 // On an Android phone's browser, where no wallet is injected, Connect wallet offers the phone's wallets through Mobile Wallet
 // Adapter instead of saying none was found. The sheet registers it itself: nothing else on the page does.
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectDialog } from "../src/components/ConnectDialog";
 import { useWallet, WalletProvider } from "../src/components/WalletContext";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("../src/lib/wallet/dev", () => ({
   DEV_WALLET_ENABLED: false,

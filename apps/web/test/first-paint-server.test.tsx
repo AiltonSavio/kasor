@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LAST_PACK_COOKIE, rememberPack } from "../src/lib/lastPack";
 import { candidates, type Pack, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
+import { createRoot, hydrateRoot, type Root, withData } from "./helpers/dataRoot";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -53,7 +53,7 @@ async function firstHtml(search: Record<string, string> = {}) {
   window.history.replaceState(null, "", query ? `/?${query}` : "/");
   const { default: Page } = await import("../src/app/page");
   const element = await Page();
-  return { element, html: renderToString(element) };
+  return { element, html: renderToString(withData(element)) };
 }
 
 function parse(html: string) {
@@ -207,22 +207,20 @@ describe("Back to the main page", () => {
   });
 });
 
-it("uses the server's remaining freshness even when the phone clock is five minutes ahead", async () => {
+it("does not ask for the pack list on arrival when the phone's clock is five minutes ahead of the server's", async () => {
   const serverNow = Date.now() + 3_600_000;
   const clock = vi.spyOn(Date, "now").mockReturnValue(serverNow);
-  const timers = vi.spyOn(window, "setTimeout");
   try {
     const { element, html } = await firstHtml();
     host = parse(html);
     clock.mockReturnValue(serverNow + 300_000);
+    vi.mocked(fetch).mockClear();
     await act(async () => {
       root = hydrateRoot(host as HTMLElement, element);
     });
-    expect(
-      timers.mock.calls.some(([, delay]) => delay !== undefined && delay > 39_000 && delay <= 40_000),
-    ).toBe(true);
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain("/api/packs");
   } finally {
-    timers.mockRestore();
     clock.mockRestore();
   }
 });

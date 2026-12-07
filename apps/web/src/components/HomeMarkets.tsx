@@ -1,5 +1,6 @@
 "use client";
 
+import { useMarkets } from "@/lib/data/markets";
 import { HOME_MARKETS_WIDE, homeMarkets } from "@/lib/pm/homeMarkets";
 import { PREDICTIONS } from "@/lib/routes";
 import { Button } from "./Button";
@@ -7,7 +8,7 @@ import { MarketCard } from "./MarketCard";
 import { MarketCardSkeleton } from "./MarketListSkeleton";
 import { NoMarkets } from "./NoMarkets";
 import { useHidden } from "./useHidden";
-import { useMarkets, useSecondTick } from "./useMarkets";
+import { useSecondTick } from "./useSecondTick";
 
 const PLACES = Array.from({ length: HOME_MARKETS_WIDE }, (_, i) => i);
 

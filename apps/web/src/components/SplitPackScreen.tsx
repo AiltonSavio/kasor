@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { hexToRgb } from "@/lib/carousel";
+import { useSplitQuestions } from "@/lib/data/packPages";
+import { usePackList } from "@/lib/data/packs";
+import { useFillingSplits } from "@/lib/data/splits";
 import type { QuestionPrices, SplitSummary } from "@/lib/packSplit/types";
-import { useFillingSplits } from "@/lib/packSplit/useFillingSplits";
-import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import { formatWait } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
-import { readPacks } from "@/lib/readPacks";
 import { packPath, splitPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { IntentLink } from "./IntentLink";
@@ -21,19 +21,10 @@ import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
 
 export function SplitPackScreen({ code }: { code: string }) {
-  const [pack, setPack] = useState<Pack | null>();
+  const { packs, failed } = usePackList();
+  const pack = packs ? (packs.find((p) => p.code === code) ?? null) : failed ? null : undefined;
   const questions = useSplitQuestions(code);
   const { filling, now } = useFillingSplits(code);
-  useEffect(() => {
-    let live = true;
-    void readPacks().then(
-      (packs) => live && setPack(packs.find((p) => p.code === code) ?? null),
-      () => live && setPack(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [code]);
 
   return (
     <SplitPackFrame code={code}>

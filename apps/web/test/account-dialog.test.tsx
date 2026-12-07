@@ -2,20 +2,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AccountHead } from "../src/components/AccountHead";
 import { accountMenuReducer, copyAddress, copyFromMenu, initialMenu } from "../src/lib/accountMenu";
+import { withData } from "./helpers/dataRoot";
 
 const ADDRESS = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const LONGEST = "WWWW…WWWW";
 
 const head = (over: Partial<Parameters<typeof AccountHead>[0]> = {}) =>
   renderToStaticMarkup(
-    <AccountHead
-      address={ADDRESS}
-      devnet
-      copied={false}
-      blocked={false}
-      onCopy={() => undefined}
-      {...over}
-    />,
+    withData(
+      <AccountHead
+        address={ADDRESS}
+        devnet
+        copied={false}
+        blocked={false}
+        onCopy={() => undefined}
+        {...over}
+      />,
+    ),
   );
 
 describe("the account dialog's address line", () => {
@@ -101,7 +104,6 @@ vi.mock("../src/components/WalletContext", () => ({
 vi.mock("../src/components/useFunds", () => ({
   MAINNET: false,
   useFunds: () => ({
-    balance: 100_000_000n,
     busy: false,
     error: undefined,
     starter: () => undefined,
@@ -117,7 +119,7 @@ vi.mock("../src/components/Dialog", () => ({
 describe("the account dialog", () => {
   it("holds the address line, the balance, the devnet USDC button and Disconnect, in that order, and nothing else", async () => {
     const { AccountDialog } = await import("../src/components/AccountDialog");
-    const html = renderToStaticMarkup(<AccountDialog />);
+    const html = renderToStaticMarkup(withData(<AccountDialog />));
     expect(html).not.toContain(ADDRESS);
     expect(html).not.toContain("have no real value");
     expect(html).not.toContain("Your Cards");
@@ -134,14 +136,14 @@ describe("the footer strip", () => {
     const { DevnetStrip } = await import("../src/components/DevnetStrip");
     mocks.path = "/check-wallet";
     try {
-      expect(renderToStaticMarkup(<DevnetStrip />)).toBe("");
+      expect(renderToStaticMarkup(withData(<DevnetStrip />))).toBe("");
     } finally {
       mocks.path = "/";
     }
   });
   it("has no Devnet badge and no balance, and keeps the devnet USDC button, the demo note and Forget it", async () => {
     const { DevnetStrip } = await import("../src/components/DevnetStrip");
-    const html = renderToStaticMarkup(<DevnetStrip />);
+    const html = renderToStaticMarkup(withData(<DevnetStrip />));
     expect(html).not.toContain('class="tag"');
     expect(html).not.toContain("Balance");
     expect(html).not.toContain("Reading balance");
@@ -152,9 +154,9 @@ describe("the footer strip", () => {
   it("stays away from the markets: nothing on Predictions, where the account dialog keeps the devnet USDC button", async () => {
     const { DevnetStrip } = await import("../src/components/DevnetStrip");
     mocks.path = "/predictions";
-    expect(renderToStaticMarkup(<DevnetStrip />)).toBe("");
+    expect(renderToStaticMarkup(withData(<DevnetStrip />))).toBe("");
     mocks.path = "/cards";
-    expect(renderToStaticMarkup(<DevnetStrip />)).toContain("Demo wallet:");
+    expect(renderToStaticMarkup(withData(<DevnetStrip />))).toContain("Demo wallet:");
     mocks.path = "/";
   });
 });

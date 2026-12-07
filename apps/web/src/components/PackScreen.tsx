@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { useSplitQuestions } from "@/lib/data/packPages";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
 import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
-import { useSplitQuestions } from "@/lib/packSplit/useSplitQuestions";
 import type { Pack } from "@/lib/packs";
 import { packPath } from "@/lib/routes";
 import { Button } from "./Button";
