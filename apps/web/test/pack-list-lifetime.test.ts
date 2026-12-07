@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
-import { answerPackList, type CatalogueKeeper } from "../src/server/catalogueStore";
+import { answerPackList, type CatalogueKeeper, readCatalogue } from "../src/server/catalogueStore";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -12,10 +12,12 @@ const keeperWith = (read: CatalogueKeeper["read"]): CatalogueKeeper => ({
 });
 const answerAt = (ageMs: number) => {
   vi.spyOn(Date, "now").mockReturnValue(ageMs);
-  return answerPackList(
-    keeperWith(async () => ({ list: { at: 0, packs }, rebuild: false })),
-    async () => packs,
-    () => undefined,
+  return answerPackList(() =>
+    readCatalogue(
+      keeperWith(async () => ({ list: { at: 0, packs }, rebuild: false })),
+      async () => packs,
+      () => undefined,
+    ),
   );
 };
 const secondsAt = async (ageMs: number) =>
@@ -52,10 +54,12 @@ it("says the list is away, never cached, when the store is empty or cannot be re
       throw new Error("store unavailable");
     },
   ]) {
-    const answer = await answerPackList(
-      keeperWith(read),
-      async () => packs,
-      () => undefined,
+    const answer = await answerPackList(() =>
+      readCatalogue(
+        keeperWith(read),
+        async () => packs,
+        () => undefined,
+      ),
     );
     expect(answer.status).toBe(503);
     expect(answer.headers.get("cache-control")).toBe("no-store");

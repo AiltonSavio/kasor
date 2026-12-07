@@ -94,17 +94,50 @@ export async function readCatalogue(
   return list;
 }
 
+/** The oldest list a server answers from memory: the edge can still share it for a second within its minute. */
+const ANSWERED_FROM_MEMORY_MS = SHOWN_AT_MOST_MS - 2000;
+
 /**
- * The pack list's answer to a visitor: the stored list at once, shared at the edge for its lifetime, or a 503 that is
- * never cached. The same answer from the Worker's front door and from the Next route.
+ * One server's copy of the last list it read or built. The store is slow on the first call after it has sat idle, and the
+ * edge keeps it idle between misses, so a server that holds a list young enough answers from it and reads the store after
+ * the answer. A server with nothing kept, or only a list near the end of its minute, waits for the store.
  */
-export async function answerPackList(
-  keeper: CatalogueKeeper,
-  build: () => Promise<Pack[]>,
-  later: Later,
-): Promise<Response> {
+export function catalogueMemory() {
+  let kept: Catalogue | undefined;
+  const keep = (list: Catalogue | undefined) => {
+    if (list && (!kept || list.at > kept.at)) kept = list;
+    return kept;
+  };
+  return {
+    async read(keeper: CatalogueKeeper, build: () => Promise<Pack[]>, later: Later) {
+      const remembering: CatalogueKeeper = {
+        ...keeper,
+        built: async (list) => {
+          await keeper.built(list);
+          keep(list);
+        },
+      };
+      if (!kept || Date.now() - kept.at > ANSWERED_FROM_MEMORY_MS)
+        return keep(await readCatalogue(remembering, build, later));
+      later(async () => {
+        try {
+          keep(await readCatalogue(remembering, build, later));
+        } catch (error) {
+          console.warn("Pack catalogue could not be read after an answer", String(error));
+        }
+      });
+      return kept;
+    },
+  };
+}
+
+/**
+ * The pack list's answer to a visitor: the list at once, shared at the edge for its lifetime, or a 503 that is never
+ * cached. The same answer from the Worker's front door and from the Next route.
+ */
+export async function answerPackList(read: () => Promise<Catalogue | undefined>): Promise<Response> {
   try {
-    const list = await readCatalogue(keeper, build, later);
+    const list = await read();
     if (list) return publicJson({ packs: list.packs }, edgeLifetimeSeconds(list, Date.now()));
   } catch (error) {
     console.warn("Pack catalogue could not be read", String(error));

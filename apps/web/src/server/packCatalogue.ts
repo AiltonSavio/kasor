@@ -50,7 +50,7 @@ export async function catalogue() {
 }
 
 export function packListResponse() {
-  return answerPackList(shared() ?? local, buildCatalogue, after);
+  return answerPackList(() => readCatalogue(shared() ?? local, buildCatalogue, after));
 }
 
 export async function packsForFirstPaint() {

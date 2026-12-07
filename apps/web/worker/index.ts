@@ -2,7 +2,12 @@ import { DurableObject } from "cloudflare:workers";
 import app from "../.open-next/worker.js";
 import { HIDE_ATTRIBUTE } from "../src/lib/hidden";
 import type { Pack } from "../src/lib/packs";
-import { answerPackList, type Catalogue, catalogueKeeper } from "../src/server/catalogueStore";
+import {
+  answerPackList,
+  type Catalogue,
+  catalogueKeeper,
+  catalogueMemory,
+} from "../src/server/catalogueStore";
 import { type DripAsk, releaseDrip, reserveDrip } from "../src/server/drip";
 import type { Namespace, PublicReadsStub } from "../src/server/host";
 import { hitStored, type Limit } from "../src/server/limiter";
@@ -145,45 +150,48 @@ export default {
   },
 };
 
+/** This Worker instance's copy of the last pack list it read, so a visitor past the edge does not wait on an idle store. */
+const packMemory = catalogueMemory();
+
 /**
- * The pack list straight from the shared store, without starting Next: a Worker instance that has not run the app yet
- * would otherwise load all of it first. Only a visitor handed the rebuild runs the app, after its answer is sent.
+ * The pack list from this instance's copy, or from the shared store when it has none young enough, without starting
+ * Next: an instance that has not run the app yet would otherwise load all of it first. Only a visitor handed the rebuild
+ * runs the app, after its answer is sent.
  */
 async function packList(env: Env, ctx: { waitUntil(work: Promise<unknown>): void }) {
   const store = () => env.PUBLIC_READS.get(env.PUBLIC_READS.idFromName("catalogue"));
-  let storeMs = 0;
-  let objectMs: number | undefined;
-  let rebuild = false;
-  const answer = await answerPackList(
-    {
-      read: async () => {
-        const started = Date.now();
-        try {
+  const timings: string[] = [];
+  let answered = false;
+  const answer = await answerPackList(() =>
+    packMemory.read(
+      {
+        read: async () => {
+          const started = Date.now();
           const read = await store().catalogue();
-          objectMs = read.objectMs;
-          rebuild = read.rebuild;
+          if (!answered)
+            timings.push(
+              `store;dur=${Date.now() - started}${read.rebuild ? ';desc="rebuild"' : ""}`,
+              ...(read.objectMs === undefined ? [] : [`object;dur=${read.objectMs}`]),
+            );
           return read;
-        } finally {
-          storeMs = Date.now() - started;
-        }
+        },
+        built: (list) => store().catalogueBuilt(list),
+        failed: () => store().catalogueFailed(),
       },
-      built: (list) => store().catalogueBuilt(list),
-      failed: () => store().catalogueFailed(),
-    },
-    async () => {
-      const answer = await app.fetch(new Request("https://kasor.internal/api/internal/catalogue"), env, ctx);
-      if (!answer.ok) throw new Error(`Catalogue build answered ${answer.status}`);
-      return (await answer.json()) as Pack[];
-    },
-    afterAnswer((work) => ctx.waitUntil(work)),
+      async () => {
+        const answer = await app.fetch(
+          new Request("https://kasor.internal/api/internal/catalogue"),
+          env,
+          ctx,
+        );
+        if (!answer.ok) throw new Error(`Catalogue build answered ${answer.status}`);
+        return (await answer.json()) as Pack[];
+      },
+      afterAnswer((work) => ctx.waitUntil(work)),
+    ),
   );
+  answered = true;
   const timed = new Response(answer.body, answer);
-  timed.headers.set(
-    "server-timing",
-    [
-      `store;dur=${storeMs}${rebuild ? ';desc="rebuild"' : ""}`,
-      ...(objectMs === undefined ? [] : [`object;dur=${objectMs}`]),
-    ].join(", "),
-  );
+  timed.headers.set("server-timing", timings.length ? timings.join(", ") : "memory");
   return timed;
 }
