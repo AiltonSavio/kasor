@@ -83,19 +83,53 @@ class HookCase(unittest.TestCase):
 
 class CommitMessage(HookCase):
     def commit(self, message):
-        self.stage("docs/notes.md", "hello\n")
+        self.stage("docs/notes.md", f"{message}\n")
         return self.run_git("commit", "-m", message)
 
     def test_a_ticket_number_refuses_the_commit(self):
         result = self.commit("Fix the fee (ticket 12)")
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("name a ticket number or an AI model", result.stdout)
+        self.assertIn("must not be published", result.stdout)
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
     def test_a_model_name_or_trailer_refuses_the_commit(self):
         for message in ("Fixes from the Opus review", "Fix the fee\n\nCo-Authored-By: Someone <noreply@anthropic.com>"):
             result = self.commit(message)
             self.assertEqual(result.returncode, 1, message)
+
+    def test_what_the_publication_scan_refuses_refuses_the_commit(self):
+        # Split so this public file holds none of them whole: the scan reads file contents too.
+        for message in (
+            "Lend against compressed Cards\n\nADR 0014 records the decision and the cross-lab review.",
+            "Read the notes in /" + "home/someone/notes",
+            "Keep ~/work/kasor tidy",
+            "Say it in AGENTS" + ".md",
+            "Pay 3eoiZ9gED6v3BR9qczoZGRmk8t7TQdfbLeRysFJrmuHo first",
+            "Ask x@" + "gmail.com",
+            "Fix the fee\n\nCo-authored-by: Someone <someone@example.com>",
+        ):
+            result = self.commit(message)
+            self.assertEqual(result.returncode, 1, message)
+            self.assertIn("must not be published", result.stdout)
+            self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
+
+    def test_a_commit_hash_passes(self):
+        result = self.commit("Undo 16644360e125ad3deab88f2fb078f35cbdd69e01: the Draw keeps its Card account")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_private_words_come_from_the_file_git_config_names(self):
+        words = self.repo.parent / f"{self.repo.name}-words.txt"
+        words.write_text("built-on-[a-z]+\n")
+        self.addCleanup(words.unlink)
+        self.assertEqual(self.commit("Measured built-on-somebox").returncode, 0)
+        self.git("config", "kasor.privateMessageWords", str(words))
+        result = self.commit("Measured again built-on-otherbox")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("must not be published", result.stdout)
+        self.git("config", "kasor.privateMessageWords", str(words) + ".missing")
+        result = self.commit("Anything at all")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("cannot be read", result.stdout)
 
     def test_the_product_word_ticket_passes(self):
         result = self.commit("Trade ticket: the Deadline sits on the Repay by tile")
