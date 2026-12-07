@@ -1,11 +1,22 @@
 "use client";
 
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NETWORK } from "../config";
+import type { MarketHistory } from "../pm/history";
 import type { Market } from "../pm/market";
+import type { Results } from "../pm/worldBets";
 import { SHOWN_FOR } from "./client";
 
 export type MarketFeed = { markets: Market[]; closed?: string[] };
+
+/** One market as its screen draws it. */
+export type MarketState =
+  | { kind: "loading" }
+  | { kind: "open"; market: Market }
+  | { kind: "closed"; market: Market }
+  | { kind: "missing" }
+  | { kind: "failed" };
+type MarketAnswer = Extract<MarketState, { kind: "open" | "closed" | "missing" }>;
 
 async function json<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: "no-store" });
@@ -50,4 +61,76 @@ export function useMarkets(fixture?: Market[], options: { world?: boolean } = {}
     failed: own.isError,
     retry: () => void own.refetch(),
   };
+}
+
+/** The results of the World preview markets these ids name, once each is decided. */
+export const worldResultsRead = (ids: readonly string[]) =>
+  queryOptions({
+    queryKey: ["world-results", ...ids],
+    queryFn: async () =>
+      (await json<{ results: Results }>(`/api/pm/world?ids=${encodeURIComponent(ids.join(","))}`)).results,
+    enabled: NETWORK === "devnet" && ids.length > 0,
+    staleTime: SHOWN_FOR.worldResults,
+    refetchInterval: (query) =>
+      ids.every((id) => query.state.data?.[id] !== undefined && query.state.data[id] !== null)
+        ? false
+        : SHOWN_FOR.worldResults,
+  });
+
+/** One market. Read again while it can still change: open, or closed with no result yet. */
+export const marketRead = (address: string) =>
+  queryOptions({
+    queryKey: ["market", address],
+    queryFn: async (): Promise<MarketAnswer> => {
+      const res = await fetch(`/api/pm/markets/${encodeURIComponent(address)}`, { cache: "no-store" });
+      if (res.status === 404) return { kind: "missing" };
+      if (!res.ok) throw new Error(`the market answered ${res.status}`);
+      const body: { market: Market; open: boolean } = await res.json();
+      return { kind: body.open ? "open" : "closed", market: body.market };
+    },
+    staleTime: SHOWN_FOR.markets,
+    refetchInterval: (query) => {
+      const held = query.state.data;
+      const final = held && (held.kind === "missing" || (held.kind === "closed" && held.market.winner !== 0));
+      return final ? false : SHOWN_FOR.markets;
+    },
+  });
+
+/** A market's chart, statistics and activity: `live` while the market is open, when it is read again on its lifetime. */
+export const marketHistoryRead = (address: string | undefined, { live = false } = {}) =>
+  queryOptions({
+    queryKey: ["market", address ?? "", "history"],
+    queryFn: address
+      ? () => json<MarketHistory>(`/api/pm/markets/${encodeURIComponent(address)}/history`)
+      : skipToken,
+    staleTime: SHOWN_FOR.marketHistory,
+    refetchInterval: live ? SHOWN_FOR.marketHistory : false,
+  });
+
+/** The market as a list already holds it, open, to draw while its own read is on its way. */
+function listed(client: QueryClient, address: string): MarketAnswer | undefined {
+  const market =
+    client.getQueryData(marketListRead().queryKey)?.markets.find((m) => m.market === address) ??
+    client.getQueryData(worldMarketsRead().queryKey)?.find((m) => m.market === address);
+  return market && { kind: "open", market };
+}
+
+export function useMarket(address: string): { state: MarketState; retry: () => void } {
+  const client = useQueryClient();
+  const read = useQuery({ ...marketRead(address), placeholderData: () => listed(client, address) });
+  const state: MarketState = read.data ?? (read.isError ? { kind: "failed" } : { kind: "loading" });
+  return { state, retry: () => void read.refetch() };
+}
+
+/** The history, read again while the market is open; nothing for no address. */
+export function useMarketHistory(address: string | undefined, open: boolean): MarketHistory | undefined {
+  return useQuery(marketHistoryRead(address, { live: open })).data;
+}
+
+/** After a bet or a claim on this market: it, its history and the list are read again now. */
+export function marketChanged(client: QueryClient, address: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: marketRead(address).queryKey }),
+    client.invalidateQueries({ queryKey: marketListRead().queryKey }),
+  ]);
 }

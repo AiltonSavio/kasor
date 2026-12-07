@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { PublicKey } from "@solana/web3.js";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const OWNER = "8t1HPACHppYEVcrzYqYw71MwYFZXC6jtmL54phdksAvf";
 const hoisted = vi.hoisted(() => ({ balance: 9_510_419 }));

@@ -50,10 +50,11 @@ async function homeReturn(browser) {
       })();
     })`);
     await new Promise((r) => setTimeout(r, 2000));
+    const landed = await tab.js("location.pathname + location.search");
     const requests = tab.sent.filter((r) => r.at >= from).map((r) => apiPath(r.url)).filter(Boolean);
     const waited = requests.includes("/api/packs") || requests.some((r) => r.startsWith("/ (page data)"));
     const fail = drawnMs === null || drawnMs > RETURN_BUDGET_MS || waited;
-    console.log(JSON.stringify({ check: "home after a pack", pack, drawnMs, budget: RETURN_BUDGET_MS, requests, fail }));
+    console.log(JSON.stringify({ check: "home after a pack", pack, landed, drawnMs, budget: RETURN_BUDGET_MS, requests, fail }));
     if (fail) process.exitCode = 1;
   } finally {
     await tab.close();

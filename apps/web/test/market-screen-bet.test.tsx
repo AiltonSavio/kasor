@@ -75,31 +75,35 @@ const windowOf = (wide: boolean) =>
   }));
 
 describe("a bet from a market's screen (ticket 99)", () => {
-  it("reads the wallet's balance and its bet here again after a bet that may have landed", async () => {
+  it("reads the wallet's balance and the market again after a bet that may have landed", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     windowOf(false);
-    vi.stubGlobal("fetch", async (url: string) =>
-      url.endsWith("/history")
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return url.endsWith("/history")
         ? { ok: false, status: 503, json: async () => ({}) }
         : {
             ok: true,
             status: 200,
             json: async () =>
               url.includes("/api/pm/markets/") ? { market, open: true } : { markets: [market] },
-          },
-    );
+          };
+    });
     mocks.bet.mockResolvedValue({ placed: false, maybe: true });
     const node = document.createElement("div");
     const root = createRoot(node);
     await act(async () => root.render(<MarketScreen address={market.market} side="yes" />));
-    const readsBefore = mocks.positionReads;
+    const marketReads = () => asked.filter((u) => u === `/api/pm/markets/${market.market}`).length;
+    const readsBefore = marketReads();
     const place = [...node.querySelectorAll('[role="dialog"] button')].find((b) =>
       b.textContent?.startsWith("Place bet"),
     ) as HTMLButtonElement | undefined;
     await act(async () => place?.click());
     expect(mocks.bet).toHaveBeenCalledTimes(1);
     expect(mocks.notifyFunded).toHaveBeenCalledTimes(1);
-    expect(mocks.positionReads).toBe(readsBefore + 1);
+    // The positions beside the market are refreshed through the cache: test/market-screen-cache.test.tsx.
+    expect(marketReads()).toBe(readsBefore + 1);
     expect(node.querySelector('[role="alert"]')?.textContent).toContain("could not confirm");
     act(() => root.unmount());
   });

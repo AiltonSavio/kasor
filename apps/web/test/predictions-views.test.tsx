@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("next/navigation", async (load) => ({
   ...(await load<typeof import("next/navigation")>()),
   usePathname: () => window.location.pathname,
 }));
 let wallet: { address: string } | undefined;
-vi.mock("../src/components/useWalletHoldings", () => ({
+vi.mock("../src/lib/data/positions", () => ({
   useWalletHoldings: () => ({ held: [] }),
 }));
 vi.mock("../src/components/WalletContext", () => ({
