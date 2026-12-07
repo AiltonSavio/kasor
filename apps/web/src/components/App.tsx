@@ -31,6 +31,7 @@ import { isPaymentStage, type PackPayment } from "@/lib/packPayment";
 import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
+import { preloadPack, preloadsInView, preloadYourCards, thisConnection } from "@/lib/preload";
 import { ripPurchaseMessage } from "@/lib/purchaseWords";
 import { saveReceipt } from "@/lib/receipts";
 import { ripAction, shortHint } from "@/lib/ripAction";
@@ -47,6 +48,8 @@ import { preloadRip3D } from "./rip3d/Rip3D";
 import "./RipOverlay";
 import { ShareNotice } from "./ShareNotice";
 import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
+import { SEEN_AFTER_MS, usePreloadTools } from "./usePreload";
+import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 
 const pressedPack = (): HTMLElement | undefined =>
@@ -55,6 +58,9 @@ const pressedPack = (): HTMLElement | undefined =>
       ".pack-lift.selected .pack-float > :first-child, .pack-page-art > :first-child",
     ),
   ].find((el) => el.getBoundingClientRect().width > 0);
+
+/** How long the home screen gives its own reads before it reads a known wallet's Cards behind them. */
+const YOURS_AFTER_MS = 1500;
 
 const subscribeNothing = () => () => {};
 
@@ -173,6 +179,26 @@ export function App({
   useEffect(() => {
     if (pack) rememberPack(pack.code);
   }, [pack]);
+
+  const preloads = usePreloadTools();
+  const viewer = useViewer();
+  // The pack in the middle of the carousel, once it has stayed there a moment: its screen and data are there on the tap.
+  const middle = view === "carousel" ? pack?.code : undefined;
+  useEffect(() => {
+    if (!middle || !preloadsInView(thisConnection())) return;
+    const seen = setTimeout(() => preloadPack(preloads.client, preloads.screens, middle), SEEN_AFTER_MS);
+    return () => clearTimeout(seen);
+  }, [middle, preloads.client, preloads.screens]);
+  // A known wallet's Cards, read while the Player is on the home screen, once its own reads have gone out.
+  const home = view === "carousel";
+  useEffect(() => {
+    if (!home || !viewer || !preloadsInView(thisConnection())) return;
+    const later = setTimeout(
+      () => preloadYourCards(preloads.client, preloads.screens, viewer),
+      YOURS_AFTER_MS,
+    );
+    return () => clearTimeout(later);
+  }, [home, viewer, preloads.client, preloads.screens]);
   const action = ripAction({
     price: pack?.price,
     hasWallet: wallet !== undefined,
@@ -363,6 +389,7 @@ export function App({
         onRetryPacks={packList.retry}
         index={index}
         onIndex={setIndex}
+        onIntent={(touched) => preloadPack(preloads.client, preloads.screens, touched.code)}
         onOpen={(opened) => {
           const el = document.querySelector<HTMLElement>(".carousel-item .pack-lift.selected .pack-img");
           runPageTransition(

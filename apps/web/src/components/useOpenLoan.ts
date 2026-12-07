@@ -4,6 +4,7 @@ import { type QueryClient, type QueryKey, useQueryClient } from "@tanstack/react
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { cardInfoRead, cardLoanRead } from "@/lib/data/cards";
 import { SHOWN_FOR } from "@/lib/data/client";
+import { shownFromSavedCopy } from "@/lib/data/savedVisit";
 import { claimRead, usdcRead } from "@/lib/data/wallet";
 import type { ExitIntent, LoanPorts } from "@/lib/loanModel";
 import { browserLoanPorts } from "@/lib/loanModel/browserPorts";
@@ -32,6 +33,7 @@ export function useLoanPorts(): LoanPorts {
 /**
  * The Loan, the Card and the wallet's balances the cache heard of in the last moments (the Card's screen read them on
  * its way here), handed to the model as if it had read them: it reads them next on its own schedule, not again at once.
+ * Nothing from the copy of the last visit saved on the device is handed over, however recent.
  * Right after a Borrow the Loan is left out: the model then waits for the chain to catch up with what it reads itself.
  */
 function handOver(
@@ -42,7 +44,12 @@ function handOver(
 ) {
   const take = (key: QueryKey, of: "loan" | "info" | "claim" | "usdc") => {
     const state = client.getQueryState(key);
-    if (state?.data === undefined || state.isInvalidated || now - state.dataUpdatedAt > SHOWN_FOR.loanArrival)
+    if (
+      state?.data === undefined ||
+      state.isInvalidated ||
+      now - state.dataUpdatedAt > SHOWN_FOR.loanArrival ||
+      shownFromSavedCopy(client, key)
+    )
       return;
     model.observe({ of, at: state.dataUpdatedAt, value: state.data } as Observation);
   };

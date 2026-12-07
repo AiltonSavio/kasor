@@ -21,6 +21,11 @@ function Dialog() {
   shown.dialog = useUsdcBalance(WALLET).balance;
   return null;
 }
+let accountRead: ReturnType<typeof useUsdcBalance> | undefined;
+function Account() {
+  accountRead = useUsdcBalance(WALLET);
+  return null;
+}
 function Strip() {
   shown.sol = useSol(WALLET).sol;
   return null;
@@ -77,5 +82,30 @@ it("reads the balances again at once after the Player's action, and shows the ne
   expect(chain.usdc).toHaveBeenCalledTimes(2);
   expect(shown.screen).toBe(0n);
   expect(shown.sol).toBe(8_000_000n);
+  act(() => root.unmount());
+});
+
+it("shows a balance from the saved copy only as the last visit's, refreshing, and never hands it on as the balance", async () => {
+  const { restoreSavedVisit, saveVisit } = await import("../src/lib/data/savedVisit");
+  const { usdcRead } = await import("../src/lib/data/wallet");
+  const last = newDataClient();
+  last.setQueryData(usdcRead(WALLET).queryKey, 40_000_000n, { updatedAt: Date.now() - 60_000 });
+  const store = new Map<string, string>();
+  const device = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  saveVisit(last, device, { version: "v", owner: WALLET });
+  restoreSavedVisit(client, device, { version: "v", owner: WALLET });
+  let answer: (amount: bigint) => void = () => undefined;
+  chain.usdc.mockReturnValue(new Promise<bigint>((resolve) => (answer = resolve)));
+
+  const root = await render(<Account />);
+  expect(accountRead).toMatchObject({ balance: undefined, saved: 40_000_000n });
+
+  await act(async () => answer(25_000_000n));
+  await flush();
+  expect(accountRead).toMatchObject({ balance: 25_000_000n, saved: undefined });
   act(() => root.unmount());
 });

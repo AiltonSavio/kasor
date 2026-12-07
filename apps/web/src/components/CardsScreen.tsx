@@ -82,7 +82,7 @@ export function CardsScreen() {
   const client = useQueryClient();
   // Read from the remembered address while the wallet comes back: the Cards are there when it does.
   const viewer = useViewer();
-  const { yours, error } = useYours(viewer);
+  const { yours, error, fromLastVisit } = useYours(viewer);
   const { purchases } = usePurchases(wallet?.address);
   const deliveredCards = (purchases ?? []).flatMap((p) =>
     p.card?.final ? [{ card: p.card.address, at: Number(p.updatedAt) }] : [],
@@ -431,9 +431,9 @@ export function CardsScreen() {
         {wallet && (
           <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={claim.refresh} />
         )}
-        {!wallet && restoring ? (
+        {!viewer && restoring ? (
           <SkeletonFromLastVisit wallet={undefined} />
-        ) : !wallet ? (
+        ) : !viewer ? (
           <NoCards connect={openConnect} />
         ) : !yours ? (
           error ? (
@@ -444,12 +444,12 @@ export function CardsScreen() {
               </p>
             </>
           ) : (
-            <SkeletonFromLastVisit wallet={wallet.address} />
+            <SkeletonFromLastVisit wallet={viewer} />
           )
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && packsPending ? (
           fromPacks
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && !packsKnown ? (
-          <SkeletonFromLastVisit wallet={wallet.address} />
+          <SkeletonFromLastVisit wallet={viewer} />
         ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
           <NoCards />
         ) : (
@@ -470,7 +470,7 @@ export function CardsScreen() {
               />
             </div>
             {fromPacks}
-            <div className="content-in">
+            <div className="content-in" data-last-visit={fromLastVisit || undefined}>
               <YoursList rows={named} now={nowSeconds} />
             </div>
             {sold.length > 0 ? (

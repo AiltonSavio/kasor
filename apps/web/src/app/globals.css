@@ -4672,6 +4672,11 @@ body:has(.pinned-bar) {
   font-size: 40px;
 }
 
+/* The last visit's balance, from the device, until this visit's read lands. */
+.stat-tile.wide.account-balance.refreshing .stat-value {
+  opacity: 0.55;
+}
+
 .account-out {
   justify-self: center;
 }

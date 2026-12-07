@@ -8,6 +8,7 @@ import {
   skipToken,
   useQueries,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { fetchBuyback, fetchBuybacks } from "../cardData";
 import { fetchCardData } from "../cardDataClient";
@@ -17,6 +18,7 @@ import type { Reveal } from "../flow";
 import { fetchLoanForCard, fetchPlayerLoans, type OpenLoan } from "../loans";
 import { fetchSalesOnChain } from "../soldOnChain";
 import { SHOWN_FOR, walletRead } from "./client";
+import { shownFromSavedCopy } from "./savedVisit";
 
 export type LoanItem = { loan: OpenLoan; card: CardInfo; buyback: BulkBuyback | undefined };
 /** A wallet's Cards: those with a Loan, and those in the wallet that Collector Crypt buys back. */
@@ -209,8 +211,14 @@ export function useYours(player: string | undefined) {
       : undefined;
   const failed =
     (loans.isError && !loans.data) || (owned.isError && !owned.data) || (offers.isError && !offers.data);
+  const client = useQueryClient();
   return {
     yours,
+    /** Drawn from the copy of the last visit saved on the device, while this visit's read runs. */
+    fromLastVisit:
+      player !== undefined &&
+      (shownFromSavedCopy(client, loansRead(player).queryKey) ||
+        shownFromSavedCopy(client, ownedCardsRead(player).queryKey)),
     error: failed ? "Could not read your Cards. Try again in a moment." : undefined,
     refresh: () => Promise.all([loans.refetch(), owned.refetch(), offers.refetch()]),
   };

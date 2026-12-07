@@ -6,8 +6,10 @@ import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
 import { type Market, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
 import { VENUE_CHIP } from "@/lib/pm/outside";
+import { preloadMarket } from "@/lib/preload";
 import { marketPath } from "@/lib/routes";
 import { Button } from "./Button";
+import { usePreload } from "./usePreload";
 
 export const wholeCents = (price: number) => `${Math.round(price * 100)}¢`;
 
@@ -163,9 +165,7 @@ export function MarketCard({
           {face}
         </button>
       ) : (
-        <Link className="mk-open" href={path}>
-          {face}
-        </Link>
+        <MarketLink address={market.market}>{face}</MarketLink>
       )}
       <span className="mk-odds">
         <span className="mk-chance">{chancePercent(yes)}</span>
@@ -193,5 +193,15 @@ export function MarketCard({
         })}
       </div>
     </li>
+  );
+}
+
+/** A market's link, its screen and data preloaded once it has been in view a moment or a finger goes down on it. */
+function MarketLink({ address, children }: { address: string; children: ReactNode }) {
+  const preload = usePreload((client, screens) => preloadMarket(client, screens, address));
+  return (
+    <Link className="mk-open" href={marketPath(address)} prefetch={false} {...preload}>
+      {children}
+    </Link>
   );
 }

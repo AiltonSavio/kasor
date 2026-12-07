@@ -1,3 +1,4 @@
+import { isAddress } from "@solana/kit";
 import { DEMO_WALLET_NAME, DEV_WALLET_NAME } from "./wallet/names";
 
 export const WALLET_ADDRESS_KEY = "kasor:wallet-address";
@@ -13,6 +14,16 @@ export function rememberedAs(wallet: { name: string }): string {
 
 export function rememberedStandardWallet(remembered: string | null): string | undefined {
   return remembered?.startsWith(STANDARD) ? remembered.slice(STANDARD.length) : undefined;
+}
+
+/** The address the remembered wallet had on its last visit, before it is back. */
+export function rememberedWalletAddress(): string | undefined {
+  try {
+    const known = localStorage.getItem(WALLET_ADDRESS_KEY);
+    return known && isAddress(known) ? known : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function rememberWalletAddress(address: string | undefined): void {

@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { address } from "@solana/kit";
+import { dehydrate } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LoanPortsProvider, useOpenLoan } from "../src/components/useOpenLoan";
 import type { CardInfo } from "../src/lib/cardInfo";
 import { cardInfoRead, cardLoanRead } from "../src/lib/data/cards";
-import { claimRead } from "../src/lib/data/wallet";
+import { newDataClient } from "../src/lib/data/client";
+import { claimRead, usdcRead } from "../src/lib/data/wallet";
 import { fixturePorts, manualClock } from "../src/lib/loanModel/fixtures";
 import type { OpenLoan } from "../src/lib/loans";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -40,8 +42,9 @@ const info: CardInfo = {
 
 let root: Root;
 let ports: ReturnType<typeof fixturePorts>;
+let screen: ReturnType<typeof useOpenLoan>["screen"] | undefined;
 function Probe() {
-  useOpenLoan(CARD, { viewer: PLAYER });
+  screen = useOpenLoan(CARD, { viewer: PLAYER }).screen;
   return null;
 }
 const show = () =>
@@ -81,4 +84,44 @@ it("reads them itself when the cache has none, or only an old one", async () => 
   expect(ports.calls.loan).toBe(1);
   expect(ports.calls.card).toBe(1);
   expect(ports.calls.claim).toBe(1);
+});
+
+it("shows no debt or Deadline from the copy of the last visit saved on the device, however recent", async () => {
+  const { restoreSavedVisit, saveVisit } = await import("../src/lib/data/savedVisit");
+  const { loansRead } = await import("../src/lib/data/cards");
+  // The last visit was a second ago, with this Loan on Your Cards and on its own screen.
+  const last = newDataClient();
+  const justNow = { updatedAt: NOW - 1000 };
+  last.setQueryData(loansRead(PLAYER).queryKey, [loan], justNow);
+  last.setQueryData(cardLoanRead(CARD).queryKey, loan, justNow);
+  last.setQueryData(cardInfoRead(CARD, PLAYER).queryKey, info, justNow);
+  last.setQueryData(claimRead(PLAYER).queryKey, 0n, justNow);
+  last.setQueryData(usdcRead(PLAYER).queryKey, 5_000_000n, justNow);
+  const device = new Map<string, string>();
+  const store = {
+    getItem: (k: string) => device.get(k) ?? null,
+    setItem: (k: string, v: string) => void device.set(k, v),
+    removeItem: (k: string) => void device.delete(k),
+  };
+  saveVisit(last, store, { version: "v", owner: PLAYER });
+  // A hand-made copy holding the Loan's own record is not taken either.
+  const forged = JSON.parse(device.get("kasor:saved:wallet") ?? "{}");
+  forged.state.queries.push(
+    ...dehydrate(last).queries.filter((q) => q.queryKey[0] === "card" && q.queryKey[2] === "loan"),
+  );
+  device.set(
+    "kasor:saved:wallet",
+    JSON.stringify(forged, (_, v) => (typeof v === "bigint" ? { $bigint: `${v}` } : v)),
+  );
+  restoreSavedVisit(root.client, store, { version: "v", owner: PLAYER });
+
+  const chainLoan = ports.hold("loan");
+  await show();
+  expect(ports.calls.loan).toBe(1);
+  expect(ports.calls.claim).toBe(1);
+  expect(ports.calls.card).toBe(1);
+  expect(screen?.kind).toBe("loading");
+
+  await act(async () => chainLoan.release(loan));
+  expect(screen?.kind).toBe("open");
 });

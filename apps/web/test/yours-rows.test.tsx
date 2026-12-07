@@ -4,10 +4,11 @@ import { YoursList } from "../src/components/YoursList";
 import { withBetMark } from "../src/lib/betMarks";
 import { buildSections } from "../src/lib/yoursSections";
 import { betRow, longRow, owned, shortRow } from "./fixtures/yours-rows";
+import { withData } from "./helpers/dataRoot";
 
 const NOW = 1_795_448_000n;
 const html = (rows: Parameters<typeof YoursList>[0]["rows"]) =>
-  renderToStaticMarkup(<YoursList rows={rows} now={NOW} />);
+  renderToStaticMarkup(withData(<YoursList rows={rows} now={NOW} />));
 
 beforeAll(() => {
   vi.useFakeTimers();

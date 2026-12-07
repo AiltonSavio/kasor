@@ -7,6 +7,7 @@ import { formatCountdown } from "@/lib/live";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { readOwnedSort, saveOwnedSort } from "@/lib/ownedSort";
 import { pnlText, positionState, positionWord } from "@/lib/position";
+import { preloadCard, preloadScreen } from "@/lib/preload";
 import { betPath, cardPath } from "@/lib/routes";
 import {
   type BetRow,
@@ -23,6 +24,8 @@ import { Countdown } from "./Countdown";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
 import { Pill } from "./Pill";
+import { usePreload } from "./usePreload";
+import { useViewer } from "./useViewer";
 
 function Frame({
   row,
@@ -39,9 +42,13 @@ function Frame({
   tag: React.ReactNode;
   result: React.ReactNode;
 }) {
+  const viewer = useViewer();
+  const preload = usePreload((client, screens, { fingerDown }) =>
+    href ? preloadScreen(screens, href) : preloadCard(client, screens, row.card, viewer, { fingerDown }),
+  );
   return (
     <li>
-      <Link className="yours-row" href={href ?? cardPath(row.card)}>
+      <Link className="yours-row" href={href ?? cardPath(row.card)} prefetch={false} {...preload}>
         <GlowSlab
           card={row.card}
           url={row.imageUrl}

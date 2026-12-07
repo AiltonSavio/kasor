@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarketView } from "../src/components/MarketScreen";
 import type { Market } from "../src/lib/pm/market";
 import { buildTitle, ruleFor } from "../src/lib/pm/rules";
+import { withData } from "./helpers/dataRoot";
 
 const NOW = Date.UTC(2026, 11, 1, 15) / 1000;
 const title = buildTitle({ kind: "volume", day: "2026-12-01", threshold: 12000 });
@@ -43,13 +44,15 @@ type Props = Parameters<typeof MarketView>[0];
 const show = (props: Partial<Props>) =>
   act(async () =>
     root.render(
-      <MarketView
-        state={{ kind: "open", market: sales }}
-        now={NOW}
-        others={[]}
-        onSide={vi.fn()}
-        {...props}
-      />,
+      withData(
+        <MarketView
+          state={{ kind: "open", market: sales }}
+          now={NOW}
+          others={[]}
+          onSide={vi.fn()}
+          {...props}
+        />,
+      ),
     ),
   );
 const text = (selector: string) => node.querySelector(selector)?.textContent;

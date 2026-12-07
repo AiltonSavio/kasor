@@ -61,12 +61,14 @@ export function PackCarousel({
   index,
   onIndex,
   onOpen,
+  onIntent,
   leaving,
 }: {
   packs: Pack[];
   index: number;
   onIndex: (next: number) => void;
   onOpen: (index: number) => void;
+  onIntent?: (index: number) => void;
   leaving: boolean;
 }) {
   const reduce = usePrefersReducedMotion();
@@ -186,6 +188,8 @@ export function PackCarousel({
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current || leaving || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const under = (e.target as Element).closest<HTMLElement>("[data-pack]");
+    if (under && onIntent) onIntent(Number(under.dataset.pack));
     e.currentTarget.setPointerCapture(e.pointerId);
     step.current = stepProbe.current?.getBoundingClientRect().width || step.current;
     drag.current = {

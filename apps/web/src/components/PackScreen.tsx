@@ -30,6 +30,8 @@ export type PackScreenProps = {
   index: number;
   onIndex: (next: number) => void;
   onOpen: (pack: Pack) => void;
+  /** A finger went down on this pack: its screen and data are fetched before the tap ends. */
+  onIntent?: (pack: Pack) => void;
   collect: ReactNode;
   rip: {
     label: string;
@@ -85,6 +87,7 @@ export function PackScreen(p: PackScreenProps) {
               index={p.index}
               onIndex={p.onIndex}
               onOpen={(i) => p.packs?.[i] && p.onOpen(p.packs[i])}
+              onIntent={(i) => p.packs?.[i] && p.onIntent?.(p.packs[i])}
               leaving={p.leaving}
             />
             <div className={animate?.animate ? "pack-info" : "pack-info still"} key={`info-${pack.code}`}>
@@ -92,6 +95,8 @@ export function PackScreen(p: PackScreenProps) {
                 {pack.name}
                 <Link
                   href={packPath(pack.code)}
+                  prefetch={false}
+                  onPointerDown={() => p.onIntent?.(pack)}
                   className="pack-title-link"
                   aria-label="Open this pack"
                   onClick={(e) => {

@@ -11,7 +11,8 @@ const budgets = {
   pack: { first: 1000, back: 200 },
   predictions: { first: 1500, back: 200, js: 700_000 },
   market: { first: 1500, back: 200, js: 700_000 },
-  cards: { first: 3000, later: 300, back: 200, js: 700_000 },
+  // `later` is a returning wallet's copy of its last visit, `fresh` this visit's read replacing it.
+  cards: { first: 3000, later: 300, back: 200, fresh: 3000, js: 700_000 },
   card: { first: 1500, back: 200, js: 700_000 },
   loan: {},
   split: {},
@@ -122,11 +123,16 @@ async function run() {
             let start = 0,
               documentStart;
             let packTapMs;
+            let preloadedBeforeTap;
             if (visit === "first" && name === "pack") {
               await tab.send("Page.navigate", { url: origin + "/?c=pokemon" });
               const link = `document.querySelector('a.pack-title-link[href="${path}"]')`;
               assert(await tab.waitFor(`!!${link}`, 30000), "Home did not offer the pack");
               await tab.settleAssets();
+              // The pack in the middle of the carousel preloads its Cards before the tap.
+              preloadedBeforeTap = await tab.js(
+                `performance.getEntriesByType('resource').some(r => r.name.includes('/api/packs/${path.split("/").pop()}?view=cards'))`,
+              );
               const tapped = await tab.js(`(() => {const at = Date.now(); ${link}.click(); return at;})()`);
               assert(
                 await tab.waitFor(`location.pathname===${JSON.stringify(path)} && (${ready})`, 30000, 20),
@@ -173,6 +179,19 @@ async function run() {
               }
               frame();
             })`);
+            // Your Cards drawn from the last visit's saved copy: when this visit's read replaces it.
+            const fromLastVisit = name === "cards" && (await tab.js("!!document.querySelector('[data-last-visit]')"));
+            const freshMs = fromLastVisit
+              ? await tab.js(`new Promise(resolve=>{
+                  const end=performance.now()+30000;
+                  function frame() {
+                    if (!document.querySelector('[data-last-visit]')) resolve(Math.round(performance.now()-${start}));
+                    else if(performance.now()>end) resolve(null);
+                    else requestAnimationFrame(frame);
+                  }
+                  frame();
+                })`)
+              : undefined;
             // Include late scripts and images; exclude subsequent ten-second market polls.
             const drawnMs = packTapMs ?? documentDrawnMs;
             const assetsSettled = await tab.settleAssets();
@@ -192,6 +211,10 @@ async function run() {
             if (!assetsSettled) failures.push("assets still downloading after 45 s");
             if (drawnMs === null) failures.push("screen data never drawn");
             else if (drawnMs > limit) failures.push(`draw ${drawnMs} > ${limit} ms`);
+            if (fromLastVisit && (freshMs === null || freshMs > budgets[name].fresh))
+              failures.push(`fresh list ${freshMs} > ${budgets[name].fresh} ms`);
+            if (name === "pack" && visit === "first" && !preloadedBeforeTap)
+              failures.push("the pack's Cards were not fetched before the tap");
             if (visit === "first" && (name === "home" ? jsRaw > budgets[name].js : jsRaw >= budgets[name].js))
               failures.push(`JavaScript ${jsRaw} exceeds ${budgets[name].js} raw bytes`);
             const arrival = tab.rpcLog.filter(
@@ -210,6 +233,9 @@ async function run() {
                 drawnMs,
                 documentDrawnMs,
                 packTapMs,
+                preloadedBeforeTap,
+                fromLastVisit,
+                freshMs,
                 limit,
                 fail,
                 failures,

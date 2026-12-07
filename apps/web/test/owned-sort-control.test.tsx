@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { YoursList } from "../src/components/YoursList";
 import { readOwnedSort, saveOwnedSort } from "../src/lib/ownedSort";
 import type { OwnedRow } from "../src/lib/yoursSections";
+import { withData } from "./helpers/dataRoot";
 
 const owned = (card: string): OwnedRow => ({ kind: "owned", card, name: card, value: 1_000_000n });
 
@@ -27,7 +28,10 @@ describe("the Owned sort's choice", () => {
 
 describe("the Owned sort control", () => {
   const page = (rows: OwnedRow[]) =>
-    new DOMParser().parseFromString(renderToStaticMarkup(<YoursList rows={rows} now={0n} />), "text/html");
+    new DOMParser().parseFromString(
+      renderToStaticMarkup(withData(<YoursList rows={rows} now={0n} />)),
+      "text/html",
+    );
 
   it("sits on the Owned heading when there are two Cards or more, with the three orders", () => {
     const select = page([owned("a"), owned("b")]).querySelector(

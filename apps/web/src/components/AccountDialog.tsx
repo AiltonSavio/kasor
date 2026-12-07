@@ -53,10 +53,23 @@ export function AccountDialog() {
             blocked={menu.blocked}
             onCopy={copy}
           />
-          <div className="stat-tile wide account-balance">
-            <span className="stat-label">USDC balance</span>
+          <div
+            className={`stat-tile wide account-balance${balance === undefined && usdc.saved !== undefined ? " refreshing" : ""}`}
+          >
+            <span className="stat-label">
+              USDC balance
+              {balance === undefined && usdc.saved !== undefined ? (
+                <span className="stat-refreshing"> · Refreshing</span>
+              ) : null}
+            </span>
             <span className="stat-value">
-              {balance !== undefined ? <Num value={formatUsdc(balance)} /> : "Reading"}
+              {balance !== undefined ? (
+                <Num value={formatUsdc(balance)} />
+              ) : usdc.saved !== undefined ? (
+                <Num value={formatUsdc(usdc.saved)} />
+              ) : (
+                "Reading"
+              )}
             </span>
           </div>
           {fundingAction === "starter" ? (
