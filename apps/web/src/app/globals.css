@@ -6048,6 +6048,12 @@ html[data-wallet="none"] .site-header .btn.header-hold::before {
   border-radius: 12px;
 }
 
+/* A Card's own picture, shown in the slab's place while its screen is read. */
+.known-slab {
+  display: block;
+  object-fit: cover;
+}
+
 .sk-fill {
   position: absolute;
   inset: 0;

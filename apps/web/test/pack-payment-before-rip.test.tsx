@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   walletName: "Demo wallet",
   begin: vi.fn(),
   ripPack: vi.fn(),
+  usdc: vi.fn(async () => 100_000_000n),
   pressRip: undefined as (() => void) | undefined,
 }));
 
@@ -52,7 +53,7 @@ vi.mock("../src/lib/data/purchases", () => {
 });
 vi.mock("../src/lib/chain", async (original) => ({
   ...(await original<typeof import("../src/lib/chain")>()),
-  usdcBalance: async () => 100_000_000n,
+  usdcBalance: h.usdc,
 }));
 vi.mock("../src/lib/claimRead", () => ({ readClaimBalance: async () => 0n }));
 vi.mock("../src/lib/flow", async (original) => ({
@@ -146,8 +147,12 @@ describe("the pack payment comes before the rip screen", () => {
   it("reports a failed payment in the modal and never opens the rip screen", async () => {
     hold(() => new Promise(() => undefined));
     await press();
+    const balanceReads = h.usdc.mock.calls.length;
     await act(async () => rejection.reject(new Error("Your balance is too low.")));
     expect(modal()).toContain("Your balance is too low.");
     expect(h.begin).not.toHaveBeenCalled();
+    // The seller, not this page, confirms a rip's payment: the rip itself reads the wallet's balance again.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(h.usdc.mock.calls.length).toBe(balanceReads + 1);
   });
 });

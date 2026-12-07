@@ -62,7 +62,13 @@ async function run() {
           const tab = await openTab(browser.cdpUrl, "about:blank");
           const pending = new Set();
           let lastActivity = performance.now();
+          // Every chain read through the RPC proxy, by method and account, to find one read twice on arrival.
+          tab.rpcLog = [];
           tab.on(({ method, params }) => {
+            if (method === "Network.requestWillBeSent" && new URL(params.request.url).pathname === "/api/rpc") {
+              for (const call of [JSON.parse(params.request.postData ?? "null")].flat())
+                if (call) tab.rpcLog.push({ at: Date.now(), key: `${call.method} ${typeof call.params?.[0] === "string" ? call.params[0] : ""}`.trim() });
+            }
             if (
               method === "Network.requestWillBeSent" &&
               (["Image", "Script"].includes(params.type) ||
@@ -112,6 +118,7 @@ async function run() {
             await tab.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
           await tab.send("Network.clearBrowserCache");
           for (const visit of ["first", "back", "later"]) {
+            const visitWall = Date.now();
             let start = 0,
               documentStart;
             let packTapMs;
@@ -187,6 +194,12 @@ async function run() {
             else if (drawnMs > limit) failures.push(`draw ${drawnMs} > ${limit} ms`);
             if (visit === "first" && (name === "home" ? jsRaw > budgets[name].js : jsRaw >= budgets[name].js))
               failures.push(`JavaScript ${jsRaw} exceeds ${budgets[name].js} raw bytes`);
+            const arrival = tab.rpcLog.filter(
+              (r) => r.at >= visitWall && drawnMs !== null && r.at <= visitWall + drawnMs + 3000,
+            );
+            const counted = new Map();
+            for (const r of arrival) counted.set(r.key, (counted.get(r.key) ?? 0) + 1);
+            const readTwice = [...counted].filter(([, n]) => n > 1).map(([key, n]) => `${key} x${n}`);
             const fail = failures.length > 0;
             console.log(
               JSON.stringify({
@@ -201,6 +214,8 @@ async function run() {
                 fail,
                 failures,
                 requests: resources.length,
+                chainReads: arrival.length,
+                readTwice,
                 jsRaw,
                 jsCompressed: sum(scripts, "compressed"),
                 imageBytes: sum(images, "transfer"),

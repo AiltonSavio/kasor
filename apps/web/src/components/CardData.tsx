@@ -1,20 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { fetchCardData } from "@/lib/cardDataClient";
+import { useQuery } from "@tanstack/react-query";
+import { cardDataRead } from "@/lib/data/cards";
 import { factSources } from "@/lib/factSources";
 
 type Fact = { label: string; value: string; source: string; href?: string };
 
 export function CardData({ card }: { card: string }) {
-  const [facts, setFacts] = useState<Fact[]>([]);
-  useEffect(() => {
-    let alive = true;
-    void fetchCardData(card).then((body) => alive && body && setFacts(body.facts));
-    return () => {
-      alive = false;
-    };
-  }, [card]);
+  const facts: Fact[] = useQuery(cardDataRead(card)).data?.facts ?? [];
   if (facts.length === 0) return null;
   const sources = factSources(facts);
   return (

@@ -5,6 +5,7 @@ import { NETWORK } from "../config";
 import type { MarketHistory } from "../pm/history";
 import type { Market } from "../pm/market";
 import type { Results } from "../pm/worldBets";
+import { fetchPredictFeed } from "../predict/client";
 import { SHOWN_FOR } from "./client";
 
 export type MarketFeed = { markets: Market[]; closed?: string[] };
@@ -23,6 +24,14 @@ async function json<T>(url: string): Promise<T> {
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
   return (await res.json()) as T;
 }
+
+export const jupiterEventsRead = () =>
+  queryOptions({
+    queryKey: ["jupiter-events"],
+    queryFn: () => fetchPredictFeed(),
+    staleTime: SHOWN_FOR.jupiterEvents,
+    refetchInterval: SHOWN_FOR.jupiterEvents,
+  });
 
 /** Kasor's own markets, open and recently closed. */
 export const marketListRead = () =>

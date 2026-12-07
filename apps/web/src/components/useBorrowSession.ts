@@ -1,8 +1,11 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type BorrowPorts, browserPorts } from "@/lib/borrowSession/ports";
 import { type BorrowSession, type BorrowState, openBorrowSession } from "@/lib/borrowSession/session";
+import { cardLoanRead } from "@/lib/data/cards";
+import { SHOWN_FOR } from "@/lib/data/client";
 import type { AppWallet } from "@/lib/wallet/types";
 
 /** The ports a Borrow session runs on: the browser's, unless a test or a fixture page provides its own. */
@@ -29,11 +32,27 @@ export function useBorrowSession(card: string, wallet: AppWallet | undefined): B
   const [session, setSession] = useState<BorrowSession>(NOT_OPEN);
   const latestWallet = useRef(wallet);
   latestWallet.current = wallet;
+  const client = useQueryClient();
   useEffect(() => {
-    const opened = openBorrowSession(card, given ?? browserPorts(), latestWallet.current);
+    const ports = given ?? browserPorts();
+    // The session's first read (is the Card deposited?) takes the Loan the Card's screen read a moment ago.
+    let arriving = true;
+    const loan: BorrowPorts["card"]["loan"] = (asked) => {
+      if (!arriving) return ports.card.loan(asked);
+      arriving = false;
+      const held = client.getQueryState(cardLoanRead(asked).queryKey);
+      if (
+        held?.data === undefined ||
+        held.isInvalidated ||
+        Date.now() - held.dataUpdatedAt > SHOWN_FOR.loanArrival
+      )
+        return ports.card.loan(asked);
+      return Promise.resolve(held.data ?? undefined);
+    };
+    const opened = openBorrowSession(card, { ...ports, card: { ...ports.card, loan } }, latestWallet.current);
     setSession(opened);
     return () => opened.close();
-  }, [card, given]);
+  }, [card, given, client]);
   useSyncExternalStore(
     session.watch,
     () => session.state,

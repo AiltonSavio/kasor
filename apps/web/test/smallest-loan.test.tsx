@@ -5,6 +5,7 @@ import { drawLimit, SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
 import { devChoices } from "../src/lib/predict/devData";
 import { betRange } from "../src/lib/predict/view";
+import { withData } from "./helpers/dataRoot";
 
 const prices = vi.hoisted(() => ({ BTC: 50_577_000_000n }));
 vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices, stats: {} }) }));
@@ -31,16 +32,18 @@ const ticket = (cannotBorrow?: string, reveal = small, btc = 50_577_000_000n) =>
   prices.BTC = btc;
   return text(
     renderToStaticMarkup(
-      <TradeTicket
-        reveal={reveal}
-        cannotBorrow={cannotBorrow}
-        limits={SPEC_LIMITS}
-        busy={false}
-        error={undefined}
-        selection={{ tab: "perps", market: "BTC", side: "long" }}
-        onBorrow={() => {}}
-        onBack={() => {}}
-      />,
+      withData(
+        <TradeTicket
+          reveal={reveal}
+          cannotBorrow={cannotBorrow}
+          limits={SPEC_LIMITS}
+          busy={false}
+          error={undefined}
+          selection={{ tab: "perps", market: "BTC", side: "long" }}
+          onBorrow={() => {}}
+          onBack={() => {}}
+        />,
+      ),
     ),
   );
 };
@@ -86,22 +89,24 @@ describe("the smallest Loan is $5; a perp trade needs one lot of its market", ()
 
   it("the same Card on Predictions offers an amount from $5 once a side is picked (the amount sits under the answers)", () => {
     const html = renderToStaticMarkup(
-      <TradeTicket
-        reveal={small}
-        limits={SPEC_LIMITS}
-        busy={false}
-        error={undefined}
-        onBorrow={() => {}}
-        onBack={() => {}}
-        preview={{
-          tab: "predictions",
-          now: BigInt(Math.floor(Date.now() / 1000)),
-          feed: "ready",
-          choices: devChoices(BigInt(Math.floor(Date.now() / 1000))),
-          eventId: "g1",
-          outcomeKey: "g1-a:yes",
-        }}
-      />,
+      withData(
+        <TradeTicket
+          reveal={small}
+          limits={SPEC_LIMITS}
+          busy={false}
+          error={undefined}
+          onBorrow={() => {}}
+          onBack={() => {}}
+          preview={{
+            tab: "predictions",
+            now: BigInt(Math.floor(Date.now() / 1000)),
+            feed: "ready",
+            choices: devChoices(BigInt(Math.floor(Date.now() / 1000))),
+            eventId: "g1",
+            outcomeKey: "g1-a:yes",
+          }}
+        />,
+      ),
     );
     expect(html).toContain('aria-label="Amount to borrow"');
     expect(html).toMatch(/class="amount-input"[^>]*value="5"/);

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
 import type { Limits } from "@/lib/borrow";
+import { useYours } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import type { Reveal } from "@/lib/flow";
@@ -17,7 +18,6 @@ import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSp
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
-import { useYours } from "@/lib/useYours";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { BorrowTerms, PayWith } from "./PayWith";

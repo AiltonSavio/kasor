@@ -13,6 +13,17 @@ const READS: Record<string, { pattern: RegExp; use: string }> = {
   "prediction positions": { pattern: /\breadWalletHoldings\(/, use: "useWalletHoldings" },
   "one position": { pattern: /\breadPmPosition\(/, use: "pmPositionRead" },
   "the wallet's Cards": { pattern: /\bloadYours\(/, use: "yoursRead" },
+  "a wallet's Loans": { pattern: /\bfetchPlayerLoans\(/, use: "loansRead" },
+  "a wallet's held Cards": { pattern: /\bfetchOwnedCards\(/, use: "ownedCardsRead" },
+  "a Card's record": { pattern: /\bfetchCardInfo\(|\bloadCardInfo\(/, use: "cardInfoRead" },
+  "a Card's Collector Crypt record": { pattern: /\bfetchCardData\(/, use: "cardDataRead" },
+  "a Card's Loan": { pattern: /\bfetchLoanForCard\(/, use: "cardLoanRead" },
+  "buyback offers": {
+    pattern: /\bfetchBuybacks?\(|\/api\/cc\/buyback\/available/,
+    use: "buybackRead / buybacksRead",
+  },
+  "the wallet's sales": { pattern: /\bfetchSalesOnChain\(/, use: "salesRead" },
+  "one split": { pattern: /\bgetSplit\(/, use: "useSplit" },
   "market list": { pattern: /fetch\(\s*["'`]\/api\/pm\/markets["'`]/, use: "useMarkets" },
   "World markets": { pattern: /\/api\/pm\/world/, use: "useMarkets with `world`" },
   purchases: { pattern: /\/api\/purchases\?/, use: "usePurchases" },
@@ -36,26 +47,26 @@ const NOT_SCREENS = [
   "src/lib/homeFixture.ts",
   "src/lib/pm/positionRead.ts",
   "src/lib/pm/walletHoldings.ts",
+  "src/lib/loans.ts",
+  "src/lib/cards.ts",
+  "src/lib/cardData.ts",
+  "src/lib/cardDataClient.ts",
+  "src/lib/soldOnChain.ts",
 ];
 
 /**
- * Reads outside the cache, each with its reason. The Your Cards and Card screens move to the cache with their own reads;
- * their entries go then, and the second test fails until they do. A screen already moved never gets an entry; a read the
- * cache newly owns lists only the places that keep it on purpose or move later.
+ * Reads outside the cache, each with its reason: an action that must read fresh, the Loan's own reader, the server.
+ * A screen never gets an entry. The second test fails when a kept read is gone, so its entry is taken off.
  */
 const KEPT: Record<string, string[]> = {
-  // An action reads fresh: a seat's price is fixed when the Player borrows for it.
-  "src/components/SeatTicket.tsx": ["split prices"],
-  // The Loan's own reader keeps its reads, by design; it is to take its first values from the cache.
-  "src/lib/loanModel/browserPorts.ts": ["USDC balance", "claim balance", "one position"],
+  // An action reads fresh what it decides on or signs: a seat's price and its split, the Borrow's offer and Card,
+  // an Exit's Loan, the Card's record a rip waits for.
+  "src/components/SeatTicket.tsx": ["split prices", "one split"],
+  "src/lib/borrowSession/ports.ts": ["a Card's record", "buyback offers"],
+  "src/lib/exits.ts": ["a Card's Loan"],
+  "src/lib/ripDetails.ts": ["a Card's Collector Crypt record"],
   // The Terms page reads the limits on the server.
   "src/lib/loanTerms.ts": ["loan limits"],
-  // The Your Cards and Card screens' own reads.
-  "src/components/CardsScreen.tsx": ["claim balance"],
-  "src/lib/useYours.ts": ["the wallet's Cards"],
-  "src/components/OwnedCard.tsx": ["loan limits"],
-  "src/components/OwnedScreen.tsx": ["loan limits"],
-  "src/components/RevealScreen.tsx": ["loan limits"],
 };
 
 const root = join(import.meta.dirname, "..");

@@ -44,5 +44,5 @@ export function useSol(address: string | undefined, active = true) {
 
 export function useClaimBalance(address: string | undefined) {
   const read = useQuery(claimRead(address));
-  return { claim: read.data, failed: read.isError };
+  return { claim: read.data, failed: read.isError, refresh: async () => void (await read.refetch()) };
 }
