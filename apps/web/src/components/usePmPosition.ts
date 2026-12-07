@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { marketChanged } from "@/lib/data/markets";
+import { pmPositionRead } from "@/lib/data/positions";
 import type { LoanRef } from "@/lib/loanRef";
 import { sideWon } from "@/lib/pm/market";
 import { type Position, remember, remembered } from "@/lib/pm/position";
-import { type PositionRead, readPmPosition } from "@/lib/pm/positionRead";
+import type { PositionRead } from "@/lib/pm/positionRead";
 import { useWallet } from "./WalletContext";
 
 export type { PositionRead };
@@ -14,35 +17,17 @@ export type GivenRead = { read: PositionRead | undefined; claimed: () => void };
 
 export function usePmPosition(position: Position, loan?: LoanRef, given?: GivenRead) {
   const { wallet } = useWallet();
-  const [ownRead, setRead] = useState<PositionRead>();
+  const client = useQueryClient();
+  const follows = given === undefined;
+  const followed = useQuery({ ...pmPositionRead(position), enabled: follows }).data;
+  // Claimed from this screen: drawn emptied, so a node that has not caught up cannot offer the claim again.
+  const [claimedHere, setClaimedHere] = useState(false);
+  const ownRead = followed && claimedHere ? { ...followed, amount: 0, worth: 0 } : followed;
   const [emptied, setEmptied] = useState<{ of: PositionRead | undefined; read: PositionRead }>();
   const read = given ? (emptied && emptied.of === given.read ? emptied.read : given.read) : ownRead;
   const [claim, setClaim] = useState(() => (loan && remembered(loan)?.claim) || position.claim);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const follows = given === undefined;
-  const { market, owner, side } = position;
-  const fetchPosition = useCallback(() => readPmPosition({ market, owner, side }), [market, owner, side]);
-  useEffect(() => {
-    if (!follows) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = async () => {
-      try {
-        const next = await fetchPosition();
-        if (active) setRead(next);
-      } catch {
-        if (active) setRead(undefined);
-      } finally {
-        if (active) timer = setTimeout(tick, 10000);
-      }
-    };
-    void tick();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [fetchPosition, follows]);
   const won = read !== undefined && sideWon(position.side, read.winner);
   async function claimWinnings() {
     if (!wallet || !read || busy || !won || read.amount <= 0) return;
@@ -64,7 +49,9 @@ export function usePmPosition(position: Position, loan?: LoanRef, given?: GivenR
       if (given) {
         setEmptied({ of: given.read, read: zero });
         given.claimed();
-      } else setRead(zero);
+      } else setClaimedHere(true);
+      // The confirmed claim refreshes the wallet's reads (positions, balance); the market is read again here.
+      void marketChanged(client, position.market);
     } catch {
       setError("Could not confirm the claim. Check your wallet balance and try again.");
     } finally {

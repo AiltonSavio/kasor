@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import type { WalletHoldings } from "@/lib/data/positions";
 import { groupPositions, type HeldPosition } from "@/lib/pm/holdings";
 import type { Market } from "@/lib/pm/market";
 import type { HeldWorldBet } from "@/lib/pm/worldBets";
@@ -9,7 +10,6 @@ import { Button } from "./Button";
 import { MarketCardSkeleton } from "./MarketListSkeleton";
 import { HoldingCard } from "./PmWalletPositions";
 import { SimulatedPositionCard } from "./SimulatedPositionCard";
-import type { WalletHoldings } from "./useWalletHoldings";
 
 const GROUPS = [
   { key: "toClaim", title: "To claim" },

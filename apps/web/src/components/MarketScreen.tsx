@@ -1,8 +1,9 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useState } from "react";
 import { NETWORK } from "@/lib/config";
-import { useMarkets } from "@/lib/data/markets";
+import { type MarketState, marketChanged, useMarket, useMarketHistory, useMarkets } from "@/lib/data/markets";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { formatUsdc } from "@/lib/money";
 import { closesCountdown } from "@/lib/pm/bets";
@@ -31,13 +32,6 @@ import { useSecondTick } from "./useSecondTick";
 import { useWorldBets } from "./useWorldBets";
 import { useWallet } from "./WalletContext";
 
-export type MarketState =
-  | { kind: "loading" }
-  | { kind: "open"; market: Market }
-  | { kind: "closed"; market: Market }
-  | { kind: "missing" }
-  | { kind: "failed" };
-
 const WIDE = "(min-width: 1024px)";
 
 const CATEGORY_WORD: Record<MarketCategory, string> = {
@@ -47,45 +41,6 @@ const CATEGORY_WORD: Record<MarketCategory, string> = {
   other: "Market",
   world: "World",
 };
-
-export function useMarket(address: string): { state: MarketState; retry: () => void } {
-  const [state, setState] = useState<MarketState>({ kind: "loading" });
-  const retryNow = useRef<() => void>(undefined);
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function read() {
-      clearTimeout(timer);
-      try {
-        const res = await fetch(`/api/pm/markets/${encodeURIComponent(address)}`, {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        if (res.status === 404) {
-          if (!controller.signal.aborted) setState({ kind: "missing" });
-          return;
-        }
-        if (!res.ok) throw new Error();
-        const body: { market: Market; open: boolean } = await res.json();
-        if (!controller.signal.aborted)
-          setState({ kind: body.open ? "open" : "closed", market: body.market });
-        if (!controller.signal.aborted && (body.open || !body.market.winner))
-          timer = setTimeout(read, 10_000);
-      } catch {
-        if (controller.signal.aborted) return;
-        setState((s) => (s.kind === "open" || s.kind === "closed" ? s : { kind: "failed" }));
-        timer = setTimeout(read, 10_000);
-      }
-    }
-    retryNow.current = () => void read();
-    void read();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [address]);
-  return { state, retry: () => retryNow.current?.() };
-}
 
 const RESULT: Record<number, { words: string; tone: string }> = {
   0: { words: "Awaiting result", tone: "waiting" },
@@ -111,34 +66,6 @@ const RANGES = [
   { id: "All", secs: Number.POSITIVE_INFINITY },
 ] as const;
 type Range = (typeof RANGES)[number]["id"];
-
-/** A market's chart, statistics and activity, read again every 15 s while it is open; nothing for no address. */
-export function useMarketHistory(address: string | undefined, open: boolean): MarketHistory | undefined {
-  const [read, setRead] = useState<{ address: string; history: MarketHistory }>();
-  useEffect(() => {
-    if (!address) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function load(market: string) {
-      try {
-        const res = await fetch(`/api/pm/markets/${encodeURIComponent(market)}/history`, {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        if (!res.ok) throw new Error();
-        const body: MarketHistory = await res.json();
-        if (!controller.signal.aborted) setRead({ address: market, history: body });
-      } catch {}
-      if (open && !controller.signal.aborted) timer = setTimeout(() => load(market), 15_000);
-    }
-    void load(address);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [address, open]);
-  return read && read.address === address ? read.history : undefined;
-}
 
 export function MarketView({
   state,
@@ -471,6 +398,7 @@ function useWide() {
 export function MarketScreen({ address, side: arrivedWith }: { address: string; side?: PmSide }) {
   const { wallet, openConnect, openAccount, notifyFunded } = useWallet();
   const { balance } = useUsdcBalance(wallet?.address);
+  const client = useQueryClient();
   const { state, retry } = useMarket(address);
   const { feed } = useMarkets(undefined, { world: true });
   useSecondTick(true);
@@ -481,7 +409,6 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
   const [sheet, setSheet] = useState<{ side: PmSide; open: boolean }>();
   const [panelSide, setPanelSide] = useState<PmSide>(arrivedWith ?? "yes");
   const [placed, setPlaced] = useState<string>();
-  const [reads, setReads] = useState(0);
   const choose = (next: PmSide | undefined) => {
     setSheet((s) => (next ? { side: next, open: true } : s && { ...s, open: false }));
     window.history.replaceState(null, "", next ? `${marketPath(address)}?side=${next}` : marketPath(address));
@@ -495,7 +422,7 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
     now,
     wide || sheet?.open === true,
   );
-  const simulated = useWorldBets(world ? wallet?.address : undefined, reads);
+  const simulated = useWorldBets(world ? wallet?.address : undefined);
   const betting = {
     now,
     funding,
@@ -517,7 +444,7 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
       });
       if (result.placed || result.maybe) {
         notifyFunded();
-        setReads((n) => n + 1);
+        void marketChanged(client, address);
       }
       return result;
     },
@@ -543,12 +470,7 @@ export function MarketScreen({ address, side: arrivedWith }: { address: string; 
           (world ? (
             <SimulatedBets bets={simulated.held.filter((b) => b.marketId === worldMarketId(address))} />
           ) : (
-            <PmWalletPositions
-              rows
-              only={address}
-              key={`${wallet.address}:${reads}`}
-              owner={wallet.address}
-            />
+            <PmWalletPositions rows only={address} owner={wallet.address} />
           ))
         }
       />

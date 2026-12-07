@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { walletChanged } from "../src/lib/data/client";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const OWNER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const MARKET = "So11111111111111111111111111111111111111112";
@@ -83,6 +84,11 @@ describe("claiming a bet placed with the wallet's own USDC", () => {
       amount: 9_500_000,
       minimum: 0,
     });
+    expect(node.querySelector(".pos-card-result")?.textContent).toBe("Claimed");
+    expect(claimButton()).toBeUndefined();
+    // The confirmation refreshes every read of the wallet; a node that has not caught up still shows the shares.
+    await act(async () => walletChanged(root.client, OWNER));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(node.querySelector(".pos-card-result")?.textContent).toBe("Claimed");
     expect(claimButton()).toBeUndefined();
   });
