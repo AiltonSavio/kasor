@@ -32,6 +32,15 @@ describe("the Borrow ticket address", () => {
   it("remembers a seat in a split the Loan opens: the pack, the question and the answer", () => {
     roundTrip({ tab: "seat", machine: "pokemon_25", question: "gen1", answer: 0 });
   });
+  it("remembers the label of the answer picked, so the split is not opened if the answer has changed meaning", () => {
+    roundTrip({
+      tab: "seat",
+      machine: "eipokemon_50",
+      question: "rarity",
+      answer: 3,
+      label: "Rare: under 300 copies or no count",
+    });
+  });
   it("opens Perps for a new split's seat with an unknown question or no answer", () => {
     expect(parse("tab=seat&machine=pokemon_25&question=colour&answer=0")).toEqual({
       tab: "perps",

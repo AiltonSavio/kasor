@@ -6,7 +6,8 @@ export type SplitQuestionId = (typeof SPLIT_QUESTION_IDS)[number];
 
 export type SeatTarget =
   | { split: string; answer: number }
-  | { machine: string; question: SplitQuestionId; answer: number };
+  /** `label`: the answer as the Player saw it; the open is refused when the server's answer there reads otherwise. */
+  | { machine: string; question: SplitQuestionId; answer: number; label?: string };
 
 export type QuestionPrices = {
   id: SplitQuestionId;

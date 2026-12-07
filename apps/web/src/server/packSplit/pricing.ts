@@ -51,7 +51,7 @@ export type QuestionId = "tier" | "beat-the-pack" | "grade" | "gen1" | "rarity" 
 
 /** Decided by the server from the Card it reads (`question_kind` 0), not by a Quote. */
 export const ATTESTED_QUESTIONS: readonly QuestionId[] = ["grade", "gen1", "rarity", "types"];
-/** A question whose most and least likely seats are further apart than this, in points of chance, is not offered. */
+/** A question whose most and least likely Answers are further apart than this, in points of chance, is not offered. */
 export const SPREAD_LIMIT = 10;
 
 export const QUESTION_ATTESTED = 0;
@@ -91,7 +91,7 @@ const RARITY_NAMES: Record<number, string[]> = {
   4: ["Common", "Uncommon", "Scarce", "Rare"],
 };
 
-/** Each seat's name with its copies, Common (the most copies) first and Rare, which holds Cards with no count, last. */
+/** Each Answer's name with its copies, Common (the most copies) first and Rare, which holds Cards with no count, last. */
 export function rarityAnswers(cuts: readonly number[]): string[] {
   const names = RARITY_NAMES[cuts.length + 1] ?? [];
   const high = [...cuts].reverse();
@@ -303,7 +303,7 @@ export function stockIsCurrent(machine: Pick<Pack, "tiers" | "ev">, stock: Stock
   );
 }
 
-/** Whether the reading tallies every tier's Cards by population and by type: one taken before ticket 173 does not. */
+/** Whether the reading tallies every tier's Cards by population and by type: one taken before ADR 0013 does not. */
 export function stockIsTallied(stock: StockValues): boolean {
   return stock.tiers.every((t) => t.population !== undefined && t.types !== undefined);
 }
@@ -330,6 +330,9 @@ function tierFromStock(
   };
 }
 
+/** A tier's tally, and the share of pulls each Card it holds comes out in. */
+type TierTally = { perCard: number; tally: Tally };
+
 /**
  * Each tier's share of pulls per Card it holds, when the reading describes the pack and holds the tally for every tier
  * that can come out; what a question priced from the stock weighs each tallied Card by.
@@ -338,7 +341,7 @@ function tallied(
   machine: Pick<Pack, "tiers" | "ev">,
   stock: StockValues,
   fact: "population" | "types",
-): { perCard: number; tally: Tally }[] | undefined {
+): TierTally[] | undefined {
   if (!stockIsCurrent(machine, stock)) return undefined;
   const tiers = machine.tiers.map((t, i) => {
     const read = stock.tiers[i];
@@ -352,7 +355,7 @@ function tallied(
 }
 
 /** Each answer's chance (a share of pulls) and expected insured value in cents, summed over the tallied Cards. */
-function seatsOf(
+function byAnswer(
   tiers: { perCard: number; tally: Tally }[],
   answers: number,
   answerOf: (key: string) => number,
@@ -375,7 +378,7 @@ function stockOffer(
   stock: StockValues,
   fact: "population" | "types",
   pot: bigint,
-  seats: { chances: number[]; values: number[] },
+  answers: { chances: number[]; values: number[] },
   terms: string,
 ): Offered {
   const read = stock.tiers.map((t) => `${t.n}:${t.from}:${JSON.stringify(t[fact])}`).join(",");
@@ -383,35 +386,36 @@ function stockOffer(
     .update(`${fact}|${stock.date}|${read}|${terms}`)
     .digest("hex")
     .slice(0, 32);
-  const weights = seats.values.map((v) => BigInt(Math.round(v * 1_000_000)));
+  const weights = answers.values.map((v) => BigInt(Math.round(v * 1_000_000)));
   return {
     prices: toCents(shareOut(weights, pot, (pot * FLOOR_BPS) / 10_000n), pot),
-    odds: wholePercents(seats.chances.map((c) => Math.round(c * 1_000_000))),
+    odds: wholePercents(answers.chances.map((c) => Math.round(c * 1_000_000))),
     snapshot,
   };
 }
 
-/** The seat a population band falls in under these cuts (indexes into `POPULATION_CUTS`): Rare, the last, for "none". */
-const bandSeat = (cutIndexes: readonly number[]) => (key: string) => {
-  if (key === "none") return cutIndexes.length;
-  const count = Number(key);
-  return cutIndexes.length - cutIndexes.filter((i) => count >= (POPULATION_CUTS[i] ?? 0)).length;
-};
+/** The Answer a population band makes true under these cuts: Rare, the last, for "none". */
+const bandAnswer = (cuts: readonly number[]) => (key: string) =>
+  key === "none" ? cuts.length : cuts.length - cuts.filter((cut) => Number(key) >= cut).length;
 
 /**
- * "How rare is it?" on this pack: the 3 cuts from `POPULATION_CUTS` that give the four seats the closest chances, or 2,
- * or 1, the most seats whose chances are within `SPREAD_LIMIT` points of each other; the first such cuts on a tie.
+ * "How rare is it?" on this pack: the 3 cuts from `POPULATION_CUTS` that give the four Answers the closest chances, or 2,
+ * or 1, the most Answers whose chances are within `SPREAD_LIMIT` points of each other; the first such cuts on a tie.
  */
 export function rarityCuts(machine: Pick<Pack, "tiers" | "ev">, stock: StockValues): number[] | undefined {
   const tiers = tallied(machine, stock, "population");
-  if (!tiers) return undefined;
+  return tiers && cutsFor(tiers);
+}
+
+function cutsFor(tiers: TierTally[]): number[] | undefined {
   for (const count of [3, 2, 1]) {
     let best: { cuts: number[]; spread: number } | undefined;
-    for (const cuts of choose(POPULATION_CUTS.length, count)) {
-      const spread = spreadOf(seatsOf(tiers, count + 1, bandSeat(cuts)).chances);
+    for (const indexes of choose(POPULATION_CUTS.length, count)) {
+      const cuts = indexes.map((i) => POPULATION_CUTS[i] ?? 0);
+      const spread = spreadOf(byAnswer(tiers, count + 1, bandAnswer(cuts)).chances);
       if (!best || spread < best.spread) best = { cuts, spread };
     }
-    if (best && best.spread <= SPREAD_LIMIT) return best.cuts.map((i) => POPULATION_CUTS[i] ?? 0);
+    if (best && best.spread <= SPREAD_LIMIT) return best.cuts;
   }
   return undefined;
 }
@@ -430,12 +434,11 @@ function rarityFromStock(
   pot: bigint,
   stock: StockValues,
 ): Offered | undefined {
-  const cuts = rarityCuts(machine, stock);
   const tiers = tallied(machine, stock, "population");
-  if (!cuts || !tiers) return undefined;
-  const indexes = cuts.map((c) => POPULATION_CUTS.indexOf(c));
-  const seats = seatsOf(tiers, cuts.length + 1, bandSeat(indexes));
-  return { ...stockOffer(stock, "population", pot, seats, `cuts=${cuts.join(",")}`), cuts };
+  const cuts = tiers && cutsFor(tiers);
+  if (!tiers || !cuts) return undefined;
+  const answers = byAnswer(tiers, cuts.length + 1, bandAnswer(cuts));
+  return { ...stockOffer(stock, "population", pot, answers, `cuts=${cuts.join(",")}`), cuts };
 }
 
 function typesFromStock(
@@ -445,7 +448,7 @@ function typesFromStock(
 ): Offered | undefined {
   const tiers = tallied(machine, stock, "types");
   if (!tiers) return undefined;
-  const seats = seatsOf(tiers, 2, (key) => (key === "dual" ? 1 : 0));
-  if (spreadOf(seats.chances) > SPREAD_LIMIT) return undefined;
-  return stockOffer(stock, "types", pot, seats, "single,dual");
+  const answers = byAnswer(tiers, 2, (key) => (key === "dual" ? 1 : 0));
+  if (spreadOf(answers.chances) > SPREAD_LIMIT) return undefined;
+  return stockOffer(stock, "types", pot, answers, "single,dual");
 }

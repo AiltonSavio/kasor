@@ -263,7 +263,7 @@ describe("opening a split", () => {
     expect(opened("pack-split-answers-v3", "tier", 0)).toBe(false);
   });
 
-  it("no longer opens the value questions or Gen 1: region and rarity replace them", async () => {
+  it("no longer opens the value questions or Gen 1: rarity and type replace them", async () => {
     const { d, records } = deps();
     for (const question of ["tier", "beat-the-pack", "gen1"] as const) {
       expect(

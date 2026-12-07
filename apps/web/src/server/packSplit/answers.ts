@@ -11,7 +11,7 @@ export const DECIDES_RULES: readonly string[] = [
 
 export const GRADE = { psa10: 0, psa9: 1, psa8OrLower: 2, notPsa: 3 } as const;
 export const GEN1 = { first: 0, later: 1, notPokemon: 2 } as const;
-/** With four seats; fewer seats drop Uncommon, then Scarce, and Rare is always the last. */
+/** With four Answers; fewer drop Uncommon, then Scarce, and Rare is always the last. */
 export const RARITY = { common: 0, uncommon: 1, scarce: 2, rare: 3 } as const;
 export const TYPES = { single: 0, dual: 1 } as const;
 
@@ -67,8 +67,8 @@ export function factsOf(metadata: unknown): CardFacts {
   return cardFacts(attributes, text(m?.json_name) || text(m?.description));
 }
 
-export function readable(question: "grade" | "gen1", card: CardFacts): boolean {
-  if (question === "gen1") return card.name !== "" && card.category !== "";
+export function readable(question: "grade" | "gen1" | "types", card: CardFacts): boolean {
+  if (question !== "grade") return card.name !== "" && card.category !== "";
   return card.gradingCompany !== "" && (card.gradingCompany.toUpperCase() !== "PSA" || card.grade !== "");
 }
 
@@ -119,7 +119,7 @@ export function typesAnswer(card: CardFacts): number {
   return species !== undefined && (types[species]?.length ?? 0) > 1 ? TYPES.dual : TYPES.single;
 }
 
-/** The seat of a Card with this many graded copies at its grade: Rare (the last) below the first cut or with no count. */
+/** The Answer a Card with this many graded copies at its grade makes true: Rare (the last) below the first cut or with no count. */
 export function rarityAnswer(population: number | null, cuts: readonly number[]): number {
   const reached = population === null ? 0 : cuts.filter((cut) => population >= cut).length;
   return cuts.length - reached;

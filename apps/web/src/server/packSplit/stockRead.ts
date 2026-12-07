@@ -18,12 +18,6 @@ export type StockPageRead = (code: string, tier: string, cursor?: string) => Pro
 
 type Stated = Pick<Pack, "code" | "tiers" | "ev">;
 
-/**
- * A pack's whole stock, tier by tier: each tier's count and average insured value, what its tier question is priced
- * from, and how many of its Cards are of each franchise, what the pack's name and contents are read from. A listing
- * that disagrees with what the pack states (a Card outside its tier's range, a count or an expected value that does
- * not match) is not a reading: the sentence says why.
- */
 /** The cut a population sits in: the largest of `POPULATION_CUTS` at or below it, "0" under the first, "none" for no count. */
 export function populationBand(count: unknown): string {
   if (typeof count !== "number" || !Number.isFinite(count) || count < 0) return "none";
@@ -36,6 +30,13 @@ const add = (tally: Tally, key: string, cents: number) => {
 };
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 
+/**
+ * A pack's whole stock, tier by tier: each tier's count and average insured value, how many of its Cards are of each
+ * franchise (what the pack's name and contents are read from), and its Cards and their value by graded population and
+ * by single or dual type (what "How rare is it?" and "Single or dual type?" are priced from). A listing that disagrees
+ * with what the pack states (a Card outside its tier's range, a count or an expected value that does not match) is not
+ * a reading: the sentence says why.
+ */
 export async function readPackStock(
   pack: Stated,
   page: StockPageRead,

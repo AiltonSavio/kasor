@@ -99,7 +99,7 @@ export function SplitPanel({
   const seat =
     offer.kind === "join"
       ? { split: offer.split.address, answer: picked }
-      : { machine: pack.code, question: question.id, answer: picked };
+      : { machine: pack.code, question: question.id, answer: picked, label: question.answers[picked]?.label };
 
   async function take() {
     if (!wallet || !pick) return;
@@ -113,6 +113,7 @@ export function SplitPanel({
           machine: pack.code,
           question: question.id,
           answer: picked,
+          label: question.answers[picked]?.label,
         });
       if (split) router.push(splitPath(split));
     } catch (e) {

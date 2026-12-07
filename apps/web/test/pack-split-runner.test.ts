@@ -648,7 +648,7 @@ describe("refunds and cleanup", () => {
   });
 });
 
-describe("deciding the fandom questions", () => {
+describe("deciding rarity and type", () => {
   const paid = (over: Partial<SplitView> = {}) =>
     split({
       state: "Paid",

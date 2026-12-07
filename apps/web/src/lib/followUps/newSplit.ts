@@ -39,7 +39,12 @@ export async function openBorrowedSeat(input: {
   const prepare = input.deps?.prepare ?? prepareOpenSplit;
   const send = input.deps?.send ?? sendAndConfirm;
   const chain = input.deps?.chain ?? rpcAttemptChain(rpc, "history");
-  const seat = { machine: open.machine, question: open.question, answer: open.answer };
+  const seat = {
+    machine: open.machine,
+    question: open.question,
+    answer: open.answer,
+    ...(open.label === undefined ? {} : { label: open.label }),
+  };
   const again = (words: FailedWords, retry: Partial<SeatOpen> = {}): AfterResult<"newSplit"> => ({
     ok: false,
     message: words.hint,

@@ -190,7 +190,7 @@ export function createSplitRunner(deps: SplitRunnerDeps) {
       return;
     }
     if (split.question === "grade" || split.question === "gen1" || split.question === "types") {
-      if (!readable(split.question === "types" ? "gen1" : split.question, card.facts)) {
+      if (!readable(split.question, card.facts)) {
         alert(split, "split-card-unreadable", { card: address });
         return;
       }

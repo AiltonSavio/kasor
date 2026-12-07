@@ -59,6 +59,12 @@ describe("opening the split a Loan paid out for", () => {
     expect(d.send).toHaveBeenCalledOnce();
   });
 
+  it("asks the server for the answer the Player picked, by its label as well as its place", async () => {
+    const d = deps();
+    await run(d, { label: "Rare: no count" });
+    expect(d.prepare).toHaveBeenCalledWith(wallet, { ...OPEN, label: "Rare: no count" });
+  });
+
   it("never asks the wallet for more than was borrowed: a dearer seat is shown, and opening again accepts it", async () => {
     const d = deps({
       prepare: vi.fn(async () => ({
