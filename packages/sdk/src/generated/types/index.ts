@@ -10,6 +10,7 @@ export * from './compressedLeaf';
 export * from './limits';
 export * from './loanState';
 export * from './quoteArgs';
+export * from './saleQuote';
 export * from './splitAnswer';
 export * from './splitSettings';
 export * from './splitState';

@@ -155,7 +155,7 @@ export class Harness {
         rentVault: address(REAL_QUOTE.rentVault),
       }),
     };
-    this.tables = { core: await lookupTableFor(), pnft, legacy: pnft };
+    this.tables = { core: await lookupTableFor(), pnft, legacy: pnft, compressed: {} };
   }
 
   private handed(transaction: Transaction): Handed {

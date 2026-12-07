@@ -34,10 +34,12 @@ export const LOAN_CHANGED =
 
 export const UNSUPPORTED_LOAN = "This Card's Loan cannot be handled by this version of the app.";
 
-const OUR_TABLE: Record<CardStandard, () => Promise<LookupTables>> = {
+const OUR_TABLE: Record<CardStandard, () => Promise<LookupTables | null>> = {
   core: () => loadLookupTables([SETTLE_LOOKUP_TABLE]),
   pnft: () => loadPnftLookupTable(),
   legacy: () => loadPnftLookupTable(),
+  // This chain reads no compressed Card from the DAS API yet, so the SDK refuses its Exits as an unsupported standard.
+  compressed: async () => null,
 };
 
 export const browserExitChain: ExitChain = {

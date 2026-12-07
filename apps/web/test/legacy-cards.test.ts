@@ -238,9 +238,10 @@ describe("a legacy Loan", () => {
       }),
     );
 
-  it("is standard 2, and any other byte is still one the app cannot handle", () => {
+  it("is standard 2; 3 is a compressed Card, and any other byte is still one the app cannot handle", () => {
     expect(decodeLoanAccount(MINT, encode(2)).standard).toBe("legacy");
-    expect(decodeLoanAccount(MINT, encode(3)).standard).toBe("unsupported");
+    expect(decodeLoanAccount(MINT, encode(3)).standard).toBe("compressed");
+    expect(decodeLoanAccount(MINT, encode(4)).standard).toBe("unsupported");
   });
 });
 

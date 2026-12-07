@@ -208,6 +208,37 @@ pub fn transfer_v2_ix(
     }
 }
 
+/// Bubblegum `DelegateV2` by the leaf's owner, who pays: `card` gets `delegate`, as a marketplace listing gives it one.
+pub fn delegate_v2_ix(card: &Cnft, delegate: &Pubkey, root: [u8; 32]) -> Instruction {
+    let mut args = root.to_vec();
+    args.extend_from_slice(&card.data_hash);
+    args.extend_from_slice(&card.creator_hash);
+    args.push(1);
+    args.extend_from_slice(&solana_keccak_hasher::hashv(&[card.collection.as_ref()]).to_bytes());
+    args.push(1);
+    args.extend_from_slice(&card.asset_data_hash);
+    args.extend_from_slice(&[1, card.flags]);
+    args.extend_from_slice(&card.nonce.to_le_bytes());
+    args.extend_from_slice(&card.index.to_le_bytes());
+    let mut accounts = vec![
+        AccountMeta::new(card.tree_config, false),
+        AccountMeta::new(card.owner, true),
+        AccountMeta::new_readonly(card.owner, true),
+        AccountMeta::new_readonly(card.delegate, false),
+        AccountMeta::new_readonly(*delegate, false),
+        AccountMeta::new(card.tree, false),
+        AccountMeta::new_readonly(pk(NOOP), false),
+        AccountMeta::new_readonly(pk(ACCOUNT_COMPRESSION), false),
+        AccountMeta::new_readonly(system_program::ID, false),
+    ];
+    accounts.extend(card.proof_metas());
+    Instruction {
+        program_id: pk(BUBBLEGUM),
+        accounts,
+        data: instruction_data("delegate_v2", &args),
+    }
+}
+
 /// Collector Crypt's delivery of leaf 161 to `to`, by its permanent transfer delegate.
 pub fn deliver_compressed(h: &mut Harness, delegate: &Keypair, to: &Pubkey) -> Cnft {
     let card = dumped_leaf(h, "asset");
@@ -229,8 +260,8 @@ pub fn move_compressed(h: &mut Harness, delegate: &Keypair, card: &Cnft, to: &Pu
 }
 
 /// Whether `who` owns the leaf now: only then does a transfer naming `who` as its owner verify against the tree. The
-/// check moves nothing: the delegate sends the leaf from `who` to `who`.
-pub fn compressed_owned_by(h: &mut Harness, delegate: &Keypair, card: &Cnft, who: &Pubkey) -> bool {
+/// check moves nothing: the delegate's transfer from `who` to `who` is only simulated.
+pub fn compressed_owned_by(h: &Harness, delegate: &Keypair, card: &Cnft, who: &Pubkey) -> bool {
     let as_held = card.held_by(who);
     let ix = transfer_v2_ix(
         &as_held,
@@ -239,7 +270,7 @@ pub fn compressed_owned_by(h: &mut Harness, delegate: &Keypair, card: &Cnft, who
         who,
         tree_root(h, &card.tree),
     );
-    h.send(delegate, &[], &[budget(), ix]).is_ok()
+    h.simulates(delegate, &[], &[budget(), ix])
 }
 
 /// The node at `level` of the path the tree's latest change rewrote (level 0 is the leaf). A test reads it to keep a

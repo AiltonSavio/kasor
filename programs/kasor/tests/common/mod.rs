@@ -3,6 +3,7 @@
 mod card;
 mod cm;
 mod cnft;
+mod compressed;
 mod flow;
 mod legacy;
 mod pnft;
@@ -14,6 +15,8 @@ pub use card::*;
 pub use cm::*;
 #[allow(unused_imports)]
 pub use cnft::*;
+#[allow(unused_imports)]
+pub use compressed::*;
 #[allow(unused_imports)]
 pub use flow::*;
 #[allow(unused_imports)]
@@ -345,6 +348,11 @@ impl Harness {
             &signers,
             self.svm.latest_blockhash(),
         )
+    }
+
+    /// Whether these instructions would land now; nothing changes.
+    pub fn simulates(&self, payer: &Keypair, extra: &[&Keypair], ixs: &[Instruction]) -> bool {
+        self.svm.simulates(self.sign(payer, extra, ixs))
     }
 
     pub fn send_signed(&mut self, tx: Transaction) -> Result<Vec<String>, String> {

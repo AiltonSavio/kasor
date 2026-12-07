@@ -58,9 +58,8 @@ impl Delivered {
         self.as_server(&[ix])
     }
 
-    fn owned_by(&mut self, who: &Pubkey) -> bool {
-        let card = self.card.clone();
-        compressed_owned_by(&mut self.s.w.h, &self.delegate, &card, who)
+    fn owned_by(&self, who: &Pubkey) -> bool {
+        compressed_owned_by(&self.s.w.h, &self.delegate, &self.card, who)
     }
 
     fn assert_still_paid(&mut self) {
@@ -196,7 +195,7 @@ fn a_leaf_the_split_does_not_own_is_refused() {
         "a Card Ben already holds",
     );
     assert_eq!(pack_split(&s.w, 0).state, SplitState::Paid);
-    assert!(compressed_owned_by(&mut s.w.h, &delegate, &with_ben, &ben));
+    assert!(compressed_owned_by(&s.w.h, &delegate, &with_ben, &ben));
 }
 
 /// Leaf 162 moved once by Collector Crypt's delegate: a change to a node of leaf 161's proof. Returns that node's new value.
@@ -404,7 +403,7 @@ fn a_compressed_card_that_arrives_after_the_reimbursement_goes_to_the_treasury_a
     );
     s.w.h.send(&caller, &[], &release(&s, &treasury)).unwrap();
     assert!(
-        compressed_owned_by(&mut s.w.h, &delegate, &card, &treasury),
+        compressed_owned_by(&s.w.h, &delegate, &card, &treasury),
         "the late Card is Kasor's"
     );
 }

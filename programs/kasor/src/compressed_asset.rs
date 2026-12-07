@@ -1,6 +1,8 @@
+use crate::errors::{check, check_keys_eq, KasorError};
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::Instruction;
-use anchor_lang::solana_program::program::invoke_signed;
+use anchor_lang::solana_program::program::{invoke, invoke_signed};
+use solana_keccak_hasher::hashv;
 
 pub const BUBBLEGUM: Pubkey = pubkey!("BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY");
 pub const ACCOUNT_COMPRESSION: Pubkey = pubkey!("mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW");
@@ -11,6 +13,9 @@ pub const COLLECTOR_CRYPT_CORE_COLLECTION: Pubkey =
 /// Collector Crypt's tree of compressed Cards (depth 20, canopy 14: six proof nodes); the same address on both clusters.
 pub const COLLECTOR_CRYPT_TREE: Pubkey = pubkey!("CCTREEA8hbsXNCf77tUEgbHaBFV9CmgfuQWfeNXHQ34h");
 const TRANSFER_V2: [u8; 8] = [0x77, 0x28, 0x06, 0xeb, 0xea, 0xdd, 0xf8, 0x31];
+const VERIFY_LEAF: [u8; 8] = [124, 220, 22, 223, 104, 10, 250, 224];
+/// The version byte Bubblegum hashes first in a V2 leaf.
+const LEAF_V2: u8 = 2;
 /// Borsh's tag for an `Option` that holds a value: `TransferV2` takes the asset data hash and the flags as options.
 const SOME: u8 = 1;
 
@@ -33,6 +38,78 @@ pub struct CompressedLeaf {
 /// Bubblegum's asset id of leaf `nonce` in `tree`: the compressed Card's address, which Quotes and the split name.
 pub fn asset_id(tree: &Pubkey, nonce: u64) -> Pubkey {
     Pubkey::find_program_address(&[b"asset", tree.as_ref(), &nonce.to_le_bytes()], &BUBBLEGUM).0
+}
+
+/// `card` is leaf `leaf.nonce` of `tree`. With the Loan and Custody derived from `card`, this binds the leaf an instruction
+/// moves to the Loan: Bubblegum derives the same asset id from the tree and nonce when it rebuilds the leaf.
+pub fn require_card_is_leaf(card: &Pubkey, tree: &Pubkey, leaf: &CompressedLeaf) -> Result<()> {
+    check_keys_eq!(
+        asset_id(tree, leaf.nonce),
+        *card,
+        KasorError::WrongCompressedCard
+    );
+    Ok(())
+}
+
+/// The node Bubblegum V2 keeps in the tree for leaf `leaf` of Card `card`, owned by `owner` with no other delegate, in
+/// `collection` (Bubblegum's `LeafSchema::V2::to_node`).
+pub fn custody_leaf_node(
+    card: &Pubkey,
+    owner: &Pubkey,
+    collection: &Pubkey,
+    leaf: &CompressedLeaf,
+) -> [u8; 32] {
+    let collection_hash = hashv(&[collection.as_ref()]).to_bytes();
+    hashv(&[
+        &[LEAF_V2],
+        card.as_ref(),
+        owner.as_ref(),
+        owner.as_ref(),
+        &leaf.nonce.to_le_bytes(),
+        &leaf.data_hash,
+        &leaf.creator_hash,
+        &collection_hash,
+        &leaf.asset_data_hash,
+        &[leaf.flags],
+    ])
+    .to_bytes()
+}
+
+/// Proves, reading the tree only, that `custody` owns Card `card` now: no other delegate, not frozen, transferable and in
+/// Collector Crypt's collection. Account compression accepts a root from the tree's recent changes and the proof's nodes
+/// below the canopy (`proof`), and refuses anything else.
+pub fn require_custody_holds_leaf<'info>(
+    merkle_tree: &AccountInfo<'info>,
+    compression_program: &AccountInfo<'info>,
+    proof: &[AccountInfo<'info>],
+    card: &Pubkey,
+    custody: &Pubkey,
+    leaf: &CompressedLeaf,
+) -> Result<()> {
+    check!(leaf.flags == 0, KasorError::CompressedCardLocked);
+    let node = custody_leaf_node(card, custody, &COLLECTOR_CRYPT_CORE_COLLECTION, leaf);
+    let mut data = Vec::with_capacity(8 + 32 + 32 + 4);
+    data.extend_from_slice(&VERIFY_LEAF);
+    data.extend_from_slice(&leaf.root);
+    data.extend_from_slice(&node);
+    data.extend_from_slice(&leaf.index.to_le_bytes());
+    let mut accounts = vec![AccountMeta::new_readonly(merkle_tree.key(), false)];
+    accounts.extend(
+        proof
+            .iter()
+            .map(|n| AccountMeta::new_readonly(n.key(), false)),
+    );
+    let mut infos = vec![merkle_tree.clone(), compression_program.clone()];
+    infos.extend(proof.iter().cloned());
+    invoke(
+        &Instruction {
+            program_id: ACCOUNT_COMPRESSION,
+            accounts,
+            data,
+        },
+        &infos,
+    )?;
+    Ok(())
 }
 
 /// Bubblegum V2's `TransferV2` of a leaf the signing PDA `owner` holds. `proof` is the proof's nodes from the leaf up, as
