@@ -1,3 +1,4 @@
+import type { CardInfo } from "../../src/lib/cardInfo";
 import type { LoanExit } from "../../src/lib/exit";
 import {
   type ClosedScreen,
@@ -10,7 +11,6 @@ import {
 } from "../../src/lib/loanModel";
 import type { OpenLoan } from "../../src/lib/loans";
 import type { SimulatedTrade } from "../../src/lib/trade";
-import type { CardInfo } from "../../src/lib/useYours";
 
 const PLAYER = "P";
 const T = 1_700_000_000_000;

@@ -1,3 +1,4 @@
+import type { CardInfo } from "../cardInfo";
 import type { Network } from "../config";
 import type { LoanExit } from "../exit";
 import type { LoanRef } from "../loanRef";
@@ -8,7 +9,6 @@ import type { PositionRead } from "../pm/positionRead";
 import type { BetRead } from "../predict/betRead";
 import type { StoredBet } from "../predict/store";
 import type { Candle } from "../priceHistory";
-import type { CardInfo } from "../useYours";
 
 /** The chain as the open Loan screen reads it. */
 export type LoanChain = {

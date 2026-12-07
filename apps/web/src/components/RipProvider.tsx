@@ -2,31 +2,41 @@
 
 import {
   createContext,
+  Fragment,
   lazy,
   type ReactNode,
   Suspense,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { Reveal, RipStage } from "@/lib/flow";
-import { accentFor, type Pack } from "@/lib/packs";
+import type { Pack } from "@/lib/packs";
 import { coverPage } from "@/lib/pageTransition";
 import type { Rect } from "@/lib/rip3d/handover";
 import type { PurchaseStage } from "@/lib/rip3d/words";
-import { fetchRipFacts, ripDetails } from "@/lib/ripDetails";
+import { fetchRipFacts } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
-import { cardPath } from "@/lib/routes";
-import { tickerLine } from "@/lib/ticker";
-import { useMarketPrices } from "@/lib/useMarketPrices";
-import type { RipCard } from "./rip3d/Rip3D";
 
-// Only the home and pack screens start a rip, and they import the scene themselves; other screens never load it.
-const Rip3D = lazy(() => import("./rip3d/Rip3D").then((m) => ({ default: m.Rip3D })));
+/** The rip's layer: its scene, words and price ticker load when a rip starts, so other visits carry none of it. */
+const RipOverlay = lazy(() => import("./RipOverlay").then((m) => ({ default: m.RipOverlay })));
+
+/** Holds the page and hides the pressed pack from the first frame of a rip, before its layer has loaded. */
+function PageHeld({ pressed }: { pressed: HTMLElement | undefined }) {
+  useLayoutEffect(() => coverPage(), []);
+  useLayoutEffect(() => {
+    if (!pressed) return;
+    const was = pressed.style.visibility;
+    pressed.style.visibility = "hidden";
+    return () => {
+      pressed.style.visibility = was;
+    };
+  }, [pressed]);
+  return null;
+}
 
 export type RipController = {
   setStage: (stage: RipStage) => void;
@@ -49,7 +59,7 @@ export function useRip(): Ctx {
   return ctx;
 }
 
-type Active = {
+export type Active = {
   id: number;
   pack: Pack;
   stage: PurchaseStage;
@@ -59,13 +69,6 @@ type Active = {
   image?: string;
   facts?: { label: string; value: string }[];
   handedOver?: boolean;
-};
-
-export const LANDING_WAIT_MS = 10_000;
-
-const slabOnScreen = (): HTMLImageElement | undefined => {
-  const img = document.querySelector<HTMLImageElement>(".card-page-slab .slab");
-  return img?.complete && img.naturalWidth > 0 ? img : undefined;
 };
 
 export function RipProvider({ children }: { children: ReactNode }) {
@@ -116,93 +119,18 @@ export function RipProvider({ children }: { children: ReactNode }) {
         {children}
       </div>
       {active ? (
-        <Overlay
-          key={active.id}
-          active={active}
-          reduced={reduced.current}
-          onHandOver={handOver}
-          onDone={() => setActive(undefined)}
-        />
+        <Fragment key={active.id}>
+          <PageHeld pressed={active.from?.el} />
+          <Suspense fallback={null}>
+            <RipOverlay
+              active={active}
+              reduced={reduced.current}
+              onHandOver={handOver}
+              onDone={() => setActive(undefined)}
+            />
+          </Suspense>
+        </Fragment>
       ) : null}
     </RipContext.Provider>
-  );
-}
-
-function Overlay({
-  active,
-  reduced,
-  onHandOver,
-  onDone,
-}: {
-  active: Active;
-  reduced: boolean;
-  onHandOver: () => void;
-  onDone: () => void;
-}) {
-  const quotes = useMarketPrices();
-  const line = tickerLine(quotes);
-  const [onScreen, setOnScreen] = useState(false);
-  const [cardHref, setCardHref] = useState<string>();
-  useLayoutEffect(() => coverPage(), []);
-  const pressed = active.from?.el;
-  useLayoutEffect(() => {
-    if (!pressed) return;
-    const was = pressed.style.visibility;
-    pressed.style.visibility = "hidden";
-    return () => {
-      pressed.style.visibility = was;
-    };
-  }, [pressed]);
-  useEffect(() => {
-    if (!active.reveal || onScreen) return;
-    const t = setInterval(() => {
-      if (!slabOnScreen()) return;
-      ripMark("slab-shown");
-      setOnScreen(true);
-    }, 80);
-    return () => clearInterval(t);
-  }, [active.reveal, onScreen]);
-  const deliveredCard = active.reveal?.card.address;
-  useEffect(() => {
-    if (!deliveredCard) return;
-    const href = cardPath(deliveredCard);
-    const t = setTimeout(() => {
-      if (window.location.pathname === href) setOnScreen(true);
-      else setCardHref(href);
-    }, LANDING_WAIT_MS);
-    return () => clearTimeout(t);
-  }, [deliveredCard]);
-  useEffect(() => {
-    if (cardHref) window.location.assign(cardHref);
-  }, [cardHref]);
-  const factsSettled = active.facts !== undefined;
-  const card: RipCard | undefined =
-    active.reveal && onScreen && factsSettled
-      ? {
-          name: active.reveal.card.name,
-          imageUrl: active.reveal.card.imageUrl,
-          details: ripDetails(active.facts ?? [], active.reveal.card.rarity),
-        }
-      : undefined;
-  return (
-    <Suspense fallback={null}>
-      <Rip3D
-        price={active.pack.price}
-        name={active.pack.name}
-        category={active.pack.category.label}
-        accent={accentFor(active.pack.price)}
-        card={card}
-        expectImage={active.reveal?.card.imageUrl ?? active.image}
-        stage={active.stage}
-        walletName={active.walletName}
-        from={active.from?.rect}
-        reducedMotion={reduced}
-        cardHref={cardHref}
-        getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
-        getTickerText={() => line}
-        onHandOver={onHandOver}
-        onDone={onDone}
-      />
-    </Suspense>
   );
 }

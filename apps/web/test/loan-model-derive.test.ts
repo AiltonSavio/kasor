@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { CardInfo } from "../src/lib/cardInfo";
 import type { LoanExit } from "../src/lib/exit";
 import { derive, fold, initial, type Observation, type Offer } from "../src/lib/loanModel";
 import type { OpenLoan } from "../src/lib/loans";
 import type { Position } from "../src/lib/pm/position";
 import type { SimulatedTrade } from "../src/lib/trade";
-import type { CardInfo } from "../src/lib/useYours";
 
 const T = 1_800_000_000_000;
 const SEC = BigInt(T / 1000);

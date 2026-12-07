@@ -1,8 +1,8 @@
+import type { CardInfo } from "../cardInfo";
 import type { Network } from "../config";
 import type { LoanExit } from "../exit";
 import type { LoanRef } from "../loanRef";
 import type { OpenLoan } from "../loans";
-import type { CardInfo } from "../useYours";
 import type { Looked, VenueCtx, VenueKey } from "./venue";
 import { venueOf } from "./venues";
 

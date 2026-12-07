@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { RipProvider, useRip } from "../src/components/RipProvider";
 import type { Rip3DProps } from "../src/components/rip3d/Rip3D";
 import type { Pack } from "../src/lib/packs";
@@ -29,6 +29,9 @@ function Grab() {
   rips = useRip();
   return null;
 }
+
+// The rip's layer loads when a rip starts; the screens that start one carry it, as this does.
+beforeAll(() => import("../src/components/RipOverlay"));
 
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

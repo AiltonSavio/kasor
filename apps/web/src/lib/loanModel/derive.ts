@@ -1,8 +1,8 @@
+import type { CardInfo } from "../cardInfo";
 import type { LoanExit } from "../exit";
 import type { LoanRef } from "../loanRef";
 import type { OpenLoan } from "../loans";
 import { repayPlan } from "../repayPlan";
-import type { CardInfo } from "../useYours";
 import { isBehind, storedFor } from "./due";
 import { type ExitIntent, type Snapshot, shownLoan, venueCtx } from "./facts";
 import { type Offer, playerOffer, type VenueView } from "./venue";

@@ -5,15 +5,15 @@ import { type Address, address, getAddressEncoder } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, it, vi } from "vitest";
 import { isMine } from "../src/lib/cardData";
-import { fetchOwnedCards } from "../src/lib/cards";
-import { CORE_PROGRAM } from "../src/lib/config";
 import {
   type CardInfoReaders,
   findPnftHolder,
   type HolderReads,
   RECORD_HEAD_START_MS,
   readCardInfo,
-} from "../src/lib/useYours";
+} from "../src/lib/cardInfo";
+import { fetchOwnedCards } from "../src/lib/cards";
+import { CORE_PROGRAM } from "../src/lib/config";
 
 const fixtures = fileURLToPath(new URL("../../../programs/kasor/tests/fixtures/pnft/", import.meta.url));
 const real = (file: string) => {

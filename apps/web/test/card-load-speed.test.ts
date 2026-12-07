@@ -1,7 +1,7 @@
 import { address } from "@solana/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type CardInfoReaders, readCardInfo } from "../src/lib/cardInfo";
 import { ripPack } from "../src/lib/flow";
-import { type CardInfoReaders, readCardInfo } from "../src/lib/useYours";
 import { CARD, stubPackServer, withCard } from "./support/packServer";
 
 vi.mock("../src/lib/chain", async (importOriginal) => ({

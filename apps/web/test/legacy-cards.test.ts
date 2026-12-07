@@ -19,6 +19,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { plainAttestMessage } from "../src/lib/attestMessages";
 import { fetchLegacyLending, parseCapabilities } from "../src/lib/capabilities";
 import { isMine } from "../src/lib/cardData";
+import { type CardInfoReaders, readCardInfo } from "../src/lib/cardInfo";
 import { fetchOwnedCards } from "../src/lib/cards";
 import { USDC_MINT } from "../src/lib/config";
 import { exitToSign, MEMO_TOO_LONG } from "../src/lib/exitChain";
@@ -28,7 +29,6 @@ import { parseLookupTable } from "../src/lib/lookupTable";
 import { fetchOwnedPnfts, type PnftReaders, readLegacyCard, readPnftCard } from "../src/lib/pnftCards";
 import { depositInstructions } from "../src/lib/standardTx";
 import { TransactionTooLarge } from "../src/lib/txs";
-import { type CardInfoReaders, readCardInfo } from "../src/lib/useYours";
 import { memoryExitChain } from "./helpers/exit-accounts";
 
 const hoisted = vi.hoisted(() => ({ loan: undefined as unknown }));

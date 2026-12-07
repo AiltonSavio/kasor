@@ -50,6 +50,8 @@ import { PackPaymentModal } from "./PackPaymentModal";
 import { PackScreen } from "./PackScreen";
 import { type RipController, useRip } from "./RipProvider";
 import { preloadRip3D } from "./rip3d/Rip3D";
+// The rip's layer is loaded on demand elsewhere; the screens that start a rip carry it, so a rip never waits for it.
+import "./RipOverlay";
 import { ShareNotice } from "./ShareNotice";
 import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
 import { useWallet } from "./WalletContext";

@@ -2,6 +2,7 @@ import { rpcAttemptChain, waitForAttempt } from "@kasor/sdk";
 import { type Address, address } from "@solana/kit";
 import type { AttestResult } from "@/server/attestor";
 import { fetchBuyback } from "../cardData";
+import { type CardInfo, fetchCardInfo } from "../cardInfo";
 import type { CustodyQuote } from "../cc";
 import { rpc, TransactionExpired } from "../chain";
 import { NETWORK } from "../config";
@@ -15,7 +16,6 @@ import { type CardStandard, fetchLoanForCard, type OpenLoan } from "../loans";
 import { keptCustodyQuoteExpiry, type QuoteClock, realClock } from "../quoteWait";
 import { saveLoanReceipt } from "../receipts";
 import { ON_CHAIN_FAILURE } from "../rpcRetry";
-import { type CardInfo, fetchCardInfo } from "../useYours";
 import type { AppWallet } from "../wallet/types";
 
 export type Resolved = { landed: true } | { landed: false; error: Error };

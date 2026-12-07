@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { LANDING_WAIT_MS, RipProvider, useRip } from "../src/components/RipProvider";
+import { LANDING_WAIT_MS } from "../src/components/RipOverlay";
+import { RipProvider, useRip } from "../src/components/RipProvider";
 import type { Rip3DProps } from "../src/components/rip3d/Rip3D";
 import type { Reveal } from "../src/lib/flow";
 import type { Pack } from "../src/lib/packs";

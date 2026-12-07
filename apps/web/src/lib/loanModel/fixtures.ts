@@ -1,10 +1,10 @@
+import type { CardInfo } from "../cardInfo";
 import type { Network } from "../config";
 import type { LoanExit } from "../exit";
 import type { OpenLoan } from "../loans";
 import type { PositionRead } from "../pm/positionRead";
 import type { BetRead } from "../predict/betRead";
 import type { Candle } from "../priceHistory";
-import type { CardInfo } from "../useYours";
 import type { Clock, KeyValue, LoanPorts } from "./ports";
 
 /** Let every promise that is already settled run its callbacks. */

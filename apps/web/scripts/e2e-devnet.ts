@@ -30,7 +30,7 @@ import { ripPackDirect } from "../src/lib/flow";
 import { fetchLoanForCard } from "../src/lib/loans";
 import { formatExact, formatUsdc } from "../src/lib/money";
 import { deposit } from "../src/lib/txs";
-import { fetchCardInfo } from "../src/lib/useYours";
+import { fetchCardInfo } from "../src/lib/cardInfo";
 import type { AppWallet } from "../src/lib/wallet/types";
 import { createDripChain } from "../src/server/drip-chain";
 import { DEFAULT_DRIP } from "../src/server/drip";

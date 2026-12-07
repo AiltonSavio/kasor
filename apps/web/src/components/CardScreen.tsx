@@ -5,6 +5,7 @@ import { useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navig
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { claimPress, type Press, peekPress, pressTarget } from "@/lib/arrivalPress";
 import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
+import { fetchCardInfo } from "@/lib/cardInfo";
 import { NETWORK } from "@/lib/config";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
@@ -20,7 +21,6 @@ import { CARDS, cardPath } from "@/lib/routes";
 import { readSalePayout } from "@/lib/salePayout";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
 import { parseTicketSelection } from "@/lib/ticketAddress";
-import { fetchCardInfo } from "@/lib/useYours";
 
 import { Button } from "./Button";
 import { borrowWords } from "./borrowWords";

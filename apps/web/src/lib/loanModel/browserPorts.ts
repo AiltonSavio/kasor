@@ -1,4 +1,5 @@
 import { address } from "@solana/kit";
+import { fetchCardInfo } from "../cardInfo";
 import { usdcBalance } from "../chain";
 import { readClaimBalance } from "../claimRead";
 import { NETWORK } from "../config";
@@ -10,7 +11,6 @@ import { readPmPosition } from "../pm/positionRead";
 import { readBetState } from "../predict/betRead";
 import { fetchCandles } from "../priceHistory";
 import { fetchMarketPrice } from "../trade";
-import { fetchCardInfo } from "../useYours";
 import { type KeyValue, type LoanPorts, systemClock } from "./ports";
 
 const NO_STORAGE: KeyValue = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };

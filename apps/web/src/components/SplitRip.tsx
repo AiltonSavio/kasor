@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { CardInfo } from "@/lib/cardInfo";
 import { accentFor, type Pack } from "@/lib/packs";
 import { type Fact, fetchRipFacts, ripDetails } from "@/lib/ripDetails";
 import { markSplitRipSeen } from "@/lib/splitRipSeen";
 import { tickerLine } from "@/lib/ticker";
 import { useMarketPrices } from "@/lib/useMarketPrices";
-import type { CardInfo } from "@/lib/useYours";
 import { Rip3D } from "./rip3d/Rip3D";
 
 export function SplitRip({

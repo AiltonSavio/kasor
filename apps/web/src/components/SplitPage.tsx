@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { loadCardInfo } from "@/lib/cardData";
+import type { CardInfo } from "@/lib/cardInfo";
 import { hexToRgb } from "@/lib/carousel";
 import { joinSplitWithWallet } from "@/lib/packSplit/client";
 import { getSplit } from "@/lib/packSplit/reads";
@@ -22,7 +23,6 @@ import { accentFor, type Pack } from "@/lib/packs";
 import { readPacks } from "@/lib/readPacks";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
-import type { CardInfo } from "@/lib/useYours";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";

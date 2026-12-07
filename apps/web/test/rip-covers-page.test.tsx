@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RipController, RipProvider, useRip } from "../src/components/RipProvider";
 import { RouteTransition } from "../src/components/RouteTransition";
 import type { Reveal } from "../src/lib/flow";
@@ -50,6 +50,9 @@ function tapCardLink() {
   link.addEventListener("click", (e) => e.preventDefault(), { once: true });
   link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
 }
+
+// The rip's layer loads when a rip starts; the screens that start one carry it, as this does.
+beforeAll(() => import("../src/components/RipOverlay"));
 
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

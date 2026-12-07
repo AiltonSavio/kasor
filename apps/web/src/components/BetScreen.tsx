@@ -2,6 +2,7 @@
 
 import { address } from "@solana/kit";
 import { useEffect, useMemo, useState } from "react";
+import { fetchCardInfo } from "@/lib/cardInfo";
 import { titleSize } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
 import { browserStore, soldRecord } from "@/lib/history";
@@ -19,7 +20,6 @@ import { loadBet, runClaim } from "@/lib/predictRun";
 import { CARDS, cardPath } from "@/lib/routes";
 import { singleFlight } from "@/lib/sale";
 import { useCardNames } from "@/lib/useCardNames";
-import { fetchCardInfo } from "@/lib/useYours";
 import { BetPanel, isSimulated } from "./BetPanel";
 import { Button } from "./Button";
 import { CardStage } from "./CardStage";

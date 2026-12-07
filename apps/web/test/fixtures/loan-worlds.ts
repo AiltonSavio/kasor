@@ -11,7 +11,7 @@ import type { BetRead } from "../../src/lib/predict/betRead";
 import type { Candle } from "../../src/lib/priceHistory";
 import type { Receipt } from "../../src/lib/receipts";
 import { closeTrade, openSimulatedTrade, type SimulatedTrade, saveTrade } from "../../src/lib/trade";
-import type { CardInfo } from "../../src/lib/useYours";
+import type { CardInfo } from "../../src/lib/cardInfo";
 import type { LoanActions } from "../../src/components/LoanLayout";
 import trading from "./phoenix-trader-state-sol-short.json";
 

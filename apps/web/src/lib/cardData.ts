@@ -1,9 +1,9 @@
 import { address } from "@solana/kit";
 import { formatTimeLeft } from "./borrow";
+import { type CardInfo, fetchCardInfo } from "./cardInfo";
 import { type BulkBuyback, parseBulkAvailable } from "./cards";
 import type { Reveal } from "./flow";
 import type { OpenLoan } from "./loans";
-import { type CardInfo, fetchCardInfo } from "./useYours";
 
 const KEY = (card: string) => `kasor:reveal:${card}`;
 
