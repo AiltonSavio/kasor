@@ -43,7 +43,7 @@ Measured with mainnet's Token Metadata and `cc_buyback` in LiteSVM (`tests/legac
 
 ## Compressed Card instructions
 
-Measured with devnet's Bubblegum V2, account compression, noop, Collector Crypt's tree and `cc_buyback` in LiteSVM (`tests/compressed_loan.rs`, the SDK's `compressedLoan.test.ts`): `deposit_compressed` about 175,000, `draw_compressed` about 127,000 to 139,000 (the read-only proof included), `reclaim_compressed` about 183,000, `settle_compressed` about 260,000 to 268,000, `forfeit_compressed` about 178,000 to 187,000. With our compressed lookup table and a 100-byte memo a Draw is 1,231 bytes, a Settle 1,180 (a stranger) to 1,189 (the Player), a Reclaim 758 and a forfeiture 854; the SDK asks for 250,000, 200,000, 250,000, 400,000 and 250,000.
+Measured with devnet's Bubblegum V2, account compression, noop, Collector Crypt's tree and `cc_buyback` in LiteSVM (`tests/compressed_loan.rs`, the SDK's `compressedLoan.test.ts`): `deposit_compressed` about 175,000, `draw_compressed` about 127,000 to 139,000 (the read-only proof included), `reclaim_compressed` about 183,000, `settle_compressed` about 260,000 to 268,000, `forfeit_compressed` about 178,000 to 187,000. With our compressed lookup table and a 100-byte memo a Draw is 1,231 bytes, a Settle 1,180 (a stranger) to 1,189 (the Player), a Reclaim 758 and a forfeiture 854; the SDK asks for 250,000, 200,000, 250,000, 400,000 and 250,000. `forfeit_lost_compressed` (`tests/compressed_lost.rs`) uses about 97,000 (burned) to 106,000 (moved, a receipt swept) and is 991 bytes with no lookup table; the SDK asks for 150,000.
 
 ## Pack Split handover
 

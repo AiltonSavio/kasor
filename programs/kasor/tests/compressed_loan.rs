@@ -366,7 +366,7 @@ fn a_card_collector_crypt_took_out_of_the_custody_cannot_be_sold_reclaimed_or_fo
     assert_eq!(
         loan.state,
         LoanState::Drawn,
-        "the Loan stays open: who bears the loss is not decided on chain"
+        "the Loan stays open until it is closed as lost (compressed_lost.rs)"
     );
     assert_eq!(config(&s.w).outstanding_principal, loan.principal);
 }

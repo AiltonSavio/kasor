@@ -6,7 +6,7 @@ import {
   getProgramDerivedAddress,
   getU64Encoder,
 } from "@solana/kit";
-import type { CompressedLeafArgs } from "./generated";
+import type { CardNowArgs, CompressedLeafArgs } from "./generated";
 
 export const BUBBLEGUM_PROGRAM_ADDRESS = address("BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY");
 export const ACCOUNT_COMPRESSION_PROGRAM_ADDRESS = address("mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW");
@@ -192,4 +192,124 @@ export function compressedHandoverRefusal(card: CompressedCard, split: Address):
   if (card.tree !== COLLECTOR_CRYPT_TREE) return "it is in another tree than Collector Crypt's";
   if (card.collection !== COLLECTOR_CRYPT_CORE_COLLECTION) return "it is not in Collector Crypt's collection";
   return undefined;
+}
+
+/** Bubblegum V2's leaf flag for a Card no one can transfer again; nothing clears it. */
+export const NON_TRANSFERABLE_FLAG = 4;
+
+/**
+ * A compressed Card the Custody can never move again, as `forfeit_lost_compressed` takes it: burned, owned by someone
+ * else, or non-transferable. `now` is the leaf as the tree holds it, `root` the root its proof was read against and
+ * `proof` the proof's nodes below the canopy, at index `nonce`.
+ */
+export type LostCompressedCard = {
+  card: Address;
+  tree: Address;
+  nonce: bigint;
+  root: Uint8Array;
+  now: CardNowArgs;
+  proof: Address[];
+};
+
+/**
+ * Whether the DAS API's `getAsset` and `getAssetProof` answers show Card `asset` lost to `custody`: a `LostCompressedCard`;
+ * `"not-lost"` when the Custody owns it and can move it (frozen or not); `undefined` when the answers are not a V2 leaf,
+ * not of one moment, not the tree's full depth or not at the nonce's index. A burned Card's proof is of an empty leaf:
+ * the DAS API keeps answering `getAssetProof` for it (the reference indexer does not filter burned assets).
+ */
+export function readLostCompressedCard(
+  asset: unknown,
+  proof: unknown,
+  shape: TreeShape,
+  custody: Address,
+): LostCompressedCard | "not-lost" | undefined {
+  const a = obj(asset);
+  const p = obj(proof);
+  const compression = obj(a?.compression);
+  const ownership = obj(a?.ownership);
+  if (a?.interface !== "MplBubblegumV2" || compression?.compressed !== true) return undefined;
+  const id = str(a.id);
+  const tree = str(compression.tree);
+  const nodes = Array.isArray(p?.proof) ? p.proof.map(str) : [];
+  const nonce = compression.leaf_id;
+  const nodeIndex = p?.node_index;
+  const root = hash(p?.root);
+  const leafHash = hash(p?.leaf);
+  if (
+    !id ||
+    !tree ||
+    p?.tree_id !== tree ||
+    !root ||
+    !leafHash ||
+    typeof nonce !== "number" ||
+    nodeIndex !== nonce + 2 ** shape.depth ||
+    nodes.length !== shape.depth ||
+    nodes.some((n) => n === undefined)
+  ) {
+    return undefined;
+  }
+  const proofNodes = (nodes as string[]).slice(0, shape.depth - shape.canopyDepth).map((n) => address(n));
+  const lost = (now: CardNowArgs): LostCompressedCard => ({
+    card: address(id),
+    tree: address(tree),
+    nonce: BigInt(nonce),
+    root,
+    now,
+    proof: proofNodes,
+  });
+  if (a.burnt === true) return leafHash.every((b) => b === 0) ? lost({ __kind: "Burned" }) : undefined;
+  if (a.burnt !== false) return undefined;
+  const owner = str(ownership?.owner);
+  const assetHash = hash(compression.asset_hash);
+  const dataHash = hash(compression.data_hash);
+  const creatorHash = hash(compression.creator_hash);
+  const collectionHash = hash(compression.collection_hash);
+  const assetDataHash = hash(compression.asset_data_hash);
+  const flags = compression.flags;
+  if (
+    !owner ||
+    !assetHash ||
+    leafHash.some((byte, i) => byte !== assetHash[i]) ||
+    !dataHash ||
+    !creatorHash ||
+    !collectionHash ||
+    !assetDataHash ||
+    typeof flags !== "number"
+  ) {
+    return undefined;
+  }
+  if (owner === custody && (flags & NON_TRANSFERABLE_FLAG) === 0) return "not-lost";
+  return lost({
+    __kind: "Leaf",
+    owner: address(owner),
+    delegate: address(str(ownership?.delegate) ?? owner),
+    dataHash,
+    creatorHash,
+    collectionHash,
+    assetDataHash,
+    flags,
+  });
+}
+
+/**
+ * Card `card` read from the DAS API to close its Loan as lost (`readLostCompressedCard`), checked to be that Card,
+ * Bubblegum's address of its tree and nonce. A throw when the API cannot be asked.
+ */
+export async function fetchLostCompressedCard(input: {
+  card: Address;
+  custody: Address;
+  das: DasCall;
+  treeShape: (tree: Address) => Promise<TreeShape>;
+}): Promise<LostCompressedCard | "not-lost" | undefined> {
+  const [asset, proof] = await Promise.all([
+    input.das("getAsset", { id: input.card }),
+    input.das("getAssetProof", { id: input.card }),
+  ]);
+  const tree = str(obj(proof)?.tree_id);
+  if (!tree) return undefined;
+  const read = readLostCompressedCard(asset, proof, await input.treeShape(address(tree)), input.custody);
+  if (read === undefined || read === "not-lost") return read;
+  if (read.card !== input.card || (await findCompressedCardAddress(read.tree, read.nonce)) !== input.card)
+    return undefined;
+  return read;
 }

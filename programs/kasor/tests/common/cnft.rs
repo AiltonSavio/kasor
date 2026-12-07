@@ -1,7 +1,8 @@
 //! Collector Crypt's compressed Cards on the real devnet Bubblegum V2, account compression and noop programs, its tree
-//! with its canopy, the tree's config and the Core collection (`tests/fixtures/cnft/MANIFEST.md`). One key is swapped:
-//! the collection's update authority, which is its permanent transfer delegate, becomes a test key, so a test can hand a
-//! real leaf to a split in place of a pack's delivery. From there every transfer is signed by the leaf's owner.
+//! with its canopy, the tree's config and the Core collection (`tests/fixtures/cnft/MANIFEST.md`). Two keys are swapped
+//! for one test key: the collection's update authority, which is its permanent transfer and burn delegate, so a test can
+//! hand a real leaf to a split in place of a pack's delivery, and its permanent freeze delegate. From there every
+//! transfer is signed by the leaf's owner, unless a test has Collector Crypt burn, move or freeze a Card.
 use super::*;
 use kasor::compressed_asset::CompressedLeaf;
 use solana_sdk::{
@@ -20,6 +21,8 @@ pub const TREE: &str = "CCTREEA8hbsXNCf77tUEgbHaBFV9CmgfuQWfeNXHQ34h";
 const TRANSFER_V2: [u8; 8] = [0x77, 0x28, 0x06, 0xeb, 0xea, 0xdd, 0xf8, 0x31];
 const TREE_HEADER: usize = 56;
 const COLLECTION_UPDATE_AUTHORITY_AT: usize = 1;
+/// The address of the collection's PermanentFreezeDelegate in its plugin registry.
+const COLLECTION_FREEZE_DELEGATE_AT: usize = 288;
 
 /// A compressed Card as the DAS API describes it: its leaf and its proof below the canopy.
 #[derive(Clone)]
@@ -79,7 +82,7 @@ fn b58(v: &serde_json::Value) -> [u8; 32] {
     Pubkey::from_str(v.as_str().unwrap()).unwrap().to_bytes()
 }
 
-/// The tree, its config, the collection (its update authority swapped for `delegate`) and the three programs.
+/// The tree, its config, the collection (its delegates swapped for `delegate`) and the three programs.
 pub fn use_compressed(h: &mut Harness) -> Keypair {
     for (id, file) in [
         (BUBBLEGUM, "mpl_bubblegum"),
@@ -97,8 +100,12 @@ pub fn use_compressed(h: &mut Harness) -> Keypair {
             .lamports
             .max(h.svm.minimum_balance_for_rent_exemption(account.data.len()));
         if name == "collection" {
-            account.data[COLLECTION_UPDATE_AUTHORITY_AT..COLLECTION_UPDATE_AUTHORITY_AT + 32]
-                .copy_from_slice(delegate.pubkey().as_ref());
+            for at in [
+                COLLECTION_UPDATE_AUTHORITY_AT,
+                COLLECTION_FREEZE_DELEGATE_AT,
+            ] {
+                account.data[at..at + 32].copy_from_slice(delegate.pubkey().as_ref());
+            }
         }
         h.svm.set_account(address, account).unwrap();
     }
@@ -258,6 +265,96 @@ pub fn move_compressed(h: &mut Harness, delegate: &Keypair, card: &Cnft, to: &Pu
         .expect("Collector Crypt's delegate moves the leaf");
     card.held_by(to)
 }
+
+/// The arguments Bubblegum's `BurnV2` and `FreezeV2` share: the leaf as it stands.
+fn leaf_args(card: &Cnft, root: [u8; 32]) -> Vec<u8> {
+    let mut args = root.to_vec();
+    args.extend_from_slice(&card.data_hash);
+    args.extend_from_slice(&card.creator_hash);
+    args.push(1);
+    args.extend_from_slice(&card.asset_data_hash);
+    args.extend_from_slice(&[1, card.flags]);
+    args.extend_from_slice(&card.nonce.to_le_bytes());
+    args.extend_from_slice(&card.index.to_le_bytes());
+    args
+}
+
+/// Collector Crypt's permanent burn delegate burns `card` wherever it is: Bubblegum writes an empty node in its place.
+pub fn burn_compressed(h: &mut Harness, delegate: &Keypair, card: &Cnft) {
+    let bgum = pk(BUBBLEGUM);
+    let mut accounts = vec![
+        AccountMeta::new(card.tree_config, false),
+        AccountMeta::new(delegate.pubkey(), true),
+        AccountMeta::new_readonly(delegate.pubkey(), true),
+        AccountMeta::new_readonly(card.owner, false),
+        AccountMeta::new_readonly(card.delegate, false),
+        AccountMeta::new(card.tree, false),
+        AccountMeta::new(card.collection, false),
+        AccountMeta::new_readonly(
+            Pubkey::find_program_address(&[b"mpl_core_cpi_signer"], &bgum).0,
+            false,
+        ),
+        AccountMeta::new_readonly(pk(NOOP), false),
+        AccountMeta::new_readonly(pk(ACCOUNT_COMPRESSION), false),
+        AccountMeta::new_readonly(pk(CORE_PROGRAM), false),
+        AccountMeta::new_readonly(system_program::ID, false),
+    ];
+    accounts.extend(card.proof_metas());
+    let ix = Instruction {
+        program_id: bgum,
+        accounts,
+        data: instruction_data("burn_v2", &leaf_args(card, tree_root(h, &card.tree))),
+    };
+    h.send(delegate, &[], &[budget(), ix])
+        .expect("Collector Crypt's delegate burns the leaf");
+}
+
+/// Collector Crypt's permanent freeze delegate freezes `card` where it is; returns the leaf with its new flags.
+pub fn freeze_compressed(h: &mut Harness, delegate: &Keypair, card: &Cnft) -> Cnft {
+    lock_compressed(h, delegate, card, "freeze_v2", PERMANENTLY_FROZEN)
+}
+
+/// Collector Crypt's permanent freeze delegate makes `card` non-transferable for good; returns the leaf with its new flags.
+pub fn make_non_transferable(h: &mut Harness, delegate: &Keypair, card: &Cnft) -> Cnft {
+    lock_compressed(
+        h,
+        delegate,
+        card,
+        "set_non_transferable_v2",
+        NON_TRANSFERABLE,
+    )
+}
+
+fn lock_compressed(h: &mut Harness, delegate: &Keypair, card: &Cnft, how: &str, flag: u8) -> Cnft {
+    let mut accounts = vec![
+        AccountMeta::new(card.tree_config, false),
+        AccountMeta::new(delegate.pubkey(), true),
+        AccountMeta::new_readonly(delegate.pubkey(), true),
+        AccountMeta::new_readonly(card.owner, false),
+        AccountMeta::new_readonly(card.delegate, false),
+        AccountMeta::new(card.tree, false),
+        AccountMeta::new_readonly(card.collection, false),
+        AccountMeta::new_readonly(pk(NOOP), false),
+        AccountMeta::new_readonly(pk(ACCOUNT_COMPRESSION), false),
+        AccountMeta::new_readonly(system_program::ID, false),
+    ];
+    accounts.extend(card.proof_metas());
+    let ix = Instruction {
+        program_id: pk(BUBBLEGUM),
+        accounts,
+        data: instruction_data(how, &leaf_args(card, tree_root(h, &card.tree))),
+    };
+    h.send(delegate, &[], &[budget(), ix])
+        .unwrap_or_else(|e| panic!("Collector Crypt's delegate runs {how}: {e}"));
+    Cnft {
+        flags: card.flags | flag,
+        ..card.clone()
+    }
+}
+
+/// Bubblegum's leaf flags: frozen by the collection's permanent freeze delegate, and non-transferable for good.
+pub const PERMANENTLY_FROZEN: u8 = 2;
+pub const NON_TRANSFERABLE: u8 = 4;
 
 /// Whether `who` owns the leaf now: only then does a transfer naming `who` as its owner verify against the tree. The
 /// check moves nothing: the delegate's transfer from `who` to `who` is only simulated.
