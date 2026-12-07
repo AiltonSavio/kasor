@@ -9,6 +9,7 @@ import {
   getAddressDecoder,
   getAddressEncoder,
   getAddressFromPublicKey,
+  getBase58Decoder,
   getBase64Encoder,
   type Instruction,
   type KeyPairSigner,
@@ -31,6 +32,7 @@ import {
   type Exit,
   type ExitChain,
   fetchCompressedCard,
+  fetchLostCompressedCard,
   findConfigPda,
   findKasorPda,
   findPoolTokenAddress,
@@ -49,6 +51,7 @@ import {
   type LookupTables,
   NOOP_PROGRAM_ADDRESS,
   readCompressedCard,
+  readLostCompressedCard,
   STANDARD_COMPRESSED,
   signExit,
   TERMS_VERSION,
@@ -255,6 +258,7 @@ async function compressedWorld() {
     lookupTables,
     custody,
     loan,
+    delegate,
   };
 }
 
@@ -394,6 +398,56 @@ describe("a compressed Card read from the DAS API", () => {
   });
 });
 
+describe("a lost compressed Card read from the DAS API", () => {
+  const asset = das("das_get_asset");
+  const proof = das("das_get_asset_proof");
+  const owner = address(asset.ownership.owner);
+  const custody = DESTINATION;
+  const burnt = { ...asset, burnt: true };
+  const emptyLeaf = { ...proof, leaf: "11111111111111111111111111111111" };
+
+  it("is the leaf as the tree holds it when someone other than the Custody owns it", () => {
+    expect(readLostCompressedCard(asset, proof, SHAPE, custody)).toMatchObject({
+      card: CARD,
+      tree: COLLECTOR_CRYPT_TREE,
+      nonce: 161n,
+      leafNow: { __kind: "Leaf", owner, delegate: owner, flags: 0 },
+    });
+  });
+
+  it("is not lost while the Custody owns it and can move it, frozen or not, and lost once it is non-transferable", () => {
+    expect(readLostCompressedCard(asset, proof, SHAPE, owner)).toBe("not-lost");
+    const frozen = { ...asset, compression: { ...asset.compression, flags: 2 } };
+    expect(readLostCompressedCard(frozen, proof, SHAPE, owner)).toBe("not-lost");
+    const stuck = { ...asset, compression: { ...asset.compression, flags: 4 } };
+    expect(readLostCompressedCard(stuck, proof, SHAPE, owner)).toMatchObject({
+      leafNow: { __kind: "Leaf", owner },
+    });
+  });
+
+  it("is burned when the asset is burnt and its proof is of an empty leaf", async () => {
+    const lost = readLostCompressedCard(burnt, emptyLeaf, SHAPE, custody);
+    expect(lost).toMatchObject({ card: CARD, nonce: 161n, leafNow: { __kind: "Burned" } });
+    expect(lost === "not-lost" ? [] : lost?.proof).toHaveLength(6);
+    const call: DasCall = async (method) => (method === "getAsset" ? burnt : emptyLeaf);
+    const treeShape = async () => SHAPE;
+    expect(await fetchLostCompressedCard({ card: CARD, custody, das: call, treeShape })).toMatchObject({
+      leafNow: { __kind: "Burned" },
+    });
+    const other = address("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy");
+    expect(await fetchLostCompressedCard({ card: other, custody, das: call, treeShape })).toBeUndefined();
+  });
+
+  it("is not read when the answers are not of one moment or the leaf is not at its nonce's index", () => {
+    expect(readLostCompressedCard(burnt, proof, SHAPE, custody)).toBeUndefined();
+    expect(readLostCompressedCard(asset, emptyLeaf, SHAPE, custody)).toBeUndefined();
+    const elsewhere = { ...proof, node_index: proof.node_index + 1 };
+    expect(readLostCompressedCard(asset, elsewhere, SHAPE, custody)).toBeUndefined();
+    const { collection_hash: _, ...compression } = asset.compression;
+    expect(readLostCompressedCard({ ...asset, compression }, proof, SHAPE, custody)).toBeUndefined();
+  });
+});
+
 describe("a compressed Loan through the SDK, on devnet's Bubblegum, tree and cc_buyback", () => {
   it("deposits, draws with a 100-byte memo and is settled by the Player through the Exit builder, in one packet each", async () => {
     const w = await compressedWorld();
@@ -506,6 +560,61 @@ describe("a compressed Loan through the SDK, on devnet's Bubblegum, tree and cc_
     expect(w.svm.getAccount(w.loan).exists).toBe(false);
     const [config] = await findConfigPda();
     expect(decodeConfig(w.svm.getAccount(config) as never).data.forfeitedUnpaid).toBe(30n * USDC);
+  });
+
+  /** Collector Crypt's delegate moves the Card out of the Custody; the DAS API then answers with its new owner. */
+  async function moveAway(w: World): Promise<ExitChain> {
+    const elsewhere = address("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy");
+    await send(w.svm, w.delegate, [
+      transferV2(cardNow(w.svm, w.custody), w.delegate.address, w.delegate.address, elsewhere),
+    ]);
+    const asset = das("das_get_asset");
+    const proof = das("das_get_asset_proof");
+    const answers: DasCall = async (method) =>
+      method === "getAsset"
+        ? { ...asset, ownership: { ...asset.ownership, owner: elsewhere, delegate: null } }
+        : { ...proof, root: getBase58Decoder().decode(rootOf(w.svm)) };
+    return {
+      ...chainOf(w, () => elsewhere),
+      lostCompressedCard: async (card, custody) =>
+        (await fetchLostCompressedCard({ card, custody, das: answers, treeShape: async () => SHAPE })) ??
+        null,
+    };
+  }
+
+  it("closes the Loan of a Card Collector Crypt moved away through the Exit builder, once a Forfeit would open", async () => {
+    const w = await compressedWorld();
+    const { loan } = await depositAndDraw(w);
+    const chain = await moveAway(w);
+    const caller = await generateKeyPairSigner();
+    w.svm.airdrop(caller.address, lamports(1_000_000_000n));
+    const exit: Exit = { kind: "forfeit", card: CARD, loanNumber: 1n, by: caller.address };
+    const { lostCompressedCard: _, ...withoutReader } = chain;
+    expect(await buildExit(withoutReader, exit)).toMatchObject({ ok: false, reason: "card-unreadable" });
+
+    const clock = w.svm.getClock();
+    clock.unixTimestamp = forfeitStart(loan.windowEnd, loan.drawnAt);
+    w.svm.setClock(clock);
+    const closed = await sendExit(w, chain, exit, caller);
+    console.log(`compressed lost-Card forfeiture: ${closed.size} bytes, ${closed.units} compute units`);
+    expect(closed.size).toBeLessThanOrEqual(1_232);
+    expect(closed.notes).toMatchObject({ standard: "compressed" });
+    expect(w.svm.getAccount(w.loan).exists).toBe(false);
+    const [config] = await findConfigPda();
+    expect(decodeConfig(w.svm.getAccount(config) as never).data.forfeitedUnpaid).toBe(30n * USDC);
+    expect(tokenBalance(w.svm, w.playerUsdc)).toBe(30n * USDC);
+  });
+
+  it("closes a Loan never drawn at once when its Card is lost, and refuses a Forfeit of one that is not", async () => {
+    const w = await compressedWorld();
+    await deposit(w);
+    const caller = await generateKeyPairSigner();
+    w.svm.airdrop(caller.address, lamports(1_000_000_000n));
+    const exit: Exit = { kind: "forfeit", card: CARD, loanNumber: 1n, by: caller.address };
+    const held: ExitChain = { ...chainOf(w, () => w.custody), lostCompressedCard: async () => "not-lost" };
+    expect(await buildExit(held, exit)).toMatchObject({ ok: false, reason: "loan-changed" });
+    await sendExit(w, await moveAway(w), exit, caller);
+    expect(w.svm.getAccount(w.loan).exists).toBe(false);
   });
 
   it("says why an Exit cannot be built: no reader, the Custody no longer holds the leaf, or the indexer is down", async () => {

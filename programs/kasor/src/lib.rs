@@ -15,7 +15,7 @@ pub mod rules;
 pub mod state;
 pub mod tokens;
 
-use compressed_asset::CompressedLeaf;
+use compressed_asset::{CompressedLeaf, LeafNow};
 use instructions::*;
 use quote::{QuoteArgs, SaleQuote};
 use state::{Limits, SplitSettings, SplitTerms};
@@ -270,6 +270,22 @@ pub mod kasor {
             ctx,
             expected_loan_number,
             leaf,
+        )
+    }
+
+    pub fn forfeit_lost_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, ForfeitLostCompressed<'info>>,
+        expected_loan_number: u64,
+        root: [u8; 32],
+        nonce: u64,
+        leaf_now: LeafNow,
+    ) -> Result<()> {
+        instructions::forfeit_lost_compressed::forfeit_lost_compressed_handler(
+            ctx,
+            expected_loan_number,
+            root,
+            nonce,
+            leaf_now,
         )
     }
 

@@ -2895,6 +2895,150 @@
       ]
     },
     {
+      "name": "forfeit_lost_compressed",
+      "discriminator": [
+        188,
+        255,
+        206,
+        131,
+        95,
+        29,
+        146,
+        4
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "docs": [
+            "Anyone, the Treasury and the Player included. Receives the receipt account's rent when that account is closed here."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.card",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "relations": [
+            "loan"
+          ]
+        },
+        {
+          "name": "custody",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  117,
+                  115,
+                  116,
+                  111,
+                  100,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.card",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "claim_token",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "merkle_tree"
+        },
+        {
+          "name": "compression_program",
+          "address": "mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "expected_loan_number",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "leaf_now",
+          "type": {
+            "defined": {
+              "name": "LeafNow"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "forfeit_pnft",
       "discriminator": [
         13,
@@ -6457,6 +6601,19 @@
       ]
     },
     {
+      "name": "LostCardForfeited",
+      "discriminator": [
+        218,
+        199,
+        254,
+        215,
+        45,
+        196,
+        215,
+        151
+      ]
+    },
+    {
       "name": "Reclaimed",
       "discriminator": [
         230,
@@ -7151,6 +7308,16 @@
       "code": 6130,
       "name": "CompressedCardLocked",
       "msg": "The compressed Card is frozen or cannot be transferred"
+    },
+    {
+      "code": 6131,
+      "name": "CompressedCardNotLost",
+      "msg": "The Custody still owns the compressed Card and can move it"
+    },
+    {
+      "code": 6132,
+      "name": "LeafIndexNotNonce",
+      "msg": "The compressed Card's leaf index is not its nonce"
     }
   ],
   "types": [
@@ -7392,6 +7559,75 @@
       }
     },
     {
+      "name": "LeafNow",
+      "docs": [
+        "What the tree holds now at a compressed Card's leaf, read from the DAS API by whoever closes a Loan whose Card the",
+        "Custody can no longer move (`forfeit_lost_compressed`). Nothing here is trusted: account compression checks the node it",
+        "makes is the tree's."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Burned"
+          },
+          {
+            "name": "Leaf",
+            "fields": [
+              {
+                "name": "owner",
+                "type": "pubkey"
+              },
+              {
+                "name": "delegate",
+                "type": "pubkey"
+              },
+              {
+                "name": "data_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "creator_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "collection_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "asset_data_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "flags",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "name": "Limits",
       "type": {
         "kind": "struct",
@@ -7565,6 +7801,58 @@
           },
           {
             "name": "Drawn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LostCardForfeited",
+      "docs": [
+        "A Loan whose compressed Card the Custody can never move again (Collector Crypt burned it, moved it away or made it",
+        "non-transferable) was closed as a Forfeit is, without the Card: the Treasury owes the Pool `principal`, 0 for a Loan",
+        "never drawn. `owner_now` is who the tree showed owning the Card, none when it was burned; it says nothing about who",
+        "moved it. `receipt_balance` and `receipt_swept` are as in `Forfeited`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "loan_number",
+            "type": "u64"
+          },
+          {
+            "name": "card",
+            "type": "pubkey"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "caller",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner_now",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          },
+          {
+            "name": "receipt_balance",
+            "type": "u64"
+          },
+          {
+            "name": "receipt_swept",
+            "type": "u64"
           }
         ]
       }

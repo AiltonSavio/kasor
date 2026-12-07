@@ -7,6 +7,7 @@
  */
 
 export * from './compressedLeaf';
+export * from './leafNow';
 export * from './limits';
 export * from './loanState';
 export * from './quoteArgs';

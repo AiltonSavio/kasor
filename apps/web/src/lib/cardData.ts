@@ -1,6 +1,5 @@
-import { address } from "@solana/kit";
 import { formatTimeLeft } from "./borrow";
-import { type CardInfo, fetchCardInfo } from "./cardInfo";
+import type { CardInfo } from "./cardInfo";
 import { type BulkBuyback, parseBulkAvailable } from "./cards";
 import type { Reveal } from "./flow";
 import type { OpenLoan } from "./loans";
@@ -63,17 +62,19 @@ export function stashedReveal(card: string): Reveal | undefined {
   }
 }
 
-export async function fetchBuyback(card: string): Promise<BulkBuyback | undefined> {
+/** Collector Crypt's buyback offer for each of these Cards, the first 100, in one request. */
+export async function fetchBuybacks(cards: readonly string[]): Promise<Map<string, BulkBuyback>> {
+  if (cards.length === 0) return new Map();
   const res = await fetch("/api/cc/buyback/available/bulk", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ nftAddresses: [card] }),
+    body: JSON.stringify({ nftAddresses: cards.slice(0, 100) }),
   });
-  return parseBulkAvailable(res.status, await res.json().catch(() => ({}))).get(card);
+  return parseBulkAvailable(res.status, await res.json().catch(() => ({})));
 }
 
-export async function loadCardInfo(card: string): Promise<CardInfo> {
-  return fetchCardInfo(address(card));
+export async function fetchBuyback(card: string): Promise<BulkBuyback | undefined> {
+  return (await fetchBuybacks([card])).get(card);
 }
 
 export function windowLeft(endsAt: Date | undefined, now: Date): string | undefined {

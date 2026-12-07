@@ -1,29 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { fetchCardData } from "./cardDataClient";
+import { useQueries } from "@tanstack/react-query";
 import { displayName } from "./cardName";
+import { cardDataRead } from "./data/cards";
 
+/** A Card's full name from its record, where the name on chain is cut short (32 characters). */
 export function useCardNames(
   cards: { card: string; name: string }[],
 ): (card: string, onChain: string) => string {
-  const [full, setFull] = useState<Record<string, string>>({});
-  const key = cards
-    .filter((c) => c.name.length >= 32)
-    .map((c) => c.card)
-    .join(",");
-  useEffect(() => {
-    if (!key) return;
-    let cancelled = false;
-    for (const card of key.split(",")) {
-      void fetchCardData(card).then((d) => {
-        const name = d?.fullName;
-        if (!cancelled && name) setFull((current) => ({ ...current, [card]: name }));
-      });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-  return (card, onChain) => displayName(onChain, full[card]);
+  const cut = [...new Set(cards.filter((c) => c.name.length >= 32).map((c) => c.card))];
+  const records = useQueries({ queries: cut.map((card) => cardDataRead(card)) });
+  return (card, onChain) => displayName(onChain, records[cut.indexOf(card)]?.data?.fullName);
 }

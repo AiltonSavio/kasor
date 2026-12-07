@@ -8,6 +8,7 @@ import {
   COLLECTOR_CRYPT_TREE_CONFIG,
   type CompressedCard,
   findTreeConfigAddress,
+  type LostCompressedCard,
   NOOP_PROGRAM_ADDRESS,
 } from "./compressed";
 import { type CollectorCryptQuote, type CollectorCryptSettleQuote, getVerificationInstruction } from "./draw";
@@ -17,6 +18,7 @@ import {
   getDepositCompressedInstructionAsync,
   getDrawCompressedInstructionAsync,
   getForfeitCompressedInstructionAsync,
+  getForfeitLostCompressedInstructionAsync,
   getReclaimCompressedInstructionAsync,
   getSettleCompressedInstructionAsync,
   KASOR_PROGRAM_ADDRESS,
@@ -32,13 +34,14 @@ const MEMO_PROGRAM = address("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 /**
  * Compute-unit limits for the compressed transactions: the measured use in the program's tests with devnet's Bubblegum,
  * account compression, tree and `cc_buyback` (Deposit about 175,000; Draw about 139,000; Reclaim about 183,000; Settle
- * about 260,000; forfeiture about 187,000), with room.
+ * about 260,000; forfeiture about 187,000; a lost Card's forfeiture about 106,000), with room.
  */
 export const COMPRESSED_DEPOSIT_COMPUTE_UNIT_LIMIT = 250_000;
 export const COMPRESSED_DRAW_COMPUTE_UNIT_LIMIT = 200_000;
 export const COMPRESSED_RECLAIM_COMPUTE_UNIT_LIMIT = 250_000;
 export const COMPRESSED_SETTLE_COMPUTE_UNIT_LIMIT = 400_000;
 export const COMPRESSED_FORFEIT_COMPUTE_UNIT_LIMIT = 250_000;
+export const COMPRESSED_FORFEIT_LOST_COMPUTE_UNIT_LIMIT = 150_000;
 
 function assertCompressedMemo(memo: string): void {
   const length = new TextEncoder().encode(memo).length;
@@ -60,7 +63,7 @@ function saleQuote(quote: CollectorCryptQuote): SaleQuoteArgs {
 }
 
 /** The proof's nodes below the canopy, from the leaf up: every compressed instruction takes them last. */
-function withProof<T extends Instruction>(instruction: T, card: CompressedCard): T {
+function withProof<T extends Instruction>(instruction: T, card: { proof: Address[] }): T {
   return {
     ...instruction,
     accounts: [
@@ -316,6 +319,48 @@ export async function getForfeitCompressedInstructions(input: {
       units: input.computeUnitLimit ?? COMPRESSED_FORFEIT_COMPUTE_UNIT_LIMIT,
     }),
     withProof(forfeit, card),
+  ];
+}
+
+/**
+ * Closes the Loan of a compressed Card the Custody can never move again (`fetchLostCompressedCard`), anyone calling: a
+ * Drawn Loan once a Forfeit would open, with a Forfeit's books and no Card for the Treasury; a Loan never drawn at once.
+ */
+export async function getForfeitLostCompressedInstructions(input: {
+  caller: TransactionSigner;
+  player: Address;
+  lost: LostCompressedCard;
+  usdcMint: Address;
+  expectedLoanNumber: bigint;
+  computeUnitLimit?: number;
+}): Promise<Instruction[]> {
+  const { lost } = input;
+  const [custody] = await findKasorPda("custody", lost.card);
+  const [loan] = await findKasorPda("loan", lost.card);
+  const [receipt] = await findAssociatedTokenPda({
+    owner: custody,
+    tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    mint: input.usdcMint,
+  });
+  const forfeit = await getForfeitLostCompressedInstructionAsync({
+    caller: input.caller,
+    loan,
+    player: input.player,
+    custody,
+    receipt,
+    claimToken: await findClaimTokenAddress(input.player, input.usdcMint),
+    usdcMint: input.usdcMint,
+    merkleTree: lost.tree,
+    expectedLoanNumber: input.expectedLoanNumber,
+    root: lost.root,
+    nonce: lost.nonce,
+    leafNow: lost.leafNow,
+  });
+  return [
+    getSetComputeUnitLimitInstruction({
+      units: input.computeUnitLimit ?? COMPRESSED_FORFEIT_LOST_COMPUTE_UNIT_LIMIT,
+    }),
+    withProof(forfeit, lost),
   ];
 }
 

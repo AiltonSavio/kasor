@@ -1,16 +1,15 @@
 "use client";
 
-import { address } from "@solana/kit";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
-import { fetchCardInfo } from "@/lib/cardInfo";
-import { readClaimBalance } from "@/lib/claimRead";
+import { cardInfoRead, cardLoanRead, salesRead, useYours } from "@/lib/data/cards";
 import { useWalletHoldings } from "@/lib/data/positions";
 import { usePurchases } from "@/lib/data/purchases";
+import { useClaimBalance } from "@/lib/data/wallet";
 import { showsNoCards } from "@/lib/giveUp";
 import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
-import { fetchLoanForCard } from "@/lib/loans";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
 import { formatCents, formatOwedCents } from "@/lib/money";
@@ -26,10 +25,8 @@ import { leftTheWallet, unfinishedPurchase } from "@/lib/purchaseWords";
 import { tradeResult } from "@/lib/receiptText";
 import { HOME } from "@/lib/routes";
 import { readSalePayout } from "@/lib/salePayout";
-import { fetchSalesOnChain } from "@/lib/soldOnChain";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
-import { useYours } from "@/lib/useYours";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import { Button } from "./Button";
@@ -40,6 +37,7 @@ import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { SplitSeats } from "./SplitSeats";
 import { Tile } from "./Tile";
+import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
 
@@ -81,43 +79,35 @@ export function NoCards({ connect }: { connect?: () => void }) {
 
 export function CardsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
-  const { yours, error } = useYours(wallet?.address);
+  const client = useQueryClient();
+  // Read from the remembered address while the wallet comes back: the Cards are there when it does.
+  const viewer = useViewer();
+  const { yours, error } = useYours(viewer);
   const { purchases } = usePurchases(wallet?.address);
-  const [gone, setGone] = useState<string[]>([]);
-  const delivered = (purchases ?? [])
-    .flatMap((p) => (p.card?.final ? [`${p.card.address}:${p.updatedAt}`] : []))
-    .join();
-  useEffect(() => {
-    const viewer = wallet?.address;
-    if (!viewer || !delivered) return setGone([]);
-    let live = true;
-    void Promise.all(
-      delivered.split(",").map(async (entry) => {
-        const [card, at] = entry.split(":") as [string, string];
-        try {
-          const [info, loan] = await Promise.all([
-            fetchCardInfo(address(card)),
-            fetchLoanForCard(address(card)),
-          ]);
-          const left = leftTheWallet({
-            wallet: viewer,
-            owner: info.owner,
-            loanPlayer: loan?.player,
-            deliveredAgoMs: Date.now() - Number(at),
-          });
-          return left ? [card] : [];
-        } catch {
-          return [];
-        }
-      }),
-    ).then((cards) => {
-      if (live) setGone(cards.flat());
-    });
-    return () => {
-      live = false;
-    };
-  }, [wallet?.address, delivered]);
-  const [claimable, setClaimable] = useState(0n);
+  const deliveredCards = (purchases ?? []).flatMap((p) =>
+    p.card?.final ? [{ card: p.card.address, at: Number(p.updatedAt) }] : [],
+  );
+  const deliveredInfo = useQueries({
+    queries: deliveredCards.map((d) => ({ ...cardInfoRead(d.card), enabled: viewer !== undefined })),
+  });
+  const deliveredLoans = useQueries({
+    queries: deliveredCards.map((d) => ({ ...cardLoanRead(d.card), enabled: viewer !== undefined })),
+  });
+  const gone = viewer
+    ? deliveredCards.flatMap((d, i) => {
+        const info = deliveredInfo[i]?.data;
+        const loan = deliveredLoans[i];
+        if (!info || loan?.data === undefined) return [];
+        const left = leftTheWallet({
+          wallet: viewer,
+          owner: info.owner,
+          loanPlayer: loan.data?.player,
+          // How long after the delivery the record was read: a read before it settled is not believed.
+          deliveredAgoMs: (deliveredInfo[i]?.dataUpdatedAt ?? 0) - d.at,
+        });
+        return left ? [d.card] : [];
+      })
+    : [];
   const [prices, setPrices] = useState<Partial<Record<MarketKey, bigint>>>({});
   const [now, setNow] = useState(() => new Date());
   const [betPnl, setBetPnl] = useState<Record<string, bigint>>({});
@@ -125,17 +115,8 @@ export function CardsScreen() {
   const [betsRead, setBetsRead] = useState<Record<string, true>>({});
   const [practiceDone, setPracticeDone] = useState<Record<string, boolean>>({});
 
-  const refreshClaim = useCallback(async () => {
-    if (!wallet) return setClaimable(0n);
-    try {
-      setClaimable(await readClaimBalance(wallet.address));
-    } catch {
-      setClaimable(0n);
-    }
-  }, [wallet]);
-  useEffect(() => {
-    void refreshClaim();
-  }, [refreshClaim]);
+  const claim = useClaimBalance(viewer);
+  const claimable = claim.claim ?? 0n;
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
@@ -369,15 +350,23 @@ export function CardsScreen() {
     void Promise.all(pending.map((sale) => readSalePayout(sale, wallet.address))).then((amounts) => {
       if (!cancelled && amounts.some((amount) => amount !== undefined)) setSoldTick((n) => n + 1);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [wallet]);
+  const sales = useQuery(salesRead(viewer)).data;
+  useEffect(() => {
+    if (!wallet || !sales) return;
+    let cancelled = false;
     (async () => {
       const store = browserStore();
       let changed = false;
-      for (const sale of await fetchSalesOnChain(address(wallet.address))) {
+      for (const sale of sales) {
         if (soldRecord(store, wallet.address, sale.card)) continue;
         let name = "Your Card";
         let imageUrl: string | undefined;
         try {
-          const info = await fetchCardInfo(address(sale.card), address(wallet.address));
+          const info = await client.fetchQuery(cardInfoRead(sale.card, wallet.address));
           name = info.name;
           imageUrl = info.imageUrl;
         } catch {}
@@ -397,7 +386,7 @@ export function CardsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [wallet]);
+  }, [wallet, sales, client]);
 
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
@@ -440,7 +429,7 @@ export function CardsScreen() {
         <h1 className="terms-title">Your Cards</h1>
         {owner && <SplitSeats owner={owner} />}
         {wallet && (
-          <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={refreshClaim} />
+          <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={claim.refresh} />
         )}
         {!wallet && restoring ? (
           <SkeletonFromLastVisit wallet={undefined} />

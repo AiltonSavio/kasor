@@ -5,6 +5,12 @@ import { showsNoCards } from "../src/lib/giveUp";
 import { readSold, recordSold } from "../src/lib/history";
 import { fetchSalesOnChain, salesFromLogs } from "../src/lib/soldOnChain";
 
+/** A batch stand-in from a one-transaction answer: a thrown answer is that call refused. */
+const each =
+  (one: (signature: string) => Promise<string[]>) =>
+  (signatures: string[]): Promise<(string[] | undefined)[]> =>
+    Promise.all(signatures.map((s) => one(s).catch(() => undefined)));
+
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const OTHER = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
 const CARD_A = "8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy";
@@ -44,7 +50,7 @@ describe("Your Cards lists every Card that left by a sale", () => {
   it("keeps the transaction a sale was read from, so its row can link to it", async () => {
     const sales = await fetchSalesOnChain(PLAYER as never, {
       listSignatures: async () => [{ signature: "SIG-A", err: null, blockTime: 1_795_000_000 }],
-      readLogs: async () => [settled(CARD_A, PLAYER, 51_000_000n, 26_890_000n)],
+      readLogs: each(async () => [settled(CARD_A, PLAYER, 51_000_000n, 26_890_000n)]),
     });
     expect(sales[0].signature).toBe("SIG-A");
     expect(
@@ -117,13 +123,26 @@ describe("reading the Bot's sales from the chain survives a rate-limited RPC", (
     };
     const sales = await fetchSalesOnChain(PLAYER as never, {
       listSignatures: async () => [sig(1), sig(2), sig(3)],
-      readLogs: async (s) => {
+      readLogs: each(async (s) => {
         const found = logs[s];
         if (!found) throw new Error("HTTP error (429): Too Many Requests");
         return found;
-      },
+      }),
     });
     expect(sales.map((s) => s.card)).toEqual([CARD_A, CARD_B]);
+  });
+
+  it("reads the transactions in batches of eight, the RPC proxy's most calls in one request", async () => {
+    const batches: number[] = [];
+    const sales = await fetchSalesOnChain(PLAYER as never, {
+      listSignatures: async () => Array.from({ length: 20 }, (_, i) => sig(i)),
+      readLogs: async (signatures) => {
+        batches.push(signatures.length);
+        return signatures.map((s) => (s === "S3" ? [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)] : []));
+      },
+    });
+    expect(batches).toEqual([8, 8, 4]);
+    expect(sales.map((s) => s.card)).toEqual([CARD_A]);
   });
 
   it("lists nothing, without failing, when the signatures cannot be listed", async () => {
@@ -131,7 +150,7 @@ describe("reading the Bot's sales from the chain survives a rate-limited RPC", (
       listSignatures: async () => {
         throw new Error("rpc down");
       },
-      readLogs: async () => [],
+      readLogs: each(async () => []),
     });
     expect(sales).toEqual([]);
   });
@@ -139,7 +158,7 @@ describe("reading the Bot's sales from the chain survives a rate-limited RPC", (
   it("skips a failed transaction", async () => {
     const sales = await fetchSalesOnChain(PLAYER as never, {
       listSignatures: async () => [{ ...sig(1), err: { InstructionError: 1 } }, sig(2)],
-      readLogs: async () => [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)],
+      readLogs: each(async () => [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)]),
     });
     expect(sales).toHaveLength(1);
   });

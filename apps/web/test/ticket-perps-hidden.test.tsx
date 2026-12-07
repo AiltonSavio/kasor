@@ -5,6 +5,7 @@ import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
 import type { Hidden } from "../src/lib/hidden";
 import { devChoices } from "../src/lib/predict/devData";
+import { withData } from "./helpers/dataRoot";
 
 const hidden = vi.hoisted(() => ({ now: [] as Hidden[] }));
 vi.mock("../src/components/useHidden", () => ({ useHidden: () => hidden.now }));
@@ -25,16 +26,18 @@ const now = BigInt(Math.floor(Date.now() / 1000));
 const ticket = (hide: Hidden[]) => {
   hidden.now = hide;
   return renderToStaticMarkup(
-    <TradeTicket
-      reveal={reveal}
-      limits={SPEC_LIMITS}
-      busy={false}
-      error={undefined}
-      selection={{ tab: "perps", market: "BTC", side: "long" }}
-      onBorrow={() => {}}
-      onBack={() => {}}
-      preview={{ tab: "predictions", now, feed: "ready", choices: devChoices(now) }}
-    />,
+    withData(
+      <TradeTicket
+        reveal={reveal}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        selection={{ tab: "perps", market: "BTC", side: "long" }}
+        onBorrow={() => {}}
+        onBack={() => {}}
+        preview={{ tab: "predictions", now, feed: "ready", choices: devChoices(now) }}
+      />,
+    ),
   ).replace(/<[^>]+>/g, " ");
 };
 

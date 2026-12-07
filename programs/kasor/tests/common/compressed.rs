@@ -4,7 +4,7 @@
 use super::*;
 use anchor_lang::{InstructionData, ToAccountMetas};
 use anchor_spl::associated_token::get_associated_token_address;
-use kasor::compressed_asset::CompressedLeaf;
+use kasor::compressed_asset::{CompressedLeaf, LeafNow};
 use kasor::quote::{QuoteArgs, SaleQuote};
 use kasor::{accounts, instruction};
 use solana_sdk::{
@@ -375,6 +375,74 @@ impl CompressedSetup {
             }
             .data(),
         }
+    }
+}
+
+impl CompressedSetup {
+    /// The Card as the tree holds it now (the DAS API's `getAsset`), as `forfeit_lost_compressed` takes it.
+    pub fn leaf_now(&self) -> LeafNow {
+        leaf_now_of(&self.card)
+    }
+
+    /// The moment a Forfeit of the Loan opens.
+    pub fn open_forfeit(&mut self) {
+        let l = self.loan().unwrap();
+        let start = kasor::rules::forfeit_start(l.window_end, l.drawn_at).unwrap();
+        self.w.h.set_time(start);
+    }
+
+    pub fn forfeit_lost_ix(
+        &self,
+        caller: &Pubkey,
+        loan_number: u64,
+        root: [u8; 32],
+        nonce: u64,
+        leaf_now: LeafNow,
+    ) -> Instruction {
+        let c = &self.card;
+        let player = self.player.pubkey();
+        let mut metas = accounts::ForfeitLostCompressed {
+            caller: *caller,
+            config: config_address(),
+            loan: loan_address(&c.id),
+            player,
+            custody: self.custody(),
+            receipt: custody_token_address(&c.id),
+            claim_token: get_associated_token_address(
+                &claim_authority_address(&player),
+                &pk(USDC_MINT),
+            ),
+            usdc_mint: pk(USDC_MINT),
+            merkle_tree: c.tree,
+            compression_program: pk(ACCOUNT_COMPRESSION),
+            token_program: anchor_spl::token::ID,
+        }
+        .to_account_metas(None);
+        metas.extend(c.proof_metas());
+        Instruction {
+            program_id: kasor::ID,
+            accounts: metas,
+            data: instruction::ForfeitLostCompressed {
+                expected_loan_number: loan_number,
+                root,
+                nonce,
+                leaf_now,
+            }
+            .data(),
+        }
+    }
+}
+
+/// Leaf `c` as `forfeit_lost_compressed` takes a Card that is not burned.
+pub fn leaf_now_of(c: &Cnft) -> LeafNow {
+    LeafNow::Leaf {
+        owner: c.owner,
+        delegate: c.delegate,
+        data_hash: c.data_hash,
+        creator_hash: c.creator_hash,
+        collection_hash: solana_keccak_hasher::hashv(&[c.collection.as_ref()]).to_bytes(),
+        asset_data_hash: c.asset_data_hash,
+        flags: c.flags,
     }
 }
 

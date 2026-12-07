@@ -5,6 +5,7 @@ import { OwnedScreen } from "../src/components/OwnedScreen";
 import { borrowInfo, buybackInfo, shareFigures } from "../src/lib/buybackShare";
 import type { Reveal } from "../src/lib/flow";
 import { categoryOf, type Pack } from "../src/lib/packs";
+import { withData } from "./helpers/dataRoot";
 
 describe("the Buyback Price explanation", () => {
   it("says what a sale pays and its share of the insured value in one sentence", () => {
@@ -72,7 +73,9 @@ describe("the Card screen's Buyback Price tile", () => {
         isPublic: true,
         buybackPct: packPct,
       };
-      const html = renderToStaticMarkup(<OwnedScreen reveal={reveal} pack={pack} canAct onSell={() => {}} />);
+      const html = renderToStaticMarkup(
+        withData(<OwnedScreen reveal={reveal} pack={pack} canAct onSell={() => {}} />),
+      );
       const screen = new DOMParser().parseFromString(html, "text/html");
       const button = screen.querySelector('[aria-label="More about the Buyback Price"]');
       const panel = screen.getElementById(button?.getAttribute("aria-controls") ?? "");
@@ -137,7 +140,7 @@ describe("the Card screen before its limits are read", () => {
     },
   };
   it("mounts the Borrow up to tile with a skeleton value and no info button", () => {
-    const html = renderToStaticMarkup(<OwnedScreen reveal={reveal} canAct onSell={() => {}} />);
+    const html = renderToStaticMarkup(withData(<OwnedScreen reveal={reveal} canAct onSell={() => {}} />));
     const screen = new DOMParser().parseFromString(html, "text/html");
     const tile = [...screen.querySelectorAll(".stat-tile")].find((t) =>
       t.textContent?.startsWith("Borrow up to"),

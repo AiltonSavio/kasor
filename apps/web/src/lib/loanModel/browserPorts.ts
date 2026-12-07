@@ -1,13 +1,12 @@
 import { address } from "@solana/kit";
-import { fetchCardInfo } from "../cardInfo";
-import { usdcBalance } from "../chain";
-import { readClaimBalance } from "../claimRead";
+import type { QueryClient } from "@tanstack/react-query";
 import { NETWORK } from "../config";
+import { cardInfoRead, cardLoanRead } from "../data/cards";
+import { pmPositionRead } from "../data/positions";
+import { claimRead, usdcRead } from "../data/wallet";
 import { fetchLastExit } from "../exit";
-import { fetchLoanForCard } from "../loans";
 import { fetchPhoenixFills, fetchPhoenixMarkPrice, fetchPhoenixTraderState } from "../phoenixDeps";
 import { settleKept } from "../pm/pending";
-import { readPmPosition } from "../pm/positionRead";
 import { readBetState } from "../predict/betRead";
 import { fetchCandles } from "../priceHistory";
 import { fetchMarketPrice } from "../trade";
@@ -29,25 +28,33 @@ function browserStore(): KeyValue {
   };
 }
 
-/** The open Loan model's ports in the browser: Solana RPC, Coinbase, Phoenix, the predict API, localStorage. */
-export function browserLoanPorts(): LoanPorts {
+/**
+ * The open Loan model's ports in the browser: Solana RPC, Coinbase, Phoenix, the predict API, localStorage. The Loan,
+ * the Card's record and the balances are read through the page's data cache, always afresh (`staleTime: 0`): a read the
+ * screen already has on its way is joined instead of asked twice, and every answer is kept for the other screens.
+ */
+export function browserLoanPorts(client: QueryClient): LoanPorts {
+  const fresh = { staleTime: 0 };
   return {
     network: NETWORK === "mainnet" ? "mainnet" : "devnet",
     clock: systemClock,
     chain: {
-      loan: async (card) => (await fetchLoanForCard(address(card))) ?? null,
-      card: (card, viewer) => fetchCardInfo(address(card), viewer ? address(viewer) : undefined),
-      claim: (player) => readClaimBalance(address(player)),
-      usdc: (holder) => usdcBalance(address(holder)),
+      loan: (card) => client.fetchQuery({ ...cardLoanRead(card), ...fresh }),
+      card: (card, viewer) => client.fetchQuery({ ...cardInfoRead(card, viewer), ...fresh }),
+      claim: (player) => client.fetchQuery({ ...claimRead(player), ...fresh }),
+      usdc: (holder) => client.fetchQuery({ ...usdcRead(holder), ...fresh }),
       lastExit: (card, viewer) => fetchLastExit(address(card), viewer),
     },
     reads: {
       price: fetchMarketPrice,
       candles: fetchCandles,
       phoenix: { mark: fetchPhoenixMarkPrice, trader: fetchPhoenixTraderState, fills: fetchPhoenixFills },
-      usdc: (holder) => usdcBalance(address(holder)),
+      usdc: (holder) => client.fetchQuery({ ...usdcRead(holder), ...fresh }),
       bet: (stored) => readBetState(stored),
-      pm: { read: (position) => readPmPosition(position), settle: settleKept },
+      pm: {
+        read: (position) => client.fetchQuery({ ...pmPositionRead(position), ...fresh }),
+        settle: settleKept,
+      },
     },
     store: browserStore(),
   };

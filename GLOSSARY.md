@@ -28,7 +28,7 @@ One term per thing.
 | Floor | The lowest sale price at which a stranger may Settle before the Recovery Time. It is the Buyback Price in the Quote used for the Draw. |
 | Recovery Time | One hour before the end of the Buyback Window. From then anyone may Settle at any price that repays the Loan, even below the Floor. |
 | Grace Period | The seven days after a Loan's Buyback Window ends, and never fewer than ten days from the Draw, in which the Player can still Reclaim an unsold Card or Settle it. After it anyone may forfeit the Loan. |
-| Forfeit | After the Grace Period, move an unpaid, unsold Card to the Treasury and clear the debt. The Player receives nothing above the debt. |
+| Forfeit | After the Grace Period, move an unpaid, unsold Card to the Treasury and clear the debt. The Player receives nothing above the debt. For a Lost compressed Card no Card moves: the Loan closes with the same books. |
 | Treasury | The one wallet of ours, named in the Config, that receives every forfeited Card, never the caller. |
 | Venue | Where the Player's Position lives: a perps exchange or a prediction market. |
 | Position | The Player's open trade or bet at a Venue, in the Player's own wallet. The program never holds or reads it. |
@@ -43,6 +43,7 @@ One term per thing.
 | Legacy NFT | A plain Token Metadata NFT (token standard 0, `NonFungible`: an SPL Token mint whose mint and freeze authority are its MasterEdition, with no TokenRecord and no rule set) of Collector Crypt's verified collection, a Card of the third standard. Its Loan has `standard` 2 and its mint is the Loan's Card. Collector Crypt's winners feed calls it `nft`. |
 | Card standard | Which of the four kinds of asset a Card is: Core (Metaplex Core), pNFT, Legacy NFT or Compressed Card. A Loan records it as `standard` 0, 1, 2 or 3, and it decides how the Card is moved. |
 | Compressed Card | A Bubblegum V2 leaf in Collector Crypt's tree and Core collection: no account, only a hash in the tree, moved with a Merkle proof the DAS API gives. Its address is Bubblegum's PDA of the tree and the leaf's nonce. A Pack Split hands one over (ADR 0012), and a Loan takes one as `standard` 3, its asset id as the Loan's Card (ADR 0014). Collector Crypt's winners feed calls it `cnft-core`. |
+| Lost compressed Card | A compressed Card the Custody can never move again: Collector Crypt burned it, moved it away or made it non-transferable. A frozen Card is not one: it moves again once thawed. Anyone may close its Loan with `forfeit_lost_compressed` and a proof of what the tree holds now: a drawn Loan once the Grace Period is over, with a Forfeit's books but no Card for the Treasury; a Loan never drawn at once. The Exit builder builds it as that Loan's Forfeit. |
 | Payer | The plain wallet that signs a pNFT or legacy NFT transfer, pays for the accounts it creates and receives what it closes (a pNFT's TokenRecord, the emptied token account). At a Deposit it is the Player; at the other instructions it is a separate signer. A compressed Card's transfer has one too, which pays Bubblegum's 6,000-lamport fee: the Player at a Deposit, a separate signer at a Reclaim, the caller at a Settle or a forfeiture. |
 | Rent destination | The account named at bytes 1676..1708 of Collector Crypt's policy, which receives the rent of the emptied pNFT or legacy NFT token account in a Settle. |
 

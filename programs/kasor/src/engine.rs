@@ -647,6 +647,11 @@ pub fn finish_forfeit(
         receipt_balance,
         receipt_swept,
     });
+    book_forfeit(config, loan)
+}
+
+/// A forfeited Loan's principal stops counting as lent and becomes the Treasury's debt to the Pool.
+pub fn book_forfeit(config: &mut Config, loan: &Loan) -> Result<()> {
     config.outstanding_principal = config
         .outstanding_principal
         .checked_sub(loan.principal)

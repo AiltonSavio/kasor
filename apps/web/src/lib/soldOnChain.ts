@@ -1,7 +1,7 @@
 import { findClaimTokenAddress } from "@kasor/sdk";
-import type { Address, Signature } from "@solana/kit";
+import type { Address } from "@solana/kit";
 import { rpc } from "./chain";
-import { USDC_MINT } from "./config";
+import { RPC_URL, USDC_MINT } from "./config";
 import { exitFromLogs } from "./exit";
 
 export type SettledSale = { card: string; price: bigint; received: bigint; at: number; signature?: string };
@@ -30,8 +30,12 @@ export type SalesDeps = {
   listSignatures: (
     player: Address,
   ) => Promise<{ signature: string; err: unknown; blockTime: number | null }[]>;
-  readLogs: (signature: string) => Promise<string[]>;
+  /** One request for these transactions' logs; a call the RPC refused answers undefined. */
+  readLogs: (signatures: string[]) => Promise<(string[] | undefined)[]>;
 };
+
+/** The RPC proxy's most calls in one JSON-RPC request (`MAX_BATCH` in server/rpcProxy.ts). */
+const BATCH = 8;
 
 const liveDeps: SalesDeps = {
   listSignatures: async (player) => {
@@ -43,32 +47,46 @@ const liveDeps: SalesDeps = {
       blockTime: e.blockTime === null ? null : Number(e.blockTime),
     }));
   },
-  readLogs: async (signature) => {
-    const tx = await rpc
-      .getTransaction(signature as Signature, {
-        maxSupportedTransactionVersion: 0,
-        encoding: "json",
-        commitment: "confirmed",
-      })
-      .send();
-    return [...(tx?.meta?.logMessages ?? [])];
+  readLogs: async (signatures) => {
+    const res = await fetch(RPC_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(
+        signatures.map((signature, id) => ({
+          jsonrpc: "2.0",
+          id,
+          method: "getTransaction",
+          params: [
+            signature,
+            { maxSupportedTransactionVersion: 0, encoding: "json", commitment: "confirmed" },
+          ],
+        })),
+      ),
+    });
+    if (!res.ok) return signatures.map(() => undefined);
+    const answers = (await res.json()) as { id: number; result?: { meta?: { logMessages?: string[] } } }[];
+    return signatures.map((_, id) => {
+      const answer = answers.find((a) => a.id === id);
+      return answer && "result" in answer ? [...(answer.result?.meta?.logMessages ?? [])] : undefined;
+    });
   },
 };
 
 export async function fetchSalesOnChain(player: Address, deps: SalesDeps = liveDeps): Promise<SettledSale[]> {
   const transactions: { logs: string[]; blockTime: number | null; signature: string }[] = [];
   try {
-    for (const entry of await deps.listSignatures(player)) {
-      if (entry.err) continue;
-      try {
-        transactions.push({
-          logs: await deps.readLogs(entry.signature),
-          blockTime: entry.blockTime,
-          signature: entry.signature,
-        });
-      } catch {
-        break;
+    const entries = (await deps.listSignatures(player)).filter((entry) => !entry.err);
+    for (let start = 0; start < entries.length; start += BATCH) {
+      const batch = entries.slice(start, start + BATCH);
+      const logs = await deps.readLogs(batch.map((entry) => entry.signature));
+      // A refused call (a rate limit) ends the list there: the sales read before it are kept.
+      const refused = logs.indexOf(undefined);
+      for (const [i, entry] of batch.entries()) {
+        const read = logs[i];
+        if (refused !== -1 && i >= refused) break;
+        if (read) transactions.push({ logs: read, blockTime: entry.blockTime, signature: entry.signature });
       }
+      if (refused !== -1) break;
     }
   } catch {}
   return salesFromLogs(transactions, player);

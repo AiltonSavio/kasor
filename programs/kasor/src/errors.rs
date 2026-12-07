@@ -266,6 +266,10 @@ pub enum KasorError {
     WrongCompressedCard,
     #[msg("The compressed Card is frozen or cannot be transferred")]
     CompressedCardLocked,
+    #[msg("The Custody still owns the compressed Card and can move it")]
+    CompressedCardNotLost,
+    #[msg("The compressed Card's leaf index is not its nonce")]
+    LeafIndexNotNonce,
 }
 
 #[inline(never)]

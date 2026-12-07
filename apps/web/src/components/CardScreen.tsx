@@ -1,18 +1,18 @@
 "use client";
 
-import { type Address, address } from "@solana/kit";
+import type { Address } from "@solana/kit";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { claimPress, type Press, peekPress, pressTarget } from "@/lib/arrivalPress";
-import { fetchBuyback, isMine, packOf, stashedReveal } from "@/lib/cardData";
-import { fetchCardInfo } from "@/lib/cardInfo";
+import { isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
+import { buybackRead, cardInfoRead, cardLoanRead, knownCard } from "@/lib/data/cards";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import { behind, type Landed } from "@/lib/loanModel/catchUp";
 import type { LoanRef } from "@/lib/loanRef";
-import { fetchLoanForCard } from "@/lib/loans";
 import { type Position, remembered } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
 import { readMayLand } from "@/lib/readLanding";
@@ -30,6 +30,7 @@ import { CardWait } from "./LazyCardWait";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
+import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 
 // Drawn only for a Card with a Loan.
@@ -52,14 +53,15 @@ type Loaded =
 
 export function CardScreen({ card }: { card: string }) {
   const { wallet, restoring } = useWallet();
+  const viewer = useViewer();
   const [press, pressUsed] = useArrivalPress(card);
   const pressedAt = press?.price;
   return (
     <>
       <CardForViewer
-        key={wallet?.address ?? "disconnected"}
+        key={viewer ?? "disconnected"}
         card={card}
-        viewer={wallet?.address}
+        viewer={viewer as Address | undefined}
         restoring={restoring}
         pressedAt={pressedAt}
         onPressUsed={pressUsed}
@@ -171,6 +173,17 @@ function CardForViewer({
   }, [pressedAt, loaded, trade, onPressUsed]);
   useScrollTopOnChange(loaded?.kind);
   const [failed, setFailed] = useState(false);
+  const client = useQueryClient();
+  // Drawn while the Card's screen decides what to show: its record as soon as it is read, or what Your Cards knew.
+  const record = useQuery({ ...cardInfoRead(card, viewer), enabled: false }).data;
+  const offer = useQuery({ ...buybackRead(card), enabled: false }).data;
+  const fromYours = knownCard(client, card, viewer);
+  const named = record ?? fromYours;
+  const known = named && {
+    name: named.name,
+    imageUrl: named.imageUrl ?? fromYours?.imageUrl,
+    price: offer?.available ? offer.price : undefined,
+  };
 
   const latest = useRef(0);
   const waiting = useRef(false);
@@ -178,79 +191,86 @@ function CardForViewer({
   const shown = useRef(false);
   const landed = useRef<Landed | undefined>(undefined);
   const readAgain = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const load = useCallback(async () => {
-    const ticket = ++latest.current;
-    const setLoaded = (next: Loaded) => {
-      if (ticket !== latest.current || !readMayLand(next, waiting.current)) return;
-      shown.current = true;
-      setCheckedForTicket(true);
-      setFailed(false);
-      setLoadedNow(next);
-    };
-    // Right after a rip the devnet RPC can lag behind the transaction: ask a few times before giving up.
-    for (let attempt = 0; attempt < 4; attempt++) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1200));
-      if (ticket !== latest.current) return;
-      try {
-        return await read();
-      } catch {}
-    }
-    if (ticket === latest.current && !fromRip.current && !shown.current) setFailed(true);
-
-    async function read() {
-      const cardAddress = address(card);
-      const infoRead = fetchCardInfo(cardAddress, viewer ? address(viewer) : undefined);
-      const buybackRead = fetchBuyback(card);
-      infoRead.catch(() => undefined);
-      buybackRead.catch(() => undefined);
-      const loan = await fetchLoanForCard(cardAddress);
-      const behindDraw = behind(landed.current, { loan });
-      if (!behindDraw) landed.current = undefined;
-      if (loan?.state === "drawn") return setLoaded({ kind: "loan" });
-      if (behindDraw) throw new Error("the chain has not caught up with the borrow and bet");
-      const [info, buyback] = await Promise.all([infoRead, buybackRead]);
-      const stashed = stashedReveal(card);
-      const mine = isMine({ loan, info, stashed: stashed !== undefined, viewer });
-      const ours = mine && buyback?.available === true;
-      if (!ours) {
-        if (behind(fromRip.current ? { ripped: true } : undefined, { loan, ours }))
-          throw new Error("the chain has not caught up with the rip");
-        const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
-        if (viewer && sale && sale.price === undefined) {
-          const received = await readSalePayout(sale, viewer);
-          return setLoaded({
-            kind: "sold",
-            name: sale.name,
-            imageUrl: sale.imageUrl,
-            received,
-            signature: sale.signature,
-          });
-        }
-        return setLoaded(sale ? { kind: "loan" } : { kind: "other" });
+  /** `fresh` after an action or a retry: nothing the Card screen decides on is taken from the cache then. */
+  const load = useCallback(
+    async (fresh = false) => {
+      const ticket = ++latest.current;
+      const setLoaded = (next: Loaded) => {
+        if (ticket !== latest.current || !readMayLand(next, waiting.current)) return;
+        shown.current = true;
+        setCheckedForTicket(true);
+        setFailed(false);
+        setLoadedNow(next);
+      };
+      // Right after a rip the devnet RPC can lag behind the transaction: ask a few times before giving up.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+        if (ticket !== latest.current) return;
+        try {
+          return await read(fresh || attempt > 0);
+        } catch {}
       }
-      ripMark("screen-read");
-      const depositRef = loan?.state === "deposited" ? { card, loanNumber: loan.loanNumber } : undefined;
-      const position = depositRef ? remembered(depositRef) : null;
-      setLoaded({
-        kind: "owned",
-        ...(depositRef && position?.pending ? { kept: { ref: depositRef, position } } : {}),
-        resume: loan?.state === "deposited",
-        borrowable: info.borrowable,
-        reveal: {
-          packType: packOf(card) ?? "",
-          buyback: buyback.price,
-          buybackEndsAt: buyback.expiresAt,
-          card: {
-            address: card,
-            name: info.name,
-            imageUrl: info.imageUrl ?? stashed?.card.imageUrl,
-            insuredValue: stashed?.card.insuredValue,
-            rarity: stashed?.card.rarity,
+      if (ticket === latest.current && !fromRip.current && !shown.current) setFailed(true);
+
+      /** The three reads start together; each lands in the cache as it arrives. Asked again, they are read afresh. */
+      async function read(again: boolean) {
+        const fresh = again ? { staleTime: 0 } : {};
+        const infoRead = client.fetchQuery({ ...cardInfoRead(card, viewer), ...fresh });
+        const offerRead = client
+          .fetchQuery({ ...buybackRead(card), ...fresh })
+          .then((offer) => offer ?? undefined);
+        infoRead.catch(() => undefined);
+        offerRead.catch(() => undefined);
+        const loan = (await client.fetchQuery({ ...cardLoanRead(card), staleTime: 0 })) ?? undefined;
+        const behindDraw = behind(landed.current, { loan });
+        if (!behindDraw) landed.current = undefined;
+        if (loan?.state === "drawn") return setLoaded({ kind: "loan" });
+        if (behindDraw) throw new Error("the chain has not caught up with the borrow and bet");
+        const [info, buyback] = await Promise.all([infoRead, offerRead]);
+        const stashed = stashedReveal(card);
+        const mine = isMine({ loan, info, stashed: stashed !== undefined, viewer });
+        const ours = mine && buyback?.available === true;
+        if (!ours) {
+          if (behind(fromRip.current ? { ripped: true } : undefined, { loan, ours }))
+            throw new Error("the chain has not caught up with the rip");
+          const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
+          if (viewer && sale && sale.price === undefined) {
+            const received = await readSalePayout(sale, viewer);
+            return setLoaded({
+              kind: "sold",
+              name: sale.name,
+              imageUrl: sale.imageUrl,
+              received,
+              signature: sale.signature,
+            });
+          }
+          return setLoaded(sale ? { kind: "loan" } : { kind: "other" });
+        }
+        ripMark("screen-read");
+        const depositRef = loan?.state === "deposited" ? { card, loanNumber: loan.loanNumber } : undefined;
+        const position = depositRef ? remembered(depositRef) : null;
+        setLoaded({
+          kind: "owned",
+          ...(depositRef && position?.pending ? { kept: { ref: depositRef, position } } : {}),
+          resume: loan?.state === "deposited",
+          borrowable: info.borrowable,
+          reveal: {
+            packType: packOf(card) ?? "",
+            buyback: buyback.price,
+            buybackEndsAt: buyback.expiresAt,
+            card: {
+              address: card,
+              name: info.name,
+              imageUrl: info.imageUrl ?? stashed?.card.imageUrl,
+              insuredValue: stashed?.card.insuredValue,
+              rarity: stashed?.card.rarity,
+            },
           },
-        },
-      });
-    }
-  }, [card, viewer]);
+        });
+      }
+    },
+    [card, viewer, client],
+  );
 
   const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
   useSettlePending(kept?.ref, kept?.position, (next) => {
@@ -258,7 +278,7 @@ function CardForViewer({
     landed.current = next?.signature !== undefined ? { borrow: { loanNumber } } : undefined;
     const readUntilDrawn = async (left: number) => {
       if (left === 0) landed.current = undefined;
-      await load();
+      await load(true);
       if (landed.current !== undefined)
         readAgain.current = setTimeout(() => void readUntilDrawn(left - 1), 3_000);
     };
@@ -274,8 +294,10 @@ function CardForViewer({
   );
 
   const initialTrade = useRef(trade);
+  // With no address known yet, the Card waits for the wallet; with one, it is read once, not again when the wallet is back.
+  const waitingForViewer = restoring && !viewer;
   useEffect(() => {
-    if (restoring) return;
+    if (waitingForViewer) return;
     const ripped =
       !initialTrade.current && isJustRipped(sessionStorage, card, viewer) ? stashedReveal(card) : undefined;
     fromRip.current = ripped !== undefined;
@@ -296,7 +318,7 @@ function CardForViewer({
     return () => {
       latest.current++;
     };
-  }, [load, card, viewer, restoring]);
+  }, [load, card, viewer, waitingForViewer]);
 
   const lastTrade = useRef(trade);
   useEffect(() => {
@@ -328,7 +350,7 @@ function CardForViewer({
               variant="primary"
               onClick={() => {
                 setFailed(false);
-                void load();
+                void load(true);
               }}
             >
               Try again
@@ -340,7 +362,7 @@ function CardForViewer({
         knownSale ? (
           <SoldSkeleton lines={knownSale.price === undefined ? 1 : 3} />
         ) : (
-          <CardScreenSkeleton label="Opening your Card" />
+          <CardScreenSkeleton label="Opening your Card" known={known} />
         )
       ) : loaded.kind === "owned" && loaded.kept ? (
         <CardScreenSkeleton label="Checking your borrow and bet with Solana" />
@@ -353,7 +375,7 @@ function CardForViewer({
           reveal={loaded.reveal}
           borrowable={loaded.borrowable}
           depositedWhenOpened={loaded.resume}
-          onChanged={() => load()}
+          onChanged={() => load(true)}
           onWaiting={(on) => {
             waiting.current = on;
           }}

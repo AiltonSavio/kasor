@@ -24,6 +24,7 @@ export * from './drawPnft';
 export * from './forfeit';
 export * from './forfeitCompressed';
 export * from './forfeitLegacy';
+export * from './forfeitLostCompressed';
 export * from './forfeitPnft';
 export * from './fundPool';
 export * from './initialize';

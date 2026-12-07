@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { withData } from "./helpers/dataRoot";
 
 vi.mock("../src/components/WalletContext", () => ({ useWallet: () => ({ wallet: undefined }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
@@ -141,7 +142,14 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
 
   it("the dialog shows the three figures and both ways out before anything is sent", () => {
     const html = renderToStaticMarkup(
-      <SaleConfirm ask={{ phase: "ready", offer }} selling={false} onConfirm={() => {}} onBack={() => {}} />,
+      withData(
+        <SaleConfirm
+          ask={{ phase: "ready", offer }}
+          selling={false}
+          onConfirm={() => {}}
+          onBack={() => {}}
+        />,
+      ),
     );
     const words = text(html);
     expect(words).toMatch(/Sale price \$73 Loan repayment −\$13\.82 You receive \$59\.18/);
@@ -153,11 +161,15 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
 
   it("while the price is being asked for the last button cannot be pressed, and once sent it takes no second press", () => {
     const quoting = renderToStaticMarkup(
-      <SaleConfirm ask={{ phase: "quoting" }} selling={false} onConfirm={() => {}} onBack={() => {}} />,
+      withData(
+        <SaleConfirm ask={{ phase: "quoting" }} selling={false} onConfirm={() => {}} onBack={() => {}} />,
+      ),
     );
     expect(quoting).toMatch(/<button type="button" class="btn primary" disabled="">Sell the Card<\/button>/);
     const selling = renderToStaticMarkup(
-      <SaleConfirm ask={{ phase: "ready", offer }} selling onConfirm={() => {}} onBack={() => {}} />,
+      withData(
+        <SaleConfirm ask={{ phase: "ready", offer }} selling onConfirm={() => {}} onBack={() => {}} />,
+      ),
     );
     expect(selling).toMatch(
       /<button type="button" class="btn primary" disabled="" aria-busy="true"><svg class="btn-spinner"[^>]*>.*<\/svg>Selling your Card/,
@@ -201,7 +213,9 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
 
   it("the receipt after the sale reconciles too, and gives the exact transfer to check on the explorer", () => {
     const words = text(
-      renderToStaticMarkup(<SoldView card="c" name="Slowbro" price={73_000_000n} received={59_183_200n} />),
+      renderToStaticMarkup(
+        withData(<SoldView card="c" name="Slowbro" price={73_000_000n} received={59_183_200n} />),
+      ),
     );
     expect(words).toMatch(/Sold for \$73 .*Loan repaid −\$13\.82 Paid to you \$59\.18/);
     expect(words).toContain("Paid to your wallet · 59.1832 USDC");
@@ -226,7 +240,7 @@ describe("3. the chosen outcome reads the same in the list and on the bet", () =
       question: bet.title,
       outcome: betOutcome(bet),
     }));
-    const html = renderToStaticMarkup(<YoursList rows={rows} now={T0} />);
+    const html = renderToStaticMarkup(withData(<YoursList rows={rows} now={T0} />));
     expect(html).toContain('<span class="pill-tag tone-loss">Down</span>');
     expect(html).toContain('<span class="pill-tag tone-neutral">UC Davis Aggies</span>');
     expect(html).not.toMatch(/pill-tag[^>]*>(Yes|No)</);
@@ -235,7 +249,14 @@ describe("3. the chosen outcome reads the same in the list and on the bet", () =
   it("the bet's own panel shows the same words with the same tone", () => {
     for (const bet of [down, aggies]) {
       const html = renderToStaticMarkup(
-        <BetPanel bet={bet} read={read({ kind: "open", contractsMicro: 1n }, -350_000n)} now={T0} loanOpen />,
+        withData(
+          <BetPanel
+            bet={bet}
+            read={read({ kind: "open", contractsMicro: 1n }, -350_000n)}
+            now={T0}
+            loanOpen
+          />,
+        ),
       );
       const { label, tone } = betOutcome(bet);
       expect(html).toContain(`<span class="pill-tag tone-${tone}">${label}</span>`);
@@ -293,7 +314,7 @@ describe("3. a bet stays findable after its Loan is repaid or its Card is sold",
       status: betStatusWord({ kind: "open", contractsMicro: 1n }),
       over: false,
     };
-    const html = renderToStaticMarkup(<YoursList rows={[row]} now={T0} />);
+    const html = renderToStaticMarkup(withData(<YoursList rows={[row]} now={T0} />));
     expect(html).toContain(`href="/bets/${SLOWBRO}/9"`);
     expect(html).toContain("Bets from closed Loans");
     expect(text(html)).toContain("Jacksonville State Gamecocks vs. UC Davis Aggies · Open");
@@ -309,7 +330,7 @@ describe("3. a bet stays findable after its Loan is repaid or its Card is sold",
 
   it("a receipt that says the bet is still open leads to it", () => {
     const html = renderToStaticMarkup(
-      <BetReceipt bet={aggies} read={read({ kind: "open", contractsMicro: 1n })} />,
+      withData(<BetReceipt bet={aggies} read={read({ kind: "open", contractsMicro: 1n })} />),
     );
     expect(text(html)).toContain("Result Still open");
     expect(text(html)).toContain("UC Davis Aggies Jacksonville State Gamecocks vs. UC Davis Aggies");
@@ -354,11 +375,11 @@ describe("4. a simulated win is never said to be paid", () => {
 
   it("the bet's panel and its receipt both carry the Simulated tag; a real bet's do not", () => {
     const panel = renderToStaticMarkup(
-      <BetPanel bet={down} read={read(won("claimed"), 5_720_000n)} now={T0} loanOpen={false} />,
+      withData(<BetPanel bet={down} read={read(won("claimed"), 5_720_000n)} now={T0} loanOpen={false} />),
     );
     expect(panel).toContain('<span class="sim-tag">PRACTICE</span>');
     expect(text(panel)).toContain("This was a practice bet. Nothing was paid to your wallet.");
-    const receipt = renderToStaticMarkup(<BetReceipt bet={down} read={read(won("claimed"))} />);
+    const receipt = renderToStaticMarkup(withData(<BetReceipt bet={down} read={read(won("claimed"))} />));
     expect(receipt).toContain('<span class="sim-tag">PRACTICE</span>');
     expect(text(receipt)).toContain("Result Won $10.83 (practice)");
     expect(text(receipt)).toContain("Practice bet: not paid to your wallet.");
@@ -380,20 +401,22 @@ describe("4. a simulated win is never said to be paid", () => {
       feeUsd: 130_000n,
       signature: "",
     };
-    const realReceipt = renderToStaticMarkup(<BetReceipt bet={real} read={read(won("claimed"))} />);
+    const realReceipt = renderToStaticMarkup(withData(<BetReceipt bet={real} read={read(won("claimed"))} />));
     expect(realReceipt).not.toContain("sim-tag");
     expect(text(realReceipt)).toContain("Result Won · $10.83 Paid to your wallet");
   });
 
   it("on one receipt the Card's proceeds are tagged as paid and the bet as simulated, each with its own amount", () => {
     const html = renderToStaticMarkup(
-      <SoldView
-        card="c"
-        name="Rob Lucci"
-        price={16_000_000n}
-        received={5_900_000n}
-        tail={receiptTail({ bet: down, read: read(won("claimed")), devnet: true })}
-      />,
+      withData(
+        <SoldView
+          card="c"
+          name="Rob Lucci"
+          price={16_000_000n}
+          received={5_900_000n}
+          tail={receiptTail({ bet: down, read: read(won("claimed")), devnet: true })}
+        />,
+      ),
     );
     const words = text(html);
     expect(words).toContain("Paid to you $5.90 Paid to your wallet · 5.9 USDC");
@@ -415,22 +438,24 @@ describe("4. a simulated win is never said to be paid", () => {
     const first = choices.find((c) => c.eventId === "g1")?.options[0];
     const words = text(
       renderToStaticMarkup(
-        <TradeTicket
-          reveal={reveal}
-          limits={SPEC_LIMITS}
-          busy={false}
-          error={undefined}
-          onBorrow={() => {}}
-          onBack={() => {}}
-          preview={{
-            tab: "predictions",
-            now,
-            feed: "ready",
-            choices,
-            eventId: "g1",
-            outcomeKey: `${first?.marketId}:yes`,
-          }}
-        />,
+        withData(
+          <TradeTicket
+            reveal={reveal}
+            limits={SPEC_LIMITS}
+            busy={false}
+            error={undefined}
+            onBorrow={() => {}}
+            onBack={() => {}}
+            preview={{
+              tab: "predictions",
+              now,
+              feed: "ready",
+              choices,
+              eventId: "g1",
+              outcomeKey: `${first?.marketId}:yes`,
+            }}
+          />,
+        ),
       ),
     );
     expect(words).toMatch(/Pays \$[\d.]+ on /);
