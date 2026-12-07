@@ -12,6 +12,7 @@ import { planCreate, planDaily, planResolve } from "../src/lib/pm/operate";
 import type { Template } from "../src/lib/pm/rules";
 import { pacedRpc } from "../src/lib/pm/rpc";
 import { packDays, type Resolution, resolveTemplate } from "../src/lib/pm/sources";
+import { creatorFunds, keepFunded } from "../src/server/pm-funds";
 
 const { connectOperator, createMarket } = createRequire(import.meta.url)("./pm-market.cjs");
 type Operator = Awaited<ReturnType<typeof connectOperator>>;
@@ -70,6 +71,7 @@ async function daily(op: Operator, args: string[]) {
     }
   const { creates, skips } = planDaily(now, titles, history);
   for (const reason of skips) console.error(`${today} skipped, ${reason}`);
+  await keepFunded({ creator: op.key.publicKey.toBase58(), seed, log: console.error, ...creatorFunds(op) });
   const failures: string[] = [];
   for (const template of creates) {
     try {
