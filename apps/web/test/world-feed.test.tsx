@@ -7,7 +7,7 @@ import { WORLD_SPURS } from "../src/lib/pm/fixtureMarkets";
 import type { Market } from "../src/lib/pm/market";
 import { buildTitle } from "../src/lib/pm/rules";
 
-const NOW = Math.floor(Date.now() / 1000);
+const NOW = Date.UTC(2026, 11, 6, 15) / 1000;
 const own: Market = {
   title: buildTitle({ kind: "count", day: "2026-12-06", threshold: 300 }),
   market: "own-300",
@@ -40,6 +40,8 @@ const json =
     new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW * 1000);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -52,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 const render = async () => {
   await act(async () => root.render(<MarketFeed />));
