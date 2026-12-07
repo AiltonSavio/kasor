@@ -3,8 +3,140 @@
   "version": 1,
   "tool": "solana-security-standard",
   "toolVersion": "1.12.1",
-  "findingCount": 217,
+  "findingCount": 258,
   "fingerprints": {
+    "aaa40ea97faa0f9393b77b824701c8cb": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 136,
+      "match": "AccountInfo<"
+    },
+    "4bc978e4d6b7483a9d549f9ce3efc1fc": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 137,
+      "match": "AccountInfo<"
+    },
+    "689c0523be2151798238f4a3f0cd8a6c": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 138,
+      "match": "AccountInfo<"
+    },
+    "671ddc2f9e7f8e35f461b159a1e7577e": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 170,
+      "match": "AccountInfo<"
+    },
+    "58210940673f35800cca23c8377c1347": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 171,
+      "match": "AccountInfo<"
+    },
+    "1d3559d58a7232f709fb81572d5336d7": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 172,
+      "match": "AccountInfo<"
+    },
+    "097e242a532b34f81346353067d8626f": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 194,
+      "match": "AccountInfo<"
+    },
+    "90387a3971b9f3d5cbc58f7b4efc8a80": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 195,
+      "match": "AccountInfo<"
+    },
+    "c49c40a065f936874062d3a6d4568b84": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 196,
+      "match": "AccountInfo<"
+    },
+    "a7078675adbd9278f671b5ec78fe413a": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 245,
+      "match": "AccountInfo<"
+    },
+    "ebd9e44223afac26c95987405d3918e6": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 246,
+      "match": "AccountInfo<"
+    },
+    "b9be642ab5489a02dc1bde34df424173": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 247,
+      "match": "AccountInfo<"
+    },
+    "97ec3edf8ce4bb056138b310889ca952": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 248,
+      "match": "AccountInfo<"
+    },
+    "3b48bd8b6a6ad1b9ade7ed684f2381f8": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 249,
+      "match": "AccountInfo<"
+    },
+    "603202e07bab1678418b186b551929be": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 250,
+      "match": "AccountInfo<"
+    },
+    "3b6020a5392910e45582ada9bd95c678": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 251,
+      "match": "AccountInfo<"
+    },
+    "d71e7ad469b2938e756bba9bb6f29f43": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 252,
+      "match": "AccountInfo<"
+    },
+    "6ac4bdba948a4bead6bb517937b442b2": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 253,
+      "match": "AccountInfo<"
+    },
+    "c9e6520f907634b281f9bc77c0fd19fb": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 254,
+      "match": "AccountInfo<"
+    },
+    "c47fa03ed9610a6dda05e4de7e3654f5": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 255,
+      "match": "AccountInfo<"
+    },
+    "6f2b344b6cb7070800172697408a349d": {
+      "rule": "sol_006_raw_account_info",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 256,
+      "match": "AccountInfo<"
+    },
+    "c5d340fa4d75f8fb967d0e9332898ac0": {
+      "rule": "sol_009_invoke_signed",
+      "file": "programs/kasor/src/compressed_asset.rs",
+      "line": 304,
+      "match": "invoke_signed("
+    },
     "02d595d013423688232c2c8152d5d8e1": {
       "rule": "sol_006_raw_account_info",
       "file": "programs/kasor/src/core_asset.rs",
@@ -329,6 +461,12 @@
       "line": 11,
       "match": ".bump)"
     },
+    "4e2d34d4a61d1e3ddb1ab82b24c4af6b": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/deposit_compressed.rs",
+      "line": 17,
+      "match": ".bump)"
+    },
     "6198cbf9d952f672d37c558fa0f96b48": {
       "rule": "sol_016_bump_field_read",
       "file": "programs/kasor/src/instructions/deposit_legacy.rs",
@@ -351,6 +489,18 @@
       "rule": "sol_016_bump_field_read",
       "file": "programs/kasor/src/instructions/draw.rs",
       "line": 33,
+      "match": ".bump,"
+    },
+    "da15870cf30e0fb6771299b5ce9bbdce": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/draw_compressed.rs",
+      "line": 24,
+      "match": ".bump)"
+    },
+    "8fca9c19380a0a6ed4bd9b01c11fc0ad": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/draw_compressed.rs",
+      "line": 39,
       "match": ".bump,"
     },
     "db7ff2e873ef658a2e66626b2a5a428b": {
@@ -395,6 +545,24 @@
       "line": 23,
       "match": ".bump,"
     },
+    "5793c25cd005127bd4c4f9e959c5659a": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/forfeit_compressed.rs",
+      "line": 19,
+      "match": ".bump)"
+    },
+    "5dd3fe8558843253f680fa5214a21994": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/kasor/src/instructions/forfeit_compressed.rs",
+      "line": 21,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "e995e889594789d689d3129a8837e8b4": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/forfeit_compressed.rs",
+      "line": 25,
+      "match": ".bump,"
+    },
     "a5916a44e21bb3a2b09dab6204a690d7": {
       "rule": "sol_016_bump_field_read",
       "file": "programs/kasor/src/instructions/forfeit_legacy.rs",
@@ -411,6 +579,24 @@
       "rule": "sol_016_bump_field_read",
       "file": "programs/kasor/src/instructions/forfeit_legacy.rs",
       "line": 28,
+      "match": ".bump,"
+    },
+    "5e00a31357ed20a426c29b2edb5425a4": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/forfeit_lost_compressed.rs",
+      "line": 18,
+      "match": ".bump)"
+    },
+    "ab81ebced948fb7e1a57f96bca11fc9f": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/kasor/src/instructions/forfeit_lost_compressed.rs",
+      "line": 20,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "151fa6735f73b057284001311a0a9da1": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/forfeit_lost_compressed.rs",
+      "line": 24,
       "match": ".bump,"
     },
     "fc5743d4bbe98ee4e3537f6da6db21a7": {
@@ -599,6 +785,18 @@
       "line": 20,
       "match": ".bump,"
     },
+    "7e3a4e2542f773d3c875cc750d773809": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/kasor/src/instructions/reclaim_compressed.rs",
+      "line": 23,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "ca1d2b2ed55b0db9ab94b54199969bcd": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/reclaim_compressed.rs",
+      "line": 27,
+      "match": ".bump,"
+    },
     "6b3616c7873ac0a0f9acf0db23a3fbf5": {
       "rule": "sol_011_close_attr",
       "file": "programs/kasor/src/instructions/reclaim_legacy.rs",
@@ -657,6 +855,24 @@
       "rule": "sol_016_bump_field_read",
       "file": "programs/kasor/src/instructions/settle.rs",
       "line": 24,
+      "match": ".bump,"
+    },
+    "017de0d6547fb40e7e389518e53444fd": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/settle_compressed.rs",
+      "line": 23,
+      "match": ".bump)"
+    },
+    "1753f5ac8d0e2f882af6e21639a2ff7f": {
+      "rule": "sol_011_close_attr",
+      "file": "programs/kasor/src/instructions/settle_compressed.rs",
+      "line": 25,
+      "match": "#[account(\n        mut,\n        close ="
+    },
+    "f42c99d66118709cbc61a4b02e1e4b91": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/settle_compressed.rs",
+      "line": 29,
       "match": ".bump,"
     },
     "f54b364601c97a997e1ef5c311a79416": {
@@ -766,6 +982,36 @@
       "file": "programs/kasor/src/instructions/split_delivery.rs",
       "line": 418,
       "match": ".bump,"
+    },
+    "06a8c6ea16d3e0e1bcff9dafe3178b1b": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/split_delivery_compressed.rs",
+      "line": 26,
+      "match": ".bump)"
+    },
+    "2b5cc4bfe352f226f05831ad27c948dc": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/split_delivery_compressed.rs",
+      "line": 28,
+      "match": ".bump)"
+    },
+    "30f8cdab934d5c308ec4c099d3fb06fb": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/split_delivery_compressed.rs",
+      "line": 30,
+      "match": ".bump)"
+    },
+    "e4fff6571e82d55206e56af021f7b6cc": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/split_delivery_compressed.rs",
+      "line": 136,
+      "match": ".bump)"
+    },
+    "ad8d926f130edfa463ef8c2f9ec6ad06": {
+      "rule": "sol_016_bump_field_read",
+      "file": "programs/kasor/src/instructions/split_delivery_compressed.rs",
+      "line": 138,
+      "match": ".bump)"
     },
     "92499833ac3921ae97caf331cd2bb9d1": {
       "rule": "sol_006_raw_account_info",
@@ -1274,13 +1520,13 @@
     "37c561743f154d66bf1d8635587e4614": {
       "rule": "sol_014_unchecked_arithmetic",
       "file": "programs/kasor/src/state.rs",
-      "line": 204,
+      "line": 206,
       "match": "u64 = 5_000 * USDC;"
     },
     "33e926c15acd3048c35bc027fdaebeb6": {
       "rule": "sol_014_unchecked_arithmetic",
       "file": "programs/kasor/src/state.rs",
-      "line": 205,
+      "line": 207,
       "match": "u64 = 10_000 * USDC;"
     },
     "22c069fd7bf7b6f735df678a451a22a1": {
