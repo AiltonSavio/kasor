@@ -104,7 +104,7 @@ const NO_WAIT_MS = 400;
 const HAND_OVER_LIMIT_MS = 3_000;
 
 function borrowWaitReady(): boolean | undefined {
-  const real = document.querySelector<HTMLElement>(".card-wait:not(.arrival)");
+  const real = document.querySelector<HTMLElement>(".card-wait:not(.arrival):not(.card-wait-cover)");
   if (!real) return undefined;
   const faded =
     getComputedStyle(real).opacity === "1" && real.getAnimations().every((a) => a.playState === "finished");

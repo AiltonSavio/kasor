@@ -64,12 +64,15 @@ export function CardWait({
   actions,
   onLeave,
   arrival = false,
+  atOnce = false,
   ...shows
 }: Shows & {
   card: Card;
   actions: WaitAction[];
   onLeave?: () => void;
   arrival?: boolean;
+  /** Shown in place of the loading cover: no second fade in. */
+  atOnce?: boolean;
 }) {
   useFullScreenFlow("approval");
   const shown = shownOf(shows as Shows);
@@ -87,7 +90,7 @@ export function CardWait({
     <div
       ref={layer}
       tabIndex={-1}
-      className={`card-wait ${phase}${arrival ? " arrival" : ""}`}
+      className={`card-wait ${phase}${arrival ? " arrival" : ""}${atOnce ? " at-once" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={shown.label}

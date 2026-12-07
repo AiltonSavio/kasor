@@ -9,6 +9,7 @@ import type { PreflightAnswer, requestAttestedDraw } from "../draw";
 import type { DrawCheck, DrawCheckDeps, ShownDraw } from "../drawCheck";
 import type { FollowUpExternals } from "../followUps";
 import type { FollowUps, KeptAttempt, Network } from "../followUps/port";
+import { loadOnce } from "../loadOnce";
 import type { LoanRef } from "../loanRef";
 import { type CardStandard, fetchLoanForCard, type OpenLoan } from "../loans";
 import { keptCustodyQuoteExpiry, type QuoteClock, realClock } from "../quoteWait";
@@ -103,7 +104,6 @@ export function browserPorts(
   over: Partial<BorrowPorts> & { externals?: FollowUpExternals } = {},
 ): BorrowPorts {
   const clock = over.clock ?? realClock;
-  let adapters: Promise<FollowUps> | undefined;
   return {
     network: NETWORK,
     card: { read: (card, player) => fetchCardInfo(card, player), windowEnd, loan: fetchLoanForCard },
@@ -129,7 +129,7 @@ export function browserPorts(
     },
     receipts: { borrowed: (ref, signature) => saveLoanReceipt(ref, "borrow", signature) },
     clock,
-    followUps: () => (adapters ??= import("../followUps").then((m) => m.followUps(over.externals))),
+    followUps: loadOnce(() => import("../followUps").then((m) => m.followUps(over.externals))),
     ...over,
   };
 }
