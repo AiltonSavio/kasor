@@ -6,7 +6,7 @@ import {
   getProgramDerivedAddress,
   getU64Encoder,
 } from "@solana/kit";
-import type { CardNowArgs, CompressedLeafArgs } from "./generated";
+import type { CompressedLeafArgs, LeafNowArgs } from "./generated";
 
 export const BUBBLEGUM_PROGRAM_ADDRESS = address("BGUMAp9Gq7iTEuizy4pqaxsTyUCBK68MDfK752saRPUY");
 export const ACCOUNT_COMPRESSION_PROGRAM_ADDRESS = address("mcmt6YrQEMKw8Mw43FmpRLmf7BqRnFMKmAcbxE3xkAW");
@@ -199,7 +199,7 @@ export const NON_TRANSFERABLE_FLAG = 4;
 
 /**
  * A compressed Card the Custody can never move again, as `forfeit_lost_compressed` takes it: burned, owned by someone
- * else, or non-transferable. `now` is the leaf as the tree holds it, `root` the root its proof was read against and
+ * else, or non-transferable. `leafNow` is the leaf as the tree holds it, `root` the root its proof was read against and
  * `proof` the proof's nodes below the canopy, at index `nonce`.
  */
 export type LostCompressedCard = {
@@ -207,7 +207,7 @@ export type LostCompressedCard = {
   tree: Address;
   nonce: bigint;
   root: Uint8Array;
-  now: CardNowArgs;
+  leafNow: LeafNowArgs;
   proof: Address[];
 };
 
@@ -249,12 +249,12 @@ export function readLostCompressedCard(
     return undefined;
   }
   const proofNodes = (nodes as string[]).slice(0, shape.depth - shape.canopyDepth).map((n) => address(n));
-  const lost = (now: CardNowArgs): LostCompressedCard => ({
+  const lost = (leafNow: LeafNowArgs): LostCompressedCard => ({
     card: address(id),
     tree: address(tree),
     nonce: BigInt(nonce),
     root,
-    now,
+    leafNow,
     proof: proofNodes,
   });
   if (a.burnt === true) return leafHash.every((b) => b === 0) ? lost({ __kind: "Burned" }) : undefined;

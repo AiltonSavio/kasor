@@ -4,7 +4,7 @@
 use super::*;
 use anchor_lang::{InstructionData, ToAccountMetas};
 use anchor_spl::associated_token::get_associated_token_address;
-use kasor::compressed_asset::{CardNow, CompressedLeaf};
+use kasor::compressed_asset::{CompressedLeaf, LeafNow};
 use kasor::quote::{QuoteArgs, SaleQuote};
 use kasor::{accounts, instruction};
 use solana_sdk::{
@@ -380,16 +380,15 @@ impl CompressedSetup {
 
 impl CompressedSetup {
     /// The Card as the tree holds it now (the DAS API's `getAsset`), as `forfeit_lost_compressed` takes it.
-    pub fn now_held(&self) -> CardNow {
-        card_now(&self.card)
+    pub fn leaf_now(&self) -> LeafNow {
+        leaf_now_of(&self.card)
     }
 
     /// The moment a Forfeit of the Loan opens.
     pub fn open_forfeit(&mut self) {
         let l = self.loan().unwrap();
-        self.w
-            .h
-            .set_time(l.window_end.max(l.drawn_at + 259_200) + 604_800);
+        let start = kasor::rules::forfeit_start(l.window_end, l.drawn_at).unwrap();
+        self.w.h.set_time(start);
     }
 
     pub fn forfeit_lost_ix(
@@ -398,7 +397,7 @@ impl CompressedSetup {
         loan_number: u64,
         root: [u8; 32],
         nonce: u64,
-        now: CardNow,
+        leaf_now: LeafNow,
     ) -> Instruction {
         let c = &self.card;
         let player = self.player.pubkey();
@@ -427,7 +426,7 @@ impl CompressedSetup {
                 expected_loan_number: loan_number,
                 root,
                 nonce,
-                now,
+                leaf_now,
             }
             .data(),
         }
@@ -435,8 +434,8 @@ impl CompressedSetup {
 }
 
 /// Leaf `c` as `forfeit_lost_compressed` takes a Card that is not burned.
-pub fn card_now(c: &Cnft) -> CardNow {
-    CardNow::Leaf {
+pub fn leaf_now_of(c: &Cnft) -> LeafNow {
+    LeafNow::Leaf {
         owner: c.owner,
         delegate: c.delegate,
         data_hash: c.data_hash,

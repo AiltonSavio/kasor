@@ -354,7 +354,7 @@ export async function getForfeitLostCompressedInstructions(input: {
     expectedLoanNumber: input.expectedLoanNumber,
     root: lost.root,
     nonce: lost.nonce,
-    now: lost.now,
+    leafNow: lost.leafNow,
   });
   return [
     getSetComputeUnitLimitInstruction({

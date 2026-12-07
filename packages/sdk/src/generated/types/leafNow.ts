@@ -13,29 +13,29 @@ import { combineCodec, fixDecoderSize, fixEncoderSize, getAddressDecoder, getAdd
  * Custody can no longer move (`forfeit_lost_compressed`). Nothing here is trusted: account compression checks the node it
  * makes is the tree's.
  */
-export type CardNow = { __kind: "Burned" } | { __kind: "Leaf", owner: Address; delegate: Address; dataHash: ReadonlyUint8Array; creatorHash: ReadonlyUint8Array; collectionHash: ReadonlyUint8Array; assetDataHash: ReadonlyUint8Array; flags: number;  };
+export type LeafNow = { __kind: "Burned" } | { __kind: "Leaf", owner: Address; delegate: Address; dataHash: ReadonlyUint8Array; creatorHash: ReadonlyUint8Array; collectionHash: ReadonlyUint8Array; assetDataHash: ReadonlyUint8Array; flags: number;  };
 
-export type CardNowArgs = { __kind: "Burned" } | { __kind: "Leaf", owner: Address | HasAddress; delegate: Address | HasAddress; dataHash: ReadonlyUint8Array; creatorHash: ReadonlyUint8Array; collectionHash: ReadonlyUint8Array; assetDataHash: ReadonlyUint8Array; flags: number;  };
+export type LeafNowArgs = { __kind: "Burned" } | { __kind: "Leaf", owner: Address | HasAddress; delegate: Address | HasAddress; dataHash: ReadonlyUint8Array; creatorHash: ReadonlyUint8Array; collectionHash: ReadonlyUint8Array; assetDataHash: ReadonlyUint8Array; flags: number;  };
 
-export function getCardNowEncoder(): Encoder<CardNowArgs> {
+export function getLeafNowEncoder(): Encoder<LeafNowArgs> {
     return getDiscriminatedUnionEncoder([['Burned', getUnitEncoder()], ['Leaf', getStructEncoder([['owner', getAddressEncoder()], ['delegate', getAddressEncoder()], ['dataHash', fixEncoderSize(getBytesEncoder(), 32)], ['creatorHash', fixEncoderSize(getBytesEncoder(), 32)], ['collectionHash', fixEncoderSize(getBytesEncoder(), 32)], ['assetDataHash', fixEncoderSize(getBytesEncoder(), 32)], ['flags', getU8Encoder()]])]]);
 }
 
-export function getCardNowDecoder(): Decoder<CardNow> {
+export function getLeafNowDecoder(): Decoder<LeafNow> {
     return getDiscriminatedUnionDecoder([['Burned', getUnitDecoder()], ['Leaf', getStructDecoder([['owner', getAddressDecoder()], ['delegate', getAddressDecoder()], ['dataHash', fixDecoderSize(getBytesDecoder(), 32)], ['creatorHash', fixDecoderSize(getBytesDecoder(), 32)], ['collectionHash', fixDecoderSize(getBytesDecoder(), 32)], ['assetDataHash', fixDecoderSize(getBytesDecoder(), 32)], ['flags', getU8Decoder()]])]]);
 }
 
-export function getCardNowCodec(): Codec<CardNowArgs, CardNow> {
-    return combineCodec(getCardNowEncoder(), getCardNowDecoder());
+export function getLeafNowCodec(): Codec<LeafNowArgs, LeafNow> {
+    return combineCodec(getLeafNowEncoder(), getLeafNowDecoder());
 }
 
 // Data Enum Helpers.
-export function cardNow(kind: 'Burned'): GetDiscriminatedUnionVariant<CardNowArgs, '__kind', 'Burned'>;
-export function cardNow(kind: 'Leaf', data: GetDiscriminatedUnionVariantContent<CardNowArgs, '__kind', 'Leaf'>): GetDiscriminatedUnionVariant<CardNowArgs, '__kind', 'Leaf'>;
-export function cardNow<K extends CardNowArgs['__kind'], Data>(kind: K, data?: Data) {
+export function leafNow(kind: 'Burned'): GetDiscriminatedUnionVariant<LeafNowArgs, '__kind', 'Burned'>;
+export function leafNow(kind: 'Leaf', data: GetDiscriminatedUnionVariantContent<LeafNowArgs, '__kind', 'Leaf'>): GetDiscriminatedUnionVariant<LeafNowArgs, '__kind', 'Leaf'>;
+export function leafNow<K extends LeafNowArgs['__kind'], Data>(kind: K, data?: Data) {
   return Array.isArray(data) ? { __kind: kind, fields: data } : { __kind: kind, ...(data ?? {}) };
 }
 
-export function isCardNow<K extends CardNow['__kind']>(kind: K, value: CardNow): value is CardNow & { __kind: K } {
+export function isLeafNow<K extends LeafNow['__kind']>(kind: K, value: LeafNow): value is LeafNow & { __kind: K } {
   return value.__kind === kind;
 };

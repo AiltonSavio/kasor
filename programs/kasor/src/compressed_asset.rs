@@ -62,7 +62,7 @@ pub fn require_card_is_leaf(card: &Pubkey, tree: &Pubkey, leaf: &CompressedLeaf)
 /// Custody can no longer move (`forfeit_lost_compressed`). Nothing here is trusted: account compression checks the node it
 /// makes is the tree's.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CardNow {
+pub enum LeafNow {
     /// Burned: Bubblegum wrote an empty node in the leaf's place.
     Burned,
     /// The leaf's fields as the tree holds them.
@@ -198,7 +198,7 @@ pub fn require_card_lost<'info>(
     custody: &Pubkey,
     root: &[u8; 32],
     nonce: u64,
-    now: &CardNow,
+    leaf_now: &LeafNow,
 ) -> Result<Option<Pubkey>> {
     check_keys_eq!(
         asset_id(merkle_tree.key, nonce),
@@ -206,9 +206,9 @@ pub fn require_card_lost<'info>(
         KasorError::WrongCompressedCard
     );
     let index = u32::try_from(nonce).map_err(|_| fail(KasorError::LeafIndexNotNonce))?;
-    let (node, owner_now) = match now {
-        CardNow::Burned => ([0u8; 32], None),
-        CardNow::Leaf {
+    let (node, owner_now) = match leaf_now {
+        LeafNow::Burned => ([0u8; 32], None),
+        LeafNow::Leaf {
             owner,
             delegate,
             data_hash,

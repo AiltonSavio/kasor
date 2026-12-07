@@ -3029,10 +3029,10 @@
           "type": "u64"
         },
         {
-          "name": "now",
+          "name": "leaf_now",
           "type": {
             "defined": {
-              "name": "CardNow"
+              "name": "LeafNow"
             }
           }
         }
@@ -7322,75 +7322,6 @@
   ],
   "types": [
     {
-      "name": "CardNow",
-      "docs": [
-        "What the tree holds now at a compressed Card's leaf, read from the DAS API by whoever closes a Loan whose Card the",
-        "Custody can no longer move (`forfeit_lost_compressed`). Nothing here is trusted: account compression checks the node it",
-        "makes is the tree's."
-      ],
-      "type": {
-        "kind": "enum",
-        "variants": [
-          {
-            "name": "Burned"
-          },
-          {
-            "name": "Leaf",
-            "fields": [
-              {
-                "name": "owner",
-                "type": "pubkey"
-              },
-              {
-                "name": "delegate",
-                "type": "pubkey"
-              },
-              {
-                "name": "data_hash",
-                "type": {
-                  "array": [
-                    "u8",
-                    32
-                  ]
-                }
-              },
-              {
-                "name": "creator_hash",
-                "type": {
-                  "array": [
-                    "u8",
-                    32
-                  ]
-                }
-              },
-              {
-                "name": "collection_hash",
-                "type": {
-                  "array": [
-                    "u8",
-                    32
-                  ]
-                }
-              },
-              {
-                "name": "asset_data_hash",
-                "type": {
-                  "array": [
-                    "u8",
-                    32
-                  ]
-                }
-              },
-              {
-                "name": "flags",
-                "type": "u8"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
       "name": "Claimed",
       "docs": [
         "The Player moved the whole balance of their Claim account to an account of their own."
@@ -7623,6 +7554,75 @@
           {
             "name": "remaining",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LeafNow",
+      "docs": [
+        "What the tree holds now at a compressed Card's leaf, read from the DAS API by whoever closes a Loan whose Card the",
+        "Custody can no longer move (`forfeit_lost_compressed`). Nothing here is trusted: account compression checks the node it",
+        "makes is the tree's."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Burned"
+          },
+          {
+            "name": "Leaf",
+            "fields": [
+              {
+                "name": "owner",
+                "type": "pubkey"
+              },
+              {
+                "name": "delegate",
+                "type": "pubkey"
+              },
+              {
+                "name": "data_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "creator_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "collection_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "asset_data_hash",
+                "type": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              },
+              {
+                "name": "flags",
+                "type": "u8"
+              }
+            ]
           }
         ]
       }

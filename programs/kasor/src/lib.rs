@@ -15,7 +15,7 @@ pub mod rules;
 pub mod state;
 pub mod tokens;
 
-use compressed_asset::{CardNow, CompressedLeaf};
+use compressed_asset::{CompressedLeaf, LeafNow};
 use instructions::*;
 use quote::{QuoteArgs, SaleQuote};
 use state::{Limits, SplitSettings, SplitTerms};
@@ -278,14 +278,14 @@ pub mod kasor {
         expected_loan_number: u64,
         root: [u8; 32],
         nonce: u64,
-        now: CardNow,
+        leaf_now: LeafNow,
     ) -> Result<()> {
         instructions::forfeit_lost_compressed::forfeit_lost_compressed_handler(
             ctx,
             expected_loan_number,
             root,
             nonce,
-            now,
+            leaf_now,
         )
     }
 

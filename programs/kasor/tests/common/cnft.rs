@@ -352,9 +352,9 @@ fn lock_compressed(h: &mut Harness, delegate: &Keypair, card: &Cnft, how: &str, 
     }
 }
 
-/// Bubblegum's leaf flags: frozen by the collection's permanent freeze delegate, and non-transferable for good.
+/// Bubblegum's leaf flag for a freeze by the collection's permanent freeze delegate.
 pub const PERMANENTLY_FROZEN: u8 = 2;
-pub const NON_TRANSFERABLE: u8 = 4;
+pub use kasor::compressed_asset::NON_TRANSFERABLE;
 
 /// Whether `who` owns the leaf now: only then does a transfer naming `who` as its owner verify against the tree. The
 /// check moves nothing: the delegate's transfer from `who` to `who` is only simulated.

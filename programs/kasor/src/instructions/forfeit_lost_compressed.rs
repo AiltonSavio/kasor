@@ -1,4 +1,4 @@
-use crate::compressed_asset::{require_card_lost, CardNow, ACCOUNT_COMPRESSION};
+use crate::compressed_asset::{require_card_lost, LeafNow, ACCOUNT_COMPRESSION};
 use crate::engine::{self, SweepParts};
 use crate::errors::{check, KasorError};
 use crate::events::LostCardForfeited;
@@ -59,14 +59,14 @@ pub struct ForfeitLostCompressed<'info> {
 /// Closes a Loan whose compressed Card the Custody can never move again (`require_card_lost`). Reclaim, Settle and
 /// Forfeit all need the Custody to move the Card, so without this the Loan would stay open, its principal lent for good
 /// and the Card's Loan address taken. A Drawn Loan closes once a Forfeit would open, with a Forfeit's books; one never
-/// drawn closes at once, having lent nothing. `root`, `nonce` and `now` are the leaf as the DAS API reads it; the
+/// drawn closes at once, having lent nothing. `root`, `nonce` and `leaf_now` are the leaf as the DAS API reads it; the
 /// remaining accounts are its proof's nodes, from the leaf up.
 pub fn forfeit_lost_compressed_handler<'info>(
     ctx: Context<'_, '_, 'info, 'info, ForfeitLostCompressed<'info>>,
     expected_loan_number: u64,
     root: [u8; 32],
     nonce: u64,
-    now: CardNow,
+    leaf_now: LeafNow,
 ) -> Result<()> {
     let a = &ctx.accounts;
     engine::require_standard(&a.loan, STANDARD_COMPRESSED)?;
@@ -88,7 +88,7 @@ pub fn forfeit_lost_compressed_handler<'info>(
         &a.custody.key(),
         &root,
         nonce,
-        &now,
+        &leaf_now,
     )?;
 
     let seeds: &[&[u8]] = &[CUSTODY_SEED, card.as_ref(), &[a.loan.custody_bump]];
