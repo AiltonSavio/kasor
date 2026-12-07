@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { closesCountdown } from "@/lib/pm/bets";
 import { MARKET_CHIPS, type MarketCategory, type MarketChip, marketDisplay } from "@/lib/pm/display";
 import { type Market, type PmSide, sidePrice, yesPrice } from "@/lib/pm/market";
@@ -101,6 +102,33 @@ export function MarketChips({
   );
 }
 
+export function MarketCardFace({
+  title,
+  category,
+  art,
+  venue,
+  end,
+  now,
+}: {
+  title: string;
+  category: MarketCategory;
+  art: string;
+  venue?: ReactNode;
+  end: number;
+  now: number;
+}) {
+  return (
+    <>
+      <MarketPicture category={category} art={art} />
+      <span className="mk-title">
+        {venue}
+        {title}
+      </span>
+      <span className="mk-meta">Closes in {closesCountdown(end, now)}</span>
+    </>
+  );
+}
+
 /** A market as a card. It links to the market's screen, or with `onOpen` (the trade ticket) chooses it in place. */
 export function MarketCard({
   market,
@@ -119,14 +147,14 @@ export function MarketCard({
   const yes = yesPrice(market, now);
   const path = marketPath(market.market);
   const face = (
-    <>
-      <MarketPicture category={category} art={art} />
-      <span className="mk-title">
-        {market.outside && <VenueChip />}
-        {short}
-      </span>
-      <span className="mk-meta">Closes in {closesCountdown(market.end, now)}</span>
-    </>
+    <MarketCardFace
+      title={short}
+      category={category}
+      art={art}
+      venue={market.outside && <VenueChip />}
+      end={market.end}
+      now={now}
+    />
   );
   return (
     <li className={lead ? "mk lead" : "mk"}>

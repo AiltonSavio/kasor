@@ -17,6 +17,8 @@ export const SHOWN_FOR = {
   /** The Config's limits come with the Pool's funds and what is lent, which every Loan moves. */
   loanLimits: 60_000,
   /** The World preview's markets and a pack's filling splits, at the pace they were polled before. */
+  /** Jupiter caches its event list on the server for one minute. */
+  jupiterEvents: 60_000,
   worldMarkets: 30_000,
   /** The result of a World preview market a wallet bet on, until it is decided. */
   worldResults: 60_000,
