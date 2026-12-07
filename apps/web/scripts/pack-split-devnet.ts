@@ -1,5 +1,5 @@
 //   SERVER_KEY_FILE=<server key> ANA_KEY_FILE=<key> BEN_KEY_FILE=<key> STATE_DIR=<dir for the records and the table> \
-//     [MACHINE=pokemon_25] [QUESTION=gen1] [ANA_ANSWER=0] [MORE_KEY_FILES=<key>,<key>] [BASE_URL=http://localhost:<port>] \
+//     [MACHINE=pokemon_25] [QUESTION=rarity] [ANA_ANSWER=0] [MORE_KEY_FILES=<key>,<key>] [BASE_URL=http://localhost:<port>] \
 //     pnpm --filter @kasor/web pack-split-devnet
 // A question with more than two answers needs a key in MORE_KEY_FILES for each answer past Ana's and Ben's.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ import {
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { PublicKey } from "@solana/web3.js";
-import { COLLECTION } from "../src/lib/config";
+import { COLLECTION, NETWORKS } from "../src/lib/config";
 import { parseMachines } from "../src/lib/packs";
 import { splitChain } from "../src/server/packSplit/chain";
 import { mainnetPulls } from "../src/server/packSplit/feed";
@@ -42,7 +42,7 @@ import { splitRecords } from "../src/server/packSplit/records";
 import { holdRunnerLock } from "../src/server/packSplit/runtime";
 import { splitHandoverShare } from "../src/server/packCoreVerdicts";
 import { createSplitRunner } from "../src/server/packSplit/runner";
-import { collectorCrypt } from "../src/server/purchases/clients";
+import { cardRecord, collectorCrypt } from "../src/server/purchases/clients";
 
 const CC_API = "https://dev-gacha.collectorcrypt.com";
 const rpcUrl = process.env.RPC ?? "https://api.devnet.solana.com";
@@ -68,7 +68,7 @@ const more = await Promise.all(
 );
 const stateDir = required("STATE_DIR");
 const machine = process.env.MACHINE ?? "pokemon_25";
-const question = (process.env.QUESTION ?? "gen1") as QuestionId;
+const question = (process.env.QUESTION ?? "rarity") as QuestionId;
 const anaAnswer = Number(process.env.ANA_ANSWER ?? 0);
 const records = splitRecords(join(stateDir, "records.jsonl"));
 
@@ -232,6 +232,7 @@ const runner = createSplitRunner({
       });
       return { status: res.status, body: await res.json().catch(() => ({})) };
     },
+    population: cardRecord(NETWORKS.devnet.marketApi),
   },
   chain: {
     splits: async () => (await chain.splits()).filter((s) => s.address === split),

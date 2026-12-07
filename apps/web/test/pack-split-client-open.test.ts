@@ -1,0 +1,49 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ANSWERS_CHANGED, prepareOpenSplit } from "../src/lib/packSplit/client";
+
+const wallet = { name: "Demo", address: "11111111111111111111111111111111" } as never;
+const RARITY = [
+  "Common: 7,500+ copies",
+  "Uncommon: 2,000 to 7,499 copies",
+  "Scarce: 300 to 1,999 copies",
+  "Rare: under 300 copies or no count",
+];
+
+function serverSigns(answers: string[]) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ok: true,
+        transaction: "dHg=",
+        lastValidBlockHeight: "200",
+        split: "S",
+        answers,
+        prices: answers.map(() => "12500000"),
+      }),
+    ),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("opening a split the Player chose from the price list", () => {
+  it("prepares the open when the answer still reads as the Player saw it", async () => {
+    serverSigns(RARITY);
+    const input = { machine: "eipokemon_50", question: "rarity", answer: 1, label: RARITY[1] } as const;
+    expect((await prepareOpenSplit(wallet, input)).price).toBe(12_500_000n);
+  });
+
+  it("refuses to sign when the stock was read again and the same place now means other copies", async () => {
+    serverSigns([
+      "Common: 5,000+ copies",
+      "Uncommon: 750 to 4,999 copies",
+      "Scarce: 75 to 749 copies",
+      "Rare: under 75 copies or no count",
+    ]);
+    const input = { machine: "eipokemon_50", question: "rarity", answer: 1, label: RARITY[1] } as const;
+    await expect(prepareOpenSplit(wallet, input)).rejects.toThrow(ANSWERS_CHANGED);
+  });
+});

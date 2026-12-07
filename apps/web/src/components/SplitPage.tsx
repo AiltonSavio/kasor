@@ -5,6 +5,7 @@ import { formatDeadline } from "@/lib/borrow";
 import { loadCardInfo } from "@/lib/cardData";
 import type { CardInfo } from "@/lib/cardInfo";
 import { hexToRgb } from "@/lib/carousel";
+import { usePackList } from "@/lib/data/packs";
 import { joinSplitWithWallet } from "@/lib/packSplit/client";
 import { getSplit } from "@/lib/packSplit/reads";
 import type { SplitSummary } from "@/lib/packSplit/types";
@@ -20,9 +21,9 @@ import {
   splitScreen,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
-import { readPacks } from "@/lib/readPacks";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
+import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";
@@ -51,7 +52,6 @@ const MONEY_BACK: Partial<Record<SplitStage, string>> = {
 export function SplitPage({ split: address }: { split: string }) {
   const { wallet, openConnect } = useWallet();
   const [split, setSplit] = useState<SplitSummary | null>();
-  const [pack, setPack] = useState<Pack>();
   const [card, setCard] = useState<CardInfo>();
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [busy, setBusy] = useState<number>();
@@ -83,13 +83,7 @@ export function SplitPage({ split: address }: { split: string }) {
   }, [address, ended]);
 
   const machine = split?.machine;
-  useEffect(() => {
-    if (!machine) return;
-    void readPacks().then(
-      (packs) => setPack(packs.find((p) => p.code === machine)),
-      () => undefined,
-    );
-  }, [machine]);
+  const pack = usePackList().packs?.find((p) => p.code === machine);
 
   const decided = screen?.card;
   useEffect(() => {
@@ -390,7 +384,7 @@ function SeatTile({
   const price = formatPrice(BigInt(seat.price));
   const body = (
     <>
-      <span className="split-seat-label">{seat.label}</span>
+      <AnswerLabel className="split-seat-label" label={seat.label} />
       {seat.holder ? (
         <span className="split-seat-holder">
           <SplitIcon name="check" size={16} />

@@ -3,8 +3,8 @@
 // nothing inside can be focused in is out of reach of a keyboard: axe's scrollable-region-focusable on step 5 at 360x640
 // (ui-baseline, 2026-11-29). The body takes focus itself, only while it scrolls, between the X and Next.
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("../src/lib/chain", () => ({ readLimits: () => new Promise(() => {}) }));
 const { GuideStory } = await import("../src/components/GuideStory");

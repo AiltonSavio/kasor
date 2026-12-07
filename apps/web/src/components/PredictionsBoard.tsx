@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useMarkets } from "@/lib/data/markets";
 import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
 import { Button, buttonClass } from "./Button";
@@ -8,7 +9,7 @@ import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
 import { MarketCardSkeleton } from "./MarketListSkeleton";
 import { NoMarkets } from "./NoMarkets";
 import { Segmented } from "./Segmented";
-import { useMarkets, useSecondTick } from "./useMarkets";
+import { useSecondTick } from "./useSecondTick";
 
 export type PredictionsView = "markets" | "positions";
 

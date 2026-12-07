@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoot, withData } from "./helpers/dataRoot";
 
 const NAMES = {
   product: "Kasor",
@@ -58,7 +58,7 @@ describe("a mainnet build", () => {
     });
     const page = await import("../src/app/terms/page");
     expect(page.revalidate).toBeGreaterThan(0);
-    const html = words(renderToStaticMarkup(await page.default()));
+    const html = words(renderToStaticMarkup(withData(await page.default())));
     expect(html).toContain("at most 95% of the buyback price");
     expect(html).toContain("A fee of 0.5% of the amount you borrow");
     expect(html).toContain("A Loan is capped at $50 and all Loans together at $200.");
@@ -67,7 +67,7 @@ describe("a mainnet build", () => {
   it("the Terms page keeps mainnet's declared Config when the read fails", async () => {
     read = () => Promise.reject(new Error("The Config could not be read"));
     const page = await import("../src/app/terms/page");
-    const html = words(renderToStaticMarkup(await page.default()));
+    const html = words(renderToStaticMarkup(withData(await page.default())));
     expect(html).toContain("at most 90% of the buyback price");
     expect(html).toContain("A Loan is capped at $35 and all Loans together at $100.");
   });

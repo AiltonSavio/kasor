@@ -16,7 +16,7 @@ vi.mock("../src/components/HomeMarkets", () => ({ HomeMarkets: () => null }));
 vi.mock("../src/components/PackFacts", () => ({ PackFacts: () => null }));
 vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
 vi.mock("../src/components/SplitCard", () => ({ SplitCard: () => null }));
-vi.mock("../src/lib/packSplit/useSplitQuestions", () => ({ useSplitQuestions: () => [] }));
+vi.mock("../src/lib/data/packPages", () => ({ useSplitQuestions: () => [] }));
 vi.mock("../src/components/PackChips", () => ({ PackChips: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

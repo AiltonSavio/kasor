@@ -175,15 +175,98 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
       return from + 2 < all.length ? { nfts, next: String(from + 2) } : { nfts };
     };
 
+  /** The tallies of Cards with no name, year or count: every fact files them under its catch-all key. */
+  const blank = (n: number, cents: number) => ({
+    population: { none: [n, cents] },
+    types: { single: [n, cents] },
+    region: { "johto-sinnoh": [n, cents] },
+    family: { grass: [n, cents] },
+    crew: { other: [n, cents] },
+    role: { casters: [n, cents] },
+    year: { none: [n, cents] },
+  });
+
   it("counts each tier's Cards over every page and averages their insured value", async () => {
     expect(await readPackStock(SMALL, pageOf(listing), "2026-12-05")).toEqual({
       date: "2026-12-05",
       tiers: [
-        { n: 3, from: 12.5, meanCents: 2000, categories: {} },
-        { n: 1, from: 25, meanCents: 3000, categories: {} },
-        { n: 1, from: 50, meanCents: 6000, categories: {} },
-        { n: 1, from: 125, meanCents: 20000, categories: {} },
+        {
+          n: 3,
+          from: 12.5,
+          meanCents: 2000,
+          categories: {},
+          tallies: blank(3, 6000),
+        },
+        {
+          n: 1,
+          from: 25,
+          meanCents: 3000,
+          categories: {},
+          tallies: blank(1, 3000),
+        },
+        {
+          n: 1,
+          from: 50,
+          meanCents: 6000,
+          categories: {},
+          tallies: blank(1, 6000),
+        },
+        {
+          n: 1,
+          from: 125,
+          meanCents: 20000,
+          categories: {},
+          tallies: blank(1, 20000),
+        },
       ],
+    });
+  });
+
+  it("tallies each tier's Cards and value by graded population, from the cut at or below it, and by single or dual type", async () => {
+    const row = (value: number, gradePopulation: number | null, description: string) => ({
+      insured_value: String(value),
+      rarity: "common",
+      gradePopulation,
+      description,
+      attributes: [{ trait_type: "Category", value: "Pokemon" }],
+    });
+    const common = [
+      row(18, 11_760, "2023 #25 Pikachu PSA 10 Crown Zenith"),
+      row(20, 7_500, "1999 #4 Charizard-Holo PSA 9 Base Set"),
+      row(22, 299, "2021 #94 Gengar V PSA 10 Fusion Strike"),
+      row(24, null, "2022 #189 Professor's Research CGC 9.5 Astral Radiance"),
+      row(13, 0, "2024 #1 Pikachu PSA 10 Promo"),
+    ];
+    const pack = {
+      ...SMALL,
+      ev: 0.75 * 19.4 + 0.2 * 30 + 0.04 * 60 + 0.01 * 200,
+      tiers: SMALL.tiers.map((t) => (t.key === "common" ? { ...t, stock: 5 } : t)),
+    } as Pack;
+    const pages = async (_code: string, tier: string): Promise<StockPage> =>
+      tier === "common"
+        ? { nfts: common }
+        : { nfts: (listing[tier] ?? []).map((v) => ({ insured_value: String(v), rarity: tier })) };
+
+    const stock = await readPackStock(pack, pages, "2026-12-07");
+    if (typeof stock === "string") throw new Error(stock);
+    expect(stock.tiers[0]?.tallies?.population).toEqual({
+      "10000": [1, 1800],
+      "7500": [1, 2000],
+      "250": [1, 2200],
+      none: [1, 2400],
+      "0": [1, 1300],
+    });
+    expect(stock.tiers[0]?.tallies?.types).toEqual({ single: [3, 5500], dual: [2, 4200] });
+    expect(stock.tiers[0]?.tallies?.region).toEqual({
+      kanto: [4, 7300],
+      "johto-sinnoh": [1, 2400],
+    });
+    expect(stock.tiers[0]?.tallies?.year).toEqual({
+      "2023": [1, 1800],
+      "1999": [1, 2000],
+      "2021": [1, 2200],
+      "2022": [1, 2400],
+      "2024": [1, 1300],
     });
   });
 
@@ -234,10 +317,25 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
     ]);
   });
 
+  it("takes a listing a few Cards off the count the pack states (Collector Crypt's listing lags it), counting what it lists", async () => {
+    const lagging = {
+      ...SMALL,
+      tiers: SMALL.tiers.map((t) => (t.key === "common" ? { ...t, stock: 60 } : t)),
+    } as Pack;
+    const commons = Array.from({ length: 58 }, () => 20);
+    const stock = await readPackStock(lagging, pageOf({ ...listing, common: commons }), "2026-12-07");
+    if (typeof stock === "string") throw new Error(stock);
+    expect(stock.tiers[0]?.n).toBe(58);
+  });
+
   it("says why instead when the listing disagrees with what the pack states", async () => {
-    expect(await readPackStock(SMALL, pageOf({ ...listing, common: [18, 20] }), "d")).toBe(
-      "common lists 2 Cards, the pack states 3",
-    );
+    const sixty = {
+      ...SMALL,
+      tiers: SMALL.tiers.map((t) => (t.key === "common" ? { ...t, stock: 60 } : t)),
+    } as Pack;
+    expect(
+      await readPackStock(sixty, pageOf({ ...listing, common: Array.from({ length: 56 }, () => 20) }), "d"),
+    ).toBe("common lists 56 Cards, the pack states 60");
     expect(await readPackStock(SMALL, pageOf({ ...listing, common: [18, 20, 26] }), "d")).toBe(
       "1 common Cards are outside the tier's range",
     );

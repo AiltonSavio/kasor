@@ -2,17 +2,22 @@
 
 import { useEffect, useReducer } from "react";
 import { accountMenuReducer, COPIED_MS, copyAddress, initialMenu } from "@/lib/accountMenu";
+import { useUsdcBalance } from "@/lib/data/wallet";
 import { formatUsdc } from "@/lib/money";
 import { AccountHead } from "./AccountHead";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Num } from "./Num";
-import { MAINNET, useFunds } from "./useFunds";
+import { BALANCE_UNREAD, MAINNET, useFunds } from "./useFunds";
 import { useWallet } from "./WalletContext";
 
 export function AccountDialog() {
   const { wallet, chooseWallet, accountOpen, accountShowsAddress, closeAccount } = useWallet();
-  const { balance, busy, error, starter, faucet, fundingAction, faucetAmount } = useFunds(accountOpen);
+  const funds = useFunds(accountOpen);
+  const { busy, starter, faucet, fundingAction, faucetAmount } = funds;
+  const usdc = useUsdcBalance(wallet?.address, accountOpen);
+  const balance = usdc.balance;
+  const error = funds.error ?? (usdc.failed ? BALANCE_UNREAD : undefined);
   const [menu, dispatch] = useReducer(accountMenuReducer, initialMenu);
 
   useEffect(() => {

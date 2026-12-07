@@ -10303,6 +10303,15 @@ html[data-unpinned] .tabbar {
   color: var(--brass-pale);
 }
 
+.answer-detail {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--steel);
+}
+
 .split-answer-label {
   grid-column: 2;
   font-family: var(--font-display);

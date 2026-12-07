@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PackScreen } from "../src/components/PackScreen";
 import { type EntranceState, nextEntrance } from "../src/lib/packInfoEntrance";
 import type { Pack } from "../src/lib/packs";
+import { withData } from "./helpers/dataRoot";
 
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
@@ -40,21 +41,23 @@ describe("the first screen's pack info", () => {
   it("is drawn still on the first render, so no slide follows the skeleton", () => {
     const pack = { code: "pokemon_100", name: "Pokémon Sea Arch" } as unknown as Pack;
     const html = renderToStaticMarkup(
-      <PackScreen
-        packs={[pack]}
-        total={1}
-        chips={[]}
-        chip="all"
-        onChip={() => undefined}
-        packsError={false}
-        onRetryPacks={() => undefined}
-        index={0}
-        onIndex={() => undefined}
-        onOpen={() => undefined}
-        collect={null}
-        rip={{ label: "Rip", disabled: false, onRip: () => undefined }}
-        leaving={false}
-      />,
+      withData(
+        <PackScreen
+          packs={[pack]}
+          total={1}
+          chips={[]}
+          chip="all"
+          onChip={() => undefined}
+          packsError={false}
+          onRetryPacks={() => undefined}
+          index={0}
+          onIndex={() => undefined}
+          onOpen={() => undefined}
+          collect={null}
+          rip={{ label: "Rip", disabled: false, onRip: () => undefined }}
+          leaving={false}
+        />,
+      ),
     );
     expect(html).toContain('class="pack-info still"');
   });

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { act, type ComponentProps, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PmMarkets } from "../src/components/PmMarkets";
 import type { Market } from "../src/lib/pm/market";
 import { defaultPredictions } from "../src/lib/ticketAddress";
+import { createRoot, type Root, withData } from "./helpers/dataRoot";
 
 const market: Market = {
   title: "Will it be even?",
@@ -37,12 +37,14 @@ const props: Props = {
 };
 function renderTerms(deadline: bigint) {
   const html = renderToStaticMarkup(
-    <PmMarkets
-      {...props}
-      deadline={deadline}
-      fixture={[market]}
-      selection={{ tab: "predictions", market: "even", side: "yes" }}
-    />,
+    withData(
+      <PmMarkets
+        {...props}
+        deadline={deadline}
+        fixture={[market]}
+        selection={{ tab: "predictions", market: "even", side: "yes" }}
+      />,
+    ),
   );
   const div = document.createElement("div");
   div.innerHTML = html;
@@ -155,7 +157,7 @@ describe("the pm-AMM prediction ticket", () => {
     await act(async () => root.render(<Ticket />));
     await click(market.title);
     await click("Yes");
-    await act(async () => vi.advanceTimersByTimeAsync(10000));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(node.querySelector("h2")?.textContent).toBe(market.title);
     expect(node.querySelector<HTMLButtonElement>(".place-bet")?.disabled).toBe(true);
     await click("Try again");
@@ -178,7 +180,7 @@ describe("the pm-AMM prediction ticket", () => {
     expect(node.textContent).toContain("Place bet · $1");
     const selected = () => node.querySelector('[aria-pressed="true"]')?.textContent;
     const before = selected();
-    await act(async () => vi.advanceTimersByTimeAsync(10000));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(node.querySelector("h2")?.textContent).toBe(market.title);
     expect(selected()).toMatch(/^No/);
     expect(selected()).not.toBe(before);
@@ -186,7 +188,7 @@ describe("the pm-AMM prediction ticket", () => {
     expect(props.onBuy).toHaveBeenCalledWith(
       expect.objectContaining({ market: "even", side: "no", minimum: expect.any(Number) }),
     );
-    await act(async () => vi.advanceTimersByTimeAsync(10000));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(node.textContent).toContain("Your selected market has closed.");
     expect(node.textContent).toContain(other.title);
     expect(node.textContent).not.toContain("Place bet");
@@ -204,7 +206,7 @@ describe("the pm-AMM prediction ticket", () => {
     expect(props.onBuy).toHaveBeenCalledTimes(1);
     expect(props.onBuy).toHaveBeenCalledWith(expect.objectContaining({ market: "even", side: "no" }));
     expect(used).toHaveBeenCalledTimes(1);
-    await act(async () => vi.advanceTimersByTimeAsync(10000));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(props.onBuy).toHaveBeenCalledTimes(1);
   });
   it("hands the ticket over without placing when the amount changed or the market is gone", async () => {

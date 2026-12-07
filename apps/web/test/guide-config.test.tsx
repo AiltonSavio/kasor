@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 let answer: () => Promise<unknown>;
 vi.mock("../src/lib/chain", () => ({ readLimits: () => answer() }));

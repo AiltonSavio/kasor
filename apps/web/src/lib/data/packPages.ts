@@ -1,0 +1,49 @@
+"use client";
+
+import { infiniteQueryOptions, queryOptions, useQuery } from "@tanstack/react-query";
+import { getSplitPrices } from "../packSplit/reads";
+import type { QuestionPrices } from "../packSplit/types";
+import { SHOWN_FOR } from "./client";
+
+export type PackCardItem = {
+  address: string;
+  name: string;
+  fullName?: string;
+  image?: string;
+  insuredValue?: number;
+  tier?: string;
+  at?: string;
+};
+export type PackCardPage = { items: PackCardItem[]; nextCursor?: string };
+export type PackView = "cards" | "pulls";
+
+/** A pack's Cards or its latest pulls, a page at a time. The pack screen's grid and its Split card share the first page. */
+export const packPagesRead = (code: string, view: PackView) =>
+  infiniteQueryOptions({
+    queryKey: ["pack", code, view],
+    queryFn: async ({ pageParam }): Promise<PackCardPage> => {
+      const qs = new URLSearchParams({ view });
+      if (pageParam) qs.set("cursor", pageParam);
+      const res = await fetch(`/api/packs/${encodeURIComponent(code)}?${qs}`, { cache: "no-cache" });
+      if (!res.ok) throw new Error(`pack page answered ${res.status}`);
+      return (await res.json()) as PackCardPage;
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor,
+    staleTime: SHOWN_FOR.packPage,
+  });
+
+/** A pack's Pack Split questions with their prices. */
+export const splitPricesRead = (code: string | undefined) =>
+  queryOptions({
+    queryKey: ["split-prices", code],
+    queryFn: (): Promise<QuestionPrices[]> => getSplitPrices(code ?? ""),
+    enabled: code !== undefined,
+    staleTime: SHOWN_FOR.splitPrices,
+  });
+
+/** Undefined while read; a pack whose prices could not be read offers none, and is asked again when next shown. */
+export function useSplitQuestions(code: string | undefined): QuestionPrices[] | undefined {
+  const read = useQuery(splitPricesRead(code));
+  return read.data ?? (read.isError ? [] : undefined);
+}

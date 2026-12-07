@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  answerParts,
   formatPrice,
   formatWait,
   MISSING_AFTER_MS,
@@ -146,5 +147,15 @@ describe("a split's page while its split is not on the server's list", () => {
 
   it("says it could not be found once the wait is over", () => {
     expect(splitMissing(MISSING_AFTER_MS)).toBe("missing");
+  });
+});
+
+describe("an answer's label", () => {
+  it("reads as the seat's name, with what it covers after the colon under it", () => {
+    expect(answerParts("Rare: under 300 copies or no count")).toEqual({
+      name: "Rare",
+      detail: "under 300 copies or no count",
+    });
+    expect(answerParts("PSA 10")).toEqual({ name: "PSA 10" });
   });
 });

@@ -1,7 +1,9 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import type { Wallet } from "@wallet-standard/base";
 import { useCallback, useEffect, useState } from "react";
+import { solRead, usdcRead } from "@/lib/data/wallet";
 import { connectDevWallet, DEV_WALLET_ENABLED } from "@/lib/wallet/dev";
 import { MOBILE_WALLET_NAME, phoneWalletPromptsClosed } from "@/lib/wallet/phone";
 import { connectSheet, walletRows } from "@/lib/wallet/rows";
@@ -22,6 +24,7 @@ export function ConnectDialog() {
     setStarterFor,
     refuseStarter,
   } = useWallet();
+  const data = useQueryClient();
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [devAvailable, setDevAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,8 +79,11 @@ export function ConnectDialog() {
       const demo = await openDemoWallet();
       chooseWallet(demo);
       setStarterFor(demo.address);
-      const { usdcBalance, solBalance } = await import("@/lib/chain");
-      const [usdc, lamports] = await Promise.all([usdcBalance(demo.address), solBalance(demo.address)]);
+      // Read fresh, not from a held copy: this decides whether to ask for starter funds.
+      const [usdc, lamports] = await Promise.all([
+        data.fetchQuery({ ...usdcRead(demo.address), staleTime: 0 }),
+        data.fetchQuery({ ...solRead(demo.address), staleTime: 0 }),
+      ]);
       if (usdc === 0n && lamports === 0n) {
         const { requestStarterFunds } = await import("@/lib/drip");
         const r = await requestStarterFunds(demo.address);
@@ -96,7 +102,7 @@ export function ConnectDialog() {
     } finally {
       setBusy(false);
     }
-  }, [chooseWallet, notifyFunded, setStarterFor, refuseStarter]);
+  }, [chooseWallet, notifyFunded, setStarterFor, refuseStarter, data]);
 
   const rows = walletRows({
     detected: wallets.map((w) => ({ name: w.name, icon: w.icon })),

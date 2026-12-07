@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackScreen, type PackScreenProps } from "../src/components/PackScreen";
 import type { Pack } from "../src/lib/packs";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("../src/components/PackCarousel", () => ({ PackCarousel: () => null }));

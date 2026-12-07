@@ -5,11 +5,11 @@ import { DatabaseSync } from "node:sqlite";
 import { fetchSplitConfig, findSplitConfigPda } from "@kasor/sdk";
 import { address, createKeyPairSignerFromBytes, createSolanaRpc } from "@solana/kit";
 import { rpc } from "@/lib/chain";
-import { CC_API, COLLECTION, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
+import { CC_API, COLLECTION, NET, NETWORK, serverRpcUrl, USDC_MINT } from "@/lib/config";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "@/lib/packSplit/types";
 import { splitHandoverShare } from "../packCoreVerdicts";
 import { openPacks } from "../packs";
-import { collectorCrypt } from "../purchases/clients";
+import { cardRecord, collectorCrypt } from "../purchases/clients";
 import { alertTo, every } from "../purchases/runtime";
 import { servedKeeper, serveStockFrom } from "../stockSource";
 import { splitChain } from "./chain";
@@ -186,6 +186,7 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
           });
           return { status: res.status, body: await res.json().catch(() => ({})) };
         },
+        population: cardRecord(NET.marketApi),
       },
       chain,
     });

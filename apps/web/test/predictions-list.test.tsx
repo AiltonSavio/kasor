@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarketFeed } from "../src/components/PredictionsBoard";
 import type { Market } from "../src/lib/pm/market";
 import { buildTitle } from "../src/lib/pm/rules";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const NOW = Date.UTC(2026, 11, 1, 15) / 1000;
 const market: Market = {

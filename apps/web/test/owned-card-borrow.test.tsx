@@ -1,17 +1,17 @@
 // @vitest-environment happy-dom
 import { act, StrictMode } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { FollowUp } from "../src/lib/followUps/port";
 import { markJustRipped } from "../src/lib/justRipped";
 import { ANA, fakePorts } from "./helpers/borrow-ports";
+import { createRoot, type Root } from "./helpers/dataRoot";
 import { currentAddress, navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
 // The screen's own neighbours stand in; the Borrow itself runs on in-memory ports (test/helpers/borrow-ports.ts).
 const hoisted = vi.hoisted(() => ({ signs: [] as ((bytes: Uint8Array) => void)[] }));
-vi.mock("../src/lib/usePurchases", () => ({
+vi.mock("../src/lib/data/purchases", () => ({
   usePurchases: () => ({ purchases: [{ card: { address: REVEAL.card.address, final: true } }] }),
 }));
 vi.mock("../src/lib/chain", async (importActual) => ({

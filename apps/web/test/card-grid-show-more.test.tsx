@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CardGrid } from "../src/components/CardGrid";
+import { createRoot } from "./helpers/dataRoot";
 
 const page = (n: number, next?: string) => ({
   items: Array.from({ length: 2 }, (_, i) => ({
