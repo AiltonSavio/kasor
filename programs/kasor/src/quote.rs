@@ -31,6 +31,28 @@ pub struct QuoteArgs {
     pub memo: String,
 }
 
+/// A Quote without its destination, which the instruction takes as an account instead: a compressed Card's Draw and Settle
+/// carry the leaf and its proof and have no room to name the destination twice.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Eq, Debug)]
+pub struct SaleQuote {
+    pub price: u64,
+    pub expires_at: i64,
+    pub quote_id: u64,
+    pub memo: String,
+}
+
+impl SaleQuote {
+    pub fn to_destination(self, destination_owner: Pubkey) -> QuoteArgs {
+        QuoteArgs {
+            price: self.price,
+            expires_at: self.expires_at,
+            quote_id: self.quote_id,
+            destination_owner,
+            memo: self.memo,
+        }
+    }
+}
+
 /// The 32 bytes Collector Crypt signs: SHA-256 of the prefix, `cc_buyback`, the seller, the Card, the
 /// destination, the payment mint, then price, expiry and Quote id little-endian and the memo.
 pub fn quote_digest(

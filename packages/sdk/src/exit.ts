@@ -22,6 +22,13 @@ import {
 import { getCreateAssociatedTokenIdempotentInstructionAsync } from "@solana-program/token";
 import { decodeNamedRuleSet, findPnftMetadataAddress, TOKEN_METADATA_PROGRAM_ADDRESS } from "./cardMetadata";
 import { type CardStandard, cardStandardOf } from "./cardStandard";
+import type { CompressedCard, LostCompressedCard } from "./compressed";
+import {
+  getForfeitCompressedInstructions,
+  getForfeitLostCompressedInstructions,
+  getReclaimCompressedInstructions,
+  getSettleCompressedInstructions,
+} from "./compressedLoan";
 import { MPL_CORE_PROGRAM_ADDRESS, parseCoreAsset } from "./coreAsset";
 import type { CollectorCryptSettleQuote } from "./draw";
 import { getForfeitLoanInstruction } from "./forfeit";
@@ -157,28 +164,46 @@ export interface ExitChain {
   simulateTransaction(transaction: Transaction): Promise<RuleSetSimulation>;
   /** Our lookup table for a standard, loaded and checked by the adapter; `null` or a throw when it cannot be loaded. */
   lookupTableFor(standard: CardStandard): Promise<LookupTables | null>;
+  /**
+   * A compressed Card's leaf and proof from the DAS API, read now (`fetchCompressedCard`); `null` when the API has no live
+   * leaf of one moment for it, a throw when the API cannot be asked. A chain without it builds no compressed Exit
+   * (`unsupported-standard`).
+   */
+  compressedCard?(card: Address): Promise<CompressedCard | null>;
+  /**
+   * A compressed Card read to close its Loan as lost (`fetchLostCompressedCard`): what the tree holds at its leaf when the
+   * Custody can never move it again, `"not-lost"` when it can, `null` when the DAS API has no answer of one moment, a
+   * throw when it cannot be asked. With it, a Forfeit of a Lost compressed Card closes the Loan without the Card (a Loan
+   * never drawn too); without it, that Forfeit is refused as `card-unreadable` or `cannot-be-moved`.
+   */
+  lostCompressedCard?(card: Address, custody: Address): Promise<LostCompressedCard | "not-lost" | null>;
 }
 
 export type ExitCard =
   | { standard: "core"; collection: Address }
   | { standard: "pnft"; metadata: Uint8Array; namesRuleSet: boolean }
-  | { standard: "legacy" };
+  | { standard: "legacy" }
+  | { standard: "compressed"; compressed: CompressedCard };
 
-/** The account an Exit reads for a Card: a Core asset itself, a pNFT's or Legacy NFT's Metadata. */
+/** The account an Exit reads for a Card: a Core asset itself, a pNFT's or Legacy NFT's Metadata; a compressed Card has none. */
 export async function exitCardAddress(card: Address, standard: CardStandard): Promise<Address> {
-  return standard === "core" ? card : findPnftMetadataAddress(card);
+  return standard === "core" || standard === "compressed" ? card : findPnftMetadataAddress(card);
 }
 
 /**
  * Reads a Card as an Exit needs it: a Core asset's Collection, a pNFT's Metadata and whether its shape names a rule set
- * (or none) that this SDK can read, or that a Legacy NFT has a Metadata.
+ * (or none) that this SDK can read, that a Legacy NFT has a Metadata, or a compressed Card's leaf and proof from the DAS API.
  * `null` when the account is missing or is not what the standard says, so a burned Card shows as unreadable.
  */
 export async function readExitCard(
-  chain: Pick<ExitChain, "getAccount">,
+  chain: Pick<ExitChain, "getAccount" | "compressedCard">,
   card: Address,
   standard: CardStandard,
 ): Promise<ExitCard | null> {
+  if (standard === "compressed") {
+    const compressed = await chain.compressedCard?.(card);
+    return compressed ? { standard, compressed } : null;
+  }
   const account = await chain.getAccount(await exitCardAddress(card, standard));
   if (standard === "core") {
     const asset = account?.owner === MPL_CORE_PROGRAM_ADDRESS ? parseCoreAsset(account.data) : null;
@@ -260,6 +285,18 @@ async function usdcAccountOf(owner: Address, mint: Address): Promise<Address> {
  * before signing and again for every retry: the blockhash is read inside. It throws only for a caller's bug (a
  * compute-budget instruction among `first`).
  */
+/** A compressed Card the Custody can never move again, read for a Forfeit; `undefined` for any other Card. */
+async function readLost(
+  chain: Pick<ExitChain, "lostCompressedCard">,
+  card: Address,
+  loanStandard: number,
+): Promise<LostCompressedCard | undefined> {
+  if (cardStandardOf(loanStandard) !== "compressed" || !chain.lostCompressedCard) return undefined;
+  const [custody] = await findKasorPda("custody", card);
+  const read = await reading("card", chain.lostCompressedCard(card, custody));
+  return read && read !== "not-lost" ? read : undefined;
+}
+
 export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResult> {
   const first = exit.first && exit.first.instructions.length > 0 ? exit.first : undefined;
   if (first?.instructions.some(isBudget))
@@ -301,37 +338,51 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
     const drawn = loan.state === LoanState.Drawn;
     if (exit.kind === "reclaim" && exit.by !== loan.player)
       return refuse("loan-changed", `the Loan of Card ${exit.card} belongs to another Player`);
-    if (exit.kind !== "reclaim" && !drawn)
+    const lost = exit.kind === "forfeit" ? await readLost(chain, exit.card, loan.standard) : undefined;
+    if (exit.kind !== "reclaim" && !drawn && !lost)
       return refuse("loan-changed", `the Loan of Card ${exit.card} is not drawn`);
 
     standard = cardStandardOf(loan.standard);
     if (!standard)
       return refuse("unsupported-standard", `the Loan of Card ${exit.card} is of standard ${loan.standard}`);
+    const known: CardStandard = standard;
+    if (standard === "compressed" && !chain.compressedCard)
+      return refuse("unsupported-standard", "this chain reads no compressed Card from the DAS API");
     if (exit.kind === "settle" && standard !== "core") {
       const bytes = new TextEncoder().encode(exit.quote.memo).length;
       if (bytes > PNFT_SETTLE_MEMO_MAX_LEN)
         return refuse(
           "memo-too-long",
-          `the Quote's memo is ${bytes} bytes, over the ${PNFT_SETTLE_MEMO_MAX_LEN}-byte limit of a pNFT or Legacy NFT Settle`,
+          `the Quote's memo is ${bytes} bytes, over the ${PNFT_SETTLE_MEMO_MAX_LEN}-byte limit of a pNFT, Legacy NFT or compressed Settle`,
         );
     }
 
     const needsConfig = exit.kind !== "reclaim" || drawn;
     const [config, card, ourTable, lifetime] = await Promise.all([
       needsConfig ? reading("config", readConfig(chain)) : undefined,
-      reading("card", readExitCard(chain, exit.card, standard)),
+      lost ? undefined : reading("card", readExitCard(chain, exit.card, standard)),
       chain.lookupTableFor(standard).then(
         (tables): { tables: LookupTables } | { error?: unknown } => (tables ? { tables } : {}),
         (error: unknown) => ({ error }),
       ),
       lifetimeRead,
     ]);
-    if (exit.kind === "forfeit" && config?.treasury === UNSET_TREASURY)
+    if (exit.kind === "forfeit" && drawn && config?.treasury === UNSET_TREASURY)
       return refuse("treasury-not-set", "the Config names no Treasury");
-    if (!card) return refuse("card-unreadable", `Card ${exit.card} is missing or is not a ${standard} Card`);
+    if (!lost && !card)
+      return refuse("card-unreadable", `Card ${exit.card} is missing or is not a ${standard} Card`);
+    if (card?.standard === "compressed") {
+      const [custody] = await findKasorPda("custody", exit.card);
+      if (card.compressed.owner !== custody)
+        return refuse("card-unreadable", `the Custody no longer holds compressed Card ${exit.card}`);
+      if (card.compressed.locked)
+        return refuse("cannot-be-moved", `compressed Card ${exit.card} is frozen or not transferable`, {
+          failures: [],
+        });
+    }
 
     let rentDestination: Address | undefined;
-    if (exit.kind === "settle" && card.standard !== "core" && config) {
+    if (exit.kind === "settle" && (card?.standard === "pnft" || card?.standard === "legacy") && config) {
       const policy = await reading("policy", chain.getAccount(config.ccPolicy));
       if (!policy || policy.owner !== config.ccProgram)
         return refuse("policy-unreadable", "the policy account could not be read");
@@ -360,6 +411,17 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
     const expectedLoanNumber = exit.loanNumber;
 
     const exitInstructions = async (ruleSet: Address | null): Promise<Instruction[]> => {
+      if (lost) {
+        if (!config) throw new Error("the Config was not read");
+        return getForfeitLostCompressedInstructions({
+          caller: by,
+          player: loan.player,
+          lost,
+          usdcMint: config.usdcMint,
+          expectedLoanNumber,
+        });
+      }
+      if (!card) throw new Error("the Card was not read");
       if (exit.kind === "reclaim") {
         if (card.standard === "pnft")
           return getReclaimPnftInstructions({
@@ -375,6 +437,14 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
             player: by,
             payer: by,
             card: exit.card,
+            expectedLoanNumber,
+            repay,
+          });
+        if (card.standard === "compressed")
+          return getReclaimCompressedInstructions({
+            player: by,
+            payer: by,
+            card: card.compressed,
             expectedLoanNumber,
             repay,
           });
@@ -397,6 +467,8 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
         const forfeit = { ...common, treasury: config.treasury };
         if (card.standard === "pnft") return getForfeitPnftInstructions({ ...forfeit, ruleSet });
         if (card.standard === "legacy") return getForfeitLegacyInstructions(forfeit);
+        if (card.standard === "compressed")
+          return getForfeitCompressedInstructions({ ...forfeit, card: card.compressed });
         return [
           getSetComputeUnitLimitInstruction({ units: FORFEIT_COMPUTE_UNIT_LIMIT }),
           await getForfeitLoanInstruction({ ...forfeit, collection: card.collection }),
@@ -404,6 +476,8 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
       }
       const settle = { ...common, ccPolicy: config.ccPolicy, playerDestination, quote: exit.quote };
       if (card.standard === "core") return getSettleInstructions({ ...settle, collection: card.collection });
+      if (card.standard === "compressed")
+        return getSettleCompressedInstructions({ ...settle, card: card.compressed });
       if (!rentDestination) throw new Error("the Rent destination was not read");
       const sale = { ...settle, payer: by, rentDestination };
       return card.standard === "pnft"
@@ -440,11 +514,11 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
       ok: true,
       transaction,
       lastValidBlockHeight: lifetime.lastValidBlockHeight,
-      notes: { standard: card.standard, ruleSet, lookupTable, repays: exit.kind === "reclaim" && drawn },
+      notes: { standard: known, ruleSet, lookupTable, repays: exit.kind === "reclaim" && drawn },
     });
 
     try {
-      if (card.standard !== "pnft") return done(await compile(null), { kind: "none" });
+      if (card?.standard !== "pnft") return done(await compile(null), { kind: "none" });
       guessingRuleSet = !card.namesRuleSet;
       const choice = await chooseRuleSet(exit.card, compile, {
         readMetadata: async () => card.metadata,

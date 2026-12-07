@@ -262,6 +262,14 @@ pub enum KasorError {
     WrongMerkleTree,
     #[msg("Bubblegum, account compression or noop is not the program named")]
     WrongCompressionProgram,
+    #[msg("The Card is not the asset id of the tree and leaf nonce passed")]
+    WrongCompressedCard,
+    #[msg("The compressed Card is frozen or cannot be transferred")]
+    CompressedCardLocked,
+    #[msg("The Custody still owns the compressed Card and can move it")]
+    CompressedCardNotLost,
+    #[msg("The compressed Card's leaf index is not its nonce")]
+    LeafIndexNotNonce,
 }
 
 #[inline(never)]

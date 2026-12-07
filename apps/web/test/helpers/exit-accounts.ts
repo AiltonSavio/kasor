@@ -9,6 +9,7 @@ import {
   LoanState,
   type LookupTables,
   MPL_CORE_PROGRAM_ADDRESS,
+  STANDARD_COMPRESSED,
   STANDARD_CORE,
   STANDARD_LEGACY,
   STANDARD_PNFT,
@@ -27,6 +28,7 @@ const STANDARD = {
   core: STANDARD_CORE,
   pnft: STANDARD_PNFT,
   legacy: STANDARD_LEGACY,
+  compressed: STANDARD_COMPRESSED,
   unsupported: 9,
 } as const;
 

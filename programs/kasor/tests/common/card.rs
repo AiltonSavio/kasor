@@ -144,6 +144,12 @@ fn usdc_holding_the_debt(w: &mut World, owner: &Pubkey) -> Pubkey {
 
 pub trait CardUnderTest: Sized {
     const STANDARD: u8;
+    /// A Player's own Settle names where their share goes apart from the Claim account, so it can leave it out. A
+    /// compressed Settle has one payout account, which the caller rule decides.
+    const NAMES_PLAYER_DESTINATION_APART: bool = true;
+    /// How a Settle refuses a destination other than the Quote's. A compressed Settle takes the destination from its
+    /// account, so it is the signature that no longer matches, and `cc_buyback` refuses it.
+    const WRONG_DESTINATION: &'static str = "WrongDestination";
 
     fn held() -> Self;
     fn world(&self) -> &World;
@@ -307,6 +313,12 @@ macro_rules! for_every_standard {
             #[test]
             fn legacy_nft() {
                 rule::<LegacyCard>()
+            }
+
+            $(#[$meta])*
+            #[test]
+            fn compressed() {
+                rule::<CompressedCard>()
             }
         }
     )*};
@@ -633,6 +645,108 @@ impl CardUnderTest for LegacyCard {
         vec![
             budget(),
             forfeit_legacy_ix(&self.0.k, caller, treasury, loan_number),
+        ]
+    }
+}
+
+pub struct CompressedCard(pub CompressedSetup);
+
+impl CardUnderTest for CompressedCard {
+    const STANDARD: u8 = kasor::state::STANDARD_COMPRESSED;
+    const NAMES_PLAYER_DESTINATION_APART: bool = false;
+    const WRONG_DESTINATION: &'static str = "DestinationNotAllowed";
+
+    fn held() -> Self {
+        CompressedCard(compressed_setup())
+    }
+
+    fn world(&self) -> &World {
+        &self.0.w
+    }
+
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.0.w
+    }
+
+    fn player(&self) -> Keypair {
+        self.0.player_key()
+    }
+
+    fn player_usdc(&self) -> Pubkey {
+        self.0.player_usdc
+    }
+
+    fn card(&self) -> Pubkey {
+        self.0.id()
+    }
+
+    fn holds_card(&self, owner: &Pubkey) -> bool {
+        self.0.holds(owner)
+    }
+
+    fn destination(&self) -> Pubkey {
+        pk(DESTINATION_OWNER)
+    }
+
+    fn deposit(&mut self) -> Result<Vec<String>, String> {
+        self.0.deposit()
+    }
+
+    fn draw_ixs(&self, d: &CardDraw) -> Vec<Instruction> {
+        self.0.draw_ixs(d)
+    }
+
+    fn reclaim_ixs(&self, loan_number: u64, repay_from: Option<Pubkey>) -> Vec<Instruction> {
+        let player = self.0.player.pubkey();
+        vec![
+            compressed_budget(),
+            self.0.reclaim_ix(
+                &player,
+                &player,
+                loan_number,
+                repay_from.as_ref(),
+                self.0.leaf(),
+            ),
+        ]
+    }
+
+    fn reclaim_as(&mut self, thief: &Keypair) -> Result<Vec<String>, String> {
+        let drawn = self.loan().is_some_and(|l| l.principal > 0);
+        let usdc = drawn.then(|| usdc_holding_the_debt(&mut self.0.w, &thief.pubkey()));
+        let ix = self.0.reclaim_ix(
+            &thief.pubkey(),
+            &thief.pubkey(),
+            1,
+            usdc.as_ref(),
+            self.0.leaf(),
+        );
+        self.0.w.h.send_logs(thief, &[], &[compressed_budget(), ix])
+    }
+
+    fn settle_ixs(&self, sale: &CardSale) -> Vec<Instruction> {
+        self.0.sale_ixs(sale, self.0.leaf())
+    }
+
+    fn send_settle(&mut self, sale: &CardSale, ixs: &[Instruction]) -> Result<Vec<String>, String> {
+        assert_eq!(
+            sale.caller.pubkey(),
+            sale.payer.pubkey(),
+            "a compressed Settle is paid by its caller"
+        );
+        let caller = copy_keypair(&sale.caller);
+        self.0.w.h.send_logs(&caller, &[], ixs)
+    }
+
+    fn forfeit_ixs(
+        &self,
+        caller: &Pubkey,
+        treasury: &Pubkey,
+        loan_number: u64,
+    ) -> Vec<Instruction> {
+        vec![
+            compressed_budget(),
+            self.0
+                .forfeit_ix(caller, treasury, loan_number, self.0.leaf()),
         ]
     }
 }

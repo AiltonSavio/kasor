@@ -47,6 +47,23 @@ pub struct Forfeited {
     pub receipt_swept: u64,
 }
 
+/// A Loan whose compressed Card the Custody can never move again (Collector Crypt burned it, moved it away or made it
+/// non-transferable) was closed as a Forfeit is, without the Card: the Treasury owes the Pool `principal`, 0 for a Loan
+/// never drawn. `owner_now` is who the tree showed owning the Card, none when it was burned; it says nothing about who
+/// moved it. `receipt_balance` and `receipt_swept` are as in `Forfeited`.
+#[event]
+pub struct LostCardForfeited {
+    pub loan_number: u64,
+    pub card: Pubkey,
+    pub player: Pubkey,
+    pub caller: Pubkey,
+    pub owner_now: Option<Pubkey>,
+    pub principal: u64,
+    pub fee: u64,
+    pub receipt_balance: u64,
+    pub receipt_swept: u64,
+}
+
 /// The Treasury was named, once.
 #[event]
 pub struct TreasurySet {

@@ -78,6 +78,7 @@ fn other_standards<C: CardUnderTest>() -> impl Iterator<Item = u8> {
         kasor::state::STANDARD_CORE,
         kasor::state::STANDARD_PNFT,
         kasor::state::STANDARD_LEGACY,
+        kasor::state::STANDARD_COMPRESSED,
         255,
     ]
     .into_iter()

@@ -15,9 +15,9 @@ pub mod rules;
 pub mod state;
 pub mod tokens;
 
-use compressed_asset::CompressedLeaf;
+use compressed_asset::{CompressedLeaf, LeafNow};
 use instructions::*;
-use quote::QuoteArgs;
+use quote::{QuoteArgs, SaleQuote};
 use state::{Limits, SplitSettings, SplitTerms};
 
 declare_id!("DApmD54mytd2rJ8G3Yj9bBj8fw14Acqp1NMq11BwjfTh");
@@ -199,6 +199,94 @@ pub mod kasor {
 
     pub fn forfeit_legacy(ctx: Context<ForfeitLegacy>, expected_loan_number: u64) -> Result<()> {
         instructions::forfeit_legacy::forfeit_legacy_handler(ctx, expected_loan_number)
+    }
+
+    pub fn deposit_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, DepositCompressed<'info>>,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        instructions::deposit_compressed::deposit_compressed_handler(ctx, leaf)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, DrawCompressed<'info>>,
+        expected_loan_number: u64,
+        terms_version: u8,
+        max_fee: u64,
+        min_deadline: i64,
+        principal: u64,
+        quote: SaleQuote,
+        window_end: i64,
+        leaf: CompressedLeaf,
+        ed25519_ix_index: u16,
+    ) -> Result<()> {
+        instructions::draw_compressed::draw_compressed_handler(
+            ctx,
+            expected_loan_number,
+            terms_version,
+            max_fee,
+            min_deadline,
+            principal,
+            quote,
+            window_end,
+            leaf,
+            ed25519_ix_index,
+        )
+    }
+
+    pub fn reclaim_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, ReclaimCompressed<'info>>,
+        expected_loan_number: u64,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        instructions::reclaim_compressed::reclaim_compressed_handler(
+            ctx,
+            expected_loan_number,
+            leaf,
+        )
+    }
+
+    pub fn settle_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, SettleCompressed<'info>>,
+        expected_loan_number: u64,
+        quote: SaleQuote,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        instructions::settle_compressed::settle_compressed_handler(
+            ctx,
+            expected_loan_number,
+            quote,
+            leaf,
+        )
+    }
+
+    pub fn forfeit_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, ForfeitCompressed<'info>>,
+        expected_loan_number: u64,
+        leaf: CompressedLeaf,
+    ) -> Result<()> {
+        instructions::forfeit_compressed::forfeit_compressed_handler(
+            ctx,
+            expected_loan_number,
+            leaf,
+        )
+    }
+
+    pub fn forfeit_lost_compressed<'info>(
+        ctx: Context<'_, '_, 'info, 'info, ForfeitLostCompressed<'info>>,
+        expected_loan_number: u64,
+        root: [u8; 32],
+        nonce: u64,
+        leaf_now: LeafNow,
+    ) -> Result<()> {
+        instructions::forfeit_lost_compressed::forfeit_lost_compressed_handler(
+            ctx,
+            expected_loan_number,
+            root,
+            nonce,
+            leaf_now,
+        )
     }
 
     pub fn init_split_config(ctx: Context<InitSplitConfig>, settings: SplitSettings) -> Result<()> {
