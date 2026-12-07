@@ -6,13 +6,14 @@ import { Collect } from "../src/components/Collect";
 import { ShareNotice } from "../src/components/ShareNotice";
 import { SoldView } from "../src/components/SoldView";
 import { showsNoCards } from "../src/lib/giveUp";
+import { withData } from "./helpers/dataRoot";
 import { closedScreen } from "./helpers/loan-screens";
 
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
 describe("the notice on the main page", () => {
   it("says what is waiting and opens Your Cards, with nothing to press to collect", () => {
-    const html = renderToStaticMarkup(<ShareNotice amount={3_730_000n} />);
+    const html = renderToStaticMarkup(withData(<ShareNotice amount={3_730_000n} />));
     expect(html).toContain("$3.73");
     expect(html).toContain("is waiting for you");
     expect(html).toContain('href="/cards"');
@@ -22,7 +23,7 @@ describe("the notice on the main page", () => {
   });
 
   it("is absent when nothing waits", () => {
-    expect(renderToStaticMarkup(<ShareNotice amount={0n} />)).toBe("");
+    expect(renderToStaticMarkup(withData(<ShareNotice amount={0n} />))).toBe("");
   });
 
   it("is the only thing the main page shows about a share: App never collects", () => {
@@ -33,15 +34,17 @@ describe("the notice on the main page", () => {
 
 describe("Your Cards and the Card's screen still offer Collect for everything the main page's banner covered", () => {
   const band = (amount: bigint) =>
-    renderToStaticMarkup(<Collect amount={amount} busy={false} onCollect={() => {}} />);
+    renderToStaticMarkup(withData(<Collect amount={amount} busy={false} onCollect={() => {}} />));
   const closed = (exit: unknown, claimable: bigint) =>
     renderToStaticMarkup(
-      <ClosedLoan
-        card="c"
-        screen={closedScreen({ exit: exit as never, mine: false, name: "Card", claim: claimable })}
-        busy={false}
-        onCollect={() => {}}
-      />,
+      withData(
+        <ClosedLoan
+          card="c"
+          screen={closedScreen({ exit: exit as never, mine: false, name: "Card", claim: claimable })}
+          busy={false}
+          onCollect={() => {}}
+        />,
+      ),
     );
 
   it("a share waiting from any Card, or from several: Your Cards has the Collect band with the whole amount", () => {
@@ -95,7 +98,14 @@ describe("Your Cards and the Card's screen still offer Collect for everything th
 describe("explorer links sit beside what they prove", () => {
   it("the sale link is its own row under the payout", () => {
     const html = renderToStaticMarkup(
-      <SoldView card="c" name="Card" received={5_000_000n} receipt={{ signature: SIG, network: "devnet" }} />,
+      withData(
+        <SoldView
+          card="c"
+          name="Card"
+          received={5_000_000n}
+          receipt={{ signature: SIG, network: "devnet" }}
+        />,
+      ),
     );
     expect(html).toMatch(
       /<dt class="rcpt-label">Paid to you<\/dt>.*<a class="rcpt-link" href="[^"]+\/tx\/[^"]+"/,

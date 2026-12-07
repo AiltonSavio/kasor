@@ -26,7 +26,7 @@ import { tradeVenue } from "./TradeStatus";
 import { useLoanExits } from "./useLoanExits";
 import { useOpenLoan } from "./useOpenLoan";
 import { useLoanReceipt } from "./useReceipt";
-import { useWallet } from "./WalletContext";
+import { useViewer } from "./useViewer";
 
 /** The receipt's tail and the shared card's Venue for a Loan that ended. */
 function endedVenue(venue: VenueView, actions: LoanActions, ofThisLoan = true) {
@@ -72,10 +72,10 @@ function thenFromUrl(): ExitIntent | undefined {
 }
 
 export function LoanView({ card, opened }: { card: string; opened?: { then?: ExitIntent } }) {
-  const { wallet } = useWallet();
   const [intent] = useState(() => opened?.then ?? thenFromUrl());
+  const viewer = useViewer();
   const { screen, model, ports } = useOpenLoan(card, {
-    viewer: wallet?.address,
+    viewer,
     catchUp: opened !== undefined,
     intent,
   });

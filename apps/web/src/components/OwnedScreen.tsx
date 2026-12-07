@@ -1,13 +1,14 @@
 "use client";
 
 import { largestDraw } from "@kasor/sdk";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { windowLeft } from "@/lib/cardData";
-import { fetchCardData } from "@/lib/cardDataClient";
 import { displayName, titleSize } from "@/lib/cardName";
-import { type LimitsRead, readLimits } from "@/lib/chain";
 import { WINDOW_SECS } from "@/lib/config";
+import { cardDataRead } from "@/lib/data/cards";
+import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { valueBar } from "@/lib/ownedBars";
@@ -15,7 +16,6 @@ import { formatRange, type Pack } from "@/lib/packs";
 import { pullTier } from "@/lib/pullTier";
 import { TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
-import type { CardDetails } from "@/server/cardData";
 import { Button } from "./Button";
 import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
@@ -58,14 +58,11 @@ export function OwnedScreen({
   borrowRefusal,
   bets,
 }: Props) {
-  const [details, setDetails] = useState<CardDetails>();
-  const [limits, setLimits] = useState<LimitsRead>();
-  const [limitsFailed, setLimitsFailed] = useState(false);
+  const details = useQuery(cardDataRead(reveal.card.address)).data ?? undefined;
+  const terms = useQuery(loanLimitsRead());
+  const limits = terms.data;
+  const limitsFailed = terms.isError && !limits;
   const [now] = useState(() => new Date());
-  useEffect(() => {
-    readLimits().then(setLimits, () => setLimitsFailed(true));
-    void fetchCardData(reveal.card.address).then(setDetails);
-  }, [reveal.card.address]);
 
   const name = displayName(reveal.card.name, details?.fullName);
   const fact = (label: string) => details?.facts.find((f) => f.label === label);

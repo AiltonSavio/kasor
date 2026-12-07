@@ -1,9 +1,9 @@
 "use client";
 
 import { largestDraw } from "@kasor/sdk";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { windowLeft } from "@/lib/cardData";
-import { type LimitsRead, readLimits } from "@/lib/chain";
+import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import type { AppWallet } from "@/lib/wallet/types";
@@ -31,10 +31,7 @@ export function RevealScreen({
   onBorrow?: () => void;
   note?: string;
 }) {
-  const [limits, setLimits] = useState<LimitsRead>();
-  useEffect(() => {
-    readLimits().then(setLimits, () => undefined);
-  }, []);
+  const limits = useQuery(loanLimitsRead()).data;
   const price = formatUsdc(reveal.buyback);
   const left = windowLeft(reveal.buybackEndsAt, new Date());
   const borrowUpTo = limits

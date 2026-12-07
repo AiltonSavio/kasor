@@ -10,9 +10,16 @@ vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({ wallet: { address: "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR" } }),
 }));
 // The Cards and the limits are two reads; the test answers both from one stand-in.
-vi.mock("../src/lib/useYours", () => ({
-  loadYours: async (player: string) => (await mocks.read(player)).yours,
-}));
+vi.mock("../src/lib/data/cards", async () => {
+  const { queryOptions } = await import("@tanstack/react-query");
+  return {
+    yoursRead: (owner: string) =>
+      queryOptions({
+        queryKey: ["wallet", owner, "yours"],
+        queryFn: async () => (await mocks.read(owner)).yours,
+      }),
+  };
+});
 vi.mock("../src/lib/chain", () => ({
   readLimits: async () => ({ limits: (await mocks.read.mock.results.at(-1)?.value)?.limits }),
 }));

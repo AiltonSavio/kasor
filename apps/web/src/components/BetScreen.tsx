@@ -1,14 +1,14 @@
 "use client";
 
-import { address } from "@solana/kit";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { fetchCardInfo } from "@/lib/cardInfo";
 import { titleSize } from "@/lib/cardName";
 import { NETWORK } from "@/lib/config";
+import { cardInfoRead, cardLoanRead } from "@/lib/data/cards";
+import { SHOWN_FOR } from "@/lib/data/client";
 import { browserStore, soldRecord } from "@/lib/history";
 import type { LoanRef } from "@/lib/loanRef";
 import { loanKey } from "@/lib/loanRef";
-import { fetchLoanForCard } from "@/lib/loans";
 import { formatUsdc } from "@/lib/money";
 import { loanStillOpen, type Position, remembered } from "@/lib/pm/position";
 import { useSettlePending } from "@/lib/pm/useSettlePending";
@@ -59,20 +59,18 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
   }, [ref]);
 
   const viewer = wallet?.address;
+  const sold = viewer !== undefined && soldRecord(browserStore(), viewer, card) !== undefined;
+  const record = useQuery({
+    ...cardInfoRead(card),
+    enabled: !!bet && bet.kind !== "failed" && !bet.cardName && !sold,
+  }).data;
   useEffect(() => {
     if (!bet || bet.kind === "failed") return;
     if (bet.cardName) return setSeen({ name: bet.cardName, imageUrl: bet.cardImage });
     const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
     if (sale) return setSeen({ name: sale.name, imageUrl: sale.imageUrl });
-    let cancelled = false;
-    fetchCardInfo(address(card)).then(
-      (info) => !cancelled && setSeen({ name: info.name, imageUrl: info.imageUrl }),
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [bet, card, viewer]);
+    if (record) setSeen({ name: record.name, imageUrl: record.imageUrl });
+  }, [bet, card, viewer, record]);
 
   const found = bet !== undefined && bet !== null;
   useEffect(() => {
@@ -124,26 +122,9 @@ export function BetScreen({ card, loanNumber }: { card: string; loanNumber: stri
     return () => window.removeEventListener("storage", follow);
   }, [ref]);
 
-  const [pmLoanOpen, setPmLoanOpen] = useState<boolean>();
-  useEffect(() => {
-    if (!pm) return;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const check = async () => {
-      try {
-        const loan = await fetchLoanForCard(address(card));
-        if (live) setPmLoanOpen(loanStillOpen(loan, ref));
-      } catch {
-      } finally {
-        if (live) timer = setTimeout(check, 10_000);
-      }
-    };
-    void check();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [pm, card, ref]);
+  // Whether the Loan this bet was placed with is still open.
+  const cardLoan = useQuery({ ...cardLoanRead(card), enabled: !!pm, refetchInterval: SHOWN_FOR.betLoan });
+  const pmLoanOpen = cardLoan.data === undefined ? undefined : loanStillOpen(cardLoan.data ?? undefined, ref);
 
   if (pm) return <BetPositionView pm={pm} loanRef={ref} card={card} loanOpen={pmLoanOpen} />;
   if (bet === undefined) {

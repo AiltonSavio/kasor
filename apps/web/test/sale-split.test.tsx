@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SoldRow } from "../src/components/SoldRow";
 import { SoldView } from "../src/components/SoldView";
 import { saleSplit } from "../src/lib/saleSplit";
+import { withData } from "./helpers/dataRoot";
 
 const text = (html: string) =>
   html
@@ -37,7 +38,7 @@ describe("a sold Card says what it sold for and where the money went", () => {
 
   it("the badge carries the sale price, never the Player's remainder, and the split is listed", () => {
     const html = renderToStaticMarkup(
-      <SoldView card="c" name="Nidorino" price={21_250_000n} received={5_160_000n} />,
+      withData(<SoldView card="c" name="Nidorino" price={21_250_000n} received={5_160_000n} />),
     );
     const words = text(html);
     expect(words).toContain("Sold for $21.25");
@@ -50,9 +51,13 @@ describe("a sold Card says what it sold for and where the money went", () => {
   it("keeps the transaction link in the list and receipt while the confirmed sale's payout is unread", () => {
     const signature =
       "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
-    const row = renderToStaticMarkup(<SoldRow row={{ card: "c", name: "Slowbro", at: 1, signature }} />);
+    const row = renderToStaticMarkup(
+      withData(<SoldRow row={{ card: "c", name: "Slowbro", at: 1, signature }} />),
+    );
     const receipt = renderToStaticMarkup(
-      <SoldView card="c" name="Slowbro" received={undefined} receipt={{ signature, network: "devnet" }} />,
+      withData(
+        <SoldView card="c" name="Slowbro" received={undefined} receipt={{ signature, network: "devnet" }} />,
+      ),
     );
     for (const html of [row, receipt]) {
       expect(text(html)).toMatch(/Payout amount unavailable/i);
@@ -62,7 +67,9 @@ describe("a sold Card says what it sold for and where the money went", () => {
   });
 
   it("a direct Sell lists no Loan line", () => {
-    const words = text(renderToStaticMarkup(<SoldView card="c" name="Slowbro" received={51_000_000n} />));
+    const words = text(
+      renderToStaticMarkup(withData(<SoldView card="c" name="Slowbro" received={51_000_000n} />)),
+    );
     expect(words).toContain("Sold for $51");
     expect(words).not.toContain("Loan repaid");
     expect(words).toMatch(/Paid to you \$51/);

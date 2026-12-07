@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClosedLoan } from "../src/components/ClosedLoan";
 import { saleRecordFromExit } from "../src/lib/history";
+import { withData } from "./helpers/dataRoot";
 import { closedScreen } from "./helpers/loan-screens";
 
 const SIG = "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
@@ -24,12 +25,14 @@ const text = (html: string) =>
 
 const screen = (claimLeft?: bigint, exit: object = botSale) =>
   renderToStaticMarkup(
-    <ClosedLoan
-      card="c"
-      screen={closedScreen({ exit: exit as never, mine: false, name: "Don!!", claim: claimLeft })}
-      busy={false}
-      onCollect={() => {}}
-    />,
+    withData(
+      <ClosedLoan
+        card="c"
+        screen={closedScreen({ exit: exit as never, mine: false, name: "Don!!", claim: claimLeft })}
+        busy={false}
+        onCollect={() => {}}
+      />,
+    ),
   );
 
 describe("the Bot's sale states its whole split", () => {
