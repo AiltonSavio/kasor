@@ -1,4 +1,9 @@
-import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@kasor/sdk";
+import {
+  getForfeitedEventEncoder,
+  getReclaimedEventEncoder,
+  getSettledEventEncoder,
+  KASOR_PROGRAM_ADDRESS,
+} from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import type { Network } from "../../src/lib/config";
 import { exitFromLogs, type LoanExit } from "../../src/lib/exit";
@@ -164,7 +169,11 @@ const EXITS = {
 
 /** The Loan's last Exit, read from its event as the chain logged it. */
 function exitOf(kind: keyof typeof EXITS): LoanExit {
-  const exit = exitFromLogs([logLine(new Uint8Array(EXITS[kind]()))]);
+  const exit = exitFromLogs([
+    `Program ${KASOR_PROGRAM_ADDRESS} invoke [1]`,
+    logLine(new Uint8Array(EXITS[kind]())),
+    `Program ${KASOR_PROGRAM_ADDRESS} success`,
+  ]);
   if (!exit) throw new Error(`the ${kind} event did not decode`);
   return { ...exit, signature: DEV_SIGNATURE };
 }

@@ -1,4 +1,4 @@
-import { getReclaimedEventEncoder, getSettledEventEncoder } from "@kasor/sdk";
+import { getReclaimedEventEncoder, getSettledEventEncoder, KASOR_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { showsNoCards } from "../src/lib/giveUp";
@@ -16,6 +16,12 @@ const OTHER = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
 const CARD_A = "8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy";
 const CARD_B = "So11111111111111111111111111111111111111112";
 const line = (bytes: Uint8Array) => `Program data: ${getBase64Decoder().decode(bytes)}`;
+/** Logs as the chain writes them: the lines inside one call of the Kasor program. */
+const inKasor = (lines: string[]) => [
+  `Program ${KASOR_PROGRAM_ADDRESS} invoke [1]`,
+  ...lines,
+  `Program ${KASOR_PROGRAM_ADDRESS} success`,
+];
 const settled = (card: string, player: string, price: bigint, toPlayer: bigint) =>
   line(
     new Uint8Array(
@@ -37,8 +43,8 @@ describe("Your Cards lists every Card that left by a sale", () => {
   it("reads the Bot's sale of a Card from the Settled event, for this Player only", () => {
     const sales = salesFromLogs(
       [
-        { logs: [settled(CARD_A, PLAYER, 51_000_000n, 26_890_000n)], blockTime: 1_795_000_000 },
-        { logs: [settled(CARD_B, OTHER, 22_000_000n, 11_000_000n)], blockTime: 1_795_000_100 },
+        { logs: inKasor([settled(CARD_A, PLAYER, 51_000_000n, 26_890_000n)]), blockTime: 1_795_000_000 },
+        { logs: inKasor([settled(CARD_B, OTHER, 22_000_000n, 11_000_000n)]), blockTime: 1_795_000_100 },
       ],
       PLAYER,
     );
@@ -50,12 +56,12 @@ describe("Your Cards lists every Card that left by a sale", () => {
   it("keeps the transaction a sale was read from, so its row can link to it", async () => {
     const sales = await fetchSalesOnChain(PLAYER as never, {
       listSignatures: async () => [{ signature: "SIG-A", err: null, blockTime: 1_795_000_000 }],
-      readLogs: each(async () => [settled(CARD_A, PLAYER, 51_000_000n, 26_890_000n)]),
+      readLogs: each(async () => inKasor([settled(CARD_A, PLAYER, 51_000_000n, 26_890_000n)])),
     });
     expect(sales[0].signature).toBe("SIG-A");
     expect(
       salesFromLogs(
-        [{ logs: [settled(CARD_A, PLAYER, 1n, 1n)], blockTime: 1, signature: "SIG-B" }],
+        [{ logs: inKasor([settled(CARD_A, PLAYER, 1n, 1n)]), blockTime: 1, signature: "SIG-B" }],
         PLAYER,
       )[0].signature,
     ).toBe("SIG-B");
@@ -74,9 +80,9 @@ describe("Your Cards lists every Card that left by a sale", () => {
     );
     const sales = salesFromLogs(
       [
-        { logs: [repaid], blockTime: 1 },
-        { logs: [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)], blockTime: 2 },
-        { logs: [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)], blockTime: 3 },
+        { logs: inKasor([repaid]), blockTime: 1 },
+        { logs: inKasor([settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)]), blockTime: 2 },
+        { logs: inKasor([settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)]), blockTime: 3 },
       ],
       PLAYER,
     );
@@ -118,8 +124,8 @@ describe("reading the Bot's sales from the chain survives a rate-limited RPC", (
 
   it("keeps the sales read before the RPC refused a read, instead of listing nothing", async () => {
     const logs: Record<string, string[]> = {
-      S1: [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)],
-      S2: [settled(CARD_B, PLAYER, 22_000_000n, 11_900_000n)],
+      S1: inKasor([settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)]),
+      S2: inKasor([settled(CARD_B, PLAYER, 22_000_000n, 11_900_000n)]),
     };
     const sales = await fetchSalesOnChain(PLAYER as never, {
       listSignatures: async () => [sig(1), sig(2), sig(3)],
@@ -138,7 +144,9 @@ describe("reading the Bot's sales from the chain survives a rate-limited RPC", (
       listSignatures: async () => Array.from({ length: 20 }, (_, i) => sig(i)),
       readLogs: async (signatures) => {
         batches.push(signatures.length);
-        return signatures.map((s) => (s === "S3" ? [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)] : []));
+        return signatures.map((s) =>
+          s === "S3" ? inKasor([settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)]) : [],
+        );
       },
     });
     expect(batches).toEqual([8, 8, 4]);
@@ -158,7 +166,7 @@ describe("reading the Bot's sales from the chain survives a rate-limited RPC", (
   it("skips a failed transaction", async () => {
     const sales = await fetchSalesOnChain(PLAYER as never, {
       listSignatures: async () => [{ ...sig(1), err: { InstructionError: 1 } }, sig(2)],
-      readLogs: each(async () => [settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)]),
+      readLogs: each(async () => inKasor([settled(CARD_A, PLAYER, 21_000_000n, 10_900_000n)])),
     });
     expect(sales).toHaveLength(1);
   });

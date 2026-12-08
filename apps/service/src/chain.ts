@@ -19,6 +19,7 @@ import {
   getReclaimedEventDecoder,
   getSettledEventDecoder,
   KASOR_PROGRAM_ADDRESS,
+  kasorEventData,
   LOAN_DISCRIMINATOR,
   LOST_CARD_FORFEITED_EVENT_DISCRIMINATOR,
   type Loan,
@@ -196,9 +197,7 @@ export function exitFromLogs(
   logs: readonly string[],
   loanNumber: bigint,
 ): LoanExit | null {
-  for (const line of logs) {
-    if (!line.startsWith("Program data: ")) continue;
-    const bytes = new Uint8Array(getBase64Encoder().encode(line.slice("Program data: ".length)));
+  for (const bytes of kasorEventData(logs)) {
     const is = (discriminator: Uint8Array) => discriminator.every((b, i) => bytes[i] === b);
     if (is(FORFEITED_EVENT_DISCRIMINATOR as Uint8Array)) {
       const event = getForfeitedEventDecoder().decode(bytes);
