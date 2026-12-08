@@ -58,6 +58,7 @@ async function setup(
     emails: "off" as const,
     pnft: "off" as const,
     legacy: "off" as const,
+    compressed: "off" as const,
     allowance: options.check === false ? ("off" as const) : { treasury: TREASURY },
   };
   const request: AttestRequest = {

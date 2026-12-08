@@ -159,6 +159,7 @@ export interface AttestorGate {
   pnftRuleSetRevision: number | undefined;
   ccBuybackHash: string | undefined;
   legacyNft: boolean;
+  compressedCards: boolean;
 }
 
 function requireHashWithRevision(r: Reader, gate: AttestorGate) {
@@ -170,11 +171,15 @@ function requireHashWithRevision(r: Reader, gate: AttestorGate) {
     r.problems.push(
       "CC_BUYBACK_PROGRAM_HASH is required when LEGACY_NFT_ENABLED is on: no legacy Draw is signed while the deployed cc_buyback is not the program the legacy Settle was tested against (pnpm read-program-hash prints it)",
     );
+  if (gate.compressedCards && gate.ccBuybackHash === undefined)
+    r.problems.push(
+      "CC_BUYBACK_PROGRAM_HASH is required when COMPRESSED_CARDS_ENABLED is on: no compressed Draw is signed while the deployed cc_buyback is not the program the compressed Settle was tested against (pnpm read-program-hash prints it)",
+    );
 }
 
-function readLegacyNft(r: Reader): boolean {
-  const value = r.string("LEGACY_NFT_ENABLED", "off");
-  if (value !== "on" && value !== "off") r.problems.push("LEGACY_NFT_ENABLED must be on or off");
+function readSwitch(r: Reader, name: string): boolean {
+  const value = r.string(name, "off");
+  if (value !== "on" && value !== "off") r.problems.push(`${name} must be on or off`);
   return value === "on";
 }
 
@@ -188,7 +193,8 @@ function readGate(r: Reader): AttestorGate {
     emailStoreDir: r.emailStoreDir(),
     pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
     ccBuybackHash: r.optionalHash("CC_BUYBACK_PROGRAM_HASH"),
-    legacyNft: readLegacyNft(r),
+    legacyNft: readSwitch(r, "LEGACY_NFT_ENABLED"),
+    compressedCards: readSwitch(r, "COMPRESSED_CARDS_ENABLED"),
   };
 }
 
@@ -207,6 +213,7 @@ export interface AttestorConfig extends CommonConfig, AttestorGate {
   quoteMinLifetimeSecs: bigint;
   lookupTable: Address;
   pnftLookupTable: Address | undefined;
+  compressedLookupTable: Address | undefined;
   rateLimitPerMinute: number;
   ccMaxQueue: number;
   alertWebhookUrl: string | undefined;
@@ -241,6 +248,7 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
     quoteMinLifetimeSecs: BigInt(r.int("QUOTE_MIN_LIFETIME_SECS", QUOTE_MIN_LIFETIME_SECS, 0, 600)),
     lookupTable: r.address("LOOKUP_TABLE"),
     pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
+    compressedLookupTable: r.optionalAddress("COMPRESSED_LOOKUP_TABLE"),
     rateLimitPerMinute: r.int("ATTESTOR_RATE_LIMIT_PER_MIN", 30, 1, 100_000),
     ccMaxQueue: r.int("CC_MAX_QUEUE", 20, 1, 1_000),
     alertWebhookUrl: r.url("ALERT_WEBHOOK_URL", false),
@@ -256,6 +264,11 @@ export function loadAttestorConfig(env: Env): AttestorConfig {
       "PNFT_LOOKUP_TABLE is required when LEGACY_NFT_ENABLED is on: a legacy Settle does not fit in a transaction without our own table",
     );
   }
+  if (config.compressedCards && !config.compressedLookupTable) {
+    r.problems.push(
+      "COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on: a compressed Draw does not fit in a transaction without our own table",
+    );
+  }
   r.finish();
   return config;
 }
@@ -264,6 +277,7 @@ export interface BotConfig extends CommonConfig {
   botKeyFile: string;
   lookupTable: Address;
   pnftLookupTable: Address | undefined;
+  compressedLookupTable: Address | undefined;
   pnftRuleSetRevision: number | undefined;
   ccBuybackHash: string | undefined;
   discoveryIntervalSecs: number;
@@ -304,6 +318,7 @@ export function loadBotConfig(env: Env): BotConfig {
     botKeyFile,
     lookupTable,
     pnftLookupTable: r.optionalAddress("PNFT_LOOKUP_TABLE"),
+    compressedLookupTable: r.optionalAddress("COMPRESSED_LOOKUP_TABLE"),
     pnftRuleSetRevision: r.optionalInt("PNFT_REVIEWED_RULE_SET_REVISION", 0, 1_000_000),
     ccBuybackHash: r.optionalHash("CC_BUYBACK_PROGRAM_HASH"),
     discoveryIntervalSecs,
@@ -326,6 +341,10 @@ export function loadBotConfig(env: Env): BotConfig {
   if (config.pnftRuleSetRevision !== undefined && !config.pnftLookupTable)
     r.problems.push(
       "PNFT_LOOKUP_TABLE is required when PNFT_REVIEWED_RULE_SET_REVISION is set: the Bot cannot send a pNFT transaction without our own table",
+    );
+  if (config.compressedLookupTable && config.ccBuybackHash === undefined)
+    r.problems.push(
+      "CC_BUYBACK_PROGRAM_HASH is required when COMPRESSED_LOOKUP_TABLE is set: the Bot stops sending compressed transactions when the deployed cc_buyback is not the program they were tested against (see the README for how to read it)",
     );
   r.finish();
   return config;

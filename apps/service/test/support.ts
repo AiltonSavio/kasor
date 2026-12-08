@@ -1,4 +1,11 @@
-import { type Config, findKasorPda, KASOR_PROGRAM_ADDRESS, type Loan, LoanState } from "@kasor/sdk";
+import {
+  type CompressedCard,
+  type Config,
+  findKasorPda,
+  KASOR_PROGRAM_ADDRESS,
+  type Loan,
+  LoanState,
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -124,6 +131,9 @@ export interface FakeChainState {
   accounts: Map<Address, RawAccount>;
   blockhashCalls: number;
   failWith?: Error;
+  /** What the DAS API answers for a compressed Card; an address it does not hold reads as no compressed Card. */
+  compressed?: Map<Address, CompressedCard | null>;
+  compressedFailWith?: Error;
 }
 
 export function fakeChain(state: FakeChainState): Chain {
@@ -150,6 +160,10 @@ export function fakeChain(state: FakeChainState): Chain {
         blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as never,
         lastValidBlockHeight: 1_000n,
       };
+    },
+    async compressedCard(card) {
+      if (state.compressedFailWith) throw state.compressedFailWith;
+      return state.compressed?.get(card) ?? null;
     },
   };
 }
@@ -208,6 +222,7 @@ export const OPEN_GATES = {
   emails: "off",
   pnft: "off",
   legacy: "off",
+  compressed: "off",
 } as const;
 
 export async function setPoolFunds(state: FakeChainState, amount: bigint): Promise<void> {

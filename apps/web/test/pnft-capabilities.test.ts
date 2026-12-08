@@ -93,6 +93,7 @@ describe("capabilities pnft", () => {
       borrowing: true,
       pnft: true,
       legacy: false,
+      compressed: false,
       pnftTable: TABLE,
     });
   });
@@ -104,6 +105,7 @@ describe("capabilities pnft", () => {
       borrowing: true,
       pnft: false,
       legacy: false,
+      compressed: false,
       pnftTable: TABLE,
     });
   });
@@ -133,6 +135,7 @@ describe("capabilities pnft", () => {
       borrowing: true,
       pnft: false,
       legacy: false,
+      compressed: false,
       pnftTable: TABLE,
     });
   });
@@ -153,6 +156,7 @@ describe("capabilities pnft", () => {
       borrowing: true,
       pnft: false,
       legacy: false,
+      compressed: false,
       pnftTable: TABLE,
     });
     resetAttestorDepsForTests();

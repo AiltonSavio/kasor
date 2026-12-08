@@ -1,4 +1,9 @@
 import {
+  ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,
+  BUBBLEGUM_PROGRAM_ADDRESS,
+  COLLECTOR_CRYPT_CORE_COLLECTION,
+  COLLECTOR_CRYPT_TREE,
+  COLLECTOR_CRYPT_TREE_CONFIG,
   findConfigPda,
   findPoolAuthorityPda,
   findPoolTokenAddress,
@@ -6,6 +11,7 @@ import {
   getPnftLookupTableAddresses,
   KASOR_PROGRAM_ADDRESS,
   type LookupTables,
+  NOOP_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import type { Address, Instruction, MaybeEncodedAccount, TransactionSigner } from "@solana/kit";
 import {
@@ -92,17 +98,57 @@ export const asLookupTables = (table: Address, addresses: Address[]): LookupTabl
 });
 
 export async function checkPnftTable(state: TableState | null, input: { usdcMint: Address }): Promise<void> {
-  if (!state) throw new TableError("PNFT_LOOKUP_TABLE does not exist on this cluster");
+  await checkOurTable(state, {
+    ...input,
+    name: "PNFT_LOOKUP_TABLE",
+    remedy: "Make a frozen one with create-pnft-lookup-table",
+  });
+}
+
+/**
+ * Our compressed table (`getCompressedLookupTableAddresses`): the checks of our pNFT table, and Bubblegum's programs and
+ * Collector Crypt's tree, config and collection, without which a compressed Draw or Settle does not fit. The destinations it
+ * also holds follow Collector Crypt's policy, so they are not checked.
+ */
+export async function checkCompressedTable(
+  state: TableState | null,
+  input: { usdcMint: Address },
+): Promise<void> {
+  await checkOurTable(state, {
+    ...input,
+    name: "COMPRESSED_LOOKUP_TABLE",
+    remedy: "Make a frozen one of getCompressedLookupTableAddresses",
+    alsoHolds: [
+      BUBBLEGUM_PROGRAM_ADDRESS,
+      ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,
+      NOOP_PROGRAM_ADDRESS,
+      COLLECTOR_CRYPT_TREE,
+      COLLECTOR_CRYPT_TREE_CONFIG,
+      COLLECTOR_CRYPT_CORE_COLLECTION,
+    ],
+  });
+}
+
+async function checkOurTable(
+  state: TableState | null,
+  input: { usdcMint: Address; name: string; remedy: string; alsoHolds?: Address[] },
+): Promise<void> {
+  const { name } = input;
+  if (!state) throw new TableError(`${name} does not exist on this cluster`);
   if (state.authority !== null)
     throw new TableError(
-      `PNFT_LOOKUP_TABLE has an authority (${state.authority}): it can be changed or deactivated, so it is not ours alone. Make a frozen one with create-pnft-lookup-table`,
+      `${name} has an authority (${state.authority}): it can be changed or deactivated, so it is not ours alone. ${input.remedy}`,
     );
-  if (state.deactivationSlot !== U64_MAX) throw new TableError("PNFT_LOOKUP_TABLE is deactivated");
+  if (state.deactivationSlot !== U64_MAX) throw new TableError(`${name} is deactivated`);
   const [[config], [poolAuthority]] = await Promise.all([findConfigPda(), findPoolAuthorityPda()]);
-  const needed = [KASOR_PROGRAM_ADDRESS, config, poolAuthority, await findPoolTokenAddress(input.usdcMint)];
+  const needed = [
+    KASOR_PROGRAM_ADDRESS,
+    config,
+    poolAuthority,
+    await findPoolTokenAddress(input.usdcMint),
+    ...(input.alsoHolds ?? []),
+  ];
   const missing = needed.filter((a) => !state.addresses.includes(a));
   if (missing.length > 0)
-    throw new TableError(
-      `PNFT_LOOKUP_TABLE does not hold the program's own accounts (${missing.join(", ")})`,
-    );
+    throw new TableError(`${name} does not hold the accounts it is for (${missing.join(", ")})`);
 }

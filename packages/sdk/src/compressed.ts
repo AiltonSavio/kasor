@@ -152,6 +152,32 @@ export function readCompressedCard(
 /** One call of the DAS API (`getAsset` or `getAssetProof`): its `result`, or a throw when the API cannot be asked. */
 export type DasCall = (method: "getAsset" | "getAssetProof", params: { id: Address }) => Promise<unknown>;
 
+/** The DAS API's "no such asset" (or proof): what an address that is not a compressed Card, or not indexed yet, gets. */
+const NOT_FOUND = /asset (proof )?not found/i;
+
+/**
+ * The DAS API over JSON-RPC at `url`: each call's `result`; `null` when the API answers that the asset or its proof does not
+ * exist (an address that is not a compressed Card, or one not indexed yet); a throw for anything else, so an outage is never
+ * read as "not a compressed Card".
+ */
+export function dasOverHttp(url: string, fetchFn: typeof fetch = fetch): DasCall {
+  return async (method, params) => {
+    const response = await fetchFn(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    if (!response.ok) throw new Error(`the DAS API answered ${response.status} to ${method}`);
+    const body = (await response.json()) as { result?: unknown; error?: { code?: number; message?: string } };
+    if (body.error) {
+      const message = body.error.message ?? "";
+      if (NOT_FOUND.test(message)) return null;
+      throw new Error(`the DAS API's ${method}: ${message}`);
+    }
+    return body.result ?? null;
+  };
+}
+
 /**
  * Card `card` as the DAS API has it now, read just before a transaction that moves or proves it: `getAsset` and
  * `getAssetProof` together, checked to be of one moment and to be that Card, Bubblegum's address of its tree and nonce.

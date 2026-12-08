@@ -4,6 +4,7 @@ export {
   type AttestOutcome,
   type AttestRequest,
   attestDraw,
+  compressedLendable,
   createAttestor,
   type DrawSummary,
   legacyLendable,
@@ -15,7 +16,7 @@ export {
 } from "./attestor";
 export { SettleBot } from "./bot";
 export { type CollectorCrypt, createCollectorCrypt } from "./cc";
-export { type Chain, createChain, loadLookupTable, loadOurPnftTable } from "./chain";
+export { type Chain, createChain, loadLookupTable, loadOurCompressedTable, loadOurPnftTable } from "./chain";
 export { ConfigError } from "./env";
 export { attestorGateFromEnv, describeGate, type GateDeps } from "./gate";
 export { createAttestorServer } from "./http";

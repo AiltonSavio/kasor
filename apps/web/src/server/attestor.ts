@@ -2,10 +2,12 @@ import { TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
   attestorGateFromEnv,
   ConfigError,
+  compressedLendable,
   createChain,
   describeGate,
   jsonLogger,
   legacyLendable,
+  loadOurCompressedTable,
   loadOurPnftTable,
   type PreflightOutcome,
   pnftLendable,
@@ -119,6 +121,24 @@ function notConfigured(error: ConfigError | TableError): {
 const TABLE_CHECK_MS = 5 * 60_000;
 const tableChecks = definiteCache<string | undefined>(TABLE_CHECK_MS);
 
+/** Why our compressed table cannot be used, or undefined when it can: missing, not frozen, or without the tree. */
+async function compressedTableProblem(
+  chain: { getConfig(): Promise<{ usdcMint: Address }> },
+  rpcUrl: string,
+): Promise<string | undefined> {
+  const table = process.env.COMPRESSED_LOOKUP_TABLE;
+  if (!table) return "COMPRESSED_LOOKUP_TABLE is not set";
+  return tableChecks.get(`compressed:${table}`, async () => {
+    try {
+      await loadOurCompressedTable(rpcUrl, address(table), (await chain.getConfig()).usdcMint);
+      return undefined;
+    } catch (error) {
+      if (error instanceof TableError) return error.message;
+      throw error;
+    }
+  });
+}
+
 async function pnftTableProblem(
   chain: { getConfig(): Promise<{ usdcMint: import("@solana/kit").Address }> },
   rpcUrl: string,
@@ -159,6 +179,9 @@ function getDeps(key: KeySource): Promise<Deps> {
       ccApiBase: process.env.ATTESTOR_CC_API_BASE ?? NET.ccApi,
       gate,
       ...(process.env.PNFT_LOOKUP_TABLE ? { pnftLookupTable: address(process.env.PNFT_LOOKUP_TABLE) } : {}),
+      ...(process.env.COMPRESSED_LOOKUP_TABLE
+        ? { compressedLookupTable: address(process.env.COMPRESSED_LOOKUP_TABLE) }
+        : {}),
       ...pmFromEnv(),
       alertWebhookUrl: process.env.ALERT_WEBHOOK_URL,
     });
@@ -177,7 +200,7 @@ const lendings = definiteCache<"yes" | "no">(LENDABLE_KEPT_MS);
 class Unread extends Error {}
 
 async function lending(
-  name: "pnft" | "legacy",
+  name: "pnft" | "legacy" | "compressed",
   key: KeySource,
   lendable: (deps: Deps) => Promise<"yes" | "no" | "unknown">,
 ): Promise<boolean> {
@@ -202,6 +225,18 @@ const pnftLending = (key: KeySource) => lending("pnft", key, pnftLendable);
 
 const legacyLending = (key: KeySource) => lending("legacy", key, legacyLendable);
 
+const compressedLending = (key: KeySource) => lending("compressed", key, compressedLendable);
+
+/** Our compressed table is set and usable; a check that cannot be read counts as not usable. */
+async function compressedTableUsable(): Promise<boolean> {
+  const rpcUrl = attestorRpcUrl();
+  try {
+    return (await compressedTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined;
+  } catch {
+    return false;
+  }
+}
+
 async function usablePnftTable(): Promise<string | undefined> {
   const table = process.env.PNFT_LOOKUP_TABLE;
   if (!table) return undefined;
@@ -218,6 +253,7 @@ export async function attestorCapabilities(): Promise<{
   borrowing: boolean;
   pnft: boolean;
   legacy: boolean;
+  compressed: boolean;
   pnftTable?: string;
 }> {
   const pnftTable = await usablePnftTable().catch(() => undefined);
@@ -229,14 +265,19 @@ export async function attestorCapabilities(): Promise<{
     const pnft = key !== undefined && gate.pnft !== "off" && (await pnftLending(key));
     const legacy =
       key !== undefined && gate.legacy !== "off" && pnftTable !== undefined && (await legacyLending(key));
-    return withTable({ email: gate.emails !== "off", borrowing, pnft, legacy });
+    const compressed =
+      key !== undefined &&
+      gate.compressed !== "off" &&
+      (await compressedTableUsable()) &&
+      (await compressedLending(key));
+    return withTable({ email: gate.emails !== "off", borrowing, pnft, legacy, compressed });
   } catch (error) {
     if (isConfigError(error)) notConfigured(error);
     else
       console.error(
         JSON.stringify({ level: "error", event: "attestor-capabilities-failed", problem: String(error) }),
       );
-    return withTable({ email: false, borrowing: false, pnft: false, legacy: false });
+    return withTable({ email: false, borrowing: false, pnft: false, legacy: false, compressed: false });
   }
 }
 

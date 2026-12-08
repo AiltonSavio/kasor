@@ -1,9 +1,14 @@
 import {
   type CardStandard,
+  type CompressedCard,
   type Config,
+  type DasCall,
+  dasOverHttp,
   decodeConfig,
   FORFEITED_EVENT_DISCRIMINATOR,
   failedProgramFromLogs,
+  fetchCompressedCard,
+  fetchLostCompressedCard,
   findConfigPda,
   getForfeitedEventDecoder,
   getLoanDecoder,
@@ -15,11 +20,14 @@ import {
   type Loan,
   LoanState,
   type LookupTables,
+  type LostCompressedCard,
   RECLAIMED_EVENT_DISCRIMINATOR,
   type RuleSetSimulation,
   resolveAttempt,
   rpcAttemptChain,
   SETTLED_EVENT_DISCRIMINATOR,
+  type TreeShape,
+  treeShapeOf,
   waitForAttempt,
 } from "@kasor/sdk";
 import {
@@ -36,7 +44,7 @@ import {
   type Transaction,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
-import { checkPnftTable, tableStateOf } from "./pnft-table";
+import { checkCompressedTable, checkPnftTable, tableStateOf } from "./pnft-table";
 import { createRetryingRpc } from "./rpc-retry";
 
 export interface RawAccount {
@@ -55,6 +63,17 @@ export interface Chain {
   getLoan(address: Address): Promise<Loan | null>;
   getAccount(address: Address, options?: { finalized?: boolean }): Promise<RawAccount | null>;
   getLatestBlockhash(): Promise<BlockhashLifetime>;
+  /**
+   * A compressed Card's leaf and proof from the DAS API, read now (`fetchCompressedCard`): `null` when the address is no live
+   * compressed Card or the API has no answer of one moment for it, a throw when the API cannot be asked. A chain without it
+   * lends against, settles and forfeits no compressed Card.
+   */
+  compressedCard?(card: Address): Promise<CompressedCard | null>;
+  /**
+   * A compressed Card read to close its Loan as lost (`fetchLostCompressedCard`): the leaf now when its Custody can never
+   * move it again, `"not-lost"` when it can, `null` when the API has no answer of one moment.
+   */
+  lostCompressedCard?(card: Address, custody: Address): Promise<LostCompressedCard | "not-lost" | null>;
 }
 
 export type SendResult =
@@ -140,6 +159,19 @@ export async function loadOurPnftTable(
   return { [table]: state?.addresses ?? [] };
 }
 
+/** Our compressed table, checked (`checkCompressedTable`) before it is used. */
+export async function loadOurCompressedTable(
+  rpcUrl: string,
+  table: Address,
+  usdcMint: Address,
+): Promise<Record<Address, Address[]>> {
+  const state = tableStateOf(
+    await fetchEncodedAccount(createRetryingRpc(rpcUrl), table, { commitment: "finalized" }),
+  );
+  await checkCompressedTable(state, { usdcMint });
+  return { [table]: state?.addresses ?? [] };
+}
+
 export function exitFromLogs(
   signature: string,
   logs: readonly string[],
@@ -189,6 +221,10 @@ export interface ChainOptions {
   rpc?: ReturnType<typeof createRetryingRpc>;
   lookupTables?: Record<Address, Address[]>;
   pnftLookupTables?: Record<Address, Address[]>;
+  /** Our compressed table: a compressed Settle does not fit without it. */
+  compressedLookupTables?: Record<Address, Address[]>;
+  /** The DAS API; by default the one `rpcUrl` answers. */
+  das?: DasCall;
   confirmTimeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
   dryRun?: boolean;
@@ -214,8 +250,20 @@ export function createChain(options: ChainOptions): BotChain {
     core: options.lookupTables,
     pnft: options.pnftLookupTables,
     legacy: options.pnftLookupTables,
-    // This chain reads no compressed Card from the DAS API yet, so the SDK refuses its Exits as an unsupported standard.
-    compressed: undefined,
+    compressed: options.compressedLookupTables,
+  };
+  const das = options.das ?? dasOverHttp(options.rpcUrl);
+  const shapes = new Map<Address, TreeShape>();
+  /** A tree's shape never changes, so its account (over a million bytes) is read once. */
+  const treeShape = async (tree: Address) => {
+    let shape = shapes.get(tree);
+    if (!shape) {
+      const account = await getAccount(tree);
+      if (!account) throw new Error(`the tree ${tree} does not exist`);
+      shape = treeShapeOf(account.data);
+      shapes.set(tree, shape);
+    }
+    return shape;
   };
   const json = (value: unknown) =>
     JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
@@ -406,6 +454,14 @@ export function createChain(options: ChainOptions): BotChain {
       } catch (error) {
         return failed(error);
       }
+    },
+
+    async compressedCard(card) {
+      return (await fetchCompressedCard({ card, das, treeShape })) ?? null;
+    },
+
+    async lostCompressedCard(card, custody) {
+      return (await fetchLostCompressedCard({ card, custody, das, treeShape })) ?? null;
     },
 
     async lookupTableFor(standard) {
