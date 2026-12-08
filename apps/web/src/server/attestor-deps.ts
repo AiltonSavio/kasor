@@ -59,7 +59,7 @@ export async function createAttestorDeps(input: {
   }
   if (input.gate.compressed !== "off" && !input.compressedLookupTable) {
     throw new ConfigError([
-      "COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on: a compressed Draw does not fit in a packet without our own table",
+      "COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on: a compressed Settle does not fit in a packet without our own table",
     ]);
   }
   const chain = createChain({ rpcUrl: input.rpcUrl });

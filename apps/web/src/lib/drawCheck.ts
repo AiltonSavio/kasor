@@ -2,6 +2,7 @@ import {
   type DrawCheckField,
   type PmMarket,
   type PmSide,
+  STANDARD_COMPRESSED,
   STANDARD_LEGACY,
   STANDARD_PNFT,
   TERMS_VERSION,
@@ -13,7 +14,7 @@ import type { CustodyQuote } from "./cc";
 import { type DrawConfig, fromBase64, readDrawConfig } from "./chain";
 import { readCardCollection } from "./coreAsset";
 import type { CardStandard } from "./loans";
-import { loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
+import { loadCompressedLookupTable, loadPnftLookupTable, loadSettleLookupTable } from "./lookupTable";
 
 export const DRAW_TERMS_VERSION = TERMS_VERSION;
 
@@ -49,7 +50,10 @@ export async function loadDrawCheckDeps(
   standard: CardStandard = "core",
 ): Promise<DrawCheckDeps> {
   if (standard !== "core") {
-    const [config, lookupTables] = await Promise.all([readDrawConfig(), loadPnftLookupTable()]);
+    const [config, lookupTables] = await Promise.all([
+      readDrawConfig(),
+      standard === "compressed" ? loadCompressedLookupTable() : loadPnftLookupTable(),
+    ]);
     return { config, lookupTables, collection: card, standard };
   }
   const [config, lookupTables, collection] = await Promise.all([
@@ -88,7 +92,9 @@ export async function checkDrawTransaction(
       ? { standard: STANDARD_PNFT }
       : deps.standard === "legacy"
         ? { standard: STANDARD_LEGACY }
-        : { collection: deps.collection }),
+        : deps.standard === "compressed"
+          ? { standard: STANDARD_COMPRESSED }
+          : { collection: deps.collection }),
     ccPolicy: deps.config.ccPolicy,
     usdcMint: deps.config.usdcMint,
     principal: shown.principal,

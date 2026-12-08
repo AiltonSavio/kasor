@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   DEPOSIT_CARD_DISCRIMINATOR,
+  DEPOSIT_COMPRESSED_DISCRIMINATOR,
   DEPOSIT_PNFT_DISCRIMINATOR,
   FOUNDATION_RULE_SET_ADDRESS,
   KASOR_PROGRAM_ADDRESS,
@@ -34,6 +37,38 @@ describe("Deposit follows the Card's standard", () => {
     expect(programCalls(ix)).toEqual([Array.from(DEPOSIT_PNFT_DISCRIMINATOR)]);
     const deposit = ix.find((i) => i.programAddress === KASOR_PROGRAM_ADDRESS);
     expect(deposit?.accounts?.find((a) => a.address === PLAYER)?.role).toBe(AccountRole.WRITABLE_SIGNER);
+  });
+
+  it("a compressed Card uses deposit_compressed, with the leaf and proof read from the DAS API just before", async () => {
+    const answer = (name: string) =>
+      JSON.parse(
+        readFileSync(
+          fileURLToPath(new URL(`../../../programs/kasor/tests/fixtures/cnft/${name}.json`, import.meta.url)),
+          "utf8",
+        ),
+      ).result;
+    const asset = answer("das_get_asset");
+    const owner = address(asset.ownership.owner);
+    const card = address(asset.id);
+    const asked: string[] = [];
+    const das = async (method: "getAsset" | "getAssetProof") => {
+      asked.push(method);
+      return method === "getAsset" ? asset : answer("das_get_asset_proof");
+    };
+    const ix = await depositInstructions({ standard: "compressed", player: owner, card, ruleSet: null, das });
+    expect(programCalls(ix)).toEqual([Array.from(DEPOSIT_COMPRESSED_DISCRIMINATOR)]);
+    const deposit = ix.find((i) => i.programAddress === KASOR_PROGRAM_ADDRESS);
+    expect(deposit?.accounts?.slice(-6).every((a) => a.role === AccountRole.READONLY)).toBe(true);
+    expect(asked.sort()).toEqual(["getAsset", "getAssetProof"]);
+    await expect(
+      depositInstructions({
+        standard: "compressed",
+        player: owner,
+        card,
+        ruleSet: null,
+        das: async () => null,
+      }),
+    ).rejects.toThrow(/read again/);
   });
 
   it("refuses a Card of no supported standard", async () => {

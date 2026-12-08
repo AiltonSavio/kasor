@@ -40,6 +40,9 @@ const TREE_HEADER = 56;
 /** A tree's depth, and how many of its levels its account keeps on chain (the canopy): a proof needs the rest. */
 export type TreeShape = { depth: number; canopyDepth: number };
 
+/** Collector Crypt's tree's shape (on both clusters), so a reader need not fetch its account of over a million bytes. */
+export const COLLECTOR_CRYPT_TREE_SHAPE: TreeShape = { depth: 20, canopyDepth: 14 };
+
 /**
  * A tree's shape from its account: a header with its buffer size and depth, the change log (`buffer + 1` entries of a root,
  * a path and an index), the rightmost proof, then the canopy's `2^(canopy+1) - 2` nodes.

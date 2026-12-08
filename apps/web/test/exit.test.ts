@@ -1,4 +1,9 @@
-import { getForfeitedEventEncoder, getReclaimedEventEncoder, getSettledEventEncoder } from "@kasor/sdk";
+import {
+  getForfeitedEventEncoder,
+  getLostCardForfeitedEventEncoder,
+  getReclaimedEventEncoder,
+  getSettledEventEncoder,
+} from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { claimNote, exitForPlayer, exitFromLogs, exitMessage, exitTitle } from "../src/lib/exit";
@@ -227,5 +232,50 @@ describe("the sentence follows what the Claim account holds now", () => {
     expect(claimNote(sold(), 34_310_000n)).toBeUndefined();
     expect(claimNote(undefined, 5_000_000n)).toBeUndefined();
     expect(claimNote(sold(), undefined)).toBeUndefined();
+  });
+});
+
+describe("a Loan closed because its compressed Card was lost, from its LostCardForfeited event", () => {
+  const lostLine = (principal: bigint, receiptSwept = 0n, ownerNow: string | null = BOT) =>
+    line(
+      new Uint8Array(
+        getLostCardForfeitedEventEncoder().encode({
+          loanNumber: 42n,
+          card: CARD as never,
+          player: PLAYER as never,
+          caller: BOT as never,
+          ownerNow: ownerNow as never,
+          principal,
+          fee: principal / 100n,
+          receiptBalance: receiptSwept,
+          receiptSwept,
+        }),
+      ),
+    );
+
+  it("reads the Loan, the debt, who holds the Card now and the swept amount", () => {
+    expect(exitFromLogs([lostLine(30_000_000n, 2_000_000n)])).toEqual({
+      kind: "lost",
+      loanNumber: 42n,
+      card: CARD,
+      player: PLAYER,
+      principal: 30_000_000n,
+      fee: 300_000n,
+      receiptSwept: 2_000_000n,
+      ownerNow: BOT,
+    });
+    expect(exitFromLogs([lostLine(30_000_000n, 0n, null)])).toMatchObject({ kind: "lost", ownerNow: null });
+  });
+
+  it("tells the Player Collector Crypt took the Card back and the debt is cleared, in the app's words", () => {
+    const text = exitMessage(exitFromLogs([lostLine(30_000_000n)]));
+    expect(text).toMatch(/^Collector Crypt took this Card back while we held it, so the Loan was closed\./);
+    expect(text).toMatch(/debt of \$30\.30 is cleared/);
+    expect(text).not.toMatch(/forfeit|draw|reclaim|became ours/i);
+    expect(exitMessage(exitFromLogs([lostLine(0n)]))).toMatch(/before you borrowed\. Nothing is owed\./);
+    expect(exitMessage(exitFromLogs([lostLine(30_000_000n, 2_000_000n)]), 2_000_000n)).toMatch(
+      /\$2 .* is in Collect/,
+    );
+    expect(exitTitle(exitFromLogs([lostLine(30_000_000n)]))).toBe("Card lost");
   });
 });

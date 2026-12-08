@@ -1,17 +1,27 @@
 import {
   buildExit,
   type CardStandard,
+  dasOverHttp,
   type Exit,
   type ExitChain,
   type ExitRefusal,
   type ExitResult,
   failedProgramFromLogs,
+  fetchCompressedCard,
+  fetchLostCompressedCard,
   type LookupTables,
 } from "@kasor/sdk";
 import { type Address, getTransactionEncoder } from "@solana/kit";
 import { fromBase64, rpc, sendAndConfirm, toBase64 } from "./chain";
+import { RPC_URL } from "./config";
 import { rememberExitReads } from "./exitReads";
-import { loadLookupTables, loadPnftLookupTable, SETTLE_LOOKUP_TABLE } from "./lookupTable";
+import {
+  loadCompressedLookupTable,
+  loadLookupTables,
+  loadPnftLookupTable,
+  SETTLE_LOOKUP_TABLE,
+} from "./lookupTable";
+import { collectorCryptTreeShape } from "./standardTx";
 import { TransactionTooLarge } from "./txs";
 
 export const CANNOT_BE_MOVED =
@@ -38,9 +48,11 @@ const OUR_TABLE: Record<CardStandard, () => Promise<LookupTables | null>> = {
   core: () => loadLookupTables([SETTLE_LOOKUP_TABLE]),
   pnft: () => loadPnftLookupTable(),
   legacy: () => loadPnftLookupTable(),
-  // This chain reads no compressed Card from the DAS API yet, so the SDK refuses its Exits as an unsupported standard.
-  compressed: async () => null,
+  compressed: () => loadCompressedLookupTable(),
 };
+
+/** The DAS API through the app's RPC: a compressed Card's leaf and proof, read fresh for every Exit. */
+const das = () => dasOverHttp(RPC_URL);
 
 export const browserExitChain: ExitChain = {
   async getAccount(address) {
@@ -69,6 +81,15 @@ export const browserExitChain: ExitChain = {
     };
   },
   lookupTableFor: (standard) => OUR_TABLE[standard](),
+  async compressedCard(card) {
+    return (await fetchCompressedCard({ card, das: das(), treeShape: collectorCryptTreeShape })) ?? null;
+  },
+  async lostCompressedCard(card, custody) {
+    return (
+      (await fetchLostCompressedCard({ card, custody, das: das(), treeShape: collectorCryptTreeShape })) ??
+      null
+    );
+  },
 };
 
 const kept = rememberExitReads(browserExitChain);

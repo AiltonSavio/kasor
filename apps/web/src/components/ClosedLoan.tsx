@@ -61,6 +61,7 @@ export function ClosedLoan({
       break;
     case "returned-free":
     case "forfeited":
+    case "lost":
       note = exitMessage(how.exit, claimLeft);
       break;
     case "back":

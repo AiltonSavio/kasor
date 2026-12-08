@@ -343,6 +343,8 @@ type VerdictDeps = Deps & {
   pnftSupported?: PnftSupported;
   pnftEnabled?: boolean;
   legacyEnabled?: boolean;
+  /** The server lends against compressed Cards: the feed's compressed pulls count as supported. */
+  compressedEnabled?: boolean;
   legacySupported?: PnftSupported;
   background?: (work: Promise<unknown>) => void;
 };
@@ -366,11 +368,13 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
   const legacyOn = deps.legacyEnabled === true;
   const pnftPulls = feed?.pnft ?? 0;
   const legacyPulls = feed?.legacy ?? 0;
+  // A compressed pull has no account, so the tier sample below cannot confirm one: the feed's count is all there is.
+  const compressedPulls = deps.compressedEnabled === true ? (feed?.compressed ?? 0) : 0;
   const pulls: PullCounts | undefined = feed && {
-    supported: feed.supported,
-    unsupported: feed.unsupported + (pnftOn ? 0 : pnftPulls) + (legacyOn ? 0 : legacyPulls),
+    supported: feed.supported + compressedPulls,
+    unsupported: feed.unsupported - compressedPulls + (pnftOn ? 0 : pnftPulls) + (legacyOn ? 0 : legacyPulls),
     unknown: feed.unknown,
-    ...(feed.compressed ? { compressed: feed.compressed } : {}),
+    ...(feed.compressed && compressedPulls === 0 ? { compressed: feed.compressed } : {}),
   };
   if ((!pnftOn || pnftPulls === 0) && (!legacyOn || legacyPulls === 0)) {
     const first = coreVerdict({ pulls, odds: pack.odds });
@@ -427,7 +431,7 @@ export async function machineVerdict(
   deps: VerdictDeps = {},
 ): Promise<CoreVerdict | undefined> {
   const now = (deps.now ?? Date.now)();
-  const key = `${pack.code}|${deps.pnftEnabled === true ? "pnft" : "core"}|${deps.legacyEnabled === true ? "legacy" : "plain"}`;
+  const key = `${pack.code}|${deps.pnftEnabled === true ? "pnft" : "core"}|${deps.legacyEnabled === true ? "legacy" : "plain"}|${deps.compressedEnabled === true ? "compressed" : "leafless"}`;
   const known = verdicts.get(key);
   if (known && now - known.at < DAY_MS) return known.verdict;
   if (known) {

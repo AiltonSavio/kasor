@@ -1,4 +1,13 @@
-import { findPoolTokenAddress, getDrawInstructions, getDrawPnftInstructions } from "@kasor/sdk";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  COLLECTOR_CRYPT_TREE_SHAPE,
+  findPoolTokenAddress,
+  getDrawCompressedInstructions,
+  getDrawInstructions,
+  getDrawPnftInstructions,
+  readCompressedCard,
+} from "@kasor/sdk";
 import {
   type Address,
   address,
@@ -247,5 +256,74 @@ describe("a pNFT Card's Draw is checked by the same function, as a draw_pnft", (
       ok: false,
       field: "instructions",
     });
+  });
+});
+
+describe("a compressed Card's Draw, checked before the Player signs", () => {
+  const leafOf = () => {
+    const answer = (name: string) =>
+      JSON.parse(
+        readFileSync(
+          fileURLToPath(new URL(`../../../programs/kasor/tests/fixtures/cnft/${name}.json`, import.meta.url)),
+          "utf8",
+        ),
+      ).result;
+    const read = readCompressedCard(
+      answer("das_get_asset"),
+      answer("das_get_asset_proof"),
+      COLLECTOR_CRYPT_TREE_SHAPE,
+    );
+    if (!read) throw new Error("the fixture's DAS answers do not read");
+    return read;
+  };
+
+  async function compressedTransaction() {
+    const leaf = leafOf();
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: PLAYER,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC,
+    });
+    const instructions = await getDrawCompressedInstructions({
+      player: createNoopSigner(PLAYER),
+      attestor: createNoopSigner(ATTESTOR),
+      card: leaf,
+      ccPolicy: POLICY,
+      usdcMint: USDC,
+      playerToken,
+      expectedLoanNumber: shown.loanNumber,
+      termsVersion: shown.termsVersion,
+      maxFee: shown.maxFee,
+      minDeadline: shown.minDeadline,
+      principal: shown.principal,
+      quote,
+      windowEnd: WINDOW_END,
+    });
+    const tx = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 0 }),
+        (m) => setTransactionMessageFeePayerSigner(createNoopSigner(PLAYER), m),
+        (m) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            { blockhash: "4NCYB3kRT8sCNodPNuCZo8VUh4xqpxM4iPDvpnZhYfPw" as never, lastValidBlockHeight: 1n },
+            m,
+          ),
+        (m) => appendTransactionMessageInstructions(instructions, m),
+      ),
+    );
+    return { leaf, base64: Buffer.from(getTransactionEncoder().encode(tx)).toString("base64") };
+  }
+
+  it("accepts the draw_compressed for the Card shown, and refuses it read as any other standard", async () => {
+    const { leaf, base64 } = await compressedTransaction();
+    const forCard = { ...shown, card: leaf.card };
+    expect(await checkDrawTransaction(base64, forCard, { ...deps, standard: "compressed" })).toEqual({
+      ok: true,
+    });
+    for (const standard of ["core", "pnft", "legacy"] as const)
+      expect(await checkDrawTransaction(base64, forCard, { ...deps, standard })).toMatchObject({ ok: false });
+    expect(
+      await checkDrawTransaction(base64, { ...forCard, principal: 1n }, { ...deps, standard: "compressed" }),
+    ).toMatchObject({ ok: false, field: "principal" });
   });
 });
