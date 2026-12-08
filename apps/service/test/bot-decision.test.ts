@@ -127,6 +127,7 @@ function known(story: Story, at: number, tracking: LoanTracking, read: Read, pen
     pendingSettle,
     stateUnreadable: story.bot?.stateUnreadable ?? false,
     pnftLookupTable: story.bot?.pnftLookupTable ?? true,
+    compressedLookupTable: true,
     ccBuyback: story.bot?.ccBuyback ?? "unwatched",
     read,
   };

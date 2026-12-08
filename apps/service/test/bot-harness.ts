@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   type buildExit,
   type CardStandard,
   type CollectorCryptSettleQuote,
+  type CompressedCard,
   type Config,
   findConfigPda,
   findKasorPda,
   findPnftMetadataAddress,
+  getCompressedLookupTableAddresses,
   getConfigEncoder,
   getLoanEncoder,
   getPnftLookupTableAddresses,
@@ -14,6 +18,9 @@ import {
   type Loan,
   LoanState,
   type LookupTables,
+  type LostCompressedCard,
+  readCompressedCard,
+  STANDARD_COMPRESSED,
   STANDARD_LEGACY,
   STANDARD_PNFT,
   transactionInstructions,
@@ -78,6 +85,26 @@ export const SETTINGS: BotSettings = {
 
 export const CORE_TABLE = address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs");
 export const PNFT_TABLE = address("jg9YrwYVak6zGAuNiM5cvZnhgFe4jDpGFUXR3UDa2Mi");
+export const COMPRESSED_TABLE = address("3hfF1UTKKZEP7dmcuFUQvgDxrsVgemgsmTuYmXqeBveh");
+
+const cnftAnswer = (name: string) =>
+  JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL(`../../../programs/kasor/tests/fixtures/cnft/${name}.json`, import.meta.url)),
+      "utf8",
+    ),
+  ).result;
+
+/** Leaf 161 of Collector Crypt's devnet tree as the DAS API read it, held by `holder`. */
+export function compressedLeaf(holder: Address, over: Partial<CompressedCard> = {}): CompressedCard {
+  const read = readCompressedCard(cnftAnswer("das_get_asset"), cnftAnswer("das_get_asset_proof"), {
+    depth: 20,
+    canopyDepth: 14,
+  });
+  if (!read) throw new Error("the fixture's DAS answers do not read");
+  return { ...read, owner: holder, delegate: holder, ...over };
+}
+export const COMPRESSED_CARD = compressedLeaf(address("11111111111111111111111111111111")).card;
 
 /** A transaction the Bot handed to the chain, read back out of its compiled bytes. */
 export interface Handed {
@@ -134,6 +161,10 @@ export class Harness {
   expectedCcHash: string | undefined;
   noticeFails = false;
   pnftTable = true;
+  compressedTable = true;
+  /** What the DAS API answers for a compressed Card now, and for it read as lost. */
+  compressed = new Map<Address, CompressedCard | null>();
+  lost = new Map<Address, LostCompressedCard | "not-lost" | null>();
   mailerFails: () => boolean = () => false;
   mailerDelivers = true;
   landed = new Set<string>();
@@ -155,7 +186,15 @@ export class Harness {
         rentVault: address(REAL_QUOTE.rentVault),
       }),
     };
-    this.tables = { core: await lookupTableFor(), pnft, legacy: pnft, compressed: {} };
+    const compressed = {
+      [COMPRESSED_TABLE]: await getCompressedLookupTableAddresses({
+        collectorCryptEntries: collectorCryptTableEntries(),
+        usdcMint: USDC_MINT,
+        rentVault: address(REAL_QUOTE.rentVault),
+        destinations: [address(REAL_QUOTE.destinationOwner)],
+      }),
+    };
+    this.tables = { core: await lookupTableFor(), pnft, legacy: pnft, compressed };
   }
 
   private handed(transaction: Transaction): Handed {
@@ -163,7 +202,11 @@ export class Harness {
     const lookups = "addressTableLookups" in compiled ? (compiled.addressTableLookups ?? []) : [];
     return {
       feePayer: { address: compiled.staticAccounts[0] as Address },
-      instructions: transactionInstructions(transaction, { ...this.tables.core, ...this.tables.pnft }),
+      instructions: transactionInstructions(transaction, {
+        ...this.tables.core,
+        ...this.tables.pnft,
+        ...this.tables.compressed,
+      }),
       tables: lookups.map((lookup) => lookup.lookupTableAddress),
       signed: Object.values(transaction.signatures).every((signature) => signature !== null),
     };
@@ -293,6 +336,33 @@ export class Harness {
     return h;
   }
 
+  static async createCompressed(loanOverrides: Partial<Loan> = {}, settings: Partial<BotSettings> = {}) {
+    const h = new Harness();
+    await h.loadTables();
+    h.quoteKey = await generateKeyPair();
+    h.signer = await generateKeyPairSigner();
+    h.loanAddr = await loanAddress(COMPRESSED_CARD);
+    h.player = (await generateKeyPairSigner()).address;
+    h.loans.set(
+      h.loanAddr,
+      drawnLoan(h.player, { card: COMPRESSED_CARD, standard: STANDARD_COMPRESSED, ...loanOverrides }),
+    );
+    h.cards.set(COMPRESSED_CARD, h.loanAddr);
+    const [custody] = await findKasorPda("custody", COMPRESSED_CARD);
+    h.compressed.set(COMPRESSED_CARD, compressedLeaf(custody));
+    h.lost.set(COMPRESSED_CARD, "not-lost");
+    h.quote = () => ({
+      kind: "quote",
+      quote: {
+        ...REAL_QUOTE,
+        price: "28050000",
+        standard: "cnft-core",
+      } as unknown as CollectorCryptSettleQuote,
+    });
+    h.bot = h.build(settings);
+    return h;
+  }
+
   installCcBuyback(elf: Uint8Array, tested: Uint8Array = elf, settings: Partial<BotSettings> = {}) {
     const data = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
     const program = new Uint8Array(36);
@@ -343,8 +413,9 @@ export class Harness {
             data: new Uint8Array(getConfigEncoder().encode(devnetConfig(this.signer.address, this.config))),
           };
         const standard = this.loans.get(this.cards.get(a) as Address)?.standard;
-        const core = standard === STANDARD_PNFT || standard === STANDARD_LEGACY;
-        return this.cards.has(a) && !core ? coreAsset(CUSTODY) : null;
+        const notCore =
+          standard === STANDARD_PNFT || standard === STANDARD_LEGACY || standard === STANDARD_COMPRESSED;
+        return this.cards.has(a) && !notCore ? coreAsset(CUSTODY) : null;
       },
       getLatestBlockhash: async () => {
         if (this.blockhashFails) throw new Error("the blockhash could not be fetched");
@@ -369,7 +440,12 @@ export class Harness {
       signatureStatus: async (signature) => this.statuses.get(signature) ?? "unknown",
       findAttestedDraw: async (_loan, attestorSignature) => this.landed.has(attestorSignature),
       lookupTableFor: async (standard) =>
-        this.tablesUnloadable || (standard !== "core" && !this.pnftTable) ? null : this.tables[standard],
+        this.tablesUnloadable ||
+        (standard === "compressed" ? !this.compressedTable : standard !== "core" && !this.pnftTable)
+          ? null
+          : this.tables[standard],
+      compressedCard: async (card) => this.compressed.get(card) ?? null,
+      lostCompressedCard: async (card) => this.lost.get(card) ?? null,
       simulateTransaction: async (transaction) => {
         const input = this.handed(transaction);
         this.simulated.push(input);
@@ -387,7 +463,8 @@ export class Harness {
         const result = this.sendResult(this.sent.length);
         if (result.ok) {
           const touched = (input.instructions.at(-1)?.accounts ?? []).map((a) => a.address);
-          for (const [card, loanAddr] of this.cards) if (touched.includes(card)) this.loans.delete(loanAddr);
+          for (const [card, loanAddr] of this.cards)
+            if (touched.includes(card) || touched.includes(loanAddr)) this.loans.delete(loanAddr);
         }
         return result;
       },
@@ -421,6 +498,7 @@ export class Harness {
       emails: this.emails,
       settleState: this.settleState,
       pnftLookupTable: this.pnftTable,
+      compressedLookupTable: this.compressedTable,
       ...(this.expectedCcHash === undefined
         ? {}
         : {

@@ -3,7 +3,7 @@ import { createAttestorAlerts } from "./alerts";
 import { SettleBot } from "./bot";
 import { botChainOptions } from "./bot-chain";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
+import { createChain, loadLookupTable, loadOurCompressedTable, loadOurPnftTable } from "./chain";
 import { checkStoreAgreement, fileEmailStore, loggingMailer } from "./email";
 import { ConfigError, loadBotConfig } from "./env";
 import { KeyFileError, loadSigner } from "./keys";
@@ -26,6 +26,13 @@ try {
         (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
       )
     : undefined;
+  const compressedLookupTables = config.compressedLookupTable
+    ? await loadOurCompressedTable(
+        config.rpcUrl,
+        config.compressedLookupTable,
+        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
+      )
+    : undefined;
   if (config.emailStoreDir) {
     const agreement = checkStoreAgreement(config.emailStoreDir, "bot");
     if (!agreement.peerSeen)
@@ -44,6 +51,7 @@ try {
       botChainOptions(config, {
         lookupTables,
         pnftLookupTables,
+        compressedLookupTables,
         onRpcRetry: (retry) => logger.warn("rpc-rate-limited", retry),
       }),
     ),
@@ -64,6 +72,7 @@ try {
     random: Math.random,
     settleState: fileSettleState(config.stateDir),
     pnftLookupTable: config.pnftLookupTable !== undefined,
+    compressedLookupTable: config.compressedLookupTable !== undefined,
     ...(config.ccBuybackHash === undefined
       ? {}
       : {

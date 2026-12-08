@@ -3,6 +3,7 @@ import {
   buildExit,
   type CollectorCryptSettleQuote,
   type Config,
+  type ExitCard,
   type ExitRefusal,
   type ExitResult,
   FOUNDATION_RULE_SET_ADDRESS,
@@ -65,6 +66,8 @@ export interface BotDeps {
   mailer?: Mailer;
   settleState: SettleStateStore;
   pnftLookupTable: boolean;
+  /** The Bot was started with our compressed table: without it a compressed Settle does not fit. */
+  compressedLookupTable?: boolean;
   ruleSetWatch?: {
     reviewedRevision: number;
     notify: (notice: { event: "rule-set-revision-unreviewed"; text: string }) => Promise<void>;
@@ -317,6 +320,15 @@ export class SettleBot {
         receiptBalance: exit.receiptBalance,
         receiptSwept: exit.receiptSwept,
       });
+    } else if (exit?.kind === "lost") {
+      this.deps.logger.info("loan-closed-as-lost", {
+        ...fields,
+        signature: exit.signature,
+        caller: exit.caller,
+        ownerNow: exit.ownerNow,
+        principal: exit.principal,
+        receiptSwept: exit.receiptSwept,
+      });
     } else if (exit?.kind === "settled" && exit.caller === this.deps.bot.address) {
       this.deps.logger.info("loan-settled", {
         ...fields,
@@ -370,6 +382,7 @@ export class SettleBot {
       pendingSettle: entry.pendingSettle !== undefined,
       stateUnreadable: entry.stateUnreadable === true,
       pnftLookupTable: this.deps.pnftLookupTable,
+      compressedLookupTable: this.deps.compressedLookupTable === true,
       ccBuyback: !this.deps.ccBuybackWatch
         ? "unwatched"
         : this.ccBuybackAsTested
@@ -409,12 +422,15 @@ export class SettleBot {
         case "reread-settle-state":
           read.settleState = await this.rereadSettleState(entry);
           break;
-        case "read-card":
+        case "read-card": {
+          const card = await readExitCard(this.deps.chain, entry.loan.card, next.standard);
           read.card = {
             config: await this.deps.chain.getConfig(),
-            card: await readExitCard(this.deps.chain, entry.loan.card, next.standard),
+            card,
+            ...(next.standard === "compressed" ? await this.compressedLoss(entry.loan.card, card) : {}),
           };
           break;
+        }
         case "request-quote":
           read.quote = await this.requestQuote(
             entry,
@@ -445,6 +461,19 @@ export class SettleBot {
         }
       }
     }
+  }
+
+  /**
+   * Whether a compressed Card its Custody cannot move now is lost for good or only frozen. Nothing is said for one the
+   * Custody can move, or one the DAS API has no answer for (which reads as unreadable).
+   */
+  private async compressedLoss(card: Address, read: ExitCard | null): Promise<{ lost?: "lost" | "frozen" }> {
+    const [custody] = await findKasorPda("custody", card);
+    if (read?.standard === "compressed" && read.compressed.owner === custody && !read.compressed.locked)
+      return {};
+    const lost = await this.deps.chain.lostCompressedCard?.(card, custody);
+    if (lost === "not-lost") return read ? { lost: "frozen" } : {};
+    return lost ? { lost: "lost" } : {};
   }
 
   private async say(entry: Tracked, item: Tell): Promise<void> {

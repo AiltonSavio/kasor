@@ -3,7 +3,7 @@ import type { BotConfig } from "./env";
 
 export function botChainOptions(
   config: BotConfig,
-  wiring: Pick<ChainOptions, "lookupTables" | "pnftLookupTables" | "onRpcRetry">,
+  wiring: Pick<ChainOptions, "lookupTables" | "pnftLookupTables" | "compressedLookupTables" | "onRpcRetry">,
 ): ChainOptions {
   return {
     rpcUrl: config.rpcUrl,

@@ -4,6 +4,7 @@ import {
   type DasCall,
   getForfeitedEventEncoder,
   getLoanEncoder,
+  getLostCardForfeitedEventEncoder,
   getReclaimedEventEncoder,
   getSettledEventEncoder,
   LOAN_DISCRIMINATOR,
@@ -62,6 +63,32 @@ describe("naming a failed transaction's program error", () => {
 describe("reading how a Loan ended from a transaction's logs", () => {
   const who = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
   const line = (bytes: ArrayLike<number>) => `Program data: ${Buffer.from(bytes).toString("base64")}`;
+
+  it("finds a lost compressed Card's closure, with who the tree showed owning it, none when burned", () => {
+    const encode = (ownerNow: typeof who | null) =>
+      getLostCardForfeitedEventEncoder().encode({
+        loanNumber: 5n,
+        card: who,
+        player: who,
+        caller: who,
+        ownerNow,
+        principal: 20_000_000n,
+        fee: 200_000n,
+        receiptBalance: 0n,
+        receiptSwept: 0n,
+      });
+    expect(exitFromLogs("SIG", [line(encode(who))], 5n)).toEqual({
+      kind: "lost",
+      signature: "SIG",
+      caller: who,
+      ownerNow: who,
+      principal: 20_000_000n,
+      receiptBalance: 0n,
+      receiptSwept: 0n,
+    });
+    expect(exitFromLogs("SIG", [line(encode(null))], 5n)).toMatchObject({ kind: "lost", ownerNow: null });
+    expect(exitFromLogs("SIG", [line(encode(who))], 6n)).toBeNull();
+  });
 
   it("finds a forfeiture with its principal and the receipt amounts", () => {
     const event = getForfeitedEventEncoder().encode({

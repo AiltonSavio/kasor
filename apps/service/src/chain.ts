@@ -13,10 +13,12 @@ import {
   getForfeitedEventDecoder,
   getLoanDecoder,
   getLoanSize,
+  getLostCardForfeitedEventDecoder,
   getReclaimedEventDecoder,
   getSettledEventDecoder,
   KASOR_PROGRAM_ADDRESS,
   LOAN_DISCRIMINATOR,
+  LOST_CARD_FORFEITED_EVENT_DISCRIMINATOR,
   type Loan,
   LoanState,
   type LookupTables,
@@ -42,6 +44,7 @@ import {
   type Signature,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
   type Transaction,
+  unwrapOption,
 } from "@solana/kit";
 import { fetchAddressLookupTable } from "@solana-program/address-lookup-table";
 import { checkCompressedTable, checkPnftTable, tableStateOf } from "./pnft-table";
@@ -96,7 +99,18 @@ export type LoanExit =
       receiptSwept: bigint;
     }
   | { kind: "settled"; signature: string; caller: Address; price: bigint }
-  | { kind: "reclaimed"; signature: string };
+  | { kind: "reclaimed"; signature: string }
+  | {
+      /** A Loan whose compressed Card left its Custody for good, closed with a forfeiture's books. */
+      kind: "lost";
+      signature: string;
+      caller: Address;
+      /** Who the tree showed owning the Card; null when it was burned. */
+      ownerNow: Address | null;
+      principal: bigint;
+      receiptBalance: bigint;
+      receiptSwept: bigint;
+    };
 
 export interface BotChain extends Chain {
   listDrawnLoans(): Promise<{ address: Address; loan: Loan }[]>;
@@ -188,6 +202,19 @@ export function exitFromLogs(
           kind: "forfeited",
           signature,
           caller: event.caller,
+          principal: event.principal,
+          receiptBalance: event.receiptBalance,
+          receiptSwept: event.receiptSwept,
+        };
+      }
+    } else if (is(LOST_CARD_FORFEITED_EVENT_DISCRIMINATOR as Uint8Array)) {
+      const event = getLostCardForfeitedEventDecoder().decode(bytes);
+      if (event.loanNumber === loanNumber) {
+        return {
+          kind: "lost",
+          signature,
+          caller: event.caller,
+          ownerNow: unwrapOption(event.ownerNow),
           principal: event.principal,
           receiptBalance: event.receiptBalance,
           receiptSwept: event.receiptSwept,
