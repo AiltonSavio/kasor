@@ -390,6 +390,11 @@ describe("a compressed Card read from the DAS API", () => {
     ).toBeUndefined();
   });
 
+  it("is not read when the leaf is not at its nonce's index", () => {
+    const elsewhere = { ...proof, node_index: proof.node_index + 1 };
+    expect(readCompressedCard(asset, elsewhere, SHAPE)).toBeUndefined();
+  });
+
   it("is a throw when the DAS API cannot be asked", async () => {
     const down: DasCall = async () => {
       throw new Error("503");
@@ -436,6 +441,15 @@ describe("a lost compressed Card read from the DAS API", () => {
     });
     const other = address("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy");
     expect(await fetchLostCompressedCard({ card: other, custody, das: call, treeShape })).toBeUndefined();
+  });
+
+  it("is not read, not even as not lost, when the answers are for another Card", async () => {
+    const other = address("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy");
+    const call: DasCall = async (method) => (method === "getAsset" ? asset : proof);
+    const treeShape = async () => SHAPE;
+    expect(
+      await fetchLostCompressedCard({ card: other, custody: owner, das: call, treeShape }),
+    ).toBeUndefined();
   });
 
   it("is not read when the answers are not of one moment or the leaf is not at its nonce's index", () => {
