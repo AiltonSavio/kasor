@@ -37,6 +37,18 @@ describe("a machine whose pulls include compressed Cards", () => {
     });
   });
 
+  it("counts only the kind the Attestor lends against, cnft-core: 40 Core, 7 cnft-core and 3 of another is 94%", async () => {
+    const winners = JSON.stringify({
+      data: [
+        ...JSON.parse(winnersWith(40, 7)).data,
+        ...Array.from({ length: 3 }, (_, i) => ({ nft: { id: `o${i}`, nft_standard: "cnft-v1" } })),
+      ],
+    });
+    expect(
+      await machineVerdict(pack("z-kinds"), { ...deps(winners), compressedEnabled: true }),
+    ).toMatchObject({ share: 0.94, method: "pulls" });
+  });
+
   it("counts them once compressed lending is on, and keeps the two verdicts apart", async () => {
     expect(
       await machineVerdict(pack("z-on"), { ...deps(winnersWith(43, 7)), compressedEnabled: true }),

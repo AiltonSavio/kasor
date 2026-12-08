@@ -157,7 +157,7 @@ export async function readCardInfo(
     owner: undefined,
   };
   if (!found) {
-    const compressed = readCompressedAsset(await readers.compressedAsset?.(card).catch(() => null));
+    const compressed = readCompressedAsset(await readers.compressedAsset?.(card));
     if (!compressed || compressed.address !== card) return unsupported;
     const [imageUrl, lending] = await Promise.all([
       findCardPicture(card, compressed.uri, readers),

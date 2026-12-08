@@ -495,7 +495,7 @@ describe("reading a compressed Card from the DAS API", () => {
     async (method) =>
       method === "getAsset" ? asset : proof;
 
-  it("reads the leaf and the proof below the canopy, the tree's shape read once", async () => {
+  it("reads the leaf and the proof below the canopy, knowing Collector Crypt's tree's shape without its account", async () => {
     const { createChain } = await import("../src/chain");
     const r = treeRpc();
     const chain = createChain({
@@ -506,8 +506,7 @@ describe("reading a compressed Card from the DAS API", () => {
     const card = await chain.compressedCard?.(CARD);
     expect(card).toMatchObject({ card: CARD, leaf: { nonce: 161n } });
     expect(card?.proof).toHaveLength(6);
-    await chain.compressedCard?.(CARD);
-    expect(r.reads()).toBe(1);
+    expect(r.reads()).toBe(0);
   });
 
   it("reads an address the API does not know as no Card, and throws when the API cannot be asked", async () => {

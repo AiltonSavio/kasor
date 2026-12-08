@@ -427,7 +427,9 @@ export class SettleBot {
           read.card = {
             config: await this.deps.chain.getConfig(),
             card,
-            ...(next.standard === "compressed" ? await this.compressedLoss(entry.loan.card, card) : {}),
+            ...(next.standard === "compressed"
+              ? { compressed: await this.compressedFacts(entry.loan.card, card) }
+              : {}),
           };
           break;
         }
@@ -463,17 +465,16 @@ export class SettleBot {
     }
   }
 
-  /**
-   * Whether a compressed Card its Custody cannot move now is lost for good or only frozen. Nothing is said for one the
-   * Custody can move, or one the DAS API has no answer for (which reads as unreadable).
-   */
-  private async compressedLoss(card: Address, read: ExitCard | null): Promise<{ lost?: "lost" | "frozen" }> {
+  /** What `decide` judges a compressed Card by: whether its Custody can move it, and if not, what reading it as lost found. */
+  private async compressedFacts(
+    card: Address,
+    read: ExitCard | null,
+  ): Promise<NonNullable<NonNullable<Read["card"]>["compressed"]>> {
     const [custody] = await findKasorPda("custody", card);
     if (read?.standard === "compressed" && read.compressed.owner === custody && !read.compressed.locked)
-      return {};
+      return { custodyMoves: true };
     const lost = await this.deps.chain.lostCompressedCard?.(card, custody);
-    if (lost === "not-lost") return read ? { lost: "frozen" } : {};
-    return lost ? { lost: "lost" } : {};
+    return { custodyMoves: false, lost: lost === "not-lost" ? "not-lost" : lost ? "lost" : "unread" };
   }
 
   private async say(entry: Tracked, item: Tell): Promise<void> {

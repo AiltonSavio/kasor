@@ -269,7 +269,9 @@ describe("a Loan closed because its compressed Card was lost, from its LostCardF
 
   it("tells the Player Collector Crypt took the Card back and the debt is cleared, in the app's words", () => {
     const text = exitMessage(exitFromLogs([lostLine(30_000_000n)]));
-    expect(text).toMatch(/^Collector Crypt took this Card back while we held it, so the Loan was closed\./);
+    expect(text).toMatch(
+      /^Collector Crypt took this Card back or locked it while we held it, so the Loan was closed\./,
+    );
     expect(text).toMatch(/debt of \$30\.30 is cleared/);
     expect(text).not.toMatch(/forfeit|draw|reclaim|became ours/i);
     expect(exitMessage(exitFromLogs([lostLine(0n)]))).toMatch(/before you borrowed\. Nothing is owed\./);

@@ -1,5 +1,7 @@
 import {
   type CardStandard,
+  COLLECTOR_CRYPT_TREE,
+  COLLECTOR_CRYPT_TREE_SHAPE,
   type CompressedCard,
   type Config,
   type DasCall,
@@ -281,8 +283,9 @@ export function createChain(options: ChainOptions): BotChain {
   };
   const das = options.das ?? dasOverHttp(options.rpcUrl);
   const shapes = new Map<Address, TreeShape>();
-  /** A tree's shape never changes, so its account (over a million bytes) is read once. */
+  /** A tree's shape never changes: Collector Crypt's is known, and another's account (often a million bytes) is read once. */
   const treeShape = async (tree: Address) => {
+    if (tree === COLLECTOR_CRYPT_TREE) return COLLECTOR_CRYPT_TREE_SHAPE;
     let shape = shapes.get(tree);
     if (!shape) {
       const account = await getAccount(tree);

@@ -531,7 +531,7 @@ export async function preflightDraw(
         const legacy = loan ? loan.standard === STANDARD_LEGACY : await isLegacyKind(deps.chain, card);
         const refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
         if (refusal) return result(refusal);
-      } else if (account === null && (await deps.chain.compressedCard?.(card))) {
+      } else if (account === null && (await isCompressedCard(deps, card))) {
         const [loanAddress] = await findKasorPda("loan", card);
         const loan = await deps.chain.getLoan(loanAddress);
         const resumed =
@@ -782,6 +782,20 @@ async function legacyRefusal(
 type CompressedDeps = Pick<AttestDeps, "chain" | "compressed" | "alert" | "hashClock">;
 
 /**
+ * Whether an address with no account is a compressed Card, to name it. With compressed Cards off this only words a refusal,
+ * so an RPC that answers no DAS call reads as "no": it is not taken for the network being down.
+ */
+async function isCompressedCard(
+  deps: Pick<AttestDeps, "chain" | "compressed">,
+  card: Address,
+): Promise<boolean> {
+  const read = deps.chain.compressedCard?.(card);
+  if (!read) return false;
+  if (deps.compressed !== "off") return (await read) !== null;
+  return (await read.catch(() => null)) !== null;
+}
+
+/**
  * Why a compressed Card cannot be lent against, or null: compressed Cards are on and `cc_buyback` is the program they were
  * tested against; the DAS API reads it now as a leaf of Collector Crypt's tree and collection that `holder` (the Custody,
  * or the depositing Player) owns with no other delegate, not frozen or non-transferable, at its own index. The Draw then
@@ -880,14 +894,8 @@ async function attest(
         if (legacyKind && deps.legacy === "off") return LEGACY_OFF;
         if (!legacyKind && deps.pnft === "off") return PNFT_OFF;
       }
-    } else if (!cardAccount && deps.compressed === "off") {
-      let leaf: CompressedCard | null | undefined;
-      try {
-        leaf = await deps.chain.compressedCard?.(card);
-      } catch (error) {
-        return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
-      }
-      if (leaf) return COMPRESSED_OFF;
+    } else if (!cardAccount && deps.compressed === "off" && (await isCompressedCard(deps, card))) {
+      return COMPRESSED_OFF;
     }
     return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
   }

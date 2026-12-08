@@ -3,6 +3,7 @@ import {
   type ExitCard,
   forfeitStart,
   type Loan,
+  STANDARD_COMPRESSED,
   STANDARD_LEGACY,
   STANDARD_PNFT,
 } from "@kasor/sdk";
@@ -24,7 +25,7 @@ import {
   type Tell,
 } from "../src/bot-decision";
 import type { QuoteFailure } from "../src/cc";
-import { drawnLoan, FLOOR, SETTINGS, T0 } from "./bot-harness";
+import { compressedLeaf, drawnLoan, FLOOR, SETTINGS, T0 } from "./bot-harness";
 import { COLLECTION, devnetConfig, REAL_QUOTE, TREASURY_WALLET } from "./support";
 
 const LOAN = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
@@ -46,6 +47,8 @@ const PNFT: ExitCard = { standard: "pnft", metadata: new Uint8Array(), namesRule
 const LEGACY: ExitCard = { standard: "legacy" };
 const PNFT_LOAN = { standard: STANDARD_PNFT };
 const LEGACY_LOAN = { standard: STANDARD_LEGACY };
+const COMPRESSED_LOAN = { standard: STANDARD_COMPRESSED };
+const COMPRESSED: ExitCard = { standard: "compressed", compressed: compressedLeaf(LOAN) };
 /** The alert at the window's end has gone out, as for any Loan first looked at before it. */
 const LATE = { alerted: true };
 
@@ -94,7 +97,9 @@ interface Story {
   loan?: Partial<Loan>;
   settings?: Partial<BotSettings>;
   tracking?: Partial<LoanTracking>;
-  bot?: Partial<Pick<Known, "stateUnreadable" | "pnftLookupTable" | "ccBuyback">> & {
+  bot?: Partial<
+    Pick<Known, "stateUnreadable" | "pnftLookupTable" | "compressedLookupTable" | "ccBuyback">
+  > & {
     /** The Player left an address and the one message has not gone out. */
     messageDue?: boolean;
   };
@@ -102,6 +107,8 @@ interface Story {
   pending?: "confirmed" | "failed" | "unknown";
   settleState?: "readable" | "unreadable";
   card?: ExitCard | null;
+  /** For a compressed Card: whether its Custody can move it, and if not, what reading it as lost found. */
+  compressed?: NonNullable<Read["card"]>["compressed"];
   quote?: QuoteRead;
   settleBuild?: SettleBuild;
   settle?: SettleAttempt;
@@ -127,7 +134,7 @@ function known(story: Story, at: number, tracking: LoanTracking, read: Read, pen
     pendingSettle,
     stateUnreadable: story.bot?.stateUnreadable ?? false,
     pnftLookupTable: story.bot?.pnftLookupTable ?? true,
-    compressedLookupTable: true,
+    compressedLookupTable: story.bot?.compressedLookupTable ?? true,
     ccBuyback: story.bot?.ccBuyback ?? "unwatched",
     read,
   };
@@ -166,6 +173,7 @@ function look(story: Story, at = story.at, before?: LoanTracking) {
         read.card = {
           config: devnetConfig(PLAYER),
           card: story.card === undefined ? CORE : story.card,
+          ...(story.compressed ? { compressed: story.compressed } : {}),
         };
         break;
       case "request-quote":
@@ -969,6 +977,100 @@ const CARDS: Story[] = [
   },
 ];
 
+const COMPRESSED_CARDS: Story[] = [
+  {
+    story: "a compressed Card its Custody holds: settled as any other",
+    at: DUE + 1,
+    loan: COMPRESSED_LOAN,
+    card: COMPRESSED,
+    compressed: { custodyMoves: true },
+    quote: quoted(FLOOR, { standard: "cnft-core" }),
+    does: SETTLES,
+    says: ["loan-settled"],
+  },
+  {
+    story: "a compressed Loan and no compressed table: a person told, and the Settle is still tried",
+    at: DUE + 1,
+    loan: COMPRESSED_LOAN,
+    card: COMPRESSED,
+    compressed: { custodyMoves: true },
+    bot: { compressedLookupTable: false, pnftLookupTable: false },
+    quote: quoted(FLOOR, { standard: "cnft-core" }),
+    does: SETTLES,
+    says: ["compressed-not-configured", "ALERT compressed-not-configured", "loan-settled"],
+    alert: {
+      event: "compressed-not-configured",
+      says: "is a compressed Card and this Bot has no lookup table",
+    },
+  },
+  {
+    story:
+      "a Card lost before the forfeiture time: a person told, nothing sent, looked at again when it opens",
+    at: DUE + 1,
+    loan: COMPRESSED_LOAN,
+    card: null,
+    compressed: { custodyMoves: false, lost: "lost" },
+    does: ["read-card", "wait"],
+    says: ["compressed-card-lost", "ALERT compressed-card-lost"],
+    leaves: { nextAt: SEND, lastReason: "compressed-card-lost" },
+    alert: { event: "compressed-card-lost", every: DAY, says: "has left its Custody for good" },
+  },
+  {
+    story: "a Card lost once the forfeiture time has passed: the Loan closed as lost, no Quote asked",
+    at: SEND,
+    tracking: LATE,
+    loan: COMPRESSED_LOAN,
+    card: COMPRESSED,
+    compressed: { custodyMoves: false, lost: "lost" },
+    does: ["read-card", "build-forfeit", "send-forfeit", "done"],
+    says: ["loan-lost-close-sent", "ALERT forfeit-sent"],
+    alert: { event: "forfeit-sent", says: "was closed as lost" },
+  },
+  {
+    story: "a Card lost while cc_buyback is not as tested: still closed, as closing it calls no cc_buyback",
+    at: SEND,
+    tracking: LATE,
+    loan: COMPRESSED_LOAN,
+    card: null,
+    compressed: { custodyMoves: false, lost: "lost" },
+    bot: { ccBuyback: "not-as-tested" },
+    does: ["read-card", "build-forfeit", "send-forfeit", "done"],
+    says: ["loan-lost-close-sent", "ALERT forfeit-sent"],
+  },
+  {
+    story: "a Card its Custody holds while cc_buyback is not as tested: nothing sent, not even a forfeiture",
+    at: SEND,
+    tracking: LATE,
+    loan: COMPRESSED_LOAN,
+    card: COMPRESSED,
+    compressed: { custodyMoves: true },
+    bot: { ccBuyback: "not-as-tested" },
+    does: ["read-card", "hold"],
+    says: ["cc-buyback-not-as-tested", "ALERT cc-buyback-changed"],
+  },
+  {
+    story:
+      "a Card frozen in its Custody past the forfeiture time: a person told, nothing sent, looked at in an hour",
+    at: SEND,
+    tracking: LATE,
+    loan: COMPRESSED_LOAN,
+    card: COMPRESSED,
+    compressed: { custodyMoves: false, lost: "not-lost" },
+    does: ["read-card", "wait"],
+    says: ["compressed-card-frozen", "ALERT compressed-card-frozen"],
+    leaves: { nextAt: SEND + 3_600, lastReason: "compressed-card-frozen" },
+  },
+  {
+    story: "a Card the DAS API has no answer for: unreadable, as any other",
+    at: DUE,
+    loan: COMPRESSED_LOAN,
+    card: null,
+    compressed: { custodyMoves: false, lost: "unread" },
+    does: ["read-card", "wait"],
+    says: ["card-unreadable", "ALERT card-unreadable"],
+  },
+];
+
 const STANDARDS: Story[] = [
   ...[DUE, SEND + 10].map(
     (at): Story => ({
@@ -1599,6 +1701,7 @@ const TABLES: [string, Story[]][] = [
   ["how a Settle attempt ended", SETTLE_ATTEMPTS],
   ["the Card", CARDS],
   ["Card standards and what the Bot was started with", STANDARDS],
+  ["a compressed Card", COMPRESSED_CARDS],
   ["a Quote that names a standard", QUOTES_NAMING_A_STANDARD],
   ["a Quote the Bot cannot validate", UNVALIDATED],
   ["forfeiting", FORFEITING],
@@ -1653,6 +1756,9 @@ describe("the Settle Bot's decision: every story is one row", () => {
       "card-cannot-be-moved",
       "card-unreadable",
       "cc-buyback-changed",
+      "compressed-card-frozen",
+      "compressed-card-lost",
+      "compressed-not-configured",
       "email-send-unresolved",
       "forfeit-failed",
       "forfeit-held-covering-quote",

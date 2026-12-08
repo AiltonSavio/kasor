@@ -134,10 +134,14 @@ export interface Read {
   pendingSettle?: { signature: string; status: "confirmed" | "failed" | "unknown" };
   settleState?: "readable" | "unreadable";
   /**
-   * `lost`, for a compressed Card the Custody cannot move now: `lost` when it never can again (burned, someone else's,
-   * non-transferable), `frozen` when it still owns it frozen.
+   * `compressed`, for a compressed Card: whether its Custody can move it now; when it cannot, what reading it as lost found:
+   * `lost` (burned, someone else's, non-transferable), `not-lost` (the Custody owns it, frozen), or `unread` (no answer).
    */
-  card?: { config: Config; card: ExitCard | null; lost?: "lost" | "frozen" };
+  card?: {
+    config: Config;
+    card: ExitCard | null;
+    compressed?: { custodyMoves: boolean; lost?: "lost" | "not-lost" | "unread" };
+  };
   /** `askedAt`: the clock just before Collector Crypt was asked, against which the Quote and the Settle rule are judged. */
   quote?: QuoteRead & { askedAt: number };
   settleBuild?: SettleBuild;
@@ -439,8 +443,8 @@ export function decide(known: Known): Decision {
 
   const afterForfeit = (attempt: ForfeitAttempt): Decision => {
     if (attempt.kind === "failed") return forfeitFailed(attempt.error, attempt.programError);
-    const lost = read.card?.lost === "lost";
-    log("info", lost ? "loan-lost-forfeit-sent" : "loan-forfeit-sent", {
+    const lost = read.card?.compressed?.lost === "lost";
+    log("info", lost ? "loan-lost-close-sent" : "loan-forfeit-sent", {
       ...forfeit,
       signature: attempt.signature,
       treasury: read.card?.config.treasury,
@@ -448,7 +452,7 @@ export function decide(known: Known): Decision {
     alert(
       "forfeit-sent",
       lost
-        ? `Kasor: Loan ${address} (Card ${loan.card}) was closed as lost: its compressed Card left the Custody for good, and the Treasury now owes the Pool its principal (signature ${attempt.signature}).`
+        ? `Kasor: Loan ${address} (Card ${loan.card}) was closed as lost: its compressed Card left the Custody for good, and Kasor bears its principal (signature ${attempt.signature}).`
         : `Kasor: Loan ${address} (Card ${loan.card}) was forfeited to the Treasury (signature ${attempt.signature}).`,
       { signature: attempt.signature },
     );
@@ -619,8 +623,16 @@ export function decide(known: Known): Decision {
   };
 
   const afterCard = (card: ExitCard | null): Decision => {
-    if (read.card?.lost === "lost") return lostCard();
-    if (read.card?.lost === "frozen") {
+    const compressed = read.card?.compressed;
+    if (compressed && !compressed.custodyMoves && compressed.lost === "lost") return lostCard();
+    if (compressed && known.ccBuyback === "not-as-tested") {
+      log("error", "cc-buyback-not-as-tested", fields);
+      return cannotAct(
+        "cc-buyback-changed",
+        `Kasor: Loan ${address} is a compressed Card and the deployed cc_buyback is not (or not yet known to be) the program its Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.`,
+      );
+    }
+    if (compressed && !compressed.custodyMoves && compressed.lost === "not-lost") {
       log("warn", "compressed-card-frozen", fields);
       tracking.lastReason = "compressed-card-frozen";
       alert(
@@ -670,7 +682,8 @@ export function decide(known: Known): Decision {
         `Kasor: Loan ${address} is ${kind} and this Bot has no lookup table for them (PNFT_LOOKUP_TABLE). Its Settle does not fit without it, so it is not settled until the table is set; a forfeiture that fits is still sent when it is due.`,
       );
     }
-    if (standard !== "core" && known.ccBuyback === "not-as-tested") {
+    // A compressed Card is read first: closing a lost one calls no cc_buyback (`afterCard`).
+    if (standard !== "core" && standard !== "compressed" && known.ccBuyback === "not-as-tested") {
       log("error", "cc-buyback-not-as-tested", fields);
       return cannotAct(
         "cc-buyback-changed",

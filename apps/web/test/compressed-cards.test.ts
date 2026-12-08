@@ -127,7 +127,7 @@ describe("a compressed Card's screen, read from the DAS API", () => {
     expect((await readCardInfo(CARD, listed)).borrowable).toBe(false);
   });
 
-  it("is unsupported when the API knows no such Card or cannot be asked", async () => {
+  it("is unsupported when the API knows no such Card, and an error to retry when the API cannot be asked", async () => {
     const stranger = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
     expect((await readCardInfo(stranger, readers())).standard).toBe("unsupported");
     const down = readers({
@@ -135,6 +135,6 @@ describe("a compressed Card's screen, read from the DAS API", () => {
         throw new Error("DAS 503");
       },
     });
-    expect((await readCardInfo(CARD, down)).standard).toBe("unsupported");
+    await expect(readCardInfo(CARD, down)).rejects.toThrow("DAS 503");
   });
 });

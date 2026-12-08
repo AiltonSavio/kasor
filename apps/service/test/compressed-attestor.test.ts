@@ -289,3 +289,23 @@ describe("whether compressed Cards can be lent against now, for the app's capabi
     expect(await compressedLendable(t.deps)).toBe("unknown");
   });
 });
+
+describe("with compressed Cards off, an RPC that answers no DAS call", () => {
+  it("changes nothing: an address with no account is still no Card, and a missing Loan still a missing Loan", async () => {
+    const t = await setup({ compressed: "off" });
+    t.state.loans.clear();
+    t.state.compressedFailWith = new Error("Method not found");
+    refused(await attestDraw(t.request, t.deps), "loan-not-found");
+    expect(
+      await preflightDraw(
+        {
+          player: t.player.address,
+          card: CARD,
+          principal: (20n * USDC).toString(),
+          price: REAL_PRICE.toString(),
+        },
+        t.deps,
+      ),
+    ).toMatchObject({ ok: false, reason: "unsupported-standard" });
+  });
+});

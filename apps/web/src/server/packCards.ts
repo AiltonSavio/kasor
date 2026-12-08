@@ -311,7 +311,8 @@ export const ownersOnChain: OwnersOf = async (addresses) => {
   return out;
 };
 
-export type FeedCounts = PullCounts & { pnft: number; legacy: number };
+/** `compressedLendable`: the `cnft-core` pulls, the only compressed kind the Attestor lends against. */
+export type FeedCounts = PullCounts & { pnft: number; legacy: number; compressedLendable?: number };
 
 export function parsePullCounts(text: string): FeedCounts | undefined {
   const body = parseJson(text);
@@ -326,6 +327,7 @@ export function parsePullCounts(text: string): FeedCounts | undefined {
     else {
       counts.unsupported++;
       if (standard.startsWith("cnft")) counts.compressed = (counts.compressed ?? 0) + 1;
+      if (standard === "cnft-core") counts.compressedLendable = (counts.compressedLendable ?? 0) + 1;
     }
   }
   return counts;
@@ -369,7 +371,7 @@ async function evaluate(pack: CorePack, deps: VerdictDeps): Promise<CoreVerdict 
   const pnftPulls = feed?.pnft ?? 0;
   const legacyPulls = feed?.legacy ?? 0;
   // A compressed pull has no account, so the tier sample below cannot confirm one: the feed's count is all there is.
-  const compressedPulls = deps.compressedEnabled === true ? (feed?.compressed ?? 0) : 0;
+  const compressedPulls = deps.compressedEnabled === true ? (feed?.compressedLendable ?? 0) : 0;
   const pulls: PullCounts | undefined = feed && {
     supported: feed.supported + compressedPulls,
     unsupported: feed.unsupported - compressedPulls + (pnftOn ? 0 : pnftPulls) + (legacyOn ? 0 : legacyPulls),

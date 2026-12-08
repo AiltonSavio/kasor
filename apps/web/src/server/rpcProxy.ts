@@ -1,12 +1,12 @@
 import { createLimiter, type LimitResult } from "./limiter";
 import { visitorAddress } from "./visitor";
 
+/** The DAS API (compressed Cards): one Card's leaf and proof, and the Cards a wallet holds. Its calls name their parameters. */
+const DAS_METHODS: ReadonlySet<string> = new Set(["getAsset", "getAssetProof", "getAssetsByOwner"]);
+
 export const RPC_METHODS: ReadonlySet<string> = new Set([
+  ...DAS_METHODS,
   "getAccountInfo",
-  // The DAS API (compressed Cards): one Card's leaf and proof, and the Cards a wallet holds.
-  "getAsset",
-  "getAssetProof",
-  "getAssetsByOwner",
   "getBalance",
   "getBlockHeight",
   "getGenesisHash",
@@ -37,7 +37,8 @@ function callProblem(call: unknown): string | undefined {
   if (typeof method !== "string" || !RPC_METHODS.has(method)) return "That RPC method is not available.";
   if (id !== undefined && id !== null && typeof id !== "string" && typeof id !== "number")
     return "Not a JSON-RPC call.";
-  if (params !== undefined && !Array.isArray(params)) return "Not a JSON-RPC call.";
+  const named = DAS_METHODS.has(method) && typeof params === "object" && params !== null;
+  if (params !== undefined && !Array.isArray(params) && !named) return "Not a JSON-RPC call.";
   return undefined;
 }
 

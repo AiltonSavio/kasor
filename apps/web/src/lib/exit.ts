@@ -134,7 +134,8 @@ export function exitMessage(exit: LoanExit | undefined, claimLeft?: bigint): str
       ? ` ${formatUsdc(exit.receiptSwept)} that was waiting for this Card ${claimLeft === 0n ? "was collected" : "is in Collect"}.`
       : "";
   if (exit.kind === "lost") {
-    const closed = "Collector Crypt took this Card back while we held it, so the Loan was closed";
+    const closed =
+      "Collector Crypt took this Card back or locked it while we held it, so the Loan was closed";
     return exit.principal === 0n
       ? `${closed} before you borrowed. Nothing is owed.${waiting}`
       : `${closed}. Your debt of ${formatOwed(exit.principal + exit.fee)} is cleared: nothing more is owed.${waiting}`;
