@@ -269,6 +269,26 @@ describe("programmable NFT settings", () => {
     });
   });
 
+  it("require our compressed table for compressed Draws, and the cc_buyback hash for a Bot that sends with it", () => {
+    const hash = "ab".repeat(32);
+    const on = { COMPRESSED_CARDS_ENABLED: "on", CC_BUYBACK_PROGRAM_HASH: hash };
+    expect(() => loadAttestorConfig({ ...attestorEnv, ...on })).toThrow(
+      /COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on/,
+    );
+    expect(
+      loadAttestorConfig({ ...attestorEnv, ...on, COMPRESSED_LOOKUP_TABLE: PNFT_TABLE })
+        .compressedLookupTable,
+    ).toBe(PNFT_TABLE);
+    expect(loadBotConfig(botEnv).compressedLookupTable).toBeUndefined();
+    expect(() => loadBotConfig({ ...botEnv, COMPRESSED_LOOKUP_TABLE: PNFT_TABLE })).toThrow(
+      /CC_BUYBACK_PROGRAM_HASH is required when COMPRESSED_LOOKUP_TABLE is set/,
+    );
+    expect(
+      loadBotConfig({ ...botEnv, COMPRESSED_LOOKUP_TABLE: PNFT_TABLE, CC_BUYBACK_PROGRAM_HASH: hash })
+        .compressedLookupTable,
+    ).toBe(PNFT_TABLE);
+  });
+
   it("give the Bot an optional table of its own", () => {
     expect(loadBotConfig(botEnv).pnftLookupTable).toBeUndefined();
     expect(

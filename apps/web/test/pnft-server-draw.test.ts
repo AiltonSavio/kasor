@@ -91,6 +91,7 @@ async function serverDraw() {
       ...OPEN_GATES,
       pnft: { reviewedRuleSetRevision: DEVNET_REVIEWED_REVISION },
       legacy: "off",
+      compressed: "off",
       lookupTables: t.core,
       pnftLookupTables: t.ours,
       alert: () => undefined,

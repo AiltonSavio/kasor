@@ -21,6 +21,7 @@ describe("the gates from the environment, for every server that signs Draws", ()
       email: "off",
       pnft: "off",
       legacy: "off",
+      compressed: "off",
     });
   });
 
@@ -42,6 +43,7 @@ describe("the gates from the environment, for every server that signs Draws", ()
       emails: "off",
       pnft: "off",
       legacy: "off",
+      compressed: "off",
     });
     expect(describeGate(gate)).toEqual({
       allowedPlayers: "everyone",
@@ -49,6 +51,7 @@ describe("the gates from the environment, for every server that signs Draws", ()
       email: "off",
       pnft: "off",
       legacy: "off",
+      compressed: "off",
     });
   });
 
@@ -84,6 +87,29 @@ describe("the gates from the environment, for every server that signs Draws", ()
       expect(() =>
         attestorGateFromEnv({ ...base, LEGACY_NFT_ENABLED: bad, CC_BUYBACK_PROGRAM_HASH: hash }),
       ).toThrow(/LEGACY_NFT_ENABLED must be on or off/);
+    }
+  });
+
+  it("keeps compressed Card Draws off unless COMPRESSED_CARDS_ENABLED is on, and then only with the cc_buyback hash", () => {
+    const hash = "cd".repeat(32);
+    const base = { ALLOWED_PLAYERS: "*", CC_ALLOWANCE_CHECK: "off" };
+    expect(attestorGateFromEnv(base).compressed).toBe("off");
+    expect(attestorGateFromEnv({ ...base, COMPRESSED_CARDS_ENABLED: "off" }).compressed).toBe("off");
+    const on = attestorGateFromEnv({
+      ...base,
+      COMPRESSED_CARDS_ENABLED: "on",
+      CC_BUYBACK_PROGRAM_HASH: hash,
+    });
+    expect(on.compressed).toEqual({ ccBuybackHash: hash });
+    expect(on.legacy).toBe("off");
+    expect(describeGate(on).compressed).toBe("on");
+    expect(() => attestorGateFromEnv({ ...base, COMPRESSED_CARDS_ENABLED: "on" })).toThrow(
+      /CC_BUYBACK_PROGRAM_HASH is required when COMPRESSED_CARDS_ENABLED is on/,
+    );
+    for (const bad of ["1", "true", "ON"]) {
+      expect(() =>
+        attestorGateFromEnv({ ...base, COMPRESSED_CARDS_ENABLED: bad, CC_BUYBACK_PROGRAM_HASH: hash }),
+      ).toThrow(/COMPRESSED_CARDS_ENABLED must be on or off/);
     }
   });
 

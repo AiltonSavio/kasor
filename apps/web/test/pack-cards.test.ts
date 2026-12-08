@@ -704,6 +704,7 @@ describe("a machine's verdict: the share of its pulls that we can hold", () => {
       legacy: 0,
       unsupported: 2,
       compressed: 2,
+      compressedLendable: 2,
       unknown: 4,
     });
     expect(parsePullCounts("not json")).toBeUndefined();

@@ -2063,6 +2063,271 @@ exports[`the Settle Bot's decision: a Settle already sent > the sent Settle expi
 
 exports[`the Settle Bot's decision: a Settle already sent > the sent Settle expired without landing… 2`] = `[]`;
 
+exports[`the Settle Bot's decision: a compressed Card > a Card frozen in its Custody past the f… 1`] = `
+[
+  {
+    "event": "compressed-card-frozen",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "compressed-card-frozen",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "compressed-card-frozen",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the compressed Card of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w (4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h) is frozen in its Custody, so it can be neither sold nor forfeited. Nothing is sent for it until it is thawed; a person should look.",
+      "windowEnd": 1795003600,
+    },
+    "every": 86400,
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Card its Custody holds while cc_buyba… 1`] = `
+[
+  {
+    "event": "cc-buyback-not-as-tested",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "error",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "cc-buyback-changed",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "cc-buyback-changed",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w is a compressed Card and the deployed cc_buyback is not (or not yet known to be) the program its Settle was tested against. Nothing is sent for it, not even a forfeiture, until that is settled.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Card lost before the forfeiture time:… 1`] = `
+[
+  {
+    "event": "compressed-card-lost",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "compressed-card-lost",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "compressed-card-lost",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the compressed Card of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w (4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h) has left its Custody for good: Collector Crypt burned it, moved it away or made it non-transferable. Nothing can sell or return it. The Loan is closed as lost once a forfeiture would open, and Kasor bears the principal; ask Collector Crypt about it.",
+      "windowEnd": 1795003600,
+    },
+    "every": 86400,
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Card lost once the forfeiture time ha… 1`] = `
+[
+  {
+    "event": "loan-lost-close-sent",
+    "fields": {
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "loanNumber": 2n,
+      "signature": "SIG",
+      "treasury": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+    },
+    "kind": "log",
+    "level": "info",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "forfeit-sent",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "compressed-card-lost",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "signature": "SIG",
+      "text": "Kasor: Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w (Card 4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h) was closed as lost: its compressed Card left the Custody for good, and Kasor bears its principal (signature SIG).",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Card lost while cc_buyback is not as … 1`] = `
+[
+  {
+    "event": "loan-lost-close-sent",
+    "fields": {
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "loanNumber": 2n,
+      "signature": "SIG",
+      "treasury": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+    },
+    "kind": "log",
+    "level": "info",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "forfeit-sent",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "compressed-card-lost",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "signature": "SIG",
+      "text": "Kasor: Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w (Card 4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h) was closed as lost: its compressed Card left the Custody for good, and Kasor bears its principal (signature SIG).",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Card the DAS API has no answer for: u… 1`] = `
+[
+  {
+    "event": "card-unreadable",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "card-unreadable",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "card-unreadable",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: the Card of Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w (4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h) cannot be read: its account is missing or not the kind this Bot expects. Nothing is sent for it, not even a forfeiture; it needs a look.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a compressed Card its Custody holds: se… 1`] = `
+[
+  {
+    "event": "loan-settled",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "floor": 28050000n,
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "price": "28050000",
+      "recovering": false,
+      "signature": "SIG",
+    },
+    "kind": "log",
+    "level": "info",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a compressed Loan and no compressed tab… 1`] = `
+[
+  {
+    "event": "compressed-not-configured",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "error",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 1795000600,
+      "event": "compressed-not-configured",
+      "fee": "200000",
+      "floor": "28050000",
+      "lastReason": "none",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "20000000",
+      "text": "Kasor: Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w is a compressed Card and this Bot has no lookup table for them (COMPRESSED_LOOKUP_TABLE). Its Settle does not fit without it, so it is not settled until the table is set; a forfeiture that fits is still sent when it is due.",
+      "windowEnd": 1795003600,
+    },
+    "kind": "alert",
+  },
+  {
+    "event": "loan-settled",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "floor": 28050000n,
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "price": "28050000",
+      "recovering": false,
+      "signature": "SIG",
+    },
+    "kind": "log",
+    "level": "info",
+  },
+]
+`;
+
 exports[`the Settle Bot's decision: answers that take time or cannot be checked > a look begun a second before the Recove… 1`] = `
 [
   {

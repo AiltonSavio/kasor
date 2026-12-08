@@ -1,7 +1,8 @@
 import { type Address, address, getAddressDecoder } from "@solana/kit";
-import { fetchLegacyLending } from "./capabilities";
+import { fetchCompressedLending, fetchLegacyLending } from "./capabilities";
 import { CcError, checkBody } from "./cc";
 import { fromBase64, rpc } from "./chain";
+import { fetchOwnedCompressedCards, type OwnedCompressed } from "./compressedCards";
 import { COLLECTION, CORE_PROGRAM } from "./config";
 import { shareInFlight } from "./inFlight";
 import { fetchOwnedPnfts, type OwnedPnft } from "./pnftCards";
@@ -43,7 +44,7 @@ export type OwnedCard = {
   owner: Address;
   name: string;
   uri: string;
-  standard: "core" | "pnft" | "legacy";
+  standard: "core" | "pnft" | "legacy" | "compressed";
   borrowable: boolean;
 };
 
@@ -51,6 +52,9 @@ export type OwnedCardReaders = {
   core: (owner: Address) => Promise<CoreAsset[]>;
   pnft: (owner: Address, legacyLending: boolean) => Promise<OwnedPnft[]>;
   legacyLending?: () => Promise<boolean>;
+  /** The DAS API's compressed Cards; none when left out. */
+  compressed?: (owner: Address, lending: boolean) => Promise<OwnedCompressed[]>;
+  compressedLending?: () => Promise<boolean>;
 };
 
 export async function fetchOwnedCards(
@@ -59,11 +63,22 @@ export async function fetchOwnedCards(
     core: fetchOwnedCoreAssets,
     pnft: (o, legacyLending) => fetchOwnedPnfts(o, undefined, legacyLending),
     legacyLending: fetchLegacyLending,
+    compressed: (o, lending) => fetchOwnedCompressedCards(o, lending),
+    compressedLending: fetchCompressedLending,
   },
 ): Promise<OwnedCard[]> {
-  const [core, pnft] = await Promise.all([
+  const [core, pnft, compressed] = await Promise.all([
     readers.core(owner),
     (async () => readers.pnft(owner, (await readers.legacyLending?.()) ?? false))(),
+    // The DAS API is a second provider: when it cannot be asked, the other Cards are still listed.
+    (async () => {
+      if (!readers.compressed) return [];
+      try {
+        return await readers.compressed(owner, (await readers.compressedLending?.()) ?? false);
+      } catch {
+        return [];
+      }
+    })(),
   ]);
   return [
     ...core.map(
@@ -77,6 +92,7 @@ export async function fetchOwnedCards(
       }),
     ),
     ...pnft,
+    ...compressed,
   ];
 }
 

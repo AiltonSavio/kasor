@@ -1,5 +1,5 @@
 import {
-  type AccountRole,
+  AccountRole,
   type Address,
   address,
   createNoopSigner,
@@ -10,11 +10,15 @@ import {
   type ReadonlyUint8Array,
   type Transaction,
 } from "@solana/kit";
-import { type STANDARD_CORE, STANDARD_LEGACY, STANDARD_PNFT } from "./cardStandard";
+import { STANDARD_COMPRESSED, type STANDARD_CORE, STANDARD_LEGACY, STANDARD_PNFT } from "./cardStandard";
+import { findCompressedCardAddress } from "./compressed";
 import {
+  DRAW_COMPRESSED_DISCRIMINATOR,
   DRAW_DISCRIMINATOR,
   DRAW_LEGACY_DISCRIMINATOR,
   DRAW_PNFT_DISCRIMINATOR,
+  getDrawCompressedInstructionAsync,
+  getDrawCompressedInstructionDataDecoder,
   getDrawInstructionAsync,
   getDrawInstructionDataDecoder,
   getDrawLegacyInstructionAsync,
@@ -27,7 +31,7 @@ import {
 import { findLegacyAddresses } from "./legacy";
 import { BUNDLE_COMPUTE_UNIT_LIMIT, getPmSwapInstructions, type PmMarket, type PmSide } from "./pmAmm";
 import { findPnftAddresses } from "./pnft";
-import { findClaimTokenAddress, findPoolTokenAddress } from "./pool";
+import { findClaimTokenAddress, findKasorPda, findPoolTokenAddress } from "./pool";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "./tokenAccount";
 
 const COMPUTE_BUDGET_PROGRAM = address("ComputeBudget111111111111111111111111111111");
@@ -38,14 +42,23 @@ const SET_COMPUTE_UNIT_LIMIT = 2;
  * What the Player was shown and the accounts the page derives itself; the Draw must say exactly this. The Card's standard
  * decides which instruction it must be: a Core Card (`standard` 0 or left out) is drawn with `draw` and its `collection`, a
  * pNFT (`standard` 1) with `draw_pnft` and a legacy NFT (`standard` 2) with `draw_legacy`, whose Card-specific accounts are
- * all derived from the mint.
+ * all derived from the mint. A compressed Card (`standard` 3) is drawn with `draw_compressed`: its tree is the one the Draw
+ * names, which must hold the Card as the leaf at the nonce the Draw carries, at that nonce's index; the proof's nodes after
+ * it can only be read, so they can make the Draw fail but never change what it does.
  */
 export type ExpectedDraw = ExpectedDrawCommon &
   (
     | { standard?: typeof STANDARD_CORE; collection: Address }
     | { standard: typeof STANDARD_PNFT; collection?: undefined }
     | { standard: typeof STANDARD_LEGACY; collection?: undefined }
+    | { standard: typeof STANDARD_COMPRESSED; collection?: undefined }
   );
+
+/** The most proof nodes a compressed Draw may carry after its accounts: a depth-30 tree with no canopy. */
+const MAX_PROOF_NODES = 30;
+/** Stands in for the tree while finding where a `draw_compressed` names it. */
+const PROBE = address("TreeProbe1111111111111111111111111111111111");
+const READONLY = AccountRole.READONLY;
 
 type ExpectedDrawCommon = {
   /** The Player's wallet: fee payer and first signer. */
@@ -220,11 +233,19 @@ export async function verifyDrawTransaction(
             discriminator: DRAW_LEGACY_DISCRIMINATOR,
             decoder: getDrawLegacyInstructionDataDecoder(),
           }
-        : { name: "draw", discriminator: DRAW_DISCRIMINATOR, decoder: getDrawInstructionDataDecoder() };
+        : expected.standard === STANDARD_COMPRESSED
+          ? {
+              name: "draw_compressed",
+              discriminator: DRAW_COMPRESSED_DISCRIMINATOR,
+              decoder: getDrawCompressedInstructionDataDecoder(),
+            }
+          : { name: "draw", discriminator: DRAW_DISCRIMINATOR, decoder: getDrawInstructionDataDecoder() };
   if (!startsWith(data, kind.discriminator)) {
     return no("instructions", `the last instruction is not a ${kind.name}`);
   }
-  let args: ReturnType<ReturnType<typeof getDrawInstructionDataDecoder>["decode"]>;
+  let args:
+    | ReturnType<ReturnType<typeof getDrawInstructionDataDecoder>["decode"]>
+    | ReturnType<ReturnType<typeof getDrawCompressedInstructionDataDecoder>["decode"]>;
   try {
     args = kind.decoder.decode(data);
   } catch {
@@ -257,7 +278,8 @@ export async function verifyDrawTransaction(
     args.quote.price === q.price &&
     args.quote.expiresAt === q.expiresAt &&
     args.quote.quoteId === q.quoteId &&
-    args.quote.destinationOwner === q.destinationOwner &&
+    // A compressed Draw names the destination as an account, checked with the others below.
+    (!("destinationOwner" in args.quote) || args.quote.destinationOwner === q.destinationOwner) &&
     args.quote.memo === q.memo;
   if (!sameQuote) return no("quote", "the Quote in draw is not the one that was fetched");
   if (getBase64Decoder().decode(verification.data ?? new Uint8Array()) !== q.ed25519Data) {
@@ -306,6 +328,12 @@ export async function verifyDrawTransaction(
       custodyToken: a.custodyToken,
       custodyRecord: a.custodyRecord,
     });
+  } else if (expected.standard === STANDARD_COMPRESSED) {
+    if (!("leaf" in args)) return no("instructions", "the draw_compressed carries no leaf");
+    const named = (draw.accountIndices ?? []).map((i) => accounts[i] as Address);
+    const compressed = await compressedDraw(common, expected.card, args.leaf, named, q.destinationOwner);
+    if ("detail" in compressed) return no("accounts", compressed.detail);
+    derived = compressed;
   } else if (expected.standard === STANDARD_LEGACY) {
     const a = await findLegacyAddresses({ card: expected.card, player: expected.player });
     derived = await getDrawLegacyInstructionAsync({
@@ -345,6 +373,54 @@ export async function verifyDrawTransaction(
     rest = [join];
   }
   return checkRoles(message, accounts, expected.player, [derived, ...rest]);
+}
+
+type DrawInputs = Parameters<typeof getDrawInstructionAsync>[0];
+
+/**
+ * The accounts a `draw_compressed` for `card` must name, its tree taken from the Draw itself: the Card must be that tree's
+ * leaf `leaf.nonce`, at that index. The proof's nodes after them are added as read-only, so `checkRoles` refuses one the
+ * message makes writable.
+ */
+async function compressedDraw(
+  common: Omit<DrawInputs, "collection">,
+  card: Address,
+  leaf: ReturnType<ReturnType<typeof getDrawCompressedInstructionDataDecoder>["decode"]>["leaf"],
+  named: readonly Address[],
+  destinationOwner: Address,
+): Promise<{ accounts: { address: Address; role: AccountRole }[] } | { detail: string }> {
+  const { card: _card, quote, ...rest } = common;
+  const build = (merkleTree: Address) =>
+    getDrawCompressedInstructionAsync({
+      ...rest,
+      loan: loanOf,
+      custody: custodyOf,
+      destinationOwner,
+      merkleTree,
+      quote: { price: quote.price, expiresAt: quote.expiresAt, quoteId: quote.quoteId, memo: quote.memo },
+      leaf,
+    });
+  const [[loanOf], [custodyOf]] = await Promise.all([
+    findKasorPda("loan", card),
+    findKasorPda("custody", card),
+  ]);
+  const probe = await build(PROBE);
+  const treeAt = probe.accounts.findIndex((meta) => meta.address === PROBE);
+  const tree = named[treeAt];
+  if (!tree) return { detail: "the draw names no tree" };
+  if ((await findCompressedCardAddress(tree, leaf.nonce)) !== card)
+    return { detail: `the Card is not leaf ${leaf.nonce} of tree ${tree}` };
+  if (BigInt(leaf.index) !== leaf.nonce)
+    return { detail: `the leaf is at index ${leaf.index}, not at its nonce ${leaf.nonce}` };
+  const built = await build(tree);
+  const proof = named.slice(built.accounts.length);
+  if (proof.length > MAX_PROOF_NODES) return { detail: `${proof.length} proof nodes, more than a tree has` };
+  return {
+    accounts: [
+      ...built.accounts.map((meta) => ({ address: meta.address, role: meta.role })),
+      ...proof.map((node) => ({ address: node, role: READONLY })),
+    ],
+  };
 }
 
 function checkRoles(

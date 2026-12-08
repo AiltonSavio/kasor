@@ -1,6 +1,6 @@
 import { createAttestorAlerts } from "./alerts";
 import { createCollectorCrypt } from "./cc";
-import { createChain, loadLookupTable, loadOurPnftTable } from "./chain";
+import { createChain, loadLookupTable, loadOurCompressedTable, loadOurPnftTable } from "./chain";
 import { checkStoreAgreement } from "./email";
 import { ConfigError, loadAttestorConfig } from "./env";
 import { describeGate, gateDepsFrom } from "./gate";
@@ -37,11 +37,19 @@ try {
         (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
       )
     : undefined;
+  const compressedLookupTables = config.compressedLookupTable
+    ? await loadOurCompressedTable(
+        config.rpcUrl,
+        config.compressedLookupTable,
+        (await createChain({ rpcUrl: config.rpcUrl }).getConfig()).usdcMint,
+      )
+    : undefined;
   const server = createAttestorServer(
     {
       attestor: signer,
       lookupTables,
       pnftLookupTables,
+      compressedLookupTables,
       ...gate,
       alert: createAttestorAlerts({ logger, webhookUrl: config.alertWebhookUrl }),
       chain: createChain({ rpcUrl: config.rpcUrl }),

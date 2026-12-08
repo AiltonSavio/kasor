@@ -6,6 +6,7 @@ import {
   type GateDeps,
   jsonLogger,
   loadLookupTable,
+  loadOurCompressedTable,
   loadOurPnftTable,
 } from "@kasor/service";
 import type { Address } from "@solana/kit";
@@ -36,11 +37,13 @@ export async function createAttestorDeps(input: {
   ccApiBase: string;
   gate: GateDeps;
   pnftLookupTable?: Address;
+  compressedLookupTable?: Address;
   pm?: Deps["pm"];
   alertWebhookUrl?: string;
   alertFetch?: typeof fetch;
   loadTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
   loadPnftTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
+  loadCompressedTable?: (rpcUrl: string, table: Address) => Promise<Record<Address, Address[]>>;
 }): Promise<Deps> {
   const load = input.loadTable ?? loadLookupTable;
   if (input.gate.pnft !== "off" && !input.pnftLookupTable) {
@@ -52,6 +55,11 @@ export async function createAttestorDeps(input: {
   if (input.gate.legacy !== "off" && !input.pnftLookupTable) {
     throw new ConfigError([
       "PNFT_LOOKUP_TABLE is required when LEGACY_NFT_ENABLED is on: a legacy Settle does not fit in a packet without our own table",
+    ]);
+  }
+  if (input.gate.compressed !== "off" && !input.compressedLookupTable) {
+    throw new ConfigError([
+      "COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on: a compressed Settle does not fit in a packet without our own table",
     ]);
   }
   const chain = createChain({ rpcUrl: input.rpcUrl });
@@ -67,6 +75,15 @@ export async function createAttestorDeps(input: {
             (async (rpcUrl: string, table: Address) =>
               loadOurPnftTable(rpcUrl, table, (await chain.getConfig()).usdcMint))
           )(input.rpcUrl, input.pnftLookupTable),
+        }
+      : {}),
+    ...(input.compressedLookupTable
+      ? {
+          compressedLookupTables: await (
+            input.loadCompressedTable ??
+            (async (rpcUrl: string, table: Address) =>
+              loadOurCompressedTable(rpcUrl, table, (await chain.getConfig()).usdcMint))
+          )(input.rpcUrl, input.compressedLookupTable),
         }
       : {}),
     alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
@@ -88,6 +105,7 @@ export function createPreflightDeps(input: {
     allowance: input.gate.allowance,
     pnft: input.gate.pnft,
     legacy: input.gate.legacy,
+    compressed: input.gate.compressed,
     alert: alertsFor(input.alertWebhookUrl, input.alertFetch),
   };
 }

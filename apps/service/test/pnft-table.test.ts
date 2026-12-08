@@ -1,7 +1,9 @@
+import { COLLECTOR_CRYPT_TREE, getCompressedLookupTableAddresses } from "@kasor/sdk";
 import { type Address, generateKeyPairSigner, type Instruction, lamports } from "@solana/kit";
 import { getAddressLookupTableEncoder } from "@solana-program/address-lookup-table";
 import { describe, expect, it } from "vitest";
 import {
+  checkCompressedTable,
   checkPnftTable,
   createFrozenPnftLookupTable,
   planPnftTable,
@@ -133,6 +135,45 @@ describe("checking our table when the Attestor and the Bot start", () => {
       await expect(checkPnftTable(state, { usdcMint: USDC_MINT })).rejects.toThrow(TableError);
       await expect(checkPnftTable(state, { usdcMint: USDC_MINT })).rejects.toThrow(message);
     }
+  });
+});
+
+describe("checking our compressed table before using it", () => {
+  const plan = () =>
+    getCompressedLookupTableAddresses({
+      collectorCryptEntries: collectorCryptTableEntries(),
+      usdcMint: USDC_MINT,
+      rentVault: RENT_VAULT,
+      destinations: [],
+    });
+  const frozenTable = (addresses: Address[]): TableState => ({
+    authority: null,
+    deactivationSlot: 2n ** 64n - 1n,
+    addresses,
+  });
+
+  it("accepts a frozen, active table holding the program's accounts and Bubblegum's, whatever destinations follow", async () => {
+    const addresses = await plan();
+    await expect(
+      checkCompressedTable(frozenTable(addresses), { usdcMint: USDC_MINT }),
+    ).resolves.toBeUndefined();
+    const destination = (await generateKeyPairSigner()).address;
+    await expect(
+      checkCompressedTable(frozenTable([...addresses, destination]), { usdcMint: USDC_MINT }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses one with an authority, a deactivation, or without the tree, and names COMPRESSED_LOOKUP_TABLE", async () => {
+    const addresses = await plan();
+    const key = (await generateKeyPairSigner()).address;
+    const cases: [TableState | null, RegExp][] = [
+      [{ ...frozenTable(addresses), authority: key }, /COMPRESSED_LOOKUP_TABLE has an authority/],
+      [{ ...frozenTable(addresses), deactivationSlot: 7n }, /COMPRESSED_LOOKUP_TABLE is deactivated/],
+      [null, /COMPRESSED_LOOKUP_TABLE does not exist/],
+      [frozenTable(addresses.filter((a) => a !== COLLECTOR_CRYPT_TREE)), /does not hold/],
+    ];
+    for (const [state, message] of cases)
+      await expect(checkCompressedTable(state, { usdcMint: USDC_MINT })).rejects.toThrow(message);
   });
 });
 

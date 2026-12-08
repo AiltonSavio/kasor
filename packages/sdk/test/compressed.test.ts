@@ -8,6 +8,7 @@ import {
   COLLECTOR_CRYPT_TREE,
   COLLECTOR_CRYPT_TREE_CONFIG,
   compressedHandoverRefusal,
+  dasOverHttp,
   findCompressedCardAddress,
   findTreeConfigAddress,
   getConfirmDeliveryCompressedInstructionDataDecoder,
@@ -190,5 +191,40 @@ describe("handing a split's compressed Card over", () => {
         COLLECTOR_CRYPT_CORE_COLLECTION,
       ]),
     );
+  });
+});
+
+describe("the DAS API over HTTP", () => {
+  const answering =
+    (status: number, body: unknown): typeof fetch =>
+    async () =>
+      new Response(JSON.stringify(body), { status });
+  const card = address("3eoiZ9gED6v3BR9qczoZGRmk8t7TQdfbLeRysFJrmuHo");
+
+  it("passes the API's result through, asking with the Card's id", async () => {
+    let asked: unknown;
+    const fetchFn: typeof fetch = async (_url, init) => {
+      asked = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { id: card } }));
+    };
+    expect(await dasOverHttp("https://rpc.example", fetchFn)("getAsset", { id: card })).toEqual({ id: card });
+    expect(asked).toMatchObject({ method: "getAsset", params: { id: card } });
+  });
+
+  it("reads a not-found answer as no Card, for an asset or its proof", async () => {
+    for (const message of ["Asset Not Found", 'Database Error: RecordNotFound("Asset Proof Not Found")']) {
+      const call = dasOverHttp("https://rpc.example", answering(200, { error: { code: -32000, message } }));
+      expect(await call("getAssetProof", { id: card }), message).toBeNull();
+    }
+  });
+
+  it("throws when the API cannot be asked: another error, an HTTP failure", async () => {
+    const other = dasOverHttp(
+      "https://rpc.example",
+      answering(200, { error: { code: -32601, message: "Method not found" } }),
+    );
+    await expect(other("getAsset", { id: card })).rejects.toThrow(/Method not found/);
+    const down = dasOverHttp("https://rpc.example", answering(503, {}));
+    await expect(down("getAsset", { id: card })).rejects.toThrow(/503/);
   });
 });

@@ -109,12 +109,18 @@ export async function evaluatePacks(
         }
       : async (pack: Pack) => {
           capabilities ??= attestorCapabilities();
-          const { pnft: pnftEnabled, legacy: legacyEnabled } = await capabilities;
+          const {
+            pnft: pnftEnabled,
+            legacy: legacyEnabled,
+            compressed: compressedEnabled,
+          } = await capabilities;
           return (
-            (legacyEnabled ? undefined : checkedInVerdict(network, pack.code, pnftEnabled)) ??
+            (legacyEnabled || compressedEnabled
+              ? undefined
+              : checkedInVerdict(network, pack.code, pnftEnabled)) ??
             machineVerdict(
               { code: pack.code, odds: Object.fromEntries(pack.tiers.map((t) => [t.key, t.odds])) },
-              { now: () => now, fetchFn, pnftEnabled, legacyEnabled },
+              { now: () => now, fetchFn, pnftEnabled, legacyEnabled, compressedEnabled },
             )
           );
         });

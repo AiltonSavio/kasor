@@ -17,6 +17,7 @@ export type ClosedHow =
   | { kind: "repaid"; exit: ExitOf<"reclaimed"> }
   | { kind: "returned-free"; exit: ExitOf<"reclaimed"> }
   | { kind: "forfeited"; exit: ExitOf<"forfeited"> }
+  | { kind: "lost"; exit: ExitOf<"lost"> }
   | { kind: "back" }
   | { kind: "none" };
 
@@ -27,13 +28,14 @@ export function closedHow(input: {
   exitRead: boolean;
 }): ClosedHow {
   const { mine, exit, exitRead } = input;
-  const becameOurs = exit?.kind === "forfeited";
-  const sold = !mine && !becameOurs && (input.hadPosition || exit?.kind === "settled");
+  const leftWithoutSale = exit?.kind === "forfeited" || exit?.kind === "lost";
+  const sold = !mine && !leftWithoutSale && (input.hadPosition || exit?.kind === "settled");
   if (sold && exitRead && exit?.kind === "settled")
     return { kind: "sold", exit, by: exit.caller === exit.player ? "player" : "bot" };
   if (exit?.kind === "reclaimed" && exitRead && mine)
     return exit.paid > 0n ? { kind: "repaid", exit } : { kind: "returned-free", exit };
   if (exit?.kind === "forfeited" && exitRead) return { kind: "forfeited", exit };
+  if (exit?.kind === "lost" && exitRead) return { kind: "lost", exit };
   if (mine) return { kind: "back" };
   if (sold) return { kind: "sold-unread" };
   return { kind: "none" };

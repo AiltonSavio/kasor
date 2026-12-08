@@ -12,7 +12,14 @@ describe("the Attestor's dependencies", () => {
       signer,
       rpcUrl: "https://api.devnet.solana.com",
       ccApiBase: "https://dev-gacha.collectorcrypt.com",
-      gate: { allowedPlayers: "everyone", allowance: "off", emails: "off", pnft: "off", legacy: "off" },
+      gate: {
+        allowedPlayers: "everyone",
+        allowance: "off",
+        emails: "off",
+        pnft: "off",
+        legacy: "off",
+        compressed: "off",
+      },
       loadTable: async (_rpc, table) => {
         asked.push(table);
         return { [table]: [] };
@@ -30,6 +37,7 @@ describe("the Attestor's dependencies", () => {
       emails: "off" as const,
       pnft: "off" as const,
       legacy: "off" as const,
+      compressed: "off" as const,
     };
     const deps = await createAttestorDeps({
       signer,
@@ -53,6 +61,7 @@ describe("the Attestor's dependencies", () => {
         emails: "off" as const,
         pnft: "off" as const,
         legacy: "off" as const,
+        compressed: "off" as const,
       },
       loadTable: async () => ({}),
     };
@@ -72,6 +81,7 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
     emails: "off" as const,
     pnft: { reviewedRuleSetRevision: 2 },
     legacy: "off" as const,
+    compressed: "off" as const,
   };
   const base = {
     signer,
@@ -84,6 +94,23 @@ describe("the Attestor's dependencies for programmable NFTs", () => {
     await expect(createAttestorDeps({ ...base, gate, loadTable: async () => ({}) })).rejects.toThrow(
       /PNFT_LOOKUP_TABLE is required/,
     );
+  });
+
+  it("refuse to be built without our compressed table when compressed Cards are on, and carry it when given", async () => {
+    const compressedOn = { ...gate, pnft: "off" as const, compressed: {} };
+    await expect(
+      createAttestorDeps({ ...base, gate: compressedOn, loadTable: async () => ({}) }),
+    ).rejects.toThrow(/COMPRESSED_LOOKUP_TABLE is required when COMPRESSED_CARDS_ENABLED is on/);
+    const table = { [PNFT_TABLE]: [PNFT_TABLE] };
+    const deps = await createAttestorDeps({
+      ...base,
+      gate: compressedOn,
+      compressedLookupTable: PNFT_TABLE,
+      loadTable: async () => ({}),
+      loadCompressedTable: async () => table,
+    });
+    expect(deps.compressedLookupTables).toEqual(table);
+    expect(deps.compressed).toEqual({});
   });
 
   it("refuse to be built without an alert webhook when pNFTs are on, the preflight's too", async () => {

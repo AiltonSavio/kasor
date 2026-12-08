@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
+  type DasCall,
   getForfeitedEventEncoder,
   getLoanEncoder,
+  getLostCardForfeitedEventEncoder,
   getReclaimedEventEncoder,
   getSettledEventEncoder,
   LOAN_DISCRIMINATOR,
@@ -59,6 +63,32 @@ describe("naming a failed transaction's program error", () => {
 describe("reading how a Loan ended from a transaction's logs", () => {
   const who = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
   const line = (bytes: ArrayLike<number>) => `Program data: ${Buffer.from(bytes).toString("base64")}`;
+
+  it("finds a lost compressed Card's closure, with who the tree showed owning it, none when burned", () => {
+    const encode = (ownerNow: typeof who | null) =>
+      getLostCardForfeitedEventEncoder().encode({
+        loanNumber: 5n,
+        card: who,
+        player: who,
+        caller: who,
+        ownerNow,
+        principal: 20_000_000n,
+        fee: 200_000n,
+        receiptBalance: 0n,
+        receiptSwept: 0n,
+      });
+    expect(exitFromLogs("SIG", [line(encode(who))], 5n)).toEqual({
+      kind: "lost",
+      signature: "SIG",
+      caller: who,
+      ownerNow: who,
+      principal: 20_000_000n,
+      receiptBalance: 0n,
+      receiptSwept: 0n,
+    });
+    expect(exitFromLogs("SIG", [line(encode(null))], 5n)).toMatchObject({ kind: "lost", ownerNow: null });
+    expect(exitFromLogs("SIG", [line(encode(who))], 6n)).toBeNull();
+  });
 
   it("finds a forfeiture with its principal and the receipt amounts", () => {
     const event = getForfeitedEventEncoder().encode({
@@ -422,5 +452,95 @@ describe("our lookup table for a Card standard", () => {
     const chain = createChain({ rpcUrl: "http://127.0.0.1:1", rpc: {} as never });
     expect(await chain.lookupTableFor("core")).toBeNull();
     expect(await chain.lookupTableFor("pnft")).toBeNull();
+  });
+});
+
+describe("reading a compressed Card from the DAS API", () => {
+  const cnft = (name: string) =>
+    JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL(`../../../programs/kasor/tests/fixtures/cnft/${name}.json`, import.meta.url)),
+        "utf8",
+      ),
+    );
+  const CARD = address("3eoiZ9gED6v3BR9qczoZGRmk8t7TQdfbLeRysFJrmuHo");
+  const tree = cnft("tree");
+  /** An RPC that answers only the tree's account, counting how often it is read. */
+  const treeRpc = () => {
+    let reads = 0;
+    const rpc = {
+      getAccountInfo: (at: string) => ({
+        send: async () => {
+          reads++;
+          return {
+            context: { slot: 1n },
+            value:
+              at === tree.pubkey
+                ? {
+                    data: [tree.data, "base64"],
+                    owner: tree.owner,
+                    lamports: BigInt(tree.lamports),
+                    executable: false,
+                    space: 0n,
+                  }
+                : null,
+          };
+        },
+      }),
+    };
+    return { rpc, reads: () => reads };
+  };
+  const answering =
+    (asset: unknown, proof: unknown): DasCall =>
+    async (method) =>
+      method === "getAsset" ? asset : proof;
+
+  it("reads the leaf and the proof below the canopy, knowing Collector Crypt's tree's shape without its account", async () => {
+    const { createChain } = await import("../src/chain");
+    const r = treeRpc();
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: r.rpc as never,
+      das: answering(cnft("das_get_asset").result, cnft("das_get_asset_proof").result),
+    });
+    const card = await chain.compressedCard?.(CARD);
+    expect(card).toMatchObject({ card: CARD, leaf: { nonce: 161n } });
+    expect(card?.proof).toHaveLength(6);
+    expect(r.reads()).toBe(0);
+  });
+
+  it("reads an address the API does not know as no Card, and throws when the API cannot be asked", async () => {
+    const { createChain } = await import("../src/chain");
+    const unknown = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: treeRpc().rpc as never,
+      das: answering(null, null),
+    });
+    expect(await unknown.compressedCard?.(CARD)).toBeNull();
+    const down = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: treeRpc().rpc as never,
+      das: async () => {
+        throw new Error("DAS 503");
+      },
+    });
+    await expect(down.compressedCard?.(CARD)).rejects.toThrow("DAS 503");
+  });
+
+  it("reads a Card someone other than the Custody owns as lost, and gives the Exits our compressed table", async () => {
+    const { createChain } = await import("../src/chain");
+    const table = { [address("Ck24TLt6CTpYRxnw9E1kzDibNXJuhyoJR6gPiKscs4Rs")]: [CARD] };
+    const chain = createChain({
+      rpcUrl: "http://127.0.0.1:1",
+      rpc: treeRpc().rpc as never,
+      das: answering(cnft("das_get_asset").result, cnft("das_get_asset_proof").result),
+      compressedLookupTables: table,
+    });
+    const custody = address("4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w");
+    expect(await chain.lostCompressedCard?.(CARD, custody)).toMatchObject({
+      card: CARD,
+      leafNow: { __kind: "Leaf", owner: cnft("das_get_asset").result.ownership.owner },
+    });
+    expect(await chain.lookupTableFor("compressed")).toEqual(table);
   });
 });

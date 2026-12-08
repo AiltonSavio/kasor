@@ -28,12 +28,26 @@ export async function loadSettleLookupTable(): Promise<Record<Address, Address[]
 export async function loadPnftLookupTable(
   fetchFn: typeof fetch = fetch,
 ): Promise<Record<Address, Address[]>> {
+  return loadOurTable("pnftTable", fetchFn);
+}
+
+/** Our compressed table, named by the server's capabilities while it is usable: a compressed Draw or Settle needs it. */
+export async function loadCompressedLookupTable(
+  fetchFn: typeof fetch = fetch,
+): Promise<Record<Address, Address[]>> {
+  return loadOurTable("compressedTable", fetchFn);
+}
+
+async function loadOurTable(
+  which: "pnftTable" | "compressedTable",
+  fetchFn: typeof fetch,
+): Promise<Record<Address, Address[]>> {
   const res = await fetchFn("/api/attest/capabilities", { cache: "no-store" }).catch(() => undefined);
   const body = res?.ok ? await res.json().catch(() => undefined) : undefined;
   if (body === undefined) throw new Error(TABLE_UNREADABLE);
-  const { pnftTable } = parseCapabilities(body);
-  if (!pnftTable) throw new Error("This Card cannot be borrowed against on this network yet.");
-  const table = address(pnftTable);
+  const named = parseCapabilities(body)[which];
+  if (!named) throw new Error("This Card cannot be borrowed against on this network yet.");
+  const table = address(named);
   const { value } = await rpc.getAccountInfo(table, { commitment: "finalized", encoding: "base64" }).send();
   if (!value) throw new Error(TABLE_UNREADABLE);
   return { [table]: parseLookupTable(fromBase64(value.data[0])) };

@@ -167,7 +167,13 @@ describe("GET /api/attest/capabilities", () => {
     process.env.ALLOWED_PLAYERS = "*";
     process.env.CC_ALLOWANCE_CHECK = "off";
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
-    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: false, legacy: false });
+    expect(await (await GET()).json()).toEqual({
+      email: false,
+      borrowing: true,
+      pnft: false,
+      legacy: false,
+      compressed: false,
+    });
     const dir = mkdtempSync(join(tmpdir(), "cm-web-email-"));
     dirs.push(dir);
     process.env.EMAIL_STORE_DIR = dir;
@@ -176,6 +182,7 @@ describe("GET /api/attest/capabilities", () => {
       borrowing: false,
       pnft: false,
       legacy: false,
+      compressed: false,
     });
   });
 
@@ -184,12 +191,24 @@ describe("GET /api/attest/capabilities", () => {
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
     let response = await GET();
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ email: false, borrowing: false, pnft: false, legacy: false });
+    expect(await response.json()).toEqual({
+      email: false,
+      borrowing: false,
+      pnft: false,
+      legacy: false,
+      compressed: false,
+    });
     for (const wrong of ["everyone", "all", "**", "nonsense,,"]) {
       process.env.ALLOWED_PLAYERS = wrong;
       response = await GET();
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ email: false, borrowing: false, pnft: false, legacy: false });
+      expect(await response.json()).toEqual({
+        email: false,
+        borrowing: false,
+        pnft: false,
+        legacy: false,
+        compressed: false,
+      });
     }
     process.env.ALLOWED_PLAYERS = "*";
     delete process.env.ATTESTOR_KEY_FILE;
@@ -198,6 +217,7 @@ describe("GET /api/attest/capabilities", () => {
       borrowing: false,
       pnft: false,
       legacy: false,
+      compressed: false,
     });
   });
 
@@ -205,7 +225,13 @@ describe("GET /api/attest/capabilities", () => {
     process.env.ALLOWED_PLAYERS = "*";
     process.env.CC_ALLOWANCE_CHECK = "off";
     process.env.ATTESTOR_KEY_FILE = "/not/read.json";
-    expect(await (await GET()).json()).toEqual({ email: false, borrowing: true, pnft: false, legacy: false });
+    expect(await (await GET()).json()).toEqual({
+      email: false,
+      borrowing: true,
+      pnft: false,
+      legacy: false,
+      compressed: false,
+    });
   });
 });
 

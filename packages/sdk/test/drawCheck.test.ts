@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   AccountRole,
   type Address,
@@ -27,8 +29,10 @@ import {
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   BUNDLE_COMPUTE_UNIT_LIMIT,
+  type CompressedCard,
   type ExpectedDraw,
   findPoolTokenAddress,
+  getDrawCompressedInstructions,
   getDrawInstructions,
   getDrawLegacyInstructions,
   getDrawPnftInstructions,
@@ -38,6 +42,8 @@ import {
   PACKET_LIMIT,
   type PmMarket,
   pmMarketTableAddresses,
+  readCompressedCard,
+  STANDARD_COMPRESSED,
   STANDARD_LEGACY,
   STANDARD_PNFT,
   TERMS_VERSION,
@@ -794,5 +800,131 @@ describe("a legacy NFT Draw is checked by the same function", () => {
       );
       expect(bad, `account ${i}`).toMatchObject({ ok: false });
     }
+  });
+});
+
+describe("a compressed Card's Draw is checked by the same function", () => {
+  const das = (name: string) =>
+    JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL(`../../../programs/kasor/tests/fixtures/cnft/${name}.json`, import.meta.url)),
+        "utf8",
+      ),
+    ).result;
+  let leafCard: CompressedCard;
+  let cnftDraw: Instruction[];
+  let cnftExpected: ExpectedDraw;
+
+  const drawWith = async (over: Partial<CompressedCard> = {}) => {
+    const [playerToken] = await findAssociatedTokenPda({
+      owner: player,
+      tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      mint: USDC_MINT,
+    });
+    return getDrawCompressedInstructions({
+      player: createNoopSigner(player),
+      attestor: createNoopSigner(attestor),
+      card: { ...leafCard, ...over },
+      ccPolicy,
+      usdcMint: USDC_MINT,
+      playerToken,
+      expectedLoanNumber: expected.expectedLoanNumber,
+      termsVersion: expected.termsVersion,
+      maxFee: expected.maxFee,
+      minDeadline: expected.minDeadline,
+      principal: expected.principal,
+      quote,
+      windowEnd: 1_800_100_000n,
+    });
+  };
+
+  beforeAll(async () => {
+    const read = readCompressedCard(das("das_get_asset"), das("das_get_asset_proof"), {
+      depth: 20,
+      canopyDepth: 14,
+    });
+    if (!read) throw new Error("the fixture's DAS answers do not read");
+    leafCard = read;
+    const { collection: _unused, ...rest } = expected;
+    cnftExpected = { ...rest, card: leafCard.card, standard: STANDARD_COMPRESSED };
+    cnftDraw = await drawWith();
+  });
+
+  it("accepts the draw_compressed the SDK builds, its proof's nodes after it, and refuses it as any other Draw", async () => {
+    expect(await verifyDrawTransaction(await build(cnftDraw), cnftExpected)).toEqual({ ok: true });
+    const { collection: _c, ...rest } = expected;
+    for (const [other, name] of [
+      [{ ...expected, card: leafCard.card }, "draw"],
+      [{ ...rest, card: leafCard.card, standard: STANDARD_PNFT }, "draw_pnft"],
+      [{ ...rest, card: leafCard.card, standard: STANDARD_LEGACY }, "draw_legacy"],
+    ] as const) {
+      expect(await verifyDrawTransaction(await build(cnftDraw), other as ExpectedDraw)).toMatchObject({
+        ok: false,
+        field: "instructions",
+        detail: `the last instruction is not a ${name}`,
+      });
+    }
+    expect(await verifyDrawTransaction(await build(draw), { ...cnftExpected, card })).toMatchObject({
+      ok: false,
+      field: "instructions",
+      detail: "the last instruction is not a draw_compressed",
+    });
+  });
+
+  it("refuses the draw_compressed when any one of its named accounts is swapped, each in turn", async () => {
+    const last = cnftDraw[2] as Instruction & { accounts: { address: Address }[] };
+    const named = last.accounts.length - leafCard.proof.length;
+    for (let i = 0; i < named; i++) {
+      const swapped = {
+        ...last,
+        accounts: last.accounts.map((a, j) => (j === i ? { ...a, address: stranger } : a)),
+      } as Instruction;
+      const bad = await verifyDrawTransaction(
+        await build([cnftDraw[0], cnftDraw[1], swapped] as Instruction[]),
+        cnftExpected,
+      );
+      expect(bad, `account ${i}`).toMatchObject({ ok: false });
+    }
+  });
+
+  it("refuses a leaf that is not the Card's, or not at its nonce's index, and a Draw for another Card", async () => {
+    for (const leaf of [
+      { ...leafCard.leaf, nonce: 162n },
+      { ...leafCard.leaf, index: leafCard.leaf.index + 1 },
+    ]) {
+      const bad = await verifyDrawTransaction(await build(await drawWith({ leaf })), cnftExpected);
+      expect(bad, JSON.stringify({ nonce: String(leaf.nonce), index: leaf.index })).toMatchObject({
+        ok: false,
+        field: "accounts",
+      });
+    }
+    expect(await verifyDrawTransaction(await build(cnftDraw), { ...cnftExpected, card })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("refuses a proof node the message makes writable, and terms other than the ones shown", async () => {
+    const last = cnftDraw[2] as Instruction & { accounts: { address: Address; role: AccountRole }[] };
+    const writable = {
+      ...last,
+      accounts: last.accounts.map((a, j) =>
+        j === last.accounts.length - 1 ? { ...a, role: AccountRole.WRITABLE } : a,
+      ),
+    } as Instruction;
+    expect(
+      await verifyDrawTransaction(
+        await build([cnftDraw[0], cnftDraw[1], writable] as Instruction[]),
+        cnftExpected,
+      ),
+    ).toMatchObject({ ok: false, field: "accounts" });
+    expect(
+      await verifyDrawTransaction(await build(cnftDraw), { ...cnftExpected, principal: 1n }),
+    ).toMatchObject({ ok: false, field: "principal" });
+    expect(
+      await verifyDrawTransaction(await build(cnftDraw), {
+        ...cnftExpected,
+        quote: { ...cnftExpected.quote, destinationOwner: stranger },
+      }),
+    ).toMatchObject({ ok: false });
   });
 });

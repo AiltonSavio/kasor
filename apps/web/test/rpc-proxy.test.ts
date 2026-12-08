@@ -39,6 +39,24 @@ describe("the RPC proxy forwards what the app calls", () => {
     expect(init.body).toBe(JSON.stringify(call()));
   });
 
+  it("forwards the DAS API's calls, which name their parameters in an object, and no other call so", async () => {
+    const card = "3eoiZ9gED6v3BR9qczoZGRmk8t7TQdfbLeRysFJrmuHo";
+    for (const [method, params] of [
+      ["getAsset", { id: card }],
+      ["getAssetProof", { id: card }],
+      ["getAssetsByOwner", { ownerAddress: card, page: 1, limit: 1000 }],
+    ] as const) {
+      const upstreamFetch = vi.fn(async () => answer());
+      const response = await proxyRpc(post({ jsonrpc: "2.0", id: 1, method, params }), deps(upstreamFetch));
+      expect(response.status, method).toBe(200);
+      expect(upstreamFetch, method).toHaveBeenCalledTimes(1);
+    }
+    const upstreamFetch = vi.fn(async () => answer());
+    const named = { jsonrpc: "2.0", id: 1, method: "getBalance", params: { pubkey: card } };
+    expect((await proxyRpc(post(named), deps(upstreamFetch))).status).toBe(403);
+    expect(upstreamFetch).not.toHaveBeenCalled();
+  });
+
   it("allows every method the app calls, sends included, and no other", () => {
     for (const method of [
       "sendTransaction",
@@ -46,9 +64,21 @@ describe("the RPC proxy forwards what the app calls", () => {
       "getSignatureStatuses",
       "getLatestBlockhash",
       "getGenesisHash",
+      // The DAS API's reads of a compressed Card, its proof, and a wallet's Cards.
+      "getAsset",
+      "getAssetProof",
+      "getAssetsByOwner",
     ])
       expect(RPC_METHODS.has(method), method).toBe(true);
-    for (const method of ["requestAirdrop", "getClusterNodes", "getBlock", "getVoteAccounts", "toString"])
+    for (const method of [
+      "requestAirdrop",
+      "getClusterNodes",
+      "getBlock",
+      "getVoteAccounts",
+      "toString",
+      "searchAssets",
+      "getAssetsByGroup",
+    ])
       expect(RPC_METHODS.has(method), method).toBe(false);
   });
 

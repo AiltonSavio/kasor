@@ -72,6 +72,7 @@ describe("capabilities legacy", () => {
       borrowing: true,
       pnft: false,
       legacy: false,
+      compressed: false,
       pnftTable: TABLE,
     });
   });
@@ -88,6 +89,7 @@ describe("capabilities legacy", () => {
       borrowing: true,
       pnft: false,
       legacy: true,
+      compressed: false,
       pnftTable: TABLE,
     });
   });
@@ -108,10 +110,18 @@ describe("capabilities legacy", () => {
   it("is false when borrowing is off: no key file, or settings that do not parse", async () => {
     use();
     delete process.env.ATTESTOR_KEY_FILE;
-    expect(await attestorCapabilities()).toMatchObject({ borrowing: false, legacy: false });
+    expect(await attestorCapabilities()).toMatchObject({
+      borrowing: false,
+      legacy: false,
+      compressed: false,
+    });
     use({ ALLOWED_PLAYERS: "everyone" });
     resetAttestorDepsForTests();
-    expect(await attestorCapabilities()).toMatchObject({ borrowing: false, legacy: false });
+    expect(await attestorCapabilities()).toMatchObject({
+      borrowing: false,
+      legacy: false,
+      compressed: false,
+    });
   });
 
   it("is false when the gate is on but PNFT_LOOKUP_TABLE is not set: a legacy Settle does not fit without our table", async () => {

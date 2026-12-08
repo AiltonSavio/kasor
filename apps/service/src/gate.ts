@@ -8,6 +8,7 @@ export interface GateDeps {
   emails: EmailStore | "off";
   pnft: { reviewedRuleSetRevision: number; ccBuybackHash?: string } | "off";
   legacy: { ccBuybackHash?: string } | "off";
+  compressed: { ccBuybackHash?: string } | "off";
 }
 
 export function gateDepsFrom(gate: AttestorGate): GateDeps {
@@ -25,6 +26,9 @@ export function gateDepsFrom(gate: AttestorGate): GateDeps {
     legacy: gate.legacyNft
       ? { ...(gate.ccBuybackHash === undefined ? {} : { ccBuybackHash: gate.ccBuybackHash }) }
       : "off",
+    compressed: gate.compressedCards
+      ? { ...(gate.ccBuybackHash === undefined ? {} : { ccBuybackHash: gate.ccBuybackHash }) }
+      : "off",
   };
 }
 
@@ -39,5 +43,6 @@ export function describeGate(gate: GateDeps) {
     email: gate.emails === "off" ? "off" : "kept",
     pnft: gate.pnft === "off" ? "off" : `rule set revision ${gate.pnft.reviewedRuleSetRevision} reviewed`,
     legacy: gate.legacy === "off" ? "off" : "on",
+    compressed: gate.compressed === "off" ? "off" : "on",
   };
 }

@@ -127,9 +127,19 @@ describe("what can be known is settled before the Deposit is signed", () => {
 
 describe("the email field follows the server's capabilities", () => {
   it("is on only for a clear yes", () => {
-    expect(parseCapabilities({ email: true })).toEqual({ email: true, borrowing: true, legacy: false });
+    expect(parseCapabilities({ email: true })).toEqual({
+      email: true,
+      borrowing: true,
+      legacy: false,
+      compressed: false,
+    });
     for (const body of [{ email: false }, { email: "true" }, {}, null, "x", 1]) {
-      expect(parseCapabilities(body)).toEqual({ email: false, borrowing: true, legacy: false });
+      expect(parseCapabilities(body)).toEqual({
+        email: false,
+        borrowing: true,
+        legacy: false,
+        compressed: false,
+      });
     }
   });
 
@@ -140,17 +150,28 @@ describe("the email field follows the server's capabilities", () => {
       email: true,
       borrowing: true,
       legacy: false,
+      compressed: false,
     });
     expect(await fetchCapabilities(json(404, { email: true }))).toEqual({
       email: false,
       borrowing: true,
       legacy: false,
+      compressed: false,
     });
     expect(
       await fetchCapabilities((async () => {
         throw new Error("offline");
       }) as never),
-    ).toEqual({ email: false, borrowing: true, legacy: false });
+    ).toEqual({ email: false, borrowing: true, legacy: false, compressed: false });
+  });
+
+  it("offers compressed Cards only for a clear yes, and names our compressed table only when it is an address", () => {
+    expect(parseCapabilities({ compressed: true }).compressed).toBe(true);
+    for (const value of [false, "true", 1, undefined])
+      expect(parseCapabilities({ compressed: value }).compressed).toBe(false);
+    const table = "3hfF1UTKKZEP7dmcuFUQvgDxrsVgemgsmTuYmXqeBveh";
+    expect(parseCapabilities({ compressedTable: table }).compressedTable).toBe(table);
+    expect(parseCapabilities({ compressedTable: "not an address" })).not.toHaveProperty("compressedTable");
   });
 
   it("reads borrowing as off only when the server says so", () => {
@@ -158,6 +179,7 @@ describe("the email field follows the server's capabilities", () => {
       email: false,
       borrowing: false,
       legacy: false,
+      compressed: false,
     });
     for (const body of [{ borrowing: true }, {}, { borrowing: "false" }, null]) {
       expect(parseCapabilities(body).borrowing).toBe(true);
