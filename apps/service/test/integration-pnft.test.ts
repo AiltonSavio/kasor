@@ -41,7 +41,7 @@ import { attestDraw } from "../src/attestor";
 import { SettleBot } from "../src/bot";
 import { PACKET_LIMIT } from "../src/chain";
 import { recordingLogger } from "../src/log";
-import { createFrozenPnftLookupTable } from "../src/pnft-table";
+import { createFrozenLookupTable, planPnftTable } from "../src/pnft-table";
 import { memorySettleState } from "../src/settle-state";
 import { collectorCryptTableEntries } from "./pnft-fixtures";
 import { CC_PROGRAM, OPEN_GATES, POLICY, USDC, USDC_MINT } from "./support";
@@ -148,12 +148,14 @@ async function world() {
     }),
   ]);
 
-  const { table, addresses } = await createFrozenPnftLookupTable({
+  const { table, addresses } = await createFrozenLookupTable({
     cluster: svmCluster(svm, admin),
     authority: admin,
-    collectorCryptEntries: collectorCryptTableEntries(),
-    usdcMint: USDC_MINT,
-    rentVault: address("HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"),
+    addresses: await planPnftTable({
+      collectorCryptEntries: collectorCryptTableEntries(),
+      usdcMint: USDC_MINT,
+      rentVault: address("HypwMQDGznHy2h3mTwkTAViCnT11TxAFti1dpWeV4Vyk"),
+    }),
   });
   const lookupTables = { [table]: addresses } as Record<Address, Address[]>;
 

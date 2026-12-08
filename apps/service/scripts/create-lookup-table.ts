@@ -1,11 +1,22 @@
+// Our own frozen lookup table: for pNFT Cards (PNFT_LOOKUP_TABLE) or compressed Cards (COMPRESSED_LOOKUP_TABLE).
 //   RPC_URL=<cluster> AUTHORITY_KEY=authority.json CC_LOOKUP_TABLE=<Collector Crypt's table> \
 //   CC_RENT_VAULT=<its rent vault> [USDC_MINT=<mint>] pnpm create-pnft-lookup-table [--send]
+//   ... DESTINATIONS=<address>,<address> pnpm create-compressed-lookup-table [--send]
+// DESTINATIONS are the owners Collector Crypt's compressed Quotes send a Card to (a Bubblegum transfer's new owner).
 import { buildSignedTransaction, decodeConfig, findConfigPda } from "@kasor/sdk";
 import { type Address, address, fetchEncodedAccount } from "@solana/kit";
 import { decodeAddressLookupTable, fetchAddressLookupTable } from "@solana-program/address-lookup-table";
-import { createFrozenPnftLookupTable, planPnftTable, type TableCluster } from "../src/pnft-table";
+import {
+  createFrozenLookupTable,
+  planCompressedTable,
+  planPnftTable,
+  type TableCluster,
+} from "../src/pnft-table";
 import { RPC, rpc, signerFrom } from "./devnet";
 
+const kind = process.argv[2];
+if (kind !== "pnft" && kind !== "compressed")
+  throw new Error("usage: create-lookup-table.ts pnft|compressed [--send]");
 const send = process.argv.includes("--send");
 const need = (name: string) => {
   const value = process.env[name];
@@ -28,7 +39,18 @@ else {
   usdcMint = decodeConfig(account).data.usdcMint;
 }
 
-const plan = await planPnftTable({ collectorCryptEntries, usdcMint, rentVault });
+const plan =
+  kind === "pnft"
+    ? await planPnftTable({ collectorCryptEntries, usdcMint, rentVault })
+    : await planCompressedTable({
+        collectorCryptEntries,
+        usdcMint,
+        rentVault,
+        destinations: need("DESTINATIONS")
+          .split(",")
+          .map((a) => address(a.trim())),
+      });
+const variable = kind === "pnft" ? "PNFT_LOOKUP_TABLE" : "COMPRESSED_LOOKUP_TABLE";
 console.log(
   `${plan.length} addresses (${collectorCryptEntries.length} from Collector Crypt's table ${ccTable}, then ours) on ${new URL(RPC).host}, authority ${authority.address}`,
 );
@@ -84,11 +106,5 @@ const cluster: TableCluster = {
   },
 };
 
-const { table } = await createFrozenPnftLookupTable({
-  cluster,
-  authority,
-  collectorCryptEntries,
-  usdcMint,
-  rentVault,
-});
-console.log(`Frozen table: ${table}\nSet PNFT_LOOKUP_TABLE=${table} for the Attestor and the Bot.`);
+const { table } = await createFrozenLookupTable({ cluster, authority, addresses: plan });
+console.log(`Frozen table: ${table}\nSet ${variable}=${table} for the Attestor, the Bot and the web server.`);
