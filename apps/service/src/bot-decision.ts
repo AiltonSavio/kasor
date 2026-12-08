@@ -6,6 +6,7 @@ import {
   type ExitCard,
   forfeitStart,
   type Loan,
+  LoanState,
   PNFT_SETTLE_MEMO_MAX_LEN,
   quoteStandardName,
   settleRule,
@@ -121,8 +122,10 @@ export type SettleBuild = { guess?: RuleSetGuess } & (
 export type ForfeitBuild = { guess?: RuleSetGuess } & (
   | { kind: "ready" }
   | { kind: "treasury-not-set" }
-  /** A lost-Card close was asked for and the Card read now is not lost: it is back in its Custody, or was never gone. */
+  /** The close of a Lost compressed Card was asked for and the Card read now is not lost: it is back in its Custody. */
   | { kind: "card-not-lost" }
+  /** A compressed Card's Forfeit found the Card neither its Custody's nor readable as lost: the DAS API had no answer. */
+  | { kind: "card-unreadable" }
   | CannotBeMoved
   | CouldNotAsk
 );
@@ -447,9 +450,12 @@ export function decide(known: Known): Decision {
       case "treasury-not-set":
         return forfeitFailed("the Config names no Treasury", "TreasuryNotSet");
       case "card-not-lost":
-        log("warn", "compressed-card-back", fields);
-        tracking.lastReason = "compressed-card-back";
+      case "card-unreadable": {
+        const reason = build.kind === "card-not-lost" ? "compressed-card-back" : "compressed-card-unreadable";
+        log("warn", reason, fields);
+        tracking.lastReason = reason;
         return wait(now + settings.retryBaseSecs);
+      }
       case "ready":
         return go({ kind: "send-forfeit" });
     }
@@ -465,9 +471,11 @@ export function decide(known: Known): Decision {
     });
     alert(
       "forfeit-sent",
-      lost
-        ? `Kasor: Loan ${address} (Card ${loan.card}) was closed as lost: its compressed Card left the Custody for good, and Kasor bears its principal (signature ${attempt.signature}).`
-        : `Kasor: Loan ${address} (Card ${loan.card}) was forfeited to the Treasury (signature ${attempt.signature}).`,
+      !lost
+        ? `Kasor: Loan ${address} (Card ${loan.card}) was forfeited to the Treasury (signature ${attempt.signature}).`
+        : loan.state === LoanState.Deposited
+          ? `Kasor: Loan ${address} (Card ${loan.card}) was closed as lost before it was drawn: its compressed Card left the Custody for good, and nothing was lent (signature ${attempt.signature}).`
+          : `Kasor: Loan ${address} (Card ${loan.card}) was closed as lost: its compressed Card left the Custody for good, and Kasor bears its principal (signature ${attempt.signature}).`,
       { signature: attempt.signature },
     );
     return go({ kind: "done" });
@@ -639,7 +647,19 @@ export function decide(known: Known): Decision {
     return wait(Math.min(opensAt, now + hour));
   };
 
+  /**
+   * A Loan never drawn is looked at only for its compressed Card being lost: then it closes at once, as nothing was lent
+   * and the Card's new owner may want to deposit it. Otherwise it is looked at again in an hour.
+   */
+  const undrawn = (): Decision => {
+    const compressed = read.card?.compressed;
+    if (!compressed || compressed.custodyMoves || compressed.lost !== "lost") return wait(now + hour);
+    tracking.lastReason = "compressed-card-lost";
+    return go({ kind: "build-lost-close" });
+  };
+
   const afterCard = (card: ExitCard | null): Decision => {
+    if (loan.state === LoanState.Deposited) return undrawn();
     const compressed = read.card?.compressed;
     if (compressed && !compressed.custodyMoves && compressed.lost === "lost") return lostCard();
     if (compressed && known.ccBuyback === "not-as-tested") {
@@ -740,6 +760,7 @@ export function decide(known: Known): Decision {
     });
     return wait(now + settings.retryBaseSecs);
   }
+  if (loan.state === LoanState.Deposited) return go({ kind: "read-card", standard: "compressed" });
   if (lookedAt >= Number(loan.windowEnd) && !tracking.alerted) {
     tracking.alerted = true;
     alert(

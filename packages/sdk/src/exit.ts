@@ -290,16 +290,18 @@ async function usdcAccountOf(owner: Address, mint: Address): Promise<Address> {
   return account;
 }
 
-/** A compressed Card the Custody can never move again, read for a Forfeit; `undefined` for any other Card. */
+/**
+ * A compressed Card read for a Forfeit as `lostCompressedCard` reads it: the Card lost, `"not-lost"`, or `null` when the
+ * DAS API has no answer; `undefined` for a Card of another standard or a chain that reads none.
+ */
 async function readLost(
   chain: Pick<ExitChain, "lostCompressedCard">,
   card: Address,
   loanStandard: number,
-): Promise<LostCompressedCard | undefined> {
+): Promise<LostCompressedCard | "not-lost" | null | undefined> {
   if (cardStandardOf(loanStandard) !== "compressed" || !chain.lostCompressedCard) return undefined;
   const [custody] = await findKasorPda("custody", card);
-  const read = await reading("card", chain.lostCompressedCard(card, custody));
-  return read && read !== "not-lost" ? read : undefined;
+  return reading("card", chain.lostCompressedCard(card, custody));
 }
 
 /**
@@ -348,13 +350,16 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
     const drawn = loan.state === LoanState.Drawn;
     if (exit.kind === "reclaim" && exit.by !== loan.player)
       return refuse("loan-changed", `the Loan of Card ${exit.card} belongs to another Player`);
-    const lost = exit.kind === "forfeit" ? await readLost(chain, exit.card, loan.standard) : undefined;
+    standard = cardStandardOf(loan.standard);
+    const lostRead = exit.kind === "forfeit" ? await readLost(chain, exit.card, loan.standard) : undefined;
+    const lost = lostRead && lostRead !== "not-lost" ? lostRead : undefined;
     if (exit.kind === "forfeit" && exit.lostCardOnly && !lost)
-      return refuse("card-not-lost", `Card ${exit.card} is not a Lost compressed Card now`);
+      return lostRead === null
+        ? refuse("card-unreadable", `the DAS API has no answer for compressed Card ${exit.card}`)
+        : refuse("card-not-lost", `Card ${exit.card} is not a Lost compressed Card now`);
     if (exit.kind !== "reclaim" && !drawn && !lost)
       return refuse("loan-changed", `the Loan of Card ${exit.card} is not drawn`);
 
-    standard = cardStandardOf(loan.standard);
     if (!standard)
       return refuse("unsupported-standard", `the Loan of Card ${exit.card} is of standard ${loan.standard}`);
     const known: CardStandard = standard;

@@ -3,6 +3,7 @@ import {
   type ExitCard,
   forfeitStart,
   type Loan,
+  LoanState,
   STANDARD_COMPRESSED,
   STANDARD_LEGACY,
   STANDARD_PNFT,
@@ -49,6 +50,18 @@ const PNFT_LOAN = { standard: STANDARD_PNFT };
 const LEGACY_LOAN = { standard: STANDARD_LEGACY };
 const COMPRESSED_LOAN = { standard: STANDARD_COMPRESSED };
 const COMPRESSED: ExitCard = { standard: "compressed", compressed: compressedLeaf(LOAN) };
+/** A compressed Card's Loan deposited and never drawn: nothing lent, no Deadline. */
+const UNDRAWN = {
+  ...COMPRESSED_LOAN,
+  state: LoanState.Deposited,
+  principal: 0n,
+  fee: 0n,
+  floor: 0n,
+  drawnAt: 0n,
+  deadline: 0n,
+  windowEnd: 0n,
+  recoveryAt: 0n,
+};
 /** The alert at the window's end has gone out, as for any Loan first looked at before it. */
 const LATE = { alerted: true };
 
@@ -1080,6 +1093,47 @@ const COMPRESSED_CARDS: Story[] = [
     says: ["compressed-card-frozen", "ALERT compressed-card-frozen"],
     leaves: { nextAt: SEND + 3_600, lastReason: "compressed-card-frozen" },
   },
+  {
+    story:
+      "a Card read as lost that the DAS API cannot read when its close is built: nothing sent, looked at again from the start",
+    at: SEND,
+    tracking: LATE,
+    loan: COMPRESSED_LOAN,
+    card: null,
+    compressed: { custodyMoves: false, lost: "lost" },
+    forfeitBuild: { kind: "card-unreadable" },
+    does: ["read-card", "build-lost-close", "wait"],
+    says: ["compressed-card-unreadable"],
+    leaves: { nextAt: SEND + SETTINGS.retryBaseSecs, lastReason: "compressed-card-unreadable" },
+  },
+  {
+    story: "a Loan never drawn whose Card is lost: closed at once, as nothing was lent",
+    at: T0,
+    loan: UNDRAWN,
+    card: null,
+    compressed: { custodyMoves: false, lost: "lost" },
+    does: ["read-card", "build-lost-close", "send-forfeit", "done"],
+    says: ["loan-lost-close-sent", "ALERT forfeit-sent"],
+    alert: { event: "forfeit-sent", says: "before it was drawn" },
+  },
+  ...(
+    [
+      ["its Custody holds", COMPRESSED, { custodyMoves: true }],
+      ["is frozen in its Custody", COMPRESSED, { custodyMoves: false, lost: "not-lost" }],
+      ["the DAS API cannot read", null, { custodyMoves: false, lost: "unread" }],
+    ] as const
+  ).map(
+    ([what, card, compressed]): Story => ({
+      story: `a Loan never drawn whose Card ${what}: nothing said or sent, looked at again in an hour`,
+      at: T0,
+      loan: UNDRAWN,
+      card,
+      compressed,
+      does: ["read-card", "wait"],
+      says: [],
+      leaves: { nextAt: T0 + 3_600 },
+    }),
+  ),
   {
     story: "a Card the DAS API has no answer for: unreadable, as any other",
     at: DUE,

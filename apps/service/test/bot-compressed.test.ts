@@ -6,10 +6,11 @@ import {
   LoanState,
   type LostCompressedCard,
   SETTLE_COMPRESSED_DISCRIMINATOR,
+  STANDARD_COMPRESSED,
 } from "@kasor/sdk";
 import { type Address, address, type Instruction } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { COMPRESSED_CARD, COMPRESSED_TABLE, compressedLeaf, Harness, T0 } from "./bot-harness";
+import { COMPRESSED_CARD, COMPRESSED_TABLE, compressedLeaf, drawnLoan, Harness, T0 } from "./bot-harness";
 
 const BIG = { discoveryIntervalSecs: 100_000_000 };
 const START = Number(forfeitStart(BigInt(T0 + 3_600), BigInt(T0 - 900)));
@@ -136,9 +137,10 @@ describe("a compressed Card the Custody can never move again", () => {
 describe("a compressed Card's Loan never drawn", () => {
   const HOUR = 3_600;
 
-  it("is closed as lost once its Card is moved away, at the next hourly look, and left alone while the Custody can move it or it is frozen", async () => {
+  it("is closed as lost once its Card is moved away, at its next hourly look", async () => {
     const h = await discovered({ state: LoanState.Deposited });
     expect(h.sent).toHaveLength(0);
+    h.compressed.set(COMPRESSED_CARD, compressedLeaf(ELSEWHERE));
     h.lost.set(COMPRESSED_CARD, movedAway());
     h.now += HOUR - 1;
     await h.bot.tick();
@@ -150,6 +152,16 @@ describe("a compressed Card's Loan never drawn", () => {
     expect(startsWith(last(h)?.data as Uint8Array, FORFEIT_COMPRESSED_DISCRIMINATOR)).toBe(false);
     expect(h.events("loan-lost-close-sent")[0]?.fields).toMatchObject({ card: COMPRESSED_CARD });
     expect(h.loans.size).toBe(0);
+  });
+
+  it("is settled at its Deadline once its Player draws, as any drawn Loan", async () => {
+    const h = await Harness.createCompressed({ state: LoanState.Deposited }, { discoveryIntervalSecs: 120 });
+    await h.bot.tick();
+    h.loans.set(h.loanAddr, drawnLoan(h.player, { card: COMPRESSED_CARD, standard: STANDARD_COMPRESSED }));
+    h.at(603);
+    await h.bot.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(startsWith(last(h)?.data as Uint8Array, SETTLE_COMPRESSED_DISCRIMINATOR)).toBe(true);
   });
 
   it("is left open while its Card is frozen in the Custody or cannot be read", async () => {

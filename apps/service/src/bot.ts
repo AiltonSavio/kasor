@@ -49,8 +49,6 @@ import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
 const EMAIL_PENDING_MAX_AGE_SECS = 1_800;
-/** How often Loans never drawn are looked through for a Lost compressed Card to close. */
-const LOST_SWEEP_SECS = 3_600;
 
 export type { Alert, AlertEvent, BotSettings } from "./bot-decision";
 
@@ -94,7 +92,6 @@ interface Tracked {
 export class SettleBot {
   private readonly tracked = new Map<Address, Tracked>();
   private nextDiscoveryAt = Number.NEGATIVE_INFINITY;
-  private nextLostSweepAt = Number.NEGATIVE_INFINITY;
   private started = false;
 
   constructor(private readonly deps: BotDeps) {}
@@ -123,14 +120,13 @@ export class SettleBot {
         await this.checkBalance("start");
       }
       if (this.deps.now() >= this.nextDiscoveryAt) await this.discover();
-      if (this.deps.now() >= this.nextLostSweepAt) await this.closeLostUndrawn();
       for (const entry of [...this.tracked.values()]) {
         if (entry.tracking.nextAt <= this.deps.now()) await this.processSafely(entry);
       }
     } catch (error) {
       logger.error("tick-failed", { error: describe(error) });
     }
-    let wake = Math.min(this.nextDiscoveryAt, this.nextLostSweepAt);
+    let wake = this.nextDiscoveryAt;
     for (const entry of this.tracked.values()) wake = Math.min(wake, entry.tracking.nextAt);
     return Number.isFinite(wake) ? wake : this.deps.now() + settings.discoveryIntervalSecs;
   }
@@ -239,38 +235,6 @@ export class SettleBot {
     }
   }
 
-  /**
-   * A Loan never drawn whose compressed Card is lost closes at once (ADR 0014), so the Card's new owner can deposit it.
-   * Nothing was lent, so these are looked for every hour rather than tracked; a Card the Custody can still move, a frozen
-   * one and one the DAS API cannot answer for are left alone.
-   */
-  private async closeLostUndrawn(): Promise<void> {
-    const { chain, logger } = this.deps;
-    this.nextLostSweepAt = this.deps.now() + LOST_SWEEP_SECS;
-    if (!chain.lostCompressedCard) return;
-    let loans: { address: Address; loan: Loan }[];
-    try {
-      loans = await chain.listUndrawnCompressedLoans();
-    } catch (error) {
-      logger.warn("lost-sweep-failed", { error: describe(error) });
-      return;
-    }
-    for (const { address, loan } of loans) {
-      const built = await (this.deps.buildExit ?? buildExit)(chain, {
-        kind: "forfeit",
-        lostCardOnly: true,
-        card: loan.card,
-        loanNumber: loan.loanNumber,
-        by: this.deps.bot.address,
-      });
-      if (!built.ok) continue;
-      const fields = { loan: address, card: loan.card };
-      const sent = await this.signAndSend(built);
-      if (sent.ok) logger.info("loan-lost-close-sent", { ...fields, signature: sent.signature });
-      else logger.warn("lost-close-failed", { ...fields, error: sent.error });
-    }
-  }
-
   private async discover(): Promise<void> {
     await this.watchCcBuyback();
     await this.watchRuleSet();
@@ -278,7 +242,12 @@ export class SettleBot {
     const now = this.deps.now();
     let open: { address: Address; loan: Loan }[];
     try {
-      open = await chain.listDrawnLoans();
+      // A Loan never drawn is tracked too when its Card is compressed: `decide` closes it once the Card is lost.
+      const [drawn, undrawn] = await Promise.all([
+        chain.listDrawnLoans(),
+        chain.listUndrawnCompressedLoans(),
+      ]);
+      open = [...drawn, ...undrawn];
     } catch (error) {
       logger.warn("discovery-failed", { error: describe(error) });
       this.nextDiscoveryAt = now + Math.min(settings.discoveryIntervalSecs, settings.retryBaseSecs);
@@ -289,7 +258,8 @@ export class SettleBot {
     for (const { address, loan } of open) {
       seen.add(address);
       const known = this.tracked.get(address);
-      if (known && known.loanNumber === loan.loanNumber) continue;
+      // A Loan tracked while never drawn is tracked afresh once drawn, from its Deadline.
+      if (known && known.loanNumber === loan.loanNumber && known.loan.state === loan.state) continue;
       let pending: Awaited<ReturnType<SettleStateStore["get"]>> = null;
       let unreadable = false;
       try {
@@ -308,7 +278,7 @@ export class SettleBot {
         failures: 0,
         tracking: {
           alerted: false,
-          nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
+          nextAt: loan.state === LoanState.Drawn ? Number(loan.deadline) + settings.deadlineSlackSecs : now,
           attempts: 0,
           lastReason: "none",
         },
@@ -388,7 +358,7 @@ export class SettleBot {
 
   private async stillOpen(entry: Tracked): Promise<boolean> {
     const loan = await this.deps.chain.getLoan(entry.address);
-    if (!loan || loan.state !== LoanState.Drawn) {
+    if (!loan || (loan.state !== LoanState.Drawn && entry.loan.state === LoanState.Drawn)) {
       await this.closedByOther(entry, loan ? "the Loan is not drawn any more" : "the Loan account is gone");
       return false;
     }
@@ -902,6 +872,8 @@ function forfeitBuildOf(built: ExitResult): ForfeitBuild {
   if (unbuilt) return { ...guess, ...unbuilt };
   if (built.reason === "treasury-not-set") return { ...guess, kind: "treasury-not-set" };
   if (built.reason === "card-not-lost") return { ...guess, kind: "card-not-lost" };
+  if (built.reason === "card-unreadable" && built.standard === "compressed")
+    return { ...guess, kind: "card-unreadable" };
   return { ...guess, kind: "ready" };
 }
 

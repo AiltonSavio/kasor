@@ -631,7 +631,7 @@ describe("a compressed Loan through the SDK, on devnet's Bubblegum, tree and cc_
     expect(w.svm.getAccount(w.loan).exists).toBe(false);
   });
 
-  it("builds only the lost-Card close when asked for it, and refuses it once the Card is back in the Custody", async () => {
+  it("builds only the close of a Lost compressed Card when asked for it, refused once the Card is back or unreadable", async () => {
     const w = await compressedWorld();
     const { loan } = await depositAndDraw(w);
     const clock = w.svm.getClock();
@@ -644,6 +644,12 @@ describe("a compressed Loan through the SDK, on devnet's Bubblegum, tree and cc_
     expect(await buildExit(back, { ...forfeit, lostCardOnly: true })).toMatchObject({
       ok: false,
       reason: "card-not-lost",
+    });
+    const unanswered: ExitChain = { ...chainOf(w, () => w.custody), lostCompressedCard: async () => null };
+    expect(await buildExit(unanswered, { ...forfeit, lostCardOnly: true })).toMatchObject({
+      ok: false,
+      reason: "card-unreadable",
+      standard: "compressed",
     });
   });
 
