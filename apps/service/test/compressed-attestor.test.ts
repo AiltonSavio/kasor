@@ -33,6 +33,8 @@ import { collectorCryptTableEntries, quoteFor } from "./pnft-fixtures";
 import {
   ata,
   CC_PROGRAM,
+  COLLECTION,
+  collectionAccount,
   fakeCc,
   fakeChain,
   loanAddress,
@@ -94,6 +96,7 @@ async function setup(
   ]);
   w.state.accounts = new Map([
     [await ata(w.player.address), w.state.accounts.get(await ata(w.player.address)) as never],
+    [COLLECTION, collectionAccount()],
   ]);
   w.state.compressed = new Map([[CARD, leafHeldBy(custody)]]);
   let signs = 0;
@@ -209,6 +212,15 @@ describe("a compressed Card's Draw through the Attestor", () => {
     refused(await attestDraw(unread.request, unread.deps), "card-not-in-custody");
   });
 
+  it("refuses while Collector Crypt has frozen its whole collection, which the leaf does not show", async () => {
+    const t = await setup();
+    t.state.accounts.set(COLLECTION, collectionAccount(true));
+    refused(await attestDraw(t.request, t.deps), "card-encumbered");
+    t.state.accounts.delete(COLLECTION);
+    refused(await attestDraw(t.request, t.deps), "card-encumbered");
+    expect(t.signs()).toBe(0);
+  });
+
   it("alerts a person when a Card in Custody is found frozen or locked", async () => {
     const t = await setup();
     t.state.compressed?.set(CARD, leafHeldBy(t.custody, { locked: true }));
@@ -268,6 +280,18 @@ describe("the preflight of a compressed Card before its Deposit", () => {
     off.state.loans.clear();
     off.state.compressed?.set(CARD, leafHeldBy(off.player.address));
     expect(await ask(off)).toMatchObject({ ok: false, reason: "compressed-not-enabled" });
+  });
+
+  it("reads the Card from the DAS API when someone has sent lamports to its address", async () => {
+    const t = await setup();
+    t.state.loans.clear();
+    t.state.compressed?.set(CARD, leafHeldBy(t.player.address));
+    t.state.accounts.set(CARD, {
+      address: CARD,
+      owner: address("11111111111111111111111111111111"),
+      data: new Uint8Array(),
+    });
+    expect(await ask(t)).toMatchObject({ ok: true });
   });
 
   it("checks a Deposited Loan's Card in its Custody, and still refuses an address that is no Card at all", async () => {

@@ -165,6 +165,8 @@ export class Harness {
   /** What the DAS API answers for a compressed Card now, and for it read as lost. */
   compressed = new Map<Address, CompressedCard | null>();
   lost = new Map<Address, LostCompressedCard | "not-lost" | null>();
+  /** Answers `lostCompressedCard` gives first, one per read, before falling back to `lost`. */
+  lostAnswers: (LostCompressedCard | "not-lost" | null)[] = [];
   mailerFails: () => boolean = () => false;
   mailerDelivers = true;
   landed = new Set<string>();
@@ -431,6 +433,10 @@ export class Harness {
           .filter(([, l]) => l.state === LoanState.Drawn)
           .map(([address, loan]) => ({ address, loan }));
       },
+      listUndrawnCompressedLoans: async () =>
+        [...this.loans]
+          .filter(([, l]) => l.state === LoanState.Deposited && l.standard === STANDARD_COMPRESSED)
+          .map(([address, loan]) => ({ address, loan })),
       exitOf: async (_loan, loanNumber) => {
         this.exitAsked.push(loanNumber);
         if (this.exitFails) throw new Error("history unavailable");
@@ -445,7 +451,8 @@ export class Harness {
           ? null
           : this.tables[standard],
       compressedCard: async (card) => this.compressed.get(card) ?? null,
-      lostCompressedCard: async (card) => this.lost.get(card) ?? null,
+      lostCompressedCard: async (card) =>
+        this.lostAnswers.length > 0 ? (this.lostAnswers.shift() ?? null) : (this.lost.get(card) ?? null),
       simulateTransaction: async (transaction) => {
         const input = this.handed(transaction);
         this.simulated.push(input);

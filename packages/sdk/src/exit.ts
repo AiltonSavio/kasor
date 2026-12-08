@@ -90,7 +90,16 @@ export type Exit = {
   /** Signs, pays the fee and pays for what the Exit creates. The Loan's Player for a Reclaim; anyone for the rest. */
   by: Address;
   first?: ExitFirst;
-} & ({ kind: "reclaim" } | { kind: "settle"; quote: CollectorCryptSettleQuote } | { kind: "forfeit" });
+} & (
+  | { kind: "reclaim" }
+  | { kind: "settle"; quote: CollectorCryptSettleQuote }
+  /**
+   * `lostCardOnly`: only the close of a Lost compressed Card (`forfeit_lost_compressed`), refused as `card-not-lost`
+   * when the Card read now is not lost. A caller that chose the close without checking for a covering Quote sets it, so
+   * a Card back in the Custody is never forfeited in its place.
+   */
+  | { kind: "forfeit"; lostCardOnly?: true }
+);
 
 /** A compiled transaction within the packet limit, with its blockhash lifetime: what a signer accepts. */
 export type ExitTransaction = Parameters<TransactionPartialSigner["signTransactions"]>[0][number];
@@ -144,7 +153,8 @@ export type ExitRefusal = {
         | "unsupported-standard"
         | "policy-unreadable"
         | "memo-too-long"
-        | "treasury-not-set";
+        | "treasury-not-set"
+        | "card-not-lost";
     }
   | { reason: "cannot-be-moved"; failures: { ruleSet: Address | null; failure: SimulationFailure }[] }
   | { reason: "could-not-check"; cause: unknown; reading: ExitRead }
@@ -281,22 +291,24 @@ async function usdcAccountOf(owner: Address, mint: Address): Promise<Address> {
 }
 
 /**
- * Builds the Exit of a Loan as a compiled, unsigned transaction, or says as data why it cannot be built. Build right
- * before signing and again for every retry: the blockhash is read inside. It throws only for a caller's bug (a
- * compute-budget instruction among `first`).
+ * A compressed Card read for a Forfeit as `lostCompressedCard` reads it: the Card lost, `"not-lost"`, or `null` when the
+ * DAS API has no answer; `undefined` for a Card of another standard or a chain that reads none.
  */
-/** A compressed Card the Custody can never move again, read for a Forfeit; `undefined` for any other Card. */
 async function readLost(
   chain: Pick<ExitChain, "lostCompressedCard">,
   card: Address,
   loanStandard: number,
-): Promise<LostCompressedCard | undefined> {
+): Promise<LostCompressedCard | "not-lost" | null | undefined> {
   if (cardStandardOf(loanStandard) !== "compressed" || !chain.lostCompressedCard) return undefined;
   const [custody] = await findKasorPda("custody", card);
-  const read = await reading("card", chain.lostCompressedCard(card, custody));
-  return read && read !== "not-lost" ? read : undefined;
+  return reading("card", chain.lostCompressedCard(card, custody));
 }
 
+/**
+ * Builds the Exit of a Loan as a compiled, unsigned transaction, or says as data why it cannot be built. Build right
+ * before signing and again for every retry: the blockhash is read inside. It throws only for a caller's bug (a
+ * compute-budget instruction among `first`).
+ */
 export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResult> {
   const first = exit.first && exit.first.instructions.length > 0 ? exit.first : undefined;
   if (first?.instructions.some(isBudget))
@@ -338,11 +350,16 @@ export async function buildExit(chain: ExitChain, exit: Exit): Promise<ExitResul
     const drawn = loan.state === LoanState.Drawn;
     if (exit.kind === "reclaim" && exit.by !== loan.player)
       return refuse("loan-changed", `the Loan of Card ${exit.card} belongs to another Player`);
-    const lost = exit.kind === "forfeit" ? await readLost(chain, exit.card, loan.standard) : undefined;
+    standard = cardStandardOf(loan.standard);
+    const lostRead = exit.kind === "forfeit" ? await readLost(chain, exit.card, loan.standard) : undefined;
+    const lost = lostRead && lostRead !== "not-lost" ? lostRead : undefined;
+    if (exit.kind === "forfeit" && exit.lostCardOnly && !lost)
+      return lostRead === null
+        ? refuse("card-unreadable", `the DAS API has no answer for compressed Card ${exit.card}`)
+        : refuse("card-not-lost", `Card ${exit.card} is not a Lost compressed Card now`);
     if (exit.kind !== "reclaim" && !drawn && !lost)
       return refuse("loan-changed", `the Loan of Card ${exit.card} is not drawn`);
 
-    standard = cardStandardOf(loan.standard);
     if (!standard)
       return refuse("unsupported-standard", `the Loan of Card ${exit.card} is of standard ${loan.standard}`);
     const known: CardStandard = standard;

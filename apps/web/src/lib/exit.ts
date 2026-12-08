@@ -5,11 +5,12 @@ import {
   getLostCardForfeitedEventDecoder,
   getReclaimedEventDecoder,
   getSettledEventDecoder,
+  kasorEventData,
   LOST_CARD_FORFEITED_EVENT_DISCRIMINATOR,
   RECLAIMED_EVENT_DISCRIMINATOR,
   SETTLED_EVENT_DISCRIMINATOR,
 } from "@kasor/sdk";
-import { type Address, getBase64Encoder, type Signature, unwrapOption } from "@solana/kit";
+import { type Address, type Signature, unwrapOption } from "@solana/kit";
 import { rpc } from "./chain";
 import { formatOwed, formatUsdc } from "./money";
 
@@ -52,14 +53,7 @@ export type LoanExit = LoanExitBase & {
 };
 
 export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
-  for (const line of logs) {
-    if (!line.startsWith("Program data: ")) continue;
-    let bytes: Uint8Array;
-    try {
-      bytes = new Uint8Array(getBase64Encoder().encode(line.slice("Program data: ".length)));
-    } catch {
-      continue;
-    }
+  for (const bytes of kasorEventData(logs)) {
     const is = (discriminator: Uint8Array) =>
       bytes.length >= discriminator.length && discriminator.every((b, i) => bytes[i] === b);
     try {
@@ -110,16 +104,26 @@ export function exitFromLogs(logs: readonly string[]): LoanExit | undefined {
   return undefined;
 }
 
+/** The newest exit of Card `card` in `history` (newest first) that was `viewer`'s own Loan. */
 export function exitForPlayer(
   history: readonly (readonly string[])[],
   viewer: string | undefined,
+  card: string,
 ): LoanExit | undefined {
   if (!viewer) return undefined;
   for (const logs of history) {
     const exit = exitFromLogs(logs);
-    if (exit?.player === viewer) return exit;
+    if (exit?.player === viewer && exit.card === card) return exit;
   }
   return undefined;
+}
+
+/** The exit a transaction read from the RPC records; none when it failed, as its logs then record nothing that happened. */
+export function exitOfTransaction(
+  tx: { meta: { err: unknown; logMessages?: readonly string[] | null } | null } | null,
+): LoanExitBase | undefined {
+  if (!tx?.meta || tx.meta.err !== null) return undefined;
+  return exitFromLogs(tx.meta.logMessages ?? []);
 }
 
 export function exitMessage(exit: LoanExit | undefined, claimLeft?: bigint): string {
@@ -134,8 +138,7 @@ export function exitMessage(exit: LoanExit | undefined, claimLeft?: bigint): str
       ? ` ${formatUsdc(exit.receiptSwept)} that was waiting for this Card ${claimLeft === 0n ? "was collected" : "is in Collect"}.`
       : "";
   if (exit.kind === "lost") {
-    const closed =
-      "Collector Crypt took this Card back or locked it while we held it, so the Loan was closed";
+    const closed = "This Card was moved, burned or locked for good while we held it, so the Loan was closed";
     return exit.principal === 0n
       ? `${closed} before you borrowed. Nothing is owed.${waiting}`
       : `${closed}. Your debt of ${formatOwed(exit.principal + exit.fee)} is cleared: nothing more is owed.${waiting}`;
@@ -204,7 +207,7 @@ export async function fetchLastExit(
           commitment: "confirmed",
         })
         .send();
-      const exit = exitForPlayer([tx?.meta?.logMessages ?? []], viewer);
+      const exit = exitForPlayer([tx?.meta?.logMessages ?? []], viewer, card);
       if (exit) return { ...exit, signature: entry.signature };
     }
   } catch {
@@ -222,7 +225,7 @@ export async function fetchExitOf(signature: string): Promise<LoanExit | undefin
         commitment: "confirmed",
       })
       .send();
-    const exit = exitFromLogs(tx?.meta?.logMessages ?? []);
+    const exit = exitOfTransaction(tx);
     return exit ? { ...exit, signature } : undefined;
   } catch {
     return undefined;

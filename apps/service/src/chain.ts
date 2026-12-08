@@ -19,6 +19,7 @@ import {
   getReclaimedEventDecoder,
   getSettledEventDecoder,
   KASOR_PROGRAM_ADDRESS,
+  kasorEventData,
   LOAN_DISCRIMINATOR,
   LOST_CARD_FORFEITED_EVENT_DISCRIMINATOR,
   type Loan,
@@ -30,6 +31,7 @@ import {
   resolveAttempt,
   rpcAttemptChain,
   SETTLED_EVENT_DISCRIMINATOR,
+  STANDARD_COMPRESSED,
   type TreeShape,
   treeShapeOf,
   waitForAttempt,
@@ -116,6 +118,8 @@ export type LoanExit =
 
 export interface BotChain extends Chain {
   listDrawnLoans(): Promise<{ address: Address; loan: Loan }[]>;
+  /** Loans of compressed Cards deposited and never drawn: the Bot closes those whose Card is lost. */
+  listUndrawnCompressedLoans(): Promise<{ address: Address; loan: Loan }[]>;
   getBalance(address: Address): Promise<bigint>;
   signatureStatus(
     signature: string,
@@ -193,9 +197,7 @@ export function exitFromLogs(
   logs: readonly string[],
   loanNumber: bigint,
 ): LoanExit | null {
-  for (const line of logs) {
-    if (!line.startsWith("Program data: ")) continue;
-    const bytes = new Uint8Array(getBase64Encoder().encode(line.slice("Program data: ".length)));
+  for (const bytes of kasorEventData(logs)) {
     const is = (discriminator: Uint8Array) => discriminator.every((b, i) => bytes[i] === b);
     if (is(FORFEITED_EVENT_DISCRIMINATOR as Uint8Array)) {
       const event = getForfeitedEventDecoder().decode(bytes);
@@ -266,6 +268,30 @@ export function createChain(options: ChainOptions): BotChain {
   const justSent = rpcAttemptChain(rpc, "recent");
   const sentEarlier = rpcAttemptChain(rpc, "history");
   const base58 = getBase58Decoder();
+  /** Every Loan whose bytes from `Loan.state` on are `from` (the state, then the standard). */
+  const listLoans = async (from: Uint8Array) => {
+    const accounts = await rpc
+      .getProgramAccounts(KASOR_PROGRAM_ADDRESS, {
+        commitment: "confirmed",
+        encoding: "base64",
+        filters: [
+          { dataSize: BigInt(getLoanSize()) },
+          { memcmp: { offset: 0n, bytes: base58.decode(LOAN_DISCRIMINATOR) as never, encoding: "base58" } },
+          {
+            memcmp: {
+              offset: BigInt(LOAN_STATE_OFFSET),
+              bytes: base58.decode(from) as never,
+              encoding: "base58",
+            },
+          },
+        ],
+      })
+      .send();
+    return accounts.map(({ pubkey, account }) => ({
+      address: pubkey,
+      loan: getLoanDecoder().decode(new Uint8Array(getBase64Encoder().encode(account.data[0]))),
+    }));
+  };
   const getAccount = async (address: Address, read?: { finalized?: boolean }): Promise<RawAccount | null> => {
     const account = await fetchEncodedAccount(rpc, address, {
       commitment: read?.finalized ? "finalized" : "confirmed",
@@ -407,28 +433,12 @@ export function createChain(options: ChainOptions): BotChain {
       return (await rpc.getLatestBlockhash({ commitment: "confirmed" }).send()).value;
     },
 
-    async listDrawnLoans() {
-      const accounts = await rpc
-        .getProgramAccounts(KASOR_PROGRAM_ADDRESS, {
-          commitment: "confirmed",
-          encoding: "base64",
-          filters: [
-            { dataSize: BigInt(getLoanSize()) },
-            { memcmp: { offset: 0n, bytes: base58.decode(LOAN_DISCRIMINATOR) as never, encoding: "base58" } },
-            {
-              memcmp: {
-                offset: BigInt(LOAN_STATE_OFFSET),
-                bytes: base58.decode(new Uint8Array([LoanState.Drawn])) as never,
-                encoding: "base58",
-              },
-            },
-          ],
-        })
-        .send();
-      return accounts.map(({ pubkey, account }) => ({
-        address: pubkey,
-        loan: getLoanDecoder().decode(new Uint8Array(getBase64Encoder().encode(account.data[0]))),
-      }));
+    listDrawnLoans() {
+      return listLoans(new Uint8Array([LoanState.Drawn]));
+    },
+
+    listUndrawnCompressedLoans() {
+      return listLoans(new Uint8Array([LoanState.Deposited, STANDARD_COMPRESSED]));
     },
 
     async exitOf(loan, loanNumber) {

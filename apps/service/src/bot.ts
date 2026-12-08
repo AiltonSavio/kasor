@@ -242,7 +242,12 @@ export class SettleBot {
     const now = this.deps.now();
     let open: { address: Address; loan: Loan }[];
     try {
-      open = await chain.listDrawnLoans();
+      // A Loan never drawn is tracked too when its Card is compressed: `decide` closes it once the Card is lost.
+      const [drawn, undrawn] = await Promise.all([
+        chain.listDrawnLoans(),
+        chain.listUndrawnCompressedLoans(),
+      ]);
+      open = [...drawn, ...undrawn];
     } catch (error) {
       logger.warn("discovery-failed", { error: describe(error) });
       this.nextDiscoveryAt = now + Math.min(settings.discoveryIntervalSecs, settings.retryBaseSecs);
@@ -253,7 +258,8 @@ export class SettleBot {
     for (const { address, loan } of open) {
       seen.add(address);
       const known = this.tracked.get(address);
-      if (known && known.loanNumber === loan.loanNumber) continue;
+      // A Loan tracked while never drawn is tracked afresh once drawn, from its Deadline.
+      if (known && known.loanNumber === loan.loanNumber && known.loan.state === loan.state) continue;
       let pending: Awaited<ReturnType<SettleStateStore["get"]>> = null;
       let unreadable = false;
       try {
@@ -272,7 +278,7 @@ export class SettleBot {
         failures: 0,
         tracking: {
           alerted: false,
-          nextAt: Number(loan.deadline) + settings.deadlineSlackSecs,
+          nextAt: loan.state === LoanState.Drawn ? Number(loan.deadline) + settings.deadlineSlackSecs : now,
           attempts: 0,
           lastReason: "none",
         },
@@ -352,7 +358,7 @@ export class SettleBot {
 
   private async stillOpen(entry: Tracked): Promise<boolean> {
     const loan = await this.deps.chain.getLoan(entry.address);
-    if (!loan || loan.state !== LoanState.Drawn) {
+    if (!loan || (loan.state !== LoanState.Drawn && entry.loan.state === LoanState.Drawn)) {
       await this.closedByOther(entry, loan ? "the Loan is not drawn any more" : "the Loan account is gone");
       return false;
     }
@@ -447,6 +453,12 @@ export class SettleBot {
           const startedAt = this.deps.now();
           built = await this.build(entry, { kind: "forfeit" });
           read.forfeitBuild = { ...forfeitBuildOf(built), startedAt };
+          break;
+        }
+        case "build-lost-close": {
+          const startedAt = this.deps.now();
+          built = await this.build(entry, { kind: "forfeit", lostCardOnly: true });
+          read.forfeitBuild = { ...forfeitBuildOf(built), startedAt, lostCardOnly: true };
           break;
         }
         case "send-settle": {
@@ -576,7 +588,7 @@ export class SettleBot {
   /** A policy that could not be asked for is a policy that cannot be read, for a Settle and a Forfeit alike. */
   private async build(
     entry: Tracked,
-    exit: { kind: "forfeit" } | { kind: "settle"; quote: CollectorCryptSettleQuote },
+    exit: { kind: "forfeit"; lostCardOnly?: true } | { kind: "settle"; quote: CollectorCryptSettleQuote },
   ): Promise<ExitResult> {
     const built = await (this.deps.buildExit ?? buildExit)(this.deps.chain, {
       ...exit,
@@ -859,6 +871,9 @@ function forfeitBuildOf(built: ExitResult): ForfeitBuild {
   const unbuilt = unbuiltOf(built);
   if (unbuilt) return { ...guess, ...unbuilt };
   if (built.reason === "treasury-not-set") return { ...guess, kind: "treasury-not-set" };
+  if (built.reason === "card-not-lost") return { ...guess, kind: "card-not-lost" };
+  if (built.reason === "card-unreadable" && built.standard === "compressed")
+    return { ...guess, kind: "card-unreadable" };
   return { ...guess, kind: "ready" };
 }
 

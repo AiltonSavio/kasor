@@ -117,7 +117,7 @@ export function readCompressedCard(
     !assetHash ||
     leafHash.some((byte, i) => byte !== assetHash[i]) ||
     typeof nonce !== "number" ||
-    typeof nodeIndex !== "number" ||
+    nodeIndex !== nonce + 2 ** shape.depth ||
     typeof compression.flags !== "number" ||
     !dataHash ||
     !creatorHash ||
@@ -146,7 +146,7 @@ export function readCompressedCard(
       assetDataHash,
       flags: compression.flags,
       nonce: BigInt(nonce),
-      index: nodeIndex - 2 ** depth,
+      index: nonce,
     },
     proof: (nodes as string[]).slice(0, depth - canopyDepth).map((n) => address(n)),
   };
@@ -203,6 +203,16 @@ export async function fetchCompressedCard(input: {
   if ((await findCompressedCardAddress(read.tree, BigInt(read.leaf.nonce))) !== input.card) return undefined;
   return read;
 }
+
+/**
+ * Whether an address holds no account of its own: none at all, or only lamports someone sent it (an empty account the
+ * System program owns). A compressed Card's address is such an address, so it is read from the DAS API either way.
+ */
+export function holdsNoAccount(account: { owner: Address; data: Uint8Array } | null): boolean {
+  return account === null || (account.owner === SYSTEM_PROGRAM_ADDRESS && account.data.length === 0);
+}
+
+export const SYSTEM_PROGRAM_ADDRESS = address("11111111111111111111111111111111");
 
 /** Whether a DAS `getAsset` answer is the Bubblegum V2 Card `card`. */
 export function isCompressedCard(card: Address, asset: unknown): boolean {
@@ -336,9 +346,10 @@ export async function fetchLostCompressedCard(input: {
   ]);
   const tree = str(obj(proof)?.tree_id);
   if (!tree) return undefined;
-  const read = readLostCompressedCard(asset, proof, await input.treeShape(address(tree)), input.custody);
-  if (read === undefined || read === "not-lost") return read;
-  if (read.card !== input.card || (await findCompressedCardAddress(read.tree, read.nonce)) !== input.card)
-    return undefined;
-  return read;
+  const a = obj(asset);
+  const id = str(a?.id);
+  const nonce = obj(a?.compression)?.leaf_id;
+  if (id !== input.card || typeof nonce !== "number") return undefined;
+  if ((await findCompressedCardAddress(address(tree), BigInt(nonce))) !== input.card) return undefined;
+  return readLostCompressedCard(asset, proof, await input.treeShape(address(tree)), input.custody);
 }

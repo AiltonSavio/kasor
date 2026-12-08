@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   type CompressedCard,
   type Config,
@@ -186,6 +188,22 @@ export function fakeCc(
   };
 }
 
+/**
+ * Collector Crypt's Core collection as dumped from devnet, the one its Core and compressed Cards are in; `frozen` sets its
+ * permanent freeze delegate's flag, which stops every Card of it from moving.
+ */
+/** Where the dumped collection keeps its permanent freeze delegate's `frozen` flag. */
+const COLLECTION_FROZEN_AT = 140;
+
+export function collectionAccount(frozen = false): RawAccount {
+  const path = fileURLToPath(
+    new URL("../../../programs/kasor/tests/fixtures/cnft/collection.json", import.meta.url),
+  );
+  const data = new Uint8Array(Buffer.from(JSON.parse(readFileSync(path, "utf8")).data, "base64"));
+  data[COLLECTION_FROZEN_AT] = frozen ? 1 : 0;
+  return { address: COLLECTION, owner: CORE_PROGRAM, data };
+}
+
 export async function world(overrides: { config?: Partial<Config>; loan?: Partial<Loan> } = {}) {
   const attestor: KeyPairSigner = await generateKeyPairSigner();
   const player: KeyPairSigner = await generateKeyPairSigner();
@@ -194,6 +212,7 @@ export async function world(overrides: { config?: Partial<Config>; loan?: Partia
     loans: new Map([[await loanAddress(), loanFor(player.address, overrides.loan)]]),
     accounts: new Map([
       [CARD, coreAsset(CUSTODY)],
+      [COLLECTION, collectionAccount()],
       [
         await ata(player.address),
         { address: await ata(player.address), owner: TOKEN_PROGRAM_ADDRESS, data: new Uint8Array(165) },

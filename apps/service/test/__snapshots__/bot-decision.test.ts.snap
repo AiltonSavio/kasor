@@ -2231,6 +2231,36 @@ exports[`the Settle Bot's decision: a compressed Card > a Card lost while cc_buy
 ]
 `;
 
+exports[`the Settle Bot's decision: a compressed Card > a Card read as lost that is back in its… 1`] = `
+[
+  {
+    "event": "compressed-card-back",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Card read as lost that the DAS API ca… 1`] = `
+[
+  {
+    "event": "compressed-card-unreadable",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+]
+`;
+
 exports[`the Settle Bot's decision: a compressed Card > a Card the DAS API has no answer for: u… 1`] = `
 [
   {
@@ -2262,6 +2292,47 @@ exports[`the Settle Bot's decision: a compressed Card > a Card the DAS API has n
   },
 ]
 `;
+
+exports[`the Settle Bot's decision: a compressed Card > a Loan never drawn whose Card is frozen… 1`] = `[]`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Loan never drawn whose Card is lost: … 1`] = `
+[
+  {
+    "event": "loan-lost-close-sent",
+    "fields": {
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "loanNumber": 2n,
+      "signature": "SIG",
+      "treasury": "Lowovruwau5pKnA7yhGj3JiE5moXTsn7mGG6dU53S2z",
+    },
+    "kind": "log",
+    "level": "info",
+  },
+  {
+    "alert": {
+      "attempts": 0,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "deadline": 0,
+      "event": "forfeit-sent",
+      "fee": "0",
+      "floor": "0",
+      "lastReason": "compressed-card-lost",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+      "player": "2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5",
+      "principal": "0",
+      "signature": "SIG",
+      "text": "Kasor: Loan 4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w (Card 4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h) was closed as lost before it was drawn: its compressed Card left the Custody for good, and nothing was lent (signature SIG).",
+      "windowEnd": 0,
+    },
+    "kind": "alert",
+  },
+]
+`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Loan never drawn whose Card its Custo… 1`] = `[]`;
+
+exports[`the Settle Bot's decision: a compressed Card > a Loan never drawn whose Card the DAS A… 1`] = `[]`;
 
 exports[`the Settle Bot's decision: a compressed Card > a compressed Card its Custody holds: se… 1`] = `
 [

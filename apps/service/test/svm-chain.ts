@@ -6,6 +6,7 @@ import {
   findConfigPda,
   findKasorPda,
   LoanState,
+  STANDARD_COMPRESSED,
   transactionSize,
 } from "@kasor/sdk";
 import type { Address, Transaction, TransactionSigner } from "@solana/kit";
@@ -85,6 +86,15 @@ export function svmChain(
       if (!account.exists) return [];
       const decoded = decodeLoan(account).data;
       return decoded.state === LoanState.Drawn ? [{ address: loan, loan: decoded }] : [];
+    },
+    async listUndrawnCompressedLoans() {
+      const [loan] = await findKasorPda("loan", card);
+      const account = svm.getAccount(loan);
+      if (!account.exists) return [];
+      const decoded = decodeLoan(account).data;
+      return decoded.state === LoanState.Deposited && decoded.standard === STANDARD_COMPRESSED
+        ? [{ address: loan, loan: decoded }]
+        : [];
     },
     async exitOf() {
       return null;

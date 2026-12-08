@@ -390,6 +390,11 @@ describe("a compressed Card read from the DAS API", () => {
     ).toBeUndefined();
   });
 
+  it("is not read when the leaf is not at its nonce's index", () => {
+    const elsewhere = { ...proof, node_index: proof.node_index + 1 };
+    expect(readCompressedCard(asset, elsewhere, SHAPE)).toBeUndefined();
+  });
+
   it("is a throw when the DAS API cannot be asked", async () => {
     const down: DasCall = async () => {
       throw new Error("503");
@@ -436,6 +441,15 @@ describe("a lost compressed Card read from the DAS API", () => {
     });
     const other = address("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy");
     expect(await fetchLostCompressedCard({ card: other, custody, das: call, treeShape })).toBeUndefined();
+  });
+
+  it("is not read, not even as not lost, when the answers are for another Card", async () => {
+    const other = address("8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy");
+    const call: DasCall = async (method) => (method === "getAsset" ? asset : proof);
+    const treeShape = async () => SHAPE;
+    expect(
+      await fetchLostCompressedCard({ card: other, custody: owner, das: call, treeShape }),
+    ).toBeUndefined();
   });
 
   it("is not read when the answers are not of one moment or the leaf is not at its nonce's index", () => {
@@ -615,6 +629,28 @@ describe("a compressed Loan through the SDK, on devnet's Bubblegum, tree and cc_
     expect(await buildExit(held, exit)).toMatchObject({ ok: false, reason: "loan-changed" });
     await sendExit(w, await moveAway(w), exit, caller);
     expect(w.svm.getAccount(w.loan).exists).toBe(false);
+  });
+
+  it("builds only the close of a Lost compressed Card when asked for it, refused once the Card is back or unreadable", async () => {
+    const w = await compressedWorld();
+    const { loan } = await depositAndDraw(w);
+    const clock = w.svm.getClock();
+    clock.unixTimestamp = forfeitStart(loan.windowEnd, loan.drawnAt);
+    w.svm.setClock(clock);
+    const caller = await generateKeyPairSigner();
+    const back: ExitChain = { ...chainOf(w, () => w.custody), lostCompressedCard: async () => "not-lost" };
+    const forfeit: Exit = { kind: "forfeit", card: CARD, loanNumber: 1n, by: caller.address };
+    expect(await buildExit(back, forfeit)).toMatchObject({ ok: true });
+    expect(await buildExit(back, { ...forfeit, lostCardOnly: true })).toMatchObject({
+      ok: false,
+      reason: "card-not-lost",
+    });
+    const unanswered: ExitChain = { ...chainOf(w, () => w.custody), lostCompressedCard: async () => null };
+    expect(await buildExit(unanswered, { ...forfeit, lostCardOnly: true })).toMatchObject({
+      ok: false,
+      reason: "card-unreadable",
+      standard: "compressed",
+    });
   });
 
   it("says why an Exit cannot be built: no reader, the Custody no longer holds the leaf, or the indexer is down", async () => {

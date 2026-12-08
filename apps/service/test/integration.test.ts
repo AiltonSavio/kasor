@@ -151,6 +151,9 @@ function svmBotChain(
         return loan.state === LoanState.Drawn ? [{ address: a, loan }] : [];
       });
     },
+    async listUndrawnCompressedLoans() {
+      return [];
+    },
     async exitOf() {
       return null;
     },

@@ -369,7 +369,8 @@ fn a_compressed_card_outside_collector_crypts_collection_is_refused() {
 }
 
 #[test]
-fn a_compressed_card_that_arrives_after_the_reimbursement_goes_to_the_treasury_and_nowhere_else() {
+fn a_compressed_card_still_at_the_split_after_the_reimbursement_goes_to_the_treasury_and_nowhere_else(
+) {
     let (mut s, players) = paid_split(attested_terms());
     let delegate = use_compressed(&mut s.w.h);
     let card = deliver_compressed(&mut s.w.h, &delegate, &split_address(0));

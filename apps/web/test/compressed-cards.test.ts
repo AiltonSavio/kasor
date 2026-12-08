@@ -127,6 +127,13 @@ describe("a compressed Card's screen, read from the DAS API", () => {
     expect((await readCardInfo(CARD, listed)).borrowable).toBe(false);
   });
 
+  it("is read from the DAS API when someone has sent lamports to its address", async () => {
+    const funded = readers({
+      account: async () => ({ owner: address("11111111111111111111111111111111"), data: new Uint8Array() }),
+    });
+    expect(await readCardInfo(CARD, funded)).toMatchObject({ standard: "compressed", borrowable: true });
+  });
+
   it("is unsupported when the API knows no such Card, and an error to retry when the API cannot be asked", async () => {
     const stranger = address("2MLihw14FcQM6araywX75XwmRsnPLwQvqHuEjWhU8zD5");
     expect((await readCardInfo(stranger, readers())).standard).toBe("unsupported");

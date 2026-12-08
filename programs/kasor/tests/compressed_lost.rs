@@ -366,7 +366,7 @@ fn only_a_compressed_cards_loan_closes_as_lost() {
 }
 
 #[test]
-fn every_step_takes_the_leaf_only_at_its_nonces_index() {
+fn the_deposit_and_the_draw_take_the_leaf_only_at_its_nonces_index() {
     let mut s = compressed_setup();
     let leaf = s.leaf();
     let elsewhere = CompressedLeaf {
@@ -482,6 +482,88 @@ fn a_drawn_loan_closes_as_lost_only_on_the_terms_a_forfeit_needs() {
         "a Loan drawn on terms without a Forfeit",
     );
     assert_still_open(&s, principal);
+}
+
+#[test]
+fn every_exit_takes_the_leaf_only_at_its_nonces_index() {
+    let mut s = compressed_drawn();
+    let player = s.player_key();
+    let off = CompressedLeaf {
+        index: s.leaf().index + 1,
+        ..s.leaf()
+    };
+    let usdc = s.player_usdc;
+    s.w.h.set_token_amount(&usdc, DEBT);
+    let reclaim = s.reclaim_ix(&player.pubkey(), &player.pubkey(), 1, Some(&usdc), off);
+    assert_refused(
+        s.w.h
+            .send_logs(&player, &[], &[compressed_budget(), reclaim]),
+        "LeafIndexNotNonce",
+        "Reclaim",
+    );
+    let sale = CardSale::new(copy_keypair(&player), copy_keypair(&player), 50 * USDC);
+    let ixs = s.sale_ixs(&sale, off);
+    assert_refused(
+        s.w.h.send_logs(&player, &[], &ixs),
+        "LeafIndexNotNonce",
+        "Settle",
+    );
+    s.open_forfeit();
+    let caller = stranger(&mut s);
+    let treasury = s.w.treasury.pubkey();
+    let forfeit = s.forfeit_ix(&caller.pubkey(), &treasury, 1, off);
+    assert_refused(
+        s.w.h
+            .send_logs(&caller, &[], &[compressed_budget(), forfeit]),
+        "LeafIndexNotNonce",
+        "Forfeit",
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+    assert!(s.holds(&s.custody()));
+}
+
+/// The glossary's rule for a Receipt account (USDC sent there from outside a Settle goes to the Player of whichever
+/// Loan next sweeps it), reached without any frozen account: Ana never drew, so she has no Claim account when her Loan
+/// closes as lost, and the balance waits for Ben, the Card's next borrower.
+#[test]
+fn a_balance_a_never_drawn_lost_loan_leaves_in_the_receipt_goes_to_the_cards_next_borrower() {
+    const SENT: u64 = 7 * USDC;
+    const PRICE: u64 = 50 * USDC;
+    let mut s = compressed_deposited();
+    let ana = s.player.pubkey();
+    assert!(s.w.h.svm.get_account(&claim_token_address(&ana)).is_none());
+    let receipt = custody_token_address(&s.card.id);
+    let custody = s.custody();
+    set_token_account(&mut s.w.h.svm, &receipt, &pk(USDC_MINT), &custody, SENT);
+    let ben = Keypair::new();
+    s.w.h.fund(&ben.pubkey(), 10_000_000_000);
+    s.move_by_collector_crypt(&ben.pubkey());
+    let caller = stranger(&mut s);
+    let now = s.leaf_now();
+    lost(&mut s, &caller, now).expect("Ana's Loan never drawn closes at once");
+    assert!(s.loan().is_none());
+    assert_eq!(
+        s.w.h.token_balance(&receipt),
+        SENT,
+        "no Claim account to sweep it to"
+    );
+
+    s.player = copy_keypair(&ben);
+    s.player_usdc = player_token_for(&mut s.w, &ben.pubkey());
+    s.deposit().expect("Ben deposits the Card");
+    let ixs = s.draw_ixs(&CardDraw::valid());
+    let attestor = copy_keypair(&s.w.attestor_key);
+    s.w.h
+        .send_logs(&ben, &[&attestor], &ixs)
+        .expect("Ben draws");
+    let before = s.w.h.token_balance(&s.player_usdc);
+    let sale = CardSale::new(copy_keypair(&ben), copy_keypair(&ben), PRICE);
+    let ixs = s.sale_ixs(&sale, s.leaf());
+    s.w.h.send_logs(&ben, &[], &ixs).expect("Ben settles");
+    assert_eq!(
+        s.w.h.token_balance(&s.player_usdc) - before,
+        PRICE - DEBT + SENT
+    );
 }
 
 #[test]
