@@ -1,9 +1,10 @@
-import { getReclaimedEventEncoder, getSettledEventEncoder, KASOR_PROGRAM_ADDRESS } from "@kasor/sdk";
+import { getReclaimedEventEncoder, getSettledEventEncoder } from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { showsNoCards } from "../src/lib/giveUp";
 import { readSold, recordSold } from "../src/lib/history";
 import { fetchSalesOnChain, salesFromLogs } from "../src/lib/soldOnChain";
+import { inKasor } from "./helpers/kasorLogs";
 
 /** A batch stand-in from a one-transaction answer: a thrown answer is that call refused. */
 const each =
@@ -16,12 +17,6 @@ const OTHER = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
 const CARD_A = "8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy";
 const CARD_B = "So11111111111111111111111111111111111111112";
 const line = (bytes: Uint8Array) => `Program data: ${getBase64Decoder().decode(bytes)}`;
-/** Logs as the chain writes them: the lines inside one call of the Kasor program. */
-const inKasor = (lines: string[]) => [
-  `Program ${KASOR_PROGRAM_ADDRESS} invoke [1]`,
-  ...lines,
-  `Program ${KASOR_PROGRAM_ADDRESS} success`,
-];
 const settled = (card: string, player: string, price: bigint, toPlayer: bigint) =>
   line(
     new Uint8Array(

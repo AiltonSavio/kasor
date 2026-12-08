@@ -2,7 +2,6 @@ import {
   getForfeitedEventEncoder,
   getReclaimedEventEncoder,
   getSettledEventEncoder,
-  KASOR_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import type { Network } from "../../src/lib/config";
@@ -19,6 +18,7 @@ import { closeTrade, openSimulatedTrade, type SimulatedTrade, saveTrade } from "
 import type { CardInfo } from "../../src/lib/cardInfo";
 import type { LoanActions } from "../../src/components/LoanLayout";
 import trading from "./phoenix-trader-state-sol-short.json";
+import { inKasor } from "../helpers/kasorLogs";
 
 /**
  * The worlds the Loan fixture pages (`/dev/forfeit/<state>`, `/dev/predict/<state>`) show: what the
@@ -169,11 +169,7 @@ const EXITS = {
 
 /** The Loan's last Exit, read from its event as the chain logged it. */
 function exitOf(kind: keyof typeof EXITS): LoanExit {
-  const exit = exitFromLogs([
-    `Program ${KASOR_PROGRAM_ADDRESS} invoke [1]`,
-    logLine(new Uint8Array(EXITS[kind]())),
-    `Program ${KASOR_PROGRAM_ADDRESS} success`,
-  ]);
+  const exit = exitFromLogs(inKasor([logLine(new Uint8Array(EXITS[kind]()))]));
   if (!exit) throw new Error(`the ${kind} event did not decode`);
   return { ...exit, signature: DEV_SIGNATURE };
 }

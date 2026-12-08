@@ -19,6 +19,7 @@ import {
   findTreeConfigAddress,
   isCompressedCard,
   NOOP_PROGRAM_ADDRESS,
+  SYSTEM_PROGRAM_ADDRESS,
 } from "./compressed";
 import {
   getConfirmDeliveryCompressedInstructionAsync,
@@ -76,8 +77,6 @@ const compressedOf = (card: SplitCard, compressed: CompressedCard | undefined) =
   return compressed;
 };
 
-const SYSTEM_PROGRAM = "11111111111111111111111111111111";
-
 /** What a Card's own account, its Metadata and the DAS API say about which instruction can move it. */
 export type CardAccounts = {
   /** The owner of the account at the Card's address; undefined when there is none. */
@@ -95,7 +94,7 @@ export type CardAccounts = {
  */
 export function splitCardOf(card: Address, accounts: CardAccounts): SplitCard | undefined {
   if (accounts.owner === CORE_PROGRAM) return { standard: "core", address: card, ruleSet: null };
-  if (accounts.owner === undefined || accounts.owner === SYSTEM_PROGRAM) {
+  if (accounts.owner === undefined || accounts.owner === SYSTEM_PROGRAM_ADDRESS) {
     return isCompressedCard(card, accounts.asset)
       ? { standard: "compressed", address: card, ruleSet: null }
       : undefined;
@@ -122,7 +121,7 @@ export function getSplitHandoverTableAddresses(ccPolicy: Address): Address[] {
     AUTH_RULES_PROGRAM_ADDRESS,
     FOUNDATION_RULE_SET_ADDRESS,
     address("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"),
-    address(SYSTEM_PROGRAM),
+    SYSTEM_PROGRAM_ADDRESS,
     ccPolicy,
     BUBBLEGUM_PROGRAM_ADDRESS,
     ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,

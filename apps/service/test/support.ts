@@ -192,12 +192,15 @@ export function fakeCc(
  * Collector Crypt's Core collection as dumped from devnet, the one its Core and compressed Cards are in; `frozen` sets its
  * permanent freeze delegate's flag, which stops every Card of it from moving.
  */
+/** Where the dumped collection keeps its permanent freeze delegate's `frozen` flag. */
+const COLLECTION_FROZEN_AT = 140;
+
 export function collectionAccount(frozen = false): RawAccount {
   const path = fileURLToPath(
     new URL("../../../programs/kasor/tests/fixtures/cnft/collection.json", import.meta.url),
   );
   const data = new Uint8Array(Buffer.from(JSON.parse(readFileSync(path, "utf8")).data, "base64"));
-  data[140] = frozen ? 1 : 0;
+  data[COLLECTION_FROZEN_AT] = frozen ? 1 : 0;
   return { address: COLLECTION, owner: CORE_PROGRAM, data };
 }
 

@@ -3,7 +3,6 @@ import {
   getLostCardForfeitedEventEncoder,
   getReclaimedEventEncoder,
   getSettledEventEncoder,
-  KASOR_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
 import { getBase64Decoder } from "@solana/kit";
 import { describe, expect, it } from "vitest";
@@ -15,18 +14,13 @@ import {
   exitOfTransaction,
   exitTitle,
 } from "../src/lib/exit";
+import { inKasor } from "./helpers/kasorLogs";
 
 const PLAYER = "4swUjH2vW5yQxVv9bW6mY1bP6C3mQ1Ea2R7x8Z5TKWhR";
 const BOT = "Ev4Bgpi3ApTgx91r3mfcwZzi9hD1cantmUJ9qbyLLwZk";
 const CARD = "8QLm4qMQzG9AnCVTMsyB7Mo3ixNfvYZ2Cmv3DRcryjfy";
 
 const line = (bytes: Uint8Array) => `Program data: ${getBase64Decoder().decode(bytes)}`;
-/** Logs as the chain writes them: the lines inside one call of the Kasor program. */
-const inKasor = (lines: string[]) => [
-  `Program ${KASOR_PROGRAM_ADDRESS} invoke [1]`,
-  ...lines,
-  `Program ${KASOR_PROGRAM_ADDRESS} success`,
-];
 const settled = (caller: string, toClaim: boolean) =>
   line(
     new Uint8Array(

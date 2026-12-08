@@ -209,10 +209,10 @@ export async function fetchCompressedCard(input: {
  * System program owns). A compressed Card's address is such an address, so it is read from the DAS API either way.
  */
 export function holdsNoAccount(account: { owner: Address; data: Uint8Array } | null): boolean {
-  return account === null || (account.owner === SYSTEM_PROGRAM && account.data.length === 0);
+  return account === null || (account.owner === SYSTEM_PROGRAM_ADDRESS && account.data.length === 0);
 }
 
-const SYSTEM_PROGRAM = address("11111111111111111111111111111111");
+export const SYSTEM_PROGRAM_ADDRESS = address("11111111111111111111111111111111");
 
 /** Whether a DAS `getAsset` answer is the Bubblegum V2 Card `card`. */
 export function isCompressedCard(card: Address, asset: unknown): boolean {

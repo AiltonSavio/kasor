@@ -3,7 +3,7 @@
 Two parts and no database. The Loans on chain are the state.
 
 - **Attestor.** `attestDraw(request, deps)` checks a Draw and returns the Draw transaction signed by the Attestor and waiting for the Player. Its key signs nothing else, never pays a fee, and signs only the transaction it built. It refuses a Core or compressed Card while Collector Crypt's whole Core collection is frozen, or its collection cannot be read (`card-encumbered`): the Card's own account or leaf does not show that freeze, and MPL Core and Bubblegum then move no Card of it. It is a library function (the web app's server imports it) and also a small HTTP service for local use.
-- **Settle Bot.** A long-running process that settles each drawn Loan after its Deadline, from its own key. Once an hour it also closes the Loans never drawn whose compressed Card is lost (`forfeit_lost_compressed`), so the Card's new owner can deposit it.
+- **Settle Bot.** A long-running process that settles each drawn Loan after its Deadline, from its own key. It also tracks each compressed Card's Loan never drawn, looks at it every hour and closes it once its Card is lost (`forfeit_lost_compressed`), so the Card's new owner can deposit it.
 
 ## Run
 

@@ -213,7 +213,7 @@ fn a_draw_proves_on_chain_that_the_custody_still_holds_the_card() {
 }
 
 #[test]
-fn a_draw_lends_only_against_an_unfrozen_card_in_collector_crypts_collection() {
+fn a_draw_lends_only_against_a_leaf_of_collector_crypts_tree_with_no_freeze_of_its_own() {
     let mut s = compressed_deposited();
     let leaf = s.leaf();
     let d = CardDraw::valid();
@@ -320,6 +320,23 @@ fn a_draw_cannot_see_a_frozen_collection_which_stops_every_exit_until_it_is_thaw
         send(&mut s, &player, &[frozen]),
         "CollectionIsFrozen",
         "a Reclaim while the collection is frozen",
+    );
+    let sale = CardSale::new(copy_keypair(&player), copy_keypair(&player), 50 * USDC);
+    let ixs = s.sale_ixs(&sale, s.leaf());
+    assert_refused(
+        s.w.h.send_logs(&player, &[], &ixs),
+        "CollectionIsFrozen",
+        "a Settle while the collection is frozen",
+    );
+    s.open_forfeit();
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let treasury = s.w.treasury.pubkey();
+    let forfeit = s.forfeit_ix(&caller.pubkey(), &treasury, 1, s.leaf());
+    assert_refused(
+        send(&mut s, &caller, &[forfeit]),
+        "CollectionIsFrozen",
+        "a Forfeit while the collection is frozen",
     );
     assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
 
@@ -590,7 +607,7 @@ fn a_quote_memo_longer_than_a_compressed_transaction_fits_is_refused() {
 }
 
 #[test]
-fn compute_units_of_every_compressed_step() {
+fn compute_units_of_the_compressed_deposit_draw_reclaim_and_forfeit() {
     let mut s = compressed_setup();
     let deposit = s.deposit().unwrap();
     let ixs = s.draw_ixs(&CardDraw::valid());
