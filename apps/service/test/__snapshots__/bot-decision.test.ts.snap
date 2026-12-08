@@ -2231,6 +2231,21 @@ exports[`the Settle Bot's decision: a compressed Card > a Card lost while cc_buy
 ]
 `;
 
+exports[`the Settle Bot's decision: a compressed Card > a Card read as lost that is back in its… 1`] = `
+[
+  {
+    "event": "compressed-card-back",
+    "fields": {
+      "attempt": 1,
+      "card": "4jSyN6uPxkWwEe42to8uinQ5Pj6R8ME2hyw4yq8rKM7h",
+      "loan": "4f1Ze79zgkrfKP8r9ApcRg17QsR5TWo3gPwP6drAwc1w",
+    },
+    "kind": "log",
+    "level": "warn",
+  },
+]
+`;
+
 exports[`the Settle Bot's decision: a compressed Card > a Card the DAS API has no answer for: u… 1`] = `
 [
   {

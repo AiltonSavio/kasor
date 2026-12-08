@@ -49,6 +49,8 @@ import { quoteProblem } from "./quote";
 import type { SettleStateStore } from "./settle-state";
 
 const EMAIL_PENDING_MAX_AGE_SECS = 1_800;
+/** How often Loans never drawn are looked through for a Lost compressed Card to close. */
+const LOST_SWEEP_SECS = 3_600;
 
 export type { Alert, AlertEvent, BotSettings } from "./bot-decision";
 
@@ -92,6 +94,7 @@ interface Tracked {
 export class SettleBot {
   private readonly tracked = new Map<Address, Tracked>();
   private nextDiscoveryAt = Number.NEGATIVE_INFINITY;
+  private nextLostSweepAt = Number.NEGATIVE_INFINITY;
   private started = false;
 
   constructor(private readonly deps: BotDeps) {}
@@ -120,13 +123,14 @@ export class SettleBot {
         await this.checkBalance("start");
       }
       if (this.deps.now() >= this.nextDiscoveryAt) await this.discover();
+      if (this.deps.now() >= this.nextLostSweepAt) await this.closeLostUndrawn();
       for (const entry of [...this.tracked.values()]) {
         if (entry.tracking.nextAt <= this.deps.now()) await this.processSafely(entry);
       }
     } catch (error) {
       logger.error("tick-failed", { error: describe(error) });
     }
-    let wake = this.nextDiscoveryAt;
+    let wake = Math.min(this.nextDiscoveryAt, this.nextLostSweepAt);
     for (const entry of this.tracked.values()) wake = Math.min(wake, entry.tracking.nextAt);
     return Number.isFinite(wake) ? wake : this.deps.now() + settings.discoveryIntervalSecs;
   }
@@ -232,6 +236,38 @@ export class SettleBot {
       await watch.notify({ event: "cc-buyback-changed", text });
     } catch (error) {
       logger.warn("alert-not-sent", { event: "cc-buyback-changed", error: describe(error) });
+    }
+  }
+
+  /**
+   * A Loan never drawn whose compressed Card is lost closes at once (ADR 0014), so the Card's new owner can deposit it.
+   * Nothing was lent, so these are looked for every hour rather than tracked; a Card the Custody can still move, a frozen
+   * one and one the DAS API cannot answer for are left alone.
+   */
+  private async closeLostUndrawn(): Promise<void> {
+    const { chain, logger } = this.deps;
+    this.nextLostSweepAt = this.deps.now() + LOST_SWEEP_SECS;
+    if (!chain.lostCompressedCard) return;
+    let loans: { address: Address; loan: Loan }[];
+    try {
+      loans = await chain.listUndrawnCompressedLoans();
+    } catch (error) {
+      logger.warn("lost-sweep-failed", { error: describe(error) });
+      return;
+    }
+    for (const { address, loan } of loans) {
+      const built = await (this.deps.buildExit ?? buildExit)(chain, {
+        kind: "forfeit",
+        lostCardOnly: true,
+        card: loan.card,
+        loanNumber: loan.loanNumber,
+        by: this.deps.bot.address,
+      });
+      if (!built.ok) continue;
+      const fields = { loan: address, card: loan.card };
+      const sent = await this.signAndSend(built);
+      if (sent.ok) logger.info("loan-lost-close-sent", { ...fields, signature: sent.signature });
+      else logger.warn("lost-close-failed", { ...fields, error: sent.error });
     }
   }
 
@@ -449,6 +485,12 @@ export class SettleBot {
           read.forfeitBuild = { ...forfeitBuildOf(built), startedAt };
           break;
         }
+        case "build-lost-close": {
+          const startedAt = this.deps.now();
+          built = await this.build(entry, { kind: "forfeit", lostCardOnly: true });
+          read.forfeitBuild = { ...forfeitBuildOf(built), startedAt, lostCardOnly: true };
+          break;
+        }
         case "send-settle": {
           const attempt = built && (await this.settle(entry, built));
           if (!attempt) return;
@@ -576,7 +618,7 @@ export class SettleBot {
   /** A policy that could not be asked for is a policy that cannot be read, for a Settle and a Forfeit alike. */
   private async build(
     entry: Tracked,
-    exit: { kind: "forfeit" } | { kind: "settle"; quote: CollectorCryptSettleQuote },
+    exit: { kind: "forfeit"; lostCardOnly?: true } | { kind: "settle"; quote: CollectorCryptSettleQuote },
   ): Promise<ExitResult> {
     const built = await (this.deps.buildExit ?? buildExit)(this.deps.chain, {
       ...exit,
@@ -859,6 +901,7 @@ function forfeitBuildOf(built: ExitResult): ForfeitBuild {
   const unbuilt = unbuiltOf(built);
   if (unbuilt) return { ...guess, ...unbuilt };
   if (built.reason === "treasury-not-set") return { ...guess, kind: "treasury-not-set" };
+  if (built.reason === "card-not-lost") return { ...guess, kind: "card-not-lost" };
   return { ...guess, kind: "ready" };
 }
 

@@ -186,6 +186,13 @@ function look(story: Story, at = story.at, before?: LoanTracking) {
       case "build-forfeit":
         read.forfeitBuild = { ...(story.forfeitBuild ?? { kind: "ready" as const }), startedAt: at };
         break;
+      case "build-lost-close":
+        read.forfeitBuild = {
+          ...(story.forfeitBuild ?? { kind: "ready" as const }),
+          startedAt: at,
+          lostCardOnly: true,
+        };
+        break;
       case "plan-next-look":
         // The loop's last question, the same in every story that ends in a retry: left out of `does`.
         does.pop();
@@ -1005,14 +1012,14 @@ const COMPRESSED_CARDS: Story[] = [
   },
   {
     story:
-      "a Card lost before the forfeiture time: a person told, nothing sent, looked at again when it opens",
+      "a Card lost before the forfeiture time: a person told, nothing sent, looked at again in an hour in case it comes back",
     at: DUE + 1,
     loan: COMPRESSED_LOAN,
     card: null,
     compressed: { custodyMoves: false, lost: "lost" },
     does: ["read-card", "wait"],
     says: ["compressed-card-lost", "ALERT compressed-card-lost"],
-    leaves: { nextAt: SEND, lastReason: "compressed-card-lost" },
+    leaves: { nextAt: DUE + 1 + 3_600, lastReason: "compressed-card-lost" },
     alert: { event: "compressed-card-lost", every: DAY, says: "has left its Custody for good" },
   },
   {
@@ -1022,9 +1029,22 @@ const COMPRESSED_CARDS: Story[] = [
     loan: COMPRESSED_LOAN,
     card: COMPRESSED,
     compressed: { custodyMoves: false, lost: "lost" },
-    does: ["read-card", "build-forfeit", "send-forfeit", "done"],
+    does: ["read-card", "build-lost-close", "send-forfeit", "done"],
     says: ["loan-lost-close-sent", "ALERT forfeit-sent"],
     alert: { event: "forfeit-sent", says: "was closed as lost" },
+  },
+  {
+    story:
+      "a Card read as lost that is back in its Custody when its close is built: nothing sent, looked at again from the start",
+    at: SEND,
+    tracking: LATE,
+    loan: COMPRESSED_LOAN,
+    card: null,
+    compressed: { custodyMoves: false, lost: "lost" },
+    forfeitBuild: { kind: "card-not-lost" },
+    does: ["read-card", "build-lost-close", "wait"],
+    says: ["compressed-card-back"],
+    leaves: { nextAt: SEND + SETTINGS.retryBaseSecs, lastReason: "compressed-card-back" },
   },
   {
     story: "a Card lost while cc_buyback is not as tested: still closed, as closing it calls no cc_buyback",
@@ -1034,7 +1054,7 @@ const COMPRESSED_CARDS: Story[] = [
     card: null,
     compressed: { custodyMoves: false, lost: "lost" },
     bot: { ccBuyback: "not-as-tested" },
-    does: ["read-card", "build-forfeit", "send-forfeit", "done"],
+    does: ["read-card", "build-lost-close", "send-forfeit", "done"],
     says: ["loan-lost-close-sent", "ALERT forfeit-sent"],
   },
   {

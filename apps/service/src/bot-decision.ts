@@ -121,6 +121,8 @@ export type SettleBuild = { guess?: RuleSetGuess } & (
 export type ForfeitBuild = { guess?: RuleSetGuess } & (
   | { kind: "ready" }
   | { kind: "treasury-not-set" }
+  /** A lost-Card close was asked for and the Card read now is not lost: it is back in its Custody, or was never gone. */
+  | { kind: "card-not-lost" }
   | CannotBeMoved
   | CouldNotAsk
 );
@@ -146,8 +148,11 @@ export interface Read {
   quote?: QuoteRead & { askedAt: number };
   settleBuild?: SettleBuild;
   settle?: SettleAttempt;
-  /** `startedAt`: the clock just before the Forfeit was built, from which its retry is counted. */
-  forfeitBuild?: ForfeitBuild & { startedAt: number };
+  /**
+   * `startedAt`: the clock just before the Forfeit was built, from which its retry is counted. `lostCardOnly`: it was
+   * built as the close of a Lost compressed Card only (`build-lost-close`).
+   */
+  forfeitBuild?: ForfeitBuild & { startedAt: number; lostCardOnly?: true };
   forfeit?: ForfeitAttempt;
   /** Asked for last, once everything has been said: what the next look's time still needs. */
   nextLook?: NextLook & { messageDue: boolean; random: number };
@@ -194,6 +199,11 @@ export type Next =
   | { kind: "build-settle"; quote: CollectorCryptSettleQuote }
   | { kind: "send-settle" }
   | { kind: "build-forfeit" }
+  /**
+   * The close of a Lost compressed Card only, never an ordinary Forfeit: it is chosen without a covering-Quote check, so
+   * a Card back in the Custody when it is built is `card-not-lost`.
+   */
+  | { kind: "build-lost-close" }
   | { kind: "send-forfeit" }
   /**
    * Answered with `nextLook`: whether the Player's one message is still due (read only when `readMessageDue`) and a
@@ -436,6 +446,10 @@ export function decide(known: Known): Decision {
         return go({ kind: "retry-job", cause: build.cause });
       case "treasury-not-set":
         return forfeitFailed("the Config names no Treasury", "TreasuryNotSet");
+      case "card-not-lost":
+        log("warn", "compressed-card-back", fields);
+        tracking.lastReason = "compressed-card-back";
+        return wait(now + settings.retryBaseSecs);
       case "ready":
         return go({ kind: "send-forfeit" });
     }
@@ -443,7 +457,7 @@ export function decide(known: Known): Decision {
 
   const afterForfeit = (attempt: ForfeitAttempt): Decision => {
     if (attempt.kind === "failed") return forfeitFailed(attempt.error, attempt.programError);
-    const lost = read.card?.compressed?.lost === "lost";
+    const lost = read.forfeitBuild?.lostCardOnly === true;
     log("info", lost ? "loan-lost-close-sent" : "loan-forfeit-sent", {
       ...forfeit,
       signature: attempt.signature,
@@ -608,18 +622,21 @@ export function decide(known: Known): Decision {
     }
   };
 
-  /** A compressed Card its Custody can never move again: a person is told, and the Loan is closed once a Forfeit opens. */
+  /**
+   * A compressed Card its Custody can never move again: a person is told, and the Loan is closed once a Forfeit opens.
+   * Until then it is looked at every hour, so a Card that comes back is sold or forfeited as any other.
+   */
   const lostCard = (): Decision => {
     const opensAt = forfeitAt(loan) + settings.forfeitSlackSecs;
     tracking.lastReason = "compressed-card-lost";
-    if (lookedAt >= opensAt) return go({ kind: "build-forfeit" });
+    if (lookedAt >= opensAt) return go({ kind: "build-lost-close" });
     log("warn", "compressed-card-lost", fields);
     alert(
       "compressed-card-lost",
       `Kasor: the compressed Card of Loan ${address} (${loan.card}) has left its Custody for good: Collector Crypt burned it, moved it away or made it non-transferable. Nothing can sell or return it. The Loan is closed as lost once a forfeiture would open, and Kasor bears the principal; ask Collector Crypt about it.`,
       { every: 86_400 },
     );
-    return wait(opensAt);
+    return wait(Math.min(opensAt, now + hour));
   };
 
   const afterCard = (card: ExitCard | null): Decision => {
