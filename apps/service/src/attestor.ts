@@ -5,6 +5,7 @@ import {
   type CollectorCryptQuote,
   type CompressedCard,
   type Config,
+  coreCollectionFrozen,
   type DrawPlanError,
   type DrawRefusal,
   type DrawRefusalCause,
@@ -842,6 +843,26 @@ async function compressedRefusal(
   return { leaf };
 }
 
+/**
+ * Why no Card of Core collection `collection` can be lent against now, or null: Collector Crypt's freeze delegate has
+ * frozen the whole collection, which no Card's own account or leaf shows and the Draw does not read. MPL Core and
+ * Bubblegum then refuse every Exit until it is thawed, so the Pool would lend against a Card nobody can sell or return.
+ */
+async function frozenCollectionRefusal(
+  chain: Chain,
+  collection: Address,
+): Promise<Extract<AttestOutcome, { ok: false }> | null> {
+  const account = await chain.getAccount(collection);
+  const frozen = account?.owner === CORE_PROGRAM ? coreCollectionFrozen(account.data) : null;
+  if (frozen === false) return null;
+  return refuse(
+    "card-encumbered",
+    frozen
+      ? "Collector Crypt has frozen every Card of this collection for now, so none can be borrowed against."
+      : "The Card's collection could not be read, so it cannot be borrowed against now.",
+  );
+}
+
 async function isLegacyKind(chain: Chain, card: Address): Promise<boolean> {
   const metadata = await chain.getAccount(await findPnftMetadataAddress(card));
   const facts = metadata ? decodePnftMetadata(metadata.data) : null;
@@ -956,6 +977,16 @@ async function attest(
     leaf = checked.leaf;
   } else if (!held || held.holder !== custody) {
     return refuse("card-not-in-custody", "The Card is not held by its Custody.");
+  }
+  const collection = compressed ? COLLECTOR_CRYPT_CORE_COLLECTION : held?.collection;
+  if (collection) {
+    let refusal: Extract<AttestOutcome, { ok: false }> | null;
+    try {
+      refusal = await frozenCollectionRefusal(deps.chain, collection);
+    } catch (error) {
+      return unavailable("chain-unreachable", error instanceof Error ? error.message : String(error));
+    }
+    if (refusal) return refusal;
   }
   if (!token.exists)
     return refuse("player-usdc-account-missing", "The Player has no USDC account to receive the principal.");

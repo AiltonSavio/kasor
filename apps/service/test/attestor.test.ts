@@ -40,6 +40,7 @@ import {
   CARD,
   COLLECTION,
   CUSTODY,
+  collectionAccount,
   fakeCc,
   fakeChain,
   loanAddress,
@@ -254,6 +255,15 @@ describe("refusals, so the Player is told before signing", () => {
     const stranger = await world();
     t.state.config = stranger.state.config;
     refused(await attestDraw(t.request, t.deps), "not-the-configured-attestor");
+    expect(t.signs()).toBe(0);
+  });
+
+  it("refuses while Collector Crypt has frozen the Card's whole collection, or it cannot be read", async () => {
+    const t = await setup();
+    t.state.accounts.set(COLLECTION, collectionAccount(true));
+    refused(await attestDraw(t.request, t.deps), "card-encumbered");
+    t.state.accounts.delete(COLLECTION);
+    refused(await attestDraw(t.request, t.deps), "card-encumbered");
     expect(t.signs()).toBe(0);
   });
 

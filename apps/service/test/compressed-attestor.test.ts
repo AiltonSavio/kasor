@@ -33,6 +33,8 @@ import { collectorCryptTableEntries, quoteFor } from "./pnft-fixtures";
 import {
   ata,
   CC_PROGRAM,
+  COLLECTION,
+  collectionAccount,
   fakeCc,
   fakeChain,
   loanAddress,
@@ -94,6 +96,7 @@ async function setup(
   ]);
   w.state.accounts = new Map([
     [await ata(w.player.address), w.state.accounts.get(await ata(w.player.address)) as never],
+    [COLLECTION, collectionAccount()],
   ]);
   w.state.compressed = new Map([[CARD, leafHeldBy(custody)]]);
   let signs = 0;
@@ -207,6 +210,15 @@ describe("a compressed Card's Draw through the Attestor", () => {
     const unread = await setup();
     unread.state.compressed?.set(CARD, null);
     refused(await attestDraw(unread.request, unread.deps), "card-not-in-custody");
+  });
+
+  it("refuses while Collector Crypt has frozen its whole collection, which the leaf does not show", async () => {
+    const t = await setup();
+    t.state.accounts.set(COLLECTION, collectionAccount(true));
+    refused(await attestDraw(t.request, t.deps), "card-encumbered");
+    t.state.accounts.delete(COLLECTION);
+    refused(await attestDraw(t.request, t.deps), "card-encumbered");
+    expect(t.signs()).toBe(0);
   });
 
   it("alerts a person when a Card in Custody is found frozen or locked", async () => {

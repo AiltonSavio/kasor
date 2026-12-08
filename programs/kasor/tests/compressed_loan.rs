@@ -13,6 +13,8 @@ use solana_sdk::{
 /// Account compression's refusal of a leaf, root or proof the tree does not hold. A program cannot catch an error from
 /// inside a CPI, so a stale proof, a leaf someone else owns and a wrong delegate all read the same.
 const NOT_IN_TREE: &str = "Invalid root recomputed from proof";
+/// Account compression's refusal of a proof whose leaf the tree changed after the proof's root.
+const LEAF_CHANGED: &str = "current leaf value does not match the supplied proof's leaf value";
 
 fn send(
     s: &mut CompressedSetup,
@@ -81,7 +83,7 @@ fn a_deposit_moves_the_leaf_into_the_custody_and_opens_a_compressed_loan() {
 }
 
 #[test]
-fn a_card_other_than_the_leafs_asset_id_is_refused_at_every_step() {
+fn a_card_other_than_the_leafs_asset_id_is_refused_at_the_deposit_and_the_reclaim() {
     let mut s = compressed_setup();
     let other = Cnft {
         id: neighbour(&s).id,
@@ -274,6 +276,83 @@ fn a_draw_lends_only_against_an_unfrozen_card_in_collector_crypts_collection() {
     println!("draw_compressed: {} CU", program_cu(&logs));
 }
 
+/// The byte of Collector Crypt's collection that says its permanent freeze delegate has frozen every Card in it.
+const COLLECTION_FROZEN_AT: usize = 140;
+
+fn freeze_the_collection(s: &mut CompressedSetup, frozen: bool) {
+    let mut collection = s.w.h.svm.get_account(&s.card.collection).unwrap();
+    assert_eq!(
+        collection.data[COLLECTION_FROZEN_AT - 1],
+        5,
+        "the permanent freeze delegate"
+    );
+    collection.data[COLLECTION_FROZEN_AT] = u8::from(frozen);
+    s.w.h
+        .svm
+        .set_account(s.card.collection, collection)
+        .unwrap();
+}
+
+/// What the Attestor's collection check exists for: the leaf does not show a freeze of the whole collection, so the
+/// Draw lends, and no Exit can move the Card until the collection is thawed.
+#[test]
+fn a_draw_cannot_see_a_frozen_collection_which_stops_every_exit_until_it_is_thawed() {
+    let mut s = compressed_deposited();
+    freeze_the_collection(&mut s, true);
+    let pool = s.w.h.token_balance(&pool_token());
+    let ixs = s.draw_ixs(&CardDraw::valid());
+    send_draw(&mut s, &ixs).expect("the Draw reads only the leaf");
+    assert!(s.w.h.token_balance(&pool_token()) < pool, "the Pool lent");
+
+    let player = s.player_key();
+    s.w.h.set_token_amount(&s.player_usdc.clone(), DEBT);
+    let reclaim = |s: &CompressedSetup| {
+        s.reclaim_ix(
+            &player.pubkey(),
+            &player.pubkey(),
+            1,
+            Some(&s.player_usdc.clone()),
+            s.leaf(),
+        )
+    };
+    let frozen = reclaim(&s);
+    assert_refused(
+        send(&mut s, &player, &[frozen]),
+        "CollectionIsFrozen",
+        "a Reclaim while the collection is frozen",
+    );
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+
+    freeze_the_collection(&mut s, false);
+    s.w.h.svm.expire_blockhash();
+    let thawed = reclaim(&s);
+    send(&mut s, &player, &[thawed]).expect("the Card leaves once the collection is thawed");
+    assert!(s.holds(&player.pubkey()));
+}
+
+/// The Attestor signs a Draw while the Custody holds the Card and Collector Crypt's delegate takes the Card before it
+/// lands: account compression replays the change and refuses it, and nothing is lent. Once the Card is back in the
+/// Custody the same Draw lands: `verify_leaf` checks the leaf as the tree holds it now.
+#[test]
+fn a_draw_built_before_the_card_left_is_refused_while_it_is_away_and_lands_once_it_is_back() {
+    let mut s = compressed_deposited();
+    let custody = s.custody();
+    let pool = s.w.h.token_balance(&pool_token());
+    let early = s.draw_ixs(&CardDraw::valid());
+    s.move_by_collector_crypt(&Pubkey::new_unique());
+    assert_refused(
+        send_draw(&mut s, &early),
+        LEAF_CHANGED,
+        "a Draw proved against a root from before the Card left",
+    );
+    assert_eq!(s.w.h.token_balance(&pool_token()), pool, "nothing lent");
+    s.card = move_compressed(&mut s.w.h, &s.delegate, &s.card, &custody);
+    s.w.h.svm.expire_blockhash();
+    send_draw(&mut s, &early).expect("the same Draw lands once the Custody holds the leaf again");
+    assert_eq!(s.loan().unwrap().state, LoanState::Drawn);
+    assert!(s.holds(&custody));
+}
+
 #[test]
 fn a_draw_with_a_proof_the_tree_still_remembers_lands_and_one_it_forgot_does_not() {
     let mut s = compressed_deposited();
@@ -421,6 +500,22 @@ fn every_exit_names_the_tree_by_the_cards_asset_id() {
             send(&mut s, &player, &[reclaim]),
             "WrongCompressionProgram",
             what,
+        );
+    }
+    s.open_forfeit();
+    let caller = Keypair::new();
+    s.w.h.fund(&caller.pubkey(), 1_000_000_000);
+    let treasury = s.w.treasury.pubkey();
+    for (what, with, reason) in [
+        ("a copy of the tree", copy, "WrongCompressedCard"),
+        ("a token mint", pk(USDC_MINT), "WrongMerkleTree"),
+    ] {
+        let mut forfeit = s.forfeit_ix(&caller.pubkey(), &treasury, 1, s.leaf());
+        replace_account(&mut forfeit, &s.card.tree, with);
+        assert_refused(
+            send(&mut s, &caller, &[forfeit]),
+            reason,
+            &format!("Forfeit, {what}"),
         );
     }
     assert!(s.holds(&s.custody()));
