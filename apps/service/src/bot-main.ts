@@ -104,6 +104,7 @@ try {
     rpcHost: new URL(config.rpcUrl).host,
     lookupTable: config.lookupTable,
     pnftLookupTable: config.pnftLookupTable ?? "off",
+    compressedLookupTable: config.compressedLookupTable ?? "off",
     pnftReviewedRuleSetRevision: config.pnftRuleSetRevision ?? "not watched",
     dryRun: config.dryRun,
     stateDir: config.stateDir,

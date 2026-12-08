@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   checkCompressedTable,
   checkPnftTable,
-  createFrozenPnftLookupTable,
+  createFrozenLookupTable,
+  planCompressedTable,
   planPnftTable,
   type TableCluster,
   TableError,
@@ -57,13 +58,7 @@ describe("making our own lookup table", () => {
       rentVault: RENT_VAULT,
     });
     const t = fakeCluster((state) => ({ ...state, addresses: plan }));
-    const made = await createFrozenPnftLookupTable({
-      cluster: t.cluster,
-      authority,
-      collectorCryptEntries: collectorCryptTableEntries(),
-      usdcMint: USDC_MINT,
-      rentVault: RENT_VAULT,
-    });
+    const made = await createFrozenLookupTable({ cluster: t.cluster, authority, addresses: plan });
     expect(made.addresses).toEqual(plan);
     expect(t.sent.map((s) => s.length)).toEqual([1, 1, 1]);
     expect(t.events.at(-2)).toBe("wait past 1000");
@@ -72,13 +67,12 @@ describe("making our own lookup table", () => {
 
   it("fails loudly when the table is not frozen, is deactivated, or holds other addresses", async () => {
     const authority = await generateKeyPairSigner();
-    const input = {
-      authority,
+    const plan = await planPnftTable({
       collectorCryptEntries: collectorCryptTableEntries(),
       usdcMint: USDC_MINT,
       rentVault: RENT_VAULT,
-    };
-    const plan = await planPnftTable(input);
+    });
+    const input = { authority, addresses: plan };
     const cases: [string, (s: TableState) => TableState | null, RegExp][] = [
       [
         "still has an authority",
@@ -96,11 +90,29 @@ describe("making our own lookup table", () => {
     ];
     for (const [, read, message] of cases) {
       const t = fakeCluster(read);
-      await expect(createFrozenPnftLookupTable({ ...input, cluster: t.cluster })).rejects.toThrow(TableError);
-      await expect(
-        createFrozenPnftLookupTable({ ...input, cluster: fakeCluster(read).cluster }),
-      ).rejects.toThrow(message);
+      await expect(createFrozenLookupTable({ ...input, cluster: t.cluster })).rejects.toThrow(TableError);
+      await expect(createFrozenLookupTable({ ...input, cluster: fakeCluster(read).cluster })).rejects.toThrow(
+        message,
+      );
     }
+  });
+
+  it("makes a compressed table, with the Quote's destinations last, that the start-up check accepts", async () => {
+    const authority = await generateKeyPairSigner();
+    const destination = (await generateKeyPairSigner()).address;
+    const plan = await planCompressedTable({
+      collectorCryptEntries: collectorCryptTableEntries(),
+      usdcMint: USDC_MINT,
+      rentVault: RENT_VAULT,
+      destinations: [destination],
+    });
+    expect(plan.slice(0, 12)).toEqual(collectorCryptTableEntries());
+    expect(plan.at(-1)).toBe(destination);
+    const t = fakeCluster((state) => ({ ...state, addresses: plan }));
+    await createFrozenLookupTable({ cluster: t.cluster, authority, addresses: plan });
+    await expect(
+      checkCompressedTable(await t.cluster.read(destination), { usdcMint: USDC_MINT }),
+    ).resolves.toBeUndefined();
   });
 });
 

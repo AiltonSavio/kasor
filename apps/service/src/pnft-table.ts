@@ -7,6 +7,7 @@ import {
   findConfigPda,
   findPoolAuthorityPda,
   findPoolTokenAddress,
+  getCompressedLookupTableAddresses,
   getCreateLookupTableInstructions,
   getPnftLookupTableAddresses,
   KASOR_PROGRAM_ADDRESS,
@@ -39,20 +40,15 @@ export class TableError extends Error {}
 export const U64_MAX = 2n ** 64n - 1n;
 
 export const planPnftTable = getPnftLookupTableAddresses;
+export const planCompressedTable = getCompressedLookupTableAddresses;
 
-export async function createFrozenPnftLookupTable(input: {
+/** Creates a lookup table of `addresses`, in order, freezes it, and checks on chain that it holds exactly them. */
+export async function createFrozenLookupTable(input: {
   cluster: TableCluster;
   authority: TransactionSigner;
-  collectorCryptEntries: Address[];
-  usdcMint: Address;
-  rentVault: Address;
+  addresses: Address[];
 }): Promise<{ table: Address; addresses: Address[] }> {
-  const { cluster, authority } = input;
-  const addresses = await planPnftTable({
-    collectorCryptEntries: input.collectorCryptEntries,
-    usdcMint: input.usdcMint,
-    rentVault: input.rentVault,
-  });
+  const { cluster, authority, addresses } = input;
   const recentSlot = await cluster.recentSlot();
   const { lookupTable, instructions } = await getCreateLookupTableInstructions({
     authority,
@@ -117,7 +113,7 @@ export async function checkCompressedTable(
   await checkOurTable(state, {
     ...input,
     name: "COMPRESSED_LOOKUP_TABLE",
-    remedy: "Make a frozen one of getCompressedLookupTableAddresses",
+    remedy: "Make a frozen one with create-compressed-lookup-table",
     alsoHolds: [
       BUBBLEGUM_PROGRAM_ADDRESS,
       ACCOUNT_COMPRESSION_PROGRAM_ADDRESS,
