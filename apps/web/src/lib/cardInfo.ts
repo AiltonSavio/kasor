@@ -1,4 +1,10 @@
-import { dasOverHttp, findAssociatedTokenPda, findCustodyPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
+import {
+  dasOverHttp,
+  findAssociatedTokenPda,
+  findCustodyPda,
+  holdsNoAccount,
+  TOKEN_PROGRAM_ADDRESS,
+} from "@kasor/sdk";
 import type { Address } from "@solana/kit";
 import { fetchCompressedLending, fetchLegacyLending } from "./capabilities";
 import { keptPicture } from "./cardPicture";
@@ -156,7 +162,7 @@ export async function readCardInfo(
     imageUrl: undefined,
     owner: undefined,
   };
-  if (!found) {
+  if (!found || holdsNoAccount(found)) {
     const compressed = readCompressedAsset(await readers.compressedAsset?.(card));
     if (!compressed || compressed.address !== card) return unsupported;
     const [imageUrl, lending] = await Promise.all([

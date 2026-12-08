@@ -270,6 +270,18 @@ describe("the preflight of a compressed Card before its Deposit", () => {
     expect(await ask(off)).toMatchObject({ ok: false, reason: "compressed-not-enabled" });
   });
 
+  it("reads the Card from the DAS API when someone has sent lamports to its address", async () => {
+    const t = await setup();
+    t.state.loans.clear();
+    t.state.compressed?.set(CARD, leafHeldBy(t.player.address));
+    t.state.accounts.set(CARD, {
+      address: CARD,
+      owner: address("11111111111111111111111111111111"),
+      data: new Uint8Array(),
+    });
+    expect(await ask(t)).toMatchObject({ ok: true });
+  });
+
   it("checks a Deposited Loan's Card in its Custody, and still refuses an address that is no Card at all", async () => {
     const t = await setup();
     expect(await ask(t)).toMatchObject({ ok: true });

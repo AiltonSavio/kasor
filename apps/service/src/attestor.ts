@@ -22,6 +22,7 @@ import {
   getDrawPnftInstructions,
   getJoinSplitInstructionAsync,
   getPmSwapInstructions,
+  holdsNoAccount,
   LoanState,
   PNFT_SETTLE_MEMO_MAX_LEN,
   planDraw,
@@ -531,7 +532,7 @@ export async function preflightDraw(
         const legacy = loan ? loan.standard === STANDARD_LEGACY : await isLegacyKind(deps.chain, card);
         const refusal = legacy ? await legacyRefusal(deps, input) : await pnftRefusal(deps, input);
         if (refusal) return result(refusal);
-      } else if (account === null && (await isCompressedCard(deps, card))) {
+      } else if (holdsNoAccount(account) && (await isCompressedCard(deps, card))) {
         const [loanAddress] = await findKasorPda("loan", card);
         const loan = await deps.chain.getLoan(loanAddress);
         const resumed =
@@ -894,7 +895,11 @@ async function attest(
         if (legacyKind && deps.legacy === "off") return LEGACY_OFF;
         if (!legacyKind && deps.pnft === "off") return PNFT_OFF;
       }
-    } else if (!cardAccount && deps.compressed === "off" && (await isCompressedCard(deps, card))) {
+    } else if (
+      holdsNoAccount(cardAccount) &&
+      deps.compressed === "off" &&
+      (await isCompressedCard(deps, card))
+    ) {
       return COMPRESSED_OFF;
     }
     return refuse("loan-not-found", "No Loan exists for this Card: deposit it first.");
