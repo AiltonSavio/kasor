@@ -68,14 +68,23 @@ const use = (over: Record<string, string | undefined> = {}) => {
 };
 
 describe("capabilities compressed", () => {
-  it("is false by default: with COMPRESSED_CARDS_ENABLED unset no compressed Draw is offered", async () => {
+  it("is false by default: with COMPRESSED_CARDS_ENABLED unset no compressed Draw is offered, the table still named for exits", async () => {
     use({ COMPRESSED_CARDS_ENABLED: undefined });
-    expect(await attestorCapabilities()).toMatchObject({ borrowing: true, compressed: false });
+    expect(await attestorCapabilities()).toMatchObject({
+      borrowing: true,
+      compressed: false,
+      compressedTable: COMPRESSED_TABLE,
+    });
   });
 
   it("is true when borrowing is on, the switch is on, cc_buyback is the tested one and our compressed table is sound", async () => {
     use();
-    expect(await attestorCapabilities()).toMatchObject({ borrowing: true, compressed: true, legacy: false });
+    expect(await attestorCapabilities()).toMatchObject({
+      borrowing: true,
+      compressed: true,
+      legacy: false,
+      compressedTable: COMPRESSED_TABLE,
+    });
   });
 
   it("is false while the deployed cc_buyback differs from the tested one", async () => {
@@ -86,7 +95,9 @@ describe("capabilities compressed", () => {
   it("is false when our compressed table is not ours, or not set", async () => {
     use();
     hoisted.tableProblem = "our compressed table has an authority";
-    expect((await attestorCapabilities()).compressed).toBe(false);
+    const unusable = await attestorCapabilities();
+    expect(unusable.compressed).toBe(false);
+    expect(unusable).not.toHaveProperty("compressedTable");
     resetAttestorDepsForTests();
     hoisted.tableProblem = undefined;
     use({ COMPRESSED_LOOKUP_TABLE: undefined });

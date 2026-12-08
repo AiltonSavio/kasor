@@ -46,9 +46,21 @@ describe("the RPC proxy forwards what the app calls", () => {
       "getSignatureStatuses",
       "getLatestBlockhash",
       "getGenesisHash",
+      // The DAS API's reads of a compressed Card, its proof, and a wallet's Cards.
+      "getAsset",
+      "getAssetProof",
+      "getAssetsByOwner",
     ])
       expect(RPC_METHODS.has(method), method).toBe(true);
-    for (const method of ["requestAirdrop", "getClusterNodes", "getBlock", "getVoteAccounts", "toString"])
+    for (const method of [
+      "requestAirdrop",
+      "getClusterNodes",
+      "getBlock",
+      "getVoteAccounts",
+      "toString",
+      "searchAssets",
+      "getAssetsByGroup",
+    ])
       expect(RPC_METHODS.has(method), method).toBe(false);
   });
 

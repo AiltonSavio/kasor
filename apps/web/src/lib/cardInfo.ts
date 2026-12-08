@@ -1,10 +1,11 @@
-import { findAssociatedTokenPda, findCustodyPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
+import { dasOverHttp, findAssociatedTokenPda, findCustodyPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import type { Address } from "@solana/kit";
-import { fetchLegacyLending } from "./capabilities";
+import { fetchCompressedLending, fetchLegacyLending } from "./capabilities";
 import { keptPicture } from "./cardPicture";
 import { cachedCardImage, fetchCardImage, fetchRecordPicture, parseCoreAsset } from "./cards";
 import { fromBase64, rpc } from "./chain";
-import { CORE_PROGRAM } from "./config";
+import { readCompressedAsset } from "./compressedCards";
+import { CORE_PROGRAM, RPC_URL } from "./config";
 import type { CardStandard } from "./loans";
 import { chainReaders, readLegacyCard, readPnftCard, readTokenHolding } from "./pnftCards";
 
@@ -27,6 +28,9 @@ export type CardInfoReaders = {
   cached?: (uri: string) => string | undefined;
   record?: (card: Address) => Promise<string | undefined>;
   legacyLending?: () => Promise<boolean>;
+  /** The DAS API's `getAsset` for an address with no account of its own; `null` when it knows none. */
+  compressedAsset?: (card: Address) => Promise<unknown>;
+  compressedLending?: () => Promise<boolean>;
 };
 
 export const RECORD_HEAD_START_MS = 1_500;
@@ -134,6 +138,8 @@ export const chainCardReaders: CardInfoReaders = {
   cached: cachedCardImage,
   record: fetchRecordPicture,
   legacyLending: () => fetchLegacyLending(),
+  compressedAsset: (card) => dasOverHttp(RPC_URL)("getAsset", { id: card }),
+  compressedLending: () => fetchCompressedLending(),
 };
 
 export async function readCardInfo(
@@ -150,7 +156,22 @@ export async function readCardInfo(
     imageUrl: undefined,
     owner: undefined,
   };
-  if (!found) return unsupported;
+  if (!found) {
+    const compressed = readCompressedAsset(await readers.compressedAsset?.(card).catch(() => null));
+    if (!compressed || compressed.address !== card) return unsupported;
+    const [imageUrl, lending] = await Promise.all([
+      findCardPicture(card, compressed.uri, readers),
+      readers.compressedLending?.().catch(() => false) ?? false,
+    ]);
+    return {
+      standard: "compressed",
+      borrowable: lending && compressed.unencumbered,
+      address: card,
+      name: compressed.name,
+      imageUrl,
+      owner: compressed.owner,
+    };
+  }
   if (found.owner === CORE_PROGRAM) {
     const asset = parseCoreAsset(card, found.data);
     if (!asset) return unsupported;

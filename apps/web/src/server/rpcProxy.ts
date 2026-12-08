@@ -3,6 +3,10 @@ import { visitorAddress } from "./visitor";
 
 export const RPC_METHODS: ReadonlySet<string> = new Set([
   "getAccountInfo",
+  // The DAS API (compressed Cards): one Card's leaf and proof, and the Cards a wallet holds.
+  "getAsset",
+  "getAssetProof",
+  "getAssetsByOwner",
   "getBalance",
   "getBlockHeight",
   "getGenesisHash",

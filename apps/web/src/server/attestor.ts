@@ -227,13 +227,15 @@ const legacyLending = (key: KeySource) => lending("legacy", key, legacyLendable)
 
 const compressedLending = (key: KeySource) => lending("compressed", key, compressedLendable);
 
-/** Our compressed table is set and usable; a check that cannot be read counts as not usable. */
-async function compressedTableUsable(): Promise<boolean> {
+/** Our compressed table's address when it is set and usable; a check that cannot be read counts as not usable. */
+async function usableCompressedTable(): Promise<string | undefined> {
+  const table = process.env.COMPRESSED_LOOKUP_TABLE;
+  if (!table) return undefined;
   const rpcUrl = attestorRpcUrl();
   try {
-    return (await compressedTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined;
+    return (await compressedTableProblem(createChain({ rpcUrl }), rpcUrl)) === undefined ? table : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -255,9 +257,17 @@ export async function attestorCapabilities(): Promise<{
   legacy: boolean;
   compressed: boolean;
   pnftTable?: string;
+  compressedTable?: string;
 }> {
-  const pnftTable = await usablePnftTable().catch(() => undefined);
-  const withTable = <T extends object>(answer: T) => ({ ...answer, ...(pnftTable ? { pnftTable } : {}) });
+  const [pnftTable, compressedTable] = await Promise.all([
+    usablePnftTable().catch(() => undefined),
+    usableCompressedTable(),
+  ]);
+  const withTable = <T extends object>(answer: T) => ({
+    ...answer,
+    ...(pnftTable ? { pnftTable } : {}),
+    ...(compressedTable ? { compressedTable } : {}),
+  });
   try {
     const gate = attestorGateFromEnv(process.env);
     const key = keySource(process.env, "ATTESTOR_KEY");
@@ -268,7 +278,7 @@ export async function attestorCapabilities(): Promise<{
     const compressed =
       key !== undefined &&
       gate.compressed !== "off" &&
-      (await compressedTableUsable()) &&
+      compressedTable !== undefined &&
       (await compressedLending(key));
     return withTable({ email: gate.emails !== "off", borrowing, pnft, legacy, compressed });
   } catch (error) {
