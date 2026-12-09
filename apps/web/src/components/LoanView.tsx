@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { NETWORK } from "@/lib/config";
 import type { ExitIntent, LoanScreen, VenueView } from "@/lib/loanModel";
 import { formatOwed, formatUsdc } from "@/lib/money";
@@ -116,16 +116,15 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
       void model.readNow("venue:read");
     },
   };
-  const actionLayer = (
-    <ActionWait action={exits.action} card={{ address: card, imageUrl: info.imageUrl, name: info.name }} />
+  const underAction = (shown: ReactNode) => (
+    <ActionWait action={exits.action} card={{ address: card, imageUrl: info.imageUrl, name: info.name }}>
+      {shown}
+    </ActionWait>
   );
-  if (screen.kind === "sold-here" || screen.kind === "returned-here" || screen.kind === "closed")
-    return (
-      <>
-        {screen.kind === "closed" ? actionLayer : null}
-        <EndedLoan card={card} screen={screen} actions={actions} onCollect={exits.collect} />
-      </>
-    );
+  if (screen.kind === "sold-here" || screen.kind === "returned-here" || screen.kind === "closed") {
+    const ended = <EndedLoan card={card} screen={screen} actions={actions} onCollect={exits.collect} />;
+    return screen.kind === "closed" ? underAction(ended) : ended;
+  }
 
   if (screen.kind === "deposited")
     return (
@@ -152,8 +151,14 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
 
   return (
     <>
-      <OpenLoan screen={screen} actions={actions} receipt={borrowReceipt} facts={<CardData card={card} />} />
-      {actionLayer}
+      {underAction(
+        <OpenLoan
+          screen={screen}
+          actions={actions}
+          receipt={borrowReceipt}
+          facts={<CardData card={card} />}
+        />,
+      )}
       {exits.tokenPay.sheet}
       <SaleConfirm
         ask={exits.action.wait ? undefined : exits.sale}

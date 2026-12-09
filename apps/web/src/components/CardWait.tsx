@@ -81,106 +81,114 @@ export function CardWait({
   const ways =
     stuck && onLeave && !actions.length ? [{ label: "Back", onClick: onLeave, link: true }] : actions;
   const placed = phase === "done";
-  const layer = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
   const ended = phase !== "running";
   useEffect(() => {
-    if (ended && layer.current) focusQuietly(layer.current);
+    if (ended && column.current) focusQuietly(column.current);
   }, [ended]);
   return createPortal(
     <div
-      ref={layer}
-      tabIndex={-1}
       className={`card-wait ${phase}${arrival ? " arrival" : ""}${atOnce ? " at-once" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={shown.label}
     >
-      <div className="card-wait-beam" aria-hidden="true" />
-      <div className="card-wait-stage">
-        <div className={shown.secured && phase !== "failed" ? "card-wait-card secured" : "card-wait-card"}>
-          {card ? <CardImage card={card.address} url={card.imageUrl} name={card.name} /> : <Seal />}
-          <span className="card-wait-seal" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
-              <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2.2" />
-            </svg>
-          </span>
-        </div>
-        {placed && plate ? (
-          <p className={`card-wait-plate engraved tone-${shown.tone}`}>{plate}</p>
-        ) : phase === "failed" && plate ? (
-          <p className="card-wait-plate struck">
-            <s>{plate}</s>
-          </p>
-        ) : (
-          <p className="card-wait-plate" aria-hidden="true">
-            {"\u00a0"}
-          </p>
-        )}
-        <ol className="card-wait-dots" aria-label="Steps">
-          {shown.dots.map((d, i) => (
-            <li key={shown.dotNames[i]} className={`wait-dot ${d}`}>
-              <span className="visually-hidden">
-                {shown.dotNames[i]}:{" "}
-                {d === "done" ? "done" : d === "now" ? "in progress" : d === "failed" ? "stopped" : "to come"}
-              </span>
-              {d === "done" ? (
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M5 12.5l4.5 4.5L19 7.5"
-                    stroke="currentColor"
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-        {placed ? (
-          <svg
-            className="card-wait-check"
-            width="40"
-            height="40"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              className="card-wait-check-path"
-              d="M5 12.5l4.5 4.5L19 7.5"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        ) : null}
-        <p className="card-wait-line" role="status" aria-live="polite">
-          {shown.line}
-        </p>
-        {shown.hint ? <p className="card-wait-hint">{shown.hint}</p> : null}
-        {phase === "failed" && owedSplit ? <p className="card-wait-split">{owedSplit}</p> : null}
-        {placed && figures?.length ? (
-          <p className="card-wait-figures">
-            {figures.map((f) => (
-              <span key={f}>{f}</span>
-            ))}
-          </p>
-        ) : null}
-        {ways.length ? (
-          <div className="card-wait-actions">
-            {ways.map((a, i) => (
-              <Button
-                key={a.label}
-                variant={a.link ? "quiet" : a.destructive ? "destructive" : i === 0 ? "primary" : "secondary"}
-                size={a.link ? "text" : i === 0 ? "default" : "compact"}
-                {...(a.href !== undefined ? { href: a.href } : { onClick: a.onClick })}
-              >
-                {a.label}
-              </Button>
-            ))}
+      <div ref={column} tabIndex={-1} className="card-wait-column">
+        <div className="card-wait-beam" aria-hidden="true" />
+        <div className="card-wait-stage">
+          <div className={shown.secured && phase !== "failed" ? "card-wait-card secured" : "card-wait-card"}>
+            {card ? <CardImage card={card.address} url={card.imageUrl} name={card.name} /> : <Seal />}
+            <span className="card-wait-seal" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2.2" />
+              </svg>
+            </span>
           </div>
-        ) : null}
+          {placed && plate ? (
+            <p className={`card-wait-plate engraved tone-${shown.tone}`}>{plate}</p>
+          ) : phase === "failed" && plate ? (
+            <p className="card-wait-plate struck">
+              <s>{plate}</s>
+            </p>
+          ) : (
+            <p className="card-wait-plate" aria-hidden="true">
+              {"\u00a0"}
+            </p>
+          )}
+          <ol className="card-wait-dots" aria-label="Steps">
+            {shown.dots.map((d, i) => (
+              <li key={shown.dotNames[i]} className={`wait-dot ${d}`}>
+                <span className="visually-hidden">
+                  {shown.dotNames[i]}:{" "}
+                  {d === "done"
+                    ? "done"
+                    : d === "now"
+                      ? "in progress"
+                      : d === "failed"
+                        ? "stopped"
+                        : "to come"}
+                </span>
+                {d === "done" ? (
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="M5 12.5l4.5 4.5L19 7.5"
+                      stroke="currentColor"
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+          {placed ? (
+            <svg
+              className="card-wait-check"
+              width="40"
+              height="40"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                className="card-wait-check-path"
+                d="M5 12.5l4.5 4.5L19 7.5"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          ) : null}
+          <p className="card-wait-line" role="status" aria-live="polite">
+            {shown.line}
+          </p>
+          {shown.hint ? <p className="card-wait-hint">{shown.hint}</p> : null}
+          {phase === "failed" && owedSplit ? <p className="card-wait-split">{owedSplit}</p> : null}
+          {placed && figures?.length ? (
+            <p className="card-wait-figures">
+              {figures.map((f) => (
+                <span key={f}>{f}</span>
+              ))}
+            </p>
+          ) : null}
+          {ways.length ? (
+            <div className="card-wait-actions">
+              {ways.map((a, i) => (
+                <Button
+                  key={a.label}
+                  variant={
+                    a.link ? "quiet" : a.destructive ? "destructive" : i === 0 ? "primary" : "secondary"
+                  }
+                  size={a.link ? "text" : i === 0 ? "default" : "compact"}
+                  {...(a.href !== undefined ? { href: a.href } : { onClick: a.onClick })}
+                >
+                  {a.label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>,
     document.body,

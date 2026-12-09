@@ -12,6 +12,6 @@ describe("a dialog opens with the focus on itself, never on a ringed button", ()
 
   it("the container that takes the focus draws no ring", () => {
     const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-    expect(css).toMatch(/dialog:focus,\s*\.card-wait:focus \{\s*outline: none;/);
+    expect(css).toMatch(/dialog:focus,\s*\.card-wait-column:focus \{\s*outline: none;/);
   });
 });

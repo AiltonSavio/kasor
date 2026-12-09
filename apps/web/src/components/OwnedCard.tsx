@@ -34,6 +34,7 @@ import { type BorrowView, borrowWords, isWaiting } from "./borrowWords";
 import { HeldCard } from "./HeldCard";
 import { CardWait } from "./LazyCardWait";
 import { OwnedScreen } from "./OwnedScreen";
+import { ScreenUnderWait } from "./ScreenUnderWait";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { TicketSkeleton } from "./TicketSkeleton";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
@@ -384,31 +385,30 @@ export function OwnedCard({
     </Suspense>
   );
 
-  // One shape for the ticket alone and for the ticket under the wait, so the wait fades in over the ticket as it stood.
-  const withTicket = (shown: React.ReactNode, wait: React.ReactNode) => (
-    <>
-      {wait}
-      <div className="ticket-under" inert={wait !== null}>
-        {shown}
-      </div>
-    </>
-  );
-
+  // The ticket alone and the ticket under the wait share one shape, so the wait fades in over the ticket as it stood.
   if (screen === "wait")
-    return withTicket(
-      underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null,
-      <>
-        {waitLayer}
-        <Suspense fallback={null}>
-          <BetConfirm
-            confirm={
-              borrowing.at === "asking"
-                ? { figures: borrowing.figures, answer: (yes: boolean) => session.act(yes ? "yes" : "no") }
-                : undefined
-            }
-          />
-        </Suspense>
-      </>,
+    return (
+      <ScreenUnderWait
+        wait={
+          <>
+            {waitLayer}
+            <Suspense fallback={null}>
+              <BetConfirm
+                confirm={
+                  borrowing.at === "asking"
+                    ? {
+                        figures: borrowing.figures,
+                        answer: (yes: boolean) => session.act(yes ? "yes" : "no"),
+                      }
+                    : undefined
+                }
+              />
+            </Suspense>
+          </>
+        }
+      >
+        {underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null}
+      </ScreenUnderWait>
     );
   if (screen === "checking") return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
   if (screen === "ticket" && selection) {
@@ -421,13 +421,14 @@ export function OwnedCard({
       ) : (
         <TicketSkeleton reveal={reveal} selection={selection} />
       );
-    return withTicket(
-      ticketOf(selection, limits, () => {
-        setError(undefined);
-        if (window.history.state?.ticketFrom === card) router.back();
-        else router.replace(cardPath(card));
-      }),
-      null,
+    return (
+      <ScreenUnderWait wait={null}>
+        {ticketOf(selection, limits, () => {
+          setError(undefined);
+          if (window.history.state?.ticketFrom === card) router.back();
+          else router.replace(cardPath(card));
+        })}
+      </ScreenUnderWait>
     );
   }
 
@@ -446,8 +447,7 @@ export function OwnedCard({
     cannotBorrow ??
     (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
   return (
-    <>
-      <ActionWait action={action} card={reveal.card} />
+    <ActionWait action={action} card={reveal.card}>
       <OwnedScreen
         reveal={reveal}
         receipt={purchase}
@@ -462,7 +462,7 @@ export function OwnedCard({
         borrowRefusal={borrowRefusal}
         bets={bets}
       />
-    </>
+    </ActionWait>
   );
 }
 

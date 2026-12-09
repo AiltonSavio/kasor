@@ -50,15 +50,19 @@ describe("the built CSS blurs on every browser the app targets", () => {
   });
 });
 
-describe("the wait's result fits a phone with its browser bars showing (phone test 2026-11-26, defect 7)", () => {
-  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+describe("the wait over a phone browser whose bars come and go", () => {
   const rule = (selector: string) => {
     const at = css.indexOf(`${selector} {`);
     return at === -1 ? "" : css.slice(at, css.indexOf("}", at));
   };
-  it("the layer is as tall as the small viewport, not the whole screen under the bars", () => {
-    expect(rule(".card-wait")).toMatch(/height: 100svh/);
-    expect(rule(".card-wait")).not.toMatch(/inset: 0;/);
+  it("the layer covers the largest screen, so a scrolled page that hid the bars shows nothing under it (ticket 175)", () => {
+    expect(rule(".card-wait")).toMatch(/inset: 0 0 auto;/);
+    expect(rule(".card-wait")).toMatch(/height: 100lvh/);
+    expect(rule(".card-wait")).not.toMatch(/overflow/);
+  });
+  it("its column scrolls within the small viewport, so with the bars showing no button runs under them (defect 7)", () => {
+    expect(rule(".card-wait-column")).toMatch(/height: 100svh/);
+    expect(rule(".card-wait-column")).toMatch(/overflow-y: auto/);
   });
   it("its actions stay on screen, above the home indicator", () => {
     expect(rule(".card-wait-actions")).toMatch(/position: sticky/);

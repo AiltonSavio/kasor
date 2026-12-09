@@ -33,6 +33,7 @@ import {
 } from "@/components/PredictionsBoard";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
+import { ScreenUnderWait } from "@/components/ScreenUnderWait";
 import { ShareCardButton } from "@/components/ShareCardButton";
 import { ShareNotice } from "@/components/ShareNotice";
 import { SimulatedPositionCard } from "@/components/SimulatedPositionCard";
@@ -208,7 +209,7 @@ const PM_MARKETS = [
   pmMarket("fixture-count", buildTitle({ kind: "count", day: "2026-11-27", threshold: 900 }), 12 * 3600),
 ];
 
-function PmTicketFixture({ list, gap }: { list?: boolean; gap?: boolean }) {
+function PmTicketFixture({ list, gap, busy = false }: { list?: boolean; gap?: boolean; busy?: boolean }) {
   const [selection, onSelect] = useState<TradeSelection>(
     list ? { tab: "predictions" } : { tab: "predictions", market: PM_MARKETS[0]?.market, side: "yes" },
   );
@@ -220,7 +221,7 @@ function PmTicketFixture({ list, gap }: { list?: boolean; gap?: boolean }) {
         buybackEndsAt: new Date((PM_NOW + (gap ? 14 : 12) * 3600) * 1000),
       }}
       limits={SPEC_LIMITS}
-      busy={false}
+      busy={busy}
       error={undefined}
       onBorrow={() => {}}
       onBack={() => {}}
@@ -1129,21 +1130,28 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     };
     const view = borrowWords(states[at] ?? states.failed, { walletName: "Phantom", now: fixtureNow });
     return (
-      <>
-        <TradeTicket
-          reveal={reveal}
-          limits={SPEC_LIMITS}
-          busy
-          error={undefined}
-          onBorrow={() => {}}
-          onBack={() => {}}
-        />
-        <CardWait
-          borrow={view}
-          card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
-          actions={view.buttons.map(({ move: _, ...button }) => ({ ...button, onClick: () => {} }))}
-        />
-      </>
+      <ScreenUnderWait
+        wait={
+          <CardWait
+            borrow={view}
+            card={{ address: reveal.card.address, imageUrl: reveal.card.imageUrl, name: reveal.card.name }}
+            actions={view.buttons.map(({ move: _, ...button }) => ({ ...button, onClick: () => {} }))}
+          />
+        }
+      >
+        {kindWord === "bet" ? (
+          <PmTicketFixture busy />
+        ) : (
+          <TradeTicket
+            reveal={reveal}
+            limits={SPEC_LIMITS}
+            busy
+            error={undefined}
+            onBorrow={() => {}}
+            onBack={() => {}}
+          />
+        )}
+      </ScreenUnderWait>
     );
   }
   if (name === "rarity") {

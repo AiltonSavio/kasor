@@ -7634,24 +7634,32 @@ html[data-vt="back"]::view-transition-new(root) {
   font-size: 16px;
 }
 
-.ticket-under {
+.screen-under-wait {
   display: contents;
 }
 
+/* The layer covers the largest screen: a phone browser hides its bars once the page under is scrolled, and the screen
+   grows past the small viewport (ticket 175). Its column keeps to the small viewport, so with the bars showing no
+   button runs under them (phone test 2026-11-26, defect 7). */
 .card-wait {
   position: fixed;
   inset: 0 0 auto;
-  height: 100svh;
+  height: 100lvh;
   z-index: 80;
+  background: rgb(4 5 7 / 0.8);
+  backdrop-filter: blur(18px) saturate(0.7);
+  animation: wait-in var(--dur-base) var(--ease-out);
+}
+
+.card-wait-column {
+  position: relative;
   outline: none;
+  height: 100svh;
   display: grid;
   justify-items: center;
   align-content: start;
   overflow-y: auto;
   padding: 0 var(--gutter) 32px;
-  background: rgb(4 5 7 / 0.8);
-  backdrop-filter: blur(18px) saturate(0.7);
-  animation: wait-in var(--dur-base) var(--ease-out);
 }
 
 /* The wait replacing its loading cover, which already faded in. */
@@ -7666,7 +7674,7 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 .card-wait-beam {
-  position: fixed;
+  position: absolute;
   left: 50%;
   top: -80px;
   height: min(78svh, 720px);
@@ -8660,7 +8668,7 @@ dialog.story::backdrop {
 }
 
 dialog:focus,
-.card-wait:focus {
+.card-wait-column:focus {
   outline: none;
 }
 

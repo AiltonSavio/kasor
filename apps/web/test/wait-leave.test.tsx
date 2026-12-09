@@ -77,3 +77,11 @@ describe("Back while the wallet does not answer", () => {
     expect(buttons()).toEqual([]);
   });
 });
+
+describe("the focus when a wait ends", () => {
+  it("lands on the column that scrolls, so the keys scroll the wait and not the page under it", () => {
+    mount({ state: { run: "sell", phase: "done" } });
+    act(() => vi.runAllTimers());
+    expect(document.activeElement?.className).toBe("card-wait-column");
+  });
+});

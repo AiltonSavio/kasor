@@ -41,14 +41,13 @@ export function WalletCollect({
     void action.begin({ ...run, back: refreshBalance });
   };
   return (
-    <>
-      <ActionWait action={action} card={null} />
+    <ActionWait action={action} card={null}>
       <Collect
         amount={refreshing ? 0n : balance}
         busy={!!action.wait}
         onCollect={collect}
         collected={receipt}
       />
-    </>
+    </ActionWait>
   );
 }
