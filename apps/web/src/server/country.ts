@@ -4,8 +4,8 @@ import { type Hidden, hiddenFor } from "../lib/hidden";
 /** Set by our Worker for the server, from the visitor's country; the Worker drops any value a visitor sent. */
 export const HIDE_HEADER = "x-kasor-hide";
 
-export const US_SENTENCE =
-  "Kasor is not available in the United States, because borrowing against a Card and betting on prediction markets are not offered there.";
+/** Names no feature, so it holds whatever the app offers. */
+export const US_SENTENCE = "Kasor is not available in your country.";
 
 export type CountryVerdict =
   | { kind: "serve"; hide: Hidden[] }
