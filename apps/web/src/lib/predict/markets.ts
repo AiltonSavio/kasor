@@ -106,18 +106,6 @@ export function selectChoices(
   events: unknown[],
   input: { now: bigint; deadline: bigint; rounds?: boolean; gap?: bigint; shortSeries?: boolean },
 ): PredictChoice[] {
-  return choicesFor(events, input);
-}
-
-/** Wallet-funded events have no Loan Deadline and only use the Polymarket venue. */
-export function walletChoices(events: unknown[], now: bigint): PredictChoice[] {
-  return choicesFor(events, { now, rounds: false });
-}
-
-function choicesFor(
-  events: unknown[],
-  input: { now: bigint; deadline?: bigint; rounds?: boolean; gap?: bigint; shortSeries?: boolean },
-): PredictChoice[] {
   const choices: PredictChoice[] = [];
   for (const raw of events) {
     const event = obj(raw);
@@ -140,15 +128,13 @@ function choicesFor(
       const option = optionOf(market, kind);
       if (!option) continue;
       if (
-        option.closeTime <= input.now ||
-        (input.deadline !== undefined &&
-          !shownForLoan({
-            kind,
-            closeTime: option.closeTime,
-            now: input.now,
-            deadline: input.deadline,
-            gap: input.gap,
-          }))
+        !shownForLoan({
+          kind,
+          closeTime: option.closeTime,
+          now: input.now,
+          deadline: input.deadline,
+          gap: input.gap,
+        })
       )
         continue;
       byKind.set(kind, [...(byKind.get(kind) ?? []), option]);

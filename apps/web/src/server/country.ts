@@ -1,10 +1,11 @@
-import { type Hidden, parseHidden } from "../lib/hidden";
+import { NETWORK } from "../lib/config";
+import { type Hidden, hiddenFor } from "../lib/hidden";
 
 /** Set by our Worker for the server, from the visitor's country; the Worker drops any value a visitor sent. */
 export const HIDE_HEADER = "x-kasor-hide";
 
-export const US_SENTENCE =
-  "Kasor is not available in the United States, because borrowing against a Card and betting on prediction markets are not offered there.";
+/** Names no feature, so it holds whatever the app offers. */
+export const US_SENTENCE = "Kasor is not available in your country.";
 
 export type CountryVerdict =
   | { kind: "serve"; hide: Hidden[] }
@@ -36,4 +37,4 @@ export function countryVerdict(ask: {
   return { kind: "serve", hide: [] };
 }
 
-export const hiddenFrom = (request: Request) => parseHidden(request.headers.get(HIDE_HEADER));
+export const hiddenFrom = (request: Request) => hiddenFor(NETWORK, request.headers.get(HIDE_HEADER));

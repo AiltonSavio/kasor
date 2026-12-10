@@ -62,7 +62,6 @@ import { CardZoom } from "./CardZoom";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
-import { JupiterMarkets } from "./JupiterMarkets";
 import { LimitInfo } from "./LimitInfo";
 import { MarketLogo } from "./MarketLogo";
 import { Num } from "./Num";
@@ -139,7 +138,6 @@ export function TradeTicket({
   const choose = onSelect ?? setFixtureSelection;
   const chosenTab = choice.tab;
   const [tab, setTabNow] = useState<Tab>(chosenTab);
-  const jupiter = NETWORK === "mainnet" && tab === "predictions" && !preview;
   const perps = choice.tab === "perps" ? choice : undefined;
   const market = perps?.market ?? DEFAULT_MARKET;
   const [leverage, setLeverage] = useState<Leverage>(DEFAULT_LEVERAGE);
@@ -527,7 +525,7 @@ export function TradeTicket({
             </div>
             <div className="ticket-card-text">
               <span className="ticket-card-name">{nameOf(reveal.card.address, reveal.card.name)}</span>
-              {canBorrow && !jupiter ? <span className="muted">Borrow up to {borrowUpTo}</span> : null}
+              {canBorrow ? <span className="muted">Borrow up to {borrowUpTo}</span> : null}
             </div>
           </div>
           <div className="ticket-slab">
@@ -617,11 +615,9 @@ export function TradeTicket({
             </>
           ) : null}
 
-          {!jupiter && (tab === "perps" || !canBorrow) ? amountArea : null}
+          {tab === "perps" || !canBorrow ? amountArea : null}
 
-          {jupiter ? (
-            <JupiterMarkets layout="ticket" />
-          ) : tab === "predictions" && !preview ? (
+          {tab === "predictions" && !preview ? (
             choice.tab === "predictions" && (
               <PmMarkets
                 fixture={pmFixture?.markets}
@@ -809,7 +805,7 @@ export function TradeTicket({
               )}
             </>
           )}
-          {capabilities.email && !jupiter ? (
+          {capabilities.email ? (
             <div className="email-field">
               <div className="email-head">
                 <label className="email-label" htmlFor="ticket-email">

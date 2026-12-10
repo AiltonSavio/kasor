@@ -9,7 +9,10 @@ import { Stage } from "./Stage";
 export const HELD_TITLE = "Your Card is held";
 export const HELD_LINE = "Nothing is borrowed yet, so you owe nothing.";
 
-/** A deposited Card with nothing drawn, where a Borrow session stopped after the Deposit. On screen it is "held". */
+/**
+ * A deposited Card with nothing drawn, where a Borrow session stopped after the Deposit. On screen it is "held".
+ * Without `onBorrow` (nothing to borrow for where the visitor is) it can only be taken back, and `message` says why.
+ */
 export function HeldCard({
   reveal,
   busy,
@@ -20,7 +23,7 @@ export function HeldCard({
   reveal: Reveal;
   busy: boolean;
   message?: string;
-  onBorrow: () => void;
+  onBorrow?: () => void;
   onTakeBack: () => void;
 }) {
   return (
@@ -30,7 +33,12 @@ export function HeldCard({
       </Stage>
       <div className="below">
         <h1 className="title">{HELD_TITLE}</h1>
-        <p className="subtitle">{HELD_LINE} Borrow against it now, or take it back to your wallet.</p>
+        <p className="subtitle">
+          {HELD_LINE}{" "}
+          {onBorrow
+            ? "Borrow against it now, or take it back to your wallet."
+            : "Take it back to your wallet."}
+        </p>
       </div>
       <PinnedBar className="action-bar">
         {message ? (
@@ -38,9 +46,11 @@ export function HeldCard({
             {message}
           </p>
         ) : null}
-        <Button variant="primary" disabled={busy} onClick={onBorrow}>
-          Borrow against it
-        </Button>
+        {onBorrow ? (
+          <Button variant="primary" disabled={busy} onClick={onBorrow}>
+            Borrow against it
+          </Button>
+        ) : null}
         <Button disabled={busy} onClick={onTakeBack}>
           {busy ? "Taking it back" : "Take it back"}
         </Button>

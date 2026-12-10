@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { countryVerdict, US_SENTENCE } from "../src/server/country";
 
 describe("the country blocks", () => {
-  it("refuse a United States visitor the whole mainnet app, with one plain sentence", () => {
+  it("refuse a United States visitor the whole mainnet app, with one sentence that names no feature", () => {
     for (const pathname of [
       "/",
       "/cards",
@@ -16,7 +16,7 @@ describe("the country blocks", () => {
         sentence: US_SENTENCE,
       });
     }
-    expect(US_SENTENCE).toMatch(/^[^.]+\.$/);
+    expect(US_SENTENCE).toBe("Kasor is not available in your country.");
   });
 
   it("serve a United States visitor the devnet sandbox", () => {

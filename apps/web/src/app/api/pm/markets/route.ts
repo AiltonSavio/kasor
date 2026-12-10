@@ -7,7 +7,7 @@ import { publicJson } from "@/server/publicCache";
 
 export async function GET() {
   const creator = builder;
-  if (NETWORK === "mainnet" || !creator) return publicJson({ markets: [] }, 0);
+  if (!creator) return publicJson({ markets: [] }, 0);
   try {
     const client = await marketClient();
     const rows = await creatorMarkets(client, creator);

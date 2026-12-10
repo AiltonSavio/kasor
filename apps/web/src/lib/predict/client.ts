@@ -1,13 +1,3 @@
-import type { Feed } from "@/server/predictFeed";
-
-export async function fetchPredictFeed(fetchFn: typeof fetch = fetch): Promise<Feed> {
-  const res = await fetchFn("/api/predict/events");
-  if (!res.ok) throw new Error(`The markets answered ${res.status}`);
-  const body = (await res.json()) as Feed;
-  if (!Array.isArray(body.events)) throw new Error("The markets list was unreadable");
-  return body;
-}
-
 export type Quote = { contractsMicro: bigint; payoutUsd: bigint; feeUsd: bigint; costUsd: bigint };
 
 export async function fetchQuote(

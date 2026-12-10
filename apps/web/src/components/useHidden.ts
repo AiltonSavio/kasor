@@ -1,17 +1,23 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { type Hidden, hiddenOn } from "@/lib/hidden";
+import { NETWORK } from "@/lib/config";
+import { type Hidden, hiddenFor, hiddenOn } from "@/lib/hidden";
 
-const NONE: Hidden[] = [];
+const ON_NETWORK: Hidden[] = hiddenFor(NETWORK);
 let read: Hidden[] | undefined;
 const onPage = () => {
-  read ??= hiddenOn(document.documentElement);
-  return read.length > 0 ? read : NONE;
+  // The page's list always holds the network's, so the same length means nothing more: keep the server's snapshot.
+  const page = hiddenOn(NETWORK, document.documentElement);
+  read ??= page.length > ON_NETWORK.length ? page : ON_NETWORK;
+  return read;
 };
 const never = () => () => undefined;
 
-/** The choices this visitor's country hides. The server's HTML holds them all; CSS keeps them unseen until this reads. */
+/**
+ * The choices this network and this visitor's country hide. The server's HTML leaves out the network's and holds the
+ * country's, which CSS keeps unseen until this reads.
+ */
 export function useHidden(): Hidden[] {
-  return useSyncExternalStore(never, onPage, () => NONE);
+  return useSyncExternalStore(never, onPage, () => ON_NETWORK);
 }
