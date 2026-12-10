@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { type BrowserEnv, type CheckoutResult, openPackCheckout, readCheckoutReturn } from "../src/index.ts";
-import { MESSAGE_TYPE, type WindowMessage } from "../src/protocol.ts";
+import { type BrowserEnv, type CheckoutResult, openPackCheckout, readCheckoutReturn } from "../src/index";
+import { MESSAGE_TYPE, type WindowMessage } from "../src/protocol";
 
 const KASOR = "https://devnet.kasor.app";
 const APP_PAGE = "https://perps.example/deposit";

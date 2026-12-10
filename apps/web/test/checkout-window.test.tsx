@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { CHECKOUT_FIXTURES } from "../src/app/dev/checkout/fixtures";
+import { CheckoutView } from "../src/components/checkout/CheckoutView";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement | undefined;
+afterEach(() => {
+  host?.remove();
+  host = undefined;
+});
+
+const render = (name: string) => {
+  const fixture = CHECKOUT_FIXTURES[name];
+  if (!fixture) throw new Error(`no fixture ${name}`);
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => root.render(<CheckoutView app={fixture.app} screen={fixture.screen} network="devnet" />));
+  const buttons = [...host.querySelectorAll("button")].map((b) => ({
+    text: b.textContent?.trim(),
+    disabled: b.disabled,
+  }));
+  return { text: host.textContent ?? "", buttons, root: host.querySelector<HTMLElement>(".checkout") };
+};
+
+describe("the checkout window", () => {
+  it("never shows the partner's name, and says Kasor sells the packs, in every state", () => {
+    for (const name of Object.keys(CHECKOUT_FIXTURES)) {
+      const { text } = render(name);
+      expect(text, name).not.toMatch(/collector/i);
+      expect(text, name).toContain("Packs are sold by Kasor");
+      expect(text, name).toContain("Powered by Kasor");
+    }
+  });
+
+  it("wears the app's name and colours", () => {
+    const { text, root } = render("packs");
+    expect(text).toContain("Ben's Perps");
+    expect(root?.style.getPropertyValue("--co-accent")).toBe("#7c5cff");
+    expect(root?.style.getPropertyValue("--co-bg")).toBe("#0b0b12");
+  });
+
+  it("shows each pack's odds, worst pull and average buyback before the Player pays", () => {
+    const { text, buttons } = render("packs");
+    expect(text).toContain("Worst pull sells for$11.05");
+    expect(text).toContain("Common 75%");
+    expect(buttons).toContainEqual({ text: "Pay $25", disabled: false });
+  });
+
+  it("offers no pack the wallet cannot pay for", () => {
+    const { buttons } = render("packs-short");
+    expect(buttons).toContainEqual({ text: "Pay $25", disabled: false });
+    expect(buttons).toContainEqual({ text: "Pay $50", disabled: true });
+  });
+
+  it("offers Sell and deposit with the amount, and Keep, unless the app always sells", () => {
+    expect(render("reveal").buttons.map((b) => b.text)).toEqual([
+      "×",
+      "Sell and deposit $31",
+      "Keep the Card",
+    ]);
+    expect(render("always-sell").buttons.map((b) => b.text)).toEqual(["×", "Sell and deposit $31"]);
+  });
+
+  it("ends with what was deposited, or that nothing was", () => {
+    expect(render("sold").text).toContain("$31 USDC is in your wallet");
+    expect(render("kept").text).toContain("Nothing was deposited");
+  });
+});

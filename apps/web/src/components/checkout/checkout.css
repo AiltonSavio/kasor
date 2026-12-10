@@ -1,0 +1,194 @@
+/* The checkout window: drawn in the opening app's colours (--co-accent, --co-bg, --co-text). */
+.checkout {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--co-bg);
+  color: var(--co-text);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.checkout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--co-text) 14%, transparent);
+}
+
+.checkout-app {
+  margin: 0;
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.checkout-close {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.checkout-body {
+  flex: 1;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 18px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.checkout-title {
+  margin: 0;
+  font-size: 22px;
+  text-align: center;
+}
+
+.checkout-lead,
+.checkout-note {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.checkout-note {
+  color: color-mix(in srgb, var(--co-text) 72%, transparent);
+  font-size: 14px;
+}
+
+.checkout-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #e5484d 18%, var(--co-bg));
+  line-height: 1.4;
+}
+
+.checkout-packs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.checkout-pack {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--co-text) 16%, transparent);
+  background: color-mix(in srgb, var(--co-text) 5%, var(--co-bg));
+}
+
+.checkout-pack-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.checkout-pack-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.checkout-price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.checkout-facts div {
+  display: grid;
+  gap: 2px;
+}
+
+.checkout-facts dt {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--co-text) 68%, transparent);
+}
+
+.checkout-facts dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-odds {
+  margin: 0;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--co-text) 76%, transparent);
+}
+
+.checkout-primary,
+.checkout-secondary {
+  min-height: 48px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.checkout-primary {
+  border: 0;
+  background: var(--co-accent);
+  color: var(--co-bg);
+}
+
+.checkout-secondary {
+  border: 1px solid color-mix(in srgb, var(--co-text) 30%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+.checkout-primary:disabled,
+.checkout-secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.checkout-link {
+  align-self: center;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.checkout-slab > .slab,
+.checkout-slab > .slab-empty {
+  width: min(56%, 220px);
+}
+
+.checkout-foot {
+  padding: 12px 18px 18px;
+  text-align: center;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--co-text) 60%, transparent);
+}
+
+.checkout-foot p {
+  margin: 2px 0;
+}
+
+.checkout-powered {
+  font-weight: 700;
+}

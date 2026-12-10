@@ -25,6 +25,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   ticket: "cards",
   bet: "cards",
   "check-wallet": undefined,
+  checkout: undefined,
   terms: undefined,
   unknown: undefined,
 };
@@ -37,7 +38,12 @@ export function tabOf(path: string): Tab | undefined {
 
 export function showsDevnetFunds(path: string): boolean {
   const route = parseRoute(path).name;
-  return route !== "check-wallet" && TAB_OF[route] !== "predictions";
+  return route !== "check-wallet" && route !== "checkout" && TAB_OF[route] !== "predictions";
+}
+
+/** The site's footer and tab bar: drawn around every screen but another app's checkout window. */
+export function showsSiteChrome(path: string): boolean {
+  return parseRoute(path).name !== "checkout";
 }
 
 export type NavItem = Destination & { current: "page" | "true" | undefined };

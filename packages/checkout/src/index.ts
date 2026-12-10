@@ -5,9 +5,16 @@ import {
   RETURN_PARAMS,
   type WindowMessage,
   windowUrl,
-} from "./protocol.ts";
+} from "./protocol";
 
-export type { CheckoutStatus } from "./protocol.ts";
+export {
+  type CheckoutStatus,
+  MESSAGE_TYPE,
+  RETURN_PARAMS,
+  returnWith,
+  type WindowMessage,
+  windowUrl,
+} from "./protocol";
 
 export const DEVNET_KASOR_URL = "https://devnet.kasor.app";
 
