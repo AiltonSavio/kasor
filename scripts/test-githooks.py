@@ -12,6 +12,7 @@ ROOT = Path(__file__).parent.parent
 SDK = "pnpm --filter @kasor/sdk lint"
 SERVICE = "pnpm --filter @kasor/service lint"
 WEB = "pnpm --filter @kasor/web lint"
+CHECKOUT = "pnpm --filter @kasor/checkout lint"
 
 STUBS = {
     "cargo": 'echo "cargo $*" >> "$STUB_LOG"\n[ -n "${CARGO_OUT:-}" ] && printf "%s\\n" "$CARGO_OUT"\nexit "${CARGO_EXIT:-0}"\n',
@@ -179,6 +180,12 @@ class PreCommit(HookCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.calls(), [SDK, SERVICE, WEB])
 
+    def test_a_checkout_package_change_checks_it_and_the_web_app_that_imports_it(self):
+        self.stage("packages/checkout/src/protocol.ts")
+        result = self.run_hook("pre-commit")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(sorted(self.calls()), sorted([CHECKOUT, WEB]))
+
     def test_deleting_a_file_checks_its_package(self):
         self.git("rm", "-q", "apps/web/src/lib/old.ts")
         result = self.run_hook("pre-commit")
@@ -229,7 +236,7 @@ class PreCommit(HookCase):
 
 class Merge(HookCase):
     LINT = "pnpm -r lint"
-    TESTS = "pnpm --filter @kasor/web --filter @kasor/service test"
+    TESTS = "pnpm --filter @kasor/web --filter @kasor/service --filter @kasor/checkout test"
 
     def branch(self, name, rel, text):
         self.git("switch", "-q", "-c", name, self.base)
@@ -246,7 +253,7 @@ class Merge(HookCase):
 
     def test_failing_tests_block_the_merge(self):
         self.branch("work", "apps/web/src/lib/money.ts", "export const a = 1;\n")
-        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work", PNPM_FAIL="service test")
+        result = self.run_git("merge", "--no-ff", "-m", "merge work", "work", PNPM_FAIL="checkout test")
         self.assertEqual(result.returncode, 1)
         self.assertIn("the merged tree fails its tests", result.stdout)
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
@@ -273,7 +280,7 @@ class Merge(HookCase):
         self.assertEqual(self.run_git("merge", "--no-ff", "work").returncode, 1)
         self.write("README.md", "both\n")
         self.git("add", "README.md")
-        result = self.run_git("commit", "--no-edit", PNPM_FAIL="service test")
+        result = self.run_git("commit", "--no-edit", PNPM_FAIL="checkout test")
         self.assertEqual(result.returncode, 1)
         self.assertIn("the merged tree fails its tests", result.stdout)
         self.assertEqual(self.calls(), sorted([self.LINT, self.TESTS]))

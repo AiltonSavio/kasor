@@ -16,6 +16,13 @@ pre-commit:
       run: pnpm --filter @kasor/sdk lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
+    - name: checkout
+      skip:
+        - merge
+        - run: git diff --cached --quiet -- packages/checkout
+      run: pnpm --filter @kasor/checkout lint
+      fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
+
     - name: service
       skip:
         - merge
@@ -26,7 +33,7 @@ pre-commit:
     - name: web
       skip:
         - merge
-        - run: git diff --cached --quiet -- apps/web apps/service packages/sdk
+        - run: git diff --cached --quiet -- apps/web apps/service packages/sdk packages/checkout
       run: pnpm --filter @kasor/web lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 

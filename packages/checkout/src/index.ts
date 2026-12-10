@@ -1,0 +1,174 @@
+import {
+  type CheckoutStatus,
+  isStatus,
+  MESSAGE_TYPE,
+  RETURN_PARAMS,
+  type WindowMessage,
+  windowUrl,
+} from "./protocol.ts";
+
+export type { CheckoutStatus } from "./protocol.ts";
+
+export const DEVNET_KASOR_URL = "https://devnet.kasor.app";
+
+export type OpenOptions = {
+  /** The app's id, as Kasor registered it. */
+  app: string;
+  /** Where a phone comes back to; it must be one the app registered (origin and path; any query). */
+  returnUrl: string;
+  /** A session the app's server opened with its key (recommended): its reference is then the app's own word. */
+  session?: string;
+  /** The app's own reference for this checkout (an account, an order), for a session the window opens itself. */
+  reference?: string;
+  /** Kasor's site. Defaults to the devnet sandbox. */
+  kasorUrl?: string;
+  /** `auto` (default): a popup with a mouse, a redirect on a touch screen or when the popup is blocked. */
+  mode?: "auto" | "popup" | "redirect";
+};
+
+/** What the app is told. A hint only: before crediting anything, the app's server reads the session with its key. */
+export type CheckoutResult = {
+  status: CheckoutStatus;
+  session: string | null;
+  /** The sale's USDC in base units (6 decimals), when sold. */
+  amount?: string;
+  error?: string;
+  via: "popup" | "redirect";
+};
+
+/** The parts of a browser the package uses, so its behaviour can be checked without one. */
+export type BrowserEnv = {
+  open(url: string): Window | null;
+  assign(url: string): void;
+  href(): string;
+  replaceUrl(url: string): void;
+  listen(fn: (event: MessageEvent) => void): () => void;
+  every(ms: number, fn: () => void): () => void;
+  coarsePointer(): boolean;
+  nonce(): string;
+  storage: {
+    get(key: string): string | null;
+    set(key: string, value: string): void;
+    remove(key: string): void;
+  };
+};
+
+const NONCE_KEY = "kasor:checkout-nonce";
+const POPUP_FEATURES = "popup,width=440,height=760";
+const CLOSED_EVERY_MS = 500;
+
+export function browserEnv(): BrowserEnv {
+  return {
+    open: (url) => window.open(url, "kasor-checkout", POPUP_FEATURES),
+    assign: (url) => window.location.assign(url),
+    href: () => window.location.href,
+    replaceUrl: (url) => window.history.replaceState(window.history.state, "", url),
+    listen: (fn) => {
+      window.addEventListener("message", fn);
+      return () => window.removeEventListener("message", fn);
+    },
+    every: (ms, fn) => {
+      const id = window.setInterval(fn, ms);
+      return () => window.clearInterval(id);
+    },
+    coarsePointer: () => window.matchMedia("(pointer: coarse)").matches,
+    nonce: () => crypto.randomUUID(),
+    storage: {
+      get: (k) => window.sessionStorage.getItem(k),
+      set: (k, v) => window.sessionStorage.setItem(k, v),
+      remove: (k) => window.sessionStorage.removeItem(k),
+    },
+  };
+}
+
+const absolute = (url: string) => {
+  try {
+    return new URL(url).toString();
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Opens Kasor's pack checkout. Call it from the click itself: a popup opened later is blocked. The promise settles when the
+ * popup ends or closes; after a redirect it never does, and the return page calls `readCheckoutReturn` instead.
+ */
+export function openPackCheckout(
+  options: OpenOptions,
+  env: BrowserEnv = browserEnv(),
+): Promise<CheckoutResult> {
+  if (!options.app) return Promise.reject(new Error("app is required"));
+  if (!absolute(options.returnUrl)) return Promise.reject(new Error("returnUrl must be a full address"));
+  const kasorUrl = options.kasorUrl ?? DEVNET_KASOR_URL;
+  const kasorOrigin = new URL(kasorUrl).origin;
+  const nonce = env.nonce();
+  const query = (mode: "popup" | "redirect") =>
+    windowUrl(kasorUrl, {
+      mode,
+      nonce,
+      ...(options.session
+        ? { session: options.session }
+        : { app: options.app, returnUrl: options.returnUrl, reference: options.reference }),
+    });
+  const redirect = () => {
+    env.storage.set(NONCE_KEY, nonce);
+    env.assign(query("redirect"));
+    return new Promise<CheckoutResult>(() => undefined);
+  };
+  const mode = options.mode ?? "auto";
+  if (mode === "redirect" || (mode === "auto" && env.coarsePointer())) return redirect();
+  const popup = env.open(query("popup"));
+  if (!popup) return redirect();
+
+  return new Promise((resolve) => {
+    let session: string | null = options.session ?? null;
+    const stops: (() => void)[] = [];
+    const finish = (result: Omit<CheckoutResult, "via">) => {
+      for (const stop of stops) stop();
+      resolve({ ...result, via: "popup" });
+    };
+    stops.push(
+      env.listen((event) => {
+        const data = event.data as Partial<WindowMessage> | null;
+        if (event.origin !== kasorOrigin || event.source !== popup) return;
+        if (data?.type !== MESSAGE_TYPE || data.nonce !== nonce) return;
+        if (typeof data.session === "string") session = data.session;
+        if (data.event !== "ended" || !isStatus(data.status)) return;
+        finish({
+          status: data.status,
+          session,
+          ...(typeof data.amount === "string" ? { amount: data.amount } : {}),
+          ...(typeof data.error === "string" ? { error: data.error } : {}),
+        });
+      }),
+    );
+    stops.push(
+      env.every(CLOSED_EVERY_MS, () => {
+        if (popup.closed) finish({ status: "closed", session });
+      }),
+    );
+  });
+}
+
+/**
+ * On the return address after a redirect: the outcome Kasor's window added, read once and taken out of the address.
+ * Undefined when the address carries none, or one this browser did not start.
+ */
+export function readCheckoutReturn(env: BrowserEnv = browserEnv()): CheckoutResult | undefined {
+  const url = new URL(env.href());
+  const params = url.searchParams;
+  const status = params.get(RETURN_PARAMS.status);
+  if (!isStatus(status)) return undefined;
+  const nonce = params.get(RETURN_PARAMS.nonce);
+  const expected = env.storage.get(NONCE_KEY);
+  if (!nonce || nonce !== expected) return undefined;
+  env.storage.remove(NONCE_KEY);
+  const result: CheckoutResult = { status, session: params.get(RETURN_PARAMS.session), via: "redirect" };
+  const amount = params.get(RETURN_PARAMS.amount);
+  const error = params.get(RETURN_PARAMS.error);
+  if (amount) result.amount = amount;
+  if (error) result.error = error;
+  for (const name of Object.values(RETURN_PARAMS)) params.delete(name);
+  env.replaceUrl(url.toString());
+  return result;
+}
