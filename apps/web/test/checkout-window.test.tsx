@@ -2,8 +2,12 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { CHECKOUT_FIXTURES } from "../src/app/dev/checkout/fixtures";
-import { type CheckoutMoves, CheckoutView } from "../src/components/checkout/CheckoutView";
+import { CHECKOUT_FIXTURES, type CheckoutFixture } from "../src/app/dev/checkout/fixtures";
+import {
+  type CheckoutMoves,
+  type CheckoutScreen,
+  CheckoutView,
+} from "../src/components/checkout/CheckoutView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,8 +23,8 @@ const moves = new Proxy({} as CheckoutMoves, {
     pressed.push(typeof arg === "string" ? `${move} ${arg}` : move),
 });
 
-const render = (name: string) => {
-  const fixture = CHECKOUT_FIXTURES[name];
+const render = (name: string | CheckoutFixture) => {
+  const fixture = typeof name === "string" ? CHECKOUT_FIXTURES[name] : name;
   if (!fixture) throw new Error(`no fixture ${name}`);
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -154,5 +158,15 @@ describe("the checkout window", () => {
 
   it("after the swap, says what the wallet received in the app's token", () => {
     expect(render("sold-swapped").text).toContain("Swapped into 0.4281 SOL.");
+  });
+
+  it("says the swap is done from the chain's record even while the token's price cannot be read", () => {
+    const swapped = CHECKOUT_FIXTURES["sold-swapped"] as CheckoutFixture;
+    const { text } = render({
+      ...swapped,
+      screen: { ...swapped.screen, deposit: undefined } as CheckoutScreen,
+    });
+    expect(text).toContain("Swapped into 0.4281 of the token Ben's Perps takes.");
+    expect(text).not.toContain("USDC is in your wallet");
   });
 });

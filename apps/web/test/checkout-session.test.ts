@@ -742,7 +742,7 @@ describe("the app's deposit token", () => {
     const casinoSession = await open("carla-casino");
     expect(await call("GET", `/api/checkout/sessions/${casinoSession}/deposit-token?amount=1`)).toMatchObject(
       {
-        status: 404,
+        status: 409,
         body: { code: "NO_DEPOSIT_TOKEN" },
       },
     );
@@ -800,13 +800,15 @@ describe("swapping the sale into the deposit token", () => {
     expect((await report(id)).status).toBe(200);
   });
 
-  it("refuses a swap that is not Ana's, failed, spent no USDC or more than the sale, or paid her nothing", async () => {
+  it("refuses a swap that is not Ana's, failed, spent other than the whole sale, paid her nothing or has no time", async () => {
     const id = await soldSession();
     const cases: [Partial<SwapRead>, string][] = [
       [{ signers: [BEN] }, "SWAP_NOT_THIS_WALLET"],
       [{ failed: true }, "SWAP_FAILED"],
       [{ usdcChange: 0n }, "SWAP_NOT_THE_SALE"],
       [{ usdcChange: -31_000_001n }, "SWAP_NOT_THE_SALE"],
+      [{ usdcChange: -1_000_000n }, "SWAP_NOT_THE_SALE"],
+      [{ blockTime: null }, "SWAP_UNDATED"],
       [{ received: 0n }, "SWAP_PAID_NOTHING"],
       [{ blockTime: T0 / 1000 - 600 }, "SWAP_BEFORE_SALE"],
     ];
@@ -815,6 +817,15 @@ describe("swapping the sale into the deposit token", () => {
       expect(await report(id)).toMatchObject({ status: 400, body: { code } });
     }
     expect((await call("GET", `/api/checkout/sessions/${id}`)).body.session.swap).toBeUndefined();
+  });
+
+  it("keeps an amount above the largest signed 64-bit integer, as a token's base units can be", async () => {
+    const id = await soldSession();
+    const huge = 2n ** 64n - 1n;
+    w.swaps.set(SWAP_1, swap({ received: huge }));
+    expect(await report(id)).toMatchObject({ status: 200 });
+    const receipt = (await call("GET", `/api/checkout/sessions/${id}/result`, undefined, KEY)).body.receipt;
+    expect(receipt).toMatchObject({ swap: { amount: huge.toString() } });
   });
 
   it("answers pending while the chain lacks the swap, and records nothing", async () => {
@@ -870,6 +881,21 @@ describe("a checkout file from before the deposit token and the fee record", () 
       swap: null,
     });
     expect(store.withPurchase("ben-perps")).toHaveLength(1);
+    const older = createCheckoutRoutes({
+      network: "devnet",
+      apps: () => registry,
+      store,
+      now: () => w.now,
+      newId: () => "",
+      purchaseOf: async () =>
+        paidPurchase({ packType: "pokemon_25", price: 25_000_000n, signature: "Pay-old" }),
+      readSale: async () => undefined,
+      readSwap: async () => undefined,
+      depositQuote: () => undefined,
+      buybackPayers: [CC_PAYER],
+    });
+    // The share is recorded from the fee record on: a rip bound before it carries no Pack Fee rate and owes nothing.
+    expect(await older.record("ben-perps")).toEqual([]);
     store.close();
   });
 });

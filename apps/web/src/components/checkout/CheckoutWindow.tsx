@@ -24,7 +24,7 @@ import { useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { CHECKOUT } from "@/lib/routes";
 import { sendSwap } from "@/lib/tokenPay";
-import { quoteBuy, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
+import { quoteBuy, SwapRefused, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { useRip } from "../RipProvider";
 import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
@@ -32,7 +32,7 @@ import { type CheckoutMoves, type CheckoutScreen, CheckoutView, type SwapShown }
 
 const NO_SESSION = "This checkout link names no session. Open it again from the app.";
 /** Paying with a token and swapping into the app's token need a market: mainnet only. */
-const SWAPS = NETWORK === "mainnet";
+const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 const SWAP_NOT_DONE = "The swap did not go through. Your USDC is still in your wallet.";
 const SWAP_UNSURE = "We could not confirm the swap yet. Check your wallet before swapping again.";
@@ -183,11 +183,15 @@ export function CheckoutWindow() {
 
   /** On mainnet: the sale's USDC swapped into the app's token, then reported until the server reads it on chain. */
   const swapIntoDeposit = async () => {
-    const quoted = deposit.data;
-    if (!SWAPS || !session?.sale || !wallet || !quoted || quoted.verdict === "cant-pay") return;
+    if (!SWAPS || !session?.sale || !wallet || !depositMint) return;
+    const sale = BigInt(session.sale.amount);
     try {
+      setSwap({ busy: "Checking the token's market." });
+      // The swap decides from a fresh verdict, never from the copy on screen.
+      const quoted = await data.fetchQuery({ ...checkoutDepositRead(session.id, sale), staleTime: 0 });
+      if (quoted.verdict === "cant-pay") return setSwap({ error: quoted.reason });
       setSwap({ busy: "Getting a quote for the swap." });
-      const quote = await quoteBuy({ outputMint: quoted.mint, usdc: BigInt(session.sale.amount) });
+      const quote = await quoteBuy({ outputMint: quoted.mint, usdc: sale });
       setSwap({ busy: "Preparing the swap." });
       const built = await swapTransaction(quote, wallet.address);
       const outcome = await sendSwap(built, {

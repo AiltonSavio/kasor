@@ -40,7 +40,7 @@ ALTER TABLE sessions ADD COLUMN deposit_token TEXT;
 ALTER TABLE sessions ADD COLUMN pack_fee_bps INTEGER;
 ALTER TABLE sessions ADD COLUMN swap_signature TEXT;
 ALTER TABLE sessions ADD COLUMN swap_mint TEXT;
-ALTER TABLE sessions ADD COLUMN swap_amount INTEGER;
+ALTER TABLE sessions ADD COLUMN swap_amount TEXT;
 ALTER TABLE sessions ADD COLUMN swap_decimals INTEGER;
 CREATE UNIQUE INDEX one_session_per_swap ON sessions (swap_signature) WHERE swap_signature IS NOT NULL;
 `;
@@ -101,7 +101,7 @@ function toSession(r: Row): StoredSession {
         : {
             signature: String(r.swap_signature),
             mint: String(r.swap_mint),
-            amount: BigInt(r.swap_amount as bigint),
+            amount: BigInt(r.swap_amount as string),
             decimals: Number(r.swap_decimals),
           },
   };
@@ -216,7 +216,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         s.id,
         s.updatedAt,
         "swap_signature = ?, swap_mint = ?, swap_amount = ?, swap_decimals = ?, updated_at = ?",
-        [swap.signature, swap.mint, swap.amount, swap.decimals, now],
+        [swap.signature, swap.mint, swap.amount.toString(), swap.decimals, now],
       );
     },
     end(

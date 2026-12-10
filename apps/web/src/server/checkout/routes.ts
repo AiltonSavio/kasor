@@ -3,9 +3,9 @@ import {
   MPL_CORE_PROGRAM_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import type { SessionState, WindowSession } from "@/lib/checkout/session";
+import type { DepositQuote, SessionState, WindowSession } from "@/lib/checkout/session";
 import { NETWORKS, type Network } from "@/lib/config";
-import type { DepositQuote } from "@/server/depositQuote";
+import { USDC_DECIMALS } from "@/lib/money";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
@@ -82,7 +82,6 @@ const ID = /^[0-9a-f]{32}$/;
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{32,90}$/;
 const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_BODY_BYTES = 8 * 1024;
-const USDC_DECIMALS = 6;
 /** The most USDC a deposit-token price is asked for: a $1,000 pack's best Card sells for well under it. */
 const MAX_QUOTE_USDC = 100_000_000_000n;
 /** A session whose pack was not paid for reads abandoned after this long without a change. */
@@ -108,7 +107,7 @@ const WRONG_KEY = refusal(401, "WRONG_KEY", "This key is not the app's server ke
 const ENDED = refusal(409, "SESSION_ENDED", "This checkout has ended.");
 const NOT_REVEALED = refusal(409, "NOT_REVEALED", "This checkout's Card has not been revealed yet.");
 const NOT_SOLD = refusal(409, "NOT_SOLD", "This checkout's Card has not been sold.");
-const NO_DEPOSIT_TOKEN = refusal(404, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
+const NO_DEPOSIT_TOKEN = refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
 
 async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
   const text = await request.text().catch(() => "");
@@ -416,8 +415,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (s.swap?.signature === signature) return json(200, { session: windowView(found) });
     if (s.swap) return refuse(refusal(409, "SWAPPED", "This checkout's sale was swapped already."));
     if (state !== "sold" || !purchase || s.saleAmount === null || s.endedAt === null) return refuse(NOT_SOLD);
-    if (!s.depositToken)
-      return refuse(refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC."));
+    if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
     if (store.bySwapSignature(signature))
       return refuse(refusal(409, "SWAP_USED", "This swap is another checkout's."));
     const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint: s.depositToken });
@@ -431,10 +429,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (read.failed) return no("SWAP_FAILED", "This swap failed on chain.");
     if (!read.signers.includes(purchase.wallet))
       return no("SWAP_NOT_THIS_WALLET", "This swap was not signed by the wallet that sold the Card.");
-    if (read.usdcChange >= 0n || -read.usdcChange > s.saleAmount)
+    // The window swaps the whole sale, exactly: anything else is another swap of the same wallet.
+    if (-read.usdcChange !== s.saleAmount)
       return no("SWAP_NOT_THE_SALE", "This swap did not spend the sale's USDC.");
     if (read.received <= 0n) return no("SWAP_PAID_NOTHING", "This swap paid the wallet none of the token.");
-    if (read.blockTime !== null && read.blockTime < s.endedAt / 1000 - CLOCK_SLACK_SECS)
+    if (read.blockTime === null)
+      return no("SWAP_UNDATED", "This swap has no time on chain, so it cannot be placed after the sale.");
+    if (read.blockTime < s.endedAt / 1000 - CLOCK_SLACK_SECS)
       return no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold.");
     const swap = { signature, mint: s.depositToken, amount: read.received, decimals: read.decimals };
     if (!store.swapped(s, swap, now())) return reportSwap(id, signature);
@@ -447,7 +448,9 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     for (const s of store.withPurchase(appId)) {
       const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
       if (!paidFor(purchase) || purchase.price === null) continue;
-      const packFeeBps = s.packFeeBps ?? PACK_FEE_BPS;
+      // A rip bound before the fee record carries no rate: it owes nothing.
+      const packFeeBps = s.packFeeBps;
+      if (packFeeBps === null) continue;
       const { packFee, share } = feeOf(purchase.price, packFeeBps);
       rows.push({
         app: s.app,

@@ -121,7 +121,7 @@ export function verdictFor(input: VerdictInput): Verdict {
   };
 }
 
-export type DepositInput = {
+export type DepositTokenInput = {
   mint: string;
   market?: Market;
   safety?: SafetyCheck;
@@ -135,7 +135,7 @@ export type DepositInput = {
  * Whether USDC can be swapped into an app's deposit token: the same market, safety and depth rules as paying with a
  * token, from the buying side. Past `maxImpact` it can't, since the swap itself would be refused.
  */
-export function depositVerdict(input: DepositInput): { kind: VerdictKind; reason: string } {
+export function depositTokenVerdict(input: DepositTokenInput): { kind: VerdictKind; reason: string } {
   const { market, money, usd } = input;
   if (!market) return { kind: "cant-pay", reason: "No market trades it." };
   const problem = isEstablished(input.mint) ? undefined : safetyProblem(input.safety, input.now);

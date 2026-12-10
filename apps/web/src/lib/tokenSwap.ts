@@ -1,10 +1,13 @@
 import { AccountRole, type Address, address, getTransactionDecoder, type Instruction } from "@solana/kit";
 import { fromBase64 } from "./chain";
-import { NETWORKS } from "./config";
+import { NETWORKS, type Network } from "./config";
 import { THRESHOLDS } from "./tokenVerdict";
 
 export const JUPITER_SWAP = "https://lite-api.jup.ag/swap/v1";
 const USDC = NETWORKS.mainnet.usdcMint;
+
+/** Swaps run on mainnet only: Jupiter has no devnet, so devnet shows the verdicts and marks the swap mainnet only. */
+export const swapsOn = (network: Network) => network === "mainnet";
 
 export const SWAP_RULES = {
   slippageBps: 100,

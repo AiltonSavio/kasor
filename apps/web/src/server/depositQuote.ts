@@ -1,28 +1,8 @@
+import type { DepositQuote } from "@/lib/checkout/session";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { localMoney } from "@/lib/localMoney";
-import {
-  depositVerdict,
-  isEstablished,
-  type SafetyCheck,
-  type VerdictKind,
-  WSOL_MINT,
-} from "@/lib/tokenVerdict";
+import { depositTokenVerdict, isEstablished, type SafetyCheck, WSOL_MINT } from "@/lib/tokenVerdict";
 import type { CoinGecko } from "./coingecko";
-
-/** A USDC amount in an app's deposit token at CoinGecko's on-chain price, and whether the window may swap into it. */
-export type DepositQuote = {
-  mint: string;
-  symbol: string;
-  image?: string;
-  decimals: number;
-  /** The token's base units the USDC is worth; "0" when it has no market. */
-  amount: string;
-  /** The USDC's worth in US dollars, as the window writes it. */
-  value: string;
-  verdict: VerdictKind;
-  reason: string;
-  attribution: typeof ATTRIBUTION;
-};
 
 const shortMint = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
 
@@ -47,7 +27,7 @@ export async function readDepositQuote(
       safety = "unread";
     }
   }
-  const verdict = depositVerdict({ mint: request.mint, market, safety, usd, now, money });
+  const verdict = depositTokenVerdict({ mint: request.mint, market, safety, usd, now, money });
   const decimals = market?.decimals ?? 0;
   const amount = market ? BigInt(Math.floor((usd / market.priceUsd) * 10 ** decimals)) : 0n;
   return {

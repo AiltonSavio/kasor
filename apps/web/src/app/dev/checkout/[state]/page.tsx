@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { use } from "react";
 import { CheckoutView } from "@/components/checkout/CheckoutView";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
+import { swapsOn } from "@/lib/tokenSwap";
 import { CHECKOUT_FIXTURES } from "../fixtures";
 
 export default function Page({ params }: { params: Promise<{ state: string }> }) {
@@ -15,7 +16,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       {fixture.sheet ? (
         <TokenPaySheet
           open
-          swaps={network === "mainnet"}
+          swaps={swapsOn(network)}
           state={fixture.sheet}
           onPick={() => {}}
           onBack={() => {}}

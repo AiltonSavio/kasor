@@ -1,10 +1,9 @@
 import type { CheckoutScreen } from "@/components/checkout/CheckoutView";
 import { offeredPacks } from "@/lib/checkout/offer";
-import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
+import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Pack } from "@/lib/packs";
 import type { SheetState } from "@/lib/tokenPay";
-import type { DepositQuote } from "@/server/depositQuote";
 import homePacks from "../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_SHEET } from "../../../../test/fixtures/token-pay";
 

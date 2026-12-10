@@ -1,7 +1,10 @@
 {
   "id": "kasor-demo",
   "name": "Demo Perps",
-  "returnUrls": ["https://devnet.kasor.app/developers/checkout/demo"],
+  "returnUrls": [
+    "https://devnet.kasor.app/developers/checkout/demo",
+    "https://kasor-devnet.kasor.workers.dev/developers/checkout/demo"
+  ],
   "theme": { "accent": "#7c5cff", "background": "#0b0b12", "text": "#f4f4f8" },
   "packs": ["pokemon_25", "pokemon_50", "onepiece_50"],
   "alwaysSell": false,

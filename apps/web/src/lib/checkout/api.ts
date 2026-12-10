@@ -1,5 +1,5 @@
 /** The window's calls to Kasor's checkout API, on this same site. */
-import type { DepositQuote } from "@/server/depositQuote";
+import type { DepositQuote } from "@/lib/checkout/session";
 import type { Waiting, WindowSession } from "./session";
 
 type Answer = {
@@ -67,34 +67,39 @@ export const checkoutApi = {
   },
 };
 
-/** Reports a sale until the chain has it: its session, sold. A refusal is thrown in Kasor's words. */
-export async function reportSale(id: string, signature: string, forMs = 120_000): Promise<WindowSession> {
+/**
+ * Reports a transaction the server reads from the chain until the chain has it: the session it changed. A refusal (4xx)
+ * ends it; a busy server or a pending answer is asked again every 3 s, until `unconfirmed` is said.
+ */
+async function reportUntilSeen(
+  ask: () => Promise<{ session: WindowSession; pending: boolean }>,
+  unconfirmed: string,
+  forMs: number,
+): Promise<WindowSession> {
   const until = Date.now() + forMs;
   for (;;) {
-    const answer = await checkoutApi.sold(id, signature).catch((error: unknown) => {
+    const answer = await ask().catch((error: unknown) => {
       if (error instanceof CheckoutRefused && error.status >= 400 && error.status < 500) throw error;
       return undefined;
     });
     if (answer && !answer.pending) return answer.session;
-    if (Date.now() > until)
-      throw new Error("Your sale was sent but is not confirmed yet. It will show here once it is.");
+    if (Date.now() > until) throw new Error(unconfirmed);
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 }
 
+/** Reports a sale until the chain has it: its session, sold. */
+export const reportSale = (id: string, signature: string, forMs = 120_000) =>
+  reportUntilSeen(
+    () => checkoutApi.sold(id, signature),
+    "Your sale was sent but is not confirmed yet. It will show here once it is.",
+    forMs,
+  );
+
 /** Reports a swap into the deposit token until the chain has it: its session, with the swap. */
-export async function reportSwap(id: string, signature: string, forMs = 120_000): Promise<WindowSession> {
-  const until = Date.now() + forMs;
-  for (;;) {
-    const answer = await checkoutApi.swapped(id, signature).catch((error: unknown) => {
-      if (error instanceof CheckoutRefused && error.status >= 400 && error.status < 500) throw error;
-      return undefined;
-    });
-    if (answer && !answer.pending) return answer.session;
-    if (Date.now() > until)
-      throw new Error(
-        "Your swap was sent but is not confirmed yet. Check your wallet before swapping again.",
-      );
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-  }
-}
+export const reportSwap = (id: string, signature: string, forMs = 120_000) =>
+  reportUntilSeen(
+    () => checkoutApi.swapped(id, signature),
+    "Your swap was sent but is not confirmed yet. Check your wallet before swapping again.",
+    forMs,
+  );

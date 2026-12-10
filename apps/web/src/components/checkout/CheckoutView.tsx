@@ -2,14 +2,14 @@
 
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import type { OfferedPack } from "@/lib/checkout/offer";
-import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
+import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { formatUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
 import { formatTokenAmount } from "@/lib/tokenPay";
-import type { DepositQuote } from "@/server/depositQuote";
+import { swapsOn } from "@/lib/tokenSwap";
 import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -140,8 +140,10 @@ function SoldInToken({
       Deposit in {appName}
     </Button>
   );
-  if (swap?.done && deposit && deposit !== "reading") {
-    const got = `${formatTokenAmount(swap.done.amount, swap.done.decimals, "down")} ${deposit.symbol}`;
+  if (swap?.done) {
+    // From the swap the server read off the chain: the price read can be late or down, the swap stays done.
+    const symbol = deposit && deposit !== "reading" ? deposit.symbol : `of the token ${appName} takes`;
+    const got = `${formatTokenAmount(swap.done.amount, swap.done.decimals, "down")} ${symbol}`;
     return (
       <>
         <p className="checkout-lead">
@@ -167,7 +169,7 @@ function SoldInToken({
   const why =
     deposit.verdict === "cant-pay"
       ? `${appName} takes ${deposit.symbol}, but this checkout can't swap into it: ${deposit.reason}`
-      : network === "devnet"
+      : !swapsOn(network)
         ? `Swapping into ${deposit.symbol} works on mainnet only. Deposit the USDC on devnet.`
         : undefined;
   return (
@@ -322,7 +324,7 @@ function Body({
           <PackChoice
             offers={screen.packs}
             wallet={wallet}
-            swaps={network === "mainnet"}
+            swaps={swapsOn(network)}
             onPay={on.pay}
             onPayWithToken={on.payWithToken}
             onConnect={on.connect}

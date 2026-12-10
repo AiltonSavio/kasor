@@ -8,7 +8,8 @@ import { GET as packageRoute } from "../src/app/developers/checkout/package/[fil
 import { GET as markdownRoute } from "../src/app/developers/checkout.md/route";
 import { GET as llmsRoute } from "../src/app/llms.txt/route";
 import { DeveloperPage } from "../src/components/developers/DeveloperPage";
-import { agentPrompt, checkoutGuideMarkdown, llmsTxt } from "../src/lib/developers/checkoutGuide";
+import { agentPrompt, checkoutGuideMarkdown, GUIDE, llmsTxt } from "../src/lib/developers/checkoutGuide";
+import { feeOf, PACK_FEE_BPS } from "../src/server/checkout/fees";
 
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,6 +41,11 @@ describe("the developer page's Markdown, for people and coding agents", () => {
       `${SITE}/llms.txt`,
     ])
       expect(md, piece).toContain(piece);
+  });
+
+  it("states the share the fee record keeps: half the Pack Fee on a $25 pack", () => {
+    const { share } = feeOf(25_000_000n, PACK_FEE_BPS);
+    expect(GUIDE.share).toContain(`$${(Number(share) / 1e6).toFixed(2)} on a $25 pack`);
   });
 
   it("credits CoinGecko where its prices are named", () => {
