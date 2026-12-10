@@ -1,6 +1,4 @@
 import { PRODUCT_NAME } from "./brand";
-import { WRITTEN_STORIES } from "./guideOffer";
-import type { StoryId } from "./guideState";
 import type { Hidden } from "./hidden";
 import { destinations } from "./navigation";
 import { DEVELOPERS_CHECKOUT, TERMS, TERMS_RISKS } from "./routes";
@@ -12,23 +10,13 @@ export const FOOTER_INDEPENDENT = `${PRODUCT_NAME} is an independent app.`;
 
 export type FooterItem =
   | { kind: "screen"; label: string; href: string }
-  | { kind: "story"; label: string; story: StoryId }
+  | { kind: "guide"; label: string }
   | { kind: "chain"; label: string };
 
 export type FooterGroup = { id: "product" | "learn" | "network"; title: string; items: FooterItem[] };
 
-const STORY_NAMES: Record<StoryId, string> = {
-  borrow: "Borrow",
-  predictions: "Predictions",
-  split: "Pack Split",
-};
-
-/** One "How it works" link per story the Player can see, in the footer and on the Terms page. */
-export function guideLinks(hidden: Hidden[] = []): Extract<FooterItem, { kind: "story" }>[] {
-  return (Object.keys(STORY_NAMES) as StoryId[])
-    .filter((story) => WRITTEN_STORIES.includes(story) && !hidden.some((h) => h === story))
-    .map((story) => ({ kind: "story", label: `How it works: ${STORY_NAMES[story]}`, story }));
-}
+/** How it works, in the footer and on the Terms page: it opens the overview of every story the Player can see. */
+export const GUIDE_LINK = { kind: "guide", label: "How it works" } as const satisfies FooterItem;
 
 export function footerGroups({ terms, hidden = [] }: { terms: boolean; hidden?: Hidden[] }): FooterGroup[] {
   return [
@@ -41,7 +29,7 @@ export function footerGroups({ terms, hidden = [] }: { terms: boolean; hidden?: 
       id: "learn",
       title: "Learn",
       items: [
-        ...guideLinks(hidden),
+        GUIDE_LINK,
         ...(terms
           ? ([
               { kind: "screen", label: "Risks", href: TERMS_RISKS },

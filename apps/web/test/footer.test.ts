@@ -16,9 +16,7 @@ describe("the footer's link groups", () => {
       { kind: "screen", label: "Your Cards", href: "/cards" },
     ]);
     expect(groups[1]?.items).toEqual([
-      { kind: "story", label: "How it works: Borrow", story: "borrow" },
-      { kind: "story", label: "How it works: Predictions", story: "predictions" },
-      { kind: "story", label: "How it works: Pack Split", story: "split" },
+      { kind: "guide", label: "How it works" },
       { kind: "screen", label: "Risks", href: "/terms#risks" },
       { kind: "screen", label: "Terms", href: "/terms" },
       { kind: "screen", label: "Developers", href: "/developers/checkout" },
@@ -33,13 +31,8 @@ describe("the footer's link groups", () => {
     expect(words).not.toMatch(/devnet|mainnet|test money/i);
   });
 
-  it("where the Terms page is not available, Risks and Terms are left out and the stories stay", () => {
-    expect(labels(footerGroups({ terms: false }), "Learn")).toEqual([
-      "How it works: Borrow",
-      "How it works: Predictions",
-      "How it works: Pack Split",
-      "Developers",
-    ]);
+  it("where the Terms page is not available, Risks and Terms are left out and How it works stays", () => {
+    expect(labels(footerGroups({ terms: false }), "Learn")).toEqual(["How it works", "Developers"]);
   });
 
   it("the X link goes to Kasor's own account, not to x.com itself (the hosted run of 2026-12-04)", () => {

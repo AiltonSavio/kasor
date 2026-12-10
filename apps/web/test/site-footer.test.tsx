@@ -83,11 +83,13 @@ describe("the footer", () => {
     expect(link(host, "Your Cards")?.getAttribute("href")).toBe("/cards");
   });
 
-  it("each How it works link opens its own story", () => {
+  it("one How it works link, opening the overview of every story", () => {
     const host = footer();
-    for (const feature of ["Borrow", "Predictions", "Pack Split"])
-      act(() => link(host, `How it works: ${feature}`)?.click());
-    expect(opened).toEqual(["borrow", "predictions", "split"]);
+    expect(
+      [...host.querySelectorAll("button")].filter((b) => b.textContent?.startsWith("How it works")),
+    ).toHaveLength(1);
+    act(() => link(host, "How it works")?.click());
+    expect(opened).toEqual([undefined]);
   });
 
   it("the X link goes to Kasor's account in a new tab, with a name a screen reader can say", () => {

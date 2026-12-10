@@ -104,7 +104,7 @@ check("phone: a tap on the current tab scrolls its screen to the top and stays o
 await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
 
 check("phone: the terms open again", await open("/terms"));
-await tab.tap(`[...document.querySelectorAll("footer button")].find((el) => el.textContent.trim() === "How it works: Borrow")`);
+await tab.tap(`[...document.querySelectorAll("footer button")].find((el) => el.textContent.trim() === "How it works")`);
 const story = await tab.waitFor(`!!document.querySelector("dialog.story[open]")`, 15_000);
 await sleep(400);
 b = await bar();

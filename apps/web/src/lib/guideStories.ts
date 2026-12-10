@@ -9,6 +9,7 @@ export const STORIES: Partial<Record<StoryId, StorySteps>> & { borrow: StoryStep
   borrow: guideSteps,
   predictions: predictionSteps,
   split: splitSteps,
+  rip: (limits) => guideSteps(limits).slice(0, 2),
 };
 
 export const storySteps = (story: StoryId): StorySteps => STORIES[story] ?? STORIES.borrow;
