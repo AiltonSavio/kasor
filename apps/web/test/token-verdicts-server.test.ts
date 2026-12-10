@@ -49,7 +49,7 @@ function anaRpc(): Rpc & { calls: string[] } {
   return Object.assign(rpc, { calls });
 }
 
-async function anaReport(due = 20_200_000n) {
+async function anaReport(due = 20_200_000n, cover?: "whole") {
   const fake = coinGeckoFake();
   const coingecko = createCoinGecko({
     keys: { demo: "demo-key-111" },
@@ -58,7 +58,7 @@ async function anaReport(due = 20_200_000n) {
   });
   const rpc = anaRpc();
   const report = await readVerdicts(
-    { wallet: ANA, due, currency: "brl", locale: "pt-BR" },
+    { wallet: ANA, due, currency: "brl", locale: "pt-BR", ...(cover ? { cover } : {}) },
     { coingecko, rpc, now: () => RECORDED_AT },
   );
   return { report, fake, rpc };
@@ -152,6 +152,25 @@ describe("the verdicts for Ana's wallet when she owes 20.20 USDC", () => {
   });
 });
 
+describe("Ana pays a $6.95 Pack Split seat with a token, holding 8 USDC", () => {
+  it("covers the whole seat with the token, though her USDC would pay it: R$ 38,85 at R$5.59", async () => {
+    const { report } = await anaReport(6_950_000n, "whole");
+    expect(report).toMatchObject({ due: "6950000", usdcHeld: "8000000", short: "6950000" });
+    expect(report.gap.replace(/\s/g, " ")).toBe("R$ 38,85");
+    expect(report.dueLocal.replace(/\s/g, " ")).toBe("R$ 38,85");
+  });
+
+  it("prices the seat in each token that can pay: about 0.0962 SOL or 1,403 mihao, R$ 38,85 in reais", async () => {
+    const { report } = await anaReport(6_950_000n, "whole");
+    const by = Object.fromEntries(report.tokens.map((t) => [t.symbol, t]));
+    expect(by.SOL?.verdict).toBe("can-pay");
+    expect(Number(by.SOL?.spend) / 1e9).toBeCloseTo(0.0962, 4);
+    expect(by.SOL?.cost?.replace(/\s/g, " ")).toBe("R$ 38,85");
+    expect(by.mihao?.verdict).toBe("can-pay");
+    expect(Math.round(Number(by.mihao?.spend) / 1e6)).toBe(1403);
+  });
+});
+
 describe("a wallet with many tokens", () => {
   const mints = Array.from({ length: 95 }, (_, i) => `Mint${String(i).padStart(2, "0")}${"1".repeat(36)}`);
   const rpc: Rpc = async (method, params) => {
@@ -165,7 +184,7 @@ describe("a wallet with many tokens", () => {
       new Map(asked.map((m) => [m, { symbol: m.slice(0, 6), priceUsd: 1, reserveUsd: 10_000_000 }])),
     safety: async (m: string) => {
       safetyReads.push(m);
-      return { honeypot: false, top10Pct: 20, firstPoolAt: Date.parse("2025-01-01T00:00:00Z") };
+      return { top10Pct: 20, firstPoolAt: Date.parse("2025-01-01T00:00:00Z") };
     },
     usdcPrice: async () => ({ usd: 1, local: 1 }),
   } as unknown as CoinGecko;

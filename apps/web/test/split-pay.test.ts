@@ -54,6 +54,19 @@ describe("paying for a split seat", () => {
     expect(o.chosen).toEqual(picked);
   });
 
+  it("keeps the wallet when the Player picks it while it is short: a token they hold can pay the rest", () => {
+    const o = payOptions({
+      balance: 2_350_000n,
+      price: PRICE,
+      cards: [LATIOS],
+      limits: SPEC_LIMITS,
+      picked: { kind: "wallet" },
+      now: NOW,
+    });
+    expect(o.wallet.enough).toBe(false);
+    expect(o.chosen).toEqual({ kind: "wallet" });
+  });
+
   it("stays on the wallet when no Card can borrow the price either", () => {
     const o = payOptions({ balance: 2_350_000n, price: PRICE, cards: [TINY], limits: SPEC_LIMITS, now: NOW });
     expect(o.cards).toEqual([]);

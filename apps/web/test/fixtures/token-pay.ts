@@ -80,3 +80,53 @@ export const STATES: Record<string, SheetState> = {
     refused: { mint: "SOL-mint", words: "No swap route can sell it for USDC right now." },
   },
 };
+
+// Carla takes the $6.36 Scarce seat of a filling split with a token. The seat is covered in full whatever USDC she holds (`cover=whole`).
+const seatReport: VerdictsReport = {
+  ...report,
+  due: "6360000",
+  short: "6360000",
+  gap: "$6.36",
+  dueLocal: "$6.36",
+  tokens: [
+    { ...report.tokens[0], spend: "88100000", cost: "$6.36", reason: "Worth $40.00. About $6.36 of it covers the gap." },
+    {
+      ...report.tokens[1],
+      spend: "103200000",
+      cost: "$6.45",
+      reason: "Its largest pool holds $900.00. Selling about $6.45 of it would move the price 1.4%.",
+    },
+    report.tokens[2],
+  ] as TokenVerdict[],
+};
+const [seatSol, seatTroll] = seatReport.tokens as [TokenVerdict, TokenVerdict];
+const seatQuote = { mode: "ExactOut", spendMax: 88_100_000n, receiveMin: 6_360_000n, impact: 0, raw: {} } as const;
+const seatThinQuote = {
+  mode: "ExactIn",
+  spendMax: 103_200_000n,
+  receiveMin: 6_370_000n,
+  impact: 0.014,
+  raw: {},
+} as const;
+
+/** The sheet over a Pack Split seat: `/dev/screens/split-token-<state>`. */
+export const SEAT_STATES: Record<string, SheetState> = {
+  list: { step: "list", report: seatReport },
+  quote: { step: "quote", report: seatReport, token: seatSol, quote: seatQuote },
+  thin: { step: "quote", report: seatReport, token: seatTroll, quote: seatThinQuote },
+  none: {
+    step: "list",
+    report: {
+      ...seatReport,
+      tokens: [
+        { ...seatSol, verdict: "cant-pay", reason: "Worth $3.10. Covering the gap takes about $6.55.", value: "$3.10" },
+        {
+          ...seatTroll,
+          verdict: "cant-pay",
+          reason: "Its largest pool holds $200.00. Selling about $6.74 of it would move the price 6.0%: too much to pay with.",
+        },
+        { ...(report.tokens[2] as TokenVerdict), reason: "Only 185 wallets hold it: too few for a fair price." },
+      ].map(({ spend: _s, cost: _c, ...t }) => t as TokenVerdict),
+    },
+  },
+};

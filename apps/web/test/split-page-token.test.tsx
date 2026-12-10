@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { gradeSplit, NOW } from "./fixtures/pack-split";
+import { createRoot } from "./helpers/dataRoot";
+
+const CARLA = "Ca11a111111111111111111111111111111111111111";
+const split = gradeSplit();
+const join = vi.fn(async () => "sig");
+
+vi.mock("../src/components/WalletContext", () => ({
+  useWallet: () => ({
+    wallet: { address: CARLA, name: "Test", signTransaction: vi.fn() },
+    restoring: false,
+    openConnect: vi.fn(),
+  }),
+}));
+vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => <header /> }));
+vi.mock("../src/lib/data/splits", () => ({
+  useSplit: () => ({ split, now: NOW, refresh: vi.fn(async () => undefined) }),
+}));
+vi.mock("../src/lib/data/packs", () => ({ usePackList: () => ({ packs: [] }) }));
+vi.mock("../src/lib/packSplit/client", () => ({ joinSplitWithWallet: join }));
+
+const { SplitPage } = await import("../src/components/SplitPage");
+
+const asked: string[] = [];
+let node: HTMLDivElement;
+const button = (name: string) =>
+  [...node.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
+
+beforeEach(async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  asked.length = 0;
+  join.mockClear();
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return Response.json({ error: "Not read in this test." }, { status: 503 });
+  });
+  node = document.createElement("div");
+  await act(async () => createRoot(node).render(<SplitPage split={split.address} />));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("a shared split's page pays a seat with a token", () => {
+  it("asks for the seat after Pay with another token, then opens the token sheet for that seat's whole price", async () => {
+    await act(async () => button("Pay with another token ›")?.click());
+    expect(node.textContent).toContain("Tap the seat you want to pay with a token.");
+    await act(async () => button("Take PSA 8 or lower for $2.83")?.click());
+    expect(join).not.toHaveBeenCalled();
+    const verdicts = new URL(asked.find((u) => u.startsWith("/api/tokens/verdicts")) ?? "", "http://x");
+    expect(verdicts.searchParams.get("wallet")).toBe(CARLA);
+    expect(verdicts.searchParams.get("due")).toBe("2830000");
+    expect(verdicts.searchParams.get("cover")).toBe("whole");
+    expect(node.textContent).toContain("Pay your seat with a token");
+  });
+
+  it("still takes a seat in USDC with one tap, and Cancel goes back to that", async () => {
+    await act(async () => button("Pay with another token ›")?.click());
+    await act(async () => button("Cancel")?.click());
+    await act(async () => button("Take Not PSA for $5.78")?.click());
+    expect(join).toHaveBeenCalledWith(expect.objectContaining({ address: CARLA }), split, 3);
+    expect(asked.some((u) => u.startsWith("/api/tokens/verdicts"))).toBe(false);
+  });
+});

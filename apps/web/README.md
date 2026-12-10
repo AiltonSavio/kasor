@@ -189,8 +189,8 @@ It prints each code's rips and what they paid, and its borrows, principal and as
 
 ## Token verdicts from CoinGecko (ticket 111)
 
-`GET /api/tokens/verdicts?wallet=<mainnet address>&due=<USDC base units>[&currency=brl][&locale=pt-BR]` answers what the
-wallet is short (what is due less the USDC it holds) and, for every other token it holds, its value and whether it can
+`GET /api/tokens/verdicts?wallet=<mainnet address>&due=<USDC base units>[&currency=brl][&locale=pt-BR][&cover=whole]` answers what the
+wallet is short (what is due less the USDC it holds; with `cover=whole`, all of it, for a Pack Split seat paid with a token) and, for every other token it holds, its value and whether it can
 pay that gap: **can pay**, **thin market** or **can't pay**, with a reason in plain words and, where it can pay, about how
 much of it the gap takes and what that costs in the Player's currency. It reads the wallet on mainnet (SOL and both token
 programs, three RPC calls, through `MAINNET_RPC_URL`, else a mainnet build's own RPC; a devnet build without it answers 503) and is read-only on every build. Ten asks a minute from
@@ -220,16 +220,22 @@ The rules, in order (`src/lib/tokenVerdict.ts`, `THRESHOLDS`); the first that fa
 | The Player's account for it is not frozen | can't pay |
 | Worth the gap and 3% more (the swap's 1% slip limit, its fees, the price moving before approval); SOL keeps 0.02 for fees | can't pay |
 | Its safety checks were read (only the 25 most valuable candidates are) and are published | can't pay |
-| Not flagged as one that can be bought but not sold | can't pay |
 | Its oldest listed pool opened at least 72 hours ago (the oldest, not the top: new pools claiming billions pair with SOL and USDC every hour) | can't pay |
 | Ten wallets hold at most 80% | can't pay |
-| Selling the gap moves the price at most 1%, estimated as a constant-product pool holding its liquidity (`gap / (liquidity / 2 + gap)`) | thin market |
+| Its creator can no longer mint more of it, unless CoinGecko's trust score is 70 or more | can't pay |
+| Its creator can no longer freeze it, unless CoinGecko's trust score is 70 or more | can't pay |
+| CoinGecko's trust score (`gt_score`) is at least 50 | can't pay |
+| At least 500 wallets hold it | can't pay |
+| Selling the gap moves the price at most 5%, estimated against its largest listed pool as a constant-product pool (`gap / (reserve / 2 + gap)`; a token whose pools were not read, SOL and USDT, against all its liquidity) | can't pay |
+| ... and at most 1% | thin market |
 | Otherwise | can pay |
 
-SOL and USDT skip the safety rules: exchanges hold most SOL and new pools pair with it every hour. Mint and freeze
-authority are not rules: neither stops a Player selling a token they hold (a frozen account does, and is checked from
-RPC), and stablecoins such as USDC carry both. The exact slip comes from the swap quote, not from here. Screens that
-show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
+SOL and USDT skip the safety rules: exchanges hold most SOL and new pools pair with it every hour. CoinGecko's honeypot flag is
+not a rule: it answers "unknown" for every Solana token. A mint or freeze authority does not stop a Player selling a token in
+the same transaction, but a creator who keeps one can dilute or lock the token, so it refuses a token CoinGecko trusts less
+than 70; bridged tokens keep a mint authority (Wormhole's WETH, trust 79) and still pay. A field CoinGecko leaves out (the
+Demo plan, a new token) is judged without: its rule passes. The exact slip comes from the swap quote, not from here. Screens
+that show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
 
 ## Pack or Pump (ticket 178)
@@ -297,10 +303,10 @@ signed by its seller, the Repay is built here, so the swap goes in front of it i
 (`swapRepayBytes` and `repayWithSwap` in `src/lib/exits.ts`): either both land or neither does.
 
 - Jupiter's `/swap-instructions` (`swapInstructions` in `src/lib/tokenSwap.ts`), refused unless only the Player signs.
-- One compute budget for both (`mergeComputeBudget` in `src/lib/swapRepay.ts`): the swap's measured units and the Repay's own
+- One compute budget for both (the SDK Exit builder's `withOneBudget`): the swap's measured units and the Repay's own
   limit (pNFT, legacy) or 150,000 for a Core Repay, which sets none; the swap's priority price spread over all the units, so the
   priority fee stays the one Jupiter set for the swap (at most 0.001 SOL).
-- The route is capped at 40, then 30, then 24 accounts until the transaction fits 1,232 bytes (`fitSwapRepay`); the quote shown
+- The route is capped at 40, then 30, then 24 accounts until the transaction fits 1,232 bytes (`fitSwap` in `src/lib/swapFit.ts`); the quote shown
   is the one that fits. Jupiter's lookup tables are read from the chain; ours (Core's settle table, the pNFT table) are added
   where they can be read.
 - It runs inside the Loan screen's own Repay wait and receipt.
@@ -312,6 +318,40 @@ Pool got 20.20, the Loan closed and the Card came back. A pNFT or legacy Card's 
 measured its sizes: it fits only with our pNFT table).
 
 Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-quote`.
+
+## Pay a Pack Split seat with a token you hold (mainnet only)
+
+The seat screen keeps its payment row as it is (Wallet, then the Cards that can borrow the price); while Wallet is picked, a
+text link above the confirm button, **Pay with another token ›** (Ailton's pick T4, 2026-12-10), opens the same sheet titled
+"Pay your seat with a token". A picked Card borrows the seat's USDC instead, so the link is not offered under it; a wallet short
+of the price can still be picked there (`shortWalletPays` on `PayWith`), as a token pays the rest. The seat keeps its USDC price: the sheet covers all of it with the token (`cover=whole`), whatever USDC the wallet holds,
+and shows it in the Player's currency, in the token (the live quote) and as "6.95 USDC seat".
+
+- **A member** joining a filling split: the swap and `join_split` in **one transaction and one approval**
+  (`swapSeatBytes`, `fitSeatQuote`, `seatTransaction` in `src/lib/packSplit/tokenSeat.ts`; `swapAndSeat` in `src/lib/tokenPay.ts`): the swap's
+  measured units plus 60,000 for the seat in one budget, the route capped at 40, 30, then 24 accounts until it fits 1,232 bytes.
+  Either both land or neither does.
+- **On a shared split's page** (`/splits/<address>`, where an invite lands), "Pay with another token ›" sits under Share invite;
+  it asks the Player to tap a free seat, which then opens the sheet for that seat's price instead of taking it in USDC
+  (`SplitRunningWithToken` in `components/SplitPage.tsx`).
+- The quote the sheet shows is already fitted beside the seat (`fitSeatQuote`), and the seat's transaction is built from that
+  same quote on a fresh blockhash (`seatTransaction`), so the Player signs what they saw.
+- **The opener** of a new split: the swap, then the server's co-signed `open_split` (two approvals, `swapThenRip`'s order), since
+  `open_split` alone is 768 bytes. A swap that may have landed opens nothing; an open whose answer was lost says so and
+  does not tell the Player the USDC is still in their wallet.
+- **Devnet** has no swap market: the sheet reads the wallet's mainnet tokens (`MAINNET_RPC_URL`), shows their verdicts and a live
+  quote, and the button reads **Mainnet only**.
+
+Checked on a mainnet dev server (`NEXT_PUBLIC_NETWORK=mainnet`, `RPC_UPSTREAM_URL`, `MAINNET_RPC_URL`, a CoinGecko key):
+`SIM_WALLET=<a mainnet address holding a token> BASE_URL=<server> [TOKEN=<symbol>] node scripts/check-token-seat.mjs` opens
+`/dev/screens/split-token-take` at 390x844, taps the link, picks a token, takes a live quote and presses Swap; the fixture
+wallet keeps what it was asked to sign and declines, and the script checks that one transaction: at most 1,232 bytes, the
+member its only signer, Jupiter's swap then `join_split` last. Nothing is signed or sent. Fixture screens:
+`split-token-list`, `split-token-can-pay`, `split-token-thin`, `split-token-cant-pay`, `split-token-mainnet-only`.
+
+A shared split link (`/splits/<address>`) previews as a large image card: the pack, the question and each seat, free ones
+with their price (`splitInvite` in `src/lib/packSplit/invite.ts`, drawn by `components/InviteImage.tsx` through
+`next/og`). A split the server cannot read previews as Pack Split itself.
 
 
 ## Pack checkout for other apps

@@ -1,12 +1,19 @@
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { definitelyNotLanded, NotSent } from "./chain";
 import { phoneWalletFailureWords, walletDeclined } from "./rpcRetry";
-import type { SwapQuote } from "./tokenSwap";
+import { type SwapQuote, SwapRefused } from "./tokenSwap";
 
 export const SWAP_FAILED =
   "The swap did not go through. Nothing was paid and your tokens are still in your wallet.";
 export const SWAP_UNKNOWN =
   "We could not confirm the swap yet. No pack was bought. Check your USDC before trying again.";
+
+export const SEAT_OPEN_UNKNOWN =
+  "We could not confirm the swap yet. No split was opened. Check your USDC before trying again.";
+export const SEAT_SWAP_FAILED =
+  "The swap and the seat did not go through. Nothing was paid and your tokens are still in your wallet.";
+export const SEAT_SWAP_UNKNOWN =
+  "We could not confirm your seat yet. Check the split and your tokens before trying again.";
 
 export type SwapOutcome =
   | { kind: "swapped"; signature: string }
@@ -18,6 +25,8 @@ type SwapSend = {
   sign: (transaction: Uint8Array) => Promise<Uint8Array>;
   send: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
   onStep?: (step: "approving" | "confirming") => void;
+  /** What to say when the swap may have landed: nothing after it is paid. */
+  unknown?: string;
 };
 
 export async function swapThenRip(
@@ -48,9 +57,41 @@ export async function sendSwap(
     signature = await deps.send(signed, swap.lastValidBlockHeight);
   } catch (error) {
     if (error instanceof NotSent || definitelyNotLanded(error)) return { kind: "failed", words: SWAP_FAILED };
-    return { kind: "unknown", words: SWAP_UNKNOWN };
+    return { kind: "unknown", words: deps.unknown ?? SWAP_UNKNOWN };
   }
   return { kind: "swapped", signature };
+}
+
+/** A member's seat: the swap and `join_split` are one transaction, so they land or fail together. */
+export async function swapAndSeat(deps: {
+  prepare: () => Promise<{ bytes: Uint8Array; lastValidBlockHeight: bigint }>;
+  sign: (transaction: Uint8Array) => Promise<Uint8Array>;
+  send: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
+  onStep?: (step: SwapPhase) => void;
+}): Promise<SwapOutcome> {
+  deps.onStep?.("preparing");
+  let built: { bytes: Uint8Array; lastValidBlockHeight: bigint };
+  try {
+    built = await deps.prepare();
+  } catch (error) {
+    return { kind: "failed", words: error instanceof SwapRefused ? error.message : SEAT_SWAP_FAILED };
+  }
+  deps.onStep?.("approving");
+  let signed: Uint8Array;
+  try {
+    signed = await deps.sign(built.bytes);
+  } catch (error) {
+    if (walletDeclined(error)) return { kind: "declined" };
+    return { kind: "failed", words: phoneWalletFailureWords(error) ?? SEAT_SWAP_FAILED };
+  }
+  deps.onStep?.("confirming");
+  try {
+    return { kind: "swapped", signature: await deps.send(signed, built.lastValidBlockHeight) };
+  } catch (error) {
+    if (error instanceof NotSent || definitelyNotLanded(error))
+      return { kind: "failed", words: SEAT_SWAP_FAILED };
+    return { kind: "unknown", words: SEAT_SWAP_UNKNOWN };
+  }
 }
 
 export type SheetState =

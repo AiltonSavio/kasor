@@ -5,7 +5,10 @@ import { coinGeckoFake } from "./support/coingeckoFake";
 
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 const ANA = "6YydC5X7HdL6rSEZ4SXD8cj3qTHL2QNtR51mYXRoSXdA";
-const emptyWallet = async (method: string) => ({
+const emptyWallet = async (
+  method: string,
+  _params?: unknown[],
+): Promise<{ context: { slot: number }; value: unknown }> => ({
   context: { slot: 1 },
   value: method === "getBalance" ? 0 : [],
 });
@@ -44,6 +47,36 @@ describe("GET /api/tokens/verdicts", () => {
       gap: "R$ 112,92",
       currency: "brl",
     });
+  });
+
+  it("covers the whole amount with a token when asked, whatever USDC the wallet holds", async () => {
+    const holds = async (method: string, params?: unknown[]) => ({
+      context: { slot: 1 },
+      value:
+        method === "getBalance"
+          ? 0
+          : (params?.[1] as { programId: string } | undefined)?.programId.startsWith("Tokenz")
+            ? []
+            : [
+                {
+                  account: {
+                    data: {
+                      parsed: {
+                        info: {
+                          mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                          state: "initialized",
+                          tokenAmount: { amount: "9000000", decimals: 6 },
+                        },
+                      },
+                    },
+                  },
+                },
+              ],
+    });
+    const gap = await ask(route({ rpc: holds }), `wallet=${ANA}&due=6950000`);
+    expect(await gap.json()).toMatchObject({ short: "0" });
+    const whole = await ask(route({ rpc: holds }), `wallet=${ANA}&due=6950000&cover=whole`);
+    expect(await whole.json()).toMatchObject({ usdcHeld: "9000000", short: "6950000" });
   });
 
   it("shows dollars when no currency or locale is asked", async () => {

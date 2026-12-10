@@ -57,19 +57,48 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     expect(fake.asked).toHaveLength(2);
   });
 
-  it("reads the safety checks: the flags, and when the oldest of the token's pools opened", async () => {
+  it("reads the safety checks: trust score, authorities, holders, the largest pool and when the oldest opened", async () => {
     const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
     expect(await cg.safety(MINTS.mihao)).toEqual({
-      honeypot: false,
+      trustScore: 88.17079529321353,
+      mintAuthority: false,
+      freezeAuthority: false,
+      holders: 50173,
       top10Pct: 23.8702,
+      poolUsd: 285819.7835,
       firstPoolAt: Date.parse("2026-10-25T16:43:15Z"),
     });
     expect(await cg.safety(MINTS.xora)).toEqual({
-      honeypot: false,
+      trustScore: 56.46753246753248,
+      mintAuthority: false,
+      freezeAuthority: false,
+      holders: 185,
       top10Pct: 59.6245,
+      poolUsd: 6270.5534,
       firstPoolAt: Date.parse("2026-11-30T22:47:15Z"),
     });
     expect(await cg.safety(MINTS.unknown)).toBeUndefined();
+  });
+
+  it("leaves out a field CoinGecko does not answer, so the verdict is judged without it", async () => {
+    const fake = coinGeckoFake();
+    const bare = async (url: string | URL | Request, init?: RequestInit) => {
+      const res = await fake.fetch(url, init);
+      if (!String(url).endsWith("/info")) return res;
+      const body = (await res.json()) as { data: { attributes: Record<string, unknown> } };
+      const a = body.data.attributes;
+      delete a.gt_score;
+      delete a.holders;
+      a.mint_authority = "yes";
+      a.freeze_authority = "unknown";
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    const cg = createCoinGecko({ keys: KEYS, fetch: bare as typeof fetch, now: () => RECORDED_AT });
+    expect(await cg.safety(MINTS.mihao)).toEqual({
+      mintAuthority: true,
+      poolUsd: 285819.7835,
+      firstPoolAt: Date.parse("2026-10-25T16:43:15Z"),
+    });
   });
 
   it("reads USDC's price in dollars and in the Player's currency", async () => {
