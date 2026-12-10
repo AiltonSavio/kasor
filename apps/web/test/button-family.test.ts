@@ -249,6 +249,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "a chip of a group whose one ring slides between choices",
   },
+  "components/RipAgainPanel.tsx rip-pack": {
+    count: 1,
+    reason: "a pack's tile, its picture, name and what the wallet adds, picked in place on Rip again",
+  },
   "components/GuideStory.tsx story-x": { count: 1, reason: "the guide's icon-only close cross" },
   "components/DevnetStrip.tsx link": {
     count: 1,

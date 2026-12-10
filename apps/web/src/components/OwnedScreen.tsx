@@ -41,8 +41,8 @@ type Props = {
   justRipped?: boolean;
   onBorrow?: () => void;
   borrowRefusal?: string;
-  /** False where no kind of trade is offered to this visitor: the trade button is left out and `borrowRefusal` says why. */
-  tradeOffered?: boolean;
+  /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
+  borrowFor?: string;
   bets?: React.ReactNode;
 };
 
@@ -58,7 +58,7 @@ export function OwnedScreen({
   justRipped,
   onBorrow,
   borrowRefusal,
-  tradeOffered = true,
+  borrowFor = "to trade, bet or rip again",
   bets,
 }: Props) {
   const details = useQuery(cardDataRead(reveal.card.address)).data ?? undefined;
@@ -229,22 +229,20 @@ export function OwnedScreen({
                 {error}
               </p>
             ) : null}
-            {tradeOffered ? (
-              <Button
-                variant="primary"
-                className="two-line"
-                sweep
-                disabled={selling || !canAct || borrowRefusal !== undefined}
-                onClick={onBorrow}
-              >
-                Borrow and trade
-                <span className="sub">
-                  {borrowUpTo !== undefined
-                    ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
-                    : " "}
-                </span>
-              </Button>
-            ) : null}
+            <Button
+              variant="primary"
+              className="two-line"
+              sweep
+              disabled={selling || !canAct || borrowRefusal !== undefined}
+              onClick={onBorrow}
+            >
+              Borrow
+              <span className="sub">
+                {borrowUpTo !== undefined
+                  ? `Up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} ${borrowFor}`
+                  : " "}
+              </span>
+            </Button>
             <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
               {keepOffered ? (
                 <Button size="compact" disabled={selling || kept} onClick={keep}>

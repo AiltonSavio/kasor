@@ -241,6 +241,30 @@ function PmTicketFixture({ list, gap, busy = false }: { list?: boolean; gap?: bo
   );
 }
 
+/** Rip again on the Borrow sheet, for a Card pulled from the $25 Pokémon pack. */
+function RipTicketFixture({ buyback, walletUsdc }: { buyback: bigint; walletUsdc: bigint }) {
+  const [selection, onSelect] = useState<TradeSelection>({ tab: "rip" });
+  return (
+    <TradeTicket
+      reveal={{
+        ...reveal,
+        packType: "pokemon_25",
+        buyback,
+        buybackEndsAt: new Date((PM_NOW + 48 * 3600) * 1000),
+      }}
+      limits={SPEC_LIMITS}
+      busy={false}
+      error={undefined}
+      onBorrow={() => {}}
+      onBack={() => {}}
+      preview={{ tab: "rip", feed: "ready", choices: [], now: BigInt(PM_NOW) }}
+      ripFixture={{ packs: HOME_PACKS, walletUsdc }}
+      selection={selection}
+      onSelect={onSelect}
+    />
+  );
+}
+
 const FIXTURE_POSITIONS = [
   {
     market: "fixture-280",
@@ -745,6 +769,9 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (name === "pm-ticket") return <PmTicketFixture />;
+  if (name === "rip-full") return <RipTicketFixture buyback={38_000_000n} walletUsdc={40_000_000n} />;
+  if (name === "rip-part") return <RipTicketFixture buyback={16_670_000n} walletUsdc={40_000_000n} />;
+  if (name === "rip-none") return <RipTicketFixture buyback={9_000_000n} walletUsdc={5_000_000n} />;
   if (name === "pm-markets") return <PmTicketFixture list />;
   if (name === "pm-gap") return <PmTicketFixture list gap />;
   if (name === "direct-bets") return <PredictionsFixture opened="markets" />;

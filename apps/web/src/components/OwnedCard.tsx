@@ -18,7 +18,7 @@ import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
-import { NO_TRADE_OFFERED, ticketOffered } from "@/lib/offers";
+import { borrowUses, offeredSelection } from "@/lib/offers";
 import { ownedCardScreen, scrollKeyOf } from "@/lib/ownedCardScreen";
 import { rippedFrom } from "@/lib/packSelection";
 import type { PurchaseView } from "@/lib/purchaseView";
@@ -26,7 +26,7 @@ import { moneyMustWait } from "@/lib/purchaseWords";
 import { loadReceipt, type Receipt, saveLoanReceipt, saveReceipt } from "@/lib/receipts";
 import { CARDS, cardPath, splitPath } from "@/lib/routes";
 import { useScrollTopOnChange } from "@/lib/scrollTop";
-import { type TicketSelection, ticketPath } from "@/lib/ticketAddress";
+import { defaultPerps, type TicketSelection, ticketPath } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
 import { handOverToCard, handOverToLoan } from "@/lib/wait";
 import { ActionWait } from "./ActionWait";
@@ -154,7 +154,6 @@ export function OwnedCard({
   const hidden = useHidden();
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
-    if (!ticketOffered(hidden, choice?.tab)) return setError(NO_TRADE_OFFERED);
     if (readingTerms) return;
     setError(undefined);
     if (!limits) {
@@ -170,7 +169,7 @@ export function OwnedCard({
       }
     }
     if (!replace) openedFromCard.current = inCustody ? "continue" : "borrow";
-    const path = ticketPath(card, choice);
+    const path = ticketPath(card, offeredSelection(choice ?? defaultPerps, hidden));
     if (replace) router.replace(path);
     else router.push(path);
   };
@@ -420,7 +419,7 @@ export function OwnedCard({
         label={`Checking your borrow${hidden.includes("predictions") ? "" : " and bet"} with Solana`}
       />
     );
-  if (screen === "ticket" && selection && ticketOffered(hidden, selection.tab)) {
+  if (screen === "ticket" && selection) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return limitsFailed ? (
         <main className="screen" aria-live="polite">
@@ -446,19 +445,15 @@ export function OwnedCard({
       <HeldCard
         reveal={reveal}
         busy={busy}
-        message={error ?? cannotBorrow ?? (ticketOffered(hidden) ? undefined : NO_TRADE_OFFERED)}
-        onBorrow={ticketOffered(hidden) ? () => void openTicket() : undefined}
+        message={error ?? cannotBorrow}
+        onBorrow={() => void openTicket()}
         onTakeBack={giveBack}
       />
     );
 
   const borrowRefusal =
     cannotBorrow ??
-    (!ticketOffered(hidden)
-      ? NO_TRADE_OFFERED
-      : borrowable
-        ? undefined
-        : "This Card cannot be borrowed against. You can still sell it back.");
+    (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
   return (
     <ActionWait action={action} card={reveal.card}>
       <OwnedScreen
@@ -473,7 +468,7 @@ export function OwnedCard({
         justRipped={justRipped}
         onBorrow={borrowRefusal === undefined ? () => void openTicket() : undefined}
         borrowRefusal={borrowRefusal}
-        tradeOffered={ticketOffered(hidden)}
+        borrowFor={borrowUses(hidden)}
         bets={bets}
       />
     </ActionWait>

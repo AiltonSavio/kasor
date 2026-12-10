@@ -333,6 +333,21 @@
       "path": "/dev/screens/pm-markets"
     },
     {
+      "name": "rip-full",
+      "path": "/dev/screens/rip-full",
+      "waitFor": ".ticket-bar button:not(:disabled)"
+    },
+    {
+      "name": "rip-part",
+      "path": "/dev/screens/rip-part",
+      "waitFor": ".ticket-bar button:not(:disabled)"
+    },
+    {
+      "name": "rip-none",
+      "path": "/dev/screens/rip-none",
+      "waitFor": ".rip-none"
+    },
+    {
       "name": "market-sheet-card",
       "path": "/dev/screens/market-sheet-card",
       "waitFor": "dialog[open] .split-pay-card"

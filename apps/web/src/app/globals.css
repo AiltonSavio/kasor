@@ -3970,6 +3970,74 @@ body:has(.pinned-bar) {
   background: #232b35;
 }
 
+.rip-packs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rip-pack {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 6px 10px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.rip-pack.on {
+  box-shadow: 0 0 0 1.5px var(--brass-pale);
+  background: #1d1a14;
+}
+
+.rip-pack:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.rip-pack-art {
+  width: min(64px, 70%);
+}
+
+.rip-pack-art .pack-face {
+  width: 100%;
+}
+
+.rip-pack-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.15;
+}
+
+.rip-pack-line {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.rip-figures {
+  margin-top: 4px;
+}
+
+.rip-note,
+.rip-no-trade,
+.rip-none {
+  margin: 0;
+}
+
 .market-logo {
   flex-shrink: 0;
   border-radius: 50%;

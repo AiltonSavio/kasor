@@ -8,10 +8,14 @@ import { cardPath } from "./routes";
 export type TicketSelection =
   | { tab: "perps"; market: MarketKey; side: Side }
   | { tab: "predictions"; market?: string; side?: PmSide }
+  | { tab: "rip"; pack?: string }
   | ({ tab: "seat" } & SeatTarget);
 
 export const defaultPerps = { tab: "perps", market: DEFAULT_MARKET, side: "long" } as const;
 export const defaultPredictions = { tab: "predictions" } as const;
+export const defaultRip = { tab: "rip" } as const;
+
+const PACK_CODE = /^[a-z0-9_]{1,40}$/;
 
 export function parseTicketSelection(query: Pick<URLSearchParams, "get">): TicketSelection {
   const split = query.get("split");
@@ -23,6 +27,10 @@ export function parseTicketSelection(query: Pick<URLSearchParams, "get">): Ticke
     const label = query.get("label");
     if (machine && question)
       return { tab: "seat", machine, question, answer: Number(answer), ...(label === null ? {} : { label }) };
+  }
+  if (query.get("tab") === "rip") {
+    const pack = query.get("pack");
+    return pack && PACK_CODE.test(pack) ? { tab: "rip", pack } : { tab: "rip" };
   }
   const market = query.get("market");
   const side = query.get("side");
@@ -50,6 +58,10 @@ export function ticketPath(card: string, choice: TicketSelection = defaultPerps)
       if (choice.label !== undefined) query.set("label", choice.label);
     }
     query.set("answer", String(choice.answer));
+    return `${cardPath(card)}/trade?${query}`;
+  }
+  if (choice.tab === "rip") {
+    if (choice.pack) query.set("pack", choice.pack);
     return `${cardPath(card)}/trade?${query}`;
   }
   if (choice.market) query.set("market", choice.market);

@@ -28,8 +28,11 @@ import {
 } from "@/lib/borrow";
 import { BORROWING_UNAVAILABLE } from "@/lib/borrowSession/run";
 import { type Capabilities, fetchCapabilities, UNASKED } from "@/lib/capabilities";
+import { packOf } from "@/lib/cardData";
 import { CHART_LOADING, type ChartLoad, chartAfterRead, chartLoadingFrom } from "@/lib/chartLoad";
 import { NETWORK } from "@/lib/config";
+import { usePackList } from "@/lib/data/packs";
+import { useUsdcBalance } from "@/lib/data/wallet";
 import { readEmail } from "@/lib/emailField";
 import type { Reveal } from "@/lib/flow";
 import { changeText, type Stats, statsChange } from "@/lib/marketStats";
@@ -37,6 +40,8 @@ import { DEFAULT_MARKET, MARKET_KEYS } from "@/lib/markets";
 import { formatOwed, formatUsdc } from "@/lib/money";
 import { offeredSelection, ticketKinds } from "@/lib/offers";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
+import { rippedFrom } from "@/lib/packSelection";
+import type { Pack } from "@/lib/packs";
 import type { MarketHistory } from "@/lib/pm/history";
 import type { Market, Network } from "@/lib/pm/market";
 import type { Quote } from "@/lib/predict/client";
@@ -50,7 +55,7 @@ import { type ChartRange, fetchCandles, rangeStart } from "@/lib/priceHistory";
 import { simulatedTicketNote } from "@/lib/simulated";
 import { lotSize, perpsRange, smallestTrade, smallestTradeWords } from "@/lib/smallestTrade";
 import { termsAvailable } from "@/lib/termsText";
-import { defaultPerps, defaultPredictions, type TicketSelection } from "@/lib/ticketAddress";
+import { defaultPerps, defaultPredictions, defaultRip, type TicketSelection } from "@/lib/ticketAddress";
 import type { TicketChoice } from "@/lib/ticketChoice";
 import { tradeQuote } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
@@ -70,6 +75,7 @@ import { PinnedBar } from "./PinnedBar";
 import { PmMarkets } from "./PmMarkets";
 import { type FeedState, PredictionList, PredictionOutcomes } from "./PredictionPanel";
 import { QuickBets } from "./QuickBets";
+import { RipAgainPanel } from "./RipAgainPanel";
 import { Segmented } from "./Segmented";
 import { SkLine } from "./Skeletons";
 import { TicketChart } from "./TicketChart";
@@ -79,7 +85,7 @@ import { useHidden } from "./useHidden";
 import { useIndicator } from "./useIndicator";
 import { useWallet } from "./WalletContext";
 
-type Tab = "perps" | "predictions";
+type Tab = TradeSelection["tab"];
 export type TradeSelection = Exclude<TicketSelection, { tab: "seat" }>;
 const PANEL_OUT_MS = 120;
 
@@ -96,6 +102,7 @@ export function TradeTicket({
   onBack,
   preview,
   pmFixture,
+  ripFixture,
   selection,
   onSelect,
   pressedAt,
@@ -109,6 +116,8 @@ export function TradeTicket({
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
   pmFixture?: { markets: Market[]; now: bigint; network?: Network; history?: MarketHistory };
+  /** Rip again's packs and the wallet's USDC, given instead of read. */
+  ripFixture?: { packs: Pack[]; walletUsdc: bigint };
   selection?: TradeSelection;
   onSelect?: (selection: TradeSelection) => void;
   /** A bet's amount chosen on the market's own sheet: the Predictions tab places it on arrival. */
@@ -130,7 +139,7 @@ export function TradeTicket({
   const phoenix = usePhoenixAccount(wallet?.address, NETWORK === "mainnet");
   const { range: loanRange, binding } = drawLimit(reveal.buyback, limits);
   const [fixtureSelection, setFixtureSelection] = useState<TradeSelection>(
-    preview?.tab === "predictions" ? defaultPredictions : defaultPerps,
+    preview?.tab === "predictions" ? defaultPredictions : preview?.tab === "rip" ? defaultRip : defaultPerps,
   );
   const hidden = useHidden();
   const kinds = ticketKinds(hidden);
@@ -159,7 +168,7 @@ export function TradeTicket({
   const [strikeId, setStrikeId] = useState<string>();
   const [outcomeKey, setOutcomeKey] = useState<string | undefined>(preview?.outcomeKey);
   const setTab = (next: Tab) => {
-    choose(next === "perps" ? defaultPerps : defaultPredictions);
+    choose(next === "perps" ? defaultPerps : next === "predictions" ? defaultPredictions : defaultRip);
     setEventId(undefined);
     setOutcomeKey(undefined);
   };
@@ -211,6 +220,11 @@ export function TradeTicket({
   const [switched, setSwitched] = useState(false);
   const marketsRef = useRef<HTMLFieldSetElement>(null);
   const marketRing = useIndicator(marketsRef, ".market-chip.on", [market, tab]);
+  const packList = usePackList().packs;
+  const packs = ripFixture?.packs ?? packList;
+  const walletRead = useUsdcBalance(ripFixture ? undefined : wallet?.address, tab === "rip");
+  const walletUsdc = ripFixture?.walletUsdc ?? walletRead.balance;
+  const pickedPack = choice.tab === "rip" && "pack" in choice ? choice.pack : undefined;
 
   useEffect(() => {
     if (previewNow !== undefined) return;
@@ -384,6 +398,33 @@ export function TradeTicket({
     </Button>
   );
 
+  const emailField = capabilities.email ? (
+    <div className="email-field">
+      <div className="email-head">
+        <label className="email-label" htmlFor="ticket-email">
+          Email (optional)
+        </label>
+        <Info label="the email" id="ticket-email-note">
+          Used for one message if the automatic sale fails, and deleted when the Loan closes.
+        </Info>
+      </div>
+      <input
+        id="ticket-email"
+        className="email-input"
+        type="email"
+        inputMode="email"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="you@example.com"
+        value={emailText}
+        disabled={busy}
+        aria-invalid={emailEntry.kind === "bad"}
+        aria-describedby="ticket-email-note"
+        onChange={(e) => setEmailText(e.target.value)}
+      />
+    </div>
+  ) : null;
+
   const amountArea = !canBorrow ? (
     <p className="error" role="alert">
       {cannotBorrow}
@@ -513,7 +554,7 @@ export function TradeTicket({
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
         </button>
-        <h1 className="ticket-title">Trade</h1>
+        <h1 className="ticket-title">Borrow</h1>
       </div>
       <div className="ticket-grid">
         <div className="ticket-card">
@@ -538,9 +579,9 @@ export function TradeTicket({
         <div
           className={`${switched ? "ticket-controls panel-anim" : "ticket-controls"}${chosenTab !== tab ? " panel-out" : ""}`}
         >
-          {kinds.length > 1 ? (
+          {kinds.length > 0 ? (
             <Segmented
-              label="Kind of market"
+              label="What to borrow for"
               value={chosenTab}
               onChange={(t) => {
                 setSwitched(true);
@@ -548,331 +589,335 @@ export function TradeTicket({
               }}
               disabled={busy}
               options={[
-                { value: "perps", label: "Perps" },
-                { value: "predictions", label: "Predictions" },
+                ...kinds.map((kind) => ({ value: kind, label: KIND_LABEL[kind] })),
+                { value: "rip" as const, label: "Rip again" },
               ]}
             />
           ) : null}
 
-          {tab === "perps" ? (
-            <>
-              <fieldset
-                ref={marketsRef}
-                className={marketRing.box ? "market-chips seg-js" : "market-chips"}
-                aria-label="Market"
-              >
-                {marketRing.box ? (
-                  <span
-                    className={marketRing.animate ? "market-ring slide" : "market-ring"}
-                    style={{
-                      transform: `translate(${marketRing.box.x}px, ${marketRing.box.y}px)`,
-                      width: marketRing.box.w,
-                      height: marketRing.box.h,
-                    }}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                {MARKET_KEYS.map((m) => {
-                  const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      aria-pressed={m === market}
-                      className={m === market ? "market-chip on" : "market-chip"}
-                      disabled={busy}
-                      onClick={() => perps && choose({ ...perps, market: m })}
-                    >
-                      <span className="market-name">
-                        <MarketLogo market={m} size={22} />
-                        {m}
-                      </span>
-                      <span className="market-price">
-                        {prices[m] !== undefined ? (
-                          <Num mode="fade" value={formatUsdc(prices[m] as bigint)} />
-                        ) : (
-                          "…"
-                        )}
-                      </span>
-                      {change !== undefined ? (
-                        <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>
-                          {changeText(change)}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </fieldset>
-
-              <Segmented
-                label="Chart range"
-                value={chartRange}
-                onChange={setChartRange}
-                className="range-seg"
-                options={RANGES.map((r) => ({ value: r, label: r }))}
-              />
-              <TicketChart chart={chart} label={`${market} price, ${chartRange}`} />
-            </>
-          ) : null}
-
-          {tab === "perps" || !canBorrow ? amountArea : null}
-
-          {tab === "predictions" && !preview ? (
-            choice.tab === "predictions" && (
-              <PmMarkets
-                fixture={pmFixture?.markets}
-                network={pmFixture?.network}
-                historyFixture={pmFixture?.history}
-                now={Number(now)}
-                amountArea={canBorrow ? amountArea : null}
-                busy={busy}
-                deadlineInfo={deadlineInfo}
-                onBackToPerps={() => setTab("perps")}
-                press={
-                  pressedAt !== undefined && onPressUsed
-                    ? { amount: pressedAt, used: onPressUsed }
-                    : undefined
-                }
-                selection={choice}
-                onSelect={choose}
-                amount={principal}
-                deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
-                fee={summary?.fee}
-                disabled={
-                  busy || !canBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
-                }
-                onBuy={(pm) => {
-                  if (principal !== undefined && summary?.deadline.ok)
-                    onBorrow({
-                      kind: "pm",
-                      pm,
-                      principal,
-                      minDeadline: summary.deadline.deadline,
-                      ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
-                    });
-                }}
-              />
-            )
-          ) : tab === "predictions" ? (
-            <div className={selected ? "predict-split has-event" : "predict-split"}>
-              <PredictionList
-                gapSeconds={gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet")}
-                state={preview?.feed ?? "ready"}
-                choices={choices}
-                now={now}
-                selectedId={eventId}
-                disabled={busy}
-                onSelect={selectEvent}
-                onRetry={() => undefined}
-                onBackToPerps={() => setTab("perps")}
-              />
-              <div className="predict-detail">
-                {selected ? (
-                  <>
-                    <div className="predict-nav">
-                      <Button
-                        variant="quiet"
-                        size="text"
-                        className="predict-back"
-                        disabled={busy}
-                        onClick={() => selectEvent(undefined)}
-                      >
-                        ‹ All events
-                      </Button>
-                      {roundWindow(selected.title) ? (
-                        <span className="predict-window">{roundWindow(selected.title)}</span>
-                      ) : null}
-                    </div>
-                    <PredictionOutcomes
-                      choice={selected}
-                      strikeId={strikeId}
-                      outcomeKey={outcomeKey}
-                      closes={closesIn(selected.closeTime, now)}
-                      disabled={busy}
-                      onStrike={(id) => {
-                        setStrikeId(id);
-                        setOutcomeKey(undefined);
-                      }}
-                      onOutcome={(key) => {
-                        if (eventMode(selected) === "strikes")
-                          setStrikeId(key.slice(0, key.lastIndexOf(":")));
-                        setOutcomeKey(key);
-                      }}
-                    />
-                    {chosen && canBorrow ? amountArea : null}
-                    <div className="predict-receipt" aria-live="polite">
-                      <p className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}>
-                        {quoting ? (
-                          <>
-                            <span className="visually-hidden" role="status">
-                              Getting the exact figures
-                            </span>
-                            <SkLine width="10em" />
-                          </>
-                        ) : figures && chosen ? (
-                          <BetPayout
-                            label={chosen.label}
-                            shares={figures.contracts}
-                            payout={figures.payout}
-                            minimum={minPayout}
-                            requote
-                            estimate={figures.fee === null}
-                          />
-                        ) : (
-                          `Pick ${outcomesOf(selected, strikeId)
-                            .map((o) => o.label)
-                            .join(" or ")}`
-                        )}
-                      </p>
-                      <p className="receipt-line">
-                        <InfoTail
-                          text={`${
-                            figures && !quoting
-                              ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
-                              : ""
-                          }${
-                            summary?.deadline.ok
-                              ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
-                              : "Too little time left to repay"
-                          }`}
-                        >
-                          {deadlineInfo()}
-                        </InfoTail>
-                      </p>
-                      {!realRoute && chosen && principal !== undefined ? (
-                        <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
-                      ) : null}
-                    </div>
-                  </>
-                ) : (
-                  <p className="predict-note predict-pick">Pick an event to bet on.</p>
-                )}
-              </div>
-            </div>
+          {tab === "rip" ? (
+            <RipAgainPanel
+              buyback={reveal.buyback}
+              limits={limits}
+              packs={packs}
+              from={packs && rippedFrom(packs, reveal.packType || packOf(reveal.card.address))}
+              walletUsdc={walletUsdc}
+              walletUnread={walletUsdc === undefined && walletRead.failed}
+              picked={pickedPack}
+              onPick={(pack) => choose({ tab: "rip", pack })}
+              deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
+              busy={busy}
+              cannotBorrow={cannotBorrow}
+              noTrade={kinds.length === 0}
+              error={error}
+              emailField={emailField}
+              email={
+                emailEntry.kind === "ok" ? emailEntry.email : emailEntry.kind === "bad" ? false : undefined
+              }
+              onRip={onBorrow}
+            />
           ) : (
             <>
-              <Segmented
-                label="Leverage"
-                value={String(leverage)}
-                onChange={(v) => setLeverage(Number(v) as Leverage)}
-                disabled={busy}
-                options={LEVERAGES.map((l) => ({ value: String(l), label: `${l}x` }))}
-              />
-              {perpsTooSmall ? null : (
+              {tab === "perps" ? (
                 <>
-                  <div className="stat-row">
-                    <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
-                    <Tile
-                      label="Entry price"
-                      loading={price === undefined}
-                      value={price !== undefined ? formatUsdc(price) : ""}
-                    />
-                    <Tile
-                      label="Liquidation price"
-                      loading={!(quote && quoteShort)}
-                      value={
-                        quote && quoteShort ? (
-                          <span className="liq-pair">
-                            <span>Long {formatUsdc(quote.liquidation)}</span>
-                            <span>Short {formatUsdc(quoteShort.liquidation)}</span>
+                  <fieldset
+                    ref={marketsRef}
+                    className={marketRing.box ? "market-chips seg-js" : "market-chips"}
+                    aria-label="Market"
+                  >
+                    {marketRing.box ? (
+                      <span
+                        className={marketRing.animate ? "market-ring slide" : "market-ring"}
+                        style={{
+                          transform: `translate(${marketRing.box.x}px, ${marketRing.box.y}px)`,
+                          width: marketRing.box.w,
+                          height: marketRing.box.h,
+                        }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    {MARKET_KEYS.map((m) => {
+                      const change = stats[m] ? statsChange(stats[m] as Stats) : undefined;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={m === market}
+                          className={m === market ? "market-chip on" : "market-chip"}
+                          disabled={busy}
+                          onClick={() => perps && choose({ ...perps, market: m })}
+                        >
+                          <span className="market-name">
+                            <MarketLogo market={m} size={22} />
+                            {m}
                           </span>
-                        ) : (
-                          "—"
-                        )
-                      }
-                    />
-                    <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
-                    <Tile
-                      label="Repay by"
-                      info={deadlineInfo()}
-                      wide
-                      value={
-                        summary?.deadline.ok
-                          ? formatDeadline(summary.deadline.deadline)
-                          : "Too little time left"
-                      }
-                      chip={
-                        summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
-                      }
-                    />
+                          <span className="market-price">
+                            {prices[m] !== undefined ? (
+                              <Num mode="fade" value={formatUsdc(prices[m] as bigint)} />
+                            ) : (
+                              "…"
+                            )}
+                          </span>
+                          {change !== undefined ? (
+                            <span className={`market-change tone-${change < 0 ? "loss" : "profit"}`}>
+                              {changeText(change)}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </fieldset>
+
+                  <Segmented
+                    label="Chart range"
+                    value={chartRange}
+                    onChange={setChartRange}
+                    className="range-seg"
+                    options={RANGES.map((r) => ({ value: r, label: r }))}
+                  />
+                  <TicketChart chart={chart} label={`${market} price, ${chartRange}`} />
+                </>
+              ) : null}
+
+              {tab === "perps" || !canBorrow ? amountArea : null}
+
+              {tab === "predictions" && !preview ? (
+                choice.tab === "predictions" && (
+                  <PmMarkets
+                    fixture={pmFixture?.markets}
+                    network={pmFixture?.network}
+                    historyFixture={pmFixture?.history}
+                    now={Number(now)}
+                    amountArea={canBorrow ? amountArea : null}
+                    busy={busy}
+                    deadlineInfo={deadlineInfo}
+                    onBackToPerps={() => setTab("perps")}
+                    press={
+                      pressedAt !== undefined && onPressUsed
+                        ? { amount: pressedAt, used: onPressUsed }
+                        : undefined
+                    }
+                    selection={choice}
+                    onSelect={choose}
+                    amount={principal}
+                    deadline={loanDeadline.ok ? loanDeadline.deadline : undefined}
+                    fee={summary?.fee}
+                    disabled={
+                      busy || !canBorrow || !inRange || emailEntry.kind === "bad" || !summary?.deadline.ok
+                    }
+                    onBuy={(pm) => {
+                      if (principal !== undefined && summary?.deadline.ok)
+                        onBorrow({
+                          kind: "pm",
+                          pm,
+                          principal,
+                          minDeadline: summary.deadline.deadline,
+                          ...(emailEntry.kind === "ok" ? { email: emailEntry.email } : {}),
+                        });
+                    }}
+                  />
+                )
+              ) : tab === "predictions" ? (
+                <div className={selected ? "predict-split has-event" : "predict-split"}>
+                  <PredictionList
+                    gapSeconds={gapSecondsFor(NETWORK === "mainnet" ? "mainnet" : "devnet")}
+                    state={preview?.feed ?? "ready"}
+                    choices={choices}
+                    now={now}
+                    selectedId={eventId}
+                    disabled={busy}
+                    onSelect={selectEvent}
+                    onRetry={() => undefined}
+                    onBackToPerps={() => setTab("perps")}
+                  />
+                  <div className="predict-detail">
+                    {selected ? (
+                      <>
+                        <div className="predict-nav">
+                          <Button
+                            variant="quiet"
+                            size="text"
+                            className="predict-back"
+                            disabled={busy}
+                            onClick={() => selectEvent(undefined)}
+                          >
+                            ‹ All events
+                          </Button>
+                          {roundWindow(selected.title) ? (
+                            <span className="predict-window">{roundWindow(selected.title)}</span>
+                          ) : null}
+                        </div>
+                        <PredictionOutcomes
+                          choice={selected}
+                          strikeId={strikeId}
+                          outcomeKey={outcomeKey}
+                          closes={closesIn(selected.closeTime, now)}
+                          disabled={busy}
+                          onStrike={(id) => {
+                            setStrikeId(id);
+                            setOutcomeKey(undefined);
+                          }}
+                          onOutcome={(key) => {
+                            if (eventMode(selected) === "strikes")
+                              setStrikeId(key.slice(0, key.lastIndexOf(":")));
+                            setOutcomeKey(key);
+                          }}
+                        />
+                        {chosen && canBorrow ? amountArea : null}
+                        <div className="predict-receipt" aria-live="polite">
+                          <p
+                            className={figures && chosen && !quoting ? "receipt-big" : "receipt-big waiting"}
+                          >
+                            {quoting ? (
+                              <>
+                                <span className="visually-hidden" role="status">
+                                  Getting the exact figures
+                                </span>
+                                <SkLine width="10em" />
+                              </>
+                            ) : figures && chosen ? (
+                              <BetPayout
+                                label={chosen.label}
+                                shares={figures.contracts}
+                                payout={figures.payout}
+                                minimum={minPayout}
+                                requote
+                                estimate={figures.fee === null}
+                              />
+                            ) : (
+                              `Pick ${outcomesOf(selected, strikeId)
+                                .map((o) => o.label)
+                                .join(" or ")}`
+                            )}
+                          </p>
+                          <p className="receipt-line">
+                            <InfoTail
+                              text={`${
+                                figures && !quoting
+                                  ? `Fee ${figures.fee != null ? formatUsdc(figures.fee) : "shown before you approve"} · `
+                                  : ""
+                              }${
+                                summary?.deadline.ok
+                                  ? `Repay by ${formatDeadline(summary.deadline.deadline)}`
+                                  : "Too little time left to repay"
+                              }`}
+                            >
+                              {deadlineInfo()}
+                            </InfoTail>
+                          </p>
+                          {!realRoute && chosen && principal !== undefined ? (
+                            <p className="sim-note">{simulatedTicketNote("bet", formatUsdc(principal))}</p>
+                          ) : null}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="predict-note predict-pick">Pick an event to bet on.</p>
+                    )}
                   </div>
-                  {NETWORK === "mainnet" ? (
-                    <PhoenixTradeNote status={phoenix.status} solPrice={phoenix.solPrice} />
-                  ) : principal !== undefined ? (
-                    <p className="sim-note">{simulatedTicketNote("trade", formatUsdc(principal))}</p>
-                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <Segmented
+                    label="Leverage"
+                    value={String(leverage)}
+                    onChange={(v) => setLeverage(Number(v) as Leverage)}
+                    disabled={busy}
+                    options={LEVERAGES.map((l) => ({ value: String(l), label: `${l}x` }))}
+                  />
+                  {perpsTooSmall ? null : (
+                    <>
+                      <div className="stat-row">
+                        <Tile label="Size" value={summary ? formatUsdc(summary.position) : "—"} />
+                        <Tile
+                          label="Entry price"
+                          loading={price === undefined}
+                          value={price !== undefined ? formatUsdc(price) : ""}
+                        />
+                        <Tile
+                          label="Liquidation price"
+                          loading={!(quote && quoteShort)}
+                          value={
+                            quote && quoteShort ? (
+                              <span className="liq-pair">
+                                <span>Long {formatUsdc(quote.liquidation)}</span>
+                                <span>Short {formatUsdc(quoteShort.liquidation)}</span>
+                              </span>
+                            ) : (
+                              "—"
+                            )
+                          }
+                        />
+                        <Tile label="Fee" value={summary ? formatOwed(summary.fee) : "—"} />
+                        <Tile
+                          label="Repay by"
+                          info={deadlineInfo()}
+                          wide
+                          value={
+                            summary?.deadline.ok
+                              ? formatDeadline(summary.deadline.deadline)
+                              : "Too little time left"
+                          }
+                          chip={
+                            summary?.deadline.ok ? formatTimeLeft(summary.deadline.deadline - now) : undefined
+                          }
+                        />
+                      </div>
+                      {NETWORK === "mainnet" ? (
+                        <PhoenixTradeNote status={phoenix.status} solPrice={phoenix.solPrice} />
+                      ) : principal !== undefined ? (
+                        <p className="sim-note">{simulatedTicketNote("trade", formatUsdc(principal))}</p>
+                      ) : null}
+                    </>
+                  )}
                 </>
               )}
+              {emailField}
+              {tab === "predictions" && !preview ? (
+                error && (
+                  <p className="error" role="alert">
+                    {error}
+                  </p>
+                )
+              ) : perpsTooSmall && !error ? null : (
+                <PinnedBar className="ticket-bar">
+                  {error ? (
+                    <p className="error" role="alert">
+                      {error}
+                    </p>
+                  ) : null}
+                  {perpsTooSmall ? null : tab === "perps" ? (
+                    <div className="ticket-actions">
+                      <Segmented
+                        label="Trade side"
+                        value={perps?.side ?? "long"}
+                        onChange={(side) => choose({ tab: "perps", market, side })}
+                        disabled={busy}
+                        options={[
+                          { value: "long", label: "Long" },
+                          { value: "short", label: "Short" },
+                        ]}
+                      />
+                      <Button
+                        variant={perps?.side === "short" ? "down" : "up"}
+                        disabled={!canAct || !perps}
+                        onClick={() => perps && start(perps.side)}
+                      >
+                        Open {perps?.side === "short" ? "short" : "long"}
+                      </Button>
+                    </div>
+                  ) : selected ? (
+                    <div className="ticket-actions single">{betButton}</div>
+                  ) : choices.length > 0 ? (
+                    <p className="predict-note predict-choose">Choose an event</p>
+                  ) : null}
+                </PinnedBar>
+              )}
             </>
-          )}
-          {capabilities.email ? (
-            <div className="email-field">
-              <div className="email-head">
-                <label className="email-label" htmlFor="ticket-email">
-                  Email (optional)
-                </label>
-                <Info label="the email" id="ticket-email-note">
-                  Used for one message if the automatic sale fails, and deleted when the Loan closes.
-                </Info>
-              </div>
-              <input
-                id="ticket-email"
-                className="email-input"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="you@example.com"
-                value={emailText}
-                disabled={busy}
-                aria-invalid={emailEntry.kind === "bad"}
-                aria-describedby="ticket-email-note"
-                onChange={(e) => setEmailText(e.target.value)}
-              />
-            </div>
-          ) : null}
-          {tab === "predictions" && !preview ? (
-            error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )
-          ) : perpsTooSmall && !error ? null : (
-            <PinnedBar className="ticket-bar">
-              {error ? (
-                <p className="error" role="alert">
-                  {error}
-                </p>
-              ) : null}
-              {perpsTooSmall ? null : tab === "perps" ? (
-                <div className="ticket-actions">
-                  <Segmented
-                    label="Trade side"
-                    value={perps?.side ?? "long"}
-                    onChange={(side) => choose({ tab: "perps", market, side })}
-                    disabled={busy}
-                    options={[
-                      { value: "long", label: "Long" },
-                      { value: "short", label: "Short" },
-                    ]}
-                  />
-                  <Button
-                    variant={perps?.side === "short" ? "down" : "up"}
-                    disabled={!canAct || !perps}
-                    onClick={() => perps && start(perps.side)}
-                  >
-                    Open {perps?.side === "short" ? "short" : "long"}
-                  </Button>
-                </div>
-              ) : selected ? (
-                <div className="ticket-actions single">{betButton}</div>
-              ) : choices.length > 0 ? (
-                <p className="predict-note predict-choose">Choose an event</p>
-              ) : null}
-            </PinnedBar>
           )}
         </div>
       </div>
     </div>
   );
 }
+
+const KIND_LABEL = { perps: "Perps", predictions: "Predictions" } as const;

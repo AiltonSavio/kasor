@@ -39,7 +39,15 @@ export type LooseBetRow = Base & {
   status: string;
   over: boolean;
 };
-export type OwnedRow = Base & { kind: "owned"; grade?: string; windowEndsAt?: Date; status?: string };
+export type OwnedRow = Base & {
+  kind: "owned";
+  grade?: string;
+  windowEndsAt?: Date;
+  status?: string;
+  /** A drawn Loan with no trade or bet on it, such as one that paid for another pack: what it asks back, and by when. */
+  owed?: bigint;
+  deadline?: bigint;
+};
 type Spark = { spark?: number[] };
 export type YoursRow = PerpRow | BetRow | LooseBetRow | OwnedRow;
 
@@ -93,7 +101,9 @@ export function buildSections(rows: YoursRow[]): { sections: Section[]; totals: 
     totals.cards += r.value;
     if (r.kind === "loose-bet") {
       if (!r.over) totals.positions += r.pnl ?? 0n;
-    } else if (r.kind !== "owned") {
+    } else if (r.kind === "owned") {
+      if (r.owed !== undefined) totals.owed += owedToTheCent(r.owed);
+    } else {
       totals.owed += owedToTheCent(r.owed);
       if (!(r.kind === "bet" && r.practiceResult)) totals.positions += r.pnl ?? 0n;
     }

@@ -6,7 +6,7 @@ import { Skeleton, SkLine } from "./Skeletons";
 
 /**
  * The trade ticket's shape while its limits load: the Card stays where the ticket will hold it, and the controls are
- * drawn as placeholders, so the hand-off from "Borrow and trade" is the ticket arriving, not a line of text.
+ * drawn as placeholders, so the hand-off from the Card's Borrow is the ticket arriving, not a line of text.
  */
 export function TicketSkeleton({ reveal, selection }: { reveal: Reveal; selection?: TicketSelection }) {
   const { address, imageUrl, name } = reveal.card;

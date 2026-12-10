@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { formatDeadline } from "@/lib/borrow";
 import { WINDOW_SECS } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
 import { formatOwed, formatUsdc } from "@/lib/money";
@@ -9,6 +10,7 @@ import { readOwnedSort, saveOwnedSort } from "@/lib/ownedSort";
 import { pnlText, positionState, positionWord } from "@/lib/position";
 import { preloadCard, preloadScreen } from "@/lib/preload";
 import { betPath, cardPath } from "@/lib/routes";
+import type { Run } from "@/lib/yoursRuns";
 import {
   type BetRow,
   buildSections,
@@ -161,7 +163,11 @@ function Owned({ row }: { row: OwnedRow }) {
       sub={
         <span className="yours-owned-sub">
           {row.grade ? <span className="grade-badge">{row.grade}</span> : null}
-          <span className="yours-state">{row.status ?? "Kept"}</span>
+          <span className="yours-state">
+            {row.owed !== undefined
+              ? `Repay ${formatOwed(row.owed)}${row.deadline !== undefined ? ` by ${formatDeadline(row.deadline)}` : ""}`
+              : (row.status ?? "Kept")}
+          </span>
         </span>
       }
       tag={
@@ -189,8 +195,11 @@ function SortControl({ sort, onSort }: { sort: OwnedSort; onSort: (sort: OwnedSo
   );
 }
 
-export function YoursList({ rows, now }: { rows: YoursRow[]; now: bigint }) {
+export function YoursList({ rows: all, now, runs = [] }: { rows: YoursRow[]; now: bigint; runs?: Run[] }) {
+  const inRun = new Set(runs.flatMap((run) => [run.loanCard, ...run.ripped]));
+  const rows = all.filter((r) => r.kind === "loose-bet" || !inRun.has(r.card));
   const { sections } = buildSections(rows);
+  const owned = (card: string) => all.find((r): r is OwnedRow => r.kind === "owned" && r.card === card);
   const [sort, setSort] = useState<OwnedSort>("newest");
   useEffect(() => setSort(readOwnedSort()), []);
   const choose = (next: OwnedSort) => {
@@ -199,6 +208,28 @@ export function YoursList({ rows, now }: { rows: YoursRow[]; now: bigint }) {
   };
   return (
     <>
+      {runs.map((run) => {
+        const loan = owned(run.loanCard);
+        const ripped = run.ripped.flatMap((card) => {
+          const row = owned(card);
+          return row ? [{ ...row, status: "Yours, no Loan" }] : [];
+        });
+        if (!loan) return null;
+        const id = `sec-run-${run.loanCard}`;
+        return (
+          <section key={id} className="yours-section yours-run" aria-labelledby={id}>
+            <h2 id={id} className="yours-heading">
+              Run · {1 + ripped.length} packs
+            </h2>
+            <ul className="yours-card">
+              <Owned row={loan} />
+              {ripped.map((row) => (
+                <Owned key={row.card} row={row} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
       {sections.map((section) => {
         const owned = section.key === "owned";
         const shown = owned

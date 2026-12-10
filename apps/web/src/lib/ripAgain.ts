@@ -1,6 +1,7 @@
 import { type DrawBinding, drawFee } from "@kasor/sdk";
 import { drawLimit, type Limits, tooLittleToBorrow } from "./borrow";
 import { formatCents, formatOwedCents } from "./money";
+import type { Pack } from "./packs";
 
 export type RipAgainOffer = {
   ok: true;
@@ -66,4 +67,47 @@ export function noOfferWords(no: NoRipAgain): string {
     return `Your Card can borrow ${formatCents(no.borrow)} towards this pack${why}. Add ${formatOwedCents(no.short)} to your wallet to rip it.`;
   }
   return tooLittleToBorrow(no.reason === "pool-short" ? "pool" : "card", formatCents(no.smallest));
+}
+
+const SHOWN = 3;
+
+/** The packs Rip again shows a Card: the cheapest of the franchise it was pulled from, or of all packs when that is not known. */
+export function ripAgainPacks(packs: readonly Pack[], from: Pack | undefined): Pack[] {
+  const own = from ? packs.filter((p) => p.category.id === from.category.id) : [];
+  return [...(own.length > 0 ? own : packs)].sort((a, b) => a.price - b.price).slice(0, SHOWN);
+}
+
+export type RipAgainRow = { pack: Pack; price: bigint; offer: RipAgainOffer | NoRipAgain };
+
+/** Each pack with its price in USDC base units and what the Card offers towards it. */
+export function ripAgainRows(input: {
+  packs: readonly Pack[];
+  buyback: bigint;
+  limits: Limits;
+  walletUsdc: bigint;
+}): RipAgainRow[] {
+  return input.packs.map((pack) => {
+    const price = BigInt(Math.round(pack.price * 1_000_000));
+    const inStock = pack.tiers.some((t) => t.stock > 0);
+    return { pack, price, offer: ripAgainOffer({ ...input, pack: { price, inStock } }) };
+  });
+}
+
+/** The line under a pack's tile. */
+export function tileLine(offer: RipAgainOffer | NoRipAgain): string {
+  if (offer.ok) return offer.topUp === 0n ? "Fully covered" : `${formatCents(offer.topUp)} from your wallet`;
+  if (offer.reason === "wallet-short") return `Add ${formatOwedCents(offer.short)} to your wallet`;
+  if (offer.reason === "empty") return "Sold out";
+  if (offer.reason === "pack-below-smallest") return "Below the smallest Loan";
+  return "Not offered";
+}
+
+/** The pack Rip again starts on: the one asked for, else the pack the Card came from, else the first the Card can rip. */
+export function startingPack(
+  rows: readonly RipAgainRow[],
+  asked?: string,
+  from?: string,
+): string | undefined {
+  const offered = rows.filter((r) => r.offer.ok).map((r) => r.pack.code);
+  return [asked, from, offered[0]].find((code) => code !== undefined && offered.includes(code));
 }

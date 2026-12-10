@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { footerGroups } from "../src/lib/footer";
 import { hiddenOn } from "../src/lib/hidden";
 import { navItems } from "../src/lib/navigation";
-import { offeredSelection, ticketKinds, ticketOffered } from "../src/lib/offers";
-import { defaultPerps, defaultPredictions } from "../src/lib/ticketAddress";
+import { borrowUses, offeredSelection, ticketKinds } from "../src/lib/offers";
+import { defaultPerps, defaultPredictions, defaultRip } from "../src/lib/ticketAddress";
 
 const page = (hide: string | null) => ({ getAttribute: () => hide });
 
@@ -71,14 +71,25 @@ describe("where perps trades are hidden", () => {
   });
 });
 
-describe("whether a ticket can open", () => {
-  it("refuses a trade only when no kind is left to trade, and always opens a seat", () => {
-    const none = ["perps", "predictions"] as const;
-    expect(ticketOffered([...none])).toBe(false);
-    expect(ticketOffered([...none], "perps")).toBe(false);
-    expect(ticketOffered([...none], "predictions")).toBe(false);
-    expect(ticketOffered([...none], "seat")).toBe(true);
-    expect(ticketOffered(["perps"])).toBe(true);
-    expect(ticketOffered([])).toBe(true);
+describe("where no kind of trade is left (Canada and the UK on mainnet)", () => {
+  const none = ["perps", "predictions"] as const;
+
+  it("the Borrow sheet opens on Rip again, whatever trade the address asked for", () => {
+    expect(ticketKinds([...none])).toEqual([]);
+    expect(offeredSelection(defaultPerps, [...none])).toEqual(defaultRip);
+    expect(offeredSelection({ tab: "predictions", market: "x", side: "no" }, [...none])).toEqual(defaultRip);
+    expect(offeredSelection({ tab: "rip", pack: "pokemon_25" }, [...none])).toEqual({
+      tab: "rip",
+      pack: "pokemon_25",
+    });
+  });
+});
+
+describe("what the Card's Borrow button says it is for", () => {
+  it("names each use left to the visitor, Rip again always last", () => {
+    expect(borrowUses([])).toBe("to trade, bet or rip again");
+    expect(borrowUses(["predictions"])).toBe("to trade or rip again");
+    expect(borrowUses(["perps"])).toBe("to bet or rip again");
+    expect(borrowUses(["perps", "predictions"])).toBe("to rip again");
   });
 });

@@ -144,7 +144,7 @@ const show = async () => {
   await flush();
 };
 const startBorrow = async (button = "Long") => {
-  await press(/^(Borrow and trade|Borrow against it)/);
+  await press(/^(BorrowUp to|Borrow against it)/);
   await press(button);
 };
 
@@ -291,8 +291,8 @@ it("keeps the allowance refusal on the Reveal when the Player goes back, with Ke
   await press("Back");
   const buttons = [...host.querySelectorAll("button")];
   expect(text()).toContain(message);
-  expect(text()).not.toMatch(/Borrow up to \$/);
-  expect(buttons.find((b) => b.textContent?.startsWith("Borrow and trade"))?.disabled).toBe(true);
+  expect(text()).not.toMatch(/Up to \$/);
+  expect(buttons.find((b) => b.textContent?.startsWith("Borrow"))?.disabled).toBe(true);
   expect(buttons.find((b) => b.textContent === "Keep")?.disabled).toBe(false);
   expect(buttons.find((b) => b.textContent?.startsWith("Sell for"))?.disabled).toBe(false);
 });

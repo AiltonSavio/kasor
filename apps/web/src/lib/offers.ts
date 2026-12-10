@@ -1,28 +1,31 @@
 import type { Hidden } from "./hidden";
-import { defaultPerps, defaultPredictions, type TicketSelection } from "./ticketAddress";
+import { defaultPerps, defaultPredictions, defaultRip, type TicketSelection } from "./ticketAddress";
 
 export type TicketKind = "perps" | "predictions";
 
 const KINDS: TicketKind[] = ["perps", "predictions"];
 
-/** Said on a Card where the visitor's country and the network leave no kind to trade with a Loan. */
+/** Said on Rip again where the visitor's country and the network leave no kind to trade with a Loan. */
 export const NO_TRADE_OFFERED = "Borrowing to trade is not offered in your country.";
 
 export function ticketKinds(hidden: Hidden[]): TicketKind[] {
   return KINDS.filter((kind) => !hidden.includes(kind));
 }
 
-/** Whether a ticket can open: a trade (the default) needs a kind left to trade; any other ticket, a seat, always can. */
-export function ticketOffered(hidden: Hidden[], tab?: TicketSelection["tab"]): boolean {
-  const trade = tab === undefined || KINDS.some((kind) => kind === tab);
-  return !trade || ticketKinds(hidden).length > 0;
+const USES: Record<TicketKind, string> = { perps: "trade", predictions: "bet" };
+
+/** What a Card's Borrow is for, as its button says it: the kinds of trade left, then Rip again, which is always offered. */
+export function borrowUses(hidden: Hidden[]): string {
+  const uses = [...ticketKinds(hidden).map((kind) => USES[kind]), "rip again"];
+  return `to ${uses.length === 1 ? uses[0] : `${uses.slice(0, -1).join(", ")} or ${uses.at(-1)}`}`;
 }
 
-/** The selection a visitor is offered: the one asked for, or the other kind's start when theirs is hidden. */
+/** The selection a visitor is offered: the one asked for, or the other kind's start when theirs is hidden, or Rip again when no kind is left. */
 export function offeredSelection<S extends TicketSelection>(
   selection: S,
   hidden: Hidden[],
-): S | typeof defaultPerps | typeof defaultPredictions {
+): S | typeof defaultPerps | typeof defaultPredictions | typeof defaultRip {
   if (!hidden.some((h) => h === selection.tab)) return selection;
-  return selection.tab === "predictions" ? defaultPerps : defaultPredictions;
+  const other = ticketKinds(hidden)[0];
+  return other === "perps" ? defaultPerps : other === "predictions" ? defaultPredictions : defaultRip;
 }

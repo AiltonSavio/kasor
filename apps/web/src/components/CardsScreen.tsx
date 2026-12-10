@@ -27,6 +27,7 @@ import { HOME } from "@/lib/routes";
 import { readSalePayout } from "@/lib/salePayout";
 import { fetchMarketPrice, isFilled, loadTrade, markTrade } from "@/lib/trade";
 import { useCardNames } from "@/lib/useCardNames";
+import { runsOf } from "@/lib/yoursRuns";
 import { buildSections, type YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import { Button } from "./Button";
@@ -300,6 +301,7 @@ export function CardsScreen() {
           ...base,
           kind: "owned",
           status: held ? "Held, nothing borrowed" : "On loan",
+          ...(held ? {} : { owed: item.loan.principal + item.loan.fee, deadline: item.loan.deadline }),
           grade: GRADE.exec(item.card.name)?.[0],
           windowEndsAt: held && item.buyback?.available ? item.buyback.expiresAt : undefined,
         });
@@ -388,6 +390,12 @@ export function CardsScreen() {
     };
   }, [wallet, sales, client]);
 
+  const runs = runsOf(
+    purchases ?? [],
+    (yours?.loans ?? [])
+      .filter((l) => l.loan.state === "drawn")
+      .map((l) => ({ card: l.card.address, loanNumber: l.loan.loanNumber })),
+  );
   const nameOf = useCardNames(rows);
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
   const { sections, totals } = buildSections(rows);
@@ -471,7 +479,7 @@ export function CardsScreen() {
             </div>
             {fromPacks}
             <div className="content-in" data-last-visit={fromLastVisit || undefined}>
-              <YoursList rows={named} now={nowSeconds} />
+              <YoursList rows={named} now={nowSeconds} runs={runs} />
             </div>
             {sold.length > 0 ? (
               <section className="yours-section" aria-labelledby="sec-sold">

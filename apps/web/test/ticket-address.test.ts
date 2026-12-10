@@ -26,6 +26,15 @@ describe("the Borrow ticket address", () => {
   it("remembers an opened market before a side is chosen", () => {
     roundTrip({ tab: "predictions", market: pm });
   });
+  it("remembers Rip again and the pack picked", () => {
+    roundTrip({ tab: "rip", pack: "eipokemon_50" });
+  });
+  it("opens Rip again before a pack is picked", () => {
+    roundTrip({ tab: "rip" });
+  });
+  it("opens Rip again with no pack when the pack named cannot be a pack's code", () => {
+    expect(parse("tab=rip&pack=no%20such%20pack!")).toEqual({ tab: "rip" });
+  });
   it("remembers a Pack Split seat: the split and the answer", () => {
     roundTrip({ tab: "seat", split: "EPUwTH2ZB1Tnr4uCnNtbMHztFyXbqBetvPzXian4pYmE", answer: 1 });
   });

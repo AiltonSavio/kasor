@@ -31,18 +31,18 @@ const buttons = (html: string) =>
 describe("right after a rip the Card offers three choices", () => {
   const props = { reveal, canAct: true, onSell: () => {}, onBorrow: () => {}, onKeep: () => {} };
 
-  it("Keep, Sell and Borrow and trade", () => {
+  it("Keep, Sell and Borrow", () => {
     const labels = buttons(renderToStaticMarkup(withData(<OwnedScreen {...props} justRipped />)));
     expect(labels.some((l) => l === "Keep")).toBe(true);
     expect(labels.some((l) => l?.startsWith("Sell for"))).toBe(true);
-    expect(labels.some((l) => l?.startsWith("Borrow and trade"))).toBe(true);
+    expect(labels.some((l) => l?.startsWith("Borrow"))).toBe(true);
   });
 
   it("a Card opened later from Your Cards keeps its two actions, without Keep", () => {
     const labels = buttons(renderToStaticMarkup(withData(<OwnedScreen {...props} />)));
     expect(labels.some((l) => l === "Keep")).toBe(false);
     expect(labels.some((l) => l?.startsWith("Sell for"))).toBe(true);
-    expect(labels.some((l) => l?.startsWith("Borrow and trade"))).toBe(true);
+    expect(labels.some((l) => l?.startsWith("Borrow"))).toBe(true);
   });
 
   it("Keep is not offered where no Keep is wired (nothing to confirm)", () => {

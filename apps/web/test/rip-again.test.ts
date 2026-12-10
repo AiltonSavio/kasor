@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { NETWORKS } from "../src/lib/config";
-import { noOfferWords, ripAgainOffer } from "../src/lib/ripAgain";
+import { CATEGORIES, type Pack } from "../src/lib/packs";
+import {
+  noOfferWords,
+  ripAgainOffer,
+  ripAgainPacks,
+  ripAgainRows,
+  startingPack,
+  tileLine,
+} from "../src/lib/ripAgain";
 
 const usdc = (dollars: number) => BigInt(Math.round(dollars * 1_000_000));
 const PACK_25 = { price: usdc(25), inStock: true };
@@ -138,5 +146,75 @@ describe("why a Card offers no pack, in plain words", () => {
     expect(noOfferWords({ ok: false, reason: "pack-below-smallest", smallest: usdc(30) })).toBe(
       "This pack costs less than the smallest amount to borrow, $30.00.",
     );
+  });
+});
+
+const category = (id: string) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[0];
+const pack = (code: string, price: number, franchise = "pokemon", stock = 10): Pack => ({
+  code,
+  name: code,
+  category: category(franchise),
+  price,
+  buybackPct: 0.85,
+  isPublic: true,
+  tiers: [{ key: "common", odds: 1, from: 0, to: price, stock }],
+});
+const LIST = [
+  pack("pokemon_1000", 1000),
+  pack("onepiece_25", 25, "onepiece"),
+  pack("pokemon_50", 50),
+  pack("pokemon_25", 25),
+  pack("eipokemon_100", 100),
+  pack("onepiece_50", 50, "onepiece"),
+];
+
+describe("the packs Rip again shows", () => {
+  it("are the three cheapest of the franchise the Card was pulled from", () => {
+    expect(ripAgainPacks(LIST, LIST[3]).map((p) => p.code)).toEqual([
+      "pokemon_25",
+      "pokemon_50",
+      "eipokemon_100",
+    ]);
+    expect(ripAgainPacks(LIST, LIST[1]).map((p) => p.code)).toEqual(["onepiece_25", "onepiece_50"]);
+  });
+
+  it("are the three cheapest of all when the Card's pack is not known", () => {
+    expect(ripAgainPacks(LIST, undefined).map((p) => p.code)).toEqual([
+      "onepiece_25",
+      "pokemon_25",
+      "pokemon_50",
+    ]);
+  });
+});
+
+describe("each pack's tile on Rip again", () => {
+  const rows = (walletUsdc: bigint, buyback = usdc(38)) =>
+    ripAgainRows({ packs: ripAgainPacks(LIST, LIST[3]), buyback, limits: SPEC_LIMITS, walletUsdc });
+
+  it("says a pack the Card covers is fully covered, and what the wallet adds to one it does not", () => {
+    expect(rows(usdc(40)).map((r) => tileLine(r.offer))).toEqual([
+      "Fully covered",
+      "$15.80 from your wallet",
+      "Add $25.80 to your wallet",
+    ]);
+  });
+
+  it("says a pack with no stock left is sold out", () => {
+    const [row] = ripAgainRows({
+      packs: [pack("pokemon_25", 25, "pokemon", 0)],
+      buyback: usdc(38),
+      limits: SPEC_LIMITS,
+      walletUsdc: 0n,
+    });
+    expect(tileLine(row.offer)).toBe("Sold out");
+  });
+
+  it("starts on the pack asked for, else the pack the Card came from, else the first the Card can rip", () => {
+    const r = rows(usdc(40));
+    expect(startingPack(r, "pokemon_50", "pokemon_25")).toBe("pokemon_50");
+    expect(startingPack(r, undefined, "pokemon_50")).toBe("pokemon_50");
+    expect(startingPack(r, "eipokemon_100", "pokemon_50")).toBe("pokemon_50");
+    expect(startingPack(r, undefined, "onepiece_25")).toBe("pokemon_25");
+    expect(startingPack(rows(0n, usdc(1)), undefined, undefined)).toBeUndefined();
   });
 });

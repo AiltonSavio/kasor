@@ -1,0 +1,153 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TradeTicket } from "../src/components/TradeTicket";
+import { SPEC_LIMITS } from "../src/lib/borrow";
+import type { Reveal } from "../src/lib/flow";
+import type { Hidden } from "../src/lib/hidden";
+import { CATEGORIES, type Pack } from "../src/lib/packs";
+import type { TicketChoice } from "../src/lib/ticketChoice";
+import { createRoot, type Root } from "./helpers/dataRoot";
+
+const hidden = vi.hoisted(() => ({ now: [] as Hidden[] }));
+vi.mock("../src/components/useHidden", () => ({ useHidden: () => hidden.now }));
+
+const usdc = (dollars: number) => BigInt(Math.round(dollars * 1_000_000));
+const pokemon = CATEGORIES.find((c) => c.id === "pokemon") ?? CATEGORIES[0];
+const pack = (code: string, name: string, price: number): Pack => ({
+  code,
+  name,
+  category: pokemon,
+  price,
+  buybackPct: 0.85,
+  isPublic: true,
+  tiers: [{ key: "common", odds: 1, from: 0, to: price, stock: 10 }],
+});
+const PACKS = [
+  pack("pokemon_25", "Pokémon Meadow", 25),
+  pack("pokemon_50", "Pokémon Storm Peak", 50),
+  pack("eipokemon_100", "Pokémon Sea Arch", 100),
+];
+const ana: Reveal = {
+  packType: "pokemon_25",
+  buyback: usdc(38),
+  buybackEndsAt: new Date(Date.now() + 2 * 86_400_000),
+  card: {
+    address: "So11111111111111111111111111111111111111112",
+    name: "Glimmer Otter",
+    imageUrl: "/x.webp",
+    insuredValue: 45,
+    rarity: "Common",
+  },
+};
+
+let root: Root;
+let host: HTMLDivElement;
+const text = () => host.textContent ?? "";
+const button = (label: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === label);
+const tile = (name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>(".rip-pack")].find((b) =>
+    b.querySelector(".rip-pack-name")?.textContent?.startsWith(name),
+  );
+const ripButton = () => host.querySelector<HTMLButtonElement>(".ticket-bar button");
+const show = async ({ walletUsdc, buyback = usdc(38) }: { walletUsdc: bigint; buyback?: bigint }) => {
+  const onBorrow = vi.fn<(choice: TicketChoice) => void>();
+  await act(async () =>
+    root.render(
+      <TradeTicket
+        reveal={{ ...ana, buyback }}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        onBorrow={onBorrow}
+        onBack={() => {}}
+        preview={{ tab: "rip", feed: "ready", choices: [] }}
+        ripFixture={{ packs: PACKS, walletUsdc }}
+      />,
+    ),
+  );
+  return onBorrow;
+};
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({})),
+  );
+  hidden.now = [];
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+describe("Rip again on the Borrow sheet", () => {
+  it("Ana's $38 Card rips the $25 pack it came from in full: borrow $25.00, fee $0.25, repay $25.25", async () => {
+    const onBorrow = await show({ walletUsdc: usdc(40) });
+    expect(button("Rip again")?.getAttribute("aria-pressed")).toBe("true");
+    expect(text()).toContain("Fully covered");
+    expect(text()).toContain("$15.80 from your wallet");
+    expect(text()).toContain("Add $25.80 to your wallet");
+    expect(text()).toMatch(/Borrow\$25\.00/);
+    expect(text()).not.toContain("From your wallet");
+    expect(text()).toMatch(/Fee\$0\.25/);
+    expect(text()).toMatch(/Repay\$25\.25 by /);
+    expect(text()).toContain("The most you can lose is this Card.");
+    await act(async () => button("Rip again · $25")?.click());
+    expect(onBorrow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "pack",
+        principal: usdc(25),
+        pack: { code: "pokemon_25", price: usdc(25), name: "Pokémon Meadow" },
+      }),
+    );
+  });
+
+  it("picking the $50 pack borrows the Card's most, $34.20, with $15.80 from the wallet", async () => {
+    const onBorrow = await show({ walletUsdc: usdc(40) });
+    await act(async () => tile("Pokémon Storm Peak")?.click());
+    expect(text()).toMatch(/Borrow\$34\.20/);
+    expect(text()).toMatch(/From your wallet\$15\.80/);
+    await act(async () => button("Rip again · $50")?.click());
+    expect(onBorrow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "pack",
+        principal: usdc(34.2),
+        pack: expect.objectContaining({ price: usdc(50) }),
+      }),
+    );
+  });
+
+  it("a pack the wallet cannot top up cannot be picked", async () => {
+    await show({ walletUsdc: usdc(40) });
+    expect(tile("Pokémon Sea Arch")?.disabled).toBe(true);
+  });
+
+  it("a Card below the smallest Loan offers no pack and says why", async () => {
+    const onBorrow = await show({ walletUsdc: 0n, buyback: usdc(0.5) });
+    expect(text()).toMatch(/smallest/i);
+    expect(ripButton()?.disabled).toBe(true);
+    expect(onBorrow).not.toHaveBeenCalled();
+  });
+
+  it("where no kind of trade is offered, Rip again is the whole sheet, with no switch, and says trading is not offered", async () => {
+    hidden.now = ["perps", "predictions"];
+    await show({ walletUsdc: usdc(40) });
+    expect(text()).not.toMatch(/Perps|Predictions/);
+    expect(text()).toContain("Borrowing to trade is not offered in your country.");
+    expect(button("Rip again · $25")?.disabled).toBe(false);
+  });
+
+  it("sits beside Perps and Predictions as the switch's third part", async () => {
+    await show({ walletUsdc: usdc(40) });
+    const options = [...host.querySelectorAll('[aria-label="What to borrow for"] button')].map(
+      (o) => o.textContent,
+    );
+    expect(options).toEqual(["Perps", "Predictions", "Rip again"]);
+  });
+});

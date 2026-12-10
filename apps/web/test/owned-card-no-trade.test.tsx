@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { HeldCard } from "../src/components/HeldCard";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { fakePorts } from "./helpers/borrow-ports";
@@ -81,36 +80,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("where neither perps nor prediction markets are offered, the Card offers no trade and says why", async () => {
+it("where neither perps nor prediction markets are offered, the Card still offers Borrow, to rip again", async () => {
   navigate("/");
   await show();
   const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
-  expect(buttons.filter((b) => /Borrow|trade/i.test(b))).toEqual([]);
+  const borrow = buttons.filter((b) => b.startsWith("Borrow"));
+  expect(borrow).toHaveLength(1);
+  expect(borrow[0]).toMatch(/^BorrowUp to \$[\d.,]+ to rip again$/);
   expect(buttons.some((b) => b.startsWith("Sell for"))).toBe(true);
-  expect(document.body.textContent).toContain("Borrowing to trade is not offered in your country.");
+  expect(document.body.textContent).not.toContain("Borrowing to trade is not offered in your country.");
 });
 
-it("where neither is offered, an address that asks for the Borrow sheet shows the Card instead", async () => {
+it("where neither is offered, an address that asks for a trade opens the Borrow sheet, which offers Rip again", async () => {
   navigate("/cards/Shanks/trade?tab=predictions");
   await show();
-  expect(document.body.textContent).not.toContain("the Borrow sheet");
-  expect(document.body.textContent).toContain("Borrowing to trade is not offered in your country.");
-});
-
-it("a held Card with no trade offered can only be taken back, and says why", async () => {
-  await act(async () =>
-    root.render(
-      <HeldCard
-        reveal={REVEAL as never}
-        busy={false}
-        message="Borrowing to trade is not offered in your country."
-        onTakeBack={() => {}}
-      />,
-    ),
-  );
-  const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent);
-  expect(buttons).toEqual(["Take it back"]);
-  expect(document.body.textContent).toContain("Take it back to your wallet.");
-  expect(document.body.textContent).not.toMatch(/Borrow against it now/);
-  expect(document.body.textContent).toContain("Borrowing to trade is not offered in your country.");
+  expect(document.body.textContent).toContain("the Borrow sheet");
 });
