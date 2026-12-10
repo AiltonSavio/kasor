@@ -154,13 +154,13 @@ describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
   it("is titled for the seat and covers the whole seat, its USDC price beside it", () => {
     const t = text(render(SEAT_STATES.list as SheetState, "seat"));
     expect(t).toContain("Pay your seat with a token");
-    expect(t).toContain("$6.95 to cover 6.95 USDC seat · its price stays in USDC");
+    expect(t).toContain("$6.36 to cover 6.36 USDC seat · its price stays in USDC");
   });
 
   it("asks one approval of a member: the swap and the seat go together", () => {
     const t = text(render(SEAT_STATES.quote as SheetState, "seat"));
-    expect(t).toContain("You spend 0.0963 SOL");
-    expect(t).toContain("Your seat $6.95");
+    expect(t).toContain("You spend 0.0881 SOL");
+    expect(t).toContain("Your seat $6.36");
     expect(t).toContain("One approval: the swap and the seat go together. If either fails, neither happens.");
     expect(t).toContain("Swap SOL and take seat");
   });
@@ -175,7 +175,7 @@ describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
   it("on devnet shows the token, its live price and verdict, and marks the payment mainnet only", () => {
     const html = render(SEAT_STATES.quote as SheetState, "seat", false);
     const t = text(html);
-    expect(t).toContain("You spend 0.0963 SOL");
+    expect(t).toContain("You spend 0.0881 SOL");
     expect(t).toContain("Paying with a token works on mainnet only. On devnet, take your seat in USDC.");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]+>)*\s*Mainnet only/);
     expect(t).not.toContain("Swap SOL and take seat");

@@ -10,7 +10,7 @@ import {
   type Instruction,
 } from "@solana/kit";
 import { describe, expect, it, vi } from "vitest";
-import { JOIN_SPLIT_UNITS, prepareSwapSeat, swapSeatBytes } from "../src/lib/packSplit/tokenSeat";
+import { fitSeatQuote, JOIN_SPLIT_UNITS, swapSeatBytes } from "../src/lib/packSplit/tokenSeat";
 import { type SwapInstructions, type SwapQuote, SwapRefused } from "../src/lib/tokenSwap";
 import { TransactionTooLarge } from "../src/lib/txs";
 import { gradeSplit } from "./fixtures/pack-split";
@@ -107,35 +107,34 @@ describe("a seat paid with a token: the swap, then join_split, in one transactio
   });
 });
 
-describe("prepareSwapSeat: a route that fits beside the seat", () => {
+describe("fitSeatQuote: the quote shown is a route that fits beside the seat", () => {
   const input = { split, answer: 1, player: CARLA };
+  const capped = (cap: number) => ({ ...quote, raw: { cap } }) as SwapQuote;
 
-  it("builds the widest route that fits, on one blockhash it reports", async () => {
+  it("keeps the widest route that fits", async () => {
     const caps: number[] = [];
-    const prepared = await prepareSwapSeat(input, {
+    const fitted = await fitSeatQuote(input, {
       quote: async (cap) => {
         caps.push(cap);
-        return quote;
+        return capped(cap);
       },
       build: async () => new Uint8Array(900),
-      blockhash: async () => BLOCKHASH,
     });
-    expect(prepared).toEqual({ bytes: new Uint8Array(900), lastValidBlockHeight: 99n });
+    expect(fitted).toEqual(capped(40));
     expect(caps).toEqual([40]);
   });
 
   it("asks Jupiter again with fewer accounts while the seat does not fit, then says so", async () => {
     const caps: number[] = [];
     await expect(
-      prepareSwapSeat(input, {
+      fitSeatQuote(input, {
         quote: async (cap) => {
           caps.push(cap);
-          return quote;
+          return capped(cap);
         },
         build: async () => {
           throw new TransactionTooLarge();
         },
-        blockhash: async () => BLOCKHASH,
       }),
     ).rejects.toThrow(new SwapRefused("Its swap is too large to send with the seat. Pick another token."));
     expect(caps).toEqual([40, 30, 24]);

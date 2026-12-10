@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
 import type { Limits } from "@/lib/borrow";
+import { mayHaveLanded } from "@/lib/chain";
 import { NETWORK } from "@/lib/config";
 import { useYours } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
@@ -282,6 +283,10 @@ export function SplitPanel({
  * is one approval (the swap, then `join_split`); the opener's is two (the swap, then the server's co-signed `open_split`).
  * Devnet has no swap market: it shows the tokens, their live price and verdicts, and marks the payment mainnet only.
  */
+const SWAP_USDC_KEPT = "Your USDC from the swap is in your wallet.";
+const OPEN_UNCONFIRMED =
+  "We could not confirm the split was opened. Check Pack Split and your USDC before paying again.";
+
 function PayWithToken({
   wallet,
   offer,
@@ -322,7 +327,11 @@ function PayWithToken({
               onOpened(await openSplitWithWallet(wallet, open));
               return true;
             } catch (e) {
-              setFailed(e instanceof Error ? e.message : "The split could not be opened.");
+              setFailed(
+                mayHaveLanded(e)
+                  ? OPEN_UNCONFIRMED
+                  : `${e instanceof Error ? e.message : "The split could not be opened."} ${SWAP_USDC_KEPT}`,
+              );
               return false;
             }
           },
@@ -344,8 +353,7 @@ function PayWithToken({
       </Button>
       {failed || tokenPay.swappedOnly ? (
         <p className="error" role="alert">
-          {failed ?? "The swap went through, but the split was not opened."} Your USDC from the swap is in
-          your wallet.
+          {failed ?? `The swap went through, but the split was not opened. ${SWAP_USDC_KEPT}`}
         </p>
       ) : null}
       {tokenPay.sheet}

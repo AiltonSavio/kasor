@@ -81,31 +81,31 @@ export const STATES: Record<string, SheetState> = {
   },
 };
 
-// Carla takes a $6.95 seat with a token. The seat is covered in full whatever USDC she holds (`cover=whole`).
+// Carla takes the $6.36 Scarce seat of a filling split with a token. The seat is covered in full whatever USDC she holds (`cover=whole`).
 const seatReport: VerdictsReport = {
   ...report,
-  due: "6950000",
-  short: "6950000",
-  gap: "$6.95",
-  dueLocal: "$6.95",
+  due: "6360000",
+  short: "6360000",
+  gap: "$6.36",
+  dueLocal: "$6.36",
   tokens: [
-    { ...report.tokens[0], spend: "96300000", cost: "$6.95", reason: "Worth $40.00. About $6.95 of it covers the gap." },
+    { ...report.tokens[0], spend: "88100000", cost: "$6.36", reason: "Worth $40.00. About $6.36 of it covers the gap." },
     {
       ...report.tokens[1],
-      spend: "720000000",
-      cost: "$7.06",
-      reason: "Its largest pool holds $900.00. Selling about $7.06 of it would move the price 1.5%.",
+      spend: "103200000",
+      cost: "$6.45",
+      reason: "Its largest pool holds $900.00. Selling about $6.45 of it would move the price 1.4%.",
     },
     report.tokens[2],
   ] as TokenVerdict[],
 };
 const [seatSol, seatTroll] = seatReport.tokens as [TokenVerdict, TokenVerdict];
-const seatQuote = { mode: "ExactOut", spendMax: 96_300_000n, receiveMin: 6_950_000n, impact: 0, raw: {} } as const;
+const seatQuote = { mode: "ExactOut", spendMax: 88_100_000n, receiveMin: 6_360_000n, impact: 0, raw: {} } as const;
 const seatThinQuote = {
   mode: "ExactIn",
-  spendMax: 720_000_000n,
-  receiveMin: 6_960_000n,
-  impact: 0.015,
+  spendMax: 103_200_000n,
+  receiveMin: 6_370_000n,
+  impact: 0.014,
   raw: {},
 } as const;
 
@@ -119,11 +119,11 @@ export const SEAT_STATES: Record<string, SheetState> = {
     report: {
       ...seatReport,
       tokens: [
-        { ...seatSol, verdict: "cant-pay", reason: "Worth $3.10. Covering the gap takes about $7.16.", value: "$3.10" },
+        { ...seatSol, verdict: "cant-pay", reason: "Worth $3.10. Covering the gap takes about $6.55.", value: "$3.10" },
         {
           ...seatTroll,
           verdict: "cant-pay",
-          reason: "Its largest pool holds $200.00. Selling about $7.40 of it would move the price 6.5%: too much to pay with.",
+          reason: "Its largest pool holds $200.00. Selling about $6.74 of it would move the price 6.0%: too much to pay with.",
         },
         { ...(report.tokens[2] as TokenVerdict), reason: "Only 185 wallets hold it: too few for a fair price." },
       ].map(({ spend: _s, cost: _c, ...t }) => t as TokenVerdict),

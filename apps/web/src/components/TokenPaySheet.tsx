@@ -5,7 +5,7 @@ import { useCallback, useId, useReducer, useRef, useState } from "react";
 import { sendAndConfirm } from "@/lib/chain";
 import { playerCurrency } from "@/lib/localMoney";
 import { formatUsdc } from "@/lib/money";
-import { prepareSwapSeat } from "@/lib/packSplit/tokenSeat";
+import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
   formatTokenAmount,
@@ -500,7 +500,17 @@ export function useTokenPay(options: TokenPayOptions) {
       if (!token || token.verdict === "cant-pay") return;
       dispatch({ type: "pick", mint });
       try {
-        const quote = await (options.purpose === "loan" ? options.quote : quoteSwap)({
+        const quoteFor =
+          options.purpose === "loan"
+            ? options.quote
+            : options.purpose === "seat" && options.payable && wallet
+              ? (input: QuoteInput) =>
+                  fitSeatQuote(
+                    { split: options.split, answer: options.answer, player: address(wallet.address) },
+                    { quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }) },
+                  )
+              : quoteSwap;
+        const quote = await quoteFor({
           inputMint: mint,
           spendable: BigInt(token.amount),
           short: BigInt(state.report.short),
@@ -511,7 +521,7 @@ export function useTokenPay(options: TokenPayOptions) {
         dispatch({ type: "refused", mint, words: e instanceof SwapRefused ? e.message : NO_QUOTE });
       }
     },
-    [state, options],
+    [state, options, wallet],
   );
 
   const swap = useCallback(async () => {
@@ -522,23 +532,10 @@ export function useTokenPay(options: TokenPayOptions) {
     }
     const onStep = (step: SwapPhase) => dispatch({ type: "step", step });
     if (options.purpose === "seat") {
-      const { token, report } = state;
       const { split, answer, onTaken } = options;
+      const { quote } = state;
       const outcome = await swapAndSeat({
-        prepare: () =>
-          prepareSwapSeat(
-            { split, answer, player: address(wallet.address) },
-            {
-              quote: (maxAccounts) =>
-                quoteSwap({
-                  inputMint: token.mint,
-                  spendable: BigInt(token.amount),
-                  short: BigInt(report.short),
-                  estimate: BigInt(token.spend ?? "0"),
-                  maxAccounts,
-                }),
-            },
-          ),
+        prepare: () => seatTransaction({ split, answer, player: address(wallet.address), quote }),
         sign: (tx) => wallet.signTransaction(tx),
         send: sendAndConfirm,
         onStep,

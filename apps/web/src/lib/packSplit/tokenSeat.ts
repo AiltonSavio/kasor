@@ -90,28 +90,30 @@ export async function swapSeatBytes(
 }
 
 /**
- * Prepares a member's token seat for one approval: asks Jupiter for the route again with fewer accounts until the swap and the
- * seat fit one transaction.
+ * The route a member's token seat is quoted on: Jupiter is asked again with fewer accounts until the swap and the seat fit
+ * one transaction, so the quote the Player sees is the one they sign.
  */
-export async function prepareSwapSeat(
+export async function fitSeatQuote(
   input: { split: SplitSummary; answer: number; player: Address },
   deps: {
     quote: (maxAccounts: number) => Promise<SwapQuote>;
-    build?: (quote: SwapQuote, lifetime: Lifetime) => Promise<Uint8Array>;
-    blockhash?: () => Promise<Lifetime>;
+    build?: (quote: SwapQuote) => Promise<Uint8Array>;
   },
+): Promise<SwapQuote> {
+  const build = deps.build ?? ((quote: SwapQuote) => swapSeatBytes({ ...input, quote }));
+  return (await fitSwap("the seat", { quote: deps.quote, build })).quote;
+}
+
+/** The seat's one transaction on a fresh blockhash, from the quote that was fitted and shown. */
+export async function seatTransaction(
+  input: { split: SplitSummary; answer: number; player: Address; quote: SwapQuote },
+  blockhash: () => Promise<Lifetime> = latest,
 ): Promise<{ bytes: Uint8Array; lastValidBlockHeight: bigint }> {
-  const lifetime = await (deps.blockhash ?? latest)();
-  const build =
-    deps.build ??
-    ((quote: SwapQuote, at: Lifetime) =>
-      swapSeatBytes(
-        { ...input, quote },
-        { swap: swapInstructions, tables: loadLookupTables, blockhash: async () => at },
-      ));
-  const { bytes } = await fitSwap("the seat", {
-    quote: deps.quote,
-    build: (quote) => build(quote, lifetime),
+  const lifetime = await blockhash();
+  const bytes = await swapSeatBytes(input, {
+    swap: swapInstructions,
+    tables: loadLookupTables,
+    blockhash: async () => lifetime,
   });
   return { bytes, lastValidBlockHeight: lifetime.lastValidBlockHeight };
 }

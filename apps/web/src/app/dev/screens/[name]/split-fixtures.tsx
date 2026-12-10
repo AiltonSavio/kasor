@@ -16,7 +16,7 @@ import { categoryOf, type Pack, packName } from "@/lib/packs";
 import { BEN, gradeSplit, ME, NOW } from "../../../../../test/fixtures/pack-split";
 import { SEAT_STATES } from "../../../../../test/fixtures/token-pay";
 
-/** The token sheet over a member's seat: which state, and whether this network can pay (devnet can't). */
+/** The token sheet over a member's seat in a filling split (Scarce, $6.36): which state, and whether this network can pay (devnet can't). */
 const TOKEN_SEAT = {
   "split-token-list": { state: "list", payable: true },
   "split-token-can-pay": { state: "quote", payable: true },
@@ -239,7 +239,7 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
     const sheet = SEAT_STATES[state];
     return (
       <SplitPackFrame code={PACK.code}>
-        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[]} now={NOW} payFixture={PAY} />
+        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[FILLING]} now={NOW} payFixture={PAY} />
         {sheet ? (
           <TokenPaySheet
             open

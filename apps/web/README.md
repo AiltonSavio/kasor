@@ -295,11 +295,17 @@ token". The seat keeps its USDC price: the sheet covers all of it with the token
 and shows it in the Player's currency, in the token (the live quote) and as "6.95 USDC seat".
 
 - **A member** joining a filling split: the swap and `join_split` in **one transaction and one approval**
-  (`swapSeatBytes`, `prepareSwapSeat` in `src/lib/packSplit/tokenSeat.ts`; `swapAndSeat` in `src/lib/tokenPay.ts`): the swap's
+  (`swapSeatBytes`, `fitSeatQuote`, `seatTransaction` in `src/lib/packSplit/tokenSeat.ts`; `swapAndSeat` in `src/lib/tokenPay.ts`): the swap's
   measured units plus 60,000 for the seat in one budget, the route capped at 40, 30, then 24 accounts until it fits 1,232 bytes.
   Either both land or neither does.
+- **On a shared split's page** (`/splits/<address>`, where an invite lands), "Pay with another token ›" sits under Share invite;
+  it asks the Player to tap a free seat, which then opens the sheet for that seat's price instead of taking it in USDC
+  (`SplitRunningWithToken` in `components/SplitPage.tsx`).
+- The quote the sheet shows is already fitted beside the seat (`fitSeatQuote`), and the seat's transaction is built from that
+  same quote on a fresh blockhash (`seatTransaction`), so the Player signs what they saw.
 - **The opener** of a new split: the swap, then the server's co-signed `open_split` (two approvals, `swapThenRip`'s order), since
-  `open_split` alone is 768 bytes. A swap that may have landed opens nothing.
+  `open_split` alone is 768 bytes. A swap that may have landed opens nothing; an open whose answer was lost says so and
+  does not tell the Player the USDC is still in their wallet.
 - **Devnet** has no swap market: the sheet reads the wallet's mainnet tokens (`MAINNET_RPC_URL`), shows their verdicts and a live
   quote, and the button reads **Mainnet only**.
 
