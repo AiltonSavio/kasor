@@ -30,11 +30,14 @@ describe("the command that adds a new market to the table", () => {
 });
 
 describe("answering a market by hand from the operator script", () => {
-  it("refuses --manual without the official page's evidence, before reaching the network", () => {
+  // Starts pnpm and tsx, which compile the script and load Solana's libraries before it can refuse: slow beside other test runs.
+  it("refuses --manual without the official page's evidence, before reaching the network", {
+    timeout: 90_000,
+  }, () => {
     const out = spawnSync(
       "pnpm",
       ["exec", "tsx", "scripts/pm-operator.ts", "devnet", "resolve", "MARKET", "--manual", "no"],
-      { env: { PATH: process.env.PATH ?? "", NODE_ENV: "test" }, encoding: "utf8" },
+      { env: { PATH: process.env.PATH ?? "", NODE_ENV: "test" }, encoding: "utf8", timeout: 80_000 },
     );
     expect(out.status).toBe(1);
     expect(out.stderr).toContain('--evidence "<https url> <what it shows>"');
