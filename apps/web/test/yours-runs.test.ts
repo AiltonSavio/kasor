@@ -18,9 +18,7 @@ const bought = (
 describe("a run in Your Cards", () => {
   it("joins Ana's Card on loan to the Card its borrowed money ripped", () => {
     const purchases = [bought(OTTER), bought(HERON, { card: OTTER, loanNumber: "359" })];
-    expect(runsOf(purchases, [{ card: OTTER, loanNumber: 359n }])).toEqual([
-      { loanCard: OTTER, ripped: [HERON] },
-    ]);
+    expect(runsOf(purchases, [{ card: OTTER, loanNumber: 359n }])).toEqual([{ cards: [OTTER, HERON] }]);
   });
 
   it("is not a run once that Loan is repaid: its number no longer matches a drawn Loan", () => {
@@ -44,7 +42,20 @@ describe("a run in Your Cards", () => {
   it("lists every Card one Loan's money ripped, in the order they came", () => {
     const link = { card: OTTER, loanNumber: "359" };
     expect(runsOf([bought(HERON, link), bought(BEETLE, link)], [{ card: OTTER, loanNumber: 359n }])).toEqual([
-      { loanCard: OTTER, ripped: [HERON, BEETLE] },
+      { cards: [OTTER, HERON, BEETLE] },
     ]);
+  });
+
+  it("is one run along a chain: the Card a Loan ripped borrowed in turn and ripped a third", () => {
+    const purchases = [
+      bought(HERON, { card: OTTER, loanNumber: "359" }),
+      bought(BEETLE, { card: HERON, loanNumber: "2" }),
+    ];
+    const loans = [
+      { card: OTTER, loanNumber: 359n },
+      { card: HERON, loanNumber: 2n },
+    ];
+    expect(runsOf(purchases, loans)).toEqual([{ cards: [OTTER, HERON, BEETLE] }]);
+    expect(runsOf(purchases, [loans[1]])).toEqual([{ cards: [HERON, BEETLE] }]);
   });
 });

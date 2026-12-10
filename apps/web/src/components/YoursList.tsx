@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import { WINDOW_SECS } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
-import { formatOwed, formatUsdc } from "@/lib/money";
+import { formatOwed, formatOwedCents, formatUsdc } from "@/lib/money";
 import { readOwnedSort, saveOwnedSort } from "@/lib/ownedSort";
 import { pnlText, positionState, positionWord } from "@/lib/position";
 import { preloadCard, preloadScreen } from "@/lib/preload";
@@ -26,6 +26,7 @@ import { Countdown } from "./Countdown";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
 import { Pill } from "./Pill";
+import { Tile } from "./Tile";
 import { usePreload } from "./usePreload";
 import { useViewer } from "./useViewer";
 
@@ -195,11 +196,67 @@ function SortControl({ sort, onSort }: { sort: OwnedSort; onSort: (sort: OwnedSo
   );
 }
 
+/** A row that stands for one Card: a trade, a bet or a Card held. */
+type CardRow = Exclude<YoursRow, LooseBetRow>;
+
+function CardRowOf({ row, now }: { row: CardRow; now: bigint }) {
+  return row.kind === "perp" ? (
+    <Perp row={row} now={now} />
+  ) : row.kind === "bet" ? (
+    <Bet row={row} now={now} />
+  ) : (
+    <Owned row={row} />
+  );
+}
+
+const owedOf = (row: CardRow) => (row.kind === "owned" ? (row.owed ?? 0n) : row.owed);
+
+/** A run: the Card on loan first, then the Cards its money ripped, each in its own row, under what they sum to. */
+function RunSection({ cards, now }: { cards: CardRow[]; now: bigint }) {
+  const owed = cards.reduce((sum, row) => sum + owedOf(row), 0n);
+  const first = cards
+    .flatMap((row) => (row.deadline === undefined ? [] : [row.deadline]))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0];
+  const id = `sec-run-${cards[0]?.card}`;
+  return (
+    <section className="yours-section yours-run" aria-labelledby={id}>
+      <h2 id={id} className="yours-heading">
+        Run · {cards.length} packs
+      </h2>
+      <div className="stat-row totals3">
+        <Tile label="Cards held" value={cards.length} />
+        <Tile label="You owe" value={formatOwedCents(owed)} />
+        <Tile label="First Deadline" value={first === undefined ? "—" : formatDeadline(first)} />
+      </div>
+      <ul className="yours-card">
+        {cards.map((row, i) => (
+          <CardRowOf
+            key={row.card}
+            row={
+              i > 0 && row.kind === "owned" && row.owed === undefined && row.status === undefined
+                ? { ...row, status: "Yours, no Loan" }
+                : row
+            }
+            now={now}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function YoursList({ rows: all, now, runs = [] }: { rows: YoursRow[]; now: bigint; runs?: Run[] }) {
-  const inRun = new Set(runs.flatMap((run) => [run.loanCard, ...run.ripped]));
+  const rowOf = (card: string) => all.find((r): r is CardRow => r.kind !== "loose-bet" && r.card === card);
+  const shownRuns = runs.flatMap((run) => {
+    const cards = run.cards.flatMap((card) => {
+      const row = rowOf(card);
+      return row ? [row] : [];
+    });
+    return cards.length > 1 ? [cards] : [];
+  });
+  const inRun = new Set(shownRuns.flat().map((r) => r.card));
   const rows = all.filter((r) => r.kind === "loose-bet" || !inRun.has(r.card));
   const { sections } = buildSections(rows);
-  const owned = (card: string) => all.find((r): r is OwnedRow => r.kind === "owned" && r.card === card);
   const [sort, setSort] = useState<OwnedSort>("newest");
   useEffect(() => setSort(readOwnedSort()), []);
   const choose = (next: OwnedSort) => {
@@ -208,31 +265,12 @@ export function YoursList({ rows: all, now, runs = [] }: { rows: YoursRow[]; now
   };
   return (
     <>
-      {runs.map((run) => {
-        const loan = owned(run.loanCard);
-        const ripped = run.ripped.flatMap((card) => {
-          const row = owned(card);
-          return row ? [{ ...row, status: "Yours, no Loan" }] : [];
-        });
-        if (!loan) return null;
-        const id = `sec-run-${run.loanCard}`;
-        return (
-          <section key={id} className="yours-section yours-run" aria-labelledby={id}>
-            <h2 id={id} className="yours-heading">
-              Run · {1 + ripped.length} packs
-            </h2>
-            <ul className="yours-card">
-              <Owned row={loan} />
-              {ripped.map((row) => (
-                <Owned key={row.card} row={row} />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {shownRuns.map((cards) => (
+        <RunSection key={cards[0]?.card} cards={cards} now={now} />
+      ))}
       {sections.map((section) => {
-        const owned = section.key === "owned";
-        const shown = owned
+        const isOwned = section.key === "owned";
+        const shown = isOwned
           ? sortOwned(
               section.rows.filter((r): r is OwnedRow => r.kind === "owned"),
               sort,
@@ -245,18 +283,14 @@ export function YoursList({ rows: all, now, runs = [] }: { rows: YoursRow[]; now
                 {section.title}
                 <span className="yours-count">{section.rows.length}</span>
               </h2>
-              {owned && shown.length > 1 ? <SortControl sort={sort} onSort={choose} /> : null}
+              {isOwned && shown.length > 1 ? <SortControl sort={sort} onSort={choose} /> : null}
             </div>
             <ul className="yours-card stagger">
               {shown.map((row) =>
-                row.kind === "perp" ? (
-                  <Perp key={row.card} row={row} now={now} />
-                ) : row.kind === "bet" ? (
-                  <Bet key={row.card} row={row} now={now} />
-                ) : row.kind === "loose-bet" ? (
+                row.kind === "loose-bet" ? (
                   <LooseBet key={`${row.card}:${row.loanNumber}`} row={row} />
                 ) : (
-                  <Owned key={row.card} row={row} />
+                  <CardRowOf key={row.card} row={row} now={now} />
                 ),
               )}
             </ul>
