@@ -10381,6 +10381,11 @@ html[data-unpinned] .tabbar {
   width: 100%;
 }
 
+.split-token-link {
+  justify-self: center;
+  align-self: center;
+}
+
 .split-rule {
   display: flex;
   flex-wrap: wrap;

@@ -4,12 +4,16 @@ import { ON_CHAIN_FAILURE, SendMaybeLanded } from "../src/lib/rpcRetry";
 import {
   formatTokenAmount,
   INITIAL_SHEET,
+  SEAT_SWAP_FAILED,
+  SEAT_SWAP_UNKNOWN,
   type SheetEvent,
   SWAP_FAILED,
   SWAP_UNKNOWN,
   sheetReduce,
+  swapAndSeat,
   swapThenRip,
 } from "../src/lib/tokenPay";
+import { SwapRefused } from "../src/lib/tokenSwap";
 import { ATTRIBUTION, type TokenVerdict, type VerdictsReport } from "../src/server/tokenVerdicts";
 
 const swap = { transaction: new Uint8Array([1, 2, 3]), lastValidBlockHeight: 345_000_123n };
@@ -73,6 +77,70 @@ describe("swapThenRip: the swap first, the Pack payment only after it lands", ()
     expect(await swapThenRip(swap, d)).toEqual({ kind: "failed", words: SWAP_FAILED });
     expect(d.send).not.toHaveBeenCalled();
     expect(d.rip).not.toHaveBeenCalled();
+  });
+});
+
+describe("swapAndSeat: a member's seat, the swap and join_split in one approval", () => {
+  const built = { bytes: new Uint8Array([4, 5, 6]), lastValidBlockHeight: 777n };
+  type SeatDeps = Parameters<typeof swapAndSeat>[0];
+  const seat = (over: Partial<SeatDeps> = {}) => ({
+    prepare: vi.fn<SeatDeps["prepare"]>(async () => built),
+    sign: vi.fn<SeatDeps["sign"]>(async () => SIGNED),
+    send: vi.fn<SeatDeps["send"]>(async () => "5eat"),
+    onStep: vi.fn<NonNullable<SeatDeps["onStep"]>>(),
+    ...over,
+  });
+
+  it("builds, asks the wallet once and sends what it signed", async () => {
+    const d = seat();
+    expect(await swapAndSeat(d)).toEqual({ kind: "swapped", signature: "5eat" });
+    expect(d.sign).toHaveBeenCalledTimes(1);
+    expect(d.sign).toHaveBeenCalledWith(built.bytes);
+    expect(d.send).toHaveBeenCalledWith(SIGNED, 777n);
+    expect(d.onStep).toHaveBeenNthCalledWith(1, "preparing");
+    expect(d.onStep).toHaveBeenNthCalledWith(2, "approving");
+    expect(d.onStep).toHaveBeenNthCalledWith(3, "confirming");
+  });
+
+  it("says why when no route can be built beside the seat, and asks nothing of the wallet", async () => {
+    const d = seat({
+      prepare: vi.fn(async () => {
+        throw new SwapRefused("Its swap is too large to send with the seat. Pick another token.");
+      }),
+    });
+    expect(await swapAndSeat(d)).toEqual({
+      kind: "failed",
+      words: "Its swap is too large to send with the seat. Pick another token.",
+    });
+    expect(d.sign).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the quote when the Player declines", async () => {
+    const d = seat({
+      sign: vi.fn(async () => {
+        throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+      }),
+    });
+    expect(await swapAndSeat(d)).toEqual({ kind: "declined" });
+    expect(d.send).not.toHaveBeenCalled();
+  });
+
+  it("pays nothing when it fails on chain: the swap and the seat fail together", async () => {
+    const d = seat({
+      send: vi.fn(async () => {
+        throw new Error(ON_CHAIN_FAILURE);
+      }),
+    });
+    expect(await swapAndSeat(d)).toEqual({ kind: "failed", words: SEAT_SWAP_FAILED });
+  });
+
+  it("says it can't tell yet when the seat may have landed", async () => {
+    const d = seat({
+      send: vi.fn(async () => {
+        throw new SendMaybeLanded(new TypeError("Failed to fetch"));
+      }),
+    });
+    expect(await swapAndSeat(d)).toEqual({ kind: "unknown", words: SEAT_SWAP_UNKNOWN });
   });
 });
 

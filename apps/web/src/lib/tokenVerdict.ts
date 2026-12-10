@@ -5,7 +5,21 @@ export type Market = {
   image?: string;
 };
 
-export type Safety = { honeypot: boolean; top10Pct?: number; firstPoolAt?: number };
+/**
+ * What CoinGecko publishes about a token beyond its price. A field it leaves out is judged without. There is no honeypot
+ * flag: CoinGecko answers "unknown" for every Solana token.
+ */
+export type Safety = {
+  /** CoinGecko's GeckoTerminal trust score, 0 to 100. */
+  trustScore?: number;
+  mintAuthority?: boolean;
+  freezeAuthority?: boolean;
+  holders?: number;
+  top10Pct?: number;
+  /** The reserve of the largest of its pools CoinGecko lists, in dollars: what a sale moves. */
+  poolUsd?: number;
+  firstPoolAt?: number;
+};
 
 export type SafetyCheck = Safety | "unread" | "missing" | "skipped";
 
@@ -36,6 +50,12 @@ export const THRESHOLDS = {
   minMarketAgeMs: 72 * 3600_000,
   maxSafetyReads: 25,
   maxTop10Pct: 80,
+  minTrustScore: 50,
+  /** From this trust score a mint or freeze authority alone does not refuse: bridged tokens (Wormhole's WETH) keep one. */
+  trustedScore: 70,
+  minHolders: 500,
+  /** Above this a sale moves the price too far to pay with; Jupiter's quote is refused there too. */
+  maxImpact: 0.05,
 } as const;
 
 export const WSOL_MINT = "So11111111111111111111111111111111111111112";
@@ -76,13 +96,21 @@ function safetyProblem(safety: SafetyCheck | undefined, now: number): string | u
   if (safety === "skipped")
     return `Not checked: only your ${THRESHOLDS.maxSafetyReads} most valuable tokens are checked at once.`;
   if (safety === "missing") return "No safety checks are published for it.";
-  if (safety.honeypot) return "It can be bought but not sold.";
   if (safety.firstPoolAt === undefined) return "No pool for it is listed, so its age is not known.";
   const ageMs = now - safety.firstPoolAt;
   if (ageMs < THRESHOLDS.minMarketAgeMs)
     return `Its market opened ${hoursAgo(ageMs)}: too new to trust its price.`;
   if (safety.top10Pct !== undefined && safety.top10Pct > THRESHOLDS.maxTop10Pct)
     return `Ten wallets hold ${Math.round(safety.top10Pct)}% of it, so its price is easy to move.`;
+  const trusted = safety.trustScore !== undefined && safety.trustScore >= THRESHOLDS.trustedScore;
+  if (safety.mintAuthority && !trusted)
+    return "Its creator can still mint more of it, which would cut its price.";
+  if (safety.freezeAuthority && !trusted)
+    return "Its creator can freeze it, so it could be stuck in your wallet.";
+  if (safety.trustScore !== undefined && safety.trustScore < THRESHOLDS.minTrustScore)
+    return `CoinGecko scores its trust ${Math.round(safety.trustScore)} of 100: too low to pay with.`;
+  if (safety.holders !== undefined && safety.holders < THRESHOLDS.minHolders)
+    return `Only ${safety.holders.toLocaleString("en-US")} wallets hold it: too few for a fair price.`;
   return undefined;
 }
 
@@ -97,17 +125,15 @@ export function verdictFor(input: VerdictInput): Verdict {
     return refuse(`Worth ${money(valueUsd)}. Covering the gap takes about ${money(needUsd)}.`);
   const problem = isEstablished(input.mint) ? undefined : safetyProblem(input.safety, input.now);
   if (problem) return refuse(problem);
-  const impact = priceImpact(gapUsd, market.reserveUsd);
+  const pool = typeof input.safety === "object" ? input.safety.poolUsd : undefined;
+  const depthUsd = pool ?? market.reserveUsd;
+  const impact = priceImpact(gapUsd, depthUsd);
   const costUsd = gapUsd * (1 + impact);
   const spend = BigInt(Math.ceil((costUsd / market.priceUsd) * 10 ** input.decimals));
+  const moves = `${pool === undefined ? "Its market" : "Its largest pool"} holds ${money(depthUsd)}. Selling about ${money(costUsd)} of it would move the price ${(impact * 100).toFixed(1)}%`;
+  if (impact > THRESHOLDS.maxImpact) return refuse(`${moves}: too much to pay with.`);
   if (impact > THRESHOLDS.thinImpact)
-    return {
-      kind: "thin-market",
-      reason: `Its market holds ${money(market.reserveUsd)}. Selling about ${money(costUsd)} of it would move the price ${(impact * 100).toFixed(1)}%.`,
-      valueUsd,
-      costUsd,
-      spend,
-    };
+    return { kind: "thin-market", reason: `${moves}.`, valueUsd, costUsd, spend };
   return {
     kind: "can-pay",
     reason: `Worth ${money(valueUsd)}. About ${money(costUsd)} of it covers the gap.`,

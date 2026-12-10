@@ -65,16 +65,26 @@ function parseMarket(token: Raw): Market | undefined {
   };
 }
 
+const flag = (v: unknown): boolean | undefined => (v === "yes" ? true : v === "no" ? false : undefined);
+
 function parseSafety(info: unknown, pools: unknown): Safety {
   const a = obj(obj(obj(info)?.data)?.attributes);
-  const top10Pct = num(obj(obj(a?.holders)?.distribution_percentage)?.top_10);
+  const holders = obj(a?.holders);
+  const fields = {
+    trustScore: num(a?.gt_score),
+    mintAuthority: flag(a?.mint_authority),
+    freezeAuthority: flag(a?.freeze_authority),
+    holders: num(holders?.count),
+    top10Pct: num(obj(holders?.distribution_percentage)?.top_10),
+  };
   const list = obj(pools)?.data;
-  const opened = (Array.isArray(list) ? list : [])
-    .map((p) => Date.parse(String(obj(obj(p)?.attributes)?.pool_created_at ?? "")))
-    .filter(Number.isFinite);
+  const listed = (Array.isArray(list) ? list : []).map((p) => obj(obj(p)?.attributes));
+  const opened = listed.map((p) => Date.parse(String(p?.pool_created_at ?? ""))).filter(Number.isFinite);
+  const reserves = listed.map((p) => num(p?.reserve_in_usd)).filter((r) => r !== undefined);
+  const known = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as Safety;
   return {
-    honeypot: a?.is_honeypot === "yes",
-    ...(top10Pct === undefined ? {} : { top10Pct }),
+    ...known,
+    ...(reserves.length > 0 ? { poolUsd: Math.max(...reserves) } : {}),
     ...(opened.length > 0 ? { firstPoolAt: Math.min(...opened) } : {}),
   };
 }

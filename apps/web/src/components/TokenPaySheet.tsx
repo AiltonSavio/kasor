@@ -1,16 +1,22 @@
 "use client";
 
+import { address } from "@solana/kit";
 import { useCallback, useId, useReducer, useRef, useState } from "react";
 import { sendAndConfirm } from "@/lib/chain";
 import { playerCurrency } from "@/lib/localMoney";
 import { formatUsdc } from "@/lib/money";
+import { prepareSwapSeat } from "@/lib/packSplit/tokenSeat";
+import type { SplitSummary } from "@/lib/packSplit/types";
 import {
   formatTokenAmount,
   INITIAL_SHEET,
+  SEAT_OPEN_UNKNOWN,
   type SheetState,
   SWAP_FAILED,
+  SWAP_UNKNOWN,
   type SwapPhase,
   sheetReduce,
+  swapAndSeat,
   swapThenRip,
 } from "@/lib/tokenPay";
 import { quoteSwap, SWAP_RULES, type SwapQuote, SwapRefused, swapTransaction } from "@/lib/tokenSwap";
@@ -27,11 +33,29 @@ const VERDICT_WORDS: Record<TokenVerdict["verdict"], string> = {
   "cant-pay": "Can't pay",
 };
 const USDC_DECIMALS = 6;
-const PHASE_WORDS: Record<SwapPhase, string> = {
-  preparing: "Preparing the swap.",
-  approving: "Approve the swap in your wallet. The pack is the second approval.",
-  confirming: "Swapping into USDC. The pack payment comes next.",
+const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
+  pack: {
+    preparing: "Preparing the swap.",
+    approving: "Approve the swap in your wallet. The pack is the second approval.",
+    confirming: "Swapping into USDC. The pack payment comes next.",
+  },
+  loan: {
+    preparing: "Preparing the swap.",
+    approving: "Approve in your wallet.",
+    confirming: "Swapping and repaying.",
+  },
+  seat: {
+    preparing: "Preparing the swap and the seat.",
+    approving: "Approve in your wallet: the swap and the seat go together.",
+    confirming: "Swapping and taking your seat.",
+  },
+  "seat-open": {
+    preparing: "Preparing the swap.",
+    approving: "Approve the swap in your wallet. The seat is the second approval.",
+    confirming: "Swapping into USDC. The seat comes next.",
+  },
 };
+const MAINNET_ONLY = "Paying with a token works on mainnet only. On devnet, take your seat in USDC.";
 const UNREADABLE = "Your tokens can't be read right now. Try again in a minute.";
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 
@@ -94,12 +118,15 @@ function TokenIcon({ token }: { token: TokenVerdict }) {
 }
 
 function Gap({ report, purpose }: { report: VerdictsReport; purpose: Purpose }) {
+  const seat = purpose === "seat" || purpose === "seat-open";
   return (
     <div className="tp-gap">
       <p className="tp-gap-figure">{report.gap}</p>
       <p className="tp-gap-label">to cover</p>
       <p className="tp-gap-facts">
-        {report.dueLocal} {WORDS[purpose].due} · {report.heldLocal} in USDC
+        {seat
+          ? `${formatUsdc(BigInt(report.due)).slice(1)} USDC seat · its price stays in USDC`
+          : `${report.dueLocal} ${WORDS[purpose].due} · ${report.heldLocal} in USDC`}
       </p>
     </div>
   );
@@ -164,6 +191,7 @@ function TokenRows({
 export function TokenPaySheet({
   open,
   purpose = "pack",
+  payable = true,
   state,
   onPick,
   onBack,
@@ -173,6 +201,8 @@ export function TokenPaySheet({
 }: {
   open: boolean;
   purpose?: Purpose;
+  /** False on devnet for a seat: the sheet shows the token, its live price and verdict, and pays nothing. */
+  payable?: boolean;
   state: SheetState;
   onPick: (mint: string) => void;
   onBack: () => void;
@@ -182,10 +212,11 @@ export function TokenPaySheet({
 }) {
   const busy = state.step === "swapping";
   return (
-    <Dialog open={open} title="Pay with a token you hold" onClose={busy ? () => {} : onClose}>
+    <Dialog open={open} title={WORDS[purpose].title} onClose={busy ? () => {} : onClose}>
       <div className="token-pay">
         <SheetBody
           purpose={purpose}
+          payable={payable}
           state={state}
           onPick={onPick}
           onBack={onBack}
@@ -198,10 +229,12 @@ export function TokenPaySheet({
   );
 }
 
-export type Purpose = "pack" | "loan";
+export type Purpose = "pack" | "loan" | "seat" | "seat-open";
 
-const WORDS: Record<Purpose, { due: string; row: string; approvals: string; verb: string }> = {
+const SEAT_WORDS = { title: "Pay your seat with a token", due: "seat", row: "Your seat", verb: "take seat" };
+const WORDS: Record<Purpose, { title: string; due: string; row: string; approvals: string; verb: string }> = {
   pack: {
+    title: "Pay with a token you hold",
     due: "pack",
     row: "Pack",
     approvals:
@@ -209,15 +242,26 @@ const WORDS: Record<Purpose, { due: string; row: string; approvals: string; verb
     verb: "rip",
   },
   loan: {
+    title: "Pay with a token you hold",
     due: "owed",
     row: "You owe",
     approvals: "One approval: the swap and the Repay go together. If either fails, neither happens.",
     verb: "repay",
   },
+  seat: {
+    ...SEAT_WORDS,
+    approvals: "One approval: the swap and the seat go together. If either fails, neither happens.",
+  },
+  "seat-open": {
+    ...SEAT_WORDS,
+    approvals:
+      "Two approvals: first the swap, then the seat. If the seat fails after the swap, the USDC stays in your wallet.",
+  },
 };
 
 function SheetBody({
   purpose = "pack",
+  payable = true,
   state,
   onPick,
   onBack,
@@ -326,16 +370,24 @@ function SheetBody({
           ) : null}
           <Attribution report={report} />
           <p className="muted confirm-note" role="status">
-            {state.step === "quote" && state.note
-              ? state.note
-              : swapping
-                ? PHASE_WORDS[state.phase]
-                : WORDS[purpose].approvals}
+            {!payable
+              ? MAINNET_ONLY
+              : state.step === "quote" && state.note
+                ? state.note
+                : swapping
+                  ? PHASE_WORDS[purpose][state.phase]
+                  : WORDS[purpose].approvals}
           </p>
           <div className="actions tp-actions">
-            <Button variant="primary" onClick={onSwap} pending={swapping}>
-              {swapping ? "Swapping" : `Swap ${token.symbol} and ${WORDS[purpose].verb}`}
-            </Button>
+            {payable ? (
+              <Button variant="primary" onClick={onSwap} pending={swapping}>
+                {swapping ? "Swapping" : `Swap ${token.symbol} and ${WORDS[purpose].verb}`}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled>
+                Mainnet only
+              </Button>
+            )}
             <Button variant="quiet" disabled={swapping} onClick={onBack}>
               Pick another token
             </Button>
@@ -383,7 +435,18 @@ type TokenPayOptions =
       wallet: AppWallet | undefined;
       quote: (input: QuoteInput) => Promise<SwapQuote>;
       confirm: (quote: SwapQuote) => void;
-    };
+    }
+  /** A member's seat: the swap and `join_split` in one transaction. `payable` is false on devnet, which has no swap market. */
+  | {
+      purpose: "seat";
+      wallet: AppWallet | undefined;
+      payable: boolean;
+      split: SplitSummary;
+      answer: number;
+      onTaken: () => void;
+    }
+  /** The opener's seat: the swap, then the server's co-signed `open_split`; `open` answers whether the split was opened. */
+  | { purpose: "seat-open"; wallet: AppWallet | undefined; payable: boolean; open: () => Promise<boolean> };
 
 export function useTokenPay(options: TokenPayOptions) {
   const { wallet } = options;
@@ -392,6 +455,8 @@ export function useTokenPay(options: TokenPayOptions) {
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
   const due = useRef(0n);
+  const seat = options.purpose === "seat" || options.purpose === "seat-open";
+  const payable = options.purpose === "seat" || options.purpose === "seat-open" ? options.payable : true;
 
   const load = useCallback(async () => {
     if (!wallet) return;
@@ -403,6 +468,7 @@ export function useTokenPay(options: TokenPayOptions) {
       due: due.current.toString(),
       currency: playerCurrency(locale),
       locale,
+      ...(seat ? { cover: "whole" } : {}),
     });
     try {
       const res = await fetch(`/api/tokens/verdicts?${q}`);
@@ -413,7 +479,7 @@ export function useTokenPay(options: TokenPayOptions) {
     } catch {
       if (read === reads.current) dispatch({ type: "unreadable", words: UNREADABLE });
     }
-  }, [wallet]);
+  }, [wallet, seat]);
 
   const forget = useCallback(() => setSwappedOnly(false), []);
 
@@ -449,13 +515,43 @@ export function useTokenPay(options: TokenPayOptions) {
   );
 
   const swap = useCallback(async () => {
-    if (state.step !== "quote" || !wallet) return;
+    if (state.step !== "quote" || !wallet || !payable) return;
     if (options.purpose === "loan") {
       setOpen(false);
       return options.confirm(state.quote);
     }
-    const { rip } = options;
-    dispatch({ type: "step", step: "preparing" });
+    const onStep = (step: SwapPhase) => dispatch({ type: "step", step });
+    if (options.purpose === "seat") {
+      const { token, report } = state;
+      const { split, answer, onTaken } = options;
+      const outcome = await swapAndSeat({
+        prepare: () =>
+          prepareSwapSeat(
+            { split, answer, player: address(wallet.address) },
+            {
+              quote: (maxAccounts) =>
+                quoteSwap({
+                  inputMint: token.mint,
+                  spendable: BigInt(token.amount),
+                  short: BigInt(report.short),
+                  estimate: BigInt(token.spend ?? "0"),
+                  maxAccounts,
+                }),
+            },
+          ),
+        sign: (tx) => wallet.signTransaction(tx),
+        send: sendAndConfirm,
+        onStep,
+      });
+      dispatch({ type: "outcome", outcome });
+      if (outcome.kind === "swapped") {
+        setOpen(false);
+        onTaken();
+      }
+      return;
+    }
+    const then = options.purpose === "pack" ? options.rip : options.open;
+    onStep("preparing");
     let built: Awaited<ReturnType<typeof swapTransaction>>;
     try {
       built = await swapTransaction(state.quote, wallet.address);
@@ -466,19 +562,21 @@ export function useTokenPay(options: TokenPayOptions) {
     const outcome = await swapThenRip(built, {
       sign: (tx) => wallet.signTransaction(tx),
       send: sendAndConfirm,
-      onStep: (step) => dispatch({ type: "step", step }),
+      onStep,
       rip: async () => {
         setOpen(false);
-        if (!(await rip())) setSwappedOnly(true);
+        if (!(await then())) setSwappedOnly(true);
       },
+      unknown: options.purpose === "pack" ? SWAP_UNKNOWN : SEAT_OPEN_UNKNOWN,
     });
     dispatch({ type: "outcome", outcome });
-  }, [state, wallet, options]);
+  }, [state, wallet, options, payable]);
 
   const sheet = (
     <TokenPaySheet
       open={open}
       purpose={options.purpose}
+      payable={payable}
       state={state}
       onPick={(mint) => void pick(mint)}
       onBack={() => dispatch({ type: "back" })}

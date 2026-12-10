@@ -1,6 +1,7 @@
 import { AccountRole, type Address, address, getTransactionDecoder, type Instruction } from "@solana/kit";
 import { fromBase64 } from "./chain";
 import { NETWORKS } from "./config";
+import { THRESHOLDS } from "./tokenVerdict";
 
 export const JUPITER_SWAP = "https://lite-api.jup.ag/swap/v1";
 const USDC = NETWORKS.mainnet.usdcMint;
@@ -8,7 +9,7 @@ const USDC = NETWORKS.mainnet.usdcMint;
 export const SWAP_RULES = {
   slippageBps: 100,
   headroomPct: 3n,
-  maxImpact: 0.05,
+  maxImpact: THRESHOLDS.maxImpact,
   exactInTries: 3,
 } as const;
 

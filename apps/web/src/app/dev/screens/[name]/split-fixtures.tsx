@@ -1,22 +1,40 @@
 "use client";
 
 import { address } from "@solana/kit";
+import { useSearchParams } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
 import { SplitResult, SplitRunning } from "@/components/SplitPage";
 import type { SplitPayFixture } from "@/components/SplitPanel";
 import { SplitSeatRows } from "@/components/SplitSeats";
+import { TokenPaySheet } from "@/components/TokenPaySheet";
 import { useWallet, WalletContext } from "@/components/WalletContext";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import { splitScreen } from "@/lib/packSplit/view";
 import { categoryOf, type Pack, packName } from "@/lib/packs";
 import { BEN, gradeSplit, ME, NOW } from "../../../../../test/fixtures/pack-split";
+import { SEAT_STATES } from "../../../../../test/fixtures/token-pay";
+
+/** The token sheet over a member's seat: which state, and whether this network can pay (devnet can't). */
+const TOKEN_SEAT = {
+  "split-token-list": { state: "list", payable: true },
+  "split-token-can-pay": { state: "quote", payable: true },
+  "split-token-thin": { state: "thin", payable: true },
+  "split-token-cant-pay": { state: "none", payable: true },
+  "split-token-mainnet-only": { state: "quote", payable: false },
+} as const;
 
 const SPLIT_FIXTURES = [
   "split-choose",
   "split-choose-pay",
   "split-choose-reading",
+  "split-token-list",
+  "split-token-can-pay",
+  "split-token-thin",
+  "split-token-cant-pay",
+  "split-token-mainnet-only",
+  "split-token-take",
   "split-filling",
   "split-filling-visitor",
   "split-buying",
@@ -124,7 +142,50 @@ const PAY: SplitPayFixture = {
   ],
 };
 
+/** Ben's split on How rare is it?, filling with two seats taken: a member joins it. */
+const FILLING = gradeSplit({
+  address: "kgERWXbLfq6MHcWLd86a5dpmSvM86QhQrQjL2gGPbnD",
+  question: "rarity",
+  title: "How rare is it?",
+  answers: (QUESTIONS[0]?.answers ?? []).map((a, i) => ({
+    label: a.label,
+    price: a.price,
+    refunded: false,
+    ...(i < 2 ? { holder: i === 0 ? BEN : "FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB" } : {}),
+  })),
+});
+
+/**
+ * The real seat panel joining a filling split, its wallet `?wallet=` (any address: its tokens are read on mainnet) or
+ * a fixture one. The wallet signs nothing: it keeps what it was asked to sign on `window.seatToSign`, then declines, so a
+ * browser check on a mainnet dev server can take a token seat up to the approval and read the transaction.
+ */
+function TokenSeatTake() {
+  const context = useWallet();
+  const asked = useSearchParams().get("wallet");
+  const wallet = {
+    name: "Fixture wallet",
+    address: address(asked ?? ME),
+    signTransaction: async (transaction: Uint8Array) => {
+      (window as { seatToSign?: string }).seatToSign = btoa(String.fromCharCode(...transaction));
+      throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+    },
+  };
+  return (
+    <WalletContext.Provider value={{ ...context, wallet, restoring: false }}>
+      <SplitPackFrame code={PACK.code}>
+        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[FILLING]} now={NOW} payFixture={PAY} />
+      </SplitPackFrame>
+    </WalletContext.Provider>
+  );
+}
+
 export function SplitFixture({ name }: { name: SplitFixtureName }) {
+  if (name === "split-token-take") return <TokenSeatTake />;
+  return <SplitFixtureWithViewer name={name} />;
+}
+
+function SplitFixtureWithViewer({ name }: { name: SplitFixtureName }) {
   const context = useWallet();
   const viewer =
     name === "split-choose" || name === "split-decided"
@@ -171,6 +232,28 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
           />
         </main>
       </div>
+    );
+  }
+  if (name in TOKEN_SEAT) {
+    const { state, payable } = TOKEN_SEAT[name as keyof typeof TOKEN_SEAT];
+    const sheet = SEAT_STATES[state];
+    return (
+      <SplitPackFrame code={PACK.code}>
+        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[]} now={NOW} payFixture={PAY} />
+        {sheet ? (
+          <TokenPaySheet
+            open
+            purpose="seat"
+            payable={payable}
+            state={sheet}
+            onPick={() => {}}
+            onBack={() => {}}
+            onSwap={() => {}}
+            onRetry={() => {}}
+            onClose={() => {}}
+          />
+        ) : null}
+      </SplitPackFrame>
     );
   }
   if (name === "split-choose" || name === "split-choose-pay" || name === "split-choose-reading") {

@@ -764,6 +764,31 @@
       "path": "/dev/screens/split-choose-reading"
     },
     {
+      "name": "split-token-list",
+      "path": "/dev/screens/split-token-list",
+      "waitFor": "dialog[open] .tp-attribution"
+    },
+    {
+      "name": "split-token-can-pay",
+      "path": "/dev/screens/split-token-can-pay",
+      "waitFor": "dialog[open] .tp-attribution"
+    },
+    {
+      "name": "split-token-thin",
+      "path": "/dev/screens/split-token-thin",
+      "waitFor": "dialog[open] .tp-attribution"
+    },
+    {
+      "name": "split-token-cant-pay",
+      "path": "/dev/screens/split-token-cant-pay",
+      "waitFor": "dialog[open] .tp-attribution"
+    },
+    {
+      "name": "split-token-mainnet-only",
+      "path": "/dev/screens/split-token-mainnet-only",
+      "waitFor": "dialog[open] .tp-attribution"
+    },
+    {
       "name": "market-sheet-reading",
       "path": "/dev/screens/market-sheet-reading",
       "waitFor": "dialog[open] .split-pay-sk"

@@ -1,16 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AnyTokenLine, TokenPaySheet } from "../src/components/TokenPaySheet";
+import { AnyTokenLine, type Purpose, TokenPaySheet } from "../src/components/TokenPaySheet";
 import { showsNeverShown } from "../src/lib/playerWords";
 import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay";
 import { ATTRIBUTION } from "../src/server/tokenVerdicts";
-import { STATES } from "./fixtures/token-pay";
+import { SEAT_STATES, STATES } from "./fixtures/token-pay";
 
-const render = (state: SheetState, purpose: "pack" | "loan" = "pack") =>
+const render = (state: SheetState, purpose: Purpose = "pack", payable = true) =>
   renderToStaticMarkup(
     <TokenPaySheet
       open
       purpose={purpose}
+      payable={payable}
       state={state}
       onPick={() => undefined}
       onBack={() => undefined}
@@ -146,5 +147,37 @@ describe("the sheet on a Loan (ticket 113): one approval, the Repay instead of a
     );
     expect(t).toContain("Swap SOL and repay");
     expect(t).not.toMatch(/two approvals|pack/i);
+  });
+});
+
+describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
+  it("is titled for the seat and covers the whole seat, its USDC price beside it", () => {
+    const t = text(render(SEAT_STATES.list as SheetState, "seat"));
+    expect(t).toContain("Pay your seat with a token");
+    expect(t).toContain("$6.95 to cover 6.95 USDC seat · its price stays in USDC");
+  });
+
+  it("asks one approval of a member: the swap and the seat go together", () => {
+    const t = text(render(SEAT_STATES.quote as SheetState, "seat"));
+    expect(t).toContain("You spend 0.0963 SOL");
+    expect(t).toContain("Your seat $6.95");
+    expect(t).toContain("One approval: the swap and the seat go together. If either fails, neither happens.");
+    expect(t).toContain("Swap SOL and take seat");
+  });
+
+  it("asks two of the opener: the swap, then the seat", () => {
+    const t = text(render(SEAT_STATES.quote as SheetState, "seat-open"));
+    expect(t).toContain(
+      "Two approvals: first the swap, then the seat. If the seat fails after the swap, the USDC stays in your wallet.",
+    );
+  });
+
+  it("on devnet shows the token, its live price and verdict, and marks the payment mainnet only", () => {
+    const html = render(SEAT_STATES.quote as SheetState, "seat", false);
+    const t = text(html);
+    expect(t).toContain("You spend 0.0963 SOL");
+    expect(t).toContain("Paying with a token works on mainnet only. On devnet, take your seat in USDC.");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]+>)*\s*Mainnet only/);
+    expect(t).not.toContain("Swap SOL and take seat");
   });
 });

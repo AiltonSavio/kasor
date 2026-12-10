@@ -1,10 +1,6 @@
-import { findAssociatedTokenPda, getJoinSplitInstructionAsync, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import {
-  type Address,
-  address,
   appendTransactionMessageInstructions,
   compileTransaction,
-  createNoopSigner,
   createTransactionMessage,
   getTransactionEncoder,
   pipe,
@@ -12,8 +8,8 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { fromBase64, rpc, sendAndConfirm } from "@/lib/chain";
-import { USDC_MINT } from "@/lib/config";
 import type { AppWallet } from "@/lib/wallet/types";
+import { joinInstruction } from "./tokenSeat";
 import type { SplitQuestionId, SplitSummary } from "./types";
 
 /** `label`: the answer as the Player saw it in the price list. */
@@ -75,20 +71,7 @@ export async function joinSplitWithWallet(
   split: SplitSummary,
   answer: number,
 ): Promise<string> {
-  const price = split.answers[answer]?.price;
-  if (price === undefined) throw new Error("This split has no such answer.");
-  const at = address(split.address);
-  const ata = async (owner: Address) =>
-    (await findAssociatedTokenPda({ owner, mint: USDC_MINT, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
-  const join = await getJoinSplitInstructionAsync({
-    player: createNoopSigner(wallet.address),
-    split: at,
-    escrow: await ata(at),
-    playerToken: await ata(wallet.address),
-    usdcMint: USDC_MINT,
-    answer,
-    price: BigInt(price),
-  });
+  const join = await joinInstruction(split, answer, wallet.address);
   const { value: lifetime } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   const message = pipe(
     createTransactionMessage({ version: 0 }),
