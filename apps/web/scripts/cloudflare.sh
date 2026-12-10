@@ -21,12 +21,14 @@ case "$network" in devnet | mainnet) ;; *) echo "usage: scripts/cloudflare.sh <d
 [ -r "$SETTINGS" ] || { echo "cannot read $SETTINGS" >&2; exit 2; }
 
 # OpenNext copies every .env file of the app and of the repository into the Worker; ours are never in the repo, and
-# one left there would ship its values.
+# one left there would ship its values. `.env.example` holds names and no values, so it may stay.
 for dir in . ../..; do
-  if compgen -G "$dir/.env*" >/dev/null; then
-    echo "remove the .env files in $(cd "$dir" && pwd) first: the build would put them inside the Worker" >&2
-    exit 1
-  fi
+  for file in "$dir"/.env*; do
+    if [ -e "$file" ] && [ "$(basename "$file")" != .env.example ]; then
+      echo "remove the .env files in $(cd "$dir" && pwd) first: the build would put them inside the Worker" >&2
+      exit 1
+    fi
+  done
 done
 
 set -a
