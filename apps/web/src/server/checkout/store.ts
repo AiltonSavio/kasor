@@ -24,7 +24,6 @@ export type StoredSession = {
   /** A sale the window signed and reported before the chain had it; any later read checks it again. */
   pendingSale: string | null;
   continuedIn: string | null;
-  openedBy: "app" | "window";
   claimedAt: number | null;
 };
 
@@ -46,7 +45,6 @@ CREATE TABLE sessions (
   sale_amount INTEGER,
   pending_sale TEXT,
   continued_in TEXT,
-  opened_by TEXT NOT NULL CHECK (opened_by IN ('app','window')),
   claimed_at INTEGER
 );
 CREATE UNIQUE INDEX one_session_per_purchase ON sessions (purchase_id) WHERE purchase_id IS NOT NULL;
@@ -76,7 +74,6 @@ function toSession(r: Row): StoredSession {
       r.sale_amount === null || r.sale_amount === undefined ? null : BigInt(r.sale_amount as bigint),
     pendingSale: str(r.pending_sale),
     continuedIn: str(r.continued_in),
-    openedBy: String(r.opened_by) as "app" | "window",
     claimedAt: num(r.claimed_at),
   };
 }
@@ -115,12 +112,12 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     network,
     get,
     open(
-      s: Pick<StoredSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell" | "openedBy">,
+      s: Pick<StoredSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell">,
       now: number,
     ) {
       db.prepare(
-        `INSERT INTO sessions (id, network, app, reference, return_url, packs, always_sell, opened_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sessions (id, network, app, reference, return_url, packs, always_sell, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         s.id,
         network,
@@ -129,7 +126,6 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         s.returnUrl,
         JSON.stringify(s.packs),
         s.alwaysSell ? 1 : 0,
-        s.openedBy,
         now,
         now,
       );

@@ -29,20 +29,12 @@ export const RETURN_PARAMS = {
   nonce: "kasor_nonce",
 } as const;
 
-export type WindowQuery = {
-  mode: "popup" | "redirect";
-  nonce: string;
-} & ({ session: string } | { app: string; returnUrl: string; reference?: string });
+export type WindowQuery = { session: string; mode: "popup" | "redirect"; nonce: string };
 
-/** The address of Kasor's checkout window for one checkout. */
+/** The address of Kasor's checkout window for one session. */
 export function windowUrl(kasorUrl: string, query: WindowQuery): string {
   const url = new URL("/checkout", kasorUrl);
-  if ("session" in query) url.searchParams.set("session", query.session);
-  else {
-    url.searchParams.set("app", query.app);
-    url.searchParams.set("return", query.returnUrl);
-    if (query.reference !== undefined) url.searchParams.set("ref", query.reference);
-  }
+  url.searchParams.set("session", query.session);
   url.searchParams.set("mode", query.mode);
   url.searchParams.set("nonce", query.nonce);
   return url.toString();

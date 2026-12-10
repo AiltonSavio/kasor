@@ -1,4 +1,4 @@
-import { getBase58Decoder, type Signature } from "@solana/kit";
+import type { Signature } from "@solana/kit";
 import {
   type BuybackAvailability,
   type Card,
@@ -11,7 +11,7 @@ import {
   parseOpenPack,
   parseSubmit,
 } from "./cc";
-import { confirmSignature, fromBase64, toBase64 } from "./chain";
+import { confirmSignature, fromBase64, toBase64, transactionSignature } from "./chain";
 import { CC_API, NETWORK, PACK_TYPES } from "./config";
 import { SalePriceChanged } from "./errorWords";
 import { holderKey } from "./holderKey";
@@ -51,12 +51,6 @@ export async function loadMachines(): Promise<Machine[]> {
   return PACK_TYPES.flatMap((code) => machines.filter((m) => m.code === code));
 }
 
-/** A signed transaction's id: its first signature (the fee payer's), read from the wire bytes. */
-export function signatureOfSigned(bytes: Uint8Array): string | undefined {
-  if ((bytes[0] ?? 0) < 1 || (bytes[0] ?? 0) > 127 || bytes.length < 65) return undefined;
-  return getBase58Decoder().decode(bytes.slice(1, 65));
-}
-
 async function signAndSubmit(
   wallet: AppWallet,
   transactionBase64: string,
@@ -81,7 +75,7 @@ async function signAndSubmit(
 }
 
 /** A Card's Buyback Price, asked until Collector Crypt has one (it may lag the Card's delivery by seconds). */
-export async function readBuyback(card: string): Promise<Extract<BuybackAvailability, { available: true }>> {
+async function readBuyback(card: string): Promise<Extract<BuybackAvailability, { available: true }>> {
   let availability: BuybackAvailability = { available: false };
   for (let attempt = 0; attempt < 20 && !availability.available; attempt++) {
     const { status, body } = await ccGet(`/api/buyback/available?nft=${card}`);
@@ -343,10 +337,9 @@ export async function sellCard(
   });
   const { transaction, refund } = parseBuyback(status, body);
   if (atLeast !== undefined && refund < atLeast) throw new SalePriceChanged(refund);
-  const signature = await signAndSubmit(wallet, transaction, (signed) => {
-    const id = signatureOfSigned(signed);
-    if (id) onSigned?.(id);
-  });
+  const signature = await signAndSubmit(wallet, transaction, (signed) =>
+    onSigned?.(transactionSignature(signed)),
+  );
   return { signature, refund };
 }
 

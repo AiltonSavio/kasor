@@ -6,36 +6,17 @@ import homePacks from "./fixtures/home/packs.json";
 const packs = homePacks.packs as Pack[];
 const meadow = packs.find((p) => p.code === "pokemon_25") as Pack;
 
-describe("what the window shows for each pack an app offers", () => {
-  it("shows the odds, the worst pull's buyback and the average buyback, worked out from the pack's tiers", () => {
-    const [offer] = offeredPacks(["pokemon_25"], [meadow]);
-    expect(offer).toMatchObject({
-      code: "pokemon_25",
-      price: 25,
-      odds: [
-        { tier: "Common", odds: "75%" },
-        { tier: "Uncommon", odds: "20%" },
-        { tier: "Rare", odds: "4%" },
-        { tier: "Epic", odds: "1%" },
-      ],
-      // the lowest pull, $13, bought back at 85%
-      worstBuyback: 11.05,
-      // tier midpoints weighted by their odds ($31.35), bought back at 85%
-      averageBuyback: 26.65,
-      averageStated: false,
-    });
-  });
-
-  it("takes the pack's stated expected value when it has one", () => {
-    const [offer] = offeredPacks(["pokemon_25"], [{ ...meadow, ev: 30 }]);
-    expect(offer).toMatchObject({ averageBuyback: 25.5, averageStated: true });
+describe("the packs an app offers in the window", () => {
+  it("prices each pack to the unit its payment is made for, cents included", () => {
+    const offers = offeredPacks(["pokemon_25", "odd"], [meadow, { ...meadow, code: "odd", price: 24.99 }]);
+    expect(offers.map((o) => o.cost)).toEqual([25_000_000n, 24_990_000n]);
   });
 
   it("keeps the app's order and leaves out a pack that is not on sale now", () => {
     const fifty = { ...meadow, code: "pokemon_50", price: 50 };
-    expect(offeredPacks(["pokemon_50", "gone_25", "pokemon_25"], [meadow, fifty]).map((o) => o.code)).toEqual(
-      ["pokemon_50", "pokemon_25"],
-    );
+    expect(
+      offeredPacks(["pokemon_50", "gone_25", "pokemon_25"], [meadow, fifty]).map((o) => o.pack.code),
+    ).toEqual(["pokemon_50", "pokemon_25"]);
   });
 });
 

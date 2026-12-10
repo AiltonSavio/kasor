@@ -1,11 +1,11 @@
 /* The checkout window: drawn in the opening app's colours (--co-accent, --co-bg, --co-text). */
-/* The window shows no tab bar, so the page keeps no room for one. */
-body:has(main.checkout) {
-  padding-bottom: 0;
+/* The window shows no tab bar, so the page keeps no room for one, as on a wide screen. */
+:root:has(main.checkout) {
+  --tab-h: 0px;
 }
 
 .checkout {
-  min-height: 100svh;
+  min-height: var(--screen-h);
   display: flex;
   flex-direction: column;
   background: var(--co-bg);
@@ -84,57 +84,23 @@ body:has(main.checkout) {
 
 .checkout-pack {
   display: grid;
-  gap: 10px;
-  padding: 14px;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--co-text) 16%, transparent);
   background: color-mix(in srgb, var(--co-text) 5%, var(--co-bg));
 }
 
-.checkout-pack-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+.checkout-pack-buy {
+  display: grid;
   gap: 12px;
 }
 
-.checkout-pack-head h2 {
+.checkout-pack-buy h2 {
   margin: 0;
   font-size: 17px;
-}
-
-.checkout-price {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.checkout-facts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.checkout-facts div {
-  display: grid;
-  gap: 2px;
-}
-
-.checkout-facts dt {
-  font-size: 12px;
-  color: color-mix(in srgb, var(--co-text) 68%, transparent);
-}
-
-.checkout-facts dd {
-  margin: 0;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.checkout-odds {
-  margin: 0;
-  font-size: 13px;
-  color: color-mix(in srgb, var(--co-text) 76%, transparent);
 }
 
 /* Kasor's shared buttons, in the app's colours. */

@@ -1,6 +1,6 @@
 import type { CheckoutScreen } from "@/components/checkout/CheckoutView";
-import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/api";
 import { offeredPacks } from "@/lib/checkout/offer";
+import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
 import type { Pack } from "@/lib/packs";
 import homePacks from "../../../../test/fixtures/home/packs.json";
 

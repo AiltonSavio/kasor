@@ -1,25 +1,5 @@
 /** The window's calls to Kasor's checkout API, on this same site. */
-
-export type CheckoutTheme = { accent: string; background: string; text: string };
-export type CheckoutCard = { address: string; name: string; imageUrl: string | null };
-export type SessionState = "opened" | "paid" | "revealed" | "sold" | "kept" | "abandoned";
-
-export type WindowSession = {
-  id: string;
-  state: SessionState;
-  app: { id: string; name: string; theme: CheckoutTheme };
-  packs: string[];
-  alwaysSell: boolean;
-  returnUrl: string;
-  wallet?: string;
-  pack?: { code: string; price?: string; signature: string | null };
-  card?: CheckoutCard;
-  sale?: { signature: string; amount: string };
-  salePending?: string;
-  continuedIn?: string;
-};
-
-export type Waiting = { id: string; state: "paid" | "revealed"; card?: CheckoutCard };
+import type { Waiting, WindowSession } from "./session";
 
 type Answer = {
   status: number;
@@ -75,8 +55,6 @@ export const checkoutApi = {
   },
 };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** Reports a sale until the chain has it: its session, sold. A refusal is thrown in Kasor's words. */
 export async function reportSale(id: string, signature: string, forMs = 120_000): Promise<WindowSession> {
   const until = Date.now() + forMs;
@@ -88,6 +66,6 @@ export async function reportSale(id: string, signature: string, forMs = 120_000)
     if (answer && !answer.pending) return answer.session;
     if (Date.now() > until)
       throw new Error("Your sale was sent but is not confirmed yet. It will show here once it is.");
-    await sleep(3000);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 }

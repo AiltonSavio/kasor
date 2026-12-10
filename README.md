@@ -111,7 +111,7 @@ Needs a recent Rust (1.97 works), the Agave CLI with platform tools v1.58 and An
 
 The LiteSVM suite runs against Collector Crypt's real `cc_buyback` and the Metaplex programs, saved under [`programs/kasor/tests/fixtures`](programs/kasor/tests/fixtures); `./scripts/dump-fixtures.sh` regenerates them.
 
-`pnpm install` turns on the git hooks in `.githooks` (listed in [`lefthook.yml`](lefthook.yml); they need [lefthook](https://lefthook.dev/install)). A commit runs Biome and the type check for the packages its staged files touch, and the Rust format check. A merge commit runs every package's lint and the web and service tests, so merge with `--no-ff`.
+`pnpm install` turns on the git hooks in `.githooks` (listed in [`lefthook.yml`](lefthook.yml); they need [lefthook](https://lefthook.dev/install)). A commit runs Biome and the type check for the packages its staged files touch, and the Rust format check. A merge commit runs every package's lint and the tests of the web app, the service, the checkout package and its demo, so merge with `--no-ff`.
 
 </details>
 
@@ -149,6 +149,8 @@ The full list is in [`docs/program-notes.md`](docs/program-notes.md).
 | `apps/web/` | [Business Source License 1.1](apps/web/LICENSE), non-production use. MIT from 2028-12-08 |
 | `packages/sdk/` | [MIT](packages/sdk/LICENSE) |
 | `apps/service/` | [MIT](apps/service/LICENSE) |
+| `packages/checkout/` | [MIT](packages/checkout/LICENSE) |
+| `apps/checkout-demo/` | [MIT](apps/checkout-demo/LICENSE) |
 
 Artwork, logos, fonts, recorded responses and third-party program binaries keep their own terms, listed in [`NOTICE.md`](NOTICE.md). Why the program and the app are not MIT yet: [`docs/adr/0001`](docs/adr/0001-program-under-business-source-license.md).
 

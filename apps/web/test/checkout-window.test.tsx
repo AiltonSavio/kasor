@@ -44,11 +44,11 @@ describe("the checkout window", () => {
     expect(root?.style.getPropertyValue("--co-bg")).toBe("#0b0b12");
   });
 
-  it("shows each pack's odds, worst pull and average buyback before the Player pays", () => {
+  it("shows each pack by its picture and price only: no odds, no worst or average pull", () => {
     const { text, buttons } = render("packs");
-    expect(text).toContain("Worst pull sells for$11.05");
-    expect(text).toContain("Common 75%");
+    expect(host?.querySelectorAll(".checkout-pack img")).toHaveLength(3);
     expect(buttons).toContainEqual({ text: "Pay $25", disabled: false });
+    expect(text).not.toMatch(/odds|worst|average|common \d|%/i);
   });
 
   it("offers no pack the wallet cannot pay for", () => {

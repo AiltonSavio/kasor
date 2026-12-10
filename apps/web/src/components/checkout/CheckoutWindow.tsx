@@ -1,31 +1,29 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  type CheckoutCard,
-  checkoutApi,
-  reportSale,
-  type Waiting,
-  type WindowSession,
-} from "@/lib/checkout/api";
+import { shortAddress } from "@/lib/accountMenu";
+import type { BulkBuyback } from "@/lib/cards";
+import { checkoutApi, reportSale } from "@/lib/checkout/api";
 import { checkoutError, offeredPacks } from "@/lib/checkout/offer";
-import { announceOpened, tellApp, type WindowContext } from "@/lib/checkout/tellApp";
+import type { CheckoutCard, WindowSession } from "@/lib/checkout/session";
+import { announceOpened, outcomeOf, tellApp, type WindowContext } from "@/lib/checkout/tellApp";
 import { NETWORK } from "@/lib/config";
-import { walletChanged } from "@/lib/data/client";
+import { buybackRead } from "@/lib/data/cards";
+import { checkoutSessionRead, checkoutWaitingRead, sessionSettling } from "@/lib/data/checkout";
+import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
 import { usePackList } from "@/lib/data/packs";
 import { useUsdcBalance } from "@/lib/data/wallet";
-import { PackStillOpening, readBuyback, ripPack, sellCard } from "@/lib/flow";
+import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { CHECKOUT } from "@/lib/routes";
 import { useRip } from "../RipProvider";
 import { useWallet } from "../WalletContext";
 import { type CheckoutMoves, type CheckoutScreen, CheckoutView } from "./CheckoutView";
 
-const POLL_MS = 3000;
-const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+const NO_SESSION = "This checkout link names no session. Open it again from the app.";
 
-/** Runs one checkout window: opens or reads its session, rips with the site's own rip, sells or keeps, tells the app. */
+/** Runs one checkout window: reads its session, rips with the site's own rip, sells or keeps, tells the app. */
 export function CheckoutWindow() {
   const params = useSearchParams();
   const router = useRouter();
@@ -41,98 +39,65 @@ export function CheckoutWindow() {
     }),
     [params],
   );
-  const [session, setSession] = useState<WindowSession>();
-  const [failed, setFailed] = useState<string>();
+  const [id, setId] = useState(() => params.get("session") ?? undefined);
   const [notice, setNotice] = useState<string>();
   const [stillOpening, setStillOpening] = useState(false);
-  const [buyback, setBuyback] = useState<{ card: string; price: bigint }>();
   const [busy, setBusy] = useState<"selling" | "keeping">();
   const [saleError, setSaleError] = useState<string>();
-  const [offer, setOffer] = useState<Waiting>();
-  const [askedWaiting, setAskedWaiting] = useState<string>();
   const [skipped, setSkipped] = useState(false);
-  const opened = useRef(false);
+  const announced = useRef<string>(undefined);
 
-  /** Shows a session as this window's: its address names it, and a popup tells its opener. */
-  const hold = useCallback(
-    (s: WindowSession) => {
-      setSession(s);
-      announceOpened(ctx, s.id, s.returnUrl);
-      const next = new URLSearchParams({ session: s.id, mode: ctx.mode, nonce: ctx.nonce });
-      if (params.get("session") !== s.id) router.replace(`${CHECKOUT}?${next}`);
+  const read = useQuery({
+    ...checkoutSessionRead(id),
+    refetchInterval: (query) =>
+      sessionSettling(query.state.data, stillOpening) ? SHOWN_FOR.checkoutSettling : false,
+  });
+  const session = read.data;
+  const failed = !id ? NO_SESSION : !session && read.error ? checkoutError(read.error) : undefined;
+  const state = session?.state;
+  const card = session?.card;
+
+  const put = (s: WindowSession) => data.setQueryData(checkoutSessionRead(s.id).queryKey, s);
+  /** Makes another session this window's: its address names it from now on. */
+  const switchTo = useCallback(
+    (next: string) => {
+      setId(next);
+      router.replace(
+        `${CHECKOUT}?${new URLSearchParams({ session: next, mode: ctx.mode, nonce: ctx.nonce })}`,
+      );
     },
-    [ctx, params, router],
+    [ctx, router],
   );
 
   useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    const id = params.get("session");
-    const app = params.get("app");
-    const returnUrl = params.get("return");
-    const reference = params.get("ref") ?? undefined;
-    const start = id
-      ? checkoutApi.read(id)
-      : app && returnUrl
-        ? checkoutApi.open({ app, returnUrl, reference })
-        : Promise.reject(new Error("This checkout link is missing its app."));
-    start.then(hold, (error: unknown) => setFailed(error instanceof Error ? error.message : String(error)));
-  }, [params, hold]);
+    if (!session || announced.current === session.id) return;
+    announced.current = session.id;
+    announceOpened(ctx, session.id, session.returnUrl);
+  }, [ctx, session]);
 
-  const state = session?.state;
-  const sessionId = session?.id;
-  const continuedIn = session?.continuedIn;
-
-  // A paid pack still opening, or a sale the chain has not shown yet, is read again until it settles.
-  const settling = state === "paid" || (state === "opened" && stillOpening) || Boolean(session?.salePending);
+  const continuedIn = state === "abandoned" ? session?.continuedIn : undefined;
   useEffect(() => {
-    if (!settling || !sessionId) return;
-    const t = setInterval(() => {
-      void checkoutApi.read(sessionId).then(setSession, () => undefined);
-    }, POLL_MS);
-    return () => clearInterval(t);
-  }, [settling, sessionId]);
+    if (continuedIn) switchTo(continuedIn);
+  }, [continuedIn, switchTo]);
 
-  useEffect(() => {
-    if (state === "abandoned" && continuedIn) void checkoutApi.read(continuedIn).then(hold, () => undefined);
-  }, [state, continuedIn, hold]);
-
-  const card = session?.card;
-  useEffect(() => {
-    if (state !== "revealed" || !card || buyback?.card === card.address) return;
-    let live = true;
-    void readBuyback(card.address).then(
-      (a) => live && setBuyback({ card: card.address, price: a.price }),
-      (error: unknown) => live && setSaleError(checkoutError(error)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [state, card, buyback]);
+  const price = useQuery({
+    ...buybackRead(card?.address ?? ""),
+    enabled: state === "revealed" && card !== undefined,
+    refetchInterval: (query) => (query.state.data?.available === false ? SHOWN_FOR.buybackWaiting : false),
+  });
+  const buyback = price.data?.available ? price.data.price : undefined;
 
   // A returning Player is offered the pack an earlier checkout of this app sold them, before a new one.
-  useEffect(() => {
-    if (state !== "opened" || !wallet || !sessionId || askedWaiting === wallet.address) return;
-    setAskedWaiting(wallet.address);
-    void checkoutApi.waiting(sessionId, wallet.address).then(
-      (list) => setOffer(list[0]),
-      () => undefined,
-    );
-  }, [state, wallet, sessionId, askedWaiting]);
+  const waiting = useQuery({
+    ...checkoutWaitingRead(id ?? "", wallet?.address ?? ""),
+    enabled: state === "opened" && id !== undefined && wallet !== undefined,
+  });
+  const offer = waiting.data?.[0];
 
   const offered = useMemo(() => offeredPacks(session?.packs ?? [], onSale ?? []), [session?.packs, onSale]);
-  const returnUnchecked = params.get("return") ?? undefined;
 
   const on: CheckoutMoves = {
-    back: () => {
-      const status = failed && !session ? "failed" : "closed";
-      tellApp(
-        ctx,
-        { session: session?.id ?? null, status, error: failed },
-        session?.returnUrl,
-        returnUnchecked,
-      );
-    },
+    back: () => tellApp(ctx, outcomeOf(session, failed), session?.returnUrl),
     connect: openConnect,
     pay: (code) => {
       const pack = onSale?.find((p) => p.code === code);
@@ -142,14 +107,21 @@ export function CheckoutWindow() {
       const rip = ripper.begin(pack, { walletName: wallet.name, stayOnPage: true });
       void ripPack(wallet, pack, rip.setStage, (c) => rip.expect(c), { checkout: session.id })
         .then(async (reveal) => {
-          setBuyback({ card: reveal.card.address, price: reveal.buyback });
+          const priced: BulkBuyback = {
+            available: true,
+            price: reveal.buyback,
+            expiresAt: reveal.buybackEndsAt,
+          };
+          data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
           const shown: CheckoutCard = {
             address: reveal.card.address,
             name: reveal.card.name,
             imageUrl: reveal.card.imageUrl ?? null,
           };
-          const fresh = await checkoutApi.read(session.id).catch(() => undefined);
-          setSession(
+          const fresh = await data
+            .fetchQuery({ ...checkoutSessionRead(session.id), staleTime: 0 })
+            .catch(() => undefined);
+          put(
             fresh?.state === "revealed"
               ? fresh
               : { ...session, state: "revealed", card: shown, wallet: wallet.address },
@@ -166,17 +138,19 @@ export function CheckoutWindow() {
     sell: () => {
       if (!session?.card || !wallet) return;
       if (session.wallet && session.wallet !== wallet.address) {
-        setSaleError(`This Card is in the wallet ${short(session.wallet)}. Connect that wallet to sell it.`);
+        setSaleError(
+          `This Card is in the wallet ${shortAddress(session.wallet)}. Connect that wallet to sell it.`,
+        );
         return;
       }
-      const id = session.id;
+      const sessionId = session.id;
       setBusy("selling");
       setSaleError(undefined);
-      void sellCard(wallet, session.card.address, buyback?.price, (signature) => {
-        void checkoutApi.sold(id, signature).catch(() => undefined);
+      void sellCard(wallet, session.card.address, buyback, (signature) => {
+        void checkoutApi.sold(sessionId, signature).catch(() => undefined);
       })
-        .then(({ signature }) => reportSale(id, signature))
-        .then(setSession)
+        .then(({ signature }) => reportSale(sessionId, signature))
+        .then(put)
         .catch((error: unknown) => setSaleError(checkoutError(error)))
         .finally(() => {
           setBusy(undefined);
@@ -189,7 +163,7 @@ export function CheckoutWindow() {
       setSaleError(undefined);
       void checkoutApi
         .keep(session.id)
-        .then(setSession)
+        .then(put)
         .catch((error: unknown) => setSaleError(checkoutError(error)))
         .finally(() => setBusy(undefined));
     },
@@ -197,45 +171,37 @@ export function CheckoutWindow() {
       if (!session || !offer) return;
       void checkoutApi
         .continueInto(session.id, offer.id)
-        .then(() => checkoutApi.read(offer.id))
-        .then((earlier) => {
-          setOffer(undefined);
-          hold(earlier);
-        })
+        .then(put)
+        .then(() => switchTo(offer.id))
         .catch((error: unknown) => setNotice(checkoutError(error)));
     },
     skipWaiting: () => setSkipped(true),
-    done: () => {
-      if (!session) return;
-      const status = session.state === "sold" ? "sold" : "kept";
-      tellApp(ctx, { session: session.id, status, amount: session.sale?.amount }, session.returnUrl);
-    },
+    done: () => tellApp(ctx, outcomeOf(session), session?.returnUrl),
   };
 
   const screen = ((): CheckoutScreen => {
     if (failed) return { kind: "failed", message: failed };
     if (!session) return { kind: "loading" };
-    const shownCard = session.card;
     switch (session.state) {
       case "sold":
-        return shownCard && session.sale
-          ? { kind: "sold", card: shownCard, amount: BigInt(session.sale.amount) }
+        return card && session.sale
+          ? { kind: "sold", card, amount: BigInt(session.sale.amount) }
           : { kind: "loading" };
       case "kept":
-        return shownCard ? { kind: "kept", card: shownCard } : { kind: "loading" };
+        return card ? { kind: "kept", card } : { kind: "loading" };
       case "abandoned":
         return session.continuedIn
           ? { kind: "loading" }
           : { kind: "failed", message: `This checkout timed out. Open it again from ${session.app.name}.` };
       case "revealed":
-        return shownCard
+        return card
           ? {
               kind: "reveal",
-              card: shownCard,
-              buyback: buyback?.card === shownCard.address ? buyback.price : undefined,
+              card,
+              buyback,
               alwaysSell: session.alwaysSell,
               busy,
-              error: saleError,
+              error: saleError ?? (price.error ? checkoutError(price.error) : undefined),
             }
           : { kind: "loading" };
       case "paid":

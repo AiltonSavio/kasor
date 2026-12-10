@@ -1,12 +1,13 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/api";
 import type { OfferedPack } from "@/lib/checkout/offer";
+import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
 import { formatUsdc } from "@/lib/money";
-import { formatPrice } from "@/lib/packs";
+import { accentFor, formatPrice } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
 import { Button } from "../Button";
+import { PackArt } from "../PackArt";
 import "./checkout.css";
 
 /** Everything the window can show, as data: the fixture screens are literals of it. */
@@ -56,8 +57,6 @@ const NO_MOVES: CheckoutMoves = {
 
 const KASOR_THEME: CheckoutTheme = { accent: "#e8c56a", background: "#07090c", text: "#f2efe6" };
 
-const usd = (dollars: number) => `$${dollars.toFixed(2)}`;
-
 function Slab({ card }: { card: CheckoutCard }) {
   return (
     <div className="card-page-slab checkout-slab">
@@ -71,37 +70,19 @@ function Slab({ card }: { card: CheckoutCard }) {
   );
 }
 
-function PackOffer({ pack, onPay, payable }: { pack: OfferedPack; onPay: () => void; payable: boolean }) {
+function PackOffer({ offer, onPay, payable }: { offer: OfferedPack; onPay: () => void; payable: boolean }) {
+  const { pack } = offer;
   return (
     <li className="checkout-pack">
-      <div className="checkout-pack-head">
-        <h2>{pack.name}</h2>
-        <span className="checkout-price">{formatPrice(pack.price)}</span>
+      <div className="checkout-pack-art">
+        <PackArt pack={pack} accent={accentFor(pack.price)} sizes="120px" />
       </div>
-      <dl className="checkout-facts">
-        <div>
-          <dt>Worst pull sells for</dt>
-          <dd>{usd(pack.worstBuyback)}</dd>
-        </div>
-        <div>
-          <dt>Average pull sells for</dt>
-          <dd>
-            {pack.averageStated ? "" : "about "}
-            {usd(pack.averageBuyback)}
-          </dd>
-        </div>
-      </dl>
-      <p className="checkout-odds">
-        {pack.odds.map((o, i) => (
-          <span key={o.tier}>
-            {i > 0 ? <span aria-hidden="true"> · </span> : null}
-            {o.tier} {o.odds}
-          </span>
-        ))}
-      </p>
-      <Button variant="primary" onClick={onPay} disabled={!payable}>
-        Pay {formatPrice(pack.price)}
-      </Button>
+      <div className="checkout-pack-buy">
+        <h2>{pack.name}</h2>
+        <Button variant="primary" onClick={onPay} disabled={!payable}>
+          Pay {formatPrice(pack.price)}
+        </Button>
+      </div>
     </li>
   );
 }
@@ -138,9 +119,7 @@ function Body({
       const held = wallet?.balance;
       return (
         <>
-          <p className="checkout-lead">
-            Open a pack and deposit what its Card sells for. Pick one to see what you could pull.
-          </p>
+          <p className="checkout-lead">Open a pack and deposit what its Card sells for.</p>
           {wallet ? (
             <p className="checkout-note" aria-live="polite">
               {wallet.adding
@@ -158,17 +137,12 @@ function Body({
             </p>
           ) : null}
           <ul className="checkout-packs">
-            {screen.packs.map((pack) => (
+            {screen.packs.map((offer) => (
               <PackOffer
-                key={pack.code}
-                pack={pack}
-                onPay={() => on.pay(pack.code)}
-                payable={
-                  wallet !== undefined &&
-                  !wallet.adding &&
-                  held !== undefined &&
-                  held >= BigInt(pack.price) * 1_000_000n
-                }
+                key={offer.pack.code}
+                offer={offer}
+                onPay={() => on.pay(offer.pack.code)}
+                payable={wallet !== undefined && !wallet.adding && held !== undefined && held >= offer.cost}
               />
             ))}
           </ul>

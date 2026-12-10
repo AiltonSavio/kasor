@@ -2,18 +2,20 @@ import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
 import { jsonRpc } from "@/server/purchases/clients";
-import { purchaseStore } from "@/server/purchases/runtime";
+import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
+import { CHECKOUT_OFF } from "./refusal";
 import { type CheckoutPurchase, createCheckoutRoutes } from "./routes";
 import { saleFromTransaction } from "./sale";
 import { openCheckoutStore } from "./store";
 
 /**
- * Collector Crypt's buyback payer per network: it co-signs a held Card's sale and pays its USDC (seen on devnet in every
- * sale since 2026-11). Mainnet's has not been read yet, so a mainnet sale is refused until it is written here.
+ * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
+ * pays its USDC (seen in every sale since 2026-11). Mainnet's has not been read from a real sale yet, so no session
+ * opens there until it is written here.
  */
-export const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
-  devnet: ["A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv"],
+const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
+  devnet: [PACK_TEMPLATES.devnet.feePayer],
   mainnet: [],
 };
 
@@ -104,8 +106,8 @@ export async function handleCheckout(request: Request): Promise<Response> {
   const running = checkoutRoutes();
   if ("off" in running)
     return Response.json(
-      { error: "The pack checkout is off on this server.", code: "CHECKOUT_OFF" },
-      { status: 503, headers: { "cache-control": "no-store" } },
+      { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code },
+      { status: CHECKOUT_OFF.status, headers: { "cache-control": "no-store" } },
     );
   return running.routes.handle(request);
 }

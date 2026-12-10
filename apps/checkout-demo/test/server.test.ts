@@ -75,12 +75,12 @@ describe("the demo perps app's server", () => {
   it("credits a sold session by the amount Kasor verified, once", async () => {
     await post("/api/session");
     kasor.sessions.set("s1", { state: "sold", sale: { amount: "31000000" }, claimed: false });
-    expect((await post("/api/settle", { session: "s1" })).body).toEqual({
+    expect((await post("/api/credit", { session: "s1" })).body).toEqual({
       state: "sold",
       credited: "31000000",
       balance: "1031000000",
     });
-    expect((await post("/api/settle", { session: "s1" })).body).toEqual({
+    expect((await post("/api/credit", { session: "s1" })).body).toEqual({
       state: "sold",
       credited: "0",
       balance: "1031000000",
@@ -90,7 +90,7 @@ describe("the demo perps app's server", () => {
   it("credits nothing for a kept or unfinished session, whatever the window said", async () => {
     await post("/api/session");
     kasor.sessions.set("s1", { state: "kept", claimed: false });
-    expect((await post("/api/settle", { session: "s1", amount: "999000000" })).body).toEqual({
+    expect((await post("/api/credit", { session: "s1", amount: "999000000" })).body).toEqual({
       state: "kept",
       credited: "0",
       balance: "1000000000",

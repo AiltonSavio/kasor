@@ -1,4 +1,5 @@
 import type { Network } from "@/lib/config";
+import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { visitorAddress } from "@/server/visitor";
 import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
@@ -21,10 +22,9 @@ export type PackRouteDeps = {
   checkout?: () => CheckoutGate | undefined;
 };
 
-type GateRefusal = { status: number; code: string; error: string };
 export type CheckoutGate = {
-  beforeReserve(session: unknown, packType: unknown): Promise<GateRefusal | undefined>;
-  bindPurchase(session: string, purchaseId: string): Promise<GateRefusal | undefined>;
+  beforeReserve(session: unknown, packType: unknown): Promise<Refusal | undefined>;
+  bindPurchase(session: string, purchaseId: string): Promise<Refusal | undefined>;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -163,7 +163,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
         const checkout = session === undefined ? undefined : deps.checkout?.();
         if (session !== undefined) {
           if (!checkout)
-            return json(503, { error: "The pack checkout is off on this server.", code: "CHECKOUT_OFF" });
+            return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
           const refused = await checkout.beforeReserve(session, body.packType);
           if (refused) return json(refused.status, { error: refused.error, code: refused.code });
         }

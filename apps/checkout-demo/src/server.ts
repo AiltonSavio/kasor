@@ -36,7 +36,7 @@ export function createDemoServer(config: DemoConfig) {
     return json(200, { session: answer.session.id });
   }
 
-  async function settle(session: unknown): Promise<Response> {
+  async function credit(session: unknown): Promise<Response> {
     if (typeof session !== "string" || !/^[\w-]{1,64}$/.test(session))
       return json(400, { error: "no session" });
     const res = await kasor(`/${session}/claim`);
@@ -53,12 +53,12 @@ export function createDemoServer(config: DemoConfig) {
     async handle(request: Request): Promise<Response | undefined> {
       const { pathname } = new URL(request.url);
       if (request.method === "GET" && pathname === "/api/config")
-        return json(200, { kasorUrl: config.kasorUrl, app: config.app, balance: String(balance) });
+        return json(200, { kasorUrl: config.kasorUrl, balance: String(balance) });
       if (request.method !== "POST") return undefined;
       if (pathname === "/api/session") return open();
-      if (pathname === "/api/settle") {
+      if (pathname === "/api/credit") {
         const body = (await request.json().catch(() => ({}))) as { session?: unknown };
-        return settle(body.session);
+        return credit(body.session);
       }
       return undefined;
     },

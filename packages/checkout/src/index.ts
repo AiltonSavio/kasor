@@ -19,24 +19,21 @@ export {
 export const DEVNET_KASOR_URL = "https://devnet.kasor.app";
 
 export type OpenOptions = {
-  /** The app's id, as Kasor registered it. */
-  app: string;
-  /** Where a phone comes back to; it must be one the app registered (origin and path; any query). */
-  returnUrl: string;
   /**
-   * A session the app's server opened with its key (recommended): its reference is then the app's own word. Give a function
-   * to ask the app's server during the click: the popup opens at once and goes to the session when the answer comes.
+   * The session the app's server opened with its key, which names the app, its return address and its reference. Give a
+   * function to ask the app's server during the click: the popup opens at once and goes to the session when it answers.
    */
-  session?: string | (() => Promise<string>);
-  /** The app's own reference for this checkout (an account, an order), for a session the window opens itself. */
-  reference?: string;
+  session: string | (() => Promise<string>);
   /** Kasor's site. Defaults to the devnet sandbox. */
   kasorUrl?: string;
   /** `auto` (default): a popup with a mouse, a redirect on a touch screen or when the popup is blocked. */
   mode?: "auto" | "popup" | "redirect";
 };
 
-/** What the app is told. A hint only: before crediting anything, the app's server reads the session with its key. */
+/**
+ * What the app is told. A hint only: on any result with a session, closed included (the Player may sell, then close the
+ * window), the app's server reads the session with its key before crediting anything.
+ */
 export type CheckoutResult = {
   status: CheckoutStatus;
   session: string | null;
@@ -91,14 +88,6 @@ export function browserEnv(): BrowserEnv {
   };
 }
 
-const absolute = (url: string) => {
-  try {
-    return new URL(url).toString();
-  } catch {
-    return undefined;
-  }
-};
-
 /**
  * Opens Kasor's pack checkout. Call it from the click itself: a popup opened later is blocked. The promise settles when the
  * popup ends or closes; after a redirect it never does, and the return page calls `readCheckoutReturn` instead.
@@ -107,20 +96,14 @@ export function openPackCheckout(
   options: OpenOptions,
   env: BrowserEnv = browserEnv(),
 ): Promise<CheckoutResult> {
-  if (!options.app) return Promise.reject(new Error("app is required"));
-  if (!absolute(options.returnUrl)) return Promise.reject(new Error("returnUrl must be a full address"));
+  if (!options.session) return Promise.reject(new Error("session is required"));
   const kasorUrl = options.kasorUrl ?? DEVNET_KASOR_URL;
   const kasorOrigin = new URL(kasorUrl).origin;
   const nonce = env.nonce();
   const asked = typeof options.session === "function" ? options.session : undefined;
-  const query = (mode: "popup" | "redirect", session = options.session) =>
-    windowUrl(kasorUrl, {
-      mode,
-      nonce,
-      ...(typeof session === "string"
-        ? { session }
-        : { app: options.app, returnUrl: options.returnUrl, reference: options.reference }),
-    });
+  const given = typeof options.session === "string" ? options.session : null;
+  const query = (mode: "popup" | "redirect", session: string) =>
+    windowUrl(kasorUrl, { mode, nonce, session });
   const failed = (error: unknown, via: CheckoutResult["via"]): CheckoutResult => ({
     status: "failed",
     session: null,
@@ -128,7 +111,7 @@ export function openPackCheckout(
     via,
   });
   const redirect = async () => {
-    const url = asked ? query("redirect", await asked()) : query("redirect");
+    const url = query("redirect", given ?? (await (asked as () => Promise<string>)()));
     env.storage.set(NONCE_KEY, nonce);
     env.assign(url);
     return new Promise<CheckoutResult>(() => undefined);
@@ -136,11 +119,11 @@ export function openPackCheckout(
   const mode = options.mode ?? "auto";
   if (mode === "redirect" || (mode === "auto" && env.coarsePointer()))
     return redirect().catch((error: unknown) => failed(error, "redirect"));
-  const popup = env.open(asked ? "about:blank" : query("popup"));
+  const popup = env.open(given ? query("popup", given) : "about:blank");
   if (!popup) return redirect().catch((error: unknown) => failed(error, "redirect"));
 
   return new Promise((resolve) => {
-    let session: string | null = typeof options.session === "string" ? options.session : null;
+    let session = given;
     let done = false;
     const stops: (() => void)[] = [];
     const finish = (result: Omit<CheckoutResult, "via">) => {

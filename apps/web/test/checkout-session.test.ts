@@ -91,12 +91,17 @@ const call = async (method: "GET" | "POST", path: string, body?: unknown, key?: 
 };
 
 const open = async (app = "ben-perps", extra: Record<string, unknown> = {}) => {
-  const reply = await call("POST", "/api/checkout/sessions", {
-    app,
-    returnUrl: app === "ben-perps" ? "https://perps.example/deposit" : "https://casino.example/",
-    reference: "ana-account-17",
-    ...extra,
-  });
+  const reply = await call(
+    "POST",
+    "/api/checkout/sessions",
+    {
+      app,
+      returnUrl: app === "ben-perps" ? "https://perps.example/deposit" : "https://casino.example/",
+      reference: "ana-account-17",
+      ...extra,
+    },
+    app === "ben-perps" ? KEY : OTHER_KEY,
+  );
   expect(reply.status).toBe(201);
   return reply.body.session.id as string;
 };
@@ -149,6 +154,40 @@ describe("refusals at opening", () => {
     expect(reply).toMatchObject({ status: 404, body: { code: "UNKNOWN_APP" } });
   });
 
+  it("refuses an open without the app's key: a browser alone cannot start a session", async () => {
+    const body = { app: "ben-perps", returnUrl: "https://perps.example/deposit" };
+    expect(await call("POST", "/api/checkout/sessions", body)).toMatchObject({
+      status: 401,
+      body: { code: "WRONG_KEY" },
+    });
+    expect(await call("POST", "/api/checkout/sessions", body, OTHER_KEY)).toMatchObject({
+      status: 401,
+      body: { code: "WRONG_KEY" },
+    });
+  });
+
+  it("opens nothing on a network where no sale can be checked: no buyback payer is known there", async () => {
+    const mainnet = createCheckoutRoutes({
+      network: "mainnet",
+      apps: () => registry,
+      store: openCheckoutStore({ file: join(dir, "mainnet.sqlite"), network: "mainnet" }),
+      now: () => w.now,
+      newId: () => "f".repeat(32),
+      purchaseOf: async () => undefined,
+      readSale: async () => undefined,
+      buybackPayers: [],
+    });
+    const reply = await mainnet.handle(
+      new Request(`${BASE}/api/checkout/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${KEY}` },
+        body: JSON.stringify({ app: "ben-perps", returnUrl: "https://perps.example/deposit" }),
+      }),
+    );
+    expect(reply.status).toBe(503);
+    expect(await reply.json()).toMatchObject({ code: "CHECKOUT_OFF" });
+  });
+
   it("refuses a return address the app did not register, even on the app's own host", async () => {
     for (const returnUrl of [
       "https://evil.example/deposit",
@@ -156,16 +195,21 @@ describe("refusals at opening", () => {
       "http://perps.example/deposit",
       "javascript:alert(1)",
     ]) {
-      const reply = await call("POST", "/api/checkout/sessions", { app: "ben-perps", returnUrl });
+      const reply = await call("POST", "/api/checkout/sessions", { app: "ben-perps", returnUrl }, KEY);
       expect(reply, returnUrl).toMatchObject({ status: 400, body: { code: "RETURN_NOT_ALLOWED" } });
     }
   });
 
   it("takes a registered return address with the app's own query", async () => {
-    const reply = await call("POST", "/api/checkout/sessions", {
-      app: "ben-perps",
-      returnUrl: "https://perps.example/deposit?tab=funds",
-    });
+    const reply = await call(
+      "POST",
+      "/api/checkout/sessions",
+      {
+        app: "ben-perps",
+        returnUrl: "https://perps.example/deposit?tab=funds",
+      },
+      KEY,
+    );
     expect(reply.status).toBe(201);
   });
 });
@@ -452,7 +496,6 @@ describe("the app's server reads the result with its key", () => {
       app: "ben-perps",
       network: "devnet",
       reference: "ana-account-17",
-      openedBy: "window",
       state: "sold",
       wallet: ANA,
       openedAt: T0,
@@ -507,7 +550,7 @@ describe("the app's server reads the result with its key", () => {
     });
   });
 
-  it("opens a session for its own customer with its key, which the receipt marks", async () => {
+  it("opens a session for its own customer with its key, and reads its reference back", async () => {
     const reply = await call(
       "POST",
       "/api/checkout/sessions",
@@ -522,7 +565,6 @@ describe("the app's server reads the result with its key", () => {
       KEY,
     );
     expect(result.body.receipt).toMatchObject({
-      openedBy: "app",
       state: "opened",
       reference: "ana-account-17",
     });

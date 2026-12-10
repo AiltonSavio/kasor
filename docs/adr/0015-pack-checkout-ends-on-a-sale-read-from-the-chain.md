@@ -21,10 +21,13 @@ The transaction is finalized and did not fail; Ana's wallet signed it; an instru
 ## Consequences
 
 - The sale's amount is what Ana received, not a deposit. The USDC is in Ana's wallet; a real app credits her account only when she deposits it with its own transaction, and uses the receipt's amount to suggest how much. The demo app credits the amount directly, as a pretend balance.
-- Mainnet lists no buyback payer yet, so no mainnet sale can end a session sold. It must be read from a real mainnet sale before the checkout opens there.
+- Mainnet lists no buyback payer yet, so no mainnet sale could end a session sold, and no session opens there (`CHECKOUT_OFF`). The payer must be read from a real mainnet sale first.
+- Only the app's server opens a session. The window takes nothing from its address but the session's id, so the address it returns the Player to is always one the app registered.
+- When the window closes on its ×, it still tells the app how the session ended: a Player who sold and then closed it is reported sold. An app asks its server about every result that names a session.
 - Keep and the waiting list take no proof that the caller holds the wallet. A wallet's purchases are public already; a stranger could at worst end someone's revealed session as kept, which moves no money.
+- The package and the demo are MIT, as the SDK is ([ADR 0001](0001-program-under-business-source-license.md)): other apps put the package and the demo's server code into their own.
 - The receipt is version 1. A field changes only with a new version, as apps parse it.
 
 ## How to verify
 
-From `apps/web`: `pnpm exec vitest run test/checkout-session.test.ts test/checkout-sale-read.test.ts test/pack-routes.test.ts test/checkout-window.test.tsx`; `pnpm --filter @kasor/checkout test` and `pnpm --filter @kasor/checkout-demo test`. On devnet: register the demo (`pnpm exec tsx scripts/checkout-app.ts <registry> ../checkout-demo/demo-app.json > <key file>`), start Kasor with `CHECKOUT_APPS_FILE=<registry>` and `CHECKOUT_DB_FILE`, start the demo (`DEMO_APP_KEY=$(cat <key file>) KASOR_URL=<Kasor> pnpm --filter @kasor/checkout-demo dev`), open `http://localhost:5174` at phone size, rip and sell; the balance grows by the sale.
+From `apps/web`: `pnpm exec vitest run test/checkout-session.test.ts test/checkout-sale-read.test.ts test/checkout-sale-signature.test.ts test/checkout-outcome.test.ts test/checkout-offer.test.ts test/pack-routes.test.ts test/checkout-window.test.tsx`; `pnpm --filter @kasor/checkout test` and `pnpm --filter @kasor/checkout-demo test`. On devnet: register the demo (`pnpm exec tsx scripts/checkout-app.ts <registry> ../checkout-demo/demo-app.json > <key file>`), start Kasor with `CHECKOUT_APPS_FILE=<registry>` and `CHECKOUT_DB_FILE`, start the demo (`DEMO_APP_KEY=$(cat <key file>) KASOR_URL=<Kasor> pnpm --filter @kasor/checkout-demo dev`), open `http://localhost:5174` at phone size, rip and sell; the balance grows by the sale.

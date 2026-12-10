@@ -28,8 +28,6 @@ import { openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
 
 button.onclick = () =>
   openPackCheckout({
-    app: "ben-perps",
-    returnUrl: "https://perps.example/deposit",
     session: () => fetch("/my-server/checkout-session", { method: "POST" }).then((r) => r.json()).then((j) => j.id),
   }).then(handle);
 
@@ -37,7 +35,9 @@ const returned = readCheckoutReturn(); // after a phone's redirect
 if (returned) handle(returned);
 ```
 
-A result is `sold`, `kept`, `closed` or `failed`, with the session's id when there is one. `closed` means the Player left the window; a paid Pack is then offered again the next time they open a checkout from the same app.
+A result is `sold`, `kept`, `closed` or `failed`, with the session's id when there is one. `closed` means the window closed before it told how the session ended: the Player may have left before paying, or sold and then closed the window. So ask your server about every result that names a session, `closed` included. A paid Pack whose Card was neither sold nor kept is offered again the next time the Player opens a checkout from the same app.
+
+The window opens only a session your server opened: the return address comes from that session, which Kasor checked against the app's registered ones.
 
 ## On the server
 
@@ -47,4 +47,4 @@ A result is `sold`, `kept`, `closed` or `failed`, with the session's id when the
 | `GET /api/checkout/sessions/<id>/result` | yes | The receipt, at any state. |
 | `POST /api/checkout/sessions/<id>/claim` | yes | The receipt, once, for a sold session: `ALREADY_CLAIMED` (409) after that, `NOT_SOLD` (409) before. |
 
-Refusals carry a `code`: `UNKNOWN_APP`, `WRONG_KEY`, `RETURN_NOT_ALLOWED`, `BAD_REFERENCE`. Amounts are USDC base units (6 decimals) as strings. Why the sale is read from the chain: [ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md). A working example: [`apps/checkout-demo`](../../apps/checkout-demo).
+Refusals carry a `code`: `UNKNOWN_APP`, `WRONG_KEY`, `RETURN_NOT_ALLOWED`, `BAD_REFERENCE`, and `CHECKOUT_OFF` (503) on a server that cannot check a sale, such as mainnet for now. Amounts are USDC base units (6 decimals) as strings. Why the sale is read from the chain: [ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md). A working example: [`apps/checkout-demo`](../../apps/checkout-demo).

@@ -9,22 +9,23 @@ const usd = (baseUnits: string) =>
 
 const config = (await (await fetch("/api/config")).json()) as {
   kasorUrl: string;
-  app: string;
   balance: string;
 };
 balanceEl.textContent = usd(config.balance);
 
-/** Asks this app's server, which reads the session from Kasor with its key: the window's word is never credited. */
-async function settle(result: CheckoutResult) {
-  if (result.status === "failed") {
-    noteEl.textContent = result.error ?? "The checkout could not open.";
+/**
+ * Asks this app's server, which claims the session from Kasor with its key and credits what Kasor verified on chain.
+ * Any result naming a session is checked, closed included: a Player may close the window after their sale.
+ */
+async function credit(result: CheckoutResult) {
+  if (!result.session) {
+    noteEl.textContent =
+      result.status === "failed"
+        ? (result.error ?? "The checkout could not open.")
+        : "The checkout was closed. Nothing was deposited.";
     return;
   }
-  if (!result.session || result.status === "closed") {
-    noteEl.textContent = "The checkout was closed. Nothing was deposited.";
-    return;
-  }
-  const res = await fetch("/api/settle", {
+  const res = await fetch("/api/credit", {
     method: "POST",
     body: JSON.stringify({ session: result.session }),
   });
@@ -51,9 +52,7 @@ button.addEventListener("click", () => {
   noteEl.textContent = "";
   button.disabled = true;
   void openPackCheckout({
-    app: config.app,
     kasorUrl: config.kasorUrl,
-    returnUrl: `${location.origin}/`,
     session: async () => {
       const res = await fetch("/api/session", { method: "POST" });
       const answer = (await res.json()) as { session?: string; error?: string };
@@ -61,11 +60,11 @@ button.addEventListener("click", () => {
       return answer.session;
     },
   })
-    .then(settle)
+    .then(credit)
     .finally(() => {
       button.disabled = false;
     });
 });
 
 const returned = readCheckoutReturn();
-if (returned) void settle(returned);
+if (returned) void credit(returned);

@@ -81,10 +81,7 @@ beforeEach(() => {
 
 const start = (extra: Partial<Parameters<typeof openPackCheckout>[0]> = {}, browser = b) => {
   let result: CheckoutResult | undefined;
-  void openPackCheckout(
-    { app: "ben-perps", returnUrl: APP_PAGE, kasorUrl: KASOR, ...extra },
-    browser.env,
-  ).then((r) => {
+  void openPackCheckout({ session: "s1", kasorUrl: KASOR, ...extra }, browser.env).then((r) => {
     result = r;
   });
   return { result: () => result };
@@ -101,24 +98,15 @@ const message = (over: Partial<WindowMessage>): WindowMessage => ({
 });
 
 describe("on a desktop, in a popup", () => {
-  it("opens Kasor's window with the app, the return address and a nonce", () => {
-    start({ reference: "ana-17" });
+  it("opens Kasor's window on the session the app's server opened, with a nonce", () => {
+    start({ session: "abc123" });
     const url = new URL(b.popup?.url ?? "");
     expect(url.origin + url.pathname).toBe(`${KASOR}/checkout`);
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({
-      app: "ben-perps",
-      return: APP_PAGE,
-      ref: "ana-17",
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      session: "abc123",
       mode: "popup",
       nonce: expect.any(String),
     });
-  });
-
-  it("opens a session the app's server already opened by its id", () => {
-    start({ session: "abc123" });
-    const url = new URL(b.popup?.url ?? "");
-    expect(url.searchParams.get("session")).toBe("abc123");
-    expect(url.searchParams.has("ref")).toBe(false);
   });
 
   it("opens the window during the click and sends it to the session the app's server opens meanwhile", async () => {
@@ -173,8 +161,8 @@ describe("on a desktop, in a popup", () => {
     expect(run.result()).toEqual({ status: "closed", session: "s1", via: "popup" });
   });
 
-  it("reports closed with no session when the window closed before opening one", async () => {
-    const run = start();
+  it("reports closed with no session when the window closed before the app's server named one", async () => {
+    const run = start({ session: () => new Promise<string>(() => {}) });
     if (b.popup) b.popup.closed = true;
     b.tick();
     await settle();
@@ -253,10 +241,7 @@ describe("on a phone, by a redirect", () => {
   });
 });
 
-it("refuses options it cannot use before opening anything", async () => {
-  await expect(openPackCheckout({ app: "", returnUrl: APP_PAGE }, b.env)).rejects.toThrow(/app/);
-  await expect(openPackCheckout({ app: "ben-perps", returnUrl: "/deposit" }, b.env)).rejects.toThrow(
-    /returnUrl/,
-  );
+it("refuses to open without a session", async () => {
+  await expect(openPackCheckout({ session: "" }, b.env)).rejects.toThrow(/session/);
   expect(b.popup).toBeUndefined();
 });
