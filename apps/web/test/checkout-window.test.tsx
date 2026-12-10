@@ -160,6 +160,14 @@ describe("the checkout window", () => {
     expect(render("sold-swapped").text).toContain("Swapped into 0.4281 SOL.");
   });
 
+  it("while the packs cannot be read, says so and never that no pack is on sale", () => {
+    const packs = CHECKOUT_FIXTURES["packs-error"] as CheckoutFixture;
+    const unread = { ...packs.screen, packs: [], error: "The packs could not be read. Trying again…" };
+    const { text } = render({ ...packs, screen: unread as CheckoutScreen });
+    expect(text).toContain("The packs could not be read.");
+    expect(text).not.toContain("No pack is on sale");
+  });
+
   it("says the swap is done from the chain's record even while the token's price cannot be read", () => {
     const swapped = CHECKOUT_FIXTURES["sold-swapped"] as CheckoutFixture;
     const { text } = render({

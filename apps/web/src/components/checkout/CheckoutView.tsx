@@ -321,14 +321,17 @@ function Body({
               {screen.error}
             </p>
           ) : null}
-          <PackChoice
-            offers={screen.packs}
-            wallet={wallet}
-            swaps={swapsOn(network)}
-            onPay={on.pay}
-            onPayWithToken={on.payWithToken}
-            onConnect={on.connect}
-          />
+          {/* With no packs and an error, the error is why: the list was not read, so none is said to be off sale. */}
+          {screen.packs.length === 0 && screen.error ? null : (
+            <PackChoice
+              offers={screen.packs}
+              wallet={wallet}
+              swaps={swapsOn(network)}
+              onPay={on.pay}
+              onPayWithToken={on.payWithToken}
+              onConnect={on.connect}
+            />
+          )}
           {screen.hint ? (
             <p className="checkout-note" aria-live="polite">
               {screen.hint}

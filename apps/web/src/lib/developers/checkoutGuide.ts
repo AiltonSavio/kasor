@@ -161,7 +161,7 @@ Call \`openPackCheckout\` from the click itself: a popup opened later is blocked
 
 ## 4. Your server's two routes
 
-The page above calls two routes of your own server. One opens a session with your key; the other checks a result by claiming its session, and credits only what the claim shows:
+The page above calls two routes of your own server. One opens a session with your key; the other checks a result by claiming its session, and credits only what the claim shows. Mount the two functions below as \`POST /api/kasor-session\` (answers \`{ id }\` for your signed-in player) and \`POST /api/kasor-credit\` (takes the result as its JSON body) in whatever framework your server uses; keep your key in its environment, never in the page:
 
 \`\`\`ts
 ${serverCode(site)}
