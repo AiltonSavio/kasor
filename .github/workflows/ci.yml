@@ -5,13 +5,49 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
   security-events: write
 
 jobs:
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+      sbf_or_sdk: ${{ steps.detect.outputs.sbf_or_sdk }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: detect
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "sbf_or_sdk=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.sha }}")
+          if printf '%s\n' "$changed" | grep -qE '^(programs/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test|lint)\.sh|\.github/workflows/ci\.yml|\.sss-baseline\.json)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+          if printf '%s\n' "$changed" | grep -qE '^(programs/|packages/sdk/|Cargo\.toml|Cargo\.lock|Anchor\.toml|scripts/(build|test)\.sh|\.github/workflows/ci\.yml)'; then
+            echo "sbf_or_sdk=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sbf_or_sdk=false" >> "$GITHUB_OUTPUT"
+          fi
+
   solana-security:
     name: Solana Security Standard
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,21 +63,29 @@ jobs:
 
   lint-and-verify:
     name: Lint, Unit Tests & Web Verify
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.97.1
+        if: needs.changes.outputs.rust == 'true'
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.rust == 'true'
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - name: Run workspace lint gates & ast-grep rule tests
+      - name: Run workspace lint gates & ast-grep rule tests (full)
+        if: needs.changes.outputs.rust == 'true'
         run: ./scripts/lint.sh
+      - name: Run workspace lint gates & ast-grep rule tests (JS only)
+        if: needs.changes.outputs.rust != 'true'
+        run: ./scripts/lint.sh --js-only
       - name: Run Rust non-SBF unit & rule tests
+        if: needs.changes.outputs.rust == 'true'
         run: >-
           cargo test -p kasor
           --lib
@@ -52,14 +96,19 @@ jobs:
           --test quote
           --test harness
       - name: Run Rust non-SBF pure property tests
+        if: needs.changes.outputs.rust == 'true'
         run: cargo test -p kasor --test stateful_proptest pure_
-      - name: Verify web package
-        run: pnpm --filter @kasor/web verify
+      - name: Run web strict lint & unit tests
+        run: |
+          pnpm --filter @kasor/web exec biome check --error-on-warnings .
+          pnpm --filter @kasor/web test
       - name: Run service tests
         run: pnpm --filter @kasor/service test
 
   sbf-tests:
     name: SBF Build & Full LiteSVM / SDK Suite
+    needs: changes
+    if: needs.changes.outputs.sbf_or_sdk == 'true'
     runs-on: ubuntu-latest
     env:
       AGAVE_VERSION: v3.1.12
@@ -72,11 +121,21 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Cache Agave / cargo-build-sbf
+        id: agave-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/agave/${{ env.AGAVE_VERSION }}
+          key: agave-${{ runner.os }}-${{ env.AGAVE_VERSION }}
       - name: Install Agave / cargo-build-sbf
         run: |
-          curl -sSfL "https://github.com/anza-xyz/agave/releases/download/$AGAVE_VERSION/solana-release-x86_64-unknown-linux-gnu.tar.bz2" \
-            | tar -xj -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/solana-release/bin" >> "$GITHUB_PATH"
+          AGAVE_DIR="$HOME/.cache/agave/$AGAVE_VERSION"
+          if [ ! -x "$AGAVE_DIR/solana-release/bin/cargo-build-sbf" ]; then
+            mkdir -p "$AGAVE_DIR"
+            curl -sSfL "https://github.com/anza-xyz/agave/releases/download/$AGAVE_VERSION/solana-release-x86_64-unknown-linux-gnu.tar.bz2" \
+              | tar -xj -C "$AGAVE_DIR"
+          fi
+          echo "$AGAVE_DIR/solana-release/bin" >> "$GITHUB_PATH"
       - name: Build kasor, cc_stub & cpi_relay SBF binaries
         run: |
           cargo build-sbf --tools-version v1.58 --manifest-path programs/kasor/Cargo.toml --sbf-out-dir target/deploy
