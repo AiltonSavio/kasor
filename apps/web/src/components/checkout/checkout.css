@@ -1,4 +1,9 @@
 /* The checkout window: drawn in the opening app's colours (--co-accent, --co-bg, --co-text). */
+/* The window shows no tab bar, so the page keeps no room for one. */
+body:has(main.checkout) {
+  padding-bottom: 0;
+}
+
 .checkout {
   min-height: 100svh;
   display: flex;
@@ -182,7 +187,7 @@
   padding: 12px 18px 18px;
   text-align: center;
   font-size: 12px;
-  color: color-mix(in srgb, var(--co-text) 60%, transparent);
+  color: color-mix(in srgb, var(--co-text) 74%, transparent);
 }
 
 .checkout-foot p {

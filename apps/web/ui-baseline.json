@@ -812,6 +812,76 @@
       "name": "yours-split-seats",
       "path": "/dev/screens/yours-split-seats",
       "waitFor": ".split-seat-row"
+    },
+    {
+      "name": "checkout-window-loading",
+      "path": "/dev/checkout/loading",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-failed",
+      "path": "/dev/checkout/failed",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-connect",
+      "path": "/dev/checkout/packs-connect",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs",
+      "path": "/dev/checkout/packs",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-short",
+      "path": "/dev/checkout/packs-short",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-error",
+      "path": "/dev/checkout/packs-error",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-waiting",
+      "path": "/dev/checkout/waiting",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-opening",
+      "path": "/dev/checkout/opening",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-reveal",
+      "path": "/dev/checkout/reveal",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-reveal-selling",
+      "path": "/dev/checkout/reveal-selling",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-always-sell",
+      "path": "/dev/checkout/always-sell",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold",
+      "path": "/dev/checkout/sold",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-kept",
+      "path": "/dev/checkout/kept",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-light",
+      "path": "/dev/checkout/packs-light",
+      "waitFor": ".checkout-body"
     }
   ]
 }
