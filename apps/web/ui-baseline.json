@@ -597,6 +597,22 @@
       "path": "/dev/screens/pack-page-offer"
     },
     {
+      "name": "pack-or-pump",
+      "path": "/dev/screens/pack-or-pump"
+    },
+    {
+      "name": "pack-or-pump-down",
+      "path": "/dev/screens/pack-or-pump-down"
+    },
+    {
+      "name": "pack-or-pump-none",
+      "path": "/dev/screens/pack-or-pump-none"
+    },
+    {
+      "name": "pack-or-pump-demo",
+      "path": "/dev/screens/pack-or-pump-demo"
+    },
+    {
       "name": "sweep",
       "path": "/dev/screens/sweep",
       "waitFor": ".sweep-text"

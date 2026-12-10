@@ -49,6 +49,8 @@ export const SHOWN_FOR = {
   checkoutDeposit: 60_000,
   /** A just-delivered Card whose seller names no Buyback Price yet: asked every 2 s, as the rip asks. */
   buybackWaiting: 2000,
+  /** Pack or Pump's board: its job rewrites it every few minutes. */
+  packOrPump: 5 * 60_000,
 } as const;
 
 /** One client per page in the browser, one per request on the server. */

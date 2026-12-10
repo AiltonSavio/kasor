@@ -232,6 +232,38 @@ RPC), and stablecoins such as USDC carry both. The exact slip comes from the swa
 show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
 
+## Pack or Pump (ticket 178)
+
+What $25 did in a pack beside what $25 did in new Solana coins, on its own screen (`/packs/<code>/pack-or-pump`, opened by
+the line under a pack's actions). Nothing on it is bought or swapped; it only reads.
+
+- **The coins** (`src/server/packOrPump/rule.ts`, one function per step, tested on CoinGecko answers recorded on
+  2026-12-10): every Solana coin that traded at least $10,000 in its launch hour, bought at the close of that hour and sold
+  at the close of the hour 72 hours later, priced from its launch pool or, once it moved, from the pool it trades in now. A
+  coin whose token has under $1,000 of liquidity left across its pools is gone: $0. A new pool of an older coin is left
+  out. The board reads the coins launched in the week before the newest it could measure, shows the middle result
+  ("typically back", never an average: one coin moves an average by thousands of percent) and up to three real coins a
+  band.
+- **The pack** (`packSide.ts`): every Card the pack holds, weighted by its tier's stated odds, at its instant buyback.
+- **The job** (`scripts/pack-or-pump-job.ts`, a round every five minutes from a timer): it keeps a recording of new coins
+  in `PACK_OR_PUMP_DIR` and the board in `board.json` there, so the screen never waits on CoinGecko. Its recorder reads
+  `new_pools` (about the last five minutes of launches) once in each hour, each four hours on the Demo plan's 10,000
+  credits a month, at a minute drawn at random, so its slices fall evenly across the hour and a coin is bought as long
+  after launch as the rule's average. It keeps a pool once its launch hour is over if it traded the floor in its first
+  six hours, and measures it 73 hours after launch. With the Analyst key (`COINGECKO_PRO_API_KEY`, until 2026-12-31) it
+  also reads the megafilter's newest launches of each hour 73 to 168 hours old and measures them at once: they fill the
+  board until the recorder holds 100 coins of the window, never beside them (the screen says which). Once the Analyst
+  key is refused, the read is asked again with the Demo key, and rounds stay on the Demo key for a day before trying the
+  Analyst key again. A token CoinGecko leaves out of its answer is asked again later, never counted as gone (CoinGecko
+  answers a gone token with its drained pools). Once a day it reads each offered pack's listing from Collector Crypt
+  (one page every two seconds).
+- **The server** that holds the board answers `GET /api/pack-or-pump` from `PACK_OR_PUMP_FILE`; the Worker passes the route
+  to it. The board is dated at CoinGecko's last answer: over 26 hours old it is shown as stale with its date. No board,
+  or under 30 coins, shows the pack side alone.
+
+The screen never says a pack is safer: both are bets, and a pack has a floor. CoinGecko's attribution is the same lockup
+as below.
+
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with

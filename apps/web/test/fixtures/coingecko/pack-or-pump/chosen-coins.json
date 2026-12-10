@@ -1,0 +1,93 @@
+[
+ {
+  "pool": "5UeQzPRvwuUu33A6Hs4F8kpkoBE4AtUTuXrH7kQvSpvu",
+  "token": "Dg5Jxc4SzxpbYcw2Sas5kp1A2jZXyUMLbKmCbZgXaAM",
+  "dex": "pumpswap",
+  "name": "UBF / SOL",
+  "launchSec": 1796642242
+ },
+ {
+  "pool": "ArFej9XnM2AXRmu5giqPVyVH8NiTnsQp3Mj4hLafZyxC",
+  "token": "7T75UewjYy8q5qovQhe4YcwRnucdgauWVs16sg7ohash",
+  "dex": "pump-fun",
+  "name": "h#sh / SOL",
+  "launchSec": 1796644904
+ },
+ {
+  "pool": "9KXzLGPuiapHro9marUdsxahNCNtKci5v4jqRX6JTYYp",
+  "token": "71kobFx85UFsvyHpMBAP8zz3DCTDYZs8Sr8Fkc9Vpump",
+  "dex": "pump-fun",
+  "name": "Smug / SOL",
+  "launchSec": 1796635187
+ },
+ {
+  "pool": "EtHcai2UhizDVsSg7Qe8TuxKDvHk4zXQyi8cSzsvGXXv",
+  "token": "7w4zB2edQrnLHSdKMpSYxVJheidFb8D7c6RD3bK2vDMo",
+  "dex": "pump-fun",
+  "name": "SPEED / SOL",
+  "launchSec": 1796638077
+ },
+ {
+  "pool": "3kB5VYUQDjrCh3B1bFs4xTonWAfifWygPuHEswpM74jz",
+  "token": "UkJJJJAd86ANhdMWrkbAdERnt5Byngyu1cP2k8Ppump",
+  "dex": "pumpswap",
+  "name": "WADDLE / SOL",
+  "launchSec": 1796631401
+ },
+ {
+  "pool": "E8SyEwogQeieTBoVcmiAmGDrq6uop6nRzcKvrULnE7Qx",
+  "token": "5q1wmQLVumksqLjo3tqUrZwnZX4AznYhFX6dxDekpump",
+  "dex": "pump-fun",
+  "name": "PQC / SOL",
+  "launchSec": 1796646311
+ },
+ {
+  "pool": "8JqD2sGKjxJ9waqwFp3C94BLV1pWZdtGgjHJFjxi4kry",
+  "token": "DF8ZpeamReEeN5D1DRefy9DcSn9NP3sZ7mbwvt2s1pDN",
+  "dex": "pumpswap",
+  "name": "Christmas / SOL",
+  "launchSec": 1796640519
+ },
+ {
+  "pool": "8hMamAWJAY3q5Npwbpc5xb9o4kDD1bScWtKq65x4PNue",
+  "token": "DSKsi4GQpKhmNkVp5L3axoxxPX2b3mZs1Lr8xdVLQewj",
+  "dex": "pump-fun",
+  "name": "T37 / SOL",
+  "launchSec": 1796639921
+ },
+ {
+  "pool": "54DNgaRfVj9jDZEMNABPfXFVKYbciPefvSEUkmGvjoNU",
+  "token": "6eyLXgiTFe6muW4gSNP6zC1sCzKBfsMRzY1v7nidBVrB",
+  "dex": "pump-fun",
+  "name": "Rin / SOL",
+  "launchSec": 1796636163
+ },
+ {
+  "pool": "9rMSay4fRAsnr8HXGFfsMSvrB4WxyXVi9oFYL7oTVmr8",
+  "token": "9unTUQcFabQHXZqj2WPx1VkmADYJR9vhsiWQTod8pump",
+  "dex": "pump-fun",
+  "name": "Sus / SOL",
+  "launchSec": 1796638301
+ },
+ {
+  "pool": "2oEHB3bFUZzxPJnCjB2fk9hrP9mgNpHxGadm2x8DM9BJ",
+  "token": "Cc4rwjDnC1NP255Z9AZHrKKx47TnWGJnkJTCd57Rpump",
+  "dex": "pump-fun",
+  "name": "MIXI / SOL",
+  "launchSec": 1796629179
+ },
+ {
+  "pool": "6FVhdsDq5pbAvVuAUPVsM46Mm5cHFBz2XBpubxBVuugp",
+  "token": "AghsW1qesahHBp2vRCfCDLLtNe36foGvC9hu5vbxpump",
+  "dex": "pump-fun",
+  "name": "MUTH / SOL",
+  "launchSec": 1796634733
+ },
+ {
+  "pool": "3b1hqsVsFnLdXc74aCZNeGfE5Zzs2a1v3t3oMSMbK2PD",
+  "token": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+  "dex": "meteora-dlmm-pro",
+  "name": "PYUSD / SOL",
+  "launchSec": 1796634235
+ }
+]

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { tabOf } from "../src/lib/navigation";
-import { cardPath, marketPath, POSITIONS, packPath, parseRoute, splitPackPath } from "../src/lib/routes";
+import {
+  cardPath,
+  marketPath,
+  POSITIONS,
+  packOrPumpPath,
+  packPath,
+  parseRoute,
+  splitPackPath,
+} from "../src/lib/routes";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {
@@ -19,6 +27,12 @@ describe("the app's addresses", () => {
     expect(splitPackPath("pokemon_25")).toBe("/packs/pokemon_25/split");
     expect(parseRoute(splitPackPath("pokemon_25"))).toEqual({ name: "split-pack", code: "pokemon_25" });
     expect(parseRoute("/packs/pokemon_25/split/more")).toEqual({ name: "unknown" });
+  });
+
+  it("opens Pack or Pump from a pack's screen, under the Packs tab", () => {
+    expect(packOrPumpPath("pokemon_25")).toBe("/packs/pokemon_25/pack-or-pump");
+    expect(parseRoute(packOrPumpPath("pokemon_25"))).toEqual({ name: "pack-or-pump", code: "pokemon_25" });
+    expect(tabOf(packOrPumpPath("pokemon_25"))).toBe("packs");
   });
 
   it("gives each market its own screen under Predictions, so a reload or a shared link opens it (ticket 99)", () => {

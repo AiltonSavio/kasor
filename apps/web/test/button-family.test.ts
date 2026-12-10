@@ -178,6 +178,11 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the lightbox's icon-only close cross",
   },
+  "components/PackOrPumpScreen.tsx pop-row": {
+    count: 1,
+    reason:
+      "a row of Pack or Pump's ledger, drawn as a table row, that toggles which band's coins are shown under it",
+  },
   "components/TokenPaySheet.tsx tp-row": {
     count: 1,
     reason: "a token choice drawn as a list row with its value and verdict",
