@@ -2,6 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+JS_ONLY=0
+if [ "${1:-}" = "--js-only" ]; then
+  JS_ONLY=1
+fi
+
 OLD_NAME='card[ _-]?margin'
 # Names outside the repository that keep the old name, as one extended regex (a|b); empty when there are none.
 OLD_NAME_KEPT=''
@@ -13,17 +18,19 @@ if [ -n "$old_name" ]; then
   exit 1
 fi
 python3 scripts/check-doc-links.py
-export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
-cargo fmt --all -- --check
-cargo clippy -p kasor -p cc_stub -p cpi_relay --lib -- -D warnings
-cargo clippy -p kasor -p cc_stub -p cpi_relay --tests -- \
-  -A clippy::unwrap_used \
-  -A clippy::expect_used \
-  -A clippy::indexing_slicing \
-  -A clippy::arithmetic_side_effects \
-  -A clippy::cast_possible_truncation \
-  -A clippy::cast_sign_loss \
-  -D warnings
+if [ "$JS_ONLY" -eq 0 ]; then
+  export PATH="$HOME/.local/share/solana/install/active_release/bin:$HOME/.cargo/bin:$PATH"
+  cargo fmt --all -- --check
+  cargo clippy -p kasor -p cc_stub -p cpi_relay --lib -- -D warnings
+  cargo clippy -p kasor -p cc_stub -p cpi_relay --tests -- \
+    -A clippy::unwrap_used \
+    -A clippy::expect_used \
+    -A clippy::indexing_slicing \
+    -A clippy::arithmetic_side_effects \
+    -A clippy::cast_possible_truncation \
+    -A clippy::cast_sign_loss \
+    -D warnings
+fi
 pnpm install --frozen-lockfile
 pnpm exec ast-grep test
 pnpm exec ast-grep scan --error
