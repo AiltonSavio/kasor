@@ -23,6 +23,13 @@ pre-commit:
       run: pnpm --filter @kasor/checkout lint
       fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
 
+    - name: checkout-demo
+      skip:
+        - merge
+        - run: git diff --cached --quiet -- apps/checkout-demo packages/checkout
+      run: pnpm --filter @kasor/checkout-demo lint
+      fail_text: "Fix what is listed above, stage it, then commit again. If node_modules is missing, run `pnpm install --frozen-lockfile` first."
+
     - name: service
       skip:
         - merge

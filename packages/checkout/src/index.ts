@@ -23,8 +23,11 @@ export type OpenOptions = {
   app: string;
   /** Where a phone comes back to; it must be one the app registered (origin and path; any query). */
   returnUrl: string;
-  /** A session the app's server opened with its key (recommended): its reference is then the app's own word. */
-  session?: string;
+  /**
+   * A session the app's server opened with its key (recommended): its reference is then the app's own word. Give a function
+   * to ask the app's server during the click: the popup opens at once and goes to the session when the answer comes.
+   */
+  session?: string | (() => Promise<string>);
   /** The app's own reference for this checkout (an account, an order), for a session the window opens itself. */
   reference?: string;
   /** Kasor's site. Defaults to the devnet sandbox. */
@@ -109,31 +112,54 @@ export function openPackCheckout(
   const kasorUrl = options.kasorUrl ?? DEVNET_KASOR_URL;
   const kasorOrigin = new URL(kasorUrl).origin;
   const nonce = env.nonce();
-  const query = (mode: "popup" | "redirect") =>
+  const asked = typeof options.session === "function" ? options.session : undefined;
+  const query = (mode: "popup" | "redirect", session = options.session) =>
     windowUrl(kasorUrl, {
       mode,
       nonce,
-      ...(options.session
-        ? { session: options.session }
+      ...(typeof session === "string"
+        ? { session }
         : { app: options.app, returnUrl: options.returnUrl, reference: options.reference }),
     });
-  const redirect = () => {
+  const failed = (error: unknown, via: CheckoutResult["via"]): CheckoutResult => ({
+    status: "failed",
+    session: null,
+    error: error instanceof Error ? error.message : String(error),
+    via,
+  });
+  const redirect = async () => {
+    const url = asked ? query("redirect", await asked()) : query("redirect");
     env.storage.set(NONCE_KEY, nonce);
-    env.assign(query("redirect"));
+    env.assign(url);
     return new Promise<CheckoutResult>(() => undefined);
   };
   const mode = options.mode ?? "auto";
-  if (mode === "redirect" || (mode === "auto" && env.coarsePointer())) return redirect();
-  const popup = env.open(query("popup"));
-  if (!popup) return redirect();
+  if (mode === "redirect" || (mode === "auto" && env.coarsePointer()))
+    return redirect().catch((error: unknown) => failed(error, "redirect"));
+  const popup = env.open(asked ? "about:blank" : query("popup"));
+  if (!popup) return redirect().catch((error: unknown) => failed(error, "redirect"));
 
   return new Promise((resolve) => {
-    let session: string | null = options.session ?? null;
+    let session: string | null = typeof options.session === "string" ? options.session : null;
+    let done = false;
     const stops: (() => void)[] = [];
     const finish = (result: Omit<CheckoutResult, "via">) => {
+      if (done) return;
+      done = true;
       for (const stop of stops) stop();
       resolve({ ...result, via: "popup" });
     };
+    asked?.().then(
+      (id) => {
+        if (done) return;
+        session = id;
+        popup.location.href = query("popup", id);
+      },
+      (error: unknown) => {
+        popup.close();
+        finish(failed(error, "popup"));
+      },
+    );
     stops.push(
       env.listen((event) => {
         const data = event.data as Partial<WindowMessage> | null;

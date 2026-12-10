@@ -5,7 +5,7 @@ import { MESSAGE_TYPE, type WindowMessage } from "../src/protocol";
 const KASOR = "https://devnet.kasor.app";
 const APP_PAGE = "https://perps.example/deposit";
 
-type FakePopup = { closed: boolean; url: string };
+type FakePopup = { closed: boolean; url: string; location: { href: string }; close(): void };
 
 /** A browser that records what the package does and lets a test play Kasor's window. */
 function fakeBrowser(options: { coarse?: boolean; blocksPopups?: boolean; href?: string } = {}) {
@@ -33,8 +33,23 @@ function fakeBrowser(options: { coarse?: boolean; blocksPopups?: boolean; href?:
   b.env = {
     open: (url) => {
       if (options.blocksPopups) return null;
-      b.popup = { closed: false, url };
-      return b.popup as unknown as Window;
+      const popup: FakePopup = {
+        closed: false,
+        url,
+        location: {
+          set href(to: string) {
+            popup.url = to;
+          },
+          get href() {
+            return popup.url;
+          },
+        },
+        close: () => {
+          popup.closed = true;
+        },
+      };
+      b.popup = popup;
+      return popup as unknown as Window;
     },
     assign: (url) => b.assigned.push(url),
     href: () => b.href,
@@ -106,6 +121,32 @@ describe("on a desktop, in a popup", () => {
     expect(url.searchParams.has("ref")).toBe(false);
   });
 
+  it("opens the window during the click and sends it to the session the app's server opens meanwhile", async () => {
+    let give: (id: string) => void = () => {};
+    const run = start({ session: () => new Promise<string>((resolve) => (give = resolve)) });
+    expect(b.popup?.url).toBe("about:blank");
+    give("srv42");
+    await settle();
+    const url = new URL(b.popup?.url ?? "");
+    expect(url.searchParams.get("session")).toBe("srv42");
+    expect(url.searchParams.get("mode")).toBe("popup");
+    b.post(message({ session: "srv42", status: "sold", amount: "5" }));
+    await settle();
+    expect(run.result()).toMatchObject({ status: "sold", session: "srv42" });
+  });
+
+  it("reports failed and closes the window when the app's server cannot open a session", async () => {
+    const run = start({ session: () => Promise.reject(new Error("the app's server is down")) });
+    await settle();
+    expect(run.result()).toEqual({
+      status: "failed",
+      session: null,
+      error: "the app's server is down",
+      via: "popup",
+    });
+    expect(b.popup?.closed).toBe(true);
+  });
+
   it.each([
     ["sold", { status: "sold", amount: "31000000" }, { status: "sold", session: "s1", amount: "31000000" }],
     ["kept", { status: "kept" }, { status: "kept", session: "s1" }],
@@ -167,6 +208,19 @@ describe("on a phone, by a redirect", () => {
     const url = new URL(phone.assigned[0] ?? "");
     expect(url.searchParams.get("mode")).toBe("redirect");
     expect(run.result()).toBeUndefined();
+  });
+
+  it("goes to the session the app's server opens, or reports failed and stays when it cannot", async () => {
+    const phone = fakeBrowser({ coarse: true });
+    start({ session: async () => "srv7" }, phone);
+    await settle();
+    expect(new URL(phone.assigned[0] ?? "").searchParams.get("session")).toBe("srv7");
+
+    const down = fakeBrowser({ coarse: true });
+    const run = start({ session: () => Promise.reject(new Error("down")) }, down);
+    await settle();
+    expect(down.assigned).toEqual([]);
+    expect(run.result()).toEqual({ status: "failed", session: null, error: "down", via: "redirect" });
   });
 
   it.each([

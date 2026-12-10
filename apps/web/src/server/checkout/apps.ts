@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 /** An app Kasor registered by hand to offer packs at its deposit: what its window shows and who may read its sessions. */
@@ -84,4 +84,18 @@ export function parseApps(json: unknown): CheckoutApp[] {
 
 export function readAppsFile(file: string): CheckoutApp[] {
   return parseApps(JSON.parse(readFileSync(file, "utf8")) as unknown);
+}
+
+/**
+ * Adds an app to the registry, or gives a listed one a new key: the key is returned once and only its hash is kept. The
+ * entry is checked as the server will read it, so a registry this writes always loads.
+ */
+export function registerApp(
+  registry: unknown[],
+  entry: Omit<CheckoutApp, "keyHash">,
+): { registry: CheckoutApp[]; key: string } {
+  const key = randomBytes(32).toString("base64url");
+  const keyHash = createHash("sha256").update(key).digest("hex");
+  const others = parseApps(registry).filter((app) => app.id !== entry.id);
+  return { registry: parseApps([...others, { ...entry, keyHash }]), key };
 }

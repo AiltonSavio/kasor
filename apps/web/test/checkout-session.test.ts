@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CheckoutApp } from "@/server/checkout/apps";
+import { type CheckoutApp, registerApp } from "@/server/checkout/apps";
 import { type CheckoutPurchase, createCheckoutRoutes, type SaleRead } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
 
@@ -50,14 +50,16 @@ type World = {
 let dir: string;
 let w: World;
 let routes: ReturnType<typeof createCheckoutRoutes>;
+let registry: CheckoutApp[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "checkout-"));
   w = { now: T0, purchases: new Map(), sales: new Map(), ids: 0 };
+  registry = [perps, casino];
   const store = openCheckoutStore({ file: join(dir, "checkout.sqlite"), network: "devnet" });
   routes = createCheckoutRoutes({
     network: "devnet",
-    apps: () => [perps, casino],
+    apps: () => registry,
     store,
     now: () => w.now,
     newId: () => (++w.ids).toString(16).padStart(32, "0"),
@@ -113,6 +115,28 @@ describe("opening a checkout session", () => {
       returnUrl: "https://perps.example/deposit",
     });
     expect(body.session.reference).toBeUndefined();
+  });
+});
+
+describe("registering an app by hand", () => {
+  it("gives a key that opens the app's sessions, and a new key retires the old one", async () => {
+    const { keyHash: _, ...entry } = perps;
+    const first = registerApp(registry, entry);
+    registry = first.registry;
+    const body = { app: "ben-perps", returnUrl: "https://perps.example/deposit" };
+    expect((await call("POST", "/api/checkout/sessions", body, first.key)).status).toBe(201);
+    expect((await call("POST", "/api/checkout/sessions", body, KEY)).body.code).toBe("WRONG_KEY");
+
+    registry = registerApp(registry, entry).registry;
+    expect((await call("POST", "/api/checkout/sessions", body, first.key)).body.code).toBe("WRONG_KEY");
+    expect(registry.map((app) => app.id)).toEqual(["carla-casino", "ben-perps"]);
+  });
+
+  it("refuses an entry the server could not load", () => {
+    const { keyHash: _, ...entry } = perps;
+    expect(() => registerApp(registry, { ...entry, returnUrls: ["http://perps.example/deposit"] })).toThrow(
+      /returnUrls must be https/,
+    );
   });
 });
 
