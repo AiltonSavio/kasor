@@ -58,4 +58,16 @@ describe("a run in Your Cards", () => {
     expect(runsOf(purchases, loans)).toEqual([{ cards: [OTTER, HERON, BEETLE] }]);
     expect(runsOf(purchases, [loans[1]])).toEqual([{ cards: [HERON, BEETLE] }]);
   });
+
+  it("lists a Card in one run only, even when two open Loans' purchases name it", () => {
+    const purchases = [
+      bought(BEETLE, { card: HERON, loanNumber: "2" }),
+      bought(BEETLE, { card: OTTER, loanNumber: "359" }),
+    ];
+    const loans = [
+      { card: HERON, loanNumber: 2n },
+      { card: OTTER, loanNumber: 359n },
+    ];
+    expect(runsOf(purchases, loans)).toEqual([{ cards: [HERON, BEETLE] }]);
+  });
 });

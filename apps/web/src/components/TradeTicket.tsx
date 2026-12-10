@@ -601,6 +601,9 @@ export function TradeTicket({
               buyback={reveal.buyback}
               limits={limits}
               packs={packs}
+              {...(packs === undefined && (packList.failed || packList.freshFailed)
+                ? { packsUnread: packList.retry }
+                : {})}
               from={packs && rippedFrom(packs, reveal.packType || packOf(reveal.card.address))}
               walletUsdc={walletUsdc}
               walletUnread={walletUsdc === undefined && walletRead.failed}

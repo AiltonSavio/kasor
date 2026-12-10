@@ -1,7 +1,9 @@
 "use client";
 
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import type { Pack } from "../packs";
+import { packTerms } from "../ripAgain";
 import { SHOWN_FOR } from "./client";
 import { readPacks } from "./readPacks";
 import { readShowsSavedCopy } from "./savedVisit";
@@ -15,6 +17,12 @@ export const packListRead = () =>
     queryFn: () => readPacks(),
     staleTime: SHOWN_FOR.packs,
   });
+
+/** A pack's price and stock read afresh through the cache, for a Draw to pay it: never a saved or kept copy. */
+export async function freshPackTerms(client: QueryClient, code: string) {
+  const listed = (await client.fetchQuery({ ...packListRead(), staleTime: 0 })).find((p) => p.code === code);
+  return listed && packTerms(listed);
+}
 
 /** The list a page arrived with, and when it was built, on this device's clock. */
 export type ServedPacks = { packs?: Pack[]; at: number };
@@ -35,11 +43,20 @@ export function usePackList(served?: ServedPacks, { live = false } = {}) {
       : {}),
     ...(served?.packs ? { initialData: served.packs, initialDataUpdatedAt: served.at } : {}),
   });
+  const saved = readShowsSavedCopy(client, read);
+  const { refetch, isFetching, isError } = read;
+  // A list from before this visit (the last visit's, or the one the page was served with) is read again once here,
+  // since a screen that borrows a pack's price waits for it; a read that fails is reported, not retried on its own.
+  useEffect(() => {
+    if (saved && !isFetching && !isError) void refetch();
+  }, [saved, isFetching, isError, refetch]);
   return {
     packs: read.data,
-    /** The list is the one saved on the last visit, shown while this visit's read runs: not one to borrow a price from. */
-    saved: readShowsSavedCopy(client, read),
-    failed: read.data === undefined && read.isError,
-    retry: () => void read.refetch(),
+    /** The list is from before this visit, shown while this visit's read runs: not one to borrow a price from. */
+    saved,
+    failed: read.data === undefined && isError,
+    /** This visit's read failed while a list from before it is shown. */
+    freshFailed: saved && isError,
+    retry: () => void refetch(),
   };
 }

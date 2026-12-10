@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RipAgainPanel } from "../src/components/RipAgainPanel";
 import { TradeTicket } from "../src/components/TradeTicket";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import type { Reveal } from "../src/lib/flow";
@@ -150,5 +151,38 @@ describe("Rip again on the Borrow sheet", () => {
       (o) => o.textContent,
     );
     expect(options).toEqual(["Perps", "Predictions", "Rip again"]);
+  });
+});
+
+describe("Rip again when the packs cannot be read", () => {
+  it("says so and reads them again on Try again, instead of reading for good", async () => {
+    const retry = vi.fn();
+    await act(async () =>
+      root.render(
+        <RipAgainPanel
+          buyback={usdc(38)}
+          limits={SPEC_LIMITS}
+          packs={undefined}
+          packsUnread={retry}
+          from={undefined}
+          walletUsdc={usdc(40)}
+          walletUnread={false}
+          picked={undefined}
+          onPick={() => {}}
+          deadline={undefined}
+          busy={false}
+          cannotBorrow={undefined}
+          noTrade={false}
+          error={undefined}
+          emailField={null}
+          email={undefined}
+          onRip={() => {}}
+        />,
+      ),
+    );
+    expect(text()).toContain("We could not read the packs.");
+    expect(text()).not.toContain("Reading the packs");
+    await act(async () => button("Try again")?.click());
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

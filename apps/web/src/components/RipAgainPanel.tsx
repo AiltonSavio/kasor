@@ -28,6 +28,7 @@ export function RipAgainPanel({
   buyback,
   limits,
   packs,
+  packsUnread,
   from,
   walletUsdc,
   walletUnread,
@@ -46,6 +47,8 @@ export function RipAgainPanel({
   limits: Limits;
   /** The pack list, undefined while it loads. */
   packs: readonly Pack[] | undefined;
+  /** The pack list could not be read: reads it again. */
+  packsUnread?: () => void;
   /** The pack the Card was pulled from, when it is known. */
   from: Pack | undefined;
   /** The wallet's USDC as read on this visit, undefined while it loads. */
@@ -103,7 +106,14 @@ export function RipAgainPanel({
           We could not read your wallet's USDC from the Solana network.
         </p>
       ) : null}
-      {shown === undefined ? (
+      {shown === undefined && packsUnread ? (
+        <div className="rip-unread">
+          <p className="error" role="alert">
+            We could not read the packs.
+          </p>
+          <Button onClick={packsUnread}>Try again</Button>
+        </div>
+      ) : shown === undefined ? (
         <p className="muted" role="status">
           Reading the packs
         </p>

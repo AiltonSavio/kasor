@@ -4038,6 +4038,16 @@ body:has(.pinned-bar) {
   margin: 0;
 }
 
+.rip-unread {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.rip-unread .error {
+  margin: 0;
+}
+
 .market-logo {
   flex-shrink: 0;
   border-radius: 50%;

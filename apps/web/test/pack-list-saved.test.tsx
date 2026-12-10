@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { newDataClient } from "../src/lib/data/client";
-import { packListRead, usePackList } from "../src/lib/data/packs";
+import { freshPackTerms, packListRead, usePackList } from "../src/lib/data/packs";
 import { restoreSavedVisit, saveVisit } from "../src/lib/data/savedVisit";
 import { CATEGORIES, type Pack } from "../src/lib/packs";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -18,12 +18,13 @@ const pack = (price: number): Pack => ({
 });
 
 let root: Root;
-let seen: { saved: boolean; price?: number }[];
+let seen: { saved: boolean; price?: number; freshFailed?: boolean }[];
 function Probe() {
-  const { packs, saved } = usePackList();
-  seen.push({ saved, price: packs?.[0]?.price });
+  const { packs, saved, freshFailed } = usePackList();
+  seen.push({ saved, price: packs?.[0]?.price, ...(freshFailed ? { freshFailed } : {}) });
   return null;
 }
+const emptyStore = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,4 +55,37 @@ it("marks the pack list saved on the last visit until this visit's read lands, s
 
   await act(async () => answer(Response.json({ packs: [pack(25)] })));
   expect(seen.at(-1)).toEqual({ saved: false, price: 25 });
+});
+
+it("reads again a list older than this visit with no saved copy behind it, such as the one the page was served with", async () => {
+  restoreSavedVisit(root.client, emptyStore, { version: "v", owner: undefined });
+  root.client.setQueryData(packListRead().queryKey, [pack(20)], { updatedAt: Date.now() - 1_000 });
+  const asked = vi.fn(async () => Response.json({ packs: [pack(25)] }));
+  vi.stubGlobal("fetch", asked);
+
+  await act(async () => root.render(<Probe />));
+  await act(async () => undefined);
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(seen.at(-1)).toEqual({ saved: false, price: 25 });
+});
+
+it("says the list could not be read when this visit's read fails behind a saved copy, never reading for good", async () => {
+  vi.useFakeTimers();
+  restoreSavedVisit(root.client, emptyStore, { version: "v", owner: undefined });
+  root.client.setQueryData(packListRead().queryKey, [pack(20)], { updatedAt: Date.now() - 1_000 });
+  vi.stubGlobal("fetch", async () => Response.json({}, { status: 503 }));
+
+  await act(async () => root.render(<Probe />));
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  vi.useRealTimers();
+  expect(seen.at(-1)).toEqual({ saved: true, price: 20, freshFailed: true });
+});
+
+it("reads a pack's price and stock afresh for a Draw, past a list the cache already holds", async () => {
+  root.client.setQueryData(packListRead().queryKey, [pack(20)]);
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ packs: [{ ...pack(25), tiers: [{ ...pack(25).tiers[0], stock: 0 }] }] }),
+  );
+  expect(await freshPackTerms(root.client, "pokemon_25")).toEqual({ price: 25_000_000n, inStock: false });
+  expect(await freshPackTerms(root.client, "onepiece_25")).toBeUndefined();
 });

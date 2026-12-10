@@ -11,7 +11,7 @@ type Bought = Pick<PurchaseView, "payment" | "fundedBy"> & {
  * The runs of the Player's open Loans: each open Loan whose borrowed money paid for packs, with the Cards those packs
  * delivered. A Card such a pack delivered that has an open Loan of its own carries its run on, so a chain is one run.
  * A purchase's link to its Loan is the browser's word, so only a pack paid for and delivered counts, and only while
- * that same Loan is open.
+ * that same Loan is open. A Card is in one run at most, the first that reaches it.
  */
 export function runsOf(
   purchases: readonly Bought[],
@@ -36,8 +36,10 @@ export function runsOf(
     seen.add(card);
     return [card, ...(rippedBy.get(card) ?? []).flatMap((next) => along(next, seen))];
   };
+  const seen = new Set<string>();
   return openLoans.flatMap(({ card }) => {
-    if (ripped.has(card) || (rippedBy.get(card) ?? []).length === 0) return [];
-    return [{ cards: along(card, new Set()) }];
+    if (ripped.has(card)) return [];
+    const cards = along(card, seen);
+    return cards.length > 1 ? [{ cards }] : [];
   });
 }
