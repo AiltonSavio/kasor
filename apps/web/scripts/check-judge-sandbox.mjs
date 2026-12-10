@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { attachTab, sleep, startChromium } from "./cdp.mjs";
+import { attachTab, BORROW_BUTTON, sleep, startChromium } from "./cdp.mjs";
 
 const origin = new URL(process.env.BASE_URL).origin;
 const page = new URL("/?c=onepiece", origin);
@@ -80,7 +80,7 @@ try {
   const cardPath = await tab.js("location.pathname");
   const purchase = await receipt("purchase");
   console.log(JSON.stringify({ card: cardPath, purchase }));
-  await press("Borrow and trade");
+  await press(BORROW_BUTTON);
   await press("Open long");
   await press("See your Card");
   await wait(reachable("Repay ("), "Repay on the live Card");

@@ -1,7 +1,7 @@
 // BASE_URL=https://devnet.kasor.app [ONLY=home,pack] node scripts/measure-loads.mjs [--routes | --public-only | --wallet-only]
 // JSON lines. One throwaway demo wallet buys a $25 pack, borrows, and repays at the end.
 import assert from "node:assert/strict";
-import { openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
+import { BORROW_BUTTON, openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
 import { measureRoutes } from "./measure-routes.mjs";
 
 const budgets = {
@@ -305,7 +305,7 @@ async function run() {
     await measure("card", cardPath, has(".owned-head .card-title"));
     await measure("cards", "/cards", has(`a.yours-row[href="${cardPath}"]`));
     if (!wanted("loan")) return;
-    await press(setup, "Borrow and trade");
+    await press(setup, BORROW_BUTTON);
     borrowStarted = true;
     await press(setup, "Open long");
     await press(setup, "See your Card");

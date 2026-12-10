@@ -3,7 +3,7 @@
 // action the balance shown must equal the wallet's balance on chain, and Your Cards must list the Card as it now
 // stands, without the page reloading. JSON lines; exit 1 on any failure.
 import assert from "node:assert/strict";
-import { openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
+import { BORROW_BUTTON, openTab, sleep, startChromium, STORIES_SEEN } from "./cdp.mjs";
 
 const origin = new URL(process.env.BASE_URL).origin;
 const DEVNET_USDC = "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr";
@@ -144,7 +144,7 @@ try {
       "borrow",
       async () => {
         await toCard();
-        await press("Borrow and trade");
+        await press(BORROW_BUTTON);
         await press("Open long");
         await press("See your Card", 120000);
         return receipt("borrow");

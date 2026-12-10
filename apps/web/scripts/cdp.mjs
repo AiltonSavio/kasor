@@ -10,7 +10,13 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * its story the first time, ticket 104) or buys a pack meets the screen, not the story. Run it with `js` or before any page
  * loads with `Page.addScriptToEvaluateOnNewDocument`.
  */
-export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:predictions", "kasor:guide-seen:split", "kasor:guide-seen:rip"]) localStorage.setItem(k, "1");`;
+export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:predictions", "kasor:guide-seen:split", "kasor:guide-seen:rip", "kasor:guide-seen:rip-again"]) localStorage.setItem(k, "1");`;
+
+/**
+ * The words that find a Card's Borrow button in its `textContent` (title and line run together, "BorrowUp to $45.90 to
+ * trade, bet or rip again"). One place, so a change to the button's words is one change here.
+ */
+export const BORROW_BUTTON = "BorrowUp to";
 
 /**
  * A headless browser reports no pointer at all, so `(hover: hover) and (pointer: fine)` never matches and no hover style can

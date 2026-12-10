@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
+import { BORROW_BUTTON, openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
 
 const mode = process.argv[2];
 assert(mode === "repay" || mode === "leave", "usage: check-compressed-loan.mjs repay|leave");
@@ -58,7 +58,7 @@ try {
   });
   await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await tab.send("Page.navigate", { url: `${origin}/cards/${card}` });
-  await press("Borrow and trade", 120_000);
+  await press(BORROW_BUTTON, 120_000);
   await shot("card");
   await press("Open long");
   await shot("terms");

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { openTab } from "./cdp.mjs";
+import { BORROW_BUTTON, openTab } from "./cdp.mjs";
 
 const { BASE_URL: base, CARD: card, CDP_URL: cdp, SHOT_DIR: shots, LOAN_CARD: loanCard } = process.env;
 const predictionsOnly = process.env.WITH_BORROW === "predictions";
@@ -75,7 +75,7 @@ async function place(label, action) {
     await js('Array.from(document.links, a => a.href).filter(h => h.includes("/tx/"))'),
   );
   await send("Page.navigate", { url: cardUrl });
-  await wait("Card returned", button("Borrow and trade"));
+  await wait("Card returned", button(BORROW_BUTTON));
 }
 
 try {
@@ -92,7 +92,7 @@ try {
     );
   }
   await viewport(1440, 900);
-  await click("Borrow and trade");
+  await click(BORROW_BUTTON);
   await click("Prediction");
   const row = 'document.querySelector(".predict-rows li:last-child button")';
   await wait("open prediction markets", row);
@@ -114,13 +114,13 @@ try {
   await send("Page.reload");
   await wait("same ticket after reload", `(${hasPath(ticketUrl)}) && (${selected})`);
   await js("history.back()");
-  await wait("Back shows Card", `(${hasPath(cardUrl)}) && !!(${button("Borrow and trade")})`);
+  await wait("Back shows Card", `(${hasPath(cardUrl)}) && !!(${button(BORROW_BUTTON)})`);
   await js("history.forward()");
   await wait("Forward restores choice", `(${hasPath(ticketUrl)}) && (${selected})`);
   await js(`document.querySelector('[aria-label="Back to the Card"]').click()`);
   await wait(
     "ticket arrow returns to the Card",
-    `(${hasPath(cardUrl)}) && !!(${button("Borrow and trade")})`,
+    `(${hasPath(cardUrl)}) && !!(${button(BORROW_BUTTON)})`,
   );
   await js("history.forward()");
   await wait("Forward after the ticket arrow", `(${hasPath(ticketUrl)}) && (${selected})`);
@@ -130,7 +130,7 @@ try {
   if (borrow) {
     await place("predictions", "Place bet");
     if (!predictionsOnly) {
-      await click("Borrow and trade");
+      await click(BORROW_BUTTON);
       await click("Short");
       await wait(
         "selected Short",

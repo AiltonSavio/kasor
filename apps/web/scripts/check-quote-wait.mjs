@@ -10,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openTab, sleep } from "./cdp.mjs";
+import { BORROW_BUTTON, openTab, sleep } from "./cdp.mjs";
 
 const PHONE = process.env.PHONE === "1";
 const BASE = process.env.BASE_URL ?? "http://localhost:3111";
@@ -61,7 +61,7 @@ const must = async (what, expression, ms = 60_000) => {
 const KEPT = `Number(localStorage.getItem("kasor:custody-quote:${CARD}") ?? NaN)`;
 const WAIT_TEXT = `document.querySelector(".card-wait")?.innerText.replace(/\\s+/g, " ") ?? ""`;
 const ON_LOAN = `!!${button("Repay")}`;
-const HELD = `!!${button("Borrow and trade")}`;
+const HELD = `!!${button(BORROW_BUTTON)}`;
 const DEPOSITED = `!!${button("Borrow against it")} && /Your Card is held/.test(document.body.innerText)`;
 
 const openCard = async () => {
@@ -71,7 +71,7 @@ const openCard = async () => {
 };
 
 async function borrow(label) {
-  const start = await js(`${HELD}`) ? "Borrow and trade" : "Borrow against it";
+  const start = await js(`${HELD}`) ? BORROW_BUTTON : "Borrow against it";
   note(`${label}: press ${start}`, { kept: await js(KEPT), now: Math.floor(Date.now() / 1000) });
   await tap(button(start));
   await must("the trade ticket", `!!document.querySelector(".btn.up:not([disabled])")`, 60_000);

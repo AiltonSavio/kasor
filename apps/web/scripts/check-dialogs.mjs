@@ -4,7 +4,7 @@
 // drip funder key and a pack that can be ripped). It spends a few dollars of devnet USDC.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startChromium } from "./cdp.mjs";
+import { BORROW_BUTTON, startChromium } from "./cdp.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3112";
 const SHOTS = process.env.SHOT_DIR;
@@ -529,7 +529,7 @@ if (process.env.WITH_WALLET) {
       const gap = await js(`(() => { const b = document.querySelector(".pinned-bar"); const f = document.querySelector(".site-foot").getBoundingClientRect(); const r = b.getBoundingClientRect(); return getComputedStyle(b).position === "fixed" ? Math.round(r.top - f.bottom) : Math.round(f.top - r.bottom); })()`);
       ok(`${label} owned Card: the end of the page clears the bar`, gap >= 12, `${gap}px`);
       await js(`window.scrollTo({ top: 0, behavior: "instant" })`);
-      await js(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Borrow and trade")).click()`);
+      await js(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes(${JSON.stringify(BORROW_BUTTON)})).click()`);
       const open = await waitFor(`!!document.querySelector(".ticket .ticket-bar")`);
       ok(`${label} trade ticket: opens`, open);
       if (open) {

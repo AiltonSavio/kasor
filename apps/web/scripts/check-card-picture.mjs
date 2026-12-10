@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openTab, sleep } from "./cdp.mjs";
+import { BORROW_BUTTON, openTab, sleep } from "./cdp.mjs";
 
 const CDP = process.env.CDP_URL ?? "http://localhost:9222";
 const BASE = process.env.BASE_URL ?? "http://localhost:3111";
@@ -130,12 +130,12 @@ async function oneRun(n) {
     const kept = await js(`localStorage.getItem("kasor:picture:${card}")`);
     return { kept, requests: seen.fetches, images: seen.images };
   };
-  if (!(await waitFor(`!!${button("Borrow and trade")}`, 8000))) {
+  if (!(await waitFor(`!!${button(BORROW_BUTTON)}`, 8000))) {
     console.log(`${id}: this Card cannot be borrowed against`);
     return { id, card, price, borrowed: false, steps, ...(await yourCards()) };
   }
 
-  await tap(button("Borrow and trade"));
+  await tap(button(BORROW_BUTTON));
   await must("the trade ticket", `(() => { const b = ${button("Long")}; return !!b; })()`, 60_000);
   await sleep(800);
   await tap(button("Long"));
