@@ -9,6 +9,11 @@ const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
   );
 
 type Call = { method: string; args: unknown[] };
+type Refusal = { status: number; code: string; error: string };
+type CheckoutGate = {
+  beforeReserve: (session: unknown, packType: unknown) => Promise<Refusal | undefined>;
+  bindPurchase: (session: string, purchaseId: string) => Promise<Refusal | undefined>;
+};
 
 function setup(
   options: {
@@ -16,6 +21,7 @@ function setup(
     configured?: boolean;
     upstream?: (url: string, body: string) => Response | Promise<Response>;
     reserveReply?: Reply;
+    checkout?: "off" | CheckoutGate;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -49,6 +55,10 @@ function setup(
   const bound: { ref: unknown; wallet: string; purchaseId: string }[] = [];
   const routes = createPackRoutes({
     bindReferral: (input) => bound.push(input),
+    checkout:
+      options.checkout === undefined
+        ? undefined
+        : () => (options.checkout === "off" ? undefined : (options.checkout as CheckoutGate)),
     network: "devnet",
     ccApi: "https://cc.example",
     purchases: () =>
@@ -125,6 +135,71 @@ describe("the pack routes", () => {
     const refused = setup({ reserveReply: { status: 409, body: { code: "HOLD_OPEN" } } });
     await refused.routes.cc("generatePack", post({ ...body, ref: "cardsio" }, { "x-kasor-holder": "h" }));
     expect(refused.bound).toEqual([]);
+  });
+
+  describe("a pack bought from a checkout window", () => {
+    const SESSION = "c".repeat(32);
+    const reservation = {
+      playerAddress: "Ana",
+      packType: "pokemon_25",
+      price: "25000000",
+      network: "devnet",
+      checkout: SESSION,
+    };
+    const gate = (refuse?: { before?: Refusal; bind?: Refusal }) => {
+      const seen: string[] = [];
+      const checkout: CheckoutGate = {
+        beforeReserve: async (session, packType) => {
+          seen.push(`before ${session} ${packType}`);
+          return refuse?.before;
+        },
+        bindPurchase: async (session, purchaseId) => {
+          seen.push(`bind ${session} ${purchaseId}`);
+          return refuse?.bind;
+        },
+      };
+      return { checkout, seen };
+    };
+
+    it("asks the session first, reserves, then binds the Purchase to it", async () => {
+      const { checkout, seen } = gate();
+      const { routes, calls } = setup({ checkout });
+      const res = await routes.cc("generatePack", post(reservation, { "x-kasor-holder": "h1" }));
+      expect(res.status).toBe(200);
+      expect(seen).toEqual([`before ${SESSION} pokemon_25`, `bind ${SESSION} p1`]);
+      expect(calls.map((c) => c.method)).toEqual(["reserve"]);
+    });
+
+    it("reserves nothing when the session refuses the pack", async () => {
+      const before = { status: 400, code: "PACK_NOT_OFFERED", error: "This app does not offer this pack." };
+      const { routes, calls } = setup({ checkout: gate({ before }).checkout });
+      const res = await routes.cc("generatePack", post(reservation));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: "PACK_NOT_OFFERED" });
+      expect(calls).toEqual([]);
+    });
+
+    it("ends the hold it reserved when the session changed meanwhile, and hands back no transaction", async () => {
+      const bind = {
+        status: 409,
+        code: "SESSION_CHANGED",
+        error: "This checkout changed meanwhile. Try again.",
+      };
+      const { routes, calls } = setup({ checkout: gate({ bind }).checkout });
+      const res = await routes.cc("generatePack", post(reservation, { "x-kasor-holder": "h1" }));
+      expect(res.status).toBe(409);
+      expect(await res.json()).not.toHaveProperty("transaction");
+      expect(calls.map((c) => c.method)).toEqual(["reserve", "cancel"]);
+      expect(calls[1]?.args[0]).toMatchObject({ id: "p1", holder: "h1", network: "devnet" });
+    });
+
+    it("sells no checkout pack on a server whose checkout is off", async () => {
+      const { routes, calls } = setup({ checkout: "off" });
+      const res = await routes.cc("generatePack", post(reservation));
+      expect(res.status).toBe(503);
+      expect(await res.json()).toMatchObject({ code: "CHECKOUT_OFF" });
+      expect(calls).toEqual([]);
+    });
   });
 
   it("no longer forwards openPack, or anything it does not know", async () => {

@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #0b0b12;
+  color: #f4f4f8;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 24px 20px;
+  display: grid;
+  gap: 20px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.tag,
+.label,
+.note {
+  margin: 4px 0 0;
+  color: #a9a9bd;
+  font-size: 14px;
+}
+
+section {
+  padding: 18px;
+  border-radius: 14px;
+  background: #15151f;
+  border: 1px solid #262636;
+}
+
+.balance {
+  margin: 4px 0 0;
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.deposit p {
+  margin: 0 0 14px;
+  line-height: 1.45;
+}
+
+button {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: #7c5cff;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}

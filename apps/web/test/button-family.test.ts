@@ -158,6 +158,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the copy-address icon in the modal's head, icon-only like the close cross",
   },
+  "components/checkout/CheckoutView.tsx checkout-close": {
+    count: 1,
+    reason: "the checkout window's icon-only close cross, in the app's colours",
+  },
   "components/AccountMenu.tsx menu-item": {
     count: 3,
     reason: "rows of the wallet menu, a list entry and not a button",

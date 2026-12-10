@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Inter_Tight } from "next/font/google";
 import { GuideProvider } from "@/components/GuideProvider";
-import { TabBar } from "@/components/Navigation";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { RipProvider } from "@/components/RipProvider";
 import { RouteTransition } from "@/components/RouteTransition";
 import { ServiceWorker } from "@/components/ServiceWorker";
-import { SiteFooter } from "@/components/SiteFooter";
+import { SiteChrome } from "@/components/SiteChrome";
 import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { WalletDialogs } from "@/components/WalletDialogs";
@@ -50,8 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <ReferralCapture />
                   <ServiceWorker />
                   {children}
-                  <SiteFooter />
-                  <TabBar />
+                  <SiteChrome />
                   <WalletDialogs />
                 </RipProvider>
               </GuideProvider>

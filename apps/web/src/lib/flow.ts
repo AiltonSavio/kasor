@@ -11,7 +11,7 @@ import {
   parseOpenPack,
   parseSubmit,
 } from "./cc";
-import { confirmSignature, fromBase64, toBase64 } from "./chain";
+import { confirmSignature, fromBase64, toBase64, transactionSignature } from "./chain";
 import { CC_API, NETWORK, PACK_TYPES } from "./config";
 import { SalePriceChanged } from "./errorWords";
 import { holderKey } from "./holderKey";
@@ -55,11 +55,11 @@ export async function loadMachines(): Promise<Machine[]> {
 async function signAndSubmit(
   wallet: AppWallet,
   transactionBase64: string,
-  onSigned: () => void = () => undefined,
+  onSigned: (signed: Uint8Array) => void = () => undefined,
 ): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
   ripMark("signed");
-  onSigned();
+  onSigned(signed);
   try {
     const { status, body } = await ccPost("submitTransaction", {
       signedTransaction: toBase64(signed),
@@ -73,6 +73,18 @@ async function signAndSubmit(
   } catch (error) {
     throw connectionLost(error) ? new SendMaybeLanded(error) : error;
   }
+}
+
+/** A Card's Buyback Price, asked until Collector Crypt has one (it may lag the Card's delivery by seconds). */
+async function readBuyback(card: string): Promise<Extract<BuybackAvailability, { available: true }>> {
+  let availability: BuybackAvailability = { available: false };
+  for (let attempt = 0; attempt < 20 && !availability.available; attempt++) {
+    const { status, body } = await ccGet(`/api/buyback/available?nft=${card}`);
+    availability = parseAvailable(status, body);
+    if (!availability.available) await sleep(1000);
+  }
+  if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
+  return availability;
 }
 
 export type RipStage = "reserving" | "paying" | "confirming" | "opening" | "pricing";
@@ -154,7 +166,14 @@ export async function ripPack(
     fundedBy,
     onCard,
     onPurchase,
-  }: { fundedBy?: LoanRef; onCard?: (card: Card) => void; onPurchase?: (purchaseId: string) => void } = {},
+    checkout,
+  }: {
+    fundedBy?: LoanRef;
+    onCard?: (card: Card) => void;
+    onPurchase?: (purchaseId: string) => void;
+    /** The session of another app's checkout window this pack is bought for. */
+    checkout?: string;
+  } = {},
 ): Promise<Ripped> {
   onStage("reserving");
   const reservation = {
@@ -165,7 +184,7 @@ export async function ripPack(
       price: String(Math.round(pack.price * 1_000_000)),
       network: NETWORK,
       attempt: crypto.randomUUID(),
-      ref: currentReferral(),
+      ...(checkout ? { checkout } : { ref: currentReferral() }),
       ...(fundedBy ? { fundedBy: { card: fundedBy.card, loanNumber: String(fundedBy.loanNumber) } } : {}),
     },
   };
@@ -275,13 +294,7 @@ export async function followPurchase(
   onCard?.(card);
 
   onStage("pricing");
-  let availability: BuybackAvailability = { available: false };
-  for (let attempt = 0; attempt < 20 && !availability.available; attempt++) {
-    const { status, body } = await ccGet(`/api/buyback/available?nft=${card.address}`);
-    availability = parseAvailable(status, body);
-    if (!availability.available) await sleep(1000);
-  }
-  if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
+  const availability = await readBuyback(card.address);
   ripMark("priced");
 
   return {
@@ -326,13 +339,7 @@ export async function ripPackDirect(
   onCard?.(card);
 
   onStage("pricing");
-  let availability: BuybackAvailability = { available: false };
-  for (let attempt = 0; attempt < 20 && !availability.available; attempt++) {
-    const { status, body } = await ccGet(`/api/buyback/available?nft=${card.address}`);
-    availability = parseAvailable(status, body);
-    if (!availability.available) await sleep(1000);
-  }
-  if (!availability.available) throw new CcError("No Buyback Price is available for this Card", 404);
+  const availability = await readBuyback(card.address);
   ripMark("priced");
 
   return {
@@ -348,6 +355,8 @@ export async function sellCard(
   wallet: AppWallet,
   cardAddress: string,
   atLeast?: bigint,
+  /** Told the sale's signature once it is signed, before it is sent: a checkout window reports it then. */
+  onSigned?: (signature: string) => void,
 ): Promise<{ signature: string; refund: bigint }> {
   const { status, body } = await ccPost("buyback", {
     playerAddress: wallet.address,
@@ -355,7 +364,9 @@ export async function sellCard(
   });
   const { transaction, refund } = parseBuyback(status, body);
   if (atLeast !== undefined && refund < atLeast) throw new SalePriceChanged(refund);
-  const signature = await signAndSubmit(wallet, transaction);
+  const signature = await signAndSubmit(wallet, transaction, (signed) =>
+    onSigned?.(transactionSignature(signed)),
+  );
   return { signature, refund };
 }
 

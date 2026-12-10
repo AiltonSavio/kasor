@@ -17,7 +17,7 @@ export type Front = {
   mark(response: Response, hide: Hidden[]): Response;
 };
 
-const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split"];
+const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split", "/api/checkout"];
 
 export const ownedByOrigin = (pathname: string) =>
   ORIGIN_OWNED.some((root) => pathname === root || pathname.startsWith(`${root}/`));

@@ -109,3 +109,28 @@ it("shows a balance from the saved copy only as the last visit's, refreshing, an
   expect(accountRead).toMatchObject({ balance: 25_000_000n, saved: undefined });
   act(() => root.unmount());
 });
+
+it("hands on this visit's balance when it reads the same as the last visit's", async () => {
+  const { restoreSavedVisit, saveVisit } = await import("../src/lib/data/savedVisit");
+  const { usdcRead } = await import("../src/lib/data/wallet");
+  const last = newDataClient();
+  last.setQueryData(usdcRead(WALLET).queryKey, 25_000_000n, { updatedAt: Date.now() - 60_000 });
+  const store = new Map<string, string>();
+  const device = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  saveVisit(last, device, { version: "v", owner: WALLET });
+  restoreSavedVisit(client, device, { version: "v", owner: WALLET });
+  let answer: (amount: bigint) => void = () => undefined;
+  chain.usdc.mockReturnValue(new Promise<bigint>((resolve) => (answer = resolve)));
+
+  const root = await render(<Account />);
+  expect(accountRead).toMatchObject({ balance: undefined, saved: 25_000_000n });
+
+  await act(async () => answer(25_000_000n));
+  await flush();
+  expect(accountRead).toMatchObject({ balance: 25_000_000n, saved: undefined });
+  act(() => root.unmount());
+});
