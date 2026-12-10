@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { coinResult, dollarsBack, packLine, pickerPacks } from "@/lib/packOrPump";
 import { CATEGORIES, type Pack } from "@/lib/packs";
@@ -41,6 +42,16 @@ describe("Pack or Pump's words", () => {
   });
 
   it("puts a line on the pack's screen only when both sides can be told", () => {
-    expect(packLine({ state: "unavailable" }, pack("p25", 25))).toBeUndefined();
+    expect(packLine({ state: "unavailable", packs: {} }, pack("p25", 25))).toBeUndefined();
+  });
+
+  it("never calls a pack safer: both are bets, and the pack has a floor", () => {
+    const shown = [
+      "../src/components/PackOrPumpScreen.tsx",
+      "../src/components/PackOrPumpLine.tsx",
+      "../src/lib/packOrPump.ts",
+    ];
+    for (const file of shown)
+      expect(readFileSync(new URL(file, import.meta.url), "utf8"), file).not.toMatch(/\bsafe(r|st|ty)?\b/i);
   });
 });

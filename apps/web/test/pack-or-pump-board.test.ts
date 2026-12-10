@@ -3,6 +3,16 @@ import { boardView, type PackOrPumpFile } from "@/server/packOrPump/board";
 import { coinBoard, type Measured } from "@/server/packOrPump/rule";
 
 const NOW = 1_796_400_000;
+const SIDE = {
+  code: "pokemon_25",
+  name: "Pokémon Meadow",
+  price: 25,
+  bands: { lostOverHalf: 0.1, lostSome: 0.5, aboutEven: 0.35, doubled: 0.05 },
+  typical: 0.8,
+  average: 1.02,
+  worst: 0.44,
+  cards: 900,
+};
 const coins = (n: number): Measured[] =>
   Array.from({ length: n }, (_, i) => ({
     pool: `p${i}`,
@@ -23,10 +33,10 @@ const file = (computedAtSec: number, n = 40): PackOrPumpFile => ({
   board: {
     computedAtSec,
     plan: "analyst",
+    source: "sample",
     coin: coinBoard(coins(n), computedAtSec),
-    sources: { poll: 0, sample: n },
   },
-  packs: { readAtSec: computedAtSec, sides: {} },
+  packs: { readAtSec: computedAtSec, sides: { pokemon_25: SIDE } },
 });
 
 describe("boardView: what the screen is told", () => {
@@ -34,7 +44,7 @@ describe("boardView: what the screen is told", () => {
     expect(boardView(file(NOW - 25 * 3600), NOW)).toMatchObject({ state: "loaded", coin: { coins: 40 } });
   });
 
-  it("is stale, with its date, when the job has not measured for over 26 hours (CoinGecko down, or the job)", () => {
+  it("is stale, with its date, when CoinGecko has not answered the job for over 26 hours (CoinGecko down, or the job)", () => {
     expect(boardView(file(NOW - 27 * 3600), NOW)).toMatchObject({
       state: "stale",
       computedAtSec: NOW - 27 * 3600,
@@ -42,8 +52,11 @@ describe("boardView: what the screen is told", () => {
   });
 
   it("is unavailable with no file, a file it cannot read, or too few coins to read bands from", () => {
-    expect(boardView(undefined, NOW)).toEqual({ state: "unavailable" });
-    expect(boardView({ board: "nonsense" }, NOW)).toEqual({ state: "unavailable" });
-    expect(boardView(file(NOW, 29), NOW)).toEqual({ state: "unavailable" });
+    expect(boardView(undefined, NOW)).toEqual({ state: "unavailable", packs: {} });
+    expect(boardView({ board: "nonsense" }, NOW)).toEqual({ state: "unavailable", packs: {} });
+  });
+
+  it("still tells the pack side when there are too few coins", () => {
+    expect(boardView(file(NOW, 29), NOW)).toEqual({ state: "unavailable", packs: { pokemon_25: SIDE } });
   });
 });

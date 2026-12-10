@@ -173,7 +173,7 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
   "components/PackOrPumpScreen.tsx pop-row": {
     count: 1,
     reason:
-      "a row of Pack or Pump's ledger: picks the band whose coins are shown, a list entry and not a button",
+      "a row of Pack or Pump's ledger, drawn as a table row, that toggles which band's coins are shown under it",
   },
   "components/TokenPaySheet.tsx tp-row": {
     count: 1,

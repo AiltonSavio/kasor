@@ -1,5 +1,5 @@
 // Pack or Pump's rule, in one place: which new Solana coins count, when $25 goes in and comes out, what counts as gone,
-// and the four bands. Ticket 176 measured it on real launches; Ailton approved this form of it on 2026-12-10.
+// and the four bands.
 
 /** A coin counts if at least this much traded in its launch hour. Fixed at entry, so a coin that later died stays in. */
 export const FLOOR_USD = 10_000;
@@ -15,7 +15,7 @@ const EXAMPLE_RATIO_MAX = 1_000;
 export const STOPPED_HOURS = 24;
 export const EXAMPLES_PER_BAND = 3;
 
-const HOUR = 3600;
+export const HOUR = 3600;
 
 export type Candle = { at: number; close: number; volume: number };
 
@@ -51,8 +51,8 @@ export const BANDS = ["lostOverHalf", "lostSome", "aboutEven", "doubled"] as con
 export type Band = (typeof BANDS)[number];
 
 /**
- * The four bands of the spec. "About even" also holds a gain under 2x: four bands, as Ailton chose, must hold every
- * outcome, and a coin up 10% to 2x is rare (under 1% in ticket 176's measurement).
+ * "About even" also holds a gain under 2x, so four bands hold every outcome; a coin up 10% to 2x after 72 hours is
+ * rare (under 1% of measured launches).
  */
 export function bandOf(ratio: number): Band {
   if (ratio < 0.5) return "lostOverHalf";
@@ -61,13 +61,13 @@ export function bandOf(ratio: number): Band {
   return "doubled";
 }
 
-const launchHourOf = (launchSec: number) => Math.floor(launchSec / HOUR) * HOUR;
+export const launchHourOf = (launchSec: number) => Math.floor(launchSec / HOUR) * HOUR;
 /** The hour the exit candle opens: its close is 72 hours after the entry's close. */
 export const exitHourOf = (launchSec: number) => launchHourOf(launchSec) + HOLD_HOURS * HOUR;
 /** The first moment a coin can be measured: its exit candle has closed. */
 export const measurableAt = (launchSec: number) => exitHourOf(launchSec) + HOUR;
 
-const fourFigures = (n: number) => Number(n.toPrecision(4));
+export const fourFigures = (n: number) => Number(n.toPrecision(4));
 
 /**
  * One coin, from its launch pool's hourly candles, the candles of the pool it trades in now when that is another one

@@ -245,15 +245,21 @@ the line under a pack's actions). Nothing on it is bought or swapped; it only re
   ("typically back", never an average: one coin moves an average by thousands of percent) and up to three real coins a
   band.
 - **The pack** (`packSide.ts`): every Card the pack holds, weighted by its tier's stated odds, at its instant buyback.
-- **The job** (`scripts/pack-or-pump-job.ts`, one round an hour from a timer): it keeps a recording of new coins in
-  `PACK_OR_PUMP_DIR` and the board in `board.json` there, so the screen never waits on CoinGecko. With the Analyst key
-  (`COINGECKO_PRO_API_KEY`, until 2026-12-31) it samples each hour of launches 73 to 168 hours old from the megafilter and
-  measures them at once; on every plan it polls `new_pools` (every hour on the Analyst plan, every four on the Demo
-  plan's 10,000 credits a month), keeps a pool once its launch hour is over if it traded the floor in its first six
-  hours, and measures it 73 hours after launch. A read the Analyst key is refused is asked again with the Demo key. Once a
-  day it reads each offered pack's listing from Collector Crypt (one page every two seconds).
+- **The job** (`scripts/pack-or-pump-job.ts`, a round every five minutes from a timer): it keeps a recording of new coins
+  in `PACK_OR_PUMP_DIR` and the board in `board.json` there, so the screen never waits on CoinGecko. Its recorder reads
+  `new_pools` (about the last five minutes of launches) once in each hour, each four hours on the Demo plan's 10,000
+  credits a month, at a minute drawn at random, so its slices fall evenly across the hour and a coin is bought as long
+  after launch as the rule's average. It keeps a pool once its launch hour is over if it traded the floor in its first
+  six hours, and measures it 73 hours after launch. With the Analyst key (`COINGECKO_PRO_API_KEY`, until 2026-12-31) it
+  also reads the megafilter's newest launches of each hour 73 to 168 hours old and measures them at once: they fill the
+  board until the recorder holds 100 coins of the window, never beside them (the screen says which). Once the Analyst
+  key is refused, the read is asked again with the Demo key, and rounds stay on the Demo key for a day before trying the
+  Analyst key again. A token CoinGecko leaves out of its answer is asked again later, never counted as gone (CoinGecko
+  answers a gone token with its drained pools). Once a day it reads each offered pack's listing from Collector Crypt
+  (one page every two seconds).
 - **The server** that holds the board answers `GET /api/pack-or-pump` from `PACK_OR_PUMP_FILE`; the Worker passes the route
-  to it. A board older than 26 hours is shown as stale with its date; no board, or under 30 coins, reads as unavailable.
+  to it. The board is dated at CoinGecko's last answer: over 26 hours old it is shown as stale with its date. No board,
+  or under 30 coins, shows the pack side alone.
 
 The screen never says a pack is safer: both are bets, and a pack has a floor. CoinGecko's attribution is the same lockup
 as below.

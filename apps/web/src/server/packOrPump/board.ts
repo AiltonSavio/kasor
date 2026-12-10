@@ -10,23 +10,27 @@ export type PackOrPumpFile = {
   packs: { readAtSec: number; sides: { [code: string]: PackSide } };
 };
 
-/** The job runs every hour; a board older than a day and two hours means it has not been able to measure. */
+/** A board is dated at CoinGecko's last answer: over a day and two hours ago, the job has not been able to read it. */
 export const STALE_AFTER_SEC = 26 * 3600;
 /** Fewer coins than this read as noise, not bands. */
 export const MIN_COINS = 30;
 
+type Sides = PackOrPumpFile["packs"]["sides"];
+
+/** The pack side is Kasor's own reading: it is told even when there are no coin numbers. */
 export type BoardView =
-  | ({ state: "loaded" | "stale"; packs: PackOrPumpFile["packs"]["sides"] } & StoredBoard)
-  | { state: "unavailable" };
+  | ({ state: "loaded" | "stale"; packs: Sides } & StoredBoard)
+  | { state: "unavailable"; packs: Sides };
 
 export function boardView(file: unknown, nowSec: number): BoardView {
   const f = file as Partial<PackOrPumpFile> | undefined;
+  const sides = typeof f?.packs?.sides === "object" && f.packs.sides !== null ? f.packs.sides : {};
   const board = f?.board;
   if (typeof board !== "object" || typeof board?.coin?.coins !== "number" || board.coin.coins < MIN_COINS)
-    return { state: "unavailable" };
+    return { state: "unavailable", packs: sides };
   return {
     state: nowSec - board.computedAtSec > STALE_AFTER_SEC ? "stale" : "loaded",
     ...board,
-    packs: f?.packs?.sides ?? {},
+    packs: sides,
   };
 }

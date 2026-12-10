@@ -67,6 +67,38 @@ function waiting(launches: Launch[]): Recording {
   return record;
 }
 
+function measuredCoins(source: "poll" | "sample", count: number, ratio: number): Recording["coins"] {
+  const coins: Recording["coins"] = {};
+  for (let i = 0; i < count; i++) {
+    const launch: Launch = {
+      pool: `${source}-pool-${i}`,
+      token: `${source}-token-${i}`,
+      dex: "pump-fun",
+      origin: "launchpad",
+      symbol: `${source.toUpperCase()}${i}`,
+      name: `${source} ${i}`,
+      launchSec: RECORDED_AT - 4 * 24 * 3600 + i * 60,
+    };
+    coins[launch.token] = {
+      launch,
+      source,
+      step: "done",
+      result: {
+        ...launch,
+        kind: "measured",
+        ratio,
+        vanished: false,
+        staleHours: 0,
+        launchVolumeUsd: 20_000,
+        path: [1, ratio],
+      },
+    };
+  }
+  return coins;
+}
+
+const down: CgAsk = async () => ({ status: 503, body: undefined });
+
 describe("a round of the Pack or Pump job, on CoinGecko's recorded answers", () => {
   it("measures each recorded coin once its 72 hours are up, by the rule (expected values worked from the recordings)", async () => {
     const cg = recordedCoinGecko("demo");
@@ -109,13 +141,16 @@ describe("a round of the Pack or Pump job, on CoinGecko's recorded answers", () 
     expect(steps.filter(([, s]) => s === "under the floor")).toHaveLength(18);
   });
 
-  it("on the Demo plan, polls the newest pools every four hours, not every round", async () => {
+  it("on the Demo plan, polls the newest pools once every four hours, at a minute drawn at random in each four hours", async () => {
     const cg = recordedCoinGecko("demo");
-    const first = await runRound({ cg, nowSec: RECORDED_AT, record: emptyRecord() });
+    const first = await runRound({ cg, nowSec: RECORDED_AT, record: emptyRecord(), random: () => 0.5 });
     const polls = () => cg.asked.filter((p) => p.includes("/new_pools?page=1")).length;
-    await runRound({ cg, nowSec: RECORDED_AT + 3 * 3600, record: first.record });
+    const slot = Math.floor(RECORDED_AT / (4 * 3600)) * 4 * 3600;
+    const due = slot + 4 * 3600 + 2 * 3600;
+    expect(first.record.nextPollSec).toBe(due);
+    await runRound({ cg, nowSec: due - 60, record: first.record });
     expect(polls()).toBe(1);
-    await runRound({ cg, nowSec: RECORDED_AT + 4 * 3600, record: first.record });
+    await runRound({ cg, nowSec: due, record: first.record });
     expect(polls()).toBe(2);
   });
 
@@ -135,7 +170,6 @@ describe("a round of the Pack or Pump job, on CoinGecko's recorded answers", () 
   });
 
   it("keeps a coin waiting when CoinGecko cannot be read, and measures it in a later round", async () => {
-    const down: CgAsk = async () => ({ status: 503, body: undefined });
     const { record } = await runRound({
       cg: { ask: down, plan: "demo" },
       nowSec: RECORDED_AT,
@@ -145,5 +179,77 @@ describe("a round of the Pack or Pump job, on CoinGecko's recorded answers", () 
     const later = await runRound({ cg: recordedCoinGecko("demo"), nowSec: RECORDED_AT, record });
     const waited = chosenLaunches.slice(0, 2).map((l) => later.record.coins[l.token]?.result?.kind);
     expect(waited).toEqual(["measured", "measured"]);
+  });
+
+  it("dates the board at CoinGecko's last answer, so a day without one shows as stale", async () => {
+    const first = await runRound({
+      cg: recordedCoinGecko("demo"),
+      nowSec: RECORDED_AT,
+      record: emptyRecord(),
+    });
+    expect(first.board.computedAtSec).toBe(RECORDED_AT);
+    const dayLater = await runRound({
+      cg: { ask: down, plan: "demo" },
+      nowSec: RECORDED_AT + 30 * 3600,
+      record: first.record,
+    });
+    expect(dayLater.board.computedAtSec).toBe(RECORDED_AT);
+  });
+
+  it("keeps a coin waiting when CoinGecko leaves its token out, rather than count it as gone", async () => {
+    const cg = recordedCoinGecko("demo");
+    const ask: CgAsk = async (path) =>
+      path.includes("/tokens/multi/") ? { status: 200, body: { data: [] } } : cg.ask(path);
+    const { record } = await runRound({
+      cg: { ask, plan: "demo" },
+      nowSec: RECORDED_AT,
+      record: waiting(chosenLaunches.slice(0, 2)),
+    });
+    expect(chosenLaunches.slice(0, 2).map((l) => record.coins[l.token]?.step)).toEqual([
+      "candidate",
+      "candidate",
+    ]);
+  });
+
+  it("draws the board from the recorder's own polls once it holds 100 coins of the window, and from the sample until then", async () => {
+    const early: Recording = {
+      ...emptyRecord(),
+      heardSec: RECORDED_AT,
+      coins: { ...measuredCoins("sample", 120, 0.2), ...measuredCoins("poll", 99, 1.5) },
+    };
+    const before = await runRound({ cg: { ask: down, plan: "pro" }, nowSec: RECORDED_AT, record: early });
+    expect([before.board.source, before.board.coin.coins, before.board.coin.typical]).toEqual([
+      "sample",
+      120,
+      0.2,
+    ]);
+
+    const enough: Recording = { ...early, coins: { ...early.coins, ...measuredCoins("poll", 100, 1.5) } };
+    const after = await runRound({ cg: { ask: down, plan: "pro" }, nowSec: RECORDED_AT, record: enough });
+    expect([after.board.source, after.board.coin.coins, after.board.coin.typical]).toEqual([
+      "recorder",
+      100,
+      1.5,
+    ]);
+  });
+
+  it("notes when the Analyst key was refused, so later rounds start on the Demo plan's pace", async () => {
+    const cg = recordedCoinGecko("demo");
+    const line = { ask: cg.ask, plan: "pro" as Plan };
+    const refusing: CgAsk = async (path) => {
+      line.plan = "demo";
+      return cg.ask(path);
+    };
+    const { record } = await runRound({
+      cg: {
+        get plan() {
+          return line.plan;
+        },
+        ask: refusing,
+      },
+      nowSec: RECORDED_AT,
+      record: emptyRecord(),
+    });
+    expect(record.analystRefusedSec).toBe(RECORDED_AT);
   });
 });

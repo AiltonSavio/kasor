@@ -3,7 +3,7 @@
 
 import type { Pack, TierKey } from "@/lib/packs";
 import type { StockPageRead } from "../packSplit/stockRead";
-import { BANDS, type Band, bandOf } from "./rule";
+import { BANDS, type Band, bandOf, fourFigures } from "./rule";
 
 export type PackSide = {
   code: string;
@@ -47,9 +47,9 @@ export function packSide(pack: Stated, values: Partial<Record<TierKey, number[]>
     name: pack.name,
     price: pack.price,
     bands: Object.fromEntries(BANDS.map((b) => [b, share(b)])) as Record<Band, number>,
-    typical: Number((middle?.ratio ?? 0).toPrecision(4)),
+    typical: fourFigures(middle?.ratio ?? 0),
     average: pulls.reduce((sum, p) => sum + p.ratio * p.weight, 0) / total,
-    worst: Number((sorted[0]?.ratio ?? 0).toPrecision(4)),
+    worst: fourFigures(sorted[0]?.ratio ?? 0),
     cards: pulls.length,
   };
 }

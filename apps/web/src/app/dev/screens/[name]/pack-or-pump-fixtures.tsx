@@ -30,11 +30,11 @@ export const PACK_OR_PUMP_FIXTURES = [
 export function PackOrPumpFixture({ name }: { name: string }) {
   const view: BoardView =
     name === "pack-or-pump-none"
-      ? { state: "unavailable" }
+      ? { state: "unavailable", packs: stored.packs }
       : name === "pack-or-pump-down"
         ? { ...stored, state: "stale" }
         : name === "pack-or-pump-demo"
-          ? { ...stored, state: "loaded", plan: "demo" }
+          ? { ...stored, state: "loaded", plan: "demo", source: "recorder" }
           : { ...stored, state: "loaded" };
   const pack = PACKS[0] as Pack;
   return (

@@ -1,9 +1,9 @@
-// One round of the Pack or Pump job, run every hour by a timer on the server that answers `/api/pack-or-pump`.
+// One round of the Pack or Pump job, run every five minutes by a timer on the server that answers `/api/pack-or-pump`.
 // It keeps its recording and the board in PACK_OR_PUMP_DIR (recording.json, board.json; point the server's
 // PACK_OR_PUMP_FILE at board.json), measures new coins on CoinGecko (COINGECKO_PRO_API_KEY, else
 // COINGECKO_DEMO_API_KEY) and, once a day, reads each offered pack's listing from Collector Crypt for the pack side.
 //   pnpm exec tsx scripts/pack-or-pump-job.ts devnet|mainnet   (from apps/web; BASE_URL: the site whose packs are read)
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Pack } from "../src/lib/packs";
@@ -20,12 +20,10 @@ const dir = process.env.PACK_OR_PUMP_DIR ?? path.join(os.homedir(), ".local/stat
 const PACKS_EVERY_SEC = 24 * 3600;
 
 mkdirSync(dir, { recursive: true });
+/** A file not written yet is undefined; one that cannot be read stops the round rather than be written over. */
 const read = <T>(name: string): T | undefined => {
-  try {
-    return JSON.parse(readFileSync(path.join(dir, name), "utf8")) as T;
-  } catch {
-    return undefined;
-  }
+  const file = path.join(dir, name);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : undefined;
 };
 /** Written whole, then moved over the old file, so the server never reads half a board. */
 const write = (name: string, value: unknown) => {
@@ -36,8 +34,11 @@ const write = (name: string, value: unknown) => {
 const log = (msg: string, fields: Record<string, unknown>) => console.log(JSON.stringify({ msg, ...fields }));
 
 const nowSec = Math.floor(Date.now() / 1000);
-const cg = coinGeckoLine();
-const { record, board } = await runRound({ cg, nowSec, record: read<Recording>("recording.json") ?? emptyRecord() });
+const recorded = read<Recording>("recording.json") ?? emptyRecord();
+/** Once the Analyst key is refused, rounds run on the Demo key and try the Analyst key again a day later. */
+const refusedLately = nowSec - (recorded.analystRefusedSec ?? 0) < 24 * 3600;
+const cg = coinGeckoLine(undefined, fetch, { startOn: refusedLately ? "demo" : undefined });
+const { record, board } = await runRound({ cg, nowSec, record: recorded });
 write("recording.json", record);
 
 const kept = read<PackOrPumpFile>("board.json");
@@ -62,6 +63,8 @@ if (nowSec - packs.readAtSec >= PACKS_EVERY_SEC) {
 const coins = Object.values(record.coins);
 log("pack-or-pump-round", {
   plan: board.plan,
+  source: board.source,
+  heardSec: record.heardSec,
   recorded: coins.length,
   waiting: coins.filter((c) => c.step !== "done").length,
   measured: coins.filter((c) => c.result?.kind === "measured").length,

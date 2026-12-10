@@ -12,9 +12,12 @@ import {
   dayOf,
   dollarsBack,
   type Example,
+  FLOOR_USD,
+  HOLD_HOURS,
   type PackSide,
   pickerPacks,
   sharePct,
+  VANISHED_BELOW_USD,
 } from "@/lib/packOrPump";
 import { accentFor, type Pack } from "@/lib/packs";
 import { packOrPumpPath, packPath } from "@/lib/routes";
@@ -122,7 +125,7 @@ function Ledger({
   howOpen?: boolean;
 }) {
   const loaded = view && view.state !== "unavailable" ? view : undefined;
-  const side: PackSide | undefined = pack && loaded ? loaded.packs[pack.code] : undefined;
+  const side: PackSide | undefined = pack && view ? view.packs[pack.code] : undefined;
   const [chosen, setChosen] = useState<Band>();
   const band = chosen ?? (loaded ? biggestBand(loaded.coin.bands) : "lostOverHalf");
   const price = pack?.price ?? 25;
@@ -132,8 +135,8 @@ function Ledger({
     <>
       {view?.state === "stale" && (
         <p className="pop-note" role="status">
-          These numbers are from {dayOf(view.computedAtSec)}. CoinGecko could not be read since, so they have
-          not moved.
+          The coin numbers are from {dayOf(view.computedAtSec)}. Kasor has not been able to read CoinGecko
+          since, so they have not moved.
         </p>
       )}
       <div className="pop-tiles">
@@ -190,7 +193,7 @@ function Ledger({
           <Examples band={band} examples={loaded.coin.examples[band]} />
         ) : view?.state === "unavailable" ? (
           <p className="pop-empty">
-            No coin data right now: CoinGecko could not be read. The pack side is Kasor's own.
+            No coin numbers to show right now. The pack side is Kasor's own reading.
           </p>
         ) : null}
       </section>
@@ -205,7 +208,7 @@ function Ledger({
           <span>
             {loaded.coin.coins.toLocaleString("en-US")} coins launched {dayOf(loaded.coin.fromSec)} to{" "}
             {dayOf(loaded.coin.toSec)}
-            {loaded.plan === "demo" ? ", from Kasor's recording of new pools" : ""}
+            {loaded.source === "recorder" ? ", from Kasor's recording of new pools" : ""}
           </span>
         ) : null}
         <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
@@ -223,7 +226,7 @@ function Examples({ band, examples }: { band: Band; examples: Example[] }) {
   return (
     <ul className="pop-coins" aria-label={`${BAND_WORDS[band]}: coins from this week`}>
       <li className="pop-coins-note">
-        {BAND_WORDS[band]}: real coins, each bought 1 hour after launch and held 72 hours
+        {BAND_WORDS[band]}: real coins, each bought when its launch hour closed and held {HOLD_HOURS} hours
       </li>
       {examples.map((e) => (
         <li key={e.pool} className="pop-coin">
@@ -255,6 +258,8 @@ function Spark({ path }: { path: number[] }) {
   );
 }
 
+const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
+
 function HowMeasured({
   view,
   side,
@@ -273,12 +278,13 @@ function HowMeasured({
         has none.
       </p>
       <p className="pop-how-p">
-        <strong className="pop-how-lead">New coins.</strong> Every Solana coin that traded at least $10,000 in
-        its first hour: ${price} in at the close of that hour, out 72 hours later, at CoinGecko's prices. A
-        coin whose token has under $1,000 of liquidity left is counted as gone, $0.
-        {view?.plan === "demo"
-          ? " The coins come from Kasor's own recording of CoinGecko's newest pools, read every four hours: a sample of each day's launches."
-          : " The coins are sampled evenly across every hour of launches from CoinGecko's on-chain data, and measured every hour."}
+        <strong className="pop-how-lead">New coins.</strong> Every Solana coin that traded at least{" "}
+        {usd(FLOOR_USD)} in the hour it launched: ${price} in at the close of that hour, out {HOLD_HOURS}{" "}
+        hours later, at CoinGecko's prices. A coin whose token has under {usd(VANISHED_BELOW_USD)} of
+        liquidity left is counted as gone, $0.
+        {view?.source === "recorder"
+          ? ` The coins come from Kasor's own recording of CoinGecko's newest pools, read at a random minute every ${view.plan === "demo" ? "four hours" : "hour"}: an even slice of each day's launches.`
+          : " Until Kasor's own recording holds enough coins, they are the newest launches of each hour from CoinGecko's on-chain data, so they were bought sooner after launch than most."}
       </p>
       <p className="pop-how-p">
         <strong className="pop-how-lead">Typically back</strong> is the middle result: half did better, half

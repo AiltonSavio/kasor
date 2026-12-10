@@ -11870,6 +11870,13 @@ html[data-hide~="predictions"] .home-markets {
   color: var(--muted);
 }
 
+.pop-line-credit {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 :root {
   --coin-rose: #c7798b;
 }

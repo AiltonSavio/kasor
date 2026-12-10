@@ -1,14 +1,15 @@
 "use client";
 
 import { usePackOrPump } from "@/lib/data/packOrPump";
-import { packLine } from "@/lib/packOrPump";
+import { dayOf, packLine } from "@/lib/packOrPump";
 import type { Pack } from "@/lib/packs";
 import { packOrPumpPath } from "@/lib/routes";
 import { IntentLink } from "./IntentLink";
 
-/** The quiet row on a pack's screen that opens Pack or Pump (Ailton's pick P1). */
+/** The quiet row on a pack's screen that opens Pack or Pump. */
 export function PackOrPumpLine({ pack }: { pack: Pack }) {
   const view = usePackOrPump();
+  const line = packLine(view, pack);
   return (
     <IntentLink href={packOrPumpPath(pack.code)} className="pop-line">
       <span className="pop-line-mark" aria-hidden="true">
@@ -16,7 +17,12 @@ export function PackOrPumpLine({ pack }: { pack: Pack }) {
         <span className="pop-line-coins" />
       </span>
       <span className="pop-line-text">
-        {packLine(view, pack) ?? `$${pack.price} in this pack, or in new coins? See what each did`}
+        {line ?? `$${pack.price} in this pack, or in new coins? See what each did`}
+        {line && view?.state !== "unavailable" ? (
+          <span className="pop-line-credit">
+            Coin prices from CoinGecko{view?.state === "stale" ? `, as of ${dayOf(view.computedAtSec)}` : ""}
+          </span>
+        ) : null}
       </span>
       <svg
         className="pop-line-arrow"

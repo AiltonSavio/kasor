@@ -1,9 +1,11 @@
-// The Pack or Pump job: one round an hour keeps a recording of new Solana coins and measures each by the rule once its
-// 72 hours are up, so the screen never waits on CoinGecko. Two ways in, one recording:
-// - every plan: the newest pools (`new_pools`), the Demo plan's only window, polled every few hours; a pool is kept if
+// The Pack or Pump job: a round every few minutes keeps a recording of new Solana coins and measures each by the rule
+// once its 72 hours are up, so the screen never waits on CoinGecko. Two ways in, one recording:
+// - the recorder, on every plan: the newest pools (`new_pools`, about the last five minutes of launches), read once in
+//   each hour (each four on the Demo plan) at a minute drawn at random, so its slices fall evenly across the hour and
+//   the rule's entry, the close of the launch hour, is as far from launch as it is for any launch. A pool is kept if
 //   at least the floor traded in its first six hours, read once its launch hour is over, and measured exactly later.
-// - the Analyst plan (until 2026-12-31): each hour of launches 73 to 168 hours old from the megafilter, an even sample
-//   across the day, measured at once.
+// - the Analyst plan's megafilter: each hour of launches 73 to 168 hours old, the newest of each hour, measured at
+//   once. It fills the board until the recorder holds enough coins of the window, never beside them.
 
 import {
   MULTI_MAX,
@@ -20,8 +22,10 @@ import {
   coinBoard,
   exitHourOf,
   FLOOR_USD,
+  HOUR,
   type Launch,
   type LeftOut,
+  launchHourOf,
   type Measured,
   measurableAt,
   measureCoin,
@@ -32,7 +36,8 @@ export type Plan = "pro" | "demo";
 export type CgAnswer = { status: number; body: unknown };
 /** One GET of a CoinGecko path, sent with the key of `plan`. A request that never got an answer is status 0. */
 export type CgAsk = (path: string) => Promise<CgAnswer>;
-export type CoinGeckoLine = { ask: CgAsk; plan: Plan };
+/** `plan` is the key being asked with now: it turns to demo once the Analyst key is refused. */
+export type CoinGeckoLine = { ask: CgAsk; readonly plan: Plan };
 
 export type Coin = {
   launch: Launch;
@@ -48,23 +53,27 @@ export type Recording = {
   coins: { [token: string]: Coin };
   /** The clock hours (hour number since 1970) whose launches the megafilter was sampled for. */
   sampledHours: number[];
-  lastPollSec?: number;
+  nextPollSec?: number;
+  /** When CoinGecko last answered a read. */
+  heardSec?: number;
+  /** When a round last found the Analyst key refused. */
+  analystRefusedSec?: number;
 };
 
 export type StoredBoard = {
+  /** When CoinGecko last answered: a board that has not heard from it in a day is stale. */
   computedAtSec: number;
-  /** analyst: the megafilter's sample fed this round; demo: only the recorder's own polls of new pools. */
   plan: "analyst" | "demo";
+  /** recorder: the job's own polls of the newest pools; sample: the megafilter's newest launches of each hour. */
+  source: "recorder" | "sample";
   coin: CoinBoard;
-  sources: { poll: number; sample: number };
 };
 
-const HOUR = 3600;
 /** How often the newest pools are read: the Demo plan's 10,000 credits a month allow about six polls a day. */
 export const POLL_EVERY_SEC: Record<Plan, number> = { pro: HOUR, demo: 4 * HOUR };
-/** A round started by a timer may run a few minutes early. */
-const POLL_SLACK_SEC = 300;
-/** The megafilter drops pools older than seven days (ticket 176). */
+/** The recorder's coins in the window from which the board is drawn from them alone. */
+export const RECORDER_ENOUGH = 100;
+/** The megafilter drops pools older than seven days. */
 const SAMPLE_AGES = { from: 73, to: 168 };
 const SAMPLE_PAGES = 4;
 /** A first round fills the week in about eight rounds, each well inside its hour. */
@@ -82,16 +91,15 @@ function keep(record: Recording, launch: Launch, source: Coin["source"]) {
   record.coins[launch.token] = { launch, source, step: source === "sample" ? "candidate" : "seen" };
 }
 
-async function poll(cg: CoinGeckoLine, record: Recording, nowSec: number) {
-  if (
-    record.lastPollSec !== undefined &&
-    nowSec - record.lastPollSec < POLL_EVERY_SEC[cg.plan] - POLL_SLACK_SEC
-  )
-    return;
+async function poll(cg: CoinGeckoLine, record: Recording, nowSec: number, random: () => number) {
+  if (nowSec < (record.nextPollSec ?? 0)) return;
   for (let page = 1; page <= NEW_POOL_PAGES; page++) {
     const answer = await cg.ask(paths.newPools(page));
     if (answer.status !== 200) break;
-    if (page === 1) record.lastPollSec = nowSec;
+    if (page === 1) {
+      const every = POLL_EVERY_SEC[cg.plan];
+      record.nextPollSec = Math.floor(nowSec / every) * every + every + Math.floor(random() * every);
+    }
     const launches = parseLaunches(answer.body);
     for (const launch of launches) keep(record, launch, "poll");
     if (launches.length < 20) break;
@@ -128,7 +136,7 @@ async function sample(cg: CoinGeckoLine, record: Recording, nowSec: number): Pro
 /** A polled coin is kept once its launch hour is over if at least the floor traded in its first six hours. */
 async function sift(cg: CoinGeckoLine, record: Recording, nowSec: number) {
   const due = Object.values(record.coins).filter(
-    (c) => c.step === "seen" && nowSec >= Math.floor(c.launch.launchSec / HOUR) * HOUR + HOUR,
+    (c) => c.step === "seen" && nowSec >= launchHourOf(c.launch.launchSec) + HOUR,
   );
   for (let i = 0; i < due.length; i += MULTI_MAX) {
     const batch = due.slice(i, i + MULTI_MAX);
@@ -138,7 +146,7 @@ async function sift(cg: CoinGeckoLine, record: Recording, nowSec: number) {
     for (const coin of batch) {
       const volume = volumes.get(coin.launch.pool);
       // Six hours on, the volume no longer covers the launch hour: the exact check at the exit decides.
-      const covers = nowSec - Math.floor(coin.launch.launchSec / HOUR) * HOUR <= 6 * HOUR;
+      const covers = nowSec - launchHourOf(coin.launch.launchSec) <= 6 * HOUR;
       if (covers && volume !== undefined && volume < FLOOR_USD) {
         coin.step = "done";
         coin.result = { ...coin.launch, kind: "left out", reason: "under the floor" };
@@ -164,8 +172,9 @@ async function measure(cg: CoinGeckoLine, record: Recording, nowSec: number) {
     const queue = [...batch];
     const worker = async () => {
       for (let coin = queue.shift(); coin; coin = queue.shift()) {
-        // CoinGecko lists no token that has no pool left: it is gone.
-        const now: TokenNow = tokens.get(coin.launch.token) ?? { reserveUsd: 0 };
+        // CoinGecko answers a gone token with its drained pools; one left out is asked again next round.
+        const now: TokenNow | undefined = tokens.get(coin.launch.token);
+        if (!now) continue;
         const launchPool = await candlesOf(cg, coin.launch.pool, coin.launch);
         if (!launchPool) continue;
         let topPool: Awaited<ReturnType<typeof candlesOf>>;
@@ -186,33 +195,47 @@ export async function runRound(input: {
   cg: CoinGeckoLine;
   nowSec: number;
   record: Recording;
+  random?: () => number;
 }): Promise<{ record: Recording; board: StoredBoard }> {
-  const { cg, nowSec } = input;
+  const { nowSec, random = Math.random } = input;
   const record: Recording = structuredClone(input.record);
-  await poll(cg, record, nowSec);
+  const startedOn = input.cg.plan;
+  let heard = false;
+  const cg: CoinGeckoLine = {
+    get plan() {
+      return input.cg.plan;
+    },
+    ask: async (path) => {
+      const answer = await input.cg.ask(path);
+      if (answer.status === 200) heard = true;
+      return answer;
+    },
+  };
+  await poll(cg, record, nowSec, random);
   const sampled = await sample(cg, record, nowSec);
   await sift(cg, record, nowSec);
   await measure(cg, record, nowSec);
+  if (heard) record.heardSec = nowSec;
+  if (startedOn === "pro" && cg.plan === "demo") record.analystRefusedSec = nowSec;
 
   const forgetBefore = nowSec - measurableAt(0) - (WINDOW_DAYS + 1) * 24 * HOUR;
   for (const [token, coin] of Object.entries(record.coins))
     if (coin.launch.launchSec < forgetBefore) delete record.coins[token];
 
-  const measured = Object.values(record.coins).flatMap((c) =>
-    c.result?.kind === "measured" ? [{ ...c.result, source: c.source }] : [],
-  );
-  const coin = coinBoard(measured, nowSec);
-  const counted = measured.filter((m) => m.launchSec >= coin.fromSec);
+  const at = record.heardSec ?? nowSec;
+  const measured = (source: Coin["source"]) =>
+    Object.values(record.coins).flatMap((c) =>
+      c.source === source && c.result?.kind === "measured" ? [c.result] : [],
+    );
+  const recorder = coinBoard(measured("poll"), at);
+  const source = recorder.coins >= RECORDER_ENOUGH ? "recorder" : "sample";
   return {
     record,
     board: {
-      computedAtSec: nowSec,
+      computedAtSec: at,
       plan: sampled ? "analyst" : "demo",
-      coin,
-      sources: {
-        poll: counted.filter((m) => m.source === "poll").length,
-        sample: counted.filter((m) => m.source === "sample").length,
-      },
+      source,
+      coin: source === "recorder" ? recorder : coinBoard(measured("sample"), at),
     },
   };
 }

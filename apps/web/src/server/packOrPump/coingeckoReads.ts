@@ -35,7 +35,7 @@ export const paths = {
 
 /**
  * Launchpads sell a coin on a curve first; any other venue opened the coin's first pool straight on a DEX. The two
- * behave very differently (ticket 176's measurement), so the board says how each did.
+ * behave very differently, so the board says how each did.
  */
 const LAUNCHPADS = new Set([
   "pump-fun",

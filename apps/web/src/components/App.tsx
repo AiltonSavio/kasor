@@ -7,7 +7,7 @@ import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { NETWORK } from "@/lib/config";
 import { walletChanged } from "@/lib/data/client";
-import { usePackOrPumpOn } from "@/lib/data/packOrPump";
+import { usePackOrPump } from "@/lib/data/packOrPump";
 import { preloadPack } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
 import { askOtherTabsToReadPurchases, usePurchases } from "@/lib/data/purchases";
@@ -131,7 +131,7 @@ export function App({
   const [chip, setChipState] = useState(first.chip);
   const chipRef = useRef(first.chip);
   const chosenByPlayer = useRef(false);
-  const packOrPump = usePackOrPumpOn(view === "pack-or-pump");
+  const packOrPump = usePackOrPump(view === "pack-or-pump");
   const usdc = useUsdcBalance(wallet?.address);
   const balance = usdc.balance;
   const balanceError = usdc.failed ? "Could not read your USDC balance. Try again in a moment." : undefined;

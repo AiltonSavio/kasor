@@ -5,6 +5,7 @@ import { type Pack, PICKER_PRICES } from "./packs";
 export type { BoardView } from "@/server/packOrPump/board";
 export type { PackSide } from "@/server/packOrPump/packSide";
 export type { Band, Example } from "@/server/packOrPump/rule";
+export { FLOOR_USD, HOLD_HOURS, VANISHED_BELOW_USD } from "@/server/packOrPump/rule";
 
 /** Top to bottom, as the ledger draws them. */
 export const BAND_ROWS: readonly Band[] = ["doubled", "aboutEven", "lostSome", "lostOverHalf"];
