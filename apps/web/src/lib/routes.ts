@@ -4,6 +4,11 @@ export const CHECK_WALLET = "/check-wallet";
 /** Another app's pack checkout window (a popup, or a page on a phone): none of the site's own frame is drawn around it. */
 export const CHECKOUT = "/checkout";
 export const TERMS = "/terms";
+/** The page for developers who add the pack checkout to their app, its Markdown copy, and a demo app on it. */
+export const DEVELOPERS_CHECKOUT = "/developers/checkout";
+export const DEVELOPERS_CHECKOUT_MD = "/developers/checkout.md";
+export const CHECKOUT_DEMO = "/developers/checkout/demo";
+export const LLMS_TXT = "/llms.txt";
 export const TERMS_RISKS_ID = "risks";
 export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
 export const PREDICTIONS = "/predictions";
@@ -26,6 +31,8 @@ export type Route =
   | { name: "check-wallet" }
   | { name: "checkout" }
   | { name: "terms" }
+  | { name: "developers" }
+  | { name: "checkout-demo" }
   | { name: "split"; split: string }
   | { name: "split-pack"; code: string }
   | { name: "predictions" }
@@ -41,6 +48,8 @@ export function parseRoute(path: string): Route {
   if (clean === CHECK_WALLET) return { name: "check-wallet" };
   if (clean === CHECKOUT) return { name: "checkout" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };
+  if (clean === DEVELOPERS_CHECKOUT) return { name: "developers" };
+  if (clean === CHECKOUT_DEMO) return { name: "checkout-demo" };
   if (first === "predictions" && parts.length === 1) return { name: "predictions" };
   if (first === "predictions" && second === "positions" && parts.length === 2) return { name: "positions" };
   if (first === "predictions" && second && parts.length === 2) return { name: "market", market: second };

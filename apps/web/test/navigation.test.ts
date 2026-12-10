@@ -14,7 +14,9 @@ import {
   betPath,
   CARDS,
   CHECKOUT,
+  CHECKOUT_DEMO,
   cardPath,
+  DEVELOPERS_CHECKOUT,
   HOME,
   marketPath,
   PREDICTIONS,
@@ -74,6 +76,13 @@ describe("every route maps to its tab or to no tab", () => {
     }
     expect(showsSiteChrome(HOME)).toBe(true);
     expect(showsSiteChrome(TERMS)).toBe(true);
+  });
+
+  it("the developer page is Kasor's, in no tab; its demo app stands for another app and shows none of the site", () => {
+    expect(tabOf(DEVELOPERS_CHECKOUT)).toBeUndefined();
+    expect(showsSiteChrome(DEVELOPERS_CHECKOUT)).toBe(true);
+    expect(tabOf(CHECKOUT_DEMO)).toBeUndefined();
+    expect(showsSiteChrome(`${CHECKOUT_DEMO}?kasor_status=sold`)).toBe(false);
   });
 
   it("the terms and an address the app does not know are in no tab", () => {

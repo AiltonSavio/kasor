@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { NETWORKS } from "@/lib/config";
 
 /** An app Kasor registered by hand to offer packs at its deposit: what its window shows and who may read its sessions. */
 export type CheckoutApp = {
@@ -12,6 +13,8 @@ export type CheckoutApp = {
   packs: string[];
   /** The Card is always sold: the window offers no Keep. */
   alwaysSell: boolean;
+  /** The token the app takes deposits in, when not USDC: the window shows the sale in it and offers a swap into it. */
+  depositToken?: string;
   /** SHA-256 (hex) of the app's server key; the key itself is never stored. */
   keyHash: string;
 };
@@ -19,6 +22,8 @@ export type CheckoutApp = {
 const ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const USDC_MINTS: readonly string[] = [NETWORKS.devnet.usdcMint, NETWORKS.mainnet.usdcMint];
 
 const text = (v: unknown, max: number) =>
   typeof v === "string" && v.trim().length > 0 && v.length <= max ? v.trim() : undefined;
@@ -70,6 +75,11 @@ export function parseApps(json: unknown): CheckoutApp[] {
       : [];
     if (packs.length === 0) throw fail("packs is empty");
     if (typeof e.keyHash !== "string" || !HEX64.test(e.keyHash)) throw fail("keyHash is not a SHA-256 hex");
+    const depositToken = e.depositToken ?? undefined;
+    if (depositToken !== undefined && (typeof depositToken !== "string" || !MINT.test(depositToken)))
+      throw fail("depositToken must be a token's mint address");
+    if (typeof depositToken === "string" && USDC_MINTS.includes(depositToken))
+      throw fail("depositToken is USDC, which the checkout pays in already: leave it out");
     return {
       id,
       name,
@@ -77,6 +87,7 @@ export function parseApps(json: unknown): CheckoutApp[] {
       theme: { accent: String(theme.accent), background: String(theme.background), text: String(theme.text) },
       packs,
       alwaysSell: e.alwaysSell === true,
+      ...(depositToken ? { depositToken } : {}),
       keyHash: e.keyHash,
     };
   });

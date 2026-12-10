@@ -12,10 +12,11 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { quoteSwap, SwapRefused, swapInstructions, swapTransaction } from "../src/lib/tokenSwap";
+import { quoteBuy, quoteSwap, SwapRefused, swapInstructions, swapTransaction } from "../src/lib/tokenSwap";
 import noRoute from "./fixtures/jupiter/jupiter-quote-exactout-refused-mihao.json";
 import mihaoExactIn from "./fixtures/jupiter/jupiter-quote-mihao.json";
 import solExactOut from "./fixtures/jupiter/jupiter-quote-sol.json";
+import usdcToSol from "./fixtures/jupiter/jupiter-quote-usdc-sol-exactin.json";
 import solInstructions from "./fixtures/jupiter/jupiter-swap-instructions-sol.json";
 
 const SOL = "So11111111111111111111111111111111111111112";
@@ -262,5 +263,37 @@ describe("swapInstructions: Jupiter's swap as instructions to put in front of th
     await expect(swapInstructions(quote, PLAYER, poster({ error: "stale" }, 422).post)).rejects.toThrow(
       new SwapRefused("The swap could not be built. Pick the token again for a fresh quote."),
     );
+  });
+});
+
+describe("quoteBuy: the sale's USDC into the app's deposit token", () => {
+  it("sells exactly the sale's 31 USDC for SOL, and Ana gets at least the quote's threshold, 0.51999 SOL", async () => {
+    const jup = jupiter({ status: 200, body: usdcToSol });
+    const quote = await quoteBuy({ outputMint: SOL, usdc: 31_000_000n }, jup.get);
+    expect(quote).toMatchObject({ mode: "ExactIn", spendMax: 31_000_000n, receiveMin: 519_993_574n });
+    const q = jup.asked[0].searchParams;
+    expect([
+      q.get("inputMint"),
+      q.get("outputMint"),
+      q.get("amount"),
+      q.get("swapMode"),
+      q.get("slippageBps"),
+    ]).toEqual(["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", SOL, "31000000", "ExactIn", "100"]);
+  });
+
+  it("refuses a swap that would move the token's price past 5%", async () => {
+    const jup = jupiter({ status: 200, body: { ...usdcToSol, priceImpactPct: "0.061" } });
+    await expect(quoteBuy({ outputMint: SOL, usdc: 31_000_000n }, jup.get)).rejects.toThrow(
+      new SwapRefused("Buying this much would move its price 6.1%: too much to swap into."),
+    );
+  });
+
+  it("says the swap service is busy on a 429, and that no route buys it on a refused quote", async () => {
+    await expect(
+      quoteBuy({ outputMint: SOL, usdc: 31_000_000n }, jupiter({ status: 429, body: {} }).get),
+    ).rejects.toThrow("The swap service is busy. Try again in a moment.");
+    await expect(
+      quoteBuy({ outputMint: MIHAO, usdc: 31_000_000n }, jupiter({ status: 400, body: noRoute }).get),
+    ).rejects.toThrow("No swap route can buy it with USDC right now.");
   });
 });

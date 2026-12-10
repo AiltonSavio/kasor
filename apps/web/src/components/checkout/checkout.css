@@ -214,3 +214,19 @@
 .checkout-powered {
   font-weight: 700;
 }
+
+/* CoinGecko's credit, wherever the window shows a price or a verdict it read from them. */
+.checkout-credit {
+  margin: 0;
+  font-size: 12px;
+}
+
+.checkout-credit a {
+  color: color-mix(in srgb, var(--co-text) 64%, transparent);
+}
+
+/* On devnet, short of a pack: the token choice below a Rip that cannot pay. */
+.checkout-token {
+  justify-self: center;
+  color: var(--co-accent);
+}

@@ -1,10 +1,12 @@
 /** The window's calls to Kasor's checkout API, on this same site. */
+import type { DepositQuote } from "@/server/depositQuote";
 import type { Waiting, WindowSession } from "./session";
 
 type Answer = {
   status: number;
   session?: WindowSession;
   waiting?: Waiting[];
+  quote?: DepositQuote;
   error?: string;
   code?: string;
 };
@@ -48,6 +50,16 @@ export const checkoutApi = {
     const a = await call(`/${id}/sold`, { signature });
     return { pending: a.status === 202, session: sessionOf(a) };
   },
+  depositToken: async (id: string, amount: bigint): Promise<DepositQuote> => {
+    const a = await call(`/${id}/deposit-token?amount=${amount}`);
+    if (a.status !== 200 || !a.quote) throw new CheckoutRefused(a.error ?? "", a.status, a.code);
+    return a.quote;
+  },
+  /** 200: the swap is recorded. 202: the chain does not have it yet; report it again. */
+  swapped: async (id: string, signature: string) => {
+    const a = await call(`/${id}/swapped`, { signature });
+    return { pending: a.status === 202, session: sessionOf(a) };
+  },
   waiting: async (id: string, wallet: string) => {
     const a = await call(`/${id}/waiting?wallet=${encodeURIComponent(wallet)}`);
     if (a.status !== 200 || !a.waiting) throw new CheckoutRefused(a.error ?? "", a.status, a.code);
@@ -66,6 +78,23 @@ export async function reportSale(id: string, signature: string, forMs = 120_000)
     if (answer && !answer.pending) return answer.session;
     if (Date.now() > until)
       throw new Error("Your sale was sent but is not confirmed yet. It will show here once it is.");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+}
+
+/** Reports a swap into the deposit token until the chain has it: its session, with the swap. */
+export async function reportSwap(id: string, signature: string, forMs = 120_000): Promise<WindowSession> {
+  const until = Date.now() + forMs;
+  for (;;) {
+    const answer = await checkoutApi.swapped(id, signature).catch((error: unknown) => {
+      if (error instanceof CheckoutRefused && error.status >= 400 && error.status < 500) throw error;
+      return undefined;
+    });
+    if (answer && !answer.pending) return answer.session;
+    if (Date.now() > until)
+      throw new Error(
+        "Your swap was sent but is not confirmed yet. Check your wallet before swapping again.",
+      );
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 }

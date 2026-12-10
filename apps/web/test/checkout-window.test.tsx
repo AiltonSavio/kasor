@@ -3,14 +3,20 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHECKOUT_FIXTURES } from "../src/app/dev/checkout/fixtures";
-import { CheckoutView } from "../src/components/checkout/CheckoutView";
+import { type CheckoutMoves, CheckoutView } from "../src/components/checkout/CheckoutView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement | undefined;
+let pressed: string[] = [];
 afterEach(() => {
   host?.remove();
   host = undefined;
+  pressed = [];
+});
+const moves = new Proxy({} as CheckoutMoves, {
+  get: (_, move: string) => (arg?: unknown) =>
+    pressed.push(typeof arg === "string" ? `${move} ${arg}` : move),
 });
 
 const render = (name: string) => {
@@ -19,7 +25,16 @@ const render = (name: string) => {
   host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<CheckoutView app={fixture.app} screen={fixture.screen} network="devnet" />));
+  act(() =>
+    root.render(
+      <CheckoutView
+        app={fixture.app}
+        screen={fixture.screen}
+        network={fixture.network ?? "devnet"}
+        on={moves}
+      />,
+    ),
+  );
   const buttons = [...host.querySelectorAll("button")].map((b) => ({
     text: b.textContent?.trim(),
     disabled: b.disabled,
@@ -92,5 +107,52 @@ describe("the checkout window", () => {
   it("ends with what was deposited, or that nothing was", () => {
     expect(render("sold").text).toContain("$31 USDC is in your wallet");
     expect(render("kept").text).toContain("Nothing was deposited");
+  });
+
+  it("on mainnet, short of the price, Rip still says the price and opens the token sheet", () => {
+    const { text } = render("packs-token");
+    expect(button("Rip · $25")?.disabled).toBe(false);
+    expect(text).toContain("12.80 USDC · any token you hold pays the rest");
+    press("Rip · $25");
+    expect(pressed).toEqual(["payWithToken pokemon_25"]);
+  });
+
+  it("on devnet, short of the price, Rip waits and a link shows what each token would do", () => {
+    render("packs-token-devnet");
+    expect(button("Rip · $25")?.disabled).toBe(true);
+    press("Pay with a token you hold");
+    expect(pressed).toEqual(["payWithToken pokemon_25"]);
+  });
+
+  it("shows the sale in the app's token at CoinGecko's price, and credits CoinGecko", () => {
+    const { text } = render("reveal-deposit");
+    expect(text).toContain("About 0.4292 SOL at CoinGecko's price, the token Ben's Perps takes.");
+    expect(host?.querySelector(".checkout-credit a")?.textContent).toBe("Powered by CoinGecko API");
+    expect(render("reveal").text).not.toContain("CoinGecko");
+  });
+
+  it("on mainnet, after the sale, offers the swap into the app's token or the USDC as it is", () => {
+    render("sold-deposit");
+    press("Swap into SOL and deposit");
+    press("Deposit the USDC instead");
+    expect(pressed).toEqual(["swap", "done"]);
+  });
+
+  it("refuses to swap into a token CoinGecko's checks fail, and says why", () => {
+    const { text, buttons } = render("sold-deposit-refused");
+    expect(text).toContain(
+      "Ben's Perps takes XORA, but this checkout can't swap into it: Its market opened 27 hours ago: too new to trust its price.",
+    );
+    expect(buttons.map((b) => b.text)).toEqual(["×", "Deposit in Ben's Perps"]);
+  });
+
+  it("on devnet, marks the swap into the app's token as mainnet only", () => {
+    const { text, buttons } = render("sold-deposit-devnet");
+    expect(text).toContain("Swapping into SOL works on mainnet only.");
+    expect(buttons.map((b) => b.text)).toEqual(["×", "Deposit in Ben's Perps"]);
+  });
+
+  it("after the swap, says what the wallet received in the app's token", () => {
+    expect(render("sold-swapped").text).toContain("Swapped into 0.4281 SOL.");
   });
 });

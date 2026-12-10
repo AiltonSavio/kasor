@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Network } from "@/lib/config";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 export type Ending = "sold" | "kept" | "abandoned";
 
@@ -14,9 +14,12 @@ export type StoredSession = {
   returnUrl: string;
   packs: string[];
   alwaysSell: boolean;
+  depositToken: string | null;
   createdAt: number;
   updatedAt: number;
   purchaseId: string | null;
+  /** Kasor's Pack Fee in basis points when the pack was reserved: the app's share is half of it. */
+  packFeeBps: number | null;
   ended: Ending | null;
   endedAt: number | null;
   saleSignature: string | null;
@@ -25,7 +28,22 @@ export type StoredSession = {
   pendingSale: string | null;
   continuedIn: string | null;
   claimedAt: number | null;
+  swap: Swap | null;
 };
+
+/** The sale's USDC swapped into the app's deposit token: what the Player's wallet received. */
+export type Swap = { signature: string; mint: string; amount: bigint; decimals: number };
+
+/** Version 2: the app's deposit token, the Pack Fee a rip was recorded at, and the swap into the deposit token. */
+const TO_V2 = `
+ALTER TABLE sessions ADD COLUMN deposit_token TEXT;
+ALTER TABLE sessions ADD COLUMN pack_fee_bps INTEGER;
+ALTER TABLE sessions ADD COLUMN swap_signature TEXT;
+ALTER TABLE sessions ADD COLUMN swap_mint TEXT;
+ALTER TABLE sessions ADD COLUMN swap_amount INTEGER;
+ALTER TABLE sessions ADD COLUMN swap_decimals INTEGER;
+CREATE UNIQUE INDEX one_session_per_swap ON sessions (swap_signature) WHERE swap_signature IS NOT NULL;
+`;
 
 const SCHEMA = `
 CREATE TABLE sessions (
@@ -64,9 +82,11 @@ function toSession(r: Row): StoredSession {
     returnUrl: String(r.return_url),
     packs: JSON.parse(String(r.packs)) as string[],
     alwaysSell: Number(r.always_sell) === 1,
+    depositToken: str(r.deposit_token),
     createdAt: Number(r.created_at),
     updatedAt: Number(r.updated_at),
     purchaseId: str(r.purchase_id),
+    packFeeBps: num(r.pack_fee_bps),
     ended: str(r.ended) as Ending | null,
     endedAt: num(r.ended_at),
     saleSignature: str(r.sale_signature),
@@ -75,6 +95,15 @@ function toSession(r: Row): StoredSession {
     pendingSale: str(r.pending_sale),
     continuedIn: str(r.continued_in),
     claimedAt: num(r.claimed_at),
+    swap:
+      r.swap_signature === null || r.swap_signature === undefined
+        ? null
+        : {
+            signature: String(r.swap_signature),
+            mint: String(r.swap_mint),
+            amount: BigInt(r.swap_amount as bigint),
+            decimals: Number(r.swap_decimals),
+          },
   };
 }
 
@@ -85,7 +114,8 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   const db = new DatabaseSync(options.file, { readBigInts: true });
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-  if (version === 0) db.exec(`BEGIN; ${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
+  if (version === 0) db.exec(`BEGIN; ${SCHEMA} ${TO_V2} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
+  else if (version === 1) db.exec(`BEGIN; ${TO_V2} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
   else if (version !== SCHEMA_VERSION)
     throw new Error(`checkout file has schema ${version}, not ${SCHEMA_VERSION}`);
 
@@ -112,12 +142,15 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     network,
     get,
     open(
-      s: Pick<StoredSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell">,
+      s: Pick<
+        StoredSession,
+        "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell" | "depositToken"
+      >,
       now: number,
     ) {
       db.prepare(
-        `INSERT INTO sessions (id, network, app, reference, return_url, packs, always_sell, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sessions (id, network, app, reference, return_url, packs, always_sell, deposit_token, created_at,
+         updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         s.id,
         network,
@@ -126,10 +159,33 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         s.returnUrl,
         JSON.stringify(s.packs),
         s.alwaysSell ? 1 : 0,
+        s.depositToken,
         now,
         now,
       );
       return get(s.id) as StoredSession;
+    },
+    bySwapSignature(signature: string): StoredSession | undefined {
+      const row = db.prepare("SELECT * FROM sessions WHERE swap_signature = ?").get(signature) as
+        | Row
+        | undefined;
+      return row ? toSession(row) : undefined;
+    },
+    /** Sessions holding a purchase, newest first, of one app or of every app: the fee record is read from them. */
+    withPurchase(app?: string): StoredSession[] {
+      const rows = app
+        ? db
+            .prepare(
+              `SELECT * FROM sessions WHERE network = ? AND app = ? AND purchase_id IS NOT NULL
+               ORDER BY created_at DESC, rowid DESC`,
+            )
+            .all(network, app)
+        : db
+            .prepare(
+              "SELECT * FROM sessions WHERE network = ? AND purchase_id IS NOT NULL ORDER BY created_at DESC, rowid DESC",
+            )
+            .all(network);
+      return (rows as Row[]).map(toSession);
     },
     bySaleSignature(signature: string): StoredSession | undefined {
       const row = db.prepare("SELECT * FROM sessions WHERE sale_signature = ?").get(signature) as
@@ -148,8 +204,20 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
           .all(app, network, since) as Row[]
       ).map(toSession);
     },
-    bind(s: StoredSession, purchaseId: string, now: number): boolean {
-      return change(s.id, s.updatedAt, "purchase_id = ?, updated_at = ?", [purchaseId, now]);
+    bind(s: StoredSession, purchaseId: string, packFeeBps: number, now: number): boolean {
+      return change(s.id, s.updatedAt, "purchase_id = ?, pack_fee_bps = ?, updated_at = ?", [
+        purchaseId,
+        packFeeBps,
+        now,
+      ]);
+    },
+    swapped(s: StoredSession, swap: Swap, now: number): boolean {
+      return change(
+        s.id,
+        s.updatedAt,
+        "swap_signature = ?, swap_mint = ?, swap_amount = ?, swap_decimals = ?, updated_at = ?",
+        [swap.signature, swap.mint, swap.amount, swap.decimals, now],
+      );
     },
     end(
       s: StoredSession,

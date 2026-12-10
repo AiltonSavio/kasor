@@ -23,6 +23,15 @@ export const checkoutWaitingRead = (id: string, wallet: string) =>
     retry: notRefused,
   });
 
+/** An amount of USDC in the app's deposit token, and whether the window may swap into it. */
+export const checkoutDepositRead = (id: string, amount: bigint | undefined) =>
+  queryOptions({
+    queryKey: ["checkout-session", id, "deposit-token", amount?.toString() ?? ""],
+    queryFn: amount === undefined ? skipToken : () => checkoutApi.depositToken(id, amount),
+    staleTime: SHOWN_FOR.checkoutDeposit,
+    retry: notRefused,
+  });
+
 /** A session that moves on its own: its pack paid and opening, a pack still opening after the rip, or a sale confirming. */
 export const sessionSettling = (s: WindowSession | undefined, stillOpening: boolean): boolean =>
   s !== undefined &&

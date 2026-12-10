@@ -14,14 +14,25 @@ export type SwapOutcome =
   | { kind: "failed"; words: string }
   | { kind: "unknown"; words: string };
 
+type SwapSend = {
+  sign: (transaction: Uint8Array) => Promise<Uint8Array>;
+  send: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
+  onStep?: (step: "approving" | "confirming") => void;
+};
+
 export async function swapThenRip(
   swap: { transaction: Uint8Array; lastValidBlockHeight: bigint },
-  deps: {
-    sign: (transaction: Uint8Array) => Promise<Uint8Array>;
-    send: (signed: Uint8Array, lastValidBlockHeight: bigint) => Promise<string>;
-    rip: () => Promise<unknown>;
-    onStep?: (step: "approving" | "confirming") => void;
-  },
+  deps: SwapSend & { rip: () => Promise<unknown> },
+): Promise<SwapOutcome> {
+  const outcome = await sendSwap(swap, deps);
+  if (outcome.kind === "swapped") await deps.rip();
+  return outcome;
+}
+
+/** Signs and sends one swap, and says how it ended: swapped, declined, failed (nothing moved) or unknown. */
+export async function sendSwap(
+  swap: { transaction: Uint8Array; lastValidBlockHeight: bigint },
+  deps: SwapSend,
 ): Promise<SwapOutcome> {
   deps.onStep?.("approving");
   let signed: Uint8Array;
@@ -39,7 +50,6 @@ export async function swapThenRip(
     if (error instanceof NotSent || definitelyNotLanded(error)) return { kind: "failed", words: SWAP_FAILED };
     return { kind: "unknown", words: SWAP_UNKNOWN };
   }
-  await deps.rip();
   return { kind: "swapped", signature };
 }
 

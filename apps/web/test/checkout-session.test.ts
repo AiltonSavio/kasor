@@ -2,9 +2,16 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { type CheckoutApp, registerApp } from "@/server/checkout/apps";
-import { type CheckoutPurchase, createCheckoutRoutes, type SaleRead } from "@/server/checkout/routes";
+import {
+  type CheckoutPurchase,
+  createCheckoutRoutes,
+  type SaleRead,
+  type SwapRead,
+} from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
 
 const T0 = 1_800_000_000_000;
@@ -19,6 +26,8 @@ const SALE_2 = `${"6".repeat(87)}2`;
 /** Collector Crypt's devnet buyback payer, which co-signs every sale and pays its USDC. */
 const CC_PAYER = "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv";
 const CORE = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
+const SOL = "So11111111111111111111111111111111111111112";
+const SWAP_1 = `${"7".repeat(87)}3`;
 const MINUTE = 60_000;
 
 const perps: CheckoutApp = {
@@ -44,7 +53,10 @@ type World = {
   now: number;
   purchases: Map<string, CheckoutPurchase>;
   sales: Map<string, SaleRead>;
+  swaps: Map<string, SwapRead>;
   ids: number;
+  /** Whether this server can read CoinGecko's prices. */
+  prices: boolean;
 };
 
 let dir: string;
@@ -54,7 +66,7 @@ let registry: CheckoutApp[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "checkout-"));
-  w = { now: T0, purchases: new Map(), sales: new Map(), ids: 0 };
+  w = { now: T0, purchases: new Map(), sales: new Map(), swaps: new Map(), ids: 0, prices: true };
   registry = [perps, casino];
   const store = openCheckoutStore({ file: join(dir, "checkout.sqlite"), network: "devnet" });
   routes = createCheckoutRoutes({
@@ -65,6 +77,20 @@ beforeEach(() => {
     newId: () => (++w.ids).toString(16).padStart(32, "0"),
     purchaseOf: async (id) => w.purchases.get(id),
     readSale: async (signature) => w.sales.get(signature),
+    readSwap: async (signature) => w.swaps.get(signature),
+    depositQuote: () =>
+      w.prices
+        ? async (mint, usdc) => ({
+            mint,
+            symbol: "SOL",
+            decimals: 9,
+            amount: ((usdc * 1000n) / 72n).toString(),
+            value: "$31.00",
+            verdict: "can-pay" as const,
+            reason: "Worth $31.00 at CoinGecko's price.",
+            attribution: ATTRIBUTION,
+          })
+        : undefined,
     buybackPayers: [CC_PAYER],
   });
 });
@@ -175,6 +201,8 @@ describe("refusals at opening", () => {
       newId: () => "f".repeat(32),
       purchaseOf: async () => undefined,
       readSale: async () => undefined,
+      readSwap: async () => undefined,
+      depositQuote: () => undefined,
       buybackPayers: [],
     });
     const reply = await mainnet.handle(
@@ -509,6 +537,8 @@ describe("the app's server reads the result with its key", () => {
       },
       card: delivered,
       sale: { amount: "31000000", decimals: 6, mint: expect.any(String), signature: SALE_1 },
+      depositToken: null,
+      swap: null,
       claimedAt: null,
     });
   });
@@ -584,5 +614,262 @@ describe("the purchase record's word", () => {
     await reserve(id, "pokemon_25", "p1");
     w.purchases.set("p1", paidPurchase({ payment: "accepted", card: delivered }));
     expect(await stateOf(id)).toBe("revealed");
+  });
+});
+
+describe("the fee record", () => {
+  const paidRip = async (app: string, purchaseId: string, packType = "pokemon_25", price = 25_000_000n) => {
+    const id = await open(app);
+    await reserve(id, packType, purchaseId);
+    w.purchases.set(purchaseId, paidPurchase({ packType, price, signature: `Pay-${purchaseId}` }));
+    return id;
+  };
+  const rips = (key = KEY, app = "ben-perps") => call("GET", `/api/checkout/rips?app=${app}`, undefined, key);
+
+  it("records each paid rip with its app and half of Kasor's 2% Pack Fee: $0.25 on a $25 pack, $0.50 on $50", async () => {
+    const first = await paidRip("ben-perps", "p1");
+    w.now += MINUTE;
+    const second = await paidRip("ben-perps", "p2", "pokemon_50", 50_000_000n);
+    const { status, body } = await rips();
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      app: "ben-perps",
+      rips: [
+        {
+          app: "ben-perps",
+          session: second,
+          openedAt: T0 + MINUTE,
+          reference: "ana-account-17",
+          wallet: ANA,
+          pack: "pokemon_50",
+          price: "50000000",
+          paymentSignature: "Pay-p2",
+          packFeeBps: 200,
+          packFee: "1000000",
+          share: "500000",
+          state: "paid",
+        },
+        {
+          app: "ben-perps",
+          session: first,
+          openedAt: T0,
+          reference: "ana-account-17",
+          wallet: ANA,
+          pack: "pokemon_25",
+          price: "25000000",
+          paymentSignature: "Pay-p1",
+          packFeeBps: 200,
+          packFee: "500000",
+          share: "250000",
+          state: "paid",
+        },
+      ],
+      share: "750000",
+      decimals: 6,
+    });
+  });
+
+  it("leaves out a session whose payment failed and one that never paid", async () => {
+    await open();
+    const failed = await open();
+    await reserve(failed, "pokemon_25", "p1");
+    w.purchases.set("p1", paidPurchase({ payment: "failed" }));
+    expect((await rips()).body).toMatchObject({ rips: [], share: "0" });
+  });
+
+  it("counts a pack a Player came back to finish once, under the session that paid for it", async () => {
+    const paid = await paidRip("ben-perps", "p1");
+    const later = await open();
+    await call("POST", `/api/checkout/sessions/${later}/continue`, { into: paid });
+    expect((await rips()).body).toMatchObject({ rips: [{ session: paid }], share: "250000" });
+  });
+
+  it("gives each app its own rips only, with its own key", async () => {
+    await paidRip("ben-perps", "p1");
+    await paidRip("carla-casino", "p2");
+    expect((await rips(OTHER_KEY, "carla-casino")).body).toMatchObject({
+      app: "carla-casino",
+      rips: [{ pack: "pokemon_25" }],
+      share: "250000",
+    });
+    expect(await rips(OTHER_KEY, "ben-perps")).toMatchObject({ status: 401, body: { code: "WRONG_KEY" } });
+    expect(await rips("")).toMatchObject({ status: 401, body: { code: "WRONG_KEY" } });
+    expect(await rips(KEY, "nobody")).toMatchObject({ status: 401, body: { code: "WRONG_KEY" } });
+  });
+
+  it("gives Kasor every app's rips, for paying the shares by hand", async () => {
+    await paidRip("ben-perps", "p1");
+    await paidRip("carla-casino", "p2", "pokemon_25", 25_000_000n);
+    const record = await routes.record();
+    expect(record.map((r) => [r.app, r.share])).toEqual([
+      ["carla-casino", "250000"],
+      ["ben-perps", "250000"],
+    ]);
+  });
+});
+
+describe("the app's deposit token", () => {
+  beforeEach(() => {
+    registry = [{ ...perps, depositToken: SOL }, casino];
+  });
+
+  it("names the app's token to the window, which reads the buyback in it", async () => {
+    const id = await open();
+    const { body } = await call("GET", `/api/checkout/sessions/${id}`);
+    expect(body.session.app).toMatchObject({ id: "ben-perps", depositToken: SOL });
+    const quote = await call("GET", `/api/checkout/sessions/${id}/deposit-token?amount=31000000`);
+    expect(quote).toMatchObject({
+      status: 200,
+      body: { quote: { mint: SOL, symbol: "SOL", verdict: "can-pay", amount: "430555555" } },
+    });
+  });
+
+  it("keeps the token a session opened with, when the app names another later", async () => {
+    const id = await open();
+    registry = [perps, casino];
+    const { session } = (await call("GET", `/api/checkout/sessions/${id}`)).body;
+    expect(session.app).toMatchObject({ depositToken: SOL });
+  });
+
+  it("answers PRICES_OFF on a server with no CoinGecko key, and NO_DEPOSIT_TOKEN for an app that names none", async () => {
+    const id = await open();
+    w.prices = false;
+    expect(await call("GET", `/api/checkout/sessions/${id}/deposit-token?amount=31000000`)).toMatchObject({
+      status: 503,
+      body: { code: "PRICES_OFF" },
+    });
+    w.prices = true;
+    const casinoSession = await open("carla-casino");
+    expect(await call("GET", `/api/checkout/sessions/${casinoSession}/deposit-token?amount=1`)).toMatchObject(
+      {
+        status: 404,
+        body: { code: "NO_DEPOSIT_TOKEN" },
+      },
+    );
+    expect(await call("GET", `/api/checkout/sessions/${id}/deposit-token?amount=lots`)).toMatchObject({
+      status: 400,
+    });
+  });
+
+  it("refuses a registry entry whose deposit token is USDC or not an address", () => {
+    const { keyHash: _, ...entry } = perps;
+    expect(() =>
+      registerApp([], { ...entry, depositToken: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" }),
+    ).toThrow(/depositToken is USDC/);
+    expect(() => registerApp([], { ...entry, depositToken: "not-a-mint" })).toThrow(/depositToken/);
+  });
+});
+
+describe("swapping the sale into the deposit token", () => {
+  beforeEach(() => {
+    registry = [{ ...perps, depositToken: SOL }, casino];
+  });
+
+  const soldSession = async () => {
+    const id = await revealedSession();
+    w.sales.set(SALE_1, sale());
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+    return id;
+  };
+  const swap = (over: Partial<SwapRead> = {}): SwapRead => ({
+    failed: false,
+    signers: [ANA],
+    usdcChange: -31_000_000n,
+    received: 429_000_000n,
+    decimals: 9,
+    blockTime: T0 / 1000 + 90,
+    ...over,
+  });
+  const report = (id: string, signature = SWAP_1) =>
+    call("POST", `/api/checkout/sessions/${id}/swapped`, { signature });
+
+  it("records Ana's swap of the sale's USDC into SOL, and the receipt carries what she received", async () => {
+    const id = await soldSession();
+    w.swaps.set(SWAP_1, swap());
+    const answer = await report(id);
+    expect(answer).toMatchObject({
+      status: 200,
+      body: { session: { state: "sold", swap: { signature: SWAP_1, mint: SOL, amount: "429000000" } } },
+    });
+    const receipt = (await call("GET", `/api/checkout/sessions/${id}/result`, undefined, KEY)).body.receipt;
+    expect(receipt).toMatchObject({
+      depositToken: SOL,
+      sale: { amount: "31000000" },
+      swap: { signature: SWAP_1, mint: SOL, amount: "429000000", decimals: 9 },
+    });
+    expect((await report(id)).status).toBe(200);
+  });
+
+  it("refuses a swap that is not Ana's, failed, spent no USDC or more than the sale, or paid her nothing", async () => {
+    const id = await soldSession();
+    const cases: [Partial<SwapRead>, string][] = [
+      [{ signers: [BEN] }, "SWAP_NOT_THIS_WALLET"],
+      [{ failed: true }, "SWAP_FAILED"],
+      [{ usdcChange: 0n }, "SWAP_NOT_THE_SALE"],
+      [{ usdcChange: -31_000_001n }, "SWAP_NOT_THE_SALE"],
+      [{ received: 0n }, "SWAP_PAID_NOTHING"],
+      [{ blockTime: T0 / 1000 - 600 }, "SWAP_BEFORE_SALE"],
+    ];
+    for (const [over, code] of cases) {
+      w.swaps.set(SWAP_1, swap(over));
+      expect(await report(id)).toMatchObject({ status: 400, body: { code } });
+    }
+    expect((await call("GET", `/api/checkout/sessions/${id}`)).body.session.swap).toBeUndefined();
+  });
+
+  it("answers pending while the chain lacks the swap, and records nothing", async () => {
+    const id = await soldSession();
+    expect(await report(id)).toMatchObject({ status: 202, body: { code: "SWAP_PENDING" } });
+    expect((await call("GET", `/api/checkout/sessions/${id}`)).body.session.swap).toBeUndefined();
+  });
+
+  it("refuses a swap before the sale, and in an app that names no deposit token", async () => {
+    const id = await revealedSession();
+    w.swaps.set(SWAP_1, swap());
+    expect(await report(id)).toMatchObject({ status: 409, body: { code: "NOT_SOLD" } });
+    const casinoSession = await revealedSession("carla-casino", "p2");
+    w.sales.set(SALE_2, sale());
+    await call("POST", `/api/checkout/sessions/${casinoSession}/sold`, { signature: SALE_2 });
+    expect(await report(casinoSession)).toMatchObject({ status: 409, body: { code: "NO_DEPOSIT_TOKEN" } });
+  });
+
+  it("counts one swap for one session, and a session's swap once", async () => {
+    const first = await soldSession();
+    w.swaps.set(SWAP_1, swap());
+    await report(first);
+    const other = `${"8".repeat(87)}4`;
+    w.swaps.set(other, swap());
+    expect(await report(first, other)).toMatchObject({ status: 409, body: { code: "SWAPPED" } });
+  });
+});
+
+describe("a checkout file from before the deposit token and the fee record", () => {
+  it("opens a version 1 file, keeps its sessions and records Pack Fees from then on", async () => {
+    const file = join(dir, "v1.sqlite");
+    const v1 = new DatabaseSync(file);
+    v1.exec(`
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY, network TEXT NOT NULL, app TEXT NOT NULL, reference TEXT, return_url TEXT NOT NULL,
+        packs TEXT NOT NULL, always_sell INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        purchase_id TEXT, ended TEXT CHECK (ended IN ('sold','kept','abandoned')), ended_at INTEGER,
+        sale_signature TEXT UNIQUE, sale_amount INTEGER, pending_sale TEXT, continued_in TEXT, claimed_at INTEGER
+      );
+      CREATE UNIQUE INDEX one_session_per_purchase ON sessions (purchase_id) WHERE purchase_id IS NOT NULL;
+      CREATE INDEX sessions_by_app ON sessions (app, created_at);
+      INSERT INTO sessions (id, network, app, return_url, packs, always_sell, created_at, updated_at, purchase_id)
+        VALUES ('${"a".repeat(32)}', 'devnet', 'ben-perps', 'https://perps.example/deposit', '["pokemon_25"]', 0,
+        ${T0}, ${T0}, 'old');
+      PRAGMA user_version = 1;
+    `);
+    v1.close();
+    const store = openCheckoutStore({ file, network: "devnet" });
+    expect(store.get("a".repeat(32))).toMatchObject({
+      purchaseId: "old",
+      packFeeBps: null,
+      depositToken: null,
+      swap: null,
+    });
+    expect(store.withPurchase("ben-perps")).toHaveLength(1);
+    store.close();
   });
 });

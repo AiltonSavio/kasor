@@ -7,7 +7,7 @@ export type SessionState = "opened" | "paid" | "revealed" | "sold" | "kept" | "a
 export type WindowSession = {
   id: string;
   state: SessionState;
-  app: { id: string; name: string; theme: CheckoutTheme };
+  app: { id: string; name: string; theme: CheckoutTheme; depositToken?: string };
   packs: string[];
   alwaysSell: boolean;
   returnUrl: string;
@@ -16,6 +16,8 @@ export type WindowSession = {
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
   salePending?: string;
+  /** The sale's USDC swapped into the app's deposit token, as read from the chain. */
+  swap?: { signature: string; mint: string; amount: string; decimals: number };
   continuedIn?: string;
 };
 

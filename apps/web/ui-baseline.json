@@ -882,6 +882,66 @@
       "name": "checkout-window-packs-light",
       "path": "/dev/checkout/packs-light",
       "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-token",
+      "path": "/dev/checkout/packs-token",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-token-devnet",
+      "path": "/dev/checkout/packs-token-devnet",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-token-list-devnet",
+      "path": "/dev/checkout/token-list-devnet",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-token-list",
+      "path": "/dev/checkout/token-list",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-token-quote",
+      "path": "/dev/checkout/token-quote",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-swapped",
+      "path": "/dev/checkout/packs-swapped",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-reveal-deposit",
+      "path": "/dev/checkout/reveal-deposit",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit",
+      "path": "/dev/checkout/sold-deposit",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit-swapping",
+      "path": "/dev/checkout/sold-deposit-swapping",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit-refused",
+      "path": "/dev/checkout/sold-deposit-refused",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit-devnet",
+      "path": "/dev/checkout/sold-deposit-devnet",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-swapped",
+      "path": "/dev/checkout/sold-swapped",
+      "waitFor": ".checkout-body"
     }
   ]
 }

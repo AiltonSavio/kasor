@@ -57,11 +57,15 @@ function parseMarket(token: Raw): Market | undefined {
   const priceUsd = num(a?.price_usd);
   if (!a || priceUsd === undefined || priceUsd <= 0) return undefined;
   const image = tokenImage(a.image_url);
+  const decimals = num(a.decimals);
   return {
     symbol: String(a.symbol ?? ""),
     priceUsd,
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,
     ...(image ? { image } : {}),
+    ...(decimals !== undefined && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
+      ? { decimals }
+      : {}),
   };
 }
 

@@ -1,6 +1,7 @@
 import { AccountRole, type Address, address, getTransactionDecoder, type Instruction } from "@solana/kit";
 import { fromBase64 } from "./chain";
 import { NETWORKS } from "./config";
+import { THRESHOLDS } from "./tokenVerdict";
 
 export const JUPITER_SWAP = "https://lite-api.jup.ag/swap/v1";
 const USDC = NETWORKS.mainnet.usdcMint;
@@ -8,7 +9,7 @@ const USDC = NETWORKS.mainnet.usdcMint;
 export const SWAP_RULES = {
   slippageBps: 100,
   headroomPct: 3n,
-  maxImpact: 0.05,
+  maxImpact: THRESHOLDS.maxImpact,
   exactInTries: 3,
 } as const;
 
@@ -97,6 +98,32 @@ export async function quoteSwap(
     amount = (amount * input.short * 1005n) / ((least > 0n ? least : 1n) * 1000n);
   }
   throw new SwapRefused(NO_ROUTE);
+}
+
+/** A swap of exactly `usdc` into a token: the sale's USDC into the app's deposit token. */
+export async function quoteBuy(
+  input: { outputMint: string; usdc: bigint },
+  get: JupiterGet = jupiterGet,
+): Promise<SwapQuote> {
+  const answer = await get(
+    `${JUPITER_SWAP}/quote?inputMint=${USDC}&outputMint=${input.outputMint}&amount=${input.usdc}` +
+      `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}`,
+  );
+  if (turnedAway(answer.status)) throw new SwapRefused(BUSY);
+  if (answer.status !== 200 || !isQuote(answer.body))
+    throw new SwapRefused("No swap route can buy it with USDC right now.");
+  const impact = Number(answer.body.priceImpactPct);
+  if (impact > SWAP_RULES.maxImpact)
+    throw new SwapRefused(
+      `Buying this much would move its price ${(impact * 100).toFixed(1)}%: too much to swap into.`,
+    );
+  return {
+    mode: "ExactIn",
+    spendMax: BigInt(answer.body.inAmount),
+    receiveMin: BigInt(answer.body.otherAmountThreshold),
+    impact,
+    raw: answer.body,
+  };
 }
 
 export type JupiterPost = (url: string, body: unknown) => Promise<{ status: number; body: unknown }>;

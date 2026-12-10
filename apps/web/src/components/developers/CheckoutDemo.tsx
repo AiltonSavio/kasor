@@ -1,0 +1,113 @@
+"use client";
+
+import { type CheckoutResult, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { formatUsdc } from "@/lib/money";
+import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT } from "@/lib/routes";
+import "./demo.css";
+
+const BALANCE_KEY = "kasor:checkout-demo-balance";
+const START = 1_000_000_000n;
+
+const post = async (path: string, body: unknown) => {
+  const res = await fetch(`/api/checkout/demo/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return { ok: res.ok, body: (await res.json().catch(() => ({}))) as Record<string, string | undefined> };
+};
+
+/**
+ * A pretend perps app with the checkout's button, on Kasor's own site. It credits only what its server claimed from
+ * Kasor with the demo app's key: the sale read from the chain, once. Its balance is kept in this browser.
+ */
+export function CheckoutDemo() {
+  const [balance, setBalance] = useState<bigint>();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const held = useRef(START);
+
+  const keep = useCallback((next: bigint) => {
+    held.current = next;
+    setBalance(next);
+    localStorage.setItem(BALANCE_KEY, next.toString());
+  }, []);
+
+  const credit = useCallback(
+    async (result: CheckoutResult) => {
+      if (!result.session) {
+        setNote(
+          result.status === "failed"
+            ? (result.error ?? "The checkout could not open.")
+            : "The checkout was closed. Nothing was deposited.",
+        );
+        return;
+      }
+      const answer = await post("credit", { session: result.session });
+      if (!answer.ok || answer.body.credited === undefined) {
+        setNote(answer.body.error ?? "The deposit could not be checked.");
+        return;
+      }
+      const credited = BigInt(answer.body.credited);
+      if (credited > 0n) keep(held.current + credited);
+      setNote(
+        credited > 0n
+          ? `Deposited ${formatUsdc(credited)}, the amount Kasor verified on chain.`
+          : answer.body.state === "kept"
+            ? "You kept the Card. Nothing was deposited."
+            : "Nothing was deposited.",
+      );
+    },
+    [keep],
+  );
+
+  useEffect(() => {
+    const saved = localStorage.getItem(BALANCE_KEY);
+    keep(saved && /^\d+$/.test(saved) ? BigInt(saved) : START);
+    const returned = readCheckoutReturn();
+    if (returned) void credit(returned);
+  }, [credit, keep]);
+
+  const deposit = () => {
+    setNote("");
+    setBusy(true);
+    void openPackCheckout({
+      kasorUrl: window.location.origin,
+      session: async () => {
+        const answer = await post("session", { returnUrl: `${window.location.origin}${CHECKOUT_DEMO}` });
+        if (!answer.body.session) throw new Error(answer.body.error ?? "The checkout could not open.");
+        return answer.body.session;
+      },
+    })
+      .then(credit)
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <main className="demo">
+      <header>
+        <h1>Demo Perps</h1>
+        <p className="demo-tag">A pretend trading app, on devnet test money</p>
+      </header>
+      <section className="demo-card">
+        <p className="demo-label">Account balance</p>
+        <p className="demo-balance">{balance === undefined ? "…" : formatUsdc(balance)}</p>
+        <p className="demo-tag" aria-live="polite">
+          {note}
+        </p>
+      </section>
+      <section className="demo-card">
+        <h2>Deposit</h2>
+        <p>Open a trading card pack, sell the Card, and the USDC it sells for is deposited here.</p>
+        <button type="button" className="demo-button" onClick={deposit} disabled={busy}>
+          Deposit with a pack
+        </button>
+      </section>
+      <p className="demo-tag">
+        This page stands for another app. How to add the button to yours:{" "}
+        <a href={DEVELOPERS_CHECKOUT}>Pack checkout</a>
+      </p>
+    </main>
+  );
+}

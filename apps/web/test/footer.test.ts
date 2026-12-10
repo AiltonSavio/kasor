@@ -21,6 +21,7 @@ describe("the footer's link groups", () => {
       { kind: "story", label: "How it works: Pack Split", story: "split" },
       { kind: "screen", label: "Risks", href: "/terms#risks" },
       { kind: "screen", label: "Terms", href: "/terms" },
+      { kind: "screen", label: "Developers", href: "/developers/checkout" },
     ]);
     expect(groups[2]?.items).toEqual([{ kind: "chain", label: "Solana" }]);
   });
@@ -37,6 +38,7 @@ describe("the footer's link groups", () => {
       "How it works: Borrow",
       "How it works: Predictions",
       "How it works: Pack Split",
+      "Developers",
     ]);
   });
 

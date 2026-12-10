@@ -1,0 +1,49 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { swapFromTransaction } from "@/server/checkout/sale";
+
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const SOL = "So11111111111111111111111111111111111111112";
+const recorded = (name: string) =>
+  JSON.parse(readFileSync(new URL(`./fixtures/checkout/${name}.json`, import.meta.url), "utf8")) as {
+    wallet: string;
+    result: unknown;
+  };
+
+describe("reading a swap of USDC into the app's deposit token", () => {
+  it("reads a mainnet Jupiter swap of 0.030348 USDC into native SOL: 509,692 lamports with the 5,000 fee added back", () => {
+    // `3N1A346B…sYTQKtjX`, finalized on mainnet; Jupiter unwrapped the SOL, so no wrapped-SOL balance is left.
+    const { wallet, result } = recorded("mainnet-usdc-sol-swap");
+    expect(swapFromTransaction(result, { wallet, mint: SOL, usdcMint: USDC })).toEqual({
+      failed: false,
+      signers: [wallet],
+      usdcChange: -30_348n,
+      received: 509_692n,
+      decimals: 9,
+      blockTime: expect.any(Number),
+    });
+  });
+
+  it("reads none of another token in it", () => {
+    const { wallet, result } = recorded("mainnet-usdc-sol-swap");
+    const mihao = "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump";
+    expect(swapFromTransaction(result, { wallet, mint: mihao, usdcMint: USDC })).toMatchObject({
+      usdcChange: -30_348n,
+      received: 0n,
+    });
+  });
+
+  it("reads a version 1 transaction, which mainnet now carries: a swap the other way, SOL into 408 base units of USDC", () => {
+    const { wallet, result } = recorded("mainnet-v1-sol-usdc-swap");
+    expect(swapFromTransaction(result, { wallet, mint: SOL, usdcMint: USDC })).toMatchObject({
+      failed: false,
+      signers: [wallet],
+      usdcChange: 408n,
+      received: -1_145n,
+    });
+  });
+
+  it("reads nothing from an empty answer", () => {
+    expect(swapFromTransaction(null, { wallet: SOL, mint: SOL, usdcMint: USDC })).toBeUndefined();
+  });
+});
