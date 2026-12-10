@@ -2,7 +2,7 @@ import { drawFee } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import type { LimitsRead } from "../chain";
 import { describeError } from "../errorWords";
-import type { Reveal } from "../flow";
+import type { Reveal, Ripped } from "../flow";
 import { type Carry, followUpOf, type Placed } from "../followUps/port";
 import type { LoanRef } from "../loanRef";
 import type { BetFigures } from "../predictRun";
@@ -25,7 +25,9 @@ export type Landing =
   | { to: "ticket"; freshTerms?: true }
   | { to: "card"; recheck?: true; reload?: true }
   | { to: "loan"; exit?: "repay" | "giveup" }
-  | { to: "split"; split: string };
+  | { to: "split"; split: string }
+  /** The Card a pack paid for by the Loan delivered: the Player lands on it, as after any rip. */
+  | { to: "ripped"; ripped: Ripped };
 
 export type BorrowState =
   | { at: "reading" }
@@ -203,6 +205,10 @@ export function openBorrowSession(
       hooks.progress({ step: "place", approving: false });
       await ports.clock.sleep(SEAT_STEP_MS, run.signal);
       if (run.current()) land({ to: "split", split: placed.split });
+      return;
+    }
+    if (placed.ripped) {
+      land({ to: "ripped", ripped: placed.ripped });
       return;
     }
     set({ at: "done", about, result: placed });

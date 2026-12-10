@@ -590,7 +590,7 @@ describe("story 6: Ana rips again with the Card she just pulled", () => {
     purchaseId: "p2",
   };
 
-  it("deposits, borrows the pack's price, then rips the pack with it and ends holding the second Card", async () => {
+  it("deposits, borrows the pack's price, then rips the pack with it and lands on the second Card", async () => {
     const f = fakePorts();
     let paid = 0;
     f.adapters.pack = pack({
@@ -622,7 +622,9 @@ describe("story 6: Ana rips again with the Card she just pulled", () => {
     ]);
     f.log.length = 0;
     session.act("again");
-    expect(await until(session, (s) => s.at === "done")).toMatchObject({ result: { ripped: SECOND } });
+    expect(await until(session, (s) => s.at === "gone")).toMatchObject({
+      to: { to: "ripped", ripped: SECOND },
+    });
     expect(f.log).toEqual(["rip onepiece_25 for $25 on Loan 7"]);
   });
 });

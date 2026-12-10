@@ -3,8 +3,10 @@ import { act, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BorrowPortsContext } from "../src/components/useBorrowSession";
 import { SPEC_LIMITS } from "../src/lib/borrow";
+import { stashedReveal } from "../src/lib/cardData";
+import { pack } from "../src/lib/followUps/pack";
 import type { FollowUp } from "../src/lib/followUps/port";
-import { markJustRipped } from "../src/lib/justRipped";
+import { isJustRipped, markJustRipped } from "../src/lib/justRipped";
 import { ANA, fakePorts } from "./helpers/borrow-ports";
 import { createRoot, type Root } from "./helpers/dataRoot";
 import { currentAddress, navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
@@ -63,6 +65,19 @@ vi.mock("../src/components/TradeTicket", () => ({
         }
       >
         Place bet
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          p.onBorrow({
+            kind: "pack",
+            principal: 25_000_000n,
+            minDeadline: 0n,
+            pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25" },
+          })
+        }
+      >
+        Rip again
       </button>
     </>
   ),
@@ -504,5 +519,29 @@ describe("a bet whose order fills at once", () => {
     await approve();
     expect(text()).toContain("Bet placed");
     expect(text()).not.toContain("Waiting for the order to fill");
+  });
+});
+
+describe("Rip again from the Borrow screen", () => {
+  it("lands on the second Card once its pack is ripped, as any rip does: its reveal kept and the Card marked just ripped", async () => {
+    const second = {
+      card: { address: "Vote111111111111111111111111111111111111111", name: "Buggy PSA 9", imageUrl: "" },
+      buyback: 14_000_000n,
+      buybackEndsAt: undefined,
+      packType: "onepiece_25",
+      paymentSignature: "PackSig",
+      purchaseId: "p2",
+    };
+    f.adapters.pack = pack({ usdc: async () => 0n, rip: async () => second as never });
+    await show();
+    await startBorrow("Rip again");
+    await approve();
+    await approve();
+    await act(() => vi.waitFor(() => expect(currentAddress()).toBe(`/cards/${second.card.address}`)));
+    expect(isJustRipped(sessionStorage, second.card.address, WALLET.address)).toBe(true);
+    expect(stashedReveal(second.card.address)).toMatchObject({
+      buyback: 14_000_000n,
+      card: { name: "Buggy PSA 9" },
+    });
   });
 });
