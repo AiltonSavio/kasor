@@ -824,6 +824,10 @@
       "waitFor": ".split-verdict"
     },
     {
+      "name": "yours-run",
+      "path": "/dev/screens/yours-run"
+    },
+    {
       "name": "yours-split-seats",
       "path": "/dev/screens/yours-split-seats",
       "waitFor": ".split-seat-row"

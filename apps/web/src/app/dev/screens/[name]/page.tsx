@@ -1231,6 +1231,58 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
+  if (name === "yours-run") {
+    // Ana's Otter is on loan; its Loan ripped the Heron, which carries no Loan. A fixed Deadline keeps the screenshot still.
+    const deadline = BigInt(Date.parse("2026-12-17T12:00:00Z") / 1000);
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <h1 className="terms-title">Your Cards</h1>
+          <YoursList
+            rows={[
+              {
+                ...owned,
+                card: "RunOtter11111111111111111111111111111111111",
+                imageUrl: "/slab-glimmer-otter.webp",
+                windowEndsAt: undefined,
+                status: "On loan",
+                owed: 25_250_000n,
+                deadline,
+              },
+              {
+                ...owned,
+                card: "RunHeron11111111111111111111111111111111111",
+                name: "Moss Heron PSA 9",
+                grade: "PSA 9",
+                value: 31_000_000n,
+                imageUrl: "/slab-glimmer-otter.webp",
+                windowEndsAt: undefined,
+              },
+              {
+                ...owned,
+                card: "OwnedOther111111111111111111111111111111111",
+                name: "Tide Beetle CGC 8",
+                grade: "CGC 8",
+                value: 12_000_000n,
+                imageUrl: "/slab-glimmer-otter.webp",
+                windowEndsAt: undefined,
+              },
+            ]}
+            runs={[
+              {
+                cards: [
+                  "RunOtter11111111111111111111111111111111111",
+                  "RunHeron11111111111111111111111111111111111",
+                ],
+              },
+            ]}
+            now={deadline - 3n * 86_400n}
+          />
+        </main>
+      </div>
+    );
+  }
   if (name === "yours" || name === "yours-reload") {
     const now = new Date();
     const list = (

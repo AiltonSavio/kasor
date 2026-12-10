@@ -4562,6 +4562,11 @@ body:has(.pinned-bar) {
   padding: 10px 12px 12px;
 }
 
+/* A run's sums stand between its heading and its Cards, a heading's gap from each. */
+.yours-run .stat-row {
+  margin-bottom: 14px;
+}
+
 .stat-row.totals3 .stat-tile .stat-value {
   font-size: clamp(16px, 4.8vw, 22px);
   overflow-wrap: anywhere;
