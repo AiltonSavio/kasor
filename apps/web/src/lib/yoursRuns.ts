@@ -8,14 +8,14 @@ type Bought = Pick<PurchaseView, "payment" | "fundedBy"> & {
 };
 
 /**
- * Each drawn Loan whose borrowed money paid for packs, with the Cards those packs delivered. A purchase's link to its
- * Loan is the browser's word, so only a pack paid for and delivered counts, and only while that same Loan is drawn.
+ * Each open Loan whose borrowed money paid for packs, with the Cards those packs delivered. A purchase's link to its
+ * Loan is the browser's word, so only a pack paid for and delivered counts, and only while that same Loan is open.
  */
 export function runsOf(
   purchases: readonly Bought[],
-  drawn: readonly { card: string; loanNumber: bigint }[],
+  openLoans: readonly { card: string; loanNumber: bigint }[],
 ): Run[] {
-  return drawn.flatMap(({ card, loanNumber }) => {
+  return openLoans.flatMap(({ card, loanNumber }) => {
     const ripped = purchases.flatMap((p) =>
       p.payment === "paid" &&
       p.card?.final &&

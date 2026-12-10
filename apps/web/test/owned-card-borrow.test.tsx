@@ -97,8 +97,12 @@ let host: HTMLDivElement;
 let onChanged: ReturnType<typeof vi.fn<() => Promise<void>>>;
 let onLoanOpen: ReturnType<typeof vi.fn<(then?: "repay" | "giveup") => void>>;
 let onWaiting: ReturnType<typeof vi.fn<(on: boolean) => void>>;
+/** Lets the screen settle: the Borrow loads its steps on first use, which takes real time under the fake clock. */
 const flush = async () => {
-  for (let i = 0; i < 10; i++) await act(async () => {});
+  for (let i = 0; i < 10; i++)
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
 };
 const text = () => document.body.textContent ?? "";
 const waitButtons = () =>
