@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/LiteSVM-0.18-4B5563?style=flat-square" alt="LiteSVM 0.18">
 </p>
 
-**Kasor lets a Player borrow USDC against a Collector Crypt Card the moment it is pulled, and put that USDC on a prediction market or a perp trade without selling the Card.** Risk the Card, not your cash: repay and the Card comes back; do nothing and Collector Crypt's buyback repays the Loan.
+**Kasor is the financial layer for trading card packs.** It lets a Player borrow USDC against a Collector Crypt Card the moment it is pulled, and put that USDC on a perp trade or, on devnet, a prediction market without selling the Card. Risk the Card, not your cash: repay and the Card comes back; do nothing and Collector Crypt's buyback repays the Loan.
 
 > **Try it:** [devnet.kasor.app](https://devnet.kasor.app) is the devnet sandbox ([kasor.app](https://kasor.app) leads there until mainnet). It needs no wallet and no real money: the page makes a practice wallet and funds it with devnet USDC.
 >

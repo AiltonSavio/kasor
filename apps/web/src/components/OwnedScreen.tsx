@@ -41,6 +41,8 @@ type Props = {
   justRipped?: boolean;
   onBorrow?: () => void;
   borrowRefusal?: string;
+  /** False where no kind of trade is offered to this visitor: the trade button is left out and `borrowRefusal` says why. */
+  tradeOffered?: boolean;
   bets?: React.ReactNode;
 };
 
@@ -56,6 +58,7 @@ export function OwnedScreen({
   justRipped,
   onBorrow,
   borrowRefusal,
+  tradeOffered = true,
   bets,
 }: Props) {
   const details = useQuery(cardDataRead(reveal.card.address)).data ?? undefined;
@@ -226,20 +229,22 @@ export function OwnedScreen({
                 {error}
               </p>
             ) : null}
-            <Button
-              variant="primary"
-              className="two-line"
-              sweep
-              disabled={selling || !canAct || borrowRefusal !== undefined}
-              onClick={onBorrow}
-            >
-              Borrow and trade
-              <span className="sub">
-                {borrowUpTo !== undefined
-                  ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
-                  : " "}
-              </span>
-            </Button>
+            {tradeOffered ? (
+              <Button
+                variant="primary"
+                className="two-line"
+                sweep
+                disabled={selling || !canAct || borrowRefusal !== undefined}
+                onClick={onBorrow}
+              >
+                Borrow and trade
+                <span className="sub">
+                  {borrowUpTo !== undefined
+                    ? `Borrow up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}`
+                    : " "}
+                </span>
+              </Button>
+            ) : null}
             <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
               {keepOffered ? (
                 <Button size="compact" disabled={selling || kept} onClick={keep}>

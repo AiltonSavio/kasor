@@ -446,8 +446,8 @@ export function OwnedCard({
       <HeldCard
         reveal={reveal}
         busy={busy}
-        message={error ?? cannotBorrow}
-        onBorrow={() => void openTicket()}
+        message={error ?? cannotBorrow ?? (ticketOffered(hidden) ? undefined : NO_TRADE_OFFERED)}
+        onBorrow={ticketOffered(hidden) ? () => void openTicket() : undefined}
         onTakeBack={giveBack}
       />
     );
@@ -473,6 +473,7 @@ export function OwnedCard({
         justRipped={justRipped}
         onBorrow={borrowRefusal === undefined ? () => void openTicket() : undefined}
         borrowRefusal={borrowRefusal}
+        tradeOffered={ticketOffered(hidden)}
         bets={bets}
       />
     </ActionWait>

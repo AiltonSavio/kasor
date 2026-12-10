@@ -320,7 +320,7 @@ Kingdom get no perps trade (Phoenix's terms bar them). The devnet sandbox is ope
 `src/lib/hidden.ts` is the one rule. The app leaves out the same choices as for South Korea, from the server's first
 HTML on; the Predictions and bet screens send the Player to the first screen (`src/server/hiddenScreens.ts`), the
 pm-AMM creator setting is ignored and the Attestor refuses a Draw that carries a bet. In Canada and the United Kingdom
-that leaves no kind to trade, so a Card's Borrow is off and says why. A devnet build is unchanged.
+that leaves no kind to trade, so a Card offers no trade and says why (`ticketOffered` in `src/lib/offers.ts`: the refusal is the trade's alone, and a Borrow that is not a trade, such as a seat, stays open). A devnet build is unchanged.
 
 **The visitor's address** (`src/server/visitor.ts`): with `KASOR_HOST` set (`cloudflare` in the Worker, `origin` on
 the server behind it) every limit counts a visitor by the address the Worker took from Cloudflare, and by nothing the
