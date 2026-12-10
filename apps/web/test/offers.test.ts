@@ -2,18 +2,24 @@ import { describe, expect, it } from "vitest";
 import { footerGroups } from "../src/lib/footer";
 import { hiddenOn } from "../src/lib/hidden";
 import { navItems } from "../src/lib/navigation";
-import { offeredSelection, ticketKinds } from "../src/lib/offers";
+import { offeredSelection, ticketKinds, ticketOffered } from "../src/lib/offers";
 import { defaultPerps, defaultPredictions } from "../src/lib/ticketAddress";
 
 const page = (hide: string | null) => ({ getAttribute: () => hide });
 
 describe("what a page hides", () => {
-  it("is read from the mark the Worker left on the page", () => {
-    expect(hiddenOn(page("predictions"))).toEqual(["predictions"]);
-    expect(hiddenOn(page(null))).toEqual([]);
-    expect(hiddenOn(page("perps"))).toEqual(["perps"]);
-    expect(hiddenOn(page("something-else"))).toEqual([]);
-    expect(hiddenOn(undefined)).toEqual([]);
+  it("on devnet is read from the mark the Worker left on the page", () => {
+    expect(hiddenOn("devnet", page("predictions"))).toEqual(["predictions"]);
+    expect(hiddenOn("devnet", page(null))).toEqual([]);
+    expect(hiddenOn("devnet", page("perps"))).toEqual(["perps"]);
+    expect(hiddenOn("devnet", page("something-else"))).toEqual([]);
+    expect(hiddenOn("devnet", undefined)).toEqual([]);
+  });
+
+  it("on mainnet always holds prediction markets, with the country's mark beside them", () => {
+    expect(hiddenOn("mainnet", page(null))).toEqual(["predictions"]);
+    expect(hiddenOn("mainnet", page("predictions"))).toEqual(["predictions"]);
+    expect(hiddenOn("mainnet", page("perps"))).toEqual(["predictions", "perps"]);
   });
 });
 
@@ -62,5 +68,17 @@ describe("where perps trades are hidden", () => {
       defaultPredictions,
     );
     expect(offeredSelection(defaultPredictions, [...hidden])).toBe(defaultPredictions);
+  });
+});
+
+describe("whether a ticket can open", () => {
+  it("refuses a trade only when no kind is left to trade, and always opens a seat", () => {
+    const none = ["perps", "predictions"] as const;
+    expect(ticketOffered([...none])).toBe(false);
+    expect(ticketOffered([...none], "perps")).toBe(false);
+    expect(ticketOffered([...none], "predictions")).toBe(false);
+    expect(ticketOffered([...none], "seat")).toBe(true);
+    expect(ticketOffered(["perps"])).toBe(true);
+    expect(ticketOffered([])).toBe(true);
   });
 });

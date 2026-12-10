@@ -22,7 +22,7 @@
 
 1. **Rip a Pack.** Ana buys a $50 Pack from a Collector Crypt gacha machine in the app and the **Reveal** shows her **Card**. Collector Crypt promises to buy that Card back at its **Buyback Price** for the length of the **Buyback Window**.
 2. **Borrow against it.** Instead of keeping or selling, Ana **Deposits** the Card into a **Custody** the program controls and **Draws** USDC from the **Pool**: a share of the Buyback Price, with a fee (a percentage of what she borrows) added to the debt. The **Attestor** checks the Card's Buyback Window with Collector Crypt and co-signs the Draw; the program fixes the **Deadline** and the exit terms in the **Loan**.
-3. **Use the USDC.** The Draw can carry a bet on a prediction market in the same transaction, so Ana approves once. On mainnet the USDC can also open a perp trade on Phoenix; on devnet that trade is practice.
+3. **Use the USDC.** On devnet the Draw can carry a bet on a prediction market in the same transaction, so Ana approves once; mainnet offers no prediction markets yet. On mainnet the USDC can open a perp trade on Phoenix; on devnet that trade is practice.
 4. **Exit.** Ana **Reclaims** by repaying the debt and the Card returns to her wallet. Or the Card is sold: a **Settle** sells it to Collector Crypt, repays the Pool and pays Ana what is left. She can Settle at any time; after the Deadline anyone can, and the **Settle Bot** does. If the buyback fails past the **Grace Period**, anyone can **Forfeit** the Loan and the Card goes to the Treasury.
 
 Reveal, Card, Custody, Draw, Deadline and the other terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and used the same way in the code and the app.

@@ -18,6 +18,7 @@ import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { refOf } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
+import { NO_TRADE_OFFERED, ticketOffered } from "@/lib/offers";
 import { ownedCardScreen, scrollKeyOf } from "@/lib/ownedCardScreen";
 import { rippedFrom } from "@/lib/packSelection";
 import type { PurchaseView } from "@/lib/purchaseView";
@@ -39,6 +40,7 @@ import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { TicketSkeleton } from "./TicketSkeleton";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useBorrowSession } from "./useBorrowSession";
+import { useHidden } from "./useHidden";
 import { useReceipt } from "./useReceipt";
 import { useSecondTick } from "./useSecondTick";
 import { useWallet } from "./WalletContext";
@@ -149,8 +151,10 @@ export function OwnedCard({
   const pack = packList && rippedFrom(packList, reveal.packType || packOf(reveal.card.address));
 
   const [readingTerms, setReadingTerms] = useState(false);
+  const hidden = useHidden();
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
+    if (!ticketOffered(hidden, choice?.tab)) return setError(NO_TRADE_OFFERED);
     if (readingTerms) return;
     setError(undefined);
     if (!limits) {
@@ -410,8 +414,13 @@ export function OwnedCard({
         {underWait && limits && isWaiting(borrowing) ? ticketOf(underWait, limits) : null}
       </ScreenUnderWait>
     );
-  if (screen === "checking") return <CardScreenSkeleton label="Checking your borrow and bet with Solana" />;
-  if (screen === "ticket" && selection) {
+  if (screen === "checking")
+    return (
+      <CardScreenSkeleton
+        label={`Checking your borrow${hidden.includes("predictions") ? "" : " and bet"} with Solana`}
+      />
+    );
+  if (screen === "ticket" && selection && ticketOffered(hidden, selection.tab)) {
     if (!limits || (!inCustody && arriving) || checkingTicket)
       return limitsFailed ? (
         <main className="screen" aria-live="polite">
@@ -445,7 +454,11 @@ export function OwnedCard({
 
   const borrowRefusal =
     cannotBorrow ??
-    (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
+    (!ticketOffered(hidden)
+      ? NO_TRADE_OFFERED
+      : borrowable
+        ? undefined
+        : "This Card cannot be borrowed against. You can still sell it back.");
   return (
     <ActionWait action={action} card={reveal.card}>
       <OwnedScreen

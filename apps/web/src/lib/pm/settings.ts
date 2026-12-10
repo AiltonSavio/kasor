@@ -1,6 +1,8 @@
 import { NETWORK, RPC_URL } from "../config";
+import { networkHides } from "../hidden";
 
-export const builder = process.env.NEXT_PUBLIC_PM_CREATOR;
+/** Kasor's pm-AMM markets: none on a network that hides prediction markets, whatever the setting says. */
+export const builder = networkHides(NETWORK, "predictions") ? undefined : process.env.NEXT_PUBLIC_PM_CREATOR;
 export const rpcEndpoint = (
   rpc: string = RPC_URL,
   origin: string | undefined = typeof window === "undefined" ? undefined : window.location.origin,

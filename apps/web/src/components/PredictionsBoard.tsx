@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { NETWORK } from "@/lib/config";
 import { useMarkets } from "@/lib/data/markets";
 import { MARKET_CHIPS, type MarketChip, marketsFor } from "@/lib/pm/display";
 import { type Market, openAt } from "@/lib/pm/market";
 import { Button, buttonClass } from "./Button";
-import { JupiterMarkets } from "./JupiterMarkets";
 import { ChipGlyph, MarketCard, MarketChips } from "./MarketCard";
 import { MarketCardSkeleton } from "./MarketListSkeleton";
 import { NoMarkets } from "./NoMarkets";
@@ -142,11 +140,6 @@ export function PredictionsBoard({
 }
 
 export function MarketFeed({ fixture }: { fixture?: { markets: Market[]; now: number } }) {
-  if (NETWORK === "mainnet") return <JupiterMarkets layout="board" />;
-  return <DevnetMarketFeed fixture={fixture} />;
-}
-
-function DevnetMarketFeed({ fixture }: { fixture?: { markets: Market[]; now: number } }) {
   useSecondTick(!fixture);
   const { feed, failed, retry } = useMarkets(fixture?.markets, { world: true });
   const now = fixture?.now ?? Math.floor(Date.now() / 1000);

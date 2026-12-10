@@ -6,7 +6,7 @@ import { eligibleMarket, type Market, qaMarketsOn } from "@/lib/pm/market";
 import { builder, marketClient } from "@/lib/pm/settings";
 
 export async function offeredMarket(address: string): Promise<{ market: Market; open: boolean } | undefined> {
-  if (NETWORK === "mainnet" || !builder) return undefined;
+  if (!builder) return undefined;
   let key: PublicKey;
   try {
     key = new PublicKey(address);
