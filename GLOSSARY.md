@@ -10,6 +10,8 @@ One term per thing.
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |
+| Deposit token | The token an App takes deposits in, when not USDC: one mint named at registration. The window shows the sale's worth in it at CoinGecko's price and, on mainnet, offers a swap into it after the sale. |
+| App share | Half of Kasor's Pack Fee on a Pack paid through an App's checkout, recorded with the rip and paid to the App by hand. Recorded at 2% of the price for every paid rip, also on a Pack that carries no Pack Fee yet. |
 | Checkout session | One Player's Pack bought in Kasor's window for one App: opened, paid, revealed, then sold, kept or abandoned. It ends sold only on a sale the server read from the chain, and the App reads it with its key. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |
@@ -51,4 +53,6 @@ One term per thing.
 
 | Pack Split | Two to six Players share the price of one Pack. Each holds one Answer to a question about the Card that comes out; the Pack is bought only when every Answer is taken, and the Card goes to the holder of the true Answer (ticket 77, ADR 0006). |
 | Answer | One of a Pack Split's choices ("Rare: under 300 copies or no count", "Straw Hat", "Kanto"). Its price is its share of the Pack's expected value, in whole cents; the prices add up to the Pack's price. Its share is each tier's stated odds times the insured value of the Cards the Pack holds in it that make the Answer true (ADR 0013). |
+| Pack or Pump | The screen that sets what $25 did in a Pack beside what $25 did in every new Solana coin that traded at least $10,000 in its launch hour, bought at the close of that hour and sold 72 hours later. Both sides are sorted into the same four Bands. Opened from a Pack's screen. |
+| Band | One of Pack or Pump's four outcomes for $1 in: lost over half (under $0.50 back), lost 10 to 50%, about even or up (from $0.90 to under $2), doubled or more. A coin whose token has under $1,000 of liquidity left is gone, a total loss. |
 | Reimbursement pool | Kasor's USDC that backs every paid Pack Split: if no Card is confirmed by the decide deadline, it pays every Player back, so the cost of a lost Card is Kasor's, never a Player's. |

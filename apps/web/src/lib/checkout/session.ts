@@ -1,3 +1,5 @@
+import type { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import type { VerdictKind } from "@/lib/tokenVerdict";
 /** A checkout session as Kasor's window sees it: the server builds it, the window draws it. */
 
 export type CheckoutTheme = { accent: string; background: string; text: string };
@@ -7,7 +9,7 @@ export type SessionState = "opened" | "paid" | "revealed" | "sold" | "kept" | "a
 export type WindowSession = {
   id: string;
   state: SessionState;
-  app: { id: string; name: string; theme: CheckoutTheme };
+  app: { id: string; name: string; theme: CheckoutTheme; depositToken?: string };
   packs: string[];
   alwaysSell: boolean;
   returnUrl: string;
@@ -16,8 +18,25 @@ export type WindowSession = {
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
   salePending?: string;
+  /** The sale's USDC swapped into the app's deposit token, as read from the chain. */
+  swap?: { signature: string; mint: string; amount: string; decimals: number };
   continuedIn?: string;
 };
 
 /** An earlier session of the same app whose pack this wallet paid for and has not finished. */
 export type Waiting = { id: string; state: "paid" | "revealed"; card?: CheckoutCard };
+
+/** What a sale or a buyback is worth in an app's deposit token, at CoinGecko's price, and whether a swap into it may run. */
+export type DepositQuote = {
+  mint: string;
+  symbol: string;
+  image?: string;
+  decimals: number;
+  /** The token's base units the USDC is worth; "0" when it has no market. */
+  amount: string;
+  /** The USDC's worth in US dollars, as the window writes it. */
+  value: string;
+  verdict: VerdictKind;
+  reason: string;
+  attribution: typeof ATTRIBUTION;
+};

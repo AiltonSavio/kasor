@@ -19,6 +19,7 @@ describe("the footer's link groups", () => {
       { kind: "guide", label: "How it works" },
       { kind: "screen", label: "Risks", href: "/terms#risks" },
       { kind: "screen", label: "Terms", href: "/terms" },
+      { kind: "screen", label: "Developers", href: "/developers/checkout" },
     ]);
     expect(groups[2]?.items).toEqual([{ kind: "chain", label: "Solana" }]);
   });
@@ -31,7 +32,7 @@ describe("the footer's link groups", () => {
   });
 
   it("where the Terms page is not available, Risks and Terms are left out and How it works stays", () => {
-    expect(labels(footerGroups({ terms: false }), "Learn")).toEqual(["How it works"]);
+    expect(labels(footerGroups({ terms: false }), "Learn")).toEqual(["How it works", "Developers"]);
   });
 
   it("the X link goes to Kasor's own account, not to x.com itself (the hosted run of 2026-12-04)", () => {

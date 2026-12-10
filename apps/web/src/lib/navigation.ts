@@ -16,6 +16,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   home: "packs",
   pack: "packs",
   "split-pack": "packs",
+  "pack-or-pump": "packs",
   split: "packs",
   predictions: "predictions",
   positions: "predictions",
@@ -26,6 +27,8 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   bet: "cards",
   "check-wallet": undefined,
   checkout: undefined,
+  "checkout-demo": undefined,
+  developers: undefined,
   terms: undefined,
   unknown: undefined,
 };
@@ -36,9 +39,13 @@ export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];
 }
 
-/** The site's footer and tab bar, and its devnet notices: drawn around every screen but another app's checkout window. */
+/**
+ * The site's footer and tab bar, and its devnet notices: drawn around every screen but another app's checkout window and
+ * the demo app that opens it, which stands for another app.
+ */
 export function showsSiteChrome(path: string): boolean {
-  return parseRoute(path).name !== "checkout";
+  const route = parseRoute(path).name;
+  return route !== "checkout" && route !== "checkout-demo";
 }
 
 export function showsDevnetFunds(path: string): boolean {

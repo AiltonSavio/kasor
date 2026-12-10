@@ -45,8 +45,12 @@ export const SHOWN_FOR = {
   checkoutSession: 0,
   /** A checkout session whose pack is opening or whose sale is confirming: every 3 s until it settles. */
   checkoutSettling: 3000,
+  /** A deposit token's price for an amount: CoinGecko's on-chain prices are a minute old at most on its side. */
+  checkoutDeposit: 60_000,
   /** A just-delivered Card whose seller names no Buyback Price yet: asked every 2 s, as the rip asks. */
   buybackWaiting: 2000,
+  /** Pack or Pump's board: its job rewrites it every few minutes. */
+  packOrPump: 5 * 60_000,
 } as const;
 
 /** One client per page in the browser, one per request on the server. */

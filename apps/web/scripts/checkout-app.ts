@@ -1,5 +1,5 @@
 // Registers an app for the pack checkout, or gives a registered one a new server key. The entry is a JSON file with id,
-// name, returnUrls, theme {accent, background, text}, packs and alwaysSell. The key is printed once, on stdout; the
+// name, returnUrls, theme {accent, background, text}, packs, alwaysSell and, optionally, depositToken (a mint). The key is printed once, on stdout; the
 // registry keeps only its hash. Point the server at the registry with CHECKOUT_APPS_FILE.
 //   pnpm --filter @kasor/web exec tsx scripts/checkout-app.ts <registry file> <entry file>
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

@@ -1,14 +1,15 @@
-import type { SaleRead } from "./routes";
+import { WSOL_MINT } from "@/lib/tokenVerdict";
+import type { SaleRead, SwapRead } from "./routes";
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
 
-type TokenBalance = { owner?: string; mint?: string; uiTokenAmount?: { amount?: string } };
+type TokenBalance = { owner?: string; mint?: string; uiTokenAmount?: { amount?: string; decimals?: number } };
 
-/** Reads `getTransaction`'s `json` answer into what the sale check judges; an empty or malformed answer reads as none. */
-export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead | undefined {
+/** The parts of `getTransaction`'s `json` answer both checks read; undefined for an empty or malformed answer. */
+function readTransaction(result: unknown) {
   const tx = obj(result);
   const meta = obj(tx?.meta);
   const message = obj(obj(tx?.transaction)?.message);
@@ -16,28 +17,83 @@ export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead
   if (!tx || !meta || !message || !header) return undefined;
   const loaded = obj(meta.loadedAddresses);
   const keys = [...strings(message.accountKeys), ...strings(loaded?.writable), ...strings(loaded?.readonly)];
-  const signers = keys.slice(0, Number(header.numRequiredSignatures) || 0);
-  const instructions = (Array.isArray(message.instructions) ? message.instructions : []).flatMap((raw) => {
-    const ix = obj(raw);
-    const program = keys[Number(ix?.programIdIndex)];
-    if (!ix || !program) return [];
-    const accounts = (Array.isArray(ix.accounts) ? ix.accounts : []).map((i) => keys[Number(i)] ?? "");
-    return [{ program, accounts }];
-  });
-  const usdcChange: Record<string, bigint> = {};
-  const add = (list: unknown, sign: 1n | -1n) => {
-    for (const b of (Array.isArray(list) ? list : []) as TokenBalance[]) {
-      if (b.mint !== usdcMint || !b.owner) continue;
-      usdcChange[b.owner] = (usdcChange[b.owner] ?? 0n) + sign * BigInt(b.uiTokenAmount?.amount ?? "0");
-    }
+  /** Each owner's change of one mint across the transaction, in base units, and the mint's decimals where listed. */
+  const tokenChange = (mint: string) => {
+    const change: Record<string, bigint> = {};
+    let decimals: number | undefined;
+    const add = (list: unknown, sign: 1n | -1n) => {
+      for (const b of (Array.isArray(list) ? list : []) as TokenBalance[]) {
+        if (b.mint !== mint || !b.owner) continue;
+        change[b.owner] = (change[b.owner] ?? 0n) + sign * BigInt(b.uiTokenAmount?.amount ?? "0");
+        if (typeof b.uiTokenAmount?.decimals === "number") decimals = b.uiTokenAmount.decimals;
+      }
+    };
+    add(meta.postTokenBalances, 1n);
+    add(meta.preTokenBalances, -1n);
+    return { change, decimals };
   };
-  add(meta.postTokenBalances, 1n);
-  add(meta.preTokenBalances, -1n);
   return {
+    keys,
+    signers: keys.slice(0, Number(header.numRequiredSignatures) || 0),
+    message,
+    meta,
+    tokenChange,
     failed: meta.err !== null && meta.err !== undefined,
-    signers,
-    instructions,
-    usdcChange,
     blockTime: typeof tx.blockTime === "number" ? tx.blockTime : null,
+  };
+}
+
+/** Reads `getTransaction`'s `json` answer into what the sale check judges; an empty or malformed answer reads as none. */
+export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead | undefined {
+  const tx = readTransaction(result);
+  if (!tx) return undefined;
+  const instructions = (Array.isArray(tx.message.instructions) ? tx.message.instructions : []).flatMap(
+    (raw) => {
+      const ix = obj(raw);
+      const program = tx.keys[Number(ix?.programIdIndex)];
+      if (!ix || !program) return [];
+      const accounts = (Array.isArray(ix.accounts) ? ix.accounts : []).map((i) => tx.keys[Number(i)] ?? "");
+      return [{ program, accounts }];
+    },
+  );
+  return {
+    failed: tx.failed,
+    signers: tx.signers,
+    instructions,
+    usdcChange: tx.tokenChange(usdcMint).change,
+    blockTime: tx.blockTime,
+  };
+}
+
+const SOL_DECIMALS = 9;
+
+/**
+ * Reads a swap of the wallet's USDC into a token. For SOL, what the wallet received is its lamports' change with the
+ * transaction's fee added back when it paid it, plus any wrapped SOL it still holds: Jupiter unwraps SOL by default.
+ */
+export function swapFromTransaction(
+  result: unknown,
+  of: { wallet: string; mint: string; usdcMint: string },
+): SwapRead | undefined {
+  const tx = readTransaction(result);
+  if (!tx) return undefined;
+  const token = tx.tokenChange(of.mint);
+  let received = token.change[of.wallet] ?? 0n;
+  if (of.mint === WSOL_MINT) {
+    const at = tx.keys.indexOf(of.wallet);
+    const pre = Array.isArray(tx.meta.preBalances) ? tx.meta.preBalances : [];
+    const post = Array.isArray(tx.meta.postBalances) ? tx.meta.postBalances : [];
+    if (at >= 0 && typeof pre[at] === "number" && typeof post[at] === "number") {
+      const fee = at === 0 && typeof tx.meta.fee === "number" ? BigInt(tx.meta.fee) : 0n;
+      received += BigInt(post[at]) - BigInt(pre[at]) + fee;
+    }
+  }
+  return {
+    failed: tx.failed,
+    signers: tx.signers,
+    usdcChange: tx.tokenChange(of.usdcMint).change[of.wallet] ?? 0n,
+    received,
+    decimals: token.decimals ?? (of.mint === WSOL_MINT ? SOL_DECIMALS : 0),
+    blockTime: tx.blockTime,
   };
 }

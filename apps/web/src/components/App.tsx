@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { CcError } from "@/lib/cc";
 import { NETWORK } from "@/lib/config";
 import { walletChanged } from "@/lib/data/client";
+import { usePackOrPump } from "@/lib/data/packOrPump";
 import { preloadPack } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
 import { askOtherTabsToReadPurchases, usePurchases } from "@/lib/data/purchases";
@@ -39,6 +40,7 @@ import { cardPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
+import { PackOrPumpScreen } from "./PackOrPumpScreen";
 import { PackPaymentModal } from "./PackPaymentModal";
 import { PackScreen } from "./PackScreen";
 import { type RipController, useRip } from "./RipProvider";
@@ -82,7 +84,7 @@ export function App({
   catalogueAge?: number;
   initialPacks?: Pack[];
   lastPack?: string;
-  view?: "carousel" | "pack";
+  view?: "carousel" | "pack" | "pack-or-pump";
 } = {}) {
   const { wallet, openConnect, starterOnItsWay, setStarterFor, starterRefusal } = useWallet();
   const { purchases, refresh: refreshPurchases } = usePurchases(wallet?.address);
@@ -127,6 +129,7 @@ export function App({
   const [chip, setChipState] = useState(first.chip);
   const chipRef = useRef(first.chip);
   const chosenByPlayer = useRef(false);
+  const packOrPump = usePackOrPump(view === "pack-or-pump");
   const usdc = useUsdcBalance(wallet?.address);
   const balance = usdc.balance;
   const balanceError = usdc.failed ? "Could not read your USDC balance. Try again in a moment." : undefined;
@@ -153,7 +156,7 @@ export function App({
   const shown = useMemo(() => (packs ? filterPacks(packs, chip) : undefined), [packs, chip]);
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
   const pack =
-    view === "pack"
+    view !== "carousel"
       ? packs?.find((p) => p.code === initialPackCode)
       : shown
         ? chosenPack(shown, selected, lastIndex.current)
@@ -342,6 +345,36 @@ export function App({
     />
   );
 
+  const takeOffer = offer
+    ? {
+        pack: offer,
+        onTake: () => {
+          setError(undefined);
+          setRefusal(undefined);
+          setOffer(undefined);
+          router.push(packPath(offer.code));
+        },
+      }
+    : undefined;
+
+  if (view === "pack-or-pump") {
+    return (
+      <>
+        {tokenPay.sheet}
+        {paymentModal}
+        <PackOrPumpScreen
+          code={initialPackCode ?? ""}
+          pack={pack}
+          packs={packs}
+          view={packOrPump}
+          rip={rip}
+          error={message.error}
+          offer={takeOffer}
+        />
+      </>
+    );
+  }
+
   if (view === "pack") {
     const named = packs?.find((p) => p.code === initialPackCode);
     return (
@@ -356,19 +389,7 @@ export function App({
           error={message.error}
           refusal={refusal}
           {...(packsError ? { onRetry: packList.retry } : {})}
-          offer={
-            offer
-              ? {
-                  pack: offer,
-                  onTake: () => {
-                    setError(undefined);
-                    setRefusal(undefined);
-                    setOffer(undefined);
-                    router.push(packPath(offer.code));
-                  },
-                }
-              : undefined
-          }
+          offer={takeOffer}
         />
       </>
     );

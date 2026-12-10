@@ -3,7 +3,9 @@ import { CheckoutRefused, checkoutApi } from "../checkout/api";
 import type { WindowSession } from "../checkout/session";
 import { SHOWN_FOR } from "./client";
 
-const notRefused = (failures: number, error: unknown) => !(error instanceof CheckoutRefused) && failures < 2;
+/** A refusal (4xx) is final; a busy server (5xx) or a lost request is asked again, three times at most. */
+const notRefused = (failures: number, error: unknown) =>
+  !(error instanceof CheckoutRefused && error.status < 500) && failures < 3;
 
 /** One checkout session, as the window draws it. */
 export const checkoutSessionRead = (id: string | undefined) =>
@@ -20,6 +22,15 @@ export const checkoutWaitingRead = (id: string, wallet: string) =>
     queryKey: ["checkout-session", id, "waiting", wallet],
     queryFn: () => checkoutApi.waiting(id, wallet),
     staleTime: SHOWN_FOR.checkoutSession,
+    retry: notRefused,
+  });
+
+/** An amount of USDC in the app's deposit token, and whether the window may swap into it. */
+export const checkoutDepositRead = (id: string, amount: bigint | undefined) =>
+  queryOptions({
+    queryKey: ["checkout-session", id, "deposit-token", amount?.toString() ?? ""],
+    queryFn: amount === undefined ? skipToken : () => checkoutApi.depositToken(id, amount),
+    staleTime: SHOWN_FOR.checkoutDeposit,
     retry: notRefused,
   });
 

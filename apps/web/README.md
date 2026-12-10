@@ -232,6 +232,38 @@ RPC), and stablecoins such as USDC carry both. The exact slip comes from the swa
 show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
 
+## Pack or Pump (ticket 178)
+
+What $25 did in a pack beside what $25 did in new Solana coins, on its own screen (`/packs/<code>/pack-or-pump`, opened by
+the line under a pack's actions). Nothing on it is bought or swapped; it only reads.
+
+- **The coins** (`src/server/packOrPump/rule.ts`, one function per step, tested on CoinGecko answers recorded on
+  2026-12-10): every Solana coin that traded at least $10,000 in its launch hour, bought at the close of that hour and sold
+  at the close of the hour 72 hours later, priced from its launch pool or, once it moved, from the pool it trades in now. A
+  coin whose token has under $1,000 of liquidity left across its pools is gone: $0. A new pool of an older coin is left
+  out. The board reads the coins launched in the week before the newest it could measure, shows the middle result
+  ("typically back", never an average: one coin moves an average by thousands of percent) and up to three real coins a
+  band.
+- **The pack** (`packSide.ts`): every Card the pack holds, weighted by its tier's stated odds, at its instant buyback.
+- **The job** (`scripts/pack-or-pump-job.ts`, a round every five minutes from a timer): it keeps a recording of new coins
+  in `PACK_OR_PUMP_DIR` and the board in `board.json` there, so the screen never waits on CoinGecko. Its recorder reads
+  `new_pools` (about the last five minutes of launches) once in each hour, each four hours on the Demo plan's 10,000
+  credits a month, at a minute drawn at random, so its slices fall evenly across the hour and a coin is bought as long
+  after launch as the rule's average. It keeps a pool once its launch hour is over if it traded the floor in its first
+  six hours, and measures it 73 hours after launch. With the Analyst key (`COINGECKO_PRO_API_KEY`, until 2026-12-31) it
+  also reads the megafilter's newest launches of each hour 73 to 168 hours old and measures them at once: they fill the
+  board until the recorder holds 100 coins of the window, never beside them (the screen says which). Once the Analyst
+  key is refused, the read is asked again with the Demo key, and rounds stay on the Demo key for a day before trying the
+  Analyst key again. A token CoinGecko leaves out of its answer is asked again later, never counted as gone (CoinGecko
+  answers a gone token with its drained pools). Once a day it reads each offered pack's listing from Collector Crypt
+  (one page every two seconds).
+- **The server** that holds the board answers `GET /api/pack-or-pump` from `PACK_OR_PUMP_FILE`; the Worker passes the route
+  to it. The board is dated at CoinGecko's last answer: over 26 hours old it is shown as stale with its date. No board,
+  or under 30 coins, shows the pack side alone.
+
+The screen never says a pack is safer: both are bets, and a pack has a floor. CoinGecko's attribution is the same lockup
+as below.
+
 ## Rip with a token you hold (ticket 112, mainnet only)
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
@@ -293,6 +325,15 @@ the Draw has landed, and records the Loan that paid for it on the purchase (`fun
 Card, which carries no Loan. Your Cards groups an open Loan with the Cards its money ripped as one run (`runsOf` in
 `src/lib/yoursRuns.ts`). On devnet, `node scripts/check-rip-again.mjs` runs it at phone size from a reveal to the second
 Card and repays the first.
+
+## Pack checkout for other apps
+
+Other apps open Kasor's window to let their players deposit with a Pack ([ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md), the package in [`packages/checkout`](../../packages/checkout)). The server runs it only with `CHECKOUT_DB_FILE` (the sessions) and `CHECKOUT_APPS_FILE` (the registry), beside `PURCHASE_DB_FILE`. Register an app with `pnpm exec tsx scripts/checkout-app.ts <registry> <entry.json> > <key file>`; the key prints once.
+
+- `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
+- `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
+- The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed. The server answers it only when started with the same `CHECKOUT_RECORD_KEY`.
+- A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
 
 ## Hosting on Cloudflare
 

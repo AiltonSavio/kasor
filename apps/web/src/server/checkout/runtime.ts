@@ -1,12 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
+import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
+import type { PurchaseStore } from "@/server/purchases/store";
 import { type CheckoutApp, readAppsFile } from "./apps";
+import { createDemoRoutes } from "./demo";
+import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
 import { type CheckoutPurchase, createCheckoutRoutes } from "./routes";
-import { saleFromTransaction } from "./sale";
+import { saleFromTransaction, swapFromTransaction } from "./sale";
 import { openCheckoutStore } from "./store";
 
 /**
@@ -20,6 +25,8 @@ const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
 };
 
 const APPS_CHECK_MS = 5000;
+/** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
+const READ_TX = { encoding: "json", commitment: "finalized", maxSupportedTransactionVersion: 1 } as const;
 const KEY = Symbol.for("kasor.checkout");
 type Running = { routes?: ReturnType<typeof createCheckoutRoutes>; off?: string };
 const slot = globalThis as unknown as { [KEY]?: Running };
@@ -44,8 +51,9 @@ function appsFrom(file: string): () => CheckoutApp[] {
   };
 }
 
-function purchaseOf(id: string): CheckoutPurchase | undefined {
-  const p = purchaseStore()?.get(id);
+/** A purchase as the checkout reads it from the purchase record. */
+function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
+  const p = store?.get(id);
   if (!p) return undefined;
   const card =
     p.card !== "none" && p.cardAddress && p.cardName && !p.resolution
@@ -78,21 +86,26 @@ export function checkoutRoutes(
   try {
     const store = openCheckoutStore({ file: env.CHECKOUT_DB_FILE, network: NETWORK });
     const rpc = jsonRpc(env.PURCHASE_RPC_URL ?? serverRpcUrl());
+    const usdcMint = NETWORKS[NETWORK].usdcMint;
+    const keys = coinGeckoKeys(env);
+    let coingecko: CoinGecko | undefined;
     const routes = createCheckoutRoutes({
       network: NETWORK,
       apps: appsFrom(env.CHECKOUT_APPS_FILE),
       store,
       now: Date.now,
       newId: () => randomBytes(16).toString("hex"),
-      purchaseOf: async (id) => purchaseOf(id),
+      purchaseOf: async (id) => checkoutPurchase(purchaseStore(), id),
       readSale: async (signature) =>
-        saleFromTransaction(
-          await rpc("getTransaction", [
-            signature,
-            { encoding: "json", commitment: "finalized", maxSupportedTransactionVersion: 0 },
-          ]),
-          NETWORKS[NETWORK].usdcMint,
-        ),
+        saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), usdcMint),
+      readSwap: async (signature, of) =>
+        swapFromTransaction(await rpc("getTransaction", [signature, READ_TX]), { ...of, usdcMint }),
+      depositQuote: () => {
+        if (!keys.pro && !keys.demo) return undefined;
+        coingecko ??= createCoinGecko({ keys });
+        const prices = coingecko;
+        return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
+      },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
     });
     slot[KEY] = { routes };
@@ -102,6 +115,15 @@ export function checkoutRoutes(
   }
 }
 
+/** The operator's fee record, from the running server: it alone holds the purchase records the record reads. */
+export async function handleCheckoutRecord(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  if ("off" in running) return Response.json({ error: "Not found." }, { status: 404 });
+  return recordReply(request, { key: process.env.CHECKOUT_RECORD_KEY, record: running.routes.record });
+}
+
+const DEMO_ROOT = "/api/checkout/demo/";
+
 export async function handleCheckout(request: Request): Promise<Response> {
   const running = checkoutRoutes();
   if ("off" in running)
@@ -109,5 +131,12 @@ export async function handleCheckout(request: Request): Promise<Response> {
       { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code },
       { status: CHECKOUT_OFF.status, headers: { "cache-control": "no-store" } },
     );
+  // The demo app on this site: registered like any app (CHECKOUT_DEMO_APP, default kasor-demo), its key in CHECKOUT_DEMO_KEY.
+  if (new URL(request.url).pathname.startsWith(DEMO_ROOT))
+    return createDemoRoutes({
+      checkout: running.routes,
+      app: process.env.CHECKOUT_DEMO_APP ?? "kasor-demo",
+      key: process.env.CHECKOUT_DEMO_KEY,
+    }).handle(request);
   return running.routes.handle(request);
 }

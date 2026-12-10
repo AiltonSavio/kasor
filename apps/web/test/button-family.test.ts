@@ -162,6 +162,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the checkout window's icon-only close cross, in the app's colours",
   },
+  "components/developers/CheckoutDemo.tsx demo-button": {
+    count: 1,
+    reason: "the demo app stands for another app, so its button is in that app's own look, not Kasor's",
+  },
   "components/AccountMenu.tsx menu-item": {
     count: 3,
     reason: "rows of the wallet menu, a list entry and not a button",
@@ -173,6 +177,11 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
   "components/CardLightbox.tsx card-lightbox-close": {
     count: 1,
     reason: "the lightbox's icon-only close cross",
+  },
+  "components/PackOrPumpScreen.tsx pop-row": {
+    count: 1,
+    reason:
+      "a row of Pack or Pump's ledger, drawn as a table row, that toggles which band's coins are shown under it",
   },
   "components/TokenPaySheet.tsx tp-row": {
     count: 1,

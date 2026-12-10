@@ -33,6 +33,8 @@ const PHASE_WORDS: Record<SwapPhase, string> = {
   confirming: "Swapping into USDC. The pack payment comes next.",
 };
 const UNREADABLE = "Your tokens can't be read right now. Try again in a minute.";
+export const MAINNET_ONLY =
+  "Paying with a token works on mainnet only. On devnet you see what each token in your wallet would do.";
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 
 /**
@@ -109,11 +111,14 @@ function TokenRows({
   report,
   refused,
   quoting,
+  swaps,
   onPick,
 }: {
   report: VerdictsReport;
   refused?: { mint: string; words: string };
   quoting?: string;
+  /** Off on devnet: each token's verdict shows, and none can be picked. */
+  swaps: boolean;
   onPick: (mint: string) => void;
 }) {
   if (report.tokens.length === 0) return <p className="muted">No other token in this wallet has a market.</p>;
@@ -121,7 +126,7 @@ function TokenRows({
     <ul className="tp-rows">
       {report.tokens.map((t) => {
         const refusal = refused?.mint === t.mint ? refused.words : undefined;
-        const pickable = t.verdict !== "cant-pay" && !refusal;
+        const pickable = swaps && t.verdict !== "cant-pay" && !refusal;
         const reason = refusal ?? (t.verdict === "cant-pay" ? t.reason : undefined);
         const inside = (
           <>
@@ -164,6 +169,7 @@ function TokenRows({
 export function TokenPaySheet({
   open,
   purpose = "pack",
+  swaps = true,
   state,
   onPick,
   onBack,
@@ -173,6 +179,8 @@ export function TokenPaySheet({
 }: {
   open: boolean;
   purpose?: Purpose;
+  /** Whether a token can be swapped here: mainnet only. */
+  swaps?: boolean;
   state: SheetState;
   onPick: (mint: string) => void;
   onBack: () => void;
@@ -186,6 +194,7 @@ export function TokenPaySheet({
       <div className="token-pay">
         <SheetBody
           purpose={purpose}
+          swaps={swaps}
           state={state}
           onPick={onPick}
           onBack={onBack}
@@ -218,6 +227,7 @@ const WORDS: Record<Purpose, { due: string; row: string; approvals: string; verb
 
 function SheetBody({
   purpose = "pack",
+  swaps = true,
   state,
   onPick,
   onBack,
@@ -272,8 +282,14 @@ function SheetBody({
             report={state.report}
             refused={state.step === "list" ? state.refused : undefined}
             quoting={state.step === "quoting" ? state.token.mint : undefined}
+            swaps={swaps}
             onPick={onPick}
           />
+          {swaps ? null : (
+            <p className="muted confirm-note" role="status">
+              {MAINNET_ONLY}
+            </p>
+          )}
           <Attribution report={state.report} />
         </>
       );
@@ -376,8 +392,8 @@ function SheetBody({
 type QuoteInput = Parameters<typeof quoteSwap>[0];
 
 type TokenPayOptions =
-  /** `rip` answers whether the pack was bought. */
-  | { purpose: "pack"; wallet: AppWallet | undefined; rip: () => Promise<boolean> }
+  /** `rip` answers whether the pack was bought. With `swaps` off (devnet) the sheet shows the verdicts only. */
+  | { purpose: "pack"; wallet: AppWallet | undefined; rip: () => Promise<boolean>; swaps?: boolean }
   | {
       purpose: "loan";
       wallet: AppWallet | undefined;
@@ -430,6 +446,7 @@ export function useTokenPay(options: TokenPayOptions) {
   const pick = useCallback(
     async (mint: string) => {
       if (state.step !== "list" && state.step !== "quote") return;
+      if (options.purpose === "pack" && options.swaps === false) return;
       const token = state.report.tokens.find((t) => t.mint === mint);
       if (!token || token.verdict === "cant-pay") return;
       dispatch({ type: "pick", mint });
@@ -479,6 +496,7 @@ export function useTokenPay(options: TokenPayOptions) {
     <TokenPaySheet
       open={open}
       purpose={options.purpose}
+      swaps={options.purpose === "loan" || options.swaps !== false}
       state={state}
       onPick={(mint) => void pick(mint)}
       onBack={() => dispatch({ type: "back" })}

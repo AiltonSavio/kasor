@@ -5,23 +5,37 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import type { BulkBuyback } from "@/lib/cards";
-import { checkoutApi, reportSale } from "@/lib/checkout/api";
-import { checkoutError, offeredPacks } from "@/lib/checkout/offer";
+import { sendAndConfirm } from "@/lib/chain";
+import { CheckoutRefused, checkoutApi, reportSale, reportSwap } from "@/lib/checkout/api";
+import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
 import type { CheckoutCard, WindowSession } from "@/lib/checkout/session";
 import { announceOpened, outcomeOf, tellApp, type WindowContext } from "@/lib/checkout/tellApp";
 import { NETWORK } from "@/lib/config";
 import { buybackRead } from "@/lib/data/cards";
-import { checkoutSessionRead, checkoutWaitingRead, sessionSettling } from "@/lib/data/checkout";
+import {
+  checkoutDepositRead,
+  checkoutSessionRead,
+  checkoutWaitingRead,
+  sessionSettling,
+} from "@/lib/data/checkout";
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
 import { usePackList } from "@/lib/data/packs";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { CHECKOUT } from "@/lib/routes";
+import { sendSwap } from "@/lib/tokenPay";
+import { quoteBuy, SwapRefused, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { useRip } from "../RipProvider";
+import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
-import { type CheckoutMoves, type CheckoutScreen, CheckoutView } from "./CheckoutView";
+import { type CheckoutMoves, type CheckoutScreen, CheckoutView, type SwapShown } from "./CheckoutView";
 
 const NO_SESSION = "This checkout link names no session. Open it again from the app.";
+/** Paying with a token and swapping into the app's token need a market: mainnet only. */
+const SWAPS = swapsOn(NETWORK);
+const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
+const SWAP_NOT_DONE = "The swap did not go through. Your USDC is still in your wallet.";
+const SWAP_UNSURE = "We could not confirm the swap yet. Check your wallet before swapping again.";
 
 /** Runs one checkout window: reads its session, rips with the site's own rip, sells or keeps, tells the app. */
 export function CheckoutWindow() {
@@ -30,7 +44,9 @@ export function CheckoutWindow() {
   const data = useQueryClient();
   const ripper = useRip();
   const { wallet, openConnect, starterOnItsWay } = useWallet();
-  const { packs: onSale } = usePackList(undefined, { live: true });
+  const packList = usePackList(undefined, { live: true });
+  const listed = packListShown(packList.packs, packList.failed);
+  const onSale = listed.kind === "read" ? listed.packs : undefined;
   const { balance } = useUsdcBalance(wallet?.address);
   const ctx = useMemo<WindowContext>(
     () => ({
@@ -45,7 +61,9 @@ export function CheckoutWindow() {
   const [busy, setBusy] = useState<"selling" | "keeping">();
   const [saleError, setSaleError] = useState<string>();
   const [skipped, setSkipped] = useState(false);
+  const [swap, setSwap] = useState<SwapShown>();
   const announced = useRef<string>(undefined);
+  const swapFor = useRef<string>(undefined);
 
   const read = useQuery({
     ...checkoutSessionRead(id),
@@ -96,45 +114,132 @@ export function CheckoutWindow() {
 
   const offered = useMemo(() => offeredPacks(session?.packs ?? [], onSale ?? []), [session?.packs, onSale]);
 
+  // The sale in the app's deposit token: its Buyback Price before the sale, what it sold for after.
+  const depositMint = session?.app.depositToken;
+  const depositFor =
+    state === "revealed"
+      ? buyback
+      : state === "sold" && session?.sale
+        ? BigInt(session.sale.amount)
+        : undefined;
+  const deposit = useQuery({
+    ...checkoutDepositRead(id ?? "", depositMint ? depositFor : undefined),
+    enabled: depositMint !== undefined && depositFor !== undefined && id !== undefined,
+  });
+  const depositShown =
+    !depositMint || depositFor === undefined
+      ? undefined
+      : (deposit.data ?? (deposit.isError ? undefined : "reading"));
+
+  /** Rips one of the app's packs; answers whether it was bought, as the token sheet asks after its swap. */
+  const ripNow = async (code: string): Promise<boolean> => {
+    const pack = onSale?.find((p) => p.code === code);
+    if (!session || !pack) return false;
+    if (!wallet) {
+      openConnect();
+      return false;
+    }
+    setNotice(undefined);
+    const rip = ripper.begin(pack, { walletName: wallet.name, stayOnPage: true });
+    return ripPack(wallet, pack, rip.setStage, { onCard: (c) => rip.expect(c), checkout: session.id })
+      .then(async (reveal) => {
+        const priced: BulkBuyback = {
+          available: true,
+          price: reveal.buyback,
+          expiresAt: reveal.buybackEndsAt,
+        };
+        data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
+        const shown: CheckoutCard = {
+          address: reveal.card.address,
+          name: reveal.card.name,
+          imageUrl: reveal.card.imageUrl ?? null,
+        };
+        const fresh = await data
+          .fetchQuery({ ...checkoutSessionRead(session.id), staleTime: 0 })
+          .catch(() => undefined);
+        put(
+          fresh?.state === "revealed"
+            ? fresh
+            : { ...session, state: "revealed", card: shown, wallet: wallet.address },
+        );
+        rip.deliver(reveal, () => undefined);
+        return true;
+      })
+      .catch((error: unknown) => {
+        rip.fail();
+        if (error instanceof PackStillOpening) setStillOpening(true);
+        else setNotice(checkoutError(error));
+        return false;
+      })
+      .finally(() => void walletChanged(data, wallet.address));
+  };
+
+  const tokenPay = useTokenPay({
+    purpose: "pack",
+    wallet,
+    swaps: SWAPS,
+    rip: async () => (swapFor.current ? ripNow(swapFor.current) : false),
+  });
+
+  /** On mainnet: the sale's USDC swapped into the app's token, then reported until the server reads it on chain. */
+  const swapIntoDeposit = async () => {
+    if (!SWAPS || !session?.sale || !wallet || !depositMint) return;
+    const sale = BigInt(session.sale.amount);
+    try {
+      setSwap({ busy: "Checking the token's market." });
+      // The swap decides from a fresh verdict, never from the copy on screen.
+      const quoted = await data.fetchQuery({ ...checkoutDepositRead(session.id, sale), staleTime: 0 });
+      if (quoted.verdict === "cant-pay") return setSwap({ error: quoted.reason });
+      setSwap({ busy: "Getting a quote for the swap." });
+      const quote = await quoteBuy({ outputMint: quoted.mint, usdc: sale });
+      setSwap({ busy: "Preparing the swap." });
+      const built = await swapTransaction(quote, wallet.address);
+      const outcome = await sendSwap(built, {
+        sign: (tx) => wallet.signTransaction(tx),
+        send: sendAndConfirm,
+        onStep: (step) =>
+          setSwap({
+            busy:
+              step === "approving"
+                ? "Approve the swap in your wallet."
+                : `Swapping into ${quoted.symbol}. This takes a few seconds.`,
+          }),
+      });
+      if (outcome.kind === "declined") return setSwap({ error: SWAP_DECLINED });
+      if (outcome.kind === "failed") return setSwap({ error: SWAP_NOT_DONE });
+      if (outcome.kind === "unknown") return setSwap({ error: SWAP_UNSURE });
+      setSwap({ busy: "Checking the swap on chain." });
+      put(await reportSwap(session.id, outcome.signature));
+      setSwap(undefined);
+    } catch (error) {
+      setSwap({
+        error:
+          error instanceof SwapRefused
+            ? error.message
+            : error instanceof CheckoutRefused
+              ? checkoutError(error)
+              : SWAP_UNSURE,
+      });
+    } finally {
+      void walletChanged(data, wallet.address);
+    }
+  };
+
   const on: CheckoutMoves = {
     back: () => tellApp(ctx, outcomeOf(session, failed), session?.returnUrl),
     connect: openConnect,
     pay: (code) => {
-      const pack = onSale?.find((p) => p.code === code);
-      if (!session || !pack) return;
-      if (!wallet) return openConnect();
-      setNotice(undefined);
-      const rip = ripper.begin(pack, { walletName: wallet.name, stayOnPage: true });
-      void ripPack(wallet, pack, rip.setStage, { onCard: (c) => rip.expect(c), checkout: session.id })
-        .then(async (reveal) => {
-          const priced: BulkBuyback = {
-            available: true,
-            price: reveal.buyback,
-            expiresAt: reveal.buybackEndsAt,
-          };
-          data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
-          const shown: CheckoutCard = {
-            address: reveal.card.address,
-            name: reveal.card.name,
-            imageUrl: reveal.card.imageUrl ?? null,
-          };
-          const fresh = await data
-            .fetchQuery({ ...checkoutSessionRead(session.id), staleTime: 0 })
-            .catch(() => undefined);
-          put(
-            fresh?.state === "revealed"
-              ? fresh
-              : { ...session, state: "revealed", card: shown, wallet: wallet.address },
-          );
-          rip.deliver(reveal, () => undefined);
-        })
-        .catch((error: unknown) => {
-          rip.fail();
-          if (error instanceof PackStillOpening) setStillOpening(true);
-          else setNotice(checkoutError(error));
-        })
-        .finally(() => void walletChanged(data, wallet.address));
+      tokenPay.forget();
+      void ripNow(code);
     },
+    payWithToken: (code) => {
+      const offer = offered.find((o) => o.pack.code === code);
+      if (!offer) return;
+      if (!wallet) return openConnect();
+      swapFor.current = code;
+      tokenPay.show(offer.cost);
+    },
+    swap: () => void swapIntoDeposit(),
     sell: () => {
       if (!session?.card || !wallet) return;
       if (session.wallet && session.wallet !== wallet.address) {
@@ -185,7 +290,15 @@ export function CheckoutWindow() {
     switch (session.state) {
       case "sold":
         return card && session.sale
-          ? { kind: "sold", card, amount: BigInt(session.sale.amount) }
+          ? {
+              kind: "sold",
+              card,
+              amount: BigInt(session.sale.amount),
+              deposit: depositShown,
+              swap: session.swap
+                ? { done: { amount: BigInt(session.swap.amount), decimals: session.swap.decimals } }
+                : swap,
+            }
           : { kind: "loading" };
       case "kept":
         return card ? { kind: "kept", card } : { kind: "loading" };
@@ -202,6 +315,7 @@ export function CheckoutWindow() {
               alwaysSell: session.alwaysSell,
               busy,
               error: saleError ?? (price.error ? checkoutError(price.error) : undefined),
+              deposit: depositShown,
             }
           : { kind: "loading" };
       case "paid":
@@ -216,14 +330,23 @@ export function CheckoutWindow() {
             kind: "opening",
             message: "Your pack is still opening. Your Card shows here once it lands.",
           };
+        if (listed.kind === "reading") return { kind: "loading" };
         return {
           kind: "packs",
           packs: offered,
           wallet: wallet ? { name: wallet.name, balance, adding: starterOnItsWay } : undefined,
-          error: notice,
+          error: notice ?? (listed.kind === "failed" ? listed.error : undefined),
+          hint: tokenPay.swappedOnly
+            ? "Your swap went through, so the USDC is in your wallet. Rip pays with it."
+            : undefined,
         };
     }
   })();
 
-  return <CheckoutView app={session?.app} screen={screen} network={NETWORK} on={on} />;
+  return (
+    <>
+      {tokenPay.sheet}
+      <CheckoutView app={session?.app} screen={screen} network={NETWORK} on={on} />
+    </>
+  );
 }

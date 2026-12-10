@@ -1,7 +1,7 @@
 import { PRODUCT_NAME } from "./brand";
 import type { Hidden } from "./hidden";
 import { destinations } from "./navigation";
-import { TERMS, TERMS_RISKS } from "./routes";
+import { DEVELOPERS_CHECKOUT, TERMS, TERMS_RISKS } from "./routes";
 
 /** Kasor's own account on X: never x.com itself. */
 export const X_URL = "https://x.com/kasorapp";
@@ -36,6 +36,7 @@ export function footerGroups({ terms, hidden = [] }: { terms: boolean; hidden?: 
               { kind: "screen", label: "Terms", href: TERMS },
             ] satisfies FooterItem[])
           : []),
+        { kind: "screen", label: "Developers", href: DEVELOPERS_CHECKOUT },
       ],
     },
     {

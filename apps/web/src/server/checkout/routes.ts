@@ -3,11 +3,13 @@ import {
   MPL_CORE_PROGRAM_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import type { SessionState, WindowSession } from "@/lib/checkout/session";
+import type { DepositQuote, SessionState, WindowSession } from "@/lib/checkout/session";
 import { NETWORKS, type Network } from "@/lib/config";
+import { USDC_DECIMALS } from "@/lib/money";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
+import { feeOf, PACK_FEE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import type { CheckoutStore, StoredSession } from "./store";
 
@@ -33,6 +35,34 @@ export type SaleRead = {
   blockTime: number | null;
 };
 
+/** One finalized swap as the swap check reads it, for the Player's wallet and the app's deposit token. */
+export type SwapRead = {
+  failed: boolean;
+  signers: string[];
+  /** The wallet's change in USDC base units: negative for what the swap spent. */
+  usdcChange: bigint;
+  /** What the wallet gained of the deposit token, in its base units (lamports for SOL, the fee added back). */
+  received: bigint;
+  decimals: number;
+  blockTime: number | null;
+};
+
+/** One paid rip through an app's checkout, as the fee record lists it. Amounts are USDC base units. */
+export type RipRecord = {
+  app: string;
+  session: string;
+  openedAt: number;
+  reference: string | null;
+  wallet: string;
+  pack: string | null;
+  price: string;
+  paymentSignature: string | null;
+  packFeeBps: number;
+  packFee: string;
+  share: string;
+  state: SessionState;
+};
+
 export type CheckoutDeps = {
   network: Network;
   apps: () => CheckoutApp[];
@@ -41,6 +71,9 @@ export type CheckoutDeps = {
   newId: () => string;
   purchaseOf: (purchaseId: string) => Promise<CheckoutPurchase | undefined>;
   readSale: (signature: string) => Promise<SaleRead | undefined>;
+  readSwap: (signature: string, of: { wallet: string; mint: string }) => Promise<SwapRead | undefined>;
+  /** CoinGecko's price of an amount of USDC in a token; undefined on a server without a CoinGecko key. */
+  depositQuote: () => ((mint: string, usdc: bigint) => Promise<DepositQuote>) | undefined;
   /** The addresses Collector Crypt pays a Card's buyback from, which co-sign the sale. */
   buybackPayers: readonly string[];
 };
@@ -49,7 +82,8 @@ const ID = /^[0-9a-f]{32}$/;
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{32,90}$/;
 const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_BODY_BYTES = 8 * 1024;
-const USDC_DECIMALS = 6;
+/** The most USDC a deposit-token price is asked for: a $1,000 pack's best Card sells for well under it. */
+const MAX_QUOTE_USDC = 100_000_000_000n;
 /** A session whose pack was not paid for reads abandoned after this long without a change. */
 export const ABANDON_AFTER_MS = 30 * 60_000;
 /** How long a returning Player is offered a pack an earlier session paid for. */
@@ -72,6 +106,8 @@ const NOT_FOUND = refusal(404, "NOT_FOUND", "No such checkout session.");
 const WRONG_KEY = refusal(401, "WRONG_KEY", "This key is not the app's server key.");
 const ENDED = refusal(409, "SESSION_ENDED", "This checkout has ended.");
 const NOT_REVEALED = refusal(409, "NOT_REVEALED", "This checkout's Card has not been revealed yet.");
+const NOT_SOLD = refusal(409, "NOT_SOLD", "This checkout's Card has not been sold.");
+const NO_DEPOSIT_TOKEN = refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
 
 async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
   const text = await request.text().catch(() => "");
@@ -160,6 +196,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       sale: saleOf(s),
       salePending: s.pendingSale && !s.ended ? s.pendingSale : undefined,
       continuedIn: s.continuedIn ?? undefined,
+      swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : undefined,
     };
   }
 
@@ -169,7 +206,12 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return {
       id: s.id,
       state,
-      app: { id: app.id, name: app.name, theme: app.theme },
+      app: {
+        id: app.id,
+        name: app.name,
+        theme: app.theme,
+        ...(s.depositToken ? { depositToken: s.depositToken } : {}),
+      },
       packs: s.packs,
       alwaysSell: s.alwaysSell,
       returnUrl: s.returnUrl,
@@ -203,6 +245,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           : null,
       card: paid?.card ?? null,
       sale: sale ? { ...sale, decimals: USDC_DECIMALS, mint } : null,
+      depositToken: s.depositToken,
+      swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : null,
       ...(s.continuedIn ? { continuedIn: s.continuedIn } : {}),
       claimedAt: s.claimedAt,
     };
@@ -262,6 +306,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         returnUrl: body.returnUrl,
         packs: app.packs,
         alwaysSell: app.alwaysSell,
+        depositToken: app.depositToken ?? null,
       },
       now(),
     );
@@ -339,6 +384,101 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { session: windowView(await reload(id)) });
   }
 
+  async function depositToken(id: string, request: Request): Promise<Response> {
+    const found = await load(id);
+    if (!found) return refuse(NOT_FOUND);
+    const token = found.s.depositToken;
+    if (!token) return refuse(NO_DEPOSIT_TOKEN);
+    const amount = new URL(request.url).searchParams.get("amount") ?? "";
+    if (!/^\d{1,12}$/.test(amount) || BigInt(amount) > MAX_QUOTE_USDC)
+      return refuse(
+        refusal(400, "BAD_REQUEST", "amount must be whole USDC base units, at most 100,000 USDC."),
+      );
+    const quote = deps.depositQuote();
+    if (!quote) return refuse(refusal(503, "PRICES_OFF", "Token prices can't be read on this server."));
+    try {
+      return json(200, { quote: await quote(token, BigInt(amount)) });
+    } catch {
+      return refuse(
+        refusal(503, "PRICES_OFF", "Token prices can't be read right now. Try again in a minute."),
+      );
+    }
+  }
+
+  /** The window's report of the sale's USDC swapped into the app's deposit token: kept only as the chain shows it. */
+  async function reportSwap(id: string, signature: unknown): Promise<Response> {
+    if (typeof signature !== "string" || !SIGNATURE.test(signature))
+      return refuse(refusal(400, "BAD_REQUEST", "signature must be the swap's transaction signature."));
+    const found = await load(id);
+    if (!found) return refuse(NOT_FOUND);
+    const { s, state, purchase } = found;
+    if (s.swap?.signature === signature) return json(200, { session: windowView(found) });
+    if (s.swap) return refuse(refusal(409, "SWAPPED", "This checkout's sale was swapped already."));
+    if (state !== "sold" || !purchase || s.saleAmount === null || s.endedAt === null) return refuse(NOT_SOLD);
+    if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
+    if (store.bySwapSignature(signature))
+      return refuse(refusal(409, "SWAP_USED", "This swap is another checkout's."));
+    const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint: s.depositToken });
+    if (!read)
+      return json(202, {
+        code: "SWAP_PENDING",
+        error: "The swap is not on chain yet. Report it again in a moment.",
+        session: windowView(found),
+      });
+    const no = (code: string, words: string) => refuse(refusal(400, code, words));
+    if (read.failed) return no("SWAP_FAILED", "This swap failed on chain.");
+    if (!read.signers.includes(purchase.wallet))
+      return no("SWAP_NOT_THIS_WALLET", "This swap was not signed by the wallet that sold the Card.");
+    // The window swaps the whole sale, exactly: anything else is another swap of the same wallet.
+    if (-read.usdcChange !== s.saleAmount)
+      return no("SWAP_NOT_THE_SALE", "This swap did not spend the sale's USDC.");
+    if (read.received <= 0n) return no("SWAP_PAID_NOTHING", "This swap paid the wallet none of the token.");
+    if (read.blockTime === null)
+      return no("SWAP_UNDATED", "This swap has no time on chain, so it cannot be placed after the sale.");
+    if (read.blockTime < s.endedAt / 1000 - CLOCK_SLACK_SECS)
+      return no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold.");
+    const swap = { signature, mint: s.depositToken, amount: read.received, decimals: read.decimals };
+    if (!store.swapped(s, swap, now())) return reportSwap(id, signature);
+    return json(200, { session: windowView(await reload(id)) });
+  }
+
+  /** The paid rips of one app, or of every app, newest first: each with its pack, its Pack Fee and the app's share. */
+  async function record(appId?: string): Promise<RipRecord[]> {
+    const rows: RipRecord[] = [];
+    for (const s of store.withPurchase(appId)) {
+      const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+      if (!paidFor(purchase) || purchase.price === null) continue;
+      // A rip bound before the fee record carries no rate: it owes nothing.
+      const packFeeBps = s.packFeeBps;
+      if (packFeeBps === null) continue;
+      const { packFee, share } = feeOf(purchase.price, packFeeBps);
+      rows.push({
+        app: s.app,
+        session: s.id,
+        openedAt: s.createdAt,
+        reference: s.reference,
+        wallet: purchase.wallet,
+        pack: purchase.packType,
+        price: purchase.price.toString(),
+        paymentSignature: purchase.signature,
+        packFeeBps,
+        packFee: packFee.toString(),
+        share: share.toString(),
+        state: stateOf(s, purchase),
+      });
+    }
+    return rows;
+  }
+
+  async function rips(request: Request): Promise<Response> {
+    const app = appOf(new URL(request.url).searchParams.get("app") ?? "");
+    const key = bearer(request);
+    if (!app || key === undefined || !keyMatches(app, key)) return refuse(WRONG_KEY);
+    const list = await record(app.id);
+    const share = list.reduce((sum, r) => sum + BigInt(r.share), 0n);
+    return json(200, { app: app.id, rips: list, share: share.toString(), decimals: USDC_DECIMALS });
+  }
+
   async function forApp(id: string, request: Request): Promise<Loaded | Response> {
     const key = bearer(request);
     if (!key) return refuse(WRONG_KEY);
@@ -382,7 +522,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   async function bindPurchase(id: string, purchaseId: string): Promise<Refusal | undefined> {
     const s = store.get(id);
     if (!s) return NOT_FOUND;
-    return store.bind(s, purchaseId, now())
+    return store.bind(s, purchaseId, PACK_FEE_BPS, now())
       ? undefined
       : refusal(409, "SESSION_CHANGED", "This checkout changed meanwhile. Try again.");
   }
@@ -390,8 +530,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   return {
     beforeReserve,
     bindPurchase,
+    record,
     async handle(request: Request): Promise<Response> {
       const parts = new URL(request.url).pathname.split("/").filter(Boolean);
+      if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "rips" && parts.length === 3) {
+        if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
+        return limited(readLimit, request) ?? rips(request);
+      }
       if (parts[0] !== "api" || parts[1] !== "checkout" || parts[2] !== "sessions" || parts.length > 5)
         return refuse(refusal(404, "NOT_FOUND", "Not found."));
       const [id, action] = [parts[3], parts[4]];
@@ -404,6 +549,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return found ? json(200, { session: windowView(found) }) : refuse(NOT_FOUND);
       }
       if (get && action === "waiting") return waiting(id, request);
+      if (get && action === "deposit-token") return depositToken(id, request);
       if (get && action === "result") {
         const found = await forApp(id, request);
         return found instanceof Response ? found : json(200, { receipt: receipt(found) });
@@ -411,6 +557,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if (request.method === "POST") {
         if (action === "sold") return reportSold(id, (await readJson(request))?.signature);
         if (action === "keep") return keep(id);
+        if (action === "swapped") return reportSwap(id, (await readJson(request))?.signature);
         if (action === "continue") return continueInto(id, (await readJson(request))?.into);
         if (action === "claim") return claim(id, request);
       }
