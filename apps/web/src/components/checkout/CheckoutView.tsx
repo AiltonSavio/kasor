@@ -6,6 +6,7 @@ import type { OfferedPack } from "@/lib/checkout/offer";
 import { formatUsdc } from "@/lib/money";
 import { formatPrice } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
+import { Button } from "../Button";
 import "./checkout.css";
 
 /** Everything the window can show, as data: the fixture screens are literals of it. */
@@ -98,9 +99,9 @@ function PackOffer({ pack, onPay, payable }: { pack: OfferedPack; onPay: () => v
           </span>
         ))}
       </p>
-      <button type="button" className="checkout-primary" onClick={onPay} disabled={!payable}>
+      <Button variant="primary" onClick={onPay} disabled={!payable}>
         Pay {formatPrice(pack.price)}
-      </button>
+      </Button>
     </li>
   );
 }
@@ -127,9 +128,9 @@ function Body({
           <p className="checkout-error" role="alert">
             {screen.message}
           </p>
-          <button type="button" className="checkout-primary" onClick={on.back}>
+          <Button variant="primary" onClick={on.back}>
             Back to {appName}
-          </button>
+          </Button>
         </>
       );
     case "packs": {
@@ -147,9 +148,9 @@ function Body({
                 : `${wallet.name} · ${held === undefined ? "reading your balance" : `${formatUsdc(held)} USDC`}`}
             </p>
           ) : (
-            <button type="button" className="checkout-primary" onClick={on.connect}>
+            <Button variant="primary" onClick={on.connect}>
               Connect a wallet
-            </button>
+            </Button>
           )}
           {screen.error ? (
             <p className="checkout-error" role="alert">
@@ -184,12 +185,12 @@ function Body({
             {screen.card ? `You pulled ${screen.card.name}.` : "Your pack is still opening."} Finish it here
             before you buy another.
           </p>
-          <button type="button" className="checkout-primary" onClick={on.continueWaiting}>
+          <Button variant="primary" onClick={on.continueWaiting}>
             Continue with it
-          </button>
-          <button type="button" className="checkout-link" onClick={on.skipWaiting}>
+          </Button>
+          <Button variant="quiet" size="text" className="checkout-skip" onClick={on.skipWaiting}>
             Not now
-          </button>
+          </Button>
         </>
       );
     case "opening":
@@ -213,10 +214,10 @@ function Body({
               {screen.error}
             </p>
           ) : null}
-          <button
-            type="button"
-            className="checkout-primary"
+          <Button
+            variant="primary"
             onClick={on.sell}
+            pending={screen.busy === "selling"}
             disabled={screen.busy !== undefined || price === undefined}
           >
             {screen.busy === "selling"
@@ -224,16 +225,16 @@ function Body({
               : price
                 ? `Sell and deposit ${price}`
                 : "Sell and deposit"}
-          </button>
+          </Button>
           {screen.alwaysSell ? null : (
-            <button
-              type="button"
-              className="checkout-secondary"
+            <Button
+              variant="secondary"
               onClick={on.keep}
+              pending={screen.busy === "keeping"}
               disabled={screen.busy !== undefined}
             >
               {screen.busy === "keeping" ? "Keeping…" : "Keep the Card"}
-            </button>
+            </Button>
           )}
         </>
       );
@@ -246,9 +247,9 @@ function Body({
           <p className="checkout-lead">
             {formatUsdc(screen.amount)} USDC is in your wallet. {appName} will ask you to deposit it.
           </p>
-          <button type="button" className="checkout-primary" onClick={on.done}>
+          <Button variant="primary" onClick={on.done}>
             Deposit in {appName}
-          </button>
+          </Button>
         </>
       );
     case "kept":
@@ -263,9 +264,9 @@ function Body({
           <a className="checkout-link" href={cardPath(screen.card.address)} target="_blank" rel="noopener">
             See it on Kasor
           </a>
-          <button type="button" className="checkout-primary" onClick={on.done}>
+          <Button variant="primary" onClick={on.done}>
             Back to {appName}
-          </button>
+          </Button>
         </>
       );
   }

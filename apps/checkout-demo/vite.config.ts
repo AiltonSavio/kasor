@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
-import { createDemoServer } from "./src/server";
+import { createDemoServer } from "./src/server.ts";
 
 const PORT = Number(process.env.PORT ?? 5174);
 

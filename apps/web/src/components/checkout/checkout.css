@@ -137,32 +137,42 @@ body:has(main.checkout) {
   color: color-mix(in srgb, var(--co-text) 76%, transparent);
 }
 
-.checkout-primary,
-.checkout-secondary {
-  min-height: 48px;
-  border-radius: 12px;
-  font: inherit;
-  font-weight: 700;
+/* Kasor's shared buttons, in the app's colours. */
+.checkout .btn {
+  --btn-fill: transparent;
+  --btn-fill-pressed: color-mix(in srgb, var(--co-text) 10%, transparent);
+  --btn-fill-disabled: transparent;
+  --btn-ink: var(--co-text);
+  --btn-ink-disabled: color-mix(in srgb, var(--co-text) 55%, var(--co-bg));
+  min-height: 52px;
+  font-size: 18px;
+}
+
+.checkout .btn.primary {
+  --btn-fill: var(--co-accent);
+  --btn-fill-pressed: color-mix(in srgb, var(--co-accent) 80%, var(--co-text));
+  --btn-fill-disabled: color-mix(in srgb, var(--co-accent) 36%, var(--co-bg));
+  --btn-ink: var(--co-bg);
+  --btn-ink-disabled: color-mix(in srgb, var(--co-text) 60%, var(--co-bg));
+}
+
+.checkout .btn.secondary {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--co-text) 30%, transparent);
+}
+
+.checkout .btn.text {
+  min-height: 44px;
   font-size: 16px;
-  cursor: pointer;
+  text-decoration: underline;
 }
 
-.checkout-primary {
-  border: 0;
-  background: var(--co-accent);
-  color: var(--co-bg);
+.checkout .btn:focus-visible,
+.checkout a:focus-visible {
+  outline-color: var(--co-text);
 }
 
-.checkout-secondary {
-  border: 1px solid color-mix(in srgb, var(--co-text) 30%, transparent);
-  background: transparent;
-  color: inherit;
-}
-
-.checkout-primary:disabled,
-.checkout-secondary:disabled {
-  opacity: 0.45;
-  cursor: default;
+.checkout-skip {
+  align-self: center;
 }
 
 .checkout-link {
@@ -170,12 +180,8 @@ body:has(main.checkout) {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
-  border: 0;
-  background: transparent;
   color: inherit;
-  font: inherit;
   text-decoration: underline;
-  cursor: pointer;
 }
 
 .checkout-slab > .slab,
