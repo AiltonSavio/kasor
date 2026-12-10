@@ -74,33 +74,78 @@
   line-height: 1.4;
 }
 
-.checkout-packs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 12px;
+/* The pack choice: the home's chips and carousel, across the whole window, in the app's colours. */
+.checkout {
+  overflow-x: clip;
 }
 
-.checkout-pack {
-  display: grid;
-  grid-template-columns: 96px 1fr;
+.checkout-heading {
+  position: relative;
+  z-index: 3;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(32px, 9vw, 40px);
+  line-height: 1.05;
+}
+
+.checkout-choice {
+  --chips-h: 52px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--co-text) 16%, transparent);
-  background: color-mix(in srgb, var(--co-text) 5%, var(--co-bg));
+  margin-inline: calc(50% - 50vw);
+  text-align: center;
 }
 
-.checkout-pack-buy {
-  display: grid;
-  gap: 12px;
+.checkout-choice .stage-door,
+.checkout-choice .stage-floor,
+.checkout-choice .pack-cue {
+  display: none;
 }
 
-.checkout-pack-buy h2 {
-  margin: 0;
-  font-size: 17px;
+.checkout .checkout-choice .btn.chip {
+  --btn-fill: color-mix(in srgb, var(--co-text) 8%, var(--co-bg));
+  --btn-ink: var(--co-text);
+}
+
+.checkout .checkout-choice .btn.chip.on {
+  --btn-fill: var(--co-accent);
+  --btn-fill-pressed: var(--co-accent);
+  --btn-ink: var(--co-bg);
+}
+
+.checkout-choice .chip-glyph,
+.checkout-choice .btn.chip.on .chip-glyph {
+  color: currentColor;
+}
+
+.checkout-choice .dot {
+  background: color-mix(in srgb, var(--co-text) 28%, transparent);
+}
+
+.checkout-choice .dot.on {
+  background: var(--co-text);
+}
+
+.checkout-pack-name {
+  margin: 4px 0 0;
+  padding-inline: 18px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(28px, 8vw, 36px);
+  line-height: 1.1;
+}
+
+.checkout-pack-price {
+  margin: 4px 0 14px;
+  font-size: 34px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-choice .checkout-rip {
+  width: min(100% - 36px, 424px);
 }
 
 /* Kasor's shared buttons, in the app's colours. */

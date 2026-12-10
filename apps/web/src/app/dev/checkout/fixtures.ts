@@ -13,7 +13,10 @@ const CASINO: { name: string; theme: CheckoutTheme } = {
   theme: { accent: "#0f7b4d", background: "#f6f1e7", text: "#1d1a14" },
 };
 
-const PACKS = offeredPacks(["pokemon_25", "pokemon_50", "eipokemon_100"], homePacks.packs as Pack[]);
+const PACKS = offeredPacks(
+  ["pokemon_25", "pokemon_50", "onepiece_50", "eionepiece_100", "eiriftbound_50"],
+  homePacks.packs as Pack[],
+);
 const CARD: CheckoutCard = {
   address: "BBJfvkXYSKKP6ii6rJY2ScQ2qbLrehoAGS2tEHLZ5DPR",
   name: "Glimmer Otter PSA 9",

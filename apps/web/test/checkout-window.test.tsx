@@ -27,6 +27,12 @@ const render = (name: string) => {
   return { text: host.textContent ?? "", buttons, root: host.querySelector<HTMLElement>(".checkout") };
 };
 
+const slider = () => host?.querySelector<HTMLElement>("[role=slider]");
+const chipNames = () => [...(host?.querySelectorAll("[data-chip]") ?? [])].map((c) => c.textContent?.trim());
+const button = (label: string) =>
+  [...(host?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === label);
+const press = (label: string) => act(() => button(label)?.click());
+
 describe("the checkout window", () => {
   it("never shows the partner's name, and says Kasor sells the packs, in every state", () => {
     for (const name of Object.keys(CHECKOUT_FIXTURES)) {
@@ -44,17 +50,34 @@ describe("the checkout window", () => {
     expect(root?.style.getPropertyValue("--co-bg")).toBe("#0b0b12");
   });
 
-  it("shows each pack by its picture and price only: no odds, no worst or average pull", () => {
-    const { text, buttons } = render("packs");
-    expect(host?.querySelectorAll(".checkout-pack img")).toHaveLength(3);
-    expect(buttons).toContainEqual({ text: "Pay $25", disabled: false });
+  it("shows the app's packs in the home's carousel, under the home's type chips", () => {
+    const { buttons } = render("packs");
+    expect(chipNames()).toEqual(["All", "Pokémon", "One Piece", "Riftbound"]);
+    expect(slider()?.getAttribute("aria-valuemax")).toBe("5");
+    expect(slider()?.getAttribute("aria-valuetext")).toBe("Pokémon Meadow, $25");
+    expect(host?.querySelector(".checkout-pack-name")?.textContent).toBe("Pokémon Meadow");
+    expect(buttons).toContainEqual({ text: "Rip · $25", disabled: false });
+  });
+
+  it("shows each pack by its picture, name and price only: no odds, no worst or average pull", () => {
+    const { text } = render("packs");
     expect(text).not.toMatch(/odds|worst|average|common \d|%/i);
   });
 
-  it("offers no pack the wallet cannot pay for", () => {
-    const { buttons } = render("packs-short");
-    expect(buttons).toContainEqual({ text: "Pay $25", disabled: false });
-    expect(buttons).toContainEqual({ text: "Pay $50", disabled: true });
+  it("a type chip leaves only that type's packs", () => {
+    render("packs");
+    press("One Piece");
+    expect(slider()?.getAttribute("aria-valuemax")).toBe("2");
+    expect(slider()?.getAttribute("aria-valuetext")).toBe("One Piece Fair Wind, $50");
+    expect(button("Rip · $50")?.disabled).toBe(false);
+  });
+
+  it("offers no Rip the wallet cannot pay for", () => {
+    render("packs-short");
+    expect(button("Rip · $25")?.disabled).toBe(false);
+    act(() => slider()?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(slider()?.getAttribute("aria-valuetext")).toBe("Pokémon Storm Peak, $50");
+    expect(button("Rip · $50")?.disabled).toBe(true);
   });
 
   it("offers Sell and deposit with the amount, and Keep, unless the app always sells", () => {

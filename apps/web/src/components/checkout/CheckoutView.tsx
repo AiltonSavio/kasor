@@ -1,13 +1,15 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import type { CheckoutCard, CheckoutTheme } from "@/lib/checkout/session";
 import { formatUsdc } from "@/lib/money";
-import { accentFor, formatPrice } from "@/lib/packs";
+import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
+import { formatPrice } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
 import { Button } from "../Button";
-import { PackArt } from "../PackArt";
+import { PackCarousel } from "../PackCarousel";
+import { PackChips } from "../PackChips";
 import "./checkout.css";
 
 /** Everything the window can show, as data: the fixture screens are literals of it. */
@@ -70,20 +72,65 @@ function Slab({ card }: { card: CheckoutCard }) {
   );
 }
 
-function PackOffer({ offer, onPay, payable }: { offer: OfferedPack; onPay: () => void; payable: boolean }) {
-  const { pack } = offer;
+type ChoiceWallet = Extract<CheckoutScreen, { kind: "packs" }>["wallet"];
+
+/** The app's packs as Kasor's home shows its own: the type chips, the carousel, then the centred pack's name and price. */
+function PackChoice({
+  offers,
+  wallet,
+  onPay,
+  onConnect,
+}: {
+  offers: readonly OfferedPack[];
+  wallet: ChoiceWallet;
+  onPay: (code: string) => void;
+  onConnect: () => void;
+}) {
+  const [chip, setChip] = useState(ALL.id);
+  const [index, setIndex] = useState(0);
+  const all = useMemo(() => offers.map((o) => o.pack), [offers]);
+  const chips = useMemo(() => chipsFor(all, chip), [all, chip]);
+  const shown = useMemo(() => filterPacks(all, chip), [all, chip]);
+  const pack = shown[Math.min(index, shown.length - 1)];
+  const offer = offers.find((o) => o.pack.code === pack?.code);
+  if (!pack || !offer) return <p className="checkout-note">No pack is on sale right now.</p>;
+  const held = wallet?.balance;
+  const payable = wallet !== undefined && !wallet.adding && held !== undefined && held >= offer.cost;
   return (
-    <li className="checkout-pack">
-      <div className="checkout-pack-art">
-        <PackArt pack={pack} accent={accentFor(pack.price)} sizes="120px" />
-      </div>
-      <div className="checkout-pack-buy">
-        <h2>{pack.name}</h2>
-        <Button variant="primary" onClick={onPay} disabled={!payable}>
-          Pay {formatPrice(pack.price)}
+    <div className="checkout-choice">
+      <PackChips
+        chips={chips}
+        chosen={chip}
+        onChoose={(id) => {
+          setChip(id);
+          setIndex(indexAfterChip(pack.code, filterPacks(all, id)));
+        }}
+      />
+      <PackCarousel
+        key={chip}
+        packs={shown}
+        index={Math.min(index, shown.length - 1)}
+        onIndex={setIndex}
+        onOpen={setIndex}
+        leaving={false}
+      />
+      <h2 className="checkout-pack-name">{pack.name}</h2>
+      <p className="checkout-pack-price">{formatPrice(pack.price)}</p>
+      {wallet ? (
+        <Button
+          variant="primary"
+          className="checkout-rip"
+          onClick={() => onPay(pack.code)}
+          disabled={!payable}
+        >
+          Rip · {formatPrice(pack.price)}
         </Button>
-      </div>
-    </li>
+      ) : (
+        <Button variant="primary" className="checkout-rip" onClick={onConnect}>
+          Connect a wallet
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -116,37 +163,22 @@ function Body({
       );
     case "packs": {
       const { wallet } = screen;
-      const held = wallet?.balance;
       return (
         <>
-          <p className="checkout-lead">Open a pack and deposit what its Card sells for.</p>
-          {wallet ? (
-            <p className="checkout-note" aria-live="polite">
-              {wallet.adding
-                ? "Adding your starter funds…"
-                : `${wallet.name} · ${held === undefined ? "reading your balance" : `${formatUsdc(held)} USDC`}`}
-            </p>
-          ) : (
-            <Button variant="primary" onClick={on.connect}>
-              Connect a wallet
-            </Button>
-          )}
+          <h2 className="checkout-heading">Deposit with a pack</h2>
           {screen.error ? (
             <p className="checkout-error" role="alert">
               {screen.error}
             </p>
           ) : null}
-          <ul className="checkout-packs">
-            {screen.packs.map((offer) => (
-              <PackOffer
-                key={offer.pack.code}
-                offer={offer}
-                onPay={() => on.pay(offer.pack.code)}
-                payable={wallet !== undefined && !wallet.adding && held !== undefined && held >= offer.cost}
-              />
-            ))}
-          </ul>
-          {screen.packs.length === 0 ? <p className="checkout-note">No pack is on sale right now.</p> : null}
+          <PackChoice offers={screen.packs} wallet={wallet} onPay={on.pay} onConnect={on.connect} />
+          {wallet ? (
+            <p className="checkout-note" aria-live="polite">
+              {wallet.adding
+                ? "Adding your starter funds…"
+                : `${wallet.name} · ${wallet.balance === undefined ? "reading your balance" : `${formatUsdc(wallet.balance)} USDC`}`}
+            </p>
+          ) : null}
         </>
       );
     }
