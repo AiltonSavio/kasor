@@ -54,6 +54,7 @@ git log --since=2026-12-01T13:30:00Z            # committed during the event
 - **Pack Split.** Two to six Players split one Pack and the true Answer wins the Card. The design was decided just before the event opened ([`docs/adr/0006`](docs/adr/0006-pack-split-decided-by-the-pull.md)); the program instructions and the screens were written during it ([`pack_split.rs`](programs/kasor/src/instructions/pack_split.rs)).
 - **Legacy NFT Cards**, a third Card standard beside Core and pNFT ([`legacy_asset.rs`](programs/kasor/src/legacy_asset.rs)).
 - **Pay with a token you hold.** A Player short of USDC rips a Pack or repays a Loan from another token through a Jupiter swap ([`tokenPay.ts`](apps/web/src/lib/tokenPay.ts), [`swapRepay.ts`](apps/web/src/lib/swapRepay.ts)), with a read-only preview at `/check-wallet`.
+- **Pack checkout for other apps.** A perps app opens Kasor's window at its deposit with one call ([`@kasor/checkout`](packages/checkout/README.md)); the Player rips, sells the Card and comes back with USDC, and the app's server reads the sale Kasor verified on chain ([`routes.ts`](apps/web/src/server/checkout/routes.ts), [`docs/adr/0015`](docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md)). [`apps/checkout-demo`](apps/checkout-demo) is a pretend perps app that uses it.
 - **A smaller program.** Built as sBPF v3 with one error builder ([`errors.rs`](programs/kasor/src/errors.rs)).
 - **One builder for every Exit** in the SDK, shared by the app and the Settle Bot ([`exit.ts`](packages/sdk/src/exit.ts), [`docs/adr/0009`](docs/adr/0009-exits-are-built-by-the-sdk.md)).
 
@@ -121,8 +122,10 @@ programs/kasor      Anchor program and its LiteSVM tests
 programs/cc_stub    Buyback test double
 programs/cpi_relay  CPI test double
 packages/sdk        Generated client and transaction builders
+packages/checkout   The pack checkout's browser package for other apps
 apps/service        Attestor and Settle Bot
 apps/web            Next.js app and its server routes
+apps/checkout-demo  A pretend perps app that deposits through the pack checkout
 docs/               Decision records, program notes, compute units
 scripts/            Build, test, lint and fixture scripts
 sg-rules/           ast-grep lint rules, with their cases in sg-tests/
