@@ -1,22 +1,18 @@
 "use client";
 
-import { guideLinks } from "@/lib/footer";
+import { GUIDE_LINK } from "@/lib/footer";
 import { Button } from "./Button";
 import { useGuide } from "./GuideProvider";
-import { useHidden } from "./useHidden";
 
 export function GuideLinks() {
   const { openGuide } = useGuide();
-  const hidden = useHidden();
   return (
     <ul className="terms-guides">
-      {guideLinks(hidden).map((link) => (
-        <li key={link.story}>
-          <Button variant="quiet" size="text" onClick={() => void openGuide(link.story)}>
-            {link.label}
-          </Button>
-        </li>
-      ))}
+      <li>
+        <Button variant="quiet" size="text" onClick={() => void openGuide()}>
+          {GUIDE_LINK.label}
+        </Button>
+      </li>
     </ul>
   );
 }

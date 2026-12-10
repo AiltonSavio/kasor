@@ -61,7 +61,9 @@ read is not saved until it is added there, and nothing an action signs or decide
 
 - What is restored is drawn at once and marked out of date (invalidated): any read of it, a screen's or an action's
   `fetchQuery`, goes to the network, whatever its lifetime. `shownFromSavedCopy(client, key)` says whether what the
-  cache holds came from the device and has not been read again since.
+  cache holds came from the device and has not been read again since. A screen asks `readShowsSavedCopy(client,
+  result)` with its `useQuery` result instead: a fresh read that brings the saved answer back unchanged leaves the
+  result's data as it was, and only the result's time tells the screen to draw again.
 - Something that would quote or sign from a held copy waits past a saved one: a market's screen does not draw a market
   from a saved list (`listed` in `markets.ts`), and the trade ticket's Predictions tab waits for this visit's list
   (`useMarkets().saved`).

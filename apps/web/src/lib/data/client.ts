@@ -41,7 +41,13 @@ export const SHOWN_FOR = {
   /** Purchases: every second while one is under way, so its Card shows as it lands; otherwise every 15 s. */
   purchasesUnderWay: 1000,
   purchases: 15_000,
-  /** Pack or Pump's board: its job measures once an hour. */
+  /** A checkout session is read again on each arrival: its pack, its Card or its sale may have moved meanwhile. */
+  checkoutSession: 0,
+  /** A checkout session whose pack is opening or whose sale is confirming: every 3 s until it settles. */
+  checkoutSettling: 3000,
+  /** A just-delivered Card whose seller names no Buyback Price yet: asked every 2 s, as the rip asks. */
+  buybackWaiting: 2000,
+  /** Pack or Pump's board: its job rewrites it every few minutes. */
   packOrPump: 5 * 60_000,
 } as const;
 

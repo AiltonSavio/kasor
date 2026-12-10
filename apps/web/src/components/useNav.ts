@@ -3,7 +3,14 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { NETWORK, type Network } from "@/lib/config";
-import { type Flow, type NavItem, navItems, navState, showsDevnetFunds } from "@/lib/navigation";
+import {
+  type Flow,
+  type NavItem,
+  navItems,
+  navState,
+  showsDevnetFunds,
+  showsSiteChrome,
+} from "@/lib/navigation";
 import { useHidden } from "./useHidden";
 
 function useScreenPath(): string {
@@ -18,6 +25,10 @@ export function useNavItems(): NavItem[] {
 
 export function useShowsDevnetFunds(): boolean {
   return showsDevnetFunds(useScreenPath());
+}
+
+export function useShowsSiteChrome(): boolean {
+  return showsSiteChrome(useScreenPath());
 }
 
 export function useBarHidden(): boolean {

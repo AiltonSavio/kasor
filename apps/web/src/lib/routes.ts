@@ -1,6 +1,8 @@
 export const HOME = "/";
 export const CARDS = "/cards";
 export const CHECK_WALLET = "/check-wallet";
+/** Another app's pack checkout window (a popup, or a page on a phone): none of the site's own frame is drawn around it. */
+export const CHECKOUT = "/checkout";
 export const TERMS = "/terms";
 export const TERMS_RISKS_ID = "risks";
 export const TERMS_RISKS = `${TERMS}#${TERMS_RISKS_ID}`;
@@ -23,6 +25,7 @@ export type Route =
   | { name: "ticket"; card: string }
   | { name: "bet"; card: string; loanNumber: bigint }
   | { name: "check-wallet" }
+  | { name: "checkout" }
   | { name: "terms" }
   | { name: "split"; split: string }
   | { name: "split-pack"; code: string }
@@ -38,6 +41,7 @@ export function parseRoute(path: string): Route {
   const [first, second, third] = parts;
   if (parts.length === 0) return { name: "home" };
   if (clean === CHECK_WALLET) return { name: "check-wallet" };
+  if (clean === CHECKOUT) return { name: "checkout" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };
   if (first === "predictions" && parts.length === 1) return { name: "predictions" };
   if (first === "predictions" && second === "positions" && parts.length === 2) return { name: "positions" };

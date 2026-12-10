@@ -1,4 +1,5 @@
 import type { Network } from "@/lib/config";
+import { CHECKOUT_OFF, type Refusal } from "@/server/checkout/refusal";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import { visitorAddress } from "@/server/visitor";
 import { carriesPackMemo, messageHashOf, signaturesVerify } from "./packTx";
@@ -17,6 +18,13 @@ export type PackRouteDeps = {
   fetchFn?: typeof fetch;
   now?: () => number;
   bindReferral?: (input: { ref: unknown; wallet: string; purchaseId: string }) => void;
+  /** The pack checkout, asked about a reservation a checkout window makes; undefined when it is off on this server. */
+  checkout?: () => CheckoutGate | undefined;
+};
+
+export type CheckoutGate = {
+  beforeReserve(session: unknown, packType: unknown): Promise<Refusal | undefined>;
+  bindPurchase(session: string, purchaseId: string): Promise<Refusal | undefined>;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -150,15 +158,32 @@ export function createPackRoutes(deps: PackRouteDeps) {
         if ("status" in read) return json(413, { error: "The request is too large.", code: "TOO_LARGE" });
         const body = parse(read.text);
         if (!body) return json(400, { error: "The request is not JSON.", code: "BAD_REQUEST" });
+        const holder = request.headers.get("x-kasor-holder");
+        const session = body.checkout;
+        const checkout = session === undefined ? undefined : deps.checkout?.();
+        if (session !== undefined) {
+          if (!checkout)
+            return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
+          const refused = await checkout.beforeReserve(session, body.packType);
+          if (refused) return json(refused.status, { error: refused.error, code: refused.code });
+        }
         const reply = await p.service.reserve({
           playerAddress: body.playerAddress,
           packType: body.packType,
           price: body.price,
           network: body.network,
           attempt: body.attempt,
-          holder: request.headers.get("x-kasor-holder"),
+          holder,
+          fundedBy: body.fundedBy,
         });
         const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
+        if (checkout && reply.status === 200 && typeof purchase?.id === "string") {
+          const unbound = await checkout.bindPurchase(session as string, purchase.id);
+          if (unbound) {
+            p.service.cancel({ id: purchase.id, network: deps.network, holder });
+            return json(unbound.status, { error: unbound.error, code: unbound.code });
+          }
+        }
         if (
           reply.status === 200 &&
           typeof purchase?.id === "string" &&

@@ -5,12 +5,15 @@ import {
   DESTINATIONS,
   FULL_SCREEN_FLOWS,
   navItems,
+  showsDevnetFunds,
+  showsSiteChrome,
   tabOf,
   tapOn,
 } from "../src/lib/navigation";
 import {
   betPath,
   CARDS,
+  CHECKOUT,
   cardPath,
   HOME,
   marketPath,
@@ -61,6 +64,16 @@ describe("every route maps to its tab or to no tab", () => {
       betPath({ card: "abc", loanNumber: 3n }),
     ])
       expect(tabOf(path), path).toBe("cards");
+  });
+
+  it("another app's checkout window is in no tab and shows none of the site around it", () => {
+    for (const path of [CHECKOUT, `${CHECKOUT}?session=abc&mode=popup`]) {
+      expect(tabOf(path), path).toBeUndefined();
+      expect(showsSiteChrome(path), path).toBe(false);
+      expect(showsDevnetFunds(path), path).toBe(false);
+    }
+    expect(showsSiteChrome(HOME)).toBe(true);
+    expect(showsSiteChrome(TERMS)).toBe(true);
   });
 
   it("the terms and an address the app does not know are in no tab", () => {

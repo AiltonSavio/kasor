@@ -80,7 +80,7 @@ describe("the Worker's front door", () => {
     expect(later[0]?.request.headers.get(VISITOR_HEADER)).toBeNull();
   });
 
-  it("passes the pack, Purchase, Pack Split and Pack or Pump routes to the server that owns their records", async () => {
+  it("passes the pack, Purchase, Pack Split, checkout and Pack or Pump routes to the server that owns their records", async () => {
     const { f, seen } = front();
     for (const path of [
       "/api/cc/generatePack",
@@ -89,6 +89,8 @@ describe("the Worker's front door", () => {
       "/api/purchases/cancel",
       "/api/split/open",
       "/api/split/list",
+      "/api/checkout/sessions",
+      "/api/checkout/sessions/0123/result",
       "/api/pack-or-pump",
     ])
       await serve(get(path), f);
@@ -96,6 +98,8 @@ describe("the Worker's front door", () => {
     await serve(get("/api/purchasesx"), f);
     await serve(get("/"), f);
     expect(seen.map((s) => s.by)).toEqual([
+      "origin",
+      "origin",
       "origin",
       "origin",
       "origin",

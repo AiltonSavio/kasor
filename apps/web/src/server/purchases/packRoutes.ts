@@ -1,4 +1,5 @@
 import { CC_API, NETWORK } from "@/lib/config";
+import { checkoutRoutes } from "@/server/checkout/runtime";
 import { bindRip } from "@/server/referrals/bind";
 import { referralStore } from "@/server/referrals/runtime";
 import { createPackRoutes } from "./routes";
@@ -14,6 +15,10 @@ export async function packRoutes() {
     ccApi: CC_API,
     purchases,
     bindReferral: (input) => bindRip(referralStore(), input),
+    checkout: () => {
+      const running = checkoutRoutes();
+      return "routes" in running ? running.routes : undefined;
+    },
   });
   return slot[KEY];
 }

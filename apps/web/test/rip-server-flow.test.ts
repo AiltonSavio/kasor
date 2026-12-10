@@ -115,12 +115,9 @@ describe("a rip through the server", () => {
   it("shows a Card the server has checked on chain even before its delivery is final", async () => {
     stubPackServer({ views: [withCard("https://x/a", false)] });
     const known: string[] = [];
-    const reveal = await ripPack(
-      wallet,
-      PACK,
-      () => undefined,
-      (card) => known.push(card.address),
-    );
+    const reveal = await ripPack(wallet, PACK, () => undefined, {
+      onCard: (card) => known.push(card.address),
+    });
     expect(known).toEqual([CARD]);
     expect(reveal.card.address).toBe(CARD);
   });

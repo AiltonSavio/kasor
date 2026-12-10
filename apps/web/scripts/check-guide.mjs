@@ -323,17 +323,29 @@ check("a first visit to Your Cards offers no story (Borrow waits for the first p
 await load("/cards");
 // the links are in the server's HTML: wait until React has taken them over, or the click does nothing
 await waitFor(`(() => { const b = document.querySelector(".site-foot .foot-links button"); return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps")); })()`, 30_000);
-for (const [feature, title] of [
-  ["Borrow", "Rip a pack, get one Card"],
-  ["Predictions", "Pick a side"],
-  ["Pack Split", "Split a pack, one Card"],
+const overviewShown = async () => {
+  await waitFor(`!!document.querySelector("dialog.story[open] .guide-overview-name")`, 30_000);
+  return js(`document.querySelector("dialog.story[open] .guide-overview-name")?.textContent ?? null`);
+};
+for (const [row, title] of [
+  ["Rip a pack, get a graded Card", "Rip a pack, get one Card"],
+  ["Split a pack with others", "Split a pack, one Card"],
+  ["Borrow against a Card", "Rip a pack, get one Card"],
+  ["Bet on predictions", "Pick a side"],
 ]) {
   const opened = await js(`(() => {
-    const link = [...document.querySelectorAll(".site-foot .foot-links button")].find((b) => b.textContent === "How it works: ${feature}");
+    const link = [...document.querySelectorAll(".site-foot .foot-links button")].find((b) => b.textContent === "How it works");
     link?.click();
     return !!link;
   })()`);
-  check(`the footer's "How it works: ${feature}" opens its story`, opened && (await storyShown()) && (await storyTitle()) === title, await storyTitle());
+  await settle();
+  check(`the footer's one "How it works" opens the overview`, opened && (await overviewShown()) === "How Kasor works", await overviewShown());
+  await js(`[...document.querySelectorAll("dialog.story .guide-choice")].find((b) => b.querySelector(".guide-choice-title")?.textContent === ${JSON.stringify(row)})?.click()`);
+  await waitFor(`!!document.querySelector("dialog.story[open] .story-title")`, 30_000);
+  check(`the overview's "${row}" opens its story`, (await storyTitle()) === title, await storyTitle());
+  await js(`document.querySelector("dialog.story .story-all")?.click()`);
+  await settle();
+  check(`All guides from "${row}" comes back to the overview`, (await overviewShown()) === "How Kasor works");
   await js(`document.querySelector("dialog.story .story-x")?.click()`);
   await settle();
 }

@@ -258,9 +258,11 @@ export function App({
         wallet,
         chosen,
         (stage) => (isPaymentStage(stage) ? setPayment({ stage }) : ripFrom(stage).setStage(stage)),
-        (card) => {
-          ripFrom("opening").expect(card);
-          router.prefetch(cardPath(card.address));
+        {
+          onCard: (card) => {
+            ripFrom("opening").expect(card);
+            router.prefetch(cardPath(card.address));
+          },
         },
       );
       if (walletNow.current !== wallet.address) {

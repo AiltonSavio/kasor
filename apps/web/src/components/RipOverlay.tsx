@@ -45,15 +45,16 @@ export function RipOverlay({
     return () => clearInterval(t);
   }, [active.reveal, onScreen]);
   const deliveredCard = active.reveal?.card.address;
+  const stayOnPage = active.stayOnPage === true;
   useEffect(() => {
     if (!deliveredCard) return;
     const href = cardPath(deliveredCard);
     const t = setTimeout(() => {
-      if (window.location.pathname === href) setOnScreen(true);
+      if (stayOnPage || window.location.pathname === href) setOnScreen(true);
       else setCardHref(href);
     }, LANDING_WAIT_MS);
     return () => clearTimeout(t);
-  }, [deliveredCard]);
+  }, [deliveredCard, stayOnPage]);
   useEffect(() => {
     if (cardHref) window.location.assign(cardHref);
   }, [cardHref]);

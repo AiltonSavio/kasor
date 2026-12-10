@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountMenu } from "../src/components/AccountMenu";
 import { HeaderLinks, TabBar } from "../src/components/Navigation";
+import { SiteChrome } from "../src/components/SiteChrome";
 import { SiteHeader } from "../src/components/SiteHeader";
 
 const state = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const state = vi.hoisted(() => ({
   restoring: false,
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
+vi.mock("../src/components/SiteFooter", () => ({ SiteFooter: () => <footer>site footer</footer> }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({
     wallet: state.wallet,
@@ -80,13 +82,18 @@ describe("the phone's tab bar", () => {
   it("each full-screen flow says it is up from the component that takes the window", () => {
     const src = (file: string) => readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
     expect(src("rip3d/Rip3D.tsx")).toMatch(/export function Rip3D\([^)]*\) \{\s*useFullScreenFlow\("rip"\);/);
-    expect(src("GuideStory.tsx")).toMatch(/function StoryDialog\([\s\S]*?useFullScreenFlow\("guide"\);/);
+    expect(src("GuideDialog.tsx")).toMatch(/function StoryDialog\([\s\S]*?useFullScreenFlow\("guide"\);/);
     expect(src("CardWait.tsx")).toMatch(/export function CardWait\([\s\S]*?useFullScreenFlow\("approval"\);/);
   });
 
-  it("is on every screen: the layout draws it once, beside the pages", () => {
+  it("is on every screen but another app's checkout window: the layout draws it once, beside the pages", () => {
     const layout = readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
-    expect(layout.match(/<TabBar \/>/g)).toHaveLength(1);
+    expect(layout.match(/<SiteChrome \/>/g)).toHaveLength(1);
+    expect(layout).not.toMatch(/<TabBar \/>/);
+    state.path = "/cards";
+    expect(renderToStaticMarkup(<SiteChrome />)).toMatch(/site footer.*class="tabbar/);
+    state.path = "/checkout";
+    expect(renderToStaticMarkup(<SiteChrome />)).toBe("");
   });
 });
 
