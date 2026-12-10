@@ -3,7 +3,9 @@ import { CheckoutRefused, checkoutApi } from "../checkout/api";
 import type { WindowSession } from "../checkout/session";
 import { SHOWN_FOR } from "./client";
 
-const notRefused = (failures: number, error: unknown) => !(error instanceof CheckoutRefused) && failures < 2;
+/** A refusal (4xx) is final; a busy server (5xx) or a lost request is asked again, three times at most. */
+const notRefused = (failures: number, error: unknown) =>
+  !(error instanceof CheckoutRefused && error.status < 500) && failures < 3;
 
 /** One checkout session, as the window draws it. */
 export const checkoutSessionRead = (id: string | undefined) =>
