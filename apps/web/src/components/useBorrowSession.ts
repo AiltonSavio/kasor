@@ -6,6 +6,7 @@ import { type BorrowPorts, browserPorts } from "@/lib/borrowSession/ports";
 import { type BorrowSession, type BorrowState, openBorrowSession } from "@/lib/borrowSession/session";
 import { cardLoanRead } from "@/lib/data/cards";
 import { SHOWN_FOR } from "@/lib/data/client";
+import { usdcRead } from "@/lib/data/wallet";
 import type { AppWallet } from "@/lib/wallet/types";
 
 /** The ports a Borrow session runs on: the browser's, unless a test or a fixture page provides its own. */
@@ -34,7 +35,9 @@ export function useBorrowSession(card: string, wallet: AppWallet | undefined): B
   latestWallet.current = wallet;
   const client = useQueryClient();
   useEffect(() => {
-    const ports = given ?? browserPorts();
+    // A pack's check reads the wallet's USDC afresh through the page's cache, so the screens see the same answer.
+    const usdc = (player: string) => client.fetchQuery({ ...usdcRead(player), staleTime: 0 });
+    const ports = given ?? browserPorts({ externals: { pack: { usdc } } });
     // The session's first read (is the Card deposited?) takes the Loan the Card's screen read a moment ago.
     let arriving = true;
     const loan: BorrowPorts["card"]["loan"] = (asked) => {

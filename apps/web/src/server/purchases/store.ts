@@ -397,6 +397,9 @@ function toPurchase(r: Row): Purchase {
 
 export type PurchaseStore = ReturnType<typeof openPurchaseStore>;
 
+/** The Loan that paid for a pack: its Card and Loan number (a decimal string). */
+export type FundedBy = { card: string; loanNumber: string };
+
 export function openPurchaseStore(options: { file: string; network: Network; now?: () => number }) {
   const { network } = options;
   const clock = options.now ?? Date.now;
@@ -418,6 +421,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     db.exec(TRIGGERS);
     db.exec(
       "CREATE TABLE IF NOT EXISTS pending_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL, sent_at INTEGER)",
+    );
+    // The Loan whose borrowed money paid for a pack (Rip again with a Card), as the Player's browser named it.
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS funded_by (purchase_id TEXT PRIMARY KEY, card TEXT NOT NULL, loan_number TEXT NOT NULL, created_at INTEGER NOT NULL)",
     );
     db.exec("COMMIT");
     const other = db.prepare("SELECT network FROM purchases WHERE network <> ? LIMIT 1").get(network) as
@@ -870,6 +877,22 @@ export function openPurchaseStore(options: { file: string; network: Network; now
         event: String(r.event),
         detail: JSON.parse(String(r.detail)) as Record<string, unknown>,
       }));
+    },
+
+    /** Records the Loan that paid for a purchase; the first record stands. */
+    fund(id: string, fundedBy: FundedBy, now: number): void {
+      run(
+        "INSERT OR IGNORE INTO funded_by (purchase_id, card, loan_number, created_at) VALUES (?, ?, ?, ?)",
+        id,
+        fundedBy.card,
+        fundedBy.loanNumber,
+        now,
+      );
+    },
+
+    fundedBy(id: string): FundedBy | undefined {
+      const r = one("SELECT card, loan_number FROM funded_by WHERE purchase_id = ?", id);
+      return r ? { card: String(r.card), loanNumber: String(r.loan_number) } : undefined;
     },
 
     alertSent(id: number, now: number): void {

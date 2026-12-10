@@ -295,3 +295,38 @@ describe("story 6: a fixture screen is a state literal", () => {
     }
   });
 });
+
+describe("the wait for Rip again with this Card", () => {
+  const PACK: ChoiceOf<"pack"> = {
+    kind: "pack",
+    principal: 15_000_000n,
+    minDeadline: 0n,
+    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25" },
+  };
+
+  it("names the pack and what the Card borrows, and its last step is ripping the pack", () => {
+    const v = words({ at: "running", about: about(PACK), step: "place", wallet: false });
+    expect(v.dotNames).toEqual(["Secure your Card", "Borrow", "Rip the pack"]);
+    expect([v.plate, v.tone]).toEqual(["One Piece $25 · $15", "neutral"]);
+    expect(v.label).toBe("Ripping the pack");
+  });
+
+  it("when the pack was not bought, offers to rip the pack again and shows why", () => {
+    const v = words({
+      at: "stopped",
+      about: about(PACK),
+      step: "place",
+      borrowed: true,
+      held: false,
+      why: "failed",
+      message: "The pack was not bought. What you borrowed is in your wallet.",
+      words: {
+        line: "The pack was not bought",
+        hint: "The pack was not bought. What you borrowed is in your wallet.",
+      },
+      again: true,
+    });
+    expect(labels(v)).toContain("Rip the pack again");
+    expect(JSON.stringify(v)).toContain("What you borrowed is in your wallet.");
+  });
+});

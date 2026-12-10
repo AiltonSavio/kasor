@@ -157,6 +157,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
           network: body.network,
           attempt: body.attempt,
           holder: request.headers.get("x-kasor-holder"),
+          fundedBy: body.fundedBy,
         });
         const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
         if (

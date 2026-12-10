@@ -1,10 +1,11 @@
 // End to end on devnet with a fresh wallet and no manual step: rip, Deposit, Draw, then one exit.
 //
 //   FUNDER_KEY_FILE=<key file with devnet SOL> ATTESTOR_KEY_FILE=<the Config's Attestor key file> \
-//     pnpm --filter @kasor/web e2e reclaim|settle|leave
+//     pnpm --filter @kasor/web e2e reclaim|settle|leave|rip-again
 //
 // reclaim: rip, Deposit, Draw, Reclaim.  settle: rip, Deposit, Draw, the Player's own Settle (give up the Card).
 // leave: rip, Deposit, Draw, then stop with the Loan open for the Settle Bot, which sells it at the Deadline.
+// rip-again: rip, Deposit, a Draw sized by the Rip again offer, rip the same pack again with it, then Repay.
 // Add --max to borrow the full amount the sheet offers at the signed price.
 // Each run makes its own wallet, funds it with the starter drip, and prints every signature and the checks it made.
 import { drawFee } from "@kasor/sdk";
@@ -26,9 +27,10 @@ import { keyDir, removeKeyFile, saveKeyFile } from "./e2e-keys";
 import { requestCustodyQuote, signAndSendDraw } from "../src/lib/draw";
 import { reclaimWithDebt, playerSettle } from "../src/lib/exits";
 import { CcError } from "../src/lib/cc";
-import { ripPackDirect } from "../src/lib/flow";
+import { loadMachines, ripPackDirect } from "../src/lib/flow";
+import { ripAgainOffer } from "../src/lib/ripAgain";
 import { fetchLoanForCard } from "../src/lib/loans";
-import { formatExact, formatUsdc } from "../src/lib/money";
+import { formatExact, formatOwedCents, formatUsdc } from "../src/lib/money";
 import { deposit } from "../src/lib/txs";
 import { fetchCardInfo } from "../src/lib/cardInfo";
 import type { AppWallet } from "../src/lib/wallet/types";
@@ -37,8 +39,8 @@ import { DEFAULT_DRIP } from "../src/server/drip";
 import { attestDraw } from "../src/server/attestor";
 
 const mode = process.argv[2];
-if (mode !== "reclaim" && mode !== "settle" && mode !== "leave") {
-  console.error("usage: e2e-devnet.ts reclaim|settle|leave");
+if (mode !== "reclaim" && mode !== "settle" && mode !== "leave" && mode !== "rip-again") {
+  console.error("usage: e2e-devnet.ts reclaim|settle|leave|rip-again");
   process.exit(2);
 }
 const funderKeyFile = process.env.FUNDER_KEY_FILE;
@@ -95,8 +97,15 @@ const quote = await requestCustodyQuote(card);
 const { limits } = await readLimits();
 const { range } = drawLimit(BigInt(quote.price), limits);
 if (!range) throw new Error("This Card cannot borrow under the current Config");
+const packPrice = BigInt(Math.round(((await loadMachines()).find((m) => m.code === reveal.packType)?.price ?? 0) * 1_000_000));
+const offer =
+  mode === "rip-again"
+    ? ripAgainOffer({ buyback: BigInt(quote.price), limits, pack: { price: packPrice, inStock: true }, walletUsdc: await usdcBalance(wallet.address) })
+    : undefined;
+if (offer && !offer.ok) throw new Error(`No Rip again offer: ${JSON.stringify(offer, (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
+if (offer?.ok) log("rip again offer", `pack ${formatUsdc(packPrice)}: borrow ${formatUsdc(offer.borrow)}, from the wallet ${formatUsdc(offer.topUp)}, repay ${formatOwedCents(offer.repay)}`);
 const sample = BigInt(quote.price) * 3n / 10n / 1_000_000n * 1_000_000n;
-const target = process.argv.includes("--max") ? range.max : sample < range.min ? range.min : sample;
+const target = offer?.ok ? offer.borrow : process.argv.includes("--max") ? range.max : sample < range.min ? range.min : sample;
 const principal = target > range.max ? range.max : target;
 const shownFee = drawFee(principal, limits.feeBps);
 log("terms (base units)", JSON.stringify({
@@ -147,7 +156,24 @@ check(
 );
 if (!loan) process.exit(1);
 
-if (mode === "reclaim") {
+if (mode === "rip-again") {
+  const before = await usdcBalance(wallet.address);
+  const second = await ripPackDirect(wallet, reveal.packType, (stage) => log("rip again", stage));
+  log("rip again payment", second.paymentSignature);
+  log("second card", `${second.card.name} (${second.card.address}), Buyback Price ${formatUsdc(second.buyback)}`);
+  check("the pack took the borrowed money", before - (await usdcBalance(wallet.address)) === packPrice, `${formatUsdc(packPrice)} paid`);
+  const secondCard = address(second.card.address);
+  check(
+    "the second Card is the Player's, with no Loan",
+    (await fetchCardInfo(secondCard, wallet.address)).owner === wallet.address && (await fetchLoanForCard(secondCard)) === undefined,
+    second.card.address,
+  );
+  const still = await fetchLoanForCard(card);
+  check("the first Loan is unchanged", still?.state === "drawn" && still.principal === principal && still.fee === shownFee, `owes ${formatUsdc(principal + shownFee)}`);
+  log("repay", await reclaimWithDebt(wallet, loan));
+  check("first Card is back", (await fetchCardInfo(card, wallet.address)).owner === wallet.address, "owner is the fresh wallet");
+  check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");
+} else if (mode === "reclaim") {
   log("reclaim", await reclaimWithDebt(wallet, loan));
   check("Card is back", (await fetchCardInfo(card, wallet.address)).owner === wallet.address, "owner is the fresh wallet");
   check("Loan closed", (await fetchLoanForCard(card)) === undefined, "no Loan account");

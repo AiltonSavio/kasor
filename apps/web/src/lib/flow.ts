@@ -15,6 +15,7 @@ import { confirmSignature, fromBase64, toBase64 } from "./chain";
 import { CC_API, NETWORK, PACK_TYPES } from "./config";
 import { SalePriceChanged } from "./errorWords";
 import { holderKey } from "./holderKey";
+import type { LoanRef } from "./loanRef";
 import { packInSentence } from "./packNames";
 import type { Pack } from "./packs";
 import type { PurchaseView } from "./purchaseView";
@@ -141,12 +142,20 @@ const cancelPurchase = (id: string) =>
 const FOLLOW_MS = 240_000;
 const POLL_MS = 500;
 
+/** A pack bought and opened: its Card, priced, and the purchase that paid for it. */
+export type Ripped = Reveal & { paymentSignature: string; purchaseId: string };
+
+/** Buys a pack and opens it. `fundedBy` names the Loan whose borrowed money pays for it, kept in the purchase record. */
 export async function ripPack(
   wallet: AppWallet,
   pack: { code: string; price: number },
   onStage: (stage: RipStage) => void,
-  onCard?: (card: Card) => void,
-): Promise<Reveal & { paymentSignature: string; purchaseId: string }> {
+  {
+    fundedBy,
+    onCard,
+    onPurchase,
+  }: { fundedBy?: LoanRef; onCard?: (card: Card) => void; onPurchase?: (purchaseId: string) => void } = {},
+): Promise<Ripped> {
   onStage("reserving");
   const reservation = {
     method: "POST" as const,
@@ -157,6 +166,7 @@ export async function ripPack(
       network: NETWORK,
       attempt: crypto.randomUUID(),
       ref: currentReferral(),
+      ...(fundedBy ? { fundedBy: { card: fundedBy.card, loanNumber: String(fundedBy.loanNumber) } } : {}),
     },
   };
   let reserved: Awaited<ReturnType<typeof packApi>> | undefined;
@@ -186,6 +196,7 @@ export async function ripPack(
     throw new CcError("generatePack returned no transaction", reserved.status >= 400 ? reserved.status : 502);
   }
   ripMark("pack-built");
+  onPurchase?.(purchase.id);
 
   let signed: Uint8Array;
   try {
@@ -216,7 +227,17 @@ export async function ripPack(
     await sleep(1000);
   }
   ripMark("submitted");
+  return followPurchase(purchase.id, onStage, { onCard, packCode: pack.code });
+}
 
+/** Follows a purchase whose payment was sent until its Card is opened and priced. It never pays. */
+export async function followPurchase(
+  purchaseId: string,
+  onStage: (stage: RipStage) => void,
+  { onCard, packCode }: { onCard?: (card: Card) => void; packCode?: string } = {},
+): Promise<Ripped> {
+  const purchase = { id: purchaseId };
+  let packType = packCode;
   let card: Card | undefined;
   let paymentSignature = "";
   let opening = false;
@@ -224,6 +245,7 @@ export async function ripPack(
   while (!card) {
     const view = await purchaseById(purchase.id).catch(() => undefined);
     if (view) {
+      packType ??= view.packType ?? undefined;
       if (view.signature) paymentSignature = view.signature;
       if (view.payment === "failed" || view.payment === "expired") throw new Error(NOTHING_PAID);
       const confirmed =
@@ -267,7 +289,7 @@ export async function ripPack(
     buyback: availability.price,
     buybackEndsAt: availability.expiresAt,
     paymentSignature,
-    packType: pack.code,
+    packType: packType ?? "",
     purchaseId: purchase.id,
   };
 }

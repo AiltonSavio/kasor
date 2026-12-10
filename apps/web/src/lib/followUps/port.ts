@@ -2,7 +2,7 @@ import type { Address } from "@solana/kit";
 import type { AttestResult } from "@/server/attestor";
 import type { DrawConfig } from "../chain";
 import type { ShownDraw } from "../drawCheck";
-import type { Reveal } from "../flow";
+import type { Reveal, Ripped } from "../flow";
 import type { LoanRef } from "../loanRef";
 import type { SeatTarget } from "../packSplit/types";
 import type { SwapAsk } from "../pm/bundle";
@@ -29,12 +29,16 @@ export type FollowUpKinds = {
   pm: { carry: never; result: Record<string, never> };
   seat: { carry: never; result: { split: string } };
   newSplit: { carry: SeatOpen; result: { split: string } };
+  pack: { carry: PackCarry; result: { ripped: Ripped } };
 };
+
+/** A pack's next try: the purchase to follow when its payment may have landed, else a new purchase. */
+export type PackCarry = { purchaseId?: string };
 
 export type Carry<K extends FollowUpKind> = FollowUpKinds[K]["carry"];
 
-/** What a placed follow-up gives the session: a trade or a bet to show, or a split to land on. */
-export type Placed = { trade?: SimulatedTrade; bet?: StoredBet; split?: string };
+/** What a placed follow-up gives the session: a trade or a bet to show, a split to land on, or a pack's Card. */
+export type Placed = { trade?: SimulatedTrade; bet?: StoredBet; split?: string; ripped?: Ripped };
 
 import type { Network } from "../config";
 

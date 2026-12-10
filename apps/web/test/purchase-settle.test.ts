@@ -319,6 +319,29 @@ describe("reserving", () => {
   });
 });
 
+describe("a pack paid with a Loan", () => {
+  const CARD_A = "6HWLnRR8m5Ce3oZ9oAL2eMkdz8nrZEhDFoGJjNxqEvDU";
+
+  it("keeps the Loan that paid for it in the purchase record, and shows it with the purchase", async () => {
+    const r = await reserve(ana, "phone", { fundedBy: { card: CARD_A, loanNumber: "3" } });
+    expect(r.status).toBe(200);
+    const id = (r.body as { purchase: { id: string } }).purchase.id;
+    expect(view(id).fundedBy).toEqual({ card: CARD_A, loanNumber: "3" });
+    const signed = await signAs(ana, (r.body as { transaction: string }).transaction);
+    await service.submit({ signedTransaction: signed, network: "devnet" });
+    expect(service.list(ana.address, undefined).purchases[0]).toMatchObject({
+      fundedBy: { card: CARD_A, loanNumber: "3" },
+    });
+  });
+
+  it("refuses a link that does not name a Card and a Loan number, before Collector Crypt is asked", async () => {
+    for (const fundedBy of [{ card: "nope", loanNumber: "3" }, { card: CARD_A, loanNumber: "-1" }, "x"]) {
+      expect(await reserve(ana, "phone", { fundedBy })).toMatchObject({ status: 400 });
+    }
+    expect(w.generateCalls).toBe(0);
+  });
+});
+
 describe("submitting", () => {
   it("answers a replay with the truth in every state, and never forwards twice by itself", async () => {
     const p = await paidFor();
