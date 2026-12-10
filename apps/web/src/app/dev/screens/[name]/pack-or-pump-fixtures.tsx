@@ -1,7 +1,7 @@
 import { PackOrPumpScreen } from "@/components/PackOrPumpScreen";
 import type { BoardView } from "@/lib/packOrPump";
 import { categoryOf, type Pack, packName } from "@/lib/packs";
-// The job's board on devnet.kasor.app's server, 2026-12-10: real coins and real pack readings, frozen for the screens.
+// A real round of the job on 2026-12-10: coins measured from CoinGecko, packs read from Collector Crypt, frozen for the screens.
 import recorded from "./pack-or-pump-board.json";
 
 const stored = recorded as unknown as Exclude<BoardView, { state: "unavailable" }>;
