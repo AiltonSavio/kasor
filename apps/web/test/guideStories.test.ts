@@ -69,3 +69,23 @@ describe("the names of the written stories", () => {
     expect([...WRITTEN_STORIES].sort()).toEqual(Object.keys(STORIES).sort());
   });
 });
+
+describe("the Rip again story", () => {
+  it("walks one Card through it: a $25 pack borrowed against a $51 Card, its fee, the repayment and the new Card", () => {
+    const steps = STORIES["rip-again"]?.() ?? [];
+    expect(steps.map((s) => s.title)).toEqual([
+      "Borrow, then rip again",
+      "Borrow the pack's price",
+      "The new Card is yours",
+      "Repay, keep your Card",
+    ]);
+    expect(steps[1]?.figure).toMatchObject({
+      kind: "borrow",
+      price: "$51",
+      upTo: "Up to $45.90",
+      borrowed: "$25 borrowed",
+      notes: ["Fee 1% · $0.25", "Repay $25.25 by the Deadline"],
+    });
+    expect(steps[3]?.figure).toMatchObject({ kind: "repay", amount: "$25.25" });
+  });
+});

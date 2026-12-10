@@ -14,11 +14,14 @@ export function ticketKinds(hidden: Hidden[]): TicketKind[] {
 
 const USES: Record<TicketKind, string> = { perps: "trade", predictions: "bet" };
 
-/** What a Card's Borrow is for, as its button says it: the kinds of trade left, then Rip again, which is always offered. */
-export function borrowUses(hidden: Hidden[]): string {
+/** What a Card's Borrow is for: the kinds of trade left, then Rip again, which is always offered ("trade, bet or rip again"). */
+export function borrowUseWords(hidden: Hidden[]): string {
   const uses = [...ticketKinds(hidden).map((kind) => USES[kind]), "rip again"];
-  return `to ${uses.length === 1 ? uses[0] : `${uses.slice(0, -1).join(", ")} or ${uses.at(-1)}`}`;
+  return uses.length === 1 ? uses[0] : `${uses.slice(0, -1).join(", ")} or ${uses.at(-1)}`;
 }
+
+/** What a Card's Borrow is for, as its button says it. */
+export const borrowUses = (hidden: Hidden[]): string => `to ${borrowUseWords(hidden)}`;
 
 /** The selection a visitor is offered: the one asked for, or the other kind's start when theirs is hidden, or Rip again when no kind is left. */
 export function offeredSelection<S extends TicketSelection>(

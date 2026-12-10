@@ -83,4 +83,54 @@ export function guideSteps(
   ];
 }
 
+const RIP_AGAIN_PACK = 25_000_000n;
+
+/** Rip again, walked through with Borrow's $51 Card and a $25 pack. */
+export function ripAgainSteps(
+  limits: Pick<Limits, "maxDrawBps" | "feeBps" | "maxLoan"> = DECLARED_LIMITS,
+): GuideStep[] {
+  const most = largestDraw({ price: BUYBACK, limits }).max;
+  const borrowed = most < RIP_AGAIN_PACK ? most : RIP_AGAIN_PACK;
+  const fee = drawFee(borrowed, limits.feeBps);
+  const owed = borrowed + fee;
+  const pack = formatUsdc(RIP_AGAIN_PACK);
+  return [
+    {
+      title: "Borrow, then rip again",
+      line: "The Loan pays for the pack. Your Card stays with us until you repay.",
+      figure: {
+        kind: "pack",
+        price: Number(RIP_AGAIN_PACK) / 1_000_000,
+        caption: `Your Card pays for a ${pack} pack`,
+      },
+    },
+    {
+      title: "Borrow the pack's price",
+      line: "If your Card covers less, your wallet adds the rest.",
+      figure: {
+        kind: "borrow",
+        price: formatUsdc(BUYBACK),
+        upTo: `Up to ${formatUsdc(most)}`,
+        borrowed: `${formatUsdc(borrowed)} borrowed`,
+        cap: Number(most) / Number(BUYBACK),
+        fill: Number(borrowed) / Number(BUYBACK),
+        notes: [
+          `Fee ${limits.feeBps / 100}% · ${formatOwed(fee)}`,
+          `Repay ${formatOwed(owed)} by the Deadline`,
+        ],
+      },
+    },
+    {
+      title: "The new Card is yours",
+      line: "It comes with no Loan on it.",
+      figure: { kind: "choices", options: ["Keep", "Sell", "Borrow"] },
+    },
+    {
+      title: "Repay, keep your Card",
+      line: "Don't repay, and it is sold to repay the Loan, as with any Loan.",
+      figure: { kind: "repay", amount: formatOwed(owed), caption: "The new Card stays yours either way" },
+    },
+  ];
+}
+
 export const GUIDE_STEPS: GuideStep[] = guideSteps();

@@ -1,6 +1,6 @@
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-export type StoryId = "borrow" | "predictions" | "split" | "rip";
+export type StoryId = "borrow" | "predictions" | "split" | "rip" | "rip-again";
 
 export const guideSeenKey = (story: StoryId) =>
   story === "borrow" ? "kasor:guide-seen" : `kasor:guide-seen:${story}`;

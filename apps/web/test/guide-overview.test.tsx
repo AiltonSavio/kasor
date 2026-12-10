@@ -34,24 +34,27 @@ afterEach(() => {
 });
 
 describe("the stories How it works offers", () => {
-  it("on devnet: Rip, Pack Split, Borrow and Predictions, in that order, each with its first figure's words", () => {
+  it("on devnet: Rip, Pack Split, Borrow, Rip again and Predictions, in that order, each with its first figure's words", () => {
     expect(guideChoices().map(({ story, title, line }) => ({ story, title, line }))).toEqual([
       { story: "rip", title: "Rip a pack, get a graded Card", line: "$50 pack → 1 graded Card" },
       { story: "split", title: "Split a pack with others", line: "$25 pack → 4 seats" },
-      { story: "borrow", title: "Borrow against a Card", line: "Trade or bet with it" },
+      { story: "borrow", title: "Borrow against a Card", line: "Trade, bet or rip again with it" },
+      { story: "rip-again", title: "Rip again with a Card", line: "Your Card pays for a $25 pack" },
       { story: "predictions", title: "Bet on predictions", line: "Yes pays $1 · No pays $0" },
     ]);
   });
 
-  it("where prediction markets are hidden (mainnet), no Predictions story and Borrow says trade alone", () => {
+  it("where prediction markets are hidden (mainnet), no Predictions story and Borrow says trade or rip again", () => {
     const choices = guideChoices(["predictions"]);
-    expect(choices.map((c) => c.story)).toEqual(["rip", "split", "borrow"]);
-    expect(choices.find((c) => c.story === "borrow")?.line).toBe("Trade with it");
+    expect(choices.map((c) => c.story)).toEqual(["rip", "split", "borrow", "rip-again"]);
+    expect(choices.find((c) => c.story === "borrow")?.line).toBe("Trade or rip again with it");
   });
 
-  it("where no kind of trade is left (Canada and the UK on mainnet), no Borrow story either, as the Card offers none", () => {
-    expect(guideChoices(["predictions", "perps"]).map((c) => c.story)).toEqual(["rip", "split"]);
-    expect(guideChoices(["perps"]).find((c) => c.story === "borrow")?.line).toBe("Bet with it");
+  it("where no kind of trade is left (Canada and the UK on mainnet), Borrow stays, as the Card still offers Rip again", () => {
+    const choices = guideChoices(["predictions", "perps"]);
+    expect(choices.map((c) => c.story)).toEqual(["rip", "split", "borrow", "rip-again"]);
+    expect(choices.find((c) => c.story === "borrow")?.line).toBe("Rip again with it");
+    expect(guideChoices(["perps"]).find((c) => c.story === "borrow")?.line).toBe("Bet or rip again with it");
   });
 });
 

@@ -46,6 +46,7 @@ const STORIES = [
   { at: "", name: "Borrow", steps: 6 },
   { at: "predictions/", name: "Predictions", steps: 4 },
   { at: "split/", name: "Pack Split", steps: 5 },
+  { at: "rip-again/", name: "Rip again", steps: 4 },
 ];
 
 for (const [w, h] of VIEWPORTS) {
