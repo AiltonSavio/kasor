@@ -4,7 +4,7 @@ import { address } from "@solana/kit";
 import { useSearchParams } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SplitPackFrame, SplitPackView } from "@/components/SplitPackScreen";
-import { SplitResult, SplitRunning } from "@/components/SplitPage";
+import { SplitResult, SplitRunning, SplitRunningWithToken } from "@/components/SplitPage";
 import type { SplitPayFixture } from "@/components/SplitPanel";
 import { SplitSeatRows } from "@/components/SplitSeats";
 import { TokenPaySheet } from "@/components/TokenPaySheet";
@@ -37,6 +37,7 @@ const SPLIT_FIXTURES = [
   "split-token-take",
   "split-filling",
   "split-filling-visitor",
+  "split-filling-token",
   "split-buying",
   "split-refunded",
   "split-won",
@@ -192,7 +193,7 @@ function SplitFixtureWithViewer({ name }: { name: SplitFixtureName }) {
       ? undefined
       : name === "split-lost"
         ? BEN
-        : name === "split-filling-visitor"
+        : name === "split-filling-visitor" || name === "split-filling-token"
           ? "FEyMaoeTEPFw9ouWDqXzQs5BqRzmmJdXRsGpbaqsFTLB"
           : ME;
   const wallet = viewer
@@ -296,6 +297,29 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
         rip="done"
         onHandOver={ignore}
         onRipDone={ignore}
+      />
+    );
+  }
+  if (name === "split-filling-token" && viewer) {
+    const split = gradeSplit();
+    return (
+      <SplitRunningWithToken
+        wallet={{
+          name: "Fixture wallet",
+          address: address(viewer),
+          signTransaction: () => Promise.reject(new Error("The fixture wallet signs nothing.")),
+        }}
+        split={split}
+        screen={splitScreen(split, viewer, NOW)}
+        pack={PACK}
+        error={undefined}
+        copied={false}
+        taking={undefined}
+        hasWallet
+        onTake={ignore}
+        onTaken={ignore}
+        onInvite={ignore}
+        onConnect={ignore}
       />
     );
   }

@@ -804,6 +804,11 @@
       "waitFor": ".split-countdown"
     },
     {
+      "name": "split-filling-token",
+      "path": "/dev/screens/split-filling-token",
+      "waitFor": ".split-token-link"
+    },
+    {
       "name": "split-filling-visitor",
       "path": "/dev/screens/split-filling-visitor",
       "waitFor": "button.split-seat"

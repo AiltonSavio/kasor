@@ -157,7 +157,7 @@ export function SplitPage({ split: address }: { split: string }) {
  * A shared split's page for a Player who can take a seat: "Pay with another token" asks for the seat, whose tap then opens
  * the token sheet for its price instead of paying in USDC.
  */
-function SplitRunningWithToken({
+export function SplitRunningWithToken({
   wallet,
   split,
   onTake,
