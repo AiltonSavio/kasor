@@ -282,6 +282,15 @@ measured its sizes: it fits only with our pNFT table).
 Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-quote`.
 
 
+## Pack checkout for other apps
+
+Other apps open Kasor's window to let their players deposit with a Pack ([ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md), the package in [`packages/checkout`](../../packages/checkout)). The server runs it only with `CHECKOUT_DB_FILE` (the sessions) and `CHECKOUT_APPS_FILE` (the registry), beside `PURCHASE_DB_FILE`. Register an app with `pnpm exec tsx scripts/checkout-app.ts <registry> <entry.json> > <key file>`; the key prints once.
+
+- `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
+- `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
+- The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed. The server answers it only when started with the same `CHECKOUT_RECORD_KEY`.
+- A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
+
 ## Hosting on Cloudflare
 
 The app and the Attestor run as one Cloudflare Worker per network, built from the Next app by

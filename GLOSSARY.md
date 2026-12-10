@@ -10,6 +10,8 @@ One term per thing.
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |
+| Deposit token | The token an App takes deposits in, when not USDC: one mint named at registration. The window shows the sale's worth in it at CoinGecko's price and, on mainnet, offers a swap into it after the sale. |
+| App share | Half of Kasor's Pack Fee on a Pack paid through an App's checkout, recorded with the rip and paid to the App by hand. Recorded at 2% of the price for every paid rip, also on a Pack that carries no Pack Fee yet. |
 | Checkout session | One Player's Pack bought in Kasor's window for one App: opened, paid, revealed, then sold, kept or abandoned. It ends sold only on a sale the server read from the chain, and the App reads it with its key. |
 | Buyback Window | The time after the gacha sent a Card during which Collector Crypt buys it back: 72 hours on mainnet, 30 days on devnet. Collector Crypt reports its end as `buybackExpiresAt`. |
 | Buyback Price | The USDC Collector Crypt pays for a Card, a set share of its insured value. |

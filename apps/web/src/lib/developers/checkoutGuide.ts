@@ -1,13 +1,16 @@
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import type { Network } from "@/lib/config";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
 
-/** Where the pack checkout runs: the site a developer's app opens. Mainnet has no checkout yet. */
-export const KASOR_SITE: Record<Network, string> = {
-  devnet: "https://devnet.kasor.app",
-  mainnet: "https://kasor.app",
-};
+/**
+ * The site an app calls for the checkout: the one serving the guide, so a copy read from any host names that host. A
+ * route passes its request's address, which stands in for the headers a test's Request cannot carry.
+ */
+export function siteOf(headers: Headers, url?: string): string {
+  const host = headers.get("host") ?? (url ? new URL(url).host : "devnet.kasor.app");
+  const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+  return `${local ? "http" : "https"}://${host}`;
+}
 
 /** The package's source, served by the site while it is not on npm: `PACKAGE_FILES` in `packageSource.ts`. */
 export const PACKAGE_PATH = "/developers/checkout/package";
@@ -27,28 +30,72 @@ export const GUIDE = {
   devnet: "Devnet only for now: test money with no value.",
 } as const;
 
-export const pageCode = (site: string) => `import { openPackCheckout } from "./kasor-checkout";
+export const pageCode = (site: string) => `import {
+  openPackCheckout,
+  readCheckoutReturn,
+} from "./kasor-checkout";
 
-button.onclick = () =>
-  openPackCheckout({
+// Your own server's two routes (next step).
+const post = (path, body) =>
+  fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  }).then((r) => r.json());
+
+button.onclick = async () => {
+  const result = await openPackCheckout({
     kasorUrl: "${site}",
-    // Your server opens the session with your key and returns its id.
-    session: () => fetch("/api/kasor-session", { method: "POST" }).then((r) => r.json()).then((j) => j.id),
-  }).then((result) => fetch("/api/kasor-credit", { method: "POST", body: JSON.stringify(result) }));`;
+    session: () => post("/api/kasor-session").then((j) => j.id),
+  });
+  await post("/api/kasor-credit", result);
+};
 
-export const serverCode = (site: string) => `// Open: POST with your key, then hand session.id to the page.
-await fetch("${site}/api/checkout/sessions", {
-  method: "POST",
-  headers: { authorization: \`Bearer \${KASOR_KEY}\`, "content-type": "application/json" },
-  body: JSON.stringify({ app: "your-app", returnUrl: "https://your.app/deposit", reference: player.id }),
-});
+// A phone comes back here, to the return address, instead.
+const returned = readCheckoutReturn();
+if (returned) post("/api/kasor-credit", returned);`;
 
-// Check: claim the session before you credit anything. It answers once, for a sale read from the chain.
-const { receipt } = await fetch(\`${site}/api/checkout/sessions/\${id}/claim\`, {
-  method: "POST",
-  headers: { authorization: \`Bearer \${KASOR_KEY}\` },
-}).then((r) => r.json());
-// receipt.state === "sold": receipt.sale.amount USDC base units are in receipt.wallet.`;
+export const serverCode = (site: string) => `const kasor = async (path, body) => {
+  const r = await fetch(
+    \`${site}/api/checkout/sessions\${path}\`,
+    {
+      method: "POST",
+      headers: {
+        authorization: \`Bearer \${KASOR_KEY}\`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  return { ok: r.ok, body: await r.json() };
+};
+
+// POST /api/kasor-session, for the signed-in player.
+async function kasorSession(player) {
+  const { ok, body } = await kasor("", {
+    app: "your-app",
+    returnUrl: "https://your.app/deposit",
+    reference: player.id,
+  });
+  if (!ok) throw new Error(body.code);
+  return { id: body.session.id };
+}
+
+// POST /api/kasor-credit: the result is a hint, the claim
+// is the proof. It answers 200 once, for a sale Kasor read
+// from the chain; else 409 NOT_SOLD or ALREADY_CLAIMED.
+async function kasorCredit(result) {
+  if (!result.session) return { credited: "0" };
+  const { ok, body } = await kasor(
+    \`/\${result.session}/claim\`,
+    {},
+  );
+  if (!ok) return { credited: "0", code: body.code };
+  const { reference, wallet, sale } = body.receipt;
+  // sale.amount USDC base units are in wallet: ask the
+  // player named by reference to deposit them.
+  return { credited: sale.amount, reference, wallet };
+}`;
 
 /** The whole guide as Markdown: the page's "Copy page", `checkout.md` for coding agents, and the source of llms.txt. */
 export function checkoutGuideMarkdown(site: string): string {
@@ -99,22 +146,28 @@ The answer is \`201\` with \`session.id\`. Refusals carry a \`code\`: \`UNKNOWN_
 
 ## 3. Open the window from your page
 
-The package is \`@kasor/checkout\` (MIT, no dependencies). It is not on npm yet: copy its two files into your app, side by side, as \`kasor-checkout.ts\` and \`protocol.ts\`:
+The package is \`@kasor/checkout\` (MIT, no dependencies). It is not on npm yet: save its two files side by side in your app, \`index.ts\` as \`kasor-checkout.ts\` and \`protocol.ts\` as it is (the first imports \`./protocol\`):
 
 - ${site}${PACKAGE_PATH}/index.ts
 - ${site}${PACKAGE_PATH}/protocol.ts
+
+They are TypeScript, so your page's bundler builds them in (Vite, Next.js, esbuild or Bun; without one, \`npx esbuild page.ts --bundle --format=esm --outfile=page.js\`).
 
 \`\`\`ts
 ${pageCode(site)}
 \`\`\`
 
-Call \`openPackCheckout\` from the click itself: a popup opened later is blocked. A result's \`status\` is \`sold\`, \`kept\`, \`closed\` or \`failed\`, with the session's id when there is one. After a phone's redirect the promise never settles; your return page calls \`readCheckoutReturn()\` instead, which reads the result once and takes it out of the address. \`closed\` means the window closed before it said how the session ended: the player may have sold and then closed it, so ask your server about every result that names a session.
+Call \`openPackCheckout\` from the click itself: a popup opened later is blocked. On a phone it moves the page to Kasor's window, and back to your return address after. A result's \`status\` is \`sold\`, \`kept\`, \`closed\` or \`failed\`, with the session's id when there is one. After a phone's redirect the promise never settles; your return page calls \`readCheckoutReturn()\` instead, which reads the result once and takes it out of the address. \`closed\` means the window closed before it said how the session ended: the player may have sold and then closed it, so ask your server about every result that names a session.
 
-## 4. Check the result on your server
+## 4. Your server's two routes
+
+The page above calls two routes of your own server. One opens a session with your key; the other checks a result by claiming its session, and credits only what the claim shows:
 
 \`\`\`ts
 ${serverCode(site)}
 \`\`\`
+
+A refusal's body carries \`code\` and \`error\`, and a claim refused with \`NOT_SOLD\` or \`ALREADY_CLAIMED\` carries the \`receipt\` too. \`reference\` is text of at most 128 characters; Kasor gives it back in the receipt, so credit the player it names. \`returnUrl\` must be one of your registered return addresses exactly, trailing slash included: it is where a phone comes back, so serve the page that calls \`readCheckoutReturn()\` there.
 
 | Call | With your key | What it does |
 |---|---|---|

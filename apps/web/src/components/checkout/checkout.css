@@ -222,6 +222,9 @@
 }
 
 .checkout-credit a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: color-mix(in srgb, var(--co-text) 64%, transparent);
 }
 

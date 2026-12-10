@@ -7,7 +7,7 @@ import { shortAddress } from "@/lib/accountMenu";
 import type { BulkBuyback } from "@/lib/cards";
 import { sendAndConfirm } from "@/lib/chain";
 import { CheckoutRefused, checkoutApi, reportSale, reportSwap } from "@/lib/checkout/api";
-import { checkoutError, offeredPacks } from "@/lib/checkout/offer";
+import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
 import type { CheckoutCard, WindowSession } from "@/lib/checkout/session";
 import { announceOpened, outcomeOf, tellApp, type WindowContext } from "@/lib/checkout/tellApp";
 import { NETWORK } from "@/lib/config";
@@ -44,7 +44,9 @@ export function CheckoutWindow() {
   const data = useQueryClient();
   const ripper = useRip();
   const { wallet, openConnect, starterOnItsWay } = useWallet();
-  const { packs: onSale } = usePackList(undefined, { live: true });
+  const packList = usePackList(undefined, { live: true });
+  const listed = packListShown(packList.packs, packList.failed);
+  const onSale = listed.kind === "read" ? listed.packs : undefined;
   const { balance } = useUsdcBalance(wallet?.address);
   const ctx = useMemo<WindowContext>(
     () => ({
@@ -324,11 +326,12 @@ export function CheckoutWindow() {
             kind: "opening",
             message: "Your pack is still opening. Your Card shows here once it lands.",
           };
+        if (listed.kind === "reading") return { kind: "loading" };
         return {
           kind: "packs",
           packs: offered,
           wallet: wallet ? { name: wallet.name, balance, adding: starterOnItsWay } : undefined,
-          error: notice,
+          error: notice ?? (listed.kind === "failed" ? listed.error : undefined),
           hint: tokenPay.swappedOnly
             ? "Your swap went through, so the USDC is in your wallet. Rip pays with it."
             : undefined,

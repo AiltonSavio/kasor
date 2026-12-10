@@ -46,11 +46,16 @@ describe("the developer page's Markdown, for people and coding agents", () => {
     expect(md).toContain("Token prices and checks: Powered by CoinGecko API");
   });
 
-  it("is served as Markdown, and llms.txt points to it", async () => {
-    const res = markdownRoute();
+  it("is served as Markdown naming the host it was read from, and llms.txt points to it", async () => {
+    const from = (host: string) =>
+      new Request(`http://${host}/developers/checkout.md`, { headers: { host } });
+    const res = markdownRoute(from("devnet.kasor.app"));
     expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(await res.text()).toBe(md);
-    expect(await llmsRoute().text()).toBe(llmsTxt(SITE));
+    expect(await markdownRoute(from("localhost:3182")).text()).toBe(
+      checkoutGuideMarkdown("http://localhost:3182"),
+    );
+    expect(await llmsRoute(from("devnet.kasor.app")).text()).toBe(llmsTxt(SITE));
     expect(llmsTxt(SITE)).toContain(`[Pack checkout](${SITE}/developers/checkout.md)`);
   });
 });
@@ -63,7 +68,9 @@ describe("the package's source, served while it is not on npm", () => {
 
   it("serves each file under the package's MIT license, and nothing else", async () => {
     const at = (file: string) =>
-      packageRoute(new Request(`${SITE}/x`), { params: Promise.resolve({ file }) });
+      packageRoute(new Request(`${SITE}/x`, { headers: { host: "devnet.kasor.app" } }), {
+        params: Promise.resolve({ file }),
+      });
     const index = await (await at("index.ts")).text();
     expect(index).toMatch(
       /^\/\* @kasor\/checkout, from https:\/\/devnet\.kasor\.app\/developers\/checkout\n\nMIT License/,

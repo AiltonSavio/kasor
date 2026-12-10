@@ -8,6 +8,7 @@ import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import type { PurchaseStore } from "@/server/purchases/store";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
+import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
 import { type CheckoutPurchase, createCheckoutRoutes } from "./routes";
 import { saleFromTransaction, swapFromTransaction } from "./sale";
@@ -51,7 +52,7 @@ function appsFrom(file: string): () => CheckoutApp[] {
 }
 
 /** A purchase as the checkout reads it from the purchase record. */
-export function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
+function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
   const p = store?.get(id);
   if (!p) return undefined;
   const card =
@@ -112,6 +113,13 @@ export function checkoutRoutes(
   } catch (error) {
     return off(error instanceof Error ? error.message : "the checkout file could not be opened");
   }
+}
+
+/** The operator's fee record, from the running server: it alone holds the purchase records the record reads. */
+export async function handleCheckoutRecord(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  if ("off" in running) return Response.json({ error: "Not found." }, { status: 404 });
+  return recordReply(request, { key: process.env.CHECKOUT_RECORD_KEY, record: running.routes.record });
 }
 
 const DEMO_ROOT = "/api/checkout/demo/";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutError, offeredPacks } from "@/lib/checkout/offer";
+import { checkoutError, offeredPacks, PACKS_UNREAD, packListShown } from "@/lib/checkout/offer";
 import type { Pack } from "@/lib/packs";
 import homePacks from "./fixtures/home/packs.json";
 
@@ -17,6 +17,15 @@ describe("the packs an app offers in the window", () => {
     expect(
       offeredPacks(["pokemon_50", "gone_25", "pokemon_25"], [meadow, fifty]).map((o) => o.pack.code),
     ).toEqual(["pokemon_50", "pokemon_25"]);
+  });
+});
+
+describe("the pack list while it is read", () => {
+  it("claims no pack is on sale only once the list says so: before, the window waits; a failed read says so", () => {
+    expect(packListShown(undefined, false)).toEqual({ kind: "reading" });
+    expect(packListShown(undefined, true)).toEqual({ kind: "failed", error: PACKS_UNREAD });
+    expect(packListShown([], false)).toEqual({ kind: "read", packs: [] });
+    expect(packListShown([meadow], true)).toEqual({ kind: "read", packs: [meadow] });
   });
 });
 
