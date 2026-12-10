@@ -29,8 +29,14 @@ function deps(over: Record<string, unknown> = {}) {
     rip: vi.fn(async () => SECOND),
     follow: vi.fn(async () => SECOND),
     usdc: vi.fn(async () => usdc(10)),
+    pack: vi.fn(async () => ({ price: usdc(25), inStock: true })),
     ...over,
-  } as { rip: ReturnType<typeof vi.fn>; follow: ReturnType<typeof vi.fn>; usdc: ReturnType<typeof vi.fn> };
+  } as {
+    rip: ReturnType<typeof vi.fn>;
+    follow: ReturnType<typeof vi.fn>;
+    usdc: ReturnType<typeof vi.fn>;
+    pack: ReturnType<typeof vi.fn>;
+  };
 }
 
 const afterDraw = (d: ReturnType<typeof deps>, carry?: { purchaseId?: string }) =>
@@ -70,6 +76,27 @@ describe("ripping another pack with a Card's Loan", () => {
     const out = await checkFirst(deps({ usdc: vi.fn(async () => usdc(4)) }));
     expect(out).toMatchObject({ ok: false });
     expect((out as { message: string }).message).toMatch(/\$6\.00 more/);
+  });
+
+  it("before the Deposit, reads the pack afresh and stops when its price moved or it sold out, so nothing is borrowed", async () => {
+    const d = deps();
+    expect(await checkFirst(d)).toMatchObject({ ok: true });
+    expect(d.pack).toHaveBeenCalledWith("onepiece_25");
+    const moved = await checkFirst(deps({ pack: vi.fn(async () => ({ price: usdc(30), inStock: true })) }));
+    expect(moved).toMatchObject({
+      ok: false,
+      message: "This pack's price has changed. Nothing was borrowed.",
+    });
+    const empty = await checkFirst(deps({ pack: vi.fn(async () => ({ price: usdc(25), inStock: false })) }));
+    expect(empty).toMatchObject({
+      ok: false,
+      message: "This pack is sold out right now. Nothing was borrowed.",
+    });
+    const gone = await checkFirst(deps({ pack: vi.fn(async () => undefined) }));
+    expect(gone).toMatchObject({
+      ok: false,
+      message: "This pack is no longer offered. Nothing was borrowed.",
+    });
   });
 
   it("a payment whose answer was lost is followed on the next try, never paid twice", async () => {

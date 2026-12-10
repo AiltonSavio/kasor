@@ -77,6 +77,11 @@ export function ripAgainPacks(packs: readonly Pack[], from: Pack | undefined): P
   return [...(own.length > 0 ? own : packs)].sort((a, b) => a.price - b.price).slice(0, SHOWN);
 }
 
+/** A listed pack's price in micro USDC and whether any of its tiers has stock: what Rip again borrows for. */
+export function packTerms(pack: Pack): { price: bigint; inStock: boolean } {
+  return { price: BigInt(Math.round(pack.price * 1_000_000)), inStock: pack.tiers.some((t) => t.stock > 0) };
+}
+
 export type RipAgainRow = { pack: Pack; price: bigint; offer: RipAgainOffer | NoRipAgain };
 
 /** Each pack with its price in USDC base units and what the Card offers towards it. */
@@ -87,8 +92,7 @@ export function ripAgainRows(input: {
   walletUsdc: bigint;
 }): RipAgainRow[] {
   return input.packs.map((pack) => {
-    const price = BigInt(Math.round(pack.price * 1_000_000));
-    const inStock = pack.tiers.some((t) => t.stock > 0);
+    const { price, inStock } = packTerms(pack);
     return { pack, price, offer: ripAgainOffer({ ...input, pack: { price, inStock } }) };
   });
 }

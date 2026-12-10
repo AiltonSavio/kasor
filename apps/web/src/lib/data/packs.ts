@@ -1,9 +1,10 @@
 "use client";
 
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pack } from "../packs";
 import { SHOWN_FOR } from "./client";
 import { readPacks } from "./readPacks";
+import { readShowsSavedCopy } from "./savedVisit";
 
 /** With no list yet, it is asked for again this often. */
 const EMPTY_RETRY_MS = 10_000;
@@ -23,6 +24,7 @@ export type ServedPacks = { packs?: Pack[]; at: number };
  * refreshed while the screen is open (the home and a pack's screens); other screens read it once.
  */
 export function usePackList(served?: ServedPacks, { live = false } = {}) {
+  const client = useQueryClient();
   const read = useQuery({
     ...packListRead(),
     ...(live
@@ -35,6 +37,8 @@ export function usePackList(served?: ServedPacks, { live = false } = {}) {
   });
   return {
     packs: read.data,
+    /** The list is the one saved on the last visit, shown while this visit's read runs: not one to borrow a price from. */
+    saved: readShowsSavedCopy(client, read),
     failed: read.data === undefined && read.isError,
     retry: () => void read.refetch(),
   };

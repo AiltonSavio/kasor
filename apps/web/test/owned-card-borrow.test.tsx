@@ -532,7 +532,11 @@ describe("Rip again from the Borrow screen", () => {
       paymentSignature: "PackSig",
       purchaseId: "p2",
     };
-    f.adapters.pack = pack({ usdc: async () => 0n, rip: async () => second as never });
+    f.adapters.pack = pack({
+      usdc: async () => 0n,
+      pack: async () => ({ price: 25_000_000n, inStock: true }),
+      rip: async () => second as never,
+    });
     await show();
     await startBorrow("Rip again");
     await approve();

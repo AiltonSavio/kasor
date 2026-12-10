@@ -220,8 +220,9 @@ export function TradeTicket({
   const [switched, setSwitched] = useState(false);
   const marketsRef = useRef<HTMLFieldSetElement>(null);
   const marketRing = useIndicator(marketsRef, ".market-chip.on", [market, tab]);
-  const packList = usePackList().packs;
-  const packs = ripFixture?.packs ?? packList;
+  // A saved copy of the list is not one to borrow a price from: the sheet waits for this visit's read.
+  const packList = usePackList();
+  const packs = ripFixture?.packs ?? (packList.saved ? undefined : packList.packs);
   const walletRead = useUsdcBalance(ripFixture ? undefined : wallet?.address, tab === "rip");
   const walletUsdc = ripFixture?.walletUsdc ?? walletRead.balance;
   const pickedPack = choice.tab === "rip" && "pack" in choice ? choice.pack : undefined;

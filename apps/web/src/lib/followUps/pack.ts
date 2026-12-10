@@ -13,12 +13,14 @@ export type PackExternals = {
   follow: (purchaseId: string, onStage: (stage: RipStage) => void) => ReturnType<typeof followPurchase>;
   /** The wallet's USDC, read afresh: the page's data cache hands it in. */
   usdc: (player: string) => Promise<bigint>;
+  /** The pack's price and stock, read afresh (undefined when no longer listed): the sheet may have shown a saved copy. */
+  pack: (code: string) => Promise<{ price: bigint; inStock: boolean } | undefined>;
 };
 
 /** The pack's buying code, loaded when a pack is first bought: the follow-up table stays light. */
 const flow = () => import("../flow");
 
-const DEFAULTS: Omit<PackExternals, "usdc"> = {
+const DEFAULTS: Omit<PackExternals, "usdc" | "pack"> = {
   rip: async (...args) => (await flow()).ripPack(...args),
   follow: async (purchaseId, onStage) => (await flow()).followPurchase(purchaseId, onStage),
 };
@@ -33,9 +35,16 @@ const SENT: ReadonlySet<RipStage> = new Set(["confirming", "opening", "pricing"]
  */
 export function pack(over: Partial<PackExternals> = {}): FollowUp<"pack"> {
   const x = { ...DEFAULTS, ...over };
-  const usdc = over.usdc;
+  const { usdc, pack: listed } = over;
   return {
     check: async ({ choice, player }) => {
+      const now = listed ? await listed(choice.pack.code) : undefined;
+      if (!listed) return { ok: false, message: "We could not read the pack's price. Nothing was borrowed." };
+      if (!now) return { ok: false, message: "This pack is no longer offered. Nothing was borrowed." };
+      if (!now.inStock)
+        return { ok: false, message: "This pack is sold out right now. Nothing was borrowed." };
+      if (now.price !== choice.pack.price)
+        return { ok: false, message: "This pack's price has changed. Nothing was borrowed." };
       const topUp = choice.pack.price - choice.principal;
       if (topUp <= 0n) return { ok: true, choice };
       if (!usdc) return { ok: false, message: "We could not read your wallet's USDC. Nothing was borrowed." };
