@@ -19,8 +19,10 @@ import { browserStorage, createGuide, type GuideEnd, runWithGuide, type StoryId 
 
 /** The story itself, loaded when one opens: most visits never show one. */
 const GuideStory = lazy(() => import("./GuideStory").then((m) => ({ default: m.GuideStory })));
+const GuideOverview = lazy(() => import("./GuideOverview").then((m) => ({ default: m.GuideOverview })));
 
 type GuideApi = {
+  /** One story, or with none How it works' overview of them all. */
   openGuide: (story?: StoryId) => Promise<GuideEnd>;
   beforePurchase: () => Promise<"go" | "cancel">;
 };
@@ -40,10 +42,10 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   );
   const finish = useRef<((end: GuideEnd) => void) | undefined>(undefined);
   const [open, setOpen] = useState(0);
-  const [story, setStory] = useState<StoryId>("borrow");
+  const [story, setStory] = useState<StoryId | undefined>();
   const [purchase, setPurchase] = useState(false);
 
-  const show = useCallback((id: StoryId, forPurchase: boolean) => {
+  const show = useCallback((id: StoryId | undefined, forPurchase: boolean) => {
     setStory(id);
     setPurchase(forPurchase);
     setOpen((n) => n + 1);
@@ -53,7 +55,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const end = (how: GuideEnd) => {
-    if (how !== "cancelled") guideFor(story).markSeen();
+    if (how !== "cancelled" && story) guideFor(story).markSeen();
     setOpen(0);
     finish.current?.(how);
     finish.current = undefined;
@@ -61,7 +63,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<GuideApi>(
     () => ({
-      openGuide: (id = "borrow") => show(id, false),
+      openGuide: (id) => show(id, false),
       beforePurchase: async () =>
         (
           await runWithGuide(
@@ -98,7 +100,24 @@ export function GuideProvider({ children }: { children: ReactNode }) {
       {children}
       {open ? (
         <Suspense fallback={null}>
-          <GuideStory key={open} story={story} purchase={purchase} onEnd={end} />
+          {story ? (
+            <GuideStory
+              key={`${open}:${story}`}
+              story={story}
+              purchase={purchase}
+              onAllGuides={
+                purchase
+                  ? undefined
+                  : () => {
+                      guideFor(story).markSeen();
+                      setStory(undefined);
+                    }
+              }
+              onEnd={end}
+            />
+          ) : (
+            <GuideOverview key={open} onPick={setStory} onEnd={end} />
+          )}
         </Suspense>
       ) : null}
     </GuideContext.Provider>

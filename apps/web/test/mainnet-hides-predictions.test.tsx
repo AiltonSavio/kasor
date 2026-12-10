@@ -7,6 +7,7 @@ import { GET as ownMarkets } from "../src/app/api/pm/markets/route";
 import BetsLayout from "../src/app/bets/layout";
 import manifest from "../src/app/manifest";
 import PredictionsLayout from "../src/app/predictions/layout";
+import { GuideOverview } from "../src/components/GuideOverview";
 import { HomeMarkets } from "../src/components/HomeMarkets";
 import { SiteFooter } from "../src/components/SiteFooter";
 import { TradeTicket } from "../src/components/TradeTicket";
@@ -40,6 +41,9 @@ const reads: string[] = [];
 beforeEach(() => {
   reads.length = 0;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("fetch", async (url: string) => {
     reads.push(String(url));
@@ -66,7 +70,8 @@ function Nav() {
 const screens = {
   "the tab bar": () => <Nav />,
   "the home": () => <HomeMarkets />,
-  "the footer and its How it works links": () => <SiteFooter />,
+  "the footer and its How it works link": () => <SiteFooter />,
+  "How it works' overview of stories": () => <GuideOverview onPick={() => {}} onEnd={() => {}} />,
   "the Borrow sheet": () => (
     <TradeTicket
       reveal={{

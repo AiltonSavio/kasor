@@ -82,7 +82,7 @@ describe("the phone's tab bar", () => {
   it("each full-screen flow says it is up from the component that takes the window", () => {
     const src = (file: string) => readFileSync(new URL(`../src/components/${file}`, import.meta.url), "utf8");
     expect(src("rip3d/Rip3D.tsx")).toMatch(/export function Rip3D\([^)]*\) \{\s*useFullScreenFlow\("rip"\);/);
-    expect(src("GuideStory.tsx")).toMatch(/function StoryDialog\([\s\S]*?useFullScreenFlow\("guide"\);/);
+    expect(src("GuideDialog.tsx")).toMatch(/function StoryDialog\([\s\S]*?useFullScreenFlow\("guide"\);/);
     expect(src("CardWait.tsx")).toMatch(/export function CardWait\([\s\S]*?useFullScreenFlow\("approval"\);/);
   });
 

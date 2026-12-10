@@ -136,6 +136,7 @@ export function DevGuide({ story, params }: { story: StoryId; params: Promise<{ 
       purchase={story === "borrow"}
       startAt={at}
       limits={DECLARED_LIMITS}
+      onAllGuides={story === "borrow" ? undefined : () => setEnded("skipped")}
       onEnd={setEnded}
     />
   );
