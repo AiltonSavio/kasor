@@ -9,7 +9,7 @@ import type { Results } from "../pm/worldBets";
 import { preloadScreen, type Screens } from "../preload";
 import { marketPath } from "../routes";
 import { SHOWN_FOR } from "./client";
-import { shownFromSavedCopy } from "./savedVisit";
+import { readShowsSavedCopy, shownFromSavedCopy } from "./savedVisit";
 
 export type MarketFeed = { markets: Market[]; closed?: string[] };
 
@@ -64,7 +64,7 @@ export function useMarkets(fixture?: Market[], options: { world?: boolean } = {}
   return {
     feed: fixture ? { markets: fixture } : joined,
     /** The list is the one saved on the last visit, shown while this visit's read runs: not one to quote a bet on. */
-    saved: !fixture && shownFromSavedCopy(client, marketListRead().queryKey),
+    saved: !fixture && readShowsSavedCopy(client, own),
     failed: own.isError,
     retry: () => void own.refetch(),
   };

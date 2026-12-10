@@ -12,6 +12,7 @@
       "!.open-next",
       "!.wrangler",
       "!next-env.d.ts",
+      "!src/lib/developers/packageSource.ts",
       "!test/fixtures"
     ]
   },

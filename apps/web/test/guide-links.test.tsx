@@ -20,18 +20,14 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("the Terms page's How it works links", () => {
-  it("are the footer's three, each opening its own story", () => {
+describe("the Terms page's How it works link", () => {
+  it("is the footer's one link, opening the overview of every story", () => {
     const host = document.createElement("div");
     document.body.append(host);
     act(() => createRoot(host).render(<GuideLinks />));
     const buttons = [...host.querySelectorAll("button")];
-    expect(buttons.map((b) => b.textContent)).toEqual([
-      "How it works: Borrow",
-      "How it works: Predictions",
-      "How it works: Pack Split",
-    ]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["How it works"]);
     for (const b of buttons) act(() => b.click());
-    expect(opened).toEqual(["borrow", "predictions", "split"]);
+    expect(opened).toEqual([undefined]);
   });
 });

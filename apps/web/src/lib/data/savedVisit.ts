@@ -180,7 +180,22 @@ export function restoreSavedVisit(
 
 /** Whether the answer the cache holds for `key` came from the saved copy and has not been read again since. */
 export function shownFromSavedCopy(client: QueryClient, key: QueryKey): boolean {
-  const at = restoredAt.get(client);
   const state = client.getQueryState(key);
-  return at !== undefined && state?.data !== undefined && state.dataUpdatedAt < at;
+  return state !== undefined && fromSave(client, state);
+}
+
+/**
+ * The same, in a screen: give it the read's `useQuery` result. Reading the result's time makes the screen draw again
+ * when this visit's read lands, even with the answer the last visit saved, which leaves the read's data unchanged.
+ */
+export function readShowsSavedCopy(
+  client: QueryClient,
+  read: { data: unknown; dataUpdatedAt: number },
+): boolean {
+  return fromSave(client, read);
+}
+
+function fromSave(client: QueryClient, { data, dataUpdatedAt }: { data: unknown; dataUpdatedAt: number }) {
+  const at = restoredAt.get(client);
+  return at !== undefined && data !== undefined && dataUpdatedAt < at;
 }

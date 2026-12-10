@@ -3,6 +3,8 @@ export type Market = {
   priceUsd: number;
   reserveUsd: number;
   image?: string;
+  /** The mint's decimals, as CoinGecko lists them. */
+  decimals?: number;
 };
 
 /**
@@ -54,7 +56,7 @@ export const THRESHOLDS = {
   /** From this trust score a mint or freeze authority alone does not refuse: bridged tokens (Wormhole's WETH) keep one. */
   trustedScore: 70,
   minHolders: 500,
-  /** Above this a sale moves the price too far to pay with; Jupiter's quote is refused there too. */
+  /** The most a swap may move a token's price: past it, a token can't pay and can't be swapped into. */
   maxImpact: 0.05,
 } as const;
 
@@ -90,7 +92,7 @@ export function needsSafetyRead(input: VerdictInput): boolean {
   );
 }
 
-function safetyProblem(safety: SafetyCheck | undefined, now: number): string | undefined {
+export function safetyProblem(safety: SafetyCheck | undefined, now: number): string | undefined {
   if (safety === undefined || safety === "unread")
     return "Its safety checks could not be read. Try again shortly.";
   if (safety === "skipped")
@@ -141,4 +143,30 @@ export function verdictFor(input: VerdictInput): Verdict {
     costUsd,
     spend,
   };
+}
+
+export type DepositTokenInput = {
+  mint: string;
+  market?: Market;
+  safety?: SafetyCheck;
+  /** What the Player would swap into the token, in US dollars. */
+  usd: number;
+  now: number;
+  money: (usd: number) => string;
+};
+
+/**
+ * Whether USDC can be swapped into an app's deposit token: the same market, safety and depth rules as paying with a
+ * token, from the buying side. Past `maxImpact` it can't, since the swap itself would be refused.
+ */
+export function depositTokenVerdict(input: DepositTokenInput): { kind: VerdictKind; reason: string } {
+  const { market, money, usd } = input;
+  if (!market) return { kind: "cant-pay", reason: "No market trades it." };
+  const problem = isEstablished(input.mint) ? undefined : safetyProblem(input.safety, input.now);
+  if (problem) return { kind: "cant-pay", reason: problem };
+  const impact = priceImpact(usd, market.reserveUsd);
+  const depth = `Its market holds ${money(market.reserveUsd)}. Buying ${money(usd)} of it would move the price ${(impact * 100).toFixed(1)}%.`;
+  if (impact > THRESHOLDS.maxImpact) return { kind: "cant-pay", reason: depth };
+  if (impact > THRESHOLDS.thinImpact) return { kind: "thin-market", reason: depth };
+  return { kind: "can-pay", reason: `Worth ${money(usd)} at CoinGecko's price.` };
 }

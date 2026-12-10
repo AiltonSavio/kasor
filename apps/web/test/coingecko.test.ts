@@ -6,7 +6,7 @@ const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 const KEYS = { pro: "pro-key-111", demo: "demo-key-111" };
 
 describe("CoinGecko's answers, read from ticket 110's recordings", () => {
-  it("gives each token's price and liquidity, in one request", async () => {
+  it("gives each token's price, liquidity and decimals, in one request", async () => {
     const fake = coinGeckoFake();
     const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => RECORDED_AT });
     const markets = await cg.markets([MINTS.sol, MINTS.mihao, MINTS.xora]);
@@ -14,6 +14,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       symbol: "mihao",
       priceUsd: 0.004950286033,
       reserveUsd: 307001.2657096747,
+      decimals: 6,
       image:
         "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
     });

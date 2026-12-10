@@ -13,6 +13,7 @@ export const BORROW_STEP_WORDS: {
   placeBet: PlaceWords;
   placeTrade: PlaceWords;
   placeSeat: PlaceWords;
+  placePack: PlaceWords;
 } = {
   secure: { name: "Secure your Card", doing: () => "Securing your Card" },
   borrow: { name: "Borrow", doing: (amount: string) => `Borrowing ${amount}` },
@@ -34,15 +35,22 @@ export const BORROW_STEP_WORDS: {
     done: () => "Seat taken",
     failed: "The seat was not taken",
   },
+  placePack: {
+    name: "Rip the pack",
+    doing: () => "Ripping the pack",
+    done: () => "Pack ripped",
+    failed: "The pack was not bought",
+  },
 };
 
-export type BorrowKind = "bet" | "trade" | "seat";
+export type BorrowKind = "bet" | "trade" | "seat" | "pack";
 
 export const placeWords = (kind: BorrowKind): PlaceWords =>
   ({
     bet: BORROW_STEP_WORDS.placeBet,
     trade: BORROW_STEP_WORDS.placeTrade,
     seat: BORROW_STEP_WORDS.placeSeat,
+    pack: BORROW_STEP_WORDS.placePack,
   })[kind];
 
 const SELL_CARD: StepWords = { name: "Sell your Card", doing: () => "Selling your Card" };

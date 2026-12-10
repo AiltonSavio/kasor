@@ -11,6 +11,7 @@ import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
 import { PackBorrow } from "./PackBorrow";
 import { PackFacts } from "./PackFacts";
+import { PackOrPumpLine } from "./PackOrPumpLine";
 import { PackPageSkeleton } from "./PackSkeletons";
 import { PackTabs } from "./PackTabs";
 import { PinnedBar } from "./PinnedBar";
@@ -103,6 +104,7 @@ export function PackDetailScreen({
             </div>
           </VaultStage>
           <SplitCard pack={pack} questions={questions} />
+          <PackOrPumpLine pack={pack} />
           <PackTabs pack={pack} />
           <PinnedBar className="rip-bar">
             <RipRefusal error={error} offer={offer} />

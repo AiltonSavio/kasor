@@ -12,6 +12,28 @@ importers:
         specifier: ^0.51.3
         version: 0.51.3
 
+  apps/checkout-demo:
+    dependencies:
+      '@kasor/checkout':
+        specifier: workspace:*
+        version: link:../../packages/checkout
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.6.8
+        version: 2.6.8
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(terser@5.46.0)(tsx@4.23.15)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(terser@5.46.0)(tsx@4.23.15)(yaml@2.9.1))
+
   apps/service:
     dependencies:
       '@kasor/sdk':
@@ -57,6 +79,9 @@ importers:
       '@ellipsis-labs/rise':
         specifier: 0.10.0
         version: 0.10.0(@types/react@19.3.0)(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(react@19.3.1)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      '@kasor/checkout':
+        specifier: workspace:*
+        version: link:../../packages/checkout
       '@kasor/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -151,6 +176,18 @@ importers:
       wrangler:
         specifier: 4.171.0
         version: 4.171.0(@cloudflare/workers-types@5.20261202.1)(@types/node@26.6.6)(bufferutil@4.2.0)(utf-8-validate@6.1.0)(vitest@5.1.1(@types/node@26.6.6)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(terser@5.46.0)(tsx@4.23.15)(yaml@2.9.1)))
+
+  packages/checkout:
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.6.8
+        version: 2.6.8
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4(bufferutil@4.2.0)(utf-8-validate@6.1.0))(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(terser@5.46.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/sdk:
     dependencies:

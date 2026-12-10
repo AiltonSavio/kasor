@@ -158,6 +158,14 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the copy-address icon in the modal's head, icon-only like the close cross",
   },
+  "components/checkout/CheckoutView.tsx checkout-close": {
+    count: 1,
+    reason: "the checkout window's icon-only close cross, in the app's colours",
+  },
+  "components/developers/CheckoutDemo.tsx demo-button": {
+    count: 1,
+    reason: "the demo app stands for another app, so its button is in that app's own look, not Kasor's",
+  },
   "components/AccountMenu.tsx menu-item": {
     count: 3,
     reason: "rows of the wallet menu, a list entry and not a button",
@@ -169,6 +177,11 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
   "components/CardLightbox.tsx card-lightbox-close": {
     count: 1,
     reason: "the lightbox's icon-only close cross",
+  },
+  "components/PackOrPumpScreen.tsx pop-row": {
+    count: 1,
+    reason:
+      "a row of Pack or Pump's ledger, drawn as a table row, that toggles which band's coins are shown under it",
   },
   "components/TokenPaySheet.tsx tp-row": {
     count: 1,
@@ -249,7 +262,11 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "a chip of a group whose one ring slides between choices",
   },
-  "components/GuideStory.tsx story-x": { count: 1, reason: "the guide's icon-only close cross" },
+  "components/GuideDialog.tsx story-x": { count: 1, reason: "the guide's icon-only close cross" },
+  "components/GuideOverview.tsx guide-choice": {
+    count: 1,
+    reason: "a story of How it works' overview, drawn as a list row with its art",
+  },
   "components/DevnetStrip.tsx link": {
     count: 1,
     reason: "a line of words that reads as a link in the footer",

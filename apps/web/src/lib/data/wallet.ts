@@ -4,7 +4,7 @@ import type { Address } from "@solana/kit";
 import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { withRetries } from "../rpcRetry";
 import { SHOWN_FOR, walletRead } from "./client";
-import { shownFromSavedCopy } from "./savedVisit";
+import { readShowsSavedCopy } from "./savedVisit";
 
 const chain = () => import("../chain");
 
@@ -39,7 +39,7 @@ export const claimRead = (address: string | undefined) =>
 function useBalance<T>(options: ReturnType<typeof balanceRead<T>>, active = true) {
   const client = useQueryClient();
   const read = useQuery({ ...options, enabled: active });
-  const saved = read.data !== undefined && shownFromSavedCopy(client, options.queryKey);
+  const saved = readShowsSavedCopy(client, read);
   return {
     amount: saved ? undefined : read.data,
     saved: saved ? read.data : undefined,

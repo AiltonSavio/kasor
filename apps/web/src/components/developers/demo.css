@@ -1,0 +1,75 @@
+/* The demo app: its own look, not Kasor's, as another app's page would have. */
+:root:has(main.demo) {
+  --tab-h: 0px;
+  background: #0b0b12;
+}
+
+.demo {
+  max-width: 440px;
+  min-height: var(--screen-h);
+  margin: 0 auto;
+  padding: 24px 20px;
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  color: #f4f4f8;
+  font-family: system-ui, sans-serif;
+}
+
+.demo h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.demo h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.demo-tag,
+.demo-label {
+  margin: 4px 0 0;
+  color: #a9a9bd;
+  font-size: 14px;
+}
+
+.demo-tag a {
+  color: #b9a8ff;
+}
+
+.demo-card {
+  padding: 18px;
+  border-radius: 14px;
+  background: #15151f;
+  border: 1px solid #262636;
+}
+
+.demo-card p {
+  margin: 0 0 14px;
+  line-height: 1.45;
+}
+
+.demo-balance {
+  margin: 4px 0 0;
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-button {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: #7c5cff;
+  color: #fff;
+  font:
+    600 16px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+.demo-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}

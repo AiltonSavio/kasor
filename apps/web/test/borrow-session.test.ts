@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { SEAT_NOT_TAKEN } from "../src/lib/borrowSession/run";
 import { openBorrowSession, SEAT_STEP_MS } from "../src/lib/borrowSession/session";
 import { TransactionExpired } from "../src/lib/chain";
+import { NOTHING_PAID } from "../src/lib/flow";
+import { pack } from "../src/lib/followUps/pack";
 import type { FollowUp } from "../src/lib/followUps/port";
 import { NETWORK_BUSY } from "../src/lib/rpcRetry";
 import type { ChoiceOf } from "../src/lib/ticketChoice";
@@ -569,5 +571,58 @@ describe("a trade's Draw whose answer was lost", () => {
     await f.resolveWith({ landed: false, error: new TransactionExpired() });
     expect(await until(session, (s) => s.at === "stopped")).toMatchObject({ borrowed: false, again: true });
     expect(f.log).not.toContain("borrow receipt");
+  });
+});
+
+describe("story 6: Ana rips again with the Card she just pulled", () => {
+  const PACK: ChoiceOf<"pack"> = {
+    kind: "pack",
+    principal: 25_000_000n,
+    minDeadline: 0n,
+    pack: { code: "onepiece_25", price: 25_000_000n, name: "One Piece $25" },
+  };
+  const SECOND = {
+    card: { address: "CardB", name: "Buggy PSA 9", imageUrl: undefined },
+    buyback: 14_000_000n,
+    buybackEndsAt: undefined,
+    packType: "onepiece_25",
+    paymentSignature: "PackSig",
+    purchaseId: "p2",
+  };
+
+  it("deposits, borrows the pack's price, then rips the pack with it and ends holding the second Card", async () => {
+    const f = fakePorts();
+    let paid = 0;
+    f.adapters.pack = pack({
+      usdc: async () => 0n,
+      rip: async (_wallet, bought, _stage, more) => {
+        paid += 1;
+        f.log.push(`rip ${bought.code} for $${bought.price} on Loan ${more?.fundedBy?.loanNumber}`);
+        if (paid === 1) throw new Error(NOTHING_PAID);
+        return SECOND as never;
+      },
+    });
+    const session = openBorrowSession(CARD, f.ports, fakeWallet().wallet);
+    await until(session, (s) => s.at === "idle");
+    session.act(borrow(PACK));
+    expect(await until(session, (s) => s.at === "stopped")).toMatchObject({
+      step: "place",
+      borrowed: true,
+      again: true,
+    });
+    expect(f.log).toEqual([
+      "read loan",
+      "deposit",
+      "read loan",
+      "attest",
+      "sign draw",
+      "send draw: lands",
+      "borrow receipt",
+      "rip onepiece_25 for $25 on Loan 7",
+    ]);
+    f.log.length = 0;
+    session.act("again");
+    expect(await until(session, (s) => s.at === "done")).toMatchObject({ result: { ripped: SECOND } });
+    expect(f.log).toEqual(["rip onepiece_25 for $25 on Loan 7"]);
   });
 });

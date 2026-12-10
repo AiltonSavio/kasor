@@ -597,6 +597,22 @@
       "path": "/dev/screens/pack-page-offer"
     },
     {
+      "name": "pack-or-pump",
+      "path": "/dev/screens/pack-or-pump"
+    },
+    {
+      "name": "pack-or-pump-down",
+      "path": "/dev/screens/pack-or-pump-down"
+    },
+    {
+      "name": "pack-or-pump-none",
+      "path": "/dev/screens/pack-or-pump-none"
+    },
+    {
+      "name": "pack-or-pump-demo",
+      "path": "/dev/screens/pack-or-pump-demo"
+    },
+    {
       "name": "sweep",
       "path": "/dev/screens/sweep",
       "waitFor": ".sweep-text"
@@ -842,6 +858,136 @@
       "name": "yours-split-seats",
       "path": "/dev/screens/yours-split-seats",
       "waitFor": ".split-seat-row"
+    },
+    {
+      "name": "checkout-window-loading",
+      "path": "/dev/checkout/loading",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-failed",
+      "path": "/dev/checkout/failed",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-connect",
+      "path": "/dev/checkout/packs-connect",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs",
+      "path": "/dev/checkout/packs",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-short",
+      "path": "/dev/checkout/packs-short",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-error",
+      "path": "/dev/checkout/packs-error",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-waiting",
+      "path": "/dev/checkout/waiting",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-opening",
+      "path": "/dev/checkout/opening",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-reveal",
+      "path": "/dev/checkout/reveal",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-reveal-selling",
+      "path": "/dev/checkout/reveal-selling",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-always-sell",
+      "path": "/dev/checkout/always-sell",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold",
+      "path": "/dev/checkout/sold",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-kept",
+      "path": "/dev/checkout/kept",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-light",
+      "path": "/dev/checkout/packs-light",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-token",
+      "path": "/dev/checkout/packs-token",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-token-devnet",
+      "path": "/dev/checkout/packs-token-devnet",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-token-list-devnet",
+      "path": "/dev/checkout/token-list-devnet",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-token-list",
+      "path": "/dev/checkout/token-list",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-token-quote",
+      "path": "/dev/checkout/token-quote",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-packs-swapped",
+      "path": "/dev/checkout/packs-swapped",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-reveal-deposit",
+      "path": "/dev/checkout/reveal-deposit",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit",
+      "path": "/dev/checkout/sold-deposit",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit-swapping",
+      "path": "/dev/checkout/sold-deposit-swapping",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit-refused",
+      "path": "/dev/checkout/sold-deposit-refused",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-deposit-devnet",
+      "path": "/dev/checkout/sold-deposit-devnet",
+      "waitFor": ".checkout-body"
+    },
+    {
+      "name": "checkout-window-sold-swapped",
+      "path": "/dev/checkout/sold-swapped",
+      "waitFor": ".checkout-body"
     }
   ]
 }

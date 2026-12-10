@@ -1,0 +1,142 @@
+import { randomBytes } from "node:crypto";
+import { statSync } from "node:fs";
+import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
+import { readDepositQuote } from "@/server/depositQuote";
+import { jsonRpc } from "@/server/purchases/clients";
+import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
+import type { PurchaseStore } from "@/server/purchases/store";
+import { type CheckoutApp, readAppsFile } from "./apps";
+import { createDemoRoutes } from "./demo";
+import { recordReply } from "./record";
+import { CHECKOUT_OFF } from "./refusal";
+import { type CheckoutPurchase, createCheckoutRoutes } from "./routes";
+import { saleFromTransaction, swapFromTransaction } from "./sale";
+import { openCheckoutStore } from "./store";
+
+/**
+ * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
+ * pays its USDC (seen in every sale since 2026-11). Mainnet's has not been read from a real sale yet, so no session
+ * opens there until it is written here.
+ */
+const BUYBACK_PAYERS: Record<Network, readonly string[]> = {
+  devnet: [PACK_TEMPLATES.devnet.feePayer],
+  mainnet: [],
+};
+
+const APPS_CHECK_MS = 5000;
+/** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
+const READ_TX = { encoding: "json", commitment: "finalized", maxSupportedTransactionVersion: 1 } as const;
+const KEY = Symbol.for("kasor.checkout");
+type Running = { routes?: ReturnType<typeof createCheckoutRoutes>; off?: string };
+const slot = globalThis as unknown as { [KEY]?: Running };
+
+/** The registry, read again when its file changes: an app is added by editing the file, without a restart. */
+function appsFrom(file: string): () => CheckoutApp[] {
+  let held: { apps: CheckoutApp[]; mtime: number; checkedAt: number } | undefined;
+  return () => {
+    const at = Date.now();
+    if (held && at - held.checkedAt < APPS_CHECK_MS) return held.apps;
+    try {
+      const mtime = statSync(file).mtimeMs;
+      if (!held || held.mtime !== mtime) held = { apps: readAppsFile(file), mtime, checkedAt: at };
+      else held.checkedAt = at;
+    } catch (error) {
+      console.error(
+        JSON.stringify({ level: "error", msg: "checkout-apps-unreadable", error: String(error) }),
+      );
+      if (!held) return [];
+    }
+    return held?.apps ?? [];
+  };
+}
+
+/** A purchase as the checkout reads it from the purchase record. */
+function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
+  const p = store?.get(id);
+  if (!p) return undefined;
+  const card =
+    p.card !== "none" && p.cardAddress && p.cardName && !p.resolution
+      ? { address: p.cardAddress, name: p.cardName, imageUrl: p.cardImage }
+      : null;
+  return {
+    wallet: p.wallet,
+    packType: p.packType,
+    price: p.price === null ? null : BigInt(p.price),
+    payment: p.payment,
+    signature: p.signature,
+    card,
+  };
+}
+
+/** The checkout's routes on the Node server, beside the purchase record; undefined with the reason when it is off. */
+export function checkoutRoutes(
+  env: NodeJS.ProcessEnv = process.env,
+): { routes: ReturnType<typeof createCheckoutRoutes> } | { off: string } {
+  const running = slot[KEY];
+  if (running?.routes) return { routes: running.routes };
+  if (running?.off) return { off: running.off };
+  const off = (why: string) => {
+    slot[KEY] = { off: why };
+    console.warn(JSON.stringify({ level: "warn", msg: "checkout-off", reason: why }));
+    return { off: why };
+  };
+  if (!env.CHECKOUT_DB_FILE) return off("CHECKOUT_DB_FILE is not set");
+  if (!env.CHECKOUT_APPS_FILE) return off("CHECKOUT_APPS_FILE is not set");
+  try {
+    const store = openCheckoutStore({ file: env.CHECKOUT_DB_FILE, network: NETWORK });
+    const rpc = jsonRpc(env.PURCHASE_RPC_URL ?? serverRpcUrl());
+    const usdcMint = NETWORKS[NETWORK].usdcMint;
+    const keys = coinGeckoKeys(env);
+    let coingecko: CoinGecko | undefined;
+    const routes = createCheckoutRoutes({
+      network: NETWORK,
+      apps: appsFrom(env.CHECKOUT_APPS_FILE),
+      store,
+      now: Date.now,
+      newId: () => randomBytes(16).toString("hex"),
+      purchaseOf: async (id) => checkoutPurchase(purchaseStore(), id),
+      readSale: async (signature) =>
+        saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), usdcMint),
+      readSwap: async (signature, of) =>
+        swapFromTransaction(await rpc("getTransaction", [signature, READ_TX]), { ...of, usdcMint }),
+      depositQuote: () => {
+        if (!keys.pro && !keys.demo) return undefined;
+        coingecko ??= createCoinGecko({ keys });
+        const prices = coingecko;
+        return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
+      },
+      buybackPayers: BUYBACK_PAYERS[NETWORK],
+    });
+    slot[KEY] = { routes };
+    return { routes };
+  } catch (error) {
+    return off(error instanceof Error ? error.message : "the checkout file could not be opened");
+  }
+}
+
+/** The operator's fee record, from the running server: it alone holds the purchase records the record reads. */
+export async function handleCheckoutRecord(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  if ("off" in running) return Response.json({ error: "Not found." }, { status: 404 });
+  return recordReply(request, { key: process.env.CHECKOUT_RECORD_KEY, record: running.routes.record });
+}
+
+const DEMO_ROOT = "/api/checkout/demo/";
+
+export async function handleCheckout(request: Request): Promise<Response> {
+  const running = checkoutRoutes();
+  if ("off" in running)
+    return Response.json(
+      { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code },
+      { status: CHECKOUT_OFF.status, headers: { "cache-control": "no-store" } },
+    );
+  // The demo app on this site: registered like any app (CHECKOUT_DEMO_APP, default kasor-demo), its key in CHECKOUT_DEMO_KEY.
+  if (new URL(request.url).pathname.startsWith(DEMO_ROOT))
+    return createDemoRoutes({
+      checkout: running.routes,
+      app: process.env.CHECKOUT_DEMO_APP ?? "kasor-demo",
+      key: process.env.CHECKOUT_DEMO_KEY,
+    }).handle(request);
+  return running.routes.handle(request);
+}

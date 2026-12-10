@@ -3,11 +3,13 @@ import {
   betPath,
   CARDS,
   CHECK_WALLET,
+  CHECKOUT,
   cardPath,
   HOME,
   marketPath,
   POSITIONS,
   PREDICTIONS,
+  packOrPumpPath,
   packPath,
   splitPackPath,
   splitPath,
@@ -17,10 +19,12 @@ export function fixtureStandsFor(path: string): string | undefined {
   const [, dev, group, name = ""] = path.split("/");
   if (dev !== "dev") return undefined;
   if (group === "wallet-preview") return CHECK_WALLET;
+  if (group === "checkout") return CHECKOUT;
   if (group === "guide" || group === "rip3d") return undefined;
   if (group === "predict") return betPath({ card: "fixture", loanNumber: 1n });
   if (group !== "screens") return cardPath("fixture");
   if (name.startsWith("pack-page") || name.startsWith("token-pay")) return packPath("fixture");
+  if (name.startsWith("pack-or-pump")) return packOrPumpPath("fixture");
   if (name === "packs-share" || name.startsWith("home")) return HOME;
   if (name.startsWith("split-choose") || name.startsWith("split-token")) return splitPackPath("fixture");
   if (name === "bet-position") return betPath({ card: "fixture", loanNumber: 1n });

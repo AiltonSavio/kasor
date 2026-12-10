@@ -1,0 +1,235 @@
+/* The checkout window: drawn in the opening app's colours (--co-accent, --co-bg, --co-text). */
+/* The window shows no tab bar, so the page keeps no room for one, as on a wide screen. */
+:root:has(main.checkout) {
+  --tab-h: 0px;
+}
+
+.checkout {
+  min-height: var(--screen-h);
+  display: flex;
+  flex-direction: column;
+  background: var(--co-bg);
+  color: var(--co-text);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.checkout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--co-text) 14%, transparent);
+}
+
+.checkout-app {
+  margin: 0;
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.checkout-close {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.checkout-body {
+  flex: 1;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 18px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.checkout-title {
+  margin: 0;
+  font-size: 22px;
+  text-align: center;
+}
+
+.checkout-lead,
+.checkout-note {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.checkout-note {
+  color: color-mix(in srgb, var(--co-text) 72%, transparent);
+  font-size: 14px;
+}
+
+.checkout-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #e5484d 18%, var(--co-bg));
+  line-height: 1.4;
+}
+
+/* The pack choice: the home's chips and carousel, across the whole window, in the app's colours. */
+.checkout {
+  overflow-x: clip;
+}
+
+.checkout-heading {
+  position: relative;
+  z-index: 3;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(32px, 9vw, 40px);
+  line-height: 1.05;
+}
+
+.checkout-choice {
+  --chips-h: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-inline: calc(50% - 50vw);
+  text-align: center;
+}
+
+.checkout-choice .stage-door,
+.checkout-choice .stage-floor,
+.checkout-choice .pack-cue {
+  display: none;
+}
+
+.checkout .checkout-choice .btn.chip {
+  --btn-fill: color-mix(in srgb, var(--co-text) 8%, var(--co-bg));
+  --btn-ink: var(--co-text);
+}
+
+.checkout .checkout-choice .btn.chip.on {
+  --btn-fill: var(--co-accent);
+  --btn-fill-pressed: var(--co-accent);
+  --btn-ink: var(--co-bg);
+}
+
+.checkout-choice .chip-glyph,
+.checkout-choice .btn.chip.on .chip-glyph {
+  color: currentColor;
+}
+
+.checkout-choice .dot {
+  background: color-mix(in srgb, var(--co-text) 28%, transparent);
+}
+
+.checkout-choice .dot.on {
+  background: var(--co-text);
+}
+
+.checkout-pack-name {
+  margin: 4px 0 0;
+  padding-inline: 18px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(28px, 8vw, 36px);
+  line-height: 1.1;
+}
+
+.checkout-pack-price {
+  margin: 4px 0 14px;
+  font-size: 34px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-choice .checkout-rip {
+  width: min(100% - 36px, 424px);
+}
+
+/* Kasor's shared buttons, in the app's colours. */
+.checkout .btn {
+  --btn-fill: transparent;
+  --btn-fill-pressed: color-mix(in srgb, var(--co-text) 10%, transparent);
+  --btn-fill-disabled: transparent;
+  --btn-ink: var(--co-text);
+  --btn-ink-disabled: color-mix(in srgb, var(--co-text) 55%, var(--co-bg));
+  min-height: 52px;
+  font-size: 18px;
+}
+
+.checkout .btn.primary {
+  --btn-fill: var(--co-accent);
+  --btn-fill-pressed: color-mix(in srgb, var(--co-accent) 80%, var(--co-text));
+  --btn-fill-disabled: color-mix(in srgb, var(--co-accent) 36%, var(--co-bg));
+  --btn-ink: var(--co-bg);
+  --btn-ink-disabled: color-mix(in srgb, var(--co-text) 60%, var(--co-bg));
+}
+
+.checkout .btn.secondary {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--co-text) 30%, transparent);
+}
+
+.checkout .btn.text {
+  min-height: 44px;
+  font-size: 16px;
+  text-decoration: underline;
+}
+
+.checkout .btn:focus-visible,
+.checkout a:focus-visible {
+  outline-color: var(--co-text);
+}
+
+.checkout-skip {
+  align-self: center;
+}
+
+.checkout-link {
+  align-self: center;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.checkout-slab > .slab,
+.checkout-slab > .slab-empty {
+  width: min(56%, 220px);
+}
+
+.checkout-foot {
+  padding: 12px 18px 18px;
+  text-align: center;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--co-text) 74%, transparent);
+}
+
+.checkout-foot p {
+  margin: 2px 0;
+}
+
+.checkout-powered {
+  font-weight: 700;
+}
+
+/* CoinGecko's credit, wherever the window shows a price or a verdict it read from them. */
+.checkout-credit {
+  margin: 0;
+  font-size: 12px;
+}
+
+.checkout-credit a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: color-mix(in srgb, var(--co-text) 64%, transparent);
+}
+
+/* On devnet, short of a pack: the token choice below a Rip that cannot pay. */
+.checkout-token {
+  justify-self: center;
+  color: var(--co-accent);
+}

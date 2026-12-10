@@ -54,6 +54,7 @@ git log --since=2026-12-01T13:30:00Z            # committed during the event
 - **Pack Split.** Two to six Players split one Pack and the true Answer wins the Card. The design was decided just before the event opened ([`docs/adr/0006`](docs/adr/0006-pack-split-decided-by-the-pull.md)); the program instructions and the screens were written during it ([`pack_split.rs`](programs/kasor/src/instructions/pack_split.rs)).
 - **Legacy NFT Cards**, a third Card standard beside Core and pNFT ([`legacy_asset.rs`](programs/kasor/src/legacy_asset.rs)).
 - **Pay with a token you hold.** A Player short of USDC rips a Pack or repays a Loan from another token through a Jupiter swap, and any Player can pay a Pack Split seat with one ([`tokenPay.ts`](apps/web/src/lib/tokenPay.ts), [`swapFit.ts`](apps/web/src/lib/swapFit.ts), [`tokenSeat.ts`](apps/web/src/lib/packSplit/tokenSeat.ts)), with a read-only preview at `/check-wallet`.
+- **Pack checkout for other apps.** A perps app opens Kasor's window at its deposit with one call ([`@kasor/checkout`](packages/checkout/README.md)); the Player rips, sells the Card and comes back with USDC, and the app's server reads the sale Kasor verified on chain ([`routes.ts`](apps/web/src/server/checkout/routes.ts), [`docs/adr/0015`](docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md)). [`apps/checkout-demo`](apps/checkout-demo) is a pretend perps app that uses it.
 - **A smaller program.** Built as sBPF v3 with one error builder ([`errors.rs`](programs/kasor/src/errors.rs)).
 - **One builder for every Exit** in the SDK, shared by the app and the Settle Bot ([`exit.ts`](packages/sdk/src/exit.ts), [`docs/adr/0009`](docs/adr/0009-exits-are-built-by-the-sdk.md)).
 
@@ -110,7 +111,7 @@ Needs a recent Rust (1.97 works), the Agave CLI with platform tools v1.58 and An
 
 The LiteSVM suite runs against Collector Crypt's real `cc_buyback` and the Metaplex programs, saved under [`programs/kasor/tests/fixtures`](programs/kasor/tests/fixtures); `./scripts/dump-fixtures.sh` regenerates them.
 
-`pnpm install` turns on the git hooks in `.githooks` (listed in [`lefthook.yml`](lefthook.yml); they need [lefthook](https://lefthook.dev/install)). A commit runs Biome and the type check for the packages its staged files touch, and the Rust format check. A merge commit runs every package's lint and the web and service tests, so merge with `--no-ff`.
+`pnpm install` turns on the git hooks in `.githooks` (listed in [`lefthook.yml`](lefthook.yml); they need [lefthook](https://lefthook.dev/install)). A commit runs Biome and the type check for the packages its staged files touch, and the Rust format check. A merge commit runs every package's lint and the tests of the web app, the service, the checkout package and its demo, so merge with `--no-ff`.
 
 </details>
 
@@ -121,8 +122,10 @@ programs/kasor      Anchor program and its LiteSVM tests
 programs/cc_stub    Buyback test double
 programs/cpi_relay  CPI test double
 packages/sdk        Generated client and transaction builders
+packages/checkout   The pack checkout's browser package for other apps
 apps/service        Attestor and Settle Bot
 apps/web            Next.js app and its server routes
+apps/checkout-demo  A pretend perps app that deposits through the pack checkout
 docs/               Decision records, program notes, compute units
 scripts/            Build, test, lint and fixture scripts
 sg-rules/           ast-grep lint rules, with their cases in sg-tests/
@@ -146,6 +149,8 @@ The full list is in [`docs/program-notes.md`](docs/program-notes.md).
 | `apps/web/` | [Business Source License 1.1](apps/web/LICENSE), non-production use. MIT from 2028-12-08 |
 | `packages/sdk/` | [MIT](packages/sdk/LICENSE) |
 | `apps/service/` | [MIT](apps/service/LICENSE) |
+| `packages/checkout/` | [MIT](packages/checkout/LICENSE) |
+| `apps/checkout-demo/` | [MIT](apps/checkout-demo/LICENSE) |
 
 Artwork, logos, fonts, recorded responses and third-party program binaries keep their own terms, listed in [`NOTICE.md`](NOTICE.md). Why the program and the app are not MIT yet: [`docs/adr/0001`](docs/adr/0001-program-under-business-source-license.md).
 

@@ -296,4 +296,7 @@ export const formatRange = (from: number, to: number) => `${usd(from)} to ${usd(
 
 export const formatPrice = (n: number) => usd(n);
 
+/** The pack prices Pack or Pump compares. */
+export const PICKER_PRICES = [25, 50, 100] as const;
+
 export const accentFor = (price: number): string => pouchFor(price).accent;

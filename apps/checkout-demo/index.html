@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Demo Perps</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Demo Perps</h1>
+        <p class="tag">A pretend trading app, on devnet test money</p>
+      </header>
+      <section class="account">
+        <p class="label">Account balance</p>
+        <p class="balance" id="balance">…</p>
+        <p class="note" id="note" aria-live="polite"></p>
+      </section>
+      <section class="deposit">
+        <h2>Deposit</h2>
+        <p>Open a trading-card pack, sell the Card, and the USDC it sells for is deposited here.</p>
+        <button type="button" id="pack">Deposit with a pack</button>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
