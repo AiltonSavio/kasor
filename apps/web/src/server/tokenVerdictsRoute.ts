@@ -48,7 +48,13 @@ export function createVerdictsRoute(deps: {
     coingecko ??= deps.coingecko();
     try {
       const report = await readVerdicts(
-        { wallet, due: BigInt(dueText), currency, locale: usableLocale(q.get("locale")) },
+        {
+          wallet,
+          due: BigInt(dueText),
+          currency,
+          locale: usableLocale(q.get("locale")),
+          cover: q.get("cover") === "whole" ? "whole" : "gap",
+        },
         { coingecko, rpc: deps.rpc, now: deps.now },
       );
       return reply(200, report);

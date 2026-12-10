@@ -106,7 +106,8 @@ const shortMint = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
 const ORDER: Record<VerdictKind, number> = { "can-pay": 0, "thin-market": 1, "cant-pay": 2 };
 
 export async function readVerdicts(
-  request: { wallet: string; due: bigint; currency: string; locale: string },
+  /** `cover: "whole"`: the token pays everything due, whatever USDC the wallet holds (a Pack Split seat). */
+  request: { wallet: string; due: bigint; currency: string; locale: string; cover?: "gap" | "whole" },
   deps: { coingecko: CoinGecko; rpc: Rpc; now?: () => number },
 ): Promise<VerdictsReport> {
   const now = (deps.now ?? Date.now)();
@@ -115,7 +116,7 @@ export async function readVerdicts(
     deps.coingecko.usdcPrice(request.currency),
   ]);
   const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
-  const short = shortOf(request.due, usdc);
+  const short = request.cover === "whole" ? request.due : shortOf(request.due, usdc);
   const usdOf = (units: bigint) => (Number(units) / 1e6) * price.usd;
   const gapUsd = usdOf(short);
   const report = {

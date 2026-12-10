@@ -1,14 +1,16 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import type { CardInfo } from "@/lib/cardInfo";
 import { hexToRgb } from "@/lib/carousel";
+import { NETWORK } from "@/lib/config";
 import { cardInfoRead } from "@/lib/data/cards";
 import { usePackList } from "@/lib/data/packs";
 import { useSplit } from "@/lib/data/splits";
 import { joinSplitWithWallet } from "@/lib/packSplit/client";
+import type { SplitSummary } from "@/lib/packSplit/types";
 import {
   formatPrice,
   formatWait,
@@ -22,6 +24,7 @@ import {
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
+import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
@@ -31,6 +34,7 @@ import { SeatOrbit } from "./SeatOrbit";
 import { SiteHeader } from "./SiteHeader";
 import { SplitIcon } from "./SplitIcon";
 import { SplitRip } from "./SplitRip";
+import { useTokenPay } from "./TokenPaySheet";
 import { VaultStage } from "./VaultStage";
 import { useWallet } from "./WalletContext";
 
@@ -125,18 +129,89 @@ export function SplitPage({ split: address }: { split: string }) {
       />
     );
   }
+  const running = {
+    screen,
+    pack,
+    error,
+    copied,
+    taking: busy,
+    hasWallet: wallet !== undefined,
+    onInvite: () => void invite(),
+    onConnect: openConnect,
+  };
+  if (wallet && screen.stage === "filling" && screen.mine === undefined) {
+    return (
+      <SplitRunningWithToken
+        {...running}
+        wallet={wallet}
+        split={split}
+        onTake={(i) => void take(i)}
+        onTaken={() => void refresh()}
+      />
+    );
+  }
+  return <SplitRunning {...running} onTake={(i) => void take(i)} />;
+}
+
+/**
+ * A shared split's page for a Player who can take a seat: "Pay with another token" asks for the seat, whose tap then opens
+ * the token sheet for its price instead of paying in USDC.
+ */
+export function SplitRunningWithToken({
+  wallet,
+  split,
+  onTake,
+  onTaken,
+  ...running
+}: Omit<Parameters<typeof SplitRunning>[0], "token"> & {
+  wallet: AppWallet;
+  split: SplitSummary;
+  onTaken: () => void;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const [answer, setAnswer] = useState(0);
+  const tokenPay = useTokenPay({
+    purpose: "seat",
+    wallet,
+    payable: NETWORK === "mainnet",
+    split,
+    answer,
+    onTaken,
+  });
+  const token = choosing ? (
+    <p className="split-token-choose">
+      Tap the seat you want to pay with a token.{" "}
+      <Button variant="quiet" size="text" onClick={() => setChoosing(false)}>
+        Cancel
+      </Button>
+    </p>
+  ) : (
+    <Button
+      variant="quiet"
+      size="text"
+      className="split-token-link"
+      disabled={running.taking !== undefined}
+      onClick={() => setChoosing(true)}
+    >
+      Pay with another token ›
+    </Button>
+  );
   return (
-    <SplitRunning
-      screen={screen}
-      pack={pack}
-      error={error}
-      copied={copied}
-      taking={busy}
-      hasWallet={wallet !== undefined}
-      onTake={(i) => void take(i)}
-      onInvite={() => void invite()}
-      onConnect={openConnect}
-    />
+    <>
+      <SplitRunning
+        {...running}
+        token={token}
+        onTake={(i) => {
+          if (!choosing) return onTake(i);
+          const seat = split.answers[i];
+          if (!seat) return;
+          setChoosing(false);
+          setAnswer(i);
+          tokenPay.show(BigInt(seat.price));
+        }}
+      />
+      {tokenPay.sheet}
+    </>
   );
 }
 
@@ -147,6 +222,7 @@ export function SplitRunning({
   copied,
   taking,
   hasWallet,
+  token,
   onTake,
   onInvite,
   onConnect,
@@ -157,6 +233,8 @@ export function SplitRunning({
   copied: boolean;
   taking: number | undefined;
   hasWallet: boolean;
+  /** The way to pay a seat with a token, under the invite. */
+  token?: ReactNode;
   onTake: (answer: number) => void;
   onInvite: () => void;
   onConnect: () => void;
@@ -243,6 +321,7 @@ export function SplitRunning({
             {copied ? "Link copied" : "Share invite"}
           </Button>
         ) : null}
+        {token}
         {moneyBack || screen.stage === "filling" ? null : steps("split-steps split-steps-side")}
         {screen.stage === "filling" ? (
           <p className="split-page-rule">

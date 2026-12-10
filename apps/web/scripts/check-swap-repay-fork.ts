@@ -22,7 +22,7 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import { NETWORKS } from "../src/lib/config";
 import { swapRepayBytes } from "../src/lib/exits";
 import { decodeLoanAccount } from "../src/lib/loans";
-import { fitSwapRepay } from "../src/lib/swapRepay";
+import { fitSwap } from "../src/lib/swapFit";
 import { quoteSwap } from "../src/lib/tokenSwap";
 import { WSOL_MINT } from "../src/lib/tokenVerdict";
 import { TransactionTooLarge } from "../src/lib/txs";
@@ -127,7 +127,7 @@ console.log(`fork ready: the Player owes ${PRINCIPAL + FEE}, holds ${HELD} USDC:
 
 const openLoan = decodeLoanAccount(address(DEVNET_LOAN), new Uint8Array(drawn));
 const tried: { maxAccounts: number; bytes?: number; tooLarge?: boolean }[] = [];
-const fitted = await fitSwapRepay({
+const fitted = await fitSwap("the Repay", {
   quote: (maxAccounts) => {
     tried.push({ maxAccounts });
     return quoteSwap({

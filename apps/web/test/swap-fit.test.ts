@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { fitSwapRepay, SWAP_REPAY_CAPS } from "../src/lib/swapRepay";
+import { fitSwap, SWAP_ROUTE_CAPS } from "../src/lib/swapFit";
 import { type SwapQuote, SwapRefused } from "../src/lib/tokenSwap";
 import { TransactionTooLarge } from "../src/lib/txs";
 
-describe("fitSwapRepay: a route small enough to send with the Repay in one transaction", () => {
+describe("fitSwap: a route small enough to send with the Repay in one transaction", () => {
   const quoteAt = (cap: number) =>
     ({ mode: "ExactIn", spendMax: BigInt(cap), receiveMin: 1n, impact: 0, raw: { cap } }) as SwapQuote;
   const bytes = new Uint8Array(900);
@@ -11,9 +11,9 @@ describe("fitSwapRepay: a route small enough to send with the Repay in one trans
   it("keeps the widest route that fits", async () => {
     const quote = vi.fn(async (cap: number) => quoteAt(cap));
     const build = vi.fn(async () => bytes);
-    expect(await fitSwapRepay({ quote, build })).toEqual({ quote: quoteAt(40), bytes });
+    expect(await fitSwap("the Repay", { quote, build })).toEqual({ quote: quoteAt(40), bytes });
     expect(quote.mock.calls.map(([c]) => c)).toEqual([40]);
-    expect(SWAP_REPAY_CAPS).toEqual([40, 30, 24]);
+    expect(SWAP_ROUTE_CAPS).toEqual([40, 30, 24]);
   });
 
   it("asks again with fewer accounts while the transaction is too large", async () => {
@@ -22,7 +22,7 @@ describe("fitSwapRepay: a route small enough to send with the Repay in one trans
       if ((q.raw as { cap: number }).cap > 24) throw new TransactionTooLarge();
       return bytes;
     });
-    expect((await fitSwapRepay({ quote, build })).quote).toEqual(quoteAt(24));
+    expect((await fitSwap("the Repay", { quote, build })).quote).toEqual(quoteAt(24));
     expect(quote.mock.calls.map(([c]) => c)).toEqual([40, 30, 24]);
   });
 
@@ -30,7 +30,7 @@ describe("fitSwapRepay: a route small enough to send with the Repay in one trans
     const build = vi.fn(async () => {
       throw new TransactionTooLarge();
     });
-    await expect(fitSwapRepay({ quote: async (c) => quoteAt(c), build })).rejects.toThrow(
+    await expect(fitSwap("the Repay", { quote: async (c) => quoteAt(c), build })).rejects.toThrow(
       new SwapRefused("Its swap is too large to send with the Repay. Pick another token."),
     );
   });
@@ -39,7 +39,7 @@ describe("fitSwapRepay: a route small enough to send with the Repay in one trans
     const quote = async () => {
       throw new SwapRefused("No swap route can sell it for USDC right now.");
     };
-    await expect(fitSwapRepay({ quote, build: async () => bytes })).rejects.toThrow(
+    await expect(fitSwap("the Repay", { quote, build: async () => bytes })).rejects.toThrow(
       "No swap route can sell it for USDC right now.",
     );
   });
@@ -52,7 +52,7 @@ describe("fitSwapRepay: a route small enough to send with the Repay in one trans
     const build = async () => {
       throw new TransactionTooLarge();
     };
-    await expect(fitSwapRepay({ quote, build })).rejects.toThrow(
+    await expect(fitSwap("the Repay", { quote, build })).rejects.toThrow(
       "Its swap is too large to send with the Repay.",
     );
   });
@@ -63,9 +63,9 @@ describe("fitSwapRepay: a route small enough to send with the Repay in one trans
     const build = vi.fn(async () => {
       throw new TransactionTooLarge(unreadable);
     });
-    const error = await fitSwapRepay({ quote, build }).catch((e) => e);
+    const error = await fitSwap("the Repay", { quote, build }).catch((e) => e);
     expect(error).toBeInstanceOf(SwapRefused);
     expect(error.message).toBe(unreadable.message);
-    expect(quote.mock.calls.map(([c]) => c)).toEqual([...SWAP_REPAY_CAPS]);
+    expect(quote.mock.calls.map(([c]) => c)).toEqual([...SWAP_ROUTE_CAPS]);
   });
 });

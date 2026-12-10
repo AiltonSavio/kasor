@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
 import type { Limits } from "@/lib/borrow";
+import { mayHaveLanded } from "@/lib/chain";
+import { NETWORK } from "@/lib/config";
 import { useYours } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import type { Reveal } from "@/lib/flow";
 import { formatShortfall } from "@/lib/money";
-import { joinSplitWithWallet, openSplitWithWallet } from "@/lib/packSplit/client";
+import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/lib/packSplit/client";
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
@@ -18,14 +20,16 @@ import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSp
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
+import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
 import { BorrowTerms, PayWith } from "./PayWith";
 import { SplitIcon } from "./SplitIcon";
+import { useTokenPay } from "./TokenPaySheet";
 import { useWallet } from "./WalletContext";
 
-/** A fixture's balance, limits and Cards; no Cards stands for the moment they are still being read. */
-export type SplitPayFixture = { balance: bigint; limits: Limits; held?: Reveal[] };
+/** A fixture's balance, limits and Cards (none stands for the moment they are still being read), and the Player's pick. */
+export type SplitPayFixture = { balance: bigint; limits: Limits; held?: Reveal[]; picked?: PaySource };
 
 export function SplitPanel({
   pack,
@@ -46,7 +50,7 @@ export function SplitPanel({
   const [chosen, setChosen] = useState<SplitQuestionId>();
   const [answer, setAnswer] = useState<number>();
   const [busy, setBusy] = useState(false);
-  const [payPick, setPayPick] = useState<PaySource>();
+  const [payPick, setPayPick] = useState<PaySource | undefined>(payFixture?.picked);
   const liveYours = useYours(payFixture ? undefined : wallet?.address);
   const yoursRead = payFixture
     ? { ...liveYours, yours: payFixture.held ? { held: payFixture.held } : undefined }
@@ -194,6 +198,7 @@ export function SplitPanel({
           }}
           reading={!yoursRead.yours}
           disabled={busy}
+          shortWalletPays
           onPick={setPayPick}
         />
       ) : null}
@@ -202,6 +207,23 @@ export function SplitPanel({
         <p className="error" role="alert">
           {error}
         </p>
+      ) : null}
+      {wallet && pick && !borrowWith ? (
+        <PayWithToken
+          wallet={wallet}
+          offer={offer}
+          answer={picked}
+          price={price}
+          open={{
+            machine: pack.code,
+            question: question.id,
+            answer: picked,
+            label: question.answers[picked]?.label,
+          }}
+          disabled={busy}
+          onOpened={(split) => router.push(splitPath(split))}
+          onTaken={(split) => router.push(splitPath(split))}
+        />
       ) : null}
       {!wallet ? (
         <Button variant="primary" className="split-take" onClick={openConnect}>
@@ -254,5 +276,88 @@ export function SplitPanel({
         </span>
       </p>
     </div>
+  );
+}
+
+/**
+ * T4: a text link above the confirm button that pays the seat's own USDC price with a token the Player holds. A member's seat
+ * is one approval (the swap, then `join_split`); the opener's is two (the swap, then the server's co-signed `open_split`).
+ * Devnet has no swap market: it shows the tokens, their live price and verdicts, and marks the payment mainnet only.
+ */
+const SWAP_USDC_KEPT = "Your USDC from the swap is in your wallet.";
+const OPEN_UNCONFIRMED =
+  "We could not confirm the split was opened. Check Pack Split and your USDC before paying again.";
+
+function PayWithToken({
+  wallet,
+  offer,
+  answer,
+  price,
+  open,
+  disabled,
+  onOpened,
+  onTaken,
+}: {
+  wallet: AppWallet;
+  offer: ReturnType<typeof splitOffer>;
+  answer: number;
+  price: bigint;
+  open: NewSplitInput;
+  disabled: boolean;
+  onOpened: (split: string) => void;
+  onTaken: (split: string) => void;
+}) {
+  const [failed, setFailed] = useState<string>();
+  const payable = NETWORK === "mainnet";
+  const tokenPay = useTokenPay(
+    offer.kind === "join"
+      ? {
+          purpose: "seat",
+          wallet,
+          payable,
+          split: offer.split,
+          answer,
+          onTaken: () => onTaken(offer.split.address),
+        }
+      : {
+          purpose: "seat-open",
+          wallet,
+          payable,
+          open: async () => {
+            try {
+              onOpened(await openSplitWithWallet(wallet, open));
+              return true;
+            } catch (e) {
+              setFailed(
+                mayHaveLanded(e)
+                  ? OPEN_UNCONFIRMED
+                  : `${e instanceof Error ? e.message : "The split could not be opened."} ${SWAP_USDC_KEPT}`,
+              );
+              return false;
+            }
+          },
+        },
+  );
+  return (
+    <>
+      <Button
+        variant="quiet"
+        size="text"
+        className="split-token-link"
+        disabled={disabled}
+        onClick={() => {
+          setFailed(undefined);
+          tokenPay.show(price);
+        }}
+      >
+        Pay with another token ›
+      </Button>
+      {failed || tokenPay.swappedOnly ? (
+        <p className="error" role="alert">
+          {failed ?? `The swap went through, but the split was not opened. ${SWAP_USDC_KEPT}`}
+        </p>
+      ) : null}
+      {tokenPay.sheet}
+    </>
   );
 }

@@ -19,7 +19,7 @@ import { runClaim } from "@/lib/predictRun";
 import { saveLoanReceipt } from "@/lib/receipts";
 import { SendMaybeLanded } from "@/lib/rpcRetry";
 import { offerExpired, prepareSale } from "@/lib/sale";
-import { fitSwapRepay } from "@/lib/swapRepay";
+import { fitSwap } from "@/lib/swapFit";
 import { quoteSwap, type SwapQuote, SwapRefused } from "@/lib/tokenSwap";
 import { loadTrade, saveTrade } from "@/lib/trade";
 import { collectRun } from "./collectRun";
@@ -166,7 +166,7 @@ export function useLoanExits(model: LoanModel, screen: LoanScreen, ports: LoanPo
     wallet,
     quote: async (input) => {
       if (!wallet || !open) throw new SwapRefused(LOAN_CLOSED);
-      const fitted = await fitSwapRepay({
+      const fitted = await fitSwap("the Repay", {
         quote: (maxAccounts) => quoteSwap({ ...input, maxAccounts }),
         build: (quote) => swapRepayBytes(open.loan, wallet.address, quote),
       });
