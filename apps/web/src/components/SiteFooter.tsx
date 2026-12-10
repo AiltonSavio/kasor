@@ -60,7 +60,7 @@ function FootItem({ item }: { item: FooterItem }) {
   if (item.kind === "chain") return <SolanaLogo name={item.label} />;
   if (item.kind === "screen") return <IntentLink href={item.href}>{item.label}</IntentLink>;
   return (
-    <button type="button" className="link" data-offer={item.story} onClick={() => void openGuide(item.story)}>
+    <button type="button" className="link" onClick={() => void openGuide()}>
       {item.label}
     </button>
   );

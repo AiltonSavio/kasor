@@ -23,14 +23,21 @@ const game = (id: string, league: string, a: string, b: string, closeIn: number)
 });
 
 const sleeps: number[] = [];
+/** The spacing's clock, in milliseconds: it moves only when the source sleeps, so a busy machine changes nothing. */
+let clockMs = NOW * 1000;
 const deps = (fetchFn: unknown, now = NOW) => ({
   fetch: fetchFn as typeof fetch,
-  sleep: async (ms: number) => void sleeps.push(ms),
+  sleep: async (ms: number) => {
+    sleeps.push(ms);
+    clockMs += ms;
+  },
   now: () => now,
+  nowMs: () => clockMs,
 });
 beforeEach(() => {
   resetWorldSource();
   sleeps.length = 0;
+  clockMs = NOW * 1000;
 });
 
 describe("the World preview's one source (ticket 171)", () => {
@@ -51,8 +58,7 @@ describe("the World preview's one source (ticket 171)", () => {
     ]);
     expect(urls.length).toBe(3);
     expect(urls.every((u) => u.startsWith("https://api.jup.ag/prediction/v1/events?"))).toBe(true);
-    expect(sleeps).toHaveLength(2);
-    expect(sleeps.every((ms) => ms >= 2_000)).toBe(true);
+    expect(sleeps).toEqual([2_500, 2_500]);
   });
 
   it("serves its last list for a minute without asking Jupiter again", async () => {

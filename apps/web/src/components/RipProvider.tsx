@@ -49,6 +49,8 @@ type BeginOptions = {
   walletName?: string;
   from?: HTMLElement;
   stage?: PurchaseStage;
+  /** The Card lands on this page's own slab (another app's checkout window), never on Kasor's Card screen. */
+  stayOnPage?: boolean;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
@@ -69,6 +71,7 @@ export type Active = {
   image?: string;
   facts?: { label: string; value: string }[];
   handedOver?: boolean;
+  stayOnPage?: boolean;
 };
 
 export function RipProvider({ children }: { children: ReactNode }) {
@@ -84,7 +87,14 @@ export function RipProvider({ children }: { children: ReactNode }) {
       options.from && r
         ? { el: options.from, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }
         : undefined;
-    setActive({ id, pack, stage: options.stage ?? "reserving", walletName: options.walletName, from });
+    setActive({
+      id,
+      pack,
+      stage: options.stage ?? "reserving",
+      walletName: options.walletName,
+      from,
+      stayOnPage: options.stayOnPage,
+    });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     let asked: string | undefined;
     const askFacts = (card: string) => {

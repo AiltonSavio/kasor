@@ -107,7 +107,10 @@ describe("the dotted line's reach", () => {
     expect(TEAR_LINE_ENDS.to).toBeLessThan(PACK_FOIL.right + 0.08);
   });
 
-  it("knows where the foil ends: every pack's art is opaque exactly there at the seal", async () => {
+  // Decodes every pack's art: a few seconds on a quiet machine, many more beside other test runs.
+  it("knows where the foil ends: every pack's art is opaque exactly there at the seal", {
+    timeout: 90_000,
+  }, async () => {
     const dir = join(import.meta.dirname, "..", "public", "packs");
     const files = [
       "pack-25.webp",

@@ -54,7 +54,7 @@ describe("the stylesheet", () => {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync(`${process.cwd()}/src/app/globals.css`, "utf8");
     expect(css).toMatch(
-      /html\[data-hide~="predictions"\] a\[href="\/predictions"\],\s*html\[data-hide~="predictions"\] \[data-offer="predictions"\],\s*html\[data-hide~="predictions"\] \.home-markets \{\s*display: none;/,
+      /html\[data-hide~="predictions"\] a\[href="\/predictions"\],\s*html\[data-hide~="predictions"\] \.home-markets \{\s*display: none;/,
     );
   });
 });

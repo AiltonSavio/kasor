@@ -1,38 +1,19 @@
 "use client";
 
-import {
-  type CSSProperties,
-  type PointerEvent,
-  type ReactNode,
-  type TouchEvent,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { preload } from "react-dom";
 import type { LoanTerms } from "@/lib/borrow";
 import { useLoanLimits } from "@/lib/data/limits";
-import {
-  type GuideEnd,
-  guideStepper,
-  guideSwipe,
-  guideTap,
-  isTap,
-  type StoryId,
-  sidewaysMove,
-} from "@/lib/guideState";
+import { type GuideEnd, guideStepper, guideSwipe, guideTap, isTap, type StoryId } from "@/lib/guideState";
 import type { GuideFigure } from "@/lib/guideSteps";
 import { storySteps } from "@/lib/guideStories";
 import { packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
-import { showQuietly } from "@/lib/quietFocus";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
 import { Button } from "./Button";
+import { StoryClose, StoryDialog } from "./GuideDialog";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
-import { useFullScreenFlow } from "./useNav";
 
 const SLAB = "/slab-glimmer-otter.webp";
 const TORN_PACK = "/guide/pack-torn.webp";
@@ -228,12 +209,15 @@ export function GuideStory({
   purchase,
   startAt = 0,
   limits: fixed,
+  onAllGuides,
   onEnd,
 }: {
   story?: StoryId;
   purchase: boolean;
   startAt?: number;
   limits?: LoanTerms;
+  /** Back to How it works' overview; left out while the guide stands before a purchase. */
+  onAllGuides?: () => void;
   onEnd: (how: GuideEnd) => void;
 }) {
   const live = useLoanLimits();
@@ -325,7 +309,16 @@ export function GuideStory({
           ))}
         </ol>
         <div className="story-head">
-          <h2 className="story-name">How it works</h2>
+          {onAllGuides ? (
+            <Button variant="quiet" size="text" className="story-all" onClick={onAllGuides}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+              </svg>
+              All guides
+            </Button>
+          ) : (
+            <h2 className="story-name">How it works</h2>
+          )}
           <span className="visually-hidden" aria-live="polite">
             {s.counter}: {step.title}
           </span>
@@ -334,11 +327,7 @@ export function GuideStory({
               Skip
             </Button>
           ) : null}
-          <button type="button" className="story-x" aria-label="Close" onClick={close}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            </svg>
-          </button>
+          <StoryClose onClick={close} />
         </div>
       </div>
       {step.figure.kind === "scene" ? (
@@ -384,63 +373,5 @@ export function GuideStory({
         </Button>
       </div>
     </StoryDialog>
-  );
-}
-
-function StoryDialog({
-  onCancel,
-  onPointerDownCapture,
-  onTouchStart,
-  onTouchEnd,
-  children,
-}: {
-  onCancel: () => void;
-  onPointerDownCapture: (e: PointerEvent<HTMLDialogElement>) => void;
-  onTouchStart: (e: TouchEvent) => void;
-  onTouchEnd: (e: TouchEvent) => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useFullScreenFlow("guide");
-  useEffect(() => {
-    const d = ref.current;
-    if (d) showQuietly(d);
-    document.documentElement.classList.add("dialog-open");
-    // a sideways move is the guide's swipe: the browser must not treat it as its own gesture (React's touch handlers are
-    // passive, so this one is added by hand)
-    let from: { x: number; y: number } | undefined;
-    const start = (e: globalThis.TouchEvent) => {
-      const t = e.touches[0];
-      from = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : undefined;
-    };
-    const move = (e: globalThis.TouchEvent) => {
-      const t = e.touches[0];
-      if (from && t && e.cancelable && sidewaysMove(t.clientX - from.x, t.clientY - from.y))
-        e.preventDefault();
-    };
-    d?.addEventListener("touchstart", start, { passive: true });
-    d?.addEventListener("touchmove", move, { passive: false });
-    return () => {
-      d?.removeEventListener("touchstart", start);
-      d?.removeEventListener("touchmove", move);
-      document.documentElement.classList.remove("dialog-open");
-      if (d?.open) d.close();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="story"
-      aria-label="How it works"
-      onCancel={(e) => {
-        e.preventDefault();
-        onCancel();
-      }}
-      onPointerDownCapture={onPointerDownCapture}
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
-    >
-      {children}
-    </dialog>
   );
 }

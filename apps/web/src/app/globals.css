@@ -8135,6 +8135,12 @@ dialog.story::backdrop {
   color: var(--steel);
 }
 
+.story-all {
+  margin-right: auto;
+  margin-left: -6px;
+  gap: 4px;
+}
+
 .story-beam {
   position: absolute;
   left: 50%;
@@ -8664,6 +8670,147 @@ dialog.story::backdrop {
   width: calc(var(--node) * 1.16);
   height: calc(var(--node) * 1.16);
   margin-left: calc(var(--node) * -0.08);
+}
+
+/* How it works' overview (ticket 177, F2b): one row per story */
+.guide-overview-name {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(32px, 9.6vw, 44px);
+  line-height: 1.1;
+  color: var(--ivory);
+}
+
+.guide-overview-lede {
+  margin: 4px 0 0;
+  color: var(--steel);
+  font-size: 16px;
+}
+
+.guide-choices {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  width: min(100%, 560px);
+  min-height: 0;
+  margin: 18px 0 0;
+  padding: 0 0 4px;
+  overflow: hidden auto;
+  overscroll-behavior: none;
+  list-style: none;
+}
+
+.guide-choice {
+  display: grid;
+  grid-template-columns: clamp(96px, 30%, 136px) 1fr auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 108px;
+  padding: 0 14px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-tile);
+  background: rgb(157 177 198 / 0.04);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: content-in var(--dur-base) var(--ease-out);
+}
+
+.guide-choice:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.guide-choice-art {
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  background: radial-gradient(ellipse 70% 90% at 50% 0%, rgb(157 177 198 / 0.18), transparent 75%);
+}
+
+.guide-choice-img {
+  position: absolute;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.guide-choice-art:is(.split, .predictions) .guide-choice-img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 40%;
+  mask-image: linear-gradient(to right, #000 70%, transparent);
+}
+
+.guide-choice-art:is(.rip, .borrow) .guide-choice-img:first-child {
+  left: 50%;
+  top: 14%;
+  height: 78%;
+  transform: translateX(-50%);
+}
+
+.guide-choice-art.rip .guide-choice-img + .guide-choice-img {
+  left: 50%;
+  top: 6%;
+  height: 62%;
+  transform: translateX(-50%);
+}
+
+.guide-choice-art.rip .guide-choice-img:first-child {
+  top: 44%;
+  height: 92%;
+  z-index: 1;
+}
+
+.guide-choice-art.borrow .guide-choice-img + .guide-choice-img {
+  right: 6%;
+  bottom: 8%;
+  height: 36%;
+}
+
+.guide-choice-words {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-block: 14px;
+}
+
+.guide-choice-title {
+  font-family: var(--font-display);
+  font-size: clamp(21px, 6vw, 27px);
+  line-height: 1.12;
+  text-wrap: balance;
+  color: var(--ivory);
+}
+
+.guide-choice-line {
+  color: var(--steel);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.guide-choice-go {
+  color: var(--steel);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .guide-choice {
+    transition:
+      border-color 180ms var(--ease-out),
+      background-color 180ms var(--ease-out);
+  }
+
+  .guide-choice:hover {
+    border-color: rgb(201 165 92 / 0.5);
+    background-color: rgb(157 177 198 / 0.08);
+  }
 }
 
 .story-scene {
@@ -11887,7 +12034,6 @@ body.borrow-arrived .card-wait .card-wait-card {
 /* A country's hidden choices (ticket 25). The Worker marks `<html>`; this keeps the server's HTML from showing them
    before the app has read the mark and left them out itself. */
 html[data-hide~="predictions"] a[href="/predictions"],
-html[data-hide~="predictions"] [data-offer="predictions"],
 html[data-hide~="predictions"] .home-markets {
   display: none;
 }

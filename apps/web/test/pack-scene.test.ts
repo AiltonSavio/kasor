@@ -216,10 +216,19 @@ describe("a scene for every listed pack (tickets 73, 74 and 75)", () => {
     },
   );
 
-  it("prints every listed pack's scene in the pouch whose ink its lettering uses", async () => {
+  // Decodes every listed pack's art: a few seconds on a quiet machine, many more beside other test runs.
+  it("prints every listed pack's scene in the pouch whose ink its lettering uses", {
+    timeout: 90_000,
+  }, async () => {
+    const decoded = new Map<string, Promise<number[]>>();
+    const foil = (src: string) => {
+      const read = decoded.get(src) ?? foilOf(join(__dirname, "..", "public", src));
+      decoded.set(src, read);
+      return read;
+    };
     for (const p of LISTED_PACKS) {
-      const scene = await foilOf(join(__dirname, "..", "public", artOf(p)));
-      const pouch = await foilOf(join(__dirname, "..", "public", packArtFor({ price: p.price })));
+      const scene = await foil(artOf(p));
+      const pouch = await foil(packArtFor({ price: p.price }));
       scene.forEach((channel, i) => {
         expect(
           Math.abs(channel - (pouch[i] ?? 0)),
