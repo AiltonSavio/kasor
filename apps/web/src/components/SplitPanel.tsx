@@ -28,8 +28,8 @@ import { SplitIcon } from "./SplitIcon";
 import { useTokenPay } from "./TokenPaySheet";
 import { useWallet } from "./WalletContext";
 
-/** A fixture's balance, limits and Cards; no Cards stands for the moment they are still being read. */
-export type SplitPayFixture = { balance: bigint; limits: Limits; held?: Reveal[] };
+/** A fixture's balance, limits and Cards (none stands for the moment they are still being read), and the Player's pick. */
+export type SplitPayFixture = { balance: bigint; limits: Limits; held?: Reveal[]; picked?: PaySource };
 
 export function SplitPanel({
   pack,
@@ -50,7 +50,7 @@ export function SplitPanel({
   const [chosen, setChosen] = useState<SplitQuestionId>();
   const [answer, setAnswer] = useState<number>();
   const [busy, setBusy] = useState(false);
-  const [payPick, setPayPick] = useState<PaySource>();
+  const [payPick, setPayPick] = useState<PaySource | undefined>(payFixture?.picked);
   const liveYours = useYours(payFixture ? undefined : wallet?.address);
   const yoursRead = payFixture
     ? { ...liveYours, yours: payFixture.held ? { held: payFixture.held } : undefined }
@@ -198,6 +198,7 @@ export function SplitPanel({
           }}
           reading={!yoursRead.yours}
           disabled={busy}
+          shortWalletPays
           onPick={setPayPick}
         />
       ) : null}
@@ -207,7 +208,7 @@ export function SplitPanel({
           {error}
         </p>
       ) : null}
-      {wallet && pick ? (
+      {wallet && pick && !borrowWith ? (
         <PayWithToken
           wallet={wallet}
           offer={offer}

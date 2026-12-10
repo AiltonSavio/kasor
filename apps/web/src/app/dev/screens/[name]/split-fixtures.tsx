@@ -143,6 +143,9 @@ const PAY: SplitPayFixture = {
   ],
 };
 
+/** The same wallet and Cards with the wallet picked: Pay with another token is offered under the wallet only. */
+const PAY_WALLET: SplitPayFixture = { ...PAY, picked: { kind: "wallet" } };
+
 /** Ben's split on How rare is it?, filling with two seats taken: a member joins it. */
 const FILLING = gradeSplit({
   address: "kgERWXbLfq6MHcWLd86a5dpmSvM86QhQrQjL2gGPbnD",
@@ -175,7 +178,13 @@ function TokenSeatTake() {
   return (
     <WalletContext.Provider value={{ ...context, wallet, restoring: false }}>
       <SplitPackFrame code={PACK.code}>
-        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[FILLING]} now={NOW} payFixture={PAY} />
+        <SplitPackView
+          pack={PACK}
+          questions={QUESTIONS}
+          filling={[FILLING]}
+          now={NOW}
+          payFixture={PAY_WALLET}
+        />
       </SplitPackFrame>
     </WalletContext.Provider>
   );
@@ -240,7 +249,13 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
     const sheet = SEAT_STATES[state];
     return (
       <SplitPackFrame code={PACK.code}>
-        <SplitPackView pack={PACK} questions={QUESTIONS} filling={[FILLING]} now={NOW} payFixture={PAY} />
+        <SplitPackView
+          pack={PACK}
+          questions={QUESTIONS}
+          filling={[FILLING]}
+          now={NOW}
+          payFixture={PAY_WALLET}
+        />
         {sheet ? (
           <TokenPaySheet
             open

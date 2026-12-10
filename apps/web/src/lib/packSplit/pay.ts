@@ -29,8 +29,8 @@ export function payOptions(input: {
       : [];
   });
   const first = cards[0];
-  const pickedStands =
-    picked?.kind === "wallet" ? enough : cards.some((c) => c.reveal.card.address === picked?.card);
+  // A wallet the Player picked stands even when short: a token they hold can pay the rest.
+  const pickedStands = picked?.kind === "wallet" || cards.some((c) => c.reveal.card.address === picked?.card);
   const chosen: PaySource =
     picked && pickedStands
       ? picked

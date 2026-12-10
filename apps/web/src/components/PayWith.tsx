@@ -19,6 +19,7 @@ export function PayWith({
   onRetry,
   reading,
   disabled,
+  shortWalletPays = false,
   onPick,
 }: {
   pay: PayOptions | undefined;
@@ -27,6 +28,8 @@ export function PayWith({
   onRetry: () => void;
   reading: boolean;
   disabled: boolean;
+  /** The wallet can be picked while short of the price, as a token it holds can pay the rest. */
+  shortWalletPays?: boolean;
   onPick: (source: PaySource) => void;
 }) {
   const chosen = pay?.chosen;
@@ -66,7 +69,7 @@ export function PayWith({
           type="button"
           className={`split-pay-source split-pay-wallet${chosen?.kind === "wallet" ? " on" : ""}`}
           aria-pressed={chosen?.kind === "wallet"}
-          disabled={disabled || short}
+          disabled={disabled || (short && !shortWalletPays)}
           onClick={() => onPick({ kind: "wallet" })}
         >
           <span className="split-pay-thumb split-pay-wallet-mark" aria-hidden="true">

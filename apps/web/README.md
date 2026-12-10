@@ -289,9 +289,10 @@ Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-qu
 
 ## Pay a Pack Split seat with a token you hold (mainnet only)
 
-The seat screen keeps its payment row as it is (Wallet, then the Cards that can borrow the price); a text link above the
-confirm button, **Pay with another token ›** (Ailton's pick T4, 2026-12-10), opens the same sheet titled "Pay your seat with a
-token". The seat keeps its USDC price: the sheet covers all of it with the token (`cover=whole`), whatever USDC the wallet holds,
+The seat screen keeps its payment row as it is (Wallet, then the Cards that can borrow the price); while Wallet is picked, a
+text link above the confirm button, **Pay with another token ›** (Ailton's pick T4, 2026-12-10), opens the same sheet titled
+"Pay your seat with a token". A picked Card borrows the seat's USDC instead, so the link is not offered under it; a wallet short
+of the price can still be picked there (`shortWalletPays` on `PayWith`), as a token pays the rest. The seat keeps its USDC price: the sheet covers all of it with the token (`cover=whole`), whatever USDC the wallet holds,
 and shows it in the Player's currency, in the token (the live quote) and as "6.95 USDC seat".
 
 - **A member** joining a filling split: the swap and `join_split` in **one transaction and one approval**
