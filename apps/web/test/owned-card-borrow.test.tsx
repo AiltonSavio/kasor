@@ -12,9 +12,13 @@ import { createRoot, type Root } from "./helpers/dataRoot";
 import { currentAddress, navigate, RoutedOwnedCard } from "./helpers/routed-owned-card";
 
 // The screen's own neighbours stand in; the Borrow itself runs on in-memory ports (test/helpers/borrow-ports.ts).
-const hoisted = vi.hoisted(() => ({ signs: [] as ((bytes: Uint8Array) => void)[] }));
+const hoisted = vi.hoisted(() => ({
+  signs: [] as ((bytes: Uint8Array) => void)[],
+  toldTabs: [] as string[],
+}));
 vi.mock("../src/lib/data/purchases", () => ({
   usePurchases: () => ({ purchases: [{ card: { address: REVEAL.card.address, final: true } }] }),
+  askOtherTabsToReadPurchases: (wallet: string) => hoisted.toldTabs.push(wallet),
 }));
 vi.mock("../src/lib/chain", async (importActual) => ({
   ...(await importActual<typeof import("../src/lib/chain")>()),
@@ -177,6 +181,7 @@ beforeEach(() => {
     vi.fn(async (url: string) => Response.json(url === "/api/packs" ? { packs: [] } : { facts: [] })),
   );
   hoisted.signs.length = 0;
+  hoisted.toldTabs.length = 0;
   f = fakePorts();
   onChanged = vi.fn(async () => {});
   onLoanOpen = vi.fn();
@@ -543,6 +548,7 @@ describe("Rip again from the Borrow screen", () => {
     await approve();
     await act(() => vi.waitFor(() => expect(currentAddress()).toBe(`/cards/${second.card.address}`)));
     expect(isJustRipped(sessionStorage, second.card.address, WALLET.address)).toBe(true);
+    expect(hoisted.toldTabs).toEqual([WALLET.address]);
     expect(stashedReveal(second.card.address)).toMatchObject({
       buyback: 14_000_000n,
       card: { name: "Buggy PSA 9" },

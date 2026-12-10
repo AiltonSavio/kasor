@@ -282,6 +282,18 @@ measured its sizes: it fits only with our pNFT table).
 Fixture screens: `/dev/forfeit/repay-token`, `repay-token-list`, `repay-token-quote`.
 
 
+## Rip again with a Card
+
+A Card's Borrow can pay for another pack: Rip again is the third part of the Borrow sheet, beside Perps and
+Predictions (`components/RipAgainPanel.tsx`). It shows the three cheapest packs of the Card's franchise
+(`ripAgainPacks`), and one rule, `ripAgainOffer` in `src/lib/ripAgain.ts`, decides what the Card borrows towards each,
+what the wallet adds, the fee and the repayment, or why no pack can be ripped. The Borrow follow-up `pack`
+(`src/lib/followUps/pack.ts`) reads the pack's price and the wallet's USDC afresh before the Deposit, rips the pack once
+the Draw has landed, and records the Loan that paid for it on the purchase (`fundedBy`); the Player lands on the new
+Card, which carries no Loan. Your Cards groups an open Loan with the Cards its money ripped as one run (`runsOf` in
+`src/lib/yoursRuns.ts`). On devnet, `node scripts/check-rip-again.mjs` runs it at phone size from a reveal to the second
+Card and repays the first.
+
 ## Hosting on Cloudflare
 
 The app and the Attestor run as one Cloudflare Worker per network, built from the Next app by
@@ -320,7 +332,10 @@ Kingdom get no perps trade (Phoenix's terms bar them). The devnet sandbox is ope
 `src/lib/hidden.ts` is the one rule. The app leaves out the same choices as for South Korea, from the server's first
 HTML on; the Predictions and bet screens send the Player to the first screen (`src/server/hiddenScreens.ts`), the
 pm-AMM creator setting is ignored and the Attestor refuses a Draw that carries a bet. In Canada and the United Kingdom
-that leaves no kind to trade, so a Card offers no trade and says why (`ticketOffered` in `src/lib/offers.ts`: the refusal is the trade's alone, and a Borrow that is not a trade, such as a seat, stays open). A devnet build is unchanged.
+that leaves no kind to trade: the Card's Borrow stays open for Rip again, which is always offered, and its Borrow sheet
+says why there is no trade (`borrowUses`, `offeredSelection` and `NO_TRADE_OFFERED` in `src/lib/offers.ts`: the refusal
+is the trade's alone, and a Borrow that is not a trade, such as a seat or Rip again, stays open). A devnet build is
+unchanged.
 
 **The visitor's address** (`src/server/visitor.ts`): with `KASOR_HOST` set (`cloudflare` in the Worker, `origin` on
 the server behind it) every limit counts a visitor by the address the Worker took from Cloudflare, and by nothing the

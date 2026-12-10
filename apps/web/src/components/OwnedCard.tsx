@@ -4,18 +4,20 @@ import { address } from "@solana/kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { packOf, stashReveal } from "@/lib/cardData";
+import { packOf } from "@/lib/cardData";
 import type { LimitsRead } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
 import { cardLoanRead } from "@/lib/data/cards";
+import { walletChanged } from "@/lib/data/client";
 import { loanLimitsRead } from "@/lib/data/limits";
 import { usePackList } from "@/lib/data/packs";
-import { usePurchases } from "@/lib/data/purchases";
+import { askOtherTabsToReadPurchases, usePurchases } from "@/lib/data/purchases";
 import { describeError, SalePriceChanged } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
-import { justRippedPurchase, markJustRipped, takeJustRipped } from "@/lib/justRipped";
+import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
+import { keepRipped } from "@/lib/keepRipped";
 import { refOf } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
 import { borrowUses, offeredSelection } from "@/lib/offers";
@@ -280,17 +282,17 @@ export function OwnedCard({
         setHeld(last);
         router.push(splitPath(to.split));
         return;
-      case "ripped": {
-        // The pack the Loan paid for lands on its Card, as any rip does.
-        const { ripped } = to;
-        stashReveal(ripped);
-        saveReceipt(ripped.card.address, "purchase", ripped.paymentSignature);
-        if (wallet) markJustRipped(sessionStorage, ripped.card.address, wallet.address, ripped.purchaseId);
+      case "ripped":
+        if (wallet) {
+          keepRipped(to.ripped, wallet.address);
+          // The seller confirmed this payment, not this page: the wallet's reads, here and in other tabs, go again.
+          void walletChanged(client, wallet.address);
+          askOtherTabsToReadPurchases(wallet.address);
+        }
         setHeld(last);
-        router.push(cardPath(ripped.card.address));
+        router.push(cardPath(to.ripped.card.address));
         void onChanged();
         return;
-      }
       case "card":
         if (to.recheck) {
           setCheckingChain(true);

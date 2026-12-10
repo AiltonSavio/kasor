@@ -74,7 +74,7 @@ export function RevealScreen({
           disabled={selling || !wallet || (!onBorrow && Boolean(note))}
           onClick={onBorrow}
         >
-          Borrow and trade
+          Borrow
           <span className="sub">{borrowUpTo ? `Borrow up to ${borrowUpTo}` : "\u00a0"}</span>
         </Button>
       </div>

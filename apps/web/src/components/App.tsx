@@ -3,7 +3,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { stashReveal } from "@/lib/cardData";
 import { CcError } from "@/lib/cc";
 import { NETWORK } from "@/lib/config";
 import { walletChanged } from "@/lib/data/client";
@@ -23,7 +22,7 @@ import {
 } from "@/lib/flow";
 import { browserStore } from "@/lib/history";
 import { openPackFromHome } from "@/lib/homeReturn";
-import { markJustRipped } from "@/lib/justRipped";
+import { keepRipped } from "@/lib/keepRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
@@ -34,7 +33,6 @@ import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
 import { preloadsInView, preloadYourCards, thisConnection } from "@/lib/preload";
 import { ripPurchaseMessage } from "@/lib/purchaseWords";
-import { saveReceipt } from "@/lib/receipts";
 import { ripAction, shortHint } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
 import { cardPath, packPath } from "@/lib/routes";
@@ -267,9 +265,7 @@ export function App({
         setPayment(undefined);
         return false;
       }
-      stashReveal(reveal);
-      saveReceipt(reveal.card.address, "purchase", reveal.paymentSignature);
-      markJustRipped(sessionStorage, reveal.card.address, wallet.address, reveal.purchaseId);
+      keepRipped(reveal, wallet.address);
       const rip = ripFrom("pricing");
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
       return true;
