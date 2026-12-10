@@ -141,7 +141,7 @@ export function CheckoutWindow() {
     }
     setNotice(undefined);
     const rip = ripper.begin(pack, { walletName: wallet.name, stayOnPage: true });
-    return ripPack(wallet, pack, rip.setStage, (c) => rip.expect(c), { checkout: session.id })
+    return ripPack(wallet, pack, rip.setStage, { onCard: (c) => rip.expect(c), checkout: session.id })
       .then(async (reveal) => {
         const priced: BulkBuyback = {
           available: true,

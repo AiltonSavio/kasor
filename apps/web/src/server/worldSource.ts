@@ -22,6 +22,8 @@ export type WorldDeps = {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** The clock the requests are spaced by, in milliseconds. */
+  nowMs?: () => number;
 };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -44,9 +46,10 @@ export function resetWorldSource() {
 /** Runs one request at a time, at least GAP_MS after the previous one. */
 function spaced<T>(deps: WorldDeps, run: () => Promise<T>): Promise<T> {
   const next = queue.then(async () => {
-    const gap = lastCall + GAP_MS - Date.now();
+    const clock = deps.nowMs ?? Date.now;
+    const gap = lastCall + GAP_MS - clock();
     if (lastCall > 0 && gap > 0) await (deps.sleep ?? wait)(gap);
-    lastCall = Date.now();
+    lastCall = clock();
     return run();
   });
   queue = next.catch(() => undefined);

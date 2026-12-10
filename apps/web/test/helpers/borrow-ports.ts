@@ -9,6 +9,9 @@ import type { FollowUps } from "../../src/lib/followUps/port";
 import type { OpenLoan } from "../../src/lib/loans";
 import type { ChoiceOf, TicketChoice } from "../../src/lib/ticketChoice";
 import type { AppWallet } from "../../src/lib/wallet/types";
+// The session loads its steps on the first press. Loaded here first, that import settles within `until`'s turns even on a
+// busy machine, so the turns still prove that a run never waits on a real timer.
+import "../../src/lib/borrowSession/run";
 
 export const CARD = "So11111111111111111111111111111111111111112";
 export const ANA = "11111111111111111111111111111111";

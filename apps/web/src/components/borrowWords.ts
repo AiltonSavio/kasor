@@ -36,14 +36,24 @@ export type WaitingState = Exclude<BorrowState, { at: "reading" | "idle" | "gone
 export const isWaiting = (s: BorrowState): s is WaitingState =>
   s.at !== "reading" && s.at !== "idle" && s.at !== "gone";
 
-const kindOf = (choice: TicketChoice): BorrowKind =>
-  choice.kind === "seat" || choice.kind === "newSplit" ? "seat" : choice.kind === "perps" ? "trade" : "bet";
+const KIND: Record<TicketChoice["kind"], BorrowKind> = {
+  seat: "seat",
+  newSplit: "seat",
+  perps: "trade",
+  predict: "bet",
+  pm: "bet",
+  pack: "pack",
+};
+
+const kindOf = (choice: TicketChoice): BorrowKind => KIND[choice.kind];
 
 function plateOf(choice: TicketChoice, amount: string): { plate: string; tone: OutcomeTone } {
   switch (choice.kind) {
     case "seat":
     case "newSplit":
       return { plate: `${choice.label} · ${amount}`, tone: "neutral" };
+    case "pack":
+      return { plate: `${choice.pack.name} · ${amount}`, tone: "neutral" };
     case "pm":
       return { plate: `${choice.pm.side.toUpperCase()} · ${amount}`, tone: outcomeTone(choice.pm.side) };
     case "predict": {
@@ -78,12 +88,14 @@ const UNCONFIRMED: Record<TicketChoice["kind"], { line: string; hint: string }> 
     line: "We could not confirm your borrow",
     hint: "We could not confirm your borrow. If it went through, the money is in your wallet: your Card checks with Solana, and the split screen takes the seat from your wallet.",
   },
+  pack: BORROW_UNCONFIRMED,
 };
 
 const RETRY: Partial<Record<TicketChoice["kind"], string>> = {
   predict: "Try the bet again",
   perps: "Try the trade again",
   newSplit: "Open the split again",
+  pack: "Rip the pack again",
 };
 
 export const HELD_FACTS = "Your Card is held for you and you owe nothing.";

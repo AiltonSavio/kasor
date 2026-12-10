@@ -174,6 +174,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
           network: body.network,
           attempt: body.attempt,
           holder,
+          fundedBy: body.fundedBy,
         });
         const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
         if (checkout && reply.status === 200 && typeof purchase?.id === "string") {

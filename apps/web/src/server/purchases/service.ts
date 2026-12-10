@@ -10,7 +10,14 @@ import {
   type PackTemplate,
   signaturesVerify,
 } from "./packTx";
-import { type CardInput, type Purchase, type PurchaseStore, type Seen, UNHEARD_WAIT_MS } from "./store";
+import {
+  type CardInput,
+  type FundedBy,
+  type Purchase,
+  type PurchaseStore,
+  type Seen,
+  UNHEARD_WAIT_MS,
+} from "./store";
 
 export type CcAnswer = { status: number; body: unknown; retryAfterMs?: number };
 export type ChainStatus = { status: "processed" | "confirmed" | "finalized"; err: boolean; slot: number };
@@ -75,6 +82,8 @@ export type PurchaseView = {
   overdue: boolean;
   resolution?: string;
   resolutionSignature?: string;
+  /** The Loan whose borrowed money paid for this pack, when the Player ripped again with a Card. */
+  fundedBy?: FundedBy;
 };
 
 export type Reply = { status: number; body: unknown };
@@ -163,6 +172,15 @@ export function readOpenAnswer(status: number, body: unknown): OpenAnswer {
   };
 }
 
+/** A Loan named by the Player's browser: a Card's address and a Loan number; null when it is neither. */
+function readFundedBy(value: unknown): FundedBy | null {
+  const v = obj(value);
+  const card = str(v?.card);
+  const loanNumber = str(v?.loanNumber);
+  if (!card || !isAddress(card) || !loanNumber || !/^\d{1,20}$/.test(loanNumber)) return null;
+  return { card, loanNumber };
+}
+
 export function createPurchaseService(deps: PurchaseDeps) {
   const { store, cc, chain, now } = deps;
   const network = store.network;
@@ -215,6 +233,8 @@ export function createPurchaseService(deps: PurchaseDeps) {
     }
     if (p.resolution) v.resolution = p.resolution;
     if (p.resolutionSignature) v.resolutionSignature = p.resolutionSignature;
+    const fundedBy = store.fundedBy(p.id);
+    if (fundedBy) v.fundedBy = fundedBy;
     return v;
   }
 
@@ -235,6 +255,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     network: unknown;
     attempt: unknown;
     holder: unknown;
+    fundedBy?: unknown;
   }): Promise<Reply> {
     const { playerAddress, packType, attempt, holder } = input;
     if (input.network !== network) return refuse(400, "WRONG_NETWORK", `This server is on ${network}.`);
@@ -249,6 +270,10 @@ export function createPurchaseService(deps: PurchaseDeps) {
       !holder
     ) {
       return refuse(400, "BAD_REQUEST", "packType, attempt and the holder key are required.");
+    }
+    const fundedBy = input.fundedBy === undefined ? undefined : readFundedBy(input.fundedBy);
+    if (fundedBy === null) {
+      return refuse(400, "BAD_REQUEST", "fundedBy must name a Card and a Loan number.");
     }
     const price = await deps.priceOf(packType);
     if (price === undefined) return refuse(400, "UNKNOWN_PACK", "This pack is not on sale.");
@@ -274,6 +299,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
         },
       );
     }
+    if (fundedBy) store.fund(reserved.purchase.id, fundedBy, now());
     if (reserved.kind === "same") {
       return {
         status: 200,
