@@ -10,6 +10,7 @@ export const marketPath = (market: string) => `${PREDICTIONS}/${encodeURICompone
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
+export const packOrPumpPath = (code: string) => `/packs/${encodeURIComponent(code)}/pack-or-pump`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 export const betPath = (bet: { card: string; loanNumber: bigint }) =>
   `/bets/${encodeURIComponent(bet.card)}/${bet.loanNumber}`;
@@ -25,6 +26,7 @@ export type Route =
   | { name: "terms" }
   | { name: "split"; split: string }
   | { name: "split-pack"; code: string }
+  | { name: "pack-or-pump"; code: string }
   | { name: "predictions" }
   | { name: "positions" }
   | { name: "market"; market: string }
@@ -47,6 +49,8 @@ export function parseRoute(path: string): Route {
   if (first === "packs" && second && parts.length === 2) return { name: "pack", code: second };
   if (first === "packs" && second && third === "split" && parts.length === 3)
     return { name: "split-pack", code: second };
+  if (first === "packs" && second && third === "pack-or-pump" && parts.length === 3)
+    return { name: "pack-or-pump", code: second };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
   if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
     return { name: "bet", card: second, loanNumber: BigInt(third) };

@@ -41,6 +41,8 @@ export const SHOWN_FOR = {
   /** Purchases: every second while one is under way, so its Card shows as it lands; otherwise every 15 s. */
   purchasesUnderWay: 1000,
   purchases: 15_000,
+  /** Pack or Pump's board: its job measures once an hour. */
+  packOrPump: 5 * 60_000,
 } as const;
 
 /** One client per page in the browser, one per request on the server. */

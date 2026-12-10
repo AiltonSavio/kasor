@@ -174,6 +174,7 @@ describe("a fixture screen stands in for a real one", () => {
     expect(tab("/dev/screens/split-choose")).toBe("packs");
     expect(tab("/dev/screens/split-filling")).toBe("packs");
     expect(tab("/dev/screens/split-won")).toBe("packs");
+    expect(tab("/dev/screens/pack-or-pump-down")).toBe("packs");
   });
 
   it("the first screen's fixtures stand for it, and one shows it as on mainnet, so the footer is drawn for that network", () => {

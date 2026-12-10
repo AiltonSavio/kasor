@@ -11,13 +11,13 @@ export type Front = {
   visitor: string | undefined;
   /** The Next app, in this Worker. */
   app(request: Request): Promise<Response>;
-  /** The Node server that owns the Purchases and the Pack Split records, when one is set. */
+  /** The Node server that owns the Purchases, the Pack Split records and Pack or Pump's board, when one is set. */
   origin?: (request: Request) => Promise<Response>;
   /** Writes what is hidden on the page's `<html>`. */
   mark(response: Response, hide: Hidden[]): Response;
 };
 
-const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split"];
+const ORIGIN_OWNED = ["/api/cc", "/api/purchases", "/api/split", "/api/pack-or-pump"];
 
 export const ownedByOrigin = (pathname: string) =>
   ORIGIN_OWNED.some((root) => pathname === root || pathname.startsWith(`${root}/`));
