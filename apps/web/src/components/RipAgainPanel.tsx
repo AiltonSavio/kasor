@@ -6,7 +6,8 @@ import { formatCents, formatOwedCents } from "@/lib/money";
 import { NO_TRADE_OFFERED } from "@/lib/offers";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import {
-  noOfferWords,
+  limitWords,
+  noneWords,
   type RipAgainRow,
   ripAgainPacks,
   ripAgainRows,
@@ -73,7 +74,8 @@ export function RipAgainPanel({
   const code = rows ? startingPack(rows, picked, from?.code) : undefined;
   const row = rows?.find((r) => r.pack.code === code);
   const offer = row?.offer.ok ? row.offer : undefined;
-  const none = rows && rows.length > 0 && code === undefined ? rows[0].offer : undefined;
+  const none = rows && code === undefined ? noneWords(rows) : undefined;
+  const limit = row ? limitWords(row.offer, limits) : undefined;
   const canRip =
     !busy && cannotBorrow === undefined && email !== false && offer !== undefined && deadline !== undefined;
   const rip = () => {
@@ -95,7 +97,7 @@ export function RipAgainPanel({
           {cannotBorrow}
         </p>
       ) : null}
-      {none && !none.ok ? <p className="rip-none">{noOfferWords(none)}</p> : null}
+      {none ? <p className="rip-none">{none}</p> : null}
       {walletUnread ? (
         <p className="error" role="alert">
           We could not read your wallet's USDC from the Solana network.
@@ -146,6 +148,7 @@ export function RipAgainPanel({
               </dd>
             </div>
           </dl>
+          {limit ? <p className="muted rip-note">{limit}</p> : null}
           <p className="muted rip-note">
             {deadline === undefined
               ? "Too little time left to repay."

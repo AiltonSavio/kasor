@@ -69,6 +69,35 @@ export function noOfferWords(no: NoRipAgain): string {
   return tooLittleToBorrow(no.reason === "pool-short" ? "pool" : "card", formatCents(no.smallest));
 }
 
+/** The limit that kept a Card from covering its whole pack, named under the figures; undefined when it covers it. */
+export function limitWords(
+  offer: RipAgainOffer | NoRipAgain,
+  limits: Pick<Limits, "maxDrawBps">,
+): string | undefined {
+  if (!offer.ok || offer.limit === undefined) return undefined;
+  const most =
+    offer.limit === "card"
+      ? `up to ${limits.maxDrawBps / 100}% of its Buyback Price`
+      : offer.limit === "loan"
+        ? "the most one Loan allows"
+        : "what the Pool can lend right now";
+  return `Your Card borrows ${most}. Your wallet adds the rest.`;
+}
+
+/**
+ * What the sheet says above the packs when none can be ripped: the Card's own reason when it holds for every pack,
+ * else what each pack's tile shows, never one pack's reason for all. Nothing while a pack can be ripped.
+ */
+export function noneWords(rows: readonly RipAgainRow[]): string | undefined {
+  const reasons = rows.flatMap(({ offer }) => (offer.ok ? [] : [offer]));
+  const [first] = reasons;
+  if (!first || reasons.length < rows.length) return undefined;
+  if (first.reason === "card-too-small" || first.reason === "pool-short") return noOfferWords(first);
+  if (reasons.every((r) => r.reason === "wallet-short") && first.reason === "wallet-short")
+    return `Your Card can borrow ${formatCents(first.borrow)} towards a pack. Add what a pack shows to your wallet to rip it.`;
+  return "None of these packs can be ripped with this Card right now. Each one says why.";
+}
+
 const SHOWN = 3;
 
 /** The packs Rip again shows a Card: the cheapest of the franchise it was pulled from, or of all packs when that is not known. */

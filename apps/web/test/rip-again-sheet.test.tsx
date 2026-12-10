@@ -113,6 +113,7 @@ describe("Rip again on the Borrow sheet", () => {
     await act(async () => tile("Pokémon Storm Peak")?.click());
     expect(text()).toMatch(/Borrow\$34\.20/);
     expect(text()).toMatch(/From your wallet\$15\.80/);
+    expect(text()).toContain("Your Card borrows up to 90% of its Buyback Price. Your wallet adds the rest.");
     await act(async () => button("Rip again · $50")?.click());
     expect(onBorrow).toHaveBeenCalledWith(
       expect.objectContaining({

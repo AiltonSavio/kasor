@@ -3,6 +3,8 @@ import { SPEC_LIMITS } from "../src/lib/borrow";
 import { NETWORKS } from "../src/lib/config";
 import { CATEGORIES, type Pack } from "../src/lib/packs";
 import {
+  limitWords,
+  noneWords,
   noOfferWords,
   ripAgainOffer,
   ripAgainPacks,
@@ -216,5 +218,50 @@ describe("each pack's tile on Rip again", () => {
     expect(startingPack(r, "eipokemon_100", "pokemon_50")).toBe("pokemon_50");
     expect(startingPack(r, undefined, "onepiece_25")).toBe("pokemon_25");
     expect(startingPack(rows(0n, usdc(1)), undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe("what the sheet says above the packs", () => {
+  const rows = (walletUsdc: bigint, buyback: bigint, packs = ripAgainPacks(LIST, LIST[3])) =>
+    ripAgainRows({ packs, buyback, limits: SPEC_LIMITS, walletUsdc });
+
+  it("nothing while a pack can be ripped", () => {
+    expect(noneWords(rows(usdc(40), usdc(38)))).toBeUndefined();
+  });
+
+  it("the Card's own reason when it lends too little for any pack", () => {
+    expect(noneWords(rows(usdc(40), usdc(5)))).toBe(noOfferWords(rows(usdc(40), usdc(5))[0].offer as never));
+  });
+
+  it("what the Card lends towards a pack when every pack needs more from the wallet", () => {
+    expect(noneWords(rows(0n, usdc(9)))).toBe(
+      "Your Card can borrow $8.10 towards a pack. Add what a pack shows to your wallet to rip it.",
+    );
+  });
+
+  it("that each pack says why when their reasons differ, never one pack's reason for all", () => {
+    const packs = [pack("pokemon_25", 25, "pokemon", 0), pack("pokemon_50", 50, "pokemon")];
+    expect(noneWords(rows(0n, usdc(20), packs))).toBe(
+      "None of these packs can be ripped with this Card right now. Each one says why.",
+    );
+  });
+});
+
+describe("the limit that kept a Card from covering its pack", () => {
+  it("is named under the figures, beside what the wallet adds", () => {
+    const offer = (buyback: number, pool?: number) =>
+      ripAgainOffer({
+        buyback: usdc(buyback),
+        limits: pool === undefined ? SPEC_LIMITS : { ...SPEC_LIMITS, poolFunds: usdc(pool) },
+        pack: PACK_25,
+        walletUsdc: usdc(40),
+      });
+    expect(limitWords(offer(38), SPEC_LIMITS)).toBeUndefined();
+    expect(limitWords(offer(20), SPEC_LIMITS)).toBe(
+      "Your Card borrows up to 90% of its Buyback Price. Your wallet adds the rest.",
+    );
+    expect(limitWords(offer(38, 10), SPEC_LIMITS)).toBe(
+      "Your Card borrows what the Pool can lend right now. Your wallet adds the rest.",
+    );
   });
 });
