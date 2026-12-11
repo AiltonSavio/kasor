@@ -21,6 +21,15 @@ try {
   ]) {
     const { send, on, waitFor, js, close, read, button } = await openTab(browser.cdpUrl, "about:blank");
     const unexpected = [];
+    const logo = await js(`(()=>{
+      const canvas=document.createElement("canvas");
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle="#00ff00";
+      ctx.fillRect(0,0,300,150);
+      ctx.fillStyle="#ffffff";
+      ctx.fillRect(110,35,80,80);
+      return canvas.toDataURL();
+    })()`);
     await send("Emulation.setDeviceMetricsOverride", {
       width,
       height,
@@ -44,7 +53,7 @@ try {
         url.pathname === "/api/tokens/appearance" &&
         url.searchParams.get("mint") === mint
       )
-        body = { name: "Moon Club", image: "/missing-logo.png" };
+        body = { name: "Moon Club", image: width < 500 ? "/missing-logo.png" : logo };
       else if (
         request.method === "GET" &&
         url.pathname === "/api/tokens/appearance" &&
@@ -98,6 +107,17 @@ try {
       mint,
     ])
       assert.ok((await read()).text.includes(word), word);
+    if (width > 500) {
+      await expectPage('document.querySelector("[name=accent]").value==="#00ff00"');
+      await expectPage(`(async()=>{
+        const image=document.querySelector('main img[width="600"]');
+        if(!image?.src.startsWith("data:"))return false;
+        await image.decode();
+        const ctx=document.createElement("canvas").getContext("2d");
+        ctx.drawImage(image,-300,-470,600,1000);
+        return ctx.getImageData(0,0,1,1).data[0]>240 && ctx.getImageData(65,0,1,1).data[0]<20;
+      })()`);
+    }
     await fill("community", "Night Market");
     await fill("intro", "<script>alert(1)</script>");
     await fill("social", "javascript:alert(1)");
@@ -148,6 +168,8 @@ try {
         ? '!!document.querySelector("[data-motion=reduce]")'
         : 'document.body.innerText.includes("Swipe across")',
     );
+    for (const term of [mint, "75%", "Collector Crypt", "Unofficial", "$25"])
+      assert.ok(await js(`document.querySelector("dialog[open]").innerText.includes("${term}")`), term);
     if (width < 500) await js(`(${button("Open")}).focus()`);
     await enter();
     await expectPage(

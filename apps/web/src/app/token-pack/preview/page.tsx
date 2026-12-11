@@ -7,11 +7,12 @@ import { Button } from "@/components/Button";
 import { PackFace } from "@/components/PackArt";
 import { Rip3D } from "@/components/rip3d/Rip3D";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { appearanceRead } from "@/lib/data/appearance";
+import { appearanceRead, type TokenAppearance } from "@/lib/data/appearance";
 import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
-import { artwork, decorate, imageAt, ink, logoColor, plain, socialLink } from "./theme";
+import { decorate, imageAt, ink, logoColor, type PouchDesign } from "./theme";
+import { artwork, plain, socialLink } from "./validation";
 
 import "./preview.css";
 
@@ -58,21 +59,22 @@ export default function Preview() {
 
 function Draft({ mint }: { mint: string }) {
   const { data, isPending } = useQuery(appearanceRead(mint));
-  const { packs, failed, retry } = usePackList();
+  const { packs, failed, saved, freshFailed, retry } = usePackList(undefined, { live: true });
   const [code, setCode] = useState("");
   const pack = packs?.find((p) => p.code === code) ?? packs?.[0];
   if (failed || packs?.length === 0) return <Button onClick={retry}>No Packs available · Retry</Button>;
-  if (isPending || !pack) return <p role="status">Loading preview…</p>;
+  if (freshFailed) return <Button onClick={retry}>Couldn’t refresh Pack terms · Retry</Button>;
+  if (saved || isPending || !pack) return <p role="status">Loading preview…</p>;
   return <Editor mint={mint} metadata={data} pack={pack} packs={packs ?? []} choose={setCode} />;
 }
 function Terms({ pack, mint }: { pack: Pack; mint: string }) {
   return (
     <section>
-      <strong>Kasor · Preview · Unofficial community branding</strong>
+      <strong>Kasor · Preview · Unofficial community</strong>
       <p>
-        Collector Crypt · {pack.category.label} · {pack.name} · {formatPrice(pack.price)}
+        Collector Crypt · {pack.category.label} · {formatPrice(pack.price)}
       </p>
-      <p>{pack.tiers.map((t) => `${t.key} ${formatOdds(t.odds)}`).join(" · ")}</p>
+      <p>{pack.tiers.map((t) => `${t.key}\u00a0${formatOdds(t.odds)}`).join(" · ")}</p>
       <p>
         Destination mint <code>{mint}</code>
       </p>
@@ -110,7 +112,7 @@ function Upload({ label, onChange }: { label: string; onChange: (url: string) =>
 
 type EditorProps = {
   mint: string;
-  metadata?: { name?: string; image?: string };
+  metadata?: TokenAppearance;
   pack: Pack;
   packs: Pack[];
   choose: (code: string) => void;
@@ -143,8 +145,8 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
       active = false;
     };
   }, [metadata?.image]);
-  const hue = Number.parseInt(mint.slice(0, 4), 36) % 4;
-  const color = accent || token?.color || ["#e5bc73", "#6ee7cf", "#a9a2ff", "#ff9774"][hue];
+  const paletteIndex = Number.parseInt(mint.slice(0, 4), 36) % 4;
+  const color = accent || token?.color || ["#e5bc73", "#6ee7cf", "#a9a2ff", "#ff9774"][paletteIndex];
   const title = plain(name) || fallback;
   const links = social.trim() ? social.trim().split(/\s+/).map(socialLink) : [];
   const mark = logo || token?.logo;
@@ -191,7 +193,7 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
         </div>
         <Upload label="Logo" onChange={setLogo} />
         <Upload label="Background image" onChange={setBackground} />
-        <Upload label="3D wrapper artwork" onChange={setWrapper} />
+        <Upload label="3D Pouch artwork" onChange={setWrapper} />
         <p>PNG or JPEG · 2 MB max · Stays on this device</p>
         <a href={ATTRIBUTION.url}>{ATTRIBUTION.text}</a>
       </div>
@@ -243,7 +245,7 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
 }
 
 const sample = { name: "Glimmer Otter PSA 9", imageUrl: "/slab-glimmer-otter.webp", details: [] };
-type SampleProps = { pack: Pack; mint: string; title: string; color: string; mark?: string; wrapper: string };
+type SampleProps = { pack: Pack; mint: string } & PouchDesign;
 
 function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
   const [face, setFace] = useState("");
@@ -255,7 +257,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
     let active = true;
     setFace("");
     const timer = setTimeout(() => {
-      void decorate(base, color, title, mark, wrapper)
+      void decorate(base, { color, title, mark, wrapper })
         .catch(() => base)
         .then((url) => {
           if (active) setFace(url);
@@ -307,7 +309,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
             <Rip3D
               price={pack.price}
               category={category}
-              wrapperArt={face}
+              pouchArt={face}
               accent={color}
               card={sample}
               getSlabRect={() => undefined}
@@ -317,10 +319,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
                 setStep("card");
               }}
             />
-            <details>
-              <summary>Kasor · Unofficial preview</summary>
-              <Terms pack={pack} mint={mint} />
-            </details>
+            <Terms pack={pack} mint={mint} />
           </>
         )}
       </dialog>

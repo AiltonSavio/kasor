@@ -79,15 +79,15 @@
   text-align: center;
 }
 .studio-preview section {
-  padding: 18px;
-  line-height: 1.6;
+  padding: 12px;
+  line-height: 1.5;
   font-size: 15px;
 }
 .studio-preview section strong {
   color: var(--brass-pale);
 }
 .studio-preview code {
-  font-size: 13px;
+  font-size: 12px;
 }
 .studio-stage {
   background-size: cover;
@@ -95,7 +95,7 @@
   padding: 18px;
   display: grid;
   justify-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 .studio-stage header {
   padding: 12px 20px;
@@ -145,19 +145,35 @@
   border: 0;
   overflow: visible;
 }
-.studio-rip details {
+
+.studio-rip section {
   position: fixed;
-  top: 14px;
-  left: 10px;
-  padding: 10px;
+  top: max(6px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, 100vw - 18px);
+  padding: 6px;
   background: var(--ground);
   color: var(--ivory);
   z-index: 51;
-  max-width: min(420px, 100vw - 100px);
   border-radius: 10px;
-  overflow-wrap: anywhere;
-}
-.studio-rip summary {
-  cursor: pointer;
   font-size: 14px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+@media (max-width: 710px) {
+  .studio-rip section {
+    font-size: 13px;
+  }
+  .studio-rip:has(.rip3d-skip) section {
+    width: calc(100vw - 100px);
+    left: 6px;
+    transform: none;
+  }
+  .studio-rip code {
+    font-size: 11px;
+  }
+  .studio-foil {
+    width: min(100%, 188px);
+  }
 }
