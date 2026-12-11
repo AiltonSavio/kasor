@@ -65,7 +65,7 @@ export function PackOrPumpFixture({ name }: { name: string }) {
     coin: chosen?.coin,
     trending,
     range: chosen?.range,
-    onCoin: () => {},
+    onCompare: () => {},
   };
   return (
     <PackOrPumpScreen

@@ -193,22 +193,44 @@ describe("GET /api/coins/<coin>/range", () => {
 });
 
 describe("GET /api/coins/trending", () => {
-  it("lists the coins of Solana's trending pools, one chip per coin, at most six", async () => {
+  it("offers only the trending coins it can measure, each with its range, in CoinGecko's order", async () => {
     const r = routes();
     const res = await r.trending(request("/api/coins/trending"));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { coins: { mint: string; symbol: string }[] };
-    expect(body.coins.map((c) => c.symbol)).toEqual(["Punch", "TWO", "bob", "MOONCAT", "QEPE", "BITPE"]);
-    expect(new Set(body.coins.map((c) => c.mint)).size).toBe(6);
+    const body = (await res.json()) as {
+      coins: { mint: string; symbol: string; range: { state: string; holds: number } }[];
+    };
+    expect(body.coins.map((c) => c.symbol)).toEqual(["Punch", "ETCHY"]);
+    expect(body.coins.map((c) => [c.range.state, c.range.holds])).toEqual([
+      ["measured", 648],
+      ["measured", 428],
+    ]);
+  });
+
+  it("never reads a coin whose trending pool is younger than three days and a few hours", async () => {
+    const r = routes();
+    await r.trending(request("/api/coins/trending"));
+    // TWO's pool opened 52 hours before; bob, MOONCAT, QEPE and BITPE are younger still.
+    for (const young of [COINS.two, "A3H3i6NApqJhuW17dXV6jdfKcJPmrRdz9dyAufWBXqnD"])
+      expect(r.asked.some((path) => path.includes(young))).toBe(false);
+  });
+
+  it("hands a chip's range to the range read, so a tap on it asks CoinGecko nothing", async () => {
+    const r = routes();
+    await r.trending(request("/api/coins/trending"));
+    const before = r.asked.length;
+    expect((await rangeOf(r, COINS.punch)).body).toMatchObject({ state: "measured", holds: 648 });
+    expect(r.asked.length).toBe(before);
   });
 
   it("keeps the list for ten minutes", async () => {
     const clock = { at: RECORDED_AT };
     const r = routes({ clock });
     await r.trending(request("/api/coins/trending"));
+    const first = r.asked.length;
     clock.at += 9 * 60_000;
     await r.trending(request("/api/coins/trending"));
-    expect(r.asked.length).toBe(1);
+    expect(r.asked.length).toBe(first);
   });
 
   it("answers 503 with its own sentence when CoinGecko is unreachable", async () => {

@@ -1,17 +1,24 @@
 "use client";
 
+import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { usePackOrPump } from "@/lib/data/packOrPump";
 import { dayOf, packLine } from "@/lib/packOrPump";
 import type { Pack } from "@/lib/packs";
+import { preloadScreen } from "@/lib/preload";
 import { packOrPumpPath } from "@/lib/routes";
 import { IntentLink } from "./IntentLink";
+import { usePreload } from "./usePreload";
 
-/** The quiet row on a pack's screen that opens Pack or Pump. */
+/** The quiet row on a pack's screen that opens Pack or Pump: its screen and its coins are preloaded like a market's. */
 export function PackOrPumpLine({ pack }: { pack: Pack }) {
   const view = usePackOrPump();
   const line = packLine(view, pack);
+  const preload = usePreload((client, screens) => {
+    preloadScreen(screens, packOrPumpPath(pack.code));
+    void client.prefetchQuery(trendingCoinsRead());
+  });
   return (
-    <IntentLink href={packOrPumpPath(pack.code)} className="pop-line">
+    <IntentLink href={packOrPumpPath(pack.code)} className="pop-line" {...preload}>
       <span className="pop-line-mark" aria-hidden="true">
         <span className="pop-line-pack" />
         <span className="pop-line-coins" />

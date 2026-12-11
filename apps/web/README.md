@@ -264,15 +264,18 @@ the line under a pack's actions). Nothing on it is bought or swapped; it only re
   answers a gone token with its drained pools). Once a day it reads each offered pack's listing from Collector Crypt
   (one page every two seconds).
 - **One coin** (`src/server/packOrPump/coinRange.ts`, `src/server/coinRangeRoute.ts`): chips for the coins of
-  CoinGecko's trending Solana pools (one per coin, the first six; `GET /api/coins/trending`, kept ten minutes) and an
-  address field set the pack beside one coin (`?coin=<mint>` on the screen's address). `GET /api/coins/<mint>/range`
+  CoinGecko's trending Solana pools and an address field set the pack beside one coin (`?coin=<mint>` on the screen's address). `GET /api/coins/<mint>/range`
   reads the token with its top pools, takes the deepest, reads its last 721 hourly candles in dollars (the newest is the hour still open, never measured) and measures
   every hold of 72 hours: in at an hour's close, out at the close 72 hours later, an hour with no trade keeping the last
   close. It answers the worst, the middle and the best, how many holds and how many hours they came from (under 720: the
   screen says how many days), or `too-new` under 78 hours (fewer than six holds, no figures), `unknown` (CoinGecko knows
   no token there), `no-pool`; CoinGecko down is a 503 with its own sentence. A range is kept an hour (an address with no coin
   or no pool ten minutes), each visitor is limited to 10 range reads a minute like the token verdicts, and the edge
-  shares both answers. The pack side adds its top pull (`best`). On mainnet,
+  shares both answers. `GET /api/coins/trending` (kept ten minutes) offers only coins it can measure: one per coin, a
+  pool open at least 79 hours, at most ten measured (each kept like any range), the first six that are, each answered
+  with its range so a chip draws at once. The pack side adds its top pull (`best`). Moving between packs and coins
+  changes the address in place (`history.replaceState`), never the screen; with a server up,
+  `BASE_URL=<server> node scripts/check-pack-or-pump-moves.mjs` checks that at 1440x900 and 390x844. On mainnet,
   a compared coin the wallet holds with a "can pay" verdict makes Rip open the token sheet on it, paying the whole pack.
 - **The server** that holds the board answers `GET /api/pack-or-pump` from `PACK_OR_PUMP_FILE`; the Worker passes the route
   to it. The board is dated at CoinGecko's last answer: over 26 hours old it is shown as stale with its date. No board,

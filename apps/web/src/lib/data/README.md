@@ -85,7 +85,9 @@ view for a moment (`SEEN_AFTER_MS`), and a known wallet's Cards on the home scre
 data and the connection is not 3G or slower. Each preload sits beside its reads, so a screen loads only what it
 preloads: `preloadPack` (`packPages.ts`), `preloadMarket` (`markets.ts`), `preloadCard` and `preloadYourCards`
 (`preload.ts`, loading the Card reads lazily). A link takes one with `usePreload` (`components/usePreload.ts`) and
-`prefetch={false}`; the screen itself is fetched whole (`preloadScreen`), not only its shell.
+`prefetch={false}`; the screen itself is fetched whole (`preloadScreen`), not only its shell. A pack's Pack or Pump row
+preloads its screen and the trending coins; the trending read puts each chip's range under `["coin", mint, "range"]`,
+so a chip draws its figures with no read of its own.
 
 ## Tests
 

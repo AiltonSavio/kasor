@@ -92,8 +92,17 @@ function coinOf(mint: string, token: Raw | undefined, fallbackSymbol = ""): Coin
   return { mint, symbol, name: str(token?.name) ?? symbol, ...(image ? { image } : {}) };
 }
 
+/** A trending coin and when its trending pool opened (0 when CoinGecko does not say). */
+export type TrendingCoin = { coin: Coin; openedSec: number };
+
+/** A coin offered as a chip: measured, with its range, so a tap on it draws at once. */
+export type ChipCoin = Coin & { range: CoinRange & { state: "measured" } };
+
+/** The fewest hours of prices a coin is measured on: one hold, the holds a range needs, and the hour still open. */
+export const MEASURABLE_AFTER_SEC = (HOLD_HOURS + MIN_HOLDS + 1) * HOUR;
+
 /** The coins of Solana's trending pools, in CoinGecko's order, each once. */
-export function parseTrending(body: unknown): Coin[] {
+export function parseTrending(body: unknown): TrendingCoin[] {
   const tokens = new Map<string, Raw>();
   for (const t of list(obj(body)?.included)) {
     const token = obj(t);
@@ -101,16 +110,21 @@ export function parseTrending(body: unknown): Coin[] {
     if (token?.type === "token" && id) tokens.set(id, obj(token.attributes) ?? {});
   }
   const seen = new Set<string>();
-  const out: Coin[] = [];
+  const out: TrendingCoin[] = [];
   for (const p of list(obj(body)?.data)) {
     const pool = obj(p);
     const mint = strip(obj(obj(obj(pool?.relationships)?.base_token)?.data)?.id);
     if (!mint || seen.has(mint) || NOT_COINS.has(mint)) continue;
     seen.add(mint);
-    const name = String(obj(pool?.attributes)?.name ?? "").split(" / ")[0] ?? "";
-    out.push(coinOf(mint, tokens.get(mint), name));
+    const attributes = obj(pool?.attributes);
+    const name = String(attributes?.name ?? "").split(" / ")[0] ?? "";
+    const opened = Date.parse(String(attributes?.pool_created_at ?? ""));
+    out.push({
+      coin: coinOf(mint, tokens.get(mint), name),
+      openedSec: Number.isFinite(opened) ? opened / 1000 : 0,
+    });
   }
-  return out.slice(0, TRENDING_CHIPS);
+  return out;
 }
 
 /** A token's answer with its top pools: the coin, and its deepest pool when it has one. */
