@@ -70,6 +70,7 @@ export type FrameSample = {
 export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: FrameSample[] };
 
 export type Rip3DProps = {
+  wrapperArt?: string;
   price: number;
   name?: string;
   category?: string;
@@ -124,7 +125,7 @@ export function Rip3D(p: Rip3DProps) {
   const opened = tornForMs !== null;
   const shown = useRef(false);
   const skip = useRef<() => void>(() => {});
-  const art = packArtFor(p);
+  const art = p.wrapperArt ?? packArtFor(p);
   const cardReady = Boolean(p.card);
   const paying = !tearableStage(p.stage);
   const waitingForCard = opened || (mode === "fade" && !still && !paying);

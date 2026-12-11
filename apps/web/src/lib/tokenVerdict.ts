@@ -1,4 +1,5 @@
 export type Market = {
+  name?: string;
   symbol: string;
   priceUsd: number;
   reserveUsd: number;

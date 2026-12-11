@@ -11,6 +11,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => RECORDED_AT });
     const markets = await cg.markets([MINTS.sol, MINTS.mihao, MINTS.xora]);
     expect(markets.get(MINTS.mihao)).toEqual({
+      name: "ni hao cat",
       symbol: "mihao",
       priceUsd: 0.004950286033,
       reserveUsd: 307001.2657096747,

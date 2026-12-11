@@ -59,6 +59,7 @@ function parseMarket(token: Raw): Market | undefined {
   const image = tokenImage(a.image_url);
   const decimals = num(a.decimals);
   return {
+    ...(typeof a.name === "string" ? { name: a.name } : {}),
     symbol: String(a.symbol ?? ""),
     priceUsd,
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,

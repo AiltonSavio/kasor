@@ -58,6 +58,8 @@ export const packSealTransform = () => {
 const faces = new Map<string, Promise<string>>();
 
 export function packFaceUrl(src: string, price: number, category?: string): Promise<string> {
+  // Edited wrappers belong to one preview. Never retain their data URLs in the shared face cache.
+  if (src.startsWith("data:")) return drawFace(src, price, category);
   const key = faceKey(src, price, category);
   let face = faces.get(key);
   if (!face) {
