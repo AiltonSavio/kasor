@@ -1,17 +1,19 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   BUBBLEGUM_PROGRAM_ADDRESS,
   MPL_CORE_PROGRAM_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import type { DepositQuote, SessionState, WindowSession } from "@/lib/checkout/session";
+import type { DepositQuote, PublicSessionView, SessionState, WindowSession } from "@/lib/checkout/session";
 import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
 import { createLimiter, limitMessage } from "@/server/limiter";
+import type { Hold } from "@/server/purchases/store";
 import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
 import { feeOf, PACK_FEE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
-import type { AppSession, CheckoutStore, StoredSession } from "./store";
+import type { AppSession, CheckoutStore, PublicSession, StoredSession } from "./store";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
 export type CheckoutPurchase = {
@@ -20,6 +22,8 @@ export type CheckoutPurchase = {
   /** The pack's price in USDC base units (6 decimals). */
   price: bigint | null;
   payment: "unsigned" | "accepted" | "paid" | "failed" | "expired";
+  /** The reservation's hold; a pack never paid for whose hold is gone can be replaced. */
+  hold?: Hold;
   signature: string | null;
   card: { address: string; name: string; imageUrl: string | null } | null;
 };
@@ -79,6 +83,13 @@ export type CheckoutDeps = {
   depositQuote: () => ((mint: string, usdc: bigint) => Promise<DepositQuote>) | undefined;
   /** The addresses Collector Crypt pays a Card's buyback from, which co-sign the sale. */
   buybackPayers: readonly string[];
+  /**
+   * The Packs a token's own checkout offers now (null: USDC), read again before every reservation. Without it no
+   * public session opens (ADR 0016).
+   */
+  tokenPacks?: (destination: string | null) => Promise<string[]>;
+  /** Whether a sale's USDC can be swapped on this network: elsewhere a sold public checkout is finished. */
+  swapsLive?: boolean;
 };
 
 const ID = /^[0-9a-f]{32}$/;
@@ -111,6 +122,25 @@ const ENDED = refusal(409, "SESSION_ENDED", "This checkout has ended.");
 const NOT_REVEALED = refusal(409, "NOT_REVEALED", "This checkout's Card has not been revealed yet.");
 const NOT_SOLD = refusal(409, "NOT_SOLD", "This checkout's Card has not been sold.");
 const NO_DEPOSIT_TOKEN = refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
+const BAD_WALLET = refusal(400, "BAD_WALLET", "wallet must be a Solana address.");
+const WRONG_SECRET = refusal(401, "WRONG_SECRET", "This is not the secret this checkout was opened with.");
+/** How many of a wallet's checkouts the recovery list returns. */
+const RECOVERY_LIST = 20;
+/** Holds that end a reservation nobody paid for: its session may take another pack. */
+const GONE_HOLDS: readonly (Hold | undefined)[] = ["cancelled", "lapsed", "superseded", "void"];
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+const secretMatches = (s: PublicSession, secret: unknown) => {
+  if (typeof secret !== "string" || !/^[0-9a-f]{64}$/.test(secret)) return false;
+  return timingSafeEqual(Buffer.from(sha256(secret), "hex"), Buffer.from(s.secretHash, "hex"));
+};
+
+/** A purchase that can no longer be paid: its session may hold another in its place. */
+const replaceable = (p: CheckoutPurchase | undefined) =>
+  p === undefined ||
+  p.payment === "failed" ||
+  p.payment === "expired" ||
+  (p.payment === "unsigned" && GONE_HOLDS.includes(p.hold));
 
 async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
   const text = await request.text().catch(() => "");
@@ -191,9 +221,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   /** A session this request has just written, read back. */
-  async function reload(id: string): Promise<AppLoaded> {
-    const found = await loadApp(id);
+  async function reload(id: string): Promise<Loaded> {
+    const found = await load(id);
     if (!found) throw new Error(`checkout session ${id} is gone after a write`);
+    return found;
+  }
+  async function reloadApp(id: string): Promise<AppLoaded> {
+    const found = await reload(id);
+    if (!isApp(found)) throw new Error(`checkout session ${id} is not an App's`);
     return found;
   }
 
@@ -231,6 +266,29 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       ...paidPart(loaded),
     };
   }
+
+  /** What Ana's screen and her recovery list read of her own checkout: never its secret. */
+  function publicView(loaded: Loaded & { s: PublicSession }): PublicSessionView {
+    const { s, state } = loaded;
+    const { wallet: _paidBy, continuedIn: _never, ...paid } = paidPart(loaded);
+    return {
+      id: s.id,
+      kind: "public",
+      state,
+      destination: s.depositToken,
+      wallet: s.wallet,
+      source: s.source,
+      packs: s.packs,
+      ...paid,
+      ...(s.pendingSwap ? { swapPending: s.pendingSwap.signature } : {}),
+      ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
+    };
+  }
+
+  const viewOf = (loaded: Loaded) =>
+    loaded.s.kind === "public"
+      ? publicView(loaded as Loaded & { s: PublicSession })
+      : windowView(loaded as AppLoaded);
 
   /** What the app's server reads with its key. Versioned: fields are added, never renamed. */
   function receipt({ s, state, purchase }: AppLoaded) {
@@ -310,6 +368,17 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (deps.buybackPayers.length === 0) return refuse(CHECKOUT_OFF);
     const body = await readJson(request);
     if (!body) return refuse(refusal(400, "BAD_REQUEST", "The request is not JSON."));
+    if ("destination" in body || "wallet" in body) {
+      if ("app" in body || "returnUrl" in body || request.headers.has("authorization"))
+        return refuse(
+          refusal(
+            400,
+            "MIXED",
+            "A checkout is opened by an App with its key, or by a wallet for a token: not both.",
+          ),
+        );
+      return openPublic(body);
+    }
     const app = typeof body.app === "string" ? appOf(body.app) : undefined;
     if (!app) return refuse(refusal(404, "UNKNOWN_APP", "No app is registered with this id."));
     const key = bearer(request);
@@ -331,16 +400,69 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       },
       now(),
     );
-    return json(201, { session: windowView(await reload(s.id)) });
+    return json(201, { session: windowView(await reloadApp(s.id)) });
+  }
+
+  /** Ana's own checkout for a token: her wallet, the token and the Packs offered for it now are fixed at opening. */
+  async function openPublic(body: Record<string, unknown>): Promise<Response> {
+    if (!deps.tokenPacks) return refuse(CHECKOUT_OFF);
+    const { destination, wallet } = body;
+    if (destination !== null && (typeof destination !== "string" || !WALLET.test(destination)))
+      return refuse(refusal(400, "BAD_DESTINATION", "destination must be a token's mint, or null for USDC."));
+    if (typeof wallet !== "string" || !WALLET.test(wallet)) return refuse(BAD_WALLET);
+    const source = body.source ?? "direct";
+    // A page or its button opens a session through the page, which names its own token and Packs.
+    if (source !== "direct") return refuse(refusal(400, "BAD_SOURCE", "Only a direct checkout opens here."));
+    const token = destination === mint ? null : destination;
+    let packs: string[];
+    try {
+      packs = await deps.tokenPacks(token);
+    } catch {
+      return refuse(
+        refusal(503, "PRICES_OFF", "This token's Packs can't be checked right now. Try again in a minute."),
+      );
+    }
+    if (packs.length === 0)
+      return refuse(refusal(409, "NO_PACKS", "No Pack can be bought for this token right now."));
+    const secret = randomBytes(32).toString("hex");
+    const s = store.openPublic(
+      { id: deps.newId(), wallet, destination: token, source, packs, secretHash: sha256(secret) },
+      now(),
+    );
+    const loaded = await load(s.id);
+    if (!loaded) throw new Error(`checkout session ${s.id} is gone after a write`);
+    return json(201, { session: viewOf(loaded), secret });
+  }
+
+  /** A wallet's own checkouts that hold a paid Pack and wait for a step: the way back on another device. */
+  async function ofWallet(request: Request): Promise<Response> {
+    const wallet = new URL(request.url).searchParams.get("wallet") ?? "";
+    if (!WALLET.test(wallet)) return refuse(BAD_WALLET);
+    const sessions: PublicSessionView[] = [];
+    for (const s of store.publicOf(wallet)) {
+      if (sessions.length === RECOVERY_LIST) break;
+      const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+      if (purchase?.wallet !== wallet) continue;
+      const state = stateOf(s, purchase);
+      const waitsForSwap =
+        state === "sold" &&
+        s.depositToken !== null &&
+        !s.swap &&
+        !s.unverifiedSwap &&
+        deps.swapsLive === true;
+      if (state !== "paid" && state !== "revealed" && !waitsForSwap) continue;
+      sessions.push(publicView({ s, purchase, state }));
+    }
+    return json(200, { sessions });
   }
 
   async function reportSold(id: string, signature: unknown): Promise<Response> {
     if (typeof signature !== "string" || !SIGNATURE.test(signature))
       return refuse(refusal(400, "BAD_REQUEST", "signature must be the sale's transaction signature."));
-    const found = await loadApp(id);
+    const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state, purchase } = found;
-    if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: windowView(found) });
+    if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: viewOf(found) });
     if (s.ended) return refuse(ENDED);
     if (state !== "revealed" || !purchase) return refuse(NOT_REVEALED);
     const used = refusal(409, "SALE_USED", "This transaction already ended another checkout.");
@@ -353,26 +475,29 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return json(202, {
         code: "SALE_PENDING",
         error: "The sale is not on chain yet. It is checked again on every read.",
-        session: windowView(await reload(id)),
+        session: viewOf(await reload(id)),
       });
     }
     if (!("amount" in judged)) return refuse(judged);
     if (!store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
       return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature);
-    return json(200, { session: windowView(await reload(id)) });
+    return json(200, { session: viewOf(await reload(id)) });
   }
 
-  async function keep(id: string): Promise<Response> {
-    const found = await loadApp(id);
+  async function keep(id: string, secret: unknown): Promise<Response> {
+    const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state } = found;
-    if (s.ended === "kept") return json(200, { session: windowView(found) });
+    // Ana's checkout is found by her wallet, which anyone can name: ending it takes the secret she was handed.
+    if (s.kind === "public" && !secretMatches(s, secret)) return refuse(WRONG_SECRET);
+    if (s.ended === "kept") return json(200, { session: viewOf(found) });
     if (s.ended) return refuse(ENDED);
-    if (s.alwaysSell) return refuse(refusal(409, "KEEP_NOT_OFFERED", "This app always sells the Card."));
+    if (s.kind === "app" && s.alwaysSell)
+      return refuse(refusal(409, "KEEP_NOT_OFFERED", "This app always sells the Card."));
     if (state !== "revealed") return refuse(NOT_REVEALED);
     if (s.pendingSale) return refuse(refusal(409, "SALE_PENDING", "A sale of this Card is on its way."));
-    if (!store.end(s, "kept", now())) return keep(id);
-    return json(200, { session: windowView(await reload(id)) });
+    if (!store.end(s, "kept", now())) return keep(id, secret);
+    return json(200, { session: viewOf(await reload(id)) });
   }
 
   async function waiting(id: string, request: Request): Promise<Response> {
@@ -403,7 +528,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (found.purchase?.payment === "accepted" || paidFor(found.purchase))
       return refuse(refusal(409, "SESSION_PAID", "This checkout has its own pack."));
     if (!store.continuedIn(found.s, target.s.id, now())) return continueInto(id, into);
-    return json(200, { session: windowView(await reload(id)) });
+    return json(200, { session: windowView(await reloadApp(id)) });
   }
 
   async function depositToken(id: string, request: Request): Promise<Response> {
@@ -467,7 +592,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const swap = { signature, mint: s.depositToken, amount: read.received, decimals: read.decimals };
     if (!store.swapped(s, swap, now()))
       return store.signatureUsed(signature) ? refuse(used) : reportSwap(id, signature);
-    return json(200, { session: windowView(await reload(id)) });
+    return json(200, { session: windowView(await reloadApp(id)) });
   }
 
   /** The paid rips of one app, or of every app, newest first: each with its pack, its Pack Fee and the app's share. */
@@ -529,30 +654,73 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         receipt: receipt(found),
       });
     if (!store.claim(found.s, now())) return claim(id, request);
-    return json(200, { receipt: receipt(await reload(id)) });
+    return json(200, { receipt: receipt(await reloadApp(id)) });
   }
 
-  /** Asked by the pack route before it reserves a pack for a checkout window: nothing is reserved when it refuses. */
-  async function beforeReserve(id: unknown, packType: unknown): Promise<Refusal | undefined> {
+  /** Asked by the pack route before it reserves a pack for a checkout: nothing is reserved when it refuses. */
+  async function beforeReserve(
+    id: unknown,
+    packType: unknown,
+    wallet: unknown,
+  ): Promise<Refusal | undefined> {
     const found = await load(id);
     if (!found) return NOT_FOUND;
-    if (found.s.ended) return ENDED;
-    if (typeof packType !== "string" || !found.s.packs.includes(packType))
-      return refusal(400, "PACK_NOT_OFFERED", "This app does not offer this pack.");
-    if (found.purchase?.payment === "accepted")
+    const { s, purchase } = found;
+    if (s.ended) return ENDED;
+    if (s.kind === "public" && wallet !== s.wallet)
+      return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    if (typeof packType !== "string" || !(await offers(s, packType)))
+      return refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
+    if (purchase?.payment === "accepted")
       return refusal(409, "SESSION_PAYING", "This checkout's payment is on its way.");
-    if (paidFor(found.purchase))
-      return refusal(409, "SESSION_PAID", "This checkout's pack is already paid for.");
+    if (paidFor(purchase)) return refusal(409, "SESSION_PAID", "This checkout's pack is already paid for.");
     return undefined;
   }
 
-  /** Records the purchase the pack route just reserved as this session's pack. */
-  async function bindPurchase(id: string, purchaseId: string): Promise<Refusal | undefined> {
-    const s = store.get(id);
+  /** An App's Packs are its own; a token's are read again, as a Pack may have stopped being offered for it. */
+  async function offers(s: StoredSession, packType: string): Promise<boolean> {
+    if (!s.packs.includes(packType)) return false;
+    if (s.kind === "app") return true;
+    if (!deps.tokenPacks) return false;
+    try {
+      return (await deps.tokenPacks(s.depositToken)).includes(packType);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Records the purchase the pack route reserved as this session's pack. A purchase this request did not create (a
+   * replayed attempt) is taken only if it is already the session's. The session keeps one live purchase: it takes a
+   * new one only in place of one that can no longer be paid.
+   */
+  async function bindPurchase(
+    id: string,
+    purchaseId: string,
+    created: boolean,
+    packType: unknown,
+  ): Promise<Refusal | undefined> {
+    const s = ID.test(id) ? store.get(id) : undefined;
     if (!s) return NOT_FOUND;
-    return store.bind(s, purchaseId, PACK_FEE_BPS, now())
+    const purchase = await deps.purchaseOf(purchaseId);
+    // A replayed attempt answers with the pack first asked for, which need not be the one asked for now.
+    if (!purchase || purchase.packType !== packType)
+      return refusal(409, "NOT_THIS_PACK", "This reservation is for another pack.");
+    if (s.purchaseId === purchaseId) return undefined;
+    if (!created)
+      return refusal(409, "NOT_THIS_CHECKOUT", "This reservation was not made for this checkout.");
+    if (s.kind === "public" && purchase.wallet !== s.wallet)
+      return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+    if (!replaceable(held))
+      return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
+    if (store.bind(s, purchaseId, s.kind === "app" ? PACK_FEE_BPS : null, now())) return undefined;
+    const now_ = store.get(id);
+    if (now_ && now_.revision !== s.revision && now_.purchaseId !== purchaseId)
+      return bindPurchase(id, purchaseId, created, packType);
+    return now_?.purchaseId === purchaseId
       ? undefined
-      : refusal(409, "SESSION_CHANGED", "This checkout changed meanwhile. Try again.");
+      : refusal(409, "NOT_THIS_CHECKOUT", "This reservation belongs to another checkout.");
   }
 
   return {
@@ -569,12 +737,16 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return refuse(refusal(404, "NOT_FOUND", "Not found."));
       const [id, action] = [parts[3], parts[4]];
       const get = request.method === "GET";
-      if (!id) return request.method === "POST" ? open(request) : refuse(refusal(405, "METHOD", "Use POST."));
+      if (!id) {
+        if (request.method === "POST") return open(request);
+        if (get) return limited(readLimit, request) ?? ofWallet(request);
+        return refuse(refusal(405, "METHOD", "Use POST."));
+      }
       const tooMany = limited(get ? readLimit : changeLimit, request);
       if (tooMany) return tooMany;
       if (get && !action) {
-        const found = await loadApp(id);
-        return found ? json(200, { session: windowView(found) }) : refuse(NOT_FOUND);
+        const found = await load(id);
+        return found ? json(200, { session: viewOf(found) }) : refuse(NOT_FOUND);
       }
       if (get && action === "waiting") return waiting(id, request);
       if (get && action === "deposit-token") return depositToken(id, request);
@@ -584,7 +756,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       }
       if (request.method === "POST") {
         if (action === "sold") return reportSold(id, (await readJson(request))?.signature);
-        if (action === "keep") return keep(id);
+        if (action === "keep") return keep(id, (await readJson(request))?.secret);
         if (action === "swapped") return reportSwap(id, (await readJson(request))?.signature);
         if (action === "continue") return continueInto(id, (await readJson(request))?.into);
         if (action === "claim") return claim(id, request);

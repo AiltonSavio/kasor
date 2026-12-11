@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { swapsOn } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
@@ -64,6 +65,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     packType: p.packType,
     price: p.price === null ? null : BigInt(p.price),
     payment: p.payment,
+    hold: p.hold,
     signature: p.signature,
     card,
   };
@@ -107,6 +109,7 @@ export function checkoutRoutes(
         return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
+      swapsLive: swapsOn(NETWORK),
     });
     slot[KEY] = { routes };
     return { routes };

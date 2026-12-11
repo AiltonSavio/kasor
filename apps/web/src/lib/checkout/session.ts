@@ -23,6 +23,26 @@ export type WindowSession = {
   continuedIn?: string;
 };
 
+/** A Player's own checkout for a token, with no App (ADR 0016): what her screen and the recovery list show. */
+export type PublicSessionView = {
+  id: string;
+  kind: "public";
+  state: SessionState;
+  /** The token the sale is swapped into; null for USDC. */
+  destination: string | null;
+  wallet: string;
+  source: "direct" | "page" | "button";
+  packs: string[];
+  pack?: { code: string; price?: string; signature: string | null };
+  card?: CheckoutCard;
+  sale?: { signature: string; amount: string };
+  salePending?: string;
+  swap?: { signature: string; mint: string; amount: string; decimals: number };
+  swapPending?: string;
+  /** A swap landed that could not be proven: no new swap is offered until Kasor has looked. */
+  swapUnverified?: true;
+};
+
 /** An earlier session of the same app whose pack this wallet paid for and has not finished. */
 export type Waiting = { id: string; state: "paid" | "revealed"; card?: CheckoutCard };
 

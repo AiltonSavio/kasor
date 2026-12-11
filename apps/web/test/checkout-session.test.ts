@@ -255,10 +255,10 @@ const delivered = { address: CARD, name: "Pikachu PSA 9", imageUrl: "https://img
 
 /** What the pack route does around Kasor's own reservation when the rip comes from a checkout window. */
 const reserve = async (session: string, packType: string, purchaseId: string, purchase = paidPurchase()) => {
-  const refused = await routes.beforeReserve(session, packType);
+  const refused = await routes.beforeReserve(session, packType, purchase.wallet);
   if (refused) return refused;
   w.purchases.set(purchaseId, { ...purchase, payment: "unsigned", packType });
-  return routes.bindPurchase(session, purchaseId);
+  return routes.bindPurchase(session, purchaseId, true, packType);
 };
 
 describe("paying for the pack", () => {
@@ -302,7 +302,9 @@ describe("paying for the pack", () => {
   });
 
   it("refuses an unknown session", async () => {
-    expect(await routes.beforeReserve("f".repeat(32), "pokemon_25")).toMatchObject({ code: "NOT_FOUND" });
+    expect(await routes.beforeReserve("f".repeat(32), "pokemon_25", ANA)).toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 });
 

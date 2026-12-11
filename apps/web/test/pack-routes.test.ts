@@ -11,8 +11,13 @@ const asSale = <T extends { programAddress: unknown }>(ixs: T[]): T[] =>
 type Call = { method: string; args: unknown[] };
 type Refusal = { status: number; code: string; error: string };
 type CheckoutGate = {
-  beforeReserve: (session: unknown, packType: unknown) => Promise<Refusal | undefined>;
-  bindPurchase: (session: string, purchaseId: string) => Promise<Refusal | undefined>;
+  beforeReserve: (session: unknown, packType: unknown, wallet: unknown) => Promise<Refusal | undefined>;
+  bindPurchase: (
+    session: string,
+    purchaseId: string,
+    created: boolean,
+    packType: unknown,
+  ) => Promise<Refusal | undefined>;
 };
 
 function setup(
@@ -149,12 +154,12 @@ describe("the pack routes", () => {
     const gate = (refuse?: { before?: Refusal; bind?: Refusal }) => {
       const seen: string[] = [];
       const checkout: CheckoutGate = {
-        beforeReserve: async (session, packType) => {
-          seen.push(`before ${session} ${packType}`);
+        beforeReserve: async (session, packType, wallet) => {
+          seen.push(`before ${session} ${packType} ${wallet}`);
           return refuse?.before;
         },
-        bindPurchase: async (session, purchaseId) => {
-          seen.push(`bind ${session} ${purchaseId}`);
+        bindPurchase: async (session, purchaseId, created, packType) => {
+          seen.push(`bind ${session} ${purchaseId} ${created ? "created" : "replayed"} ${packType}`);
           return refuse?.bind;
         },
       };
@@ -166,7 +171,7 @@ describe("the pack routes", () => {
       const { routes, calls } = setup({ checkout });
       const res = await routes.cc("generatePack", post(reservation, { "x-kasor-holder": "h1" }));
       expect(res.status).toBe(200);
-      expect(seen).toEqual([`before ${SESSION} pokemon_25`, `bind ${SESSION} p1`]);
+      expect(seen).toEqual([`before ${SESSION} pokemon_25 Ana`, `bind ${SESSION} p1 created pokemon_25`]);
       expect(calls.map((c) => c.method)).toEqual(["reserve"]);
     });
 
@@ -191,6 +196,26 @@ describe("the pack routes", () => {
       expect(await res.json()).not.toHaveProperty("transaction");
       expect(calls.map((c) => c.method)).toEqual(["reserve", "cancel"]);
       expect(calls[1]?.args[0]).toMatchObject({ id: "p1", holder: "h1", network: "devnet" });
+    });
+
+    it("leaves a replayed reservation alone when the session refuses it: an earlier request made it", async () => {
+      const bind = {
+        status: 409,
+        code: "NOT_THIS_CHECKOUT",
+        error: "This reservation was not made for this checkout.",
+      };
+      const { checkout, seen } = gate({ bind });
+      const reserveReply: Reply = {
+        status: 200,
+        body: { transaction: "tx", purchase: { id: "p1" } },
+        replayed: true,
+      };
+      const { routes, calls } = setup({ checkout, reserveReply });
+      const res = await routes.cc("generatePack", post(reservation, { "x-kasor-holder": "h1" }));
+      expect(res.status).toBe(409);
+      expect(await res.json()).not.toHaveProperty("transaction");
+      expect(seen[1]).toBe(`bind ${SESSION} p1 replayed pokemon_25`);
+      expect(calls.map((c) => c.method)).toEqual(["reserve"]);
     });
 
     it("sells no checkout pack on a server whose checkout is off", async () => {
