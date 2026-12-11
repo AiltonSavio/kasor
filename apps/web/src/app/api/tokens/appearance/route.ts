@@ -13,7 +13,11 @@ export async function GET(request: Request) {
   if (!limiter.hit(visitorAddress(request)).ok) return Response.json({}, { status: 429 });
   try {
     const market = (await coins.markets([mint])).get(mint);
-    return Response.json({ name: market?.name || market?.symbol, image: market?.image });
+    return Response.json({
+      symbol: market?.symbol,
+      name: market?.name || market?.symbol,
+      image: market?.image,
+    });
   } catch {
     return Response.json({}, { status: 503 });
   }

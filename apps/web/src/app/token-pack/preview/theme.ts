@@ -73,19 +73,20 @@ export async function decorate(
     ctx.restore();
   }
   const poster = finish === "Poster";
+  const [width, height, centerY] = poster ? [432, 460, 500] : [440, 202, 506];
   ctx.save();
   ctx.beginPath();
-  if (poster) ctx.roundRect(84, 270, 432, 460, 30);
-  else ctx.ellipse(300, 506, 220, 101, 0, 0, Math.PI * 2);
+  if (poster) ctx.roundRect(300 - width / 2, centerY - height / 2, width, height, 30);
+  else ctx.ellipse(300, centerY, width / 2, height / 2, 0, 0, Math.PI * 2);
   ctx.clip();
   ctx.fillStyle = ground;
   ctx.fillRect(0, 250, 600, 500);
   const art = scene ?? (poster ? foil : undefined);
   if (art) {
-    const scale = Math.max(440 / art.width, (poster ? 460 : 202) / art.height);
+    const scale = Math.max(width / art.width, height / art.height);
     const w = art.width * scale,
       h = art.height * scale;
-    ctx.drawImage(art, 300 - w / 2, 506 - h / 2, w, h);
+    ctx.drawImage(art, 300 - w / 2, centerY - h / 2, w, h);
   }
   ctx.restore();
   ctx.strokeStyle = accent;

@@ -57,7 +57,7 @@ try {
         url.pathname === "/api/tokens/appearance" &&
         url.searchParams.get("mint") === mint
       )
-        body = { name: "Moon Club", image: width < 500 ? "/missing-logo.png" : logo };
+        body = { name: "Moon Club", symbol: "MOON", image: width < 500 ? "/missing-logo.png" : logo };
       else if (
         request.method === "GET" &&
         url.pathname === "/api/tokens/appearance" &&
@@ -110,9 +110,12 @@ try {
       "$25",
       "75%",
       "25%",
-      mint,
+      "Sold by Kasor",
+      "$MOON",
     ])
       assert.ok((await read()).text.includes(word), word);
+    assert.equal(await js('document.querySelector("article code").title'),mint);
+    assert.ok(await js('!![...document.querySelectorAll("article button:disabled")].find(b=>b.textContent.includes("Rip · $25"))'));
     if (width > 500) {
       await expectPage('document.querySelector("[name=accent]").value==="#00ff00"');
       await expectPage(`(async()=>{

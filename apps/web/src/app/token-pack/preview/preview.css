@@ -212,7 +212,6 @@
 }
 .studio-preview code {
   font-size: 11px;
-  display: block;
   overflow-wrap: anywhere;
 }
 .studio-stage {
@@ -259,12 +258,34 @@
   width: min(64%, 30svh, 275px);
   filter: drop-shadow(0 20px 32px color-mix(in srgb, var(--theme) 30%, transparent));
 }
-.studio-stage .studio-try {
-  width: min(96%, 480px);
+.studio-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  width: min(100%, 480px);
+  flex-wrap: wrap;
+}
+.studio-actions .studio-try {
+  flex: 1;
+  padding: 5px 8px;
+  --btn-fill-disabled: color-mix(in srgb, var(--theme) 40%, var(--page-ground));
+  --btn-ink-disabled: currentColor;
   --btn-fill: var(--theme);
   --btn-ink: var(--theme-ink);
   min-height: 50px;
-  font-size: 19px;
+  font-size: 17px;
+}
+.studio-try span {
+  font-size: 12px;
+  padding: 2px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+.studio-preview section .btn {
+  min-height: 32px;
+  font-size: 12px;
+  padding: 4px 8px;
 }
 @media (max-width: 1070px) {
   .studio-grid,
@@ -322,7 +343,7 @@
     gap: 5px;
   }
   .studio-foil {
-    width: clamp(155px, 20svh, 200px);
+    width: clamp(155px, 19svh, 200px);
   }
   .studio-drawer {
     position: fixed;
@@ -336,12 +357,7 @@
     padding: 4px 16px 16px;
     overscroll-behavior: contain;
   }
-  .studio-drawer[data-expanded="false"] {
-    overflow: hidden;
-  }
-  .studio-drawer[data-expanded="false"] .studio-folds {
-    display: none;
-  }
+
   .studio-drawer[data-expanded="true"] {
     max-height: 65svh;
   }

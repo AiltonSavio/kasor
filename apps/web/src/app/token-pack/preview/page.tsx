@@ -4,6 +4,7 @@ import { isAddress } from "@solana/kit";
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/Button";
+import { CopyButton } from "@/components/developers/CopyButton";
 import { PackFace } from "@/components/PackArt";
 import { Rip3D } from "@/components/rip3d/Rip3D";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
@@ -12,7 +13,7 @@ import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
-import { decorate, type Finish, imageAt, ink, logoColor, type PouchDesign } from "./theme";
+import { decorate, type Finish, imageAt, ink, logoColor } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
 import "./preview.css";
@@ -79,16 +80,28 @@ function Draft({ mint }: { mint: string }) {
   if (saved || isPending || !pack) return <p role="status">Loading preview…</p>;
   return <Editor mint={mint} metadata={data} pack={pack} packs={packs ?? []} choose={setCode} />;
 }
-function Terms({ pack, mint }: { pack: Pack; mint: string }) {
+function Terms({ pack, mint, symbol }: { pack: Pack; mint: string; symbol?: string }) {
   return (
     <section>
-      <strong>{pack.name}</strong>
+      <strong>{pack.name}</strong> · Sold by Kasor
       <p>
         Collector Crypt · {pack.category.label} · {formatPrice(pack.price)}
       </p>
       <p>{pack.tiers.map((t) => `${t.key}\u00a0${formatOdds(t.odds)}`).join(" · ")}</p>
       <p>
-        Destination mint <code>{mint}</code>
+        {symbol !== undefined ? (
+          <>
+            {symbol ? `You receive $${symbol}` : "Destination"} ·{" "}
+            <code title={mint}>
+              {mint.slice(0, 4)}…{mint.slice(-4)}
+            </code>{" "}
+            <CopyButton label="Copy mint" text={mint} />
+          </>
+        ) : (
+          <>
+            Destination mint <code>{mint}</code>
+          </>
+        )}
       </p>
       <small>Kasor · Preview · Unofficial community page</small>
     </section>
@@ -183,6 +196,28 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
   const title = plain(name) || fallback;
   const links = social.trim() ? social.trim().split(/\s+/).map(socialLink) : [];
   const mark = logo || token?.logo;
+  const symbol = plain(metadata?.symbol ?? "")
+    .replace(/^\$/, "")
+    .slice(0, 16);
+  const [face, setFace] = useState("");
+  const category = pack.category.label;
+  const base = packArtFor({ price: pack.price, name: pack.name, category });
+  useEffect(() => {
+    let active = true;
+    setFace("");
+    const timer = setTimeout(() => {
+      void decorate(base, { color, title, mark, wrapper, finish, ground })
+        .catch(() => base)
+        .then((url) => {
+          if (active) setFace(url);
+        });
+    }, 80);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [base, color, title, mark, wrapper, finish, ground]);
+
   return (
     <div
       className="studio-grid"
@@ -351,12 +386,10 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
               key={pack.code}
               pack={pack}
               mint={mint}
-              title={title}
+              face={face}
+              base={base}
               color={color}
-              mark={mark}
-              wrapper={wrapper}
-              finish={finish}
-              ground={ground}
+              symbol={symbol}
             />
           </div>
         </article>
@@ -366,29 +399,12 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
 }
 
 const sample = { name: "Glimmer Otter PSA 9", imageUrl: "/slab-glimmer-otter.webp", details: [] };
-type SampleProps = { pack: Pack; mint: string } & PouchDesign;
+type SampleProps = { pack: Pack; mint: string; face: string; base: string; color: string; symbol: string };
 
-function Sample({ pack, mint, title, color, mark, wrapper, finish, ground }: SampleProps) {
-  const [face, setFace] = useState("");
+function Sample({ pack, mint, face, base, color, symbol }: SampleProps) {
   const [step, setStep] = useState<"pack" | "rip" | "card">("pack");
   const dialog = useRef<HTMLDialogElement>(null);
   const category = pack.category.label;
-  const base = packArtFor({ price: pack.price, name: pack.name, category });
-  useEffect(() => {
-    let active = true;
-    setFace("");
-    const timer = setTimeout(() => {
-      void decorate(base, { color, title, mark, wrapper, finish, ground })
-        .catch(() => base)
-        .then((url) => {
-          if (active) setFace(url);
-        });
-    }, 80);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [base, color, title, mark, wrapper, finish, ground]);
   const again = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (step === "card") again.current?.focus();
@@ -403,7 +419,7 @@ function Sample({ pack, mint, title, color, mark, wrapper, finish, ground }: Sam
             <h3>Sample Reveal · {sample.name}</h3>
             <p>No Card was purchased. No tokens were sent.</p>
           </div>
-          <Terms pack={pack} mint={mint} />
+          <Terms pack={pack} mint={mint} symbol={symbol} />
           <Button ref={again} onClick={() => setStep("pack")}>
             Try again
           </Button>
@@ -413,18 +429,22 @@ function Sample({ pack, mint, title, color, mark, wrapper, finish, ground }: Sam
           <div className="studio-foil">
             <PackFace src={face || base} price={pack.price} category={category} />
           </div>
-          <Terms pack={pack} mint={mint} />
-          <Button
-            className="studio-try"
-            variant="primary"
-            disabled={!face}
-            onClick={() => {
-              if (dialog.current) showQuietly(dialog.current);
-              setStep("rip");
-            }}
-          >
-            Try Reveal · {formatPrice(pack.price)}
-          </Button>
+          <Terms pack={pack} mint={mint} symbol={symbol} />
+          <div className="studio-actions">
+            <Button disabled variant="primary" className="studio-try">
+              Rip · {formatPrice(pack.price)} <span>Preview</span>
+            </Button>
+            <Button
+              size="compact"
+              disabled={!face}
+              onClick={() => {
+                if (dialog.current) showQuietly(dialog.current);
+                setStep("rip");
+              }}
+            >
+              Try Reveal
+            </Button>
+          </div>
         </>
       )}
       <dialog className="studio-rip" aria-label="Sample Reveal" ref={dialog} onCancel={() => setStep("pack")}>
