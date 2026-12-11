@@ -1,6 +1,9 @@
 // A stand-in for CoinGecko's API that answers from ticket 110's recordings (2026-12-02): the on-chain shapes were recorded
 // from GeckoTerminal's public API, which CoinGecko's `/onchain` endpoints serve under another path. It records every
 // address asked and the headers sent, and can refuse one plan's key the ways CoinGecko does.
+
+import searchBonk from "../fixtures/coingecko/geckoterminal-search-pools-bonk.json";
+import searchPopcat from "../fixtures/coingecko/geckoterminal-search-pools-popcat.json";
 import infoMihao from "../fixtures/coingecko/geckoterminal-token-info-mihao.json";
 import infoNone from "../fixtures/coingecko/geckoterminal-token-info-none.json";
 import infoSol from "../fixtures/coingecko/geckoterminal-token-info-sol.json";
@@ -67,6 +70,10 @@ function answer(url: URL): Response {
   if (pools?.[1]) {
     const body = POOLS[pools[1]];
     return body ? json(body) : json(poolsNone.body, 404);
+  }
+  if (path === "/onchain/search/pools") {
+    const recorded: Record<string, unknown> = { bonk: searchBonk.body, popcat: searchPopcat.body };
+    return json(recorded[url.searchParams.get("query") ?? ""] ?? { data: [], included: [] });
   }
   if (path === "/simple/price" && url.searchParams.get("ids") === "usd-coin") {
     const usdc = simplePrice.body["usd-coin"] as Record<string, number>;

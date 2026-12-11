@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { createCoinGecko } from "@/server/coingecko";
+import { createTokenPackApi } from "@/server/tokenPack/api";
+import { coinGeckoFake, MINTS, type Refusal } from "./support/coingeckoFake";
+
+// The three addresses the token screens read: a token by its mint, tokens by words, and the Packs for a token.
+const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
+
+function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number } = {}) {
+  const fake = coinGeckoFake(over.refuse ? { pro: over.refuse } : {});
+  const handlers = createTokenPackApi({
+    coingecko:
+      over.keys === false
+        ? undefined
+        : () => createCoinGecko({ keys: { pro: "pro-key-111" }, fetch: fake.fetch, now: () => RECORDED_AT }),
+    routes: async () => ({ kind: "checked", at: RECORDED_AT, upTo: 10_000_000_000n }),
+    packs: async () => [],
+    stock: async () => () => undefined,
+    network: "devnet",
+    now: () => RECORDED_AT,
+    perMinute: over.perMinute ?? 30,
+  });
+  return { handlers, fake };
+}
+
+const get = (path: string, ip = "1.2.3.4") =>
+  new Request(`http://localhost${path}`, { headers: { "x-forwarded-for": ip } });
+
+describe("GET /api/tokens/<mint>", () => {
+  it("answers mihao's identity, kept for a minute by any cache", async () => {
+    const res = await api().handlers.identity(get(`/api/tokens/${MINTS.mihao}`), MINTS.mihao);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(await res.json()).toMatchObject({
+      network: "mainnet",
+      mint: MINTS.mihao,
+      symbol: "mihao",
+      decimals: 6,
+    });
+  });
+
+  it("answers 404 UNKNOWN_TOKEN for a mint CoinGecko lists no market for", async () => {
+    const res = await api().handlers.identity(get(`/api/tokens/${MINTS.unknown}`), MINTS.unknown);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: "UNKNOWN_TOKEN" });
+  });
+
+  it("answers 400 INVALID_MINT for words that are no Solana address, asking CoinGecko nothing", async () => {
+    const { handlers, fake } = api();
+    const res = await handlers.identity(get("/api/tokens/FROG"), "FROG");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ code: "INVALID_MINT", error: "That is not a Solana token address." });
+    expect(fake.asked).toEqual([]);
+  });
+
+  it("answers 503 PRICES_UNAVAILABLE when CoinGecko can't be read, and when the server has no key", async () => {
+    for (const handlers of [api({ refuse: "down" }).handlers, api({ keys: false }).handlers]) {
+      const res = await handlers.identity(get(`/api/tokens/${MINTS.mihao}`), MINTS.mihao);
+      expect(res.status).toBe(503);
+      expect(await res.json()).toMatchObject({ code: "PRICES_UNAVAILABLE" });
+    }
+  });
+});
+
+describe("GET /api/tokens/find", () => {
+  it("answers the matches for the words, never stored by a cache", async () => {
+    const res = await api().handlers.find(get("/api/tokens/find?q=bonk"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = await res.json();
+    expect(body.tokens[0]).toMatchObject({ chain: "Solana", symbol: "Bonk", supported: true });
+  });
+
+  it("refuses words longer than a name could be", async () => {
+    const res = await api().handlers.find(get(`/api/tokens/find?q=${"a".repeat(65)}`));
+    expect(res.status).toBe(400);
+  });
+
+  it("refuses a visitor past the limit, telling them when to come back", async () => {
+    const { handlers } = api({ perMinute: 2 });
+    await handlers.find(get("/api/tokens/find?q=bonk"));
+    await handlers.find(get("/api/tokens/find?q=bonk"));
+    const third = await handlers.find(get("/api/tokens/find?q=bonk"));
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBe("60");
+    expect((await handlers.find(get("/api/tokens/find?q=bonk", "5.6.7.8"))).status).toBe(200);
+  });
+});
+
+describe("GET /api/tokens/<mint>/packs", () => {
+  it("answers the report with its amounts as text, never stored by a cache", async () => {
+    const res = await api().handlers.packs(get(`/api/tokens/${MINTS.mihao}/packs`), MINTS.mihao);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toMatchObject({ token: { symbol: "mihao" }, packs: [], swapsLive: false });
+  });
+
+  it("answers 404 UNKNOWN_TOKEN for an unknown mint", async () => {
+    const res = await api().handlers.packs(get(`/api/tokens/${MINTS.unknown}/packs`), MINTS.unknown);
+    expect(res.status).toBe(404);
+  });
+});

@@ -40,6 +40,8 @@ export type Route =
   | { name: "predictions" }
   | { name: "positions" }
   | { name: "market"; market: string }
+  | { name: "tokens" }
+  | { name: "token"; mint: string }
   | { name: "unknown" };
 
 export function parseRoute(path: string): Route {
@@ -64,6 +66,8 @@ export function parseRoute(path: string): Route {
     return { name: "split-pack", code: second };
   if (first === "packs" && second && third === "pack-or-pump" && parts.length === 3)
     return { name: "pack-or-pump", code: second };
+  if (first === "tokens" && parts.length === 1) return { name: "tokens" };
+  if (first === "tokens" && second && parts.length === 2) return { name: "token", mint: second };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
   if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
     return { name: "bet", card: second, loanNumber: BigInt(third) };

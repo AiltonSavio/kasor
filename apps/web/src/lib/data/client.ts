@@ -51,6 +51,10 @@ export const SHOWN_FOR = {
   buybackWaiting: 2000,
   /** Pack or Pump's board: its job rewrites it every few minutes. */
   packOrPump: 5 * 60_000,
+  /** A token's Packs: the server judges them on prices and routes at most a minute old (`TOKEN_PACK_LIMITS.freshMs`). */
+  tokenPacks: 60_000,
+  /** Tokens found by name: CoinGecko's search, which the server keeps a minute. */
+  tokenFind: 60_000,
 } as const;
 
 /** One client per page in the browser, one per request on the server. */

@@ -12470,3 +12470,262 @@ html[data-hide~="predictions"] .home-markets {
     font-size: 15px;
   }
 }
+
+/* A token's Packs (`/tokens`, `/tokens/<mint>`): find a token, then each Pack Available, Limited or Unavailable. */
+.tk-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tk-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 400;
+}
+
+.tk-main {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 560px);
+  margin: 8px auto 0;
+  padding-bottom: 24px;
+}
+
+.tk-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tk-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tk-token,
+.tk-problem-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+}
+
+.tk-token-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tk-logo {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--charcoal);
+  object-fit: cover;
+}
+
+.tk-name {
+  margin: 0;
+  font-size: 20px;
+}
+
+.tk-mint {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tk-mint code,
+.tk-found-mint {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.tk-share {
+  display: grid;
+  gap: 4px;
+}
+
+.tk-share input,
+.tk-find input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-button);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+
+.tk-sides {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.tk-side-title {
+  font-weight: 600;
+}
+
+.tk-side-note {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tk-note,
+.tk-empty,
+.tk-checked {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tk-problem {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--oxblood);
+  color: var(--oxblood-ink);
+  font-size: 14px;
+}
+
+.tk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tk-packs,
+.tk-found {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-pack {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+}
+
+.tk-pack-name {
+  font-weight: 600;
+}
+
+.tk-pack-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.tk-state {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tk-pack[data-state="available"] .tk-state {
+  color: var(--profit);
+}
+
+.tk-pack[data-state="limited"] .tk-state {
+  color: var(--brass-pale);
+}
+
+.tk-pack[data-state="unavailable"] .tk-state {
+  color: var(--oxblood-ink);
+}
+
+.tk-reason {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tk-checked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-find {
+  display: grid;
+  gap: 6px;
+}
+
+.tk-find-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.tk-found-row {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tk-found-row .tk-logo {
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+}
+
+.tk-found-row > :not(.tk-logo) {
+  grid-column: 2;
+}
+
+.tk-found-row[aria-disabled="true"] {
+  opacity: 0.7;
+}
+
+a.tk-found-row:focus-visible,
+.tk-link:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.tk-link {
+  justify-self: start;
+  color: var(--brass-pale);
+}
+
+.tk-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+fieldset.tk-filters {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}

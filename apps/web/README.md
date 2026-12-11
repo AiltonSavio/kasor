@@ -238,6 +238,60 @@ Demo plan, a new token) is judged without: its rule passes. The exact slip comes
 that show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
 
+## A token's Packs
+
+A Player who wants a Solana token finds it on `/tokens` (by name, ticker or a pasted mint) and opens `/tokens/<mint>`: the
+Packs they could open for it, each **Available**, **Limited** or **Unavailable** with its reason. The link names the full
+mint, never a ticker, so a copied link opens the same token. Nothing on these screens is bought or swapped, and no wallet
+is read.
+
+- `GET /api/tokens/find?q=<words or mint>`: CoinGecko's pool search (`/onchain/search/pools`, first page, kept a minute),
+  every token whose name or ticker holds the words, on any network. Solana's come first and only they link to their
+  Packs; a token of the same name on another network says where it is. Tokens CoinGecko lists as a coin
+  (`coingecko_coin_id`) come before those it does not, then the money in the pools found: a copycat's pool can claim
+  hundreds of millions. A pasted mint is looked up directly.
+- `GET /api/tokens/<mint>`: the token's identity (`TokenIdentity` in `src/lib/tokenPack/token.ts`), kept a minute by any
+  cache; `404 UNKNOWN_TOKEN` when CoinGecko lists no market at that address, `400 INVALID_MINT` for words that are no
+  address.
+- `GET /api/tokens/<mint>/packs`: every Pack of the screens' list judged by `packEligibility`
+  (`src/server/tokenPack/eligibility.ts`). Purchases ask the same rule through `tokenPackEligibility.forPack(mint, code)`
+  and `.anyOpen(mint)` in `src/server/tokenPack/runtime.ts`, on the same caches.
+
+The three answer `503 PRICES_UNAVAILABLE` when CoinGecko can't be read or the server has no key, and share one limit of 30
+asks a minute from one address.
+
+**How a pair is judged**, the first rule that fails deciding:
+
+| Rule | Verdict |
+|---|---|
+| CoinGecko prices the token, read under a minute ago | Unavailable ("try again") |
+| Somebody traded it in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
+| CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
+| Every tier the Pack can pull has stock | Unavailable: the Pack is empty |
+| Kasor has a stock reading of the Pack that counts every pullable tier and gives its stated value within 2% (Pack Split's `EV_TOLERANCE`) | Unavailable: being read again |
+| The destination is USDC | Available: the sale pays USDC, nothing is swapped |
+| Jupiter answered (not 429 or 5xx) and its routes were quoted under a minute ago | Unavailable ("try again") |
+| The route's price for the smallest size, before its own impact, is within 5% of CoinGecko's | Unavailable: one of the two is wrong |
+| The Pack's own price buys the token within the impact limit | Unavailable |
+| Every sale the Pack can give, up to its largest tier's top Buyback Price, buys the token moving its price at most 5% (`THRESHOLDS.maxImpact`, Jupiter's `priceImpactPct`) | Limited: the sales above the largest that passes, their chance (the odds of every tier whose top is above it) and what the Player keeps instead: the Card, or its USDC |
+| Otherwise | Available |
+
+No limit is new: the minute is CoinGecko's own market cache, 5% is the most a swap may move a token's price when paying with
+it, 2% is the tolerance Pack Split prices stock by, and 24 hours is Pack or Pump's stopped coin. Each is tested on both
+sides in `test/token-pack-eligibility.test.ts` and `test/token-pack-routes.test.ts`, with a shallow market that quotes
+$170 and fails at $510.
+
+**Quotes are bounded.** The sizes checked are every listed Pack's price and each pullable tier's top Buyback Price (tier
+top times the machine's buyback share), sorted and deduplicated. `createRouteReader` (`src/server/tokenPack/routes.ts`)
+quotes the smallest, then binary-searches for the largest that passes (a larger buy never moves the price less): one
+quote and one per halving of the sizes, never more than 12. Each quote is kept a minute, a check two Players start at
+once is shared, and a busy answer is never kept. Jupiter's free API (`lite-api.jup.ag`) is asked from the server, with no
+wallet, so no Player's quote is ever sent anywhere.
+
+**Devnet** has no swap market: the routes and prices are mainnet's, judged against devnet's Packs, and the report says
+`swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
+carry CoinGecko's lockup, as below.
+
 ## Pack or Pump (ticket 178)
 
 What $25 did in a pack beside what $25 did in new Solana coins, on its own screen (`/packs/<code>/pack-or-pump`, opened by

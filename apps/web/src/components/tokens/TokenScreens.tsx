@@ -1,0 +1,114 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { type ReactNode, useEffect, useState } from "react";
+import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
+import { HOME } from "@/lib/routes";
+import { type PackFilter, TOKENS, tokenPath } from "@/lib/tokenPack/view";
+import { Button } from "../Button";
+import { IntentLink } from "../IntentLink";
+import { SiteHeader } from "../SiteHeader";
+import { TokenFindView } from "./TokenFindView";
+import { TokenPacksView } from "./TokenPacksView";
+
+function Frame({
+  back,
+  backLabel,
+  title,
+  children,
+}: {
+  back: string;
+  backLabel: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="page tk-page">
+      <SiteHeader />
+      <div className="pack-page-bar tk-head">
+        <IntentLink href={back} className="back-arrow" aria-label={backLabel}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+        </IntentLink>
+        <h1 className="tk-title">{title}</h1>
+      </div>
+      <main className="tk-main">{children}</main>
+    </div>
+  );
+}
+
+const messageOf = (error: unknown) =>
+  error instanceof TokenReadError ? error.message : "This can't be read right now. Try again.";
+
+/** Find a token by name, ticker or mint. The words stay in the address (`?q=`), so a search can be shared too. */
+export function TokenFindScreen() {
+  const router = useRouter();
+  const query = useSearchParams().get("q") ?? "";
+  const found = useFoundTokens(query);
+  return (
+    <Frame back={HOME} backLabel="Back to the Packs" title="Open a Pack for a token">
+      <TokenFindView
+        query={query}
+        report={found.data}
+        error={found.isError ? messageOf(found.error) : undefined}
+        onQuery={(words) =>
+          router.replace(words.trim() ? `${TOKENS}?q=${encodeURIComponent(words.trim())}` : TOKENS)
+        }
+      />
+    </Frame>
+  );
+}
+
+/** The Packs for one token, opened from search or from a shared link. */
+export function TokenPacksScreen({ mint }: { mint: string }) {
+  const read = useTokenPacks(mint);
+  const [filter, setFilter] = useState<PackFilter>({});
+  const [shareUrl, setShareUrl] = useState(tokenPath(mint));
+  useEffect(() => setShareUrl(`${window.location.origin}${tokenPath(mint)}`), [mint]);
+  const title = read.data ? `Packs for ${read.data.token.symbol}` : "Packs for a token";
+  return (
+    <Frame back={TOKENS} backLabel="Find another token" title={title}>
+      {read.data ? (
+        <TokenPacksView
+          report={read.data}
+          filter={filter}
+          onFilter={(change) => setFilter((f) => ({ ...f, ...change }))}
+          onRefresh={() => void read.refetch()}
+          refreshing={read.isFetching}
+          shareUrl={shareUrl}
+        />
+      ) : read.isError ? (
+        <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
+      ) : (
+        <p className="tk-note" role="status">
+          Checking the Packs and swap routes for this token…
+        </p>
+      )}
+    </Frame>
+  );
+}
+
+function TokenReadProblem({ mint, error, onRetry }: { mint: string; error: unknown; onRetry: () => void }) {
+  const lasting =
+    error instanceof TokenReadError && (error.code === "UNKNOWN_TOKEN" || error.code === "INVALID_MINT");
+  return (
+    <section className="tk-problem-box">
+      <p className="tk-problem" role="alert">
+        {messageOf(error)}
+      </p>
+      <p className="tk-mint">
+        <span className="tk-label">Address</span> <code>{mint}</code>
+      </p>
+      {lasting ? (
+        <IntentLink href={`${TOKENS}?q=${encodeURIComponent(mint)}`} className="tk-link">
+          Find the token by its name
+        </IntentLink>
+      ) : (
+        <Button size="compact" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </section>
+  );
+}

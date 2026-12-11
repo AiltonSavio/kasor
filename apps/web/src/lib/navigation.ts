@@ -18,6 +18,8 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   "split-pack": "packs",
   "pack-or-pump": "packs",
   split: "packs",
+  tokens: "packs",
+  token: "packs",
   predictions: "predictions",
   positions: "predictions",
   market: "predictions",

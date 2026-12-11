@@ -1,6 +1,11 @@
 export type Market = {
   symbol: string;
+  name?: string;
   priceUsd: number;
+  /** Money traded in it across its pools in the last 24 hours. */
+  volume24hUsd?: number;
+  /** CoinGecko lists it as a coin (`coingecko_coin_id`), not only as a token in a pool. */
+  listed?: boolean;
   reserveUsd: number;
   image?: string;
   /** The mint's decimals, as CoinGecko lists them. */
@@ -92,7 +97,12 @@ export function needsSafetyRead(input: VerdictInput): boolean {
   );
 }
 
-export function safetyProblem(safety: SafetyCheck | undefined, now: number): string | undefined {
+/** `use`: whether the Player pays with the token or receives it, which only the trust score's sentence names. */
+export function safetyProblem(
+  safety: SafetyCheck | undefined,
+  now: number,
+  use: "pay" | "receive" = "pay",
+): string | undefined {
   if (safety === undefined || safety === "unread")
     return "Its safety checks could not be read. Try again shortly.";
   if (safety === "skipped")
@@ -110,7 +120,7 @@ export function safetyProblem(safety: SafetyCheck | undefined, now: number): str
   if (safety.freezeAuthority && !trusted)
     return "Its creator can freeze it, so it could be stuck in your wallet.";
   if (safety.trustScore !== undefined && safety.trustScore < THRESHOLDS.minTrustScore)
-    return `CoinGecko scores its trust ${Math.round(safety.trustScore)} of 100: too low to pay with.`;
+    return `CoinGecko scores its trust ${Math.round(safety.trustScore)} of 100: too low to ${use === "pay" ? "pay with" : "swap into"}.`;
   if (safety.holders !== undefined && safety.holders < THRESHOLDS.minHolders)
     return `Only ${safety.holders.toLocaleString("en-US")} wallets hold it: too few for a fair price.`;
   return undefined;

@@ -1,0 +1,92 @@
+// The token screens' three addresses: `GET /api/tokens/<mint>`, `GET /api/tokens/find?q=` and
+// `GET /api/tokens/<mint>/packs`. Wallets never reach them: every answer is about a token and the Packs, so it can be
+// shared, and the identity is kept by any cache for a minute.
+
+import { isAddress } from "@solana/kit";
+import { type CoinGecko, CoinGeckoUnavailable } from "../coingecko";
+import { createLimiter, limitMessage } from "../limiter";
+import { visitorAddress } from "../visitor";
+import { findTokens, readIdentity, readTokenPacks, type TokenPackDeps } from "./read";
+
+const MAX_QUERY = 64;
+
+type Deps = Omit<TokenPackDeps, "coingecko"> & {
+  /** Undefined when the server has no CoinGecko key. */
+  coingecko: (() => CoinGecko) | undefined;
+  perMinute?: number;
+};
+
+const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(
+    JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
+    {
+      status,
+      headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
+    },
+  );
+
+const UNAVAILABLE = () =>
+  reply(503, {
+    code: "PRICES_UNAVAILABLE",
+    error: "Token prices can't be read right now. Try again in a minute.",
+  });
+const UNKNOWN = () =>
+  reply(404, {
+    code: "UNKNOWN_TOKEN",
+    error:
+      "CoinGecko lists no Solana token at this address. Check you copied the token's mint, not a wallet or a pool.",
+  });
+const INVALID = () => reply(400, { code: "INVALID_MINT", error: "That is not a Solana token address." });
+
+export function createTokenPackApi(deps: Deps) {
+  const limiter = createLimiter({ windowMs: 60_000, max: deps.perMinute ?? 30, now: deps.now });
+  let coingecko: CoinGecko | undefined;
+
+  async function answer(
+    request: Request,
+    work: (full: TokenPackDeps) => Promise<Response>,
+  ): Promise<Response> {
+    const hit = limiter.hit(visitorAddress(request));
+    if (!hit.ok)
+      return reply(
+        429,
+        { code: "TOO_MANY", error: limitMessage(hit.retryAfterSecs) },
+        { "retry-after": String(hit.retryAfterSecs) },
+      );
+    if (!deps.coingecko) return UNAVAILABLE();
+    coingecko ??= deps.coingecko();
+    try {
+      return await work({ ...deps, coingecko });
+    } catch (e) {
+      if (e instanceof CoinGeckoUnavailable) return UNAVAILABLE();
+      throw e;
+    }
+  }
+
+  return {
+    identity(request: Request, mint: string): Promise<Response> {
+      if (!isAddress(mint)) return Promise.resolve(INVALID());
+      return answer(request, async (full) => {
+        const identity = await readIdentity(mint, full);
+        return identity ? reply(200, identity, { "cache-control": "public, max-age=60" }) : UNKNOWN();
+      });
+    },
+
+    find(request: Request): Promise<Response> {
+      const q = new URL(request.url).searchParams.get("q") ?? "";
+      if (q.length > MAX_QUERY)
+        return Promise.resolve(
+          reply(400, { code: "TOO_LONG", error: "Type a token's name, ticker or mint." }),
+        );
+      return answer(request, async (full) => reply(200, await findTokens(q, full)));
+    },
+
+    packs(request: Request, mint: string): Promise<Response> {
+      if (!isAddress(mint)) return Promise.resolve(INVALID());
+      return answer(request, async (full) => {
+        const report = await readTokenPacks(mint, full);
+        return report ? reply(200, report) : UNKNOWN();
+      });
+    },
+  };
+}
