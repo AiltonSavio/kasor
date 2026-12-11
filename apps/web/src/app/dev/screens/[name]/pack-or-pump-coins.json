@@ -5,37 +5,163 @@
       "mint": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
       "symbol": "Punch",
       "name": "パンチ",
-      "image": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738"
+      "image": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738",
+      "range": {
+        "state": "measured",
+        "coin": {
+          "mint": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+          "symbol": "Punch",
+          "name": "パンチ",
+          "image": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738"
+        },
+        "pool": {
+          "address": "A6KHMiFzn9AM7VKBtVP4fZNY9bCo2jP63R9dphaW1vrq",
+          "name": "Punch / SOL",
+          "dex": "pumpswap"
+        },
+        "worst": 0.4543663050385604,
+        "typical": 0.9954157444553616,
+        "best": 30.28187510284756,
+        "holds": 648,
+        "hours": 720,
+        "fromSec": 1794416400,
+        "toSec": 1797004800
+      }
     },
     {
-      "mint": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
-      "symbol": "TWO",
-      "name": "TwoStrangers",
-      "image": "https://coin-images.coingecko.com/coins/images/102180636/large/sje2wjw2pf30losm0bzis3h7mwup.?1796870949"
+      "mint": "6SjiDj8z9BrMdUCiYAYbJ4pqGM2ofpgWpKd8fuTG1qu8",
+      "symbol": "Poppy",
+      "name": "Justice For Poppy",
+      "image": "https://coin-images.coingecko.com/coins/images/102180577/large/hkm10wz4mnqv77iqnqjk7n7iz0kz.?1796735867",
+      "range": {
+        "state": "measured",
+        "coin": {
+          "mint": "6SjiDj8z9BrMdUCiYAYbJ4pqGM2ofpgWpKd8fuTG1qu8",
+          "symbol": "Poppy",
+          "name": "Justice For Poppy",
+          "image": "https://coin-images.coingecko.com/coins/images/102180577/large/hkm10wz4mnqv77iqnqjk7n7iz0kz.?1796735867"
+        },
+        "pool": {
+          "address": "GR2Fb1RPzX6xqwFEx1TF3hNAuckDhxvG21Vqf2yNz5JL",
+          "name": "Poppy / SOL",
+          "dex": "pumpswap"
+        },
+        "worst": 0.3470365916827594,
+        "typical": 1.253939637983493,
+        "best": 2.42565870813647,
+        "holds": 25,
+        "hours": 97,
+        "fromSec": 1796659200,
+        "toSec": 1797004800
+      }
     },
     {
-      "mint": "A3H3i6NApqJhuW17dXV6jdfKcJPmrRdz9dyAufWBXqnD",
-      "symbol": "bob",
-      "name": "bob",
-      "image": "https://assets.geckoterminal.com/3sz37qqzqkcl4p8fl4doqul03tph"
+      "mint": "GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH",
+      "symbol": "ETCHY",
+      "name": "Etchy",
+      "image": "https://coin-images.coingecko.com/coins/images/102180579/large/kj31kwy7ksmwi31rgv3zz12nn7b2.?1796736466",
+      "range": {
+        "state": "measured",
+        "coin": {
+          "mint": "GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH",
+          "symbol": "ETCHY",
+          "name": "Etchy",
+          "image": "https://coin-images.coingecko.com/coins/images/102180579/large/kj31kwy7ksmwi31rgv3zz12nn7b2.?1796736466"
+        },
+        "pool": {
+          "address": "3AVWFgZ2urZH62b7Lh7nSGjgymrmdb8N9LELvJ6vDmoN",
+          "name": "ETCHY / SOL",
+          "dex": "meteora"
+        },
+        "worst": 0.9688101447362187,
+        "typical": 1,
+        "best": 4.953052655486564,
+        "holds": 428,
+        "hours": 500,
+        "fromSec": 1795208400,
+        "toSec": 1797004800
+      }
     },
     {
-      "mint": "HrXVHg2C2ckdaKtVL9N1Ls8BjTi5v9gkV4XhXErcETCH",
-      "symbol": "MOONCAT",
-      "name": "MOONCAT",
-      "image": "https://assets.geckoterminal.com/8xe85ub5rkyoua8stvci080tz52d"
+      "mint": "8Jx8AAHj86wbQgUTjGuj6GTTL5Ps3cqxKRTvpaJApump",
+      "symbol": "PENGUIN",
+      "name": "Nietzschean Penguin",
+      "image": "https://coin-images.coingecko.com/coins/images/71738/large/pxj105e7lnk78m1rao0mub8oosl3.?1769124404",
+      "range": {
+        "state": "measured",
+        "coin": {
+          "mint": "8Jx8AAHj86wbQgUTjGuj6GTTL5Ps3cqxKRTvpaJApump",
+          "symbol": "PENGUIN",
+          "name": "Nietzschean Penguin",
+          "image": "https://coin-images.coingecko.com/coins/images/71738/large/pxj105e7lnk78m1rao0mub8oosl3.?1769124404"
+        },
+        "pool": {
+          "address": "DRAf8QxQY86h7yeHdo9GytXAF6GoTTT8oZjknwXV6dCS",
+          "name": "PENGUIN / SOL",
+          "dex": "pumpswap"
+        },
+        "worst": 0.6927592017992075,
+        "typical": 0.9479597021206645,
+        "best": 2.7829772350235253,
+        "holds": 648,
+        "hours": 720,
+        "fromSec": 1794416400,
+        "toSec": 1797004800
+      }
     },
     {
-      "mint": "A5uLjxNRJEJeR7gUGYGJJePXkFC6Wijq7neJnh3s5AaL",
-      "symbol": "QEPE",
-      "name": "Quantum Pepe",
-      "image": "https://coin-images.coingecko.com/coins/images/102180650/large/sw0fw9thlxak2tzzevt84bio2smz.?1796974878"
+      "mint": "GVzhPxhxLNBvV7jQJBBa5RvzGexxm6PxcE2NGohLpump",
+      "symbol": "FUNNY",
+      "name": "Funny Money",
+      "image": "https://coin-images.coingecko.com/coins/images/102180551/large/funny-200.png?1796490263",
+      "range": {
+        "state": "measured",
+        "coin": {
+          "mint": "GVzhPxhxLNBvV7jQJBBa5RvzGexxm6PxcE2NGohLpump",
+          "symbol": "FUNNY",
+          "name": "Funny Money",
+          "image": "https://coin-images.coingecko.com/coins/images/102180551/large/funny-200.png?1796490263"
+        },
+        "pool": {
+          "address": "DNbigxWkHfPoV3e2VXgdAFD1vNHu1tkhNB7qBxYAUFgc",
+          "name": "FUNNY / SOL",
+          "dex": "pumpswap"
+        },
+        "worst": 0.7644826223027035,
+        "typical": 1.309113819797917,
+        "best": 3.252088927303151,
+        "holds": 170,
+        "hours": 242,
+        "fromSec": 1796137200,
+        "toSec": 1797004800
+      }
     },
     {
-      "mint": "4y9vKsAbgB4nZNQ8s2QxWm5BVN4hPexvhAFK56UPpump",
-      "symbol": "BITPE",
-      "name": "Bitcoin Pepe",
-      "image": "https://assets.geckoterminal.com/pkqjkzgi4vl3wwyfsjvjijsldzn6"
+      "mint": "5kqi4kDq56H9UfHq14jXtmy189zpyxaYdXCQ4qHvDtHW",
+      "symbol": "CoT",
+      "name": "CoT",
+      "image": "https://coin-images.coingecko.com/coins/images/102180371/large/cot-logo.png?1795262960",
+      "range": {
+        "state": "measured",
+        "coin": {
+          "mint": "5kqi4kDq56H9UfHq14jXtmy189zpyxaYdXCQ4qHvDtHW",
+          "symbol": "CoT",
+          "name": "CoT",
+          "image": "https://coin-images.coingecko.com/coins/images/102180371/large/cot-logo.png?1795262960"
+        },
+        "pool": {
+          "address": "9rJezwX6hSnWFgkqtn7sr9nE2ubsz4xEMXnoeFbRrWE9",
+          "name": "CoT / SOL",
+          "dex": "pumpswap"
+        },
+        "worst": 0.6801614684068824,
+        "typical": 0.9689143190478937,
+        "best": 3.645052353004751,
+        "holds": 427,
+        "hours": 499,
+        "fromSec": 1795212000,
+        "toSec": 1797004800
+      }
     }
   ],
   "ranges": {

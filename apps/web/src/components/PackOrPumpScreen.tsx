@@ -10,6 +10,7 @@ import {
   BOTH_ARE_BETS,
   type BoardView,
   biggestBand,
+  type ChipCoin,
   COIN_WORDS,
   type Coin,
   type CoinRangeView,
@@ -46,8 +47,8 @@ export type PackOrPumpRip = {
 /** One coin against the pack: the chosen mint (from `?coin=`), the trending chips and the coin's range. */
 export type CoinChoice = {
   coin: string | undefined;
-  /** Undefined while read. */
-  trending: Coin[] | undefined;
+  /** Undefined while read: the coins trending on Solana that can be measured, each with its range. */
+  trending: ChipCoin[] | undefined;
   /** Undefined while read, or with no coin chosen. */
   range: CoinRangeView | undefined;
   /** Moves the comparison to a pack and a coin (none: this week's launches) without loading the screen again. */
@@ -132,6 +133,7 @@ export function PackOrPumpScreen({
           </div>
         )}
         <CoinPicker code={code} choice={choice} />
+        <CoinTable code={code} pack={pack} view={view} choice={choice} rip={rip} />
         {choice.coin ? (
           <RangeLedger pack={pack} view={view} range={choice.range} />
         ) : (
@@ -270,6 +272,168 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+type Ratios = { worst?: number; typical?: number; best?: number };
+
+/** Where a dollar figure sits on a row's strip: the bars' log scale, so every row reads against the others. */
+const stripAt = (dollars: number | undefined, top: number) =>
+  dollars === undefined ? undefined : `${(barShare(dollars, top) * 100).toFixed(2)}%`;
+
+/** One row's range: a line from its worst to its best, a dot at its typical, the price paid marked, one scale. */
+function Strip({
+  ratios,
+  price,
+  top,
+  of,
+}: {
+  ratios: Ratios;
+  price: number;
+  top: number;
+  of: "pack" | "coins";
+}) {
+  const at = (ratio: number | undefined) => stripAt(ratio === undefined ? undefined : ratio * price, top);
+  const from = at(ratios.worst);
+  const to = at(ratios.best);
+  const dot = at(ratios.typical);
+  return (
+    <span className={`pop-strip ${of}`} aria-hidden="true">
+      <span className="pop-strip-paid" style={{ left: stripAt(price, top) }} />
+      {from && to ? (
+        <span className="pop-strip-span" style={{ left: from, width: `calc(${to} - ${from})` }} />
+      ) : null}
+      {dot ? <span className="pop-strip-dot" style={{ left: dot }} /> : null}
+    </span>
+  );
+}
+
+const FIGURES = ["worst", "typical", "best"] as const;
+
+/**
+ * A laptop's view: the pack and every coin offered, each with what its price came back as at worst, typically and at
+ * best, on one scale. A coin's row is the link that compares it further, under the table.
+ */
+function CoinTable({
+  code,
+  pack,
+  view,
+  choice,
+  rip,
+}: {
+  code: string;
+  pack: Pack | undefined;
+  view: BoardView | undefined;
+  choice: CoinChoice;
+  rip: PackOrPumpRip;
+}) {
+  const price = pack?.price ?? 25;
+  const side: PackSide | undefined = pack && view ? view.packs[pack.code] : undefined;
+  const { coin, range, trending } = choice;
+  const pasted: ChipCoin[] =
+    coin && range?.state === "measured" && !trending?.some((c) => c.mint === coin)
+      ? [{ ...range.coin, range }]
+      : [];
+  const coins = [...pasted, ...(trending ?? [])];
+  const packRatios: Ratios = { worst: side?.worst, typical: side?.typical, best: side?.best };
+  const top = Math.max(price, ...[side?.best ?? 0, ...coins.map((c) => c.range.best)].map((r) => r * price));
+
+  return (
+    <section className="pop-table" aria-label={`$${price} in this pack and in each coin`}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="visually-hidden">${price} in</span>
+            </th>
+            <th scope="col">Worst</th>
+            <th scope="col">Typical</th>
+            <th scope="col">Best</th>
+            <th scope="col">
+              <span className="visually-hidden">From worst to best</span>
+            </th>
+            <td />
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="pop-table-pack">
+            <th scope="row">
+              {pack ? (
+                <span className="pop-table-name">
+                  <span className="pop-table-art" aria-hidden="true">
+                    <PackArt pack={pack} accent={accentFor(pack.price)} />
+                  </span>
+                  ${price} {pack.name}
+                </span>
+              ) : (
+                <SkLine width="10em" />
+              )}
+            </th>
+            {FIGURES.map((key) => {
+              const ratio = packRatios[key];
+              return (
+                <td key={key} className="pop-table-fig of-pack">
+                  {ratio !== undefined ? dollarsBack(ratio, price) : view ? "–" : <SkLine width="3em" />}
+                </td>
+              );
+            })}
+            <td className="pop-table-strip">
+              <Strip ratios={packRatios} price={price} top={top} of="pack" />
+            </td>
+            <td className="pop-table-act">
+              <Button
+                variant="primary"
+                className="rip"
+                sweep
+                disabled={rip.disabled || !pack}
+                onClick={() => pack && rip.onRip(pack)}
+              >
+                {rip.label}
+              </Button>
+            </td>
+          </tr>
+          {trending === undefined
+            ? [1, 2, 3].map((n) => (
+                <tr key={n} className="pop-table-wait">
+                  <th scope="row">
+                    <SkLine width="6em" />
+                  </th>
+                  {FIGURES.map((key) => (
+                    <td key={key} className="pop-table-fig">
+                      <SkLine width="3em" />
+                    </td>
+                  ))}
+                  <td className="pop-table-strip" />
+                  <td />
+                </tr>
+              ))
+            : coins.map((c) => (
+                <tr key={c.mint} className={c.mint === coin ? "is-chosen" : undefined}>
+                  <th scope="row">
+                    <CompareLink
+                      code={code}
+                      coin={c.mint}
+                      choice={choice}
+                      className="pop-table-coin"
+                      current={c.mint === coin}
+                    >
+                      <CoinMark coin={c} />${c.symbol}
+                    </CompareLink>
+                  </th>
+                  {FIGURES.map((key) => (
+                    <td key={key} className="pop-table-fig of-coin">
+                      {dollarsBack(c.range[key], price)}
+                    </td>
+                  ))}
+                  <td className="pop-table-strip">
+                    <Strip ratios={c.range} price={price} top={top} of="coins" />
+                  </td>
+                  <td />
+                </tr>
+              ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
 import { type CoinChoice, PackOrPumpScreen } from "@/components/PackOrPumpScreen";
-import type { BoardView, Coin, CoinRangeView } from "@/lib/packOrPump";
+import type { BoardView, ChipCoin, CoinRangeView } from "@/lib/packOrPump";
 import { categoryOf, type Pack, packName } from "@/lib/packs";
 // A real round of the job on 2026-12-10: coins measured from CoinGecko, packs read from Collector Crypt (read again on
 // 2026-12-11 for their top pull), frozen for the screens.
@@ -8,7 +8,7 @@ import recorded from "./pack-or-pump-board.json";
 import coins from "./pack-or-pump-coins.json";
 
 const stored = recorded as unknown as Exclude<BoardView, { state: "unavailable" }>;
-const trending = coins.trending as Coin[];
+const trending = coins.trending as unknown as ChipCoin[];
 const RANGES: Record<string, { coin: string; range: CoinRangeView }> = {
   "pack-or-pump-coin": {
     coin: "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",

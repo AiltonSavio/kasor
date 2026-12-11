@@ -275,7 +275,10 @@ the line under a pack's actions). Nothing on it is bought or swapped; it only re
   pool open at least 79 hours, at most ten measured (each kept like any range), the first six that are, each answered
   with its range so a chip draws at once. The pack side adds its top pull (`best`). Moving between packs and coins
   changes the address in place (`history.replaceState`), never the screen; with a server up,
-  `BASE_URL=<server> node scripts/check-pack-or-pump-moves.mjs` checks that at 1440x900 and 390x844. On mainnet,
+  `BASE_URL=<server> node scripts/check-pack-or-pump-moves.mjs` checks that at 1440x900 and 390x844. From 1024 px wide
+  the screen sets the pack and every trending coin in one table (`CoinTable`: worst, typical and best for the pack's
+  price, a strip per row on one scale, Rip in the pack's row, a pasted coin that is not trending first among the coins);
+  a coin's row is the link that compares it, and its full comparison follows the table. A phone keeps the chips. On mainnet,
   a compared coin the wallet holds with a "can pay" verdict makes Rip open the token sheet on it, paying the whole pack.
 - **The server** that holds the board answers `GET /api/pack-or-pump` from `PACK_OR_PUMP_FILE`; the Worker passes the route
   to it. The board is dated at CoinGecko's last answer: over 26 hours old it is shown as stale with its date. No board,

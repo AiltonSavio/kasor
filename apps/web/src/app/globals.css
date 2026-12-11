@@ -12630,3 +12630,215 @@ html[data-hide~="predictions"] .home-markets {
     font-size: 15px;
   }
 }
+
+/* A laptop's Pack or Pump: the pack and every coin in one table, the chosen coin compared further under it. */
+.pop-table {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .pop-main {
+    width: min(100%, 1180px);
+    gap: 16px;
+  }
+
+  .pop-coin-picker {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+    align-items: start;
+  }
+
+  .pop-chips {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .pop-chips .pop-chip {
+    gap: 6px;
+    padding: 0 11px;
+    font-size: 14px;
+  }
+
+  .pop-chips .pop-chip-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .pop-address-refused {
+    grid-column: 2;
+  }
+
+  .pop-table {
+    display: block;
+    padding: 6px 16px 10px;
+    border: 1px solid var(--tile-line);
+    border-radius: var(--radius-tile);
+    background: var(--glass);
+  }
+
+  .pop-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pop-table thead th {
+    padding: 10px 12px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: right;
+  }
+
+  .pop-table tbody tr {
+    position: relative;
+    border-top: 1px solid var(--tile-line);
+  }
+
+  .pop-table tbody th {
+    padding: 10px 12px 10px 6px;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .pop-table-name,
+  .pop-table-coin {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--ink);
+    font-size: 16px;
+    text-decoration: none;
+  }
+
+  .pop-table-art {
+    width: 26px;
+  }
+
+  .pop-table-coin .pop-chip-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* The coin's name is the row's link: the whole row answers the pointer. */
+  .pop-table-coin::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+  }
+
+  .pop-table-coin:focus-visible {
+    outline: none;
+  }
+
+  .pop-table-coin:focus-visible::after {
+    outline: 3px solid var(--amber);
+    outline-offset: -3px;
+  }
+
+  .pop-table tbody tr:not(.pop-table-pack, .pop-table-wait):hover {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+
+  .pop-table tbody tr.is-chosen {
+    background: color-mix(in srgb, var(--brass) 10%, transparent);
+    box-shadow: inset 3px 0 0 var(--brass-pale);
+  }
+
+  .pop-table-fig {
+    padding: 10px 12px;
+    font-size: 18px;
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .pop-table-fig.of-pack {
+    color: var(--brass-pale);
+    font-weight: 700;
+  }
+
+  .pop-table-fig.of-coin {
+    color: var(--coin-rose);
+  }
+
+  .pop-table-strip {
+    width: 34%;
+    padding: 10px 16px;
+  }
+
+  .pop-table-act {
+    width: 1%;
+    padding: 8px 0 8px 8px;
+    white-space: nowrap;
+  }
+
+  .pop-table-act .btn.rip {
+    min-width: 180px;
+    margin: 0;
+  }
+
+  .pop-strip {
+    position: relative;
+    display: block;
+    height: 10px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+
+  .pop-strip-paid {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 1px;
+    background: color-mix(in srgb, var(--ink) 30%, transparent);
+  }
+
+  .pop-strip-span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 4px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--coin-rose) 55%, transparent);
+  }
+
+  .pop-strip.pack .pop-strip-span {
+    background: color-mix(in srgb, var(--brass) 60%, transparent);
+  }
+
+  .pop-strip-dot {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--ground);
+    border-radius: 50%;
+    background: var(--coin-rose);
+    transform: translate(-50%, -50%);
+  }
+
+  .pop-strip.pack .pop-strip-dot {
+    background: var(--brass-pale);
+  }
+
+  /* Rip stands in the pack's row: the bar keeps only what it says, in the page's flow. */
+  body:has(.pop-page) {
+    padding-bottom: 0;
+  }
+
+  .pop-page .rip-bar {
+    position: static;
+    padding: 0;
+    background: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pop-page .rip-bar > .btn.rip {
+    display: none;
+  }
+}
