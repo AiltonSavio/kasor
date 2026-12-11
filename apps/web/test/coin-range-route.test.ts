@@ -5,11 +5,19 @@ import { describe, expect, it } from "vitest";
 import { createCoinGecko } from "@/server/coingecko";
 import { createCoinRoutes } from "@/server/coinRangeRoute";
 import { sharedPath } from "../worker/publicCache";
+import hoursCot from "./fixtures/coingecko/coin-range/hours-cot.json";
 import hoursEtchy from "./fixtures/coingecko/coin-range/hours-etchy.json";
+import hoursFunny from "./fixtures/coingecko/coin-range/hours-funny.json";
+import hoursPenguin from "./fixtures/coingecko/coin-range/hours-penguin.json";
+import hoursPoppy from "./fixtures/coingecko/coin-range/hours-poppy.json";
 import hoursPunch from "./fixtures/coingecko/coin-range/hours-punch.json";
 import hoursTwo from "./fixtures/coingecko/coin-range/hours-two.json";
+import tokenCot from "./fixtures/coingecko/coin-range/token-cot.json";
 import tokenEtchy from "./fixtures/coingecko/coin-range/token-etchy.json";
+import tokenFunny from "./fixtures/coingecko/coin-range/token-funny.json";
 import tokenNoPool from "./fixtures/coingecko/coin-range/token-no-pool.json";
+import tokenPenguin from "./fixtures/coingecko/coin-range/token-penguin.json";
+import tokenPoppy from "./fixtures/coingecko/coin-range/token-poppy.json";
 import tokenPunch from "./fixtures/coingecko/coin-range/token-punch.json";
 import tokenTwo from "./fixtures/coingecko/coin-range/token-two.json";
 import tokenUnknown from "./fixtures/coingecko/coin-range/token-unknown.json";
@@ -22,18 +30,30 @@ const COINS = {
   two: "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
   unknown: "6Mv4hEyudmHQNSsPwAsgKd2amDwumto6GMjE1iWpgQX8",
   noPool: "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+  poppy: "6SjiDj8z9BrMdUCiYAYbJ4pqGM2ofpgWpKd8fuTG1qu8",
+  penguin: "8Jx8AAHj86wbQgUTjGuj6GTTL5Ps3cqxKRTvpaJApump",
+  funny: "GVzhPxhxLNBvV7jQJBBa5RvzGexxm6PxcE2NGohLpump",
+  cot: "5kqi4kDq56H9UfHq14jXtmy189zpyxaYdXCQ4qHvDtHW",
 } as const;
 const TOKENS: Record<string, unknown> = {
   [COINS.punch]: tokenPunch,
   [COINS.etchy]: tokenEtchy,
   [COINS.two]: tokenTwo,
   [COINS.noPool]: tokenNoPool,
+  [COINS.poppy]: tokenPoppy,
+  [COINS.penguin]: tokenPenguin,
+  [COINS.funny]: tokenFunny,
+  [COINS.cot]: tokenCot,
 };
 const ETCHY_POOL = "3AVWFgZ2urZH62b7Lh7nSGjgymrmdb8N9LELvJ6vDmoN";
 const HOURS: Record<string, unknown> = {
   A6KHMiFzn9AM7VKBtVP4fZNY9bCo2jP63R9dphaW1vrq: hoursPunch,
   [ETCHY_POOL]: hoursEtchy,
   HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo: hoursTwo,
+  GR2Fb1RPzX6xqwFEx1TF3hNAuckDhxvG21Vqf2yNz5JL: hoursPoppy,
+  DRAf8QxQY86h7yeHdo9GytXAF6GoTTT8oZjknwXV6dCS: hoursPenguin,
+  DNbigxWkHfPoV3e2VXgdAFD1vNHu1tkhNB7qBxYAUFgc: hoursFunny,
+  "9rJezwX6hSnWFgkqtn7sr9nE2ubsz4xEMXnoeFbRrWE9": hoursCot,
 };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -200,10 +220,14 @@ describe("GET /api/coins/trending", () => {
     const body = (await res.json()) as {
       coins: { mint: string; symbol: string; range: { state: string; holds: number } }[];
     };
-    expect(body.coins.map((c) => c.symbol)).toEqual(["Punch", "ETCHY"]);
-    expect(body.coins.map((c) => [c.range.state, c.range.holds])).toEqual([
-      ["measured", 648],
-      ["measured", 428],
+    // Poppy's pool is 97 closed hours old (25 holds), FUNNY's 242 (170), CoT's 499 (427); LDR (58 hours) is left out.
+    expect(body.coins.map((c) => [c.symbol, c.range.state, c.range.holds])).toEqual([
+      ["Punch", "measured", 648],
+      ["Poppy", "measured", 25],
+      ["ETCHY", "measured", 428],
+      ["PENGUIN", "measured", 648],
+      ["FUNNY", "measured", 170],
+      ["CoT", "measured", 427],
     ]);
   });
 

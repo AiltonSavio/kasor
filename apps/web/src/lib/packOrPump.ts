@@ -68,7 +68,7 @@ export function packLine(
   return `What $${pack.price} did: typically ${dollarsBack(side.typical, pack.price)} back in this pack, ${dollarsBack(view.coin.typical, pack.price)} in new coins`;
 }
 
-export type { Coin, CoinRange, SourcePool } from "@/server/packOrPump/coinRange";
+export type { ChipCoin, Coin, CoinRange, SourcePool } from "@/server/packOrPump/coinRange";
 /** A coin's range as the screen draws it: CoinGecko's answer, or the sentence for a read that was refused. */
 export type CoinRangeView = CoinRange | { state: "failed"; words: string };
 

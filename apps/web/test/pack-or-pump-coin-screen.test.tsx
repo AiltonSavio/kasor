@@ -2,8 +2,10 @@
 // Pack or Pump against one coin, on the fixture screens (CoinGecko's answers of 2026-12-11 through the real routes).
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import coins from "../src/app/dev/screens/[name]/pack-or-pump-coins.json";
 import { PackOrPumpFixture } from "../src/app/dev/screens/[name]/pack-or-pump-fixtures";
 import { PackOrPumpScreen } from "../src/components/PackOrPumpScreen";
+import type { ChipCoin, CoinRangeView } from "../src/lib/packOrPump";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
 let host: HTMLElement;
@@ -29,17 +31,84 @@ it("offers this week's launches first, then one chip per trending coin, each a l
   expect(chips.map((c) => c.textContent)).toEqual([
     "This week's launches",
     "$Punch",
-    "$TWO",
-    "$bob",
-    "$MOONCAT",
-    "$QEPE",
-    "$BITPE",
+    "$Poppy",
+    "$ETCHY",
+    "$PENGUIN",
+    "$FUNNY",
+    "$CoT",
   ]);
   expect(chips[0]?.getAttribute("aria-current")).toBe("page");
   expect(chips[1]?.getAttribute("href")).toBe(
     "/packs/pokemon_25/pack-or-pump?coin=NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
   );
   expect(host.querySelector(".pop-range")).toBeNull();
+});
+
+/** Each row's cells as a screen reader hears them: the pack's art is hidden from it. */
+const heard = (cell: Element) => {
+  const copy = cell.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll("[aria-hidden='true']")) hidden.remove();
+  return copy.textContent?.trim();
+};
+const rows = () =>
+  [...host.querySelectorAll(".pop-table tbody tr")].map((tr) =>
+    [...tr.querySelectorAll("th, td.pop-table-fig")].map(heard),
+  );
+
+// Figures worked out apart from the code, from the recorded hours at 16:05 UTC (each 72-hour hold, closes carried over
+// hours with no trade, the middle of an even count the mean of the two middle holds).
+it("on a laptop, sets the pack and every trending coin in one table: $25's worst, typical and best in each", () => {
+  show("pack-or-pump");
+  expect(rows()).toEqual([
+    ["$25 Pokémon Meadow", "$11.10", "$21.57", "$414.00"],
+    ["$Punch", "$11.36", "$24.89", "$757.05"],
+    ["$Poppy", "$8.68", "$31.35", "$60.64"],
+    ["$ETCHY", "$24.22", "$25.00", "$123.83"],
+    ["$PENGUIN", "$17.32", "$23.70", "$69.57"],
+    ["$FUNNY", "$19.11", "$32.73", "$81.30"],
+    ["$CoT", "$17.00", "$24.22", "$91.13"],
+  ]);
+  // Rip stands in the pack's row; no coin's row is chosen on this week's launches.
+  expect(host.querySelector(".pop-table-pack .btn.rip")?.textContent).toBe("Rip · $25");
+  expect(host.querySelector(".pop-table [aria-current]")).toBeNull();
+});
+
+it("marks the compared coin's row, and each coin's row is the link that compares it further", () => {
+  show("pack-or-pump-coin");
+  const chosen = host.querySelector<HTMLAnchorElement>(".pop-table a[aria-current='page']");
+  expect(chosen?.textContent).toBe("$Punch");
+  const etchy = [...host.querySelectorAll<HTMLAnchorElement>(".pop-table a.pop-table-coin")].find(
+    (a) => a.textContent === "$ETCHY",
+  );
+  expect(etchy?.getAttribute("href")).toBe(
+    "/packs/pokemon_25/pack-or-pump?coin=GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH",
+  );
+  // The full comparison of the chosen coin follows the table.
+  expect(text(".pop-range-fig.of-coin")).toEqual(["$11.36", "$24.89", "$757.05"]);
+});
+
+it("adds a pasted coin that is not trending to the table, first among the coins, when it can be measured", () => {
+  const punch = coins.ranges.coin as CoinRangeView;
+  const etchy = coins.trending.find((c) => c.symbol === "ETCHY") as unknown as ChipCoin;
+  act(() =>
+    root.render(
+      <PackOrPumpScreen
+        code="pokemon_25"
+        pack={undefined}
+        packs={undefined}
+        view={undefined}
+        rip={{ label: "Rip · $25", disabled: false, onRip: () => {} }}
+        choice={{
+          coin: "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+          trending: [etchy],
+          range: punch,
+          onCompare: () => {},
+        }}
+      />,
+    ),
+  );
+  expect(rows().map((r) => r[0])).toEqual(["", "$Punch", "$ETCHY"]);
+  expect(text(".pop-table a[aria-current='page']")).toEqual(["$Punch"]);
 });
 
 it("draws the pack's worst, typical and top pull beside the coin's worst, typical and best three days", () => {
@@ -110,7 +179,7 @@ it("takes a pasted coin address at once, and refuses what is not an address", ()
 
 it("moves to a chip's coin in place on a click, and leaves a click that opens a new tab to the browser", () => {
   const onCompare = vi.fn();
-  const punch = { mint: "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump", symbol: "Punch", name: "Punch" };
+  const punch = coins.trending[0] as unknown as ChipCoin;
   act(() =>
     root.render(
       <PackOrPumpScreen
