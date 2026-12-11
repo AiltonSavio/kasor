@@ -1,6 +1,6 @@
 export type Market = {
-  symbol: string;
   name?: string;
+  symbol: string;
   priceUsd: number;
   /** Money traded in it across its pools in the last 24 hours. */
   volume24hUsd?: number;
