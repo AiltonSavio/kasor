@@ -61,7 +61,7 @@ Every call is made by the server ([`coingecko.ts`](apps/web/src/server/coingecko
 | `/onchain/pools/megafilter` (Analyst) | Pack or Pump: every Solana pool created in a given hour, 73 to 168 hours ago, to find the week's launches |
 | `/onchain/networks/solana/new_pools` | Pack or Pump's own recorder: the newest launches, read once in each hour, so the board keeps filling on the Demo plan |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | Pack or Pump: a coin's hourly candles, for its price at the close of its launch hour and 72 hours later; for one chosen coin, 720 hours of its deepest pool, every three-day hold in them |
-| `/onchain/networks/solana/trending_pools` | Pack or Pump's chips: the coins of Solana's trending pools, one chip per coin, kept ten minutes |
+| `/onchain/networks/solana/trending_pools` | Pack or Pump's chips: the coins of Solana's trending pools old enough to measure, one chip per coin, kept ten minutes |
 | `/onchain/networks/solana/tokens/{address}?include=top_pools` | Pack or Pump against one coin: its name and picture and its deepest pool, the source of its prices |
 | `/onchain/networks/solana/pools/multi/{addresses}` | Pack or Pump's recorder: a new pool's early volume, to keep only launches that traded the floor |
 | `/onchain/networks/solana/tokens/multi/{addresses}` | A token's price, liquidity, decimals and picture: Pack or Pump's "gone" rule (under $1,000 of liquidity left), every token verdict and the checkout's deposit token |
