@@ -40,9 +40,13 @@ try {
       await send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
+    const cancelled = new Set();
+    const replies = [];
+    await send("Network.enable");
     await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
     on(({ method, params }) => {
       if (method === "Runtime.exceptionThrown") unexpected.push(params.exceptionDetails.text);
+      if (method === "Network.loadingFailed" && params.canceled) cancelled.add(params.requestId);
       if (method !== "Fetch.requestPaused") return;
       const { requestId, request } = params;
       const url = new URL(request.url);
@@ -61,11 +65,13 @@ try {
       )
         body = {};
       else unexpected.push(request.method + " " + url.pathname);
-      void send("Fetch.fulfillRequest", {
-        requestId,
-        responseCode: body ? 200 : 403,
-        body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
-      });
+      replies.push(
+        send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: body ? 200 : 403,
+          body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
+        }).catch((error) => ({ error, networkId: params.networkId })),
+      );
     });
     await send("Page.navigate", {
       url: (process.env.BASE_URL ?? "http://localhost:3111") + "/token-pack/preview",
@@ -183,6 +189,12 @@ try {
     await expectPage(
       'document.body.innerText.includes("Community Pack") && !document.body.innerText.includes("Night Market")',
     );
+    // A read cancelled by the page can lose its interception ID before Chromium gets our reply.
+    for (const result of await Promise.all(replies)) {
+      if (!result.error) continue;
+      if (!cancelled.has(result.networkId) || !result.error.message.includes("Invalid InterceptionId"))
+        throw result.error;
+    }
     assert.deepEqual(unexpected, []);
     console.log(width, "PASS identity, odds, uploads, keyboard Reveal and no transactional API requests");
     await close();
