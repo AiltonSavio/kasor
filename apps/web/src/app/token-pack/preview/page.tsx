@@ -2,7 +2,7 @@
 
 import { isAddress } from "@solana/kit";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { PackFace } from "@/components/PackArt";
 import { Rip3D } from "@/components/rip3d/Rip3D";
@@ -12,7 +12,7 @@ import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
-import { decorate, imageAt, ink, logoColor, type PouchDesign } from "./theme";
+import { decorate, type Finish, imageAt, ink, logoColor, type PouchDesign } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
 import "./preview.css";
@@ -24,35 +24,46 @@ export default function Preview() {
   const [invalid, setInvalid] = useState(false);
   return (
     <main className="token-studio">
-      <small>Kasor / Token Packs</small>
-      <h1>Preview a branded Pack</h1>
-      <p>Try a sample Reveal without connecting a wallet. Nothing is bought or published.</p>
-      <form
-        className="mint-line"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const value = String(new FormData(event.currentTarget).get("mint")).trim();
-          setInvalid(!isAddress(value));
-          setMint(isAddress(value) ? value : "");
-        }}
-      >
-        <label>
-          Destination mint
-          <input
-            disabled={!ready}
-            name="mint"
-            maxLength={64}
-            onChange={() => {
-              setMint("");
-              setInvalid(false);
-            }}
-          />
-        </label>
-        <Button disabled={!ready} type="submit" variant="primary">
-          Preview Pack
-        </Button>
-        {invalid && <p role="alert">Enter a valid Solana address.</p>}
-      </form>
+      <div hidden={!!mint}>
+        <small>Kasor / Token Packs</small>
+        <h1>Preview a branded Pack</h1>
+        <p>Try a sample Reveal without connecting a wallet. Nothing is bought or published.</p>
+        <form
+          className="mint-line"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = String(new FormData(event.currentTarget).get("mint")).trim();
+            setInvalid(!isAddress(value));
+            setMint(isAddress(value) ? value : "");
+          }}
+        >
+          <label>
+            Destination mint
+            <input
+              disabled={!ready}
+              name="mint"
+              maxLength={64}
+              onChange={() => {
+                setMint("");
+                setInvalid(false);
+              }}
+            />
+          </label>
+          <Button disabled={!ready} type="submit" variant="primary">
+            Preview Pack
+          </Button>
+          {invalid && <p role="alert">Enter a valid Solana address.</p>}
+        </form>
+      </div>
+      {mint && (
+        <div className="studio-bar">
+          <span>Kasor</span>
+          <Button size="small" onClick={() => setMint("")}>
+            Change mint
+          </Button>
+          <span>Preview · nothing is paid</span>
+        </div>
+      )}
       {mint && <Draft key={mint} mint={mint} />}
     </main>
   );
@@ -71,7 +82,7 @@ function Draft({ mint }: { mint: string }) {
 function Terms({ pack, mint }: { pack: Pack; mint: string }) {
   return (
     <section>
-      <strong>Kasor · Preview · Unofficial community</strong>
+      <strong>{pack.name}</strong>
       <p>
         Collector Crypt · {pack.category.label} · {formatPrice(pack.price)}
       </p>
@@ -79,6 +90,7 @@ function Terms({ pack, mint }: { pack: Pack; mint: string }) {
       <p>
         Destination mint <code>{mint}</code>
       </p>
+      <small>Kasor · Preview · Unofficial community page</small>
     </section>
   );
 }
@@ -128,7 +140,24 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
   const [background, setBackground] = useState("");
   const [wrapper, setWrapper] = useState("");
   const [accent, setAccent] = useState("");
-  const [ground, setGround] = useState("#101724");
+  const [customGround, setGround] = useState("");
+  const [finish, setFinish] = useState<Finish>("Foil");
+  const [editing, setEditing] = useState(false);
+  const [device, setDevice] = useState("Phone");
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setEditing(false);
+    opener.current?.closest("aside")?.scrollTo({ top: 0, behavior: "instant" });
+    opener.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (!editing) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) close();
+    };
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [editing, close]);
   const [token, setToken] = useState<{ logo: string; color?: string }>();
   useEffect(() => {
     let active = true;
@@ -148,99 +177,190 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
   }, [metadata?.image]);
   const paletteIndex = Number.parseInt(mint.slice(0, 4), 36) % 4;
   const color = accent || token?.color || ["#e5bc73", "#6ee7cf", "#a9a2ff", "#ff9774"][paletteIndex];
+  const ground =
+    customGround ||
+    `#${[1, 3, 5].map((i) => (9 + Math.round(Number.parseInt(color.slice(i, i + 2), 16) * 0.07)).toString(16).padStart(2, "0")).join("")}`;
   const title = plain(name) || fallback;
   const links = social.trim() ? social.trim().split(/\s+/).map(socialLink) : [];
   const mark = logo || token?.logo;
   return (
-    <div className="studio-grid">
-      <div className="studio-fields">
-        <label>
-          Pack
-          <select value={pack.code} onChange={(e) => choose(e.target.value)}>
-            {packs.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name} · {formatPrice(p.price)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Community name
-          <input name="community" maxLength={42} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Introduction
-          <input name="intro" maxLength={160} value={intro} onChange={(e) => setIntro(e.target.value)} />
-        </label>
-        {((name && !plain(name)) || (intro && !plain(intro))) && (
-          <span role="alert">Use plain text without markup.</span>
-        )}
-        <label>
-          Social links · up to three, separated by spaces
-          <input name="social" value={social} maxLength={600} onChange={(e) => setSocial(e.target.value)} />
-        </label>
-        {(links.length > 3 || links.includes(undefined)) && (
-          <span role="alert">Use up to three HTTPS links without credentials.</span>
-        )}
-        <div className="studio-colors">
-          <label>
-            Accent
-            <input type="color" name="accent" value={color} onChange={(e) => setAccent(e.target.value)} />
-          </label>
-          <label>
-            Background
-            <input type="color" name="ground" value={ground} onChange={(e) => setGround(e.target.value)} />
-          </label>
-        </div>
-        <Upload label="Logo" onChange={setLogo} />
-        <Upload label="Background image" onChange={setBackground} />
-        <Upload label="3D Pouch artwork" onChange={setWrapper} />
-        <p>PNG or JPEG · 2 MB max · Stays on this device</p>
-        <a href={ATTRIBUTION.url}>{ATTRIBUTION.text}</a>
+    <div
+      className="studio-grid"
+      data-device={device}
+      style={{ "--page-ground": ground, "--theme": color, "--theme-ink": ink(color) } as CSSProperties}
+    >
+      <div className="studio-switch">
+        {["Phone", "Laptop"].map((d) => (
+          <Button
+            size="small"
+            key={d}
+            selected={device === d}
+            aria-pressed={device === d}
+            onClick={() => setDevice(d)}
+          >
+            {d}
+          </Button>
+        ))}
       </div>
-      <article className="studio-preview">
-        <Terms pack={pack} mint={mint} />
-        <div
-          className="studio-stage"
-          style={{
-            backgroundColor: ground,
-            color: ink(ground),
-            backgroundImage: background ? `url(${background})` : undefined,
-          }}
-        >
-          <header style={{ backgroundColor: ground }}>
-            <strong style={{ backgroundColor: color, color: ink(color) }}>
-              {mark ? (
-                // biome-ignore lint/performance/noImgElement: local artwork or a decoded token logo
-                <img alt="" src={mark} />
-              ) : (
-                Array.from(title)[0]
-              )}
-            </strong>
-            <h2>{title}</h2>
-            <p>{plain(intro)}</p>
-            {links.length <= 3 &&
-              links.map(
-                (url, i) =>
-                  url &&
-                  links.findIndex((link) => link?.href === url.href) === i && (
-                    <a key={url.href} href={url.href} target="_blank" rel="noopener noreferrer">
-                      {url.hostname}
-                    </a>
-                  ),
-              )}
-          </header>
-          <Sample
-            key={pack.code}
-            pack={pack}
-            mint={mint}
-            title={title}
-            color={color}
-            mark={mark}
-            wrapper={wrapper}
-          />
+      <aside className="studio-drawer" data-expanded={editing}>
+        <div className="studio-tools">
+          <Button
+            variant="quiet"
+            size="small"
+            ref={opener}
+            aria-expanded={editing}
+            aria-controls="studio-inputs"
+            onClick={() => (editing ? close() : setEditing(true))}
+          >
+            Edit page
+          </Button>
+          {["#5bc85b", "#28b8bf", "#547eff", "#a377f9", "#cea457"].map((swatch) => (
+            <Button
+              key={swatch}
+              size="small"
+              aria-label={`Accent ${swatch}`}
+              aria-pressed={color === swatch}
+              className="studio-swatch"
+              style={{ "--swatch": swatch } as CSSProperties}
+              onClick={() => setAccent(swatch)}
+            />
+          ))}
         </div>
-      </article>
+        <div className="studio-finishes">
+          <span>Wrapper</span>
+          {(["Foil", "Poster", "Classic"] as const).map((style) => (
+            <Button size="small" key={style} aria-pressed={finish === style} onClick={() => setFinish(style)}>
+              {/* biome-ignore lint/performance/noImgElement: small local Pouch samples */}
+              <img
+                alt=""
+                src={
+                  style === "Poster"
+                    ? packArtFor({ name: pack.name, price: pack.price })
+                    : style === "Foil"
+                      ? "/packs/pack-25.webp"
+                      : "/packs/pack-50.webp"
+                }
+              />
+              {style}
+            </Button>
+          ))}
+        </div>
+        <div className="studio-fields" id="studio-inputs" hidden={!editing}>
+          <Button size="small" onClick={close}>
+            Done editing
+          </Button>
+          <label>
+            Pack
+            <select value={pack.code} onChange={(e) => choose(e.target.value)}>
+              {packs.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.name} · {formatPrice(p.price)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Community name
+            <input name="community" maxLength={42} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            Introduction
+            <input name="intro" maxLength={160} value={intro} onChange={(e) => setIntro(e.target.value)} />
+          </label>
+          {((name && !plain(name)) || (intro && !plain(intro))) && (
+            <span role="alert">Use plain text without markup.</span>
+          )}
+          <label>
+            Social links · up to three, separated by spaces
+            <input name="social" value={social} maxLength={600} onChange={(e) => setSocial(e.target.value)} />
+          </label>
+          {(links.length > 3 || links.includes(undefined)) && (
+            <span role="alert">Use up to three HTTPS links without credentials.</span>
+          )}
+          <div className="studio-colors">
+            <label>
+              Accent
+              <input type="color" name="accent" value={color} onChange={(e) => setAccent(e.target.value)} />
+            </label>
+            <label>
+              Background
+              <input type="color" name="ground" value={ground} onChange={(e) => setGround(e.target.value)} />
+            </label>
+          </div>
+          <Upload label="Logo" onChange={setLogo} />
+          <Upload label="Background image" onChange={setBackground} />
+          <Upload label="3D Pouch artwork" onChange={setWrapper} />
+          <p>PNG or JPEG · 2 MB max · Stays on this device</p>
+          <a href={ATTRIBUTION.url}>{ATTRIBUTION.text}</a>
+        </div>
+        {!editing && (
+          <div className="studio-folds">
+            {["Name", "Intro", "Links"].map((word, i) => (
+              <Button
+                size="small"
+                variant="quiet"
+                key={word}
+                onClick={() => {
+                  setEditing(true);
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLInputElement>(`input[name="${["community", "intro", "social"][i]}"]`)
+                      ?.focus(),
+                  );
+                }}
+              >
+                {word}
+              </Button>
+            ))}
+          </div>
+        )}
+      </aside>
+      {["Phone", "Laptop"].map((size) => (
+        <article className="studio-preview" key={size} data-size={size} aria-label={`${size} preview`}>
+          <div
+            className="studio-stage"
+            style={{
+              backgroundColor: ground,
+              color: ink(ground),
+              backgroundImage: background ? `url(${background})` : undefined,
+            }}
+          >
+            <header style={{ backgroundColor: ground }}>
+              <strong style={{ backgroundColor: color, color: ink(color) }}>
+                {mark ? (
+                  // biome-ignore lint/performance/noImgElement: local artwork or a decoded token logo
+                  <img alt="" src={mark} />
+                ) : (
+                  Array.from(title)[0]
+                )}
+              </strong>
+              <h2>{title}</h2>
+              <p>{plain(intro)}</p>
+              {links.length <= 3 &&
+                links.map(
+                  (url, i) =>
+                    url &&
+                    links.findIndex((link) => link?.href === url.href) === i && (
+                      <a key={url.href} href={url.href} target="_blank" rel="noopener noreferrer">
+                        {url.hostname}
+                      </a>
+                    ),
+                )}
+            </header>
+            <Sample
+              key={pack.code}
+              pack={pack}
+              mint={mint}
+              title={title}
+              color={color}
+              mark={mark}
+              wrapper={wrapper}
+              finish={finish}
+              ground={ground}
+            />
+          </div>
+        </article>
+      ))}
     </div>
   );
 }
@@ -248,7 +368,7 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
 const sample = { name: "Glimmer Otter PSA 9", imageUrl: "/slab-glimmer-otter.webp", details: [] };
 type SampleProps = { pack: Pack; mint: string } & PouchDesign;
 
-function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
+function Sample({ pack, mint, title, color, mark, wrapper, finish, ground }: SampleProps) {
   const [face, setFace] = useState("");
   const [step, setStep] = useState<"pack" | "rip" | "card">("pack");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -258,7 +378,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
     let active = true;
     setFace("");
     const timer = setTimeout(() => {
-      void decorate(base, { color, title, mark, wrapper })
+      void decorate(base, { color, title, mark, wrapper, finish, ground })
         .catch(() => base)
         .then((url) => {
           if (active) setFace(url);
@@ -268,7 +388,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
       active = false;
       clearTimeout(timer);
     };
-  }, [base, color, title, mark, wrapper]);
+  }, [base, color, title, mark, wrapper, finish, ground]);
   const again = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (step === "card") again.current?.focus();
@@ -283,6 +403,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
             <h3>Sample Reveal · {sample.name}</h3>
             <p>No Card was purchased. No tokens were sent.</p>
           </div>
+          <Terms pack={pack} mint={mint} />
           <Button ref={again} onClick={() => setStep("pack")}>
             Try again
           </Button>
@@ -292,7 +413,9 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
           <div className="studio-foil">
             <PackFace src={face || base} price={pack.price} category={category} />
           </div>
+          <Terms pack={pack} mint={mint} />
           <Button
+            className="studio-try"
             variant="primary"
             disabled={!face}
             onClick={() => {
@@ -300,7 +423,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
               setStep("rip");
             }}
           >
-            Try Reveal
+            Try Reveal · {formatPrice(pack.price)}
           </Button>
         </>
       )}

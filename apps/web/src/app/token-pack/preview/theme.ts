@@ -34,8 +34,19 @@ export function logoColor(image: HTMLImageElement) {
 }
 
 // Draw inside the oval. PackFace and Rip3D still print the seal, franchise and price.
-export type PouchDesign = { color: string; title: string; mark?: string; wrapper: string };
-export async function decorate(base: string, { color: accent, title, mark: logo, wrapper }: PouchDesign) {
+export type Finish = "Foil" | "Poster" | "Classic";
+export type PouchDesign = {
+  finish: Finish;
+  ground: string;
+  color: string;
+  title: string;
+  mark?: string;
+  wrapper: string;
+};
+export async function decorate(
+  base: string,
+  { color: accent, title, mark: logo, wrapper, finish, ground }: PouchDesign,
+) {
   const [foil, mark, scene] = await Promise.all([
     imageAt(base).catch(() => undefined),
     logo ? imageAt(logo).catch(() => undefined) : undefined,
@@ -51,46 +62,50 @@ export async function decorate(base: string, { color: accent, title, mark: logo,
     ctx.fillStyle = "#26364d";
     ctx.fillRect(0, 0, 600, 1000);
   }
+  if (finish !== "Classic" && foil) {
+    // Keep the foil highlights, engraved border and transparent crimped edges.
+    ctx.save();
+    ctx.globalCompositeOperation = "color";
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, 600, 1000);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(foil, 0, 0, 600, 1000);
+    ctx.restore();
+  }
+  const poster = finish === "Poster";
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(300, 505, 184, 225, 0, 0, 2 * Math.PI);
+  if (poster) ctx.roundRect(84, 270, 432, 460, 30);
+  else ctx.ellipse(300, 506, 220, 101, 0, 0, Math.PI * 2);
   ctx.clip();
-  ctx.fillStyle = accent;
-  ctx.globalAlpha = scene ? 1 : 0.42;
-  ctx.fillRect(0, 260, 600, 500);
-  ctx.globalAlpha = 1;
-  if (scene) {
-    const scale = Math.max(368 / scene.width, 450 / scene.height);
-    const w = scene.width * scale,
-      h = scene.height * scale;
-    ctx.drawImage(scene, 300 - w / 2, 505 - h / 2, w, h);
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, 250, 600, 500);
+  const art = scene ?? (poster ? foil : undefined);
+  if (art) {
+    const scale = Math.max(440 / art.width, (poster ? 460 : 202) / art.height);
+    const w = art.width * scale,
+      h = art.height * scale;
+    ctx.drawImage(art, 300 - w / 2, 506 - h / 2, w, h);
   }
   ctx.restore();
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 7;
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.fillStyle = accent;
   ctx.beginPath();
-  ctx.arc(300, 470, 88, 0, 2 * Math.PI);
+  ctx.arc(300, 506, 88, 0, 2 * Math.PI);
   ctx.fill();
   ctx.textAlign = "center";
   if (mark) {
     ctx.save();
     ctx.clip();
     const side = Math.min(mark.width, mark.height);
-    ctx.drawImage(mark, (mark.width - side) / 2, (mark.height - side) / 2, side, side, 212, 382, 176, 176);
+    ctx.drawImage(mark, (mark.width - side) / 2, (mark.height - side) / 2, side, side, 212, 418, 176, 176);
     ctx.restore();
   } else {
     ctx.fillStyle = ink(accent);
     ctx.font = "bold 96px serif";
-    ctx.fillText(Array.from(title)[0], 300, 502);
+    ctx.fillText(Array.from(title)[0], 300, 538);
   }
-  ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.roundRect(110, 588, 380, 74, 18);
-  ctx.fill();
-  ctx.fillStyle = ink(accent);
-  ctx.font = "bold 36px sans-serif";
-  ctx.fillText(title, 300, 638, 350);
   return canvas.toDataURL("image/webp", 0.94);
 }

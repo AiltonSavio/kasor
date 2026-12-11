@@ -116,13 +116,36 @@ try {
     if (width > 500) {
       await expectPage('document.querySelector("[name=accent]").value==="#00ff00"');
       await expectPage(`(async()=>{
-        const image=document.querySelector('main img[width="600"]');
+        const image=document.querySelector('article img[width="600"]');
         if(!image?.src.startsWith("data:"))return false;
         await image.decode();
         const ctx=document.createElement("canvas").getContext("2d");
-        ctx.drawImage(image,-300,-470,600,1000);
+        ctx.drawImage(image,-300,-506,600,1000);
         return ctx.getImageData(0,0,1,1).data[0]>240 && ctx.getImageData(65,0,1,1).data[0]<20;
       })()`);
+    }
+    if (width > 500) {
+      for (const choice of ["Laptop", "Phone"]) {
+        await js(`(${button(choice)}).click()`);
+        await expectPage(`(${button(choice)}).getAttribute("aria-pressed")==="true"`);
+      }
+    } else {
+      await expectPage(`!!(${button("Try Reveal")})`);
+      assert.ok(
+        await js(
+          `(${button("Try Reveal")}).getBoundingClientRect().bottom <= document.querySelector("aside").getBoundingClientRect().top`,
+        ),
+        "drawer clears Reveal",
+      );
+    }
+    const edit = button("Edit page");
+    assert.ok(await js(`!!(${edit})`), "Edit page drawer");
+    await js(`(${edit}).focus()`);
+    await enter();
+    await expectPage('document.querySelector("[name=community]").offsetWidth>0');
+    for (const style of ["Poster", "Classic", "Foil"]) {
+      await js(`(${button(style)}).click()`);
+      await expectPage(`(${button(style)}).getAttribute("aria-pressed")==="true"`);
     }
     await fill("community", "Night Market");
     await fill("intro", "<script>alert(1)</script>");
@@ -152,11 +175,11 @@ try {
  })()`);
     await expectPage('!!document.querySelector("main header img")');
     await expectPage(`(async()=>{
- const image=document.querySelector('main img[width="600"]');
- if(!image||image.width<160)return false;
+ const image=document.querySelector('article img[width="600"]');
+ if(!image||image.width<150)return false;
  await image.decode();
  const ctx=document.createElement("canvas").getContext("2d");
- ctx.drawImage(image,-300,-470,600,1000);
+ ctx.drawImage(image,-300,-506,600,1000);
  const [r,g,b]=ctx.getImageData(0,0,1,1).data;
  return r>230&&g<20&&b<20;
  })()`);
@@ -164,8 +187,10 @@ try {
       `for(const input of document.querySelectorAll('input[type=color]')){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"${tone}");input.dispatchEvent(new Event("input",{bubbles:true}))}`,
     );
     await expectPage(
-      `getComputedStyle(document.querySelector('main h2')).color==='${width < 500 ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)"}'`,
+      `getComputedStyle(document.querySelector('article h2')).color==='${width < 500 ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)"}'`,
     );
+    await js(`(${button("Done editing")}).click()`);
+    await expectPage(`document.activeElement===(${edit})&&document.body.innerText.includes("Night Market")`);
     await expectPage(`!!(${button("Try Reveal")})`);
     await js(`(${button("Try Reveal")}).focus()`);
     await enter();
@@ -184,6 +209,7 @@ try {
     await js(`(${button("Try again")}).focus()`);
     await enter();
     await expectPage(`!!(${button("Try Reveal")})`);
+    await js(`(${button("Change mint")}).click()`);
     await fill("mint", "11111111111111111111111111111111");
     await enter();
     await expectPage(
