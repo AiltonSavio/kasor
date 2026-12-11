@@ -11,6 +11,7 @@ import { appearanceRead, type TokenAppearance } from "@/lib/data/appearance";
 import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
+import { showQuietly } from "@/lib/quietFocus";
 import { decorate, imageAt, ink, logoColor, type PouchDesign } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
@@ -295,7 +296,7 @@ function Sample({ pack, mint, title, color, mark, wrapper }: SampleProps) {
             variant="primary"
             disabled={!face}
             onClick={() => {
-              dialog.current?.showModal();
+              if (dialog.current) showQuietly(dialog.current);
               setStep("rip");
             }}
           >
