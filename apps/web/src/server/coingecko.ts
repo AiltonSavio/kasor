@@ -52,6 +52,10 @@ export function tokenImage(url: unknown): string | undefined {
   }
 }
 
+/** CoinGecko lists it as a coin (`coingecko_coin_id`), which a copycat token sharing its ticker is not. */
+const listedCoin = (a: Raw): boolean =>
+  typeof a.coingecko_coin_id === "string" && a.coingecko_coin_id.length > 0;
+
 function parseMarket(token: Raw): Market | undefined {
   const a = obj(token.attributes);
   const priceUsd = num(a?.price_usd);
@@ -64,7 +68,7 @@ function parseMarket(token: Raw): Market | undefined {
     ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
     priceUsd,
     ...(volume24hUsd === undefined ? {} : { volume24hUsd }),
-    listed: typeof a.coingecko_coin_id === "string" && a.coingecko_coin_id.length > 0,
+    listed: listedCoin(a),
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,
     ...(image ? { image } : {}),
     ...(decimals !== undefined && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
@@ -136,7 +140,7 @@ function parseFound(body: unknown, words: string): FoundToken[] {
       ...(decimals !== undefined && Number.isInteger(decimals) ? { decimals } : {}),
       ...(image ? { image } : {}),
       liquidityUsd: 0,
-      listed: typeof a.coingecko_coin_id === "string" && a.coingecko_coin_id.length > 0,
+      listed: listedCoin(a),
     });
   }
   const pools = obj(body)?.data;
@@ -176,35 +180,44 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
   const prices = definiteCache<{ usd: number; local: number }>(MARKET_TTL_MS, now);
   const searches = definiteCache<FoundToken[]>(MARKET_TTL_MS, now);
 
+  async function readMarkets(mints: string[]): Promise<Map<string, Market>> {
+    const fresh = (m: string) => {
+      const hit = markets.get(m);
+      return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
+    };
+    const missing = [...new Set(mints)].filter((m) => !fresh(m));
+    for (let i = 0; i < missing.length; i += MULTI_MAX) {
+      const chunk = missing.slice(i, i + MULTI_MAX);
+      const { body } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
+      const found = new Map<string, Market>();
+      const data = obj(body)?.data;
+      for (const t of Array.isArray(data) ? data : []) {
+        const token = obj(t);
+        const address = obj(token?.attributes)?.address;
+        const market = token && parseMarket(token);
+        if (typeof address === "string" && market) found.set(address, market);
+      }
+      const at = now();
+      if (markets.size >= MARKETS_PRUNE_AT)
+        for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
+      for (const m of chunk) markets.set(m, { at, market: found.get(m) });
+    }
+    const out = new Map<string, Market>();
+    for (const m of mints) {
+      const market = fresh(m)?.market;
+      if (market) out.set(m, market);
+    }
+    return out;
+  }
+
   return {
-    async markets(mints: string[]): Promise<Map<string, Market>> {
-      const fresh = (m: string) => {
-        const hit = markets.get(m);
-        return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
-      };
-      const missing = [...new Set(mints)].filter((m) => !fresh(m));
-      for (let i = 0; i < missing.length; i += MULTI_MAX) {
-        const chunk = missing.slice(i, i + MULTI_MAX);
-        const { body } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
-        const found = new Map<string, Market>();
-        const data = obj(body)?.data;
-        for (const t of Array.isArray(data) ? data : []) {
-          const token = obj(t);
-          const address = obj(token?.attributes)?.address;
-          const market = token && parseMarket(token);
-          if (typeof address === "string" && market) found.set(address, market);
-        }
-        const at = now();
-        if (markets.size >= MARKETS_PRUNE_AT)
-          for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
-        for (const m of chunk) markets.set(m, { at, market: found.get(m) });
-      }
-      const out = new Map<string, Market>();
-      for (const m of mints) {
-        const market = fresh(m)?.market;
-        if (market) out.set(m, market);
-      }
-      return out;
+    markets: readMarkets,
+
+    /** One token's market and when CoinGecko was asked for it: a kept answer is up to `MARKET_TTL_MS` old. */
+    async market(mint: string): Promise<{ market: Market; readAt: number } | undefined> {
+      const market = (await readMarkets([mint])).get(mint);
+      const readAt = markets.get(mint)?.at;
+      return market && readAt !== undefined ? { market, readAt } : undefined;
     },
 
     safety(mint: string): Promise<Safety | undefined> {

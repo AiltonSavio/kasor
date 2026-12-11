@@ -4,7 +4,7 @@
 
 import { isAddress } from "@solana/kit";
 import { type CoinGecko, CoinGeckoUnavailable } from "../coingecko";
-import { createLimiter, limitMessage } from "../limiter";
+import { limitMessage, type SharedLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
 import { findTokens, readIdentity, readTokenPacks, type TokenPackDeps } from "./read";
 
@@ -13,7 +13,8 @@ const MAX_QUERY = 64;
 type Deps = Omit<TokenPackDeps, "coingecko"> & {
   /** Undefined when the server has no CoinGecko key. */
   coingecko: (() => CoinGecko) | undefined;
-  perMinute?: number;
+  /** One count for the three addresses, kept for every instance of the server: each check can ask Jupiter 12 times. */
+  limiter: SharedLimiter;
 };
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -39,14 +40,13 @@ const UNKNOWN = () =>
 const INVALID = () => reply(400, { code: "INVALID_MINT", error: "That is not a Solana token address." });
 
 export function createTokenPackApi(deps: Deps) {
-  const limiter = createLimiter({ windowMs: 60_000, max: deps.perMinute ?? 30, now: deps.now });
   let coingecko: CoinGecko | undefined;
 
   async function answer(
     request: Request,
     work: (full: TokenPackDeps) => Promise<Response>,
   ): Promise<Response> {
-    const hit = limiter.hit(visitorAddress(request));
+    const hit = await deps.limiter.hit(visitorAddress(request));
     if (!hit.ok)
       return reply(
         429,

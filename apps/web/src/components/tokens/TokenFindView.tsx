@@ -1,5 +1,5 @@
+import { tokenPath } from "@/lib/routes";
 import type { FindReport } from "@/lib/tokenPack/token";
-import { tokenPath } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { CoinGeckoLink } from "./CoinGeckoLink";

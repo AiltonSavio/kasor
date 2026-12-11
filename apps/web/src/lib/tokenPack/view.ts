@@ -1,9 +1,5 @@
 import type { Eligibility, TokenPackRow } from "./token";
 
-export const TOKENS = "/tokens";
-/** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
-export const tokenPath = (mint: string) => `${TOKENS}/${encodeURIComponent(mint)}`;
-
 export type PackFilter = { franchise?: string; price?: number };
 
 export const STATE_WORDS: Record<Eligibility, string> = {

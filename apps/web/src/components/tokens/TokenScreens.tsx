@@ -3,8 +3,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
-import { HOME } from "@/lib/routes";
-import { type PackFilter, TOKENS, tokenPath } from "@/lib/tokenPack/view";
+import { HOME, TOKENS, tokenPath } from "@/lib/routes";
+import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { SiteHeader } from "../SiteHeader";

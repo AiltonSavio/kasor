@@ -77,23 +77,27 @@ function deepRoutes(priceUsd: number) {
   return { get, asked };
 }
 
-function deps(routes = deepRoutes(0.004950286033)) {
+function deps(routes = deepRoutes(0.004950286033), packs: Pack[] = PACKS) {
   const fake = coinGeckoFake();
-  const coingecko = createCoinGecko({
-    keys: { pro: "pro-key-111" },
-    fetch: fake.fetch,
-    now: () => RECORDED_AT,
-  });
+  const clock = { at: RECORDED_AT };
+  const now = () => clock.at;
+  const coingecko = createCoinGecko({ keys: { pro: "pro-key-111" }, fetch: fake.fetch, now });
+  const reread: string[] = [];
   return {
     fake,
     routes,
+    clock,
+    reread,
     deps: {
       coingecko,
-      routes: createRouteReader({ get: routes.get, now: () => RECORDED_AT }),
-      packs: async () => PACKS,
-      stock: async () => (code: string) => STOCK[code],
+      routes: createRouteReader({ get: routes.get, now }),
+      packs: async () => packs,
+      stock: async () => ({
+        stock: (code: string) => STOCK[code],
+        stale: (code: string) => void reread.push(code),
+      }),
       network: "devnet" as const,
-      now: () => RECORDED_AT,
+      now,
     },
   };
 }
@@ -199,6 +203,37 @@ describe("the Packs Ana could open for mihao", () => {
     const report = await readTokenPacks(MINTS.usdc, d.deps);
     expect(report?.packs[0]?.eligibility.state).toBe("available");
     expect(d.routes.asked).toEqual([]);
+  });
+
+  it("is dated when CoinGecko and Jupiter were asked: a price kept 59 s is judged and shown as that old", async () => {
+    const d = deps();
+    await readTokenPacks(MINTS.mihao, d.deps);
+    d.clock.at = RECORDED_AT + 59_999;
+    const kept = await readTokenPacks(MINTS.mihao, d.deps);
+    expect(kept).toMatchObject({ checkedAt: RECORDED_AT });
+    expect(kept?.packs[0]?.eligibility.state).toBe("available");
+    expect(d.fake.asked.filter((a) => a.includes("/tokens/multi/"))).toHaveLength(1);
+
+    d.clock.at = RECORDED_AT + 60_000;
+    const asked = await readTokenPacks(MINTS.mihao, d.deps);
+    expect(asked).toMatchObject({ checkedAt: RECORDED_AT + 60_000 });
+    expect(d.fake.asked.filter((a) => a.includes("/tokens/multi/"))).toHaveLength(2);
+  });
+
+  it("asks for a Pack to be read again when its reading no longer describes it", async () => {
+    const moved = PACKS.map((p) =>
+      p.code === "pokemon_25"
+        ? { ...p, tiers: p.tiers.map((t) => (t.key === "epic" ? { ...t, stock: 5 } : t)) }
+        : p,
+    );
+    const d = deps(deepRoutes(0.004950286033), moved);
+    const report = await readTokenPacks(MINTS.mihao, d.deps);
+    expect(report?.packs[0]?.eligibility).toEqual({
+      state: "unavailable",
+      reason:
+        "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.",
+    });
+    expect(d.reread).toEqual(["pokemon_25", "onepiece_50"]);
   });
 
   it("is nothing for a mint CoinGecko does not know", async () => {

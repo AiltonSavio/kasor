@@ -67,7 +67,7 @@ function frog(over: Partial<TokenFacts> = {}): TokenFacts {
     name: "Frog",
     symbol: "FROG",
     decimals: 6,
-    market: { priceUsd: 0.001, reserveUsd: 1_800_000, volume24hUsd: 250_000, readAt: NOW },
+    market: { priceUsd: 0.001, volume24hUsd: 250_000, readAt: NOW },
     safety: SAFE,
     ...over,
   };
@@ -191,8 +191,7 @@ describe("the limits, each tested on both sides", () => {
   });
 
   it("takes a token traded in the last 24 hours and refuses one nobody traded", () => {
-    const traded = (volume24hUsd: number) =>
-      frog({ market: { priceUsd: 0.001, reserveUsd: 1_800_000, volume24hUsd, readAt: NOW } });
+    const traded = (volume24hUsd: number) => frog({ market: { priceUsd: 0.001, volume24hUsd, readAt: NOW } });
     expect(judge({ token: traded(0.01) }).state).toBe("available");
     expect(judge({ token: traded(0) })).toEqual({
       state: "unavailable",
@@ -209,6 +208,19 @@ describe("the limits, each tested on both sides", () => {
       reason:
         "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.",
     });
+  });
+
+  it("takes a tier holding 5% more Cards than it was read with, and refuses one past 5% or a tier that moved", () => {
+    expect(TOKEN_PACK_LIMITS.stockCountTolerance).toBe(0.05);
+    const withCommon = (stock: number, from = 10) =>
+      pack25({ tiers: pack25().tiers.map((t) => (t.key === "common" ? { ...t, stock, from } : t)) });
+    expect(judge({ pack: withCommon(525) }).state).toBe("available");
+    expect(judge({ pack: withCommon(475) }).state).toBe("available");
+    expect(judge({ pack: withCommon(526) }).state).toBe("unavailable");
+    expect(judge({ pack: withCommon(474) }).state).toBe("unavailable");
+    expect(judge({ pack: withCommon(500, 12) }).reason).toBe(
+      "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.",
+    );
   });
 });
 
@@ -255,13 +267,6 @@ describe("a token that fails before any Pack is judged", () => {
     );
   });
 
-  it("says no market prices it, and to try again later", () => {
-    expect(judge({ token: frog({ market: undefined }) })).toEqual({
-      state: "unavailable",
-      reason: "No market prices FROG right now. Try again later, or pick another token.",
-    });
-  });
-
   it("says the swap service is busy, without blaming the token", () => {
     expect(judge({ reach: { kind: "busy" } })).toEqual({
       state: "unavailable",
@@ -293,10 +298,7 @@ describe("amounts in the reasons", () => {
       pack: big,
       stock: {
         date: "2026-12-11",
-        tiers: [
-          { n: 9, from: 10, meanCents: 2500 },
-          ...[0, 0, 0].map(() => ({ n: 0, from: 0, meanCents: 0 })),
-        ],
+        tiers: [{ n: 9, from: 10, meanCents: 2500 }],
       },
       reach: reach(4_250_850_000n),
       usdcUsd: 1,

@@ -2,8 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TokenFindView } from "@/components/tokens/TokenFindView";
 import { TokenPacksView } from "@/components/tokens/TokenPacksView";
+import { tokenPath } from "@/lib/routes";
 import type { FindReport, TokenPacksReport } from "@/lib/tokenPack/token";
-import { filterRows, packFilters, tokenPath } from "@/lib/tokenPack/view";
+import { filterRows, packFilters } from "@/lib/tokenPack/view";
 
 // Ana opened the link a friend shared for FROG. Three Packs: the $25 Pokémon Pack can be swapped in full, the $50
 // Pokémon Pack's largest pulls can't, and the $50 One Piece Pack is empty in a tier.

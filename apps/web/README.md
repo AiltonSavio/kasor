@@ -254,21 +254,22 @@ is read.
   cache; `404 UNKNOWN_TOKEN` when CoinGecko lists no market at that address, `400 INVALID_MINT` for words that are no
   address.
 - `GET /api/tokens/<mint>/packs`: every Pack of the screens' list judged by `packEligibility`
-  (`src/server/tokenPack/eligibility.ts`). Purchases ask the same rule through `tokenPackEligibility.forPack(mint, code)`
-  and `.anyOpen(mint)` in `src/server/tokenPack/runtime.ts`, on the same caches.
+  (`src/server/tokenPack/eligibility.ts`). `tokenPackEligibility.forPack(mint, code)` and `.anyOpen(mint)` in
+  `src/server/tokenPack/runtime.ts` give the same verdicts on the same caches, for the payment step to ask again; no
+  purchase calls them yet.
 
 The three answer `503 PRICES_UNAVAILABLE` when CoinGecko can't be read or the server has no key, and share one limit of 30
-asks a minute from one address.
+asks a minute from one address, counted for every instance in the `RATE_LIMIT` object (`sharedLimiter`).
 
 **How a pair is judged**, the first rule that fails deciding:
 
 | Rule | Verdict |
 |---|---|
-| CoinGecko prices the token, read under a minute ago | Unavailable ("try again") |
+| CoinGecko's price was read under a minute ago (dated when CoinGecko was asked, not when a kept answer was reused) | Unavailable ("try again") |
 | Somebody traded it in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
 | CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
 | Every tier the Pack can pull has stock | Unavailable: the Pack is empty |
-| Kasor has a stock reading of the Pack that counts every pullable tier and gives its stated value within 2% (Pack Split's `EV_TOLERANCE`) | Unavailable: being read again |
+| Kasor has a stock reading that still describes the Pack, by Pack Split's `stockIsCurrent`: each tier starts where it did and holds within 5% of the Cards read, and the tiers give the Pack's stated value within 2% | Unavailable: the Pack is read again (the stock keeper is asked, as the pack list does) |
 | The destination is USDC | Available: the sale pays USDC, nothing is swapped |
 | Jupiter answered (not 429 or 5xx) and its routes were quoted under a minute ago | Unavailable ("try again") |
 | The route's price for the smallest size, before its own impact, is within 5% of CoinGecko's | Unavailable: one of the two is wrong |
@@ -277,7 +278,9 @@ asks a minute from one address.
 | Otherwise | Available |
 
 No limit is new: the minute is CoinGecko's own market cache, 5% is the most a swap may move a token's price when paying with
-it, 2% is the tolerance Pack Split prices stock by, and 24 hours is Pack or Pump's stopped coin. Each is tested on both
+it, 5% and 2% are the counts and value Pack Split prices stock by, and 24 hours is Pack or Pump's stopped coin. A Pack
+whose own price can't be bought is Unavailable, not Limited: the spec judges the Pack price first, and a token that can't
+be bought for $25 has no route worth offering. Each is tested on both
 sides in `test/token-pack-eligibility.test.ts` and `test/token-pack-routes.test.ts`, with a shallow market that quotes
 $170 and fails at $510.
 

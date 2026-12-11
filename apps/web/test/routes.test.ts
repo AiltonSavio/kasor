@@ -8,8 +8,9 @@ import {
   packPath,
   parseRoute,
   splitPackPath,
+  TOKENS,
+  tokenPath,
 } from "../src/lib/routes";
-import { TOKENS, tokenPath } from "../src/lib/tokenPack/view";
 
 describe("the app's addresses", () => {
   it("name every screen", () => {

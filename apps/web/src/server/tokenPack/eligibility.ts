@@ -3,21 +3,23 @@
 // The server reads those facts (`read.ts`); this file only judges them.
 
 import { NETWORKS } from "@/lib/config";
-import { type Pack, TIER_KEYS } from "@/lib/packs";
+import { formatUsdc } from "@/lib/money";
+import type { Pack } from "@/lib/packs";
 import type { PackEligibility, TokenIdentity } from "@/lib/tokenPack/token";
 import { isEstablished, type SafetyCheck, safetyProblem, THRESHOLDS } from "@/lib/tokenVerdict";
 import { MARKET_TTL_MS } from "../coingecko";
-import { EV_TOLERANCE, type StockValues, stockMatchesEv } from "../packSplit/pricing";
+import { EV_TOLERANCE, STOCK_TOLERANCE, type StockValues, stockIsCurrent } from "../packSplit/pricing";
 
 /**
- * The limits a pair must pass, each an existing one reused (no new number was approved):
+ * The limits a pair must pass, each an existing one reused:
  * - `freshMs`: a market price or a route quote older than CoinGecko's own market cache lifetime is not judged on.
  * - `maxImpact`: a route that would move the token's price more than paying with a token may (`THRESHOLDS.maxImpact`)
  *   fails at that size; Jupiter's quote says the impact (`quoteBuy`).
  * - `maxDivergence`: the route's price before its own impact may differ from CoinGecko's by as much as a swap may move
  *   it, no more; past that one of the two is wrong.
- * - `stockEvTolerance`: a stock reading describes its Pack while its tier means give the Pack's stated value within the
- *   tolerance Pack Split prices by.
+ * - `stockEvTolerance`, `stockCountTolerance`: a stock reading describes its Pack by Pack Split's rule
+ *   (`stockIsCurrent`): every tier starts where it did, holds within 5% of the Cards it was read with, and the tier
+ *   means give the Pack's stated value within 2%.
  * A token nobody traded in the last 24 hours (`volume24hUsd` 0) has a stale price, as Pack or Pump's stopped coins.
  */
 export const TOKEN_PACK_LIMITS = {
@@ -25,14 +27,16 @@ export const TOKEN_PACK_LIMITS = {
   maxImpact: THRESHOLDS.maxImpact,
   maxDivergence: THRESHOLDS.maxImpact,
   stockEvTolerance: EV_TOLERANCE,
+  stockCountTolerance: STOCK_TOLERANCE,
 } as const;
 
 /** Float rounding must not move a pair across a limit it meets exactly. */
 const EPSILON = 1e-9;
-const USDC_MINT = NETWORKS.mainnet.usdcMint;
+export const USDC_MINT = NETWORKS.mainnet.usdcMint;
 
 export type TokenFacts = TokenIdentity & {
-  market?: { priceUsd: number; reserveUsd: number; volume24hUsd?: number; readAt: number };
+  /** `readAt` is when CoinGecko was asked: a kept answer is up to `freshMs` old. */
+  market: { priceUsd: number; volume24hUsd?: number; readAt: number };
   safety?: SafetyCheck;
 };
 
@@ -53,13 +57,6 @@ export type RouteReach =
 
 const usdcOfCents = (cents: number) => BigInt(Math.round(cents)) * 10_000n;
 
-/** A whole-dollar amount without cents, any other with them. */
-function dollars(usdc: bigint): string {
-  const cents = Number(usdc / 10_000n);
-  const digits = cents % 100 === 0 ? 0 : 2;
-  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
-}
-
 const share = (chance: number) => `${Number((chance * 100).toPrecision(2))}%`;
 
 /** The USDC a Pack's sales can pay, in base units: its price, then each pullable tier's top Buyback Price, rising. */
@@ -72,7 +69,6 @@ export function saleSizes(pack: Pick<Pack, "price" | "buybackPct" | "tiers">): b
 export function tokenProblem(token: TokenFacts, now: number): string | undefined {
   if (token.mint === USDC_MINT) return undefined;
   const { market } = token;
-  if (!market) return `No market prices ${token.symbol} right now. Try again later, or pick another token.`;
   if (now - market.readAt >= TOKEN_PACK_LIMITS.freshMs)
     return `${token.symbol}'s price is over a minute old. Try again for a fresh one.`;
   if (market.volume24hUsd !== undefined && market.volume24hUsd <= 0)
@@ -82,13 +78,10 @@ export function tokenProblem(token: TokenFacts, now: number): string | undefined
 
 /** Why a Pack's sales can't be judged: it is empty, or Kasor's reading of it is missing or no longer describes it. */
 function packProblem(pack: Pack, stock: StockValues | undefined): string | undefined {
-  const pullable = pack.tiers.filter((t) => t.odds > 0);
-  if (pullable.some((t) => t.stock <= 0))
+  if (pack.tiers.some((t) => t.odds > 0 && t.stock <= 0))
     return "One of this Pack's tiers is empty, so it can't be opened now.";
   if (!stock) return "Kasor has not read what this Pack holds yet, so its sales can't be judged.";
-  const odds = TIER_KEYS.map((key) => pack.tiers.find((t) => t.key === key)?.odds ?? 0);
-  const counted = pullable.every((t) => (stock.tiers[TIER_KEYS.indexOf(t.key)]?.n ?? 0) > 0);
-  if (!counted || !stockMatchesEv(odds, stock, pack.ev))
+  if (!stockIsCurrent(pack, stock))
     return "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.";
   return undefined;
 }
@@ -128,7 +121,7 @@ export function packEligibility(input: {
   const price = usdcOfCents(pack.price * 100);
   if (price > reach.upTo)
     return unavailable(
-      `A ${dollars(price)} buy of ${token.symbol} can't be quoted. ${reach.refused?.reason ?? "No swap route can buy it with USDC right now."}`,
+      `A ${formatUsdc(price)} buy of ${token.symbol} can't be quoted. ${reach.refused?.reason ?? "No swap route can buy it with USDC right now."}`,
     );
   const sizes = saleSizes(pack);
   const largest = sizes[sizes.length - 1] ?? 0n;
@@ -137,12 +130,12 @@ export function packEligibility(input: {
     const chance = Number(past.reduce((sum, t) => sum + t.odds, 0).toFixed(6));
     return {
       state: "limited",
-      reason: `A pull that sells for over ${dollars(reach.upTo)} can't be swapped into ${token.symbol} now (up to ${share(chance)} of pulls): you would keep that Card, or sell it for USDC.`,
+      reason: `A pull that sells for over ${formatUsdc(reach.upTo)} can't be swapped into ${token.symbol} now (up to ${share(chance)} of pulls): you would keep that Card, or sell it for USDC.`,
       unquotable: { aboveUsdc: reach.upTo.toString(), chance },
     };
   }
   return {
     state: "available",
-    reason: `Every pull's sale, up to ${dollars(largest)}, can be swapped into ${input.token.symbol} now.`,
+    reason: `Every pull's sale, up to ${formatUsdc(largest)}, can be swapped into ${input.token.symbol} now.`,
   };
 }

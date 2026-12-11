@@ -15,6 +15,9 @@ export const PREDICTIONS = "/predictions";
 export const POSITIONS = `${PREDICTIONS}/positions`;
 export const marketPath = (market: string) => `${PREDICTIONS}/${encodeURIComponent(market)}`;
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
+export const TOKENS = "/tokens";
+/** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
+export const tokenPath = (mint: string) => `${TOKENS}/${encodeURIComponent(mint)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
 export const packOrPumpPath = (code: string) => `/packs/${encodeURIComponent(code)}/pack-or-pump`;

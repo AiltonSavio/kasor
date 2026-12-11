@@ -1,5 +1,6 @@
 import { NETWORK } from "@/lib/config";
 import { CoinGeckoUnavailable, coinGeckoKeys, createCoinGecko } from "../coingecko";
+import { sharedLimiter } from "../limiter";
 import { catalogue } from "../packCatalogue";
 import { stockSource } from "../stockSource";
 import { createTokenPackApi } from "./api";
@@ -12,15 +13,16 @@ const coingecko = keys.pro || keys.demo ? createCoinGecko({ keys }) : undefined;
 const shared: Omit<TokenPackDeps, "coingecko"> = {
   routes: createRouteReader(),
   packs: async () => (await catalogue())?.packs ?? [],
-  stock: async () => {
-    const source = await stockSource();
-    return (code) => source.stock(code);
-  },
+  stock: () => stockSource(),
   network: NETWORK,
 };
 
 /** The one set of token screen handlers this server runs: its caches and limits are shared with the purchase checks. */
-export const tokenPackApi = createTokenPackApi({ ...shared, coingecko: coingecko && (() => coingecko) });
+export const tokenPackApi = createTokenPackApi({
+  ...shared,
+  coingecko: coingecko && (() => coingecko),
+  limiter: sharedLimiter("token-packs", { windowMs: 60_000, max: 30 }),
+});
 
 /**
  * The purchase's checks, on the same caches: the verdict of one Pack for a token, and whether any Pack can be opened

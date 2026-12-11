@@ -10,7 +10,7 @@ export type TokenIdentity = {
   decimals: number;
 };
 
-/** Whether a Pack can be opened for a destination token (ADR-free rule: `packEligibility` on the server). */
+/** Whether a Pack can be opened for a destination token, as `packEligibility` on the server judges it. */
 export type Eligibility = "available" | "limited" | "unavailable";
 
 export type PackEligibility = {

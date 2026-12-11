@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCoinGecko } from "@/server/coingecko";
+import { createLimiter } from "@/server/limiter";
 import { createTokenPackApi } from "@/server/tokenPack/api";
 import { coinGeckoFake, MINTS, type Refusal } from "./support/coingeckoFake";
 
@@ -8,6 +9,7 @@ const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 
 function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number } = {}) {
   const fake = coinGeckoFake(over.refuse ? { pro: over.refuse } : {});
+  const local = createLimiter({ windowMs: 60_000, max: over.perMinute ?? 30, now: () => RECORDED_AT });
   const handlers = createTokenPackApi({
     coingecko:
       over.keys === false
@@ -15,10 +17,10 @@ function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number } = {}
         : () => createCoinGecko({ keys: { pro: "pro-key-111" }, fetch: fake.fetch, now: () => RECORDED_AT }),
     routes: async () => ({ kind: "checked", at: RECORDED_AT, upTo: 10_000_000_000n }),
     packs: async () => [],
-    stock: async () => () => undefined,
+    stock: async () => ({ stock: () => undefined, stale: () => undefined }),
     network: "devnet",
     now: () => RECORDED_AT,
-    perMinute: over.perMinute ?? 30,
+    limiter: { hit: async (key) => local.hit(key) },
   });
   return { handlers, fake };
 }
@@ -74,6 +76,7 @@ describe("GET /api/tokens/find", () => {
   it("refuses words longer than a name could be", async () => {
     const res = await api().handlers.find(get(`/api/tokens/find?q=${"a".repeat(65)}`));
     expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "TOO_LONG" });
   });
 
   it("refuses a visitor past the limit, telling them when to come back", async () => {
@@ -83,6 +86,7 @@ describe("GET /api/tokens/find", () => {
     const third = await handlers.find(get("/api/tokens/find?q=bonk"));
     expect(third.status).toBe(429);
     expect(third.headers.get("retry-after")).toBe("60");
+    expect(await third.json()).toMatchObject({ code: "TOO_MANY" });
     expect((await handlers.find(get("/api/tokens/find?q=bonk", "5.6.7.8"))).status).toBe(200);
   });
 });
@@ -98,5 +102,6 @@ describe("GET /api/tokens/<mint>/packs", () => {
   it("answers 404 UNKNOWN_TOKEN for an unknown mint", async () => {
     const res = await api().handlers.packs(get(`/api/tokens/${MINTS.unknown}/packs`), MINTS.unknown);
     expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: "UNKNOWN_TOKEN" });
   });
 });

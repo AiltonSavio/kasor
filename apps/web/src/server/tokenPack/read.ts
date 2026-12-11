@@ -3,7 +3,7 @@
 
 import { isAddress } from "@solana/kit";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { NETWORKS, type Network } from "@/lib/config";
+import type { Network } from "@/lib/config";
 import type { Pack } from "@/lib/packs";
 import type {
   FindReport,
@@ -15,19 +15,27 @@ import type {
 import { swapsOn } from "@/lib/tokenSwap";
 import { isEstablished, type SafetyCheck, WSOL_MINT } from "@/lib/tokenVerdict";
 import type { CoinGecko } from "../coingecko";
-import type { StockValues } from "../packSplit/pricing";
-import { packEligibility, type RouteReach, saleSizes, type TokenFacts, tokenProblem } from "./eligibility";
+import { stockIsCurrent } from "../packSplit/pricing";
+import type { StockSource } from "../stockSource";
+import {
+  packEligibility,
+  type RouteReach,
+  saleSizes,
+  type TokenFacts,
+  tokenProblem,
+  USDC_MINT,
+} from "./eligibility";
 
 export type TokenPackDeps = {
   coingecko: CoinGecko;
   routes: (mint: string, sizes: readonly bigint[]) => Promise<RouteReach>;
   packs: () => Promise<Pack[]>;
-  stock: () => Promise<(code: string) => StockValues | undefined>;
+  /** The Packs' stock readings, and where to ask for one to be read again. */
+  stock: () => Promise<StockSource>;
   network: Network;
   now?: () => number;
 };
 
-const USDC = NETWORKS.mainnet.usdcMint;
 const MIN_WORDS = 2;
 
 /** CoinGecko's network ids, as a Player names them. */
@@ -55,8 +63,10 @@ export async function readIdentity(
 }
 
 async function readFacts(mint: string, deps: Pick<TokenPackDeps, "coingecko">) {
-  const market = (await deps.coingecko.markets([mint])).get(mint);
-  if (!market || market.decimals === undefined) return undefined;
+  const read = await deps.coingecko.market(mint);
+  if (!read) return undefined;
+  const { market, readAt } = read;
+  if (market.decimals === undefined) return undefined;
   const symbol = market.symbol || (mint === WSOL_MINT ? "SOL" : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
   const identity: TokenIdentity = {
     network: "mainnet",
@@ -66,7 +76,7 @@ async function readFacts(mint: string, deps: Pick<TokenPackDeps, "coingecko">) {
     ...(market.image ? { image: market.image } : {}),
     decimals: market.decimals,
   };
-  return { identity, market };
+  return { identity, market, readAt };
 }
 
 export async function findTokens(query: string, deps: Pick<TokenPackDeps, "coingecko">): Promise<FindReport> {
@@ -127,7 +137,7 @@ export async function findTokens(query: string, deps: Pick<TokenPackDeps, "coing
 }
 
 async function safetyOf(mint: string, coingecko: CoinGecko): Promise<SafetyCheck | undefined> {
-  if (mint === USDC || isEstablished(mint)) return undefined;
+  if (mint === USDC_MINT || isEstablished(mint)) return undefined;
   try {
     return (await coingecko.safety(mint)) ?? "missing";
   } catch {
@@ -141,30 +151,32 @@ export async function readTokenPacks(
   deps: TokenPackDeps,
 ): Promise<TokenPacksReport | undefined> {
   const now = deps.now ?? Date.now;
-  const [facts, usdc, packs, stockOf] = await Promise.all([
+  const [facts, usdc, packs, stock] = await Promise.all([
     readFacts(mint, deps),
     deps.coingecko.usdcPrice("usd"),
     deps.packs(),
     deps.stock(),
   ]);
   if (!facts) return undefined;
-  const readAt = now();
-  const { identity, market } = facts;
+  const { identity, market, readAt } = facts;
   const token: TokenFacts = {
     ...identity,
     market: {
       priceUsd: market.priceUsd,
-      reserveUsd: market.reserveUsd,
       ...(market.volume24hUsd === undefined ? {} : { volume24hUsd: market.volume24hUsd }),
       readAt,
     },
     safety: await safetyOf(mint, deps.coingecko),
   };
-  const problem = tokenProblem(token, readAt);
-  const needsRoutes = !problem && mint !== USDC;
+  const problem = tokenProblem(token, now());
+  const needsRoutes = !problem && mint !== USDC_MINT;
   const reach: RouteReach = needsRoutes
     ? await deps.routes(mint, packs.flatMap(saleSizes))
     : { kind: "checked", at: readAt, upTo: 0n };
+  for (const pack of packs) {
+    const reading = stock.stock(pack.code);
+    if (!reading || !stockIsCurrent(pack, reading)) stock.stale(pack.code);
+  }
   const judgedAt = now();
   return {
     token: identity,
@@ -180,7 +192,7 @@ export async function readTokenPacks(
       eligibility: packEligibility({
         token,
         pack,
-        stock: stockOf(pack.code),
+        stock: stock.stock(pack.code),
         reach,
         usdcUsd: usdc.usd,
         now: judgedAt,
