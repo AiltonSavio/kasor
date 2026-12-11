@@ -11,7 +11,7 @@ import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
 import { feeOf, PACK_FEE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
-import type { CheckoutStore, StoredSession } from "./store";
+import type { AppSession, CheckoutStore, StoredSession } from "./store";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
 export type CheckoutPurchase = {
@@ -33,6 +33,8 @@ export type SaleRead = {
   /** Each owner's change in USDC base units across the transaction. */
   usdcChange: Record<string, bigint>;
   blockTime: number | null;
+  /** The slot it landed in, which orders it against the swap that follows. */
+  slot?: bigint | null;
 };
 
 /** One finalized swap as the swap check reads it, for the Player's wallet and the app's deposit token. */
@@ -45,6 +47,7 @@ export type SwapRead = {
   received: bigint;
   decimals: number;
   blockTime: number | null;
+  slot?: bigint | null;
 };
 
 /** One paid rip through an app's checkout, as the fee record lists it. Amounts are USDC base units. */
@@ -152,7 +155,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return hit.ok ? undefined : refuse(refusal(429, "TOO_MANY", limitMessage(hit.retryAfterSecs)));
   };
 
-  type Loaded = { s: StoredSession; app: CheckoutApp; state: SessionState; purchase?: CheckoutPurchase };
+  type Loaded = { s: StoredSession; app?: CheckoutApp; state: SessionState; purchase?: CheckoutPurchase };
+  /** An App's session whose App is still registered: the only kind the App routes act on. */
+  type AppLoaded = Loaded & { s: AppSession; app: CheckoutApp };
+  const isApp = (l: Loaded | undefined): l is AppLoaded => l !== undefined && l.s.kind === "app" && !!l.app;
 
   function stateOf(s: StoredSession, purchase: CheckoutPurchase | undefined): SessionState {
     if (s.ended) return s.ended;
@@ -163,23 +169,30 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   /** Reads a session with what its purchase says now, ending it sold on a sale the window reported before the chain had it. */
   async function load(id: unknown): Promise<Loaded | undefined> {
     let s = typeof id === "string" && ID.test(id) ? store.get(id) : undefined;
-    const app = s ? appOf(s.app) : undefined;
-    if (!s || !app) return undefined;
+    if (!s) return undefined;
+    const app = s.kind === "app" ? appOf(s.app) : undefined;
+    if (s.kind === "app" && !app) return undefined;
     const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
     if (s.pendingSale && !s.ended && purchase) {
-      const judged = await judgeSale(s, purchase, s.pendingSale);
-      if (
-        "amount" in judged &&
-        store.end(s, "sold", now(), { signature: s.pendingSale, amount: judged.amount })
-      )
+      const signature = s.pendingSale.signature;
+      const judged = await judgeSale(s, purchase, signature);
+      if ("amount" in judged) {
+        if (store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
+          s = store.get(s.id) as StoredSession;
+      } else if ("code" in judged && judged.code === "SALE_FAILED" && store.saleNotLanded(s, now()))
         s = store.get(s.id) as StoredSession;
     }
     return { s, app, purchase, state: stateOf(s, purchase) };
   }
 
-  /** A session this request has just written, read back. */
-  async function reload(id: string): Promise<Loaded> {
+  async function loadApp(id: unknown): Promise<AppLoaded | undefined> {
     const found = await load(id);
+    return isApp(found) ? found : undefined;
+  }
+
+  /** A session this request has just written, read back. */
+  async function reload(id: string): Promise<AppLoaded> {
+    const found = await loadApp(id);
     if (!found) throw new Error(`checkout session ${id} is gone after a write`);
     return found;
   }
@@ -194,14 +207,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           : undefined,
       card: paid && purchase.card ? purchase.card : undefined,
       sale: saleOf(s),
-      salePending: s.pendingSale && !s.ended ? s.pendingSale : undefined,
-      continuedIn: s.continuedIn ?? undefined,
+      salePending: s.pendingSale && !s.ended ? s.pendingSale.signature : undefined,
+      continuedIn: (s.kind === "app" && s.continuedIn) || undefined,
       swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : undefined,
     };
   }
 
   /** What the window may know: no app reference, nothing an app's server alone should read. */
-  function windowView(loaded: Loaded): WindowSession {
+  function windowView(loaded: AppLoaded): WindowSession {
     const { s, app, state } = loaded;
     return {
       id: s.id,
@@ -220,7 +233,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   /** What the app's server reads with its key. Versioned: fields are added, never renamed. */
-  function receipt({ s, state, purchase }: Loaded) {
+  function receipt({ s, state, purchase }: AppLoaded) {
     const paid = paidFor(purchase) ? purchase : undefined;
     const sale = saleOf(s);
     return {
@@ -256,7 +269,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     s: StoredSession,
     purchase: CheckoutPurchase,
     signature: string,
-  ): Promise<Refusal | { amount: bigint } | { pending: true }> {
+  ): Promise<Refusal | { amount: bigint; slot: bigint | null } | { pending: true }> {
     const card = purchase.card?.address;
     if (!card) return NOT_REVEALED;
     const read = await deps.readSale(signature);
@@ -277,9 +290,17 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     );
     if (payers.length === 0 || payers.some(([owner]) => !deps.buybackPayers.includes(owner)))
       return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only Collector Crypt's buyback may pay for this sale.");
-    if (read.blockTime !== null && read.blockTime < s.createdAt / 1000 - CLOCK_SLACK_SECS)
+    if (!read.signers.some((signer) => deps.buybackPayers.includes(signer)))
+      return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only Collector Crypt's buyback may pay for this sale.");
+    if (read.blockTime === null)
+      return refusal(
+        400,
+        "SALE_UNDATED",
+        "This sale has no time on chain, so it cannot be placed after the checkout opened.",
+      );
+    if (read.blockTime < s.createdAt / 1000 - CLOCK_SLACK_SECS)
       return refusal(400, "SALE_BEFORE_SESSION", "This sale happened before the checkout opened.");
-    return { amount };
+    return { amount, slot: read.slot ?? null };
   }
 
   async function open(request: Request) {
@@ -316,18 +337,18 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   async function reportSold(id: string, signature: unknown): Promise<Response> {
     if (typeof signature !== "string" || !SIGNATURE.test(signature))
       return refuse(refusal(400, "BAD_REQUEST", "signature must be the sale's transaction signature."));
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state, purchase } = found;
     if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: windowView(found) });
     if (s.ended) return refuse(ENDED);
     if (state !== "revealed" || !purchase) return refuse(NOT_REVEALED);
-    const usedBy = store.bySaleSignature(signature);
-    if (usedBy && usedBy.id !== s.id)
-      return refuse(refusal(409, "SALE_USED", "This sale already ended another checkout."));
+    const used = refusal(409, "SALE_USED", "This transaction already ended another checkout.");
+    if (store.signatureUsed(signature)) return refuse(used);
     const judged = await judgeSale(s, purchase, signature);
     if ("pending" in judged) {
-      if (s.pendingSale !== signature && !store.saleReported(s, signature, now()))
+      const attempt = { signature, validUntil: null, bytes: null };
+      if (s.pendingSale?.signature !== signature && !store.saleReported(s, attempt, now()))
         return reportSold(id, signature);
       return json(202, {
         code: "SALE_PENDING",
@@ -336,12 +357,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       });
     }
     if (!("amount" in judged)) return refuse(judged);
-    if (!store.end(s, "sold", now(), { signature, amount: judged.amount })) return reportSold(id, signature);
+    if (!store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
+      return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature);
     return json(200, { session: windowView(await reload(id)) });
   }
 
   async function keep(id: string): Promise<Response> {
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state } = found;
     if (s.ended === "kept") return json(200, { session: windowView(found) });
@@ -354,15 +376,15 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   async function waiting(id: string, request: Request): Promise<Response> {
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     const wallet = new URL(request.url).searchParams.get("wallet") ?? "";
     if (!WALLET.test(wallet)) return refuse(refusal(400, "BAD_REQUEST", "wallet is required."));
     const list = [];
     for (const earlier of store.unfinished(found.app.id, now() - WAITING_FOR_MS)) {
       if (earlier.id === id) continue;
-      const loaded = await load(earlier.id);
-      if (!loaded || loaded.purchase?.wallet !== wallet) continue;
+      const loaded = await loadApp(earlier.id);
+      if (!loaded || loaded.app.id !== found.app.id || loaded.purchase?.wallet !== wallet) continue;
       if (loaded.state !== "paid" && loaded.state !== "revealed") continue;
       list.push({ id: earlier.id, state: loaded.state, card: loaded.purchase.card ?? undefined });
     }
@@ -370,9 +392,9 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   async function continueInto(id: string, into: unknown): Promise<Response> {
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
-    const target = await load(into);
+    const target = await loadApp(into);
     const notWaiting = refusal(409, "NOT_WAITING", "That checkout has no paid pack waiting in this app.");
     if (!target || target.app.id !== found.app.id || target.s.id === id) return refuse(notWaiting);
     if (target.state !== "paid" && target.state !== "revealed") return refuse(notWaiting);
@@ -385,7 +407,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   async function depositToken(id: string, request: Request): Promise<Response> {
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     const token = found.s.depositToken;
     if (!token) return refuse(NO_DEPOSIT_TOKEN);
@@ -409,15 +431,18 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   async function reportSwap(id: string, signature: unknown): Promise<Response> {
     if (typeof signature !== "string" || !SIGNATURE.test(signature))
       return refuse(refusal(400, "BAD_REQUEST", "signature must be the swap's transaction signature."));
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state, purchase } = found;
     if (s.swap?.signature === signature) return json(200, { session: windowView(found) });
     if (s.swap) return refuse(refusal(409, "SWAPPED", "This checkout's sale was swapped already."));
     if (state !== "sold" || !purchase || s.saleAmount === null || s.endedAt === null) return refuse(NOT_SOLD);
     if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
-    if (store.bySwapSignature(signature))
-      return refuse(refusal(409, "SWAP_USED", "This swap is another checkout's."));
+    // A session whose swap the server issued settles it from that swap alone.
+    if (s.issuedSwap || s.pendingSwap || s.unverifiedSwap)
+      return refuse(refusal(409, "SWAP_ISSUED", "This checkout's swap is the one Kasor issued."));
+    const used = refusal(409, "SWAP_USED", "This transaction is another checkout's.");
+    if (store.signatureUsed(signature)) return refuse(used);
     const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint: s.depositToken });
     if (!read)
       return json(202, {
@@ -437,8 +462,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return no("SWAP_UNDATED", "This swap has no time on chain, so it cannot be placed after the sale.");
     if (read.blockTime < s.endedAt / 1000 - CLOCK_SLACK_SECS)
       return no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold.");
+    if (s.saleSlot !== null && (read.slot == null || read.slot <= s.saleSlot))
+      return no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold.");
     const swap = { signature, mint: s.depositToken, amount: read.received, decimals: read.decimals };
-    if (!store.swapped(s, swap, now())) return reportSwap(id, signature);
+    if (!store.swapped(s, swap, now()))
+      return store.signatureUsed(signature) ? refuse(used) : reportSwap(id, signature);
     return json(200, { session: windowView(await reload(id)) });
   }
 
@@ -479,10 +507,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { app: app.id, rips: list, share: share.toString(), decimals: USDC_DECIMALS });
   }
 
-  async function forApp(id: string, request: Request): Promise<Loaded | Response> {
+  async function forApp(id: string, request: Request): Promise<AppLoaded | Response> {
     const key = bearer(request);
     if (!key) return refuse(WRONG_KEY);
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     // Another app's key is refused as a wrong one: it learns nothing about whose session this is.
     if (!keyMatches(found.app, key)) return refuse(WRONG_KEY);
@@ -545,7 +573,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       const tooMany = limited(get ? readLimit : changeLimit, request);
       if (tooMany) return tooMany;
       if (get && !action) {
-        const found = await load(id);
+        const found = await loadApp(id);
         return found ? json(200, { session: windowView(found) }) : refuse(NOT_FOUND);
       }
       if (get && action === "waiting") return waiting(id, request);

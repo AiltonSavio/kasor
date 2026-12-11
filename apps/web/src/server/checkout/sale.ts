@@ -40,6 +40,7 @@ function readTransaction(result: unknown) {
     tokenChange,
     failed: meta.err !== null && meta.err !== undefined,
     blockTime: typeof tx.blockTime === "number" ? tx.blockTime : null,
+    slot: typeof tx.slot === "number" ? BigInt(tx.slot) : null,
   };
 }
 
@@ -62,6 +63,7 @@ export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead
     instructions,
     usdcChange: tx.tokenChange(usdcMint).change,
     blockTime: tx.blockTime,
+    slot: tx.slot,
   };
 }
 
@@ -95,5 +97,6 @@ export function swapFromTransaction(
     received,
     decimals: token.decimals ?? (of.mint === WSOL_MINT ? SOL_DECIMALS : 0),
     blockTime: tx.blockTime,
+    slot: tx.slot,
   };
 }

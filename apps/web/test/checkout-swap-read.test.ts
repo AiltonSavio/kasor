@@ -21,6 +21,7 @@ describe("reading a swap of USDC into the app's deposit token", () => {
       received: 509_692n,
       decimals: 9,
       blockTime: expect.any(Number),
+      slot: 479_900_920n,
     });
   });
 

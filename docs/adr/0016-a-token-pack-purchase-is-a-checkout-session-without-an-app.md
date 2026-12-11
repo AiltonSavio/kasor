@@ -1,0 +1,71 @@
+---
+status: proposed
+---
+
+# A Token Pack purchase is a Checkout session without an App
+
+Ana wants FROG. She pastes its mint, picks the $25 Pokémon Pack and presses Rip. Her browser opens a session with no App: `POST /api/checkout/sessions` with `{ destination: <FROG mint>, wallet: <Ana> }` and no key. The server asks the Token Pack eligibility rule whether FROG has an eligible Pack, and stores the session with her wallet, FROG as its destination, the source `direct` and the Packs it offers. The pack route reserves the $25 Pack for that session exactly as for an App's session, and the session takes the Purchase only after checking it: Ana's wallet, a Pack the session offers that is still eligible for FROG, and no other live Purchase in the session. Ana pays and the Card is revealed. Keep ends the session kept, and nothing is sold. Sell works as in ADR 0015: her wallet sends the sale and the window reports its signature; the session ends sold when the server reads the sale from the chain. To convert, the server asks Jupiter for a swap of exactly the sale's USDC into FROG for her wallet, keeps the transaction's message and its last valid block height, and hands it to the window. Her wallet signs that message and nothing else. The server checks the signature, stores the signed bytes, and only then sends them. The swap counts once the finalized chain shows it landed after the sale, spent exactly the sale's USDC and paid her wallet FROG. A swap the chain refused, or one whose blockhash expired unseen, leaves the session sold with the USDC in Ana's wallet, and she may ask for a fresh quote.
+
+Ben's community page (ticket 194) and its button (ticket 196) open the same session with `{ page: <page id>, wallet }`. The server reads the page's published revision and takes the destination and the Packs from it, never from the request. The source (`page` or `button`) is what the opener says it is: a button cannot be told from a link, so the source is a label for the creator's report, never a permission.
+
+## Decision
+
+**One table, two kinds of session.** Schema version 3 rebuilds `sessions` in one transaction, after copying the file to `<file>.v2.bak` (version-2 code refuses a version-3 file, so a rollback restores the copy). Each row is one of two kinds, enforced by `CHECK`:
+
+| | App session | Public session |
+|---|---|---|
+| `kind` | `app` | `public` |
+| `app`, `return_url` | set | NULL |
+| `reference`, `claimed_at`, `continued_in`, `pack_fee_bps` | as today | always NULL |
+| `wallet` | NULL (learnt from the Purchase) | set at open |
+| `source` | `app` | `direct`, `page` or `button` |
+| `page_id`, `page_revision` | NULL | set exactly for `page` and `button` |
+| `deposit_token` | the App's token or NULL | the destination; NULL means USDC, chosen explicitly at open |
+
+The code reads a row into a tagged type (`{ kind: "app", app, ... } | { kind: "public", wallet, ... }`) and keeps SQL NULL as null. Every App-only path (`result`, `claim`, `rips`, the fee record, `waiting`, `continue`) takes an App session whose App is in the registry and whose key matches. A public session never reaches them, and an App session whose App left the registry fails closed. Triggers refuse any change to `kind`, `app`, `wallet`, `source`, `page_id`, `page_revision`, `deposit_token` and `packs` after the insert.
+
+**Every write is conditional on a revision.** A `revision` column goes up by one on every write, and each write names the revision it read plus the state it needs (`claimed_at IS NULL` for a claim, `ended IS NULL` for an ending, no swap for a swap). The millisecond `updated_at` stays as a timestamp only. A decision that depends on the purchase record (another database) reads the Purchase again at the moment of the write.
+
+**A session holds at most one live Purchase, and remembers every one it held.** `beforeReserve(session, pack, wallet)` refuses a public session's reservation by any other wallet. `bindPurchase(session, purchaseId, created)` reads the Purchase. It binds it only when its wallet is the session's (for a public session), its Pack is the one asked for at its price and one the session offers that is eligible now, and the session holds no Purchase or holds one that can no longer be paid. That means its payment failed or expired, or it was never signed and its hold was cancelled, lapsed or superseded. A Purchase that was not created by this request (a replayed attempt) binds only if it is already the session's: binding it again changes nothing, and anything else is refused. When binding refuses, the pack route cancels the reservation only if this request created it. Every binding is also written to `session_purchases (session, purchase_id, bound_at)`, so a Purchase that was replaced and is later found paid (the purchase record allows expired to become paid on later chain evidence) still belongs to its session for recovery and for the creator's report.
+
+**One signature, one use.** A `chain_signatures` table (`signature` primary key, `session`, `role`: `sale` or `swap`) is filled by triggers on the session's sale and swap columns, inside the same write. So a transaction is one session's sale or one session's swap, never both, and a write that loses the race changes neither. The migration fills it from existing rows, after checking that no signature is used twice; if one is, it stops and names it. Pending attempts are not in it.
+
+**Swaps are issued by the server, signed by the wallet and sent by the server.** `POST /:id/swap-quote` asks Jupiter for an exact-in quote of the sale's USDC into the destination, for the bound wallet, and its transaction. The server stores the issued swap: message hash, last valid block height (from Jupiter's answer), input, minimum output and expiry. It answers with the transaction and the quote. At most one issued swap is outstanding per session, and asking again replaces an unsigned one. `POST /:id/swap` takes the signed transaction. It must be the issued message, signed by the bound wallet, before its block height has passed. The server stores the signed bytes as the session's pending swap, then sends them, and sends the same bytes again on later reads while they can still land. Each read settles the pending swap at finalized commitment:
+
+- **Landed and proven:** the swap is recorded.
+- **Finalized refusal, or the finalized block height passed its last valid height with the signature still absent on a second read:** the pending swap is cleared and a fresh quote is offered.
+- **Landed but the proof fails:** the session reads `swap-unverified`. The evidence is kept and no new swap is offered, as the USDC may be spent. An operator looks.
+- **Anything else:** it stays pending. A read whose RPC call fails answers with the session as stored.
+
+Swaps run only where swaps are on (mainnet). Elsewhere `/swap-quote` refuses, and a devnet journey ends at the sale. SOL is not offered as a destination until its proof is shown on a real swap; the swap is measured on the wallet's token account for the destination mint, from the transaction's own token balances, as exact integers.
+
+**Sales and the legacy reports.** Sales keep ADR 0015's report-after route (`/sold`) for both kinds: selling twice cannot spend anything, since the Card leaves the wallet in the first sale. A pending sale is now cleared when the chain shows it failed, so it no longer blocks Keep. A sale must also be co-signed by a listed buyback payer, carry a block time, and name the Card in an instruction of a Card program; the session keeps its slot. The legacy `/swapped` report stays for App sessions that have no issued swap, unchanged. A session with an issued swap, and every public session, refuses it.
+
+**Stronger proof for a swap.** It must land in a later slot than the sale; a session sold before ADR 0016 has no sale slot and keeps ADR 0015's block-time rule. It must spend exactly the sale's USDC from the wallet and pay that wallet the destination mint.
+
+**Who may change a public session.** Opening returns a session secret once; the server keeps its hash. Keep, `/swap-quote` and `/swap` on a public session need it. Another device gets a new secret by signing a one-use, expiring challenge with the session's wallet (the same wallet proof creator pages use, ticket 193). App sessions keep ADR 0015's rules: the window reads, keeps, waits and continues without a key, `waiting` and `continue` work only between sessions of the same registered App, and the operator reads every App's record with `CHECKOUT_RECORD_KEY`.
+
+**Recovery by wallet, not by link.** `GET /api/checkout/sessions?wallet=<w>` lists that wallet's public sessions that hold a Purchase (current or earlier binding), newest first, at most 20, with their state and destination, read from the store without asking the chain. A wallet's purchases are public already (ADR 0002). The list changes nothing; acting on a session from it takes the secret or the wallet proof. An unpublished or disabled page stops new sessions, never this list or the steps of a paid one.
+
+**Reports count Purchases, not sessions.** The creator's report (ticket 195) counts a Pack once per Purchase id, from `session_purchases`, as delivered only when the purchase record says its delivery is final and it was not refunded, and keeps referrals (ADR 0010) separate. The App fee record reads App sessions only.
+
+**Rolling back.** The migration first writes a consistent snapshot (`VACUUM INTO <file>.v2.bak`, which includes what the write-ahead log holds). Restoring it is safe only before version 3 accepts a write; after that, a fault is fixed forward.
+
+## Considered options
+
+- **A pseudo-App for public sessions** (`app = "kasor"`, a key nobody holds). Rejected: every App-only path would have to remember that one App is not an App, and a mistake there gives a public session an App's powers.
+- **A second table for Token Pack purchases.** Rejected: the Purchase binding, the pending attempts and the signature registry would each need a second copy kept in step. The proof readers could be shared either way, so that is no argument for one table; the shared lifecycle is.
+- **Keep the destination only in the browser.** Rejected: a page edit, a query string or another tab could then change where proceeds are meant to go, and the creator's report could not be reconciled with the chain.
+- **Trust a reported swap whose amounts match.** Rejected: an earlier swap of the same amount, or a sale that lands after a swap, matches too. USDC is fungible, so what can be proven is a swap the wallet signed through this session, after its sale, for exactly the sale's amount.
+
+## Consequences
+
+- The window signs swaps and lets the server send them, as the pack payment already works (ADR 0002). A wallet that can only sign-and-send cannot swap in the checkout.
+- Swaps run on mainnet only, and mainnet lists no buyback payer yet (ADR 0015). So a public session opens on devnet, where the sale is proven and no swap is offered, and nowhere on mainnet until both are in place. Live conversion stays unverified until then.
+- An input swap before the Pack payment (paying with another token) is the existing pay-with-a-token flow, which swaps only what the wallet's USDC lacks. Its USDC stays in the wallet when the payment fails and the session is still unpaid, so on any device the next Rip finds enough USDC and goes straight to the payment.
+- A referral whose binding failed at reservation stays unbound, as before (ADR 0010).
+- Existing App sessions keep their receipts and fee records. Three behaviours change for them as fixes: a second claim in the same millisecond is refused, a sale must now be co-signed by the payer and carry a block time, and a failed pending sale no longer blocks Keep.
+
+## How to verify
+
+From `apps/web`: `pnpm exec vitest run test/checkout-session.test.ts test/checkout-public-session.test.ts test/checkout-migration-v3.test.ts test/pack-routes.test.ts`.
