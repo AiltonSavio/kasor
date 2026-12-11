@@ -231,7 +231,7 @@ describe("the Packs Ana could open for mihao", () => {
     expect(report?.packs[0]?.eligibility).toEqual({
       state: "unavailable",
       reason:
-        "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.",
+        "What this Pack holds changed since Kasor last read it, so its sales can't be judged until it is read again.",
     });
     expect(d.reread).toEqual(["pokemon_25", "onepiece_50"]);
   });

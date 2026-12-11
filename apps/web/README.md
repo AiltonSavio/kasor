@@ -269,7 +269,7 @@ asks a minute from one address, counted for every instance in the `RATE_LIMIT` o
 | Somebody traded it in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
 | CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
 | Every tier the Pack can pull has stock | Unavailable: the Pack is empty |
-| Kasor has a stock reading that still describes the Pack, by Pack Split's `stockIsCurrent`: each tier starts where it did and holds within 5% of the Cards read, and the tiers give the Pack's stated value within 2% | Unavailable: the Pack is read again (the stock keeper is asked, as the pack list does) |
+| Kasor has a stock reading that still describes the Pack, by Pack Split's `stockIsCurrent`: each tier starts where it did and holds within 5% of the Cards read, and the tiers give the Pack's stated value within 2% | Unavailable until it is read again (the stock keeper is asked, as the pack list does; a server without the keeper only reports it) |
 | The destination is USDC | Available: the sale pays USDC, nothing is swapped |
 | Jupiter answered (not 429 or 5xx) and its routes were quoted under a minute ago | Unavailable ("try again") |
 | The route's price for the smallest size, before its own impact, is within 5% of CoinGecko's | Unavailable: one of the two is wrong |

@@ -82,7 +82,7 @@ function packProblem(pack: Pack, stock: StockValues | undefined): string | undef
     return "One of this Pack's tiers is empty, so it can't be opened now.";
   if (!stock) return "Kasor has not read what this Pack holds yet, so its sales can't be judged.";
   if (!stockIsCurrent(pack, stock))
-    return "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.";
+    return "What this Pack holds changed since Kasor last read it, so its sales can't be judged until it is read again.";
   return undefined;
 }
 

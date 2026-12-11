@@ -206,7 +206,7 @@ describe("the limits, each tested on both sides", () => {
     expect(judge({ pack: pack25({ ev: ev / 1.021 }) })).toEqual({
       state: "unavailable",
       reason:
-        "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.",
+        "What this Pack holds changed since Kasor last read it, so its sales can't be judged until it is read again.",
     });
   });
 
@@ -219,7 +219,7 @@ describe("the limits, each tested on both sides", () => {
     expect(judge({ pack: withCommon(526) }).state).toBe("unavailable");
     expect(judge({ pack: withCommon(474) }).state).toBe("unavailable");
     expect(judge({ pack: withCommon(500, 12) }).reason).toBe(
-      "What this Pack holds changed since Kasor last read it. It is being read again: try again shortly.",
+      "What this Pack holds changed since Kasor last read it, so its sales can't be judged until it is read again.",
     );
   });
 });
