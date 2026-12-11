@@ -169,6 +169,12 @@ describe("Ana opens a checkout for a token, with no App", () => {
     const cases: [Record<string, unknown>, string | undefined, string][] = [
       [{ destination: FROG, wallet: ANA }, undefined, "NO_PACKS"],
       [{ destination: "not-a-mint", wallet: ANA }, undefined, "BAD_DESTINATION"],
+      // SOL's arrival is measured in lamports, where fees and rent blur it: not offered until a real swap proves it.
+      [
+        { destination: "So11111111111111111111111111111111111111112", wallet: ANA },
+        undefined,
+        "SOL_NOT_OFFERED",
+      ],
       [{ wallet: ANA }, undefined, "BAD_DESTINATION"],
       [{ destination: null, wallet: "nope" }, undefined, "BAD_WALLET"],
       [{ destination: null, wallet: ANA, source: "page" }, undefined, "BAD_SOURCE"],

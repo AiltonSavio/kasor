@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
+import { address } from "@solana/kit";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
-import { swapsOn } from "@/lib/tokenSwap";
+import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
@@ -11,9 +12,10 @@ import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
-import { type CheckoutPurchase, createCheckoutRoutes } from "./routes";
+import { type CheckoutPurchase, type CheckoutSwaps, createCheckoutRoutes } from "./routes";
 import { saleFromTransaction, swapFromTransaction } from "./sale";
 import { openCheckoutStore } from "./store";
+import { settleAttempt } from "./swapAttempt";
 
 /**
  * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
@@ -49,6 +51,41 @@ function appsFrom(file: string): () => CheckoutApp[] {
       if (!held) return [];
     }
     return held?.apps ?? [];
+  };
+}
+
+type Rpc = ReturnType<typeof jsonRpc>;
+type StatusAnswer = { value: ({ confirmationStatus: string | null; err: unknown } | null)[] };
+
+/** Jupiter's swap of a sale into its token, sent and read through the server's RPC. */
+function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
+  return {
+    async issue({ wallet, mint, usdc }) {
+      const quote = await quoteBuy({ outputMint: mint, usdc });
+      const built = await swapTransaction(quote, address(wallet));
+      const outAmount = BigInt((quote.raw as { outAmount: string }).outAmount);
+      return {
+        transaction: built.transaction,
+        validUntil: built.lastValidBlockHeight,
+        outAmount,
+        minOut: quote.receiveMin,
+      };
+    },
+    async send(bytes) {
+      await rpc("sendTransaction", [
+        Buffer.from(bytes).toString("base64"),
+        { encoding: "base64", maxRetries: 0 },
+      ]);
+    },
+    attempt: (signature, validUntil) =>
+      settleAttempt(signature, validUntil, {
+        status: async (sig) =>
+          (await rpc<StatusAnswer>("getSignatureStatuses", [[sig], { searchTransactionHistory: true }]))
+            .value[0] ?? null,
+        finalizedHeight: async () =>
+          BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
+      }),
+    blockHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "confirmed" }])),
   };
 }
 
@@ -109,7 +146,7 @@ export function checkoutRoutes(
         return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
-      swapsLive: swapsOn(NETWORK),
+      swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc) : undefined,
     });
     slot[KEY] = { routes };
     return { routes };

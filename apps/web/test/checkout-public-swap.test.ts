@@ -1,0 +1,332 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  appendTransactionMessageInstruction,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getTransactionEncoder,
+  type KeyPairSigner,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  type CheckoutPurchase,
+  type CheckoutSwaps,
+  createCheckoutRoutes,
+  type SaleRead,
+  type SwapRead,
+} from "@/server/checkout/routes";
+import { openCheckoutStore } from "@/server/checkout/store";
+import type { SwapAttempt } from "@/server/checkout/swapAttempt";
+import { MEMO, newPlayer, signAs } from "./support/packs";
+
+const T0 = 1_800_000_000_000;
+const FROG = "FroG333333333333333333333333333333333333pump";
+const CARD = "97nxKhmvVzGKsUR9EyknyY97DmfQ4JHbRamdVHxqeHcf";
+const CC_PAYER = "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv";
+const CORE = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
+let sales = 0;
+/** Each checkout's own sale: one transaction ends one checkout only. */
+const nextSale = () => `${"5".repeat(60)}${"A".repeat(++sales)}`;
+const BASE = "https://kasor.test";
+const BLOCKHASH = "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM" as Blockhash;
+const VALID_UNTIL = 1_000n;
+const SALE_USDC = 31_000_000n;
+
+const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+
+/** A transaction for `payer` to sign, as Jupiter would hand one back: here a memo, told apart by its words. */
+function unsignedFor(payer: KeyPairSigner, words = "swap"): string {
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(payer.address, m),
+    (m) =>
+      setTransactionMessageLifetimeUsingBlockhash(
+        { blockhash: BLOCKHASH, lastValidBlockHeight: VALID_UNTIL },
+        m,
+      ),
+    (m) =>
+      appendTransactionMessageInstruction({ programAddress: MEMO, data: new TextEncoder().encode(words) }, m),
+  );
+  return base64(new Uint8Array(getTransactionEncoder().encode(compileTransaction(message))));
+}
+
+type World = {
+  purchases: Map<string, CheckoutPurchase>;
+  sales: Map<string, SaleRead>;
+  swaps: Map<string, SwapRead>;
+  height: bigint;
+  attempts: Map<string, SwapAttempt>;
+  sent: string[];
+  issued: { wallet: string; mint: string; usdc: bigint }[];
+  ids: number;
+};
+
+let dir: string;
+let w: World;
+let ana: KeyPairSigner;
+let ben: KeyPairSigner;
+let routes: ReturnType<typeof createCheckoutRoutes>;
+
+const swaps = (): CheckoutSwaps => ({
+  issue: async (input) => {
+    w.issued.push(input);
+    return {
+      transaction: Buffer.from(unsignedFor(ana, `swap ${w.issued.length}`), "base64"),
+      validUntil: VALID_UNTIL,
+      outAmount: 41_000n,
+      minOut: 40_000n,
+    };
+  },
+  send: async (bytes) => {
+    w.sent.push(base64(bytes));
+  },
+  attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
+  blockHeight: async () => w.height,
+});
+
+const routesWith = (options: { swaps?: CheckoutSwaps; file?: string }) =>
+  createCheckoutRoutes({
+    network: "devnet",
+    apps: () => [],
+    store: openCheckoutStore({ file: join(dir, options.file ?? "checkout.sqlite"), network: "devnet" }),
+    now: () => T0,
+    newId: () => (++w.ids).toString(16).padStart(32, "0"),
+    purchaseOf: async (id) => w.purchases.get(id),
+    readSale: async (signature) => w.sales.get(signature),
+    readSwap: async (signature) => w.swaps.get(signature),
+    depositQuote: () => undefined,
+    buybackPayers: [CC_PAYER],
+    tokenPacks: async () => ["pokemon_25"],
+    swaps: options.swaps,
+  });
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "checkout-swap-"));
+  w = {
+    purchases: new Map(),
+    sales: new Map(),
+    swaps: new Map(),
+    height: 900n,
+    attempts: new Map(),
+    sent: [],
+    issued: [],
+    ids: 0,
+  };
+  ana = await newPlayer();
+  ben = await newPlayer();
+  routes = routesWith({ swaps: swaps() });
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+type Answer = {
+  code?: string;
+  secret?: string;
+  transaction?: string;
+  quote?: Record<string, string>;
+  session: Record<string, unknown>;
+};
+const call = async (on: typeof routes, method: "GET" | "POST", path: string, body?: unknown) => {
+  const response = await on.handle(
+    new Request(`${BASE}${path}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
+  return { status: response.status, body: (await response.json()) as Answer };
+};
+
+/** Ana's checkout for FROG, her Card sold for 31 USDC in slot 700. */
+async function sold(on = routes, destination: string | null = FROG) {
+  const wallet = ana.address;
+  const opened = await call(on, "POST", "/api/checkout/sessions", { destination, wallet });
+  const id = opened.body.session.id as string;
+  const secret = opened.body.secret as string;
+  expect(await on.beforeReserve(id, "pokemon_25", wallet)).toBeUndefined();
+  const paid: CheckoutPurchase = {
+    wallet,
+    packType: "pokemon_25",
+    price: 25_000_000n,
+    payment: "unsigned",
+    hold: "live",
+    signature: null,
+    card: null,
+  };
+  w.purchases.set(`p-${id}`, paid);
+  expect(await on.bindPurchase(id, `p-${id}`, true, "pokemon_25")).toBeUndefined();
+  w.purchases.set(`p-${id}`, {
+    ...paid,
+    payment: "paid",
+    hold: "used",
+    card: { address: CARD, name: "Pikachu", imageUrl: null },
+  });
+  const sale = nextSale();
+  w.sales.set(sale, {
+    failed: false,
+    signers: [CC_PAYER, wallet],
+    instructions: [{ program: CORE, accounts: [CARD, wallet] }],
+    usdcChange: { [wallet]: SALE_USDC, [CC_PAYER]: -SALE_USDC },
+    blockTime: T0 / 1000 + 60,
+    slot: 700n,
+  });
+  expect(
+    (await call(on, "POST", `/api/checkout/sessions/${id}/sold`, { signature: sale })).body,
+  ).toMatchObject({ session: { state: "sold" } });
+  return { id, secret };
+}
+
+const quote = (id: string, secret?: string) =>
+  call(routes, "POST", `/api/checkout/sessions/${id}/swap-quote`, { secret });
+const send = (id: string, secret: string, signedTransaction: string) =>
+  call(routes, "POST", `/api/checkout/sessions/${id}/swap`, { secret, signedTransaction });
+const read = async (id: string) => (await call(routes, "GET", `/api/checkout/sessions/${id}`)).body.session;
+
+/** The swap's proof as the chain would show it: exactly the sale spent, FROG received, after the sale. */
+const proof = (over: Partial<SwapRead> = {}): SwapRead => ({
+  failed: false,
+  signers: [ana.address],
+  usdcChange: -SALE_USDC,
+  received: 41_200n,
+  decimals: 6,
+  blockTime: T0 / 1000 + 120,
+  slot: 760n,
+  ...over,
+});
+
+async function sent(id: string, secret: string) {
+  const issued = await quote(id, secret);
+  const signed = await signAs(ana, issued.body.transaction as string);
+  const reply = await send(id, secret, signed);
+  expect(reply.status).toBe(202);
+  return reply.body.session.swapPending as string;
+}
+
+describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
+  it("quotes exactly the sale's USDC for Ana's wallet, and hands her the transaction to sign", async () => {
+    const { id, secret } = await sold();
+    const reply = await quote(id, secret);
+    expect(reply.status).toBe(200);
+    expect(w.issued).toEqual([{ wallet: ana.address, mint: FROG, usdc: SALE_USDC }]);
+    expect(reply.body.quote).toEqual({
+      inAmount: "31000000",
+      outAmount: "41000",
+      minOut: "40000",
+      validUntil: "1000",
+    });
+    expect(typeof reply.body.transaction).toBe("string");
+  });
+
+  it("issues nothing without the secret, before the sale, for a USDC checkout, or where swaps are off", async () => {
+    const { id } = await sold();
+    expect((await quote(id)).body.code).toBe("WRONG_SECRET");
+    const usdc = await sold(routes, null);
+    expect((await quote(usdc.id, usdc.secret)).body.code).toBe("NO_DEPOSIT_TOKEN");
+    const off = routesWith({ file: "off.sqlite" });
+    const there = await sold(off);
+    const reply = await call(off, "POST", `/api/checkout/sessions/${there.id}/swap-quote`, {
+      secret: there.secret,
+    });
+    expect(reply).toMatchObject({ status: 409, body: { code: "SWAPS_OFF" } });
+    expect(w.issued).toEqual([]);
+  });
+
+  it("sends only the issued transaction, signed by Ana, and keeps it before sending it", async () => {
+    const { id, secret } = await sold();
+    const issued = (await quote(id, secret)).body.transaction as string;
+    expect((await send(id, secret, await signAs(ana, unsignedFor(ana, "another swap")))).body.code).toBe(
+      "SWAP_NOT_ISSUED",
+    );
+    expect(await send(id, secret, await signAs(ben, unsignedFor(ben)))).toMatchObject({
+      status: 400,
+      body: { code: "NOT_SIGNED" },
+    });
+    expect((await send(id, secret, issued)).body.code).toBe("NOT_SIGNED");
+    expect(w.sent).toEqual([]);
+
+    const signed = await signAs(ana, issued);
+    const reply = await send(id, secret, signed);
+    expect(reply).toMatchObject({ status: 202, body: { session: { swapPending: expect.any(String) } } });
+    expect(w.sent).toEqual([signed]);
+    // The same bytes again answer the same pending swap, and a new quote waits until it is decided.
+    expect((await send(id, secret, signed)).status).toBe(202);
+    expect((await quote(id, secret)).body.code).toBe("SWAP_PENDING");
+  });
+
+  it("refuses a signed swap past its last valid block height", async () => {
+    const { id, secret } = await sold();
+    const issued = (await quote(id, secret)).body.transaction as string;
+    w.height = VALID_UNTIL + 1n;
+    expect((await send(id, secret, await signAs(ana, issued))).body.code).toBe("SWAP_EXPIRED");
+    expect(w.sent).toEqual([]);
+  });
+});
+
+describe("settling the swap from the finalized chain", () => {
+  it("records what Ana received once the swap is finalized and proven", async () => {
+    const { id, secret } = await sold();
+    const signature = await sent(id, secret);
+    w.attempts.set(signature, "landed");
+    w.swaps.set(signature, proof());
+    expect(await read(id)).toMatchObject({
+      state: "sold",
+      sale: { amount: "31000000" },
+      swap: { signature, mint: FROG, amount: "41200", decimals: 6 },
+    });
+    expect(await read(id)).not.toHaveProperty("swapPending");
+  });
+
+  it("sends the same bytes again while the chain has not decided, and keeps the swap pending", async () => {
+    const { id, secret } = await sold();
+    await sent(id, secret);
+    await read(id);
+    expect(w.sent).toHaveLength(2);
+    expect(w.sent[1]).toBe(w.sent[0]);
+    expect(await read(id)).toHaveProperty("swapPending");
+  });
+
+  it("forgets a swap the chain refused or let expire, keeps the sale, and quotes afresh", async () => {
+    for (const outcome of ["refused", "expired"] as const) {
+      routes = routesWith({ swaps: swaps(), file: `${outcome}.sqlite` });
+      const { id, secret } = await sold();
+      const signature = await sent(id, secret);
+      w.attempts.set(signature, outcome);
+      const after = await read(id);
+      expect(after, outcome).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
+      expect(after, outcome).not.toHaveProperty("swapPending");
+      expect((await quote(id, secret)).status, outcome).toBe(200);
+    }
+  });
+
+  it("holds a swap that landed but cannot be proven, and offers no other", async () => {
+    const cases: [string, Partial<SwapRead>][] = [
+      ["spent more than the sale", { usdcChange: -SALE_USDC - 1n }],
+      ["paid less than the quote's least", { received: 39_999n }],
+      ["landed before the sale", { slot: 700n }],
+      ["signed by another wallet", { signers: [CC_PAYER] }],
+    ];
+    for (const [what, over] of cases) {
+      const file = `${what.replaceAll(" ", "-")}.sqlite`;
+      routes = routesWith({ swaps: swaps(), file });
+      const { id, secret } = await sold();
+      const signature = await sent(id, secret);
+      w.attempts.set(signature, "landed");
+      w.swaps.set(signature, proof(over));
+      const after = await read(id);
+      expect(after, what).toMatchObject({ swapUnverified: true });
+      expect(after, what).not.toHaveProperty("swap");
+      expect((await quote(id, secret)).body.code, what).toBe("SWAP_UNVERIFIED");
+    }
+  });
+
+  it("waits while a finalized swap's transaction cannot be read yet", async () => {
+    const { id, secret } = await sold();
+    const signature = await sent(id, secret);
+    w.attempts.set(signature, "landed");
+    expect(await read(id)).toMatchObject({ swapPending: signature });
+  });
+});
