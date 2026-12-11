@@ -15,6 +15,12 @@ export const SEAT_SWAP_FAILED =
 export const SEAT_SWAP_UNKNOWN =
   "We could not confirm your seat yet. Check the split and your tokens before trying again.";
 
+/** Pack or Pump's chosen coin, when the wallet holds it and it can pay the pack: Rip then opens the sheet on it. */
+export function payingCoin(report: VerdictsReport | undefined, mint: string): TokenVerdict | undefined {
+  const token = report?.tokens.find((t) => t.mint === mint);
+  return token?.verdict === "can-pay" ? token : undefined;
+}
+
 export type SwapOutcome =
   | { kind: "swapped"; signature: string }
   | { kind: "declined" }

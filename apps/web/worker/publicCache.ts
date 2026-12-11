@@ -7,6 +7,8 @@ export function sharedPath(path: string) {
   return (
     marketPath(path) ||
     path === "/api/split/prices" ||
+    path === "/api/coins/trending" ||
+    /^\/api\/coins\/[1-9A-HJ-NP-Za-km-z]{32,44}\/range$/.test(path) ||
     /^\/api\/packs(?:\/[a-zA-Z0-9_]+)?$/.test(path) ||
     /^\/api\/pm\/markets\/[1-9A-HJ-NP-Za-km-z]{32,44}\/history$/.test(path) ||
     /^\/api\/cards\/[1-9A-HJ-NP-Za-km-z]{32,44}\/(data|picture)$/.test(path)

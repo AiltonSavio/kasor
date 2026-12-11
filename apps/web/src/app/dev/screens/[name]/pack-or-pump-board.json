@@ -99,7 +99,7 @@
         },
         {
           "symbol": "IShowSpeed",
-          "name": "\u7532\u4ea2\u54e5",
+          "name": "甲亢哥",
           "image": "https://assets.geckoterminal.com/o6vfu1py8jaqr4h1320hrbd89eux",
           "pool": "FRuuw4A1x2X2XXtSK9duH81aXAhk5ZBFEd4gp3uvms7U",
           "ratio": 0.5931895463975771,
@@ -186,49 +186,53 @@
   "packs": {
     "pokemon_25": {
       "code": "pokemon_25",
-      "name": "Pok\u00e9mon Meadow",
+      "name": "Pokémon Meadow",
       "price": 25,
       "bands": {
-        "lostOverHalf": 0.103,
-        "lostSome": 0.4983,
-        "aboutEven": 0.3515,
-        "doubled": 0.0471
+        "lostOverHalf": 0.0896,
+        "lostSome": 0.4531,
+        "aboutEven": 0.4101,
+        "doubled": 0.0472
       },
-      "typical": 0.8017,
-      "average": 1.0183830392768631,
+      "typical": 0.8626,
+      "average": 1.038128569336096,
       "worst": 0.444,
-      "cards": 5862
+      "best": 16.56,
+      "cards": 5594
     },
     "pokemon_50": {
       "code": "pokemon_50",
-      "name": "Pok\u00e9mon Storm Peak",
+      "name": "Pokémon Storm Peak",
       "price": 50,
       "bands": {
         "lostOverHalf": 0,
-        "lostSome": 0.6196,
-        "aboutEven": 0.3577,
-        "doubled": 0.0226
+        "lostSome": 0.6164,
+        "aboutEven": 0.3613,
+        "doubled": 0.0223
       },
-      "typical": 0.8157,
-      "average": 1.1458357328744895,
+      "typical": 0.816,
+      "average": 1.146830240420249,
       "worst": 0.5102,
-      "cards": 5566
+      "best": 84.87,
+      "cards": 5448
     },
     "eipokemon_100": {
       "code": "eipokemon_100",
-      "name": "Pok\u00e9mon Sea Arch",
+      "name": "Pokémon Sea Arch",
       "price": 100,
       "bands": {
         "lostOverHalf": 0,
-        "lostSome": 0.745,
-        "aboutEven": 0.205,
+        "lostSome": 0.7449,
+        "aboutEven": 0.2051,
         "doubled": 0.05
       },
       "typical": 0.71,
-      "average": 1.017631333184642,
+      "average": 1.0186441832118496,
       "worst": 0.5,
-      "cards": 3502
+      "best": 99.96,
+      "cards": 3460
     }
   },
-  "source": "sample"
+  "source": "sample",
+  "packsReadAtSec": 1797005843
 }

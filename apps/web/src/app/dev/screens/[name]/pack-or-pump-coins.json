@@ -1,0 +1,103 @@
+{
+  "recordedAtSec": 1797005100,
+  "trending": [
+    {
+      "mint": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+      "symbol": "Punch",
+      "name": "パンチ",
+      "image": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738"
+    },
+    {
+      "mint": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
+      "symbol": "TWO",
+      "name": "TwoStrangers",
+      "image": "https://coin-images.coingecko.com/coins/images/102180636/large/sje2wjw2pf30losm0bzis3h7mwup.?1796870949"
+    },
+    {
+      "mint": "A3H3i6NApqJhuW17dXV6jdfKcJPmrRdz9dyAufWBXqnD",
+      "symbol": "bob",
+      "name": "bob",
+      "image": "https://assets.geckoterminal.com/3sz37qqzqkcl4p8fl4doqul03tph"
+    },
+    {
+      "mint": "HrXVHg2C2ckdaKtVL9N1Ls8BjTi5v9gkV4XhXErcETCH",
+      "symbol": "MOONCAT",
+      "name": "MOONCAT",
+      "image": "https://assets.geckoterminal.com/8xe85ub5rkyoua8stvci080tz52d"
+    },
+    {
+      "mint": "A5uLjxNRJEJeR7gUGYGJJePXkFC6Wijq7neJnh3s5AaL",
+      "symbol": "QEPE",
+      "name": "Quantum Pepe",
+      "image": "https://coin-images.coingecko.com/coins/images/102180650/large/sw0fw9thlxak2tzzevt84bio2smz.?1796974878"
+    },
+    {
+      "mint": "4y9vKsAbgB4nZNQ8s2QxWm5BVN4hPexvhAFK56UPpump",
+      "symbol": "BITPE",
+      "name": "Bitcoin Pepe",
+      "image": "https://assets.geckoterminal.com/pkqjkzgi4vl3wwyfsjvjijsldzn6"
+    }
+  ],
+  "ranges": {
+    "coin": {
+      "state": "measured",
+      "coin": {
+        "mint": "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+        "symbol": "Punch",
+        "name": "パンチ",
+        "image": "https://coin-images.coingecko.com/coins/images/102171922/large/resized-custom_%281%29.jpg?1770780738"
+      },
+      "pool": {
+        "address": "A6KHMiFzn9AM7VKBtVP4fZNY9bCo2jP63R9dphaW1vrq",
+        "name": "Punch / SOL",
+        "dex": "pumpswap"
+      },
+      "worst": 0.4543663050385604,
+      "typical": 0.9954157444553616,
+      "best": 30.28187510284756,
+      "holds": 648,
+      "hours": 720,
+      "fromSec": 1794416400,
+      "toSec": 1797004800
+    },
+    "young": {
+      "state": "measured",
+      "coin": {
+        "mint": "GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH",
+        "symbol": "ETCHY",
+        "name": "Etchy",
+        "image": "https://coin-images.coingecko.com/coins/images/102180579/large/kj31kwy7ksmwi31rgv3zz12nn7b2.?1796736466"
+      },
+      "pool": {
+        "address": "3AVWFgZ2urZH62b7Lh7nSGjgymrmdb8N9LELvJ6vDmoN",
+        "name": "ETCHY / SOL",
+        "dex": "meteora"
+      },
+      "worst": 0.9688101447362187,
+      "typical": 1,
+      "best": 4.953052655486564,
+      "holds": 428,
+      "hours": 500,
+      "fromSec": 1795208400,
+      "toSec": 1797004800
+    },
+    "tooNew": {
+      "state": "too-new",
+      "coin": {
+        "mint": "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump",
+        "symbol": "TWO",
+        "name": "TwoStrangers",
+        "image": "https://coin-images.coingecko.com/coins/images/102180636/large/sje2wjw2pf30losm0bzis3h7mwup.?1796870949"
+      },
+      "pool": {
+        "address": "HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo",
+        "name": "TWO / SOL",
+        "dex": "pumpswap"
+      },
+      "hours": 52
+    },
+    "notFound": {
+      "state": "unknown"
+    }
+  }
+}
