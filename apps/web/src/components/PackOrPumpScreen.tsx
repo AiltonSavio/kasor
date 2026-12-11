@@ -1,7 +1,7 @@
 "use client";
 
 import { isAddress } from "@solana/kit";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type MouseEvent, type ReactNode, useState } from "react";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import {
   BAND_ROWS,
@@ -50,9 +50,45 @@ export type CoinChoice = {
   trending: Coin[] | undefined;
   /** Undefined while read, or with no coin chosen. */
   range: CoinRangeView | undefined;
-  /** The address field's choice. */
-  onCoin: (mint: string) => void;
+  /** Moves the comparison to a pack and a coin (none: this week's launches) without loading the screen again. */
+  onCompare: (code: string, coin: string | undefined) => void;
 };
+
+/**
+ * A link to another comparison: a plain click moves in place, while a click that opens a new tab, or a copied link,
+ * still gets the real address.
+ */
+function CompareLink({
+  code,
+  coin,
+  choice,
+  className,
+  current,
+  children,
+}: {
+  code: string;
+  coin: string | undefined;
+  choice: CoinChoice;
+  className: string;
+  current: boolean;
+  children: ReactNode;
+}) {
+  const stay = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    choice.onCompare(code, coin);
+  };
+  return (
+    <a
+      href={packOrPumpPath(code, coin)}
+      className={className}
+      aria-current={current ? "page" : undefined}
+      onClick={stay}
+    >
+      {children}
+    </a>
+  );
+}
 
 export function PackOrPumpScreen({
   code,
@@ -89,7 +125,7 @@ export function PackOrPumpScreen({
       </div>
       <main className="pop-main">
         {pack && packs ? (
-          <Picker packs={pickerPacks(packs, pack)} current={pack} coin={choice.coin} />
+          <Picker packs={pickerPacks(packs, pack)} current={pack} choice={choice} />
         ) : (
           <div className="pop-picker">
             <SkLine width="100%" />
@@ -119,22 +155,23 @@ export function PackOrPumpScreen({
   );
 }
 
-function Picker({ packs, current, coin }: { packs: Pack[]; current: Pack; coin: string | undefined }) {
+function Picker({ packs, current, choice }: { packs: Pack[]; current: Pack; choice: CoinChoice }) {
   return (
     <nav className="pop-picker" aria-label="Compare another pack">
       {packs.map((p) => (
-        <IntentLink
+        <CompareLink
           key={p.code}
-          href={packOrPumpPath(p.code, coin)}
-          replace
+          code={p.code}
+          coin={choice.coin}
+          choice={choice}
           className="pop-pick"
-          aria-current={p.code === current.code ? "page" : undefined}
+          current={p.code === current.code}
         >
           <span className="pop-pick-art">
             <PackArt pack={p} accent={accentFor(p.price)} />
           </span>
           <span className="pop-pick-price">${p.price}</span>
-        </IntentLink>
+        </CompareLink>
       ))}
     </nav>
   );
@@ -166,7 +203,7 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
     if (!isAddress(mint)) return setRefused(COIN_WORDS.notAddress);
     setRefused(undefined);
     setTyped("");
-    choice.onCoin(mint);
+    choice.onCompare(code, mint);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -176,19 +213,14 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
   return (
     <div className="pop-coin-picker">
       <nav className="pop-chips" aria-label="Compare with">
-        <IntentLink
-          href={packOrPumpPath(code)}
-          replace
-          className="pop-chip"
-          aria-current={coin ? undefined : "page"}
-        >
+        <CompareLink code={code} coin={undefined} choice={choice} className="pop-chip" current={!coin}>
           This week's launches
-        </IntentLink>
+        </CompareLink>
         {coin && !listed ? (
-          <IntentLink href={packOrPumpPath(code, coin)} replace className="pop-chip" aria-current="page">
+          <CompareLink code={code} coin={coin} choice={choice} className="pop-chip" current>
             {chosen ? <CoinMark coin={chosen} /> : null}
             {chosen ? `$${chosen.symbol}` : shortAddress(coin)}
-          </IntentLink>
+          </CompareLink>
         ) : null}
         {trending === undefined ? (
           <span className="pop-chip pop-chip-wait" aria-hidden="true">
@@ -196,15 +228,16 @@ function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
           </span>
         ) : (
           trending.map((c) => (
-            <IntentLink
+            <CompareLink
               key={c.mint}
-              href={packOrPumpPath(code, c.mint)}
-              replace
+              code={code}
+              coin={c.mint}
+              choice={choice}
               className="pop-chip"
-              aria-current={c.mint === coin ? "page" : undefined}
+              current={c.mint === coin}
             >
               <CoinMark coin={c} />${c.symbol}
-            </IntentLink>
+            </CompareLink>
           ))
         )}
       </nav>
@@ -325,7 +358,7 @@ function RangeLedger({
             {view?.packsReadAtSec ? `, read ${dayOf(view.packsReadAtSec)}` : ""}.
           </p>
           <p className="pop-range-note" role="status">
-            {range ? coinNote(range, price) : " "}
+            {range ? coinNote(range, price) : "Reading this coin's last 30 days of prices on CoinGecko…"}
           </p>
           <p className="pop-range-note pop-floor">{BOTH_ARE_BETS}</p>
         </div>

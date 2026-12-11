@@ -5,12 +5,14 @@ import { definiteCache } from "./definiteCache";
 import { createLimiter, limitMessage } from "./limiter";
 import { parseCandles } from "./packOrPump/coingeckoReads";
 import {
-  type Coin,
+  type ChipCoin,
   type CoinRange,
   holdRange,
+  MEASURABLE_AFTER_SEC,
   parseTokenPools,
   parseTrending,
   rangePaths,
+  TRENDING_CHIPS,
 } from "./packOrPump/coinRange";
 import { publicPolicy } from "./publicCache";
 import { visitorAddress } from "./visitor";
@@ -22,6 +24,8 @@ export const MISS_KEPT_MS = 600_000;
 export const TRENDING_KEPT_MS = 600_000;
 /** How long the edge may share an answer: the server keeps its own copy longer. */
 const EDGE_SECONDS = { range: 600, miss: 60, trending: 300 };
+/** Trending coins old enough to measure that are read, at most: each costs two CoinGecko reads an hour. */
+const MEASURED_AT_MOST = 10;
 const missed = (range: CoinRange) => range.state === "unknown" || range.state === "no-pool";
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -64,21 +68,37 @@ export function createCoinRoutes(deps: {
   const now = deps.now ?? Date.now;
   const limiter = createLimiter({ windowMs: 60_000, max: deps.perMinute ?? 10, now });
   const ranges = definiteCache<CoinRange>((r) => (missed(r) ? MISS_KEPT_MS : RANGE_KEPT_MS), now);
-  const trending = definiteCache<Coin[]>(TRENDING_KEPT_MS, now);
+  const trending = definiteCache<ChipCoin[]>(TRENDING_KEPT_MS, now);
   let coingecko: CoinGecko | undefined;
   const client = () => {
     coingecko ??= deps.coingecko();
     return coingecko;
   };
 
+  const rangeOf = (mint: string) =>
+    ranges.get(mint, () => readRange(client(), mint, Math.floor(now() / 1000)));
+
+  /** The trending coins old enough to measure, measured (each kept like any range), the first six that are. */
+  async function chips(): Promise<ChipCoin[]> {
+    const nowSec = Math.floor(now() / 1000);
+    const candidates = parseTrending((await client().read(rangePaths.trending)).body)
+      .filter((c) => c.openedSec > 0 && nowSec - c.openedSec >= MEASURABLE_AFTER_SEC)
+      .slice(0, MEASURED_AT_MOST);
+    const read = await Promise.allSettled(candidates.map((c) => rangeOf(c.coin.mint)));
+    if (read.length > 0 && read.every((r) => r.status === "rejected")) throw read[0].reason;
+    const out: ChipCoin[] = [];
+    read.forEach((r, i) => {
+      const coin = candidates[i]?.coin;
+      if (coin && r.status === "fulfilled" && r.value.state === "measured")
+        out.push({ ...coin, range: r.value });
+    });
+    return out.slice(0, TRENDING_CHIPS);
+  }
+
   return {
     trending: (_request: Request) =>
       fromCoinGecko(async () => ({
-        body: {
-          coins: await trending.get("solana", async () =>
-            parseTrending((await client().read(rangePaths.trending)).body),
-          ),
-        },
+        body: { coins: await trending.get("solana", chips) },
         seconds: EDGE_SECONDS.trending,
       })),
     range: async (request: Request, mint: string) => {
@@ -91,7 +111,7 @@ export function createCoinRoutes(deps: {
           { "retry-after": String(hit.retryAfterSecs) },
         );
       return fromCoinGecko(async () => {
-        const range = await ranges.get(mint, () => readRange(client(), mint, Math.floor(now() / 1000)));
+        const range = await rangeOf(mint);
         return { body: range, seconds: missed(range) ? EDGE_SECONDS.miss : EDGE_SECONDS.range };
       });
     },

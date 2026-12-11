@@ -131,11 +131,21 @@ export function App({
   const [chip, setChipState] = useState(first.chip);
   const chipRef = useRef(first.chip);
   const chosenByPlayer = useRef(false);
+  // Pack or Pump moves between packs and coins in place: the address follows, the screen is not loaded again.
+  const [compared, setCompared] = useState(() => ({
+    code: initialPackCode,
+    coin: params.get("coin")?.trim() || undefined,
+  }));
+  const compare = (code: string, coin: string | undefined) => {
+    setCompared({ code, coin });
+    window.history.replaceState(null, "", packOrPumpPath(code, coin));
+  };
+  const shownCode = view === "pack-or-pump" ? compared.code : initialPackCode;
   const packOrPump = usePackOrPump(view === "pack-or-pump");
-  const comparedCoin = view === "pack-or-pump" ? params.get("coin")?.trim() || undefined : undefined;
+  const comparedCoin = view === "pack-or-pump" ? compared.coin : undefined;
   const trendingCoins = useTrendingCoins(view === "pack-or-pump");
   const coinRange = useCoinRange(comparedCoin);
-  const comparedPack = view === "pack-or-pump" ? packs?.find((p) => p.code === initialPackCode) : undefined;
+  const comparedPack = view === "pack-or-pump" ? packs?.find((p) => p.code === shownCode) : undefined;
   const coinPay = useCoinPay(
     NETWORK === "mainnet" && wallet && comparedCoin && comparedPack
       ? { wallet: wallet.address, mint: comparedCoin, due: BigInt(comparedPack.price) * 1_000_000n }
@@ -168,7 +178,7 @@ export function App({
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
   const pack =
     view !== "carousel"
-      ? packs?.find((p) => p.code === initialPackCode)
+      ? packs?.find((p) => p.code === shownCode)
       : shown
         ? chosenPack(shown, selected, lastIndex.current)
         : undefined;
@@ -388,7 +398,7 @@ export function App({
         {tokenPay.sheet}
         {paymentModal}
         <PackOrPumpScreen
-          code={initialPackCode ?? ""}
+          code={shownCode ?? ""}
           pack={pack}
           packs={packs}
           view={packOrPump}
@@ -399,8 +409,7 @@ export function App({
             coin: comparedCoin,
             trending: trendingCoins,
             range: coinRange,
-            onCoin: (mint) =>
-              initialPackCode && router.replace(packOrPumpPath(initialPackCode, mint), { scroll: false }),
+            onCompare: compare,
           }}
         />
       </>

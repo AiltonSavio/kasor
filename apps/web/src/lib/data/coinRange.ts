@@ -1,7 +1,7 @@
 "use client";
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import type { Coin, CoinRange } from "@/server/packOrPump/coinRange";
+import type { ChipCoin, CoinRange } from "@/server/packOrPump/coinRange";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
 import { COIN_WORDS, type CoinRangeView } from "../packOrPump";
 import { payingCoin } from "../tokenPay";
@@ -14,10 +14,10 @@ class CoinReadFailed extends Error {
   }
 }
 
-export async function getTrendingCoins(): Promise<Coin[]> {
+export async function getTrendingCoins(): Promise<ChipCoin[]> {
   const res = await fetch("/api/coins/trending");
   if (!res.ok) throw new Error(`trending coins answered ${res.status}`);
-  const body = (await res.json()) as { coins?: Coin[] };
+  const body = (await res.json()) as { coins?: ChipCoin[] };
   return Array.isArray(body.coins) ? body.coins : [];
 }
 
@@ -35,11 +35,15 @@ export async function getCoinRange(mint: string): Promise<CoinRangeView> {
   throw new CoinReadFailed(body.error ?? COIN_WORDS.unavailable);
 }
 
-/** The coins trending on Solana, for Pack or Pump's chips. */
+/** The coins trending on Solana that can be measured, for Pack or Pump's chips; each chip's range joins the cache. */
 export const trendingCoinsRead = () =>
   queryOptions({
     queryKey: ["coins", "trending"],
-    queryFn: getTrendingCoins,
+    queryFn: async ({ client }) => {
+      const coins = await getTrendingCoins();
+      for (const coin of coins) client.setQueryData(coinRangeRead(coin.mint).queryKey, coin.range);
+      return coins;
+    },
     staleTime: SHOWN_FOR.coinTrending,
   });
 
@@ -53,7 +57,7 @@ export const coinRangeRead = (mint: string) =>
   });
 
 /** Undefined while read; no chips when the list cannot be read (the address field still works). */
-export function useTrendingCoins(active = true): Coin[] | undefined {
+export function useTrendingCoins(active = true): ChipCoin[] | undefined {
   const read = useQuery({ ...trendingCoinsRead(), enabled: active });
   return read.data ?? (read.isError ? [] : undefined);
 }

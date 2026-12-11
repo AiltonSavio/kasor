@@ -69,7 +69,7 @@ it("names an address CoinGecko does not know by its ends, with no figures", () =
 });
 
 it("takes a pasted coin address at once, and refuses what is not an address", () => {
-  const onCoin = vi.fn();
+  const onCompare = vi.fn();
   act(() =>
     root.render(
       <PackOrPumpScreen
@@ -78,7 +78,7 @@ it("takes a pasted coin address at once, and refuses what is not an address", ()
         packs={undefined}
         view={undefined}
         rip={{ label: "Rip · $25", disabled: false, onRip: () => {} }}
-        choice={{ coin: undefined, trending: [], range: undefined, onCoin }}
+        choice={{ coin: undefined, trending: [], range: undefined, onCompare }}
       />,
     ),
   );
@@ -91,7 +91,7 @@ it("takes a pasted coin address at once, and refuses what is not an address", ()
     act(() => void input?.dispatchEvent(event));
   };
   paste(" GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH ");
-  expect(onCoin).toHaveBeenCalledWith("GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH");
+  expect(onCompare).toHaveBeenCalledWith("pokemon_25", "GM8EysYT8NRSsoULdeYShbRsUdhoUoiB9EN4eW3YETCH");
 
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   act(() => {
@@ -105,5 +105,35 @@ it("takes a pasted coin address at once, and refuses what is not an address", ()
         ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
   );
   expect(host.querySelector("[role='alert']")?.textContent).toBe("That is not a Solana address.");
-  expect(onCoin).toHaveBeenCalledTimes(1);
+  expect(onCompare).toHaveBeenCalledTimes(1);
+});
+
+it("moves to a chip's coin in place on a click, and leaves a click that opens a new tab to the browser", () => {
+  const onCompare = vi.fn();
+  const punch = { mint: "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump", symbol: "Punch", name: "Punch" };
+  act(() =>
+    root.render(
+      <PackOrPumpScreen
+        code="pokemon_25"
+        pack={undefined}
+        packs={undefined}
+        view={undefined}
+        rip={{ label: "Rip · $25", disabled: false, onRip: () => {} }}
+        choice={{ coin: undefined, trending: [punch], range: undefined, onCompare }}
+      />,
+    ),
+  );
+  const chip = [...host.querySelectorAll<HTMLAnchorElement>(".pop-chip")].find((a) =>
+    a.textContent?.endsWith("$Punch"),
+  );
+  expect(chip?.getAttribute("href")).toBe(`/packs/pokemon_25/pack-or-pump?coin=${punch.mint}`);
+  const click = (init: MouseEventInit) => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init });
+    act(() => void chip?.dispatchEvent(event));
+    return event.defaultPrevented;
+  };
+  expect(click({})).toBe(true);
+  expect(onCompare).toHaveBeenCalledWith("pokemon_25", punch.mint);
+  expect(click({ ctrlKey: true })).toBe(false);
+  expect(onCompare).toHaveBeenCalledTimes(1);
 });
