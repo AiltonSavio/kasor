@@ -4,6 +4,7 @@ import { ON_CHAIN_FAILURE, SendMaybeLanded } from "../src/lib/rpcRetry";
 import {
   formatTokenAmount,
   INITIAL_SHEET,
+  payingCoin,
   SEAT_SWAP_FAILED,
   SEAT_SWAP_UNKNOWN,
   type SheetEvent,
@@ -15,6 +16,7 @@ import {
 } from "../src/lib/tokenPay";
 import { SwapRefused } from "../src/lib/tokenSwap";
 import { ATTRIBUTION, type TokenVerdict, type VerdictsReport } from "../src/server/tokenVerdicts";
+import { BEN_REPORT } from "./fixtures/token-pay";
 
 const swap = { transaction: new Uint8Array([1, 2, 3]), lastValidBlockHeight: 345_000_123n };
 const SIGNED = new Uint8Array([9, 9, 9]);
@@ -324,5 +326,15 @@ describe("token amounts as the sheet shows them", () => {
     [168_879_545n, 9, "0.1688"],
   ])("the least received, %s base units at %s decimals, reads %s, never more", (units, decimals, text) => {
     expect(formatTokenAmount(units, decimals, "down")).toBe(text);
+  });
+});
+
+describe("payingCoin: Pack or Pump's coin pays the pack only when the wallet holds it and it can pay", () => {
+  it("names the coin when its verdict is can pay, and nothing for a thin market, a can't pay or a coin not held", () => {
+    expect(payingCoin(BEN_REPORT, "SOL-mint")?.symbol).toBe("SOL");
+    expect(payingCoin(BEN_REPORT, "TROLL-mint")).toBeUndefined();
+    expect(payingCoin(BEN_REPORT, "XORA-mint")).toBeUndefined();
+    expect(payingCoin(BEN_REPORT, "BONK-mint")).toBeUndefined();
+    expect(payingCoin(undefined, "SOL-mint")).toBeUndefined();
   });
 });

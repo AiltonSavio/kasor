@@ -117,6 +117,9 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
   const prices = definiteCache<{ usd: number; local: number }>(MARKET_TTL_MS, now);
 
   return {
+    /** One read: its body, or `found: false` for CoinGecko's 404. Throws `CoinGeckoUnavailable` when no key is answered. */
+    read: ask,
+
     async markets(mints: string[]): Promise<Map<string, Market>> {
       const fresh = (m: string) => {
         const hit = markets.get(m);

@@ -17,7 +17,9 @@ export const marketPath = (market: string) => `${PREDICTIONS}/${encodeURICompone
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
-export const packOrPumpPath = (code: string) => `/packs/${encodeURIComponent(code)}/pack-or-pump`;
+/** Pack or Pump on a pack, against this week's launches or, with `coin`, one coin. */
+export const packOrPumpPath = (code: string, coin?: string) =>
+  `/packs/${encodeURIComponent(code)}/pack-or-pump${coin ? `?coin=${encodeURIComponent(coin)}` : ""}`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 export const betPath = (bet: { card: string; loanNumber: bigint }) =>
   `/bets/${encodeURIComponent(bet.card)}/${bet.loanNumber}`;

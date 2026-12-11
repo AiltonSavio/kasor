@@ -14,6 +14,10 @@ const EXAMPLE_RATIO_MAX = 1_000;
 /** A coin whose last trade was this long before the exit had stopped trading. */
 export const STOPPED_HOURS = 24;
 export const EXAMPLES_PER_BAND = 3;
+/** One coin against a pack: the hours of its prices read, 30 days in one request. */
+export const RANGE_HOURS = 720;
+/** A coin needs three days and a few hours of prices: fewer three-day holds than this is not a range. */
+export const MIN_HOLDS = 6;
 
 export const HOUR = 3600;
 

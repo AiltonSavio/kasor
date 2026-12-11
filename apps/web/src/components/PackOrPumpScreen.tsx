@@ -1,13 +1,20 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { isAddress } from "@solana/kit";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import {
   BAND_ROWS,
   BAND_WORDS,
   type Band,
+  BOTH_ARE_BETS,
   type BoardView,
   biggestBand,
+  COIN_WORDS,
+  type Coin,
+  type CoinRangeView,
+  coinFigures,
+  coinNote,
   coinResult,
   dayOf,
   dollarsBack,
@@ -36,6 +43,17 @@ export type PackOrPumpRip = {
   onRip: (pack: Pack) => void;
 };
 
+/** One coin against the pack: the chosen mint (from `?coin=`), the trending chips and the coin's range. */
+export type CoinChoice = {
+  coin: string | undefined;
+  /** Undefined while read. */
+  trending: Coin[] | undefined;
+  /** Undefined while read, or with no coin chosen. */
+  range: CoinRangeView | undefined;
+  /** The address field's choice. */
+  onCoin: (mint: string) => void;
+};
+
 export function PackOrPumpScreen({
   code,
   pack,
@@ -45,6 +63,7 @@ export function PackOrPumpScreen({
   error,
   offer,
   howOpen,
+  choice,
 }: {
   code: string;
   pack: Pack | undefined;
@@ -55,6 +74,7 @@ export function PackOrPumpScreen({
   offer?: RipOffer;
   /** Fixture screens open How this is measured. */
   howOpen?: boolean;
+  choice: CoinChoice;
 }) {
   return (
     <div className="page pack-page pop-page">
@@ -69,13 +89,18 @@ export function PackOrPumpScreen({
       </div>
       <main className="pop-main">
         {pack && packs ? (
-          <Picker packs={pickerPacks(packs, pack)} current={pack} />
+          <Picker packs={pickerPacks(packs, pack)} current={pack} coin={choice.coin} />
         ) : (
           <div className="pop-picker">
             <SkLine width="100%" />
           </div>
         )}
-        <Ledger pack={pack} view={view} howOpen={howOpen} />
+        <CoinPicker code={code} choice={choice} />
+        {choice.coin ? (
+          <RangeLedger pack={pack} view={view} range={choice.range} />
+        ) : (
+          <Ledger pack={pack} view={view} howOpen={howOpen} />
+        )}
         <PinnedBar className="rip-bar">
           <RipRefusal error={error} offer={offer} />
           {rip.hint}
@@ -94,13 +119,13 @@ export function PackOrPumpScreen({
   );
 }
 
-function Picker({ packs, current }: { packs: Pack[]; current: Pack }) {
+function Picker({ packs, current, coin }: { packs: Pack[]; current: Pack; coin: string | undefined }) {
   return (
     <nav className="pop-picker" aria-label="Compare another pack">
       {packs.map((p) => (
         <IntentLink
           key={p.code}
-          href={packOrPumpPath(p.code)}
+          href={packOrPumpPath(p.code, coin)}
           replace
           className="pop-pick"
           aria-current={p.code === current.code ? "page" : undefined}
@@ -112,6 +137,207 @@ function Picker({ packs, current }: { packs: Pack[]; current: Pack }) {
         </IntentLink>
       ))}
     </nav>
+  );
+}
+
+const shortAddress = (mint: string) => `${mint.slice(0, 4)}…${mint.slice(-4)}`;
+
+function CoinMark({ coin }: { coin: Coin }) {
+  return coin.image ? (
+    // biome-ignore lint/performance/noImgElement: a coin's picture on CoinGecko's own image host, 22 px
+    <img className="pop-chip-icon" src={coin.image} alt="" width={22} height={22} />
+  ) : (
+    <span className="pop-chip-icon pop-chip-mark" aria-hidden="true">
+      {coin.symbol.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/** The chips (this week's launches, then the coins trending on Solana) and the address field. */
+function CoinPicker({ code, choice }: { code: string; choice: CoinChoice }) {
+  const { coin, trending, range } = choice;
+  const chosen = range && "coin" in range ? range.coin : undefined;
+  const listed = trending?.some((c) => c.mint === coin) ?? false;
+  const [typed, setTyped] = useState("");
+  const [refused, setRefused] = useState<string>();
+
+  const choose = (text: string) => {
+    const mint = text.trim();
+    if (!isAddress(mint)) return setRefused(COIN_WORDS.notAddress);
+    setRefused(undefined);
+    setTyped("");
+    choice.onCoin(mint);
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    choose(typed);
+  };
+
+  return (
+    <div className="pop-coin-picker">
+      <nav className="pop-chips" aria-label="Compare with">
+        <IntentLink
+          href={packOrPumpPath(code)}
+          replace
+          className="pop-chip"
+          aria-current={coin ? undefined : "page"}
+        >
+          This week's launches
+        </IntentLink>
+        {coin && !listed ? (
+          <IntentLink href={packOrPumpPath(code, coin)} replace className="pop-chip" aria-current="page">
+            {chosen ? <CoinMark coin={chosen} /> : null}
+            {chosen ? `$${chosen.symbol}` : shortAddress(coin)}
+          </IntentLink>
+        ) : null}
+        {trending === undefined ? (
+          <span className="pop-chip pop-chip-wait" aria-hidden="true">
+            <SkLine width="4em" />
+          </span>
+        ) : (
+          trending.map((c) => (
+            <IntentLink
+              key={c.mint}
+              href={packOrPumpPath(code, c.mint)}
+              replace
+              className="pop-chip"
+              aria-current={c.mint === coin ? "page" : undefined}
+            >
+              <CoinMark coin={c} />${c.symbol}
+            </IntentLink>
+          ))
+        )}
+      </nav>
+      <form className="pop-address" onSubmit={submit}>
+        <input
+          className="pop-address-input"
+          type="text"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData.getData("text");
+            if (isAddress(pasted.trim())) {
+              e.preventDefault();
+              choose(pasted);
+            }
+          }}
+          placeholder="Paste a coin's address"
+          aria-label="A coin's address"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          aria-invalid={refused ? true : undefined}
+          aria-describedby={refused ? "pop-address-refused" : undefined}
+        />
+      </form>
+      {refused ? (
+        <p className="pop-address-refused" id="pop-address-refused" role="alert">
+          {refused}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Bars on one scale for every figure on screen: a log scale, so one big pull or pump does not flatten the rest. */
+const barShare = (dollars: number, top: number) =>
+  top <= 0 ? 0 : Math.max(0, Math.log1p(dollars) / Math.log1p(top));
+
+const RANGE_ROWS = [
+  { key: "worst", words: "Worst" },
+  { key: "typical", words: "Typical" },
+  { key: "best", words: "Best" },
+] as const;
+
+/** The pack's worst, typical and best pull against one coin's worst, typical and best three days. */
+function RangeLedger({
+  pack,
+  view,
+  range,
+}: {
+  pack: Pack | undefined;
+  view: BoardView | undefined;
+  range: CoinRangeView | undefined;
+}) {
+  const price = pack?.price ?? 25;
+  const side: PackSide | undefined = pack && view ? view.packs[pack.code] : undefined;
+  const packRatios = { worst: side?.worst, typical: side?.typical, best: side?.best };
+  const coinRatios =
+    range?.state === "measured"
+      ? { worst: range.worst, typical: range.typical, best: range.best }
+      : undefined;
+  const figures = range ? coinFigures(range, price) : undefined;
+  const top = Math.max(
+    ...[...Object.values(packRatios), ...Object.values(coinRatios ?? {})].map((r) => (r ?? 0) * price),
+  );
+  const symbol = range && "coin" in range ? `$${range.coin.symbol}` : "this coin";
+
+  return (
+    <>
+      <section className="pop-ledger pop-range" aria-label={`$${price} in this pack and in ${symbol}`}>
+        <div className="pop-ledger-head">
+          <h2>{pack ? `$${price} ${pack.name}` : <SkLine width="8em" />}</h2>
+          <h2>{range ? `$${price} in ${symbol}` : <SkLine width="6em" />}</h2>
+        </div>
+        <div className="pop-range-grid">
+          {RANGE_ROWS.map(({ key, words }) => {
+            const packRatio = packRatios[key];
+            const coinRatio = coinRatios?.[key];
+            return (
+              <div key={key} className={`pop-range-row ${key}`}>
+                <span className="pop-range-fig of-pack">
+                  {packRatio !== undefined ? (
+                    dollarsBack(packRatio, price)
+                  ) : view ? (
+                    "–"
+                  ) : (
+                    <SkLine width="3em" />
+                  )}
+                </span>
+                <span className="pop-track pack">
+                  {packRatio !== undefined ? (
+                    <span
+                      className="pop-fill"
+                      style={{ width: `${barShare(packRatio * price, top) * 100}%` }}
+                    />
+                  ) : null}
+                </span>
+                <span className="pop-band">{words}</span>
+                <span className="pop-track coins">
+                  {coinRatio !== undefined ? (
+                    <span
+                      className="pop-fill coins"
+                      style={{ width: `${barShare(coinRatio * price, top) * 100}%` }}
+                    />
+                  ) : null}
+                </span>
+                <span className="pop-range-fig of-coin">
+                  {figures ? figures[key] : range ? "–" : <SkLine width="3em" />}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="pop-range-notes">
+          <p className="pop-range-note">
+            Pack: every pull at its {pack ? `${pack.buybackPct}% ` : ""}instant buyback
+            {view?.packsReadAtSec ? `, read ${dayOf(view.packsReadAtSec)}` : ""}.
+          </p>
+          <p className="pop-range-note" role="status">
+            {range ? coinNote(range, price) : " "}
+          </p>
+          <p className="pop-range-note pop-floor">{BOTH_ARE_BETS}</p>
+        </div>
+      </section>
+      <p className="pop-credit">
+        <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
+          <span>Data powered by</span>
+          {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, shown at its size and never optimised */}
+          <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
+        </a>
+      </p>
+    </>
   );
 }
 

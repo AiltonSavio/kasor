@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { coinResult, dollarsBack, packLine, pickerPacks } from "@/lib/packOrPump";
+import { coinFigures, coinNote, coinResult, dollarsBack, packLine, pickerPacks } from "@/lib/packOrPump";
 import { CATEGORIES, type Pack } from "@/lib/packs";
 
 const pokemon = CATEGORIES.find((c) => c.id === "pokemon") ?? (CATEGORIES[0] as Pack["category"]);
@@ -53,5 +53,60 @@ describe("Pack or Pump's words", () => {
     ];
     for (const file of shown)
       expect(readFileSync(new URL(file, import.meta.url), "utf8"), file).not.toMatch(/\bsafe(r|st|ty)?\b/i);
+  });
+});
+
+describe("Pack or Pump's words for one coin", () => {
+  const punch = { mint: "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump", symbol: "Punch", name: "パンチ" };
+  const pool = { address: "A6KH", name: "Punch / SOL", dex: "pumpswap" };
+  const measured = (hours: number, holds: number) =>
+    ({
+      state: "measured",
+      coin: punch,
+      pool,
+      worst: 0.4544,
+      typical: 0.9956,
+      best: 30.28,
+      holds,
+      hours,
+      fromSec: 0,
+      toSec: 0,
+    }) as const;
+
+  it("names the 30 days, the holds and the source pool of a coin with a full month", () => {
+    expect(coinNote(measured(720, 648))).toBe(
+      "$Punch: $25 held three days, from every start hour of the last 30 days (648 holds). Punch / SOL pool on PumpSwap.",
+    );
+  });
+
+  it("says how many days a younger coin covers", () => {
+    expect(coinNote(measured(500, 428), 50)).toBe(
+      "$Punch: $50 held three days, from every start hour of the 20 days of prices it has (428 holds). Punch / SOL pool on PumpSwap.",
+    );
+  });
+
+  it("gives a coin too new to measure, an unknown address and a coin with no pool each their own sentence", () => {
+    expect(coinNote({ state: "too-new", coin: punch, pool, hours: 52 })).toBe(
+      "$Punch is too new to measure: its prices cover 2 days, and holding three days needs three days and a few hours of them.",
+    );
+    expect(coinNote({ state: "too-new", coin: punch, pool, hours: 10 })).toBe(
+      "$Punch is too new to measure: its prices cover less than a day, and holding three days needs three days and a few hours of them.",
+    );
+    expect(coinNote({ state: "unknown" })).toBe("CoinGecko knows no Solana coin at that address.");
+    expect(coinNote({ state: "no-pool", coin: punch })).toBe(
+      "$Punch has no pool trading on Solana, so there are no prices to measure.",
+    );
+    expect(
+      coinNote({ state: "failed", words: "CoinGecko can't be read right now. Try again in a minute." }),
+    ).toBe("CoinGecko can't be read right now. Try again in a minute.");
+  });
+
+  it("shows a coin's figures only when it was measured, in dollars of the pack's price", () => {
+    expect(coinFigures(measured(720, 648), 25)).toEqual({
+      worst: "$11.36",
+      typical: "$24.89",
+      best: "$757.00",
+    });
+    expect(coinFigures({ state: "too-new", coin: punch, pool, hours: 52 }, 25)).toBeUndefined();
   });
 });
