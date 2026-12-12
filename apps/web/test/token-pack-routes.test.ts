@@ -28,6 +28,12 @@ function shallowPool(options: { busy?: boolean; impactAt?: (usd: number) => numb
     return {
       status: 200,
       body: {
+        inputMint: q.get("inputMint"),
+        outputMint: q.get("outputMint"),
+        swapMode: "ExactIn",
+        routePlan: [
+          { swapInfo: { inputMint: q.get("inputMint"), outputMint: q.get("outputMint") }, percent: 100 },
+        ],
         inAmount: String(usdc),
         outAmount: String(out),
         otherAmountThreshold: String((out * 99n) / 100n),
@@ -50,7 +56,7 @@ describe("how far FROG's routes reach", () => {
         usdc: 510n * USDC,
         reason: "Buying this much would move its price 9.3%: too much to swap into.",
       },
-      smallest: { usdc: 17n * USDC, impact: 17 / 5_017 },
+      quotes: expect.arrayContaining([expect.objectContaining({ usdc: 17n * USDC, impact: 17 / 5_017 })]),
     });
   });
 
@@ -111,4 +117,34 @@ describe("the routes' cache", () => {
     expect(await read(FROG, SIZES)).toEqual({ kind: "busy" });
     expect(busy.asked).toHaveLength(2);
   });
+});
+
+it("never counts an incomplete or mismatched quote as a route for the Pack", async () => {
+  const { get } = shallowPool();
+  for (const change of [
+    { priceImpactPct: "NaN" },
+    { priceImpactPct: "" },
+    { otherAmountThreshold: "0" },
+    { otherAmountThreshold: "999999999999" },
+    { inAmount: "1000000" },
+    { outputMint: "So11111111111111111111111111111111111111112" },
+    { inputMint: FROG },
+    { swapMode: "ExactOut" },
+    { routePlan: [] },
+  ]) {
+    const read = createRouteReader({
+      get: async (url) => {
+        const answer = await get(url);
+        return { status: 200, body: { ...(answer.body as object), ...change } };
+      },
+    });
+    expect(await read(FROG, [25n * USDC]), JSON.stringify(change)).not.toMatchObject({ upTo: 25n * USDC });
+  }
+});
+
+it("quotes a $25 Pack directly and refuses a $500 sale in the same shallow market", async () => {
+  const pool = shallowPool();
+  const read = createRouteReader({ get: pool.get });
+  const reach = await read(FROG, [25n * USDC, 500n * USDC], [25n * USDC]);
+  expect(reach).toMatchObject({ kind: "checked", upTo: 25n * USDC, refused: { usdc: 500n * USDC } });
 });

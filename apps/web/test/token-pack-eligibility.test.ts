@@ -78,7 +78,7 @@ function reach(upTo: bigint, over: Partial<Extract<RouteReach, { kind: "checked"
   return {
     kind: "checked",
     at: NOW,
-    smallest: { usdc: 25n * USDC, out: 24_950_000_000n, impact: 0.002 },
+    quotes: [{ usdc: 25n * USDC, out: 24_950_000_000n, impact: 0.002 }],
     upTo,
     ...over,
   };
@@ -178,7 +178,7 @@ describe("the limits, each tested on both sides", () => {
     // At CoinGecko's $0.001, $25 is 25,000 FROG: 23,750 is 5% short, with no price impact to explain it.
     expect(TOKEN_PACK_LIMITS.maxDivergence).toBe(0.05);
     const quoted = (out: bigint, impact = 0) =>
-      judge({ reach: reach(510n * USDC, { smallest: { usdc: 25n * USDC, out, impact } }) });
+      judge({ reach: reach(510n * USDC, { quotes: [{ usdc: 25n * USDC, out, impact }] }) });
     expect(quoted(23_750_000_000n).state).toBe("available");
     expect(quoted(26_250_000_000n).state).toBe("available");
     expect(quoted(23_749_000_000n)).toEqual({
@@ -306,4 +306,12 @@ describe("amounts in the reasons", () => {
     });
     expect(verdict.reason).toContain("up to $4,250.85");
   });
+});
+
+it("does not offer a pair when activity, buyback terms or tier odds are incomplete", () => {
+  expect(judge({ token: frog({ market: { priceUsd: 0.001, readAt: NOW } }) }).state).toBe("unavailable");
+  expect(judge({ pack: pack25({ buybackPct: 0 }) }).state).toBe("unavailable");
+  const pack = pack25();
+  pack.tiers[3].odds = 0.004;
+  expect(judge({ pack }).state).toBe("unavailable");
 });

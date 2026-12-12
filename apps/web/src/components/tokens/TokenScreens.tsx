@@ -50,11 +50,13 @@ export function TokenFindScreen() {
     <Frame back={HOME} backLabel="Back to the Packs" title="Open a Pack for a token">
       <TokenFindView
         query={query}
-        report={found.data}
+        report={found.isError ? undefined : found.data}
         error={found.isError ? messageOf(found.error) : undefined}
-        onQuery={(words) =>
-          router.replace(words.trim() ? `${TOKENS}?q=${encodeURIComponent(words.trim())}` : TOKENS)
-        }
+        onQuery={(words) => {
+          const next = words.trim();
+          if (next && next === query) void found.refetch();
+          else router.replace(next ? `${TOKENS}?q=${encodeURIComponent(next)}` : TOKENS);
+        }}
       />
     </Frame>
   );
@@ -69,7 +71,9 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
   const title = read.data ? `Packs for ${read.data.token.symbol}` : "Packs for a token";
   return (
     <Frame back={TOKENS} backLabel="Find another token" title={title}>
-      {read.data ? (
+      {read.isError ? (
+        <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
+      ) : read.data && (!read.isStale || read.data.problem) ? (
         <TokenPacksView
           report={read.data}
           filter={filter}
@@ -78,8 +82,18 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
           refreshing={read.isFetching}
           shareUrl={shareUrl}
         />
-      ) : read.isError ? (
-        <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
+      ) : read.data && !read.isFetching ? (
+        <TokenReadProblem
+          mint={mint}
+          error={
+            new TokenReadError(
+              503,
+              "EXPIRED",
+              "These Pack checks have expired. Check again for current prices and stock.",
+            )
+          }
+          onRetry={() => void read.refetch()}
+        />
       ) : (
         <p className="tk-note" role="status">
           Checking the Packs and swap routes for this token…

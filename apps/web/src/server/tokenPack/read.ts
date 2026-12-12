@@ -4,7 +4,6 @@
 import { isAddress } from "@solana/kit";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Network } from "@/lib/config";
-import type { Pack } from "@/lib/packs";
 import type {
   FindReport,
   FoundToken,
@@ -14,13 +13,17 @@ import type {
 } from "@/lib/tokenPack/token";
 import { swapsOn } from "@/lib/tokenSwap";
 import { isEstablished, type SafetyCheck, WSOL_MINT } from "@/lib/tokenVerdict";
-import type { CoinGecko } from "../coingecko";
+import type { Catalogue } from "../catalogueStore";
+import { type CoinGecko, CoinGeckoUnavailable } from "../coingecko";
 import { stockIsCurrent } from "../packSplit/pricing";
 import type { StockSource } from "../stockSource";
 import {
   packEligibility,
+  packPrice,
+  packProblem,
   type RouteReach,
   saleSizes,
+  TOKEN_PACK_LIMITS,
   type TokenFacts,
   tokenProblem,
   USDC_MINT,
@@ -28,8 +31,8 @@ import {
 
 export type TokenPackDeps = {
   coingecko: CoinGecko;
-  routes: (mint: string, sizes: readonly bigint[]) => Promise<RouteReach>;
-  packs: () => Promise<Pack[]>;
+  routes: (mint: string, sizes: readonly bigint[], prices: readonly bigint[]) => Promise<RouteReach>;
+  catalogue: () => Promise<Catalogue | undefined>;
   /** The Packs' stock readings, and where to ask for one to be read again. */
   stock: () => Promise<StockSource>;
   network: Network;
@@ -66,7 +69,7 @@ async function readFacts(mint: string, deps: Pick<TokenPackDeps, "coingecko">) {
   const read = await deps.coingecko.market(mint);
   if (!read) return undefined;
   const { market, readAt } = read;
-  if (market.decimals === undefined) return undefined;
+  if (market.decimals === undefined) throw new CoinGeckoUnavailable();
   const symbol = market.symbol || (mint === WSOL_MINT ? "SOL" : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
   const identity: TokenIdentity = {
     network: "mainnet",
@@ -151,10 +154,10 @@ export async function readTokenPacks(
   deps: TokenPackDeps,
 ): Promise<TokenPacksReport | undefined> {
   const now = deps.now ?? Date.now;
-  const [facts, usdc, packs, stock] = await Promise.all([
+  const [facts, usdc, list, stock] = await Promise.all([
     readFacts(mint, deps),
-    deps.coingecko.usdcPrice("usd"),
-    deps.packs(),
+    deps.coingecko.usdcMarket(),
+    deps.catalogue(),
     deps.stock(),
   ]);
   if (!facts) return undefined;
@@ -164,24 +167,35 @@ export async function readTokenPacks(
     market: {
       priceUsd: market.priceUsd,
       ...(market.volume24hUsd === undefined ? {} : { volume24hUsd: market.volume24hUsd }),
-      readAt,
+      readAt: Math.min(readAt, usdc.readAt),
     },
     safety: await safetyOf(mint, deps.coingecko),
   };
-  const problem = tokenProblem(token, now());
-  const needsRoutes = !problem && mint !== USDC_MINT;
-  const reach: RouteReach = needsRoutes
-    ? await deps.routes(mint, packs.flatMap(saleSizes))
-    : { kind: "checked", at: readAt, upTo: 0n };
+  const packs = list?.packs ?? [];
+  const problemAt = (at: number) =>
+    tokenProblem(token, at) ??
+    (!list || at - list.at >= TOKEN_PACK_LIMITS.freshMs
+      ? "Pack stock needs a fresh check. Try again in a moment."
+      : undefined);
+  const needsRoutes = !problemAt(now()) && mint !== USDC_MINT;
+  const candidates = needsRoutes ? packs.filter((pack) => !packProblem(pack, stock.stock(pack.code))) : [];
+  const reach: RouteReach = candidates.length
+    ? await deps.routes(mint, candidates.flatMap(saleSizes), candidates.map(packPrice))
+    : { kind: "checked", at: readAt, upTo: 0n, quotes: [] };
   for (const pack of packs) {
     const reading = stock.stock(pack.code);
     if (!reading || !stockIsCurrent(pack, reading)) stock.stale(pack.code);
   }
   const judgedAt = now();
+  const problem = problemAt(judgedAt);
   return {
     token: identity,
     priceUsd: market.priceUsd,
-    checkedAt: reach.kind === "checked" ? Math.min(readAt, reach.at) : readAt,
+    checkedAt: Math.min(
+      token.market.readAt,
+      list?.at ?? judgedAt,
+      reach.kind === "checked" ? reach.at : judgedAt,
+    ),
     ...(problem ? { problem } : {}),
     swapsLive: swapsOn(deps.network),
     packs: packs.map((pack) => ({
@@ -189,14 +203,16 @@ export async function readTokenPacks(
       name: pack.name,
       franchise: { id: pack.category.id, label: pack.category.label },
       price: pack.price,
-      eligibility: packEligibility({
-        token,
-        pack,
-        stock: stock.stock(pack.code),
-        reach,
-        usdcUsd: usdc.usd,
-        now: judgedAt,
-      }),
+      eligibility: problem
+        ? { state: "unavailable", reason: problem }
+        : packEligibility({
+            token,
+            pack,
+            stock: stock.stock(pack.code),
+            reach,
+            usdcUsd: usdc.usd,
+            now: judgedAt,
+          }),
     })),
     attribution: ATTRIBUTION,
   };

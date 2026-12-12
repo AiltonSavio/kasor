@@ -7,16 +7,21 @@ import { coinGeckoFake, MINTS, type Refusal } from "./support/coingeckoFake";
 // The three addresses the token screens read: a token by its mint, tokens by words, and the Packs for a token.
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 
-function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number } = {}) {
+function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number; fetch?: typeof fetch } = {}) {
   const fake = coinGeckoFake(over.refuse ? { pro: over.refuse } : {});
   const local = createLimiter({ windowMs: 60_000, max: over.perMinute ?? 30, now: () => RECORDED_AT });
   const handlers = createTokenPackApi({
     coingecko:
       over.keys === false
         ? undefined
-        : () => createCoinGecko({ keys: { pro: "pro-key-111" }, fetch: fake.fetch, now: () => RECORDED_AT }),
-    routes: async () => ({ kind: "checked", at: RECORDED_AT, upTo: 10_000_000_000n }),
-    packs: async () => [],
+        : () =>
+            createCoinGecko({
+              keys: { pro: "pro-key-111" },
+              fetch: over.fetch ?? fake.fetch,
+              now: () => RECORDED_AT,
+            }),
+    routes: async () => ({ kind: "checked", at: RECORDED_AT, upTo: 0n, quotes: [] }),
+    catalogue: async () => ({ at: RECORDED_AT, packs: [] }),
     stock: async () => ({ stock: () => undefined, stale: () => undefined }),
     network: "devnet",
     now: () => RECORDED_AT,
@@ -45,6 +50,26 @@ describe("GET /api/tokens/<mint>", () => {
     const res = await api().handlers.identity(get(`/api/tokens/${MINTS.unknown}`), MINTS.unknown);
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ code: "UNKNOWN_TOKEN" });
+  });
+
+  it("lets Ana retry a known mint with a missing price, including on repeated searches and shared links", async () => {
+    const { handlers } = api({
+      fetch: async (url) =>
+        String(url).includes("/simple/price")
+          ? coinGeckoFake().fetch(url)
+          : Response.json({ data: [{ attributes: { address: MINTS.mihao, decimals: 6, price_usd: null } }] }),
+    });
+    for (const response of [
+      await handlers.identity(get(`/api/tokens/${MINTS.mihao}`), MINTS.mihao),
+      await handlers.find(get(`/api/tokens/find?q=${MINTS.mihao}`)),
+      await handlers.packs(get(`/api/tokens/${MINTS.mihao}/packs`), MINTS.mihao),
+    ]) {
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({
+        code: "PRICES_UNAVAILABLE",
+        error: expect.stringMatching(/try again/i),
+      });
+    }
   });
 
   it("answers 400 INVALID_MINT for words that are no Solana address, asking CoinGecko nothing", async () => {

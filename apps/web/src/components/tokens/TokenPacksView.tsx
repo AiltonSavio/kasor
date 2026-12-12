@@ -116,7 +116,11 @@ export function TokenPacksView({
         ))}
       </fieldset>
       {rows.length === 0 ? (
-        <p className="tk-empty">No Pack matches these filters.</p>
+        report.packs.length ? (
+          <p className="tk-empty">No Pack matches these filters.</p>
+        ) : report.problem ? null : (
+          <p className="tk-empty">No Packs are on sale right now.</p>
+        )
       ) : (
         <ul className="tk-packs">
           {rows.map((row) => (

@@ -18,7 +18,7 @@ stays a plain async function so the server and tests can call it too.
   `["split-prices", code]`, `["splits", code, "filling"]`, `["split", address]`, `["markets"]`, `["market", address]`
   and its `["market", address, "history"]` (so invalidating a market refreshes its history), `["world-markets"]`,
   `["world-results", ...ids]`, `["loan-limits"]`, `["pack-or-pump"]`, a token's Packs `["token", mint, "packs"]`
-  and the tokens found by name `["token-find", words]` (lowercased).
+  and the tokens found by name `["token-find", words]` (case preserved for pasted mints).
 - A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback"]`; several Cards' offers in
   one request are `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,

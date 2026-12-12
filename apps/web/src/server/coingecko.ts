@@ -175,9 +175,10 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
     throw new CoinGeckoUnavailable();
   }
 
-  const markets = new Map<string, { at: number; market: Market | undefined }>();
+  // A mint omitted from the response is unknown. A returned mint with no usable price (null) can be retried.
+  const markets = new Map<string, { at: number; market: Market | null | undefined }>();
   const safeties = definiteCache<Safety | undefined>(SAFETY_TTL_MS, now);
-  const prices = definiteCache<{ usd: number; local: number }>(MARKET_TTL_MS, now);
+  const prices = definiteCache<{ usd: number; local: number; readAt: number }>(MARKET_TTL_MS, now);
   const searches = definiteCache<FoundToken[]>(MARKET_TTL_MS, now);
 
   async function readMarkets(mints: string[]): Promise<Map<string, Market>> {
@@ -188,16 +189,17 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
     const missing = [...new Set(mints)].filter((m) => !fresh(m));
     for (let i = 0; i < missing.length; i += MULTI_MAX) {
       const chunk = missing.slice(i, i + MULTI_MAX);
-      const { body } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
-      const found = new Map<string, Market>();
+      const at = now();
+      const { body, found: ok } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
+      const found = new Map<string, Market | null>();
       const data = obj(body)?.data;
+      if (ok && !Array.isArray(data)) throw new CoinGeckoUnavailable();
       for (const t of Array.isArray(data) ? data : []) {
         const token = obj(t);
         const address = obj(token?.attributes)?.address;
         const market = token && parseMarket(token);
-        if (typeof address === "string" && market) found.set(address, market);
+        if (typeof address === "string") found.set(address, market ?? null);
       }
-      const at = now();
       if (markets.size >= MARKETS_PRUNE_AT)
         for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
       for (const m of chunk) markets.set(m, { at, market: found.get(m) });
@@ -210,14 +212,28 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
     return out;
   }
 
+  function readUsdc(currency: string) {
+    return prices.get(currency, async () => {
+      const readAt = now();
+      const vs = currency === "usd" ? "usd" : `usd,${currency}`;
+      const { body } = await ask(`/simple/price?ids=usd-coin&vs_currencies=${vs}`);
+      const usdc = obj(obj(body)?.["usd-coin"]);
+      const usd = num(usdc?.usd);
+      const local = num(usdc?.[currency]);
+      if (!usd || !local || usd < 0 || local < 0) throw new CoinGeckoUnavailable();
+      return { usd, local, readAt };
+    });
+  }
+
   return {
     markets: readMarkets,
 
     /** One token's market and when CoinGecko was asked for it: a kept answer is up to `MARKET_TTL_MS` old. */
     async market(mint: string): Promise<{ market: Market; readAt: number } | undefined> {
-      const market = (await readMarkets([mint])).get(mint);
-      const readAt = markets.get(mint)?.at;
-      return market && readAt !== undefined ? { market, readAt } : undefined;
+      await readMarkets([mint]);
+      const hit = markets.get(mint);
+      if (!hit || hit.market === null || now() - hit.at >= MARKET_TTL_MS) throw new CoinGeckoUnavailable();
+      return hit.market && { market: hit.market, readAt: hit.at };
     },
 
     safety(mint: string): Promise<Safety | undefined> {
@@ -238,16 +254,10 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
       });
     },
 
-    usdcPrice(currency: string): Promise<{ usd: number; local: number }> {
-      return prices.get(currency, async () => {
-        const vs = currency === "usd" ? "usd" : `usd,${currency}`;
-        const { body } = await ask(`/simple/price?ids=usd-coin&vs_currencies=${vs}`);
-        const usdc = obj(obj(body)?.["usd-coin"]);
-        const usd = num(usdc?.usd);
-        const local = num(usdc?.[currency]);
-        if (!usd || !local) throw new CoinGeckoUnavailable();
-        return { usd, local };
-      });
+    usdcMarket: () => readUsdc("usd"),
+    async usdcPrice(currency: string) {
+      const { usd, local } = await readUsdc(currency);
+      return { usd, local };
     },
   };
 }

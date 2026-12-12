@@ -38,7 +38,16 @@ export type SwapQuote = {
   raw: unknown;
 };
 
-type RawQuote = { inAmount: string; outAmount: string; otherAmountThreshold: string; priceImpactPct: string };
+type RawQuote = {
+  inputMint?: string;
+  outputMint?: string;
+  swapMode?: string;
+  routePlan?: unknown[];
+  inAmount: string;
+  outAmount: string;
+  otherAmountThreshold: string;
+  priceImpactPct: string;
+};
 const isQuote = (b: unknown): b is RawQuote => {
   const q = b as Partial<RawQuote> | undefined;
   return (
@@ -118,7 +127,23 @@ export async function quoteBuy(
   if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
   if (answer.status !== 200 || !isQuote(answer.body))
     throw new SwapRefused("No swap route can buy it with USDC right now.");
-  const impact = Number(answer.body.priceImpactPct);
+  const q = answer.body;
+  const impact = Number(q.priceImpactPct);
+  if (
+    q.inputMint !== USDC ||
+    q.outputMint !== input.outputMint ||
+    q.swapMode !== "ExactIn" ||
+    q.inAmount !== String(input.usdc) ||
+    !Array.isArray(q.routePlan) ||
+    !q.routePlan.length ||
+    !/^[1-9]\d*$/.test(q.otherAmountThreshold) ||
+    !/^[1-9]\d*$/.test(q.outAmount) ||
+    BigInt(q.otherAmountThreshold) > BigInt(q.outAmount) ||
+    !q.priceImpactPct.trim() ||
+    !Number.isFinite(impact) ||
+    impact < 0
+  )
+    throw new SwapBusy("The swap quote was incomplete. Try again in a moment.");
   if (impact > SWAP_RULES.maxImpact)
     throw new SwapRefused(
       `Buying this much would move its price ${(impact * 100).toFixed(1)}%: too much to swap into.`,

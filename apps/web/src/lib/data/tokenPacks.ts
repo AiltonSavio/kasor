@@ -38,14 +38,30 @@ export const tokenPacksRead = (mint: string) =>
   queryOptions({
     queryKey: ["token", mint, "packs"],
     queryFn: () => getTokenPacks(mint),
-    staleTime: SHOWN_FOR.tokenPacks,
+    // A server cache hit may have only seconds left. Never renew its lifetime on arrival.
+    staleTime: ({ state }) =>
+      Math.max(
+        0,
+        Math.min(
+          SHOWN_FOR.tokenPacks,
+          (state.data?.checkedAt ?? 0) + SHOWN_FOR.tokenPacks - state.dataUpdatedAt,
+        ),
+      ),
+    refetchInterval: ({ state }) => {
+      if (state.error || !state.data) return false;
+      if (!state.data.packs.length && state.data.problem) return 5000;
+      return Math.max(
+        5000,
+        Math.min(SHOWN_FOR.tokenPacks, state.data.checkedAt + SHOWN_FOR.tokenPacks - Date.now()),
+      );
+    },
     retry: (count, error) => count < 1 && !(error instanceof TokenReadError && error.status < 500),
   });
 
 /** The tokens CoinGecko finds for the words, on any network. */
 export const tokenFindRead = (query: string) =>
   queryOptions({
-    queryKey: ["token-find", query.trim().toLowerCase()],
+    queryKey: ["token-find", query.trim()],
     queryFn: () => getFoundTokens(query),
     staleTime: SHOWN_FOR.tokenFind,
     retry: false,

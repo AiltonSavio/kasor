@@ -12,7 +12,7 @@ const coingecko = keys.pro || keys.demo ? createCoinGecko({ keys }) : undefined;
 
 const shared: Omit<TokenPackDeps, "coingecko"> = {
   routes: createRouteReader(),
-  packs: async () => (await catalogue())?.packs ?? [],
+  catalogue,
   stock: () => stockSource(),
   network: NETWORK,
 };
