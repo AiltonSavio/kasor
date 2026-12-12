@@ -66,10 +66,12 @@ const text = (html: string) =>
     .replace(/&quot;/g, '"')
     .replace(/\s+/g, " ");
 
-const packs = (report = REPORT, filter = {}) =>
+const packs = (report = REPORT, filter = {}, chosen?: string) =>
   renderToStaticMarkup(
     <TokenPacksView
       report={report}
+      chosen={chosen}
+      onChoose={() => undefined}
       filter={filter}
       onFilter={() => undefined}
       onRefresh={() => undefined}
@@ -95,8 +97,30 @@ describe("the filters", () => {
 });
 
 describe("the Packs for FROG", () => {
+  it("opens the first eligible Pack in a carousel and keeps unavailable Packs inspectable", () => {
+    const report = { ...REPORT, packs: [...REPORT.packs].reverse() };
+    const html = packs(report);
+    expect(html).toContain('role="slider"');
+    expect(html).toContain('aria-valuemax="3"');
+    expect(html).toContain('aria-valuetext="Pokémon Pack, $25"');
+    expect(packs(report, { franchise: "onepiece" })).toContain('aria-valuetext="One Piece Pack, $50"');
+    expect(text(packs(report, { franchise: "onepiece", price: 25 }))).toContain("No Pack matches");
+  });
+
+  it("keeps the chosen Pack and its own sale limit after a quote refresh reorders the options", () => {
+    const html = packs({ ...REPORT, packs: [...REPORT.packs].reverse() }, {}, "pokemon_50");
+    expect(html).toContain('aria-valuetext="Pokémon Pack, $50"');
+    expect(text(html)).toContain("up to 0.5% of pulls");
+    expect(text(html)).not.toContain("Every pull's sale");
+    expect(text(packs(REPORT, { franchise: "onepiece" }, "pokemon_50"))).toContain(
+      "One Piece Pack $50 Unavailable",
+    );
+  });
+
   it("names the token by its network and full mint, and the link to share keeps the mint", () => {
     const t = text(packs());
+    expect(t).toContain("Packs for FROG");
+    expect(t).toContain("Copy link");
     expect(t).toContain("Frog");
     expect(t).toContain("FROG");
     expect(t).toContain("Solana");
@@ -106,15 +130,19 @@ describe("the Packs for FROG", () => {
 
   it("tells what Ana receives apart from what she pays with", () => {
     const t = text(packs());
-    expect(t).toContain("You receive FROG");
-    expect(t).toContain("You pay in USDC or a token you hold, chosen when you pay");
+    expect(t).toContain("Sell your Card for FROG");
+    expect(t).toContain("Pay in USDC or a token you hold");
   });
 
   it("shows each Pack's state and its reason", () => {
     const t = text(packs());
     expect(t).toMatch(/Pokémon Pack \$25 Available Every pull's sale, up to \$510/);
-    expect(t).toMatch(/Pokémon Pack \$50 Limited A pull that sells for over \$170/);
-    expect(t).toMatch(/One Piece Pack \$50 Unavailable One of this Pack's tiers is empty/);
+    expect(text(packs(REPORT, { price: 50 }))).toMatch(
+      /Pokémon Pack \$50 Limited A pull that sells for over \$170/,
+    );
+    expect(text(packs(REPORT, { franchise: "onepiece" }))).toMatch(
+      /One Piece Pack \$50 Unavailable One of this Pack's tiers is empty/,
+    );
   });
 
   it("lists only the chosen franchise's Packs", () => {
@@ -124,10 +152,8 @@ describe("the Packs for FROG", () => {
   });
 
   it("says on devnet that the routes are mainnet's and nothing is swapped", () => {
-    expect(text(packs())).toContain(
-      "Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped.",
-    );
-    expect(text(packs({ ...REPORT, swapsLive: true }))).not.toContain("On devnet");
+    expect(text(packs())).toContain("Mainnet quotes · No swaps on devnet");
+    expect(text(packs({ ...REPORT, swapsLive: true }))).not.toContain("No swaps on devnet");
   });
 
   it("puts the token's own problem above the Packs", () => {
@@ -170,6 +196,15 @@ describe("finding a token", () => {
   };
   const find = (report: FindReport | undefined) =>
     renderToStaticMarkup(<TokenFindView query="bonk" report={report} onQuery={() => undefined} />);
+
+  it("separates the selectable Solana matches from other networks even when a namesake ranks first", () => {
+    const html = find({ ...REPORT_FOUND, tokens: [...REPORT_FOUND.tokens].reverse() });
+    expect(text(html)).toContain("Find a token");
+    expect(text(html)).toContain("Solana 1");
+    expect(text(html)).toContain("Other networks 1");
+    expect(html.indexOf("DezXAZ8z")).toBeLessThan(html.indexOf("Other networks"));
+    expect(html.indexOf("Other networks")).toBeLessThan(html.indexOf("0xa697"));
+  });
 
   it("links a Solana match to its Packs by full mint, showing the mint", () => {
     const html = find(REPORT_FOUND);

@@ -27,9 +27,9 @@ import {
 } from "@/lib/carousel";
 import { dotWindow } from "@/lib/dots";
 import { floatMotionIn } from "@/lib/floatMotion";
-import { accentFor, formatPrice, type Pack } from "@/lib/packs";
+import { accentFor, formatPrice } from "@/lib/packs";
 import { packsVariant } from "@/lib/packsVariant";
-import { PackArt } from "./PackArt";
+import { PackArt, type PackArtwork } from "./PackArt";
 import { VaultStage } from "./VaultStage";
 
 const subscribeNothing = () => () => {};
@@ -64,7 +64,7 @@ export function PackCarousel({
   onIntent,
   leaving,
 }: {
-  packs: Pack[];
+  packs: readonly PackArtwork[];
   index: number;
   onIndex: (next: number) => void;
   onOpen: (index: number) => void;

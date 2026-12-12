@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { usePackList } from "@/lib/data/packs";
 import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
 import type { PackFilter } from "@/lib/tokenPack/view";
@@ -11,29 +12,19 @@ import { SiteHeader } from "../SiteHeader";
 import { TokenFindView } from "./TokenFindView";
 import { TokenPacksView } from "./TokenPacksView";
 
-function Frame({
-  back,
-  backLabel,
-  title,
-  children,
-}: {
-  back: string;
-  backLabel: string;
-  title: string;
-  children: ReactNode;
-}) {
+function Frame({ back, backLabel, children }: { back: string; backLabel: string; children: ReactNode }) {
   return (
     <div className="page tk-page">
       <SiteHeader />
       <div className="pack-page-bar tk-head">
-        <IntentLink href={back} className="back-arrow" aria-label={backLabel}>
+        <IntentLink href={back} className="tk-back" aria-label={backLabel}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
+          {backLabel}
         </IntentLink>
-        <h1 className="tk-title">{title}</h1>
       </div>
-      <main className="tk-main">{children}</main>
+      <main className="tk-stage">{children}</main>
     </div>
   );
 }
@@ -47,7 +38,7 @@ export function TokenFindScreen() {
   const query = useSearchParams().get("q") ?? "";
   const found = useFoundTokens(query);
   return (
-    <Frame back={HOME} backLabel="Back to the Packs" title="Open a Pack for a token">
+    <Frame back={HOME} backLabel="Back to the Packs">
       <TokenFindView
         query={query}
         report={found.data}
@@ -65,17 +56,22 @@ export function TokenFindScreen() {
 /** The Packs for one token, opened from search or from a shared link. */
 export function TokenPacksScreen({ mint }: { mint: string }) {
   const read = useTokenPacks(mint);
+  const catalogue = usePackList(undefined, { live: true });
+  const [chosen, setChosen] = useState<string>();
   const [filter, setFilter] = useState<PackFilter>({});
   const [shareUrl, setShareUrl] = useState(tokenPath(mint));
   useEffect(() => setShareUrl(`${window.location.origin}${tokenPath(mint)}`), [mint]);
-  const title = read.data ? `Packs for ${read.data.token.symbol}` : "Packs for a token";
+
   return (
-    <Frame back={TOKENS} backLabel="Find another token" title={title}>
+    <Frame back={TOKENS} backLabel="Find another token">
       {read.isError ? (
         <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
       ) : read.data && (!read.isStale || read.data.problem) ? (
         <TokenPacksView
           report={read.data}
+          chosen={chosen}
+          onChoose={setChosen}
+          catalogue={catalogue.saved || catalogue.freshFailed ? undefined : catalogue.packs}
           filter={filter}
           onFilter={(change) => setFilter((f) => ({ ...f, ...change }))}
           onRefresh={() => void read.refetch()}
