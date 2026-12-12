@@ -2,6 +2,8 @@
 
 import { lazy, type ReactNode, Suspense, useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useSlabTilt } from "./useSlabTilt";
+import "./inspection.css";
 import { displayName } from "@/lib/cardName";
 import { useKeptPicture } from "@/lib/useKeptPicture";
 
@@ -13,13 +15,16 @@ export function CardZoom({
   url: named,
   name,
   children,
+  inspect = false,
 }: {
   card: string;
   url?: string;
   name: string;
   children: ReactNode;
+  inspect?: boolean;
 }) {
   const url = useKeptPicture(card) ?? named;
+  const { shouldZoom, ...tilt } = useSlabTilt(inspect);
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const source = useCallback(
@@ -27,7 +32,7 @@ export function CardZoom({
     [],
   );
   return (
-    <div ref={box} className="card-zoom">
+    <div ref={box} className={inspect ? "card-zoom inspect-slab" : "card-zoom"}>
       {children}
       {url ? (
         <button
@@ -35,7 +40,10 @@ export function CardZoom({
           className="card-zoom-hit"
           aria-label={`Show ${displayName(name, undefined)} large`}
           aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
+          {...(inspect ? tilt : {})}
+          onClick={(event) => {
+            if (!inspect || shouldZoom(event.detail)) setOpen(true);
+          }}
         />
       ) : null}
       {open && url

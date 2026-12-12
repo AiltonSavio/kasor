@@ -4,10 +4,12 @@ import { address } from "@solana/kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { BORROWING_UNAVAILABLE } from "@/lib/borrowSession/run";
 import { packOf } from "@/lib/cardData";
 import type { LimitsRead } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
+import { capabilitiesRead } from "@/lib/data/capabilities";
 import { cardLoanRead } from "@/lib/data/cards";
 import { walletChanged } from "@/lib/data/client";
 import { loanLimitsRead } from "@/lib/data/limits";
@@ -154,6 +156,7 @@ export function OwnedCard({
 
   const [readingTerms, setReadingTerms] = useState(false);
   const hidden = useHidden();
+  const borrowingOff = useQuery(capabilitiesRead()).data?.borrowing === false;
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
     if (readingTerms) return;
@@ -458,14 +461,19 @@ export function OwnedCard({
       <HeldCard
         reveal={reveal}
         busy={busy}
-        message={error ?? cannotBorrow}
-        onBorrow={() => void openTicket()}
+        message={
+          error ??
+          cannotBorrow ??
+          (borrowingOff ? "Borrowing is unavailable. You can take your Card back." : undefined)
+        }
+        onBorrow={borrowingOff ? undefined : () => void openTicket()}
         onTakeBack={giveBack}
       />
     );
 
   const borrowRefusal =
     cannotBorrow ??
+    (borrowingOff ? BORROWING_UNAVAILABLE : undefined) ??
     (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
   return (
     <ActionWait action={action} card={reveal.card}>

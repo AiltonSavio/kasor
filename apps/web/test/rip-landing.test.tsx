@@ -94,3 +94,27 @@ it("lands without the slab once the Card's screen is the page but its slab is no
   expect(seen.at(-1)?.cardHref).toBeUndefined();
   expect(loads).toEqual([]);
 });
+
+it("focuses the delivered Card once when the opening releases the page, even on instant Skip", async () => {
+  await act(async () =>
+    root.render(
+      <RipProvider>
+        <Grab />
+        <main className="inspection">
+          <h1 tabIndex={-1}>Houndstone</h1>
+        </main>
+      </RipProvider>,
+    ),
+  );
+  const title = host.querySelector("h1");
+  const focus = vi.fn();
+  title?.addEventListener("focus", focus);
+  await deliverWithoutArriving();
+  expect(focus).not.toHaveBeenCalled();
+  act(() => {
+    seen.at(-1)?.onHandOver();
+    seen.at(-1)?.onDone();
+  });
+  expect(document.activeElement).toBe(title);
+  expect(focus).toHaveBeenCalledTimes(1);
+});

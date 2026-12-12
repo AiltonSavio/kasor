@@ -1,10 +1,9 @@
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
-import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { CardImage } from "./CardImage";
+import { CardZoom } from "./CardZoom";
 import { PinnedBar } from "./PinnedBar";
-import { Stage } from "./Stage";
 
 export const HELD_TITLE = "Your Card is held";
 export const HELD_LINE = "Nothing is borrowed yet, so you owe nothing.";
@@ -27,10 +26,7 @@ export function HeldCard({
   onTakeBack: () => void;
 }) {
   return (
-    <main className="screen">
-      <Stage badge={<Badge label="Buyback Price" amount={formatUsdc(reveal.buyback)} />}>
-        <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
-      </Stage>
+    <main className="screen held-inspection">
       <div className="below">
         <h1 className="title">{HELD_TITLE}</h1>
         <p className="subtitle">
@@ -39,6 +35,12 @@ export function HeldCard({
             ? "Borrow against it now, or take it back to your wallet."
             : "Take it back to your wallet."}
         </p>
+      </div>
+      <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name}>
+        <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
+      </CardZoom>
+      <div className="held-price">
+        Buyback Price <strong>{formatUsdc(reveal.buyback)}</strong>
       </div>
       <PinnedBar className="action-bar">
         {message ? (

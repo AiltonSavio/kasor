@@ -121,11 +121,21 @@ export function RipProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({ begin }), [begin]);
-  const handOver = useCallback(() => setActive((a) => (a ? { ...a, handedOver: true } : a)), []);
+  const page = useRef<HTMLDivElement>(null);
+  const focusOnLanding = useRef(false);
+  const handOver = useCallback(() => {
+    focusOnLanding.current = true;
+    setActive((a) => (a ? { ...a, handedOver: true } : a));
+  }, []);
   const inert = Boolean(active && !active.handedOver);
+  useLayoutEffect(() => {
+    if (inert || !focusOnLanding.current) return;
+    focusOnLanding.current = false;
+    page.current?.querySelector<HTMLElement>(".inspection h1")?.focus({ preventScroll: true });
+  }, [inert]);
   return (
     <RipContext.Provider value={value}>
-      <div className="rip-page" inert={inert}>
+      <div ref={page} className="rip-page" inert={inert}>
         {children}
       </div>
       {active ? (

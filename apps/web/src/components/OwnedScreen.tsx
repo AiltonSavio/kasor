@@ -2,22 +2,22 @@
 
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
-import { windowLeft } from "@/lib/cardData";
+
 import { displayName, titleSize } from "@/lib/cardName";
 import { WINDOW_SECS } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
-import { valueBar } from "@/lib/ownedBars";
+
 import { formatRange, type Pack } from "@/lib/packs";
 import { pullTier } from "@/lib/pullTier";
-import { TIERS, tierStyle } from "@/lib/rarity";
+import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
+import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
-import { CardStage } from "./CardStage";
 import { CardZoom } from "./CardZoom";
 import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
@@ -65,7 +65,25 @@ export function OwnedScreen({
   const terms = useQuery(loanLimitsRead());
   const limits = terms.data;
   const limitsFailed = terms.isError && !limits;
-  const [now] = useState(() => new Date());
+  const end = reveal.buybackEndsAt?.getTime();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (end === undefined) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      if (time < end) timer = setTimeout(check, Math.min(end - time, 2_000_000_000));
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [end]);
+  const expired = end !== undefined && now >= end;
 
   const name = displayName(reveal.card.name, details?.fullName);
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
@@ -74,9 +92,9 @@ export function OwnedScreen({
   const grade = fact("Grade");
   const cert = fact("Cert number");
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
-  const buyback = Number(reveal.buyback) / 1e6;
+
   const largest =
-    limits && borrowRefusal === undefined
+    limits && !expired && borrowRefusal === undefined
       ? largestDraw({ price: reveal.buyback, limits: limits.limits })
       : undefined;
   const borrowUpTo = largest ? Number(largest.max) / 1e6 : undefined;
@@ -87,30 +105,43 @@ export function OwnedScreen({
     setTimeout(() => onKeep?.(), 700);
   };
   const tier = pack && insured !== undefined ? pullTier(pack, insured) : undefined;
-  const _bar =
-    insured !== undefined && borrowUpTo !== undefined
-      ? valueBar({ insured, buyback, borrowUpTo })
-      : undefined;
-  const left = windowLeft(reveal.buybackEndsAt, now);
+  const disabled = selling || !canAct || kept || expired;
   const pop = details?.population;
   const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = formatUsdc(reveal.buyback);
+  const light = tierOf(reveal.card.rarity);
   const priceInfo = buybackInfo({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
 
   return (
-    <div className="card-page">
+    <main className="card-page inspection">
       <div className="card-page-grid">
-        <CardStage>
-          <CardZoom card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
-            <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
+        <div className="card-page-slab treasury" style={light ? tierStyle(light) : undefined}>
+          <BackToCards />
+          <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
+            <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} />
           </CardZoom>
-        </CardStage>
+        </div>
 
         <div className="card-page-body owned-body">
           <div className="owned-head">
-            <h1 className={`card-title title-${titleSize(name)}`} title={name}>
+            <h1 tabIndex={-1} className={`card-title title-${titleSize(name)}`} title={name}>
               {name}
             </h1>
+            <div className="inspection-offer">
+              <Tile
+                label="Buyback Price"
+                value={figures.buyback}
+                info={priceInfo ? <Info label="the Buyback Price">{priceInfo}</Info> : undefined}
+              />
+              {end !== undefined ? (
+                <Countdown
+                  kind="window"
+                  endsAt={Math.floor(end / 1000)}
+                  startsAt={Math.floor(end / 1000) - WINDOW_SECS}
+                  size="row"
+                />
+              ) : null}
+            </div>
             {set ? (
               <p className="muted card-set">
                 {set}
@@ -146,11 +177,6 @@ export function OwnedScreen({
               />
             ) : null}
             <Tile
-              label="Buyback Price"
-              value={figures.buyback}
-              info={priceInfo ? <Info label="the Buyback Price">{priceInfo}</Info> : undefined}
-            />
-            <Tile
               label="Borrow up to"
               value={borrowUpTo === undefined ? "\u2014" : formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}
               loading={limits === undefined && !limitsFailed && borrowRefusal === undefined}
@@ -165,7 +191,7 @@ export function OwnedScreen({
                   </Info>
                 ) : undefined
               }
-              wide
+              wide={insured === undefined}
             />
           </div>
 
@@ -205,25 +231,13 @@ export function OwnedScreen({
             />
           ) : null}
 
-          {left ? (
-            <div className="stat-tile wide window-tile">
-              <span className="stat-label">Buyback Window</span>
-              <Countdown
-                kind="window"
-                endsAt={Math.floor((reveal.buybackEndsAt?.getTime() ?? 0) / 1000)}
-                startsAt={Math.floor((reveal.buybackEndsAt?.getTime() ?? 0) / 1000) - WINDOW_SECS}
-                size="large"
-              />
-            </div>
-          ) : null}
-
           {details?.askPrice !== undefined ? (
             <Tile wide label="Listed on Collector Crypt's marketplace" value={dollars(details.askPrice)} />
           ) : null}
 
           {borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
           {bets}
-          <PinnedBar className="action-bar">
+          <PinnedBar className={keepOffered ? "action-bar with-keep" : "action-bar"}>
             {error ? (
               <p className="error" role="alert">
                 {error}
@@ -233,7 +247,7 @@ export function OwnedScreen({
               variant="primary"
               className="two-line"
               sweep
-              disabled={selling || !canAct || borrowRefusal !== undefined}
+              disabled={disabled || !onBorrow || borrowRefusal !== undefined}
               onClick={onBorrow}
             >
               Borrow
@@ -249,13 +263,13 @@ export function OwnedScreen({
                   {kept ? "Kept" : "Keep"}
                 </Button>
               ) : null}
-              <Button size="compact" disabled={selling || !canAct || kept} onClick={onSell} pending={selling}>
+              <Button size="compact" disabled={disabled} onClick={onSell} pending={selling}>
                 {selling ? "Selling your Card" : `Sell for ${price}`}
               </Button>
             </div>
           </PinnedBar>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
