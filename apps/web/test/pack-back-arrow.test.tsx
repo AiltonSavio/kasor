@@ -55,21 +55,33 @@ it("is a plain link to the packs when the pack was reached another way", async (
   expect(host.querySelector("a.back-arrow")?.getAttribute("href")).toBe("/");
 });
 
-it("explains one pull and separates missing stock from a reported zero without changing odds", async () => {
+it("keeps both tabs and compact odds, with the buyback explanation behind the info button", async () => {
   const machine = machines.machines.find((m) => m.code === "onepiece_250");
   const [partial] = parseMachines({ machines: [{ ...machine, stock: { common: 519, rare: 0, epic: 9 } }] });
   if (!partial) throw new Error("fixture");
   await act(async () => root.render(<PackDetailScreen pack={partial} loading={false} rip={rip} />));
   const panel = host.querySelector('[role="tabpanel"]');
-  expect(panel?.textContent).toContain("$250 buys one card");
+  expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+    "What's inside",
+    "Latest pulls",
+  ]);
+  const line = panel?.querySelector(".inside-line")?.cloneNode(true) as HTMLElement;
+  line.querySelector("[hidden]")?.remove();
+  expect(line.textContent).toBe("Odds and value");
+  expect(panel?.textContent).not.toMatch(/stock/i);
+  expect(panel?.querySelector("[popover]")?.hasAttribute("hidden")).toBe(true);
+  const info = panel?.querySelector<HTMLButtonElement>('[aria-label="More about odds and value"]');
+  await act(async () => info?.click());
+  expect(panel?.querySelector("[popover]")?.hasAttribute("hidden")).toBe(false);
+  expect(panel?.textContent).toContain("One card per pack");
   expect(panel?.textContent).toContain("Buyback Price is 90% of its insured value");
   const tiers = [...host.querySelectorAll(".odds-tile")].map((tile) =>
     [...tile.children].map((field) => field.textContent),
   );
   expect(tiers).toEqual([
-    ["Common", "75%", "$150 to $250", "519 in stock"],
-    ["Uncommon", "20%", "$250 to $400", "Stock unknown"],
-    ["Rare", "4%", "$400 to $2,000", "0 in stock"],
-    ["Epic", "1%", "$2,000 to $50,000", "9 in stock"],
+    ["Common", "75%", "$150 to $250"],
+    ["Uncommon", "20%", "$250 to $400"],
+    ["Rare", "4%", "$400 to $2,000"],
+    ["Epic", "1%", "$2,000 to $50,000"],
   ]);
 });

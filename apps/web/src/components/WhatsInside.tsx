@@ -1,4 +1,4 @@
-import { formatOdds, formatPrice, formatRange, otherFranchises, type Pack } from "@/lib/packs";
+import { formatOdds, formatRange, otherFranchises, type Pack } from "@/lib/packs";
 
 import { TIERS, tierStyle } from "@/lib/rarity";
 import { Info } from "./Info";
@@ -8,18 +8,20 @@ export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) 
   return (
     <div className="inside">
       <p className="muted inside-line">
-        {detail ? (
-          <>
-            {formatPrice(pack.price)} buys one card. Ranges show insured value.{" "}
-            {pack.buybackPct > 0
-              ? `Collector Crypt’s Buyback Price is ${pack.buybackPct}% of its insured value.`
-              : "Buyback Price unavailable."}
-          </>
-        ) : (
-          <InfoTail text="Odds and value">
-            <Info label="odds and value">One card per pack, worth its insured value at Collector Crypt.</Info>
-          </InfoTail>
-        )}
+        <InfoTail text="Odds and value">
+          <Info label="odds and value">
+            {detail ? (
+              <>
+                One card per pack. The ranges show insured value.{" "}
+                {pack.buybackPct > 0
+                  ? `Collector Crypt’s Buyback Price is ${pack.buybackPct}% of its insured value.`
+                  : "Buyback Price unavailable."}
+              </>
+            ) : (
+              "One card per pack, worth its insured value at Collector Crypt."
+            )}
+          </Info>
+        </InfoTail>
       </p>
       <ul className="odds-tiles">
         {pack.tiers.map((tier) => (
@@ -27,11 +29,6 @@ export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) 
             <span className="odds-name">{TIERS[tier.key].name}</span>
             <span className="odds-pct">{formatOdds(tier.odds)}</span>
             <span className="odds-range">{formatRange(tier.from, tier.to)}</span>
-            {detail ? (
-              <span className="muted odds-stock">
-                {tier.stock == null ? "Stock unknown" : `${tier.stock.toLocaleString("en-US")} in stock`}
-              </span>
-            ) : null}
           </li>
         ))}
       </ul>

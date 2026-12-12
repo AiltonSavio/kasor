@@ -2942,11 +2942,6 @@ body:has(.pinned-bar) {
   overflow-wrap: anywhere;
 }
 
-.pack-tabs .odds-stock {
-  font-size: 14px;
-  align-self: end;
-}
-
 .grid-name {
   min-height: 2.8em;
   line-height: 1.4;
@@ -4748,16 +4743,6 @@ body:has(.pinned-bar) {
 
   .odds-pct {
     font-size: 56px;
-  }
-}
-
-.pack-tabs .odds-pct {
-  font-size: clamp(26px, 9vw, 40px);
-}
-
-@media (min-width: 900px) {
-  .pack-tabs .odds-pct {
-    font-size: clamp(40px, 4vw, 56px);
   }
 }
 
