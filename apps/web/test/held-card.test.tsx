@@ -28,6 +28,7 @@ const page = (busy = false, message?: string) =>
 describe("a Card held by the program with nothing borrowed", () => {
   it("says what happened in the Player's words", () => {
     const screen = page();
+    expect(screen.querySelector(".treasury .has-ring")).toBeTruthy();
     expect(screen.querySelector("h1")?.textContent).toBe("Your Card is held");
     expect(screen.querySelector(".subtitle")?.textContent).toBe(
       "Nothing is borrowed yet, so you owe nothing. Borrow against it now, or take it back to your wallet.",

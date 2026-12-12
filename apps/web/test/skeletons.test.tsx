@@ -36,6 +36,10 @@ describe("loading skeletons", () => {
     expect(home.indexOf("rip sk-btn")).toBeLessThan(home.indexOf("split-card"));
     const page = renderToStaticMarkup(<PackPageSkeleton />);
     expect(page.match(/class="split-card"/g)).toHaveLength(1);
+    for (const html of [home, page]) {
+      expect(html).toContain("Split this pack");
+      expect(html).toContain("Seats from");
+    }
     expect(page.indexOf("pack-stage")).toBeLessThan(page.indexOf("split-card"));
     expect(page.indexOf("split-card")).toBeLessThan(page.indexOf("pack-tabs"));
     expect(renderToStaticMarkup(<PackPageSkeleton showSplit={false} />)).not.toContain("split-card");

@@ -5,6 +5,7 @@ import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 
 export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) {
+  const others = otherFranchises(pack);
   return (
     <div className="inside">
       <p className="muted inside-line">
@@ -32,11 +33,13 @@ export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) 
           </li>
         ))}
       </ul>
-      {otherFranchises(pack).map((line) => (
-        <p key={line} className="muted inside-line">
-          {line}.
+      {others.length > 0 ? (
+        <p className="muted inside-line pack-mix">
+          {others.map((line) => (
+            <span key={line}>{line}.</span>
+          ))}
         </p>
-      ))}
+      ) : null}
     </div>
   );
 }

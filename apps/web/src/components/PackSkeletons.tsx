@@ -1,6 +1,7 @@
 import { buttonClass } from "./Button";
 import { PinnedBar } from "./PinnedBar";
 import { Busy, GridCards, Skeleton, SkInfo, SkLine } from "./Skeletons";
+import { SplitCardView } from "./SplitCard";
 import { VaultStage } from "./VaultStage";
 
 function PackSlot({ neighbour }: { neighbour?: boolean }) {
@@ -43,26 +44,6 @@ function OddsSkeleton() {
   );
 }
 
-export function SplitCardSkeleton() {
-  return (
-    <div className="split-card" role="status" aria-label="Loading split options" aria-busy="true">
-      <span className="split-card-text">
-        <span className="split-card-title">
-          <SkLine width="8em" />
-        </span>
-        <span className="split-card-line">
-          <SkLine width="12em" />
-        </span>
-      </span>
-      <span className="split-card-art" aria-hidden="true">
-        <Skeleton className="split-card-slab" />
-        <Skeleton className="split-card-slab" />
-        <Skeleton className="split-card-slab" />
-      </span>
-    </div>
-  );
-}
-
 function PackTabsSkeleton() {
   return (
     <section className="pack-tabs">
@@ -93,7 +74,7 @@ function PackInfoSkeleton() {
         <SkLine width="17em" />
       </p>
       <RipButtonSkeleton />
-      <SplitCardSkeleton />
+      <SplitCardView />
     </div>
   );
 }
@@ -150,7 +131,7 @@ export function PackPageSkeleton({ showSplit = true }: { showSplit?: boolean } =
           <Skeleton className="sk-pack" />
         </div>
       </VaultStage>
-      {showSplit && <SplitCardSkeleton />}
+      {showSplit && <SplitCardView />}
       <PackTabsSkeleton />
       <PinnedBar className="rip-bar">
         <RipButtonSkeleton />

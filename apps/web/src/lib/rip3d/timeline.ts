@@ -10,8 +10,7 @@ export const DETAIL_MS = 2400;
 const firstDetail = FIRST_DETAIL_MS;
 const detailDuration = DETAIL_MS;
 
-export function scheduleFor(count: number, repeat = false): Mark[] {
-  const detailCount = repeat ? 0 : count;
+export function scheduleFor(detailCount: number): Mark[] {
   const flip = Math.max(hoverStarts, firstDetail + detailDuration * detailCount);
   const marks: Mark[] = [
     { phase: "torn", startMs: 0 },

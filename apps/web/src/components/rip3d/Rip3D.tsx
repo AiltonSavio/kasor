@@ -75,7 +75,6 @@ export type Rip3DProps = {
   category?: string;
   accent: string;
   card: RipCard | undefined;
-  repeat?: boolean;
   /** The delivered Card screen can take control even while its artwork or facts load. */
   landingReady?: boolean;
   expectImage?: string;
@@ -406,7 +405,7 @@ export function Rip3D(p: Rip3DProps) {
           cardLoading.texture
             .then((t) => {
               if (cancelled || cardSet !== imageUrl) return;
-              sc.setCard(t.texture, t.width, t.height, count, cur.repeat);
+              sc.setCard(t.texture, t.width, t.height, count);
               ripMark("texture");
             })
             .catch(() => {

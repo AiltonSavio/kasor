@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LANDING_WAIT_MS } from "../src/components/RipOverlay";
 import { RipProvider, useRip } from "../src/components/RipProvider";
 import type { Rip3DProps } from "../src/components/rip3d/Rip3D";
 import type { Reveal } from "../src/lib/flow";
 import type { Pack } from "../src/lib/packs";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const seen: Rip3DProps[] = [];
 vi.mock("../src/components/rip3d/Rip3D", () => ({
@@ -18,7 +18,10 @@ vi.mock("../src/components/rip3d/Rip3D", () => ({
 vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices: {}, stats: {} }) }));
 vi.mock("../src/lib/ripDetails", async (original) => ({
   ...(await original<typeof import("../src/lib/ripDetails")>()),
-  fetchRipFacts: async () => [],
+  fetchRipFacts: async () => [
+    { label: "Year", value: "2023" },
+    { label: "Grade", value: "PSA 10" },
+  ],
 }));
 
 const PACK = { code: "pokemon_25", name: "Pokémon Pack", category: { label: "Pokémon" }, price: 25 } as Pack;
@@ -119,10 +122,10 @@ it("focuses the delivered Card once when the opening releases the page, even on 
   expect(focus).toHaveBeenCalledTimes(1);
 });
 
-it("shortens the next solo opening only after a Card has landed, keeping its confirmed details", async () => {
+it("plays all three confirmed details again after a solo Card has landed", async () => {
   await act(async () => rips.begin(PACK).fail());
   await deliverWithoutArriving();
-  expect(seen.at(-1)?.repeat).toBe(false);
+  expect(seen.at(-1)).not.toHaveProperty("repeat", true);
   act(() => {
     seen.at(-1)?.onHandOver();
     seen.at(-1)?.onDone();
@@ -130,8 +133,12 @@ it("shortens the next solo opening only after a Card has landed, keeping its con
   await deliverWithoutArriving();
   setURL(`https://app.test/cards/${CARD}`);
   await act(async () => vi.advanceTimersByTime(LANDING_WAIT_MS));
-  expect(seen.at(-1)?.repeat).toBe(true);
-  expect(seen.at(-1)?.card?.details).toContainEqual({ label: "Rarity", value: "Common", tier: "common" });
+  expect(seen.at(-1)).not.toHaveProperty("repeat", true);
+  expect(seen.at(-1)?.card?.details).toEqual([
+    { label: "Year", value: "2023" },
+    { label: "Condition", value: "PSA 10" },
+    { label: "Rarity", value: "Common", tier: "common" },
+  ]);
 });
 
 it("waits for the right Card, then allows a static landing when there is no artwork", async () => {

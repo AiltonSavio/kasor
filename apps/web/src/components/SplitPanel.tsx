@@ -16,7 +16,7 @@ import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
-import { answerParts, FILL_MINUTES, formatPrice, formatWait, WINNER_RULE } from "@/lib/packSplit/view";
+import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
@@ -143,7 +143,6 @@ export function SplitPanel({
           ))}
         </select>
       </label>
-      <p className="split-winner-rule">{WINNER_RULE}</p>
       <p className={offer.kind === "join" ? "split-joining" : "split-count"}>
         {offer.answers.filter((a) => a.taken).length} of {offer.answers.length} seats taken
         {offer.kind === "join" ? ` · ${formatWait(offer.fillsIn)} left` : null}

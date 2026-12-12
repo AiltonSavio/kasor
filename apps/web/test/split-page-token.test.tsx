@@ -72,6 +72,7 @@ describe("a shared split's page pays a seat with a token", () => {
 
 it("keeps a submitted seat pending until its holder is confirmed by the Split", async () => {
   await act(async () => button("Take Not PSA for $5.78")?.click());
+  expect(node.textContent).not.toContain("One winner");
   expect(node.textContent).toContain("Pending");
   expect(node.textContent).not.toContain("Your answer");
   expect(button("Take PSA 8 or lower for $2.83")?.disabled).toBe(true);
@@ -85,9 +86,11 @@ it("shows the actual result with no pack available to rip", async () => {
   split = gradeSplit({
     state: "Closed",
     answers: split.answers.map((a, i) => (i === 1 ? { ...a, holder: CARLA } : a)),
-    outcome: { answer: 1, card: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V" },
+    outcome: { answer: 1, rarity: "Epic", card: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V" },
   });
   await act(async () => root.render(<SplitPage split={split.address} />));
   expect(node.querySelector(".split-result:not(.waiting)")?.textContent).toContain("Your answer · PSA 9");
+  expect(node.querySelector(".split-reveal .has-ring")).toBeTruthy();
+  expect(node.querySelector<HTMLElement>(".split-reveal")?.style.getPropertyValue("--tier")).toBe("#c39af5");
   expect(node.querySelector(".split-verdict")?.textContent).toBe("Yours");
 });

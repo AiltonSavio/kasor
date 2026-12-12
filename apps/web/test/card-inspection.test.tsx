@@ -67,6 +67,7 @@ it("offers keyboard inspection and zoom without activating a financial choice", 
   await act(async () =>
     root.render(<OwnedScreen reveal={reveal} canAct onBorrow={action} onSell={action} />),
   );
+  expect(host.querySelector(".treasury .has-ring")).toBeTruthy();
   const zoom = host.querySelector<HTMLButtonElement>(
     'button[aria-haspopup="dialog"][aria-label*="Glimmer Otter"]',
   );

@@ -154,7 +154,8 @@ if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean 
       return { json: { cards: [], pulls: [] } };
     }
     if (url.includes("dev_fixture_pack")) {
-      return homeFixtureAnswer(url, { packs: [], contents: {}, markets: { state: "none" } });
+      const contents = location.pathname === "/dev/screens/pack-page" ? PACK_PAGE_CONTENTS : {};
+      return homeFixtureAnswer(url, { packs: [], contents, markets: { state: "none" } });
     }
     if (location.pathname === "/dev/screens/pack-page" && url === "/api/attest/capabilities") {
       return { json: { borrowing: true } };
@@ -719,6 +720,12 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       name: packName({ code: "pokemon_250", category: categoryOf("pokemon_250"), price: 250 }),
       category: categoryOf("pokemon_250"),
       price: 250,
+      mix: search.has("mix")
+        ? [
+            { id: "onepiece", label: "One Piece", share: 1 / 30 },
+            { id: "riftbound", label: "Riftbound", share: 1 / 74 },
+          ]
+        : undefined,
     };
     return (
       <PackDetailScreen
@@ -1466,6 +1473,25 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
 
 const HOME_PACK = "onepiece_50";
 const HOME_PACKS = homePacks.packs as Pack[];
+const PACK_PAGE_CONTENTS: HomeFixture["contents"] = {
+  dev_fixture_pack: {
+    cards: { items: [] },
+    pulls: { items: homeOnePiece.pulls.items.slice(0, 3) },
+    splitPrices: {
+      questions: [
+        {
+          id: "grade",
+          title: "What grade?",
+          answers: [
+            { label: "PSA 10", price: "150000000", odds: 60 },
+            { label: "PSA 9", price: "75000000", odds: 30 },
+            { label: "Other", price: "25000000", odds: 10 },
+          ],
+        },
+      ],
+    },
+  },
+};
 const HOME_CONTENTS = { [HOME_PACK]: homeOnePiece } as HomeFixture["contents"];
 
 const FIXTURE_WALLET: AppWallet = {

@@ -49,6 +49,7 @@ export function splitOutcomes(file: string) {
           card: confirmation.card.address,
           answer: confirmation.answer,
           standard: confirmation.card.standard,
+          rarity: confirmation.rarity,
           ...(confirmation.evidence ? { population: confirmation.evidence.population } : {}),
         },
       };

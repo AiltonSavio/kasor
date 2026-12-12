@@ -46,6 +46,7 @@ export type SplitSummary = {
   /** The decided Card and the answer it made true; `standard` is recorded since pNFT and Legacy Cards can be handed over. */
   outcome?: {
     card: string;
+    rarity?: string;
     answer: number;
     standard?: SplitStandard;
     /** "How rare is it?": the graded copies the Card was decided by, null when it had no count. */

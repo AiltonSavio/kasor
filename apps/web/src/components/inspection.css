@@ -52,6 +52,11 @@
 .treasury.card-page-slab > .inspect-slab {
   width: min(57%, 25svh, 260px);
 }
+@media (max-width: 899px) {
+  .card-page .treasury:has(.has-ring) {
+    padding-top: 7svh;
+  }
+}
 .treasury.card-page-slab .back-arrow {
   position: absolute;
   top: 4px;

@@ -34,7 +34,6 @@ function Dev() {
   const [handedOver, setHandedOver] = useState(false);
   const [stage, setStage] = useState<PurchaseStage | undefined>();
   const [finished, setFinished] = useState(false);
-  const [landed, setLanded] = useState(false);
   const stats = useRef<FrameStats>({ frameMs: [], sceneMs: [], samples: [] });
   const [report, setReport] = useState("");
   const reduced = q.get("motion") === "reduce";
@@ -113,7 +112,6 @@ function Dev() {
   const done = () => {
     // The previous fade can finish after the player has already chosen Replay.
     if (runStats !== stats.current) return;
-    setLanded(true);
     setFinished(true);
     const f = runStats.frameMs.slice(3);
     const sc = runStats.sceneMs.slice(3);
@@ -131,7 +129,6 @@ function Dev() {
     accent: accent,
     card: card,
     expectImage: imageUrl,
-    repeat: !compare && (landed || q.has("repeat")),
     stage: stage && card ? "delivered" : stage,
     walletName: q.get("wallet") ?? DEMO_WALLET_NAME,
     from: from,

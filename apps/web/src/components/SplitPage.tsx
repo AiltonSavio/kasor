@@ -20,9 +20,9 @@ import {
   type SplitStage,
   seatAction,
   splitScreen,
-  WINNER_RULE,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
+import { tierOf, tierStyle } from "@/lib/rarity";
 import { cardPath, splitPackPath } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
 import type { AppWallet } from "@/lib/wallet/types";
@@ -117,6 +117,7 @@ export function SplitPage({ split: address }: { split: string }) {
       <SplitResult
         split={address}
         machine={machine}
+        rarity={split.outcome?.rarity}
         screen={{ ...screen, card: screen.card, winner: screen.winner }}
         pack={pack}
         card={card}
@@ -288,7 +289,6 @@ export function SplitRunning({
         </VaultStage>
       </div>
       <div className="split-side">
-        {screen.stage === "filling" ? <p className="split-winner-rule">{WINNER_RULE}</p> : null}
         <div className="split-ledger">
           {screen.seats.map((s, i) => {
             const action = seatAction(screen, i, hasWallet);
@@ -342,6 +342,7 @@ export function SplitRunning({
 
 export function SplitResult({
   split,
+  rarity,
   machine,
   screen,
   pack,
@@ -351,6 +352,7 @@ export function SplitResult({
   onRipDone,
 }: {
   split: string;
+  rarity?: string;
   machine: string | undefined;
   screen: SplitScreen & { card: string; winner: number };
   pack: Pack | undefined;
@@ -360,6 +362,7 @@ export function SplitResult({
   onRipDone: () => void;
 }) {
   const ripping = rip === "on" && pack !== undefined;
+  const light = tierOf(rarity);
   const truth = screen.seats[screen.winner];
   const mine = screen.mine === undefined ? undefined : screen.seats[screen.mine];
   const verdict =
@@ -376,13 +379,14 @@ export function SplitResult({
           pack={pack}
           card={screen.card}
           info={card}
+          rarity={rarity}
           onHandOver={onHandOver}
           onDone={onRipDone}
         />
       ) : null}
-      <div className="split-reveal">
+      <div className="split-reveal" style={light ? tierStyle(light) : undefined}>
         <div className="split-reveal-card">
-          <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} />
+          <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} ring />
         </div>
       </div>
       <div className={`split-result${ripping ? " waiting" : rip === "handed" ? " arriving" : ""}`}>

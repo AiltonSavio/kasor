@@ -70,7 +70,7 @@ export function RipOverlay({
   useEffect(() => {
     if (cardHref) window.location.assign(cardHref);
   }, [cardHref]);
-  const animate = target === "slab" && (active.repeat || active.facts !== undefined);
+  const animate = target === "slab" && active.facts !== undefined;
   const card: RipCard | undefined =
     active.reveal && (animate || target === "static")
       ? {
@@ -87,7 +87,6 @@ export function RipOverlay({
         category={active.pack.category.label}
         accent={accentFor(active.pack.price)}
         card={card}
-        repeat={active.repeat}
         landingReady={target !== "waiting"}
         expectImage={active.reveal?.card.imageUrl ?? active.image}
         stage={active.stage}

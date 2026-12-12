@@ -2700,8 +2700,21 @@ p > .btn.text:first-child {
   margin: 4px 0 8px;
 }
 
-.odds-tiles + .inside-line {
+.pack-mix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 8px;
   margin-top: 8px;
+  text-wrap: balance;
+}
+
+.pack-mix > span:only-child {
+  grid-column: 1 / -1;
+}
+
+.pack-mix > span:nth-child(even) {
+  border-left: 1px solid var(--steel);
+  padding-left: 12px;
 }
 
 .card-row.static {
@@ -2768,7 +2781,17 @@ button.back-arrow {
 }
 
 .pack-page-main.with-split .pack-stage {
-  --art-peek: 64px;
+  --art-peek: 104px;
+  --art-min-w: 76px;
+}
+
+@media (max-height: 720px) {
+  .pack-page-main.with-split .pack-stage {
+    --art-gap: 12px;
+    --stage-h: calc(var(--art-w) / 0.6 + 26px);
+    margin-block: 0;
+    padding-bottom: 16px;
+  }
 }
 
 .pack-page-main:has(.rip-refusal) .pack-stage {
@@ -4965,6 +4988,7 @@ body:has(.pinned-bar) {
   pointer-events: none;
 }
 
+.split-reveal::before,
 .treasury::before {
   background: var(--tier, #e1e3e6) url("/rip/stages.png") right center / 200% 100% no-repeat;
   background-blend-mode: multiply;
@@ -7373,7 +7397,7 @@ html[data-vt="back"]::view-transition-new(root) {
     transform var(--dur-quick) var(--ease-out);
 }
 
-.split-card:active {
+a.split-card:active {
   transform: scale(0.985);
   transition-duration: var(--dur-press);
 }
@@ -7388,11 +7412,11 @@ html[data-vt="back"]::view-transition-new(root) {
     transition: filter 220ms var(--ease-out);
   }
 
-  .split-card:hover {
+  a.split-card:hover {
     border-color: rgb(var(--split-accent, 157 177 198) / 0.85);
   }
 
-  .split-card:hover .split-card-light {
+  a.split-card:hover .split-card-light {
     filter: brightness(1.3);
   }
 
@@ -7423,16 +7447,16 @@ html[data-vt="back"]::view-transition-new(root) {
       rotate 320ms var(--ease-out);
   }
 
-  .split-card:hover:not(:active) .split-card-slab:nth-child(1) {
+  a.split-card:hover:not(:active) .split-card-slab:nth-child(1) {
     translate: -4px -4px;
     rotate: -3deg;
   }
 
-  .split-card:hover:not(:active) .split-card-slab:nth-child(2) {
+  a.split-card:hover:not(:active) .split-card-slab:nth-child(2) {
     translate: 0 -6px;
   }
 
-  .split-card:hover:not(:active) .split-card-slab:nth-child(3) {
+  a.split-card:hover:not(:active) .split-card-slab:nth-child(3) {
     translate: 4px -4px;
     rotate: 3deg;
   }
@@ -10534,18 +10558,6 @@ html[data-unpinned] .tabbar {
   border: none;
 }
 
-.split-winner-rule {
-  margin: 0;
-  padding: 10px;
-  border: 1px solid rgb(230 201 138 / 0.4);
-  border-radius: var(--radius-button);
-  background: rgb(230 201 138 / 0.12);
-  color: var(--brass-pale);
-  font-size: 15px;
-  text-align: center;
-  text-wrap: balance;
-}
-
 .split-joining,
 .split-count {
   margin: 0;
@@ -10943,14 +10955,13 @@ button.split-seat:disabled {
   left: 50%;
   width: min(100vw, 680px);
   transform: translateX(-50%);
-  background: url("/vault/treasury.webp") center 56% / cover no-repeat;
   mask-image: linear-gradient(transparent, black 8%, black 76%, transparent);
   pointer-events: none;
 }
 
 .split-reveal-card {
   width: var(--slab-w);
-  margin-top: calc(var(--slab-w) * 0.08);
+  margin-top: calc(var(--slab-w) * 0.26);
 }
 
 .split-truth {
@@ -11415,6 +11426,12 @@ button.split-seat:disabled {
   pointer-events: none;
 }
 
+@media (max-width: 374px) {
+  .split-card-art {
+    width: 42%;
+  }
+}
+
 .split-card-slab {
   position: absolute;
   top: -12px;
@@ -11425,8 +11442,14 @@ button.split-seat:disabled {
   filter: drop-shadow(-4px 6px 10px rgb(0 0 0 / 0.55));
 }
 
+.split-card-line .sk {
+  background: rgb(255 255 255 / 0.16);
+}
+
 .split-card-slab.sk {
   aspect-ratio: 0.6;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: color-mix(in srgb, rgb(var(--split-accent, 157 177 198)) 24%, var(--ground));
 }
 
 .split-card-slab:nth-child(1) {

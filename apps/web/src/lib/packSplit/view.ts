@@ -27,8 +27,6 @@ export type SplitScreen = {
   winner?: number;
 };
 
-export const WINNER_RULE = "One winner · The correct answer gets the Card";
-
 export const FILL_MINUTES = 30;
 
 export const MISSING_AFTER_MS = 15_000;

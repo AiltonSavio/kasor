@@ -229,6 +229,7 @@ function SplitFixtureWithViewer({ name }: { name: SplitFixtureName }) {
 }
 
 function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: string }) {
+  const rarity = useSearchParams().get("rarity") ?? "Rare";
   const play = name === "split-rip" || name === "split-rip-lost";
   const [rip, setRip] = useState<"on" | "handed" | "done">(play ? "on" : "done");
   if (name === "split-live" || name === "split-live-ben") return <SplitPage split={gradeSplit().address} />;
@@ -310,6 +311,7 @@ function SplitFixtureView({ name, viewer }: { name: SplitFixtureName; viewer?: s
     return (
       <SplitResult
         split={decided.address}
+        rarity={rarity}
         machine={PACK.code}
         screen={{ ...screen, card: screen.card, winner: screen.winner }}
         pack={PACK}

@@ -2,8 +2,8 @@ import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
 import { Button } from "./Button";
 import { BuybackTerms } from "./BuybackTerms";
-import { CardImage } from "./CardImage";
 import { CardZoom } from "./CardZoom";
+import { GlowSlab } from "./GlowSlab";
 import { PinnedBar } from "./PinnedBar";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
@@ -34,7 +34,7 @@ export function HeldCard({
       <div className="card-page-grid">
         <div className="card-page-slab treasury">
           <CardZoom inspect {...picture}>
-            <CardImage {...picture} />
+            <GlowSlab {...picture} ring />
           </CardZoom>
         </div>
         <div className="card-page-body">

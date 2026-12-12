@@ -101,7 +101,7 @@ export function OwnedScreen({
         >
           <BackToCards />
           <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
-            <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} />
+            <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
           </CardZoom>
         </div>
 

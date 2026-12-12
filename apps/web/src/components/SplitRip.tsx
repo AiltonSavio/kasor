@@ -14,6 +14,7 @@ export function SplitRip({
   pack,
   card,
   info,
+  rarity,
   onHandOver,
   onDone,
 }: {
@@ -21,6 +22,7 @@ export function SplitRip({
   pack: Pack;
   card: string;
   info: CardInfo | undefined;
+  rarity?: string;
   onHandOver: () => void;
   onDone: () => void;
 }) {
@@ -48,7 +50,6 @@ export function SplitRip({
       live = false;
     };
   }, [card]);
-  const rarity = facts?.find((f) => f.label === "Rarity")?.value;
   const ripCard =
     info && facts && (!url || pictureReady === url)
       ? {
