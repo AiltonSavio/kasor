@@ -10593,9 +10593,22 @@ html[data-unpinned] .tabbar {
   color: var(--ice);
   text-align: center;
   cursor: pointer;
-  mask:
-    radial-gradient(circle at left, transparent 6px, black 7px) left / 51% 100% no-repeat,
-    radial-gradient(circle at right, transparent 6px, black 7px) right / 51% 100% no-repeat;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(50% - 7px),
+    calc(100% - 5px) calc(50% - 5px),
+    calc(100% - 7px) 50%,
+    calc(100% - 5px) calc(50% + 5px),
+    100% calc(50% + 7px),
+    100% 100%,
+    0 100%,
+    0 calc(50% + 7px),
+    5px calc(50% + 5px),
+    7px 50%,
+    5px calc(50% - 5px),
+    0 calc(50% - 7px)
+  );
 }
 
 .split-answer:focus-visible {
