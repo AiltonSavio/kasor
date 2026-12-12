@@ -363,6 +363,15 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     rotateSecret(s: PublicSession, digest: string, now: number) {
       return change(s, "secret_hash = ?,updated_at = ?", [digest, now], "kind = 'public'");
     },
+    /** A purchase can only be bound once. Exclude App deposits and checkouts without a destination mint. */
+    tokenReservations(start: number, end: number) {
+      return db
+        .prepare(`SELECT s.deposit_token AS mint, p.purchase_id AS purchase
+        FROM session_purchases p JOIN sessions s ON p.session=s.id
+        WHERE s.network=? AND s.kind='public' AND s.deposit_token IS NOT NULL
+          AND p.bound_at>=? AND p.bound_at<?`)
+        .all(network, start, end) as { mint: string; purchase: string }[];
+    },
     pagePurchases(page: string, start: number) {
       const rows = db
         .prepare(`SELECT s.*,p.purchase_id AS bound_purchase FROM sessions s

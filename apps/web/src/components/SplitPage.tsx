@@ -23,7 +23,7 @@ import {
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { tierOf, tierStyle } from "@/lib/rarity";
-import { cardPath, splitPackPath } from "@/lib/routes";
+import { cardPath, HOME } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
 import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
@@ -409,8 +409,8 @@ export function SplitResult({
               <Button href={cardPath(screen.card)}>See your Card</Button>
             </>
           ) : machine ? (
-            <Button variant="primary" href={splitPackPath(machine)}>
-              Split another pack
+            <Button variant="primary" href={HOME}>
+              Find a token
             </Button>
           ) : null}
         </div>

@@ -4,9 +4,10 @@ import { isAddress } from "@solana/kit";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { NETWORK } from "@/lib/config";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { usePackList } from "@/lib/data/packs";
-import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
+import { discoveryRead, TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { PackFilter } from "@/lib/tokenPack/view";
@@ -18,13 +19,11 @@ import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
 
 function Frame({
   back,
-  backLabel,
   action,
   children,
 }: {
   action?: ReactNode;
-  back?: string;
-  backLabel?: string;
+  back?: { href: string; label: string };
   children: ReactNode;
 }) {
   return (
@@ -32,11 +31,11 @@ function Frame({
       <SiteHeader />
       <div className="pack-page-bar tk-head">
         {back ? (
-          <IntentLink href={back} className="tk-back" aria-label={backLabel}>
+          <IntentLink href={back.href} className="tk-back">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
             </svg>
-            {backLabel}
+            {back.label}
           </IntentLink>
         ) : null}
         {action}
@@ -55,6 +54,7 @@ export function TokenFindScreen() {
   const query = useSearchParams().get("q")?.trim() ?? "";
   const trending = useQuery({ ...trendingCoinsRead(), enabled: !query });
   const found = useFoundTokens(query);
+  const openings = useQuery({ ...discoveryRead(), enabled: !query });
   return (
     <Frame
       action={
@@ -66,7 +66,8 @@ export function TokenFindScreen() {
       <TokenFindView
         key={query}
         query={query}
-        trends={!query && !trending.isError ? trending.data : undefined}
+        trends={trending.data}
+        trendsStale={trending.isRefetchError}
         loading={query ? found.isPending : trending.isPending}
         report={found.data}
         error={found.isError ? messageOf(found.error) : undefined}
@@ -77,6 +78,27 @@ export function TokenFindScreen() {
           else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
         }}
       />
+      {!query && openings.data?.mostOpened?.length ? (
+        <section className="tk-results">
+          <h2 className="tk-group">Most opened on Kasor {NETWORK}</h2>
+          <p className="tk-note">
+            {openings.isRefetchError ? "Last saved ranking. " : ""}Paid and delivered public Packs reserved in
+            the last 24 hours, ranked by count.
+          </p>
+          <ol className="tk-found">
+            {openings.data.mostOpened.map(({ mint, count }) => (
+              <li key={mint}>
+                <IntentLink className="tk-found-row" href={mintPath(mint)}>
+                  <strong className="tk-found-name">
+                    {count} {count === 1 ? "Pack" : "Packs"}
+                  </strong>
+                  <code className="tk-found-mint">{mint}</code>
+                </IntentLink>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
     </Frame>
   );
 }
@@ -98,7 +120,7 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
   useEffect(() => setShareUrl(`${window.location.origin}${tokenPath(mint)}`), [mint]);
 
   return (
-    <Frame back={HOME} backLabel="Find another token">
+    <Frame back={{ href: HOME, label: "Find another token" }}>
       {read.isError ? (
         <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
       ) : current ? (

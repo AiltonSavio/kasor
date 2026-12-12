@@ -35,7 +35,13 @@ try {
       source: `
       const realFetch = window.fetch;
       window.fetch = async (url, options) => {
-        if (url === "/api/packs") return Response.json({packs:[]});
+        if (url === "/api/checkout/discovery") return Response.json({mostOpened:[{mint:"${mints[0]}",count:3}]});
+        if (url === "/api/tokens/${mints[0]}") return Response.json({...(${JSON.stringify(tokens[0])}),network:"mainnet",decimals:9});
+        if (url === "/api/packs") return Response.json({packs:[{
+          code:"pokemon_25",name:"Pokémon Meadow",price:25,isPublic:true,buybackPct:85,
+          category:{id:"pokemon",chip:"pokemon",label:"Pokémon",order:10},
+          tiers:[{key:"common",odds:1,from:13,to:30,stock:10}]
+        }]});
         if (url === "/api/coins/trending") return Response.json({coins:[]});
         if (url === "/api/tokens/find?q=EX") return Response.json({query:"EX",tokens:${JSON.stringify(tokens)},attribution:{text:"CoinGecko",url:"https://www.coingecko.com"}});
         if (url === "/api/tokens/${mints[1]}")
@@ -88,6 +94,9 @@ try {
     await expectPage(
       'location.pathname==="/" && !location.search && document.querySelector("input[type=search]")?.value===""',
     );
+    await expectPage('document.body.innerText.includes("3 Packs")');
+    await js(`document.querySelector('main a[href="/?token=${mints[0]}"]').click()`);
+    await expectPage(`location.search.includes("token=${mints[0]}") && document.body.innerText.includes("Rip · $25")`);
     for (const path of [
       "/?c=pokemon&pack=pokemon_25",
       "/packs/pokemon_25",

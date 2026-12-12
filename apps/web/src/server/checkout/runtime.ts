@@ -141,6 +141,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     packType: p.packType,
     price: p.price === null ? null : BigInt(p.price),
     payment: p.payment,
+    delivered: p.card === "delivered" && !p.resolution,
     hold: effectiveHold(p, Date.now()),
     signature: p.signature,
     card,

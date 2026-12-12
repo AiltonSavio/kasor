@@ -9,6 +9,7 @@ import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
 import { SwapRefused } from "@/lib/tokenSwap";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
+import { definiteCache } from "@/server/definiteCache";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import type { Hold } from "@/server/purchases/store";
 import { visitorAddress } from "@/server/visitor";
@@ -26,6 +27,8 @@ export type CheckoutPurchase = {
   /** The pack's price in USDC base units (6 decimals). */
   price: bigint | null;
   payment: "unsigned" | "accepted" | "paid" | "failed" | "expired";
+  /** The Card has reached its owner. A candidate alone never counts toward discovery. */
+  delivered?: boolean;
   /** The reservation's hold; a pack never paid for whose hold is gone can be replaced. */
   hold?: Hold;
   signature: string | null;
@@ -234,6 +237,20 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   const openLimit = createLimiter({ windowMs: 60_000, max: 20, now });
   const changeLimit = createLimiter({ windowMs: 60_000, max: 60, now });
   const readLimit = createLimiter({ windowMs: 60_000, max: 240, now });
+  const rankings = definiteCache<{ mint: string; count: number }[]>(60_000, now);
+  async function mostOpened() {
+    const end = now() + 1;
+    const totals = new Map<string, number>();
+    for (const row of store.tokenReservations(end - 86_400_000, end)) {
+      const purchase = await deps.purchaseOf(row.purchase);
+      if (purchase?.payment === "paid" && purchase.delivered && purchase.card)
+        totals.set(row.mint, (totals.get(row.mint) ?? 0) + 1);
+    }
+    return [...totals]
+      .map(([mint, count]) => ({ mint, count }))
+      .sort((a, b) => b.count - a.count || a.mint.localeCompare(b.mint))
+      .slice(0, 6);
+  }
   const appOf = (id: string) => deps.apps().find((a) => a.id === id);
 
   const limited = (limiter: ReturnType<typeof createLimiter>, request: Request) => {
@@ -1085,6 +1102,12 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     record,
     async handle(request: Request): Promise<Response> {
       const parts = new URL(request.url).pathname.split("/").filter(Boolean);
+      if (request.method === "GET" && new URL(request.url).pathname === "/api/checkout/discovery") {
+        return (
+          limited(readLimit, request) ??
+          json(200, { mostOpened: await rankings.get(deps.network, mostOpened) })
+        );
+      }
       if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "rips" && parts.length === 3) {
         if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
         return limited(readLimit, request) ?? rips(request);

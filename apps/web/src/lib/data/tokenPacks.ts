@@ -132,6 +132,13 @@ export function useComparison(mint: string, code: string, price: number, aboveUs
   };
 }
 
+export const discoveryRead = () =>
+  queryOptions({
+    queryKey: ["token-discovery", NETWORK],
+    queryFn: () => read<{ mostOpened: { mint: string; count: number }[] }>("/api/checkout/discovery"),
+    staleTime: SHOWN_FOR.mostOpened,
+  });
+
 /** Automatic pages have no creator revision. Identity never depends on a wallet or a swap quote. */
 export function useMintIdentity(mint: string) {
   return useQuery({

@@ -19,8 +19,8 @@ describe("Your Cards with no wallet connected", () => {
     const node = document.createElement("div");
     await act(async () => createRoot(node).render(<CardsScreen />));
     expect(node.textContent).toContain("No Cards yet. Choose a token to open your first Pack.");
-    const rip = [...node.querySelectorAll("a")].find((a) => a.textContent === "Find a token");
-    expect(rip?.getAttribute("href")).toBe("/");
+    const findToken = [...node.querySelectorAll("a")].find((a) => a.textContent === "Find a token");
+    expect(findToken?.getAttribute("href")).toBe("/");
     const connect = [...node.querySelectorAll("button")].find((b) => b.textContent === "Connect wallet");
     expect(node.textContent).toContain("Already have Cards?");
     await act(async () => connect?.click());

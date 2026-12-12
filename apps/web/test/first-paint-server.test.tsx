@@ -260,3 +260,50 @@ it("keeps the last confirmed Borrow answer through a failed refresh and honors a
   expect(await client.fetchQuery(read)).toBe(false);
   client.clear();
 });
+
+it("keeps the last Solana trends visible when refreshing them fails", async () => {
+  const { default: Page } = await import("../src/app/page");
+  const element = await Page();
+  const coin = { mint: "So11111111111111111111111111111111111111112", name: "Solana", symbol: "SOL" };
+  const fetchTrends = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ coins: [{ ...coin, range: { state: "measured", coin } }] }))
+    .mockResolvedValue(new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", (url: string) =>
+    url === "/api/coins/trending" ? fetchTrends() : Promise.resolve(Response.json({ mostOpened: [] })),
+  );
+  const node = parse("");
+  host = node;
+  const view = createRoot(node);
+  root = view;
+  await act(async () => view.render(element));
+  await vi.waitFor(() => expect(node.textContent).toContain(coin.mint));
+  await act(async () => {
+    await view.client.refetchQueries({ type: "active" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(fetchTrends).toHaveBeenCalledTimes(2);
+  expect(node.textContent).toContain(coin.mint);
+});
+
+it("labels actual Pack counts by network, source and period, independent of token trends", async () => {
+  const { default: Page } = await import("../src/app/page");
+  const element = await Page();
+  const mint = "So11111111111111111111111111111111111111112";
+  vi.stubGlobal("fetch", async (url: string) =>
+    url === "/api/checkout/discovery"
+      ? Response.json({ mostOpened: [{ mint, count: 3 }] })
+      : Response.json({ coins: [] }),
+  );
+  const node = parse("");
+  host = node;
+  const view = createRoot(node);
+  root = view;
+  await act(async () => view.render(element));
+  await vi.waitFor(() => expect(node.textContent).toContain("Most opened"));
+  expect(node.textContent).toContain("Kasor devnet");
+  expect(node.textContent).toContain("24 hours");
+  const link = [...node.querySelectorAll("a")].find((a) => a.href.includes(mint));
+  expect(link?.textContent).toContain("3 Packs");
+  expect(link?.textContent).toContain(mint);
+});

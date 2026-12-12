@@ -10,6 +10,8 @@ export const SHOWN_FOR = {
   packs: 60_000,
   /** Pack or Pump's chips: the server keeps CoinGecko's trending pools ten minutes. */
   coinTrending: 10 * 60_000,
+  /** Public Pack totals have a one-minute cache at checkout. */
+  mostOpened: 60_000,
   /** One coin's three-day holds over 30 days: the server keeps it an hour, and it moves by the hour. */
   coinRange: 60 * 60_000,
   /** Whether the wallet's compared coin can pay a pack: a verdict, which reads prices held a minute. */

@@ -20,12 +20,14 @@ export function TokenFindView({
   query,
   report,
   trends,
+  trendsStale,
   loading,
   onQuery,
   error,
 }: {
   query: string;
   trends?: Coin[];
+  trendsStale?: boolean;
   loading?: boolean;
   report: FindReport | undefined;
   onQuery: (query: string) => void;
@@ -128,8 +130,11 @@ export function TokenFindView({
         trends?.length ? (
           <>
             <p className="tk-note">
-              CoinGecko ranks these pools by trend. We show those with price history and cache them for 10
-              minutes. Rankings exclude Kasor activity.
+              {trendsStale
+                ? "Last saved trends. Refresh failed."
+                : "Current snapshot, cached for 10 minutes."}{" "}
+              CoinGecko’s Solana pool ranking, filtered for price history. Kasor openings are counted
+              separately.
             </p>
             <div className="tk-results">
               <Matches title="Trending on Solana" tokens={trends} />

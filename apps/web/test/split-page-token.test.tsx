@@ -94,3 +94,14 @@ it("shows the actual result with no pack available to rip", async () => {
   expect(node.querySelector<HTMLElement>(".split-reveal")?.style.getPropertyValue("--tier")).toBe("#c39af5");
   expect(node.querySelector(".split-verdict")?.textContent).toBe("Yours");
 });
+
+it("returns a losing Player to discovery without offering another standalone Split", async () => {
+  split = gradeSplit({
+    state: "Closed",
+    outcome: { card: "So11111111111111111111111111111111111111112", answer: 0 },
+    answers: split.answers.map((seat, i) => (i === 1 ? { ...seat, holder: CARLA } : seat)),
+  });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(node.textContent).toContain("Not this time");
+  expect(node.querySelector('a[href="/"]')?.textContent).toContain("Find a token");
+});

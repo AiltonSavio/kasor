@@ -624,3 +624,21 @@ it("a button gets only the published Packs and cannot bind after unpublishing, w
       .state,
   ).toBe("kept");
 });
+
+it("ranks only paid, delivered public token Packs reserved in the past day and shares no private receipt fields", async () => {
+  const path = "/api/checkout/discovery";
+  await revealed();
+  const other = await openFor();
+  await reserve(other.id, "pokemon_25", "pending");
+  w.purchases.set("pending", purchase({ payment: "paid", card: delivered }));
+  w.purchases.set("p1", purchase({ payment: "paid", card: delivered, delivered: true }));
+  const second = await openFor();
+  await reserve(second.id, "pokemon_25", "p2");
+  w.purchases.set("p2", purchase({ payment: "paid", card: delivered, delivered: true }));
+  const usdc = await openFor(null);
+  await reserve(usdc.id, "pokemon_25", "plain");
+  w.purchases.set("plain", purchase({ payment: "paid", card: delivered, delivered: true }));
+  expect(await call("GET", path)).toEqual({ status: 200, body: { mostOpened: [{ mint: FROG, count: 2 }] } });
+  w.now += 86_400_001;
+  expect((await call("GET", path)).body).toEqual({ mostOpened: [] });
+});
