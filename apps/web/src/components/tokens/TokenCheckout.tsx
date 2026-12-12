@@ -18,6 +18,7 @@ import { usePackList } from "@/lib/data/packs";
 import { useTokenPacks } from "@/lib/data/tokenPacks";
 import { useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
+import { browserStore, recordSold } from "@/lib/history";
 import { tokenBuyPath } from "@/lib/routes";
 import { walletDeclined } from "@/lib/rpcRetry";
 import { swapsOn } from "@/lib/tokenSwap";
@@ -186,19 +187,26 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
     },
     sell: () => {
       if (!session?.card || !wallet || !secret) return;
-      const { id: sessionId } = session;
+      const { id: sessionId, card } = session;
       setBusy("selling");
       setNotice(undefined);
-      void sellCard(wallet, session.card.address, buyback, (signature) => {
+      void sellCard(wallet, card.address, buyback, (signature) => {
         void tokenCheckoutApi.sold(sessionId, signature, secret).catch(() => undefined);
       })
-        .then(({ signature }) =>
-          reportUntilSeen(
+        .then(({ signature }) => {
+          recordSold(browserStore(), wallet.address, {
+            card: card.address,
+            name: card.name,
+            imageUrl: card.imageUrl ?? undefined,
+            at: Date.now(),
+            signature,
+          });
+          return reportUntilSeen(
             () => tokenCheckoutApi.sold(sessionId, signature, secret),
             SALE_UNCONFIRMED,
             120_000,
-          ),
-        )
+          );
+        })
         .then((s) => {
           put(s);
           if (s.destination !== null && SWAPS) void quoteSwap(s.id, secret);
