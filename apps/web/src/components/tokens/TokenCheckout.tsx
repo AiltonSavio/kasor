@@ -67,7 +67,6 @@ export function TokenCheckout({
   community?: { page: Published; source: Source };
 }) {
   const params = useSearchParams();
-  const automatic = !community && params.get("from") === "mint";
   const router = useRouter();
   const data = useQueryClient();
   const ripper = useRip();
@@ -128,6 +127,9 @@ export function TokenCheckout({
         : false,
   });
   const session = read.data;
+  // A recovery link from Your Cards has only a session ID. Its recorded source survives a reload.
+  const automatic =
+    !community && (session?.source ? session.source === "direct" : params.get("from") === "mint");
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
   const options = tokenPacksRead(mint);
@@ -137,7 +139,9 @@ export function TokenCheckout({
     refetchInterval: !session || session.state === "opened" ? options.refetchInterval : false,
   });
   const pack = packList.packs?.find((p) => p.code === code);
-  const offer = token.data?.packs?.find((p) => p.code === code);
+  const mismatched = automatic && !!token.data && token.data.token?.mint !== mint;
+  const identity = mismatched ? undefined : token.data?.token;
+  const offer = mismatched ? undefined : token.data?.packs?.find((p) => p.code === code);
   const input = useQuery({
     ...checkoutInputRead(id),
     enabled: SWAPS && !!id && session?.state === "opened",
@@ -155,9 +159,7 @@ export function TokenCheckout({
       (session.state === "opened" &&
         !session.confirming &&
         session.destination !== destinationOf(requestedMint)));
-  const seal = useTokenSeal(
-    automatic && token.data?.token?.mint === mint ? token.data.token.image : undefined,
-  );
+  const seal = useTokenSeal(automatic ? identity?.image : undefined);
   const sealPath = automatic ? seal.path : undefined;
   const pouchArt = usePouch(pack, community?.page.draft);
   const secret = id ? (restored ?? checkoutSecrets.of(id)) : undefined;
@@ -356,7 +358,7 @@ export function TokenCheckout({
     rip: ripNow,
     checkout: {
       onlyMint: automatic ? mint : undefined,
-      outputSymbol: destinationOf(mint) ? token.data?.token?.symbol : undefined,
+      outputSymbol: destinationOf(mint) ? identity?.symbol : undefined,
       async check(due) {
         if (!id || !pack || packTerms(pack).price !== due) throw new Error(CHANGED);
         await prepare(due, "input");
@@ -578,12 +580,13 @@ export function TokenCheckout({
       : unavailable
         ? {
             kind: "failed",
-            message:
-              token.isError && canRetryTokenRead(token.error)
+            message: mismatched
+              ? "The checkout details do not match this mint. Reopen the Pack to try again."
+              : token.isError && canRetryTokenRead(token.error)
                 ? "We couldn’t check this Pack. We’ll check again in a minute."
                 : offer?.eligibility.state === "unavailable"
                   ? offer.eligibility.reason
-                  : NOT_OFFERED,
+                  : (token.data?.problem ?? NOT_OFFERED),
           }
         : !offer || !pack || (id && read.isFetching && !read.isFetchedAfterMount)
           ? { kind: "loading" }
@@ -614,7 +617,7 @@ export function TokenCheckout({
         sealPath={sealPath}
         pouchArt={pouchArt}
         mint={mint}
-        token={token.data?.token}
+        token={identity}
         pack={pack}
         screen={screen}
         balance={wallet ? balance : undefined}

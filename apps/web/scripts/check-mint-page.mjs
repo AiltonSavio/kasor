@@ -56,6 +56,10 @@ async function visit(mint, width, height) {
     };
     if (url.pathname === "/api/packs") body = { packs };
     else if (url.pathname === "/api/tokens/" + mint) body = identity;
+    else if (url.pathname === "/api/tokens/" + second)
+      body = { ...identity, mint: second, name: "Forest", image: undefined };
+    else if (url.pathname === "/api/coins/trending") body = { coins: [] };
+    else if (url.pathname === "/api/checkout/discovery") body = { mostOpened: [] };
     else if (url.pathname.startsWith("/api/packs/"))
       body = { items: [{ address: first, name: "Meadow Card" }] };
     else if (url.pathname === "/api/tokens/" + mint + "/packs")
@@ -123,9 +127,45 @@ try {
   assert.equal(new Set(art).size, 1);
   assert.notEqual(art[0], (await b.js(seals))[0]);
   console.log("PASS distinct token seal and neutral fallback");
+  await a.js('document.querySelector("header a").click()');
+  await expectPage(a, '!!document.querySelector("input[type=search]")');
+  await a.js(
+    `{const data=new DataTransfer();data.setData("text/plain","${second}");document.querySelector("input[type=search]").dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))}`,
+  );
+  await expectPage(a, 'document.body.innerText.includes("Forest") && !!document.querySelector(".pack-face")');
+  assert.deepEqual(await a.js(seals), await b.js(seals));
+  await a.js("history.back()");
+  await expectPage(a, '!!document.querySelector("input[type=search]")');
+  await a.js("history.back()");
+  await expectPage(
+    a,
+    'document.body.innerText.includes("River") && document.querySelector(".tk-logo")?.naturalWidth>0',
+  );
+  assert.deepEqual(await a.js(seals), art);
+  console.log("PASS switch and return in one tab");
   const c = await visit(second, 360, 640);
   for (const t of [a, b, c]) {
     assert.match((await t.read()).text, /Odds and value/);
+    const width = await t.js("innerWidth");
+    if (width < 800) {
+      await t.js('document.querySelector(".mint-expand").click()');
+      await expectPage(
+        t,
+        `document.body.innerText.includes("${second}") && document.body.innerText.includes("Pay in USDC")`,
+      );
+      await t.js('document.querySelector(".mint-expand").click()');
+    }
+    const contrast = await t.js(`(()=>{
+      const luminance = ([r,g,b]) => [r,g,b].reduce((sum,value,i)=>{
+        const v=value/255;
+        return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+      },0);
+      const ground=luminance([7,9,12]);
+      return Math.min(...[".tk-name",".tk-meta",".mint-info code"].map(selector=>
+      (luminance(getComputedStyle(document.querySelector(selector)).color.match(/\\d+/g).map(Number))+.05)/(ground+.05)));
+    })()`);
+    assert(contrast >= 4.5, "Header contrast " + contrast);
+    console.log("PASS minimum header contrast", width, contrast.toFixed(2));
     assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
     await t.js(
       'const select=document.querySelector("select"); select.value="50"; select.dispatchEvent(new Event("change",{bubbles:true}))',

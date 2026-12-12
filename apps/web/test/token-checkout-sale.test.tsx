@@ -184,9 +184,10 @@ it("uses the saved destination on return and never suggests selling a finalized 
   session = { ...revealed, state: "sold", sale: { signature: "5".repeat(88), amount: "18700000" } };
   await reload("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
   expect(host.textContent).not.toContain("sell the Card from Your Cards");
-  expect(host.querySelector("a[href^='/tokens/']")?.getAttribute("href")).toBe(
-    `/tokens/${NETWORKS.mainnet.usdcMint}`,
+  expect(host.querySelector("a[href^='/?token=']")?.getAttribute("href")).toBe(
+    `/?token=${NETWORKS.mainnet.usdcMint}&pack=pokemon_25`,
   );
+  expect(host.textContent).not.toContain("Open another Pack");
 });
 
 it("replaces a lost signature acknowledgement with the outcome once the server resolves it", async () => {

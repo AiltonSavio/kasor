@@ -8,6 +8,10 @@ export const STATE_WORDS: Record<Eligibility, string> = {
   unavailable: "Unavailable",
 };
 
+export function packPrices(rows: readonly { price: number }[]) {
+  return [...new Set(rows.map((r) => r.price))].sort((a, b) => a - b);
+}
+
 /** The franchises and prices the Packs have, each once, in the order the Packs come. */
 export function packFilters(rows: readonly TokenPackRow[]): {
   franchises: TokenPackRow["franchise"][];
@@ -18,7 +22,7 @@ export function packFilters(rows: readonly TokenPackRow[]): {
     if (!franchises.has(row.franchise.id)) franchises.set(row.franchise.id, row.franchise);
   return {
     franchises: [...franchises.values()],
-    prices: [...new Set(rows.map((r) => r.price))].sort((a, b) => a - b),
+    prices: packPrices(rows),
   };
 }
 

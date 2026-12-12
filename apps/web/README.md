@@ -240,10 +240,11 @@ that show these numbers carry "Powered by CoinGecko API", linked to https://www.
 
 ## A token's Packs
 
-A Player who wants a Solana token finds it on `/tokens` (by name, ticker or a pasted mint) and opens `/tokens/<mint>`: the
-Packs they could open for it, each **Available**, **Limited** or **Unavailable** with its reason. The link names the full
-mint, never a ticker, so a copied link opens the same token. Nothing on these screens is bought or swapped, and no wallet
-is read.
+Search and paste open `/?token=<mint>` for the exact Solana mint. The automatic page reads CoinGecko identity
+and the ordinary Pack catalogue independently. It works without a wallet or creator. Rip opens checkout for
+the selected mint and Pack. A route expiring does not change the Pack price or remove it from the carousel.
+Checkout explains restrictions before payment and offers USDC and, where supported, the selected token.
+The older `/tokens/<mint>` screen lists a verdict and reason for each Pack.
 
 - `GET /api/tokens/find?q=<words or mint>`: CoinGecko's pool search (`/onchain/search/pools`, first page, kept a minute),
   every token whose name or ticker holds the words, on any network. Solana's come first and only they link to their
@@ -255,13 +256,13 @@ is read.
   address.
 - `GET /api/tokens/<mint>/packs`: every Pack of the screens' list judged by `packEligibility`
   (`src/server/tokenPack/eligibility.ts`). `tokenPackEligibility.forPack(mint, code)`, `.openPacks(mint)` and `.anyOpen(mint)` in
-  `src/server/tokenPack/runtime.ts` give the same verdicts on the same caches, for the payment step to ask again; no
-  purchase calls them yet.
+  `src/server/tokenPack/runtime.ts` share the same verdicts and caches with checkout.
+  The payment step checks eligibility again.
 
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
 lacks a usable price or decimals. The three share one limit of 30 requests per minute from one address across
 instances through `sharedLimiter`. The browser preserves the exact case of pasted mints, retries a cold catalogue
-and stops showing eligible rows when the oldest check expires or a refresh fails.
+and stops showing eligible rows on the older verdict screen when checks expire or a refresh fails.
 
 **How a pair is judged**, the first rule that fails deciding:
 

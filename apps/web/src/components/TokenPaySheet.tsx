@@ -200,6 +200,7 @@ export function TokenPaySheet({
   payable = true,
   swaps = true,
   outputSymbol,
+  singleToken,
   state,
   onPick,
   onBack,
@@ -214,6 +215,7 @@ export function TokenPaySheet({
   /** Whether a token can be picked at all: off on devnet for a pack, where only the verdicts show. */
   swaps?: boolean;
   outputSymbol?: string;
+  singleToken?: boolean;
   state: SheetState;
   onPick: (mint: string) => void;
   onBack: () => void;
@@ -230,6 +232,7 @@ export function TokenPaySheet({
           payable={payable}
           swaps={swaps}
           outputSymbol={outputSymbol}
+          singleToken={singleToken}
           state={state}
           onPick={onPick}
           onBack={onBack}
@@ -277,6 +280,7 @@ function SheetBody({
   payable = true,
   swaps = true,
   outputSymbol,
+  singleToken,
   state,
   onPick,
   onBack,
@@ -417,7 +421,7 @@ function SheetBody({
               </Button>
             )}
             <Button variant="quiet" disabled={swapping} onClick={onBack}>
-              Pick another token
+              {singleToken ? "Back to payment options" : "Pick another token"}
             </Button>
           </div>
         </>
@@ -431,7 +435,7 @@ function SheetBody({
           </p>
           <div className="actions">
             <Button variant="primary" onClick={onBack}>
-              Pick another token
+              {singleToken ? "Back to payment options" : "Pick another token"}
             </Button>
             <Button onClick={onClose}>Close</Button>
           </div>
@@ -660,6 +664,7 @@ export function useTokenPay(options: TokenPayOptions) {
       purpose={options.purpose}
       payable={payable}
       swaps={options.purpose !== "pack" || options.swaps !== false}
+      singleToken={!!onlyMint}
       outputSymbol={options.purpose === "pack" ? options.checkout?.outputSymbol : undefined}
       state={state}
       onPick={(mint) => void pick(mint)}

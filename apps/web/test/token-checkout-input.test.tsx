@@ -320,7 +320,43 @@ it("limits an automatic SOL Pack to SOL and USDC even when Ana holds other token
   automatic = true;
   await mount();
   await click("Pay with SOL");
-  await wait(() => !!button("SOL"));
+  await wait(() => !!button("$40.00"));
   expect(host.textContent).not.toMatch(/TROLL|XORA/);
+  await click("$40.00");
+  await wait(() => !!button("Swap SOL"));
+  expect(host.textContent).not.toContain("Pick another token");
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("explains a missing catalogue at checkout without recommending another Pack", async () => {
+  automatic = true;
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string) =>
+    url === `/api/tokens/${mint}/packs`
+      ? Response.json({
+          token: { mint, symbol: "SOL" },
+          packs: [],
+          problem: "The Pack catalogue could not be read.",
+          checkedAt: Date.now(),
+        })
+      : original(url),
+  );
+  await mount();
+  await wait(() => host.textContent.includes("The Pack catalogue could not be read."));
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("does not show a different mint's cached checkout terms even for a matching Pack", async () => {
+  automatic = true;
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string) => {
+    const result = await original(url);
+    if (url !== `/api/tokens/${mint}/packs`) return result;
+    return Response.json({ ...(await result.json()), token: { mint: "other-mint", symbol: "OTHER" } });
+  });
+  await mount();
+  await wait(() => host.textContent.includes("do not match this mint"));
+  expect(host.textContent).not.toContain("OTHER");
+  expect(button("Rip ·")).toBeUndefined();
   expect(sign).not.toHaveBeenCalled();
 });

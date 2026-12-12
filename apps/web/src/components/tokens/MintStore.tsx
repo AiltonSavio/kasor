@@ -1,17 +1,19 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePackList } from "@/lib/data/packs";
-import { useMintIdentity } from "@/lib/data/tokenPacks";
+import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenBuyPath } from "@/lib/routes";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
+import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
@@ -19,13 +21,13 @@ import { PackTabs } from "../PackTabs";
 import { SiteHeader } from "../SiteHeader";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
-import { ShareToken } from "./TokenPacksView";
+import { PriceFilter, ShareToken } from "./TokenPacksView";
 import { TokenReadProblem } from "./TokenScreens";
 import { useTokenSeal } from "./useTokenSeal";
 import "./mint-store.css";
 
 export function MintStore({ mint }: { mint: string }) {
-  const read = useMintIdentity(mint);
+  const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
   const seal = useTokenSeal(read.data?.image);
   const packs = catalogue.saved ? undefined : catalogue.packs;
@@ -33,13 +35,21 @@ export function MintStore({ mint }: { mint: string }) {
     <div className="page mint-store">
       <SiteHeader />
       <main className="tk-stage">
-        {read.isError ? (
+        {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
           <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
         ) : !read.data ? (
           <p role="status">Reading token…</p>
         ) : (
           <>
             <MintHeader image={seal.image} token={read.data} />
+            {read.isRefetchError && (
+              <p role="status">
+                Showing saved token details.{" "}
+                <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
+                  Try again
+                </Button>
+              </p>
+            )}
             {catalogue.failed || catalogue.freshFailed ? (
               <Button onClick={catalogue.retry}>Retry loading Packs</Button>
             ) : !packs ? (
@@ -115,11 +125,11 @@ function Shelf({ mint, packs, sealPath }: { mint: string; packs: Pack[]; sealPat
   const params = useSearchParams();
   const router = useRouter();
   const [chip, setChip] = useState(ALL.id);
-  const [price, setPrice] = useState("");
+  const [price, setPrice] = useState<number>();
   const selected = params.get("pack") ?? undefined;
   const details = params.get("details") === "1";
-  const prices = [...new Set(packs.map((p) => p.price))].sort((a, b) => a - b);
-  const filtered = filterPacks(packs, chip).filter((p) => !price || p.price === Number(price));
+  const prices = packPrices(packs);
+  const filtered = filterPacks(packs, chip).filter((p) => !price || p.price === price);
   const shown = details ? packs.filter((p) => p.code === selected) : filtered;
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
@@ -141,21 +151,14 @@ function Shelf({ mint, packs, sealPath }: { mint: string; packs: Pack[]; sealPat
               choose();
             }}
           />
-          <select
-            aria-label="Filter by price"
+          <PriceFilter
+            prices={prices}
             value={price}
-            onChange={(e) => {
-              setPrice(e.target.value);
+            onChange={(value) => {
+              setPrice(value);
               choose();
             }}
-          >
-            <option value="">Any price</option>
-            {prices.map((p) => (
-              <option key={p} value={p}>
-                {formatPrice(p)}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       )}
       {pack ? (

@@ -140,8 +140,8 @@ export const discoveryRead = () =>
   });
 
 /** Automatic pages have no creator revision. Identity never depends on a wallet or a swap quote. */
-export function useMintIdentity(mint: string) {
-  return useQuery({
+export function mintIdentityRead(mint: string) {
+  return queryOptions({
     queryKey: ["token-identity", NETWORK, mint, "automatic"],
     queryFn: async () => {
       const identity = await read<TokenIdentity>(`/api/tokens/${encodeURIComponent(mint)}`);
