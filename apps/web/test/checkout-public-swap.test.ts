@@ -88,8 +88,6 @@ const swaps = (): CheckoutSwaps => ({
   send: async (bytes) => {
     w.sent.push(base64(bytes));
   },
-  attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
-  blockHeight: async () => w.height,
 });
 
 const routesWith = (options: { swaps?: CheckoutSwaps; file?: string }) =>
@@ -106,6 +104,10 @@ const routesWith = (options: { swaps?: CheckoutSwaps; file?: string }) =>
     buybackPayers: [CC_PAYER],
     tokenPacks: async () => w.offered,
     swaps: options.swaps,
+    chain: {
+      attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
+      blockHeight: async () => w.height,
+    },
   });
 
 beforeEach(async () => {

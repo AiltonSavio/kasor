@@ -16,7 +16,7 @@ import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
 import { feeOf, PACK_FEE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import { messageHashOf, signedByWallet } from "./signed";
-import type { AppSession, CheckoutStore, PublicSession, StoredSession } from "./store";
+import type { AppSession, CheckoutStore, Pending, PublicSession, StoredSession } from "./store";
 import type { SwapAttempt } from "./swapAttempt";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
@@ -94,6 +94,14 @@ export type CheckoutDeps = {
   tokenPacks?: (destination: string | null) => Promise<string[]>;
   /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
   swaps?: CheckoutSwaps;
+  /** Where a signed transaction stands, read through the SDK's attempt rule; swaps need it. */
+  chain?: ChainAttempts;
+};
+
+/** The two chain reads a signed sale or swap is settled with. */
+export type ChainAttempts = {
+  attempt(signature: string, validUntil: bigint): Promise<SwapAttempt>;
+  blockHeight(): Promise<bigint>;
 };
 
 /** The swap of a sale's USDC into a token, as the server issues, sends and settles it (ADR 0016). */
@@ -109,8 +117,6 @@ export type CheckoutSwaps = {
   }>;
   /** Sends signed bytes; whatever it answers, the chain decides on later reads. */
   send(bytes: Uint8Array): Promise<void>;
-  attempt(signature: string, validUntil: bigint): Promise<SwapAttempt>;
-  blockHeight(): Promise<bigint>;
 };
 
 const ID = /^[0-9a-f]{32}$/;
@@ -151,6 +157,11 @@ const PRICES_OFF = refusal(
   "PRICES_OFF",
   "This token's Packs can't be checked right now. Try again in a minute.",
 );
+/**
+ * How many blocks a blockhash can still land a transaction after the block it names. A sale's blockhash already exists
+ * when its signature reaches Kasor, so the sale lands by the height read then plus this, or never.
+ */
+const BLOCKHASH_LIFE = 151n;
 /** About how long a number of blocks takes to pass, at Solana's 400 ms slots: what a quote shows as its time left. */
 const secondsOfBlocks = (blocks: bigint) => (blocks > 0n ? Math.floor((Number(blocks) * 400) / 1000) : 0);
 const WRONG_SECRET = refusal(401, "WRONG_SECRET", "This is not the secret this checkout was opened with.");
@@ -239,10 +250,19 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if ("amount" in judged) {
         if (store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
           s = store.get(s.id) as StoredSession;
-      } else if ("code" in judged && store.saleNotLanded(s, now())) s = store.get(s.id) as StoredSession;
+      } else if ("code" in judged || (await saleCannotLand(s.pendingSale))) {
+        if (store.saleNotLanded(s, now())) s = store.get(s.id) as StoredSession;
+      }
     }
     if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
     return { s, app, purchase, state: stateOf(s, purchase) };
+  }
+
+  /** A reported sale the chain has not shown: true once the attempt rule says it can no longer land. */
+  async function saleCannotLand(pending: Pending): Promise<boolean> {
+    if (pending.validUntil === null || !deps.chain) return false;
+    const outcome = await deps.chain.attempt(pending.signature, pending.validUntil).catch(() => "unknown");
+    return outcome === "expired" || outcome === "refused";
   }
 
   /**
@@ -251,10 +271,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
    */
   async function settleSwap(s: StoredSession, purchase: CheckoutPurchase): Promise<StoredSession> {
     const pending = s.pendingSwap;
-    if (!deps.swaps || !pending?.validUntil || !s.issuedSwap || !s.depositToken) return s;
+    if (!deps.chain || !deps.swaps || !pending?.validUntil || !s.issuedSwap || !s.depositToken) return s;
     let outcome: SwapAttempt;
     try {
-      outcome = await deps.swaps.attempt(pending.signature, pending.validUntil);
+      outcome = await deps.chain.attempt(pending.signature, pending.validUntil);
     } catch {
       return s;
     }
@@ -544,6 +564,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   type Swappable = Loaded & {
     s: PublicSession & { saleAmount: bigint; depositToken: string };
     swaps: CheckoutSwaps;
+    chain: ChainAttempts;
   };
 
   /** The sold checkout a swap is asked of: the Player's own, with its secret, sold, with a token to swap into and none swapped. */
@@ -554,8 +575,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (!secretMatches(s, secret)) return refuse(WRONG_SECRET);
     if (found.state !== "sold" || s.saleAmount === null) return refuse(NOT_SOLD);
     if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
-    const swaps = deps.swaps;
-    if (!swaps)
+    const { swaps, chain } = deps;
+    if (!swaps || !chain)
       return refuse(
         refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet."),
       );
@@ -565,13 +586,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor."),
       );
     const { saleAmount, depositToken } = s;
-    return { ...found, s: { ...s, saleAmount, depositToken }, swaps };
+    return { ...found, s: { ...s, saleAmount, depositToken }, swaps, chain };
   }
 
   async function swapQuote(id: string, secret: unknown): Promise<Response> {
     const found = await swappable(id, secret);
     if (found instanceof Response) return found;
-    const { s, swaps } = found;
+    const { s, swaps, chain } = found;
     if (s.pendingSwap) return refuse(SWAP_PENDING);
     const usdc = s.saleAmount;
     // The token must still be one Kasor sells Packs for: a token that lost its market is not bought with the sale.
@@ -605,7 +626,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       issuedAt: now(),
     };
     if (!store.issueSwap(s, terms, now())) return swapQuote(id, secret);
-    const height = await swaps.blockHeight().catch(() => undefined);
+    const height = await chain.blockHeight().catch(() => undefined);
     return json(200, {
       transaction: Buffer.from(issued.transaction).toString("base64"),
       quote: {
@@ -626,7 +647,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refuse(refusal(400, "BAD_REQUEST", "signedTransaction must be the signed swap, in base64."));
     const found = await swappable(id, secret);
     if (found instanceof Response) return found;
-    const { s, swaps } = found;
+    const { s, swaps, chain } = found;
     const bytes = new Uint8Array(Buffer.from(signed, "base64"));
     const proof = await signedByWallet(bytes, s.wallet);
     if (!proof)
@@ -645,7 +666,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       );
     let height: bigint;
     try {
-      height = await swaps.blockHeight();
+      height = await chain.blockHeight();
     } catch {
       return refuse(
         refusal(503, "CHAIN_UNREACHABLE", "The chain can't be read right now. Try again in a moment."),
@@ -677,7 +698,9 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (store.signatureUsed(signature)) return refuse(used);
     const judged = await judgeSale(s, purchase, signature);
     if ("pending" in judged) {
-      const attempt = { signature, validUntil: null, bytes: null };
+      const height = await deps.chain?.blockHeight().catch(() => undefined);
+      const validUntil = height === undefined ? null : height + BLOCKHASH_LIFE;
+      const attempt = { signature, validUntil, bytes: null };
       if (s.pendingSale?.signature !== signature && !store.saleReported(s, attempt, now()))
         return reportSold(id, signature, secret);
       return json(202, {

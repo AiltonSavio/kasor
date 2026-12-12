@@ -7,6 +7,7 @@ import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { CheckoutApp } from "@/server/checkout/apps";
 import { type CheckoutPurchase, createCheckoutRoutes, type SaleRead } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
+import type { SwapAttempt } from "@/server/checkout/swapAttempt";
 
 const T0 = 1_800_000_000_000;
 const ANA = "8xAnA1111111111111111111111111111111111111";
@@ -38,6 +39,10 @@ type World = {
   /** The Packs each destination's checkout offers now; USDC under "usdc". */
   offered: Map<string, string[]>;
   ids: number;
+  /** The chain's block height, and what it says of each attempt the server asks after (with the height it gave). */
+  height: bigint;
+  attempts: Map<string, SwapAttempt>;
+  asked: [string, bigint][];
 };
 
 let dir: string;
@@ -55,6 +60,9 @@ beforeEach(() => {
       ["usdc", ["pokemon_25"]],
     ]),
     ids: 0,
+    height: 1_000n,
+    attempts: new Map(),
+    asked: [],
   };
   routes = createCheckoutRoutes(depsOf());
 });
@@ -72,6 +80,13 @@ const depsOf = (): Parameters<typeof createCheckoutRoutes>[0] => ({
   depositQuote: () => undefined,
   buybackPayers: [CC_PAYER],
   tokenPacks: async (mint) => w.offered.get(mint ?? "usdc") ?? [],
+  chain: {
+    attempt: async (signature, validUntil) => {
+      w.asked.push([signature, validUntil]);
+      return w.attempts.get(signature) ?? "unknown";
+    },
+    blockHeight: async () => w.height,
+  },
 });
 
 type Answer = { code?: string; secret?: string; session: Record<string, unknown>; sessions: unknown[] };
@@ -321,6 +336,31 @@ describe("after the reveal", () => {
     expect((await call("POST", `/api/checkout/sessions/${id}/keep`, { secret })).body.session).toMatchObject({
       state: "kept",
     });
+  });
+
+  it("forgets a sale that was signed and never landed once it can no longer land, so Ana may keep the Card", async () => {
+    const { id, secret } = await revealed();
+    // Her wallet signed it and the window reported it; the send was lost.
+    const reported = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect(reported).toMatchObject({ status: 202, body: { code: "SALE_PENDING" } });
+    w.height = 1_100n;
+    expect(await read(id)).toMatchObject({ salePending: SALE_1 });
+    // Its blockhash existed when the server heard of it, at height 1,000: it lands by 1,151 or never.
+    expect(w.asked.at(-1)).toEqual([SALE_1, 1_151n]);
+    w.attempts.set(SALE_1, "expired");
+    expect(await read(id)).not.toHaveProperty("salePending");
+    expect((await call("POST", `/api/checkout/sessions/${id}/keep`, { secret })).body.session).toMatchObject({
+      state: "kept",
+    });
+  });
+
+  it("holds a reported sale the chain has landed but not yet answered for, and ends sold once it does", async () => {
+    const { id, secret } = await revealed();
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    w.attempts.set(SALE_1, "landed");
+    expect(await read(id)).toMatchObject({ salePending: SALE_1 });
+    w.sales.set(SALE_1, sale());
+    expect(await read(id)).toMatchObject({ state: "sold" });
   });
 
   it("answers no App route for Ana's checkout", async () => {

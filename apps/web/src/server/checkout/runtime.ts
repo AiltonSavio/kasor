@@ -14,7 +14,12 @@ import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
-import { type CheckoutPurchase, type CheckoutSwaps, createCheckoutRoutes } from "./routes";
+import {
+  type ChainAttempts,
+  type CheckoutPurchase,
+  type CheckoutSwaps,
+  createCheckoutRoutes,
+} from "./routes";
 import { saleFromTransaction, swapFromTransaction } from "./sale";
 import { openCheckoutStore } from "./store";
 import { settleAttempt } from "./swapAttempt";
@@ -59,6 +64,21 @@ function appsFrom(file: string): () => CheckoutApp[] {
 type Rpc = ReturnType<typeof jsonRpc>;
 type StatusAnswer = { value: ({ confirmationStatus: string | null; err: unknown } | null)[] };
 
+/** Where a signed sale or swap stands, read through the server's RPC. */
+function chainAttempts(rpc: Rpc): ChainAttempts {
+  return {
+    attempt: (signature, validUntil) =>
+      settleAttempt(signature, validUntil, {
+        status: async (sig) =>
+          (await rpc<StatusAnswer>("getSignatureStatuses", [[sig], { searchTransactionHistory: true }]))
+            .value[0] ?? null,
+        finalizedHeight: async () =>
+          BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
+      }),
+    blockHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "confirmed" }])),
+  };
+}
+
 /** Jupiter's swap of a sale into its token, sent and read through the server's RPC. */
 function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
   return {
@@ -79,15 +99,6 @@ function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
         { encoding: "base64", maxRetries: 0 },
       ]);
     },
-    attempt: (signature, validUntil) =>
-      settleAttempt(signature, validUntil, {
-        status: async (sig) =>
-          (await rpc<StatusAnswer>("getSignatureStatuses", [[sig], { searchTransactionHistory: true }]))
-            .value[0] ?? null,
-        finalizedHeight: async () =>
-          BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
-      }),
-    blockHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "confirmed" }])),
   };
 }
 
@@ -149,6 +160,7 @@ export function checkoutRoutes(
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
       swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc) : undefined,
+      chain: chainAttempts(rpc),
       // Eligibility is judged on mainnet's markets on every network; a USDC checkout is judged as mainnet USDC.
       tokenPacks: (destination) => tokenPackEligibility.openPacks(destination ?? USDC_MINT),
     });
