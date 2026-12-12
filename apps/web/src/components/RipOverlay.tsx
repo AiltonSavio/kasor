@@ -2,7 +2,6 @@
 
 import { lazy, Suspense, useEffect, useState } from "react";
 import { accentFor } from "@/lib/packs";
-import { tierOf } from "@/lib/rarity";
 import { ripDetails } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
 import { cardPath } from "@/lib/routes";
@@ -90,7 +89,6 @@ export function RipOverlay({
         card={card}
         repeat={active.repeat}
         landingReady={target !== "waiting"}
-        landingTier={tierOf(active.reveal?.card.rarity)}
         expectImage={active.reveal?.card.imageUrl ?? active.image}
         stage={active.stage}
         walletName={active.walletName}

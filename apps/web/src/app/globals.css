@@ -4965,25 +4965,24 @@ body:has(.pinned-bar) {
   pointer-events: none;
 }
 
-.treasury::before,
-.rip3d-interior {
+.treasury::before {
   background: var(--tier, #e1e3e6) url("/rip/stages.png") right center / 200% 100% no-repeat;
   background-blend-mode: multiply;
 }
 
-.rip3d-interior {
-  position: absolute;
-  inset: 0;
-  visibility: hidden;
-  opacity: 0.52;
+.rip3d-door-frame.blurred {
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity var(--ease-out);
 }
 
-.rip3d-backdrop.revealed .rip3d-interior {
-  visibility: visible;
+.rip3d-backdrop.blurred .rip3d-door-frame.blurred {
+  opacity: 1;
 }
 
-.rip3d-backdrop.revealed .rip3d-door-frame {
-  visibility: hidden;
+.rip3d-backdrop.at-once .rip3d-door-frame.blurred,
+.rip3d[data-motion="reduce"] .rip3d-door-frame.blurred {
+  transition: none;
 }
 
 .rip3d-door,

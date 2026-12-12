@@ -12,7 +12,6 @@ import {
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
-import { tierStyle } from "@/lib/rarity";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
 import {
@@ -21,6 +20,7 @@ import {
   reflectionOf,
   ripStage,
   STAGE_ARTS,
+  STAGE_BLUR,
   type StageArtKey,
   stageArt,
   stillPlace,
@@ -45,8 +45,8 @@ const stageArtAsked = new Set<StageArtKey>();
 function preloadStageArt(art: StageArtKey): void {
   if (stageArtAsked.has(art) || typeof Image === "undefined") return;
   stageArtAsked.add(art);
-  const { sharp } = STAGE_ARTS[art];
-  for (const src of [sharp.door, sharp.glow, "/rip/stages.png"]) {
+  const { sharp, blurred } = STAGE_ARTS[art];
+  for (const src of [sharp.door, sharp.glow, blurred.door, blurred.glow]) {
     const image = new Image();
     image.src = src;
     image.decode().catch(() => undefined);
@@ -78,7 +78,6 @@ export type Rip3DProps = {
   repeat?: boolean;
   /** The delivered Card screen can take control even while its artwork or facts load. */
   landingReady?: boolean;
-  landingTier?: TierKey;
   expectImage?: string;
   getSlabRect: () => Rect | undefined;
   cardHref?: string;
@@ -160,8 +159,9 @@ export function Rip3D(p: Rip3DProps) {
     closeTimer.current = setTimeout(() => latest.current.onDone(), CANVAS_FADE_MS + 40);
   }, []);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
-  const revealStage = useCallback(() => {
-    ground.current?.classList.add("revealed");
+  const blurStage = useCallback((atOnce: boolean) => {
+    ground.current?.classList.add("blurred");
+    if (atOnce) ground.current?.classList.add("at-once");
   }, []);
   const handOver = useCallback(() => {
     if (finished.current) return;
@@ -183,7 +183,7 @@ export function Rip3D(p: Rip3DProps) {
   }, [skipped, cardReady, paying, handOver]);
   useEffect(() => {
     if (mode !== "fade" || skipped || paying || !cardReady || (still && !opened) || finished.current) return;
-    revealStage();
+    blurStage(true);
     const t = setTimeout(
       () => {
         handOver();
@@ -192,7 +192,7 @@ export function Rip3D(p: Rip3DProps) {
       still ? 120 : 200,
     );
     return () => clearTimeout(t);
-  }, [mode, skipped, paying, cardReady, handOver, done, revealStage, still, opened]);
+  }, [mode, skipped, paying, cardReady, handOver, done, blurStage, still, opened]);
 
   useEffect(() => {
     for (const art of Object.keys(STAGE_ARTS) as StageArtKey[]) preloadStageArt(art);
@@ -377,7 +377,8 @@ export function Rip3D(p: Rip3DProps) {
       };
 
       let fadeStarted = false;
-      let revealed = false;
+      let blurredAt: number | undefined;
+      let blurFade = 0;
       let cardLoading: { url: string; texture: ReturnType<Entry["loadTexture"]> } | undefined;
       let cardSet: string | undefined;
       let cardFailed = false;
@@ -423,10 +424,16 @@ export function Rip3D(p: Rip3DProps) {
             if (!sc.hasCard) fallBack();
           });
         }
-        if (elapsed >= BURST_MS && !revealed) {
-          revealed = true;
-          revealStage();
-          sc.setStageBrightness(0);
+        if (elapsed >= BURST_MS && blurredAt === undefined) {
+          blurredAt = now;
+          const atOnce = elapsed >= BURST_MS + STAGE_BLUR.fadeMs;
+          blurStage(atOnce);
+          if (atOnce) blurFade = 1;
+          sc.setStageBrightness(atOnce ? STAGE_BLUR.glowBrightness : 1);
+        }
+        if (blurredAt !== undefined && blurFade < 1) {
+          blurFade = Math.min(1, (now - blurredAt) / STAGE_BLUR.fadeMs);
+          sc.setStageBrightness(1 - (1 - STAGE_BLUR.glowBrightness) * blurFade);
         }
         const nodes = details.current?.children;
         if (nodes?.length) {
@@ -507,7 +514,7 @@ export function Rip3D(p: Rip3DProps) {
       renderer?.dispose();
       renderer?.forceContextLoss();
     };
-  }, [mode, art, handOver, done, revealStage, skip]);
+  }, [mode, art, handOver, done, blurStage, skip]);
 
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
@@ -559,8 +566,7 @@ export function Rip3D(p: Rip3DProps) {
     moveLost: p.cardHref !== undefined,
   });
   const door = stageArt(view);
-  const doorArt = STAGE_ARTS[door.art].sharp;
-  const light = p.landingTier ?? p.card?.details.find((d) => d.label === "Rarity")?.tier;
+  const doorArt = STAGE_ARTS[door.art];
   const floorY = place.top + place.height;
   const progressY = still ? floorY + 22 : floorY + Math.max(28, (vh - floorY) * 0.62);
   return (
@@ -575,22 +581,30 @@ export function Rip3D(p: Rip3DProps) {
       data-motion={still ? "reduce" : undefined}
     >
       <div ref={ground} className="rip3d-backdrop">
-        <div
-          className="rip3d-door-frame sharp"
-          style={{ left: door.left, top: door.top, width: door.width, height: door.height }}
-        >
-          {/* biome-ignore lint/performance/noImgElement: a full-bleed layer, sized by the stage */}
-          <img className="rip3d-door" src={doorArt.door} alt="" draggable={false} />
+        {(["sharp", "blurred"] as const).map((look) => (
           <div
-            className="rip3d-door-glow"
+            key={look}
+            className={`rip3d-door-frame ${look}`}
             style={{
-              background: p.accent,
-              maskImage: `url(${doorArt.glow})`,
-              WebkitMaskImage: `url(${doorArt.glow})`,
+              left: door.left,
+              top: door.top,
+              width: door.width,
+              height: door.height,
+              transitionDuration: look === "blurred" ? `${STAGE_BLUR.fadeMs}ms` : undefined,
             }}
-          />
-        </div>
-        <div className="rip3d-interior" style={light ? tierStyle(light) : undefined} />
+          >
+            {/* biome-ignore lint/performance/noImgElement: a fixed full-bleed layer, sized by the stage */}
+            <img className="rip3d-door" src={doorArt[look].door} alt="" draggable={false} />
+            <div
+              className="rip3d-door-glow"
+              style={{
+                background: p.accent,
+                maskImage: `url(${doorArt[look].glow})`,
+                WebkitMaskImage: `url(${doorArt[look].glow})`,
+              }}
+            />
+          </div>
+        ))}
         {arrived && !skipped && !opened ? (
           <div
             ref={reflection}
