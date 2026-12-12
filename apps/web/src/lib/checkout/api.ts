@@ -106,8 +106,12 @@ const publicOf = (a: PublicAnswer): PublicSessionView => {
 /** A Player's own checkout for a token (ADR 0016): every change she makes carries the secret it was opened with. */
 export const tokenCheckoutApi = {
   /** Opens her checkout: the secret is handed out this once and only this device keeps it. */
-  open: async (query: { wallet: string; destination: string | null }) => {
-    const a = await publicCall("", { ...query, source: "direct" });
+  open: async (
+    query:
+      | { wallet: string; destination: string | null }
+      | { wallet: string; page: string; source: "button" | "page"; revision: number },
+  ) => {
+    const a = await publicCall("", "page" in query ? query : { ...query, source: "direct" });
     const session = publicOf(a);
     if (!a.secret) throw refused(a);
     return { session, secret: a.secret };

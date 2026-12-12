@@ -77,7 +77,7 @@ export async function readPackStock(
     if (!stated || Math.abs(cents.length - stated.stock) > stated.stock * STOCK_TOLERANCE)
       return `${key} lists ${cents.length} Cards, the pack states ${stated?.stock}`;
     const meanCents = cents.length === 0 ? 0 : Math.round(cents.reduce((a, b) => a + b, 0) / cents.length);
-    tiers.push({ n: cents.length, from: stated.from, meanCents, categories, tallies });
+    tiers.push({ n: cents.length, from: stated.from, meanCents, values: cents, categories, tallies });
   }
   const stock = { date, tiers };
   const odds = TIER_KEYS.map((key) => pack.tiers.find((t) => t.key === key)?.odds ?? 0);

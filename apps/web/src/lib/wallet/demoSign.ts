@@ -28,3 +28,8 @@ export async function signWithDemoKey(
   const signed = await partiallySignTransaction([keyPair], decoded);
   return new Uint8Array(getTransactionEncoder().encode(signed));
 }
+
+export async function signDemoMessage(seed: Uint8Array, message: Uint8Array) {
+  const pair = await createKeyPairFromPrivateKeyBytes(seed);
+  return new Uint8Array(await crypto.subtle.sign("Ed25519", pair.privateKey, Uint8Array.from(message)));
+}

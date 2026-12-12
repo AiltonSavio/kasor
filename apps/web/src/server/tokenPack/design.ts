@@ -1,0 +1,69 @@
+import { isAddress } from "@solana/kit";
+import { plain, socialLink } from "@/app/token-pack/preview/validation";
+import type { Draft } from "@/lib/tokenPack/community";
+import { WSOL_MINT } from "@/lib/tokenVerdict";
+
+async function image(data: string) {
+  if (data === "") return "";
+  if (typeof data !== "string" || data.length > 560000 || !data.startsWith("data:image/webp;base64,"))
+    throw new Error();
+  const bytes = Buffer.from(data.slice(23), "base64");
+  if (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP")
+    throw new Error();
+  const sharp = (await import("sharp")).default;
+  const source = sharp(bytes, { limitInputPixels: 1200 * 1200 });
+  const meta = await source.metadata();
+  if (meta.format !== "webp" || meta.width > 1200 || meta.height > 1200 || (meta.pages ?? 1) > 1)
+    throw new Error();
+  const encoded = await source.webp({ quality: 88 }).toBuffer();
+  if (encoded.length > 400000) throw new Error();
+  return `data:image/webp;base64,${encoded.toString("base64")}`;
+}
+
+export async function validateDraft(input: Draft): Promise<Draft | undefined> {
+  try {
+    const { mint, title, intro, social, color, ground, finish, packs, prefer } = input;
+    if (
+      !isAddress(mint) ||
+      mint === WSOL_MINT ||
+      !plain(title) ||
+      title.length > 42 ||
+      intro.length > 160 ||
+      typeof intro !== "string" ||
+      (intro && !plain(intro)) ||
+      typeof social !== "string" ||
+      social.length > 600 ||
+      ![color, ground].every((c) => typeof c === "string" && /^#[\da-f]{6}$/i.test(c)) ||
+      !["Foil", "Poster", "Classic"].includes(finish) ||
+      !Array.isArray(packs) ||
+      packs.length > 100 ||
+      packs.some((code) => typeof code !== "string" || !/^[-\w]{1,80}$/.test(code)) ||
+      typeof prefer !== "string" ||
+      (prefer && !isAddress(prefer))
+    )
+      return;
+    const links = social.trim() ? social.trim().split(/\s+/) : [];
+    if (links.length > 3 || links.some((u) => !socialLink(u))) return;
+    const [logo, background, wrapper] = await Promise.all([
+      image(input.logo),
+      image(input.background),
+      image(input.wrapper),
+    ]);
+    return {
+      mint,
+      title: plain(title),
+      intro: plain(intro),
+      social: links.join(" "),
+      color,
+      ground,
+      finish,
+      packs: [...new Set(packs)],
+      prefer,
+      logo,
+      background,
+      wrapper,
+    };
+  } catch {
+    return;
+  }
+}

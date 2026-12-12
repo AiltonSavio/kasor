@@ -204,6 +204,8 @@ export type StockValues = {
     n: number;
     from: number;
     meanCents: number;
+    /** Insured cents per Card, in readings taken since token comparisons began. */
+    values?: number[];
     /** How many of the tier's Cards carry each value of Collector Crypt's "Category" attribute. */
     categories?: Partial<Record<string, number>>;
     /** By each fact the stock questions are asked on (`factKeys`): what they are cut and priced from. */

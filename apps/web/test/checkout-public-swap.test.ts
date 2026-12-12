@@ -75,6 +75,7 @@ let ben: KeyPairSigner;
 let routes: ReturnType<typeof createCheckoutRoutes>;
 
 const swaps = (): CheckoutSwaps => ({
+  balance: async () => SALE_USDC,
   issue: async (input) => {
     w.issued.push(input);
     return {
@@ -377,4 +378,12 @@ describe("settling the swap from the finalized chain", () => {
     const after = await call(routes, "POST", `/api/checkout/sessions/${id}/keep-usdc`, { secret });
     expect(after).toMatchObject({ status: 409, body: { code: "SWAPPED" } });
   });
+});
+
+it("keeps the sale and issues no transaction if the Player has already spent part of its USDC", async () => {
+  routes = routesWith({ swaps: { ...swaps(), balance: async () => SALE_USDC - 1n } });
+  const { id, secret } = await sold();
+  expect((await quote(id, secret)).body.code).toBe("SALE_FUNDS_SHORT");
+  expect(w.issued).toHaveLength(0);
+  expect((await read(id)).state).toBe("sold");
 });

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { address } from "@solana/kit";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
@@ -8,6 +9,7 @@ import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
+import { openCommunity } from "@/server/tokenPack/community";
 import { USDC_MINT } from "@/server/tokenPack/eligibility";
 import { tokenPackEligibility } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
@@ -38,7 +40,11 @@ const APPS_CHECK_MS = 5000;
 /** Version 1 transactions are on mainnet (seen 2026-12-10); asking for them also returns legacy and version 0 ones. */
 const READ_TX = { encoding: "json", commitment: "finalized", maxSupportedTransactionVersion: 1 } as const;
 const KEY = Symbol.for("kasor.checkout");
-type Running = { routes?: ReturnType<typeof createCheckoutRoutes>; off?: string };
+type Running = {
+  community?: ReturnType<typeof openCommunity>;
+  routes?: ReturnType<typeof createCheckoutRoutes>;
+  off?: string;
+};
 const slot = globalThis as unknown as { [KEY]?: Running };
 
 /** The registry, read again when its file changes: an app is added by editing the file, without a restart. */
@@ -82,8 +88,27 @@ function chainAttempts(rpc: Rpc): ChainAttempts {
 /** Jupiter's swap of a sale into its token, sent and read through the server's RPC. */
 function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
   return {
+    async balance(wallet) {
+      const [ata] = await findAssociatedTokenPda({
+        owner: address(wallet),
+        mint: address(NETWORKS[NETWORK].usdcMint),
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      });
+      const result = await rpc<{ value: { amount: string } }>("getTokenAccountBalance", [
+        ata,
+        { commitment: "confirmed" },
+      ]);
+      return BigInt(result.value.amount);
+    },
     async issue({ wallet, mint, usdc }) {
       const quote = await quoteBuy({ outputMint: mint, usdc });
+      if (
+        quote.spendMax !== usdc ||
+        quote.receiveMin <= 0n ||
+        quote.outAmount < quote.receiveMin ||
+        !Number.isFinite(quote.impact)
+      )
+        throw new Error("Invalid sale quote");
       const built = await swapTransaction(quote, address(wallet));
       return {
         transaction: built.transaction,
@@ -134,16 +159,41 @@ export function checkoutRoutes(
     return { off: why };
   };
   if (!env.CHECKOUT_DB_FILE) return off("CHECKOUT_DB_FILE is not set");
-  if (!env.CHECKOUT_APPS_FILE) return off("CHECKOUT_APPS_FILE is not set");
+
   try {
     const store = openCheckoutStore({ file: env.CHECKOUT_DB_FILE, network: NETWORK });
     const rpc = jsonRpc(env.PURCHASE_RPC_URL ?? serverRpcUrl());
     const usdcMint = NETWORKS[NETWORK].usdcMint;
     const keys = coinGeckoKeys(env);
     let coingecko: CoinGecko | undefined;
+    let community: Running["community"];
+    try {
+      if (env.TOKEN_PACK_ORIGIN)
+        community = openCommunity({
+          origin: new URL(env.TOKEN_PACK_ORIGIN).origin,
+          network: NETWORK,
+          file: `${env.CHECKOUT_DB_FILE}.pages`,
+          now: Date.now,
+          store,
+          eligible: tokenPackEligibility.openPacks,
+          blocked: () => env.TOKEN_PACK_DISABLED?.split(",").map((v) => v.trim()) ?? [],
+          delivered: (id) => {
+            const p = purchaseStore()?.get(id);
+            return p?.card === "delivered" && p.payment === "paid" && !p.resolution && p.price !== null
+              ? BigInt(p.price)
+              : undefined;
+          },
+        });
+    } catch {
+      console.warn(JSON.stringify({ level: "warn", msg: "community-pages-off" }));
+    }
     const routes = createCheckoutRoutes({
+      published: (id) => {
+        const page = community?.published(id);
+        if (page) return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs };
+      },
       network: NETWORK,
-      apps: appsFrom(env.CHECKOUT_APPS_FILE),
+      apps: env.CHECKOUT_APPS_FILE ? appsFrom(env.CHECKOUT_APPS_FILE) : () => [],
       store,
       now: Date.now,
       newId: () => randomBytes(16).toString("hex"),
@@ -164,7 +214,7 @@ export function checkoutRoutes(
       // Eligibility is judged on mainnet's markets on every network; a USDC checkout is judged as mainnet USDC.
       tokenPacks: (destination) => tokenPackEligibility.openPacks(destination ?? USDC_MINT),
     });
-    slot[KEY] = { routes };
+    slot[KEY] = { routes, community };
     return { routes };
   } catch (error) {
     return off(error instanceof Error ? error.message : "the checkout file could not be opened");
@@ -187,6 +237,8 @@ export async function handleCheckout(request: Request): Promise<Response> {
       { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code },
       { status: CHECKOUT_OFF.status, headers: { "cache-control": "no-store" } },
     );
+  if (new URL(request.url).pathname === "/api/checkout/pages" && slot[KEY]?.community)
+    return slot[KEY].community.handle(request);
   // The demo app on this site: registered like any app (CHECKOUT_DEMO_APP, default kasor-demo), its key in CHECKOUT_DEMO_KEY.
   if (new URL(request.url).pathname.startsWith(DEMO_ROOT))
     return createDemoRoutes({

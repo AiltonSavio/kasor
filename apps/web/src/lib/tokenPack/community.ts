@@ -1,0 +1,33 @@
+import type { Finish } from "@/app/token-pack/preview/theme";
+export type Draft = {
+  mint: string;
+  title: string;
+  intro: string;
+  social: string;
+  logo: string;
+  wrapper: string;
+  background: string;
+  color: string;
+  ground: string;
+  finish: Finish;
+  packs: string[];
+  prefer: string;
+};
+export type Published = { id: string; revision: number; draft: Draft };
+export type Owned = Published & { live: boolean };
+export type Source = "page" | "button";
+export type Totals = {
+  source: Source | "all";
+  visits: number;
+  buyers: number;
+  packs: number;
+  keeps: number;
+  converted: number;
+  volume: string;
+  sales: string;
+  spent: string;
+  units: string;
+  decimals: number;
+};
+export const communityPath = (id: string) => `/token-pack/${id}`;
+export const pageApi = "/api/checkout/pages";

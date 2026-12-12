@@ -51,6 +51,10 @@ export async function openDemoWallet(): Promise<AppWallet> {
   return {
     name: DEMO_WALLET_NAME,
     address,
+    async signMessage(message) {
+      const { signDemoMessage } = await import("./demoSign");
+      return signDemoMessage(key, message);
+    },
     async signTransaction(transaction) {
       const { signWithDemoKey } = await import("./demoSign");
       return signWithDemoKey(key, address, transaction);

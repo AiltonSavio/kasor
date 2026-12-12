@@ -14,8 +14,9 @@ import { cardPath, tokenPath } from "@/lib/routes";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
 import { formatTokenAmount } from "@/lib/tokenPay";
 import { Button } from "../Button";
-import { PackArt } from "../PackArt";
+import { PackArt, PackFace } from "../PackArt";
 import { Check } from "../Pending";
+import { Comparison } from "./Comparison";
 import "./token-checkout.css";
 
 export type Busy = "checking" | "selling" | "keeping" | "keeping-usdc" | "quoting" | "swapping";
@@ -42,6 +43,8 @@ export type SwapTerms = {
 };
 
 export type TokenCheckoutProps = {
+  pouchArt?: string;
+  compare?: boolean;
   mint: string;
   token: TokenIdentity | undefined;
   pack: Pack | undefined;
@@ -238,8 +241,22 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             <p className="tc-note tc-mint">{mint}</p>
           </header>
           <div className="tc-pack">
-            <PackArt pack={pack} accent={accentFor(pack.price)} priority="high" sizes="240px" />
+            {props.pouchArt ? (
+              <PackFace src={props.pouchArt} price={pack.price} category={pack.category.label} />
+            ) : (
+              <PackArt pack={pack} accent={accentFor(pack.price)} priority="high" sizes="240px" />
+            )}
           </div>
+          {props.compare && token && (
+            <>
+              <Comparison token={token} pack={pack} />
+              <p className="tc-note">
+                {props.swapsLive
+                  ? "Paying in the destination token and converting a sale back requires two trades. Each has its own costs."
+                  : "Devnet payments and sales use USDC. Mainnet token estimates are for comparison only."}
+              </p>
+            </>
+          )}
           <section className="tc-box">
             <Rows
               rows={[

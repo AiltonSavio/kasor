@@ -1,0 +1,214 @@
+import { createHash, randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { getPublicKeyFromAddress, isAddress, type SignatureBytes, verifySignature } from "@solana/kit";
+import type { Network } from "@/lib/config";
+import type { Published } from "@/lib/tokenPack/community";
+import type { CheckoutStore } from "../checkout/store";
+import { createLimiter } from "../limiter";
+import { visitorAddress } from "../visitor";
+import { validateDraft } from "./design";
+import { report } from "./report";
+
+type Deps = {
+  file: string;
+  origin: string;
+  network: Network;
+  now: () => number;
+  eligible: (mint: string) => Promise<string[]>;
+  blocked?: () => string[];
+  store: CheckoutStore;
+  delivered: (id: string) => bigint | undefined;
+};
+type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
+const reply = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: { "cache-control": "no-store" } });
+const denied = () => reply({ error: "Sign a fresh request with the wallet that owns this page." }, 403);
+const changed = () => reply({ error: "This page changed. Open it again before editing." }, 409);
+const invalid = () => reply({ error: "Check the mint, Packs, text, HTTPS links and artwork." }, 400);
+const random = () => randomBytes(16).toString("hex");
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export function openCommunity(deps: Deps) {
+  const { now, network } = deps;
+  const db = new DatabaseSync(deps.file);
+  db.exec(`PRAGMA busy_timeout = 5000;
+ PRAGMA max_page_count = 131072;
+ CREATE TABLE IF NOT EXISTS pages(id TEXT PRIMARY KEY,network TEXT NOT NULL,owner TEXT NOT NULL,mint TEXT NOT NULL,revision INTEGER NOT NULL,draft TEXT NOT NULL,live TEXT);
+ CREATE TABLE IF NOT EXISTS visits(page TEXT,day TEXT,source TEXT,n INTEGER NOT NULL,PRIMARY KEY(page,day,source));
+ CREATE INDEX IF NOT EXISTS by_owner ON pages(network,owner);`);
+  const find = (id: string) =>
+    db.prepare("SELECT * FROM pages WHERE id=? AND network=?").get(id, network) as Page | undefined;
+  const disabled = (page: Pick<Page, "id" | "owner" | "mint">) =>
+    deps.blocked?.().some((x) => x === page.id || x === page.owner || x === page.mint);
+  function published(id: string): Published | undefined {
+    const row = find(id);
+    if (row?.live && !disabled(row)) return JSON.parse(row.live);
+  }
+  const limits = createLimiter({ max: 40, windowMs: 60000, now });
+  const challenges = new Map<string, number>();
+  async function handle(req: Request) {
+    const url = new URL(req.url);
+    if (req.method === "GET") {
+      const page = published(url.searchParams.get("id") ?? "");
+      return page ? reply(page) : reply({ error: "This page is unpublished or disabled." }, 404);
+    }
+    if (!limits.hit(visitorAddress(req)).ok) return reply({ error: "Try again in a minute." }, 429);
+    if (req.method !== "POST") return invalid();
+    try {
+      const reader = req.body?.getReader();
+      if (!reader) return invalid();
+      const parts: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > 1800000) {
+          await reader.cancel();
+          return invalid();
+        }
+        parts.push(value);
+      }
+      const body = JSON.parse(Buffer.concat(parts).toString());
+      if (typeof body.visit === "string" && (body.source === "button" || body.source === "page")) {
+        if (!published(body.visit)) return invalid();
+        db.prepare("INSERT INTO visits VALUES(?,?,?,1) ON CONFLICT(page,day,source) DO UPDATE SET n=n+1").run(
+          body.visit,
+          new Date(now()).toISOString().slice(0, 10),
+          body.source,
+        );
+        return reply({ ok: true });
+      }
+      const { payload, wallet, message, signature } = body;
+      if (typeof payload !== "string" || typeof wallet !== "string" || !isAddress(wallet)) return invalid();
+      const input = JSON.parse(payload);
+      const { action, id, revision } = input;
+      if (
+        !["read", "list", "save", "publish", "unpublish", "report", "recover"].includes(action) ||
+        (id !== undefined && (typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id)))
+      )
+        return invalid();
+      const prefix = [
+        "Kasor Token Pack",
+        deps.origin,
+        network,
+        wallet,
+        action,
+        id ?? "new",
+        hash(payload),
+        "",
+      ].join("\n");
+      if (message === undefined) {
+        for (const [m, until] of challenges) if (until <= now()) challenges.delete(m);
+        const expiry = now() + 120000;
+        const challenge = `${prefix + new Date(expiry).toISOString()}\n${random()}`;
+        challenges.set(challenge, expiry);
+        return reply({ message: challenge });
+      }
+      const expires = challenges.get(message);
+      if (!expires || expires <= now() || !message.startsWith(prefix) || typeof signature !== "string")
+        return denied();
+      const key = await getPublicKeyFromAddress(wallet);
+      if (
+        !(await verifySignature(
+          key,
+          Buffer.from(signature, "base64") as unknown as SignatureBytes,
+          Buffer.from(message),
+        )) ||
+        expires <= now() ||
+        !challenges.delete(message)
+      )
+        return denied();
+      if (action === "list")
+        return reply({
+          pages: db
+            .prepare(
+              "SELECT id,json_extract(draft,'$.title') AS title FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC",
+            )
+            .all(network, wallet),
+        });
+      if (action === "recover") {
+        const session = id && deps.store.get(id);
+        if (session?.kind !== "public" || session.wallet !== wallet) return denied();
+        const secret = random() + random();
+        return deps.store.rotateSecret(session, hash(secret), now()) ? reply({ secret }) : changed();
+      }
+      const old = id ? find(id) : undefined;
+      if (id && old?.owner !== wallet) return denied();
+      const owned = (row: Page) =>
+        reply({ id: row.id, revision: row.revision, draft: JSON.parse(row.draft), live: row.live !== null });
+      if (action === "read") return old ? owned(old) : denied();
+      if (action === "report" && old) {
+        const { from, to } = input;
+        const date = (day: string) =>
+          typeof day === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+          new Date(day).toISOString().startsWith(day);
+        if (!date(from) || !date(to) || from > to) return invalid();
+        if (Date.parse(to) - Date.parse(from) >= 92 * 86400000)
+          return reply({ error: "Choose up to 92 days per report." }, 400);
+        const rows = report(
+          deps.store,
+          id,
+          Date.parse(from),
+          Date.parse(to) + 86400000,
+          deps.delivered,
+          (source) => {
+            const row = db
+              .prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=? AND day BETWEEN ? AND ?")
+              .get(id, source, from, to);
+            return Number(row?.count ?? 0);
+          },
+        );
+        return reply({ network, from, to, rows });
+      }
+      if (old && revision !== old.revision) return changed();
+      if (action === "unpublish" && old) {
+        const edit = db
+          .prepare("UPDATE pages SET live=NULL,revision=revision+1 WHERE id=? AND revision=?")
+          .run(id, revision);
+        return edit.changes ? owned(find(id) as Page) : changed();
+      }
+      if (action !== "save" && action !== "publish") return invalid();
+      const draft = await validateDraft(input.draft);
+      if (!draft || (old && draft.mint !== old.mint)) return invalid();
+      const pageId = id ?? random();
+      if (disabled({ owner: wallet, mint: draft.mint, id: pageId })) return denied();
+      const next = (old?.revision ?? 0) + 1;
+      let live = old?.live ?? null;
+      if (action === "publish") {
+        const allowed: string[] = await deps.eligible(draft.mint).catch(() => []);
+        if (!draft.packs.length || draft.packs.some((code) => !allowed.includes(code)))
+          return reply({ error: "Choose available Packs before publishing." }, 409);
+        live = JSON.stringify({ id: pageId, revision: next, draft });
+      }
+      if (old) {
+        if (
+          !db
+            .prepare("UPDATE pages SET draft=?,revision=?,live=? WHERE id=? AND revision=? AND owner=?")
+            .run(JSON.stringify(draft), next, live, id, revision, wallet).changes
+        )
+          return changed();
+      } else {
+        const count = db
+          .prepare("SELECT count(*) AS n FROM pages WHERE network=? AND owner=?")
+          .get(network, wallet);
+        if (Number(count?.n) >= 16)
+          return reply({ error: "This wallet has 16 pages. Edit an existing page." }, 429);
+        db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,?)").run(
+          pageId,
+          network,
+          wallet,
+          draft.mint,
+          next,
+          JSON.stringify(draft),
+          live,
+        );
+      }
+      return owned(find(pageId) as Page);
+    } catch {
+      return invalid();
+    }
+  }
+  return { handle, published };
+}

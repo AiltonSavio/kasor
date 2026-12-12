@@ -58,3 +58,23 @@ export function useTokenPacks(mint: string) {
 export function useFoundTokens(query: string) {
   return useQuery({ ...tokenFindRead(query), enabled: query.trim().length > 0 });
 }
+
+type Outcome = { usdc: string; units: string | null };
+type Comparison = {
+  at: number;
+  prices: Record<"direct" | "low" | "typical" | "high", Outcome> & {
+    chance?: { better: number; equal: number; worse: number };
+  };
+};
+export const comparisonRead = (mint: string, code: string) =>
+  queryOptions({
+    queryKey: ["token", mint, "compare", code],
+    queryFn: () =>
+      read<Comparison>(`/api/tokens/${encodeURIComponent(mint)}/packs?compare=${encodeURIComponent(code)}`),
+    staleTime: SHOWN_FOR.tokenPacks,
+    retry: false,
+    refetchInterval: SHOWN_FOR.tokenPacks,
+  });
+export function useComparison(mint: string, code: string) {
+  return useQuery(comparisonRead(mint, code));
+}

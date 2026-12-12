@@ -51,6 +51,7 @@ type BeginOptions = {
   stage?: PurchaseStage;
   /** The Card lands on this page's own slab (another app's checkout window), never on Kasor's Card screen. */
   stayOnPage?: boolean;
+  pouchArt?: string;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
@@ -72,6 +73,7 @@ export type Active = {
   facts?: { label: string; value: string }[];
   handedOver?: boolean;
   stayOnPage?: boolean;
+  pouchArt?: string;
 };
 
 export function RipProvider({ children }: { children: ReactNode }) {
@@ -94,6 +96,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
       walletName: options.walletName,
       from,
       stayOnPage: options.stayOnPage,
+      pouchArt: options.pouchArt,
     });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     let asked: string | undefined;
