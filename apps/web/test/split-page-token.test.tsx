@@ -63,3 +63,10 @@ describe("a shared split's page pays a seat with a token", () => {
     expect(asked.some((u) => u.startsWith("/api/tokens/verdicts"))).toBe(false);
   });
 });
+
+it("keeps a submitted seat pending until its holder is confirmed by the Split", async () => {
+  await act(async () => button("Take Not PSA for $5.78")?.click());
+  expect(node.textContent).toContain("Pending");
+  expect(node.textContent).not.toContain("Your answer");
+  expect(button("Take PSA 8 or lower for $2.83")?.disabled).toBe(true);
+});

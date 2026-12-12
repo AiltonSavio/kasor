@@ -72,7 +72,8 @@ export function SplitPackView({
   return (
     <>
       <div className="split-pack-side">
-        <h1 className="pack-title">{pack ? `Split ${pack.name}` : <SkLine width="6em" />}</h1>
+        <h1 className="pack-title">Pack Split</h1>
+        <p className="split-pack-name">{pack?.name ?? <SkLine width="6em" />} · Choose a seat</p>
         <div className="split-pack-facts">
           {pack ? (
             <PackFacts pack={pack} />

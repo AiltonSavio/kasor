@@ -118,32 +118,29 @@ export function SplitPanel({
 
   return (
     <div className="split-panel">
-      <fieldset className="split-questions" aria-label="Question">
-        {questions.map((q) => (
-          <Button
-            key={q.id}
-            size="chip"
-            aria-pressed={q.id === question.id}
-            selected={q.id === question.id}
-            className="split-question"
-            disabled={busy}
-            onClick={() => {
-              setChosen(q.id);
-              setAnswer(undefined);
-            }}
-          >
-            <SplitIcon name={q.id} size={22} />
-            <span className="split-question-words">{q.title.replace(/ (?=\d)/g, "\u00a0")}</span>
-          </Button>
-        ))}
-      </fieldset>
-      {offer.kind === "join" ? (
-        <p className="split-joining">
-          <SplitIcon name="clock" size={18} />
-          {offer.split.answers.filter((a) => a.holder).length} of {offer.answers.length} taken ·{" "}
-          {formatWait(offer.fillsIn)} left
-        </p>
-      ) : null}
+      <label className="split-question">
+        <SplitIcon name={question.id} size={22} />
+        <select
+          aria-label="Question"
+          value={question.id}
+          disabled={busy}
+          onChange={(event) => {
+            setChosen(event.target.value as SplitQuestionId);
+            setAnswer(undefined);
+          }}
+        >
+          {questions.map((q) => (
+            <option key={q.id} value={q.id}>
+              {q.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="split-winner-rule">One winner · The correct answer gets the Card</p>
+      <p className={offer.kind === "join" ? "split-joining" : "split-count"}>
+        {offer.answers.filter((a) => a.taken).length} of {offer.answers.length} seats taken
+        {offer.kind === "join" ? ` · ${formatWait(offer.fillsIn)} left` : null}
+      </p>
       <fieldset className="split-answers" aria-label="Answer">
         {offer.answers.map((a, i) => (
           <button
@@ -155,30 +152,17 @@ export function SplitPanel({
             onClick={() => setAnswer(i)}
           >
             {i === picked ? (
-              <svg
-                className="split-check"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M5 12.5l4.5 4.5L19 7.5"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                />
-              </svg>
-            ) : (
-              <span className="split-check" aria-hidden="true" />
-            )}
+              <span className="split-check">
+                <SplitIcon name="check" size={18} />
+                <span className="visually-hidden">Selected</span>
+              </span>
+            ) : null}
             <AnswerLabel className="split-answer-label" label={a.label} />
-            <span className="split-answer-price">{a.taken ? "Taken" : formatPrice(BigInt(a.price))}</span>
-            <span className="split-answer-odds">{a.odds}%</span>
-            <span className="split-answer-bar" aria-hidden="true">
-              <span className="split-answer-fill" style={{ width: `${a.odds}%` }} />
+            <span className="split-answer-price">
+              {a.taken ? "Taken · " : null}
+              {formatPrice(BigInt(a.price))}
             </span>
+            <span className="split-answer-odds">{a.odds}% chance</span>
           </button>
         ))}
       </fieldset>

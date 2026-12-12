@@ -162,11 +162,8 @@ export function PackPageSkeleton({ showSplit = true }: { showSplit?: boolean } =
 export function SplitPanelSkeleton() {
   return (
     <Busy label="Loading split options" className="split-panel">
-      <div className="split-questions" aria-hidden="true">
-        {[0, 1, 2].map((slot) => (
-          <Skeleton key={slot} className="split-question" />
-        ))}
-      </div>
+      <Skeleton className="split-question" />
+
       <div className="split-answers" aria-hidden="true">
         <Skeleton className="split-answer" />
         <Skeleton className="split-answer" />
@@ -199,19 +196,19 @@ export function SplitPageSkeleton() {
         </p>
       </div>
       <div className="split-stage-block">
-        <div className="seat-orbit">
-          <div className="seat-orbit-pack">
-            <VaultStage className="split-stage" spotlight={false}>
-              <div className="split-pack-art">
-                <Skeleton className="sk-pack" />
-              </div>
-            </VaultStage>
+        <VaultStage className="split-stage" spotlight={false}>
+          <div className="split-pack-art">
+            <Skeleton className="sk-pack" />
           </div>
-          <Skeleton className="sk-orbit-seat top" />
-          <Skeleton className="sk-orbit-seat bottom" />
-        </div>
+        </VaultStage>
       </div>
+
       <div className="split-side">
+        <div className="split-ledger">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="split-seat" />
+          ))}
+        </div>
         <span
           className={buttonClass({ variant: "primary", className: "split-invite sk-btn" })}
           aria-hidden="true"

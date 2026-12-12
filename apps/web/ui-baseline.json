@@ -108,7 +108,7 @@
     {
       "name": "split-choose",
       "path": "/dev/screens/split-choose",
-      "waitFor": ".split-answer-bar"
+      "waitFor": ".split-answer-odds"
     },
     {
       "name": "split-filling",

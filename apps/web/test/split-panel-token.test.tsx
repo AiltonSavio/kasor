@@ -84,3 +84,13 @@ describe("Pay with another token on the pack page's seat", () => {
     expect(tokenLink()).toBeDefined();
   });
 });
+
+it("shows the winning rule, seat cost and chance before payment", async () => {
+  await render(20_000_000n);
+  expect(node.textContent).toContain("One winner");
+  expect(node.textContent).toContain("0 of 2");
+  await act(async () => button("Rare")?.click());
+  expect(button("Rare")?.getAttribute("aria-pressed")).toBe("true");
+  expect(button("Rare")?.textContent).toContain("$6.33");
+  expect(button("Rare")?.textContent).toContain("50% chance");
+});
