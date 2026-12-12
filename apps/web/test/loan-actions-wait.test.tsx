@@ -602,3 +602,34 @@ describe("a send whose answer was lost, then the Loan found closed", () => {
     expect(text()).not.toContain("was not sold");
   });
 });
+
+it("recovers an existing Loan after creator reset and completes repayment and receipt", async () => {
+  const { publicPageRead } = await import("../src/lib/data/community");
+  const { newDataClient } = await import("../src/lib/data/client");
+  const client = newDataClient();
+  const page = publicPageRead(CARD);
+  const published = {
+    id: "f".repeat(32),
+    revision: 2,
+    draft: { mint: CARD, actions: { borrow: true, ripAgain: true, split: true } },
+  };
+  const read = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json(published))
+    .mockResolvedValueOnce(Response.json({ error: "Unpublished" }, { status: 404 }));
+  try {
+    expect(await client.fetchQuery(page)).toEqual(published);
+    await show(DRAWN);
+    expect(await client.fetchQuery(page)).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(host);
+    await show(DRAWN);
+    await press("Repay ($10.10)");
+    await act(async () => hoisted.reclaims[0].resolve("confirmed"));
+    await press("See your receipt");
+    expect(text()).toContain("Card returned receipt");
+  } finally {
+    read.mockRestore();
+    client.clear();
+  }
+});

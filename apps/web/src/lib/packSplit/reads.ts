@@ -1,3 +1,4 @@
+import type { SplitContext } from "../tokenPack/community";
 import type { QuestionPrices, SeatedSplit, SplitSummary } from "./types";
 
 async function getJson<T>(url: string): Promise<T> {
@@ -27,4 +28,23 @@ export async function getSplit(split: string): Promise<SplitSummary | undefined>
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`the split answered ${res.status}`);
   return ((await res.json()) as { split: SplitSummary }).split;
+}
+
+export async function getTokenSplitQuestions(
+  context: SplitContext,
+  machine: string,
+  player?: string,
+  signal?: AbortSignal,
+): Promise<QuestionPrices[]> {
+  const response = await fetch("/api/split/open", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ context, machine, player, preview: true }),
+    signal,
+    cache: "no-store",
+  });
+  if (response.status === 403) return [];
+  if (!response.ok) throw new Error("Could not check Split eligibility.");
+  const body = await response.json();
+  return body.ok ? body.questions : [];
 }

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { SplitPackScreen } from "@/components/SplitPackScreen";
 import { NETWORK } from "@/lib/config";
 import { HOME } from "@/lib/routes";
+import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 import { canonicalPage } from "@/server/tokenPack/published";
 
@@ -18,7 +19,7 @@ export default async function Page({
   const mint = query.token;
   const page = await canonicalPage(mint);
   if (
-    NETWORK !== "devnet" ||
+    !supportsTokenSplit(NETWORK) ||
     !page?.draft.actions?.split ||
     !page.draft.packs.includes(code) ||
     query.design !== `${page.id}.${page.revision}` ||

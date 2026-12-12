@@ -782,3 +782,25 @@ describe("deciding rarity and type", () => {
     expect(actions).toEqual([["confirm", s, { answer: 0, card: HELD, deliverySignature: DELIVERY }]]);
   });
 });
+
+it("refunds an existing token Split when its creator resets before the fill deadline", async () => {
+  const { publishedForReset } = await import("./helpers/tokenCreator");
+  const page = await publishedForReset();
+  const active = split({
+    machine: "pokemon_25",
+    context: page.context,
+    state: "Open",
+    joinDeadline: NOW + 30,
+    answers: [
+      { price: 10n * USDC, holder: ANA, refunded: false },
+      { price: 15n * USDC, refunded: false },
+    ],
+  });
+  const { runner, actions, deps } = harness([active]);
+  await runner.tick();
+  expect(actions).toEqual([]);
+  await page.reset();
+  deps.now = () => (NOW + 31) * 1000;
+  await runner.tick();
+  expect(actions).toEqual([["refund", active, 0]]);
+});

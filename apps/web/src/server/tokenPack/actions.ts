@@ -1,6 +1,7 @@
 import { type Address, isAddress } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { CreatorActions, SplitContext } from "@/lib/tokenPack/community";
+import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { type OpenSplitDeps, offeredQuestions, openSplit } from "../packSplit/open";
 import { stockQuestion } from "../packSplit/questions";
 import { pageActions, tokenPageAvailability } from "./pageActions";
@@ -28,7 +29,7 @@ export async function tokenSplit(body: Record<string, unknown>, deps: Dependenci
   const preview = body.preview === true;
   if (
     !context ||
-    deps.network !== "devnet" ||
+    !supportsTokenSplit(deps.network) ||
     context.network !== deps.network ||
     typeof context.mint !== "string" ||
     !isAddress(context.mint) ||

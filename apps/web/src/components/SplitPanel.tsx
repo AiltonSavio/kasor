@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pressOnArrival } from "@/lib/arrivalPress";
@@ -47,6 +47,7 @@ export function SplitPanel({
   payFixture?: SplitPayFixture;
   context?: import("@/lib/tokenPack/community").SplitContext | undefined;
 }) {
+  const client = useQueryClient();
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
   const [chosen, setChosen] = useState<SplitQuestionId>();
@@ -82,8 +83,19 @@ export function SplitPanel({
       </div>
     );
   }
-  const offer = submitted?.offer ?? splitOffer({ prices: question, open: filling, me: wallet?.address, now });
-  const firstFree = offer.answers.findIndex((a) => !a.taken);
+  const offer =
+    submitted?.offer ??
+    splitOffer({
+      walletOnly: context ? balance : undefined,
+      prices: question,
+      open: filling,
+      me: wallet?.address,
+      now,
+    });
+  const affordable = offer.answers.findIndex(
+    (a) => !a.taken && context && balance !== undefined && BigInt(a.price) <= balance,
+  );
+  const firstFree = affordable >= 0 ? affordable : offer.answers.findIndex((a) => !a.taken);
   const picked =
     submitted?.picked ??
     (answer !== undefined && offer.answers[answer] && !offer.answers[answer].taken ? answer : firstFree);
@@ -114,7 +126,13 @@ export function SplitPanel({
     setError(undefined);
     try {
       let split = offer.kind === "join" ? offer.split.address : undefined;
-      if (offer.kind === "join") await joinSplitWithWallet(wallet, offer.split, picked);
+      if (offer.kind === "join")
+        await joinSplitWithWallet(
+          wallet,
+          offer.split,
+          picked,
+          context ? { client, storefront: context } : undefined,
+        );
       else
         split = await openSplitWithWallet(wallet, {
           ...(context && { context, price: pick.price }),

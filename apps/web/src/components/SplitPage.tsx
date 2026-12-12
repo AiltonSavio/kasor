@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { formatDeadline } from "@/lib/borrow";
 import type { CardInfo } from "@/lib/cardInfo";
@@ -53,6 +53,7 @@ const MONEY_BACK: Partial<Record<SplitStage, string>> = {
 };
 
 export function SplitPage({ split: address }: { split: string }) {
+  const client = useQueryClient();
   const { wallet, openConnect } = useWallet();
   const [pending, setPending] = useState<{ answer: number; owner: string }>();
   const [error, setError] = useState<string>();
@@ -94,7 +95,8 @@ export function SplitPage({ split: address }: { split: string }) {
     setPending({ answer, owner: wallet.address });
     setError(undefined);
     try {
-      await joinSplitWithWallet(wallet, split, answer);
+      if (split.context) await joinSplitWithWallet(wallet, split, answer, { client });
+      else await joinSplitWithWallet(wallet, split, answer);
       await refresh();
     } catch (e) {
       setPending(undefined);
@@ -117,7 +119,7 @@ export function SplitPage({ split: address }: { split: string }) {
   if (screen.card !== undefined && screen.winner !== undefined) {
     return (
       <SplitResult
-        back={back}
+        context={split.context}
         split={address}
         machine={machine}
         rarity={split.outcome?.rarity}
@@ -150,7 +152,7 @@ export function SplitPage({ split: address }: { split: string }) {
     onInvite: () => void invite(),
     onConnect: openConnect,
   };
-  if (wallet) {
+  if (wallet && !split.context) {
     return (
       <SplitRunningWithToken
         {...running}
@@ -352,7 +354,7 @@ export function SplitRunning({
 }
 
 export function SplitResult({
-  back,
+  context,
   split,
   rarity,
   machine,
@@ -366,7 +368,7 @@ export function SplitResult({
   split: string;
   rarity?: string;
   machine: string | undefined;
-  back?: string | undefined;
+  context?: SplitSummary["context"];
   screen: SplitScreen & { card: string; winner: number };
   pack: Pack | undefined;
   card: CardInfo | undefined;
@@ -374,6 +376,7 @@ export function SplitResult({
   onHandOver: () => void;
   onRipDone: () => void;
 }) {
+  const back = context ? splitReturn(context, machine) : undefined;
   const ripping = rip === "on" && pack !== undefined;
   const light = tierOf(rarity);
   const truth = screen.seats[screen.winner];
@@ -417,7 +420,7 @@ export function SplitResult({
           {back && <Button href={back}>Back to Packs</Button>}
           {screen.stage === "won" ? (
             <>
-              {!back && (
+              {!context && (
                 <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
                   Borrow against it
                 </Button>

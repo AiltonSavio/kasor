@@ -16,6 +16,7 @@ type Deps = {
   authorityFile?: string;
   origin: string;
   network: Network;
+  lending?: boolean;
   now: () => number;
   eligible: (mint: string) => Promise<string[]>;
   blocked?: () => string[];
@@ -93,7 +94,7 @@ export function openCommunity(deps: Deps) {
       const page = mint ? current(mint) : published(url.searchParams.get("id") ?? "");
       if (!page) return reply({ error: "This page is unpublished or disabled." }, 404);
       if (page.draft.actions)
-        page.draft.actions = pageActions(page.draft.actions, tokenPageAvailability(network));
+        page.draft.actions = pageActions(page.draft.actions, tokenPageAvailability(network, deps.lending));
       if (url.searchParams.get("social") === "1") {
         const art = await socialArt(page.draft);
         if (published(page.id)?.revision !== page.revision) return changed();

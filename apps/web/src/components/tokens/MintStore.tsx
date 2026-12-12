@@ -14,6 +14,7 @@ import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { splitPackPath, tokenBuyPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
+import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
@@ -22,7 +23,7 @@ import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackTabs } from "../PackTabs";
 import { SiteHeader } from "../SiteHeader";
-import { useWallet } from "../WalletContext";
+import { useViewer } from "../useViewer";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
@@ -261,7 +262,7 @@ function Shelf({
             >
               Rip · {formatPrice(pack.price)}
             </Button>
-            {page?.draft.actions?.split && NETWORK === "devnet" && (
+            {page?.draft.actions?.split && supportsTokenSplit(NETWORK) && (
               <SplitLink
                 code={pack.code}
                 context={{
@@ -284,9 +285,8 @@ function Shelf({
 }
 
 function SplitLink({ code, context }: { code: string; context: SplitContext }) {
-  const { wallet } = useWallet();
-  const questions = useTokenSplit(context, code, wallet?.address);
-  if (!questions?.length) return null;
+  const { data: questions, isError } = useTokenSplit(context, code, useViewer());
+  if (isError || !questions?.length) return null;
   const query = new URLSearchParams({
     token: context.mint,
     design: `${context.page}.${context.revision}`,

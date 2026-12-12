@@ -39,8 +39,9 @@ export const communityPath = (id: string) => `/token-pack/${id}`;
 export const pageApi = "/api/checkout/pages";
 
 export const suggestedPayment = (prefer: string) => (prefer ? "Community token where supported" : "USDC");
+export const supportsTokenSplit = (network: import("../config").Network) => network === "devnet";
 export type SplitContext = {
-  network: "devnet" | "mainnet";
+  network: import("../config").Network;
   mint: string;
   page: string;
   revision: number;

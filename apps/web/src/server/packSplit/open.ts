@@ -120,6 +120,7 @@ function pageStamp({ network, mint, page, revision, source }: SplitContext) {
 }
 
 export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
+  if (typeof record.snapshot !== "string") return false;
   if (
     record.context ? !record.snapshot.endsWith(pageStamp(record.context)) : record.snapshot.includes("|page=")
   )

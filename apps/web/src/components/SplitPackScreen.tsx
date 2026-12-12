@@ -19,20 +19,24 @@ import { SplitPanelSkeleton } from "./PackSkeletons";
 import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
+import { useViewer } from "./useViewer";
 import { VaultStage } from "./VaultStage";
-import { useWallet } from "./WalletContext";
 
 export function SplitPackScreen({ code, context }: { code: string; context: SplitContext }) {
   const { packs, failed } = usePackList();
   const pack = packs ? (packs.find((p) => p.code === code) ?? null) : failed ? null : undefined;
-  const { wallet } = useWallet();
-  const questions = useTokenSplit(context, code, wallet?.address);
+  const { data: questions, isError } = useTokenSplit(context, code, useViewer());
   const back = splitReturn(context, code);
   const { filling, now } = useFillingSplits(code);
 
   return (
     <SplitPackFrame code={code} back={back}>
-      {pack === null || questions?.length === 0 ? (
+      {isError ? (
+        <p role="alert">
+          Could not verify Pack Split. {questions?.length ? "Your last prices may have changed. " : ""}Waiting
+          for a fresh check…
+        </p>
+      ) : pack === null || questions?.length === 0 ? (
         <>
           <p className="packs-empty">This pack can't be split right now.</p>
           <Button href={back}>Back to the pack</Button>

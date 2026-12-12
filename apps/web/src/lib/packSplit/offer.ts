@@ -9,6 +9,7 @@ export type SplitOffer =
   | { kind: "join"; split: SplitSummary; fillsIn: number; answers: OfferedAnswer[] };
 
 export function splitOffer(input: {
+  walletOnly?: bigint | undefined;
   prices: QuestionPrices;
   open: readonly SplitSummary[];
   me: string | undefined;
@@ -23,7 +24,10 @@ export function splitOffer(input: {
       s.answers.length === prices.answers.length &&
       s.joinDeadline - now > JOIN_MARGIN_SECS &&
       !s.answers.some((a) => a.holder !== undefined && a.holder === me) &&
-      taken(s) < s.answers.length,
+      s.answers.some(
+        (a) =>
+          a.holder === undefined && (input.walletOnly === undefined || BigInt(a.price) <= input.walletOnly),
+      ),
   );
   const split = joinable.sort((a, b) => taken(b) - taken(a) || a.joinDeadline - b.joinDeadline)[0];
   if (!split) {

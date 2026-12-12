@@ -129,3 +129,12 @@ it("keeps the original token return on refund and closed receipts without offeri
     ).toContain("Back to Packs");
   }
 });
+
+it("a token Split invite keeps USDC seats without advertising an unavailable swap", async () => {
+  split = gradeSplit({
+    context: { network: "devnet", page: "a".repeat(32), mint: CARLA, source: "page", revision: 1 },
+  });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(button("Pay with another token ›")).toBeUndefined();
+  expect(button("Take Not PSA for $5.78")).toBeDefined();
+});
