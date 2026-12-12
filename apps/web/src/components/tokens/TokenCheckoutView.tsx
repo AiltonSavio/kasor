@@ -7,13 +7,14 @@ import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
-import { formatUsdc } from "@/lib/money";
+import { formatCents, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, tokenPath } from "@/lib/routes";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
 import { formatTokenAmount } from "@/lib/tokenPay";
 import { Button } from "../Button";
 import { PackArt } from "../PackArt";
+import { Check } from "../Pending";
 import "./token-checkout.css";
 
 export type Busy = "selling" | "keeping" | "quoting" | "swapping";
@@ -27,11 +28,19 @@ export type TokenMoves = {
   quote: () => void;
   swap: () => void;
   keepUsdc: () => void;
+  /** A fresh checkout of the same Pack. */
+  again: () => void;
 };
 
-export type SwapTerms = { inAmount: bigint; outAmount: bigint; minOut: bigint; impact: number };
+export type SwapTerms = {
+  inAmount: bigint;
+  outAmount: bigint;
+  minOut: bigint;
+  impact: number;
+  validForSecs?: number;
+};
 
-type Props = {
+export type TokenCheckoutProps = {
   mint: string;
   token: TokenIdentity | undefined;
   pack: Pack | undefined;
@@ -52,7 +61,6 @@ type Props = {
   on: TokenMoves;
 };
 
-const STEPS = ["Pay", "Reveal", "Sell", "Receive"] as const;
 const STEP_OF: Record<JourneyScreen["kind"], number> = {
   loading: 0,
   failed: 0,
@@ -65,6 +73,32 @@ const STEP_OF: Record<JourneyScreen["kind"], number> = {
   swapping: 3,
   done: 3,
 };
+
+/** USDC to the cent without its dollar sign, as "31.00 USDC" reads. */
+const usdc = (units: bigint) => `${formatCents(units).slice(1)} USDC`;
+
+/** A token amount: whole from 1,000 up ("1,634,000 BONK"), else to its first figures. */
+function tokenAmount(units: bigint, decimals: number, symbol: string): string {
+  const one = 10n ** BigInt(decimals);
+  const shown =
+    units >= 1000n * one
+      ? (units / one).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+      : formatTokenAmount(units, decimals, "down");
+  return `${shown} ${symbol}`;
+}
+
+/** Pay, Reveal, Sell and the token: the step on screen in brass, the rest as dots on one line. */
+function Steps({ at, last }: { at: number; last: string }) {
+  return (
+    <ol className="tc-steps" aria-label="Steps">
+      {["Pay", "Reveal", "Sell", last].map((label, i) => (
+        <li key={label} aria-current={i === at ? "step" : undefined}>
+          {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function Slab({ card }: { card: CheckoutCard }) {
   return (
@@ -79,26 +113,32 @@ function Slab({ card }: { card: CheckoutCard }) {
   );
 }
 
-function Rows({ rows }: { rows: [string, ReactNode][] }) {
+/** One line of a receipt; `link` is its transaction, `null` when the purchase names none yet. */
+type Row = { label: string; value: ReactNode; strong?: boolean; link?: string | null };
+
+function Rows({ rows }: { rows: Row[] }) {
   return (
     <dl className="tc-rows">
-      {rows.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
+      {rows.map((row) => {
+        const url = row.link ? explorerTxUrl(row.link, NETWORK) : undefined;
+        return (
+          <div key={row.label} data-strong={row.strong || undefined}>
+            <dt>{row.label}</dt>
+            <dd>
+              {row.value}
+              {row.link === undefined ? null : url ? (
+                <a className="tc-view" href={url} target="_blank" rel="noopener noreferrer">
+                  View
+                </a>
+              ) : (
+                <span className="tc-view" />
+              )}
+            </dd>
+          </div>
+        );
+      })}
     </dl>
   );
-}
-
-function TxLink({ signature }: { signature: string | undefined }) {
-  const url = signature ? explorerTxUrl(signature, NETWORK) : undefined;
-  return url ? (
-    <a className="tc-view" href={url} target="_blank" rel="noopener noreferrer">
-      View
-    </a>
-  ) : null;
 }
 
 function Credit() {
@@ -111,60 +151,63 @@ function Credit() {
   );
 }
 
-/** Ana's own checkout of one Pack for a token: pay, reveal, keep or sell, then her token. */
-export function TokenCheckoutView(props: Props) {
-  const { screen, token, mint } = props;
-  const symbol = token?.symbol ?? "the token";
-  const step = STEP_OF[screen.kind];
+/** Ana's own checkout of one Pack for a token (design J1): pay, reveal, keep or sell, then her token. */
+export function TokenCheckoutView(props: TokenCheckoutProps) {
+  const { screen, token } = props;
   return (
     <main className="tc">
-      <ol className="tc-steps" aria-label="Steps">
-        {STEPS.map((label, i) => (
-          <li key={label} data-on={i === step || undefined} data-done={i < step || undefined}>
-            {i === 3 && token ? token.symbol : label}
-          </li>
-        ))}
-      </ol>
+      <Steps at={STEP_OF[screen.kind]} last={token?.symbol ?? "Token"} />
       {props.notice ? (
         <p className="tc-notice" role="alert">
           {props.notice}
         </p>
       ) : null}
-      <Body {...props} symbol={symbol} />
-      <p className="tc-back">
-        <Link href={tokenPath(mint)}>Packs for {token?.name ?? "this token"}</Link>
-      </p>
+      <Body {...props} symbol={token?.symbol ?? "the token"} />
     </main>
   );
 }
 
-function Body(props: Props & { symbol: string }): ReactNode {
+function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
   const { screen, pack, token, symbol, busy, on, paused, mint } = props;
+  const tokenName = token?.name ?? symbol;
+  const backToToken = (
+    <Link className="tc-text" href={tokenPath(mint)}>
+      Packs for {tokenName}
+    </Link>
+  );
   switch (screen.kind) {
     case "loading":
       return <p className="tc-note">Reading your checkout…</p>;
     case "failed":
       return (
-        <p className="tc-notice" role="alert">
-          {screen.message}
-        </p>
+        <>
+          <p className="tc-notice" role="alert">
+            {screen.message}
+          </p>
+          {backToToken}
+        </>
       );
     case "pay": {
       if (!pack) return <p className="tc-note">Reading the Pack…</p>;
       const cost = BigInt(Math.round(pack.price * 1_000_000));
       return (
         <>
-          <h1 className="tc-title">{pack.name}</h1>
-          <p className="tc-sub">For {token?.name ?? symbol}</p>
+          <header className="tc-head">
+            <h1 className="tc-title">{pack.name}</h1>
+            <p className="tc-sub">For {tokenName}</p>
+          </header>
           <div className="tc-pack">
             <PackArt pack={pack} accent={accentFor(pack.price)} priority="high" sizes="240px" />
           </div>
-          <Rows rows={[["You pay", `${formatUsdc(cost)} USDC`]]} />
-          {props.balance === undefined ? null : (
-            <p className="tc-note">
-              {props.walletName}: {formatUsdc(props.balance)} USDC
-            </p>
-          )}
+          <section className="tc-box">
+            <Rows
+              rows={[
+                { label: "Pack", value: formatCents(cost) },
+                { label: "You pay", value: usdc(cost), strong: true },
+              ]}
+            />
+            {props.balance === undefined ? null : <p className="tc-wallet">Wallet: {usdc(props.balance)}</p>}
+          </section>
           {props.walletName ? (
             <Button variant="primary" sweep onClick={on.pay} disabled={paused}>
               Rip · {formatUsdc(cost)}
@@ -175,39 +218,47 @@ function Body(props: Props & { symbol: string }): ReactNode {
             </Button>
           )}
           {props.swapsLive && props.walletName ? (
-            <Button variant="quiet" size="text" onClick={on.payWithToken} disabled={paused}>
+            <button type="button" className="tc-text" onClick={on.payWithToken} disabled={paused}>
               Pay with another token
-            </Button>
+            </button>
           ) : null}
           <p className="tc-note">
-            {token === undefined || token.mint !== mint || symbol === "USDC"
-              ? "If you sell the Card, its USDC stays in your wallet."
-              : `If you sell the Card, its USDC is swapped into ${symbol}.`}
+            {token && token.symbol !== "USDC"
+              ? `If you sell the Card, its USDC is swapped into ${symbol}.`
+              : "If you sell the Card, its USDC stays in your wallet."}
           </p>
         </>
       );
     }
     case "opening":
       return (
-        <p className="tc-note" aria-live="polite">
-          {props.stillOpening
-            ? "Your Pack is still opening. Your Card shows here once it lands."
-            : "Your Pack is paid for and opening. Your Card shows here in a moment."}
-        </p>
+        <header className="tc-head">
+          <h1 className="tc-title">Opening your Pack</h1>
+          <p className="tc-note" aria-live="polite">
+            {props.stillOpening
+              ? "Your Pack is still opening. Your Card shows here once it lands."
+              : "Your Pack is paid for. Your Card shows here in a moment."}
+          </p>
+        </header>
       );
     case "reveal": {
-      const price = screen.buyback === undefined ? undefined : formatUsdc(screen.buyback);
-      const worth = props.worth;
+      const price = screen.buyback === undefined ? undefined : formatCents(screen.buyback);
+      const worth = props.worth && props.worth.amount !== "0" ? props.worth : undefined;
       return (
         <>
           <h1 className="tc-title">{screen.card.name}</h1>
           <Slab card={screen.card} />
-          <Rows rows={[["Buyback Price", price ?? "reading…"]]} />
-          {worth && worth.amount !== "0" ? (
-            <p className="tc-note" aria-live="polite">
-              About {formatTokenAmount(BigInt(worth.amount), worth.decimals, "down")} {worth.symbol} at
-              CoinGecko's price
-            </p>
+          <div className="tc-price">
+            <span>Buyback Price</span>
+            <strong>{price ?? "…"}</strong>
+          </div>
+          {worth ? (
+            <>
+              <p className="tc-note" aria-live="polite">
+                About {tokenAmount(BigInt(worth.amount), worth.decimals, worth.symbol)} at CoinGecko's price
+              </p>
+              <Credit />
+            </>
           ) : null}
           {screen.canDecide ? (
             <>
@@ -230,7 +281,6 @@ function Body(props: Props & { symbol: string }): ReactNode {
               <p className="tc-note">Selling is final. Keeping makes no sale.</p>
             </>
           ) : null}
-          {worth && worth.amount !== "0" ? <Credit /> : null}
         </>
       );
     }
@@ -245,25 +295,31 @@ function Body(props: Props & { symbol: string }): ReactNode {
         </>
       );
     case "swap": {
-      const sold = formatUsdc(screen.sale);
       const q = props.quote;
       const decimals = token?.decimals ?? 0;
-      const out = (units: bigint) => `${formatTokenAmount(units, decimals, "down")} ${symbol}`;
+      const out = (units: bigint) => tokenAmount(units, decimals, symbol);
       return (
         <>
-          <h1 className="tc-title">Sold for {sold}</h1>
-          <p className="tc-sub">{sold} USDC is in your wallet.</p>
+          <header className="tc-head tc-left">
+            <h1 className="tc-title">
+              Sold for {formatCents(screen.sale)} <Check />
+            </h1>
+            <p className="tc-sub">{usdc(screen.sale)} is in your wallet.</p>
+          </header>
           {props.keptUsdc ? (
-            <p className="tc-note">Your USDC stays in your wallet. You can swap it here later.</p>
+            <p className="tc-note tc-left">Your USDC stays in your wallet. You can swap it here later.</p>
           ) : q ? (
             <section className="tc-box" aria-label={`Swap into ${symbol}`}>
-              <h2>Swap into {symbol}</h2>
+              <h2 className="tc-box-title">Swap into {symbol}</h2>
               <Rows
                 rows={[
-                  ["You swap", `${formatUsdc(q.inAmount)} USDC`],
-                  ["You get about", out(q.outAmount)],
-                  ["At least", out(q.minOut)],
-                  ["Price impact", `${(q.impact * 100).toFixed(1)}%`],
+                  { label: "You swap", value: usdc(q.inAmount) },
+                  { label: "You get about", value: out(q.outAmount) },
+                  { label: "At least", value: out(q.minOut) },
+                  { label: "Price impact", value: `${(q.impact * 100).toFixed(1)}%` },
+                  ...(q.validForSecs === undefined
+                    ? []
+                    : [{ label: "Quote valid", value: `about ${q.validForSecs} s` }]),
                 ]}
               />
             </section>
@@ -299,21 +355,30 @@ function Body(props: Props & { symbol: string }): ReactNode {
     }
     case "swapping":
       return (
-        <>
+        <header className="tc-head tc-left">
           <h1 className="tc-title">Swapping into {symbol}</h1>
           <p className="tc-note" aria-live="polite">
-            Your swap of {formatUsdc(screen.sale)} USDC is on its way. You can close this page: it shows here
-            once it is final.
+            Your {usdc(screen.sale)} is on its way into {symbol}. You can close this page: it shows here once
+            it is final.
           </p>
-        </>
+        </header>
       );
     case "done": {
       const swap = screen.swap;
-      const got = swap ? `${formatTokenAmount(swap.amount, swap.decimals, "down")} ${symbol}` : undefined;
+      const got = swap ? tokenAmount(swap.amount, swap.decimals, symbol) : undefined;
+      const rows: Row[] = [
+        ...(screen.paid
+          ? [{ label: "Pack paid", value: formatCents(screen.paid.amount), link: screen.paid.signature }]
+          : []),
+        { label: "Card sold", value: formatCents(screen.sale), link: screen.saleSignature },
+        ...(swap && got ? [{ label: "Swapped", value: got, link: swap.signature }] : []),
+      ];
       return (
         <>
-          <h1 className="tc-title">{got ?? `${formatUsdc(screen.sale)} USDC`}</h1>
-          <p className="tc-sub">in your wallet</p>
+          <header className="tc-head">
+            <p className="tc-amount">{got ?? usdc(screen.sale)}</p>
+            <p className="tc-sub">in your wallet</p>
+          </header>
           {screen.ending === "no-swaps-here" ? (
             <p className="tc-note">On devnet no sale is swapped: the USDC stays in your wallet.</p>
           ) : null}
@@ -322,24 +387,13 @@ function Body(props: Props & { symbol: string }): ReactNode {
               A swap landed that Kasor is still checking. No new swap is offered meanwhile.
             </p>
           ) : null}
-          <Rows
-            rows={[
-              ["Card sold", formatUsdc(screen.sale)],
-              ...(swap
-                ? ([
-                    [
-                      "Swapped",
-                      <span key="s">
-                        {got} <TxLink signature={swap.signature} />
-                      </span>,
-                    ],
-                  ] as [string, ReactNode][])
-                : []),
-            ]}
-          />
-          <Button variant="primary" href={tokenPath(props.mint)}>
+          <section className="tc-box">
+            <Rows rows={rows} />
+          </section>
+          <Button variant="primary" onClick={on.again}>
             Open another Pack
           </Button>
+          {backToToken}
         </>
       );
     }
@@ -352,6 +406,7 @@ function Body(props: Props & { symbol: string }): ReactNode {
           <Button variant="primary" href={cardPath(screen.card.address)}>
             See your Card
           </Button>
+          {backToToken}
         </>
       );
   }

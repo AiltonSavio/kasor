@@ -27,7 +27,14 @@ const input = (over: Partial<JourneyInput> = {}): JourneyInput => ({
   ...over,
 });
 const sold = (over: Partial<PublicSessionView> = {}) =>
-  session({ state: "sold", card: CARD, sale: { signature: "Sale1", amount: "31000000" }, ...over });
+  session({
+    state: "sold",
+    card: CARD,
+    pack: { code: "pokemon_25", price: "25000000", signature: "Pay1" },
+    sale: { signature: "Sale1", amount: "31000000" },
+    ...over,
+  });
+const receipt = { paid: { amount: 25_000_000n, signature: "Pay1" }, saleSignature: "Sale1" };
 
 describe("which step of Ana's token checkout shows", () => {
   it("shows the Pack to pay for while nothing is paid, and the opening once the payment is in", () => {
@@ -67,6 +74,7 @@ describe("which step of Ana's token checkout shows", () => {
       card: CARD,
       sale: 31_000_000n,
       ending: "usdc",
+      ...receipt,
     });
     expect(journeyScreen(input({ session: sold(), swapsLive: false }))).toMatchObject({
       kind: "done",
@@ -90,6 +98,7 @@ describe("which step of Ana's token checkout shows", () => {
       sale: 31_000_000n,
       ending: "swapped",
       swap: { signature: "Swap1", amount: 1_640_212n, decimals: 5 },
+      ...receipt,
     });
   });
 

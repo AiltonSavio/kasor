@@ -229,6 +229,14 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
           void walletChanged(data, wallet.address);
         });
     },
+    again: () => {
+      setId(undefined);
+      setQuote(undefined);
+      setKeptUsdc(false);
+      setStillOpening(false);
+      setNotice(undefined);
+      router.push(tokenBuyPath(mint, code));
+    },
     keepUsdc: () => {
       setQuote(undefined);
       setKeptUsdc(true);

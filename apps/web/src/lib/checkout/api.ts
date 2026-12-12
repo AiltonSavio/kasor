@@ -70,7 +70,15 @@ export const checkoutApi = {
 /** A swap Kasor issued for a sold token checkout: the transaction to sign and its terms, in base units. */
 export type IssuedSwap = {
   transaction: Uint8Array;
-  quote: { inAmount: bigint; outAmount: bigint; minOut: bigint; validUntil: bigint; impact: number };
+  quote: {
+    inAmount: bigint;
+    outAmount: bigint;
+    minOut: bigint;
+    validUntil: bigint;
+    impact: number;
+    /** About how long the quote can still be sent, when Kasor could read the chain's height. */
+    validForSecs?: number;
+  };
   session: PublicSessionView;
 };
 
@@ -130,6 +138,7 @@ export const tokenCheckoutApi = {
         minOut: BigInt(q.minOut ?? 0),
         validUntil: BigInt(q.validUntil ?? 0),
         impact: Number(q.impact ?? 0),
+        ...(q.validForSecs === undefined ? {} : { validForSecs: Number(q.validForSecs) }),
       },
       session,
     };

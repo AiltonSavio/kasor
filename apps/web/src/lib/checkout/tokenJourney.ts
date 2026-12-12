@@ -19,6 +19,9 @@ export type JourneyScreen =
       sale: bigint;
       ending: JourneyEnding;
       swap?: { signature: string; amount: bigint; decimals: number };
+      /** What the Pack cost and its payment, when the purchase names them. */
+      paid?: { amount: bigint; signature: string | null };
+      saleSignature: string;
     }
   | { kind: "kept"; card: CheckoutCard };
 
@@ -61,7 +64,16 @@ export function journeyScreen({
     case "sold": {
       if (!card || !session.sale) return { kind: "loading" };
       const sale = BigInt(session.sale.amount);
-      const done = (ending: JourneyEnding) => ({ kind: "done" as const, card, sale, ending });
+      const saleSignature = session.sale.signature;
+      const { pack } = session;
+      const done = (ending: JourneyEnding) => ({
+        kind: "done" as const,
+        card,
+        sale,
+        ending,
+        saleSignature,
+        ...(pack?.price ? { paid: { amount: BigInt(pack.price), signature: pack.signature } } : {}),
+      });
       if (session.swap)
         return {
           ...done("swapped"),

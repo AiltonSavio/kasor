@@ -131,7 +131,7 @@ type Answer = {
   code?: string;
   secret?: string;
   transaction?: string;
-  quote?: Record<string, string>;
+  quote?: Record<string, string | number>;
   session: Record<string, unknown>;
 };
 const call = async (on: typeof routes, method: "GET" | "POST", path: string, body?: unknown) => {
@@ -222,6 +222,8 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
       minOut: "40000",
       validUntil: "1000",
       impact: 0.004,
+      // 100 blocks are left on the quote's blockhash, about 0.4 s each.
+      validForSecs: 40,
     });
     expect(typeof reply.body.transaction).toBe("string");
   });

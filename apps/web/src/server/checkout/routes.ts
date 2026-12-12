@@ -151,6 +151,8 @@ const PRICES_OFF = refusal(
   "PRICES_OFF",
   "This token's Packs can't be checked right now. Try again in a minute.",
 );
+/** About how long a number of blocks takes to pass, at Solana's 400 ms slots: what a quote shows as its time left. */
+const secondsOfBlocks = (blocks: bigint) => (blocks > 0n ? Math.floor((Number(blocks) * 400) / 1000) : 0);
 const WRONG_SECRET = refusal(401, "WRONG_SECRET", "This is not the secret this checkout was opened with.");
 /** How many of a wallet's checkouts the recovery list returns. */
 const RECOVERY_LIST = 20;
@@ -598,6 +600,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       issuedAt: now(),
     };
     if (!store.issueSwap(s, terms, now())) return swapQuote(id, secret);
+    const height = await swaps.blockHeight().catch(() => undefined);
     return json(200, {
       transaction: Buffer.from(issued.transaction).toString("base64"),
       quote: {
@@ -606,6 +609,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         minOut: issued.minOut.toString(),
         validUntil: issued.validUntil.toString(),
         impact: issued.impact,
+        ...(height === undefined ? {} : { validForSecs: secondsOfBlocks(issued.validUntil - height) }),
       },
       session: viewOf(await reload(id)),
     });
