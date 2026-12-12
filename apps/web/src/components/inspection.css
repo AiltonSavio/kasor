@@ -117,12 +117,21 @@
 .inspection .action-bar .error {
   grid-column: 1 / -1;
 }
+.inspection .action-bar:not(.with-keep) .two-line {
+  padding-inline: 8px;
+  height: auto;
+}
 .inspection .action-bar:not(.with-keep) .sub {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  overflow: hidden;
+  white-space: normal;
+  line-height: 1.15;
+}
+.held-inspection .cd-figure {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+.held-inspection > strong {
+  overflow-wrap: anywhere;
 }
 .held-inspection.screen {
   text-align: center;

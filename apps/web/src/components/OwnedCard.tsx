@@ -9,10 +9,9 @@ import { packOf } from "@/lib/cardData";
 import type { LimitsRead } from "@/lib/chain";
 import { readWalletPayout } from "@/lib/claimRead";
 import { NETWORK } from "@/lib/config";
-import { capabilitiesRead } from "@/lib/data/capabilities";
 import { cardLoanRead } from "@/lib/data/cards";
-import { walletChanged } from "@/lib/data/client";
-import { loanLimitsRead } from "@/lib/data/limits";
+import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
+import { borrowingAvailableRead, loanLimitsRead } from "@/lib/data/limits";
 import { usePackList } from "@/lib/data/packs";
 import { askOtherTabsToReadPurchases, usePurchases } from "@/lib/data/purchases";
 import { describeError, SalePriceChanged } from "@/lib/errorWords";
@@ -156,7 +155,12 @@ export function OwnedCard({
 
   const [readingTerms, setReadingTerms] = useState(false);
   const hidden = useHidden();
-  const borrowingOff = useQuery(capabilitiesRead()).data?.borrowing === false;
+  const borrowingOff =
+    useQuery({
+      ...borrowingAvailableRead(),
+      staleTime: SHOWN_FOR.yours,
+      refetchInterval: SHOWN_FOR.yoursInBackground,
+    }).data === false;
   const openTicket = async (choice?: TicketSelection, replace = false) => {
     if (!wallet) return openConnect();
     if (readingTerms) return;

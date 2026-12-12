@@ -1,17 +1,14 @@
 "use client";
-
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
-
 import { displayName, titleSize } from "@/lib/cardName";
 import { WINDOW_SECS } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
 import { formatUsdc } from "@/lib/money";
-
 import { formatRange, type Pack } from "@/lib/packs";
 import { pullTier } from "@/lib/pullTier";
 import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
@@ -26,6 +23,7 @@ import { Info } from "./Info";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
+import { useBuybackExpiry } from "./useBuybackExpiry";
 
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
@@ -65,26 +63,7 @@ export function OwnedScreen({
   const terms = useQuery(loanLimitsRead());
   const limits = terms.data;
   const limitsFailed = terms.isError && !limits;
-  const end = reveal.buybackEndsAt?.getTime();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (end === undefined) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const check = () => {
-      clearTimeout(timer);
-      const time = Date.now();
-      setNow(time);
-      if (time < end) timer = setTimeout(check, Math.min(end - time, 2_000_000_000));
-    };
-    check();
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [end]);
-  const expired = end !== undefined && now >= end;
-
+  const { end, expired } = useBuybackExpiry(reveal.buybackEndsAt);
   const name = displayName(reveal.card.name, details?.fullName);
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
   const set = fact("Set")?.value;

@@ -2,10 +2,10 @@
 
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { OpenLoan } from "../src/components/LoanLayout";
+import { FixtureLoan } from "../src/app/dev/FixtureLoan";
 import { OwnedScreen } from "../src/components/OwnedScreen";
-import { openLoanModel } from "../src/lib/loanModel/runner";
-import { CARD, forfeitWorld, IDLE_ACTIONS, PLAYER, worldPorts } from "./fixtures/loan-worlds";
+
+import { forfeitWorld } from "./fixtures/loan-worlds";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
 const reveal = {
@@ -87,14 +87,7 @@ it.each([
   const now = Date.now();
   const world = forfeitWorld(state, now);
   if (!world) throw new Error("Missing Loan fixture");
-  const { ports, clock } = worldPorts(world, now);
-  const model = openLoanModel({ card: CARD, viewer: PLAYER }, ports);
-  model.start();
-  await clock.advance(0);
-  model.stop();
-  const screen = model.get();
-  if (screen.kind !== "open") throw new Error(screen.kind);
-  await act(async () => root.render(<OpenLoan screen={screen} actions={IDLE_ACTIONS} />));
+  await act(async () => root.render(<FixtureLoan world={world} />));
   expect(host.querySelector("h1")?.textContent).toBe(title);
   expect(host.textContent).toMatch(/You owe.*\$30\.30.*Profit/s);
   expect(host.textContent).toContain("Sell Card to repay");

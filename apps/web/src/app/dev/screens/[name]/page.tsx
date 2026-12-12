@@ -4,6 +4,7 @@ const DEV_SIGNATURE =
   "5UJFX1VSSLjxeSSTcEZdnuRgDY8S9BJa6eLRbFZ6oaZ8mMvMbTPA7G6m7M3f1s8S66D4he39WQa8SSGsvibdcV72";
 
 import { address } from "@solana/kit";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { notFound, useRouter } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { App } from "@/components/App";
@@ -60,6 +61,9 @@ import { PLAIN } from "@/lib/attestMessages";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { About } from "@/lib/borrowSession/session";
 import type { CustodyQuote } from "@/lib/cc";
+import { cardDataRead } from "@/lib/data/cards";
+import { newDataClient } from "@/lib/data/client";
+import { loanLimitsRead } from "@/lib/data/limits";
 import { usePackList } from "@/lib/data/packs";
 import { COLLECTOR_TROUBLE } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
@@ -119,6 +123,24 @@ const reveal: Reveal = {
     rarity: "Common",
   },
 };
+
+/** Keep the delivered picture, name and grade together even when the live record changes. */
+const otter = { ...reveal, card: { ...reveal.card, name: "Glimmer Otter", insuredValue: 35 } };
+function InspectionFixture({ children }: { children: ReactNode }) {
+  const [client] = useState(() => {
+    const cache = newDataClient();
+    cache.setQueryData(cardDataRead(otter.card.address).queryKey, () => ({
+      facts: [{ label: "Grade", value: "GEM MT 10", source: "Fixture" }],
+      insuredValue: 35,
+    }));
+    cache.setQueryData(loanLimitsRead().queryKey, {
+      limits: { ...SPEC_LIMITS, maxDrawBps: 9000 },
+      source: "chain",
+    });
+    return cache;
+  });
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 
 const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBLE, GENERIC_FAILURE].reduce(
   (a, b) => (b.length > a.length ? b : a),
@@ -728,20 +750,22 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
 
   if (name === "owned") {
     return (
-      <OwnedScreen
-        reveal={reveal}
-        receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
-        pack={pack}
-        canAct
-        onSell={() => {}}
-        onBorrow={() => {}}
-        onKeep={() => router.push("/cards")}
-        justRipped={new URLSearchParams(window.location.search).has("ripped")}
-      />
+      <InspectionFixture>
+        <OwnedScreen
+          reveal={otter}
+          receipt={{ signature: DEV_SIGNATURE, network: "devnet" }}
+          pack={pack}
+          canAct
+          onSell={() => {}}
+          onBorrow={() => {}}
+          onKeep={() => router.push("/cards")}
+          justRipped={new URLSearchParams(window.location.search).has("ripped")}
+        />
+      </InspectionFixture>
     );
   }
   if (name === "held") {
-    return <HeldCard reveal={reveal} busy={false} onBorrow={() => {}} onTakeBack={() => {}} />;
+    return <HeldCard reveal={otter} busy={false} onBorrow={() => {}} onTakeBack={() => {}} />;
   }
   if (name === "ticket-minimum") {
     return (

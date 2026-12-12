@@ -178,7 +178,15 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => Response.json(url === "/api/packs" ? { packs: [] } : { facts: [] })),
+    vi.fn(async (url: string) =>
+      Response.json(
+        url === "/api/attest/capabilities"
+          ? { borrowing: true }
+          : url === "/api/packs"
+            ? { packs: [] }
+            : { facts: [] },
+      ),
+    ),
   );
   hoisted.signs.length = 0;
   hoisted.toldTabs.length = 0;

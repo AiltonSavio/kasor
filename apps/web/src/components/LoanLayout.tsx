@@ -31,7 +31,7 @@ import { PmWalletPositions } from "./PmWalletPositions";
 import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
-import { TradeStatus, tradeVenue } from "./TradeStatus";
+import { TradeStatus } from "./TradeStatus";
 import type { ExitBusy } from "./useLoanExits";
 
 /** What the Loan screens can start. The Exits hook provides it; a fixture passes one that does nothing. */
@@ -98,7 +98,10 @@ type VenueParts = {
   /** Above the Loan's tiles: the Position's headline, figures and chart. */
   head: ReactNode;
   /** Trades put the debt first; a bet leads with its own tile and puts the debt last, wide. */
-  tiles: { arrangement: "trade" } | { arrangement: "bet"; lead?: ReactNode };
+  tiles:
+    | { arrangement: "position"; venue: View<"practice"> | View<"phoenix"> }
+    | { arrangement: "trade" }
+    | { arrangement: "bet"; lead?: ReactNode };
   /** Below the overdue section: the Venue's own controls. */
   panel?: ReactNode;
   /** The words of a Claim winnings button, when the Venue offers one. */
@@ -161,7 +164,7 @@ function tradeParts({ venue }: { venue: View<"practice"> | View<"phoenix"> }): V
   return {
     glow: venue.mark ? pnlText(venue.mark.pnl).state : undefined,
     head: <TradeHead venue={venue} />,
-    tiles: { arrangement: "trade" },
+    tiles: { arrangement: "position", venue },
   };
 }
 
@@ -260,7 +263,7 @@ export function OpenLoan({
   const isPlayer = screen.viewer === "player";
   const oursAt = becomesOursAt(loan.windowEnd, loan.drawnAt);
   const parts = venueParts({ venue: screen.venue, screen, actions });
-  const trade = tradeVenue(screen.venue);
+
   const offer = (exit: ExitKind) => screen.exits.find((o) => o.exit === exit);
   const shut = (exit: ExitKind) => !offer(exit)?.open || actions.busy !== undefined;
   const claim = offer("claim-winnings");
@@ -333,7 +336,7 @@ export function OpenLoan({
       </p>
     </section>
   ) : null;
-  const extra = (
+  const loanFactsAndWalletNotice = (
     <>
       {facts}
       {!isPlayer ? (
@@ -346,7 +349,24 @@ export function OpenLoan({
       <GlowSlab card={loan.card} url={imageUrl} name={name} state={parts.glow} />
     </CardZoom>
   );
-  if (trade) {
+  const debt = (
+    <div className="stat-row">
+      {parts.tiles.arrangement !== "bet" ? (
+        <>
+          {owedTile(false)}
+          {deadlineTile}
+        </>
+      ) : (
+        <>
+          {parts.tiles.lead}
+          {deadlineTile}
+          {owedTile(true)}
+        </>
+      )}
+    </div>
+  );
+  if (parts.tiles.arrangement === "position") {
+    const trade = parts.tiles.venue;
     const phoenix = trade.key === "phoenix";
     return (
       <main
@@ -361,10 +381,7 @@ export function OpenLoan({
               <span className="sim-tag">{SIMULATED_TAG}</span>
             </p>
           )}
-          <div className="stat-row">
-            {owedTile(false)}
-            {deadlineTile}
-          </div>
+          {debt}
           {overdue}
           {phoenix && exits}
         </section>
@@ -378,7 +395,7 @@ export function OpenLoan({
           <TradeStatus trade={trade.trade} practice={!phoenix} />
           {parts.panel}
         </section>
-        {extra}
+        {loanFactsAndWalletNotice}
         {!phoenix && exits}
       </main>
     );
@@ -396,24 +413,10 @@ export function OpenLoan({
 
           {parts.head}
 
-          <div className="stat-row">
-            {parts.tiles.arrangement === "trade" ? (
-              <>
-                {owedTile(false)}
-                {deadlineTile}
-              </>
-            ) : (
-              <>
-                {parts.tiles.lead}
-                {deadlineTile}
-                {owedTile(true)}
-              </>
-            )}
-          </div>
-
+          {debt}
           {overdue}
           {parts.panel}
-          {extra}
+          {loanFactsAndWalletNotice}
           {exits}
         </div>
       </div>
