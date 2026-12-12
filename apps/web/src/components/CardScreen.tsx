@@ -331,7 +331,9 @@ function CardForViewer({
     lastTrade.current = trade;
   }, [trade, load]);
 
-  const rejectTicket = !restoring && (!viewer || (loaded && (loaded.kind !== "owned" || !loaded.borrowable)));
+  const rejectTicket =
+    query.get("tab") === "seat" ||
+    (!restoring && (!viewer || (loaded && (loaded.kind !== "owned" || !loaded.borrowable))));
   useEffect(() => {
     if (trade && rejectTicket) router.replace(cardPath(card));
   }, [trade, rejectTicket, card, router]);

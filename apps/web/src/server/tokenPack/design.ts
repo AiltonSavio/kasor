@@ -44,6 +44,15 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
       /[✓✔☑✅]|\b(verified|official|kasor)\b/i.test(`${title} ${intro}`.normalize("NFKC"))
     )
       return;
+    const actions = input.actions;
+    if (
+      actions !== undefined &&
+      (!actions ||
+        typeof actions.split !== "boolean" ||
+        typeof actions.borrow !== "boolean" ||
+        typeof actions.ripAgain !== "boolean")
+    )
+      return;
     const links = social.trim() ? social.trim().split(/\s+/) : [];
     if (links.length > 3 || links.some((u) => !socialLink(u))) return;
     const [logo, background, wrapper] = await Promise.all([
@@ -52,6 +61,9 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
       image(input.wrapper),
     ]);
     return {
+      ...(actions && {
+        actions: { split: actions.split, borrow: actions.borrow, ripAgain: actions.ripAgain },
+      }),
       layout,
       mint,
       title: plain(title),

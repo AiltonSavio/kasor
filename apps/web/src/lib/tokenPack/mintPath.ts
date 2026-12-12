@@ -1,4 +1,5 @@
 import { isAddress } from "@solana/kit";
+import type { SplitContext } from "./community";
 export function mintPath(mint: string, pack?: string) {
   const query = new URLSearchParams({ token: mint });
   if (pack) query.set("pack", pack);
@@ -14,4 +15,8 @@ export function mintProblem(query: Record<string, string | string[] | undefined>
       : !isAddress(token)
         ? "That is not a Solana token address."
         : undefined;
+}
+
+export function splitReturn(context: SplitContext, code?: string) {
+  return mintPath(context.mint, code) + (context.source === "button" ? "&source=button" : "");
 }

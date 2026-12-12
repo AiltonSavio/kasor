@@ -168,6 +168,8 @@ export function createPackRoutes(deps: PackRouteDeps) {
         const session = body.checkout;
         if (typeof session !== "string" || !session)
           return json(400, { code: "TOKEN_REQUIRED", error: "Choose a token before opening a Pack." });
+        if ("fundedBy" in body)
+          return json(403, { code: "BORROW_UNAVAILABLE", error: "Borrowing for a new Pack is unavailable." });
         const checkout = deps.checkout?.();
         if (!checkout)
           return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
@@ -180,7 +182,6 @@ export function createPackRoutes(deps: PackRouteDeps) {
           network: body.network,
           attempt: body.attempt,
           holder,
-          fundedBy: body.fundedBy,
         });
         const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
         if (reply.status === 200 && typeof purchase?.id === "string") {

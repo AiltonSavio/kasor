@@ -424,12 +424,12 @@
   overflow-wrap: anywhere;
   padding: 12px 0;
 }
-.token-studio .creator-pack {
+.token-studio :is(.creator-pack, .creator-action) {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.creator-pack input[type="checkbox"] {
+:is(.creator-pack, .creator-action) input[type="checkbox"] {
   width: 20px;
   height: 20px;
   flex-shrink: 0;

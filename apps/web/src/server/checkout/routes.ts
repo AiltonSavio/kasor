@@ -571,6 +571,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
 
   /** Ana's own checkout for a token: her wallet, the token and the Packs offered for it now are fixed at opening. */
   async function openPublic(body: Record<string, unknown>): Promise<Response> {
+    if (
+      Object.keys(body).some((key) => !["wallet", "source", "page", "revision", "destination"].includes(key))
+    )
+      return refuse(refusal(400, "BAD_REQUEST", "This checkout only opens a Pack."));
     if (deps.pagesUnavailable || !deps.tokenPacks) return refuse(CHECKOUT_OFF);
     const { wallet } = body;
     const page = typeof body.page === "string" ? deps.published?.(body.page) : undefined;

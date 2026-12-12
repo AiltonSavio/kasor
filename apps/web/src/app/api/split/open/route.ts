@@ -1,11 +1,42 @@
-// A machine alone does not identify a token page. Existing Splits still use their own address and recovery routes.
-export async function POST(_request: Request) {
-  return Response.json(
-    {
+import { usdcBalance } from "@/lib/chain";
+import { NETWORK } from "@/lib/config";
+import { currentTokenPage } from "@/server/checkout/runtime";
+import { createLimiter, limitMessage } from "@/server/limiter";
+import { openSplitDeps } from "@/server/packSplit/runtime";
+import { tokenSplit } from "@/server/tokenPack/actions";
+import { tokenPackEligibility } from "@/server/tokenPack/runtime";
+import { visitorAddress } from "@/server/visitor";
+
+const perIp = createLimiter({ windowMs: 60000, max: 20 });
+const previews = createLimiter({ windowMs: 60000, max: 60 });
+const perPlayer = createLimiter({ windowMs: 600000, max: 10 });
+const reply = (status: number, body: unknown) =>
+  Response.json(body, { status, headers: { "cache-control": "no-store" } });
+const limited = (seconds: number) =>
+  reply(429, { ok: false, reason: "rate-limited", message: limitMessage(seconds) });
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return reply(400, { ok: false, reason: "bad-request" });
+  const ip = (body.preview === true ? previews : perIp).hit(visitorAddress(request));
+  if (!ip.ok) return limited(ip.retryAfterSecs);
+  if (body.preview !== true && typeof body.player === "string") {
+    const player = perPlayer.hit(body.player);
+    if (!player.ok) return limited(player.retryAfterSecs);
+  }
+  try {
+    const result = await tokenSplit(body, {
+      network: NETWORK,
+      current: currentTokenPage,
+      lane: openSplitDeps,
+      eligible: tokenPackEligibility.openPacks,
+      balance: usdcBalance,
+    });
+    return reply(result.ok ? 200 : 403, result);
+  } catch {
+    return reply(503, {
       ok: false,
-      reason: "token-required",
-      message: "New Splits require a token page that offers Pack Split.",
-    },
-    { status: 403 },
-  );
+      reason: "unavailable",
+      message: "Pack Split is unavailable. Try again later.",
+    });
+  }
 }

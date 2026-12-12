@@ -3,9 +3,10 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { getFillingSplits, getSplit } from "../packSplit/reads";
-import type { SplitSummary } from "../packSplit/types";
+import type { QuestionPrices, SplitSummary } from "../packSplit/types";
 import { splitMissing } from "../packSplit/view";
-import { SHOWN_FOR } from "./client";
+import type { SplitContext } from "../tokenPack/community";
+import { SHOWN_FOR, walletRead } from "./client";
 
 /** A pack's Pack Splits still taking seats. */
 export const fillingSplitsRead = (code: string) =>
@@ -52,4 +53,27 @@ export function useSplit(
   const missing = read.data === null && splitMissing(Date.now() - opened) === "missing";
   const split = read.data ?? (missing ? null : found.current);
   return { split, now: Math.floor((read.dataUpdatedAt || Date.now()) / 1000), refresh: () => read.refetch() };
+}
+
+export function useTokenSplit(context: SplitContext, machine: string, player?: string) {
+  const read = useQuery({
+    queryKey: walletRead(player ?? "", "token-split", context, machine),
+    queryFn: async ({ signal }): Promise<QuestionPrices[]> => {
+      const response = await fetch("/api/split/open", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ context, machine, player, preview: true }),
+        signal,
+        cache: "no-store",
+      });
+      if (!response.ok) return [];
+      const body = await response.json();
+      return body.ok ? body.questions : [];
+    },
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: SHOWN_FOR.fillingSplits,
+  });
+  return read.isError ? [] : read.data;
 }

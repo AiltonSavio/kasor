@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
 import { useTokenPacks } from "@/lib/data/tokenPacks";
 import { formatCents } from "@/lib/money";
-import { type Draft, type Owned, suggestedPayment, type Totals } from "@/lib/tokenPack/community";
+import { actionsOff, type Draft, type Owned, suggestedPayment, type Totals } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
@@ -176,12 +176,19 @@ export function Creator({
 }) {
   const { busy, run, wallet, message, setMessage } = useCreator();
   const [saved, setSaved] = useState(initial);
+  const [actions, setActions] = useState(initial?.draft.actions ?? actionsOff);
   const { data, error } = useTokenPacks(design.mint);
   const save = (action: string) =>
     run<Owned>(
-      { action, id: saved?.id, revision: saved?.revision, draft: { ...design, packs: codes, prefer } },
+      {
+        action,
+        id: saved?.id,
+        revision: saved?.revision,
+        draft: { ...design, packs: codes, prefer, actions },
+      },
       (page) => {
         setSaved(page);
+        setActions(page.draft.actions ?? actionsOff);
         setMessage(
           action === "publish" ? "Published" : action === "save" ? "Draft saved" : "Page unpublished",
         );
@@ -225,6 +232,29 @@ export function Creator({
             Remove unavailable {c}
           </Button>
         ))}
+      <h3>Optional actions</h3>
+      {(
+        [
+          ["split", "Pack Split"],
+          ["borrow", "Borrow"],
+          ["ripAgain", "Rip Again"],
+        ] as const
+      ).map(([key, label]) => (
+        <label className="creator-action" key={key}>
+          <input
+            type="checkbox"
+            checked={actions[key]}
+            disabled={busy}
+            onChange={(e) => setActions({ ...actions, [key]: e.target.checked })}
+          />
+          {label}
+        </label>
+      ))}
+      <p>
+        Pack Split is available on devnet only, when the Pack has seats Kasor can price. Borrow is off on
+        token pages. Your preferences are saved, but Rip Again also needs Borrow and an eligible Card. It
+        never sells a Card.
+      </p>
       <p>Suggested payment · {suggestedPayment(prefer)}. Players choose at checkout.</p>
       <Button size="small" selected={!prefer} onClick={() => setPrefer("")}>
         Suggest USDC

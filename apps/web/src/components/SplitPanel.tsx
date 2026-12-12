@@ -37,6 +37,7 @@ export function SplitPanel({
   filling,
   now,
   payFixture,
+  context,
 }: {
   pack: Pack;
   questions: QuestionPrices[];
@@ -44,6 +45,7 @@ export function SplitPanel({
   now: number;
   /** A fixture screen's wallet balance, limits and Cards, in place of reading them. */
   payFixture?: SplitPayFixture;
+  context?: import("@/lib/tokenPack/community").SplitContext | undefined;
 }) {
   const { wallet, openConnect } = useWallet();
   const router = useRouter();
@@ -56,11 +58,14 @@ export function SplitPanel({
   }>();
   const busy = submitted !== undefined;
   const [payPick, setPayPick] = useState<PaySource | undefined>(payFixture?.picked);
-  const liveYours = useYours(payFixture ? undefined : wallet?.address);
+  const liveYours = useYours(context || payFixture ? undefined : wallet?.address);
   const yoursRead = payFixture
     ? { ...liveYours, yours: payFixture.held ? { held: payFixture.held } : undefined }
     : liveYours;
-  const limitsRead = useQuery({ ...loanLimitsRead(), enabled: !payFixture && wallet !== undefined });
+  const limitsRead = useQuery({
+    ...loanLimitsRead(),
+    enabled: !context && !payFixture && wallet !== undefined,
+  });
   const limits: Limits | undefined = payFixture?.limits ?? limitsRead.data?.limits;
   const limitsFailed = limitsRead.isError;
   const loadLimits = () => void limitsRead.refetch();
@@ -85,16 +90,17 @@ export function SplitPanel({
   const pick = offer.answers[picked];
   const price = pick ? BigInt(pick.price) : 0n;
   const short = balance !== undefined && balance < price ? price - balance : undefined;
-  const pay = limits
-    ? payOptions({
-        balance,
-        price,
-        cards: yoursRead.yours?.held ?? [],
-        limits,
-        picked: payPick,
-        now: BigInt(now),
-      })
-    : undefined;
+  const pay =
+    !context && limits
+      ? payOptions({
+          balance,
+          price,
+          cards: yoursRead.yours?.held ?? [],
+          limits,
+          picked: payPick,
+          now: BigInt(now),
+        })
+      : undefined;
   const chosenCard = pay?.chosen.kind === "card" ? pay.chosen.card : undefined;
   const borrowWith = pay?.cards.find((c) => c.reveal.card.address === chosenCard);
   const seat =
@@ -111,6 +117,7 @@ export function SplitPanel({
       if (offer.kind === "join") await joinSplitWithWallet(wallet, offer.split, picked);
       else
         split = await openSplitWithWallet(wallet, {
+          ...(context && { context, price: pick.price }),
           machine: pack.code,
           question: question.id,
           answer: picked,
@@ -172,7 +179,7 @@ export function SplitPanel({
           </button>
         ))}
       </fieldset>
-      {wallet ? (
+      {wallet && !context ? (
         <PayWith
           pay={pay}
           balance={balance}
@@ -198,7 +205,7 @@ export function SplitPanel({
           {error}
         </p>
       ) : null}
-      {wallet && pick && !borrowWith ? (
+      {!context && wallet && pick && !borrowWith ? (
         <PayWithToken
           wallet={wallet}
           offer={offer}
@@ -248,7 +255,7 @@ export function SplitPanel({
         <Button
           variant="primary"
           className="split-take"
-          disabled={!pick || busy}
+          disabled={!pick || busy || (!!context && balance === undefined)}
           pending={busy}
           onClick={() => void take()}
         >

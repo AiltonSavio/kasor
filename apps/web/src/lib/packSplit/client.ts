@@ -13,7 +13,14 @@ import { joinInstruction } from "./tokenSeat";
 import type { SplitQuestionId, SplitSummary } from "./types";
 
 /** `label`: the answer as the Player saw it in the price list. */
-export type NewSplitInput = { machine: string; question: SplitQuestionId; answer: number; label?: string };
+export type NewSplitInput = {
+  context?: import("../tokenPack/community").SplitContext;
+  price?: string;
+  machine: string;
+  question: SplitQuestionId;
+  answer: number;
+  label?: string;
+};
 
 export const ANSWERS_CHANGED =
   "This question's answers changed since you chose, as the pack's stock was read again. Nothing was paid: choose again.";
@@ -31,6 +38,7 @@ export async function prepareOpenSplit(wallet: AppWallet, input: NewSplitInput):
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       player: wallet.address,
+      context: input.context,
       machine: input.machine,
       question: input.question,
       answer: input.answer,
@@ -50,6 +58,8 @@ export async function prepareOpenSplit(wallet: AppWallet, input: NewSplitInput):
   if (input.label !== undefined && reply.answers[input.answer] !== input.label)
     throw new Error(ANSWERS_CHANGED);
   const price = reply.prices[input.answer];
+  if (input.price !== undefined && price !== input.price)
+    throw new Error("The seat price changed. Choose again.");
   if (price === undefined) throw new Error("The split could not be opened.");
   return {
     transaction: reply.transaction,

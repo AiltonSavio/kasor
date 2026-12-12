@@ -482,3 +482,25 @@ it("keeps an approved selection across a failed refresh, then drops it on a conf
     client.clear();
   }
 });
+
+it("only explicit creator switches survive publication, and reset clears them", async () => {
+  const { act, service } = fixture();
+  const actions = { split: true, borrow: false, ripAgain: true };
+  expect(
+    (await act({ action: "publish", draft: { ...draft, actions: { ...actions, split: "true" } } })).status,
+  ).toBe(400);
+  const { id, revision } = await (await act({ action: "publish", draft: { ...draft, actions } })).json();
+  expect(service.current(draft.mint)?.draft.actions).toEqual(actions);
+  const reset = await (await act({ action: "unpublish", id, revision })).json();
+  expect(reset.draft.actions).toBeUndefined();
+  expect(service.current(draft.mint)).toBeUndefined();
+});
+
+it("keeps dormant financing choices private while lending is disabled", async () => {
+  const { act, service } = fixture();
+  const actions = { split: true, borrow: true, ripAgain: true };
+  const { id } = await (await act({ action: "publish", draft: { ...draft, actions } })).json();
+  const page = await service.handle(new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}`));
+  expect((await page.json()).draft.actions).toEqual({ split: true, borrow: false, ripAgain: false });
+  expect((await (await act({ action: "read", id })).json()).draft.actions).toEqual(actions);
+});

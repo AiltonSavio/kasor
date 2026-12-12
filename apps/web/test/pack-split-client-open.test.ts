@@ -47,3 +47,24 @@ describe("opening a split the Player chose from the price list", () => {
     await expect(prepareOpenSplit(wallet, input)).rejects.toThrow(ANSWERS_CHANGED);
   });
 });
+
+it("sends the exact page revision and stops before signing a repriced seat", async () => {
+  serverSigns(RARITY);
+  const context = {
+    mint: "11111111111111111111111111111111",
+    page: "a".repeat(32),
+    network: "devnet",
+    revision: 4,
+    source: "page",
+  } as const;
+  await expect(
+    prepareOpenSplit(wallet, {
+      context,
+      price: "10000000",
+      machine: "eipokemon_50",
+      question: "rarity",
+      answer: 1,
+    }),
+  ).rejects.toThrow("price");
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body)).context).toEqual(context);
+});

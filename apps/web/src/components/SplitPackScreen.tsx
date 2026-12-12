@@ -3,13 +3,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { hexToRgb } from "@/lib/carousel";
-import { useSplitQuestions } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
-import { useFillingSplits } from "@/lib/data/splits";
+import { useFillingSplits, useTokenSplit } from "@/lib/data/splits";
 import type { QuestionPrices, SplitSummary } from "@/lib/packSplit/types";
 import { formatWait } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { packPath, splitPath } from "@/lib/routes";
+import type { SplitContext } from "@/lib/tokenPack/community";
+import { splitReturn } from "@/lib/tokenPack/mintPath";
 import { Button } from "./Button";
 import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
@@ -19,33 +20,56 @@ import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
 import { VaultStage } from "./VaultStage";
+import { useWallet } from "./WalletContext";
 
-export function SplitPackScreen({ code }: { code: string }) {
+export function SplitPackScreen({ code, context }: { code: string; context: SplitContext }) {
   const { packs, failed } = usePackList();
   const pack = packs ? (packs.find((p) => p.code === code) ?? null) : failed ? null : undefined;
-  const questions = useSplitQuestions(code);
+  const { wallet } = useWallet();
+  const questions = useTokenSplit(context, code, wallet?.address);
+  const back = splitReturn(context, code);
   const { filling, now } = useFillingSplits(code);
 
   return (
-    <SplitPackFrame code={code}>
+    <SplitPackFrame code={code} back={back}>
       {pack === null || questions?.length === 0 ? (
         <>
           <p className="packs-empty">This pack can't be split right now.</p>
-          <Button href={packPath(code)}>Back to the pack</Button>
+          <Button href={back}>Back to the pack</Button>
         </>
       ) : (
-        <SplitPackView pack={pack} questions={questions} filling={filling} now={now} />
+        <SplitPackView
+          context={context}
+          pack={pack}
+          questions={questions}
+          filling={filling.filter(
+            (s) =>
+              s.context?.mint === context.mint &&
+              s.context.page === context.page &&
+              s.context.revision === context.revision &&
+              s.context.network === context.network,
+          )}
+          now={now}
+        />
       )}
     </SplitPackFrame>
   );
 }
 
-export function SplitPackFrame({ code, children }: { code: string; children: ReactNode }) {
+export function SplitPackFrame({
+  code,
+  back,
+  children,
+}: {
+  back?: string;
+  code: string;
+  children: ReactNode;
+}) {
   return (
     <div className="page pack-page split-pack-page">
       <SiteHeader />
       <div className="pack-page-bar">
-        <IntentLink href={packPath(code)} className="back-arrow" aria-label="Back to the pack">
+        <IntentLink href={back ?? packPath(code)} className="back-arrow" aria-label="Back to the pack">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
@@ -62,12 +86,14 @@ export function SplitPackView({
   filling,
   now,
   payFixture,
+  context,
 }: {
   pack: Pack | undefined;
   questions: QuestionPrices[] | undefined;
   filling: SplitSummary[];
   now: number;
   payFixture?: SplitPayFixture;
+  context?: SplitContext;
 }) {
   return (
     <>
@@ -95,7 +121,14 @@ export function SplitPackView({
         <FillingRows splits={filling} now={now} />
       </div>
       {pack && questions ? (
-        <SplitPanel pack={pack} questions={questions} filling={filling} now={now} payFixture={payFixture} />
+        <SplitPanel
+          context={context}
+          pack={pack}
+          questions={questions}
+          filling={filling}
+          now={now}
+          payFixture={payFixture}
+        />
       ) : (
         <SplitPanelSkeleton />
       )}

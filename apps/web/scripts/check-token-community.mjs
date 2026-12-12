@@ -289,6 +289,34 @@ try {
     );
   } else {
     let revision = published.revision;
+    if (process.env.CHECK_SPLIT === "1") {
+      // A separate minute for another round of signed edits and visits from this loopback address.
+      await new Promise((resolve) => setTimeout(resolve, 61000));
+      assert.deepEqual(published.draft.actions, { split: false, borrow: false, ripAgain: false });
+      await js(`[...document.querySelectorAll("label")].find(el=>el.textContent.trim()==="Pack Split").click()`);
+      await click("Publish changes");
+      await expectPage(tab, 'document.body.innerText.includes("Published")');
+      const enabled = await current();
+      assert.equal(enabled.revision, ++revision);
+      assert.deepEqual(enabled.draft.actions, { split: true, borrow: false, ripAgain: false });
+      for (const [width,height] of [[360,640],[390,844],[1440,900]]) {
+        const reader = await openTab(member.cdpUrl, "about:blank");
+        await reader.send("Emulation.setDeviceMetricsOverride", {width,height,mobile:width<500,deviceScaleFactor:1});
+        await reader.send("Page.navigate",{url:href+"&source=button"});
+        const link = `document.querySelector('a[href*="/split?"]')`;
+        await expectPage(reader,link);
+        assert.doesNotMatch((await reader.read()).text,/Borrow|Rip Again/i);
+        await reader.js(link+".click()");
+        await expectPage(reader,'document.querySelector(".split-question")');
+        assert.doesNotMatch((await reader.read()).text,/Borrow|Rip Again/i);
+        assert(await reader.js("document.documentElement.scrollWidth<=innerWidth+1"));
+        await reader.js('document.querySelector(".back-arrow").click()');
+        await expectPage(reader,'document.querySelector("a.rip")');
+        assert.equal(await reader.js("location.href"),href+"&pack="+pack.code+"&source=button");
+        await reader.close();
+        console.log("PASS Split only and return to same mint, Pack and source",width);
+      }
+    }
     for (const layout of ["Gallery", "Compare", "Showcase"]) {
       await js(
         `(()=>{const select=[...document.querySelectorAll("select")].find(el=>el.querySelector('option[value="Gallery"]'));select.value="${layout}";select.dispatchEvent(new Event("change",{bubbles:true}))})()`,

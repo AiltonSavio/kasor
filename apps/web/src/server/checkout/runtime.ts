@@ -254,3 +254,8 @@ export async function handleCheckout(request: Request): Promise<Response> {
     }).handle(request);
   return running.routes.handle(request);
 }
+
+export function currentTokenPage(mint: string) {
+  checkoutRoutes();
+  return slot[KEY]?.community?.current(mint);
+}

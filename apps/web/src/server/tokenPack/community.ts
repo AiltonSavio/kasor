@@ -8,6 +8,7 @@ import { createLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
 import { authority } from "./authority";
 import { socialArt, validateDraft } from "./design";
+import { pageActions, tokenPageAvailability } from "./pageActions";
 import { type Delivery, report } from "./report";
 
 type Deps = {
@@ -91,6 +92,8 @@ export function openCommunity(deps: Deps) {
         return invalid();
       const page = mint ? current(mint) : published(url.searchParams.get("id") ?? "");
       if (!page) return reply({ error: "This page is unpublished or disabled." }, 404);
+      if (page.draft.actions)
+        page.draft.actions = pageActions(page.draft.actions, tokenPageAvailability(network));
       if (url.searchParams.get("social") === "1") {
         const art = await socialArt(page.draft);
         if (published(page.id)?.revision !== page.revision) return changed();
@@ -244,7 +247,7 @@ export function openCommunity(deps: Deps) {
         // A reset retires the design. Keep only the fact that this ID was shared.
         const edit = db
           .prepare(
-            "UPDATE pages SET live=NULL,draft=json_set(draft,'$.linked',json('true')),revision=revision+1 WHERE id=? AND revision=?",
+            "UPDATE pages SET live=NULL,draft=json_set(json_remove(draft,'$.actions'),'$.linked',json('true')),revision=revision+1 WHERE id=? AND revision=?",
           )
           .run(id, revision);
         return edit.changes ? owned(find(id) as Page) : changed();

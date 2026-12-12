@@ -105,3 +105,27 @@ it("returns a losing Player to discovery without offering another standalone Spl
   expect(node.textContent).toContain("Not this time");
   expect(node.querySelector('a[href="/"]')?.textContent).toContain("Find a token");
 });
+
+it("keeps the original token return on refund and closed receipts without offering a new Loan", async () => {
+  const context = {
+    network: "devnet",
+    page: "c".repeat(32),
+    mint: CARLA,
+    revision: 2,
+    source: "button",
+  } as const;
+  for (const state of ["Refunding", "Closed"] as const) {
+    split = gradeSplit({
+      context,
+      state,
+      machine: "pokemon_25",
+      answers: split.answers.map((a, i) => (i === 1 ? { ...a, holder: CARLA } : a)),
+      ...(state === "Closed" ? { outcome: { answer: 1, card: CARLA } } : {}),
+    });
+    await act(async () => root.render(<SplitPage split={split.address} />));
+    expect(node.textContent).not.toContain("Borrow");
+    expect(
+      node.querySelector(`a[href="/?token=${CARLA}&pack=pokemon_25&source=button"]`)?.textContent,
+    ).toContain("Back to Packs");
+  }
+});

@@ -25,6 +25,7 @@ import { accentFor, type Pack } from "@/lib/packs";
 import { tierOf, tierStyle } from "@/lib/rarity";
 import { cardPath, HOME } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
+import { splitReturn } from "@/lib/tokenPack/mintPath";
 import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
@@ -112,9 +113,11 @@ export function SplitPage({ split: address }: { split: string }) {
     } catch {}
   }
 
+  const back = split.context ? splitReturn(split.context, machine) : undefined;
   if (screen.card !== undefined && screen.winner !== undefined) {
     return (
       <SplitResult
+        back={back}
         split={address}
         machine={machine}
         rarity={split.outcome?.rarity}
@@ -131,6 +134,7 @@ export function SplitPage({ split: address }: { split: string }) {
     );
   }
   const running = {
+    back,
     screen,
     pack,
     error,
@@ -228,6 +232,7 @@ export function SplitRunningWithToken({
 }
 
 export function SplitRunning({
+  back,
   screen,
   pack,
   error,
@@ -239,6 +244,7 @@ export function SplitRunning({
   onInvite,
   onConnect,
 }: {
+  back?: string | undefined;
   screen: SplitScreen;
   pack: Pack | undefined;
   error: string | undefined;
@@ -269,6 +275,11 @@ export function SplitRunning({
   return (
     <SplitShell kind="running">
       <div className="split-head">
+        {back && (
+          <Button size="compact" href={back}>
+            Back to Packs
+          </Button>
+        )}
         {pack ? <p className="split-pack-name">{pack.name}</p> : null}
         <h1 className="split-title">{screen.title}</h1>
         <div className="split-status" aria-live="polite">
@@ -341,6 +352,7 @@ export function SplitRunning({
 }
 
 export function SplitResult({
+  back,
   split,
   rarity,
   machine,
@@ -354,6 +366,7 @@ export function SplitResult({
   split: string;
   rarity?: string;
   machine: string | undefined;
+  back?: string | undefined;
   screen: SplitScreen & { card: string; winner: number };
   pack: Pack | undefined;
   card: CardInfo | undefined;
@@ -401,14 +414,17 @@ export function SplitResult({
         <h1 className="split-verdict">{verdict}</h1>
         {card ? <p className="split-card-name">{card.name}</p> : null}
         <div className="split-actions">
+          {back && <Button href={back}>Back to Packs</Button>}
           {screen.stage === "won" ? (
             <>
-              <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
-                Borrow against it
-              </Button>
+              {!back && (
+                <Button variant="primary" href={`${cardPath(screen.card)}/trade`}>
+                  Borrow against it
+                </Button>
+              )}
               <Button href={cardPath(screen.card)}>See your Card</Button>
             </>
-          ) : machine ? (
+          ) : machine && !back ? (
             <Button variant="primary" href={HOME}>
               Find a token
             </Button>

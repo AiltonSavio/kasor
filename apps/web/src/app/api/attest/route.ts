@@ -33,6 +33,16 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  if (input.split !== undefined)
+    return Response.json(
+      {
+        ok: false,
+        kind: "refused",
+        reason: "split-unavailable",
+        message: "Borrowing for a Split seat is unavailable.",
+      },
+      { status: 422 },
+    );
   if (input.swap && hiddenFrom(request).includes("predictions")) {
     return Response.json(
       {

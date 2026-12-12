@@ -1,5 +1,6 @@
 import type { SplitStandard } from "@kasor/sdk";
 import type { Pack } from "@/lib/packs";
+import type { SplitContext } from "@/lib/tokenPack/community";
 
 export const SPLIT_QUESTION_IDS = [
   "rarity",
@@ -33,6 +34,7 @@ export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "
 export type SeatedSplit = { split: SplitSummary; pack?: Pack | undefined };
 
 export type SplitSummary = {
+  context?: SplitContext;
   address: string;
   id: string;
   state: SplitStateName | "Closed";

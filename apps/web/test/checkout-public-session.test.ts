@@ -665,3 +665,35 @@ it("pauses new reservations during a page store outage and still permits Keep", 
       .state,
   ).toBe("kept");
 });
+
+it("a public checkout cannot request financing or a Split even with a valid mint", async () => {
+  for (const action of ["borrow", "ripAgain", "split"]) {
+    expect(
+      (await call("POST", "/api/checkout/sessions", { destination: FROG, wallet: ANA, action })).status,
+    ).toBe(400);
+  }
+});
+
+it("a reserved payment finishes through reset and the same receipt survives Keep", async () => {
+  let live = true;
+  const page = "a".repeat(32);
+  routes = createCheckoutRoutes({
+    ...depsOf(),
+    published: () => (live ? { revision: 4, mint: FROG, packs: ["pokemon_25"] } : undefined),
+  });
+  const { body } = await call("POST", "/api/checkout/sessions", {
+    wallet: ANA,
+    page,
+    source: "page",
+    revision: 4,
+  });
+  const id = String(body.session.id);
+  expect(await reserve(id, "pokemon_25", "reserved")).toBeUndefined();
+  w.purchases.set("reserved", purchase({ payment: "accepted", hold: "used", signature: "Pay" }));
+  live = false;
+  expect((await read(id)).state).toBe("opened");
+  w.purchases.set("reserved", purchase({ payment: "paid", hold: "used", signature: "Pay", card: delivered }));
+  expect(await read(id)).toMatchObject({ state: "revealed", card: delivered });
+  await call("POST", `/api/checkout/sessions/${id}/keep`, { secret: body.secret });
+  expect(await read(id)).toMatchObject({ state: "kept", pack: { signature: "Pay" }, card: delivered });
+});

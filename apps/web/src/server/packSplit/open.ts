@@ -22,6 +22,7 @@ import {
 } from "@solana/kit";
 import type { QuestionPrices } from "@/lib/packSplit/types";
 import type { Pack } from "@/lib/packs";
+import type { SplitContext } from "@/lib/tokenPack/community";
 import { ANSWER_RULES, DECIDES_RULES } from "./answers";
 import {
   isAttested,
@@ -51,6 +52,7 @@ const MAX_ANSWERS = 6;
 export const MIN_HANDOVER_SHARE = 0.98;
 
 export type SplitRecord = {
+  context?: SplitContext;
   splitId: string;
   split: string;
   question: string;
@@ -112,7 +114,16 @@ export type SplitOnChain = {
   questionKind: number;
 };
 
+// Keep the existing question format so an older runner can settle these records too.
+function pageStamp({ network, mint, page, revision, source }: SplitContext) {
+  return `|page=${sha256(JSON.stringify([network, mint, page, revision, source])).toString("hex")}`;
+}
+
 export function recordMatches(record: SplitRecord, split: SplitOnChain): boolean {
+  if (
+    record.context ? !record.snapshot.endsWith(pageStamp(record.context)) : record.snapshot.includes("|page=")
+  )
+    return false;
   if (!DECIDES_RULES.includes(record.rules) || !DECIDED.includes(record.questionId)) return false;
   const cut = stockQuestion(record.questionId)?.answers.kind === "cut";
   if (cut !== (record.cuts !== undefined)) return false;
@@ -185,7 +196,11 @@ export async function offeredQuestions(code: string, deps: OpenSplitDeps): Promi
   });
 }
 
-export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Promise<OpenSplitReply> {
+export async function openSplit(
+  input: OpenSplitInput,
+  deps: OpenSplitDeps,
+  reservation?: { context: SplitContext; balance: bigint; current: () => boolean },
+): Promise<OpenSplitReply> {
   if (!asked(input.question, input.machine)) return refuse("no-such-question", "This question is not asked.");
   if (input.player === deps.server.address) return refuse("player-is-server", "The server cannot play.");
   const target = await splittable(input.machine, deps);
@@ -194,12 +209,15 @@ export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Pro
 
   const offered = offeredQuestion(input.question, machine, pot, await sources(machine, deps));
   if (!offered) return refuse("question-not-offered", "This question cannot be priced on this pack.");
-  const { prices, snapshot, cuts } = offered;
+  const { prices, cuts } = offered;
+  const snapshot = offered.snapshot + (reservation ? pageStamp(reservation.context) : "");
   const question = splitQuestion(input.question, machine, cuts);
   if (!Number.isInteger(input.answer) || input.answer < 0 || input.answer >= prices.length) {
     return refuse("no-such-answer", "This question has no such answer.");
   }
 
+  if (reservation && reservation.balance < prices[input.answer])
+    return refuse("balance", "You need more USDC for this seat.");
   const splitId = target.nextSplitId;
   const questionHash = hashOfQuestion(ANSWER_RULES, question.id, splitId, input.player, snapshot, cuts);
   const [split] = await findSplitPda({ splitId });
@@ -232,7 +250,10 @@ export async function openSplit(input: OpenSplitInput, deps: OpenSplitDeps): Pro
   const signed = await partiallySignTransaction([deps.server.keyPair], unsigned);
 
   const priceText = prices.map(String);
+  if (reservation && !reservation.current())
+    return refuse("page-changed", "This page changed. Open it again.");
   await deps.putRecord({
+    ...(reservation && { context: reservation.context }),
     splitId: splitId.toString(),
     split,
     question: questionHash.toString("hex"),

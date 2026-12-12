@@ -1,7 +1,10 @@
 import type { Finish } from "@/app/token-pack/preview/theme";
 export const layouts = ["Default", "Gallery", "Compare", "Showcase"] as const;
 export type Layout = (typeof layouts)[number];
+export type CreatorActions = { split: boolean; borrow: boolean; ripAgain: boolean };
+export const actionsOff: CreatorActions = { split: false, borrow: false, ripAgain: false };
 export type Draft = {
+  actions?: CreatorActions;
   layout?: Layout;
   mint: string;
   title: string;
@@ -36,3 +39,10 @@ export const communityPath = (id: string) => `/token-pack/${id}`;
 export const pageApi = "/api/checkout/pages";
 
 export const suggestedPayment = (prefer: string) => (prefer ? "Community token where supported" : "USDC");
+export type SplitContext = {
+  network: "devnet" | "mainnet";
+  mint: string;
+  page: string;
+  revision: number;
+  source: Source;
+};

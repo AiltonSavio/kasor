@@ -529,3 +529,18 @@ describe("reading purchases", () => {
     });
   });
 });
+
+it("a valid checkout cannot add a Loan to an ordinary Rip", async () => {
+  const { routes, calls } = setup({ checkout: accepted });
+  const res = await routes.cc(
+    "generatePack",
+    post({
+      checkout: session,
+      playerAddress: "Ana",
+      packType: "pokemon_25",
+      fundedBy: { card: "So11111111111111111111111111111111111111112", loanNumber: "1" },
+    }),
+  );
+  expect(res.status).toBe(403);
+  expect(calls).toEqual([]);
+});

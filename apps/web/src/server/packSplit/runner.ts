@@ -1,5 +1,6 @@
 import type { SplitCard } from "@kasor/sdk";
 import { CcError, type CustodyQuote, parseCustodyQuote } from "@/lib/cc";
+import type { SplitContext } from "@/lib/tokenPack/community";
 import { checkDelivery } from "../purchases/delivery";
 import type { CcAnswer, PurchaseDeps } from "../purchases/service";
 import { readOpenAnswer } from "../purchases/service";
@@ -10,6 +11,7 @@ import { answerOf, decidableFrom, stockQuestion } from "./questions";
 export type SplitStateName = "Open" | "Full" | "Paid" | "Done" | "Refunding" | "Reimbursed" | "Cancelled";
 
 export type SplitView = {
+  context?: SplitContext;
   address: string;
   id: bigint;
   state: SplitStateName;
