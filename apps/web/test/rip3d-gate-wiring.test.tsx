@@ -95,6 +95,21 @@ describe("the rip screen and its scene's payment gate", () => {
     expect(skip()?.disabled).toBe(false);
   });
 
+  it("honours Skip during a cold study load and waits for the delivered Card", async () => {
+    const onHandOver = vi.fn();
+    const opening = props({ stage: "opening", study: () => new Promise(() => {}), onHandOver });
+    await render(opening);
+    act(() => skip()?.click());
+    expect(host.querySelector(".rip3d canvas")).toBeNull();
+    expect(onHandOver).not.toHaveBeenCalled();
+    await render({
+      ...opening,
+      stage: "delivered",
+      card: { name: "Otter", imageUrl: "/otter.webp", details: [] },
+    });
+    await vi.waitFor(() => expect(onHandOver).toHaveBeenCalledTimes(1));
+  });
+
   it("takes the focus when it opens, so Enter and Space reach the rip and not the page behind", async () => {
     await render(props({ stage: "paying" }));
     expect(document.activeElement).toBe(host.querySelector(".rip3d"));

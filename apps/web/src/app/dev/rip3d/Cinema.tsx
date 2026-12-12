@@ -34,7 +34,9 @@ export default function Cinema({ initial, run, finished, replay, rip }: Props) {
           </Button>
         ))}
       </nav>
-      {!finished && <Rip3D key={run} {...rip} study={choice === "current" ? undefined : direct(choice)} />}
+      {!finished && (
+        <Rip3D key={run} {...rip} study={choice === "current" ? async () => undefined : direct(choice)} />
+      )}
     </div>
   );
 }

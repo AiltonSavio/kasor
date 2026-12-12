@@ -89,7 +89,7 @@ export type Rip3DProps = {
   forceNoWebgl?: boolean;
   stats?: FrameStats;
   manual?: boolean;
-  study?: () => Promise<import("./rip-scene").SceneStudy>;
+  study?: () => Promise<import("./rip-scene").SceneStudy | undefined>;
 };
 
 type Mode = "3d" | "fade";
@@ -641,6 +641,7 @@ export function Rip3D(p: Rip3DProps) {
             className="rip3d-skip"
             disabled={paying}
             onClick={() => {
+              if (p.study && mode === "3d" && !stage.scene) return setMode("fade");
               skip.current();
               if (mode === "fade" && cardReady) {
                 handOver();
