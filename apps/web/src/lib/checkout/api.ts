@@ -125,6 +125,7 @@ export const tokenCheckoutApi = {
     return { pending: a.status === 202, session: publicOf(a) };
   },
   keep: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep`, { secret })),
+  keepUsdc: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep-usdc`, { secret })),
   swapQuote: async (id: string, secret: string): Promise<IssuedSwap> => {
     const a = await publicCall(`/${id}/swap-quote`, { secret });
     const session = publicOf(a);

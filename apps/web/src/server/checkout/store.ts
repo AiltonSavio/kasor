@@ -81,6 +81,8 @@ export type PublicSession = SessionBase & {
   page: { id: string; revision: number } | null;
   /** SHA-256 (hex) of the secret the opener holds; Keep and swaps need the secret. */
   secretHash: string;
+  /** When the Player chose to keep the sale's USDC: no longer listed as waiting, and a swap can still be asked for. */
+  usdcKeptAt: number | null;
 };
 
 /** One checkout session as stored. What the purchase did is not copied here: it is read from the purchase record. */
@@ -137,6 +139,7 @@ CREATE TABLE ${name} (
   pending_swap_bytes TEXT,
   swap_unverified TEXT,
   secret_hash TEXT,
+  usdc_kept_at INTEGER,
   CHECK ((kind = 'app') = (secret_hash IS NULL)),
   CHECK ((kind = 'app') = (app IS NOT NULL AND return_url IS NOT NULL AND source = 'app' AND wallet IS NULL)),
   CHECK (kind = 'app' OR (app IS NULL AND return_url IS NULL AND reference IS NULL AND claimed_at IS NULL
@@ -270,6 +273,7 @@ function toSession(r: Row): StoredSession {
       source: r.source as PublicSource,
       page: r.page_id === null ? null : { id: String(r.page_id), revision: Number(r.page_revision) },
       secretHash: String(r.secret_hash),
+      usdcKeptAt: num(r.usdc_kept_at),
     };
   return {
     ...base,
@@ -477,6 +481,15 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       );
     },
     /** Forgets a pending sale the chain refused or let expire. */
+    /** Records that the Player keeps a sold checkout's USDC, while no swap of it was recorded. */
+    usdcKept(s: StoredSession, now: number): boolean {
+      return change(
+        s,
+        "usdc_kept_at = ?, updated_at = ?",
+        [now, now],
+        "kind = 'public' AND ended = 'sold' AND swap_signature IS NULL AND usdc_kept_at IS NULL",
+      );
+    },
     saleNotLanded(s: StoredSession, now: number): boolean {
       return change(s, "pending_sale = NULL, pending_sale_valid_until = NULL, updated_at = ?", [now]);
     },

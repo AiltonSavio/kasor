@@ -135,6 +135,7 @@ type Answer = {
   transaction?: string;
   quote?: Record<string, string | number>;
   session: Record<string, unknown>;
+  sessions?: { id: string }[];
 };
 const call = async (on: typeof routes, method: "GET" | "POST", path: string, body?: unknown) => {
   const response = await on.handle(
@@ -344,5 +345,36 @@ describe("settling the swap from the finalized chain", () => {
     const signature = await sent(id, secret);
     w.attempts.set(signature, "landed");
     expect(await read(id)).toMatchObject({ swapPending: signature });
+  });
+
+  it("keeps Ana's choice of USDC: Your Cards stops listing it, and the swap can still be asked for later", async () => {
+    const { id, secret } = await sold();
+    const keepUsdc = (secret?: string) =>
+      call(routes, "POST", `/api/checkout/sessions/${id}/keep-usdc`, { secret });
+    const listed = async () =>
+      (
+        (await call(routes, "GET", `/api/checkout/sessions?wallet=${ana.address}`)).body.sessions as {
+          id: string;
+        }[]
+      ).map((x) => x.id);
+    expect(await listed()).toEqual([id]);
+    expect(await keepUsdc()).toMatchObject({ status: 401, body: { code: "WRONG_SECRET" } });
+    expect(await keepUsdc(secret)).toMatchObject({
+      status: 200,
+      body: { session: { state: "sold", usdcKept: true } },
+    });
+    expect(await read(id)).toMatchObject({ usdcKept: true });
+    expect(await listed()).toEqual([]);
+    expect((await quote(id, secret)).status).toBe(200);
+  });
+
+  it("takes Keep USDC only after the sale, and not once the sale is swapped", async () => {
+    const { id, secret } = await sold();
+    const signature = await sent(id, secret);
+    w.swaps.set(signature, proof());
+    w.attempts.set(signature, "landed");
+    await read(id);
+    const after = await call(routes, "POST", `/api/checkout/sessions/${id}/keep-usdc`, { secret });
+    expect(after).toMatchObject({ status: 409, body: { code: "SWAPPED" } });
   });
 });

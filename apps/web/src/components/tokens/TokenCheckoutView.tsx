@@ -17,7 +17,7 @@ import { PackArt } from "../PackArt";
 import { Check } from "../Pending";
 import "./token-checkout.css";
 
-export type Busy = "selling" | "keeping" | "quoting" | "swapping";
+export type Busy = "selling" | "keeping" | "keeping-usdc" | "quoting" | "swapping";
 
 export type TokenMoves = {
   connect: () => void;
@@ -51,7 +51,6 @@ export type TokenCheckoutProps = {
   /** The Card's Buyback Price in the token, at CoinGecko's price. */
   worth: DepositQuote | undefined;
   quote: SwapTerms | undefined;
-  keptUsdc: boolean;
   busy: Busy | undefined;
   notice: string | undefined;
   /** The connected wallet is not the checkout's: nothing may be signed until it is. */
@@ -291,11 +290,15 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                 variant="secondary"
                 onClick={on.keep}
                 pending={busy === "keeping"}
-                disabled={busy !== undefined}
+                disabled={busy !== undefined || paused}
               >
                 {busy === "keeping" ? "Keeping…" : "Keep the Card"}
               </Button>
-              <p className="tc-note">Selling is final. Keeping makes no sale.</p>
+              <p className="tc-note">
+                {worth
+                  ? `Selling is final. The swap into ${worth.symbol} comes after: if it does not go through, the sale stands and its USDC stays in your wallet.`
+                  : "Selling is final. Keeping makes no sale."}
+              </p>
             </>
           ) : null}
         </>
@@ -313,8 +316,9 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
       );
     case "swap": {
       const q = props.quote;
-      const decimals = token?.decimals ?? 0;
-      const out = (units: bigint) => tokenAmount(units, decimals, symbol);
+      // The quote's figures wait for the token's own decimals: shown in any other unit they would mislead.
+      const decimals = token?.decimals;
+      const out = (units: bigint) => tokenAmount(units, decimals ?? 0, symbol);
       return (
         <>
           <header className="tc-head tc-left">
@@ -323,9 +327,12 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             </h1>
             <p className="tc-sub">{usdc(screen.sale)} is in your wallet.</p>
           </header>
-          {props.keptUsdc ? (
-            <p className="tc-note tc-left">Your USDC stays in your wallet. You can swap it here later.</p>
-          ) : q ? (
+          {screen.usdcKept ? (
+            <p className="tc-note tc-left">
+              You kept the USDC in your wallet. You can still swap it into {symbol}.
+            </p>
+          ) : null}
+          {q && decimals !== undefined ? (
             <section className="tc-box" aria-label={`Swap into ${symbol}`}>
               <h2 className="tc-box-title">Swap into {symbol}</h2>
               <Rows
@@ -341,14 +348,14 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               />
             </section>
           ) : null}
-          {screen.canDecide && !props.keptUsdc ? (
+          {screen.canDecide ? (
             <>
               {q ? (
                 <Button
                   variant="primary"
                   onClick={on.swap}
                   pending={busy === "swapping"}
-                  disabled={busy !== undefined || paused}
+                  disabled={busy !== undefined || paused || decimals === undefined}
                 >
                   {busy === "swapping" ? "Approve in your wallet…" : `Swap into ${symbol}`}
                 </Button>
@@ -357,14 +364,21 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                   variant="primary"
                   onClick={on.quote}
                   pending={busy === "quoting"}
-                  disabled={busy !== undefined}
+                  disabled={busy !== undefined || paused}
                 >
                   {busy === "quoting" ? "Pricing the swap…" : `Get a quote into ${symbol}`}
                 </Button>
               )}
-              <Button variant="secondary" onClick={on.keepUsdc} disabled={busy !== undefined}>
-                Keep USDC
-              </Button>
+              {screen.usdcKept ? null : (
+                <Button
+                  variant="secondary"
+                  onClick={on.keepUsdc}
+                  pending={busy === "keeping-usdc"}
+                  disabled={busy !== undefined || paused}
+                >
+                  {busy === "keeping-usdc" ? "Keeping…" : "Keep USDC"}
+                </Button>
+              )}
             </>
           ) : null}
         </>

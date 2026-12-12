@@ -151,6 +151,7 @@ const NOT_SOLD = refusal(409, "NOT_SOLD", "This checkout's Card has not been sol
 const NO_DEPOSIT_TOKEN = refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
 const BAD_WALLET = refusal(400, "BAD_WALLET", "wallet must be a Solana address.");
 const SWAP_PENDING = refusal(409, "SWAP_PENDING", "A swap of this sale is on its way.");
+const SWAPPED = refusal(409, "SWAPPED", "This checkout's sale was swapped already.");
 const NO_SWAP = refusal(503, "NO_SWAP", "No swap can be built right now.");
 const PRICES_OFF = refusal(
   503,
@@ -382,6 +383,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       ...confirming,
       ...(s.pendingSwap ? { swapPending: s.pendingSwap.signature } : {}),
       ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
+      ...(s.usdcKeptAt !== null ? { usdcKept: true as const } : {}),
     };
   }
 
@@ -553,6 +555,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         s.depositToken !== null &&
         !s.swap &&
         !s.unverifiedSwap &&
+        s.usdcKeptAt === null &&
         deps.swaps !== undefined;
       const paying = purchase.payment === "accepted";
       if (state !== "paid" && state !== "revealed" && !paying && !waitsForSwap) continue;
@@ -580,7 +583,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refuse(
         refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet."),
       );
-    if (s.swap) return refuse(refusal(409, "SWAPPED", "This checkout's sale was swapped already."));
+    if (s.swap) return refuse(SWAPPED);
     if (s.unverifiedSwap)
       return refuse(
         refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor."),
@@ -715,6 +718,19 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { session: viewOf(await reload(id)) });
   }
 
+  /** Ana keeps her sale's USDC: it is no longer listed as waiting for a swap, and she can still ask for one later. */
+  async function keepUsdc(id: string, secret: unknown): Promise<Response> {
+    const found = await load(id);
+    if (found?.s.kind !== "public") return refuse(NOT_FOUND);
+    const { s } = found;
+    if (!secretMatches(s, secret)) return refuse(WRONG_SECRET);
+    if (found.state !== "sold" || s.saleAmount === null) return refuse(NOT_SOLD);
+    if (s.swap) return refuse(SWAPPED);
+    if (s.pendingSwap) return refuse(SWAP_PENDING);
+    if (s.usdcKeptAt === null && !store.usdcKept(s, now())) return keepUsdc(id, secret);
+    return json(200, { session: viewOf(await reload(id)) });
+  }
+
   async function keep(id: string, secret: unknown): Promise<Response> {
     const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
@@ -792,7 +808,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (!found) return refuse(NOT_FOUND);
     const { s, state, purchase } = found;
     if (s.swap?.signature === signature) return json(200, { session: windowView(found) });
-    if (s.swap) return refuse(refusal(409, "SWAPPED", "This checkout's sale was swapped already."));
+    if (s.swap) return refuse(SWAPPED);
     if (state !== "sold" || !purchase || s.saleAmount === null || s.endedAt === null) return refuse(NOT_SOLD);
     if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
     // A session whose swap the server issued settles it from that swap alone.
@@ -993,6 +1009,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           return reportSold(id, body?.signature, body?.secret);
         }
         if (action === "keep") return keep(id, (await readJson(request))?.secret);
+        if (action === "keep-usdc") return keepUsdc(id, (await readJson(request))?.secret);
         if (action === "swap-quote") return swapQuote(id, (await readJson(request))?.secret);
         if (action === "swap") {
           const body = await readJson(request);

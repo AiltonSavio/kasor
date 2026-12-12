@@ -43,6 +43,8 @@ export type PublicSessionView = {
   swapPending?: string;
   /** A swap landed that could not be proven: no new swap is offered until Kasor has looked. */
   swapUnverified?: true;
+  /** The Player kept the sale's USDC; a swap can still be asked for. */
+  usdcKept?: true;
 };
 
 /** An earlier session of the same app whose pack this wallet paid for and has not finished. */

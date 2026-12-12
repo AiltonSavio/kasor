@@ -15,7 +15,8 @@ export type JourneyScreen =
   | { kind: "opening" }
   | { kind: "reveal"; card: CheckoutCard; buyback: bigint | undefined; canDecide: boolean }
   | { kind: "selling"; card: CheckoutCard }
-  | { kind: "swap"; card: CheckoutCard; sale: bigint; canDecide: boolean }
+  /** `usdcKept`: she chose to keep the USDC; the swap is still offered. */
+  | { kind: "swap"; card: CheckoutCard; sale: bigint; canDecide: boolean; usdcKept: boolean }
   | { kind: "swapping"; sale: bigint }
   | {
       kind: "done";
@@ -91,7 +92,7 @@ export function journeyScreen({
       if (!swapsLive) return done("no-swaps-here");
       if (session.swapUnverified) return done("swap-checking");
       if (session.swapPending) return { kind: "swapping", sale };
-      return { kind: "swap", card, sale, canDecide: holdsSecret };
+      return { kind: "swap", card, sale, canDecide: holdsSecret, usdcKept: session.usdcKept === true };
     }
   }
 }

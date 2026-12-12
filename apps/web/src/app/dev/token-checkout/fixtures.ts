@@ -47,7 +47,6 @@ const base: TokenCheckoutProps = {
   walletName: "Phantom",
   worth: undefined,
   quote: undefined,
-  keptUsdc: false,
   busy: undefined,
   notice: undefined,
   paused: false,
@@ -85,7 +84,7 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
   selling: { ...base, screen: { kind: "selling", card: CARD } },
   swap: {
     ...base,
-    screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true },
+    screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true, usdcKept: false },
     quote: {
       inAmount: SALE,
       outAmount: 163_400_000_000n,
@@ -94,7 +93,14 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
       validForSecs: 60,
     },
   },
-  "swap-no-quote": { ...base, screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true } },
+  "swap-no-quote": {
+    ...base,
+    screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true, usdcKept: false },
+  },
+  "swap-usdc-kept": {
+    ...base,
+    screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true, usdcKept: true },
+  },
   swapping: { ...base, screen: { kind: "swapping", sale: SALE } },
   done: {
     ...base,

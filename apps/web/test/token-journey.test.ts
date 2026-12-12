@@ -70,6 +70,14 @@ describe("which step of Ana's token checkout shows", () => {
       card: CARD,
       sale: 31_000_000n,
       canDecide: true,
+      usdcKept: false,
+    });
+  });
+
+  it("still offers the swap after she kept the USDC, saying she kept it", () => {
+    expect(journeyScreen(input({ session: sold({ usdcKept: true }) }))).toMatchObject({
+      kind: "swap",
+      usdcKept: true,
     });
   });
 

@@ -63,7 +63,6 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
   const [notice, setNotice] = useState<string>();
   const [stillOpening, setStillOpening] = useState(false);
   const [quote, setQuote] = useState<IssuedSwap>();
-  const [keptUsdc, setKeptUsdc] = useState(false);
 
   const read = useQuery({
     ...tokenCheckoutRead(id),
@@ -248,14 +247,20 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
     again: () => {
       setId(undefined);
       setQuote(undefined);
-      setKeptUsdc(false);
       setStillOpening(false);
       setNotice(undefined);
       router.push(tokenBuyPath(mint, code));
     },
     keepUsdc: () => {
+      if (!session || !secret) return;
+      setBusy("keeping-usdc");
+      setNotice(undefined);
       setQuote(undefined);
-      setKeptUsdc(true);
+      void tokenCheckoutApi
+        .keepUsdc(session.id, secret)
+        .then(put)
+        .catch(fail)
+        .finally(() => setBusy(undefined));
     },
   };
 
@@ -287,7 +292,6 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
         walletName={wallet?.name}
         worth={worth.data}
         quote={quote?.quote}
-        keptUsdc={keptUsdc}
         busy={busy}
         notice={
           wrongWallet

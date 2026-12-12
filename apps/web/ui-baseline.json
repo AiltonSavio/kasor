@@ -166,6 +166,11 @@
       "waitFor": ".tc"
     },
     {
+      "name": "token-checkout-swap-usdc-kept",
+      "path": "/dev/token-checkout/swap-usdc-kept",
+      "waitFor": ".tc"
+    },
+    {
       "name": "token-checkout-swapping",
       "path": "/dev/token-checkout/swapping",
       "waitFor": ".tc"

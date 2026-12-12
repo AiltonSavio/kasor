@@ -1,7 +1,7 @@
 import { queryOptions, skipToken } from "@tanstack/react-query";
 import { CheckoutRefused, checkoutApi, tokenCheckoutApi } from "../checkout/api";
 import type { PublicSessionView, WindowSession } from "../checkout/session";
-import { SHOWN_FOR } from "./client";
+import { SHOWN_FOR, walletRead } from "./client";
 
 /** A refusal (4xx) is final; a busy server (5xx) or a lost request is asked again, three times at most. */
 const notRefused = (failures: number, error: unknown) =>
@@ -59,7 +59,7 @@ export const tokenCheckoutSettling = (s: PublicSessionView | undefined): boolean
 /** The checkouts a wallet paid a Pack in and has not finished: the way back to one from another visit. */
 export const tokenCheckoutsOfRead = (wallet: string | undefined) =>
   queryOptions({
-    queryKey: ["token-checkouts", wallet ?? ""],
+    queryKey: walletRead(wallet ?? "", "token-checkouts"),
     queryFn: wallet ? () => tokenCheckoutApi.ofWallet(wallet) : skipToken,
     staleTime: SHOWN_FOR.checkoutSession,
     retry: notRefused,
