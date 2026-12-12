@@ -70,7 +70,7 @@ describe("the app's addresses", () => {
     expect(POSITIONS).toBe("/predictions/positions");
     expect(parseRoute(POSITIONS)).toEqual({ name: "positions" });
     expect(parseRoute(`${POSITIONS}/`)).toEqual({ name: "positions" });
-    expect(tabOf(POSITIONS)).toBe("predictions");
+    expect(tabOf(POSITIONS)).toBeUndefined();
   });
 
   it("round-trips a path built from a pack code or a Card address", () => {
