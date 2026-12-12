@@ -79,7 +79,9 @@ const skip = () => host.querySelector<HTMLButtonElement>(".rip3d-skip");
 describe("the rip screen and its scene's payment gate", () => {
   it("keeps the pack closed while paying and confirming, and opens it once the payment is confirmed", async () => {
     await render(props({ stage: "paying", walletName: "Phantom" }));
-    await vi.waitFor(() => expect(calls.tearable.length).toBeGreaterThan(0));
+    await act(async () => {
+      await vi.waitFor(() => expect(calls.tearable.length).toBeGreaterThan(0));
+    });
     expect(calls.tearable.at(-1)).toBe(false);
     await render(props({ stage: "confirming", walletName: "Phantom" }));
     expect(calls.tearable.at(-1)).toBe(false);
@@ -112,7 +114,9 @@ describe("the rip screen and its scene's payment gate", () => {
       stage: "delivered",
       card: { name: "Otter", imageUrl: "/otter.webp", details: [] },
     });
-    await vi.waitFor(() => expect(onHandOver).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await vi.waitFor(() => expect(onHandOver).toHaveBeenCalledTimes(1));
+    });
   });
 
   it("takes the focus when it opens, so Enter and Space reach the rip and not the page behind", async () => {
