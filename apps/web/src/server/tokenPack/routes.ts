@@ -1,9 +1,9 @@
 // How far the swap routes from USDC into a token reach: the largest of the given sale sizes Jupiter quotes within the
-// impact limit, checking Pack prices before binary-searching the remaining sale sizes. Assumes a larger buy never moves the price less.
+// impact limit. Search for an upper bound, then check intervening sizes before offering a Pack.
 
 import { type JupiterGet, jupiterGet, quoteBuy, SwapBusy, SwapRefused } from "@/lib/tokenSwap";
 import { definiteCache } from "../definiteCache";
-import { type RouteReach, TOKEN_PACK_LIMITS } from "./eligibility";
+import { type RouteReach, TOKEN_PACK_LIMITS, USDC_MINT } from "./eligibility";
 
 /** The most quotes one check asks across all Packs. */
 export const MAX_ROUTE_QUOTES = 12;
@@ -13,6 +13,35 @@ type Quoted =
   | { ok: false; at: number; reason: string };
 
 class Busy extends Error {}
+class BudgetReached extends Error {}
+
+// A malformed success is retryable. Only a definite refusal belongs in the shared route cache.
+function checkedResponse(get: JupiterGet, mint: string, usdc: bigint): JupiterGet {
+  return async (url) => {
+    const answer = await get(url);
+    if (answer.status !== 200) return answer;
+    const q = answer.body as Record<string, unknown> | null;
+    if (
+      q?.inputMint !== USDC_MINT ||
+      q.outputMint !== mint ||
+      q.swapMode !== "ExactIn" ||
+      q.inAmount !== String(usdc) ||
+      !Array.isArray(q.routePlan) ||
+      !q.routePlan.length ||
+      typeof q.otherAmountThreshold !== "string" ||
+      !/^[1-9]\d*$/.test(q.otherAmountThreshold) ||
+      typeof q.outAmount !== "string" ||
+      !/^[1-9]\d*$/.test(q.outAmount) ||
+      BigInt(q.otherAmountThreshold) > BigInt(q.outAmount) ||
+      typeof q.priceImpactPct !== "string" ||
+      !q.priceImpactPct.trim() ||
+      !Number.isFinite(Number(q.priceImpactPct)) ||
+      Number(q.priceImpactPct) < 0
+    )
+      throw new Busy();
+    return answer;
+  };
+}
 
 export function createRouteReader(deps: { get?: JupiterGet; now?: () => number } = {}) {
   const get = deps.get ?? jupiterGet;
@@ -20,11 +49,12 @@ export function createRouteReader(deps: { get?: JupiterGet; now?: () => number }
   const quotes = definiteCache<Quoted>(TOKEN_PACK_LIMITS.freshMs, now);
   const running = new Map<string, Promise<RouteReach>>();
 
-  const quote = (mint: string, usdc: bigint) =>
+  const quote = (mint: string, usdc: bigint, count: () => void) =>
     quotes.get(`${mint}:${usdc}`, async (): Promise<Quoted> => {
+      count();
       const at = now();
       try {
-        const q = await quoteBuy({ outputMint: mint, usdc }, get);
+        const q = await quoteBuy({ outputMint: mint, usdc }, checkedResponse(get, mint, usdc));
         const out = BigInt((q.raw as { outAmount: string }).outAmount);
         return { ok: true, at, out, impact: q.impact };
       } catch (error) {
@@ -44,49 +74,60 @@ export function createRouteReader(deps: { get?: JupiterGet; now?: () => number }
     if (sorted.length === 0) return { kind: "checked", at: now(), upTo: 0n, quotes: samples };
     let asked = 0;
     let at = Number.POSITIVE_INFINITY;
-    const ask = async (i: number) => {
+    const count = () => {
+      if (asked >= MAX_ROUTE_QUOTES) throw new BudgetReached();
       asked++;
+    };
+    const tested = new Map<number, Quoted>();
+    const ask = async (i: number) => {
       const usdc = sorted[i] as bigint;
-      const q = await quote(mint, usdc);
+      const hit = tested.get(i);
+      if (hit) return hit;
+      const q = await quote(mint, usdc, count);
+      tested.set(i, q);
       if (q.ok) samples.push({ usdc, out: q.out, impact: q.impact });
       at = Math.min(at, q.at);
       return q;
     };
-    const first = await ask(0);
-    if (!first.ok)
-      return {
-        kind: "checked",
-        at,
-        upTo: 0n,
-        quotes: samples,
-        refused: { usdc: sorted[0] as bigint, reason: first.reason },
-      };
-    // `lo` passed; `hi` failed, or is one past the end.
-    let lo = 0;
+
     let hi = sorted.length;
+    let lo = -1;
     let refused: { usdc: bigint; reason: string } | undefined;
-    // An actionable Pack price must itself pass. Only interpolate between tested sizes for possible sales.
-    const required = new Set(prices);
-    const priceIndexes = sorted.flatMap((size, i) => (i && required.has(size) ? [i] : []));
-    while (hi - lo > 1) {
-      if (asked >= MAX_ROUTE_QUOTES) {
-        refused = { usdc: sorted[lo + 1] as bigint, reason: "Not checked: too many sizes to quote at once." };
-        break;
-      }
-      const price = priceIndexes.shift();
-      const mid = price !== undefined && price < hi ? price : (lo + hi) >> 1;
-      const q = await ask(mid);
-      if (q.ok) lo = mid;
+    let incomplete = false;
+    const probe = async (i: number) => {
+      const q = await ask(i);
+      if (q.ok) lo = i;
       else {
-        hi = mid;
-        refused = { usdc: sorted[mid] as bigint, reason: q.reason };
+        hi = i;
+        refused = { usdc: sorted[i] as bigint, reason: q.reason };
       }
+    };
+    try {
+      await probe(0);
+      if (sorted.length > MAX_ROUTE_QUOTES) {
+        // A large list can often be ruled out early. Probe its prices and narrow the remaining range.
+        const required = new Set(prices);
+        for (let i = 1; i < hi; i++) if (required.has(sorted[i] as bigint)) await probe(i);
+        while (hi - lo > 1) await probe((lo + hi) >> 1);
+      }
+      // A boundary alone cannot prove every intervening sale can be quoted. With Pack prices supplied,
+      // check each size up to the first refusal. A later check reuses the results without spending its budget.
+      if (prices.length || sorted.length <= MAX_ROUTE_QUOTES) {
+        lo = -1;
+        for (let i = 0; i < hi; i++) await probe(i);
+      }
+    } catch (error) {
+      if (!(error instanceof BudgetReached)) throw error;
+      incomplete = true;
+      lo = -1;
+      while (tested.get(lo + 1)?.ok) lo++;
     }
     return {
       kind: "checked",
       at,
       quotes: samples,
-      upTo: sorted[lo] as bigint,
+      upTo: sorted[lo] ?? 0n,
+      ...(incomplete ? { incomplete } : {}),
       ...(refused ? { refused } : {}),
     };
   }

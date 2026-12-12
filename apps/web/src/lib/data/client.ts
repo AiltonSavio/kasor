@@ -55,6 +55,8 @@ export const SHOWN_FOR = {
   packOrPump: 5 * 60_000,
   /** A token's Packs: the server judges them on prices and routes at most a minute old (`TOKEN_PACK_LIMITS.freshMs`). */
   tokenPacks: 60_000,
+  /** A cold catalogue builds after the first response. */
+  tokenPackRetry: 5000,
   /** Tokens found by name: CoinGecko's search, which the server keeps a minute. */
   tokenFind: 60_000,
 } as const;

@@ -50,7 +50,7 @@ export function TokenFindScreen() {
     <Frame back={HOME} backLabel="Back to the Packs" title="Open a Pack for a token">
       <TokenFindView
         query={query}
-        report={found.isError ? undefined : found.data}
+        report={found.data}
         error={found.isError ? messageOf(found.error) : undefined}
         onQuery={(words) => {
           const next = words.trim();

@@ -148,3 +148,36 @@ it("quotes a $25 Pack directly and refuses a $500 sale in the same shallow marke
   const reach = await read(FROG, [25n * USDC, 500n * USDC], [25n * USDC]);
   expect(reach).toMatchObject({ kind: "checked", upTo: 25n * USDC, refused: { usdc: 500n * USDC } });
 });
+
+it("retries a successful response missing a required field on the next check", async () => {
+  const pool = shallowPool();
+  const read = createRouteReader({
+    get: async (url) => {
+      const answer = await pool.get(url);
+      if (pool.asked.length === 1) delete (answer.body as Record<string, unknown>).priceImpactPct;
+      return answer;
+    },
+  });
+  expect(await read(FROG, [25n * USDC])).toEqual({ kind: "busy" });
+  expect(await read(FROG, [25n * USDC])).toMatchObject({ upTo: 25n * USDC });
+});
+
+it("checks intermediate sales even when larger Pack prices pass", async () => {
+  const pool = shallowPool({ impactAt: (size) => (size === 42 ? 0.06 : 0.001) });
+  const read = createRouteReader({ get: pool.get });
+  expect(await read(FROG, SIZES, [25n * USDC, 170n * USDC])).toMatchObject({
+    upTo: 25n * USDC,
+    refused: { usdc: 42n * USDC },
+  });
+});
+
+it("continues a large catalogue on the next check without claiming untested sales", async () => {
+  const pool = shallowPool({ impactAt: () => 0.001 });
+  const read = createRouteReader({ get: pool.get });
+  const sizes = Array.from({ length: 16 }, (_, i) => BigInt(i + 1) * USDC);
+  const first = await read(FROG, sizes, [2n * USDC, 10n * USDC]);
+  expect(pool.asked.length).toBeLessThanOrEqual(MAX_ROUTE_QUOTES);
+  expect(first).toMatchObject({ incomplete: true });
+  expect(await read(FROG, sizes, [2n * USDC, 10n * USDC])).toMatchObject({ upTo: 16n * USDC });
+  expect(new Set(pool.asked)).toEqual(new Set(sizes));
+});

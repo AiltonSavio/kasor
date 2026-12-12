@@ -58,6 +58,8 @@ export type TokenPacksReport = {
   problem?: string;
   /** Swaps run on mainnet only: on devnet the routes are read from mainnet and no sale is swapped. */
   swapsLive: boolean;
+  /** A bounded set of quotes is still being collected for this catalogue. */
+  checkingRoutes?: boolean;
   packs: TokenPackRow[];
   attribution: Attribution;
 };

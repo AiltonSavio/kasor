@@ -36,7 +36,7 @@ export const USDC_MINT = NETWORKS.mainnet.usdcMint;
 
 export type TokenFacts = TokenIdentity & {
   /** `readAt` is when CoinGecko was asked: a kept answer is up to `freshMs` old. */
-  market: { priceUsd: number; volume24hUsd?: number; readAt: number };
+  market: { reserveUsd: number; priceUsd: number; volume24hUsd?: number; readAt: number };
   safety?: SafetyCheck;
 };
 
@@ -52,6 +52,7 @@ export type RouteReach =
       at: number;
       quotes: { usdc: bigint; out: bigint; impact: number }[];
       upTo: bigint;
+      incomplete?: boolean;
       refused?: { usdc: bigint; reason: string };
     };
 
@@ -68,8 +69,13 @@ export function saleSizes(pack: Pick<Pack, "price" | "buybackPct" | "tiers">): b
 }
 
 /** Why no Pack can be judged for this token, if one can't. */
-export function tokenProblem(token: TokenFacts, now: number): string | undefined {
-  if (token.mint === USDC_MINT) return undefined;
+export function tokenProblem(
+  token: TokenFacts,
+  now: number,
+  catalogueAt: number | undefined,
+): string | undefined {
+  if (catalogueAt === undefined || now - catalogueAt >= TOKEN_PACK_LIMITS.freshMs)
+    return "Pack stock needs a fresh check. Try again in a moment.";
   const { market } = token;
   if (now - market.readAt >= TOKEN_PACK_LIMITS.freshMs)
     return `${token.symbol}'s price is over a minute old. Try again for a fresh one.`;
@@ -77,6 +83,8 @@ export function tokenProblem(token: TokenFacts, now: number): string | undefined
     return `Trading activity for ${token.symbol} can't be checked right now. Try again later.`;
   if (market.volume24hUsd <= 0)
     return `Nobody traded ${token.symbol} in the last 24 hours, so its price is out of date.`;
+  if (token.mint === USDC_MINT) return undefined;
+  if (!(market.reserveUsd > 0)) return `CoinGecko lists no liquidity for ${token.symbol}. Try again later.`;
   return isEstablished(token.mint) ? undefined : safetyProblem(token.safety, now, "receive");
 }
 
@@ -100,6 +108,7 @@ export function packProblem(pack: Pack, stock: StockValues | undefined): string 
 
 export function packEligibility(input: {
   token: TokenFacts;
+  catalogueAt: number | undefined;
   pack: Pack;
   stock: StockValues | undefined;
   reach: RouteReach;
@@ -109,7 +118,7 @@ export function packEligibility(input: {
 }): PackEligibility {
   const { token, pack, reach, now } = input;
   const unavailable = (reason: string): PackEligibility => ({ state: "unavailable", reason });
-  const problem = tokenProblem(token, now) ?? packProblem(pack, input.stock);
+  const problem = tokenProblem(token, now, input.catalogueAt) ?? packProblem(pack, input.stock);
   if (problem) return unavailable(problem);
   if (token.mint === USDC_MINT)
     return { state: "available", reason: "A sale pays USDC already: nothing is swapped." };
@@ -121,10 +130,15 @@ export function packEligibility(input: {
     return unavailable(
       `${token.symbol}'s swap routes were quoted over a minute ago. Try again for fresh ones.`,
     );
+  const sizes = saleSizes(pack);
+  const largest = sizes[sizes.length - 1] ?? 0n;
+  if (reach.incomplete && largest > reach.upTo)
+    return unavailable("Some sale sizes still need a quote. Check again in a moment.");
   for (const { usdc, out, impact } of reach.quotes) {
+    if (usdc > largest) continue;
     const atCoinGecko = ((Number(usdc) / 1e6) * input.usdcUsd) / token.market.priceUsd;
     const beforeImpact = Number(out) / 10 ** token.decimals / (1 - impact);
-    if (Math.abs(beforeImpact / atCoinGecko - 1) > TOKEN_PACK_LIMITS.maxDivergence + EPSILON)
+    if (Math.abs(atCoinGecko / beforeImpact - 1) > TOKEN_PACK_LIMITS.maxDivergence + EPSILON)
       return unavailable(
         `CoinGecko's price for ${token.symbol} and its best swap route disagree by over ${share(TOKEN_PACK_LIMITS.maxDivergence)}. Try again later.`,
       );
@@ -134,8 +148,6 @@ export function packEligibility(input: {
     return unavailable(
       `A ${formatUsdc(price)} buy of ${token.symbol} can't be quoted. ${reach.refused?.reason ?? "No swap route can buy it with USDC right now."}`,
     );
-  const sizes = saleSizes(pack);
-  const largest = sizes[sizes.length - 1] ?? 0n;
   if (largest > reach.upTo) {
     const past = pack.tiers.filter((t) => t.odds > 0 && usdcOfCents(t.to * pack.buybackPct) > reach.upTo);
     const chance = Number(past.reduce((sum, t) => sum + t.odds, 0).toFixed(6));

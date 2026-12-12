@@ -269,12 +269,12 @@ and stops showing eligible rows when the oldest check expires or a refresh fails
 |---|---|
 | The token and USDC prices and the Pack catalogue are under a minute old, measured from request start | Unavailable ("try again") |
 | CoinGecko reports trading activity in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
-| CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
+| For swaps, positive reported reserves and CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
 | The Pack has a price, buyback terms, tier odds summing to one and stock in every pullable tier | Unavailable: the Pack is empty |
 | Kasor has a stock reading that still describes the Pack, by Pack Split's `stockIsCurrent`: each tier starts where it did and holds within 5% of the Cards read, and the tiers give the Pack's stated value within 2% | Unavailable until it is read again (the stock keeper is asked, as the pack list does; a server without the keeper only reports it) |
 | The destination is USDC | Available: the sale pays USDC, nothing is swapped |
 | Jupiter answered (not 429 or 5xx) and its routes were quoted under a minute ago | Unavailable ("try again") |
-| Every accepted route's price before its own impact is within 5% of CoinGecko's | Unavailable: one of the two is wrong |
+| Within this Pack’s range, each quoted unit price before impact is within 5% of CoinGecko’s unit price | Unavailable: one of the two is wrong |
 | The Pack's own price buys the token within the impact limit | Unavailable |
 | Every sale the Pack can give, up to its largest tier's top Buyback Price, buys the token moving its price at most 5% (`THRESHOLDS.maxImpact`, Jupiter's `priceImpactPct`) | Limited: the sales above the largest that passes, their chance (the odds of every tier whose top is above it) and what the Player keeps instead: the Card, or its USDC |
 | Otherwise | Available |
@@ -287,11 +287,15 @@ sides in `test/token-pack-eligibility.test.ts` and `test/token-pack-routes.test.
 that quotes $25 and refuses $500.
 
 **Quotes are bounded.** For Packs with current stock, `createRouteReader` deduplicates the Pack prices and the
-top Buyback Price of each pullable tier. It checks the smallest size first and the Pack prices in ascending order,
-then binary-searches the remaining sale sizes for the largest supported amount. A failed size bounds the search.
-A check asks for at most 12 quotes. Amounts above the last supported size stay out of range if the budget runs out.
-This estimates support between samples assuming impact increases with size. Conversion still needs a fresh quote
-for the exact sale proceeds.
+top Buyback Price of each pullable tier. The stock reader has counts and means. A tier ceiling gives a
+conservative upper bound, which can exceed the most valuable Card currently in stock. For a large catalogue,
+the reader first probes Pack prices and binary-searches the upper bound. It then checks intervening sale sizes
+in order. The first refusal limits the supported range. Each check asks for at most 12 new quotes. A Pack with
+checks still pending remains Unavailable. The screen checks again after five seconds, reusing fresh samples.
+Conversion still needs a fresh quote for the exact sale proceeds.
+
+For example, at $0.001 per token, a $25 quote with zero impact returning 23,750 tokens implies a unit price
+of $0.00105263, or 5.26% above the reference. The pair fails the 5% divergence check.
 
 The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
 and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.

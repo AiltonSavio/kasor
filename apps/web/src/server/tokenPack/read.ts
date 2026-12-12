@@ -23,7 +23,6 @@ import {
   packProblem,
   type RouteReach,
   saleSizes,
-  TOKEN_PACK_LIMITS,
   type TokenFacts,
   tokenProblem,
   USDC_MINT,
@@ -166,17 +165,14 @@ export async function readTokenPacks(
     ...identity,
     market: {
       priceUsd: market.priceUsd,
+      reserveUsd: market.reserveUsd,
       ...(market.volume24hUsd === undefined ? {} : { volume24hUsd: market.volume24hUsd }),
       readAt: Math.min(readAt, usdc.readAt),
     },
     safety: await safetyOf(mint, deps.coingecko),
   };
   const packs = list?.packs ?? [];
-  const problemAt = (at: number) =>
-    tokenProblem(token, at) ??
-    (!list || at - list.at >= TOKEN_PACK_LIMITS.freshMs
-      ? "Pack stock needs a fresh check. Try again in a moment."
-      : undefined);
+  const problemAt = (at: number) => tokenProblem(token, at, list?.at);
   const needsRoutes = !problemAt(now()) && mint !== USDC_MINT;
   const candidates = needsRoutes ? packs.filter((pack) => !packProblem(pack, stock.stock(pack.code))) : [];
   const reach: RouteReach = candidates.length
@@ -198,21 +194,21 @@ export async function readTokenPacks(
     ),
     ...(problem ? { problem } : {}),
     swapsLive: swapsOn(deps.network),
+    ...(reach.kind === "checked" && reach.incomplete ? { checkingRoutes: true } : {}),
     packs: packs.map((pack) => ({
       code: pack.code,
       name: pack.name,
       franchise: { id: pack.category.id, label: pack.category.label },
       price: pack.price,
-      eligibility: problem
-        ? { state: "unavailable", reason: problem }
-        : packEligibility({
-            token,
-            pack,
-            stock: stock.stock(pack.code),
-            reach,
-            usdcUsd: usdc.usd,
-            now: judgedAt,
-          }),
+      eligibility: packEligibility({
+        token,
+        catalogueAt: list?.at,
+        pack,
+        stock: stock.stock(pack.code),
+        reach,
+        usdcUsd: usdc.usd,
+        now: judgedAt,
+      }),
     })),
     attribution: ATTRIBUTION,
   };
@@ -242,6 +238,5 @@ export async function openPackCodes(mint: string, deps: TokenPackDeps): Promise<
 
 /** Whether any Pack can be opened for the token now, Available or Limited. */
 export async function anyOpen(mint: string, deps: TokenPackDeps): Promise<boolean> {
-  const report = await readTokenPacks(mint, deps);
-  return !!report?.packs.some((p) => p.eligibility.state !== "unavailable");
+  return (await openPackCodes(mint, deps)).length > 0;
 }

@@ -49,9 +49,10 @@ export const tokenPacksRead = (mint: string) =>
       ),
     refetchInterval: ({ state }) => {
       if (state.error || !state.data) return false;
-      if (!state.data.packs.length && state.data.problem) return 5000;
+      if (state.data.checkingRoutes || (!state.data.packs.length && state.data.problem))
+        return SHOWN_FOR.tokenPackRetry;
       return Math.max(
-        5000,
+        SHOWN_FOR.tokenPackRetry,
         Math.min(SHOWN_FOR.tokenPacks, state.data.checkedAt + SHOWN_FOR.tokenPacks - Date.now()),
       );
     },
