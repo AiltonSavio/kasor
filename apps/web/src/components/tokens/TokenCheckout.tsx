@@ -2,14 +2,14 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import type { BulkBuyback } from "@/lib/cards";
 import { CheckoutRefused, type IssuedSwap, reportUntilSeen, tokenCheckoutApi } from "@/lib/checkout/api";
 import { checkoutError } from "@/lib/checkout/offer";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
-import { journeyScreen } from "@/lib/checkout/tokenJourney";
+import { type JourneyScreen, journeyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { buybackRead } from "@/lib/data/cards";
 import { checkoutDepositRead, tokenCheckoutRead, tokenCheckoutSettling } from "@/lib/data/checkout";
@@ -22,6 +22,7 @@ import { tokenBuyPath } from "@/lib/routes";
 import { walletDeclined } from "@/lib/rpcRetry";
 import { swapsOn } from "@/lib/tokenSwap";
 import { useRip } from "../RipProvider";
+import { SiteHeader } from "../SiteHeader";
 import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
 import { type Busy, TokenCheckoutView, type TokenMoves } from "./TokenCheckoutView";
@@ -38,6 +39,8 @@ const NOT_OFFERED =
 const destinationOf = (mint: string) =>
   mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint ? null : mint;
 
+const neverChanges = () => () => {};
+
 /** Runs Ana's own checkout of one Pack for a token: opens it, rips, then keeps, or sells and swaps into her token. */
 export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
   const params = useSearchParams();
@@ -49,6 +52,11 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
   const packList = usePackList(undefined, { live: true });
   const pack = packList.packs?.find((p) => p.code === code);
   const { balance } = useUsdcBalance(wallet?.address);
+  const hydrated = useSyncExternalStore(
+    neverChanges,
+    () => true,
+    () => false,
+  );
   const [id, setId] = useState(() => params.get("session") ?? undefined);
   const [busy, setBusy] = useState<Busy>();
   const [notice, setNotice] = useState<string>();
@@ -244,19 +252,23 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
   };
 
   const wrongWallet = session && wallet && session.wallet !== wallet.address ? session.wallet : undefined;
-  // Before she pays there is no session: the pay step is drawn from the Pack alone.
-  const screen = id
-    ? journeyScreen({
-        session,
-        holdsSecret: secret !== undefined,
-        swapsLive: SWAPS,
-        buyback,
-        failed: !session && read.error ? checkoutError(read.error) : undefined,
-      })
-    : ({ kind: "pay" } as const);
+  // Before she pays there is no session: the pay step is drawn from the Pack alone. Everything here is this device's
+  // (its wallet, its saved lists, its secret), so the server's HTML and the first client frame draw the loading step.
+  const screen: JourneyScreen = !hydrated
+    ? { kind: "loading" }
+    : id
+      ? journeyScreen({
+          session,
+          holdsSecret: secret !== undefined,
+          swapsLive: SWAPS,
+          buyback,
+          failed: !session && read.error ? checkoutError(read.error) : undefined,
+        })
+      : { kind: "pay" };
 
   return (
-    <>
+    <div className="page">
+      <SiteHeader />
       {tokenPay.sheet}
       <TokenCheckoutView
         mint={mint}
@@ -282,6 +294,6 @@ export function TokenCheckout({ mint, code }: { mint: string; code: string }) {
         swapsLive={SWAPS}
         on={on}
       />
-    </>
+    </div>
   );
 }
