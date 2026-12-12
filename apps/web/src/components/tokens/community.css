@@ -1,38 +1,69 @@
-.community {
-  min-height: 100svh;
-  background-size: cover;
-  background-position: center;
-}
 .community-head {
-  max-width: var(--page);
-  margin: 0 auto 18px;
-  padding: 24px var(--gutter);
-  display: grid;
-  gap: 10px;
-  border-top: 5px solid;
+  width: min(100%, 900px);
+  padding: 16px 22px;
+  border-inline-start: 4px solid;
+  border-radius: 14px;
   overflow-wrap: anywhere;
 }
-.community-head h1 {
-  font: 44px / 1.05 var(--font-display);
+.community-head h2 {
+  font: clamp(28px, 5vw, 46px) / 1.1 var(--font-display);
   margin: 4px 0;
 }
-.community-head label {
+.community-head a {
+  display: inline-block;
+  color: inherit;
+  text-decoration: underline;
+  margin: 8px 16px 0 0;
+}
+.community-choices {
+  display: flex;
+  gap: 10px;
+  overflow: auto;
+  width: min(100%, 900px);
+  padding: 6px 3px;
+}
+.community-choices button {
   display: grid;
-  gap: 8px;
-}
-.community-head select {
-  background: var(--glass);
-  color: var(--ivory);
+  gap: 5px;
+  flex: 1 0 130px;
+  place-items: center;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  max-width: 100%;
-  min-width: 0;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  color: var(--ivory);
+  background: #131921;
+  cursor: pointer;
   font: inherit;
+  white-space: normal;
 }
-.community .page {
-  background: var(--night, #07090c);
+.community-choices button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px white;
 }
-.community-head code {
-  font-size: 13px;
+.community-choices[data-layout="Gallery"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+}
+.community-choices .pack-face {
+  width: 90px;
+}
+.community-choices[data-layout="Compare"] button {
+  flex-basis: min(200px, 70%);
+}
+.community-choices span {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.community-face {
+  width: min(210px, 50vw);
+  margin: 16px auto;
+}
+.community-face[data-layout="Showcase"] {
+  width: min(300px, 65vw);
+}
+.community-backdrop {
+  background-size: cover;
+  background-position: center;
+  border-radius: 18px;
+  width: min(100%, 900px);
+  padding-block: 4px;
 }

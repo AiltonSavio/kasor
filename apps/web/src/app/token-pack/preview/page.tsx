@@ -7,6 +7,7 @@ import { Button } from "@/components/Button";
 import { CopyButton } from "@/components/developers/CopyButton";
 import { PackFace } from "@/components/PackArt";
 import { Rip3D } from "@/components/rip3d/Rip3D";
+import { PackChoices } from "@/components/tokens/CommunityPage";
 import { Creator, MyPages, VerifyCreator } from "@/components/tokens/Creator";
 import { useWallet } from "@/components/WalletContext";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
@@ -15,7 +16,7 @@ import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
-import type { Owned } from "@/lib/tokenPack/community";
+import { type Layout, layouts, type Owned } from "@/lib/tokenPack/community";
 import { decorate, type Finish, imageAt, ink, logoColor } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
@@ -183,7 +184,11 @@ type EditorProps = {
 
 function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
   const draft = initial?.draft;
+  const [layout, setLayout] = useState<Layout>(draft?.layout ?? "Default");
+  const [codes, select] = useState(draft?.packs ?? [pack.code]);
+  const [prefer, setPrefer] = useState(draft?.prefer === mint ? mint : "");
   const [managing, manage] = useState(!!initial);
+  const selected = packs.filter((p) => codes.includes(p.code));
   const fallback = plain(metadata?.name ?? "").slice(0, 42) || "Community Pack";
   const [name, setName] = useState(draft?.title ?? fallback);
   const [intro, setIntro] = useState(draft?.intro ?? "");
@@ -334,6 +339,16 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
             </select>
           </label>
           <label>
+            Layout
+            <select value={layout} onChange={(e) => setLayout(e.target.value as Layout)}>
+              {layouts.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Community name
             <input name="community" maxLength={42} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
@@ -368,11 +383,36 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
           {managing ? (
             <Creator
               initial={initial}
-              code={pack.code}
-              design={{ mint, title: name, logo, wrapper, background, social, intro, finish, ground, color }}
+              codes={codes}
+              select={(next) => {
+                select(next);
+                if (next.length && !next.includes(pack.code)) choose(next[0]);
+              }}
+              prefer={prefer}
+              setPrefer={setPrefer}
+              design={{
+                layout,
+                mint,
+                title: name,
+                logo,
+                wrapper,
+                background,
+                social,
+                intro,
+                finish,
+                ground,
+                color,
+              }}
             />
           ) : (
-            <Button onClick={() => manage(true)}>Choose Packs and publish</Button>
+            <Button
+              onClick={() => {
+                select([pack.code]);
+                manage(true);
+              }}
+            >
+              Choose Packs and publish
+            </Button>
           )}
           <a href={ATTRIBUTION.url}>{ATTRIBUTION.text}</a>
         </div>
@@ -402,6 +442,7 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
         <article className="studio-preview" key={size} data-size={size} aria-label={`${size} preview`}>
           <div
             className="studio-stage"
+            data-layout={layout}
             style={{
               backgroundColor: ground,
               color: ink(ground),
@@ -430,15 +471,33 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
                     ),
                 )}
             </header>
-            <Sample
-              key={pack.code}
-              pack={pack}
-              mint={mint}
-              face={face}
-              base={base}
-              color={color}
-              symbol={symbol}
-            />
+            {managing && (
+              <p style={{ background: ground }}>
+                Suggested payment · {prefer ? "Community token where supported" : "USDC"}
+              </p>
+            )}
+            {(managing || layout !== "Default") && (!managing || selected.length > 0) && (
+              <PackChoices
+                layout={layout}
+                packs={managing ? selected : [pack]}
+                chosen={pack.code}
+                choose={choose}
+                accent={color}
+              />
+            )}
+            {managing && !codes.includes(pack.code) ? (
+              <p style={{ background: ground }}>Select a Pack to preview.</p>
+            ) : (
+              <Sample
+                key={pack.code}
+                pack={pack}
+                mint={mint}
+                face={face}
+                base={base}
+                color={color}
+                symbol={symbol}
+              />
+            )}
           </div>
         </article>
       ))}

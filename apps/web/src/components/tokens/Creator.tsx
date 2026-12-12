@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
 import { useTokenPacks } from "@/lib/data/tokenPacks";
 import { formatCents } from "@/lib/money";
-import { communityPath, type Draft, type Owned, type Totals } from "@/lib/tokenPack/community";
+import type { Draft, Owned, Totals } from "@/lib/tokenPack/community";
+import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
 import { useWallet } from "../WalletContext";
@@ -87,9 +88,9 @@ export function MyPages({ open }: { open: (page: Owned) => void }) {
   );
 }
 
-function Share({ id }: { id: string }) {
-  const href = window.location.origin + communityPath(id);
-  const button = `<a href="${href}?source=button" target="_self" onclick="if(matchMedia('(pointer:fine)').matches){const w=window.open('about:blank','_blank','popup,width=540,height=840');if(w){w.opener=null;w.location.replace(this.href);return false}}">Open a Pack on Kasor</a>`;
+function Share({ mint }: { mint: string }) {
+  const href = window.location.origin + mintPath(mint);
+  const button = `<a href="${href}&amp;source=button" target="_self" onclick="if(matchMedia('(pointer:fine)').matches){const w=window.open('about:blank','_blank','popup,width=540,height=840');if(w){w.opener=null;w.location.replace(this.href);return false}}">Open a Pack on Kasor</a>`;
   return (
     <div className="creator-tools">
       <a href={href} target="_blank" rel="noreferrer">
@@ -161,16 +162,20 @@ function units(value: string, decimals: number) {
 export function Creator({
   initial,
   design,
-  code,
+  codes,
+  select,
+  prefer,
+  setPrefer,
 }: {
   initial?: Owned;
   design: Omit<Draft, "packs" | "prefer">;
-  code: string;
+  codes: string[];
+  select: (codes: string[]) => void;
+  prefer: string;
+  setPrefer: (value: string) => void;
 }) {
   const { busy, run, wallet, message, setMessage } = useCreator();
   const [saved, setSaved] = useState(initial);
-  const [codes, select] = useState(initial?.draft.packs ?? [code]);
-  const [prefer, setPrefer] = useState(initial?.draft.prefer ?? "");
   const { data, error } = useTokenPacks(design.mint);
   const save = (action: string) =>
     run<Owned>(
@@ -188,6 +193,15 @@ export function Creator({
       <h3>Community page</h3>
       <p>Only the approved project wallet can save or publish. Sign each change to confirm access.</p>
       {error && <p role="alert">{error.message}</p>}
+      {[...new Set(available.map((p) => p.price))].map((price) => (
+        <Button
+          key={price}
+          size="small"
+          onClick={() => select(available.filter((p) => p.price === price).map((p) => p.code))}
+        >
+          Only ${price} Packs
+        </Button>
+      ))}
       {data?.packs.map((p) => (
         <label key={p.code} className="creator-pack">
           <input
@@ -211,11 +225,13 @@ export function Creator({
             Remove unavailable {c}
           </Button>
         ))}
-      <label>
-        Suggested payment mint · blank for USDC
-        <input value={prefer} onChange={(e) => setPrefer(e.target.value.trim())} />
-      </label>
-      <Button size="small" onClick={() => setPrefer(design.mint)}>
+      <p>
+        Suggested payment · {prefer ? "Community token where supported" : "USDC"}. Players choose at checkout.
+      </p>
+      <Button size="small" selected={!prefer} onClick={() => setPrefer("")}>
+        Suggest USDC
+      </Button>
+      <Button size="small" selected={!!prefer} onClick={() => setPrefer(design.mint)}>
         Suggest destination token
       </Button>
       {!wallet ? (
@@ -234,9 +250,9 @@ export function Creator({
           </Button>
           {saved?.live && (
             <>
-              <Share id={saved.id} />
+              <Share mint={saved.draft.mint} />
               <Button disabled={busy} onClick={() => save("unpublish")}>
-                Unpublish
+                Unpublish · reset to automatic
               </Button>
             </>
           )}

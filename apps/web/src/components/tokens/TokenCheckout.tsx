@@ -102,7 +102,7 @@ export function TokenCheckout({
     () => true,
     () => false,
   );
-  const [id, setId] = useState(() => (community ? undefined : (params.get("session") ?? undefined)));
+  const [id, setId] = useState(() => params.get("session") ?? undefined);
   const [restored, setRestored] = useState<string>();
   const [busy, setBusy] = useState<Busy>();
   const [notice, setNotice] = useState<string>();
@@ -132,8 +132,7 @@ export function TokenCheckout({
   });
   const session = read.data;
   // A recovery link from Your Cards has only a session ID. Its recorded source survives a reload.
-  const automatic =
-    !community && (!id || (session?.source ? session.source === "direct" : params.get("from") === "mint"));
+  const automatic = !!community || !id || session?.source !== undefined || params.get("from") === "mint";
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
   const options = tokenPacksRead(mint);

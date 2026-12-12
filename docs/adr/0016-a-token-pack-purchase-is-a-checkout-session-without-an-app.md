@@ -95,3 +95,22 @@ Wallet recovery uses a distinct action to rotate a public session’s secret. It
 
 The App registry is optional for public sessions. A configured public origin enables community
 pages and wallet recovery. Requests cannot choose the origin shown in a signing prompt.
+
+### Canonical mint links
+
+Ana follows one of two independent links for a mint. Both open the same mint URL.
+Neither page becomes the public design until an approved creator explicitly publishes.
+The origin marks that published copy as canonical and refuses a second live copy for
+the same mint and network. A reset preserves the draft and a link marker. Older retired
+links without that marker need evidence of publication in the visits or reservation
+history. A never-shared draft ID alone cannot disclose the mint.
+
+An active customization requires its ID and revision at checkout. A direct request
+cannot bypass the selected Packs. A bound Purchase continues under its original
+session. Historical reports stay scoped to the original page ID and wallet. A new
+visit through an old button records the button source on the current page only.
+This changes neither settlement nor payouts.
+
+Before a cutover, inventory the origin's pages file read-only. Group by network and
+mint, retain IDs, owners and revisions privately, and check older retired links against
+visits and reservations. Keep the original databases together. No rows need migrating.

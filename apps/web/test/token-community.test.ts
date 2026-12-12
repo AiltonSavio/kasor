@@ -2,6 +2,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { getBase58Decoder } from "@solana/kit";
 import { afterAll, expect, it } from "vitest";
 import { openCheckoutStore } from "@/server/checkout/store";
@@ -47,10 +48,11 @@ function fixture(onEligibility?: () => void) {
   };
   const review = (...rows: object[]) => writeFileSync(authorityFile, JSON.stringify(rows));
   review(grant);
+  const file = join(dir, crypto.randomUUID());
   const service = openCommunity({
     authorityFile,
     origin: "https://kasor.test",
-    file: ":memory:",
+    file,
     network: "devnet",
     now: () => now,
     eligible: async () => {
@@ -77,6 +79,7 @@ function fixture(onEligibility?: () => void) {
     };
   }
   return {
+    file,
     grant,
     review,
     post,
@@ -109,12 +112,13 @@ it("keeps drafts private, checks the exact signed action once, and expires old c
   advance();
   expect((await post(forged)).status).toBe(403);
 });
-it("publishes independent pages, pins the mint, preserves the live revision until republished and stops stale edits", async () => {
+it("publishes one canonical page, pins the mint, preserves the live revision until republished and stops stale edits", async () => {
   const { act, service, stop } = fixture();
   const publish = { action: "publish", draft };
   const first = await (await act(publish)).json();
-  const other = await (await act(publish)).json();
-  expect(other.id).not.toBe(first.id);
+  expect((await act(publish)).status).toBe(409);
+  const read = () => service.handle(new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}`));
+  expect(await (await read()).json()).toEqual({ id: first.id, revision: 1, draft });
   const update = { ...publish, id: first.id, revision: 1 };
   expect((await act({ ...update, draft: { ...draft, mint: address(ben) } })).status).toBe(400);
   expect(
@@ -128,7 +132,7 @@ it("publishes independent pages, pins the mint, preserves the live revision unti
   expect((await act({ ...update, revision: 2 })).status).toBe(409);
   await act({ action: "unpublish", id: first.id, revision: 2 });
   expect(service.published(first.id)).toBeUndefined();
-  expect(service.published(other.id)?.revision).toBe(1);
+  expect((await read()).status).toBe(404);
 });
 it("counts each delivered Purchase by its reservation date and its verified conversion only once after unpublish", async () => {
   const { act, store, now, delivered } = fixture();
@@ -361,4 +365,99 @@ it("rejects stale, suspended, wrong-site and wrong-network evidence and two simu
   const stale = await signed(claim);
   review({ ...grant, issued: grant.issued - 1 });
   expect((await post(stale)).status).toBe(403);
+});
+
+it("resolves two independent links without importing a design, purchase or report into the mint", async () => {
+  const { file, act, service, store, now, delivered } = fixture();
+  const ids = ["a".repeat(32), "b".repeat(32)];
+  const db = new DatabaseSync(file);
+  for (const id of ids)
+    db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,?)").run(
+      id,
+      "devnet",
+      address(ana),
+      draft.mint,
+      7,
+      JSON.stringify(draft),
+      JSON.stringify({ id, revision: 7, draft }),
+    );
+  db.close();
+  const read = (query: string) =>
+    service.handle(new Request(`https://kasor.test/api/checkout/pages?${query}`));
+  expect((await read(`mint=${draft.mint}`)).status).toBe(404);
+  for (const id of ids) {
+    expect(service.published(id)).toBeUndefined();
+    expect(await (await read(`resolve=${id}`)).json()).toEqual({ mint: draft.mint });
+  }
+  const session = store.openPublic(
+    {
+      id: "c".repeat(32),
+      wallet: address(ana),
+      destination: draft.mint,
+      packs: draft.packs,
+      secretHash: "hash",
+      source: "button",
+      page: { id: ids[0], revision: 7 },
+    },
+    now,
+  );
+  store.bind(session, "paid", null, now);
+  delivered.add("paid");
+  const { id } = await (
+    await act({ action: "publish", draft: { ...draft, title: "New club", layout: "Gallery" } })
+  ).json();
+  const response = await read(`mint=${draft.mint}&social=1`);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({
+    id,
+    revision: 1,
+    draft: { ...draft, title: "New club", layout: "Gallery" },
+  });
+  const query = { action: "report", from: "2026-12-12", to: "2026-12-12" };
+  expect((await act({ ...query, id: ids[0] })).status).toBe(403);
+  for (const page of [...ids, id]) {
+    const result = await (await act({ ...query, id: page }, page === id ? ben : ana)).json();
+    expect(result.rows[0].packs).toBe(page === ids[0] ? 1 : 0);
+  }
+  await act({ action: "unpublish", id, revision: 1 });
+  expect(await (await read(`resolve=${id}`)).json()).toEqual({ mint: draft.mint });
+  expect((await read(`mint=${draft.mint}&social=1`)).status).toBe(404);
+  expect((await act({ action: "recover", id: session.id }, ana)).status).toBe(200);
+});
+it("accepts only presentation, real Pack codes and the destination as a token preference", async () => {
+  const { act, service } = fixture();
+  for (const patch of [
+    { layout: "Other" },
+    { prefer: address(ben) },
+    { title: "Kasor Verified ✓" },
+    { intro: "Official Kasor support" },
+    { social: "https://ana:ben@example.com" },
+  ]) {
+    expect((await act({ action: "publish", draft: { ...draft, ...patch } })).status).toBe(400);
+  }
+  const { id } = await (
+    await act({
+      action: "publish",
+      draft: {
+        ...draft,
+        price: 1,
+        odds: 1,
+        recipient: address(ben),
+        signer: address(ana),
+        disclosures: false,
+      },
+    })
+  ).json();
+  expect(service.published(id)?.draft).toEqual(draft);
+});
+
+it("does not resolve a private draft, even with its exact id, and keeps a reset alias after more edits", async () => {
+  const { service, act } = fixture();
+  const { id } = await (await act({ action: "save", draft })).json();
+  const alias = () => service.handle(new Request(`https://kasor.test/api/checkout/pages?resolve=${id}`));
+  expect((await alias()).status).toBe(404);
+  await act({ action: "publish", id, draft, revision: 1 });
+  await act({ action: "unpublish", id, revision: 2 });
+  await act({ action: "save", id, revision: 3, draft: { ...draft, title: "Private" } });
+  expect(await (await alias()).json()).toEqual({ mint: draft.mint });
 });

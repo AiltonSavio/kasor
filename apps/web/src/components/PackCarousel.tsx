@@ -62,6 +62,7 @@ export function PackCarousel({
   onIndex,
   onOpen,
   sealPath,
+  face,
   onIntent,
   leaving,
 }: {
@@ -70,6 +71,7 @@ export function PackCarousel({
   onIndex: (next: number) => void;
   onOpen: (index: number) => void;
   sealPath?: string;
+  face?: string;
   onIntent?: (index: number) => void;
   leaving: boolean;
 }) {
@@ -364,6 +366,7 @@ export function PackCarousel({
                   <div className="vault-pack">
                     <div className="pack-float">
                       <PackArt
+                        src={index === i ? face : undefined}
                         pack={pack}
                         sealPath={sealPath}
                         priority={i === index ? "high" : "low"}

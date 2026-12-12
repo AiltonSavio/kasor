@@ -191,6 +191,7 @@ export function checkoutRoutes(
       console.warn(JSON.stringify({ level: "warn", msg: "community-pages-off" }));
     }
     const routes = createCheckoutRoutes({
+      customized: (mint) => !!community?.current(mint),
       published: (id) => {
         const page = community?.published(id);
         if (page) return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs };

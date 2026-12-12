@@ -42,19 +42,54 @@ export function openCommunity(deps: Deps) {
     db.prepare("SELECT * FROM pages WHERE id=? AND network=?").get(id, network) as Page | undefined;
   const disabled = (page: Pick<Page, "id" | "owner" | "mint">) =>
     deps.blocked?.().some((x) => x === page.id || x === page.owner || x === page.mint);
-  function published(id: string): Published | undefined {
+  function approved(row: Page | undefined): Published | undefined {
+    if (!row?.live) return;
+    const { decision, canonical, id: pageId, revision, draft } = JSON.parse(row.live);
+    if (canonical === true && decision && decision === authority(deps, row.mint, row.owner)?.decision)
+      return { id: pageId, revision, draft };
+  }
+  function published(id: string) {
     const row = find(id);
-    if (!row?.live || disabled(row)) return;
-    const { decision, ...page } = JSON.parse(row.live);
-    // Existing independent links have no grant and carry no creator endorsement.
-    if (decision === undefined || decision === authority(deps, row.mint, row.owner)?.decision) return page;
+    return row && !disabled(row) ? approved(row) : undefined;
+  }
+  // Independent publications remain historical records until explicitly republished.
+  function current(mint: string, includeDisabled = false) {
+    const rows = db
+      .prepare(
+        "SELECT id FROM pages WHERE network=? AND mint=? AND live IS NOT NULL AND json_extract(live,'$.canonical')=1",
+      )
+      .all(network, mint);
+    for (const row of rows) {
+      const page = includeDisabled ? approved(find(String(row.id))) : published(String(row.id));
+      if (page) return page;
+    }
   }
   const limits = createLimiter({ max: 40, windowMs: 60000, now });
   const challenges = new Map<string, { expires: number; epoch?: string }>();
   async function handle(req: Request) {
     const url = new URL(req.url);
     if (req.method === "GET") {
-      const page = published(url.searchParams.get("id") ?? "");
+      const alias = url.searchParams.get("resolve");
+      if (alias !== null) {
+        if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(alias)) return invalid();
+        const row = find(alias);
+        // Before resets retained the alias, only a visit or reservation can distinguish a retired page from a private draft.
+        return row &&
+          !disabled(row) &&
+          (row.live ||
+            JSON.parse(row.draft).linked === true ||
+            db.prepare("SELECT 1 FROM visits WHERE page=? LIMIT 1").get(alias) ||
+            deps.store.pagePurchases(alias, 0).length)
+          ? reply({ mint: row.mint })
+          : reply({ error: "Unknown community link." }, 404);
+      }
+      const mint = url.searchParams.get("mint");
+      if (
+        mint !== null &&
+        (!isAddress(mint) || url.searchParams.has("id") || url.searchParams.getAll("mint").length !== 1)
+      )
+        return invalid();
+      const page = mint ? current(mint) : published(url.searchParams.get("id") ?? "");
       if (!page) return reply({ error: "This page is unpublished or disabled." }, 404);
       if (url.searchParams.get("social") === "1") {
         const art = await socialArt(page.draft);
@@ -169,13 +204,15 @@ export function openCommunity(deps: Deps) {
       if (action === "verify") return reply({ verified: true });
       const old = id ? find(id) : undefined;
       if (id && (old?.owner !== wallet || disabled(old))) return denied();
-      const owned = (row: Page) =>
-        reply({
+      const owned = (row: Page) => {
+        const { linked, ...draft } = JSON.parse(row.draft);
+        return reply({
           id: row.id,
           revision: row.revision,
-          draft: JSON.parse(row.draft),
+          draft,
           live: !!published(row.id),
         });
+      };
       if (action === "read") return old ? owned(old) : denied();
       if (action === "report" && old) {
         const { from, to } = input;
@@ -203,8 +240,12 @@ export function openCommunity(deps: Deps) {
       }
       if (old && revision !== old.revision) return changed();
       if (action === "unpublish" && old) {
+        if (!old.live) return changed();
+        // A reset retires the design. Keep only the fact that this ID was shared.
         const edit = db
-          .prepare("UPDATE pages SET live=NULL,revision=revision+1 WHERE id=? AND revision=?")
+          .prepare(
+            "UPDATE pages SET live=NULL,draft=json_set(draft,'$.linked',json('true')),revision=revision+1 WHERE id=? AND revision=?",
+          )
           .run(id, revision);
         return edit.changes ? owned(find(id) as Page) : changed();
       }
@@ -219,15 +260,26 @@ export function openCommunity(deps: Deps) {
         const allowed: string[] = await deps.eligible(draft.mint).catch(() => []);
         if (!draft.packs.length || draft.packs.some((code) => !allowed.includes(code)))
           return reply({ error: "Choose available Packs before publishing." }, 409);
-        live = JSON.stringify({ id: pageId, revision: next, draft, decision: approval?.decision });
+        // One origin owns the file. Check after the last await, immediately before the synchronous write.
+        const active = current(mint, true);
+        if (active && active.id !== pageId)
+          return reply({ error: "This mint already has a live page. Open My Token Packs to edit it." }, 409);
+        live = JSON.stringify({
+          canonical: true,
+          id: pageId,
+          revision: next,
+          draft,
+          decision: approval?.decision,
+        });
       }
       if (access()?.epoch !== epoch || expires <= now() || disabled({ owner: wallet, mint, id: pageId }))
         return refused();
       if (old) {
+        const saved = !live && JSON.parse(old.draft).linked ? { ...draft, linked: true } : draft;
         if (
           !db
             .prepare("UPDATE pages SET draft=?,revision=?,live=? WHERE id=? AND revision=? AND owner=?")
-            .run(JSON.stringify(draft), next, live, id, revision, wallet).changes
+            .run(JSON.stringify(saved), next, live, id, revision, wallet).changes
         )
           return changed();
       } else {
@@ -251,5 +303,5 @@ export function openCommunity(deps: Deps) {
       return invalid();
     }
   }
-  return { handle, published };
+  return { handle, published, current };
 }

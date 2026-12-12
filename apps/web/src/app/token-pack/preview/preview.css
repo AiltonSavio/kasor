@@ -438,3 +438,7 @@
   cursor: pointer;
   color: var(--brass-pale);
 }
+
+.studio-stage[data-layout="Showcase"] .studio-foil {
+  width: min(80%, 40svh, 340px);
+}

@@ -1,6 +1,6 @@
 import { isAddress } from "@solana/kit";
 import { plain, socialLink } from "@/app/token-pack/preview/validation";
-import type { Draft } from "@/lib/tokenPack/community";
+import { type Draft, layouts } from "@/lib/tokenPack/community";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 
 async function image(data: string) {
@@ -22,8 +22,9 @@ async function image(data: string) {
 
 export async function validateDraft(input: Draft): Promise<Draft | undefined> {
   try {
-    const { mint, title, intro, social, color, ground, finish, packs, prefer } = input;
+    const { layout, mint, title, intro, social, color, ground, finish, packs, prefer } = input;
     if (
+      (layout !== undefined && !layouts.includes(layout)) ||
       !isAddress(mint) ||
       mint === WSOL_MINT ||
       !plain(title) ||
@@ -39,7 +40,8 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
       packs.length > 100 ||
       packs.some((code) => typeof code !== "string" || !/^[-\w]{1,80}$/.test(code)) ||
       typeof prefer !== "string" ||
-      (prefer && !isAddress(prefer))
+      (prefer && prefer !== mint) ||
+      /[✓✔☑✅]|\b(verified|official|kasor)\b/i.test(`${title} ${intro}`.normalize("NFKC"))
     )
       return;
     const links = social.trim() ? social.trim().split(/\s+/) : [];
@@ -50,6 +52,7 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
       image(input.wrapper),
     ]);
     return {
+      layout,
       mint,
       title: plain(title),
       intro: plain(intro),

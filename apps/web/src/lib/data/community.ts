@@ -1,7 +1,7 @@
 import { type QueryClient, queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
-import type { Owned } from "../tokenPack/community";
+import type { Owned, Published } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AppWallet } from "../wallet/types";
 import { walletRead } from "./client";
@@ -86,6 +86,7 @@ export async function creatorRequest<T>(
   const result = await signedAction<T>(wallet, input);
   if (action === "save" || action === "publish" || action === "unpublish") {
     const page = result as Owned;
+    if (action !== "save") await client.invalidateQueries({ queryKey: publicKey(page.draft.mint) });
     client.setQueryData<PageList>(
       communityKey(wallet.address, "list"),
       (list) =>
@@ -95,4 +96,28 @@ export async function creatorRequest<T>(
     );
   }
   return result;
+}
+
+const publicKey = (mint: string) => ["public-page", NETWORK, mint] as const;
+export function publicPageRead(mint: string) {
+  return queryOptions({
+    queryKey: publicKey(mint),
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: "always",
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`${pageApi}?mint=${encodeURIComponent(mint)}`, {
+        signal,
+        cache: "no-store",
+      });
+      if (!response.ok) return null;
+      const page: Published = await response.json();
+      return page.draft.mint === mint ? page : null;
+    },
+  });
+}
+
+export function usePublicPage(mint: string) {
+  return useQuery(publicPageRead(mint));
 }

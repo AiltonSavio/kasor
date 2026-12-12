@@ -642,3 +642,12 @@ it("ranks only paid, delivered public token Packs reserved in the past day and s
   w.now += 86_400_001;
   expect((await call("GET", path)).body).toEqual({ mostOpened: [] });
 });
+
+it("refuses a direct reservation that would bypass the mint's current selection", async () => {
+  let live = false;
+  routes = createCheckoutRoutes({ ...depsOf(), customized: (mint) => live && mint === FROG });
+  const direct = await openFor();
+  live = true;
+  expect((await routes.beforeReserve(direct.id, "pokemon_25", ANA))?.code).toBe("PAGE_CHANGED");
+  expect((await call("POST", "/api/checkout/sessions", { wallet: ANA, destination: FROG })).status).toBe(409);
+});

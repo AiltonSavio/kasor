@@ -24,9 +24,7 @@ async function catalogue() {
 }
 const catalogueResponse = await catalogue();
 assert.equal(catalogueResponse.swapsLive, false);
-const pack = catalogueResponse.packs
-  .filter(usable)
-  .sort((a, b) => a.price - b.price)[0];
+const pack = catalogueResponse.packs.filter(usable).sort((a, b) => a.price - b.price)[0];
 assert(pack, "Need a devnet Pack up to $50");
 // PHONE_CDP connects to a Seeker with the dev server and SITE_PORT reverse-forwarded over USB.
 const phone = process.env.PHONE_CDP;
@@ -155,13 +153,17 @@ try {
   await new Promise((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
   member = await startChromium({ name: "community", args: [WITH_MOUSE] });
   const host = `http://127.0.0.1:${site.address().port}`;
+  assert.equal(href, base + "/?token=" + mint);
+  const current = async () => (await fetch(base + "/api/checkout/pages?mint=" + mint)).json();
+  const published = await current();
+  const legacy = base + "/token-pack/" + published.id + "?source=button";
   await checkLaunchers(host, href, member.cdpUrl, phone ?? creator.cdpUrl);
-  for (const width of [390, 1440]) {
+  for (const width of [360, 390, 1440]) {
     const t = await openTab(member.cdpUrl, "about:blank");
     await t.send("Emulation.setDeviceMetricsOverride", {
       width,
-      height: width === 390 ? 844 : 900,
-      mobile: width === 390,
+      height: width === 360 ? 640 : width === 390 ? 844 : 900,
+      mobile: width < 500,
       deviceScaleFactor: 1,
     });
     await t.send("Page.addScriptToEvaluateOnNewDocument", { source: `${STORIES_SEEN}window.open=()=>null;` });
@@ -169,18 +171,20 @@ try {
       await t.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
-    await t.send("Page.navigate", { url: width === 390 ? href + "?ref=riverclub" : host });
+    await t.send("Page.navigate", { url: width < 500 ? href + "&ref=riverclub" : host });
     if (width === 1440) {
       await expectPage(t, 'document.querySelector("a")');
       await t.js('document.querySelector("a").click()');
       await expectPage(t, 'location.search.includes("source=button")');
     }
-    await expectPage(
-      t,
-      'document.querySelector(".community-head")&&document.querySelector(".tc-box details")',
-    );
+    await expectPage(t, 'document.querySelector(".community-head") && document.querySelector("a.rip")');
+    const storefront = (await t.read()).text;
+    assert(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "storefront overflow");
+    const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");
+    await t.js('document.querySelector("a.rip").click()');
+    await expectPage(t, 'document.querySelector(".tc-box details")');
     await t.js('document.querySelector(".tc-box details").open=true');
-    const text = (await t.read()).text;
+    const text = storefront + (await t.read()).text;
     for (const word of [
       "River Club",
       "Unofficial",
@@ -192,8 +196,9 @@ try {
     ])
       assert.ok(text.includes(word), word + " " + text);
     assert.ok(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
-    const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");
+
     assert.ok(image, "social image missing");
+    assert.equal(new URL(image).origin, base);
     const response = await fetch(base + new URL(image).pathname);
     assert.equal(response.headers.get("content-type"), "image/png");
     const pixel = await sharp(Buffer.from(await response.arrayBuffer()))
@@ -203,19 +208,19 @@ try {
     assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "social preview omitted uploaded logo");
     console.log(width, "checkout, terms and social preview passed");
     if (width === 1440) {
-      // A throttled visit is an incomplete test. Check all five visits before spending any devnet USDC.
+      // A throttled visit is an incomplete test. Check all six visits before spending any devnet USDC.
       await viewResults();
       for (const [source, count] of [
-        ["All sources", 5],
+        ["All sources", 6],
         ["Button", 4],
-        ["Link", 1],
+        ["Link", 2],
       ]) {
         await expectPage(
           tab,
           `[...document.querySelectorAll(".creator-tools section")].some(el=>el.querySelector("strong")?.textContent==="${source}" && el.querySelector("p")?.innerText.startsWith("${count} visits ·"))`,
         );
       }
-      console.log("PASS one link visit and four button visits");
+      console.log("PASS two link visits and four button visits");
     }
     if (buy && width === 1440) {
       const reservations = [];
@@ -276,10 +281,60 @@ try {
       `[...document.querySelectorAll(".creator-tools section")].some(el=>el.innerText.includes("Button")&&el.innerText.includes("1 buying wallets · 1 delivered · 1 kept")&&el.innerText.includes("$${pack.price}"))`,
     );
   } else {
+    let revision = published.revision;
+    for (const layout of ["Gallery", "Compare", "Showcase"]) {
+      await js(
+        `(()=>{const select=[...document.querySelectorAll("select")].find(el=>el.querySelector('option[value="Gallery"]'));select.value="${layout}";select.dispatchEvent(new Event("change",{bubbles:true}))})()`,
+      );
+      await expectPage(
+        tab,
+        `document.querySelectorAll('.studio-preview .community-choices[data-layout="${layout}"]').length===2`,
+      );
+      await click("Publish changes");
+      await expectPage(tab, 'document.body.innerText.includes("Published")');
+      const next = await current();
+      assert.equal(next.revision, ++revision);
+      assert.equal(next.draft.layout, layout);
+      for (const [width, height] of [
+        [360, 640],
+        [390, 844],
+        [1440, 900],
+      ]) {
+        const reader = await openTab(member.cdpUrl, "about:blank");
+        await reader.send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height,
+          mobile: width < 500,
+          deviceScaleFactor: 1,
+        });
+        await reader.send("Page.navigate", {
+          url: width === 360 ? legacy : width === 390 ? base + "/tokens/" + mint : href,
+        });
+        await expectPage(
+          reader,
+          `document.querySelector('.community-choices[data-layout="${layout}"]') && document.querySelector("a.rip")`,
+        );
+        assert.equal(await reader.js("location.href"), width === 360 ? href + "&source=button" : href);
+        assert(
+          await reader.js("document.documentElement.scrollWidth<=innerWidth+1"),
+          layout + " overflow at " + width,
+        );
+        await expectPage(
+          reader,
+          `document.querySelector('meta[property="og:image"]')?.content.includes("v=${revision}")`,
+        );
+        await reader.close();
+      }
+      console.log("PASS", layout, "both previews, updated social revision and three widths");
+    }
     await click("Unpublish");
     await expectPage(tab, 'document.body.innerText.includes("Page unpublished")');
   }
-  assert.equal((await fetch(base + "/api/checkout/pages?id=" + href.split("/").at(-1))).status, 404);
+  assert.equal((await fetch(base + "/api/checkout/pages?mint=" + mint)).status, 404);
+  const fallback = await openTab(member.cdpUrl, legacy);
+  await expectPage(fallback, 'document.querySelector("a.rip") && !document.querySelector(".community-head")');
+  assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);
+  await fallback.close();
   console.log("PASS private report and unpublish");
   await tab.close();
 } finally {
@@ -319,7 +374,7 @@ async function checkOwnerOnPhone(phone) {
 }
 
 async function checkLaunchers(host, href, desktop, mobileBrowser) {
-  const destination = href + "?source=button";
+  const destination = href + "&source=button";
   for (const mode of ["popup", "no-script", "mobile"]) {
     const mobile = mode === "mobile";
     const launcher = await openTab(mobile ? mobileBrowser : desktop, "about:blank");
@@ -367,12 +422,12 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
       const target = popup ?? launcher;
       await expectPage(
         target,
-        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.body.innerText.includes("Connect wallet")`,
+        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.querySelector("a.rip")`,
       );
       if (mobile)
         assert(await target.js("localStorage === sessionStorage && !localStorage.getItem('kasor:wallet')"));
       const text = (await target.read()).text;
-      for (const term of ["Kasor", "Unofficial", "River Club", mint]) assert(text.includes(term), term);
+      for (const term of ["Kasor", "Unofficial", "River Club", "Rip ·"]) assert(text.includes(term), term);
       assert(await target.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
       console.log("PASS", mode, await target.js("innerWidth"), "button before wallet connection");
     } finally {

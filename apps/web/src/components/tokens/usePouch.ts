@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import { decorate } from "@/app/token-pack/preview/theme";
 import { appearanceRead } from "@/lib/data/appearance";
 import { packArtFor } from "@/lib/packArt";
-import type { Pack } from "@/lib/packs";
 import type { Draft } from "@/lib/tokenPack/community";
+import type { PackArtwork } from "../PackArt";
 
-export function usePouch(pack?: Pack, draft?: Draft) {
+export function usePouch(pack?: PackArtwork, draft?: Draft) {
   const { data } = useQuery({ ...appearanceRead(draft?.mint ?? ""), enabled: !!draft && !draft.logo });
   const [art, setArt] = useState<string>();
   const base = pack && packArtFor({ price: pack.price, name: pack.name, category: pack.category.label });

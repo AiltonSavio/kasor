@@ -1,5 +1,8 @@
 import type { Finish } from "@/app/token-pack/preview/theme";
+export const layouts = ["Default", "Gallery", "Compare", "Showcase"] as const;
+export type Layout = (typeof layouts)[number];
 export type Draft = {
+  layout?: Layout;
   mint: string;
   title: string;
   intro: string;

@@ -6,11 +6,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORK, NETWORKS } from "@/lib/config";
+import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenBuyPath } from "@/lib/routes";
+import type { Published } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
@@ -21,8 +23,10 @@ import { PackTabs } from "../PackTabs";
 import { SiteHeader } from "../SiteHeader";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
+import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
 import { PriceFilter, ShareToken } from "./TokenPacksView";
 import { TokenReadProblem } from "./TokenScreens";
+import { usePouch } from "./usePouch";
 import { useTokenSeal } from "./useTokenSeal";
 import "./mint-store.css";
 
@@ -30,18 +34,24 @@ export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
   const seal = useTokenSeal(read.data?.image);
-  const packs = catalogue.saved ? undefined : catalogue.packs;
+  const design = usePublicPage(mint);
+  const page = design.isError ? undefined : (design.data ?? undefined);
+  const source = useSearchParams().get("source") === "button" ? "button" : "page";
+  const packs = catalogue.saved
+    ? undefined
+    : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
   return (
     <div className="page mint-store">
       <SiteHeader />
       <main className="tk-stage">
         {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
           <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
-        ) : !read.data ? (
+        ) : !read.data || design.isPending ? (
           <p role="status">Reading token…</p>
         ) : (
           <>
-            <MintHeader image={seal.image} token={read.data} />
+            {page && <CommunityHeader page={page} source={source} />}
+            <MintHeader image={page?.draft.logo || seal.image} token={read.data} />
             {read.isRefetchError && (
               <p role="status">
                 Showing saved token details.{" "}
@@ -55,7 +65,13 @@ export function MintStore({ mint }: { mint: string }) {
             ) : !packs ? (
               <p role="status">Reading Packs…</p>
             ) : packs.length ? (
-              <Shelf sealPath={seal.path} packs={packs} mint={mint} />
+              <Shelf
+                key={`${page?.id}.${page?.revision}`}
+                page={page}
+                sealPath={seal.path}
+                packs={packs}
+                mint={mint}
+              />
             ) : (
               <p>No Packs are on sale right now.</p>
             )}
@@ -121,7 +137,17 @@ function MintHeader({ token, image }: { token: TokenIdentity; image?: string }) 
   );
 }
 
-function Shelf({ mint, packs, sealPath }: { mint: string; packs: Pack[]; sealPath: string }) {
+function Shelf({
+  mint,
+  packs,
+  sealPath,
+  page,
+}: {
+  page?: Published;
+  mint: string;
+  packs: Pack[];
+  sealPath: string;
+}) {
   const params = useSearchParams();
   const router = useRouter();
   const [chip, setChip] = useState(ALL.id);
@@ -133,12 +159,17 @@ function Shelf({ mint, packs, sealPath }: { mint: string; packs: Pack[]; sealPat
   const shown = details ? packs.filter((p) => p.code === selected) : filtered;
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
-  const choose = (code?: string) => window.history.replaceState(null, "", mintPath(mint, code));
-  const open = (code: string) => `${mintPath(mint, code)}&details=1`;
+  const source = params.get("source") === "button" ? "&source=button" : "";
+  const path = (code?: string) => mintPath(mint, code) + source;
+  const draft = page?.draft;
+  const face = usePouch(pack, draft);
+  const layout = draft?.layout ?? "Default";
+  const choose = (code?: string) => window.history.replaceState(null, "", path(code));
+  const open = (code: string) => `${path(code)}&details=1`;
   return (
     <>
       {details ? (
-        <Button variant="quiet" size="compact" href={mintPath(mint, pack?.code)}>
+        <Button variant="quiet" size="compact" href={path(pack?.code)}>
           Back to Packs
         </Button>
       ) : (
@@ -163,17 +194,40 @@ function Shelf({ mint, packs, sealPath }: { mint: string; packs: Pack[]; sealPat
       )}
       {pack ? (
         <>
-          <PackCarousel
-            sealPath={sealPath}
-            key={shown.map((p) => p.code).join(",")}
-            packs={shown}
-            index={index}
-            onIndex={(i) => choose(shown[i].code)}
-            onOpen={(i) => {
-              if (!details) router.push(open(shown[i].code));
-            }}
-            leaving={false}
-          />
+          {draft && !details && layout !== "Default" && (
+            <PackChoices
+              layout={layout}
+              packs={shown}
+              chosen={pack.code}
+              choose={choose}
+              accent={draft.color}
+            />
+          )}
+          <div
+            className={draft ? "community-backdrop" : undefined}
+            style={
+              draft
+                ? { backgroundImage: draft.background ? `url(${draft.background})` : undefined }
+                : { display: "contents" }
+            }
+          >
+            {page && layout !== "Default" ? (
+              <DesignedPack pack={pack} page={page} art={face} />
+            ) : (
+              <PackCarousel
+                face={face}
+                sealPath={draft ? undefined : sealPath}
+                key={shown.map((p) => p.code).join(",")}
+                packs={shown}
+                index={index}
+                onIndex={(i) => choose(shown[i].code)}
+                onOpen={(i) => {
+                  if (!details) router.push(open(shown[i].code));
+                }}
+                leaving={false}
+              />
+            )}
+          </div>
           <div className="tk-pack pack-info still">
             <h2 className="pack-title">
               {pack.name}
@@ -185,12 +239,15 @@ function Shelf({ mint, packs, sealPath }: { mint: string; packs: Pack[]; sealPat
                 </Link>
               )}
             </h2>
+            {draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint && (
+              <p>Suggested payment · community token where supported. You can choose USDC.</p>
+            )}
             <span className="tk-pack-price">{formatPrice(pack.price)}</span>
             <Button
               variant="primary"
               className="rip"
               sweep
-              href={`${tokenBuyPath(mint, pack.code)}?from=mint`}
+              href={`${tokenBuyPath(mint, pack.code)}?from=mint${page ? `&design=${page.id}.${page.revision}${source}` : ""}`}
             >
               Rip · {formatPrice(pack.price)}
             </Button>

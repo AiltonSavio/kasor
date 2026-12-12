@@ -98,6 +98,7 @@ export type CheckoutDeps = {
    * public session opens (ADR 0016).
    */
   tokenPacks?: (destination: string | null, saleUsdc?: bigint) => Promise<string[]>;
+  customized?: (mint: string) => boolean;
   published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
   /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
   swaps?: CheckoutSwaps;
@@ -594,6 +595,12 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     } catch {
       return refuse(PRICES_OFF);
     }
+    if (
+      page
+        ? deps.published?.(String(body.page))?.revision !== page.revision
+        : deps.customized?.(token ?? NETWORKS.mainnet.usdcMint)
+    )
+      return refuse(pageChanged);
     if (packs.length === 0)
       return refuse(refusal(409, "NO_PACKS", "No Pack can be bought for this token right now."));
     const secret = randomBytes(32).toString("hex");
@@ -1019,7 +1026,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     "This community page changed or is unavailable. Open its link again.",
   );
   const stillPublished = (s: StoredSession) => {
-    if (s.kind === "app" || !s.page) return true;
+    if (s.kind === "app") return true;
+    if (!s.page) return !deps.customized?.(s.depositToken ?? NETWORKS.mainnet.usdcMint);
     const page = deps.published?.(s.page.id);
     return (
       page?.revision === s.page.revision &&

@@ -59,6 +59,7 @@ async function visit(mint, width, height) {
     else if (url.pathname === "/api/tokens/" + second)
       body = { ...identity, mint: second, name: "Forest", image: undefined };
     else if (url.pathname === "/api/coins/trending") body = { coins: [] };
+    else if (url.pathname === "/api/checkout/pages") body = undefined;
     else if (url.pathname === "/api/checkout/discovery") body = { mostOpened: [] };
     else if (url.pathname.startsWith("/api/packs/"))
       body = { items: [{ address: first, name: "Meadow Card" }] };
