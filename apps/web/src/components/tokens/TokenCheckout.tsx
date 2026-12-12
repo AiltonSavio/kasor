@@ -23,16 +23,18 @@ import {
 } from "@/lib/data/checkout";
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
 import { signedAction } from "@/lib/data/community";
-import { freshPackTerms, usePackList } from "@/lib/data/packs";
+import { packListRead, usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, tokenPacksRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
+import type { Pack } from "@/lib/packs";
 import { packTerms } from "@/lib/ripAgain";
 import { tokenBuyPath } from "@/lib/routes";
 import { walletDeclined } from "@/lib/rpcRetry";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { swapsOn } from "@/lib/tokenSwap";
+import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { Button } from "../Button";
 import { useRip } from "../RipProvider";
 import { SiteHeader } from "../SiteHeader";
@@ -42,6 +44,8 @@ import { type Busy, TokenCheckoutView, type TokenMoves } from "./TokenCheckoutVi
 import { usePouch } from "./usePouch";
 import { useTokenSeal } from "./useTokenSeal";
 
+const soldOutPack = (pack: Pack) =>
+  pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
 const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 const NO_SECRET = "Connect the original wallet and sign a message to resume here.";
@@ -129,7 +133,7 @@ export function TokenCheckout({
   const session = read.data;
   // A recovery link from Your Cards has only a session ID. Its recorded source survives a reload.
   const automatic =
-    !community && (session?.source ? session.source === "direct" : params.get("from") === "mint");
+    !community && (!id || (session?.source ? session.source === "direct" : params.get("from") === "mint"));
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
   const options = tokenPacksRead(mint);
@@ -269,14 +273,15 @@ export function TokenCheckout({
     requireWallet();
     if (!wallet || !offer || routeMismatch) throw new Error(NOT_OFFERED);
     const liveTerms = async () => {
-      const [report, terms, funds] = await Promise.all([
+      const [report, catalogue, funds] = await Promise.all([
         data.fetchQuery({ ...tokenPacksRead(mint), staleTime: 0 }),
-        freshPackTerms(data, code),
+        data.fetchQuery({ ...packListRead(), staleTime: 0 }),
         data.fetchQuery({ ...usdcRead(wallet.address), staleTime: 0 }),
       ]);
       requireWallet();
+      const listed = catalogue.find((p) => p.code === code);
       return {
-        terms,
+        terms: listed && !soldOutPack(listed) ? packTerms(listed) : undefined,
         wallet: wallet.address,
         balance: funds,
         mint: report.token.mint,
@@ -558,8 +563,9 @@ export function TokenCheckout({
     session && (session.wallet !== wallet?.address || wallet?.isCurrent?.() === false)
       ? session.wallet
       : undefined;
-  const soldOut = pack?.tiers.some((tier) => tier.odds > 0 && tier.stock === 0);
+  const soldOut = pack && soldOutPack(pack);
   const unavailable =
+    mint === WSOL_MINT ||
     soldOut ||
     token.isError ||
     packList.failed ||
@@ -598,7 +604,9 @@ export function TokenCheckout({
                   ? "We couldn’t check this Pack. We’ll check again in a minute."
                   : offer?.eligibility.state === "unavailable"
                     ? offer.eligibility.reason
-                    : (token.data?.problem ?? NOT_OFFERED),
+                    : mint === WSOL_MINT
+                      ? "SOL is not offered as a sale destination yet. This checkout is unavailable."
+                      : (token.data?.problem ?? NOT_OFFERED),
           }
         : !offer || !pack || (id && read.isFetching && !read.isFetchedAfterMount)
           ? { kind: "loading" }

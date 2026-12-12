@@ -62,7 +62,7 @@ Swaps run only where swaps are on (mainnet). Elsewhere `/swap-quote` refuses, an
 
 - The window signs swaps and lets the server send them, as the pack payment already works (ADR 0002). A wallet that can only sign-and-send cannot swap in the checkout.
 - Swaps run on mainnet only, and mainnet lists no buyback payer yet (ADR 0015). So a public session opens on devnet, where the sale is proven and no swap is offered, and nowhere on mainnet until both are in place. Live conversion stays unverified until then.
-- An input swap before the Pack payment (paying with another token) is the existing pay-with-a-token flow, which swaps only what the wallet's USDC lacks. Its USDC stays in the wallet when the payment fails and the session is still unpaid, so on any device the next Rip finds enough USDC and goes straight to the payment.
+- A public checkout takes USDC for the Pack. Ana can explicitly choose to convert the selected token first. If she has 12.80 USDC for a $25 Pack, the swap covers the 12.20 gap. If she already has $25 or more and chooses the token, the swap covers the full $25. She sees both the token spend and the existing USDC contribution before approval. After a completed input swap, only the Pack payment remains. This browser checks the saved signature on reload. Converted USDC remains in the wallet if payment fails. Another device can read the balance but does not have that local signature.
 - A referral whose binding failed at reservation stays unbound, as before (ADR 0010).
 - Existing App sessions keep their receipts and fee records. Three behaviours change for them as fixes: a second claim in the same millisecond is refused, a sale must now be co-signed by the payer and carry a block time, and a failed pending sale no longer blocks Keep.
 

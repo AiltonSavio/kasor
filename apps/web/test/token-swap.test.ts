@@ -43,6 +43,7 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     { outAmount: "1" },
     { priceImpactPct: "NaN" },
     { slippageBps: 200 },
+    { otherAmountThreshold: "200000000" },
   ])("rejects changed payment terms %o", async (change) => {
     const jup = jupiter({ status: 200, body: { ...solExactOut, ...change } });
     await expect(
@@ -67,23 +68,47 @@ describe("quoteSwap: a swap into USDC that covers the gap", () => {
     expect(q.get("outputMint")).toBe("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
   });
 
+  it.each([{ inAmount: "1" }, { otherAmountThreshold: "bad" }, { otherAmountThreshold: "1" }])(
+    "rejects a mismatched exact-in fallback %o",
+    async (change) => {
+      const jup = jupiter(
+        { status: 400, body: noRoute },
+        { status: 200, body: { ...mihaoExactIn, inAmount: "2550280000", ...change } },
+      );
+      await expect(
+        quoteSwap(
+          { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
+          jup.get,
+        ),
+      ).rejects.toThrow("Invalid payment quote");
+    },
+  );
+
   it("without an exact route, sells the estimate and 3% more, and keeps it when the least it pays covers the gap", async () => {
-    const jup = jupiter({ status: 400, body: noRoute }, { status: 200, body: mihaoExactIn });
+    const jup = jupiter(
+      { status: 400, body: noRoute },
+      { status: 200, body: { ...mihaoExactIn, inAmount: "2550280000" } },
+    );
     const quote = await quoteSwap(
       { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
       jup.get,
     );
-    expect(quote).toMatchObject({ mode: "ExactIn", spendMax: 2_550_754_431n, receiveMin: 12_385_101n });
+    expect(quote).toMatchObject({ mode: "ExactIn", spendMax: 2_550_280_000n, receiveMin: 12_385_101n });
     expect(jup.asked[1].searchParams.get("swapMode")).toBe("ExactIn");
     expect(jup.asked[1].searchParams.get("amount")).toBe("2550280000");
   });
 
   it("sells more when the least an exact-in sale pays falls short of the gap", async () => {
-    const short = { ...mihaoExactIn, otherAmountThreshold: "12000000" };
+    const short = {
+      ...mihaoExactIn,
+      inAmount: "2550280000",
+      outAmount: "12121212",
+      otherAmountThreshold: "12000000",
+    };
     const jup = jupiter(
       { status: 400, body: noRoute },
       { status: 200, body: short },
-      { status: 200, body: mihaoExactIn },
+      { status: 200, body: { ...mihaoExactIn, inAmount: "2605748590" } },
     );
     const quote = await quoteSwap(
       { inputMint: MIHAO, spendable: 5_000_000_000n, short: GAP, estimate: 2_476_000_000n },
@@ -292,6 +317,7 @@ describe("quoteBuy: the sale's USDC into the app's deposit token", () => {
       { priceImpactPct: "-0.1" },
       { priceImpactPct: " " },
       { otherAmountThreshold: "0x8" },
+      { otherAmountThreshold: "1" },
     ]) {
       const jup = jupiter({ status: 200, body: { ...usdcToSol, ...change } });
       await expect(quoteBuy({ outputMint: SOL, usdc: 31_000_000n }, jup.get)).rejects.toThrow(

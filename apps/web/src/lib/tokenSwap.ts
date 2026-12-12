@@ -63,6 +63,41 @@ const BUSY = "The swap service is busy. Try again in a moment.";
 /** Jupiter turned the request away (its rate limit, or down): that says nothing about a route. */
 const turnedAway = (status: number) => status === 429 || status >= 500;
 
+/** Check the actual limits as well as the route's declared slippage, allowing whole-unit rounding. */
+function checkedQuote(
+  body: unknown,
+  inputMint: string,
+  outputMint: string,
+  mode: SwapQuote["mode"],
+  amount: bigint,
+) {
+  const invalid = new SwapBusy(
+    inputMint === USDC ? "Invalid sale quote" : "Invalid payment quote. Get a fresh quote before approving.",
+  );
+  if (
+    !isQuote(body) ||
+    body.inputMint !== inputMint ||
+    body.outputMint !== outputMint ||
+    body.swapMode !== mode ||
+    (body.slippageBps !== undefined && body.slippageBps !== SWAP_RULES.slippageBps) ||
+    !Array.isArray(body.routePlan) ||
+    !body.routePlan.length ||
+    ![body.inAmount, body.outAmount, body.otherAmountThreshold].every((units) => /^[1-9]\d*$/.test(units)) ||
+    !body.priceImpactPct.trim() ||
+    !Number.isFinite(Number(body.priceImpactPct)) ||
+    Number(body.priceImpactPct) < 0
+  )
+    throw invalid;
+  const exactOut = mode === "ExactOut";
+  const fixed = BigInt(exactOut ? body.outAmount : body.inAmount);
+  const estimate = BigInt(exactOut ? body.inAmount : body.outAmount);
+  const threshold = BigInt(body.otherAmountThreshold);
+  const slip = exactOut ? threshold - estimate : estimate - threshold;
+  if (fixed !== amount || slip < 0n || slip > (estimate * BigInt(SWAP_RULES.slippageBps) + 9999n) / 10000n)
+    throw invalid;
+  return body;
+}
+
 export async function quoteSwap(
   input: {
     inputMint: string;
@@ -81,22 +116,6 @@ export async function quoteSwap(
     );
   const accept = (mode: SwapQuote["mode"], q: RawQuote): SwapQuote => {
     const impact = Number(q.priceImpactPct);
-    if (
-      q.inputMint !== input.inputMint ||
-      q.outputMint !== USDC ||
-      q.swapMode !== mode ||
-      q.slippageBps !== SWAP_RULES.slippageBps ||
-      !Array.isArray(q.routePlan) ||
-      !q.routePlan.length ||
-      ![q.inAmount, q.outAmount, q.otherAmountThreshold].every((units) => /^[1-9]\d*$/.test(units)) ||
-      !q.priceImpactPct.trim() ||
-      !Number.isFinite(impact) ||
-      impact < 0 ||
-      (mode === "ExactOut"
-        ? q.outAmount !== String(input.short) || BigInt(q.otherAmountThreshold) < BigInt(q.inAmount)
-        : BigInt(q.otherAmountThreshold) > BigInt(q.outAmount))
-    )
-      throw new SwapBusy("Invalid payment quote. Get a fresh quote before approving.");
     if (impact > SWAP_RULES.maxImpact)
       throw new SwapRefused(
         `Selling this much would move its price ${(impact * 100).toFixed(1)}%: too much to pay with.`,
@@ -111,8 +130,7 @@ export async function quoteSwap(
 
   const exact = await ask("ExactOut", input.short);
   if (exact.status === 200) {
-    if (!isQuote(exact.body)) throw new SwapBusy("Invalid payment quote");
-    return accept("ExactOut", exact.body);
+    return accept("ExactOut", checkedQuote(exact.body, input.inputMint, USDC, "ExactOut", input.short));
   }
   if (turnedAway(exact.status)) throw new SwapBusy(BUSY);
   if (input.estimate <= 0n) throw new SwapRefused(NO_ROUTE);
@@ -122,10 +140,11 @@ export async function quoteSwap(
     if (amount > input.spendable) throw new SwapRefused(NOT_ENOUGH);
     const answer = await ask("ExactIn", amount);
     if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
-    if (answer.status !== 200 || !isQuote(answer.body)) throw new SwapRefused(NO_ROUTE);
-    const least = BigInt(answer.body.otherAmountThreshold);
-    if (least >= input.short) return accept("ExactIn", answer.body);
-    amount = (amount * input.short * 1005n) / ((least > 0n ? least : 1n) * 1000n);
+    if (answer.status !== 200) throw new SwapRefused(NO_ROUTE);
+    const q = checkedQuote(answer.body, input.inputMint, USDC, "ExactIn", amount);
+    const least = BigInt(q.otherAmountThreshold);
+    if (least >= input.short) return accept("ExactIn", q);
+    amount = (amount * input.short * 1005n) / (least * 1000n);
   }
   throw new SwapRefused(NO_ROUTE);
 }
@@ -142,26 +161,11 @@ export async function quoteBuy(
   if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
   if (answer.status !== 200) throw new SwapRefused("No swap route can buy it with USDC right now.");
   // A malformed success is retryable. Never cache it as a refusal or build a swap from it.
-  const q = answer.body as Record<string, unknown> | null;
-  if (
-    !isQuote(q) ||
-    q.inputMint !== USDC ||
-    q.outputMint !== input.outputMint ||
-    q.swapMode !== "ExactIn" ||
-    q.inAmount !== String(input.usdc) ||
-    !Array.isArray(q.routePlan) ||
-    !q.routePlan.length ||
-    !/^[1-9]\d*$/.test(q.otherAmountThreshold) ||
-    !/^[1-9]\d*$/.test(q.outAmount) ||
-    !q.priceImpactPct.trim()
-  )
-    throw new SwapBusy("Invalid sale quote");
+  const q = checkedQuote(answer.body, USDC, input.outputMint, "ExactIn", input.usdc);
   const impact = Number(q.priceImpactPct);
   const spendMax = input.usdc;
   const receiveMin = BigInt(q.otherAmountThreshold);
   const outAmount = BigInt(q.outAmount);
-  if (outAmount < receiveMin || !Number.isFinite(impact) || impact < 0)
-    throw new SwapBusy("Invalid sale quote");
   if (impact > SWAP_RULES.maxImpact)
     throw new SwapRefused(
       `Buying this much would move its price ${(impact * 100).toFixed(1)}%: too much to swap into.`,

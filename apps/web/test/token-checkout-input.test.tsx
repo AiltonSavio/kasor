@@ -23,6 +23,7 @@ const wallet = {
   signTransaction: sign,
   isCurrent: () => connected,
 };
+let fresh = false;
 let automatic = false;
 let connected: boolean;
 let limited: boolean;
@@ -30,18 +31,20 @@ let balance: bigint;
 let reserve: () => void;
 let host: HTMLElement;
 let root: Root;
+const begin = vi.fn(() => ({ fail: () => {} }));
 const sent = vi.fn();
 const quote = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({}),
-  useSearchParams: () => new URLSearchParams(automatic ? { session: id, from: "mint" } : { session: id }),
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () =>
+    new URLSearchParams(fresh ? {} : automatic ? { session: id, from: "mint" } : { session: id }),
 }));
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("@/components/Dialog", () => ({
   Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? children : null),
 }));
 vi.mock("@/components/RipProvider", () => ({
-  useRip: () => ({ begin: () => ({ fail: () => {} }) }),
+  useRip: () => ({ begin }),
 }));
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet }) }));
 vi.mock("@/lib/chain", async (original) => ({
@@ -58,7 +61,13 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
   swapsOn: () => true,
   quoteSwap: async ({ inputMint }: { inputMint: string }) => {
     quote(inputMint);
-    return { mode: "ExactOut", spendMax: 170_000_000n, receiveMin: 12_200_000n, impact: 0, raw: {} };
+    return {
+      mode: "ExactOut",
+      spendMax: fresh && quote.mock.calls.length > 1 ? 180_000_000n : 170_000_000n,
+      receiveMin: 12_200_000n,
+      impact: 0,
+      raw: {},
+    };
   },
   swapTransaction: async () => ({ transaction: new Uint8Array(65), lastValidBlockHeight: 42n }),
 }));
@@ -91,6 +100,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
   document.body.appendChild(host);
+  fresh = false;
   automatic = false;
   limited = false;
   connected = true;
@@ -388,5 +398,90 @@ it.each(["disabled", "sold out", "balance changed"])("stops automatic payment wh
     await wait(() => host.textContent.includes(reason === "disabled" ? "Swaps are unavailable" : "sold out"));
     expect(button("Pay with SOL")).toBeUndefined();
   }
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("explains the SOL destination restriction before opening a checkout", async () => {
+  fresh = true;
+  const sol = "So11111111111111111111111111111111111111112";
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url !== `/api/tokens/${sol}/packs`) return original(url);
+    return Response.json({
+      ...(await (await original(`/api/tokens/${mint}/packs`)).json()),
+      token: { mint: sol, symbol: "SOL" },
+    });
+  });
+  root = createRoot(host);
+  await act(async () => root.render(<TokenCheckout mint={sol} code={code} />));
+  await wait(() => host.textContent.includes("SOL is not offered"));
+  expect(button("Pay with SOL")).toBeUndefined();
+  expect(button("Rip ·")).toBeUndefined();
+});
+
+it("opens a fresh direct checkout for the exact mint and stops a changed quote before signing", async () => {
+  fresh = true;
+  const selected = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const original = fetch;
+  const opens: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, options?: RequestInit) => {
+    if (url === "/api/checkout/sessions") opens.push(JSON.parse(String(options?.body)));
+    if (url.startsWith("/api/checkout/sessions")) {
+      const { session } = await (await original(`/api/checkout/sessions/${id}`)).json();
+      return Response.json({
+        session: { ...session, source: "direct", destination: selected },
+        secret: "secret",
+      });
+    }
+    if (url === `/api/tokens/${selected}/packs`)
+      return Response.json({
+        ...(await (await original(`/api/tokens/${mint}/packs`)).json()),
+        token: { mint: selected, symbol: "BONK" },
+      });
+    if (url.startsWith("/api/tokens/verdicts?"))
+      return Response.json({
+        ...BEN_REPORT,
+        tokens: [{ ...BEN_REPORT.tokens[0], mint: selected, symbol: "BONK" }, ...BEN_REPORT.tokens.slice(1)],
+      });
+    return original(url);
+  });
+  root = createRoot(host);
+  await act(async () => root.render(<TokenCheckout mint={selected} code={code} />));
+  await click("Pay with BONK");
+  expect(opens).toEqual([{ destination: selected, wallet: wallet.address, source: "direct" }]);
+  await click("$40.00");
+  await wait(() => !!button("Swap BONK"));
+  expect(host.textContent).not.toMatch(/TROLL|XORA/);
+  await click("Swap BONK");
+  await wait(() => host.textContent.includes("swap quote changed"));
+  expect(sign).not.toHaveBeenCalled();
+  expect(sent).not.toHaveBeenCalled();
+});
+
+it("hands the checkout seal to the opening and rechecks every pullable tier before signing", async () => {
+  automatic = true;
+  balance = 32_000_000n;
+  const original = fetch;
+  reserve = () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === "/api/packs"
+        ? Response.json({
+            packs: [
+              { ...pack, tiers: pack?.tiers.map((tier, i) => (i === 0 ? { ...tier, stock: 0 } : tier)) },
+            ],
+          })
+        : original(url),
+    );
+  };
+  await mount();
+  await wait(() => !!button("Rip ·"));
+  const sealPath = host.querySelector(".pack-face svg path")?.getAttribute("d");
+  expect(sealPath).toBeTruthy();
+  await click("Rip ·");
+  await wait(() => host.textContent.includes("sold out"));
+  expect(begin).toHaveBeenCalledWith(
+    expect.objectContaining({ code }),
+    expect.objectContaining({ sealPath }),
+  );
   expect(sign).not.toHaveBeenCalled();
 });
