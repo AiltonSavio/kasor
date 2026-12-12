@@ -20,9 +20,9 @@ async function catalogue() {
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 }
-const report = await catalogue();
-assert.equal(report.swapsLive, false);
-const pack = report.packs
+const catalogueResponse = await catalogue();
+assert.equal(catalogueResponse.swapsLive, false);
+const pack = catalogueResponse.packs
   .filter((p) => p.eligibility.state === "available" && p.price <= 50)
   .sort((a, b) => a.price - b.price)[0];
 assert(pack, "Need a devnet Pack up to $50");
@@ -33,19 +33,17 @@ if (phone) {
   assert.match(phone, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
   assert(sitePort, "Forward SITE_PORT and the dev server port to the phone");
 }
-// One throwaway owner, shared only between the two preview tabs. Keep its seed out of device storage.
-const seed = JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))));
-const owner = `if (location.origin === ${JSON.stringify(base)} && window === top) {
+// Both phone journeys start in new tabs. Scope every app storage read and write to that tab.
+// Seed only the owner's tab. The button must open without a connected wallet.
+const isolatedTab = `if (location.origin === ${JSON.stringify(base)} && window === top) {
+  Object.defineProperty(window, "localStorage", { value: window.sessionStorage });
   ${STORIES_SEEN}
-  const get = Storage.prototype.getItem;
-  Storage.prototype.getItem = function(key) {
-    if(this === localStorage) {
-      if(key === "kasor:wallet") return "demo";
-      if(key === "kasor:demo-wallet") return '${seed}';
-      if(key === "kasor:demo-wallet-address") return null;
-    }
-    return get.call(this,key);
-  };
+}`;
+const seed = JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))));
+const ownerSetupScript = `${isolatedTab}
+if (location.origin === ${JSON.stringify(base)} && window === top && localStorage === sessionStorage) {
+  sessionStorage.setItem("kasor:wallet", "demo");
+  sessionStorage.setItem("kasor:demo-wallet", '${seed}');
 }`;
 const expectPage = async (t, expression, timeout = 45000) => {
   if (!(await t.waitFor("!!(" + expression + ")", timeout)))
@@ -63,11 +61,15 @@ try {
     await js(button(label) + ".click()");
   };
   await send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `${owner}
+    source: `${ownerSetupScript}
  Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});`,
   });
   await send("Page.navigate", { url: base + "/token-pack/preview" });
   await expectPage(tab, button("My Token Packs"));
+  const viewResults = async () => {
+    await js('document.querySelector(".creator-tools details").open=true');
+    await click("View results");
+  };
   const fill = async (name, text) => {
     await js(`document.querySelector('[name="${name}"]').select()`);
     await send("Input.insertText", { text });
@@ -96,7 +98,7 @@ try {
   await expectPage(tab, 'document.querySelector(".creator-pack input:enabled:not(:checked)")');
   await js(`document.querySelectorAll(".creator-pack input:checked").forEach(el=>el.click())`);
   await js(
-    `document.querySelectorAll(".creator-pack input")[${report.packs.findIndex((p) => p.code === pack.code)}].click()`,
+    `document.querySelectorAll(".creator-pack input")[${catalogueResponse.packs.findIndex((p) => p.code === pack.code)}].click()`,
   );
   await click("Suggest destination");
   await click("Save draft");
@@ -108,16 +110,13 @@ try {
       tab,
       'document.querySelector("input[name=mint]:enabled") && !document.querySelector(".studio-bar")',
     );
-    await click("My Token Packs");
-    await click("River Club");
-    await click("Edit page");
-    await expectPage(tab, 'document.querySelector("input[name=community]").value==="River Club"');
+    await openDraft(tab, click);
   };
   // Only this catalogue response is simulated. The signed draft read still goes to the server.
   const reason = "This Pack has sold out since you saved the draft.";
   const unavailable = {
-    ...report,
-    packs: report.packs.map((p) =>
+    ...catalogueResponse,
+    packs: catalogueResponse.packs.map((p) =>
       p.code === pack.code ? { ...p, eligibility: { state: "unavailable", reason } } : p,
     ),
   };
@@ -202,8 +201,7 @@ try {
     console.log(width, "checkout, terms and social preview passed");
     if (width === 1440) {
       // A throttled visit is an incomplete test. Check all five visits before spending any devnet USDC.
-      await js('document.querySelector(".creator-tools details").open=true');
-      await click("View results");
+      await viewResults();
       for (const [source, count] of [
         ["All sources", 5],
         ["Button", 4],
@@ -269,8 +267,7 @@ try {
     await t.close();
   }
   if (buy) {
-    await js('document.querySelector(".creator-tools details").open=true');
-    await click("View results");
+    await viewResults();
     await expectPage(
       tab,
       `[...document.querySelectorAll(".creator-tools section")].some(el=>el.innerText.includes("Button")&&el.innerText.includes("1 buying wallets · 1 delivered · 1 kept")&&el.innerText.includes("$${pack.price}"))`,
@@ -288,16 +285,21 @@ try {
   site.close();
 }
 
+async function openDraft(tab, press) {
+  for (const label of ["My Token Packs", "River Club", "Edit page"]) await press(label);
+  await expectPage(tab, 'document.querySelector("input[name=community]")?.value==="River Club"');
+}
+
 async function checkOwnerOnPhone(phone) {
   const device = await openTab(phone, "about:blank");
   try {
-    await device.send("Page.addScriptToEvaluateOnNewDocument", { source: owner });
+    await device.send("Page.addScriptToEvaluateOnNewDocument", { source: ownerSetupScript });
     await device.send("Page.navigate", { url: base + "/token-pack/preview" });
-    for (const label of ["My Token Packs", "River Club", "Edit page"]) {
+    await openDraft(device, async (label) => {
       await expectPage(device, device.button(label));
       await device.tap(device.button(label));
-    }
-    await expectPage(device, 'document.querySelector("input[name=community]")?.value==="River Club"');
+    });
+    assert(await device.js("localStorage === sessionStorage"));
     assert.equal(await device.js(`(${device.button("Poster")}).getAttribute("aria-pressed")`), "true");
     await expectPage(device, 'document.querySelector(".creator-pack input:checked")');
     const picked = await device.js(
@@ -319,6 +321,7 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
     const launcher = await openTab(mobile ? mobileBrowser : desktop, "about:blank");
     let popup;
     try {
+      if (mobile) await launcher.send("Page.addScriptToEvaluateOnNewDocument", { source: isolatedTab });
       if (mobile && !phone) {
         await launcher.send("Emulation.setDeviceMetricsOverride", {
           width: 390,
@@ -361,6 +364,8 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
         target,
         `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.body.innerText.includes("Connect wallet")`,
       );
+      if (mobile)
+        assert(await target.js("localStorage === sessionStorage && !localStorage.getItem('kasor:wallet')"));
       const text = (await target.read()).text;
       for (const term of ["Kasor", "Unofficial", "River Club", mint]) assert(text.includes(term), term);
       assert(await target.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
