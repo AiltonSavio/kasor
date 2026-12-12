@@ -74,7 +74,7 @@ function Frame({
   );
 }
 
-function PnlText({ pnl }: { pnl: bigint }) {
+export function PnlText({ pnl }: { pnl: bigint }) {
   const t = pnlText(pnl);
   return (
     <span className={`yours-pnl tone-${t.state}`}>
@@ -131,7 +131,7 @@ function Bet({ row, now }: { row: BetRow; now: bigint }) {
   );
 }
 
-function BetResult({ pnl, reading }: { pnl: bigint | undefined; reading: boolean }) {
+export function BetResult({ pnl, reading }: { pnl: bigint | undefined; reading: boolean }) {
   if (pnl !== undefined) return <PnlText pnl={pnl} />;
   return reading ? (
     <span className="yours-pnl tone-flat">
@@ -200,7 +200,7 @@ function SortControl({ sort, onSort }: { sort: OwnedSort; onSort: (sort: OwnedSo
 /** A row that stands for one Card: a trade, a bet or a Card held. */
 export type CardRow = Exclude<YoursRow, LooseBetRow>;
 
-export function CardRowOf({ row, now }: { row: CardRow; now: bigint }) {
+function CardRowOf({ row, now }: { row: CardRow; now: bigint }) {
   return row.kind === "perp" ? (
     <Perp row={row} now={now} />
   ) : row.kind === "bet" ? (

@@ -189,7 +189,9 @@ function ownedInEveryState(now: Date): OwnedRow[] {
     {
       ...owned,
       card: "OwnedClose111111111111111111111111111111111",
-      grade: "PSA 9",
+      name: "Ember Fox PSA 10",
+      grade: "PSA 10",
+      imageUrl: "/slab-fox.webp",
       windowEndsAt: after(2 * 86_400 + 4 * 3600 + 60),
     },
     {
@@ -1380,7 +1382,22 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         <YoursCollection
           limits={SPEC_LIMITS}
           rows={[
-            ...[longRow, shortRow, betRow].map((row) => ({ ...row, imageUrl: "/slab-glimmer-otter.webp" })),
+            { ...longRow, imageUrl: "/slab-heron.webp" },
+            { ...shortRow, imageUrl: "/slab-beetle.webp" },
+            {
+              ...betRow,
+              name: "Glimmer Otter PSA 10",
+              imageUrl: "/slab-glimmer-otter.webp",
+              deadline: BigInt(Math.floor(now.getTime() / 1000)) + 3600n,
+            },
+            {
+              ...owned,
+              card: "Whale11111111111111111111111111111111111111",
+              name: "Tidal Whale PSA 10",
+              imageUrl: "/slab-whale.webp",
+              borrowable: true,
+              windowEndsAt: new Date(now.getTime() + 86400000),
+            },
             {
               kind: "loose-bet",
               reading: false,
@@ -1398,7 +1415,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             ...ownedInEveryState(now).map((row) => ({
               ...row,
               borrowable: true,
-              imageUrl: "/slab-glimmer-otter.webp",
+              imageUrl: row.imageUrl ?? "/slab-glimmer-otter.webp",
             })),
             ...(name === "yours-long"
               ? Array.from({ length: 100 }, (_, i) => ({

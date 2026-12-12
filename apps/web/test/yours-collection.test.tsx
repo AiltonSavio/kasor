@@ -112,3 +112,35 @@ it("returns to the inspected Card when delayed limits move it from Owned into th
     host.remove();
   }
 });
+
+it("moves a neighboring slab into the center with the arrow keys and keeps a single inspection link", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    flushSync(() =>
+      root.render(
+        <YoursCollection
+          rows={[
+            longRow,
+            eligible,
+            { ...eligible, card: "fox" },
+            { ...eligible, card: "whale" },
+            { ...eligible, card: "beetle" },
+          ]}
+          now={now}
+          limits={SPEC_LIMITS}
+        />,
+      ),
+    );
+    const link = host.querySelector(".collection-fan a");
+    expect(host.querySelectorAll(".collection-fan a")).toHaveLength(1);
+    expect(host.querySelectorAll(".collection-fan [data-offset]")).toHaveLength(5);
+    flushSync(() => link?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(link?.getAttribute("href")).toBe(`/cards/${eligible.card}`);
+    expect(host.querySelector(".collection-fan [data-offset='0'] [data-vt-hero]")).toBeTruthy();
+    flushSync(() => link?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+    expect(link?.getAttribute("href")).toBe(`/cards/${longRow.card}`);
+  } finally {
+    root.unmount();
+  }
+});

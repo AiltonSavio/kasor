@@ -8,8 +8,8 @@ import { cardPath } from "@/lib/routes";
 import type { Run } from "@/lib/yoursRuns";
 import { type OwnedRow, sortOwned, type YoursRow } from "@/lib/yoursSections";
 import { Button } from "./Button";
-import { GlowSlab } from "./GlowSlab";
-import { type CardRow, CardRowOf, YoursList } from "./YoursList";
+import { CardFan } from "./CardFan";
+import { type CardRow, YoursList } from "./YoursList";
 import "./yoursCollection.css";
 
 function inFan(row: CardRow, now: bigint, limits?: Limits) {
@@ -138,7 +138,7 @@ export function YoursCollection({ rows, now, limits, runs, latest, wallet, check
   return (
     <div ref={root} className="collection" onClickCapture={remember}>
       <div className="collection-shortcuts">
-        {last && (
+        {last && passed.length === 0 && (
           <Button variant="quiet" size="compact" onClick={() => reveal(last)}>
             Last pull
           </Button>
@@ -157,60 +157,11 @@ export function YoursCollection({ rows, now, limits, runs, latest, wallet, check
           </Button>
         )}
       </div>
-      {active && (
-        <section className="collection-fan" aria-label="Loans and Cards available to borrow against">
-          <div className="fan-wings" aria-hidden="true">
-            {[-2, -1, 1, 2].map((offset) => {
-              if (offset < -Math.floor((fan.length - 1) / 2) || offset > Math.floor(fan.length / 2))
-                return null;
-              const row = fan[(index + offset + fan.length) % fan.length];
-              return row ? (
-                <div key={row.card} data-offset={offset}>
-                  <GlowSlab card={row.card} name={row.name} url={row.imageUrl} />
-                </div>
-              ) : null;
-            })}
-          </div>
-          <span className="visually-hidden" aria-live="polite">
-            {active.name}
-          </span>
-          <ul>
-            <CardRowOf key={active.card} row={active} now={now} />
-          </ul>
-          {fan.length > 1 && (
-            <div className="fan-nav">
-              <Button variant="quiet" aria-label="Previous Card" onClick={() => move(-1)}>
-                ‹
-              </Button>
-              <label className="owned-sort">
-                <span>
-                  {index + 1} / {fan.length}
-                </span>
-                <select
-                  aria-label="Choose a Card"
-                  value={active.card}
-                  onChange={(e) => choose(e.target.value)}
-                >
-                  {fan.map((r) => (
-                    <option key={r.card} value={r.card}>
-                      {r.name} ·{" "}
-                      {r.kind === "perp"
-                        ? "On a perp"
-                        : r.kind === "bet"
-                          ? "On a prediction market"
-                          : r.owed !== undefined
-                            ? "On loan"
-                            : "Borrow"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button variant="quiet" aria-label="Next Card" onClick={() => move(1)}>
-                ›
-              </Button>
-            </div>
-          )}
-        </section>
+      {active && <CardFan cards={fan} index={index} choose={choose} move={move} now={now} />}
+      {last && passed.length > 0 && (
+        <Button className="fan-last" variant="quiet" size="compact" onClick={() => reveal(last)}>
+          Last pull
+        </Button>
       )}
       <YoursList rows={rows} runs={runs} now={now} fan={{ members, select: reveal }} />
     </div>
