@@ -24,6 +24,7 @@ const packs = [25, 50].map((price) => ({
   ],
 }));
 const unexpected = [];
+const replies = [];
 async function visit(mint, width, height) {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   const { send, on } = tab;
@@ -40,8 +41,11 @@ async function visit(mint, width, height) {
     source:
       'Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}})',
   });
+  const cancelled = new Set();
+  await send("Network.enable");
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
   on(({ method, params }) => {
+    if (method === "Network.loadingFailed" && params.canceled) cancelled.add(params.requestId);
     if (method !== "Fetch.requestPaused") return;
     const { requestId, request } = params;
     const url = new URL(request.url);
@@ -74,12 +78,14 @@ async function visit(mint, width, height) {
       };
     else unexpected.push(request.url);
     if (request.method !== "GET") unexpected.push(request.method);
-    void send("Fetch.fulfillRequest", {
-      requestId,
-      responseCode: body ? 200 : 404,
-      responseHeaders: [{ name: "content-type", value: "application/json" }],
-      body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
-    });
+    replies.push(
+      send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: body ? 200 : 404,
+        responseHeaders: [{ name: "content-type", value: "application/json" }],
+        body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
+      }).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
+    );
   });
   await send("Page.navigate", { url: base + "/?token=" + mint + "&ref=test" });
   await expectPage(tab, 'document.body.innerText.includes("Rip · $25")');
@@ -193,6 +199,13 @@ try {
         '"))',
     );
     console.log("PASS details, reload, pulls, checkout restriction and return", await t.js("innerWidth"));
+  }
+  // Navigation may cancel a read before the fixture reaches Chromium. Require the matching cancellation event.
+  for (const result of await Promise.all(replies)) {
+    if (!result.error) continue;
+    if (!result.cancelled.has(result.networkId) || !result.error.message.includes("Invalid InterceptionId"))
+      throw result.error;
+    console.log("Confirmed cancelled read", result.url);
   }
   assert.deepEqual(unexpected, []);
   console.log("PASS same ticker in separate tabs, no creator or quote required");
