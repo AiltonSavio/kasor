@@ -1503,8 +1503,7 @@ a.btn {
 
 @keyframes info-in {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: 0.85;
   }
 }
 

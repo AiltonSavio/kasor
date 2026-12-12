@@ -232,3 +232,23 @@ it("shows common odds until lending is confirmed and keeps Rip available without
   expect(host.querySelector(".pack-info")?.textContent).toContain("Common odds");
   expect(host.querySelector(".pack-info .rip")).toBeTruthy();
 });
+
+it("keeps the last confirmed Borrow answer through a failed refresh and honors an explicit off", async () => {
+  const { newDataClient } = await import("../src/lib/data/client");
+  const { borrowingAvailableRead } = await import("../src/lib/data/limits");
+  const client = newDataClient();
+  const read = { ...borrowingAvailableRead(), staleTime: 0 };
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ borrowing: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ borrowing: false })),
+  );
+  expect(await client.fetchQuery(read)).toBe(true);
+  await client.prefetchQuery(read);
+  expect(client.getQueryData(read.queryKey)).toBe(true);
+  expect(await client.fetchQuery(read)).toBe(false);
+  client.clear();
+});

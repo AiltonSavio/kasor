@@ -86,6 +86,7 @@ export function PackCarousel({
     y: number;
     t: number;
     start: number;
+    selected: number;
     lastX: number;
     lastT: number;
     vel: number;
@@ -128,20 +129,15 @@ export function PackCarousel({
         frame.current = null;
         return;
       }
-      if (document.hidden || document.documentElement.classList.contains("dialog-open")) {
+      const paused = document.hidden || document.documentElement.classList.contains("dialog-open");
+      if (!paused) spring.current = springStep(spring.current, target.current, dt);
+      if (paused || isSettled(spring.current, target.current)) {
         spring.current = { pos: target.current, vel: 0 };
         applyNow.current();
         frame.current = null;
         return;
       }
-      spring.current = springStep(spring.current, target.current, dt);
       applyNow.current();
-      if (isSettled(spring.current, target.current)) {
-        spring.current = { pos: target.current, vel: 0 };
-        applyNow.current();
-        frame.current = null;
-        return;
-      }
       frame.current = requestAnimationFrame(tick);
     };
     frame.current = requestAnimationFrame(tick);
@@ -230,6 +226,7 @@ export function PackCarousel({
       y: e.clientY,
       t: performance.now(),
       start: spring.current.pos,
+      selected: index,
       lastX: e.clientX,
       lastT: performance.now(),
       vel: 0,
@@ -274,8 +271,12 @@ export function PackCarousel({
     drag.current = null;
     clearFoil();
     if (d.vertical || e.type === "pointercancel") {
-      spring.current = { pos: index, vel: 0 };
-      target.current = index;
+      spring.current = { pos: d.selected, vel: 0 };
+      target.current = d.selected;
+      if (shown.current !== d.selected) {
+        shown.current = d.selected;
+        onIndex(d.selected);
+      }
       apply();
       return;
     }

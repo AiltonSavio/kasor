@@ -147,7 +147,10 @@ describe("the pack's title", () => {
   });
 });
 
-it("a vertical pan with sideways drift cannot select or open a Pack when the browser takes over", () => {
+it.each([
+  { gesture: "vertical pan", x: 120, y: 120, expected: [] },
+  { gesture: "canceled swipe", x: 10, y: 220, expected: [[1], [0]] },
+])("$gesture leaves the original Pack selected and never opens it", ({ x, y, expected }) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -161,7 +164,7 @@ it("a vertical pan with sideways drift cannot select or open a Pack when the bro
   slider.setPointerCapture = vi.fn();
   for (const [type, clientX, clientY] of [
     ["pointerdown", 150, 220],
-    ["pointermove", 120, 120],
+    ["pointermove", x, y],
     ["pointercancel", 120, 120],
   ] as const) {
     act(() => {
@@ -172,6 +175,6 @@ it("a vertical pan with sideways drift cannot select or open a Pack when the bro
   }
   act(() => root.unmount());
   host.remove();
-  expect(select).not.toHaveBeenCalled();
+  expect(select.mock.calls).toEqual(expected);
   expect(open).not.toHaveBeenCalled();
 });

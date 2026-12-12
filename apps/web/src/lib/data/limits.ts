@@ -23,7 +23,8 @@ export const borrowingAvailableRead = () =>
     queryKey: ["borrowing-available"],
     queryFn: async () => {
       const response = await fetch("/api/attest/capabilities", { cache: "no-store" });
-      return response.ok && (await response.json())?.borrowing === true;
+      if (!response.ok) throw new Error("Could not check borrowing availability");
+      return (await response.json())?.borrowing === true;
     },
     staleTime: SHOWN_FOR.loanLimits,
   });
