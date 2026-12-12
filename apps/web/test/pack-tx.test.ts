@@ -118,6 +118,8 @@ async function built(
     change?: (ixs: Instruction[]) => Instruction[];
     playerSigns?: boolean;
     amount?: bigint;
+    /** What follows the memo's id: `:open`, as captured, unless a test says otherwise. */
+    memoEnd?: string;
   } = {},
 ) {
   const feePayer = await generateKeyPairSigner();
@@ -134,7 +136,7 @@ async function built(
   const account = (a: Address, role: AccountRole) => ({ address: a, role });
   const base: Instruction[] = [
     { programAddress: COMPUTE, data: Uint8Array.from([2, 0x80, 0x38, 1, 0]) },
-    { programAddress: MEMO, data: new TextEncoder().encode(`${MEMO_TEXT}:open`) },
+    { programAddress: MEMO, data: new TextEncoder().encode(`${MEMO_TEXT}${options.memoEnd ?? ":open"}`) },
     {
       programAddress: TOKEN_PROGRAM_ADDRESS,
       data: transfer,
@@ -180,6 +182,34 @@ describe("shapes the API never returned", () => {
       price: 50_000_000,
     });
     expect(result).toMatchObject({ ok: true, memo: MEMO_TEXT, playerSigned: false });
+  });
+
+  it("takes the memo Collector Crypt's devnet writes since December 2026, a version after :open", async () => {
+    // Read from a devnet generatePack answer on 2026-12-11; the answer's own memo is still the bare id.
+    const t = await built({
+      memoEnd: ":open:v22142:cd6d5e9eabf49f6e52a251bab5e098ac5ae590591c46144ac41eee89b62eb510c",
+    });
+    const result = await checkIssuedPack(t.bytes, MEMO_TEXT, t.template, {
+      player: t.player,
+      price: 50_000_000,
+    });
+    expect(result).toMatchObject({ ok: true, memo: MEMO_TEXT });
+  });
+
+  it.each([
+    ":open:",
+    ":open:v1",
+    ":open:v22142:",
+    ":open:x22142:cd6d",
+    ":open:v22142:CD6D",
+    ":open:v22142:cd6d:open",
+  ])("refuses a memo whose words after :open are not a version and a hash: %s", async (memoEnd) => {
+    const t = await built({ memoEnd });
+    const result = await checkIssuedPack(t.bytes, MEMO_TEXT, t.template, {
+      player: t.player,
+      price: 50_000_000,
+    });
+    expect(result).toMatchObject({ ok: false, reason: expect.stringMatching(/memo/) });
   });
 
   it("takes any price in the same shape", async () => {
