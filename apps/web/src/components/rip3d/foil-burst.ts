@@ -12,11 +12,7 @@ export class FoilBurst {
   private readonly normal = new THREE.Vector3();
   private readonly light = new THREE.Vector3(-0.35, 0.55, 0.75).normalize();
 
-  constructor(
-    print: THREE.MeshStandardMaterial,
-    environment: THREE.Texture,
-    private readonly flight = fragmentFlight,
-  ) {
+  constructor(print: THREE.MeshStandardMaterial, environment: THREE.Texture) {
     const ink = print.clone();
     ink.transparent = true;
     ink.alphaTest = 0.015;
@@ -72,7 +68,7 @@ export class FoilBurst {
     this.group.visible = burst.started && burst.progress < 1;
     if (!this.group.visible) return;
     this.pieces.forEach((piece, i) => {
-      const flight = this.flight(this.panels[i]!, i, burst.progress);
+      const flight = fragmentFlight(this.panels[i]!, i, burst.progress);
       piece.position.set(flight.x, flight.y, flight.z);
       this.euler.set(flight.pitch, flight.yaw, flight.roll);
       piece.rotation.copy(this.euler);

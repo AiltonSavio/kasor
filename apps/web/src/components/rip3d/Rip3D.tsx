@@ -89,7 +89,7 @@ export type Rip3DProps = {
   forceNoWebgl?: boolean;
   stats?: FrameStats;
   manual?: boolean;
-  study?: "current" | import("./rip-scene").BurstStudy;
+  study?: "current" | import("./rip-scene").OpeningStudy;
 };
 
 type Mode = "3d" | "fade";

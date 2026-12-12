@@ -46,6 +46,7 @@ import {
   NEAREST_MS,
   type Phase,
   phaseAt,
+  SETTLE_MS,
   scheduleFor,
 } from "@/lib/rip3d/timeline";
 import { windingAt } from "@/lib/rip3d/winding";
@@ -58,13 +59,17 @@ export interface RipTextures {
   packBack: THREE.Texture;
 }
 
-export interface BurstStudy {
-  flight: typeof import("@/lib/rip3d/burst").fragmentFlight;
-  card: (k: number) => { x: number; y: number; z: number; pitch: number; yaw: number; roll: number };
-}
+type Entrance = { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; width: number };
+export type OpeningStudy = (parts: {
+  scene: THREE.Scene;
+  pack: THREE.Group;
+  front: THREE.Mesh;
+  back: THREE.Mesh;
+  accent: THREE.Color;
+}) => (ms: number, drag: number, side: number, seconds: number) => { card: Entrance; effects: number };
 
 export interface RipSceneOptions {
-  study?: BurstStudy;
+  study?: OpeningStudy;
   renderer: THREE.WebGLRenderer;
   width: number;
   height: number;
@@ -162,7 +167,7 @@ export class RipScene {
   private readonly ribbon: RibbonMesh;
   private readonly getTickerText: () => string;
   private readonly fragments: FoilBurst;
-  private readonly study?: BurstStudy;
+  private readonly study?: ReturnType<OpeningStudy>;
   private readonly impactGlow: THREE.Sprite;
   private readonly accent: THREE.Color;
 
@@ -404,8 +409,15 @@ export class RipScene {
     this.ribbon = new RibbonMesh(options.font ?? "system-ui, sans-serif");
     this.getTickerText = options.getTickerText ?? (() => "");
     this.scene.add(this.ribbon.group);
-    if (process.env.NODE_ENV === "development") this.study = options.study;
-    this.fragments = new FoilBurst(frontMaterial, this.environment, this.study?.flight);
+    if (process.env.NODE_ENV === "development")
+      this.study = options.study?.({
+        scene: this.scene,
+        pack: this.pack,
+        front: this.front.mesh,
+        back: this.back.mesh,
+        accent,
+      });
+    this.fragments = new FoilBurst(frontMaterial, this.environment);
     this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
     this.impactGlow.position.z = -0.25;
     this.pack.add(this.fragments.group, this.impactGlow);
@@ -737,7 +749,17 @@ export class RipScene {
     const e = this.playedMs;
     this.drawPouch(clock.phase, e, dt, since ?? 0);
     this.drawStage(e);
-    this.drawCard(clock.phase, clock.t);
+    const study = this.study?.(
+      e,
+      since === null ? this.tear.front : 1,
+      this.tear.side === "left" ? 1 : -1,
+      this.seconds,
+    );
+    if (study) {
+      this.impactGlow.visible = false;
+      this.moteMaterial.uniforms.uAlpha!.value *= 1 - study.effects;
+    }
+    this.drawCard(clock.phase, clock.t, study?.card);
     this.drawRibbon();
 
     for (const m of [...this.packMaterials, this.stripMaterial]) {
@@ -796,12 +818,12 @@ export class RipScene {
     this.tilt.y = lerp(this.tilt.y, this.tilt.targetY, 1 - Math.exp(-dt * 7));
     const burst = burstAt(e);
     pack.visible = burst.progress < 1;
-    this.fragments.update(burst);
+    if (!this.study) this.fragments.update(burst);
     if (!pack.visible) return;
 
     const state = this.pouchState(e, torn);
-    this.front.mesh.visible = this.back.mesh.visible = !burst.started;
-    if (!burst.started) this.writePouch(state);
+    this.front.mesh.visible = this.back.mesh.visible = !burst.started || !!this.study;
+    if (this.front.mesh.visible) this.writePouch(state);
     this.drawTearLine(state, torn, dt);
 
     const fallMs = torn ? sinceMs : 0;
@@ -894,7 +916,7 @@ export class RipScene {
     setUniform(this.moteMaterial, "uAlpha", 0.22 + 0.2 * building);
   }
 
-  private drawCard(phase: Phase, t: number): void {
+  private drawCard(phase: Phase, t: number, entrance?: Entrance): void {
     const { card } = this;
     const s = this.seconds;
     const e = this.playedMs;
@@ -930,22 +952,19 @@ export class RipScene {
     if (phase === "burst") {
       const k = clamp01((e - BURST_MS) / (NEAREST_MS - BURST_MS));
       const out = 1 - (1 - k) ** 3;
-      card.position.lerpVectors(start.position, nearest, out);
-      const entrance = this.study?.card(k);
       if (entrance) {
-        card.position.x += entrance.x;
-        card.position.y += entrance.y;
-        card.position.z += entrance.z;
+        card.position.set(entrance.x, entrance.y, entrance.z);
         card.rotation.set(entrance.pitch, Math.PI + entrance.yaw, entrance.roll);
+        card.scale.setScalar(entrance.width);
       } else {
+        card.position.lerpVectors(start.position, nearest, out);
         card.rotation.set(
           0.42 * Math.sin(Math.PI * k),
           Math.PI - 1.15 * (1 - out) ** 1.5,
           0.9 * (1 - out) ** 1.2,
         );
+        card.scale.setScalar(lerp(0.78 * start.scale, 0.88, out));
       }
-      const w = lerp(0.78 * start.scale, 0.88, out);
-      card.scale.set(w, w, w);
       edge = 1;
     } else if (phase === "rise") {
       const k = easeInOut(t);
@@ -1010,7 +1029,8 @@ export class RipScene {
       card.position.y + Math.sin(sweep) * slabWidth * 0.9,
       card.position.z + 0.5,
     );
-    this.edgeLight.intensity = 6 * edge;
+    // Keep the slab light off the printed foil as the Card comes out.
+    this.edgeLight.intensity = 6 * edge * (entrance ? smooth(BURST_MS, SETTLE_MS, e) : 1);
   }
 
   private drawRibbon() {

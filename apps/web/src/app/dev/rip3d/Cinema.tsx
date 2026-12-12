@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Rip3D, type Rip3DProps } from "@/components/rip3d/Rip3D";
-import { bursts } from "./bursts";
+import { openings } from "./choreography";
+import { direct } from "./direction";
 import "./study.css";
 import "./cinema.css";
 
-const options = ["current", "split", "lift", "spin"] as const;
+const options = ["current", ...openings] as const;
 type Props = {
   initial: string | null;
   run: number;
@@ -14,7 +15,7 @@ type Props = {
   rip: Rip3DProps;
 };
 export default function Cinema({ initial, run, finished, replay, rip }: Props) {
-  const [choice, choose] = useState(() => options.find((mode) => mode === initial) ?? "split");
+  const [choice, choose] = useState(() => options.find((mode) => mode === initial) ?? "bloom");
   return (
     <div data-cinema={choice}>
       <nav aria-label="Replay opening" className="opening-options">
@@ -32,7 +33,7 @@ export default function Cinema({ initial, run, finished, replay, rip }: Props) {
           </Button>
         ))}
       </nav>
-      {!finished && <Rip3D key={run} {...rip} study={choice === "current" ? choice : bursts[choice]} />}
+      {!finished && <Rip3D key={run} {...rip} study={choice === "current" ? choice : direct(choice)} />}
     </div>
   );
 }
