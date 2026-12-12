@@ -99,12 +99,13 @@ await send("Runtime.enable");
 await send("Log.enable");
 async function checkInfoBoxes(screen, path, viewport) {
   const nearBar = screen === "perps" || screen === "predictions";
+  const actions = screen === "loan" || screen === "loan-overdue" ? ".loan-summary .action-bar" : ".pinned-bar";
   const tag = `${viewport} ${screen}`;
   await send("Page.navigate", { url: `${BASE}${path}` });
   const ready = [
     `location.pathname === ${JSON.stringify(path)}`,
     hydrated(".info-btn"),
-    '!!document.querySelector(".pinned-bar button")',
+    `!!document.querySelector("${actions} button")`,
   ];
   if (screen === "perps") ready.push('!!document.getElementById("ticket-email-note")');
   if (!(await must(`${tag} has info buttons and actions`, ready.join(" && ")))) return;
@@ -117,7 +118,7 @@ async function checkInfoBoxes(screen, path, viewport) {
     const trigger = `document.querySelector('[aria-controls="' + CSS.escape(${JSON.stringify(id)}) + '"]')`;
     const label = await js(`(() => {
       const button = ${trigger};
-      const bar = document.querySelector(".pinned-bar");
+      const bar = document.querySelector("${actions}");
       button.scrollIntoView({ block: "center", behavior: "instant" });
       if (${nearBar} && getComputedStyle(bar).position === "fixed")
         window.scrollBy({ top: button.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 12, behavior: "instant" });
@@ -130,7 +131,7 @@ async function checkInfoBoxes(screen, path, viewport) {
     const result = await js(`(() => {
       const pop = ${box};
       const r = pop.getBoundingClientRect(), b = ${trigger}.getBoundingClientRect();
-      const bar = document.querySelector(".pinned-bar").getBoundingClientRect();
+      const bar = document.querySelector("${actions}").getBoundingClientRect();
       const above = r.bottom <= b.top;
       return {
         fits: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
@@ -255,7 +256,12 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Page.navigate", { url: BASE });
-  if (!(await waitFor(`!!document.querySelector(".pack-title") && [...document.querySelectorAll(".pack-img img")].every((i) => i.complete)`))) {
+  // The carousel deliberately leaves off-stage neighbours unloaded. Check the visible art before opening a dialog.
+  if (!(await waitFor(`!!document.querySelector(".pack-title") && !!document.querySelector(".selected .pack-img img") &&
+    [...document.querySelectorAll(".pack-img img")].every(i => {
+      const r = i.getBoundingClientRect();
+      return (i.loading === "lazy" && (r.right <= 0 || r.left >= innerWidth)) || (i.complete && i.naturalWidth > 0);
+    })`))) {
     check(`${label}: the first screen loads`, false);
     continue;
   }
@@ -281,6 +287,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   }
 }
 
+const BORROW_CHOICE = 'b.querySelector(".guide-choice-art.borrow")';
 const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[aria-live]")?.textContent?.match(/^Step \\d of 6/)?.[0] ?? null`;
 for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
@@ -293,6 +300,8 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   await sleep(500);
   const full = JSON.parse(await js(`(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return JSON.stringify({ w: r.width, h: r.height, vw: innerWidth, vh: innerHeight }); })()`));
   check(`${label} guide: a full-screen story (the page's own scrollbar may take up to 20px)`, full.w >= full.vw - 20 && full.h >= full.vh - 1, `${Math.round(full.w)}x${Math.round(full.h)} in ${full.vw}x${full.vh}`);
+  await js(`[...document.querySelectorAll("dialog[open] button")].find(b => ${BORROW_CHOICE})?.click()`);
+  if (!(await must(`${label} guide: Borrow opens from the overview`, `(${GUIDE_COUNTER}) === "Step 1 of 6"`))) continue;
   let allSteps = true;
   let skipEverywhere = true;
   for (let i = 1; i <= 6; i++) {
@@ -339,6 +348,8 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     touchOpened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 5000);
     check("390x844 guide, real touch: it opens", touchOpened);
   }
+  if (!touchOpened) throw new Error("Guide did not open");
+  check("390x844 guide: tap Borrow in the overview", await tap(BORROW_CHOICE) && await waitFor(`(${GUIDE_COUNTER}) === "Step 1 of 6"`));
   await tap(`b.textContent === "Next"`);
   check("390x844 guide, real touch: a tap on Next goes to step 2", (await counter()) === "Step 2 of 6", String(await counter()));
   await tap(`b.getAttribute("aria-label") === "Back"`);
