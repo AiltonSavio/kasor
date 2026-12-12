@@ -8,6 +8,8 @@ import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
 import type { PurchaseStore } from "@/server/purchases/store";
+import { USDC_MINT } from "@/server/tokenPack/eligibility";
+import { tokenPackEligibility } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { recordReply } from "./record";
@@ -147,6 +149,8 @@ export function checkoutRoutes(
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
       swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc) : undefined,
+      // Eligibility is judged on mainnet's markets on every network; a USDC checkout is judged as mainnet USDC.
+      tokenPacks: (destination) => tokenPackEligibility.openPacks(destination ?? USDC_MINT),
     });
     slot[KEY] = { routes };
     return { routes };
