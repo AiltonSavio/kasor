@@ -80,9 +80,13 @@ reservation date, including late deliveries, and use verified receipts for proce
 
 One Node origin owns a separate pages file beside the checkout file. Back them up together
 with the purchase record. Drafts and published copies are separate. The page ID, owner,
-network and mint stay fixed. Each edit checks the revision. Publication is open to any
-wallet that signs messages. A signature proves control of that wallet only. The operator
-can disable a page, mint or wallet. Images are decoded and re-encoded before storage.
+network and mint stay fixed. Each edit checks the revision. A signature proves control of the wallet.
+Saving, publishing and unpublishing also require current operator approval for that wallet,
+site, network and mint. The origin binds each nonce to the approval window and checks it again
+before writing. Renewal changes the window. Suspension or a new decision hides the previous
+decision’s published revisions. Independent links from before verification keep their original
+attribution. Draft and report reads still require the original owner. See the web README for
+evidence and dispute handling. The operator can disable a page, mint or wallet. Images are decoded and re-encoded before storage.
 
 The browser checks the signing origin, network, wallet, action, ID and exact payload digest.
 The origin consumes a short-lived random challenge synchronously after signature verification,

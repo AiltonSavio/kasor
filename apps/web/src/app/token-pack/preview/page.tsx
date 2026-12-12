@@ -71,7 +71,9 @@ export default function Preview() {
           </Button>
           {invalid && <p role="alert">Enter a valid Solana address.</p>}
         </form>
-        {isAddress(candidate) && <VerifyCreator key={candidate + wallet?.address} mint={candidate} />}
+        {!mint && isAddress(candidate) && (
+          <VerifyCreator key={candidate + wallet?.address} mint={candidate} />
+        )}
         <MyPages
           key={wallet?.address}
           open={(page) => {

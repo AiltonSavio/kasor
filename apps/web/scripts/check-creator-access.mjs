@@ -33,6 +33,14 @@ async function visitor(width, height) {
   await tab.send("Input.insertText", { text: mint });
   return {
     seed,
+    async reopen() {
+      await tab.js(tab.button("Preview Pack") + ".click()");
+      assert(await tab.waitFor("!!" + tab.button("Change mint"), 10000));
+      await tab.js(tab.button("Change mint") + ".click()");
+      assert(await tab.waitFor("!!" + tab.button("Verify access"), 5000));
+      assert.equal(await tab.js('document.body.innerText.includes("Management access verified")'), false);
+      console.log("PASS returning to the mint clears earlier verification");
+    },
     async check(label) {
       const button = tab.button("Verify access");
       assert(await tab.waitFor("!!" + button, 5000), JSON.stringify(await tab.read()).slice(-500));
@@ -56,6 +64,7 @@ try {
   } finally {
     revoke();
   }
+  await ben.reopen();
   await ben.check("Verification unavailable");
   await (await visitor(360, 640)).check("Verification unavailable");
 } finally {

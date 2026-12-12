@@ -305,6 +305,7 @@ it("suspends live revisions, refuses conflicting reviews and never transfers pri
   const { act, review, grant, service, post, signed } = fixture();
   const { id } = await (await act({ action: "publish", draft })).json();
   const stale = await signed({ action: "unpublish", id, revision: 1 });
+  const beforeTransfer = await signed({ action: "unpublish", id, revision: 1 });
   const next = { ...grant, wallet: address(ana), decision: crypto.randomUUID() };
   review(grant, next);
   expect(service.published(id)).toBeUndefined();
@@ -321,7 +322,7 @@ it("suspends live revisions, refuses conflicting reviews and never transfers pri
   expect((await act(query)).status).toBe(200);
   expect((await act({ action: "verify", mint: draft.mint }, ana)).status).toBe(200);
   review({ ...grant, decision: crypto.randomUUID() });
-  expect((await post(stale)).status).toBe(403);
+  expect((await post(beforeTransfer)).status).toBe(403);
   expect(service.published(id)).toBeUndefined();
 });
 
