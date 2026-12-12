@@ -24,7 +24,7 @@ import {
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
 import { signedAction } from "@/lib/data/community";
 import { freshPackTerms, usePackList } from "@/lib/data/packs";
-import { tokenPacksRead, useTokenPacks } from "@/lib/data/tokenPacks";
+import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
@@ -128,7 +128,11 @@ export function TokenCheckout({
   const session = read.data;
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
-  const token = useTokenPacks(mint);
+  const token = useQuery({
+    ...tokenPacksRead(mint),
+    // The comparison refreshes as routes change. Refresh the limit that governs it while choosing payment.
+    refetchInterval: !session || session.state === "opened" ? SHOWN_FOR.tokenPacks : false,
+  });
   const pack = packList.packs?.find((p) => p.code === code);
   const offer = token.data?.packs?.find((p) => p.code === code);
   const input = useQuery({

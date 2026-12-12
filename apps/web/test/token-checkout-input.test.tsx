@@ -216,3 +216,45 @@ it("keeps the USDC gap when a community payment preference isn't held", async ()
   );
   fetch.mockRestore();
 });
+
+it("restores the high estimate when a limited Pack gains a larger route while checkout stays open", async () => {
+  const original = fetch;
+  limited = true;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url === `/api/tokens/${mint}/packs?compare=${code}`) {
+      const row = { usdc: "25000000", units: "1000000000" };
+      return Response.json({
+        at: Date.now(),
+        prices: {
+          direct: row,
+          low: row,
+          typical: row,
+          high: { usdc: "50000000", units: limited ? null : "2000000000" },
+        },
+      });
+    }
+    if (url === `/api/tokens/${mint}/packs`) {
+      const data = await (await original(url)).json();
+      data.token.decimals = 9;
+      if (limited) data.packs[0].eligibility.unquotable = { aboveUsdc: "25000000", chance: 0.25 };
+      return Response.json(data);
+    }
+    return original(url);
+  });
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(host.textContent).toContain("Large sales cannot swap");
+    expect(host.textContent).toContain("No quote");
+    limited = false;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(61000)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(host.textContent).not.toContain("Large sales cannot swap");
+    expect(host.textContent).toContain("High · $50.00");
+    expect(host.textContent).not.toContain("No quote");
+    expect(sign).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
