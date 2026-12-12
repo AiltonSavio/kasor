@@ -5,9 +5,10 @@ import { PackFace } from "@/components/PackArt";
 import { Rip3D, type Rip3DProps } from "@/components/rip3d/Rip3D";
 import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
+import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import { packPlace, STAGE_ARTS, stageArt } from "@/lib/rip3d/stage";
 import { tearableStage } from "@/lib/rip3d/words";
-import { advance, clamp, release, type Study } from "./motion";
+import { advance, clamp, playbackStep, release, type Study } from "./motion";
 import "./study.css";
 
 const options = ["current", "peel", "snap", "glide"] as const;
@@ -116,7 +117,8 @@ function Opening({
   const [view, setView] = useState({ width: innerWidth, height: innerHeight });
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [opened, setOpened] = useState(false);
+  const [action, setAction] = useState<"idle" | "open" | "skip">("idle");
+  const opened = action !== "idle";
   const [waiting, setWaiting] = useState(false);
   const flat = failed || still;
   const { price } = rip;
@@ -124,26 +126,26 @@ function Opening({
   const place = packPlace(view);
   const door = stageArt(view);
   const bg = STAGE_ARTS[door.art].sharp;
-  const input = useRef({ pull: 0, side: 1, down: false, open: false, skip: false });
+  const input = useRef({ pull: 0, side: 1, down: false, openedAt: 0, skip: false });
   const drag = useRef<{ id: number; x: number; y: number; distance: number }>(undefined);
   const complete = useRef(false);
   const disabled = !tearableStage(rip.stage);
-  function open(skip = false) {
-    if (disabled) return;
-    const i = input.current;
-    i.open = true;
-    i.skip ||= skip;
-    i.down = false;
-    drag.current = undefined;
-    setOpened(true);
-  }
+  const open = useCallback(
+    (skip = false) => {
+      if (disabled) return;
+      const i = input.current;
+      i.openedAt ||= performance.now();
+      i.skip ||= skip;
+      i.down = false;
+      drag.current = undefined;
+      setAction(i.skip ? "skip" : "open");
+    },
+    [disabled],
+  );
   useEffect(() => {
     const resize = () => setView({ width: innerWidth, height: innerHeight });
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && tearableStage(latest.current.rip.stage)) {
-        input.current.open = input.current.skip = true;
-        setOpened(true);
-      }
+      if (e.key === "Escape") open(true);
     };
     window.addEventListener("resize", resize);
     window.addEventListener("keydown", key);
@@ -151,14 +153,14 @@ function Opening({
       window.removeEventListener("resize", resize);
       window.removeEventListener("keydown", key);
     };
-  }, []);
+  }, [open]);
   const finish = useCallback(() => {
     if (complete.current) return;
     complete.current = true;
     latest.current.rip.onHandOver();
     latest.current.rip.onDone();
   }, []);
-  const direct = opened && (flat || input.current.skip);
+  const direct = (opened && flat) || action === "skip";
   useEffect(() => {
     if (direct && rip.card) finish();
   }, [direct, rip.card, finish]);
@@ -180,7 +182,7 @@ function Opening({
       const [mod, pack, card] = await Promise.all([
         import("./scene"),
         packFaceUrl(art, price).then(image),
-        image(imageUrl),
+        image(cardTextureSrc(imageUrl)),
       ]);
       if (cancelled) return;
       scene = mod.createScene(target, kind, pack, card);
@@ -190,19 +192,19 @@ function Opening({
       let phase = "idle";
       function tick(now: number) {
         if (cancelled || !scene || complete.current) return;
-        const dt = Math.max(0, now - last);
+        const dt = playbackStep(now, last, input.current.openedAt);
         last = now;
         const i = input.current;
         const { rip, speed, force } = latest.current;
-        if (!i.down && !i.open) i.pull *= Math.exp(-dt / 65);
-        if (i.open) {
+        if (!i.down && !i.openedAt) i.pull *= Math.exp(-dt / 65);
+        if (i.openedAt) {
           const next = advance(kind, ms, dt * speed, !!rip.card, i.skip);
           ms = next.ms;
           if (next.phase !== phase) setWaiting(next.phase === "wait");
           phase = next.phase;
         }
         if (target.dataset.phase !== phase) target.dataset.phase = phase;
-        scene.renderPose(ms, i.pull, force, i.side, i.open ? rip.getSlabRect() : undefined);
+        scene.renderPose(ms, i.pull, force, i.side, i.openedAt ? rip.getSlabRect() : undefined);
         if (phase === "done") return finish();
         frame = requestAnimationFrame(tick);
       }
@@ -282,12 +284,16 @@ function Opening({
             (kind === "snap" ? Math.abs(dx) : kind === "peel" ? dy : -dy) / Math.min(200, place.width * 0.6),
           );
         }}
+        onPointerCancel={() => {
+          input.current.down = false;
+          drag.current = undefined;
+        }}
         onPointerUp={(e: PointerEvent<HTMLButtonElement>) => {
           const d = drag.current;
           if (!d || d.id !== e.pointerId) return;
           input.current.down = false;
           drag.current = undefined;
-          if (release(d.distance, input.current.pull, false)) open();
+          if (release(d.distance, input.current.pull)) open();
         }}
         onLostPointerCapture={() => {
           input.current.down = false;

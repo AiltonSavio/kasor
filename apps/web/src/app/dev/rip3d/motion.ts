@@ -1,7 +1,6 @@
 import { MOVE_PX } from "@/lib/rip3d/swipe";
 
-export const release = (distance: number, pull: number, cancelled: boolean) =>
-  !cancelled && (distance < MOVE_PX || pull >= 0.44);
+export const release = (distance: number, pull: number) => distance < MOVE_PX || pull >= 0.44;
 
 export const timings = {
   peel: { tear: 400, clear: 1240, end: 1770 },
@@ -30,4 +29,8 @@ export function pose(kind: Study, ms: number, pull: number) {
   const clear = kind === "snap" ? flight * flight : ease(flight);
   const tilt = (1 - land) * Math.sin(flight * 2.2);
   return { tension, flight, land, clear, tilt };
+}
+
+export function playbackStep(now: number, last: number, openedAt: number) {
+  return Math.min(250, Math.max(0, now - Math.max(last, openedAt)));
 }

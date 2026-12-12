@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
-import { advance, pose, release } from "@/app/dev/rip3d/motion";
+import { advance, playbackStep, pose, release } from "@/app/dev/rip3d/motion";
 
-it("lets a tap open but returns a short pull or cancelled drag", () => {
-  expect(release(2, 0, false)).toBe(true);
-  expect(release(40, 0.2, false)).toBe(false);
-  expect(release(100, 0.65, true)).toBe(false);
-  expect(release(100, 0.65, false)).toBe(true);
+it("lets a tap open but returns a short pull", () => {
+  expect(release(2, 0)).toBe(true);
+  expect(release(40, 0.2)).toBe(false);
+
+  expect(release(100, 0.65)).toBe(true);
 });
 
 it("holds at the seam until delivery, even with Skip, without banking the wait", () => {
@@ -21,4 +21,10 @@ it.each(["peel", "snap", "glide"] as const)("lands %s at the Reveal rect and cle
   expect(frame.clear).toBe(1);
   expect(frame.tilt).toBe(0);
   expect(pose(kind, 0, 0).clear).toBe(0);
+});
+
+it("excludes the stall before a tap and bounds long frames like the current rip", () => {
+  expect(playbackStep(1200, 0, 1180)).toBe(20);
+  expect(playbackStep(1190, 0, 1200)).toBe(0);
+  expect(playbackStep(2400, 1200, 1180)).toBe(250);
 });
