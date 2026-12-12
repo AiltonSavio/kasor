@@ -239,3 +239,33 @@ it("allows wallet recovery on the first device after another device rotated its 
   expect(host.textContent).toContain("Resume with wallet");
   expect(checkoutSecrets.of(id)).toBeUndefined();
 });
+
+it("distinguishes a missing Buyback Price from a disabled swap and still offers Keep", async () => {
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.endsWith("/bulk")
+      ? Response.json({ results: [{ nftAddress: card.address, available: false }] })
+      : original(url),
+  );
+  await reload();
+  expect(host.textContent).toContain("Sale unavailable");
+  expect(sell()).toBeUndefined();
+  expect(
+    [...host.querySelectorAll("button")].some((b) => b.textContent.includes("Keep") && !b.disabled),
+  ).toBe(true);
+});
+
+it("does not label a sale with an estimate for a different mint", async () => {
+  session = { ...revealed, destination: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" };
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("/deposit-token?")
+      ? Response.json({
+          quote: { mint: NETWORKS.mainnet.usdcMint, symbol: "OTHER", amount: "47000000", decimals: 6 },
+        })
+      : original(url),
+  );
+  await reload();
+  expect(host.textContent).not.toContain("OTHER");
+  expect(sell()).toBeDefined();
+});

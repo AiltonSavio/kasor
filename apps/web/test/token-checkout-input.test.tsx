@@ -325,6 +325,10 @@ it("limits an automatic SOL Pack to SOL and USDC even when Ana holds other token
   await click("$40.00");
   await wait(() => !!button("Swap SOL"));
   expect(host.textContent).not.toContain("Pick another token");
+  expect(host.textContent).toContain("12.8 USDC from your existing balance");
+  expect(host.textContent).toContain("second swap fee");
+  await click("Back to payment options");
+  expect(button("Swap SOL")).toBeUndefined();
   expect(sign).not.toHaveBeenCalled();
 });
 
@@ -358,5 +362,31 @@ it("does not show a different mint's cached checkout terms even for a matching P
   await wait(() => host.textContent.includes("do not match this mint"));
   expect(host.textContent).not.toContain("OTHER");
   expect(button("Rip ·")).toBeUndefined();
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it.each(["disabled", "sold out", "balance changed"])("stops automatic payment when %s", async (reason) => {
+  automatic = true;
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string) => {
+    const result = await original(url);
+    if (reason === "disabled" && url === `/api/tokens/${mint}/packs`)
+      return Response.json({ ...(await result.json()), swapsLive: false });
+    if (reason === "sold out" && url === "/api/packs")
+      return Response.json({ packs: [{ ...pack, tiers: pack?.tiers.map((t) => ({ ...t, stock: 0 })) }] });
+    return result;
+  });
+  await mount();
+  if (reason === "balance changed") {
+    await click("Pay with SOL");
+    await click("$40.00");
+    await wait(() => !!button("Swap SOL"));
+    balance = 25_000_000n;
+    await click("Swap SOL");
+    await wait(() => host.textContent.includes("balance changed"));
+  } else {
+    await wait(() => host.textContent.includes(reason === "disabled" ? "Swaps are unavailable" : "sold out"));
+    expect(button("Pay with SOL")).toBeUndefined();
+  }
   expect(sign).not.toHaveBeenCalled();
 });

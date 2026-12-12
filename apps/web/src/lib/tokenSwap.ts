@@ -81,6 +81,22 @@ export async function quoteSwap(
     );
   const accept = (mode: SwapQuote["mode"], q: RawQuote): SwapQuote => {
     const impact = Number(q.priceImpactPct);
+    if (
+      q.inputMint !== input.inputMint ||
+      q.outputMint !== USDC ||
+      q.swapMode !== mode ||
+      q.slippageBps !== SWAP_RULES.slippageBps ||
+      !Array.isArray(q.routePlan) ||
+      !q.routePlan.length ||
+      ![q.inAmount, q.outAmount, q.otherAmountThreshold].every((units) => /^[1-9]\d*$/.test(units)) ||
+      !q.priceImpactPct.trim() ||
+      !Number.isFinite(impact) ||
+      impact < 0 ||
+      (mode === "ExactOut"
+        ? q.outAmount !== String(input.short) || BigInt(q.otherAmountThreshold) < BigInt(q.inAmount)
+        : BigInt(q.otherAmountThreshold) > BigInt(q.outAmount))
+    )
+      throw new SwapBusy("Invalid payment quote. Get a fresh quote before approving.");
     if (impact > SWAP_RULES.maxImpact)
       throw new SwapRefused(
         `Selling this much would move its price ${(impact * 100).toFixed(1)}%: too much to pay with.`,
@@ -94,7 +110,10 @@ export async function quoteSwap(
   };
 
   const exact = await ask("ExactOut", input.short);
-  if (exact.status === 200 && isQuote(exact.body)) return accept("ExactOut", exact.body);
+  if (exact.status === 200) {
+    if (!isQuote(exact.body)) throw new SwapBusy("Invalid payment quote");
+    return accept("ExactOut", exact.body);
+  }
   if (turnedAway(exact.status)) throw new SwapBusy(BUSY);
   if (input.estimate <= 0n) throw new SwapRefused(NO_ROUTE);
 

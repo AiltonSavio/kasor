@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useReducer, useRef, useState } from "rea
 import { sendAndConfirm } from "@/lib/chain";
 import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
-import { formatUsdc } from "@/lib/money";
+import { formatExact, formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
 import type { SplitSummary } from "@/lib/packSplit/types";
 import {
@@ -395,6 +395,12 @@ function SheetBody({
           ) : null}
           {outputSymbol ? (
             <p className="muted confirm-note">
+              {singleToken && (
+                <>
+                  This swap costs a swap fee and SOL for the network. The Pack payment uses{" "}
+                  {formatExact(BigInt(report.due) - BigInt(report.short))} from your existing balance.{" "}
+                </>
+              )}
               After Reveal, keep the Card or sell for USDC. Swapping that USDC into {outputSymbol} costs a
               second swap fee plus SOL for the network. The amount depends on the Card. Review the quote
               before approving, with up to {SWAP_RULES.slippageBps / 100}% slippage.
@@ -481,7 +487,7 @@ type TokenPayOptions =
       checkout?: {
         onlyMint?: string;
         outputSymbol?: string;
-        check: (due: bigint) => Promise<void>;
+        check: (due: bigint, short: bigint) => Promise<void>;
         send: (signed: Uint8Array, height: bigint) => Promise<string>;
       };
     }
@@ -628,7 +634,7 @@ export function useTokenPay(options: TokenPayOptions) {
     try {
       let quote = state.quote;
       if (checkout) {
-        await checkout.check(BigInt(state.report.due));
+        await checkout.check(BigInt(state.report.due), BigInt(state.report.short));
         const report = await balances(wallet);
         const mint = state.token.mint;
         const token = checkedInput(state.report, mint, report);
@@ -668,7 +674,7 @@ export function useTokenPay(options: TokenPayOptions) {
       outputSymbol={options.purpose === "pack" ? options.checkout?.outputSymbol : undefined}
       state={state}
       onPick={(mint) => void pick(mint)}
-      onBack={() => dispatch({ type: "back" })}
+      onBack={() => (onlyMint ? setOpen(false) : dispatch({ type: "back" }))}
       onSwap={() => void swap()}
       onRetry={() => void load()}
       onClose={() => setOpen(false)}

@@ -505,3 +505,25 @@ it("stops retries when a landed swap has contradictory finalized token balances"
   expect((await quote(id, secret)).body.code).toBe("SWAP_UNVERIFIED");
   expect(w.sent).toHaveLength(1);
 });
+
+it("rechecks proceeds and destination at submission and retries only the conversion", async () => {
+  let balance = SALE_USDC;
+  routes = routesWith({ swaps: { ...swaps(), balance: async () => balance } });
+  const { id, secret } = await sold();
+  const first = await quote(id, secret);
+  const signed = await signAs(ana, first.body.transaction as string);
+  balance--;
+  expect((await send(id, secret, signed)).body.code).toBe("SALE_FUNDS_SHORT");
+  balance = SALE_USDC;
+  w.limit = SALE_USDC - 1n;
+  expect((await send(id, secret, signed)).body.code).toBe("TOKEN_NOT_ELIGIBLE");
+  expect(w.sent).toEqual([]);
+  expect((await read(id)).state).toBe("sold");
+  w.limit = SALE_USDC;
+  const retry = await quote(id, secret);
+  expect((await send(id, secret, signed)).body.code).toBe("SWAP_NOT_ISSUED");
+  const replacement = await signAs(ana, retry.body.transaction as string);
+  expect((await send(id, secret, replacement)).status).toBe(202);
+  expect(w.sent).toEqual([replacement]);
+  expect(w.issued).toEqual(Array(2).fill({ wallet: ana.address, mint: FROG, usdc: SALE_USDC }));
+});

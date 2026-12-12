@@ -36,6 +36,19 @@ function jupiter(...answers: Answer[]) {
 }
 
 describe("quoteSwap: a swap into USDC that covers the gap", () => {
+  it.each([
+    { inputMint: MIHAO },
+    { outputMint: MIHAO },
+    { swapMode: "ExactIn" },
+    { outAmount: "1" },
+    { priceImpactPct: "NaN" },
+    { slippageBps: 200 },
+  ])("rejects changed payment terms %o", async (change) => {
+    const jup = jupiter({ status: 200, body: { ...solExactOut, ...change } });
+    await expect(
+      quoteSwap({ inputMint: SOL, spendable: 1_000_000_000n, short: GAP, estimate: 169_000_000n }, jup.get),
+    ).rejects.toThrow("Invalid payment quote");
+  });
   it("asks for exactly the gap first: SOL spends at most the quote's threshold and pays the gap to the unit", async () => {
     const jup = jupiter({ status: 200, body: solExactOut });
     const quote = await quoteSwap(

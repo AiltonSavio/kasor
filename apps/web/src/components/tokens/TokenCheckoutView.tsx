@@ -66,6 +66,7 @@ export type TokenCheckoutProps = {
   paused: boolean;
   stillOpening: boolean;
   swapped?: boolean;
+  saleUnavailable?: boolean;
   limited?: PackEligibility;
   swapsLive: boolean;
   on: TokenMoves;
@@ -272,7 +273,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               <p className="tc-note">
                 {props.swapsLive
                   ? "Paying in the destination token and converting a sale back requires two trades. Each has its own costs."
-                  : "Devnet payments and sales use USDC. Mainnet token estimates are for comparison only."}
+                  : "Swaps are unavailable. Payments and sales use USDC. Token estimates are for comparison only."}
               </p>
             </>
           )}
@@ -323,7 +324,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               ? null
               : props.swapsLive
                 ? ` Swapping the sale proceeds into ${symbol} is optional and costs another swap fee, even if you paid in ${symbol}. Review the quote before approving.`
-                : " No token swap runs on devnet."}
+                : " No token swap is available."}
           </p>
           {props.automatic && backToToken}
           {props.limited ? <p className="tc-note">{props.limited.reason}</p> : null}
@@ -360,7 +361,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
           <Slab card={screen.card} />
           <div className="tc-price">
             <span>Buyback Price</span>
-            <strong>{price ?? "…"}</strong>
+            <strong>{price ?? (props.saleUnavailable ? "Sale unavailable" : "…")}</strong>
           </div>
           {worth ? (
             <>

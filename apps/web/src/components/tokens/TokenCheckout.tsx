@@ -142,6 +142,7 @@ export function TokenCheckout({
   const mismatched = automatic && !!token.data && token.data.token?.mint !== mint;
   const identity = mismatched ? undefined : token.data?.token;
   const offer = mismatched ? undefined : token.data?.packs?.find((p) => p.code === code);
+  const swapsLive = SWAPS && token.data?.swapsLive === true;
   const input = useQuery({
     ...checkoutInputRead(id),
     enabled: SWAPS && !!id && session?.state === "opened",
@@ -214,9 +215,12 @@ export function TokenCheckout({
   const price = useQuery({
     ...buybackRead(card?.address ?? ""),
     enabled: !!card && (deciding || session?.state === "kept"),
-    refetchInterval: (q) => (q.state.data?.available === false ? SHOWN_FOR.buybackWaiting : false),
+    refetchInterval: (q) =>
+      q.state.data === null || q.state.error || q.state.data?.available === false
+        ? SHOWN_FOR.buybackWaiting
+        : false,
   });
-  const buyback = price.data?.available ? price.data.price : undefined;
+  const buyback = !price.isError && price.data?.available ? price.data.price : undefined;
   const worth = useQuery({
     ...checkoutDepositRead(id ?? "", session?.destination ? buyback : undefined),
     enabled: deciding && id !== undefined && session?.destination != null && buyback !== undefined,
@@ -289,11 +293,13 @@ export function TokenCheckout({
         throw new Error("Check your previous swap before paying.");
     }
     requireWallet();
-    const order = { session: s, cost, offer, mint, swaps: SWAPS, wallet: wallet.address };
+    if (step === "input" && !swapsLive) throw new Error(CHANGED);
+    const order = { session: s, cost, offer, mint, swaps: swapsLive, wallet: wallet.address };
     checkPayment(order, step === "payment" ? fresh : { ...fresh, balance: undefined });
     return {
       session: s,
       whole: fresh.balance >= cost,
+      balance: fresh.balance,
       // Reservation can take longer than a price or a route stays valid.
       beforeSigning: async () => checkPayment(order, await liveTerms()),
     };
@@ -359,9 +365,11 @@ export function TokenCheckout({
     checkout: {
       onlyMint: automatic ? mint : undefined,
       outputSymbol: destinationOf(mint) ? identity?.symbol : undefined,
-      async check(due) {
+      async check(due, short) {
         if (!id || !pack || packTerms(pack).price !== due) throw new Error(CHANGED);
-        await prepare(due, "input");
+        const fresh = await prepare(due, "input");
+        if (short !== (fresh.whole ? due : due - fresh.balance))
+          throw new Error("Your USDC balance changed. Review the payment options again.");
       },
       async send(signed, height) {
         requireWallet();
@@ -409,7 +417,7 @@ export function TokenCheckout({
     },
     payWithToken: () => {
       if (!wallet) return openConnect();
-      if (!SWAPS || !pack || busy || inputPending || input.data === "swapped") return;
+      if (!swapsLive || !pack || busy || inputPending || input.data === "swapped") return;
       setBusy("checking");
       setNotice(undefined);
       const due = packTerms(pack).price;
@@ -550,7 +558,9 @@ export function TokenCheckout({
     session && (session.wallet !== wallet?.address || wallet?.isCurrent?.() === false)
       ? session.wallet
       : undefined;
+  const soldOut = pack?.tiers.some((tier) => tier.odds > 0 && tier.stock === 0);
   const unavailable =
+    soldOut ||
     token.isError ||
     packList.failed ||
     (packList.packs && !pack) ||
@@ -580,13 +590,15 @@ export function TokenCheckout({
       : unavailable
         ? {
             kind: "failed",
-            message: mismatched
-              ? "The checkout details do not match this mint. Reopen the Pack to try again."
-              : token.isError && canRetryTokenRead(token.error)
-                ? "We couldn’t check this Pack. We’ll check again in a minute."
-                : offer?.eligibility.state === "unavailable"
-                  ? offer.eligibility.reason
-                  : (token.data?.problem ?? NOT_OFFERED),
+            message: soldOut
+              ? "This Pack is sold out."
+              : mismatched
+                ? "The checkout details do not match this mint. Reopen the Pack to try again."
+                : token.isError && canRetryTokenRead(token.error)
+                  ? "We couldn’t check this Pack. We’ll check again in a minute."
+                  : offer?.eligibility.state === "unavailable"
+                    ? offer.eligibility.reason
+                    : (token.data?.problem ?? NOT_OFFERED),
           }
         : !offer || !pack || (id && read.isFetching && !read.isFetchedAfterMount)
           ? { kind: "loading" }
@@ -622,7 +634,8 @@ export function TokenCheckout({
         screen={screen}
         balance={wallet ? balance : undefined}
         walletName={wallet?.name}
-        worth={worth.data}
+        worth={worth.data?.mint === session?.destination ? worth.data : undefined}
+        saleUnavailable={price.data === null || price.data?.available === false || price.isError}
         quote={quote ? { ...quote.quote, validForSecs: seconds } : undefined}
         busy={busy}
         notice={
@@ -638,7 +651,7 @@ export function TokenCheckout({
         swapped={!wrongWallet && input.data === "swapped"}
         paused={wrongWallet !== undefined || (screen.kind === "pay" && (inputPending || (!!id && !secret)))}
         stillOpening={stillOpening}
-        swapsLive={SWAPS}
+        swapsLive={screen.kind === "pay" ? swapsLive : SWAPS}
         on={on}
       />
     </div>
