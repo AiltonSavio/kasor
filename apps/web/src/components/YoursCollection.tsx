@@ -3,11 +3,9 @@
 import { drawDeadline } from "@kasor/sdk";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { drawLimit, type Limits } from "@/lib/borrow";
-import { WINDOW_SECS } from "@/lib/config";
 import { cardPath } from "@/lib/routes";
 import type { Run } from "@/lib/yoursRuns";
-import { type OwnedRow, sortOwned, type YoursRow } from "@/lib/yoursSections";
-import { Button } from "./Button";
+import type { YoursRow } from "@/lib/yoursSections";
 import { CardFan, FanPicker } from "./CardFan";
 import { type CardRow, YoursList } from "./YoursList";
 import "./yoursCollection.css";
@@ -85,12 +83,11 @@ type Props = {
   now: bigint;
   limits?: Limits;
   runs?: Run[];
-  latest?: { card: string; pulledAt: number };
   checking?: boolean;
   wallet?: string;
 };
 
-export function YoursCollection({ rows, now, limits, runs, latest, wallet, checking = false }: Props) {
+export function YoursCollection({ rows, now, limits, runs, wallet, checking = false }: Props) {
   const [chosen, choose] = useState<string>();
   const cards = rows.filter((r): r is CardRow => r.kind !== "loose-bet");
   const fan = cards
@@ -107,14 +104,6 @@ export function YoursCollection({ rows, now, limits, runs, latest, wallet, check
     fan.findIndex((r) => r.card === chosen),
   );
   const active = fan[index];
-  const newest = sortOwned(
-    cards.filter((r): r is OwnedRow => r.kind === "owned" && !!r.windowEndsAt),
-    "newest",
-  )[0];
-  const last =
-    latest && latest.pulledAt >= (newest?.windowEndsAt?.getTime() ?? 0) - WINDOW_SECS * 1000
-      ? latest.card
-      : newest?.card;
   const passed = fan.filter((r) => r.deadline !== undefined && r.deadline <= now);
   const { root, remember } = useCollectionReturn(wallet, active?.card, choose, members, checking);
   function reveal(card: string) {
@@ -138,19 +127,9 @@ export function YoursCollection({ rows, now, limits, runs, latest, wallet, check
   return (
     <div ref={root} className="collection" onClickCapture={remember}>
       <div className="collection-shortcuts">
-        {last && passed.length === 0 && (
-          <Button variant="quiet" size="compact" onClick={() => reveal(last)}>
-            Last pull
-          </Button>
-        )}
         {passed.length > 0 && <FanPicker deadlines cards={passed} current={active?.card} choose={choose} />}
       </div>
       {active && <CardFan cards={fan} index={index} choose={choose} move={move} now={now} />}
-      {last && passed.length > 0 && (
-        <Button className="fan-last" variant="quiet" size="compact" onClick={() => reveal(last)}>
-          Last pull
-        </Button>
-      )}
       <YoursList rows={rows} runs={runs} now={now} fan={{ members, select: reveal }} />
     </div>
   );

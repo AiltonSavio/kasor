@@ -21,6 +21,23 @@
   font-size: clamp(38px, 10.8vw, 48px);
   line-height: 1.06;
 }
+.cards-screen:has(.collection) > .totals3 {
+  display: flex;
+  flex-wrap: wrap;
+}
+.cards-screen:has(.collection) > .totals3 .stat-tile {
+  flex: 1 1 0;
+  min-width: max-content;
+  grid-template-columns: auto;
+}
+.cards-screen:has(.collection) > .totals3 .stat-value {
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .cards-screen:has(.collection) > .totals3 .stat-tile {
+    padding-inline: 8px;
+  }
+}
 .collection-shortcuts {
   display: flex;
   justify-content: center;
@@ -29,16 +46,11 @@
 .collection-shortcuts:empty {
   display: none;
 }
-.collection-shortcuts > .btn,
-.collection .fan-last {
+.collection-shortcuts > .btn {
   font-size: 15px;
   color: #ffda8a;
   min-height: 44px;
   padding: 4px 10px;
-}
-.collection .fan-last {
-  justify-self: center;
-  margin-top: -36px;
 }
 .collection-fan {
   --face: clamp(112px, min(40vw, 19.8svh), 216px);
@@ -91,7 +103,7 @@
   width: var(--face);
   height: var(--height);
   z-index: calc(3 - var(--depth));
-  transform: translateX(calc(-50% + var(--i) * 37% + var(--slide, 0) * 30%))
+  transform: translateX(calc(-50% + var(--i) * var(--spread, 37%) + var(--slide, 0) * 30%))
     translateY(calc(var(--depth) * 2%)) rotate(calc(var(--i) * 7deg + var(--slide, 0) * 5deg))
     scale(calc(1 - var(--depth) * 0.14));
   transition:
@@ -175,7 +187,7 @@
   min-height: 44px;
   position: absolute;
   right: -8px;
-  top: calc(var(--height) + var(--space));
+  top: calc(var(--height) + var(--space) + clamp(12px, 4.18vw, 21px) - 22px);
   display: grid;
   place-items: center;
   width: 44px;
@@ -195,10 +207,25 @@
   outline: 2px solid var(--gold);
 }
 .collection-fan .yours-name {
-  font-size: clamp(26px, 8.7vw, 40px);
+  display: block;
+  font-size: clamp(21px, 7.2vw, 37px);
   line-height: 1.16;
-  padding-right: 38px;
-  overflow-wrap: anywhere;
+  margin-right: 42px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 600px) {
+  .collection-shortcuts:has(> button) + .collection-fan .fan-nav {
+    top: -44px;
+  }
+  .collection-shortcuts:has(> button) + .collection-fan .yours-name {
+    margin-right: 0;
+  }
+}
+@media (min-width: 601px) {
+  .collection-fan {
+    --spread: 40%;
+  }
 }
 .fan-line,
 .fan-debt {
@@ -232,17 +259,34 @@
   flex: 1 1 100%;
 }
 .fan-debt {
-  gap: 12px 0;
+  justify-content: space-between;
+  border-top: 1px solid var(--tile-line);
+  padding-top: 12px;
+  margin-top: 12px;
+  font-size: clamp(14px, 3.8vw, 16px);
+  font-variant-numeric: tabular-nums;
+}
+.fan-debt > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: #bdc9d5;
+  white-space: nowrap;
 }
 .fan-debt strong {
-  border-left: 1px solid #4a5057;
-  padding-left: clamp(12px, 7vw, 32px);
-  margin-left: clamp(12px, 7vw, 32px);
-  color: var(--gold);
+  color: var(--ivory);
 }
-@media (max-height: 700px) {
+.fan-debt .fan-deadline {
+  color: var(--gold);
+  font-weight: 600;
+}
+.collection .yours-heading-row {
+  flex-wrap: wrap;
+}
+@media (max-height: 750px) {
   .collection-fan {
-    --space: 52px;
+    --space: 48px;
+    --face: min(40vw, 18.6svh);
   }
   .cards-screen:has(.collection) {
     padding-top: 0;
@@ -250,7 +294,15 @@
   }
   .fan-line,
   .fan-debt {
-    margin-top: 9px;
+    margin-top: 8px;
+  }
+  .fan-debt {
+    padding-top: 8px;
+  }
+}
+@media (max-height: 660px) {
+  .collection-fan {
+    --face: min(40vw, 17.4svh);
   }
 }
 @media (prefers-reduced-motion: reduce) {

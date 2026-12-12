@@ -46,8 +46,28 @@ function FanFacts({ row, now }: { row: CardRow; now: bigint }) {
       </div>
       {row.owed !== undefined ? (
         <div className="fan-debt">
-          <span>You owe {formatOwed(row.owed)}</span>
-          {row.deadline !== undefined && <strong>{formatCountdown(row.deadline - now)}</strong>}
+          <span>
+            You owe <strong>{formatOwed(row.owed)}</strong>
+          </span>
+          {row.deadline !== undefined && (
+            <span className="fan-deadline">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              {row.deadline > now && <span className="visually-hidden">Time left </span>}
+              {formatCountdown(row.deadline - now)}
+            </span>
+          )}
         </div>
       ) : end !== undefined ? (
         <Countdown kind="window" endsAt={end} startsAt={end - WINDOW_SECS} size="row" />
@@ -150,7 +170,7 @@ export function CardFan({ cards, index, now, choose, move }: Props) {
             ) : null;
           })}
         </div>
-        <span className="yours-name" aria-live="polite">
+        <span className="yours-name" title={active.name} aria-live="polite">
           {active.name}
         </span>
         <FanFacts row={active} now={now} />

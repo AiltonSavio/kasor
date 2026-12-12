@@ -99,7 +99,7 @@ export function CardsScreen() {
   });
   const { purchases } = usePurchases(wallet?.address);
   const deliveredCards = (purchases ?? []).flatMap((p) =>
-    p.card?.final ? [{ card: p.card.address, at: Number(p.updatedAt), pulledAt: p.createdAt }] : [],
+    p.card?.final ? [{ card: p.card.address, at: Number(p.updatedAt) }] : [],
   );
   const deliveredInfo = useQueries({
     queries: deliveredCards.map((d) => ({ ...cardInfoRead(d.card), enabled: viewer !== undefined })),
@@ -502,9 +502,6 @@ export function CardsScreen() {
                 limits={
                   borrowing.data && !borrowing.isError && !terms.isError ? terms.data?.limits : undefined
                 }
-                latest={deliveredCards
-                  .sort((a, b) => b.pulledAt - a.pulledAt)
-                  .find((d) => rows.some((r) => r.kind !== "loose-bet" && r.card === d.card))}
                 rows={named}
                 now={nowSeconds}
                 runs={runs}
