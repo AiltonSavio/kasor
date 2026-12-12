@@ -211,6 +211,9 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
   }
 
   return {
+    /** One read: its body, or `found: false` for CoinGecko's 404. Throws `CoinGeckoUnavailable` when no key is answered. */
+    read: ask,
+
     markets: readMarkets,
 
     /** One token's market and when CoinGecko was asked for it: a kept answer is up to `MARKET_TTL_MS` old. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { address } from "@solana/kit";
-import { useCallback, useId, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
 import { sendAndConfirm } from "@/lib/chain";
 import { playerCurrency } from "@/lib/localMoney";
 import { formatUsdc } from "@/lib/money";
@@ -471,6 +471,9 @@ export function useTokenPay(options: TokenPayOptions) {
   const [swappedOnly, setSwappedOnly] = useState(false);
   const reads = useRef(0);
   const due = useRef(0n);
+  /** Pack or Pump's coin: the token pays the whole pack, and the sheet opens on it once the wallet's tokens are read. */
+  const prefer = useRef<string>(undefined);
+  const whole = useRef(false);
   const seat = options.purpose === "seat" || options.purpose === "seat-open";
   const payable = options.purpose === "seat" || options.purpose === "seat-open" ? options.payable : true;
 
@@ -484,7 +487,7 @@ export function useTokenPay(options: TokenPayOptions) {
       due: due.current.toString(),
       currency: playerCurrency(locale),
       locale,
-      ...(seat ? { cover: "whole" } : {}),
+      ...(seat || whole.current ? { cover: "whole" } : {}),
     });
     try {
       const res = await fetch(`/api/tokens/verdicts?${q}`);
@@ -500,8 +503,10 @@ export function useTokenPay(options: TokenPayOptions) {
   const forget = useCallback(() => setSwappedOnly(false), []);
 
   const show = useCallback(
-    (amount: bigint) => {
+    (amount: bigint, options: { prefer?: string } = {}) => {
       due.current = amount;
+      prefer.current = options.prefer;
+      whole.current = options.prefer !== undefined;
       setSwappedOnly(false);
       setOpen(true);
       void load();
@@ -540,6 +545,13 @@ export function useTokenPay(options: TokenPayOptions) {
     },
     [state, options, wallet],
   );
+
+  useEffect(() => {
+    const mint = prefer.current;
+    if (state.step !== "list" || !mint) return;
+    prefer.current = undefined;
+    if (state.report.tokens.some((t) => t.mint === mint && t.verdict === "can-pay")) void pick(mint);
+  }, [state, pick]);
 
   const swap = useCallback(async () => {
     if (state.step !== "quote" || !wallet || !payable) return;

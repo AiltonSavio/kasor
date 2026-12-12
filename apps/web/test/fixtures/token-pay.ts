@@ -17,7 +17,7 @@ const token = (
   reason,
   ...(verdict === "cant-pay" ? {} : { spend: "169000000", cost: "$12.20" }),
 });
-const report: VerdictsReport = {
+export const BEN_REPORT: VerdictsReport = {
   wallet: "6YydC5XUZ4iNwYUmQBZ8nZBUvxNkJ5hRHDLQ4LDoSXdA",
   due: "25000000",
   usdcHeld: "12800000",
@@ -42,6 +42,7 @@ const report: VerdictsReport = {
   notListed: 0,
   attribution: ATTRIBUTION,
 };
+const report = BEN_REPORT;
 const [sol, troll] = report.tokens as [TokenVerdict, TokenVerdict];
 const exactOut = {
   mode: "ExactOut",

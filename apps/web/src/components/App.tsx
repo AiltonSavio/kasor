@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { CcError } from "@/lib/cc";
 import { NETWORK } from "@/lib/config";
 import { walletChanged } from "@/lib/data/client";
+import { useCoinPay, useCoinRange, useTrendingCoins } from "@/lib/data/coinRange";
 import { usePackOrPump } from "@/lib/data/packOrPump";
 import { preloadPack } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
@@ -36,7 +37,7 @@ import { preloadsInView, preloadYourCards, thisConnection } from "@/lib/preload"
 import { ripPurchaseMessage } from "@/lib/purchaseWords";
 import { ripAction, shortHint } from "@/lib/ripAction";
 import { ripTimingStart } from "@/lib/ripTiming";
-import { cardPath, packPath } from "@/lib/routes";
+import { cardPath, packOrPumpPath, packPath } from "@/lib/routes";
 import { expectShare, rememberShare } from "@/lib/shareSpace";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
@@ -120,7 +121,8 @@ export function App({
     [readPacksList, refused],
   );
   const firstPaint = useFirstPaint();
-  const chipParam = useSearchParams().get("c");
+  const params = useSearchParams();
+  const chipParam = params.get("c");
   const [first] = useState(() =>
     firstChoice(readPacksList ?? [], chipParam, firstPaint ? lastPack : readLastPack()),
   );
@@ -129,7 +131,26 @@ export function App({
   const [chip, setChipState] = useState(first.chip);
   const chipRef = useRef(first.chip);
   const chosenByPlayer = useRef(false);
+  // Pack or Pump moves between packs and coins in place: the address follows, the screen is not loaded again.
+  const [compared, setCompared] = useState(() => ({
+    code: initialPackCode,
+    coin: params.get("coin")?.trim() || undefined,
+  }));
+  const compare = (code: string, coin: string | undefined) => {
+    setCompared({ code, coin });
+    window.history.replaceState(null, "", packOrPumpPath(code, coin));
+  };
+  const shownCode = view === "pack-or-pump" ? compared.code : initialPackCode;
   const packOrPump = usePackOrPump(view === "pack-or-pump");
+  const comparedCoin = view === "pack-or-pump" ? compared.coin : undefined;
+  const trendingCoins = useTrendingCoins(view === "pack-or-pump");
+  const coinRange = useCoinRange(comparedCoin);
+  const comparedPack = view === "pack-or-pump" ? packs?.find((p) => p.code === shownCode) : undefined;
+  const coinPay = useCoinPay(
+    NETWORK === "mainnet" && wallet && comparedCoin && comparedPack
+      ? { wallet: wallet.address, mint: comparedCoin, due: BigInt(comparedPack.price) * 1_000_000n }
+      : undefined,
+  );
   const usdc = useUsdcBalance(wallet?.address);
   const balance = usdc.balance;
   const balanceError = usdc.failed ? "Could not read your USDC balance. Try again in a moment." : undefined;
@@ -157,7 +178,7 @@ export function App({
   const chips = useMemo(() => chipsFor(packs ?? [], chip), [packs, chip]);
   const pack =
     view !== "carousel"
-      ? packs?.find((p) => p.code === initialPackCode)
+      ? packs?.find((p) => p.code === shownCode)
       : shown
         ? chosenPack(shown, selected, lastIndex.current)
         : undefined;
@@ -306,10 +327,10 @@ export function App({
     wallet,
     rip: async () => (swapFor.current ? ripPackNow(swapFor.current) : false),
   });
-  const payWithToken = async (chosen: Pack) => {
+  const payWithToken = async (chosen: Pack, prefer?: string) => {
     if ((await guide.beforePurchase()) === "cancel") return;
     swapFor.current = chosen;
-    tokenPay.show(BigInt(chosen.price) * 1_000_000n);
+    tokenPay.show(BigInt(chosen.price) * 1_000_000n, { prefer });
   };
 
   const pending = purchases?.find((p) => p.locksWallet);
@@ -358,18 +379,38 @@ export function App({
     : undefined;
 
   if (view === "pack-or-pump") {
+    // On mainnet, a compared coin the wallet holds and can pay with opens the token sheet on it.
+    const coinRip = coinPay
+      ? {
+          ...rip,
+          onRip: (chosen: Pack) => void payWithToken(chosen, coinPay.mint),
+          hint: message.hint ? (
+            rip.hint
+          ) : (
+            <p className="muted pack-hint" aria-live="polite">
+              Rip pays with your ${coinPay.symbol}: a swap, then the pack.
+            </p>
+          ),
+        }
+      : rip;
     return (
       <>
         {tokenPay.sheet}
         {paymentModal}
         <PackOrPumpScreen
-          code={initialPackCode ?? ""}
+          code={shownCode ?? ""}
           pack={pack}
           packs={packs}
           view={packOrPump}
-          rip={rip}
+          rip={coinRip}
           error={message.error}
           offer={takeOffer}
+          choice={{
+            coin: comparedCoin,
+            trending: trendingCoins,
+            range: coinRange,
+            onCompare: compare,
+          }}
         />
       </>
     );

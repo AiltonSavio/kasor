@@ -91,6 +91,22 @@
       "path": "/dev/screens/pack-or-pump"
     },
     {
+      "name": "pack-or-pump-coin",
+      "path": "/dev/screens/pack-or-pump-coin"
+    },
+    {
+      "name": "pack-or-pump-young",
+      "path": "/dev/screens/pack-or-pump-young"
+    },
+    {
+      "name": "pack-or-pump-too-new",
+      "path": "/dev/screens/pack-or-pump-too-new"
+    },
+    {
+      "name": "pack-or-pump-not-found",
+      "path": "/dev/screens/pack-or-pump-not-found"
+    },
+    {
       "name": "pouches",
       "path": "/dev/screens/pouches"
     },

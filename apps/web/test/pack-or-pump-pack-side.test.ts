@@ -30,6 +30,7 @@ describe("packSide: what a pull of the pack pays back, from the Cards it holds a
     expect(side?.bands).toEqual({ lostOverHalf: 0.375, lostSome: 0.375, aboutEven: 0.2, doubled: 0.05 });
     expect(side?.typical).toBe(0.64);
     expect(side?.worst).toBe(0.32);
+    expect(side?.best).toBe(3.2);
     // 0.375 x 0.32 + 0.375 x 0.64 + 0.2 x 1.28 + 0.05 x 3.2 = 0.776
     expect(side?.average).toBeCloseTo(0.776, 6);
   });
