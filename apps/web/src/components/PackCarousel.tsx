@@ -90,6 +90,7 @@ export function PackCarousel({
     lastT: number;
     vel: number;
     moved: boolean;
+    vertical: boolean;
   } | null>(null);
   const step = useRef(200);
   const stepProbe = useRef<HTMLDivElement>(null);
@@ -124,6 +125,12 @@ export function PackCarousel({
       const dt = Math.min((now - last.current) / 1000, 1 / 30);
       last.current = now;
       if (drag.current) {
+        frame.current = null;
+        return;
+      }
+      if (document.hidden || document.documentElement.classList.contains("dialog-open")) {
+        spring.current = { pos: target.current, vel: 0 };
+        applyNow.current();
         frame.current = null;
         return;
       }
@@ -186,8 +193,33 @@ export function PackCarousel({
     [],
   );
 
+  const clearFoil = () => {
+    viewport.current?.style.removeProperty("--foil-x");
+  };
+
+  const lightWrapper = (e: PointerEvent<HTMLDivElement>) => {
+    if (reduce || leaving || drag.current) return;
+    const wrapper = (e.target as Element).closest(".selected .vault-pack");
+    if (!wrapper) return clearFoil();
+    const { left, width } = wrapper.getBoundingClientRect();
+    if (width)
+      e.currentTarget.style.setProperty("--foil-x", `${Math.round((100 * (e.clientX - left)) / width)}%`);
+  };
+
+  useEffect(() => {
+    const el = viewport.current;
+    const reset = () => {
+      el?.style.removeProperty("--foil-x");
+      el?.classList.toggle("page-hidden", document.hidden);
+    };
+    reset();
+    document.addEventListener("visibilitychange", reset);
+    return () => document.removeEventListener("visibilitychange", reset);
+  }, []);
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current || leaving || (e.pointerType === "mouse" && e.button !== 0)) return;
+    lightWrapper(e);
     const under = (e.target as Element).closest<HTMLElement>("[data-pack]");
     if (under && onIntent) onIntent(Number(under.dataset.pack));
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -202,14 +234,25 @@ export function PackCarousel({
       lastT: performance.now(),
       vel: 0,
       moved: false,
+      vertical: false,
     };
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
+    if (!d) return lightWrapper(e);
+    if (d.id !== e.pointerId || d.vertical) return;
     const dx = e.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < 6) return;
+    if (!d.moved) {
+      const dy = Math.abs(e.clientY - d.y);
+      if (dy >= 6 && dy > Math.abs(dx)) {
+        d.vertical = true;
+        clearFoil();
+        return;
+      }
+      if (Math.abs(dx) < 6) return;
+      clearFoil();
+    }
     d.moved = true;
     const now = performance.now();
     const dt = Math.max(now - d.lastT, 1) / 1000;
@@ -229,6 +272,13 @@ export function PackCarousel({
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
+    clearFoil();
+    if (d.vertical || e.type === "pointercancel") {
+      spring.current = { pos: index, vel: 0 };
+      target.current = index;
+      apply();
+      return;
+    }
     if (d.moved) {
       const next = settleTarget(spring.current.pos, d.vel, packs.length);
       target.current = next;
@@ -250,6 +300,7 @@ export function PackCarousel({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    clearFoil();
     if (e.key === "ArrowRight") onIndex(Math.min(index + 1, packs.length - 1));
     else if (e.key === "ArrowLeft") onIndex(Math.max(index - 1, 0));
     else if (e.key === "Home") onIndex(0);
@@ -279,6 +330,7 @@ export function PackCarousel({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onPointerLeave={clearFoil}
         onKeyDown={onKeyDown}
       >
         <div className="carousel-step" ref={stepProbe} aria-hidden="true" />

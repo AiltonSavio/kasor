@@ -224,3 +224,11 @@ it("does not ask for the pack list on arrival when the phone's clock is five min
     clock.mockRestore();
   }
 });
+
+it("shows common odds until lending is confirmed and keeps Rip available without Borrow", async () => {
+  const { html } = await firstHtml();
+  host = parse(html);
+  expect(host.querySelector(".pack-info")?.textContent).not.toContain("Borrow up to");
+  expect(host.querySelector(".pack-info")?.textContent).toContain("Common odds");
+  expect(host.querySelector(".pack-info .rip")).toBeTruthy();
+});

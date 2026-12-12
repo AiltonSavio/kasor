@@ -146,3 +146,32 @@ describe("the pack's title", () => {
     expect(css).toMatch(/\.pack-info \.pack-title \{[^}]*position: relative;/);
   });
 });
+
+it("a vertical pan with sideways drift cannot select or open a Pack when the browser takes over", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const select = vi.fn();
+  const open = vi.fn();
+  act(() =>
+    root.render(<PackCarousel packs={packs} index={0} onIndex={select} onOpen={open} leaving={false} />),
+  );
+  const slider = host.querySelector<HTMLElement>("[role=slider]");
+  if (!slider) throw new Error("Missing carousel");
+  slider.setPointerCapture = vi.fn();
+  for (const [type, clientX, clientY] of [
+    ["pointerdown", 150, 220],
+    ["pointermove", 120, 120],
+    ["pointercancel", 120, 120],
+  ] as const) {
+    act(() => {
+      slider.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerType: "touch", pointerId: 1, clientX, clientY }),
+      );
+    });
+  }
+  act(() => root.unmount());
+  host.remove();
+  expect(select).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+});
