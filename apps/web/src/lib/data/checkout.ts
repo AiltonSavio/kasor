@@ -1,5 +1,7 @@
+import { rpcAttemptChain } from "@kasor/sdk";
 import { queryOptions, skipToken } from "@tanstack/react-query";
 import { CheckoutRefused, checkoutApi, tokenCheckoutApi } from "../checkout/api";
+import { inputPayment } from "../checkout/inputPayment";
 import type { PublicSessionView, WindowSession } from "../checkout/session";
 import { SHOWN_FOR, walletRead } from "./client";
 
@@ -63,4 +65,19 @@ export const tokenCheckoutsOfRead = (wallet: string | undefined) =>
     queryFn: wallet ? () => tokenCheckoutApi.ofWallet(wallet) : skipToken,
     staleTime: SHOWN_FOR.checkoutSession,
     retry: notRefused,
+  });
+
+/** A reload between the input swap and the Pack payment resumes at the recorded signature. */
+export const checkoutInputRead = (id: string | undefined) =>
+  queryOptions({
+    queryKey: ["token-checkout", id ?? "", "input"],
+    queryFn: id
+      ? async () => {
+          const { rpc } = await import("../chain");
+          return inputPayment(id).read(rpcAttemptChain(rpc, "history"));
+        }
+      : skipToken,
+    staleTime: 0,
+    refetchInterval: (q) =>
+      q.state.data === "pending" || q.state.error ? SHOWN_FOR.checkoutSettling : false,
   });

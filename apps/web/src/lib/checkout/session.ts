@@ -34,7 +34,7 @@ export type PublicSessionView = {
   source: "direct" | "page" | "button";
   packs: string[];
   pack?: { code: string; price?: string; signature: string | null };
-  /** Her payment for this Pack is signed and confirming: no screen offers to pay again. */
+  /** This Pack still has a live reservation or an accepted payment: no screen offers to pay again. */
   confirming?: { code: string };
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };

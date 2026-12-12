@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { CheckoutCard, DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen, SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { NETWORK } from "@/lib/config";
+import { NETWORK, NETWORKS } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
@@ -17,7 +17,7 @@ import { PackArt } from "../PackArt";
 import { Check } from "../Pending";
 import "./token-checkout.css";
 
-export type Busy = "selling" | "keeping" | "keeping-usdc" | "quoting" | "swapping";
+export type Busy = "checking" | "selling" | "keeping" | "keeping-usdc" | "quoting" | "swapping";
 
 export type TokenMoves = {
   connect: () => void;
@@ -56,6 +56,8 @@ export type TokenCheckoutProps = {
   /** The connected wallet is not the checkout's: nothing may be signed until it is. */
   paused: boolean;
   stillOpening: boolean;
+  swapped?: boolean;
+  limited?: string;
   swapsLive: boolean;
   on: TokenMoves;
 };
@@ -208,11 +210,16 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
     case "pay": {
       if (!pack) return <p className="tc-note">Reading the Pack…</p>;
       const cost = BigInt(Math.round(pack.price * 1_000_000));
+      const short = props.balance !== undefined && props.balance < cost;
+      const usdcOnly = mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint;
       return (
         <>
           <header className="tc-head">
             <h1 className="tc-title">{pack.name}</h1>
-            <p className="tc-sub">For {tokenName}</p>
+            <p className="tc-sub">
+              For {tokenName} · Solana {NETWORK}
+            </p>
+            <p className="tc-note tc-mint">{mint}</p>
           </header>
           <div className="tc-pack">
             <PackArt pack={pack} accent={accentFor(pack.price)} priority="high" sizes="240px" />
@@ -226,8 +233,20 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             />
             {props.balance === undefined ? null : <p className="tc-wallet">Wallet: {usdc(props.balance)}</p>}
           </section>
+          {props.swapped ? (
+            <p className="tc-note" role="status">
+              Your swap went through. Only the Pack payment remains.
+            </p>
+          ) : null}
+          {short ? <p className="tc-note">You need more USDC to pay for this Pack.</p> : null}
           {props.walletName ? (
-            <Button variant="primary" sweep onClick={on.pay} disabled={paused}>
+            <Button
+              variant="primary"
+              sweep
+              onClick={on.pay}
+              pending={busy === "checking"}
+              disabled={paused || short || props.balance === undefined}
+            >
               Rip · {formatUsdc(cost)}
             </Button>
           ) : (
@@ -235,22 +254,26 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               Connect wallet
             </Button>
           )}
-          {props.swapsLive && props.walletName ? (
+          {props.swapsLive && props.walletName && !props.swapped ? (
             <Button
               variant="quiet"
               size="text"
               className="tc-text"
               onClick={on.payWithToken}
-              disabled={paused}
+              disabled={paused || busy !== undefined || props.balance === undefined}
             >
               Pay with another token
             </Button>
           ) : null}
           <p className="tc-note">
-            {props.swapsLive && token && token.symbol !== "USDC"
-              ? `If you sell the Card, you can approve a separate swap from USDC into ${symbol}.`
-              : "If you sell the Card, its USDC stays in your wallet."}
+            One approval to pay in USDC. Network fees are paid in SOL. Keep your Card or sell it for USDC.
+            {usdcOnly
+              ? null
+              : props.swapsLive
+                ? ` Swapping the sale proceeds into ${symbol} is optional and costs another swap fee, even if you paid in ${symbol}. Review the quote before approving.`
+                : " No token swap runs on devnet."}
           </p>
+          {props.limited ? <p className="tc-note">{props.limited}</p> : null}
         </>
       );
     }
@@ -259,7 +282,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
         <header className="tc-head">
           <h1 className="tc-title">Confirming your payment</h1>
           <p className="tc-note" aria-live="polite">
-            Your payment is signed and confirming. Your Pack opens here once it is in; it is never charged
+            We’re checking your Pack reservation and payment. If you paid, your Pack opens here. You won’t pay
             twice.
           </p>
         </header>

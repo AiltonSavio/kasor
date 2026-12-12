@@ -249,6 +249,25 @@ describe("paying for a Pack in Ana's checkout", () => {
     expect(await read(id)).toMatchObject({ state: "revealed", card: delivered });
   });
 
+  it("keeps a reloaded checkout off Pay until a live hold is resolved", async () => {
+    const { id } = await openFor();
+    await reserve(id, "pokemon_25", "only");
+    expect(await read(id)).toMatchObject({ state: "opened", confirming: { code: "pokemon_25" } });
+    w.purchases.set("only", purchase({ hold: "cancelled" }));
+    expect((await read(id)).confirming).toBeUndefined();
+  });
+
+  it("stops a reservation if the Pack loses eligibility while the seller prepares it", async () => {
+    const { id } = await openFor();
+    expect(await routes.beforeReserve(id, "pokemon_25", ANA)).toBeUndefined();
+    w.purchases.set("late", purchase());
+    w.offered.set(FROG, ["pokemon_50"]);
+    expect(await routes.bindPurchase(id, "late", true, "pokemon_25")).toMatchObject({
+      code: "PACK_NOT_OFFERED",
+    });
+    expect(await reserve(id, "pokemon_50", "next")).toBeUndefined();
+  });
+
   it("refuses Ben's wallet, a Pack FROG no longer offers, and a Pack bound to another checkout", async () => {
     const { id } = await openFor();
     expect(await reserve(id, "pokemon_25", "p1", { wallet: BEN })).toMatchObject({ code: "NOT_THIS_WALLET" });

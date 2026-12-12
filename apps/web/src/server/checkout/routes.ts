@@ -377,7 +377,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   function publicView(loaded: Loaded & { s: PublicSession }): PublicSessionView {
     const { s, state, purchase } = loaded;
     const confirming =
-      state === "opened" && purchase?.payment === "accepted" && purchase.packType
+      state === "opened" && purchase?.packType && !replaceable(purchase)
         ? { confirming: { code: purchase.packType } }
         : {};
     const { wallet: _paidBy, continuedIn: _never, ...paid } = paidPart(loaded);
@@ -928,9 +928,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (s.ended) return ENDED;
     if (s.kind === "public" && wallet !== s.wallet)
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
-    const offered = typeof packType === "string" ? await offers(s, packType) : false;
-    if (offered === "unreadable") return PRICES_OFF;
-    if (!offered) return refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
+    const refused = await checkOffer(s, packType);
+    if (refused) return refused;
     if (purchase?.payment === "accepted")
       return refusal(409, "SESSION_PAYING", "This checkout's payment is on its way.");
     if (paidFor(purchase)) return refusal(409, "SESSION_PAID", "This checkout's pack is already paid for.");
@@ -938,14 +937,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   /** An App's Packs are its own; a token's are read again, as a Pack may have stopped being offered for it. */
-  async function offers(s: StoredSession, packType: string): Promise<boolean | "unreadable"> {
-    if (!s.packs.includes(packType)) return false;
-    if (s.kind === "app") return true;
-    if (!deps.tokenPacks) return false;
+  async function checkOffer(s: StoredSession, pack: unknown): Promise<Refusal | undefined> {
+    const unavailable = refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
+    if (typeof pack !== "string" || !s.packs.includes(pack)) return unavailable;
+    if (s.kind === "app") return undefined;
     try {
-      return (await deps.tokenPacks(s.depositToken)).includes(packType);
+      return (await deps.tokenPacks?.(s.depositToken))?.includes(pack) ? undefined : unavailable;
     } catch {
-      return "unreadable";
+      return PRICES_OFF;
     }
   }
 
@@ -971,6 +970,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refusal(409, "NOT_THIS_CHECKOUT", "This reservation was not made for this checkout.");
     if (s.kind === "public" && purchase.wallet !== s.wallet)
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const refused = await checkOffer(s, packType);
+    if (refused) return refused;
     const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
     if (!replaceable(held))
       return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");

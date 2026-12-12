@@ -2,23 +2,32 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import type { BulkBuyback } from "@/lib/cards";
+import { definitelyNotLanded, NotSent, sendAndConfirm, transactionSignature } from "@/lib/chain";
 import { CheckoutRefused, type IssuedSwap, tokenCheckoutApi } from "@/lib/checkout/api";
+import { inputPayment } from "@/lib/checkout/inputPayment";
 import { checkoutError } from "@/lib/checkout/offer";
+import { CHANGED, checkPayment } from "@/lib/checkout/payment";
 import { checkoutSaleAttempts, checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
 import { type JourneyScreen, journeyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { buybackRead, cardInfoRead } from "@/lib/data/cards";
-import { checkoutDepositRead, tokenCheckoutRead, tokenCheckoutSettling } from "@/lib/data/checkout";
+import {
+  checkoutDepositRead,
+  checkoutInputRead,
+  tokenCheckoutRead,
+  tokenCheckoutSettling,
+} from "@/lib/data/checkout";
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
-import { usePackList } from "@/lib/data/packs";
-import { useTokenPacks } from "@/lib/data/tokenPacks";
-import { useUsdcBalance } from "@/lib/data/wallet";
+import { freshPackTerms, usePackList } from "@/lib/data/packs";
+import { tokenPacksRead, useTokenPacks } from "@/lib/data/tokenPacks";
+import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
+import { packTerms } from "@/lib/ripAgain";
 import { tokenBuyPath } from "@/lib/routes";
 import { walletDeclined } from "@/lib/rpcRetry";
 import { swapsOn } from "@/lib/tokenSwap";
@@ -49,6 +58,26 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
   const ripper = useRip();
   const { wallet, openConnect } = useWallet();
   const packList = usePackList(undefined, { live: true });
+  const current = useRef(wallet);
+  useLayoutEffect(() => {
+    current.current = wallet;
+    return () => {
+      current.current = undefined;
+    };
+  }, [wallet]);
+  const connected = () => wallet && current.current === wallet && wallet.isCurrent?.() !== false;
+  const requireWallet = () => {
+    if (!connected()) throw new Error(`Reconnect the original wallet on Solana ${NETWORK} to continue.`);
+  };
+  const checkedWallet = wallet && {
+    ...wallet,
+    async signTransaction(transaction: Uint8Array) {
+      requireWallet();
+      const signed = await wallet.signTransaction(transaction);
+      requireWallet();
+      return signed;
+    },
+  };
   const { balance } = useUsdcBalance(wallet?.address);
   const hydrated = useSyncExternalStore(
     neverChanges,
@@ -70,9 +99,22 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
   });
   const session = read.data;
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
-  const code = session?.pack?.code ?? requestedCode;
+  const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
   const token = useTokenPacks(mint);
   const pack = packList.packs?.find((p) => p.code === code);
+  const offer = token.data?.packs?.find((p) => p.code === code);
+  const input = useQuery({
+    ...checkoutInputRead(id),
+    enabled: SWAPS && !!id && session?.state === "opened",
+  });
+  const inputPending =
+    SWAPS && !!id && (input.data === undefined || input.data === "pending" || input.isError);
+  const routeMismatch =
+    session &&
+    (session.kind !== "public" ||
+      (session.state === "opened" &&
+        !session.confirming &&
+        session.destination !== destinationOf(requestedMint)));
   const secret = id ? checkoutSecrets.of(id) : undefined;
   const card = session?.card;
 
@@ -136,7 +178,8 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
 
   /** Her checkout, opened the first time she pays: its secret stays on this device. */
   const opened = async (address: string): Promise<PublicSessionView> => {
-    if (session) return session;
+    if (session) return data.fetchQuery({ ...tokenCheckoutRead(session.id), staleTime: 0 });
+    if (id) throw new Error("Wait for your checkout to load.");
     const { session: fresh, secret } = await tokenCheckoutApi.open({
       wallet: address,
       destination: destinationOf(mint),
@@ -148,34 +191,66 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     return fresh;
   };
 
-  const ripNow = async (): Promise<boolean> => {
-    if (!wallet) {
-      openConnect();
-      return false;
+  const prepare = async (cost: bigint, step: "input" | "payment") => {
+    requireWallet();
+    if (!wallet || !offer || routeMismatch) throw new Error(NOT_OFFERED);
+    const [s, report, terms, funds] = await Promise.all([
+      opened(wallet.address),
+      data.fetchQuery({ ...tokenPacksRead(mint), staleTime: 0 }),
+      freshPackTerms(data, code),
+      step === "payment" ? data.fetchQuery({ ...usdcRead(wallet.address), staleTime: 0 }) : undefined,
+    ]);
+    if (!checkoutSecrets.of(s.id) || s.kind !== "public" || s.destination !== destinationOf(mint))
+      throw new Error(NO_SECRET);
+    if (SWAPS) {
+      const state = await data.fetchQuery(checkoutInputRead(s.id));
+      if (state === "pending" || (step === "input" && state === "swapped"))
+        throw new Error("Check your previous swap before paying.");
     }
-    if (!pack) return false;
+    requireWallet();
+    checkPayment(
+      { session: s, cost, offer, mint, swaps: SWAPS, wallet: wallet.address },
+      {
+        terms,
+        wallet: wallet.address,
+        balance: funds,
+        mint: report.token.mint,
+        swaps: report.swapsLive,
+        offer: report.packs.find((p) => p.code === code),
+      },
+    );
+    return s;
+  };
+
+  const ripNow = async (): Promise<boolean> => {
+    if (!checkedWallet || !pack) return false;
     setNotice(undefined);
+    setBusy("checking");
     let s: PublicSessionView;
     try {
-      s = await opened(wallet.address);
+      s = await prepare(packTerms(pack).price, "payment");
     } catch (error) {
       fail(error);
+      setBusy(undefined);
       return false;
     }
-    if (!s.packs.includes(code)) {
-      setNotice(NOT_OFFERED);
-      return false;
-    }
-    const rip = ripper.begin(pack, { walletName: wallet.name, stayOnPage: true });
-    return ripPack(wallet, pack, rip.setStage, { onCard: (c) => rip.expect(c), checkout: s.id })
-      .then(async (reveal) => {
+    const rip = ripper.begin(pack, { walletName: checkedWallet.name, stayOnPage: true });
+    return ripPack(
+      checkedWallet,
+      pack,
+      (stage) => {
+        if (stage === "confirming") put({ ...s, confirming: { code } });
+        rip.setStage(stage);
+      },
+      { onCard: (c) => rip.expect(c), checkout: s.id },
+    )
+      .then((reveal) => {
         const priced: BulkBuyback = {
           available: true,
           price: reveal.buyback,
           expiresAt: reveal.buybackEndsAt,
         };
         data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
-        await data.fetchQuery({ ...tokenCheckoutRead(s.id), staleTime: 0 }).catch(() => undefined);
         rip.deliver(reveal, () => undefined);
         return true;
       })
@@ -185,10 +260,42 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
         else fail(error);
         return false;
       })
-      .finally(() => void walletChanged(data, wallet.address));
+      .finally(async () => {
+        void walletChanged(data, checkedWallet.address);
+        await data.invalidateQueries({ queryKey: tokenCheckoutRead(s.id).queryKey });
+        setBusy(undefined);
+      });
   };
 
-  const tokenPay = useTokenPay({ purpose: "pack", wallet, swaps: SWAPS, rip: ripNow });
+  const tokenPay = useTokenPay({
+    purpose: "pack",
+    wallet: checkedWallet,
+    swaps: SWAPS,
+    rip: ripNow,
+    checkout: {
+      async check(due) {
+        if (!id || !pack || packTerms(pack).price !== due) throw new Error(CHANGED);
+        await prepare(due, "input");
+      },
+      async send(signed, height) {
+        requireWallet();
+        if (!id) throw new NotSent("Checkout unavailable");
+        const payment = inputPayment(id);
+        const signature = transactionSignature(signed);
+        payment.start({ signature, lastValidBlockHeight: height });
+        try {
+          const sent = await sendAndConfirm(signed, height);
+          payment.finish(signature, true);
+          return sent;
+        } catch (error) {
+          if (error instanceof NotSent || definitelyNotLanded(error)) payment.finish(signature, false);
+          throw error;
+        } finally {
+          void data.invalidateQueries({ queryKey: checkoutInputRead(id).queryKey });
+        }
+      },
+    },
+  });
 
   /** Asks Kasor for a fresh swap of the whole sale: she approves its terms before anything is signed. */
   const quoteSwap = async (sessionId: string, secret: string) => {
@@ -208,15 +315,23 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
   const on: TokenMoves = {
     connect: openConnect,
     pay: () => {
-      tokenPay.forget();
+      if (busy || inputPending) return;
       void ripNow();
     },
     payWithToken: () => {
       if (!wallet) return openConnect();
-      if (pack) tokenPay.show(BigInt(Math.round(pack.price * 1_000_000)));
+      if (!SWAPS || !pack || busy || inputPending || input.data === "swapped") return;
+      setBusy("checking");
+      setNotice(undefined);
+      const due = packTerms(pack).price;
+      void prepare(due, "input")
+        .then(() => tokenPay.show(due, { whole: balance !== undefined && balance >= due }))
+        .catch(fail)
+        .finally(() => setBusy(undefined));
     },
     keep: () => {
-      if (!session || !secret) return;
+      if (!session || !secret || !connected() || session.wallet !== wallet?.address || busy || routeMismatch)
+        return;
       setBusy("keeping");
       setNotice(undefined);
       void tokenCheckoutApi
@@ -224,6 +339,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
         .then((s) => {
           put(s);
           checkoutSecrets.forget(s.id);
+          void walletChanged(data, s.wallet);
         })
         .catch(fail)
         .finally(() => setBusy(undefined));
@@ -328,10 +444,18 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     },
   };
 
-  const wrongWallet = session && wallet && session.wallet !== wallet.address ? session.wallet : undefined;
+  const wrongWallet =
+    session && (session.wallet !== wallet?.address || wallet?.isCurrent?.() === false)
+      ? session.wallet
+      : undefined;
+  const unavailable =
+    token.isError ||
+    packList.failed ||
+    (packList.packs && !pack) ||
+    (token.data && (!offer || offer.eligibility.state === "unavailable"));
   // Before she pays there is no session: the pay step is drawn from the Pack alone. Everything here is this device's
   // (its wallet, its saved lists, its secret), so the server's HTML and the first client frame draw the loading step.
-  const screen: JourneyScreen = !hydrated
+  const step: JourneyScreen = !hydrated
     ? { kind: "loading" }
     : id
       ? journeyScreen({
@@ -339,14 +463,29 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
           holdsSecret: secret !== undefined && (session?.state !== "revealed" || held),
           swapsLive: SWAPS,
           buyback,
-          failed: !session && read.error ? checkoutError(read.error) : undefined,
+          failed: routeMismatch
+            ? "This link does not match your checkout. Continue from Your Cards."
+            : !session && read.error
+              ? checkoutError(read.error)
+              : undefined,
         })
       : { kind: "pay" };
 
+  const screen: JourneyScreen =
+    step.kind !== "pay"
+      ? step
+      : unavailable
+        ? {
+            kind: "failed",
+            message: offer?.eligibility.state === "unavailable" ? offer.eligibility.reason : NOT_OFFERED,
+          }
+        : !offer || !pack || (id && read.isFetching && !read.isFetchedAfterMount)
+          ? { kind: "loading" }
+          : step;
   return (
     <div className="page">
       <SiteHeader />
-      {tokenPay.sheet}
+      {!wrongWallet && screen.kind === "pay" ? tokenPay.sheet : null}
       <TokenCheckoutView
         mint={mint}
         token={token.data?.token}
@@ -360,9 +499,15 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
         notice={
           wrongWallet
             ? `This checkout is for the wallet ${shortAddress(wrongWallet)}. Connect it to go on.`
-            : (notice ?? saleNotice ?? (!secret && deciding ? NO_SECRET : undefined))
+            : inputPending && screen.kind === "pay"
+              ? "Checking your last swap. No new payment is needed yet."
+              : (notice ??
+                saleNotice ??
+                (session && !secret && (deciding || screen.kind === "pay") ? NO_SECRET : undefined))
         }
-        paused={wrongWallet !== undefined}
+        limited={offer?.eligibility.state === "limited" ? offer.eligibility.reason : undefined}
+        swapped={input.data === "swapped"}
+        paused={wrongWallet !== undefined || (screen.kind === "pay" && (inputPending || (!!id && !secret)))}
         stillOpening={stillOpening}
         swapsLive={SWAPS}
         on={on}

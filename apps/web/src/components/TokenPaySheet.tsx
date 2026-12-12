@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
 import { sendAndConfirm } from "@/lib/chain";
+import { checkInputQuote } from "@/lib/checkout/payment";
 import { playerCurrency } from "@/lib/localMoney";
 import { formatUsdc } from "@/lib/money";
 import { fitSeatQuote, seatTransaction } from "@/lib/packSplit/tokenSeat";
@@ -445,7 +446,16 @@ type QuoteInput = Parameters<typeof quoteSwap>[0];
 
 type TokenPayOptions =
   /** `rip` answers whether the pack was bought. With `swaps` off (devnet) the sheet shows the verdicts only. */
-  | { purpose: "pack"; wallet: AppWallet | undefined; rip: () => Promise<boolean>; swaps?: boolean }
+  | {
+      purpose: "pack";
+      wallet: AppWallet | undefined;
+      rip: () => Promise<boolean>;
+      swaps?: boolean;
+      checkout?: {
+        check: (due: bigint) => Promise<void>;
+        send: (signed: Uint8Array, height: bigint) => Promise<string>;
+      };
+    }
   | {
       purpose: "loan";
       wallet: AppWallet | undefined;
@@ -477,36 +487,44 @@ export function useTokenPay(options: TokenPayOptions) {
   const seat = options.purpose === "seat" || options.purpose === "seat-open";
   const payable = options.purpose === "seat" || options.purpose === "seat-open" ? options.payable : true;
 
+  const balances = useCallback(
+    async (wallet: AppWallet) => {
+      const locale = navigator.language || "en-US";
+      const q = new URLSearchParams({
+        wallet: wallet.address,
+        due: due.current.toString(),
+        currency: playerCurrency(locale),
+        locale,
+        ...(seat || whole.current ? { cover: "whole" } : {}),
+      });
+      const res = await fetch(`/api/tokens/verdicts?${q}`, { cache: "no-store" });
+      const body = (await res.json().catch(() => ({}))) as VerdictsReport & { error?: string };
+      if (!res.ok || body.wallet !== wallet.address) throw new SwapRefused(body.error ?? UNREADABLE);
+      return body;
+    },
+    [seat],
+  );
+
   const load = useCallback(async () => {
     if (!wallet) return;
     const read = ++reads.current;
     dispatch({ type: "open" });
-    const locale = navigator.language || "en-US";
-    const q = new URLSearchParams({
-      wallet: wallet.address,
-      due: due.current.toString(),
-      currency: playerCurrency(locale),
-      locale,
-      ...(seat || whole.current ? { cover: "whole" } : {}),
-    });
     try {
-      const res = await fetch(`/api/tokens/verdicts?${q}`);
-      const body = (await res.json().catch(() => ({}))) as VerdictsReport & { error?: string };
-      if (read !== reads.current) return;
-      if (res.ok) dispatch({ type: "loaded", report: body });
-      else dispatch({ type: "unreadable", words: body.error ?? UNREADABLE });
-    } catch {
-      if (read === reads.current) dispatch({ type: "unreadable", words: UNREADABLE });
+      const report = await balances(wallet);
+      if (read === reads.current) dispatch({ type: "loaded", report });
+    } catch (error) {
+      if (read === reads.current)
+        dispatch({ type: "unreadable", words: error instanceof SwapRefused ? error.message : UNREADABLE });
     }
-  }, [wallet, seat]);
+  }, [wallet, balances]);
 
   const forget = useCallback(() => setSwappedOnly(false), []);
 
   const show = useCallback(
-    (amount: bigint, options: { prefer?: string } = {}) => {
+    (amount: bigint, options: { prefer?: string; whole?: boolean } = {}) => {
       due.current = amount;
       prefer.current = options.prefer;
-      whole.current = options.prefer !== undefined;
+      whole.current = options.whole || options.prefer !== undefined;
       setSwappedOnly(false);
       setOpen(true);
       void load();
@@ -576,18 +594,35 @@ export function useTokenPay(options: TokenPayOptions) {
       }
       return;
     }
+    const checkout = options.purpose === "pack" ? options.checkout : undefined;
     const then = options.purpose === "pack" ? options.rip : options.open;
     onStep("preparing");
     let built: Awaited<ReturnType<typeof swapTransaction>>;
     try {
-      built = await swapTransaction(state.quote, wallet.address);
+      let quote = state.quote;
+      if (checkout) {
+        await checkout.check(BigInt(state.report.due));
+        const report = await balances(wallet);
+        const mint = state.token.mint;
+        const token = report.tokens.find((t) => t.mint === mint);
+        if (!token || token.verdict === "cant-pay" || report.short !== state.report.short)
+          throw new SwapRefused("Your balance changed. Close this sheet and check your wallet again.");
+        quote = await quoteSwap({
+          inputMint: mint,
+          spendable: BigInt(token.amount),
+          short: BigInt(report.short),
+          estimate: BigInt(token.spend ?? "0"),
+        });
+        checkInputQuote({ report: state.report, mint, quote: state.quote }, report, quote);
+      }
+      built = await swapTransaction(quote, wallet.address);
     } catch (e) {
-      const words = e instanceof SwapRefused ? e.message : SWAP_FAILED;
+      const words = e instanceof SwapRefused || (checkout && e instanceof Error) ? e.message : SWAP_FAILED;
       return dispatch({ type: "outcome", outcome: { kind: "failed", words } });
     }
     const outcome = await swapThenRip(built, {
       sign: (tx) => wallet.signTransaction(tx),
-      send: sendAndConfirm,
+      send: checkout?.send ?? sendAndConfirm,
       onStep,
       rip: async () => {
         setOpen(false);
@@ -596,7 +631,7 @@ export function useTokenPay(options: TokenPayOptions) {
       unknown: options.purpose === "pack" ? SWAP_UNKNOWN : SEAT_OPEN_UNKNOWN,
     });
     dispatch({ type: "outcome", outcome });
-  }, [state, wallet, options, payable]);
+  }, [state, wallet, options, payable, balances]);
 
   const sheet = (
     <TokenPaySheet
