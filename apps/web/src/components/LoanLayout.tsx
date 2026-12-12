@@ -162,6 +162,7 @@ function TradeHead({ venue }: { venue: View<"practice" | "phoenix"> }) {
 
 function tradeParts({ venue }: { venue: View<"practice"> | View<"phoenix"> }): VenueParts {
   return {
+    glow: venue.mark ? positionState(venue.mark.pnl) : undefined,
     head: <TradeHead venue={venue} />,
     tiles: { arrangement: "position", venue },
   };

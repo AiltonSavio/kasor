@@ -101,6 +101,25 @@ it.each([
   if (state === "phoenix-open") expect(host.textContent).toContain("trade stays open on Phoenix");
 });
 
+it.each(["live", "phoenix-open"])(
+  "matches the %s Card glow to profit, loss and break-even",
+  async (state) => {
+    const world = forfeitWorld(state, Date.now());
+    if (!world) throw new Error("Missing Loan fixture");
+    for (const [price, tone] of [
+      [73_400_000n, "profit"],
+      [70_000_000n, "loss"],
+      [72_000_000n, "flat"],
+    ] as const) {
+      const scenario = { ...world, world: { ...world.world, price } };
+      await act(async () => root.render(<FixtureLoan key={tone} world={scenario} />));
+      const slab = host.querySelector(".glow-slab");
+      expect(slab?.classList.contains("glow-profit")).toBe(tone === "profit");
+      expect(slab?.classList.contains("glow-loss")).toBe(tone === "loss");
+    }
+  },
+);
+
 it("keeps the Card name, price and sale without offering zoom for missing art", async () => {
   await act(async () =>
     root.render(
