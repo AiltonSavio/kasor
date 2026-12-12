@@ -1,0 +1,64 @@
+.opening-options,
+.opening-settings {
+  position: fixed;
+  z-index: 61;
+  display: flex;
+  background: #101619;
+  color: #fff;
+  border-radius: 15px;
+  box-shadow: 0 2px 12px #0004;
+}
+.opening-options {
+  top: max(12px, env(safe-area-inset-top));
+  left: 10px;
+  width: min(300px, calc(100vw - 96px));
+}
+.opening-settings {
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+}
+.opening-options .btn.chip,
+.opening-settings select {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  background: #101619;
+  color: white;
+  font: 600 14px var(--font-sans, sans-serif);
+  text-transform: capitalize;
+  border-radius: 14px;
+  padding: 0 5px;
+}
+.opening-settings select {
+  padding: 0 12px;
+}
+.opening-options .btn.chip[aria-pressed="true"] {
+  background: #c1f4d4;
+  color: #12261b;
+}
+.study-opening .opening-touch.btn.quiet {
+  --btn-fill-pressed: transparent;
+  --btn-fill-disabled: transparent;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  touch-action: none;
+}
+.study-opening .opening-touch:focus-visible {
+  outline: 3px solid white;
+  outline-offset: -6px;
+}
+.opening-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 600;
+  color: white;
+  text-shadow: 0 1px 4px black;
+  pointer-events: none;
+}

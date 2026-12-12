@@ -1,16 +1,24 @@
 "use client";
 
 import { notFound, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { RevealScreen } from "@/components/RevealScreen";
-import { type FrameStats, preloadRip3D, Rip3D, type RipCard } from "@/components/rip3d/Rip3D";
+import {
+  type FrameStats,
+  preloadRip3D,
+  Rip3D,
+  type Rip3DProps,
+  type RipCard,
+} from "@/components/rip3d/Rip3D";
 import type { Reveal } from "@/lib/flow";
 import { accentFor } from "@/lib/packs";
 import { POUCH_PRICES } from "@/lib/pouches";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { ripDetails } from "@/lib/ripDetails";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
+
+const Study = process.env.NODE_ENV === "development" ? lazy(() => import("./Study")) : null;
 
 const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc";
 
@@ -27,7 +35,8 @@ function Dev() {
   const stats = useRef<FrameStats>({ frameMs: [], sceneMs: [], samples: [] });
   const [report, setReport] = useState("");
   const reduced = q.get("motion") === "reduce";
-  const showBar = q.get("bar") !== "0";
+  const compare = !!Study && q.has("study");
+  const showBar = !compare && q.get("bar") !== "0";
   const imageUrl = q.get("remote") === "1" ? REMOTE : "/slab-glimmer-otter.webp";
   const rarity = q.get("rarity") ?? "Common";
   const paid = q.get("paid") === null ? undefined : Number(q.get("paid"));
@@ -70,8 +79,8 @@ function Dev() {
 
   useEffect(() => {
     preloadRip3D().catch(() => undefined);
-    if (q.get("auto") === "1") start();
-  }, [q, start]);
+    if (compare || q.get("auto") === "1") start();
+  }, [q, start, compare]);
 
   useEffect(() => {
     if (run === 0 || paid === undefined) return setStage(undefined);
@@ -109,6 +118,22 @@ function Dev() {
     }
   };
 
+  const rip: Rip3DProps = {
+    price: price,
+    accent: accent,
+    card: card,
+    stage: stage && card ? "delivered" : stage,
+    walletName: q.get("wallet") ?? DEMO_WALLET_NAME,
+    from: from,
+    reducedMotion: reduced,
+    forceNoWebgl: q.get("webgl") === "off",
+    stats: stats.current,
+    manual: q.get("manual") === "1",
+    getTickerText: () => document.querySelector<HTMLElement>(".stage .ring")?.dataset.ticker ?? "",
+    getSlabRect: () => document.querySelector(".stage-slab .slab")?.getBoundingClientRect() ?? undefined,
+    onHandOver: () => setHandedOver(true),
+    onDone: done,
+  };
   return (
     <>
       {showBar ? (
@@ -145,7 +170,7 @@ function Dev() {
         />
       </div>
 
-      {run === 0 || finished ? (
+      {!compare && (run === 0 || finished) ? (
         <div className="rip3d-dev-rest">
           <Button variant="primary" className="rip" onClick={start}>
             {finished ? "Rip again" : `Rip · $${price}`}
@@ -153,26 +178,17 @@ function Dev() {
         </div>
       ) : null}
 
-      {run > 0 && !finished ? (
-        <Rip3D
-          key={run}
-          price={price}
-          accent={accent}
-          card={card}
-          stage={stage && card ? "delivered" : stage}
-          walletName={q.get("wallet") ?? DEMO_WALLET_NAME}
-          from={from}
-          reducedMotion={reduced}
-          forceNoWebgl={q.get("webgl") === "off"}
-          stats={stats.current}
-          manual={q.get("manual") === "1"}
-          getTickerText={() => document.querySelector<HTMLElement>(".stage .ring")?.dataset.ticker ?? ""}
-          getSlabRect={() =>
-            document.querySelector(".stage-slab .slab")?.getBoundingClientRect() ?? undefined
-          }
-          onHandOver={() => setHandedOver(true)}
-          onDone={done}
+      {Study && compare && run > 0 ? (
+        <Study
+          initial={q.get("study")}
+          replay={start}
+          run={run}
+          finished={finished}
+          imageUrl={imageUrl}
+          rip={rip}
         />
+      ) : run > 0 && !finished ? (
+        <Rip3D key={run} {...rip} />
       ) : null}
       {q.get("stats") === "1" ? <pre className="rip3d-dev-stats">{report}</pre> : null}
     </>
