@@ -145,3 +145,14 @@ it.each([
     expect(host.querySelector<HTMLElement>(".rip3d")?.style.getPropertyValue("--tier")).toBe("");
   },
 );
+
+it("lights a static landing with the confirmed tier even when the artwork is still loading", () => {
+  reduce(true);
+  render(props({ stage: "delivered", landingReady: true, landingTier: "epic", card: undefined }));
+  act(() => openButton()?.click());
+  expect(
+    host
+      .querySelector<HTMLElement>(".rip3d-backdrop.revealed .rip3d-interior")
+      ?.style.getPropertyValue("--tier"),
+  ).toBe("#c39af5");
+});

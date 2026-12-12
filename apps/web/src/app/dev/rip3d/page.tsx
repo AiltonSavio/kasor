@@ -130,6 +130,7 @@ function Dev() {
     price: price,
     accent: accent,
     card: card,
+    expectImage: imageUrl,
     repeat: !compare && (landed || q.has("repeat")),
     stage: stage && card ? "delivered" : stage,
     walletName: q.get("wallet") ?? DEMO_WALLET_NAME,

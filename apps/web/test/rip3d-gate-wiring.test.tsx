@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadTexture } from "../src/components/rip3d/entry";
 import { Rip3D, type Rip3DProps } from "../src/components/rip3d/Rip3D";
+import { BURST_MS, HOLD_AT_MS } from "../src/lib/rip3d/timeline";
 
 const endSwipe = vi.fn();
 const openPack = vi.fn();
@@ -255,4 +256,27 @@ it("does not strand a delivered Card behind a stalled Pack scene", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("releases a ready screen at the delivery hold without starting another texture wait", async () => {
+  const onHandOver = vi.fn();
+  await render(props({ stage: "opening", onHandOver }));
+  await vi.waitFor(() => expect(calls.tearable.at(-1)).toBe(true));
+  const scene = (window as unknown as { __rip3d: { scene: { elapsedAfterTear: number } } }).__rip3d.scene;
+  scene.elapsedAfterTear = HOLD_AT_MS;
+  await render(props({ stage: "delivered", landingReady: true, onHandOver }));
+  await vi.waitFor(() => expect(host.querySelector("canvas")).toBeNull(), { timeout: 500 });
+  await vi.waitFor(() => expect(onHandOver).toHaveBeenCalledOnce());
+});
+
+it("keeps a warmed Pack interactive if the startup deadline fires before effect cleanup", async () => {
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  await render(props({ stage: "delivered", landingReady: true }));
+  const deadline = timers.mock.calls.find(([, ms]) => ms === BURST_MS)?.[0];
+  expect(deadline).toBeTypeOf("function");
+  await vi.waitFor(() => expect(calls.tearable.at(-1)).toBe(true));
+  act(() => {
+    if (typeof deadline === "function") deadline();
+  });
+  expect(host.querySelector("canvas")).not.toBeNull();
 });

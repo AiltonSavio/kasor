@@ -5,7 +5,7 @@ const DEV_SIGNATURE =
 
 import { address } from "@solana/kit";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { notFound, useRouter } from "next/navigation";
+import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { App } from "@/components/App";
 import { BetConfirm } from "@/components/BetConfirm";
@@ -631,6 +631,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (process.env.NODE_ENV === "production") notFound();
   const router = useRouter();
   const rip = useRip();
+  const search = useSearchParams();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [fixtureNow] = useState(() => Date.now());
@@ -750,7 +751,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
 
-  if (name === "rip-landing") {
+  if (name === "owned" && search.has("open")) {
     return (
       <Button
         variant="primary"
@@ -775,7 +776,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           onSell={() => {}}
           onBorrow={() => {}}
           onKeep={() => router.push("/cards")}
-          justRipped={new URLSearchParams(window.location.search).has("ripped")}
+          justRipped={search.has("ripped")}
         />
       </InspectionFixture>
     );

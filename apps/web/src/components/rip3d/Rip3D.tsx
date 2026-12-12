@@ -26,7 +26,7 @@ import {
   stillPlace,
 } from "@/lib/rip3d/stage";
 import { gestureOf } from "@/lib/rip3d/swipe";
-import { BURST_MS, detailAt } from "@/lib/rip3d/timeline";
+import { BURST_MS, detailAt, HOLD_AT_MS } from "@/lib/rip3d/timeline";
 import { LATE_CARD_MS, type PurchaseStage, ripWords, tearableStage } from "@/lib/rip3d/words";
 import { ripMark, ripSceneStep } from "@/lib/ripTiming";
 import { Button, buttonClass } from "../Button";
@@ -78,6 +78,7 @@ export type Rip3DProps = {
   repeat?: boolean;
   /** The delivered Card screen can take control even while its artwork or facts load. */
   landingReady?: boolean;
+  landingTier?: TierKey;
   expectImage?: string;
   getSlabRect: () => Rect | undefined;
   cardHref?: string;
@@ -141,13 +142,13 @@ export function Rip3D(p: Rip3DProps) {
   useEffect(() => {
     if (mode !== "3d" || !cardReady || paying) return;
     if (missingArt) return setMode("fade");
-    if (sceneReady && !opened) return;
-    // Bound cold setup and late textures separately. A ready Pack still waits for the Player.
+    if (sceneReady) return;
+    // A stalled scene cannot accept a tear. Once ready, the release frame governs the fallback.
     const timer = setTimeout(() => {
-      if (!sceneReady || !sceneRef.current?.hasCard) setMode("fade");
+      if (!sceneRef.current) setMode("fade");
     }, BURST_MS);
     return () => clearTimeout(timer);
-  }, [mode, cardReady, missingArt, opened, paying, sceneReady]);
+  }, [mode, cardReady, missingArt, paying, sceneReady]);
   const finished = useRef(false);
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 390 : window.innerWidth));
   const [vh, setVh] = useState(() => (typeof window === "undefined" ? 844 : window.innerHeight));
@@ -416,14 +417,20 @@ export function Rip3D(p: Rip3DProps) {
         // The canvas stays visible from the start, as hiding and showing a WebGL canvas costs a long frame on a phone.
         if (shown.current) sc.update(now);
         const elapsed = sc.elapsedAfterTear;
+        if (elapsed === HOLD_AT_MS && !sc.hasCard && (cur.landingReady || cur.card)) {
+          // Let a preloaded texture attach in this frame, without holding a ready result for graphics.
+          queueMicrotask(() => {
+            if (!sc.hasCard) fallBack();
+          });
+        }
         if (elapsed >= BURST_MS && !revealed) {
           revealed = true;
           revealStage();
           sc.setStageBrightness(0);
         }
         const nodes = details.current?.children;
-        if (!cur.repeat && nodes?.length) {
-          const cue = detailAt(elapsed, nodes.length);
+        if (nodes?.length) {
+          const cue = sc.profile.phase === "details" ? detailAt(elapsed, nodes.length) : null;
           for (let i = 0; i < nodes.length; i++) {
             const node = nodes[i] as HTMLElement;
             const active = cue?.index === i;
@@ -553,7 +560,7 @@ export function Rip3D(p: Rip3DProps) {
   });
   const door = stageArt(view);
   const doorArt = STAGE_ARTS[door.art].sharp;
-  const light = p.card?.details.find((d) => d.label === "Rarity")?.tier;
+  const light = p.landingTier ?? p.card?.details.find((d) => d.label === "Rarity")?.tier;
   const floorY = place.top + place.height;
   const progressY = still ? floorY + 22 : floorY + Math.max(28, (vh - floorY) * 0.62);
   return (

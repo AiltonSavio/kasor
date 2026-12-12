@@ -8,6 +8,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { FLIP } from "../src/lib/rip3d/flip.ts";
+import { HOLD_AT_MS } from "../src/lib/rip3d/timeline.ts";
 import { openTab, sleep, startChromium } from "./cdp.mjs";
 
 const CDP = process.env.CDP_URL ?? (await startChromium({ name: "rip-frames", command: process.env.CHROMIUM })).cdpUrl;
@@ -51,16 +53,19 @@ const RECORDER = `(() => {
     const scene = window.__rip3d?.scene;
     const phase = overlay?.dataset.phase ?? "idle";
     if (phase === "torn" && p.marks.tear === undefined) p.marks.tear = now;
-    if (phase === "flip" && p.marks.flip === undefined) p.marks.flip = now;
-    // The face has completed its turn (FLIP.turnUntil = 0.74), before the last settling motion.
-    if (p.marks.flip !== undefined && now - p.marks.flip >= 1300 * 0.74 && p.marks.identity === undefined) p.marks.identity = now;
+    // The scene caps long frames. Measure the rendered turn on its clock, including on older builds.
+    if (phase === "flip" && p.marks.identity === undefined) {
+      const flip = scene.phases.find((mark) => mark.phase === "flip").startMs;
+      const done = scene.phases.find((mark) => mark.phase === "done").startMs;
+      if (scene.elapsedAfterTear >= flip + (done - flip) * ${FLIP.turnUntil}) p.marks.identity = now;
+    }
     if (overlay?.classList.contains("handover") && p.marks.actions === undefined) p.marks.actions = now;
     const fact = [...(document.querySelector(".rip3d-details")?.children ?? [])].find((n) => !n.hidden);
     p.frames.push({
       at: now,
       ms: now - last,
       played: scene?.elapsedAfterTear ?? 0,
-      phase: phase === "wind" && !scene?.hasCard && scene?.elapsedAfterTear === 2199 ? "wait" : phase,
+      phase: phase === "wind" && !scene?.hasCard && scene?.elapsedAfterTear === ${HOLD_AT_MS} ? "wait" : phase,
       ...(fact ? { fact: fact.textContent.replace(/\s+/g, " ").trim(), opacity: Number(fact.style.opacity) } : {}),
     });
     last = now;

@@ -68,7 +68,7 @@ export function OwnedScreen({
   const set = fact("Set")?.value;
   const year = fact("Year")?.value;
   const grade = fact("Grade")?.value;
-  const condition = [grade, reveal.card.rarity].filter(Boolean).join(" · ");
+  const gradeAndRarity = [grade, reveal.card.rarity].filter(Boolean).join(" · ");
   const cert = fact("Cert number");
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
 
@@ -111,7 +111,7 @@ export function OwnedScreen({
               {name}
             </h1>
             {set || year ? <p className="muted card-set">{[set, year].filter(Boolean).join(", ")}</p> : null}
-            {condition ? <p className="owned-grade">{condition}</p> : null}
+            {gradeAndRarity ? <p className="owned-grade">{gradeAndRarity}</p> : null}
             {cert ? (
               <p className="owned-cert">
                 {cert.href ? (
