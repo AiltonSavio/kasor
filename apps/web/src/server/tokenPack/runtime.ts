@@ -4,7 +4,7 @@ import { sharedLimiter } from "../limiter";
 import { catalogue } from "../packCatalogue";
 import { stockSource } from "../stockSource";
 import { createTokenPackApi } from "./api";
-import { anyOpen, judgeTokenPack, type TokenPackDeps } from "./read";
+import { anyOpen, judgeTokenPack, openPackCodes, type TokenPackDeps } from "./read";
 import { createRouteReader } from "./routes";
 
 const keys = coinGeckoKeys(process.env);
@@ -32,6 +32,8 @@ export const tokenPackEligibility = {
   forPack: (mint: string, code: string) =>
     judgeTokenPack(mint, code, { ...shared, coingecko: needCoinGecko() }),
   anyOpen: (mint: string) => anyOpen(mint, { ...shared, coingecko: needCoinGecko() }),
+  /** The codes of every Pack a checkout may offer for the token now, judged in one report. */
+  openPacks: (mint: string) => openPackCodes(mint, { ...shared, coingecko: needCoinGecko() }),
 };
 
 function needCoinGecko() {

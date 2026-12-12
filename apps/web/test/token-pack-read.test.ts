@@ -3,7 +3,14 @@ import type { Pack } from "@/lib/packs";
 import { CATEGORIES } from "@/lib/packs";
 import { createCoinGecko } from "@/server/coingecko";
 import type { StockValues } from "@/server/packSplit/pricing";
-import { anyOpen, findTokens, judgeTokenPack, readIdentity, readTokenPacks } from "@/server/tokenPack/read";
+import {
+  anyOpen,
+  findTokens,
+  judgeTokenPack,
+  openPackCodes,
+  readIdentity,
+  readTokenPacks,
+} from "@/server/tokenPack/read";
 import { createRouteReader } from "@/server/tokenPack/routes";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
@@ -238,6 +245,19 @@ describe("the Packs Ana could open for mihao", () => {
 
   it("is nothing for a mint CoinGecko does not know", async () => {
     expect(await readTokenPacks(MINTS.unknown, deps().deps)).toBeUndefined();
+  });
+});
+
+describe("the Packs a checkout may offer", () => {
+  it("are the Available and Limited ones, from one report: one CoinGecko market read", async () => {
+    const d = deps();
+    expect(await openPackCodes(MINTS.mihao, d.deps)).toEqual(["pokemon_25"]);
+    expect(d.fake.asked.filter((a) => a.includes("/tokens/multi/"))).toHaveLength(1);
+  });
+
+  it("are none for XORA, refused, or for a mint CoinGecko does not know", async () => {
+    expect(await openPackCodes(MINTS.xora, deps().deps)).toEqual([]);
+    expect(await openPackCodes(MINTS.unknown, deps().deps)).toEqual([]);
   });
 });
 

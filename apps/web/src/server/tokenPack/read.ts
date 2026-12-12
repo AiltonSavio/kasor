@@ -218,6 +218,12 @@ export async function judgeTokenPack(
   );
 }
 
+/** The Packs that can be opened for the token now, Available or Limited, from one report. */
+export async function openPackCodes(mint: string, deps: TokenPackDeps): Promise<string[]> {
+  const report = await readTokenPacks(mint, deps);
+  return report?.packs.filter((p) => p.eligibility.state !== "unavailable").map((p) => p.code) ?? [];
+}
+
 /** Whether any Pack can be opened for the token now, Available or Limited. */
 export async function anyOpen(mint: string, deps: TokenPackDeps): Promise<boolean> {
   const report = await readTokenPacks(mint, deps);

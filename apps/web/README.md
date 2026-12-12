@@ -254,7 +254,7 @@ is read.
   cache; `404 UNKNOWN_TOKEN` when CoinGecko lists no market at that address, `400 INVALID_MINT` for words that are no
   address.
 - `GET /api/tokens/<mint>/packs`: every Pack of the screens' list judged by `packEligibility`
-  (`src/server/tokenPack/eligibility.ts`). `tokenPackEligibility.forPack(mint, code)` and `.anyOpen(mint)` in
+  (`src/server/tokenPack/eligibility.ts`). `tokenPackEligibility.forPack(mint, code)`, `.openPacks(mint)` and `.anyOpen(mint)` in
   `src/server/tokenPack/runtime.ts` give the same verdicts on the same caches, for the payment step to ask again; no
   purchase calls them yet.
 
