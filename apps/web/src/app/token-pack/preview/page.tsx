@@ -6,6 +6,7 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from "re
 import { Button } from "@/components/Button";
 import { CopyButton } from "@/components/developers/CopyButton";
 import { PackFace } from "@/components/PackArt";
+import { PackCarousel } from "@/components/PackCarousel";
 import { Rip3D } from "@/components/rip3d/Rip3D";
 import { PackChoices } from "@/components/tokens/CommunityPage";
 import { Creator, MyPages, VerifyCreator } from "@/components/tokens/Creator";
@@ -16,7 +17,7 @@ import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
-import { type Layout, layouts, type Owned } from "@/lib/tokenPack/community";
+import { type Layout, layouts, type Owned, suggestedPayment } from "@/lib/tokenPack/community";
 import { decorate, type Finish, imageAt, ink, logoColor } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
@@ -471,12 +472,8 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
                     ),
                 )}
             </header>
-            {managing && (
-              <p style={{ background: ground }}>
-                Suggested payment · {prefer ? "Community token where supported" : "USDC"}
-              </p>
-            )}
-            {(managing || layout !== "Default") && (!managing || selected.length > 0) && (
+            {managing && <p style={{ background: ground }}>Suggested payment · {suggestedPayment(prefer)}</p>}
+            {layout !== "Default" && (!managing || selected.length > 0) && (
               <PackChoices
                 layout={layout}
                 packs={managing ? selected : [pack]}
@@ -489,6 +486,18 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
               <p style={{ background: ground }}>Select a Pack to preview.</p>
             ) : (
               <Sample
+                carousel={
+                  managing && layout === "Default" ? (
+                    <PackCarousel
+                      packs={selected}
+                      index={selected.findIndex((p) => p.code === pack.code)}
+                      onIndex={(i) => choose(selected[i].code)}
+                      onOpen={(i) => choose(selected[i].code)}
+                      leaving={false}
+                      face={face || base}
+                    />
+                  ) : undefined
+                }
                 key={pack.code}
                 pack={pack}
                 mint={mint}
@@ -506,9 +515,17 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
 }
 
 const sample = { name: "Glimmer Otter PSA 9", imageUrl: "/slab-glimmer-otter.webp", details: [] };
-type SampleProps = { pack: Pack; mint: string; face: string; base: string; color: string; symbol: string };
+type SampleProps = {
+  carousel?: React.ReactNode;
+  pack: Pack;
+  mint: string;
+  face: string;
+  base: string;
+  color: string;
+  symbol: string;
+};
 
-function Sample({ pack, mint, face, base, color, symbol }: SampleProps) {
+function Sample({ carousel, pack, mint, face, base, color, symbol }: SampleProps) {
   const [step, setStep] = useState<"pack" | "rip" | "card">("pack");
   const dialog = useRef<HTMLDialogElement>(null);
   const category = pack.category.label;
@@ -533,9 +550,11 @@ function Sample({ pack, mint, face, base, color, symbol }: SampleProps) {
         </>
       ) : (
         <>
-          <div className="studio-foil">
-            <PackFace src={face || base} price={pack.price} category={category} />
-          </div>
+          {carousel ?? (
+            <div className="studio-foil">
+              <PackFace src={face || base} price={pack.price} category={category} />
+            </div>
+          )}
           <Terms pack={pack} mint={mint} symbol={symbol} />
           <div className="studio-actions">
             <Button disabled variant="primary" className="studio-try">

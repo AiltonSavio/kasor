@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { mintProblem } from "@/lib/tokenPack/mintPath";
 import { TokenCheckout } from "./TokenCheckout";
 export function LegacyMint({
   mint,
@@ -8,11 +9,7 @@ export function LegacyMint({
   mint?: string;
   query: Record<string, string | string[] | undefined>;
 }) {
-  if (
-    mint &&
-    (query.network === undefined || query.network === "solana") &&
-    !["mint", "token", "destination", "page", "coin"].some((key) => query[key] !== undefined)
-  ) {
+  if (mint && query.token === undefined && !mintProblem({ ...query, token: mint, session: undefined })) {
     if (query.session !== undefined) {
       if (typeof query.session === "string" && /^[a-f0-9]{32}$/.test(query.session))
         return (

@@ -67,3 +67,12 @@
   width: min(100%, 900px);
   padding-block: 4px;
 }
+
+.community-head img {
+  display: block;
+  margin-top: 10px;
+  object-fit: contain;
+}
+.community-backdrop .carousel {
+  width: 100%;
+}

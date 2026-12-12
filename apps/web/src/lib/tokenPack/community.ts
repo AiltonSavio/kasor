@@ -34,3 +34,5 @@ export type Totals = {
 };
 export const communityPath = (id: string) => `/token-pack/${id}`;
 export const pageApi = "/api/checkout/pages";
+
+export const suggestedPayment = (prefer: string) => (prefer ? "Community token where supported" : "USDC");

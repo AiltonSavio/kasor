@@ -101,6 +101,7 @@ try {
   await js(
     `document.querySelectorAll(".creator-pack input")[${catalogueResponse.packs.findIndex((p) => p.code === pack.code)}].click()`,
   );
+  await expectPage(tab, `document.querySelectorAll('.studio-preview [role="slider"]').length===2`);
   await click("Suggest destination");
   await click("Save draft");
   await expectPage(tab, 'document.body.innerText.includes("Draft saved")');
@@ -178,6 +179,12 @@ try {
       await expectPage(t, 'location.search.includes("source=button")');
     }
     await expectPage(t, 'document.querySelector(".community-head") && document.querySelector("a.rip")');
+    assert.equal(
+      await t.js(
+        'document.querySelector(".tk-logo")?.getAttribute("src")===document.querySelector(".community-head img")?.src',
+      ),
+      false,
+    );
     const storefront = (await t.read()).text;
     assert(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "storefront overflow");
     const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");

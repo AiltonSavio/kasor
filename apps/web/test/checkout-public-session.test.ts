@@ -651,3 +651,17 @@ it("refuses a direct reservation that would bypass the mint's current selection"
   expect((await routes.beforeReserve(direct.id, "pokemon_25", ANA))?.code).toBe("PAGE_CHANGED");
   expect((await call("POST", "/api/checkout/sessions", { wallet: ANA, destination: FROG })).status).toBe(409);
 });
+
+it("pauses new reservations during a page store outage and still permits Keep", async () => {
+  const paid = await openFor();
+  await reserve(paid.id, "pokemon_25", "a");
+  w.purchases.set("a", purchase({ payment: "paid", hold: "used", signature: "Pay", card: delivered }));
+  const pending = await openFor();
+  routes = createCheckoutRoutes({ ...depsOf(), pagesUnavailable: true });
+  expect((await call("POST", "/api/checkout/sessions", { wallet: ANA, destination: FROG })).status).toBe(503);
+  expect((await routes.beforeReserve(pending.id, "pokemon_25", ANA))?.status).toBe(503);
+  expect(
+    (await call("POST", `/api/checkout/sessions/${paid.id}/keep`, { secret: paid.secret })).body.session
+      .state,
+  ).toBe("kept");
+});

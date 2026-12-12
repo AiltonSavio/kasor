@@ -4,7 +4,7 @@ import { NETWORK } from "../config";
 import type { Owned, Published } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AppWallet } from "../wallet/types";
-import { walletRead } from "./client";
+import { SHOWN_FOR, walletRead } from "./client";
 
 async function request<T>(input: unknown): Promise<T> {
   const response = await fetch(pageApi, {
@@ -103,7 +103,7 @@ export function publicPageRead(mint: string) {
   return queryOptions({
     queryKey: publicKey(mint),
     gcTime: 0,
-    staleTime: 0,
+    staleTime: SHOWN_FOR.publicPage,
     retry: false,
     refetchOnWindowFocus: "always",
     queryFn: async ({ signal }) => {
@@ -111,7 +111,8 @@ export function publicPageRead(mint: string) {
         signal,
         cache: "no-store",
       });
-      if (!response.ok) return null;
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error("Could not refresh the community page.");
       const page: Published = await response.json();
       return page.draft.mint === mint ? page : null;
     },

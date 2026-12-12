@@ -244,7 +244,7 @@ Search and paste open `/?token=<mint>` for the exact Solana mint. The automatic 
 and the ordinary Pack catalogue independently. It works without a wallet or creator. Rip opens checkout for
 the selected mint and Pack. A route expiring does not change the Pack price or remove it from the carousel.
 Checkout explains restrictions before payment and offers USDC and, where supported, the selected token.
-The older `/tokens/<mint>` screen lists a verdict and reason for each Pack.
+Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the same mint URL.
 
 - `GET /api/tokens/find?q=<words or mint>`: CoinGecko's pool search (`/onchain/search/pools`, first page, kept a minute),
   every token whose name or ticker holds the words, on any network. Solana's come first and only they link to their
@@ -570,8 +570,9 @@ buyback payer is known. Devnet sales end in USDC. No lending pool is needed.
 
 At `/token-pack/preview`, enter the mint, open Edit page, then Choose Packs and publish.
 Use a wallet that can sign messages to save, publish, unpublish, reopen My Token Packs or
-read private results. Publishing a different mint requires a new page. Copy link opens
-`/token-pack/<id>`. Copy button gives a normal link that also attempts a desktop popup.
+read private results. Choose Default, Gallery, Compare or Showcase and review the phone and laptop previews.
+Only one publication per mint is live. Reset restores automatic defaults and preserves the draft and reports. Copy link opens
+`/?token=<mint>`. Copy button gives a normal link that also attempts a desktop popup.
 A suggested payment mint is checked against the buyer’s eligible holdings when they open
 the payment sheet. No creator has App credentials or authority over a buyer’s wallet.
 
@@ -601,7 +602,7 @@ For a connected Android device, forward a local port to the test browser’s Dev
 reverse-forward the dev server port and a spare local port for the static button host over USB.
 Set `PHONE_CDP` to the local DevTools URL and `SITE_PORT` to that spare port. The check signs
 with a throwaway demo owner on both devices and taps the embedded link on the phone. Paid
-mode uses a separate desktop demo buyer. The script checks all five visits on the private report
+mode uses a separate desktop demo buyer. The script checks all six visits on the private report
 before any purchase. Allow the one-minute request window to clear between runs on a shared IP.
 
 ### Who may manage a mint
@@ -639,7 +640,7 @@ mint authority or launchpad role alone has no weight.
    published under it. For uninterrupted renewal recheck both statements with new times
    before expiry and retain the decision only for continuous control. Changes outside
    Kasor take effect when recorded here or on expiry. Never roll this file back with a backup.
-   Earlier independent links retain their original attribution. The original owner can
+   Historical activity retains its original attribution. New visits use the current publication. The original owner can
    still sign to read their own drafts and private results unless blocked. The automatic
    mint page and paid checkout recovery work independently of this file.
 

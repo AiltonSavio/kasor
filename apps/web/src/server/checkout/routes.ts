@@ -98,6 +98,7 @@ export type CheckoutDeps = {
    * public session opens (ADR 0016).
    */
   tokenPacks?: (destination: string | null, saleUsdc?: bigint) => Promise<string[]>;
+  pagesUnavailable?: boolean;
   customized?: (mint: string) => boolean;
   published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
   /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
@@ -570,7 +571,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
 
   /** Ana's own checkout for a token: her wallet, the token and the Packs offered for it now are fixed at opening. */
   async function openPublic(body: Record<string, unknown>): Promise<Response> {
-    if (!deps.tokenPacks) return refuse(CHECKOUT_OFF);
+    if (deps.pagesUnavailable || !deps.tokenPacks) return refuse(CHECKOUT_OFF);
     const { wallet } = body;
     const page = typeof body.page === "string" ? deps.published?.(body.page) : undefined;
     if ("page" in body && (!page || body.revision !== page.revision || "destination" in body))
@@ -1057,6 +1058,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
 
   /** An App's Packs are its own; a token's are read again, as a Pack may have stopped being offered for it. */
   async function checkOffer(s: StoredSession, pack: unknown): Promise<Refusal | undefined> {
+    if (s.kind === "public" && deps.pagesUnavailable) return CHECKOUT_OFF;
     const unavailable = refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
     if (typeof pack !== "string" || !s.packs.includes(pack)) return unavailable;
     if (s.kind === "app") return undefined;

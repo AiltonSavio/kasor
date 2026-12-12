@@ -1,7 +1,7 @@
 import { MintPage } from "@/components/tokens/MintPage";
 import { NETWORK } from "@/lib/config";
 import { communityPath } from "@/lib/tokenPack/community";
-import { mintPath } from "@/lib/tokenPack/mintPath";
+import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
 import { siteUrl } from "@/server/siteUrl";
 import { canonicalPage } from "@/server/tokenPack/published";
 import Discovery, { metadata } from "./tokens/page";
@@ -11,12 +11,7 @@ export async function generateMetadata({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  if (
-    typeof query.token !== "string" ||
-    (query.network !== undefined && query.network !== "solana") ||
-    ["mint", "destination", "page", "session", "coin"].some((key) => query[key] !== undefined)
-  )
-    return metadata;
+  if (typeof query.token !== "string" || mintProblem(query)) return metadata;
   const page = await canonicalPage(query.token);
   if (!page) return metadata;
   const title = `${page.draft.title} · Kasor`;

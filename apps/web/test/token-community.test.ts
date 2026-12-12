@@ -461,3 +461,24 @@ it("does not resolve a private draft, even with its exact id, and keeps a reset 
   await act({ action: "save", id, revision: 3, draft: { ...draft, title: "Private" } });
   expect(await (await alias()).json()).toEqual({ mint: draft.mint });
 });
+
+it("keeps an approved selection across a failed refresh, then drops it on a confirmed reset", async () => {
+  const { QueryClient } = await import("@tanstack/react-query");
+  const { publicPageRead } = await import("@/lib/data/community");
+  const client = new QueryClient();
+  const read = publicPageRead(draft.mint);
+  const live = { id: "a".repeat(32), revision: 2, draft };
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json(live);
+    expect(await client.fetchQuery(read)).toEqual(live);
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    await expect(client.fetchQuery(read)).rejects.toThrow();
+    expect(client.getQueryData(read.queryKey)).toEqual(live);
+    globalThis.fetch = async () => new Response(null, { status: 404 });
+    expect(await client.fetchQuery(read)).toBeNull();
+  } finally {
+    globalThis.fetch = original;
+    client.clear();
+  }
+});

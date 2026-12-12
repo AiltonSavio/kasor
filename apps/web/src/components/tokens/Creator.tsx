@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
 import { useTokenPacks } from "@/lib/data/tokenPacks";
 import { formatCents } from "@/lib/money";
-import type { Draft, Owned, Totals } from "@/lib/tokenPack/community";
+import { type Draft, type Owned, suggestedPayment, type Totals } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
@@ -225,9 +225,7 @@ export function Creator({
             Remove unavailable {c}
           </Button>
         ))}
-      <p>
-        Suggested payment · {prefer ? "Community token where supported" : "USDC"}. Players choose at checkout.
-      </p>
+      <p>Suggested payment · {suggestedPayment(prefer)}. Players choose at checkout.</p>
       <Button size="small" selected={!prefer} onClick={() => setPrefer("")}>
         Suggest USDC
       </Button>

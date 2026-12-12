@@ -442,3 +442,9 @@
 .studio-stage[data-layout="Showcase"] .studio-foil {
   width: min(80%, 40svh, 340px);
 }
+
+.studio-stage .carousel {
+  width: 100%;
+  --carousel-h: clamp(240px, 35svh, 400px);
+  overflow: clip;
+}

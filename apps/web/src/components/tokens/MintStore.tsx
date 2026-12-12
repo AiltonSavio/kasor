@@ -35,7 +35,7 @@ export function MintStore({ mint }: { mint: string }) {
   const catalogue = usePackList(undefined, { live: true });
   const seal = useTokenSeal(read.data?.image);
   const design = usePublicPage(mint);
-  const page = design.isError ? undefined : (design.data ?? undefined);
+  const page = design.data ?? undefined;
   const source = useSearchParams().get("source") === "button" ? "button" : "page";
   const packs = catalogue.saved
     ? undefined
@@ -51,7 +51,15 @@ export function MintStore({ mint }: { mint: string }) {
         ) : (
           <>
             {page && <CommunityHeader page={page} source={source} />}
-            <MintHeader image={page?.draft.logo || seal.image} token={read.data} />
+            <MintHeader image={seal.image} token={read.data} />
+            {design.isRefetchError && (
+              <p role="status">
+                Showing the last published design.{" "}
+                <Button size="text" onClick={() => void design.refetch()}>
+                  Retry refresh
+                </Button>
+              </p>
+            )}
             {read.isRefetchError && (
               <p role="status">
                 Showing saved token details.{" "}
