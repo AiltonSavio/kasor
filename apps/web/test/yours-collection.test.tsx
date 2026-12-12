@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { YoursCollection } from "../src/components/YoursCollection";
 import { SPEC_LIMITS } from "../src/lib/borrow";
-import { longRow, owned } from "./fixtures/yours-rows";
+import { betRow, longRow, owned, shortRow } from "./fixtures/yours-rows";
 import { createRoot, withData } from "./helpers/dataRoot";
 
 const now = 1800000000n;
@@ -156,7 +156,7 @@ it("chooses a Card in a modal and returns to the fan", () => {
     const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Choose a Card"]');
     expect(trigger?.getAttribute("aria-haspopup")).toBe("dialog");
     flushSync(() => trigger?.click());
-    const dialog = host.querySelector<HTMLDialogElement>("dialog");
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[aria-label="Choose a Card"]');
     expect(dialog?.open).toBe(true);
     const options = dialog?.querySelectorAll<HTMLButtonElement>(".fan-choice");
     expect(options).toHaveLength(2);
@@ -164,6 +164,38 @@ it("chooses a Card in a modal and returns to the fan", () => {
     flushSync(() => options?.[1]?.click());
     expect(dialog?.open).toBe(false);
     expect(host.querySelector(".collection-fan a")?.getAttribute("href")).toBe(`/cards/${eligible.card}`);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it("shows only passed deadlines and brings the chosen Card forward", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    flushSync(() =>
+      root.render(
+        <YoursCollection
+          rows={[longRow, shortRow, { ...betRow, deadline: now + 1n }, eligible]}
+          now={now}
+          limits={SPEC_LIMITS}
+        />,
+      ),
+    );
+    const trigger = host.querySelector<HTMLButtonElement>(".collection-shortcuts button");
+    expect(trigger?.textContent).toContain("2 deadlines passed");
+    flushSync(() => trigger?.click());
+    const dialog = host.querySelector<HTMLDialogElement>("dialog[open]");
+    expect(dialog?.getAttribute("aria-label")).toBe("Deadlines passed");
+    const choices = dialog?.querySelectorAll<HTMLButtonElement>(".fan-choice");
+    expect(choices).toHaveLength(2);
+    expect(choices?.[0]?.textContent).toContain(longRow.name);
+    expect(choices?.[1]?.textContent).toContain(shortRow.name);
+    flushSync(() => choices?.[1]?.click());
+    expect(dialog?.open).toBe(false);
+    expect(host.querySelector(".collection-fan a")?.getAttribute("href")).toBe(`/cards/${shortRow.card}`);
   } finally {
     root.unmount();
     host.remove();

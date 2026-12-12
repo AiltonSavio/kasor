@@ -107,7 +107,6 @@ type Props = {
   move: (step: number) => void;
 };
 export function CardFan({ cards, index, now, choose, move }: Props) {
-  const [picking, setPicking] = useState(false);
   const viewer = useViewer();
   const active = cards[index];
   const preload = usePreload(
@@ -210,75 +209,99 @@ export function CardFan({ cards, index, now, choose, move }: Props) {
               }}
             />
           </div>
-          <Button
-            variant="quiet"
-            className="fan-nav"
-            aria-label="Choose a Card"
-            aria-haspopup="dialog"
-            aria-expanded={picking}
-            onClick={() => setPicking(true)}
-          >
-            <svg
-              aria-hidden="true"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-            >
-              {[2, 14].flatMap((x) =>
-                [2, 14].map((y) => <rect key={x * 100 + y} x={x} y={y} width="8" height="8" rx="1.6" />),
-              )}
-            </svg>
-          </Button>
-          <Dialog title="Choose a Card" open={picking} onClose={() => setPicking(false)}>
-            {picking && (
-              <div className="fan-choices">
-                {cards.map((row) => (
-                  <Button
-                    variant="quiet"
-                    className="fan-choice"
-                    key={row.card}
-                    aria-current={row.card === active.card}
-                    onClick={() => {
-                      choose(row.card);
-                      setPicking(false);
-                    }}
-                  >
-                    <span aria-hidden="true">
-                      <GlowSlab card={row.card} name={row.name} url={row.imageUrl} />
-                    </span>
-                    <span>
-                      {row.name}
-                      <small>
-                        {row.kind === "perp"
-                          ? `${row.market} · ${positionWord(row.side, row.leverage)}`
-                          : row.kind === "bet"
-                            ? `${row.outcome.label} · ${row.question}`
-                            : row.owed !== undefined
-                              ? "On loan"
-                              : "Available to borrow"}
-                      </small>
-                    </span>
-                    {row.card === active.card && (
-                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path
-                          d="m5 12 4 4 10-10"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    )}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </Dialog>
+          <FanPicker cards={cards} current={active.card} choose={choose} />
         </>
       )}
     </section>
+  );
+}
+
+export function FanPicker({
+  cards,
+  current,
+  choose,
+  deadlines = false,
+}: Pick<Props, "cards" | "choose"> & { current?: string; deadlines?: boolean }) {
+  const [picking, setPicking] = useState(false);
+  return (
+    <>
+      <Button
+        variant="quiet"
+        className={deadlines ? undefined : "fan-nav"}
+        size={deadlines ? "compact" : "default"}
+        aria-label={deadlines ? undefined : "Choose a Card"}
+        aria-haspopup="dialog"
+        aria-expanded={picking}
+        onClick={() => setPicking(true)}
+      >
+        {deadlines ? (
+          `${cards.length} ${cards.length === 1 ? "deadline" : "deadlines"} passed →`
+        ) : (
+          <svg
+            aria-hidden="true"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+          >
+            {[2, 14].flatMap((x) =>
+              [2, 14].map((y) => <rect key={x * 100 + y} x={x} y={y} width="8" height="8" rx="1.6" />),
+            )}
+          </svg>
+        )}
+      </Button>
+      <Dialog
+        title={deadlines ? "Deadlines passed" : "Choose a Card"}
+        open={picking}
+        onClose={() => setPicking(false)}
+      >
+        {picking && (
+          <div className="fan-choices">
+            {cards.map((row) => (
+              <Button
+                variant="quiet"
+                className="fan-choice"
+                key={row.card}
+                aria-current={row.card === current}
+                onClick={() => {
+                  choose(row.card);
+                  setPicking(false);
+                }}
+              >
+                <span aria-hidden="true">
+                  <GlowSlab card={row.card} name={row.name} url={row.imageUrl} />
+                </span>
+                <span>
+                  {row.name}
+                  <small>
+                    {row.kind === "perp"
+                      ? `${row.market} · ${positionWord(row.side, row.leverage)}`
+                      : row.kind === "bet"
+                        ? `${row.outcome.label} · ${row.question}`
+                        : row.owed !== undefined
+                          ? "On loan"
+                          : "Available to borrow"}
+                  </small>
+                  {deadlines && row.owed !== undefined && <small>You owe {formatOwed(row.owed)}</small>}
+                </span>
+                {row.card === current && (
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="m5 12 4 4 10-10"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </Button>
+            ))}
+          </div>
+        )}
+      </Dialog>
+    </>
   );
 }

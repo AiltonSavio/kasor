@@ -8,7 +8,7 @@ import { cardPath } from "@/lib/routes";
 import type { Run } from "@/lib/yoursRuns";
 import { type OwnedRow, sortOwned, type YoursRow } from "@/lib/yoursSections";
 import { Button } from "./Button";
-import { CardFan } from "./CardFan";
+import { CardFan, FanPicker } from "./CardFan";
 import { type CardRow, YoursList } from "./YoursList";
 import "./yoursCollection.css";
 
@@ -143,19 +143,7 @@ export function YoursCollection({ rows, now, limits, runs, latest, wallet, check
             Last pull
           </Button>
         )}
-        {passed.length > 0 && (
-          <Button
-            variant="quiet"
-            size="compact"
-            onClick={() =>
-              reveal(
-                passed[(passed.findIndex((r) => r.card === active?.card) + 1) % passed.length]?.card ?? "",
-              )
-            }
-          >
-            {passed.length} {passed.length === 1 ? "deadline" : "deadlines"} passed →
-          </Button>
-        )}
+        {passed.length > 0 && <FanPicker deadlines cards={passed} current={active?.card} choose={choose} />}
       </div>
       {active && <CardFan cards={fan} index={index} choose={choose} move={move} now={now} />}
       {last && passed.length > 0 && (

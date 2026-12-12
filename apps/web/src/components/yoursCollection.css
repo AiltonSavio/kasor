@@ -4,6 +4,7 @@
   gap: 8px;
 }
 .collection {
+  --gold: #ffda8a;
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -26,7 +27,11 @@
   justify-content: space-between;
   gap: 10px;
   max-width: 540px;
-  margin-block: 8px 4px;
+  margin-block: 6px 0;
+  padding: 12px clamp(12px, 3.6vw, 20px);
+  background: var(--tile);
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
 }
 .cards-screen:has(.collection) > .totals3 .stat-tile {
   display: flex;
@@ -54,7 +59,7 @@
 .collection-shortcuts:empty {
   display: none;
 }
-.collection-shortcuts .btn,
+.collection-shortcuts > .btn,
 .collection .fan-last {
   font-size: 15px;
   color: #ffda8a;
@@ -63,13 +68,12 @@
 }
 .collection .fan-last {
   justify-self: center;
-  margin-top: -24px;
+  margin-top: -36px;
 }
 .collection-fan {
   --face: clamp(112px, min(40vw, 19.8svh), 216px);
   --height: calc(var(--face) * 1.68);
   --space: clamp(64px, 10svh, 94px);
-  --gold: #ffda8a;
   width: min(100%, 540px);
   justify-self: center;
   position: relative;
@@ -269,9 +273,10 @@
 @media (max-height: 700px) {
   .cards-screen:has(.collection) > .stat-row.totals3 {
     margin-block: 0;
+    padding-block: 7px;
   }
   .collection-fan {
-    --space: 56px;
+    --space: 52px;
   }
   .cards-screen:has(.collection) {
     padding-top: 0;
@@ -279,7 +284,7 @@
   }
   .fan-line,
   .fan-debt {
-    margin-top: 12px;
+    margin-top: 9px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
