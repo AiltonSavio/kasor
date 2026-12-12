@@ -89,7 +89,7 @@ export type Rip3DProps = {
   forceNoWebgl?: boolean;
   stats?: FrameStats;
   manual?: boolean;
-  study?: () => Promise<import("./rip-scene").SceneStudy | undefined>;
+  study?: "current" | import("./rip-scene").BurstStudy;
 };
 
 type Mode = "3d" | "fade";
@@ -210,10 +210,7 @@ export function Rip3D(p: Rip3DProps) {
         const face = await packFaceUrl(art, latest.current.price, latest.current.category);
         if (cancelled) return;
         step("pack face");
-        const [pack, study] = await Promise.all([
-          mod.loadTexture(face),
-          process.env.NODE_ENV === "development" ? latest.current.study?.() : undefined,
-        ]);
+        const pack = await mod.loadTexture(face);
         if (cancelled) return;
         step("pack texture");
         const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -224,7 +221,7 @@ export function Rip3D(p: Rip3DProps) {
         const size = () => ({ width: window.innerWidth, height: window.innerHeight });
         scene = new mod.RipScene({
           deferWarm: true,
-          study,
+          study: latest.current.study === "current" ? undefined : latest.current.study,
           renderer,
           ...size(),
           textures: { packFront: pack.texture, packBack: pack.texture },

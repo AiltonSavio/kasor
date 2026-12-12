@@ -97,7 +97,7 @@ describe("the rip screen and its scene's payment gate", () => {
 
   it("honours Skip during a cold study load and waits for the delivered Card", async () => {
     const onHandOver = vi.fn();
-    const opening = props({ stage: "opening", study: () => new Promise(() => {}), onHandOver });
+    const opening = props({ stage: "opening", study: "current", onHandOver });
     await render(opening);
     act(() => skip()?.click());
     expect(host.querySelector(".rip3d canvas")).toBeNull();

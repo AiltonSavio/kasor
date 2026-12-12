@@ -58,28 +58,13 @@ export interface RipTextures {
   packBack: THREE.Texture;
 }
 
-export type SceneStudy = (parts: {
-  scene: THREE.Scene;
-  pack: THREE.Group;
-  front: THREE.Mesh;
-  back: THREE.Mesh;
-  strip: THREE.Mesh;
-  card: THREE.Group;
-  ribbon: THREE.Group;
-  fragments: THREE.Group;
-  impact: THREE.Sprite;
-  motes: THREE.Points;
-  glow: THREE.Sprite;
-  backdrop: THREE.Mesh;
-  edge: THREE.PointLight;
-  environment: THREE.Texture;
-}) => {
-  reverse: (height: number, glass: THREE.MeshStandardMaterial, sheen: THREE.ShaderMaterial) => THREE.Material;
-  frame: (ms: number, clock: ReturnType<typeof phaseAt>, seconds: number) => void;
-};
+export interface BurstStudy {
+  flight: typeof import("@/lib/rip3d/burst").fragmentFlight;
+  card: (k: number) => { x: number; y: number; z: number; pitch: number; yaw: number; roll: number };
+}
 
 export interface RipSceneOptions {
-  study?: SceneStudy;
+  study?: BurstStudy;
   renderer: THREE.WebGLRenderer;
   width: number;
   height: number;
@@ -169,7 +154,6 @@ export function sheetMesh(
 }
 
 export class RipScene {
-  private readonly compose?: ReturnType<SceneStudy>;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
@@ -178,6 +162,7 @@ export class RipScene {
   private readonly ribbon: RibbonMesh;
   private readonly getTickerText: () => string;
   private readonly fragments: FoilBurst;
+  private readonly study?: BurstStudy;
   private readonly impactGlow: THREE.Sprite;
   private readonly accent: THREE.Color;
 
@@ -419,7 +404,8 @@ export class RipScene {
     this.ribbon = new RibbonMesh(options.font ?? "system-ui, sans-serif");
     this.getTickerText = options.getTickerText ?? (() => "");
     this.scene.add(this.ribbon.group);
-    this.fragments = new FoilBurst(frontMaterial, this.environment);
+    if (process.env.NODE_ENV === "development") this.study = options.study;
+    this.fragments = new FoilBurst(frontMaterial, this.environment, this.study?.flight);
     this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
     this.impactGlow.position.z = -0.25;
     this.pack.add(this.fragments.group, this.impactGlow);
@@ -443,24 +429,6 @@ export class RipScene {
     this.edgeLight = new THREE.PointLight(0xfff0d0, 0, 5, 1.3);
     this.scene.add(this.edgeLight);
 
-    if (process.env.NODE_ENV === "development") {
-      this.compose = options.study?.({
-        scene: this.scene,
-        pack: this.pack,
-        front: this.front.mesh,
-        back: this.back.mesh,
-        strip: this.strip.mesh,
-        card: this.card,
-        ribbon: this.ribbon.group,
-        fragments: this.fragments.group,
-        impact: this.impactGlow,
-        motes: this.motes,
-        glow: this.cardGlow,
-        backdrop: this.backdropMesh,
-        edge: this.edgeLight,
-        environment: this.environment,
-      });
-    }
     this.resize(options.width, options.height);
     this.writePouch(restState(0));
     if (!options.deferWarm) this.warm();
@@ -576,6 +544,13 @@ export class RipScene {
       new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, alphaToCoverage: true }),
     );
     front.position.z = ART_Z;
+    const backTexture = plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`);
+    const back = new THREE.Mesh(
+      face(true),
+      new THREE.MeshBasicMaterial({ map: backTexture, transparent: true, depthWrite: false }),
+    );
+    back.renderOrder = 2;
+    back.position.z = -ART_Z;
     const bevel = 0.02;
     const body = new THREE.Mesh(
       new THREE.ExtrudeGeometry(rounded(bevel), {
@@ -605,19 +580,6 @@ export class RipScene {
           gl_FragColor = vec4(1.0, 0.97, 0.9, band * strength);
         }`,
     });
-    const reverse =
-      process.env.NODE_ENV === "development" ? this.compose?.reverse(ch, this.glass, this.sheen) : undefined;
-    const back = new THREE.Mesh(
-      face(true),
-      reverse ??
-        new THREE.MeshBasicMaterial({
-          map: plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`),
-          transparent: true,
-          depthWrite: false,
-        }),
-    );
-    back.renderOrder = 2;
-    back.position.z = -ART_Z;
     this.backSheet = new THREE.Mesh(face(true), this.sheen);
     this.backSheet.position.z = -ART_Z - 0.004;
     this.backSheet.renderOrder = 4;
@@ -781,7 +743,6 @@ export class RipScene {
     for (const m of [...this.packMaterials, this.stripMaterial]) {
       m.envMapRotation.y = this.seconds * 0.45 + this.tilt.x * 1.2;
     }
-    if (process.env.NODE_ENV === "development") this.compose?.frame(e, clock, this.seconds);
     const beforeRender = performance.now();
     const counts = this.renderer.info;
     const programs = counts.programs?.length ?? 0;
@@ -970,11 +931,19 @@ export class RipScene {
       const k = clamp01((e - BURST_MS) / (NEAREST_MS - BURST_MS));
       const out = 1 - (1 - k) ** 3;
       card.position.lerpVectors(start.position, nearest, out);
-      card.rotation.set(
-        0.42 * Math.sin(Math.PI * k),
-        Math.PI - 1.15 * (1 - out) ** 1.5,
-        0.9 * (1 - out) ** 1.2,
-      );
+      const entrance = this.study?.card(k);
+      if (entrance) {
+        card.position.x += entrance.x;
+        card.position.y += entrance.y;
+        card.position.z += entrance.z;
+        card.rotation.set(entrance.pitch, Math.PI + entrance.yaw, entrance.roll);
+      } else {
+        card.rotation.set(
+          0.42 * Math.sin(Math.PI * k),
+          Math.PI - 1.15 * (1 - out) ** 1.5,
+          0.9 * (1 - out) ** 1.2,
+        );
+      }
       const w = lerp(0.78 * start.scale, 0.88, out);
       card.scale.set(w, w, w);
       edge = 1;
