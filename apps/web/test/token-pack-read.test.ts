@@ -3,6 +3,7 @@ import type { Pack } from "@/lib/packs";
 import { CATEGORIES } from "@/lib/packs";
 import { createCoinGecko } from "@/server/coingecko";
 import type { StockValues } from "@/server/packSplit/pricing";
+import { createTokenPackApi } from "@/server/tokenPack/api";
 import {
   anyOpen,
   findTokens,
@@ -74,6 +75,12 @@ function deepRoutes(priceUsd: number) {
     return {
       status: 200,
       body: {
+        inputMint: q.get("inputMint"),
+        outputMint: q.get("outputMint"),
+        swapMode: "ExactIn",
+        routePlan: [
+          { swapInfo: { inputMint: q.get("inputMint"), outputMint: q.get("outputMint") }, percent: 100 },
+        ],
         inAmount: q.get("amount"),
         outAmount: String(out),
         otherAmountThreshold: String(out),
@@ -98,7 +105,7 @@ function deps(routes = deepRoutes(0.004950286033), packs: Pack[] = PACKS) {
     deps: {
       coingecko,
       routes: createRouteReader({ get: routes.get, now }),
-      packs: async () => packs,
+      catalogue: async () => ({ at: now(), packs }),
       stock: async () => ({
         stock: (code: string) => STOCK[code],
         stale: (code: string) => void reread.push(code),
@@ -293,4 +300,79 @@ describe("a pasted mint's listing", () => {
     expect((await findTokens(MINTS.mihao, deps().deps)).tokens[0]?.listed).toBe(true);
     expect((await findTokens(MINTS.xora, deps().deps)).tokens[0]?.listed).toBe(false);
   });
+});
+
+it("a current price cannot reopen a Pack on a minute-old catalogue, even for USDC", async () => {
+  const d = deps();
+  const current = { ...d.deps, catalogue: async () => ({ at: RECORDED_AT, packs: PACKS }) };
+  d.clock.at += 59_999;
+  expect(await openPackCodes(MINTS.usdc, current)).toEqual(["pokemon_25"]);
+  d.clock.at += 1;
+  expect(await openPackCodes(MINTS.usdc, current)).toEqual([]);
+  expect((await judgeTokenPack(MINTS.mihao, "pokemon_25", current)).reason).toMatch(/stock/i);
+  expect(d.routes.asked).toEqual([]);
+});
+
+it("checks the $25 Pack price itself even when smaller and larger buys work", async () => {
+  const routes = deepRoutes(0.004950286033);
+  const get = routes.get;
+  routes.get = async (url) => {
+    const answer = await get(url);
+    if (new URL(url).searchParams.get("amount") === "25000000") answer.body.priceImpactPct = "0.06";
+    return answer;
+  };
+  expect(await openPackCodes(MINTS.mihao, deps(routes).deps)).toEqual([]);
+});
+
+it("refuses a $25 route that disagrees with CoinGecko even when the smallest quote agrees", async () => {
+  const routes = deepRoutes(0.004950286033);
+  const get = routes.get;
+  routes.get = async (url) => {
+    const answer = await get(url);
+    if (new URL(url).searchParams.get("amount") === "25000000") {
+      answer.body.outAmount = "1000000000";
+      answer.body.otherAmountThreshold = "990000000";
+    }
+    return answer;
+  };
+  expect(await openPackCodes(MINTS.mihao, deps(routes).deps)).toEqual([]);
+});
+
+it("includes the age of the shared USDC price when a different mint is opened", async () => {
+  const d = deps();
+  await d.deps.coingecko.usdcPrice("usd");
+  d.clock.at += 59_999;
+  expect((await readTokenPacks(MINTS.mihao, d.deps))?.checkedAt).toBe(RECORDED_AT);
+  d.clock.at++;
+  expect((await readTokenPacks(MINTS.mihao, d.deps))?.checkedAt).toBe(RECORDED_AT + 59_999);
+});
+
+it("prices the selected Pack against the same catalogue and stock used to judge it", async () => {
+  const { deps: source } = deps();
+  const reading = STOCK.pokemon_25;
+  const stock = {
+    ...reading,
+    tiers: reading.tiers.map((t) => ({ ...t, values: Array(t.n).fill(t.meanCents) })),
+  };
+  let catalogues = 0;
+  let stocks = 0;
+  const api = createTokenPackApi({
+    ...source,
+    coingecko: () => source.coingecko,
+    limiter: { hit: async () => ({ ok: true as const }) },
+    catalogue: async () => {
+      catalogues++;
+      return source.catalogue();
+    },
+    stock: async () => {
+      stocks++;
+      return { stock: (code) => (code === "pokemon_25" ? stock : undefined), stale: () => undefined };
+    },
+  });
+  const response = await api.packs(new Request("http://localhost/packs?compare=pokemon_25"), MINTS.usdc);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    prices: { direct: { units: "25000000" }, typical: { units: "12750000" } },
+  });
+  expect({ catalogues, stocks }).toEqual({ catalogues: 1, stocks: 1 });
 });

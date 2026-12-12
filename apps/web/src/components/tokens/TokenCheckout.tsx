@@ -128,10 +128,11 @@ export function TokenCheckout({
   const session = read.data;
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
+  const options = tokenPacksRead(mint);
   const token = useQuery({
-    ...tokenPacksRead(mint),
+    ...options,
     // The comparison refreshes as routes change. Refresh the limit that governs it while choosing payment.
-    refetchInterval: !session || session.state === "opened" ? SHOWN_FOR.tokenPacks : false,
+    refetchInterval: !session || session.state === "opened" ? options.refetchInterval : false,
   });
   const pack = packList.packs?.find((p) => p.code === code);
   const offer = token.data?.packs?.find((p) => p.code === code);

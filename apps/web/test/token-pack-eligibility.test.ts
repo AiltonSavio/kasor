@@ -67,7 +67,7 @@ function frog(over: Partial<TokenFacts> = {}): TokenFacts {
     name: "Frog",
     symbol: "FROG",
     decimals: 6,
-    market: { priceUsd: 0.001, volume24hUsd: 250_000, readAt: NOW },
+    market: { reserveUsd: 900_000, priceUsd: 0.001, volume24hUsd: 250_000, readAt: NOW },
     safety: SAFE,
     ...over,
   };
@@ -78,7 +78,7 @@ function reach(upTo: bigint, over: Partial<Extract<RouteReach, { kind: "checked"
   return {
     kind: "checked",
     at: NOW,
-    smallest: { usdc: 25n * USDC, out: 24_950_000_000n, impact: 0.002 },
+    quotes: [{ usdc: 25n * USDC, out: 24_950_000_000n, impact: 0.002 }],
     upTo,
     ...over,
   };
@@ -87,6 +87,7 @@ function reach(upTo: bigint, over: Partial<Extract<RouteReach, { kind: "checked"
 const judge = (input: Partial<Parameters<typeof packEligibility>[0]> = {}) =>
   packEligibility({
     token: frog(),
+    catalogueAt: NOW,
     pack: pack25(),
     stock: STOCK,
     reach: reach(510n * USDC),
@@ -175,23 +176,27 @@ describe("the limits, each tested on both sides", () => {
   });
 
   it("takes a route whose price is 5% from CoinGecko's and refuses one past 5%", () => {
-    // At CoinGecko's $0.001, $25 is 25,000 FROG: 23,750 is 5% short, with no price impact to explain it.
+    // At $0.001 per FROG, $25 buys 23,809.523810 at +5% or 26,315.789473 at -5%, rounded inward.
     expect(TOKEN_PACK_LIMITS.maxDivergence).toBe(0.05);
     const quoted = (out: bigint, impact = 0) =>
-      judge({ reach: reach(510n * USDC, { smallest: { usdc: 25n * USDC, out, impact } }) });
-    expect(quoted(23_750_000_000n).state).toBe("available");
+      judge({ reach: reach(510n * USDC, { quotes: [{ usdc: 25n * USDC, out, impact }] }) });
+    expect(quoted(23_809_523_810n).state).toBe("available");
+    expect(quoted(23_750_000_000n).state).toBe("unavailable");
+    expect(quoted(26_315_789_473n).state).toBe("available");
     expect(quoted(26_250_000_000n).state).toBe("available");
     expect(quoted(23_749_000_000n)).toEqual({
       state: "unavailable",
       reason: "CoinGecko's price for FROG and its best swap route disagree by over 5%. Try again later.",
     });
-    expect(quoted(26_251_000_000n).state).toBe("unavailable");
+    expect(quoted(26_251_000_000n).state).toBe("available");
+    expect(quoted(26_316_000_000n).state).toBe("unavailable");
     // A route 3% short that also moves the price 3% is CoinGecko's price, moved: it agrees.
     expect(quoted(24_250_000_000n, 0.03).state).toBe("available");
   });
 
   it("takes a token traded in the last 24 hours and refuses one nobody traded", () => {
-    const traded = (volume24hUsd: number) => frog({ market: { priceUsd: 0.001, volume24hUsd, readAt: NOW } });
+    const traded = (volume24hUsd: number) =>
+      frog({ market: { reserveUsd: 900_000, priceUsd: 0.001, volume24hUsd, readAt: NOW } });
     expect(judge({ token: traded(0.01) }).state).toBe("available");
     expect(judge({ token: traded(0) })).toEqual({
       state: "unavailable",
@@ -304,6 +309,7 @@ describe("amounts in the reasons", () => {
     const big = pack25({ tiers: [{ key: "common", odds: 1, from: 10, to: 5001, stock: 9 }], ev: 25 });
     const verdict = packEligibility({
       token: frog(),
+      catalogueAt: NOW,
       pack: big,
       stock: {
         date: "2026-12-11",
@@ -315,4 +321,31 @@ describe("amounts in the reasons", () => {
     });
     expect(verdict.reason).toContain("up to $4,250.85");
   });
+});
+
+it("does not offer a pair when activity, buyback terms or tier odds are incomplete", () => {
+  expect(
+    judge({ token: frog({ market: { reserveUsd: 900_000, priceUsd: 0.001, readAt: NOW } }) }).state,
+  ).toBe("unavailable");
+  expect(judge({ pack: pack25({ buybackPct: 0 }) }).state).toBe("unavailable");
+  const pack = pack25();
+  pack.tiers[3].odds = 0.004;
+  expect(judge({ pack }).state).toBe("unavailable");
+});
+
+it("blocks missing liquidity and a price older than the catalogue, even for a USDC sale", () => {
+  expect(judge({ token: frog({ market: { ...frog().market, reserveUsd: 0 } }) }).state).toBe("unavailable");
+  const usdc = frog({
+    mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    market: { ...frog().market, readAt: NOW - 60_000 },
+  });
+  expect(judge({ token: usdc }).state).toBe("unavailable");
+});
+
+it("does not refuse a small Pack over a divergent quote beyond its range", () => {
+  const quotes = [
+    { usdc: 25n * USDC, out: 25_000_000_000n, impact: 0 },
+    { usdc: 1000n * USDC, out: 500_000_000_000n, impact: 0 },
+  ];
+  expect(judge({ reach: reach(1000n * USDC, { quotes }) }).state).toBe("available");
 });

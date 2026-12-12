@@ -38,14 +38,35 @@ export const tokenPacksRead = (mint: string) =>
   queryOptions({
     queryKey: ["token", mint, "packs"],
     queryFn: () => getTokenPacks(mint),
-    staleTime: SHOWN_FOR.tokenPacks,
+    // A server cache hit may have only seconds left. Never renew its lifetime on arrival.
+    staleTime: ({ state }) =>
+      Math.max(
+        0,
+        Math.min(
+          SHOWN_FOR.tokenPacks,
+          (state.data?.checkedAt ?? 0) + SHOWN_FOR.tokenPacks - state.dataUpdatedAt,
+        ),
+      ),
+    refetchInterval: ({ state }) => {
+      if (state.error || !state.data || state.fetchStatus !== "idle") return false;
+      const expires = state.data.checkedAt + SHOWN_FOR.tokenPacks;
+      // Back off when the server itself returns expired data. A fresh report can expire
+      // during a comparison refresh, in which case the next check is due immediately.
+      if (
+        state.data.checkingRoutes ||
+        (!state.data.packs.length && state.data.problem) ||
+        expires <= state.dataUpdatedAt
+      )
+        return SHOWN_FOR.tokenPackRetry;
+      return Math.max(1, Math.min(SHOWN_FOR.tokenPacks, expires - Date.now()));
+    },
     retry: (count, error) => count < 1 && !(error instanceof TokenReadError && error.status < 500),
   });
 
 /** The tokens CoinGecko finds for the words, on any network. */
 export const tokenFindRead = (query: string) =>
   queryOptions({
-    queryKey: ["token-find", query.trim().toLowerCase()],
+    queryKey: ["token-find", query.trim()],
     queryFn: () => getFoundTokens(query),
     staleTime: SHOWN_FOR.tokenFind,
     retry: false,

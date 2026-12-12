@@ -20,13 +20,15 @@ const CRIMP = (() => {
 })();
 
 type Priority = "high" | "low";
+export type PackArtwork = Pick<Pack, "code" | "name" | "price"> & { category: { label: string } };
+
 export function PackArt({
   pack,
   accent,
   priority,
   sizes,
 }: {
-  pack: Pack;
+  pack: PackArtwork;
   accent: string;
   priority?: Priority;
   sizes?: string;

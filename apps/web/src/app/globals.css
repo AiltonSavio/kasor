@@ -12857,23 +12857,10 @@ html[data-hide~="predictions"] .home-markets {
 /* A token's Packs (`/tokens`, `/tokens/<mint>`): find a token, then each Pack Available, Limited or Unavailable. */
 .tk-head {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
   gap: 4px;
-}
-
-.tk-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 400;
-}
-
-.tk-main {
-  display: grid;
-  gap: 14px;
-  width: min(100%, 560px);
-  margin: 8px auto 0;
-  padding-bottom: 24px;
 }
 
 .tk-label {
@@ -12887,7 +12874,6 @@ html[data-hide~="predictions"] .home-markets {
   font-size: 14px;
 }
 
-.tk-token,
 .tk-problem-box {
   display: grid;
   gap: 10px;
@@ -12897,24 +12883,57 @@ html[data-hide~="predictions"] .home-markets {
   background: var(--glass);
 }
 
+.tk-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.tk-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 24px;
+  --chips-h: 52px;
+}
+
+.tk-stage > :is(.tk-note, .tk-empty, .tk-problem, .tk-problem-box) {
+  margin: 12px 0;
+  max-width: 100%;
+}
+
+.tk-token {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+  border-block: 1px solid var(--hairline);
+  padding: 19px 0;
+  overflow-wrap: anywhere;
+}
+
 .tk-token-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 18px;
 }
 
 .tk-logo {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  flex: none;
   border-radius: 50%;
   background: var(--charcoal);
   object-fit: cover;
 }
 
 .tk-name {
-  margin: 0;
-  font-size: 20px;
+  margin: 0 0 4px;
+  font: 400 38px / 1.04 var(--font-display);
+  color: var(--ivory);
 }
 
 .tk-mint {
@@ -12930,13 +12949,32 @@ html[data-hide~="predictions"] .home-markets {
   color: var(--ink);
 }
 
-.tk-share {
-  display: grid;
-  gap: 4px;
+.tk-identity .tk-mint {
+  margin-top: 9px;
 }
 
-.tk-share input,
-.tk-find input {
+.tk-found-row .tk-found-mint,
+.tk-identity .tk-mint code {
+  font-size: 12px;
+  color: #bec9d3;
+}
+
+.tk-share {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.tk-share .btn {
+  --btn-fill: var(--glass);
+  --btn-ink: var(--brass-pale);
+  border: 1px solid var(--grid);
+  min-height: 42px;
+  padding-inline: 16px;
+}
+
+.tk-share input {
+  width: min(230px, 100%);
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -12949,18 +12987,27 @@ html[data-hide~="predictions"] .home-markets {
 
 .tk-sides {
   display: grid;
-  gap: 8px;
+  gap: 7px;
+  color: #b9c5d1;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.tk-token .tk-sides p {
+  display: flex;
+  align-items: center;
   margin: 0;
+  gap: 10px;
 }
 
-.tk-side-title {
-  font-weight: 600;
+.tk-token .tk-sides svg {
+  flex: none;
+  color: var(--brass-pale);
 }
 
-.tk-side-note {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 14px;
+.tk-sides strong {
+  font-weight: 550;
+  color: var(--ivory);
 }
 
 .tk-note,
@@ -12969,6 +13016,11 @@ html[data-hide~="predictions"] .home-markets {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
+}
+
+.tk-sides .tk-note {
+  margin-top: 4px;
+  font-size: 13px;
 }
 
 .tk-problem {
@@ -12981,32 +13033,70 @@ html[data-hide~="predictions"] .home-markets {
 }
 
 .tk-filters {
+  width: 100%;
+  margin-top: 10px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
 }
 
-.tk-packs,
+.tk-filters .chips-row {
+  flex-shrink: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.tk-filters select {
+  flex: none;
+  padding: 0 10px;
+  min-height: 40px;
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-button);
+  background: var(--glass);
+  color: var(--ivory);
+  font: 600 14px var(--font);
+}
+
+.tk-stage .carousel {
+  --carousel-h: clamp(286px, calc(var(--screen-h) - 520px), 600px);
+}
+
+.tk-stage .vault-beam {
+  top: -62px;
+  height: calc(var(--stage-h) + 62px);
+}
+
+.tk-stage .tk-pack {
+  max-width: 560px;
+}
+
+.tk-pack .btn.pack-title-link {
+  position: static;
+  width: 0;
+  padding: 0;
+  min-height: 0;
+  font-size: inherit;
+  display: inline-block;
+  color: var(--steel);
+}
+
+.tk-pack .btn.pack-title-link::after {
+  inset: 0;
+}
+
+.tk-verdict {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .tk-found {
   display: grid;
   gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.tk-pack {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--tile-line);
-  border-radius: var(--radius-tile);
-  background: var(--glass);
-}
-
-.tk-pack-name {
-  font-weight: 600;
 }
 
 .tk-pack-price {
@@ -13041,49 +13131,160 @@ html[data-hide~="predictions"] .home-markets {
 }
 
 .tk-checked {
+  max-width: 560px;
+  text-align: center;
+  margin: 22px auto 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
 }
 
-.tk-find {
+.tk-search-head {
+  width: 100%;
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+  align-items: center;
+  margin: 4px 0 22px;
+}
+
+.tk-title {
+  margin: 0;
+  font: 400 clamp(54px, 6.2vw, 90px) / 1.04 var(--font-display);
+  color: var(--ivory);
+}
+
+.tk-search-head .tk-note {
+  margin: 12px 0 30px;
+  font-size: 18px;
 }
 
 .tk-find-row {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--glass);
+  padding: 6px 0;
+}
+
+.tk-find-row:focus-within {
+  border-color: var(--brass-pale);
+}
+
+.tk-find-row .btn {
+  color: var(--brass-pale);
+}
+
+.tk-find input {
+  min-width: 0;
+  width: 100%;
+  font: 400 19px var(--font);
+  background: none;
+  border: none;
+  color: var(--ink);
+  outline: none;
+}
+
+.tk-find input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.tk-find-row .btn[type="reset"] {
+  color: var(--muted);
+}
+.tk-find-row:has(:placeholder-shown) .btn[type="reset"] {
+  display: none;
+}
+
+.tk-fan {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+  place-items: center;
+  height: clamp(235px, 22vw, 300px);
+  background:
+    radial-gradient(ellipse closest-side, #b3823866, transparent),
+    url("/vault/door.webp") center / contain no-repeat;
+  mask-image:
+    radial-gradient(ellipse 56% 61%, black 52%, transparent),
+    linear-gradient(transparent, black 9%, black 70%, transparent);
+  mask-composite: intersect;
+}
+
+.tk-fan .pack-face {
+  position: absolute;
+  width: min(34%, 142px);
+  filter: drop-shadow(4px 10px 12px #000a);
+}
+
+.tk-fan .pack-face:first-child {
+  transform: translate(-63%, 5%) rotate(-16deg);
+}
+.tk-fan .pack-face:nth-child(2) {
+  z-index: 1;
+}
+.tk-fan .pack-face:last-child {
+  transform: translate(63%, 5%) rotate(16deg);
+}
+
+.tk-results {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6%;
+  margin-bottom: 24px;
+}
+
+.tk-group {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+.tk-count {
+  color: var(--brass-pale);
 }
 
 .tk-found-row {
   display: grid;
-  grid-template-columns: 32px 1fr;
-  gap: 2px 10px;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  gap: 4px 16px;
   align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--tile-line);
-  border-radius: var(--radius-tile);
-  background: var(--glass);
+  padding: 17px 4px;
+  border-top: 1px solid var(--hairline);
   color: var(--ink);
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .tk-found-row .tk-logo {
-  grid-row: span 2;
-  width: 32px;
-  height: 32px;
+  grid-row: 1 / 4;
+  width: 50px;
+  height: 50px;
 }
 
-.tk-found-row > :not(.tk-logo) {
+.tk-found-name {
+  font-size: 20px;
+}
+.tk-found-name strong {
+  font-weight: 550;
+}
+.tk-found-row > :is(.tk-found-name, .tk-found-mint, .tk-meta, .tk-reason) {
   grid-column: 2;
 }
-
-.tk-found-row[aria-disabled="true"] {
-  opacity: 0.7;
+.tk-arrow {
+  grid-column: 3;
+  grid-row: 1 / 4;
+  color: var(--brass-pale);
+}
+a.tk-found-row:hover {
+  color: var(--brass-pale);
+}
+.tk-found-row[aria-disabled="true"] .tk-logo {
+  filter: grayscale(80%);
 }
 
 a.tk-found-row:focus-visible,
@@ -13106,9 +13307,111 @@ a.tk-found-row:focus-visible,
   text-decoration: none;
 }
 
-fieldset.tk-filters {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-inline-size: 0;
+@media (max-width: 800px) {
+  .tk-search-head {
+    display: block;
+    margin-top: 14px;
+  }
+  .tk-title {
+    font-size: 42px;
+  }
+  .tk-search-head .tk-note {
+    font-size: 15px;
+    margin: 10px 0 20px;
+    text-wrap: balance;
+    line-height: 1.45;
+  }
+  .tk-fan {
+    display: none;
+  }
+  .tk-find input {
+    font-size: 16px;
+  }
+  .tk-results {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .tk-found-row {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 15px 0;
+  }
+  .tk-found-row .tk-logo {
+    width: 38px;
+    height: 38px;
+    align-self: start;
+  }
+  .tk-found-name {
+    font-size: 17px;
+  }
+  .tk-found-row .tk-meta {
+    font-size: 13px;
+  }
+  .tk-share span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .tk-token {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 14px 0;
+  }
+
+  .tk-name {
+    font-size: 32px;
+  }
+  .tk-token-head {
+    gap: 12px;
+  }
+  .tk-sides {
+    grid-column: 1 / -1;
+    gap: 4px;
+    font-size: 14px;
+  }
+  .tk-share {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: start;
+  }
+  .tk-share .btn {
+    padding-inline: 10px;
+  }
+  .tk-share:has(input:not([hidden])) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: flex;
+  }
+  .tk-share input {
+    min-width: 0;
+    flex: 1;
+  }
+  .tk-identity {
+    display: contents;
+  }
+  .tk-identity .tk-mint {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .tk-token-head .tk-logo {
+    width: 46px;
+    height: 46px;
+  }
+  .tk-token-head .tk-meta {
+    font-size: 13px;
+  }
+  .tk-stage .carousel {
+    --carousel-h: clamp(245px, calc(var(--screen-h) - 535px), 440px);
+  }
+  .tk-filters .chips {
+    padding-left: 6px;
+  }
+  .tk-filters .chips-row {
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+  }
+  .tk-pack .pack-title {
+    font-size: clamp(34px, 9vw, 48px);
+  }
 }

@@ -258,21 +258,23 @@ is read.
   `src/server/tokenPack/runtime.ts` give the same verdicts on the same caches, for the payment step to ask again; no
   purchase calls them yet.
 
-The three answer `503 PRICES_UNAVAILABLE` when CoinGecko can't be read or the server has no key, and share one limit of 30
-asks a minute from one address, counted for every instance in the `RATE_LIMIT` object (`sharedLimiter`).
+All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
+lacks a usable price or decimals. The three share one limit of 30 requests per minute from one address across
+instances through `sharedLimiter`. The browser preserves the exact case of pasted mints, retries a cold catalogue
+and stops showing eligible rows when the oldest check expires or a refresh fails.
 
 **How a pair is judged**, the first rule that fails deciding:
 
 | Rule | Verdict |
 |---|---|
-| CoinGecko's price was read under a minute ago (dated when CoinGecko was asked, not when a kept answer was reused) | Unavailable ("try again") |
-| Somebody traded it in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
-| CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
-| Every tier the Pack can pull has stock | Unavailable: the Pack is empty |
+| The token and USDC prices and the Pack catalogue are under a minute old, measured from request start | Unavailable ("try again") |
+| CoinGecko reports trading activity in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
+| For swaps, positive reported reserves and CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
+| The Pack has a price, buyback terms, tier odds summing to one and stock in every pullable tier | Unavailable: the Pack is empty |
 | Kasor has a stock reading that still describes the Pack, by Pack Split's `stockIsCurrent`: each tier starts where it did and holds within 5% of the Cards read, and the tiers give the Pack's stated value within 2% | Unavailable until it is read again (the stock keeper is asked, as the pack list does; a server without the keeper only reports it) |
 | The destination is USDC | Available: the sale pays USDC, nothing is swapped |
 | Jupiter answered (not 429 or 5xx) and its routes were quoted under a minute ago | Unavailable ("try again") |
-| The route's price for the smallest size, before its own impact, is within 5% of CoinGecko's | Unavailable: one of the two is wrong |
+| Within this Pack’s range, each quoted unit price before impact is within 5% of CoinGecko’s unit price | Unavailable: one of the two is wrong |
 | The Pack's own price buys the token within the impact limit | Unavailable |
 | Every sale the Pack can give, up to its largest tier's top Buyback Price, buys the token moving its price at most 5% (`THRESHOLDS.maxImpact`, Jupiter's `priceImpactPct`) | Limited: the sales above the largest that passes, their chance (the odds of every tier whose top is above it) and what the Player keeps instead: the Card, or its USDC |
 | Otherwise | Available |
@@ -281,15 +283,24 @@ No limit is new: the minute is CoinGecko's own market cache, 5% is the most a sw
 it, 5% and 2% are the counts and value Pack Split prices stock by, and 24 hours is Pack or Pump's stopped coin. A Pack
 whose own price can't be bought is Unavailable, not Limited: the spec judges the Pack price first, and a token that can't
 be bought for $25 has no route worth offering. Each is tested on both
-sides in `test/token-pack-eligibility.test.ts` and `test/token-pack-routes.test.ts`, with a shallow market that quotes
-$170 and fails at $510.
+sides in `test/token-pack-eligibility.test.ts` and `test/token-pack-routes.test.ts`, including a shallow market
+that quotes $25 and refuses $500.
 
-**Quotes are bounded.** The sizes checked are every listed Pack's price and each pullable tier's top Buyback Price (tier
-top times the machine's buyback share), sorted and deduplicated. `createRouteReader` (`src/server/tokenPack/routes.ts`)
-quotes the smallest, then binary-searches for the largest that passes (a larger buy never moves the price less): one
-quote and one per halving of the sizes, never more than 12. Each quote is kept a minute, a check two Players start at
-once is shared, and a busy answer is never kept. Jupiter's free API (`lite-api.jup.ag`) is asked from the server, with no
-wallet, so no Player's quote is ever sent anywhere.
+**Quotes are bounded.** For Packs with current stock, `createRouteReader` deduplicates the Pack prices and the
+top Buyback Price of each pullable tier. The stock reader has counts and means. A tier ceiling gives a
+conservative upper bound, which can exceed the most valuable Card currently in stock. For a large catalogue,
+the reader first probes Pack prices and binary-searches the upper bound. It then checks intervening sale sizes
+in order. The first refusal limits the supported range. Each check asks for at most 12 new quotes. A Pack with
+checks still pending remains Unavailable. The screen checks again after five seconds, reusing fresh samples.
+Conversion still needs a fresh quote for the exact sale proceeds.
+
+For example, at $0.001 per token, a $25 quote with zero impact returning 23,750 tokens implies a unit price
+of $0.00105263, or 5.26% above the reference. The pair fails the 5% divergence check.
+
+The server asks Jupiter for ExactIn quotes from USDC to the selected mint. A usable answer must match both mints
+and the input amount, carry a route, have a positive minimum no greater than the output and report a finite impact.
+The server shares concurrent checks and caches public quotes for a minute. Busy or incomplete responses are retried
+on the next check. These requests contain no wallet or private quote.
 
 **Devnet** has no swap market: the routes and prices are mainnet's, judged against devnet's Packs, and the report says
 `swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens

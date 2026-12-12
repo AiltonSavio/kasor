@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { usePackList } from "@/lib/data/packs";
 import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
 import type { PackFilter } from "@/lib/tokenPack/view";
@@ -9,31 +10,32 @@ import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { SiteHeader } from "../SiteHeader";
 import { TokenFindView } from "./TokenFindView";
-import { TokenPacksView } from "./TokenPacksView";
+import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
 
 function Frame({
   back,
   backLabel,
-  title,
+  action,
   children,
 }: {
+  action?: ReactNode;
   back: string;
   backLabel: string;
-  title: string;
   children: ReactNode;
 }) {
   return (
     <div className="page tk-page">
       <SiteHeader />
       <div className="pack-page-bar tk-head">
-        <IntentLink href={back} className="back-arrow" aria-label={backLabel}>
+        <IntentLink href={back} className="tk-back" aria-label={backLabel}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
           </svg>
+          {backLabel}
         </IntentLink>
-        <h1 className="tk-title">{title}</h1>
+        {action}
       </div>
-      <main className="tk-main">{children}</main>
+      <main className="tk-stage">{children}</main>
     </div>
   );
 }
@@ -47,15 +49,24 @@ export function TokenFindScreen() {
   const query = useSearchParams().get("q") ?? "";
   const found = useFoundTokens(query);
   return (
-    <Frame back={HOME} backLabel="Back to the Packs" title="Open a Pack for a token">
-      <IntentLink href="/token-pack/preview">Create a Token Pack</IntentLink>
+    <Frame
+      back={HOME}
+      backLabel="Back to the Packs"
+      action={
+        <IntentLink className="tk-back tk-link" href="/token-pack/preview">
+          Create a Token Pack
+        </IntentLink>
+      }
+    >
       <TokenFindView
         query={query}
         report={found.data}
         error={found.isError ? messageOf(found.error) : undefined}
-        onQuery={(words) =>
-          router.replace(words.trim() ? `${TOKENS}?q=${encodeURIComponent(words.trim())}` : TOKENS)
-        }
+        onQuery={(words) => {
+          const next = words.trim();
+          if (next && next === query) void found.refetch();
+          else router.replace(next ? `${TOKENS}?q=${encodeURIComponent(next)}` : TOKENS);
+        }}
       />
     </Frame>
   );
@@ -64,28 +75,57 @@ export function TokenFindScreen() {
 /** The Packs for one token, opened from search or from a shared link. */
 export function TokenPacksScreen({ mint }: { mint: string }) {
   const read = useTokenPacks(mint);
+  const catalogue = usePackList(undefined, { live: true });
+  const [chosen, setChosen] = useState<string>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const current = !read.isError && (!read.isStale || read.data?.problem) ? read.data : undefined;
+  const details = detailsOpen ? current?.packs.find((p) => p.code === chosen) : undefined;
+  const packs = catalogue.saved || catalogue.freshFailed ? undefined : catalogue.packs;
+  useEffect(() => {
+    if (detailsOpen && !details) setDetailsOpen(false);
+  }, [detailsOpen, details]);
   const [filter, setFilter] = useState<PackFilter>({});
   const [shareUrl, setShareUrl] = useState(tokenPath(mint));
   useEffect(() => setShareUrl(`${window.location.origin}${tokenPath(mint)}`), [mint]);
-  const title = read.data ? `Packs for ${read.data.token.symbol}` : "Packs for a token";
+
   return (
-    <Frame back={TOKENS} backLabel="Find another token" title={title}>
-      {read.data ? (
+    <Frame back={TOKENS} backLabel="Find another token">
+      {read.isError ? (
+        <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
+      ) : current ? (
         <TokenPacksView
-          report={read.data}
+          report={current}
+          chosen={chosen}
+          onChoose={setChosen}
+          onOpen={(code) => {
+            setChosen(code);
+            setDetailsOpen(true);
+          }}
+          catalogue={packs}
           filter={filter}
           onFilter={(change) => setFilter((f) => ({ ...f, ...change }))}
           onRefresh={() => void read.refetch()}
           refreshing={read.isFetching}
           shareUrl={shareUrl}
         />
-      ) : read.isError ? (
-        <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
+      ) : read.data && !read.isFetching ? (
+        <TokenReadProblem
+          mint={mint}
+          error={
+            new TokenReadError(
+              503,
+              "EXPIRED",
+              "These Pack checks have expired. Check again for current prices and stock.",
+            )
+          }
+          onRetry={() => void read.refetch()}
+        />
       ) : (
         <p className="tk-note" role="status">
           Checking the Packs and swap routes for this token…
         </p>
       )}
+      <TokenPackDetails row={details} catalogue={packs} onClose={() => setDetailsOpen(false)} />
     </Frame>
   );
 }

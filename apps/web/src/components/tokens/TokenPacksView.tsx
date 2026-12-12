@@ -1,16 +1,134 @@
-import { formatPrice } from "@/lib/packs";
+import { useMemo, useState } from "react";
+import { ALL } from "@/lib/packFilter";
+import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenBuyPath } from "@/lib/routes";
-import type { TokenPacksReport } from "@/lib/tokenPack/token";
+import type { TokenPackRow, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, type PackFilter, packFilters, STATE_WORDS } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
+import { Dialog } from "../Dialog";
+import { PackCarousel } from "../PackCarousel";
+import { PackChips } from "../PackChips";
+import { PackDetails } from "../PackDetails";
+import { PackFacts } from "../PackFacts";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 const timeOf = (at: number) =>
   new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 
+function Icon({ path }: { path: string }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
+function ShareToken({ url }: { url: string }) {
+  const [result, setResult] = useState<"copied" | "manual">();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setResult("copied");
+    } catch {
+      setResult("manual");
+    }
+  }
+  return (
+    <div className="tk-share">
+      <Button
+        size="chip"
+        onClick={copy}
+        aria-live="polite"
+        onBlur={() => {
+          if (result === "copied") setResult(undefined);
+        }}
+      >
+        {result === "copied" ? (
+          <Icon path="m4 12 5 5L20 6" />
+        ) : (
+          <Icon path="M9 15l6-6M7 11l-2 2a4.3 4.3 0 0 0 6 6l2-2M11 7l2-2a4.3 4.3 0 0 1 6 6l-2 2" />
+        )}
+        <span>{result === "copied" ? "Copied" : "Copy link"}</span>
+      </Button>
+      <input
+        hidden={result !== "manual"}
+        aria-label="Copy this link manually"
+        readOnly
+        value={url}
+        onFocus={(e) => e.currentTarget.select()}
+      />
+    </div>
+  );
+}
+
+function TokenStrip({
+  report,
+  shareUrl,
+  available,
+}: {
+  report: TokenPacksReport;
+  shareUrl: string;
+  available: boolean;
+}) {
+  const { token } = report;
+  return (
+    <section className="tk-token" aria-label="The token">
+      <div className="tk-identity">
+        <div className="tk-token-head">
+          {token.image ? (
+            // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
+            <img className="tk-logo" src={token.image} alt="" width={56} height={56} />
+          ) : null}
+          <div>
+            <h1 className="tk-name">Packs for {token.symbol}</h1>
+            <p className="tk-meta">
+              {token.name} · Solana
+              {report.priceUsd === undefined ? null : ` · $${Number(report.priceUsd.toPrecision(4))}`}
+            </p>
+          </div>
+        </div>
+        <p className="tk-mint">
+          <span className="visually-hidden">Mint</span>
+          <code>{token.mint}</code>
+        </p>
+      </div>
+      <div className="tk-sides">
+        <p>
+          <Icon path="M3 6h17v14H3zM3 6l14-3v3m3 5h-6v4h6" />
+          <span>
+            Pay in <strong>USDC or a token you hold</strong>
+          </span>
+        </p>
+        <p>
+          <Icon path="M5 3h14v18H5zm0 4h14M5 17h14" />
+          <span>
+            {available ? "Sell your Card for" : "Sale destination"} <strong>{token.symbol}</strong>
+          </span>
+        </p>
+        {report.swapsLive ? null : <p className="tk-note">Mainnet quotes · No swaps on devnet</p>}
+      </div>
+      <ShareToken key={shareUrl} url={shareUrl} />
+    </section>
+  );
+}
+
 /** The Packs a Player could open for one token, each Available, Limited or Unavailable with its reason. */
 export function TokenPacksView({
   report,
+  catalogue,
+  chosen,
+  onChoose,
+  onOpen,
   filter,
   onFilter,
   onRefresh,
@@ -18,6 +136,10 @@ export function TokenPacksView({
   refreshing = false,
 }: {
   report: TokenPacksReport;
+  catalogue?: Pack[];
+  chosen?: string;
+  onChoose: (code: string) => void;
+  onOpen: (code: string) => void;
   filter: PackFilter;
   /** Changes one filter, keeping the other. */
   onFilter: (change: PackFilter) => void;
@@ -25,115 +147,95 @@ export function TokenPacksView({
   shareUrl: string;
   refreshing?: boolean;
 }) {
-  const { token } = report;
   const { franchises, prices } = packFilters(report.packs);
-  const rows = filterRows(report.packs, filter);
+  const rows = useMemo(() => {
+    const rank = { available: 0, limited: 1, unavailable: 2 };
+    return filterRows(report.packs, filter).sort(
+      (a, b) => rank[a.eligibility.state] - rank[b.eligibility.state],
+    );
+  }, [report.packs, filter]);
+  const faces = useMemo(
+    () => rows.map(({ code, name, price, franchise }) => ({ code, name, price, category: franchise })),
+    [rows],
+  );
+  const index = Math.max(
+    0,
+    rows.findIndex((row) => row.code === chosen),
+  );
+  const row = rows[index];
+  const pack = matchingPack(row, catalogue);
+
   return (
     <>
-      <section className="tk-token" aria-label="The token">
-        <div className="tk-token-head">
-          {token.image ? (
-            // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
-            <img className="tk-logo" src={token.image} alt="" width={40} height={40} />
-          ) : null}
-          <div>
-            <h2 className="tk-name">{token.name}</h2>
-            <p className="tk-meta">
-              {token.symbol} · Solana
-              {report.priceUsd === undefined ? null : ` · $${Number(report.priceUsd.toPrecision(4))}`}
-            </p>
-          </div>
-        </div>
-        <p className="tk-mint">
-          <span className="tk-label">Mint</span> <code>{token.mint}</code>
-        </p>
-        <label className="tk-share">
-          <span className="tk-label">Share this token's Packs</span>
-          <input readOnly value={shareUrl} onFocus={(e) => e.currentTarget.select()} />
-        </label>
-        <dl className="tk-sides">
-          <div>
-            <dt className="tk-side-title">You receive {token.symbol}</dt>
-            <dd className="tk-side-note">In your own wallet, if you sell the Card you pull.</dd>
-          </div>
-          <div>
-            <dt className="tk-side-title">You pay in USDC or a token you hold, chosen when you pay</dt>
-            <dd className="tk-side-note">What you pay with never changes what you receive.</dd>
-          </div>
-        </dl>
-      </section>
-      {report.swapsLive ? null : (
-        <p className="tk-note">
-          Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped.
-        </p>
-      )}
+      <TokenStrip available={row?.eligibility.state === "available"} report={report} shareUrl={shareUrl} />
       {report.problem ? (
         <p className="tk-problem" role="status">
           {report.problem}
         </p>
       ) : null}
-      <fieldset className="tk-filters">
-        <legend className="visually-hidden">Filter by franchise</legend>
-        <Button
-          size="chip"
-          aria-pressed={filter.franchise === undefined}
-          className={filter.franchise === undefined ? "on" : undefined}
-          onClick={() => onFilter({ franchise: undefined })}
-        >
-          Every franchise
-        </Button>
-        {franchises.map((f) => (
-          <Button
-            key={f.id}
-            size="chip"
-            aria-pressed={filter.franchise === f.id}
-            className={filter.franchise === f.id ? "on" : undefined}
-            onClick={() => onFilter({ franchise: f.id })}
+      {report.packs.length ? (
+        <div className="tk-filters">
+          <PackChips
+            chips={[ALL, ...franchises]}
+            chosen={filter.franchise ?? ALL.id}
+            onChoose={(id) => onFilter({ franchise: id === ALL.id ? undefined : id })}
+          />
+          <select
+            aria-label="Filter by price"
+            value={filter.price ?? ""}
+            onChange={(e) => onFilter({ price: e.target.value ? Number(e.target.value) : undefined })}
           >
-            {f.label}
-          </Button>
-        ))}
-      </fieldset>
-      <fieldset className="tk-filters">
-        <legend className="visually-hidden">Filter by price</legend>
-        <Button
-          size="chip"
-          aria-pressed={filter.price === undefined}
-          className={filter.price === undefined ? "on" : undefined}
-          onClick={() => onFilter({ price: undefined })}
-        >
-          Any price
-        </Button>
-        {prices.map((p) => (
-          <Button
-            key={p}
-            size="chip"
-            aria-pressed={filter.price === p}
-            className={filter.price === p ? "on" : undefined}
-            onClick={() => onFilter({ price: p })}
-          >
-            {formatPrice(p)}
-          </Button>
-        ))}
-      </fieldset>
-      {rows.length === 0 ? (
-        <p className="tk-empty">No Pack matches these filters.</p>
-      ) : (
-        <ul className="tk-packs">
-          {rows.map((row) => (
-            <li key={row.code} className="tk-pack" data-state={row.eligibility.state}>
-              <span className="tk-pack-name">{row.name}</span>
+            <option value="">Any price</option>
+            {prices.map((price) => (
+              <option key={price} value={price}>
+                {formatPrice(price)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+      {row ? (
+        <>
+          <PackCarousel
+            key={rows.map((r) => r.code).join(",")}
+            packs={faces}
+            index={index}
+            onIndex={(i) => rows[i] && onChoose(rows[i].code)}
+            onOpen={() => onOpen(row.code)}
+            leaving={false}
+          />
+          <section className="tk-pack pack-info still" data-state={row.eligibility.state} aria-live="polite">
+            <h2 className="pack-title">
+              {row.name}
+              <Button
+                size="text"
+                variant="quiet"
+                className="pack-title-link"
+                aria-label="See what's inside"
+                onClick={() => onOpen(row.code)}
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
+              </Button>
+            </h2>
+            <div className="tk-verdict">
               <span className="tk-pack-price">{formatPrice(row.price)}</span>
               <span className="tk-state">{STATE_WORDS[row.eligibility.state]}</span>
-              <span className="tk-reason">{row.eligibility.reason}</span>
-              {row.eligibility.state === "unavailable" ? null : (
-                <Button size="small" variant="primary" href={tokenBuyPath(token.mint, row.code)}>
-                  Buy
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+            </div>
+            <span className="tk-reason">{row.eligibility.reason}</span>
+            {pack ? <PackFacts pack={pack} /> : null}
+            {row.eligibility.state !== "unavailable" && (
+              <Button variant="primary" href={tokenBuyPath(report.token.mint, row.code)}>
+                Buy · {formatPrice(row.price)}
+              </Button>
+            )}
+          </section>
+        </>
+      ) : report.packs.length ? (
+        <p className="tk-empty">No Pack matches these filters.</p>
+      ) : report.problem ? null : (
+        <p className="tk-empty">No Packs are on sale right now.</p>
       )}
       <p className="tk-checked">
         <span>
@@ -146,5 +248,31 @@ export function TokenPacksView({
       </p>
       <CoinGeckoLink attribution={report.attribution} />
     </>
+  );
+}
+
+function matchingPack(row: TokenPackRow | undefined, catalogue: Pack[] | undefined) {
+  return row && catalogue?.find((p) => p.code === row.code && p.price === row.price && p.name === row.name);
+}
+
+export function TokenPackDetails({
+  row,
+  catalogue,
+  onClose,
+}: {
+  row?: TokenPackRow;
+  catalogue?: Pack[];
+  onClose: () => void;
+}) {
+  const pack = matchingPack(row, catalogue);
+  return (
+    <Dialog open={!!row} title={row?.name ?? "Pack details"} onClose={onClose}>
+      {pack ? (
+        <PackDetails pack={pack} />
+      ) : (
+        <p>Pack odds are unavailable right now. Try again in a moment.</p>
+      )}
+      <p>{row?.eligibility.reason}</p>
+    </Dialog>
   );
 }
