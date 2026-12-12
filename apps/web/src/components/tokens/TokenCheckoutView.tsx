@@ -219,9 +219,15 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             </Button>
           )}
           {props.swapsLive && props.walletName ? (
-            <button type="button" className="tc-text" onClick={on.payWithToken} disabled={paused}>
+            <Button
+              variant="quiet"
+              size="text"
+              className="tc-text"
+              onClick={on.payWithToken}
+              disabled={paused}
+            >
               Pay with another token
-            </button>
+            </Button>
           ) : null}
           <p className="tc-note">
             {token && token.symbol !== "USDC"
@@ -353,7 +359,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                   pending={busy === "quoting"}
                   disabled={busy !== undefined}
                 >
-                  {busy === "quoting" ? "Getting a quote…" : `Get a quote into ${symbol}`}
+                  {busy === "quoting" ? "Pricing the swap…" : `Get a quote into ${symbol}`}
                 </Button>
               )}
               <Button variant="secondary" onClick={on.keepUsdc} disabled={busy !== undefined}>
