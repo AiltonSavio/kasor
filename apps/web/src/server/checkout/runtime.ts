@@ -213,7 +213,8 @@ export function checkoutRoutes(
       swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc) : undefined,
       chain: chainAttempts(rpc),
       // Eligibility is judged on mainnet's markets on every network; a USDC checkout is judged as mainnet USDC.
-      tokenPacks: (destination) => tokenPackEligibility.openPacks(destination ?? USDC_MINT),
+      tokenPacks: (destination, saleUsdc) =>
+        tokenPackEligibility.openPacks(destination ?? USDC_MINT, saleUsdc),
     });
     slot[KEY] = { routes, community };
     return { routes };

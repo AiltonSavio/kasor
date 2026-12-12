@@ -8,13 +8,12 @@ import { TOKEN_PACK_LIMITS, USDC_MINT } from "./eligibility";
 import { MAX_ROUTE_QUOTES } from "./routes";
 
 export async function comparePack(
-  pack: Pick<Pack, "price" | "buybackPct" | "tiers" | "ev">,
+  pack: Pick<Pack, "price" | "buybackPct" | "tiers" | "ev" | "unsupportedDistribution">,
   stock: StockValues,
   quote: (amount: bigint) => Promise<bigint | undefined>,
   { usdcOnly = false, aboveUsdc }: { usdcOnly?: boolean; aboveUsdc?: string } = {},
 ) {
-  if (!stockIsCurrent(pack, stock) || pack.buybackPct <= 0) return;
-  let allListed = true;
+  if (pack.unsupportedDistribution || !stockIsCurrent(pack, stock) || pack.buybackPct <= 0) return;
   const weighted = new Map<bigint, number>();
   for (const [i, tier] of pack.tiers.entries()) {
     if (!Number.isFinite(tier.odds) || tier.odds < 0 || tier.odds > 1) return;
@@ -22,7 +21,7 @@ export async function comparePack(
     const reading = stock.tiers[i];
     if (!reading?.values?.length || reading.values.length !== reading.n) return;
     // The stock keeper tolerates a small lag. A missing Card can still change the odds of beating a direct buy.
-    if (reading.n !== tier.stock) allListed = false;
+    if (reading.n !== tier.stock) return;
     let totalCents = 0;
     for (const cents of reading.values) {
       if (!Number.isSafeInteger(cents) || cents <= 0 || cents < tier.from * 100 || cents >= tier.to * 100)
@@ -56,7 +55,7 @@ export async function comparePack(
   const row = (size: bigint) => ({ usdc: size.toString(), units: results.get(size)?.toString() ?? null });
   const direct = results.get(budget);
   const chance = { better: 0, equal: 0, worse: 0 };
-  const complete = allListed && direct && results.size === asked.size;
+  const complete = direct && results.size === asked.size;
   if (complete) {
     for (const [size, weight] of weighted) {
       const out = results.get(size);
@@ -116,6 +115,7 @@ export async function comparison(
       pack.code,
       pack.price,
       pack.buybackPct,
+      pack.unsupportedDistribution,
       pack.ev,
       pack.tiers,
       stock.date,

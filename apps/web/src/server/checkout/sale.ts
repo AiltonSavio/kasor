@@ -96,13 +96,14 @@ const SOL_DECIMALS = 9;
 export function swapFromTransaction(
   result: unknown,
   of: { wallet: string; mint: string; usdcMint: string },
-): SwapRead | undefined {
+): SwapRead | "invalid" | undefined {
+  if (result == null) return undefined;
   const tx = readTransaction(result);
-  if (!tx) return undefined;
+  if (!tx) return "invalid";
   const token = tx.tokenChange(of.mint);
   const usdc = tx.tokenChange(of.usdcMint);
-  if (!token || !usdc) return undefined;
-  if (token.change[of.wallet] && token.decimals === undefined) return undefined;
+  if (!token || !usdc) return "invalid";
+  if (token.change[of.wallet] && token.decimals === undefined) return "invalid";
   let received = token.change[of.wallet] ?? 0n;
   if (of.mint === WSOL_MINT) {
     const at = tx.keys.indexOf(of.wallet);

@@ -6,6 +6,7 @@ import {
   type Blockhash,
   compileTransaction,
   createTransactionMessage,
+  getBase58Decoder,
   getTransactionEncoder,
   type KeyPairSigner,
   pipe,
@@ -31,7 +32,7 @@ const CC_PAYER = "A4ahkivAG4NoZAE8Sy4qv8nn2DU9yoXRQcttuCeGtTJv";
 const CORE = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
 let sales = 0;
 /** Each checkout's own sale: one transaction ends one checkout only. */
-const nextSale = () => `${"5".repeat(60)}${"A".repeat(++sales)}`;
+const nextSale = () => getBase58Decoder().decode(new Uint8Array(64).fill(++sales));
 const BASE = "https://kasor.test";
 const BLOCKHASH = "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM" as Blockhash;
 const VALID_UNTIL = 1_000n;
@@ -58,7 +59,8 @@ function unsignedFor(payer: KeyPairSigner, words = "swap"): string {
 type World = {
   purchases: Map<string, CheckoutPurchase>;
   sales: Map<string, SaleRead>;
-  swaps: Map<string, SwapRead>;
+  swaps: Map<string, SwapRead | "invalid">;
+  limit?: bigint;
   time: number;
   height: bigint;
   attempts: Map<string, SwapAttempt>;
@@ -108,7 +110,8 @@ const routesWith = (options: { swaps?: CheckoutSwaps; file?: string; network?: "
     readSwap: async (signature) => w.swaps.get(signature),
     depositQuote: () => undefined,
     buybackPayers: [CC_PAYER],
-    tokenPacks: async () => w.offered,
+    tokenPacks: async (_, amount) =>
+      amount !== undefined && w.limit !== undefined && amount > w.limit ? [] : w.offered,
     swaps: options.swaps,
     chain: {
       attempt: async (signature) => w.attempts.get(signature) ?? "unknown",
@@ -212,9 +215,11 @@ const proof = (over: Partial<SwapRead> = {}): SwapRead => ({
   ...over,
 });
 
+async function signedQuote(id: string, secret: string) {
+  return signAs(ana, (await quote(id, secret)).body.transaction as string);
+}
 async function sent(id: string, secret: string) {
-  const issued = await quote(id, secret);
-  const signed = await signAs(ana, issued.body.transaction as string);
+  const signed = await signedQuote(id, secret);
   const reply = await send(id, secret, signed);
   expect(reply.status).toBe(202);
   return reply.body.session.swapPending as string;
@@ -424,15 +429,15 @@ it("limits the swap quote to a minute even with a later block expiry", async () 
   expect((await quote(id, secret)).body.quote?.validForSecs).toBe(60);
 });
 
-it.each(["funds", "eligibility"])(
+it.each(["funds", "eligibility", "limit"])(
   "rechecks %s after wallet approval before sending a conversion",
   async (change) => {
     let balance = SALE_USDC;
     routes = routesWith({ swaps: { ...swaps(), balance: async () => balance } });
     const { id, secret } = await sold();
-    const issued = await quote(id, secret);
-    const signed = await signAs(ana, issued.body.transaction as string);
+    const signed = await signedQuote(id, secret);
     if (change === "funds") balance -= 1n;
+    else if (change === "limit") w.limit = 25000000n;
     else w.offered = [];
     expect(await send(id, secret, signed)).toMatchObject({
       status: 409,
@@ -441,6 +446,7 @@ it.each(["funds", "eligibility"])(
     expect(w.sent).toEqual([]);
     expect(await read(id)).toMatchObject({ state: "sold" });
     balance = SALE_USDC;
+    w.limit = SALE_USDC;
     w.offered = ["pokemon_25"];
     expect((await quote(id, secret)).status).toBe(200);
   },
@@ -473,8 +479,7 @@ it("refuses to replay a conversion from a different checkout, even for equal pro
   const second = await sold();
   // Model Jupiter handing back the same message and blockhash for the same amount and wallet.
   w.issued.length = 0;
-  const issued = await quote(second.id, second.secret);
-  const signed = await signAs(ana, issued.body.transaction as string);
+  const signed = await signedQuote(second.id, second.secret);
   expect((await send(second.id, second.secret, signed)).body.code).toBe("SWAP_USED");
   expect(await read(second.id)).not.toHaveProperty("swap");
   expect(w.sent).toHaveLength(1);
@@ -482,11 +487,21 @@ it("refuses to replay a conversion from a different checkout, even for equal pro
 
 it("will not issue or relay a devnet checkout on a different network after restart", async () => {
   const { id, secret } = await sold();
-  const signed = await signAs(ana, (await quote(id, secret)).body.transaction as string);
+  const signed = await signedQuote(id, secret);
   routes = routesWith({ swaps: swaps(), network: "mainnet" });
   expect((await quote(id, secret)).status).toBe(404);
   expect((await send(id, secret, signed)).status).toBe(404);
   expect(w.sent).toEqual([]);
   routes = routesWith({ swaps: swaps() });
   expect(await read(id)).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
+});
+
+it("stops retries when a landed swap has contradictory finalized token balances", async () => {
+  const { id, secret } = await sold();
+  const signature = await sent(id, secret);
+  w.attempts.set(signature, "landed");
+  w.swaps.set(signature, "invalid");
+  expect(await read(id)).toMatchObject({ swapUnverified: true, sale: { amount: "31000000" } });
+  expect((await quote(id, secret)).body.code).toBe("SWAP_UNVERIFIED");
+  expect(w.sent).toHaveLength(1);
 });

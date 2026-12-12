@@ -91,6 +91,7 @@ export function tokenProblem(
 /** Why a Pack's sales can't be judged: it is empty, or Kasor's reading of it is missing or no longer describes it. */
 export function packProblem(pack: Pack, stock: StockValues | undefined): string | undefined {
   if (
+    pack.unsupportedDistribution ||
     pack.price <= 0 ||
     pack.buybackPct <= 0 ||
     pack.buybackPct > 100 ||

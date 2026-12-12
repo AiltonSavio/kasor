@@ -33,7 +33,8 @@ export const tokenPackEligibility = {
     judgeTokenPack(mint, code, { ...shared, coingecko: needCoinGecko() }),
   anyOpen: (mint: string) => anyOpen(mint, { ...shared, coingecko: needCoinGecko() }),
   /** The codes of every Pack a checkout may offer for the token now, judged in one report. */
-  openPacks: (mint: string) => openPackCodes(mint, { ...shared, coingecko: needCoinGecko() }),
+  openPacks: (mint: string, saleUsdc?: bigint) =>
+    openPackCodes(mint, { ...shared, coingecko: needCoinGecko() }, saleUsdc),
 };
 
 function needCoinGecko() {

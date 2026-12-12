@@ -161,7 +161,7 @@ describe("the rule for each network lives in one place", () => {
   });
 });
 
-it("does not price a multi-Card machine or discard a separately weighted pull", () => {
+it("keeps the ordinary catalogue intact and flags unsupported Token Pack distributions", () => {
   const ordinary = machines.machines.find((m) => m.code === "onepiece_50");
   if (!ordinary) throw new Error("missing machine fixture");
   const list = parseMachines({
@@ -172,5 +172,6 @@ it("does not price a multi-Card machine or discard a separately weighted pull", 
       { ...ordinary, code: "normal_50", odds: { ...ordinary.odds, bonus: 0 } },
     ],
   });
-  expect(list.map((p) => p.code)).toEqual(["onepiece_50", "normal_50"]);
+  expect(list.map((p) => p.code)).toEqual(["onepiece_50", "double_50", "extra_50", "normal_50"]);
+  expect(list.filter((p) => p.unsupportedDistribution).map((p) => p.code)).toEqual(["double_50", "extra_50"]);
 });

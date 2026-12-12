@@ -379,11 +379,12 @@ export function TokenCheckout({
     setBusy("quoting");
     setNotice(undefined);
     try {
-      const started = Date.now();
       const issued = await tokenCheckoutApi.swapQuote(sessionId, secret);
+      // The server deducted quote preparation time and checks expiry again before sending.
+      const received = Date.now();
       put(issued.session);
       setSeconds(issued.quote.validForSecs);
-      setQuote({ ...issued, expires: started + issued.quote.validForSecs * 1000 });
+      setQuote({ ...issued, expires: received + issued.quote.validForSecs * 1000 });
     } catch (error) {
       fail(error);
     } finally {

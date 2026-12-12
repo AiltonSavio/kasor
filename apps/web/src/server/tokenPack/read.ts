@@ -217,7 +217,7 @@ export async function readTokenPackSnapshot(mint: string, deps: TokenPackDeps) {
     })),
     attribution: ATTRIBUTION,
   };
-  return { report, packs, stock };
+  return { report, packs, stock, reach };
 }
 
 /** One Pack's verdict for a token, as a purchase asks it before it reserves the Pack. */
@@ -237,9 +237,13 @@ export async function judgeTokenPack(
 }
 
 /** The Packs that can be opened for the token now, Available or Limited, from one report. */
-export async function openPackCodes(mint: string, deps: TokenPackDeps): Promise<string[]> {
-  const report = await readTokenPacks(mint, deps);
-  return report?.packs.filter((p) => p.eligibility.state !== "unavailable").map((p) => p.code) ?? [];
+export async function openPackCodes(mint: string, deps: TokenPackDeps, saleUsdc?: bigint): Promise<string[]> {
+  const snapshot = await readTokenPackSnapshot(mint, deps);
+  if (!snapshot) return [];
+  // A Limited Pack may still be on sale when the wallet's proceeds exceed current liquidity.
+  const { report, reach } = snapshot;
+  if (saleUsdc !== undefined && (reach.kind !== "checked" || reach.upTo < saleUsdc)) return [];
+  return report.packs.filter((p) => p.eligibility.state !== "unavailable").map((p) => p.code);
 }
 
 /** Whether any Pack can be opened for the token now, Available or Limited. */

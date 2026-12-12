@@ -148,6 +148,7 @@ export type Pack = {
   category: Category;
   price: number;
   buybackPct: number;
+  unsupportedDistribution?: true;
   isPublic: boolean;
   tiers: Tier[];
   /** Collector Crypt's stated expected value of one pull, in dollars. */
@@ -179,10 +180,10 @@ export function parseMachines(body: unknown): Pack[] {
     const ranges = (m.tierRanges ?? {}) as Record<string, { start?: unknown; end?: unknown } | undefined>;
     const stock = (m.stock ?? {}) as Record<string, unknown>;
     if (!code || price === undefined) return [];
-    // The checkout delivers one Card. It cannot account for a second pull or a weighted tier outside the listing.
-    if (m.contains !== undefined && m.contains !== 1) return [];
-    if (Object.entries(odds).some(([key, weight]) => weight !== 0 && !TIER_KEYS.some((tier) => tier === key)))
-      return [];
+    // Token Pack estimates model a single pull from the named tiers.
+    const unsupportedDistribution =
+      (m.contains !== undefined && m.contains !== 1) ||
+      Object.entries(odds).some(([key, weight]) => weight !== 0 && !TIER_KEYS.some((tier) => tier === key));
     const tiers: Tier[] = [];
     for (const key of TIER_KEYS) {
       const o = num(odds[key]);
@@ -198,6 +199,7 @@ export function parseMachines(body: unknown): Pack[] {
         name: packName({ code, category, price }),
         category,
         price,
+        ...(unsupportedDistribution ? { unsupportedDistribution: true as const } : {}),
         buybackPct: num(m.instantBuyback) ?? 0,
         isPublic: m.public === true,
         tiers,

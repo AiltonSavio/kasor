@@ -376,3 +376,16 @@ it("prices the selected Pack against the same catalogue and stock used to judge 
   });
   expect({ catalogues, stocks }).toEqual({ catalogues: 1, stocks: 1 });
 });
+
+it("checks the sale itself against the current route limit even when a cheaper Pack remains available", async () => {
+  const routes = deepRoutes(0.004950286033);
+  const get = routes.get;
+  routes.get = async (url) => {
+    const answer = await get(url);
+    if (BigInt(answer.body.inAmount ?? "0") > 25000000n) answer.body.priceImpactPct = "0.50";
+    return answer;
+  };
+  const d = deps(routes).deps;
+  expect(await openPackCodes(MINTS.mihao, d, 25000000n)).toEqual(["pokemon_25"]);
+  expect(await openPackCodes(MINTS.mihao, d, 25000001n)).toEqual([]);
+});

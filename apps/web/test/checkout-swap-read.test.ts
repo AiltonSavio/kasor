@@ -75,11 +75,11 @@ it("measures the wallet's net gain across accounts and never treats a missing op
       of,
     );
   expect(read(before, after)).toMatchObject({ usdcChange: -31000000n, received: 41200n, decimals: 6 });
-  expect(
-    read([{ ...before[1], uiTokenAmount: { decimals: 6 } }, ...before.slice(2), before[0]], after),
-  ).toBeUndefined();
-  expect(read(before, [after[0], row("FROG", "bad")])).toBeUndefined();
+  expect(read([{ ...before[1], uiTokenAmount: { decimals: 6 } }, ...before.slice(2), before[0]], after)).toBe(
+    "invalid",
+  );
+  expect(read(before, [after[0], row("FROG", "bad")])).toBe("invalid");
   expect(
     read(before, [...after, { mint: "FROG", owner: wallet, uiTokenAmount: { amount: "5", decimals: 9 } }]),
-  ).toBeUndefined();
+  ).toBe("invalid");
 });

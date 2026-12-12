@@ -82,7 +82,10 @@ export type CheckoutDeps = {
   newId: () => string;
   purchaseOf: (purchaseId: string) => Promise<CheckoutPurchase | undefined>;
   readSale: (signature: string) => Promise<SaleRead | undefined>;
-  readSwap: (signature: string, of: { wallet: string; mint: string }) => Promise<SwapRead | undefined>;
+  readSwap: (
+    signature: string,
+    of: { wallet: string; mint: string },
+  ) => Promise<SwapRead | "invalid" | undefined>;
   /** CoinGecko's price of an amount of USDC in a token; undefined on a server without a CoinGecko key. */
   depositQuote: () => ((mint: string, usdc: bigint) => Promise<DepositQuote>) | undefined;
   /** The addresses Collector Crypt pays a Card's buyback from, which co-sign the sale. */
@@ -91,7 +94,7 @@ export type CheckoutDeps = {
    * The Packs a token's own checkout offers now (null: USDC), read again before every reservation. Without it no
    * public session opens (ADR 0016).
    */
-  tokenPacks?: (destination: string | null) => Promise<string[]>;
+  tokenPacks?: (destination: string | null, saleUsdc?: bigint) => Promise<string[]>;
   published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
   /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
   swaps?: CheckoutSwaps;
@@ -312,6 +315,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     }
     const read = await deps.readSwap(pending.signature, { wallet: purchase.wallet, mint: s.depositToken });
     if (!read) return s;
+    if (read === "invalid")
+      return reread(
+        store.swapUnverified(
+          s,
+          { signature: pending.signature, reason: "its finalized token balances are inconsistent" },
+          at,
+        ),
+      );
     const wrong = swapProofFails(s, read, purchase.wallet);
     if (wrong) return reread(store.swapUnverified(s, { signature: pending.signature, reason: wrong }, at));
     const swap = {
@@ -657,7 +668,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     // The token must still be one Kasor sells Packs for: a token that lost its market is not bought with the sale.
     let offered: string[];
     try {
-      offered = deps.tokenPacks ? await deps.tokenPacks(s.depositToken) : [];
+      offered = deps.tokenPacks ? await deps.tokenPacks(s.depositToken, usdc) : [];
     } catch {
       return refuse(PRICES_OFF);
     }
@@ -903,6 +914,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         session: windowView(found),
       });
     const no = (code: string, words: string) => refuse(refusal(400, code, words));
+    if (read === "invalid") return no("SWAP_FAILED", "The finalized token balances are inconsistent.");
     if (read.failed) return no("SWAP_FAILED", "This swap failed on chain.");
     if (!read.signers.includes(purchase.wallet))
       return no("SWAP_NOT_THIS_WALLET", "This swap was not signed by the wallet that sold the Card.");
