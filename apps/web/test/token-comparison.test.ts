@@ -66,3 +66,45 @@ it("discards cached comparisons after one minute and when the Pack price changes
   expect(currentComparison(stock, 25, 61000)).toBe(false);
   expect(currentComparison(stock, 50, 1001)).toBe(false);
 });
+
+it("withholds probabilities when the stock header and the individual Cards disagree", async () => {
+  // Same count and ranges, but the two Common Cards now average $25 instead of $18.75.
+  const mixed = { ...stock, tiers: [{ ...stock.tiers[0], values: [2400, 2600] }, stock.tiers[1]] };
+  expect(await comparePack(pack, mixed, async (n) => n)).toBeUndefined();
+});
+
+it("rejects impossible tier weights even when they sum to one and match the stated EV", async () => {
+  const invalid = {
+    ...pack,
+    ev: 7.8125,
+    tiers: [
+      { ...pack.tiers[0], odds: 1.25 },
+      { ...pack.tiers[1], odds: -0.25 },
+    ],
+  };
+  expect(await comparePack(invalid, stock, async (n) => n)).toBeUndefined();
+});
+
+it("honors a machine's fractional buyback and excludes stocked tiers it cannot pull", async () => {
+  const machine = {
+    ...pack,
+    buybackPct: 87.5,
+    ev: 18.75,
+    tiers: [
+      { ...pack.tiers[0], odds: 1 },
+      { ...pack.tiers[1], odds: 0 },
+    ],
+  };
+  const result = await comparePack(
+    machine,
+    stock,
+    async () => {
+      throw new Error("No swap quote for USDC");
+    },
+    true,
+  );
+  expect(result?.low).toEqual({ usdc: "10937500", units: "10937500" });
+  expect(result?.typical).toEqual(result?.low);
+  expect(result?.high).toEqual({ usdc: "21875000", units: "21875000" });
+  expect(result?.chance).toEqual({ better: 0, equal: 0, worse: 1 });
+});

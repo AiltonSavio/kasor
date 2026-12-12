@@ -16,6 +16,24 @@ const urls = (server: ReturnType<typeof stubPackServer>) =>
   server.calls.map((c) => `${c.method} ${c.url.replace(/\?.*/, "")}`);
 
 describe("a rip through the server", () => {
+  it.each(["public", "app"] as const)(
+    "keeps ordinary referrals separate from %s checkout identity",
+    async (kind) => {
+      const server = stubPackServer();
+      const storage = new Map<string, string>();
+      vi.stubGlobal("localStorage", {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      });
+      const { captureReferral } = await import("../src/lib/referral");
+      captureReferral("?ref=RiverClub");
+      const id = "c".repeat(32);
+      await ripPack(wallet, PACK, () => undefined, { checkout: { id, kind } });
+      expect(server.calls[0]?.body?.ref).toBe(kind === "public" ? "riverclub" : undefined);
+      expect(server.calls[0]?.body?.checkout).toBe(id);
+    },
+  );
+
   it("reserves, signs, submits and follows the Purchase; it never asks Collector Crypt to open the pack", async () => {
     const server = stubPackServer();
     const reveal = await ripPack(wallet, PACK, () => undefined);

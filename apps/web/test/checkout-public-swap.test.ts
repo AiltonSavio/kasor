@@ -309,6 +309,27 @@ describe("settling the swap from the finalized chain", () => {
     expect(await read(id)).toHaveProperty("swapPending");
   });
 
+  it("recovers an unanswered swap across restarts without issuing a second conversion", async () => {
+    const { id, secret } = await sold();
+    const signature = await sent(id, secret);
+    const sale = (await read(id)).sale;
+    routes = routesWith({ swaps: swaps() });
+    expect(await read(id)).toMatchObject({ sale, swapPending: signature });
+    expect((await quote(id, secret)).body.code).toBe("SWAP_PENDING");
+    expect(w.issued).toHaveLength(1);
+    expect(new Set(w.sent).size).toBe(1);
+
+    w.attempts.set(signature, "landed");
+    w.swaps.set(signature, proof());
+    const receipt = { sale, swap: { signature, mint: FROG, amount: "41200", decimals: 6 } };
+    expect(await read(id)).toMatchObject(receipt);
+    routes = routesWith({ swaps: swaps() });
+    expect(await read(id)).toMatchObject(receipt);
+    expect((await quote(id, secret)).body.code).toBe("SWAPPED");
+    expect(w.issued).toHaveLength(1);
+    expect(new Set(w.sent).size).toBe(1);
+  });
+
   it("forgets a swap the chain refused or let expire, keeps the sale, and quotes afresh", async () => {
     for (const outcome of ["refused", "expired"] as const) {
       routes = routesWith({ swaps: swaps(), file: `${outcome}.sqlite` });

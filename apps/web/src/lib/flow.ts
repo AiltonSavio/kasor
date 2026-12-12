@@ -171,8 +171,8 @@ export async function ripPack(
     fundedBy?: LoanRef;
     onCard?: (card: Card) => void;
     onPurchase?: (purchaseId: string) => void;
-    /** The session of another app's checkout window this pack is bought for. */
-    checkout?: string;
+    /** Registered Apps use their own attribution. A public checkout keeps the referral of an ordinary Rip. */
+    checkout?: { id: string; kind: "public" | "app" };
   } = {},
 ): Promise<Ripped> {
   onStage("reserving");
@@ -184,7 +184,8 @@ export async function ripPack(
       price: String(Math.round(pack.price * 1_000_000)),
       network: NETWORK,
       attempt: crypto.randomUUID(),
-      ...(checkout ? { checkout } : { ref: currentReferral() }),
+      checkout: checkout?.id,
+      ref: checkout?.kind === "app" ? undefined : currentReferral(),
       ...(fundedBy ? { fundedBy: { card: fundedBy.card, loanNumber: String(fundedBy.loanNumber) } } : {}),
     },
   };

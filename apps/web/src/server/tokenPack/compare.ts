@@ -16,15 +16,19 @@ export async function comparePack(
   if (!stockIsCurrent(pack, stock) || pack.buybackPct <= 0) return;
   const weighted = new Map<bigint, number>();
   for (const [i, tier] of pack.tiers.entries()) {
-    if (!tier.odds) continue;
+    if (!Number.isFinite(tier.odds) || tier.odds < 0 || tier.odds > 1) return;
+    if (tier.odds === 0) continue;
     const reading = stock.tiers[i];
     if (!reading?.values?.length || reading.values.length !== reading.n) return;
+    let totalCents = 0;
     for (const cents of reading.values) {
       if (!Number.isSafeInteger(cents) || cents <= 0 || cents < tier.from * 100 || cents >= tier.to * 100)
         return;
+      totalCents += cents;
       const sale = BigInt(cents) * BigInt(Math.round(pack.buybackPct * 100));
       weighted.set(sale, (weighted.get(sale) ?? 0) + tier.odds / reading.n);
     }
+    if (Math.round(totalCents / reading.n) !== reading.meanCents) return;
   }
   const sizes = [...weighted.keys()].sort((a, b) => Number(a - b));
   const low = sizes[0],

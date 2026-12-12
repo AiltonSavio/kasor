@@ -313,7 +313,7 @@ export function TokenCheckout({
         if (stage === "confirming") put({ ...s, confirming: { code } });
         rip.setStage(stage);
       },
-      { onCard: (c) => rip.expect(c), checkout: s.id },
+      { onCard: (c) => rip.expect(c), checkout: s },
     )
       .then((reveal) => {
         const priced: BulkBuyback = {

@@ -3,37 +3,67 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { createServer } from "node:http";
-import { openTab, startChromium, STORIES_SEEN } from "./cdp.mjs";
+import { attachTab, openTab, startChromium, STORIES_SEEN, WITH_MOUSE } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3196";
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const buy = process.env.BUY_DEVNET === "1";
-const report = await (await fetch(base + "/api/tokens/" + mint + "/packs")).json();
+async function catalogue() {
+  const url = base + "/api/tokens/" + mint + "/packs";
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    const response = await fetch(url);
+    assert(response.ok, "Cannot load Packs: HTTP " + response.status);
+    const data = await response.json();
+    if (data.packs.length || Date.now() >= deadline) return data;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+const report = await catalogue();
 assert.equal(report.swapsLive, false);
 const pack = report.packs
   .filter((p) => p.eligibility.state === "available" && p.price <= 50)
   .sort((a, b) => a.price - b.price)[0];
 assert(pack, "Need a devnet Pack up to $50");
+// PHONE_CDP connects to a Seeker with the dev server and SITE_PORT reverse-forwarded over USB.
+const phone = process.env.PHONE_CDP;
+const sitePort = Number(process.env.SITE_PORT ?? 0);
+if (phone) {
+  assert.match(phone, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
+  assert(sitePort, "Forward SITE_PORT and the dev server port to the phone");
+}
+// One throwaway owner, shared only between the two preview tabs. Keep its seed out of device storage.
+const seed = JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))));
+const owner = `if (location.origin === ${JSON.stringify(base)} && window === top) {
+  ${STORIES_SEEN}
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function(key) {
+    if(this === localStorage) {
+      if(key === "kasor:wallet") return "demo";
+      if(key === "kasor:demo-wallet") return '${seed}';
+      if(key === "kasor:demo-wallet-address") return null;
+    }
+    return get.call(this,key);
+  };
+}`;
+const expectPage = async (t, expression, timeout = 45000) => {
+  if (!(await t.waitFor("!!(" + expression + ")", timeout)))
+    assert.fail(expression + " " + JSON.stringify(await t.read()).slice(-1800));
+};
+
 const creator = await startChromium({ name: "creator" });
 const site = createServer();
 let member;
 try {
   const tab = await openTab(creator.cdpUrl, "about:blank");
   const { js, send, button } = tab;
-  const expectPage = async (t, expression, timeout = 45000) => {
-    if (!(await t.waitFor("!!(" + expression + ")", timeout)))
-      assert.fail(expression + " " + JSON.stringify(await t.read()).slice(-1800));
-  };
   const click = async (label) => {
     await expectPage(tab, button(label));
     await js(button(label) + ".click()");
   };
   await send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `${STORIES_SEEN}
- if(!localStorage.getItem("kasor:wallet")){
- localStorage.setItem("kasor:demo-wallet",JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32)))));
- localStorage.setItem("kasor:wallet","demo");}
+    source: `${owner}
  Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});`,
   });
   await send("Page.navigate", { url: base + "/token-pack/preview" });
@@ -71,27 +101,59 @@ try {
   await click("Suggest destination");
   await click("Save draft");
   await expectPage(tab, 'document.body.innerText.includes("Draft saved")');
-  await send("Page.reload", { ignoreCache: true });
-  await expectPage(
-    tab,
-    'document.querySelector("input[name=mint]:enabled") && !document.querySelector(".studio-bar")',
+  if (phone) await checkOwnerOnPhone(phone);
+  const reopen = async () => {
+    await send("Page.reload", { ignoreCache: true });
+    await expectPage(
+      tab,
+      'document.querySelector("input[name=mint]:enabled") && !document.querySelector(".studio-bar")',
+    );
+    await click("My Token Packs");
+    await click("River Club");
+    await click("Edit page");
+    await expectPage(tab, 'document.querySelector("input[name=community]").value==="River Club"');
+  };
+  // Only this catalogue response is simulated. The signed draft read still goes to the server.
+  const reason = "This Pack has sold out since you saved the draft.";
+  const unavailable = {
+    ...report,
+    packs: report.packs.map((p) =>
+      p.code === pack.code ? { ...p, eligibility: { state: "unavailable", reason } } : p,
+    ),
+  };
+  tab.on(({ method, params }) => {
+    if (method === "Fetch.requestPaused")
+      void send("Fetch.fulfillRequest", {
+        requestId: params.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+        body: Buffer.from(JSON.stringify(unavailable)).toString("base64"),
+      });
+  });
+  await send("Fetch.enable", { patterns: [{ urlPattern: base + "/api/tokens/" + mint + "/packs" }] });
+  await reopen();
+  await expectPage(tab, `document.body.innerText.includes(${JSON.stringify(reason)})`);
+  assert(
+    await js('[...document.querySelectorAll("button")].some(b=>b.textContent==="Publish" && b.disabled)'),
   );
-  await click("My Token Packs");
-  await click("River Club");
-  await click("Edit page");
-  await expectPage(tab, 'document.querySelector("input[name=community]").value==="River Club"');
+  await send("Fetch.disable");
+  console.log("PASS unavailable Pack explained and publication blocked");
+  await reopen();
   await click("Publish");
   await click("Copy button");
   const html = await js("window.copied");
   assert.match(html, /source=button/);
   const href = await js('document.querySelector(".creator-tools a").href');
   console.log("Published", href);
-  site.on("request", (_req, res) => {
+  site.on("request", (req, res) => {
+    if (req.url === "/no-script") res.setHeader("content-security-policy", "script-src 'none'");
     res.setHeader("content-type", "text/html");
     res.end(html);
   });
-  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
-  member = await startChromium({ name: "community" });
+  await new Promise((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
+  member = await startChromium({ name: "community", args: [WITH_MOUSE] });
+  const host = `http://127.0.0.1:${site.address().port}`;
+  await checkLaunchers(host, href, member.cdpUrl, phone ?? creator.cdpUrl);
   for (const width of [390, 1440]) {
     const t = await openTab(member.cdpUrl, "about:blank");
     await t.send("Emulation.setDeviceMetricsOverride", {
@@ -105,7 +167,7 @@ try {
       await t.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value: "reduce" }],
       });
-    await t.send("Page.navigate", { url: width === 390 ? href : `http://127.0.0.1:${site.address().port}` });
+    await t.send("Page.navigate", { url: width === 390 ? href + "?ref=riverclub" : host });
     if (width === 1440) {
       await expectPage(t, 'document.querySelector("a")');
       await t.js('document.querySelector("a").click()');
@@ -138,7 +200,29 @@ try {
       .toBuffer();
     assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "social preview omitted uploaded logo");
     console.log(width, "checkout, terms and social preview passed");
+    if (width === 1440) {
+      // A throttled visit is an incomplete test. Check all five visits before spending any devnet USDC.
+      await js('document.querySelector(".creator-tools details").open=true');
+      await click("View results");
+      for (const [source, count] of [
+        ["All sources", 5],
+        ["Button", 4],
+        ["Link", 1],
+      ]) {
+        await expectPage(
+          tab,
+          `[...document.querySelectorAll(".creator-tools section")].some(el=>el.querySelector("strong")?.textContent==="${source}" && el.querySelector("p")?.innerText.startsWith("${count} visits ·"))`,
+        );
+      }
+      console.log("PASS one link visit and four button visits");
+    }
     if (buy && width === 1440) {
+      const reservations = [];
+      await t.send("Network.enable");
+      t.on(({ method, params }) => {
+        if (method === "Network.requestWillBeSent" && params.request.url === base + "/api/cc/generatePack")
+          reservations.push(JSON.parse(params.request.postData));
+      });
       const press = async (label) => {
         await expectPage(t, t.button(label), 120000);
         await t.js("(" + t.button(label) + ").click()");
@@ -176,15 +260,17 @@ try {
         await t.js("document.querySelector('main a[href*=explorer]')?.href"),
         "https://explorer.solana.com/tx/" + kept.pack.signature + "?cluster=devnet",
       );
+      assert.equal(reservations.length, 1);
+      assert.equal(reservations[0].checkout, session);
+      assert.equal(reservations[0].ref, "riverclub");
       await verifyPayment(kept, pack.price);
       console.log("PASS resumed and kept after unpublish");
     }
     await t.close();
   }
-  await js('document.querySelector(".creator-tools details").open=true');
-  await click("View results");
-  await expectPage(tab, 'document.body.innerText.includes("2 visits")');
   if (buy) {
+    await js('document.querySelector(".creator-tools details").open=true');
+    await click("View results");
     await expectPage(
       tab,
       `[...document.querySelectorAll(".creator-tools section")].some(el=>el.innerText.includes("Button")&&el.innerText.includes("1 buying wallets · 1 delivered · 1 kept")&&el.innerText.includes("$${pack.price}"))`,
@@ -200,6 +286,90 @@ try {
   creator.stop();
   member?.stop();
   site.close();
+}
+
+async function checkOwnerOnPhone(phone) {
+  const device = await openTab(phone, "about:blank");
+  try {
+    await device.send("Page.addScriptToEvaluateOnNewDocument", { source: owner });
+    await device.send("Page.navigate", { url: base + "/token-pack/preview" });
+    for (const label of ["My Token Packs", "River Club", "Edit page"]) {
+      await expectPage(device, device.button(label));
+      await device.tap(device.button(label));
+    }
+    await expectPage(device, 'document.querySelector("input[name=community]")?.value==="River Club"');
+    assert.equal(await device.js(`(${device.button("Poster")}).getAttribute("aria-pressed")`), "true");
+    await expectPage(device, 'document.querySelector(".creator-pack input:checked")');
+    const picked = await device.js(
+      `Array.from(document.querySelectorAll(".creator-pack input:checked"), el=>el.closest("label").innerText)`,
+    );
+    assert.equal(picked.length, 1);
+    assert(picked[0].includes(pack.name) && picked[0].includes("$" + pack.price), picked[0]);
+    await expectPage(device, device.button("Publish"));
+    console.log("PASS phone recovered desktop owner's draft, Poster and", pack.code, pack.price);
+  } finally {
+    await device.close();
+  }
+}
+
+async function checkLaunchers(host, href, desktop, mobileBrowser) {
+  const destination = href + "?source=button";
+  for (const mode of ["popup", "no-script", "mobile"]) {
+    const mobile = mode === "mobile";
+    const launcher = await openTab(mobile ? mobileBrowser : desktop, "about:blank");
+    let popup;
+    try {
+      if (mobile && !phone) {
+        await launcher.send("Emulation.setDeviceMetricsOverride", {
+          width: 390,
+          height: 844,
+          mobile: true,
+          deviceScaleFactor: 1,
+        });
+        await launcher.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      }
+      await launcher.send("Page.navigate", { url: host + (mode === "no-script" ? "/no-script" : "/") });
+      const link = 'document.querySelector("a")';
+      await expectPage(launcher, link);
+      assert.equal(await launcher.js(link + ".href"), destination);
+      assert.equal(await launcher.js('matchMedia("(pointer:fine)").matches'), !mobile);
+      if (mobile) await launcher.tap(link);
+      else {
+        const { x, y } = await launcher.js(link + ".getBoundingClientRect().toJSON()");
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await launcher.send("Input.dispatchMouseEvent", {
+            type,
+            x: x + 4,
+            y: y + 4,
+            button: "left",
+            clickCount: 1,
+          });
+        }
+      }
+      if (mode === "popup") {
+        for (let i = 0; i < 100; i++) {
+          const tabs = await (await fetch(desktop + "/json")).json();
+          if (tabs.some((t) => t.url === destination)) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        popup = await attachTab(desktop, destination);
+        assert.equal(await launcher.js("location.origin"), host);
+        assert.equal(await popup.js("window.opener"), null);
+      }
+      const target = popup ?? launcher;
+      await expectPage(
+        target,
+        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.body.innerText.includes("Connect wallet")`,
+      );
+      const text = (await target.read()).text;
+      for (const term of ["Kasor", "Unofficial", "River Club", mint]) assert(text.includes(term), term);
+      assert(await target.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
+      console.log("PASS", mode, await target.js("innerWidth"), "button before wallet connection");
+    } finally {
+      await popup?.close();
+      await launcher.close();
+    }
+  }
 }
 
 // Read the finalized wallet delta independently of Kasor. Do not request another payment.
