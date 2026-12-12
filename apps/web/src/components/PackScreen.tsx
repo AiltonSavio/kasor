@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { useSplitQuestions } from "@/lib/data/packPages";
+import { restorePackScroll } from "@/lib/homeReturn";
 import { ALL, type Chip, chipLabel } from "@/lib/packFilter";
 import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
@@ -47,6 +48,10 @@ export type PackScreenProps = {
 
 export function PackScreen(p: PackScreenProps) {
   const pack = p.packs?.[p.index];
+  const code = pack?.code;
+  useLayoutEffect(() => {
+    if (code) restorePackScroll(code);
+  }, [code]);
   const questions = useSplitQuestions(pack?.code);
   const [entrance, setEntrance] = useState<EntranceState>({});
   const animate = pack ? nextEntrance(entrance, pack.code) : undefined;

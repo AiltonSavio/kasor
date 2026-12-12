@@ -90,3 +90,40 @@ describe("a machine nobody has pulled from yet", () => {
     host.remove();
   });
 });
+
+it("keeps a readable card preview after retry even if the photo and value are missing", async () => {
+  const name = "2023 Pokémon Japanese Scarlet & Violet Special Illustration Rare Charizard EX PSA 10";
+  const fetchPage = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [
+          { address: "a", name, image: "/broken.jpg", tier: "rare" },
+          { address: "b", name: "Pikachu", insuredValue: 25.5 },
+        ],
+      }),
+    );
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", fetchPage);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<CardGrid code="eipokemon_25" view="cards" />));
+    await flush();
+    expect(host.textContent).toContain("Try again");
+    await act(async () => host.querySelector("button")?.click());
+    await flush();
+    act(() => {
+      host.querySelector("img")?.dispatchEvent(new Event("error"));
+    });
+    expect(host.querySelectorAll("img")).toHaveLength(0);
+    expect(host.textContent).toContain(name);
+    expect(host.textContent).toContain("Value unknown");
+    expect(host.textContent).toContain("$25.50");
+    expect(host.textContent?.match(/Image unavailable/g)).toHaveLength(2);
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

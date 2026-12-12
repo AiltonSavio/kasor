@@ -9,7 +9,7 @@ const CENT = 10_000n;
 export type TierKey = "common" | "uncommon" | "rare" | "epic";
 export const TIER_KEYS: TierKey[] = ["common", "uncommon", "rare", "epic"];
 
-export type Tier = { key: TierKey; odds: number; from: number; to: number; stock: number };
+export type Tier = { key: TierKey; odds: number; from: number; to: number; stock: number | undefined };
 
 /** `cc`: the values of Collector Crypt's own "Category" attribute on a card that count as this franchise. */
 export type Category = { id: string; label: string; order: number; chip: string; cc?: readonly string[] };
@@ -185,7 +185,7 @@ export function parseMachines(body: unknown): Pack[] {
       const from = num(ranges[key]?.start);
       const to = num(ranges[key]?.end);
       if (o === undefined || from === undefined || to === undefined) return [];
-      tiers.push({ key, odds: o, from, to, stock: num(stock[key]) ?? 0 });
+      tiers.push({ key, odds: o, from, to, stock: num(stock[key]) });
     }
     const category = categoryOf(code, typeof m.name === "string" ? m.name : undefined);
     return [
@@ -240,7 +240,7 @@ export function candidates(
         (partnerMachines || p.isPublic) &&
         p.price > 0 &&
         !notOffered(p.code, names[p.code]) &&
-        p.tiers.every((t) => t.odds <= 0 || t.stock > 0),
+        p.tiers.every((t) => t.odds <= 0 || (t.stock ?? 0) > 0),
     )
     .sort(
       (a, b) =>

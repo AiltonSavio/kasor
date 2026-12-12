@@ -125,11 +125,18 @@ const LONGEST_PACK_PAGE_ERROR = [CONNECTION_LOST, NETWORK_BUSY, COLLECTOR_TROUBL
 
 if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean }).__fixturePackFetch) {
   (window as { __fixturePackFetch?: boolean }).__fixturePackFetch = true;
-  answerFetch((url) =>
-    url.includes("/api/packs/dev_fixture_pack")
-      ? { json: url.includes("?") ? { items: [] } : { cards: [], pulls: [] } }
-      : undefined,
-  );
+  answerFetch((url) => {
+    if (url.includes("/api/packs/dev_fixture_pack") && !url.includes("?")) {
+      return { json: { cards: [], pulls: [] } };
+    }
+    if (url.includes("dev_fixture_pack")) {
+      return homeFixtureAnswer(url, { packs: [], contents: {}, markets: { state: "none" } });
+    }
+    if (location.pathname === "/dev/screens/pack-page" && url === "/api/attest/capabilities") {
+      return { json: { borrowing: true } };
+    }
+    return undefined;
+  });
 }
 
 const pack: Pack = {

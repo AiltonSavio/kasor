@@ -267,7 +267,9 @@ export function stockIsCurrent(machine: Pick<Pack, "tiers" | "ev">, stock: Stock
     tiers.every((t, i) => {
       const read = stock.tiers[i];
       return (
-        read !== undefined && read.from === t.from && Math.abs(t.stock - read.n) <= read.n * STOCK_TOLERANCE
+        read !== undefined &&
+        read.from === t.from &&
+        Math.abs((t.stock ?? 0) - read.n) <= read.n * STOCK_TOLERANCE
       );
     }) &&
     stockMatchesEv(

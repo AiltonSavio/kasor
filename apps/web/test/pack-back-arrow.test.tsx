@@ -54,3 +54,19 @@ it("is a plain link to the packs when the pack was reached another way", async (
   expect(back).not.toHaveBeenCalled();
   expect(host.querySelector("a.back-arrow")?.getAttribute("href")).toBe("/");
 });
+
+it("explains one pull and separates missing stock from a reported zero without changing odds", async () => {
+  const machine = machines.machines.find((m) => m.code === "onepiece_250");
+  const [partial] = parseMachines({ machines: [{ ...machine, stock: { common: 519, rare: 0, epic: 9 } }] });
+  if (!partial) throw new Error("fixture");
+  await act(async () => root.render(<PackDetailScreen pack={partial} loading={false} rip={rip} />));
+  const panel = host.querySelector('[role="tabpanel"]');
+  expect(panel?.textContent).toContain("$250 buys one card");
+  expect(panel?.textContent).toContain("Buyback Price is 90% of its insured value");
+  expect([...host.querySelectorAll(".odds-tile")].map((tile) => tile.textContent)).toEqual([
+    "Common75%$150 to $250519 in stock",
+    "Uncommon20%$250 to $400Stock unknown",
+    "Rare4%$400 to $2,0000 in stock",
+    "Epic1%$2,000 to $50,0009 in stock",
+  ]);
+});

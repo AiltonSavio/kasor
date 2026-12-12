@@ -765,3 +765,15 @@ describe("What's inside leaves out Collector Crypt's devnet test Cards (QA P7)",
     expect(page?.items.map((i) => i.address)).toEqual(["d", "e"]);
   });
 });
+
+it("keeps a blank insured value unknown while preserving a reported zero", () => {
+  const page = parsePackCards(
+    JSON.stringify({
+      nfts: [
+        { id: "a", name: "Charizard", insured_value: " " },
+        { id: "b", name: "Pikachu", insured_value: "0" },
+      ],
+    }),
+  );
+  expect(page.items.map((card) => card.insuredValue)).toEqual([undefined, 0]);
+});

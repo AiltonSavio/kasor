@@ -2946,11 +2946,17 @@ body:has(.pinned-bar) {
   font-size: 12px;
 }
 
+.pack-tabs .grid-slab {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pack-tabs .odds-stock {
+  font-size: 14px;
+  align-self: end;
+}
+
 .grid-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   min-height: 2.8em;
   line-height: 1.4;
   overflow: hidden;
@@ -4751,6 +4757,16 @@ body:has(.pinned-bar) {
 
   .odds-pct {
     font-size: 56px;
+  }
+}
+
+.pack-tabs .odds-pct {
+  font-size: clamp(26px, 9vw, 40px);
+}
+
+@media (min-width: 900px) {
+  .pack-tabs .odds-pct {
+    font-size: clamp(40px, 4vw, 56px);
   }
 }
 
