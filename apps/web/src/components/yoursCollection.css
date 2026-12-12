@@ -21,36 +21,6 @@
   font-size: clamp(38px, 10.8vw, 48px);
   line-height: 1.06;
 }
-.cards-screen:has(.collection) > .stat-row.totals3 {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 10px;
-  max-width: 540px;
-  margin-block: 6px 0;
-  padding: 12px clamp(12px, 3.6vw, 20px);
-  background: var(--tile);
-  border: 1px solid var(--tile-line);
-  border-radius: 16px;
-}
-.cards-screen:has(.collection) > .totals3 .stat-tile {
-  display: flex;
-  flex-direction: column-reverse;
-  background: none;
-  padding: 0;
-  border: 0;
-  gap: 3px;
-}
-.cards-screen:has(.collection) > .totals3 .stat-value {
-  font-size: clamp(18px, 5.4vw, 28px);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.12;
-}
-.cards-screen:has(.collection) > .totals3 .stat-label {
-  color: #bdc9d5;
-  font-size: clamp(14px, 3.8vw, 16px);
-  line-height: 1.25;
-}
 .collection-shortcuts {
   display: flex;
   justify-content: center;
@@ -271,10 +241,6 @@
   color: var(--gold);
 }
 @media (max-height: 700px) {
-  .cards-screen:has(.collection) > .stat-row.totals3 {
-    margin-block: 0;
-    padding-block: 7px;
-  }
   .collection-fan {
     --space: 52px;
   }
