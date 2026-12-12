@@ -23,6 +23,7 @@ import { PackArt } from "@/components/PackArt";
 import { PackDetailScreen } from "@/components/PackDetailScreen";
 import { PackScreen } from "@/components/PackScreen";
 import { PacksSkeleton } from "@/components/PackSkeletons";
+import { PendingPacks } from "@/components/PendingPacks";
 import { PositionCard } from "@/components/PositionCard";
 import { NoPositions, PositionGroups, PositionsSkeleton, YourPositions } from "@/components/PositionsScreen";
 import {
@@ -53,7 +54,7 @@ import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
 import type { BetFunding } from "@/components/useBet";
 import { useWallet } from "@/components/WalletContext";
-import { YoursList } from "@/components/YoursList";
+import { YoursCollection } from "@/components/YoursCollection";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { PLAIN } from "@/lib/attestMessages";
 import { SPEC_LIMITS } from "@/lib/borrow";
@@ -1240,6 +1241,40 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
+  if (name === "yours-pending") {
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <h1 className="terms-title">Your Cards</h1>
+          <PendingPacks
+            shown={new Set()}
+            now={700_000}
+            purchases={[
+              {
+                id: "pending",
+                revision: 1,
+                network: "devnet",
+                wallet: "Ana",
+                packType: null,
+                createdAt: 0,
+                updatedAt: 0,
+                payment: "paid",
+                signature: DEV_SIGNATURE,
+                chain: { seen: "confirmed", error: false },
+                locksWallet: false,
+                overdue: false,
+              },
+            ]}
+          />
+          <YoursCollection
+            rows={[{ ...owned, windowEndsAt: undefined, unpriced: true, value: 0n }]}
+            now={700n}
+          />
+        </main>
+      </div>
+    );
+  }
   if (name === "yours-run") {
     // Ana's Otter is on loan; its Loan ripped the Heron, which carries no Loan. A fixed Deadline keeps the screenshot still.
     const deadline = BigInt(Date.parse("2026-12-17T12:00:00Z") / 1000);
@@ -1248,7 +1283,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         <SiteHeader />
         <main className="cards-screen">
           <h1 className="terms-title">Your Cards</h1>
-          <YoursList
+          <YoursCollection
             rows={[
               {
                 ...owned,
@@ -1292,7 +1327,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       </div>
     );
   }
-  if (name === "yours" || name === "yours-reload") {
+  if (name === "yours-long" || name === "yours" || name === "yours-reload") {
     const now = new Date();
     const list = (
       <>
@@ -1301,11 +1336,10 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           <Tile label="You owe" value={formatUsdc(145_840_000n)} />
           <Tile label="Positions" tone="profit" value="+$1.20" />
         </div>
-        <YoursList
+        <YoursCollection
+          limits={SPEC_LIMITS}
           rows={[
-            longRow,
-            shortRow,
-            betRow,
+            ...[longRow, shortRow, betRow].map((row) => ({ ...row, imageUrl: "/slab-glimmer-otter.webp" })),
             {
               kind: "loose-bet",
               reading: false,
@@ -1320,7 +1354,21 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
               status: "Open",
               over: false,
             },
-            ...ownedInEveryState(now),
+            ...ownedInEveryState(now).map((row) => ({
+              ...row,
+              borrowable: true,
+              imageUrl: "/slab-glimmer-otter.webp",
+            })),
+            ...(name === "yours-long"
+              ? Array.from({ length: 100 }, (_, i) => ({
+                  ...owned,
+                  card: `Kept${i}`,
+                  name: `Glimmer Otter #${i}`,
+                  value: BigInt(i + 1) * 1_000_000n,
+                  imageUrl: i % 5 ? "/slab-glimmer-otter.webp" : undefined,
+                  windowEndsAt: undefined,
+                }))
+              : []),
           ]}
           now={BigInt(Math.floor(now.getTime() / 1000))}
         />

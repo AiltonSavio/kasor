@@ -4,6 +4,8 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
 import { cardInfoRead, cardLoanRead, salesRead, useYours } from "@/lib/data/cards";
+import { SHOWN_FOR } from "@/lib/data/client";
+import { borrowingAvailableRead, loanLimitsRead } from "@/lib/data/limits";
 import { useWalletHoldings } from "@/lib/data/positions";
 import { usePurchases } from "@/lib/data/purchases";
 import { useClaimBalance } from "@/lib/data/wallet";
@@ -40,7 +42,7 @@ import { SplitSeats } from "./SplitSeats";
 import { Tile } from "./Tile";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
-import { YoursList } from "./YoursList";
+import { YoursCollection } from "./YoursCollection";
 
 /** Loaded only while the wallet has a pack purchase to show: most visits have none. */
 const PendingPacks = lazy(() => import("./PendingPacks").then((m) => ({ default: m.PendingPacks })));
@@ -83,10 +85,21 @@ export function CardsScreen() {
   const client = useQueryClient();
   // Read from the remembered address while the wallet comes back: the Cards are there when it does.
   const viewer = useViewer();
-  const { yours, error, fromLastVisit } = useYours(viewer);
+  const { yours, collection, error, fromLastVisit } = useYours(viewer, true);
+  const borrowing = useQuery({
+    ...borrowingAvailableRead(),
+    enabled: !!viewer,
+    staleTime: SHOWN_FOR.yours,
+    refetchInterval: SHOWN_FOR.yoursInBackground,
+  });
+  const terms = useQuery({
+    ...loanLimitsRead(),
+    enabled: !!viewer && borrowing.data === true,
+    refetchInterval: SHOWN_FOR.loanLimits,
+  });
   const { purchases } = usePurchases(wallet?.address);
   const deliveredCards = (purchases ?? []).flatMap((p) =>
-    p.card?.final ? [{ card: p.card.address, at: Number(p.updatedAt) }] : [],
+    p.card?.final ? [{ card: p.card.address, at: Number(p.updatedAt), pulledAt: p.createdAt }] : [],
   );
   const deliveredInfo = useQueries({
     queries: deliveredCards.map((d) => ({ ...cardInfoRead(d.card), enabled: viewer !== undefined })),
@@ -300,6 +313,7 @@ export function CardsScreen() {
         out.push({
           ...base,
           kind: "owned",
+          borrowable: held && item.buyback?.available && item.card.borrowable,
           status: held ? "Held, nothing borrowed" : "On loan",
           ...(held ? {} : { owed: item.loan.principal + item.loan.fee, deadline: item.loan.deadline }),
           grade: GRADE.exec(item.card.name)?.[0],
@@ -307,15 +321,17 @@ export function CardsScreen() {
         });
       }
     }
-    for (const reveal of yours.held) {
+    for (const { asset, imageUrl, offer } of collection) {
       out.push({
         kind: "owned",
-        card: reveal.card.address,
-        name: reveal.card.name,
-        imageUrl: reveal.card.imageUrl,
-        value: reveal.buyback,
-        grade: GRADE.exec(reveal.card.name)?.[0],
-        windowEndsAt: reveal.buybackEndsAt,
+        card: asset.address,
+        name: asset.name,
+        imageUrl,
+        value: offer?.available ? offer.price : 0n,
+        unpriced: !offer?.available,
+        borrowable: asset.borrowable && offer?.available,
+        grade: GRADE.exec(asset.name)?.[0],
+        windowEndsAt: offer?.available ? offer.expiresAt : undefined,
       });
     }
     const sales = owner ? readSold(browserStore(), owner) : [];
@@ -340,7 +356,7 @@ export function CardsScreen() {
       });
     }
     return out;
-  }, [yours, prices, betPnl, betsRead, practiceDone, loose, looseReads, owner, holdings]);
+  }, [yours, collection, prices, betPnl, betsRead, practiceDone, loose, looseReads, owner, holdings]);
 
   const [, setSoldTick] = useState(0);
   useEffect(() => {
@@ -479,7 +495,19 @@ export function CardsScreen() {
             </div>
             {fromPacks}
             <div className="content-in" data-last-visit={fromLastVisit || undefined}>
-              <YoursList rows={named} now={nowSeconds} runs={runs} />
+              <YoursCollection
+                key={viewer}
+                wallet={viewer}
+                limits={borrowing.data && !borrowing.isError ? terms.data?.limits : undefined}
+                latest={
+                  deliveredCards
+                    .sort((a, b) => b.pulledAt - a.pulledAt)
+                    .find((d) => rows.some((r) => r.kind !== "loose-bet" && r.card === d.card))?.card
+                }
+                rows={named}
+                now={nowSeconds}
+                runs={runs}
+              />
             </div>
             {sold.length > 0 ? (
               <section className="yours-section" aria-labelledby="sec-sold">

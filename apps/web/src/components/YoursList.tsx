@@ -22,6 +22,7 @@ import {
   sortOwned,
   type YoursRow,
 } from "@/lib/yoursSections";
+import { Button } from "./Button";
 import { Countdown } from "./Countdown";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
@@ -176,7 +177,7 @@ function Owned({ row }: { row: OwnedRow }) {
           <Countdown kind="window" endsAt={ends} startsAt={ends - WINDOW_SECS} size="row" />
         ) : null
       }
-      result={<span className="yours-pnl tone-flat">{formatUsdc(row.value)}</span>}
+      result={<span className="yours-pnl tone-flat">{row.unpriced ? "—" : formatUsdc(row.value)}</span>}
     />
   );
 }
@@ -197,9 +198,9 @@ function SortControl({ sort, onSort }: { sort: OwnedSort; onSort: (sort: OwnedSo
 }
 
 /** A row that stands for one Card: a trade, a bet or a Card held. */
-type CardRow = Exclude<YoursRow, LooseBetRow>;
+export type CardRow = Exclude<YoursRow, LooseBetRow>;
 
-function CardRowOf({ row, now }: { row: CardRow; now: bigint }) {
+export function CardRowOf({ row, now }: { row: CardRow; now: bigint }) {
   return row.kind === "perp" ? (
     <Perp row={row} now={now} />
   ) : row.kind === "bet" ? (
@@ -212,7 +213,8 @@ function CardRowOf({ row, now }: { row: CardRow; now: bigint }) {
 const owedOf = (row: CardRow) => (row.kind === "owned" ? (row.owed ?? 0n) : row.owed);
 
 /** A run: the Card on loan first, then the Cards its money ripped, each in its own row, under what they sum to. */
-function RunSection({ cards, now }: { cards: CardRow[]; now: bigint }) {
+type FanNavigation = { members: ReadonlySet<string>; select: (card: string) => void };
+function RunSection({ cards, now, fan }: { cards: CardRow[]; now: bigint; fan?: FanNavigation }) {
   const owed = cards.reduce((sum, row) => sum + owedOf(row), 0n);
   const first = cards
     .flatMap((row) => (row.deadline === undefined ? [] : [row.deadline]))
@@ -229,23 +231,41 @@ function RunSection({ cards, now }: { cards: CardRow[]; now: bigint }) {
         <Tile label="First Deadline" value={first === undefined ? "—" : formatDeadline(first)} />
       </div>
       <ul className="yours-card">
-        {cards.map((row, i) => (
-          <CardRowOf
-            key={row.card}
-            row={
-              i > 0 && row.kind === "owned" && row.owed === undefined && row.status === undefined
-                ? { ...row, status: "Yours, no Loan" }
-                : row
-            }
-            now={now}
-          />
-        ))}
+        {cards.map((row, i) =>
+          fan?.members.has(row.card) ? (
+            <li key={row.card}>
+              <Button variant="quiet" onClick={() => fan.select(row.card)}>
+                {row.name} ↑
+              </Button>
+            </li>
+          ) : (
+            <CardRowOf
+              key={row.card}
+              row={
+                i > 0 && row.kind === "owned" && row.owed === undefined && row.status === undefined
+                  ? { ...row, status: "Yours, no Loan" }
+                  : row
+              }
+              now={now}
+            />
+          ),
+        )}
       </ul>
     </section>
   );
 }
 
-export function YoursList({ rows: all, now, runs = [] }: { rows: YoursRow[]; now: bigint; runs?: Run[] }) {
+export function YoursList({
+  rows: all,
+  now,
+  runs = [],
+  fan,
+}: {
+  rows: YoursRow[];
+  now: bigint;
+  runs?: Run[];
+  fan?: FanNavigation;
+}) {
   const rowOf = (card: string) => all.find((r): r is CardRow => r.kind !== "loose-bet" && r.card === card);
   const shownRuns = runs.flatMap((run) => {
     const cards = run.cards.flatMap((card) => {
@@ -255,7 +275,7 @@ export function YoursList({ rows: all, now, runs = [] }: { rows: YoursRow[]; now
     return cards.length > 1 ? [cards] : [];
   });
   const inRun = new Set(shownRuns.flat().map((r) => r.card));
-  const rows = all.filter((r) => r.kind === "loose-bet" || !inRun.has(r.card));
+  const rows = all.filter((r) => r.kind === "loose-bet" || (!inRun.has(r.card) && !fan?.members.has(r.card)));
   const { sections } = buildSections(rows);
   const [sort, setSort] = useState<OwnedSort>("newest");
   useEffect(() => setSort(readOwnedSort()), []);
@@ -266,7 +286,7 @@ export function YoursList({ rows: all, now, runs = [] }: { rows: YoursRow[]; now
   return (
     <>
       {shownRuns.map((cards) => (
-        <RunSection key={cards[0]?.card} cards={cards} now={now} />
+        <RunSection key={cards[0]?.card} cards={cards} now={now} fan={fan} />
       ))}
       {sections.map((section) => {
         const isOwned = section.key === "owned";

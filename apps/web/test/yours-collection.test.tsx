@@ -1,0 +1,80 @@
+// @vitest-environment happy-dom
+import { flushSync } from "react-dom";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { YoursCollection } from "../src/components/YoursCollection";
+import { SPEC_LIMITS } from "../src/lib/borrow";
+import { longRow, owned } from "./fixtures/yours-rows";
+import { createRoot, withData } from "./helpers/dataRoot";
+
+const now = 1800000000n;
+const eligible = { ...owned, borrowable: true, windowEndsAt: new Date(Number(now + 86400n) * 1000) };
+const expired = { ...eligible, card: "expired", windowEndsAt: new Date(Number(now) * 1000) };
+const collection = (enabled: boolean) =>
+  new DOMParser().parseFromString(
+    renderToStaticMarkup(
+      withData(
+        <YoursCollection
+          rows={[
+            longRow,
+            eligible,
+            expired,
+            { ...eligible, card: "blocked", borrowable: false },
+            { ...eligible, card: "small", value: 1n },
+          ]}
+          now={now}
+          limits={enabled ? SPEC_LIMITS : undefined}
+        />,
+      ),
+    ),
+    "text/html",
+  );
+
+it("keeps obligations in the fan with Borrow off and lists expired, unsupported and undersized Cards once", () => {
+  for (const enabled of [true, false]) {
+    const doc = collection(enabled);
+    expect(doc.querySelector('[aria-label="Next Card"]') !== null).toBe(enabled);
+    expect(doc.querySelector(".collection-fan a")?.getAttribute("href")).toBe(`/cards/${longRow.card}`);
+    expect([...doc.querySelectorAll(".yours-section a")].map((a) => a.getAttribute("href")).sort()).toEqual(
+      [
+        "/cards/expired",
+        "/cards/blocked",
+        "/cards/small",
+        ...(enabled ? [] : [`/cards/${eligible.card}`]),
+      ].sort(),
+    );
+  }
+});
+
+it("keeps the selected Card through a delayed reorder and moves it to Owned when time runs out", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draw = (time: bigint, reverse = false) => {
+    const rows = [longRow, eligible];
+    flushSync(() =>
+      root.render(
+        <YoursCollection
+          rows={reverse ? rows.reverse() : rows}
+          now={time}
+          limits={SPEC_LIMITS}
+          runs={[{ cards: [longRow.card, eligible.card] }]}
+        />,
+      ),
+    );
+  };
+  try {
+    draw(now);
+    flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Next Card"]')?.click());
+    draw(now + 1n, true);
+    expect(host.querySelector(".collection-fan a")?.getAttribute("href")).toBe(`/cards/${eligible.card}`);
+    expect(host.querySelectorAll(".yours-run a")).toHaveLength(0);
+    draw(now + 86400n);
+    expect(host.querySelector(".collection-fan a")?.getAttribute("href")).toBe(`/cards/${longRow.card}`);
+    expect(host.querySelectorAll(".yours-run a")).toHaveLength(1);
+    flushSync(() => root.render(<YoursCollection rows={[expired]} now={now} limits={SPEC_LIMITS} />));
+    expect(host.querySelector(".collection-fan")).toBeNull();
+    expect(host.querySelectorAll(".yours-row")).toHaveLength(1);
+  } finally {
+    root.unmount();
+  }
+});
