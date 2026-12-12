@@ -263,3 +263,50 @@ it.each([0, 50000])(
     }
   },
 );
+
+it.each([429, 503])("resumes checkout after a %i interrupts the eligibility refresh", async (status) => {
+  const original = fetch;
+  let offline = false;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (offline && url === `/api/tokens/${mint}/packs`)
+      return Response.json({ code: "BUSY", error: "Try again later." }, { status });
+    return original(url);
+  });
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(button("Pay with another token")).toBeDefined();
+    offline = true;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(65000)));
+    expect(button("Pay with another token")).toBeUndefined();
+    expect(host.textContent).toContain("We’ll check again in a minute");
+    offline = false;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(61000)));
+    expect(button("Pay with another token")).toBeDefined();
+    expect(sign).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not keep polling for an unknown destination mint", async () => {
+  const original = fetch;
+  let reads = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url !== `/api/tokens/${mint}/packs`) return original(url);
+    reads++;
+    return Response.json({ code: "UNKNOWN_TOKEN", error: "Unknown mint." }, { status: 404 });
+  });
+  vi.useFakeTimers();
+  try {
+    await mount();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(125000)));
+    expect(reads).toBe(1);
+    expect(host.textContent).toContain("can't be bought");
+    expect(button("Pay with another token")).toBeUndefined();
+    expect(sign).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

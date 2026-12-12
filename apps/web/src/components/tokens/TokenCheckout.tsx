@@ -24,7 +24,7 @@ import {
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
 import { signedAction } from "@/lib/data/community";
 import { freshPackTerms, usePackList } from "@/lib/data/packs";
-import { tokenPacksRead } from "@/lib/data/tokenPacks";
+import { canRetryTokenRead, tokenPacksRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
@@ -570,7 +570,12 @@ export function TokenCheckout({
       : unavailable
         ? {
             kind: "failed",
-            message: offer?.eligibility.state === "unavailable" ? offer.eligibility.reason : NOT_OFFERED,
+            message:
+              token.isError && canRetryTokenRead(token.error)
+                ? "We couldn’t check this Pack. We’ll check again in a minute."
+                : offer?.eligibility.state === "unavailable"
+                  ? offer.eligibility.reason
+                  : NOT_OFFERED,
           }
         : !offer || !pack || (id && read.isFetching && !read.isFetchedAfterMount)
           ? { kind: "loading" }

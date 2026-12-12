@@ -33,6 +33,11 @@ export const getTokenPacks = (mint: string) =>
 export const getFoundTokens = (query: string) =>
   read<FindReport>(`/api/tokens/find?q=${encodeURIComponent(query)}`);
 
+/** A refused mint needs a different choice. An outage or rate limit can recover while checkout stays open. */
+export function canRetryTokenRead(error: unknown) {
+  return !(error instanceof TokenReadError) || error.status === 429 || error.status >= 500;
+}
+
 /** The Packs a Player could open for one token, each judged. */
 export const tokenPacksRead = (mint: string) =>
   queryOptions({
@@ -48,7 +53,9 @@ export const tokenPacksRead = (mint: string) =>
         ),
       ),
     refetchInterval: ({ state }) => {
-      if (state.error || !state.data || state.fetchStatus !== "idle") return false;
+      if (state.fetchStatus !== "idle") return false;
+      if (state.error) return canRetryTokenRead(state.error) ? SHOWN_FOR.tokenPacks : false;
+      if (!state.data) return false;
       const expires = state.data.checkedAt + SHOWN_FOR.tokenPacks;
       // Back off when the server itself returns expired data. A fresh report can expire
       // during a comparison refresh, in which case the next check is due immediately.
