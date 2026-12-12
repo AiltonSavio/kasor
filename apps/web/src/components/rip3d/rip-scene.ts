@@ -12,7 +12,6 @@ import {
   pouchVertex,
   recoilAt,
   restState,
-  type Side,
   stripFall,
   stripPositions,
   TEAR_Y,
@@ -94,9 +93,8 @@ const PACK_SCALE = PACK_REST.scale;
 const PACK_Y = PACK_REST.y;
 const MAX_FRAME_S = 0.25;
 const MOTES = 26;
-const COLS = 28;
+const COLS = POUCH.cols;
 const ROWS = 44;
-const STRIP_COLS = 56;
 const STRIP_ROWS = 4;
 const LINE_V = POUCH.tearV - 0.03 / POUCH.height;
 const LINE_HALF_V = 0.028 / POUCH.height;
@@ -247,8 +245,7 @@ export class RipScene {
   private fingerPress = 0;
   private tilt = { x: 0, y: 0, targetX: 0, targetY: 0 };
   private tearable = true;
-  private queued: "tap" | undefined;
-  private heldSwipe: Side | undefined;
+  private pendingTear: TearControl | undefined;
   private awake = 0;
   private awakening = false;
   private calm = 0;
@@ -316,7 +313,7 @@ export class RipScene {
     this.back = sheetMesh(this.backGrid, backMaterial);
     this.stripMaterial = foilMaterial(textures.packFront, true);
     this.stripMaterial.side = THREE.DoubleSide;
-    this.strip = sheetMesh(buildGrid(STRIP_COLS, STRIP_ROWS, POUCH.tearV, 1, false), this.stripMaterial);
+    this.strip = sheetMesh(buildGrid(COLS, STRIP_ROWS, POUCH.tearV, 1, false), this.stripMaterial);
     this.pack.add(this.front.mesh, this.back.mesh, this.strip.mesh);
 
     const surface = foilSurfaceMap(
@@ -626,7 +623,7 @@ export class RipScene {
   private pouchAt(x: number, y: number): { u: number; v: number } | undefined {
     this.pack.updateMatrixWorld(true);
     this.raycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
-    const hit = this.raycaster.intersectObject(this.front.mesh, false)[0];
+    const hit = this.raycaster.intersectObjects([this.front.mesh, this.strip.mesh], false)[0];
     return hit?.uv ? { u: hit.uv.x, v: hit.uv.y } : undefined;
   }
 
@@ -634,12 +631,8 @@ export class RipScene {
     const opened = on && !this.tearable;
     this.tearable = on;
     if (!opened) return;
-    const held = this.heldSwipe;
-    const queued = this.queued;
-    this.heldSwipe = undefined;
-    this.queued = undefined;
-    if (held) this.tear = beginDrag(held);
-    else if (queued) this.ripForPlayer();
+    if (this.pendingTear) this.tear = this.pendingTear;
+    this.pendingTear = undefined;
   }
 
   wake(): void {
@@ -667,37 +660,42 @@ export class RipScene {
     this.tilt.targetY = 0;
   }
 
-  swipeBegin(dx: number): void {
-    if (!this.tearable && this.rippedAtMs === null) {
-      this.heldSwipe = sideOfSwipe(dx);
+  private sealFraction(x: number): number {
+    const line = this.tearLineOnScreen();
+    return (x - line.left) / (line.right - line.left);
+  }
+
+  private startTear(tear: TearControl): void {
+    if (!this.tearable) {
+      if (this.rippedAtMs === null && this.pendingTear?.mode !== "finish") this.pendingTear = tear;
       return;
     }
-    if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
-    this.tear = beginDrag(sideOfSwipe(dx));
+    if (canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) this.tear = tear;
+  }
+
+  swipeBegin(dx: number, startX: number): void {
+    this.startTear(beginDrag(sideOfSwipe(dx), this.sealFraction(startX)));
   }
 
   swipeMove(x: number): void {
-    if (this.tear.mode !== "drag") return;
-    const line = this.tearLineOnScreen();
-    this.tear = dragTo(this.tear, (x - line.left) / (line.right - line.left));
+    if (this.pendingTear?.mode === "drag") this.pendingTear = dragTo(this.pendingTear, this.sealFraction(x));
+    else if (this.tear.mode === "drag") this.tear = dragTo(this.tear, this.sealFraction(x));
+  }
+
+  cancelSwipe(): void {
+    if (this.pendingTear?.mode === "drag") this.pendingTear = undefined;
+    if (this.tear.mode === "drag") this.tear = { ...this.tear, mode: "mend" };
   }
 
   swipeEnd(): void {
-    if (this.heldSwipe) {
-      this.heldSwipe = undefined;
-      this.queued = "tap";
-      return;
-    }
-    if (this.tear.mode === "drag") this.tear = letGo(this.tear);
+    if (this.pendingTear?.mode === "drag") {
+      const released = letGo(this.pendingTear);
+      this.pendingTear = released.mode === "finish" ? released : undefined;
+    } else if (this.tear.mode === "drag") this.tear = letGo(this.tear);
   }
 
   ripForPlayer(): void {
-    if (!this.tearable && this.rippedAtMs === null) {
-      this.queued = "tap";
-      return;
-    }
-    if (!canStartTear(this.tearable, this.tear, this.rippedAtMs !== null)) return;
-    this.tear = tap();
+    this.startTear(tap());
   }
 
   skip(): void {
@@ -832,15 +830,17 @@ export class RipScene {
 
     const fallMs = torn ? sinceMs : 0;
     stripPositions(
-      STRIP_COLS,
+      COLS,
       STRIP_ROWS,
       this.tear.side,
       torn ? 1 : this.tear.front,
       torn ? clamp01(fallMs / 400) : 0,
       this.strip.positions,
+      state.finger,
     );
     (this.strip.mesh.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     this.strip.mesh.geometry.computeVertexNormals();
+    this.strip.mesh.geometry.computeBoundingSphere();
     const drop = stripFall(torn ? fallMs - 250 : 0);
     this.strip.mesh.position.set(drop.x, drop.y, drop.z);
     this.strip.mesh.rotation.z = (this.tear.side === "left" ? -1 : 1) * drop.spin;

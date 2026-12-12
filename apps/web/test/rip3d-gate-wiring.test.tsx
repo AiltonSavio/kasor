@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadTexture } from "../src/components/rip3d/entry";
 import { Rip3D, type Rip3DProps } from "../src/components/rip3d/Rip3D";
 
+const endSwipe = vi.fn();
+const openPack = vi.fn();
 const calls: { tearable: boolean[] } = { tearable: [] };
 
 vi.mock("../src/components/rip3d/entry", () => {
@@ -28,8 +30,9 @@ vi.mock("../src/components/rip3d/entry", () => {
     liftFinger() {}
     swipeBegin() {}
     swipeMove() {}
-    swipeEnd() {}
-    ripForPlayer() {}
+    swipeEnd = endSwipe;
+    cancelSwipe() {}
+    ripForPlayer = openPack;
     skip() {}
     setBackdropFade() {}
     setCard() {}
@@ -52,6 +55,8 @@ let root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   calls.tearable = [];
+  endSwipe.mockClear();
+  openPack.mockClear();
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: false }) as unknown as MediaQueryList);
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -155,3 +160,38 @@ describe("the move from the carousel", () => {
     }
   });
 });
+
+async function readyPointer() {
+  await render(props({ stage: "opening" }));
+  await vi.waitFor(() => expect(calls.tearable.at(-1)).toBe(true));
+  const el = host.querySelector(".rip3d")!;
+  return (type: string, x: number, pointerId = 1) =>
+    el.dispatchEvent(new PointerEvent(type, { clientX: x, pointerId, button: 0 }));
+}
+
+it("uses the releasing pointer's final position even without a move event", async () => {
+  const send = await readyPointer();
+  send("pointerdown", 100);
+  send("pointerup", 100, 2);
+  send("pointerup", 350);
+  expect(endSwipe).toHaveBeenCalledOnce();
+  expect(openPack).not.toHaveBeenCalled();
+});
+
+it.each(["pointercancel", "lostpointercapture", "resize"])(
+  "releases contact on %s and accepts a fresh tap once",
+  async (event) => {
+    const send = await readyPointer();
+    send("pointerdown", 100);
+    send("pointermove", 200);
+    if (event === "resize") window.dispatchEvent(new Event(event));
+    else send(event, 200);
+    send("pointerup", 350);
+    expect(endSwipe).not.toHaveBeenCalled();
+    expect(openPack).not.toHaveBeenCalled();
+    send("pointerdown", 100);
+    send("pointerup", 100);
+    send("pointerup", 100);
+    expect(openPack).toHaveBeenCalledOnce();
+  },
+);

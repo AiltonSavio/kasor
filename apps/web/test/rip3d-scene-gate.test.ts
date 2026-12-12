@@ -8,8 +8,6 @@ type Gate = {
   rippedAtMs: number | null;
   skipRequested: boolean;
   timeMs: number;
-  queued?: "tap";
-  heldSwipe?: "left" | "right";
 };
 
 const state = (scene: RipScene) => scene as unknown as Gate;
@@ -22,8 +20,7 @@ function payingScene(): RipScene {
     rippedAtMs: null,
     skipRequested: false,
     timeMs: 0,
-    queued: undefined,
-    heldSwipe: undefined,
+    tearLineOnScreen: () => ({ left: 0.2, right: 0.8, y: 0.3 }),
   });
   return scene;
 }
@@ -46,7 +43,7 @@ describe("while the pack is being paid for", () => {
 
   it("a swipe tears nothing", () => {
     const s = payingScene();
-    s.swipeBegin(40);
+    s.swipeBegin(40, 0.2);
     expect(state(s).tear.mode).toBe("idle");
   });
 });
@@ -65,7 +62,8 @@ describe("once the pack can be torn", () => {
 
   it("a whole swipe made while it was paid for counts as a tap", () => {
     const s = payingScene();
-    s.swipeBegin(40);
+    s.swipeBegin(40, 0.2);
+    s.swipeMove(0.8);
     s.swipeEnd();
     s.setTearable(true);
     expect(state(s).tear.mode).toBe("finish");
@@ -73,7 +71,7 @@ describe("once the pack can be torn", () => {
 
   it("a swipe still under the finger carries on as a tear from the corner it began at", () => {
     const s = payingScene();
-    s.swipeBegin(-40);
+    s.swipeBegin(-40, 0.8);
     s.setTearable(true);
     expect(state(s).tear.mode).toBe("drag");
     expect(state(s).tear.side).toBe("right");
@@ -96,4 +94,34 @@ describe("once the pack can be torn", () => {
     expect(state(t).skipRequested).toBe(true);
     expect(state(t).rippedAtMs).not.toBeNull();
   });
+});
+
+it.each([true, false])("an interrupted swipe cannot queue an opening (ready %s)", (ready) => {
+  const s = payingScene();
+  s.setTearable(ready);
+  s.swipeBegin(20, 0.3);
+  s.swipeMove(0.65);
+  s.cancelSwipe();
+  s.setTearable(true);
+  expect(["idle", "mend"]).toContain(state(s).tear.mode);
+});
+
+it("does not turn a short drag during payment into a queued tap", () => {
+  const s = payingScene();
+  s.swipeBegin(20, 0.5);
+  s.swipeMove(0.56);
+  s.swipeEnd();
+  s.setTearable(true);
+  expect(state(s).tear.mode).toBe("idle");
+});
+
+it("keeps a completed right-to-left swipe through confirmation even if a tap follows", () => {
+  const s = payingScene();
+  s.swipeBegin(-20, 0.8);
+  s.swipeMove(0.3);
+  s.swipeEnd();
+  s.ripForPlayer();
+  s.setTearable(true);
+  expect(state(s).tear.mode).toBe("finish");
+  expect(state(s).tear.side).toBe("right");
 });

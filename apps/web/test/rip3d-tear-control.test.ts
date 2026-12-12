@@ -81,3 +81,22 @@ describe("the tear follows the finger", () => {
     expect(r.torn).toBe(true);
   });
 });
+
+it.each(["left", "right"] as const)(
+  "measures commitment from contact even near the far edge from %s",
+  (side) => {
+    const start = side === "left" ? 0.9 : 0.1;
+    const drag = dragTo(beginDrag(side, start), side === "left" ? 1 : 0);
+    const held = run(drag, 500);
+    expect(held.torn).toBe(false);
+    expect(run(letGo(held.cur), 400).cur.mode).toBe("idle");
+    const fast = dragTo(beginDrag(side, 0.5), side === "left" ? 0.9 : 0.1);
+    expect(run(letGo(fast), FINISH_MS + 50).torn).toBe(true);
+  },
+);
+
+it("catches up to a held finger in the middle without committing a short pull", () => {
+  const held = run(dragTo(beginDrag("left", 0.44), 0.54), 150);
+  expect(held.cur.front).toBeCloseTo(0.54, 2);
+  expect(run(letGo(held.cur), 320).cur.mode).toBe("idle");
+});

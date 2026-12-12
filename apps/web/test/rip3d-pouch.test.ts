@@ -94,3 +94,38 @@ describe("the strip", () => {
     expect(stripFall(1500).opacity).toBe(0);
   });
 });
+
+it("keeps both sheets together at the pressed crimp and bends the attached ribbon with them", () => {
+  const finger = { u: 0.5, v: POUCH.tearV, press: 1 };
+  const state = { ...restState(), finger };
+  const front = at(0.5, POUCH.tearV, state);
+  const back = at(0.5, POUCH.tearV, state, -1);
+  expect(front.z).toBeCloseTo(back.z, 5);
+  expect(front.z).toBeLessThan(-0.02);
+  const strip = new Float32Array(3 * 3 * 3);
+  stripPositions(2, 2, "left", 0, 0, strip, finger);
+  expect(strip[5]).toBeCloseTo(front.z, 5);
+  expect(strip[3 + 2]).toBeLessThan(strip[2]! - 0.02);
+});
+
+it("keeps the ribbon width through the curl and fall", () => {
+  const strip = new Float32Array(3 * 3 * 3);
+  const width = (fall: number) => {
+    stripPositions(2, 2, "right", 1, fall, strip);
+    return Math.hypot(strip[22]! - strip[4]!, strip[23]! - strip[5]!);
+  };
+  expect(width(1)).toBeCloseTo(width(0), 6);
+});
+
+it("shares the entire printed edge with the sealed ribbon under pressure", () => {
+  const finger = { u: 0.32, v: 0.94, press: 1 };
+  const state = { ...restState(), finger };
+  const cols = POUCH.cols;
+  const strip = new Float32Array((cols + 1) * 5 * 3);
+  stripPositions(cols, 4, "left", 0, 0, strip, finger);
+  expect(cols).toBeGreaterThan(0);
+  for (let c = 0; c <= cols; c++) {
+    const v = at(c / cols, POUCH.tearV, state);
+    expect([...strip.slice(c * 3, c * 3 + 3)]).toEqual([v.x, v.y, v.z]);
+  }
+});

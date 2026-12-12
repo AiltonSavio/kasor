@@ -277,37 +277,47 @@ export function Rip3D(p: Rip3DProps) {
       };
       el.addEventListener("webglcontextlost", lost);
 
-      type Down = { x: number; y: number; swiping: boolean };
+      type Down = { id: number; x: number; y: number; swiping: boolean; moved: boolean };
       let down: Down | undefined;
-      let lastX = 0;
-      let lastY = 0;
-      const frac = (x: number, y: number) => [x / window.innerWidth, y / window.innerHeight] as const;
+      const press = (e: PointerEvent) =>
+        sc.press(e.clientX / window.innerWidth, e.clientY / window.innerHeight);
       const onDown = (e: PointerEvent) => {
-        if ((e.target as HTMLElement).closest("button")) return;
+        if (down || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
         rootEl.setPointerCapture?.(e.pointerId);
-        down = { x: e.clientX, y: e.clientY, swiping: false };
-        lastX = e.clientX;
-        lastY = e.clientY;
-        sc.press(...frac(e.clientX, e.clientY));
+        down = { id: e.pointerId, x: e.clientX, y: e.clientY, swiping: false, moved: false };
+        press(e);
+      };
+      const track = (d: Down, e: PointerEvent) => {
+        const gesture = gestureOf(d, { x: e.clientX, y: e.clientY });
+        if (gesture !== "tap") d.moved = true;
+        if (!d.swiping && gesture === "swipe") {
+          d.swiping = true;
+          sc.swipeBegin(e.clientX - d.x, d.x / window.innerWidth);
+        }
+        if (d.swiping) sc.swipeMove(e.clientX / window.innerWidth);
       };
       const onMove = (e: PointerEvent) => {
-        lastX = e.clientX;
-        lastY = e.clientY;
-        if (!down) return;
-        if (!down.swiping && gestureOf(down, { x: e.clientX, y: e.clientY }) === "swipe") {
-          down.swiping = true;
-          sc.swipeBegin(e.clientX - down.x);
-        }
-        sc.press(...frac(e.clientX, e.clientY));
-        if (down.swiping) sc.swipeMove(e.clientX / window.innerWidth);
+        if (!down || down.id !== e.pointerId) return;
+        track(down, e);
+        press(e);
       };
-      const onUp = () => {
+      const onUp = (e: PointerEvent) => {
+        if (!down || down.id !== e.pointerId) return;
         const d = down;
         down = undefined;
+        track(d, e);
         sc.liftFinger();
-        if (!d) return;
-        if (d.swiping) return sc.swipeEnd();
-        if (gestureOf(d, { x: lastX, y: lastY }) === "tap") sc.ripForPlayer();
+        if (d.swiping) sc.swipeEnd();
+        else if (!d.moved) sc.ripForPlayer();
+      };
+      const interrupt = () => {
+        if (!down) return;
+        down = undefined;
+        sc.liftFinger();
+        sc.cancelSwipe();
+      };
+      const onCancel = (e: PointerEvent) => {
+        if (down?.id === e.pointerId) interrupt();
       };
       const onKey = (e: KeyboardEvent) => {
         if (e.key === "Escape") sc.skip();
@@ -319,7 +329,10 @@ export function Rip3D(p: Rip3DProps) {
       rootEl.addEventListener("pointerdown", onDown);
       rootEl.addEventListener("pointermove", onMove);
       rootEl.addEventListener("pointerup", onUp);
-      rootEl.addEventListener("pointercancel", onUp);
+      rootEl.addEventListener("pointercancel", onCancel);
+      rootEl.addEventListener("lostpointercapture", onCancel);
+      window.addEventListener("resize", interrupt);
+      window.addEventListener("blur", interrupt);
       window.addEventListener("keydown", onKey);
       skip.current = () => sc.skip();
       cleanup = () => {
@@ -328,7 +341,10 @@ export function Rip3D(p: Rip3DProps) {
         rootEl.removeEventListener("pointerdown", onDown);
         rootEl.removeEventListener("pointermove", onMove);
         rootEl.removeEventListener("pointerup", onUp);
-        rootEl.removeEventListener("pointercancel", onUp);
+        rootEl.removeEventListener("pointercancel", onCancel);
+        rootEl.removeEventListener("lostpointercapture", onCancel);
+        window.removeEventListener("resize", interrupt);
+        window.removeEventListener("blur", interrupt);
         window.removeEventListener("keydown", onKey);
       };
 

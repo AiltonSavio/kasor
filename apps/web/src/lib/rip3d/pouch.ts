@@ -1,4 +1,5 @@
 export const POUCH = {
+  cols: 28,
   width: 1,
   height: 1000 / 600,
   tearV: 0.935,
@@ -53,6 +54,15 @@ export const restState = (t = 0): PouchState => ({
 export const recoilAt = (sinceMs: number): number =>
   sinceMs <= 0 ? 0 : Math.exp(-sinceMs / 260) * Math.sin((sinceMs / 1000) * 17);
 
+// Bend both layers together. Pinching them in opposite directions inverts
+// the thin edges, where the pouch has almost no air between its sheets.
+function dent(u: number, v: number, finger: PouchState["finger"]): number {
+  if (!finger) return 0;
+  const dx = (u - finger.u) / 0.22;
+  const dy = (v - finger.v) / 0.16;
+  return 0.05 * finger.press * Math.exp(-(dx * dx + dy * dy));
+}
+
 export function pouchVertex(
   u: number,
   v: number,
@@ -71,18 +81,13 @@ export function pouchVertex(
   z += sigma * d0 * breath;
   z += sigma * 0.012 * lens * Math.sin(u * 9 + v * 6 - s.t * 1.1) * s.breathe;
 
-  if (s.finger) {
-    const dx = (u - s.finger.u) / 0.22;
-    const dy = (v - s.finger.v) / 0.16;
-    z -= sigma * 0.05 * s.finger.press * Math.exp(-(dx * dx + dy * dy));
-  }
-
   const along = s.side === "left" ? u : 1 - u;
   const band = smooth(0.8, POUCH.tearV, v) ** 1.4;
   const behind = smooth(0, 0.2, s.front - along);
   const gap = (0.07 * behind + 0.05 * s.recoil * behind) * band;
   if (along > s.front && s.front > 0) z -= sigma * 0.014 * Math.exp(-(along - s.front) * 10) * band;
-  z += sigma * gap;
+  z = sigma * Math.max(0, sigma * z) * (1 - smooth(0.91, POUCH.tearV, v));
+  z += sigma * gap - dent(u, v, s.finger);
   x *= 1 - 0.05 * behind * band;
   y -= 0.03 * behind * band;
 
@@ -148,9 +153,10 @@ export function stripPositions(
   front: number,
   fall: number,
   out: Float32Array,
+  finger?: PouchState["finger"],
 ): void {
   const stripV0 = POUCH.tearV;
-  const stripH = (1 - stripV0) * POUCH.height;
+
   const sOf = (c: number) => (side === "left" ? c / cols : 1 - c / cols);
   const away = side === "left" ? -1 : 1;
   const free: { c: number; x: number; z: number; lift: number; spin: number }[] = [];
@@ -181,12 +187,14 @@ export function stripPositions(
       if (!f) {
         out[i] = (u - 0.5) * POUCH.width;
         out[i + 1] = TEAR_Y + hy + (r === 0 ? jag(u) : 0);
-        out[i + 2] = 0;
+        out[i + 2] = finger ? -dent(u, v, finger) : 0;
         continue;
       }
+      const edge = hy + (r === 0 ? jag(u) : 0);
+      const bend = dent(u, v, finger) * (1 - smooth(0, 0.18, front - sOf(c)));
       out[i] = f.x;
-      out[i + 1] = TEAR_Y + (hy / stripH) * stripH * Math.cos(f.spin) + f.lift + (r === 0 ? jag(u) : 0);
-      out[i + 2] = f.z + hy * Math.sin(f.spin);
+      out[i + 1] = TEAR_Y + edge * Math.cos(f.spin) + f.lift;
+      out[i + 2] = f.z + edge * Math.sin(f.spin) - bend;
     }
   }
 }
