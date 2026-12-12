@@ -89,6 +89,13 @@ it.each([
   if (!world) throw new Error("Missing Loan fixture");
   await act(async () => root.render(<FixtureLoan world={world} />));
   expect(host.querySelector("h1")?.textContent).toBe(title);
+  const loan = host.querySelector("h1")?.closest("section");
+  expect(loan?.querySelector('button[aria-label*="Glimmer Otter"]')).toBeTruthy();
+  expect(loan?.textContent).toContain("Sell Card to repay");
+  expect(loan?.textContent).not.toContain("Profit");
+  const position = host.querySelector("h2")?.closest("section");
+  expect(position?.textContent).toContain(state === "live" ? "Practice" : "Phoenix");
+  expect(position?.textContent).toContain("Profit");
   expect(host.textContent).toMatch(/You owe.*\$30\.30.*Profit/s);
   expect(host.textContent).toContain("Sell Card to repay");
   if (state === "phoenix-open") expect(host.textContent).toContain("trade stays open on Phoenix");

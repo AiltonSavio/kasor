@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
-import { WINDOW_SECS } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
@@ -15,8 +14,8 @@ import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
+import { BuybackTerms } from "./BuybackTerms";
 import { CardZoom } from "./CardZoom";
-import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
@@ -111,21 +110,6 @@ export function OwnedScreen({
             <h1 tabIndex={-1} className={`card-title title-${titleSize(name)}`} title={name}>
               {name}
             </h1>
-            <div className="inspection-offer">
-              <Tile
-                label="Buyback Price"
-                value={figures.buyback}
-                info={priceInfo ? <Info label="the Buyback Price">{priceInfo}</Info> : undefined}
-              />
-              {end !== undefined ? (
-                <Countdown
-                  kind="window"
-                  endsAt={Math.floor(end / 1000)}
-                  startsAt={Math.floor(end / 1000) - WINDOW_SECS}
-                  size="row"
-                />
-              ) : null}
-            </div>
             {set || year ? <p className="muted card-set">{[set, year].filter(Boolean).join(", ")}</p> : null}
             {condition ? <p className="owned-grade">{condition}</p> : null}
             {cert ? (
@@ -141,7 +125,8 @@ export function OwnedScreen({
             ) : null}
           </div>
 
-          <div className="stat-row">
+          <BuybackTerms price={figures.buyback} end={end} info={priceInfo} />
+          <div className="stat-row owned-values">
             {insured !== undefined ? (
               <Tile
                 label="Insured value"

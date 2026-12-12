@@ -31,7 +31,7 @@ import { PmWalletPositions } from "./PmWalletPositions";
 import { PriceChart } from "./PriceChart";
 import { Tile } from "./Tile";
 import { AnyTokenLine } from "./TokenPaySheet";
-import { TradeStatus } from "./TradeStatus";
+import { TradeStatusLine } from "./TradeStatus";
 import type { ExitBusy } from "./useLoanExits";
 
 /** What the Loan screens can start. The Exits hook provides it; a fixture passes one that does nothing. */
@@ -124,10 +124,10 @@ function TradeHead({ venue }: { venue: View<"practice" | "phoenix"> }) {
       )}
       <div className="perp-tags">
         <MarketLogo market={trade.market} size={28} />
+        <strong>{trade.market}</strong>
         <Pill tone={trade.side === "long" ? "profit" : "loss"}>
           {positionWord(trade.side, trade.leverage)}
         </Pill>
-        <span className="muted">{trade.market}</span>
       </div>
       {mark && trade.status === "closed" ? (
         <div className="stat-row">
@@ -162,7 +162,6 @@ function TradeHead({ venue }: { venue: View<"practice" | "phoenix"> }) {
 
 function tradeParts({ venue }: { venue: View<"practice"> | View<"phoenix"> }): VenueParts {
   return {
-    glow: venue.mark ? pnlText(venue.mark.pnl).state : undefined,
     head: <TradeHead venue={venue} />,
     tiles: { arrangement: "position", venue },
   };
@@ -292,8 +291,9 @@ export function OpenLoan({
     />
   );
 
+  const ExitBar = parts.tiles.arrangement === "position" ? "div" : PinnedBar;
   const exits = (
-    <PinnedBar className="action-bar">
+    <ExitBar className="action-bar">
       {claimWords ? (
         <Button
           variant="primary"
@@ -323,7 +323,7 @@ export function OpenLoan({
       >
         {actions.busy === "settle" ? "Selling your Card" : "Sell Card to repay"}
       </Button>
-    </PinnedBar>
+    </ExitBar>
   );
   const overdue = screen.overdue ? (
     <section className="overdue" aria-labelledby="overdue-title">
@@ -369,34 +369,32 @@ export function OpenLoan({
     const trade = parts.tiles.venue;
     const phoenix = trade.key === "phoenix";
     return (
-      <main
-        className={phoenix ? "trade-inspection phoenix-inspection" : "trade-inspection practice-inspection"}
-      >
-        <BackToCards />
-        <section className="loan-summary">
-          <h1>{phoenix ? "Card Loan" : "Outstanding Loan"}</h1>
-          {!phoenix && (
-            <p className="trade-card-name">
-              {name}
-              <span className="sim-tag">{SIMULATED_TAG}</span>
-            </p>
-          )}
-          {debt}
-          {overdue}
-          {phoenix && exits}
-        </section>
-        <section className="trade-summary">
-          {phoenix && <h2>Phoenix Position</h2>}
-          <div className="trade-figures">
-            {slab}
-            {phoenix && <p className="trade-card-name">{name}</p>}
-            {parts.head}
+      <main className="trade-inspection">
+        <section className="loan-summary" aria-labelledby="loan-heading">
+          <header>
+            <BackToCards />
+            <h1 id="loan-heading">{phoenix ? "Card Loan" : "Outstanding Loan"}</h1>
+            {!phoenix && <span className="sim-tag">{SIMULATED_TAG}</span>}
+          </header>
+          <div className="loan-collateral">
+            <div className="treasury">{slab}</div>
+            <div className="loan-terms">
+              <p className="trade-card-name">{name}</p>
+              {debt}
+            </div>
           </div>
-          <TradeStatus trade={trade.trade} practice={!phoenix} />
+          {overdue}
+          {exits}
+        </section>
+        <section className="trade-summary" aria-labelledby="position-heading">
+          <header>
+            <h2 id="position-heading">{phoenix ? "Phoenix Position" : "Practice Position"}</h2>
+            <TradeStatusLine trade={trade.trade} />
+          </header>
+          <div className="trade-figures">{parts.head}</div>
           {parts.panel}
         </section>
         {loanFactsAndWalletNotice}
-        {!phoenix && exits}
       </main>
     );
   }
