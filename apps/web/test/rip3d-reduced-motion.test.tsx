@@ -129,3 +129,19 @@ describe("reduced motion: a still pack and a plain Open button", () => {
     expect(onHandOver).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([
+  ["Epic", "epic", "#c39af5"],
+  ["Other", undefined, ""],
+] as const)(
+  "keeps the Pack stage until Open, then lights the treasury for %s without tinting the slab",
+  (value, tier, colour) => {
+    reduce(true);
+    render(props({ card: { ...CARD, details: [{ label: "Rarity", value, tier }] } }));
+    const treasury = () => host.querySelector<HTMLElement>(".rip3d-backdrop.revealed .rip3d-interior");
+    expect(treasury()).toBeNull();
+    act(() => openButton()?.click());
+    expect(treasury()?.style.getPropertyValue("--tier")).toBe(colour);
+    expect(host.querySelector<HTMLElement>(".rip3d")?.style.getPropertyValue("--tier")).toBe("");
+  },
+);

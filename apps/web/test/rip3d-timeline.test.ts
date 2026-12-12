@@ -110,3 +110,12 @@ it("plays the burst from the held frame when a late card arrives unless the play
   expect(advanceAfterTear(stalled, 16, false, true)).toBe(stalled);
   expect(advanceAfterTear(stalled, 16, true, true)).toBe(RIP_DURATION_MS);
 });
+
+it("repeats the same release, rise and flip without making the Player wait through three facts again", () => {
+  const repeat = scheduleFor(3, true);
+  expect(repeat).toEqual(scheduleFor(0));
+  expect(phaseAt(3900, repeat).phase).toBe("flip");
+  expect(phaseAt(5200, repeat).phase).toBe("done");
+  expect(advanceAfterTear(400, 16, false, true, repeat)).toBe(HOLD_AT_MS);
+  expect(advanceAfterTear(HOLD_AT_MS, 16, true, true, repeat)).toBe(5200);
+});

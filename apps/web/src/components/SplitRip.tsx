@@ -63,6 +63,7 @@ export function SplitRip({
       category={pack.category.label}
       accent={accentFor(pack.price)}
       card={ripCard}
+      landingReady={Boolean(info)}
       expectImage={info?.imageUrl}
       getSlabRect={() => document.querySelector(".split-reveal-card")?.getBoundingClientRect()}
       getTickerText={() => line}

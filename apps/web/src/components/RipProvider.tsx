@@ -70,6 +70,7 @@ export type Active = {
   reveal?: Reveal;
   image?: string;
   facts?: { label: string; value: string }[];
+  repeat: boolean;
   handedOver?: boolean;
   stayOnPage?: boolean;
 };
@@ -77,6 +78,7 @@ export type Active = {
 export function RipProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<Active>();
   const ids = useRef(0);
+  const landed = useRef(false);
   const reduced = useRef(false);
 
   const begin = useCallback((pack: Pack, options: BeginOptions = {}): RipController => {
@@ -89,6 +91,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
         : undefined;
     setActive({
       id,
+      repeat: landed.current && !options.stayOnPage,
       pack,
       stage: options.stage ?? "reserving",
       walletName: options.walletName,
@@ -124,9 +127,10 @@ export function RipProvider({ children }: { children: ReactNode }) {
   const page = useRef<HTMLDivElement>(null);
   const focusOnLanding = useRef(false);
   const handOver = useCallback(() => {
+    if (!active?.stayOnPage) landed.current = true;
     focusOnLanding.current = true;
     setActive((a) => (a ? { ...a, handedOver: true } : a));
-  }, []);
+  }, [active?.stayOnPage]);
   const inert = Boolean(active && !active.handedOver);
   useLayoutEffect(() => {
     if (inert || !focusOnLanding.current) return;

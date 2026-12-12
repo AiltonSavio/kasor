@@ -118,3 +118,35 @@ it("focuses the delivered Card once when the opening releases the page, even on 
   expect(document.activeElement).toBe(title);
   expect(focus).toHaveBeenCalledTimes(1);
 });
+
+it("shortens the next solo opening only after a Card has landed, keeping its confirmed details", async () => {
+  await act(async () => rips.begin(PACK).fail());
+  await deliverWithoutArriving();
+  expect(seen.at(-1)?.repeat).toBe(false);
+  act(() => {
+    seen.at(-1)?.onHandOver();
+    seen.at(-1)?.onDone();
+  });
+  await deliverWithoutArriving();
+  setURL(`https://app.test/cards/${CARD}`);
+  await act(async () => vi.advanceTimersByTime(LANDING_WAIT_MS));
+  expect(seen.at(-1)?.repeat).toBe(true);
+  expect(seen.at(-1)?.card?.details).toContainEqual({ label: "Rarity", value: "Common", tier: "common" });
+});
+
+it("waits for the right Card, then allows a static landing when there is no artwork", async () => {
+  const destination = document.createElement("div");
+  destination.className = "card-page-slab";
+  destination.dataset.card = "previous";
+  destination.innerHTML = '<div class="slab-empty"></div>';
+  host.appendChild(destination);
+  await deliverWithoutArriving();
+  await act(async () => vi.advanceTimersByTime(160));
+  expect(seen.at(-1)?.landingReady).toBeFalsy();
+  destination.dataset.card = CARD;
+  setURL(`https://app.test/cards/${CARD}`);
+  await act(async () => vi.advanceTimersByTime(160));
+  expect(seen.at(-1)?.landingReady).toBe(true);
+  expect(seen.at(-1)?.card?.name).toBe("Houndstone");
+  expect(seen.at(-1)?.getSlabRect()).toBeUndefined();
+});

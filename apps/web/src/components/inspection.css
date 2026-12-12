@@ -46,8 +46,6 @@
   content: "";
   position: absolute;
   inset: 0 -16px;
-  background: var(--tier, #e1e3e6) url("/rip/stages.png") right center / 200% 100% no-repeat;
-  background-blend-mode: multiply;
   mask-image: linear-gradient(black 84%, transparent);
   z-index: -1;
 }

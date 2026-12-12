@@ -68,7 +68,8 @@ export function OwnedScreen({
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
   const set = fact("Set")?.value;
   const year = fact("Year")?.value;
-  const grade = fact("Grade");
+  const grade = fact("Grade")?.value;
+  const condition = [grade, reveal.card.rarity].filter(Boolean).join(" · ");
   const cert = fact("Cert number");
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
 
@@ -94,7 +95,11 @@ export function OwnedScreen({
   return (
     <main className="card-page inspection">
       <div className="card-page-grid">
-        <div className="card-page-slab treasury" style={light ? tierStyle(light) : undefined}>
+        <div
+          className="card-page-slab treasury"
+          data-card={reveal.card.address}
+          style={light ? tierStyle(light) : undefined}
+        >
           <BackToCards />
           <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
             <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} />
@@ -121,13 +126,8 @@ export function OwnedScreen({
                 />
               ) : null}
             </div>
-            {set ? (
-              <p className="muted card-set">
-                {set}
-                {year ? `, ${year}` : ""}
-              </p>
-            ) : null}
-            {grade ? <p className="owned-grade">{grade.value}</p> : null}
+            {set || year ? <p className="muted card-set">{[set, year].filter(Boolean).join(", ")}</p> : null}
+            {condition ? <p className="owned-grade">{condition}</p> : null}
             {cert ? (
               <p className="owned-cert">
                 {cert.href ? (

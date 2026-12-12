@@ -195,3 +195,64 @@ it.each(["pointercancel", "lostpointercapture", "resize"])(
     expect(openPack).toHaveBeenCalledOnce();
   },
 );
+
+it("remembers Skip on a cold solo opening, then releases the real page once without waiting for a texture", async () => {
+  const onHandOver = vi.fn();
+  const onDone = vi.fn();
+  const opening = props({ stage: "opening", onHandOver, onDone });
+  vi.mocked(loadTexture)
+    .mockClear()
+    .mockImplementationOnce(() => new Promise(() => {}));
+  await render(opening);
+  await vi.waitFor(() => expect(loadTexture).toHaveBeenCalledOnce());
+  act(() => skip()?.click());
+  expect(host.querySelector("canvas")).toBeNull();
+  expect(host.textContent).toContain("Your Card is on its way");
+  await render({ ...opening, stage: "delivered" });
+  expect(onHandOver).not.toHaveBeenCalled();
+  await render({ ...opening, stage: "delivered", landingReady: true });
+  expect(onHandOver).toHaveBeenCalledOnce();
+  expect(onDone).toHaveBeenCalledOnce();
+});
+
+it("lands once without a texture when delivery has no artwork", async () => {
+  const onHandOver = vi.fn();
+  const onDone = vi.fn();
+  await render(props({ stage: "delivered", card: { name: "Otter", details: [] }, onHandOver, onDone }));
+  await act(async () => {
+    await vi.waitFor(() => expect(onHandOver).toHaveBeenCalledOnce());
+  });
+  await act(async () => {
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+  });
+  expect(host.querySelector("canvas")).toBeNull();
+});
+
+it("a ready landing cannot bypass payment on the static path", async () => {
+  const onHandOver = vi.fn();
+  const landing = props({ stage: "confirming", forceNoWebgl: true, landingReady: true, onHandOver });
+  await render(landing);
+  await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 250)));
+  expect(onHandOver).not.toHaveBeenCalled();
+  expect(skip()?.disabled).toBe(true);
+  await render({ ...landing, stage: "delivered" });
+  await act(async () => {
+    await vi.waitFor(() => expect(onHandOver).toHaveBeenCalledOnce());
+  });
+});
+
+it("does not strand a delivered Card behind a stalled Pack scene", async () => {
+  const onHandOver = vi.fn();
+  vi.mocked(loadTexture)
+    .mockClear()
+    .mockImplementationOnce(() => new Promise(() => {}));
+  vi.useFakeTimers();
+  try {
+    await render(props({ stage: "delivered", landingReady: true, onHandOver }));
+    await act(async () => vi.advanceTimersByTimeAsync(2500));
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    expect(onHandOver).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});

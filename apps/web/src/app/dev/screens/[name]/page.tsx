@@ -33,6 +33,7 @@ import {
   PredictionsHead,
   type PredictionsView,
 } from "@/components/PredictionsBoard";
+import { useRip } from "@/components/RipProvider";
 import { RarityEffect } from "@/components/rip3d/Rip3D";
 import { SaleConfirm } from "@/components/SaleConfirm";
 import { ScreenUnderWait } from "@/components/ScreenUnderWait";
@@ -629,6 +630,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const { name } = use(params);
   if (process.env.NODE_ENV === "production") notFound();
   const router = useRouter();
+  const rip = useRip();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [fixtureNow] = useState(() => Date.now());
@@ -745,6 +747,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             : undefined
         }
       />
+    );
+  }
+
+  if (name === "rip-landing") {
+    return (
+      <Button
+        variant="primary"
+        onClick={() => {
+          const opening = rip.begin(pack, { stage: "opening" });
+          opening.deliver(otter, () => router.push("/dev/screens/owned?ripped"));
+        }}
+      >
+        Open fixture
+      </Button>
     );
   }
 

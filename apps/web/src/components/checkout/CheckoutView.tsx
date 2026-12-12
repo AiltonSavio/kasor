@@ -77,7 +77,7 @@ const KASOR_THEME: CheckoutTheme = { accent: "#e8c56a", background: "#07090c", t
 
 function Slab({ card }: { card: CheckoutCard }) {
   return (
-    <div className="card-page-slab checkout-slab">
+    <div className="card-page-slab checkout-slab" data-card={card.address}>
       {card.imageUrl ? (
         // biome-ignore lint/performance/noImgElement: the Player's own Card, which the rip lands on
         <img className="slab" src={card.imageUrl} alt={card.name} draggable={false} />

@@ -509,7 +509,7 @@ export class RipScene {
     return this.tear.front;
   }
 
-  setCard(texture: THREE.Texture, width: number, height: number, detailCount: number): void {
+  setCard(texture: THREE.Texture, width: number, height: number, detailCount: number, repeat = false): void {
     if (this.cardBuilt) return;
     texture.colorSpace = THREE.SRGBColorSpace;
     // No mipmaps: the slab is shown at about its own size, and generating them stalls a phone's GPU for a frame.
@@ -533,7 +533,7 @@ export class RipScene {
       sh.absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
       return sh;
     };
-    this.phases = scheduleFor(detailCount);
+    this.phases = scheduleFor(detailCount, repeat);
     const face = (flip: boolean) => {
       const g = new THREE.ShapeGeometry(rounded(0), 10);
       const uv = g.attributes.uv as THREE.BufferAttribute;

@@ -15,8 +15,10 @@ const Rip3D = lazy(() => import("./rip3d/Rip3D").then((m) => ({ default: m.Rip3D
 /** How long the rip waits on the Card's screen before it sends the Player there itself. */
 export const LANDING_WAIT_MS = 10_000;
 
-const slabOnScreen = (): HTMLImageElement | undefined => {
-  const img = document.querySelector<HTMLImageElement>(".card-page-slab .slab");
+const landing = (card: string) => document.querySelector<HTMLElement>(`.card-page-slab[data-card="${card}"]`);
+
+const slabOnScreen = (card: string): HTMLImageElement | undefined => {
+  const img = landing(card)?.querySelector<HTMLImageElement>(".slab");
   return img?.complete && img.naturalWidth > 0 ? img : undefined;
 };
 
@@ -33,37 +35,47 @@ export function RipOverlay({
 }) {
   const quotes = useMarketPrices();
   const line = tickerLine(quotes);
-  const [onScreen, setOnScreen] = useState(false);
+  const [target, setTarget] = useState<"waiting" | "screen" | "slab" | "static">("waiting");
   const [cardHref, setCardHref] = useState<string>();
-  useEffect(() => {
-    if (!active.reveal || onScreen) return;
-    const t = setInterval(() => {
-      if (!slabOnScreen()) return;
-      ripMark("slab-shown");
-      setOnScreen(true);
-    }, 80);
-    return () => clearInterval(t);
-  }, [active.reveal, onScreen]);
   const deliveredCard = active.reveal?.card.address;
   const stayOnPage = active.stayOnPage === true;
+  const image = active.reveal?.card.imageUrl;
   useEffect(() => {
     if (!deliveredCard) return;
     const href = cardPath(deliveredCard);
-    const t = setTimeout(() => {
-      if (stayOnPage || window.location.pathname === href) setOnScreen(true);
+    const timer = setTimeout(() => {
+      clearInterval(poll);
+      if (stayOnPage || window.location.pathname === href) setTarget("static");
       else setCardHref(href);
     }, LANDING_WAIT_MS);
-    return () => clearTimeout(t);
-  }, [deliveredCard, stayOnPage]);
+    const poll = setInterval(() => {
+      if (!landing(deliveredCard)) return;
+      if (slabOnScreen(deliveredCard)) {
+        ripMark("slab-shown");
+        setTarget("slab");
+      } else if (!image) {
+        setTarget("static");
+      } else {
+        setTarget("screen");
+        return;
+      }
+      clearInterval(poll);
+      clearTimeout(timer);
+    }, 80);
+    return () => {
+      clearInterval(poll);
+      clearTimeout(timer);
+    };
+  }, [deliveredCard, stayOnPage, image]);
   useEffect(() => {
     if (cardHref) window.location.assign(cardHref);
   }, [cardHref]);
-  const factsSettled = active.facts !== undefined;
+  const animate = target === "slab" && (active.repeat || active.facts !== undefined);
   const card: RipCard | undefined =
-    active.reveal && onScreen && factsSettled
+    active.reveal && (animate || target === "static")
       ? {
           name: active.reveal.card.name,
-          imageUrl: active.reveal.card.imageUrl,
+          imageUrl: animate ? image : undefined,
           details: ripDetails(active.facts ?? [], active.reveal.card.rarity),
         }
       : undefined;
@@ -75,13 +87,15 @@ export function RipOverlay({
         category={active.pack.category.label}
         accent={accentFor(active.pack.price)}
         card={card}
+        repeat={active.repeat}
+        landingReady={target !== "waiting"}
         expectImage={active.reveal?.card.imageUrl ?? active.image}
         stage={active.stage}
         walletName={active.walletName}
         from={active.from?.rect}
         reducedMotion={reduced}
         cardHref={cardHref}
-        getSlabRect={() => slabOnScreen()?.getBoundingClientRect()}
+        getSlabRect={() => (deliveredCard ? slabOnScreen(deliveredCard)?.getBoundingClientRect() : undefined)}
         getTickerText={() => line}
         onHandOver={onHandOver}
         onDone={onDone}
