@@ -55,11 +55,11 @@ export async function loadMachines(): Promise<Machine[]> {
 async function signAndSubmit(
   wallet: AppWallet,
   transactionBase64: string,
-  onSigned: (signed: Uint8Array) => void = () => undefined,
+  onSigned: (signed: Uint8Array) => void | Promise<void> = () => undefined,
 ): Promise<string> {
   const signed = await wallet.signTransaction(fromBase64(transactionBase64));
   ripMark("signed");
-  onSigned(signed);
+  await onSigned(signed);
   try {
     const { status, body } = await ccPost("submitTransaction", {
       signedTransaction: toBase64(signed),
@@ -356,7 +356,7 @@ export async function sellCard(
   cardAddress: string,
   atLeast?: bigint,
   /** Told the sale's signature once it is signed, before it is sent: a checkout window reports it then. */
-  onSigned?: (signature: string) => void,
+  onSigned?: (signature: string) => void | Promise<void>,
 ): Promise<{ signature: string; refund: bigint }> {
   const { status, body } = await ccPost("buyback", {
     playerAddress: wallet.address,

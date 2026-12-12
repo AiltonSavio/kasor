@@ -55,7 +55,11 @@ describe("which step of Ana's token checkout shows", () => {
 
   it("waits for a sale on its way instead of offering Keep again", () => {
     const selling = session({ state: "revealed", card: CARD, salePending: "Sale1" });
-    expect(journeyScreen(input({ session: selling }))).toEqual({ kind: "selling", card: CARD });
+    expect(journeyScreen(input({ session: selling }))).toEqual({
+      kind: "selling",
+      card: CARD,
+      signature: "Sale1",
+    });
   });
 
   it("asks for the secret's device before any decision on another device", () => {
@@ -71,6 +75,7 @@ describe("which step of Ana's token checkout shows", () => {
       sale: 31_000_000n,
       canDecide: true,
       usdcKept: false,
+      ...receipt,
     });
   });
 
@@ -156,4 +161,12 @@ describe("Ana's unfinished checkouts on Your Cards", () => {
     );
     expect(unfinishedCheckout(session({ state: "paid" }))).toBeUndefined();
   });
+});
+
+it("keeps both proof links while USDC awaits a separate swap and never offers a pending Card for sale", () => {
+  expect(journeyScreen(input({ session: sold() }))).toMatchObject(receipt);
+  expect(
+    unfinishedCheckout(session({ state: "revealed", card: CARD, pack: sold().pack, salePending: "Sale1" }))
+      ?.text,
+  ).toBe("Checking the sale of Glimmer Otter PSA 9.");
 });

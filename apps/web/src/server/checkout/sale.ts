@@ -14,7 +14,9 @@ function readTransaction(result: unknown) {
   const meta = obj(tx?.meta);
   const message = obj(obj(tx?.transaction)?.message);
   const header = obj(message?.header);
-  if (!tx || !meta || !message || !header) return undefined;
+  if (!tx || !meta || !message || !header || meta.err === undefined) return undefined;
+  if (meta.err === null && (!Array.isArray(meta.preTokenBalances) || !Array.isArray(meta.postTokenBalances)))
+    return undefined;
   const loaded = obj(meta.loadedAddresses);
   const keys = [...strings(message.accountKeys), ...strings(loaded?.writable), ...strings(loaded?.readonly)];
   /** Each owner's change of one mint across the transaction, in base units, and the mint's decimals where listed. */
@@ -38,7 +40,7 @@ function readTransaction(result: unknown) {
     message,
     meta,
     tokenChange,
-    failed: meta.err !== null && meta.err !== undefined,
+    failed: meta.err !== null,
     blockTime: typeof tx.blockTime === "number" ? tx.blockTime : null,
     slot: typeof tx.slot === "number" ? BigInt(tx.slot) : null,
   };

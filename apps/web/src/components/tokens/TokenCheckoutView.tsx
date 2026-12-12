@@ -3,11 +3,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { CheckoutCard, DepositQuote } from "@/lib/checkout/session";
-import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
+import type { JourneyScreen, SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
-import { formatCents, formatUsdc } from "@/lib/money";
+import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, tokenPath } from "@/lib/routes";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
@@ -75,7 +75,8 @@ const STEP_OF: Record<JourneyScreen["kind"], number> = {
 };
 
 /** USDC to the cent without its dollar sign, as "31.00 USDC" reads. */
-const usdc = (units: bigint) => `${formatCents(units).slice(1)} USDC`;
+const usdc = (units: bigint) =>
+  units % 10_000n ? formatExact(units) : `${formatCents(units).slice(1)} USDC`;
 
 /** A token amount: whole from 1,000 up ("1,634,000 BONK"), else to its first figures. */
 function tokenAmount(units: bigint, decimals: number, symbol: string): string {
@@ -127,7 +128,13 @@ function Rows({ rows }: { rows: Row[] }) {
             <dd>
               {row.value}
               {row.link === undefined ? null : url ? (
-                <a className="tc-view" href={url} target="_blank" rel="noopener noreferrer">
+                <a
+                  className="tc-view"
+                  aria-label={`View ${row.label} on Solana Explorer`}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   View
                 </a>
               ) : (
@@ -139,6 +146,17 @@ function Rows({ rows }: { rows: Row[] }) {
       })}
     </dl>
   );
+}
+
+function paymentRows({ paid }: Pick<SaleReceipt, "paid">): Row[] {
+  return paid ? [{ label: "Pack paid", value: formatCents(paid.amount), link: paid.signature }] : [];
+}
+
+function saleRows(receipt: SaleReceipt): Row[] {
+  return [
+    ...paymentRows(receipt),
+    { label: "Card sold", value: usdc(receipt.sale), link: receipt.saleSignature },
+  ];
 }
 
 function Credit() {
@@ -229,8 +247,8 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             </Button>
           ) : null}
           <p className="tc-note">
-            {token && token.symbol !== "USDC"
-              ? `If you sell the Card, its USDC is swapped into ${symbol}.`
+            {props.swapsLive && token && token.symbol !== "USDC"
+              ? `If you sell the Card, you can approve a separate swap from USDC into ${symbol}.`
               : "If you sell the Card, its USDC stays in your wallet."}
           </p>
         </>
@@ -276,15 +294,25 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               <Credit />
             </>
           ) : null}
-          {screen.canDecide ? (
+          {screen.canDecide && !props.walletName ? (
+            <Button variant="primary" onClick={on.connect}>
+              Connect wallet
+            </Button>
+          ) : screen.canDecide ? (
             <>
+              <p className="tc-note">
+                Selling is final.{" "}
+                {props.swapsLive
+                  ? "A swap needs separate approval. If it fails, you keep the USDC."
+                  : "Swaps are unavailable on devnet. You keep the USDC."}
+              </p>
               <Button
                 variant="primary"
                 onClick={on.sell}
                 pending={busy === "selling"}
                 disabled={busy !== undefined || price === undefined || paused}
               >
-                {busy === "selling" ? "Selling…" : worth ? `Sell and get ${worth.symbol}` : "Sell for USDC"}
+                {busy === "selling" ? "Selling…" : "Sell for USDC"}
               </Button>
               <Button
                 variant="secondary"
@@ -294,11 +322,6 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               >
                 {busy === "keeping" ? "Keeping…" : "Keep the Card"}
               </Button>
-              <p className="tc-note">
-                {worth
-                  ? `Selling is final. The swap into ${worth.symbol} comes after: if it does not go through, the sale stands and its USDC stays in your wallet.`
-                  : "Selling is final. Keeping makes no sale."}
-              </p>
             </>
           ) : null}
         </>
@@ -310,8 +333,9 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
           <h1 className="tc-title">{screen.card.name}</h1>
           <Slab card={screen.card} />
           <p className="tc-note" aria-live="polite">
-            Your sale is on its way. You can close this page: it shows here once it is confirmed.
+            Checking your sale. You can close this page and return to this checkout for the result.
           </p>
+          <Rows rows={[{ label: "Card sale", value: "Pending", link: screen.signature }]} />
         </>
       );
     case "swap": {
@@ -327,6 +351,10 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             </h1>
             <p className="tc-sub">{usdc(screen.sale)} is in your wallet.</p>
           </header>
+          <section className="tc-box" aria-label="Sale receipt">
+            <p className="tc-sub">{screen.card.name}</p>
+            <Rows rows={saleRows(screen)} />
+          </section>
           {screen.usdcKept ? (
             <p className="tc-note tc-left">
               You kept the USDC in your wallet. You can still swap it into {symbol}.
@@ -398,17 +426,16 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
       const swap = screen.swap;
       const got = swap ? tokenAmount(swap.amount, swap.decimals, symbol) : undefined;
       const rows: Row[] = [
-        ...(screen.paid
-          ? [{ label: "Pack paid", value: formatCents(screen.paid.amount), link: screen.paid.signature }]
-          : []),
-        { label: "Card sold", value: formatCents(screen.sale), link: screen.saleSignature },
+        ...saleRows(screen),
         ...(swap && got ? [{ label: "Swapped", value: got, link: swap.signature }] : []),
       ];
       return (
         <>
           <header className="tc-head">
             <p className="tc-amount">{got ?? usdc(screen.sale)}</p>
-            <p className="tc-sub">in your wallet</p>
+            <p className="tc-sub">
+              {screen.ending === "swap-checking" ? "from the Card sale" : "in your wallet"}
+            </p>
           </header>
           {screen.ending === "no-swaps-here" ? (
             <p className="tc-note">On devnet no sale is swapped: the USDC stays in your wallet.</p>
@@ -419,6 +446,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             </p>
           ) : null}
           <section className="tc-box">
+            <p className="tc-sub">{screen.card.name}</p>
             <Rows rows={rows} />
           </section>
           <Button variant="primary" onClick={on.again}>
@@ -434,6 +462,17 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
           <h1 className="tc-title">{screen.card.name} is yours</h1>
           <Slab card={screen.card} />
           <p className="tc-note">No sale was made. The Card is in your wallet.</p>
+          <section className="tc-box">
+            <Rows
+              rows={[
+                ...paymentRows(screen),
+                {
+                  label: "Buyback Price",
+                  value: screen.buyback === undefined ? "Unavailable" : formatCents(screen.buyback),
+                },
+              ]}
+            />
+          </section>
           <Button variant="primary" href={cardPath(screen.card.address)}>
             See your Card
           </Button>

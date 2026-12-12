@@ -1,0 +1,179 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { TokenCheckout } from "@/components/tokens/TokenCheckout";
+import { checkoutSecrets } from "@/lib/checkout/secrets";
+import type { PublicSessionView } from "@/lib/checkout/session";
+import { NETWORKS } from "@/lib/config";
+import { soldRecord } from "@/lib/history";
+import { createRoot, type Root } from "./helpers/dataRoot";
+
+const id = "a".repeat(32);
+const wallet = "D5NeN4JMo5V626KzVop1qZ66HQnCEGVCdt7rCvJ6AKzD";
+const card = { address: "BBJfvkXYSKKP6ii6rJY2ScQ2qbLrehoAGS2tEHLZ5DPR", name: "Otter", imageUrl: null };
+const payment = "4".repeat(88);
+const pack = { code: "pokemon_25", price: "25000000", signature: payment };
+const revealed: PublicSessionView = {
+  id,
+  wallet,
+  card,
+  pack,
+  kind: "public",
+  source: "direct",
+  destination: null,
+  packs: [pack.code],
+  state: "revealed",
+};
+let session: PublicSessionView;
+let owner: string | undefined;
+let sends: number;
+const sign = vi.fn(async (bytes: Uint8Array) => bytes);
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
+  useSearchParams: () => new URLSearchParams({ session: id }),
+}));
+vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
+vi.mock("@/components/RipProvider", () => ({ useRip: () => ({}) }));
+vi.mock("@/components/TokenPaySheet", () => ({ useTokenPay: () => ({}) }));
+vi.mock("@/components/WalletContext", () => ({
+  useWallet: () => ({ wallet: { name: "Ana", address: wallet, signTransaction: sign } }),
+}));
+vi.mock("@/lib/cardInfo", () => ({ fetchCardInfo: async () => ({ ...card, owner }) }));
+vi.mock("@/lib/chain", async (original) => ({
+  ...(await original<typeof import("@/lib/chain")>()),
+  usdcBalance: async () => 0n,
+}));
+
+let host: HTMLElement;
+let root: Root | undefined;
+const reload = async (mint = session.destination ?? NETWORKS.mainnet.usdcMint) => {
+  await act(async () => {
+    root?.unmount();
+    root = createRoot(host);
+    root.render(<TokenCheckout mint={mint} code={pack.code} />);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  });
+};
+const sell = () =>
+  [...host.querySelectorAll("button")].find((b) => b.textContent.includes("Sell") && !b.disabled);
+const links = () => [...host.querySelectorAll("a")].map((a) => a.href);
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  checkoutSecrets.keep(id, "secret");
+  session = revealed;
+  owner = wallet;
+  sends = 0;
+  sign.mockClear();
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.includes("/deposit-token?"))
+      return Response.json({
+        quote: { symbol: "BONK", amount: "163400000000", decimals: 5, mint: session.destination },
+      });
+    if (url === "/api/packs") return Response.json({ packs: [] });
+    if (url === `/api/checkout/sessions/${id}`) return Response.json({ session });
+    if (url.endsWith("/bulk"))
+      return Response.json({ results: [{ nftAddress: card.address, available: true, amount: "18700000" }] });
+    if (url.endsWith("/buyback"))
+      return Response.json({
+        serializedTransaction: Buffer.from([1, ...Array(64).fill(7), 0, 1, 2]).toString("base64"),
+        refundAmount: 18_700_000,
+      });
+    if (url.endsWith("/sold")) {
+      session = { ...revealed, salePending: JSON.parse(String(init?.body)).signature };
+      return Response.json({ session }, { status: 202 });
+    }
+    if (url.endsWith("/submitTransaction")) {
+      sends++;
+      throw new TypeError("Failed to fetch");
+    }
+    return Response.json({});
+  });
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = undefined;
+  host.remove();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+it("recovers a lost send response through the same signature and records only the finalized proceeds", async () => {
+  await reload();
+  expect(sign).not.toHaveBeenCalled();
+  expect(sell()).toBeDefined();
+  await act(async () => {
+    sell()?.click();
+  });
+  expect(sends).toBe(1);
+  const signature = session.salePending;
+  if (!signature) throw new Error("No pending sale");
+  expect(sell()).toBeUndefined();
+  await reload();
+  expect(links()).toContain(`https://explorer.solana.com/tx/${signature}?cluster=devnet`);
+  expect(soldRecord(localStorage, wallet, card.address)).toBeUndefined();
+  session = { ...revealed, state: "sold", sale: { signature, amount: "18700001" } };
+  await reload();
+  expect(host.textContent).toContain("18.700001 USDC");
+  expect(links()).toContain(`https://explorer.solana.com/tx/${payment}?cluster=devnet`);
+  expect(links()).toContain(`https://explorer.solana.com/tx/${signature}?cluster=devnet`);
+  expect(soldRecord(localStorage, wallet, card.address)).toMatchObject({ signature, refund: "18700001" });
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(sends).toBe(1);
+});
+
+it("explains an unsuccessful sale and waits for proof Ana still owns the Card before a retry", async () => {
+  session = { ...revealed, salePending: "5".repeat(88) };
+  await reload();
+  session = revealed;
+  owner = undefined;
+  await reload();
+  expect(sell()).toBeUndefined();
+  expect(host.textContent).toContain("Checking Card ownership");
+  owner = "Ben";
+  await reload();
+  expect(sell()).toBeUndefined();
+  expect(host.textContent).toContain("no longer in this wallet");
+  owner = wallet;
+  await reload();
+  expect(host.textContent).toContain("Sale failed");
+  expect(host.textContent).toContain("still in your wallet");
+  expect(sell()).toBeDefined();
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("keeps the payment receipt and current Buyback Price after Keep without selling", async () => {
+  session = { ...revealed, state: "kept" };
+  await reload();
+  expect(host.textContent).toContain("Buyback Price");
+  expect(host.textContent).toContain("$18.70");
+  expect(host.textContent).toContain("$25.00");
+  expect(links()).toContain(`https://explorer.solana.com/tx/${payment}?cluster=devnet`);
+  expect(sell()).toBeUndefined();
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("shows an estimate without promising a swap and names the irreversible approval", async () => {
+  session = { ...revealed, destination: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" };
+  await reload();
+  expect(host.textContent).toContain("About 1,634,000 BONK");
+  expect(host.textContent).toContain("Selling is final");
+  expect(host.textContent).toContain("Swaps are unavailable");
+  expect(sell()?.textContent).toBe("Sell for USDC");
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("uses the saved destination on return and never suggests selling a finalized Card from another device", async () => {
+  checkoutSecrets.forget(id);
+  session = { ...revealed, state: "sold", sale: { signature: "5".repeat(88), amount: "18700000" } };
+  await reload("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
+  expect(host.textContent).not.toContain("sell the Card from Your Cards");
+  expect(host.querySelector("a[href^='/tokens/']")?.getAttribute("href")).toBe(
+    `/tokens/${NETWORKS.mainnet.usdcMint}`,
+  );
+});

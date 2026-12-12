@@ -36,6 +36,14 @@ describe("reading a Card's sale from its transaction", () => {
     ).toEqual({});
   });
 
+  it("requires explicit success and complete USDC balances before computing proceeds", () => {
+    for (const missing of ["err", "preTokenBalances", "postTokenBalances"]) {
+      const tx = devnetSale() as { meta: Record<string, unknown> };
+      delete tx.meta[missing];
+      expect(saleFromTransaction(tx, DEVNET_USDC), missing).toBeUndefined();
+    }
+  });
+
   it("reads a failed transaction as failed, and an empty answer as not there", () => {
     const tx = devnetSale() as { meta: { err: unknown } };
     tx.meta.err = { InstructionError: [1, "Custom"] };

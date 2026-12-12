@@ -6,6 +6,10 @@ import type { CheckoutCard, PublicSessionView } from "./session";
 /** How a sold checkout ends with no swap to offer, or with the one that ran. */
 export type JourneyEnding = "usdc" | "no-swaps-here" | "swap-checking" | "swapped";
 
+type Payment = { paid?: { amount: bigint; signature: string | null } };
+
+export type SaleReceipt = Payment & { card: CheckoutCard; sale: bigint; saleSignature: string };
+
 /** Every step a Player's own token checkout can show, as data: the screen draws it, the fixtures are literals of it. */
 export type JourneyScreen =
   | { kind: "loading" }
@@ -14,21 +18,16 @@ export type JourneyScreen =
   | { kind: "confirming" }
   | { kind: "opening" }
   | { kind: "reveal"; card: CheckoutCard; buyback: bigint | undefined; canDecide: boolean }
-  | { kind: "selling"; card: CheckoutCard }
+  | { kind: "selling"; card: CheckoutCard; signature: string }
   /** `usdcKept`: she chose to keep the USDC; the swap is still offered. */
-  | { kind: "swap"; card: CheckoutCard; sale: bigint; canDecide: boolean; usdcKept: boolean }
+  | ({ kind: "swap"; canDecide: boolean; usdcKept: boolean } & SaleReceipt)
   | { kind: "swapping"; sale: bigint }
-  | {
+  | ({
       kind: "done";
-      card: CheckoutCard;
-      sale: bigint;
       ending: JourneyEnding;
       swap?: { signature: string; amount: bigint; decimals: number };
-      /** What the Pack cost and its payment, when the purchase names them. */
-      paid?: { amount: bigint; signature: string | null };
-      saleSignature: string;
-    }
-  | { kind: "kept"; card: CheckoutCard };
+    } & SaleReceipt)
+  | ({ kind: "kept"; card: CheckoutCard; buyback?: bigint } & Payment);
 
 export type JourneyInput = {
   session: PublicSessionView | undefined;
@@ -52,7 +51,8 @@ export function journeyScreen({
 }: JourneyInput): JourneyScreen {
   if (failed) return { kind: "failed", message: failed };
   if (!session) return { kind: "loading" };
-  const { card } = session;
+  const { card, pack } = session;
+  const payment = pack?.price ? { paid: { amount: BigInt(pack.price), signature: pack.signature } } : {};
   switch (session.state) {
     case "opened":
       return session.confirming ? { kind: "confirming" } : { kind: "pay" };
@@ -61,24 +61,17 @@ export function journeyScreen({
     case "abandoned":
       return { kind: "failed", message: TIMED_OUT };
     case "kept":
-      return card ? { kind: "kept", card } : { kind: "loading" };
+      return card ? { kind: "kept", card, buyback, ...payment } : { kind: "loading" };
     case "revealed":
       if (!card) return { kind: "loading" };
-      if (session.salePending) return { kind: "selling", card };
+      if (session.salePending) return { kind: "selling", card, signature: session.salePending };
       return { kind: "reveal", card, buyback, canDecide: holdsSecret };
     case "sold": {
       if (!card || !session.sale) return { kind: "loading" };
       const sale = BigInt(session.sale.amount);
       const saleSignature = session.sale.signature;
-      const { pack } = session;
-      const done = (ending: JourneyEnding) => ({
-        kind: "done" as const,
-        card,
-        sale,
-        ending,
-        saleSignature,
-        ...(pack?.price ? { paid: { amount: BigInt(pack.price), signature: pack.signature } } : {}),
-      });
+      const receipt = { card, sale, saleSignature, ...payment };
+      const done = (ending: JourneyEnding) => ({ kind: "done" as const, ending, ...receipt });
       if (session.swap)
         return {
           ...done("swapped"),
@@ -92,7 +85,7 @@ export function journeyScreen({
       if (!swapsLive) return done("no-swaps-here");
       if (session.swapUnverified) return done("swap-checking");
       if (session.swapPending) return { kind: "swapping", sale };
-      return { kind: "swap", card, sale, canDecide: holdsSecret, usdcKept: session.usdcKept === true };
+      return { kind: "swap", ...receipt, canDecide: holdsSecret, usdcKept: session.usdcKept === true };
     }
   }
 }
@@ -108,7 +101,9 @@ export function unfinishedCheckout(s: PublicSessionView): { text: string; href: 
       : s.state === "paid"
         ? "Your Pack is paid for and opening."
         : s.state === "revealed"
-          ? `${s.card?.name ?? "Your Card"} waits: keep it or sell it.`
+          ? s.salePending
+            ? `Checking the sale of ${s.card?.name ?? "your Card"}.`
+            : `${s.card?.name ?? "Your Card"} waits: keep it or sell it.`
           : s.state === "sold" && s.sale
             ? `Sold for ${formatCents(BigInt(s.sale.amount))}: its USDC waits for the swap into your token.`
             : undefined;

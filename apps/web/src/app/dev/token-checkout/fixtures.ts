@@ -81,10 +81,10 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
     worth: WORTH,
     notice: "This checkout was opened on another device. Finish it there, or sell the Card from Your Cards.",
   },
-  selling: { ...base, screen: { kind: "selling", card: CARD } },
+  selling: { ...base, screen: { kind: "selling", card: CARD, signature: RECEIPT.saleSignature } },
   swap: {
     ...base,
-    screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true, usdcKept: false },
+    screen: { kind: "swap", ...RECEIPT, card: CARD, sale: SALE, canDecide: true, usdcKept: false },
     quote: {
       inAmount: SALE,
       outAmount: 163_400_000_000n,
@@ -95,11 +95,11 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
   },
   "swap-no-quote": {
     ...base,
-    screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true, usdcKept: false },
+    screen: { kind: "swap", ...RECEIPT, card: CARD, sale: SALE, canDecide: true, usdcKept: false },
   },
   "swap-usdc-kept": {
     ...base,
-    screen: { kind: "swap", card: CARD, sale: SALE, canDecide: true, usdcKept: true },
+    screen: { kind: "swap", ...RECEIPT, card: CARD, sale: SALE, canDecide: true, usdcKept: true },
   },
   swapping: { ...base, screen: { kind: "swapping", sale: SALE } },
   done: {
@@ -118,5 +118,5 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
     swapsLive: false,
     screen: { kind: "done", card: CARD, sale: SALE, ending: "no-swaps-here", ...RECEIPT },
   },
-  kept: { ...base, screen: { kind: "kept", card: CARD } },
+  kept: { ...base, screen: { kind: "kept", card: CARD, buyback: SALE, paid: RECEIPT.paid } },
 };

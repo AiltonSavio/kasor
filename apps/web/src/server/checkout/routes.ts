@@ -249,14 +249,24 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       const signature = s.pendingSale.signature;
       const judged = await judgeSale(s, purchase, signature);
       if ("amount" in judged) {
-        if (store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
-          s = store.get(s.id) as StoredSession;
+        store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot });
       } else if ("code" in judged || (await saleCannotLand(s.pendingSale))) {
-        if (store.saleNotLanded(s, now())) s = store.get(s.id) as StoredSession;
+        store.saleNotLanded(s, now());
+      } else if (s.pendingSale.validUntil === null && deps.chain) {
+        // The first height read failed. A later height still gives a conservative upper bound.
+        const attempt = await saleAttempt(signature);
+        if (attempt.validUntil !== null) store.saleReported(s, attempt, now());
       }
+      // Another reader may have settled this signature while the chain was answering.
+      s = store.get(s.id) as StoredSession;
     }
     if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
     return { s, app, purchase, state: stateOf(s, purchase) };
+  }
+
+  async function saleAttempt(signature: string): Promise<Pending> {
+    const height = await deps.chain?.blockHeight().catch(() => undefined);
+    return { signature, validUntil: height === undefined ? null : height + BLOCKHASH_LIFE, bytes: null };
   }
 
   /** A reported sale the chain has not shown: true once the attempt rule says it can no longer land. */
@@ -449,9 +459,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       ([owner, change]) => change < 0n && owner !== purchase.wallet,
     );
     if (
-      payers.length === 0 ||
-      payers.some(([owner]) => !deps.buybackPayers.includes(owner)) ||
-      !read.signers.some((signer) => deps.buybackPayers.includes(signer))
+      payers.some(([owner]) => !deps.buybackPayers.includes(owner) || !read.signers.includes(owner)) ||
+      payers.reduce((paid, [, change]) => paid - change, 0n) < amount
     )
       return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only Collector Crypt's buyback may pay for this sale.");
     if (read.blockTime === null)
@@ -697,14 +706,16 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: viewOf(found) });
     if (s.ended) return refuse(ENDED);
     if (state !== "revealed" || !purchase) return refuse(NOT_REVEALED);
+    if (s.kind === "public" && s.pendingSale && s.pendingSale.signature !== signature)
+      return refuse(refusal(409, "SALE_PENDING", "A sale of this Card is on its way."));
     const used = refusal(409, "SALE_USED", "This transaction already ended another checkout.");
     if (store.signatureUsed(signature)) return refuse(used);
     const judged = await judgeSale(s, purchase, signature);
     if ("pending" in judged) {
-      const height = await deps.chain?.blockHeight().catch(() => undefined);
-      const validUntil = height === undefined ? null : height + BLOCKHASH_LIFE;
-      const attempt = { signature, validUntil, bytes: null };
-      if (s.pendingSale?.signature !== signature && !store.saleReported(s, attempt, now()))
+      if (
+        s.pendingSale?.signature !== signature &&
+        !store.saleReported(s, await saleAttempt(signature), now())
+      )
         return reportSold(id, signature, secret);
       return json(202, {
         code: "SALE_PENDING",

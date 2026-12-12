@@ -320,6 +320,63 @@ describe("after the reveal", () => {
     });
   });
 
+  it("survives restart after a lost answer and refuses to replace an unresolved sale", async () => {
+    const { id, secret } = await revealed(null);
+    const path = `/api/checkout/sessions/${id}/sold`;
+    await call("POST", path, { signature: SALE_1, secret });
+    routes = createCheckoutRoutes(depsOf());
+    expect(await read(id)).toMatchObject({ salePending: SALE_1 });
+    const second = await call("POST", path, { signature: "4".repeat(88), secret });
+    expect(second).toMatchObject({ status: 409, body: { code: "SALE_PENDING" } });
+    w.sales.set(SALE_1, sale());
+    routes = createCheckoutRoutes(depsOf());
+    const receipt = {
+      state: "sold",
+      destination: null,
+      wallet: ANA,
+      card: delivered,
+      pack: { price: "25000000", signature: "Pay1" },
+      sale: { signature: SALE_1, amount: "31000000" },
+    };
+    expect(await read(id)).toMatchObject(receipt);
+    expect((await call("POST", path, { signature: SALE_1, secret })).body.session).toMatchObject(receipt);
+    expect((await call("GET", `/api/checkout/sessions?wallet=${ANA}`)).body.sessions).toEqual([]);
+  });
+
+  it("recovers the expiry bound after a block height outage without losing the pending signature", async () => {
+    const { id, secret } = await revealed();
+    const deps = depsOf();
+    routes = createCheckoutRoutes({
+      ...deps,
+      chain: {
+        attempt: async () => "unknown",
+        blockHeight: async () => {
+          throw new Error("offline");
+        },
+      },
+    });
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    routes = createCheckoutRoutes(depsOf());
+    expect(await read(id)).toMatchObject({ salePending: SALE_1 });
+    w.attempts.set(SALE_1, "expired");
+    expect(await read(id)).not.toHaveProperty("salePending");
+    expect(w.asked.at(-1)).toEqual([SALE_1, 1151n]);
+  });
+
+  it("requires the actual USDC payer to sign and cover the full wallet gain", async () => {
+    routes = createCheckoutRoutes({ ...depsOf(), buybackPayers: [CC_PAYER, BEN] });
+    const { id, secret } = await revealed();
+    for (const change of [
+      { [ANA]: 31_000_000n, [BEN]: -31_000_000n, [CC_PAYER]: 0n },
+      { [ANA]: 31_000_000n, [CC_PAYER]: -1n, [BEN]: 0n },
+    ]) {
+      w.sales.set(SALE_1, sale({ usdcChange: change }));
+      expect(
+        await call("POST", `/api/checkout/sessions/${id}/sold`, { secret, signature: SALE_1 }),
+      ).toMatchObject({ status: 400, body: { code: "SALE_NOT_FROM_BUYBACK" } });
+    }
+  });
+
   it("takes a sale only with the secret: anyone can find Ana's checkout by her wallet", async () => {
     const { id } = await revealed();
     const ben = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
