@@ -1027,7 +1027,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
                   phase: "ready",
                   offer: saleOffer({ principal: 13_680_000n, fee: 136_800n }, {
                     price: "73000000",
-                    expiresAt: 0,
+                    expiresAt: Math.floor(Date.now() / 1000) + 600,
                   } as CustodyQuote),
                 }
           }

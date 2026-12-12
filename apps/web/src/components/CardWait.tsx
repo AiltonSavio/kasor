@@ -81,6 +81,7 @@ export function CardWait({
   const ways =
     stuck && onLeave && !actions.length ? [{ label: "Back", onClick: onLeave, link: true }] : actions;
   const placed = phase === "done";
+  const hint = shown.hint ? <p className="card-wait-hint">{shown.hint}</p> : null;
   const column = useRef<HTMLDivElement>(null);
   const ended = phase !== "running";
   useEffect(() => {
@@ -118,7 +119,11 @@ export function CardWait({
           )}
           <ol className="card-wait-dots" aria-label="Steps">
             {shown.dots.map((d, i) => (
-              <li key={shown.dotNames[i]} className={`wait-dot ${d}`}>
+              <li
+                key={shown.dotNames[i]}
+                className={`wait-dot ${d}`}
+                aria-current={d === "now" ? "step" : undefined}
+              >
                 <span className="visually-hidden">
                   {shown.dotNames[i]}:{" "}
                   {d === "done"
@@ -160,10 +165,11 @@ export function CardWait({
               />
             </svg>
           ) : null}
-          <p className="card-wait-line" role="status" aria-live="polite">
-            {shown.line}
-          </p>
-          {shown.hint ? <p className="card-wait-hint">{shown.hint}</p> : null}
+          <div role="status" aria-atomic="true">
+            <p className="card-wait-line">{shown.line}</p>
+            {phase === "running" ? hint : null}
+          </div>
+          {phase !== "running" ? hint : null}
           {phase === "failed" && owedSplit ? <p className="card-wait-split">{owedSplit}</p> : null}
           {placed && figures?.length ? (
             <p className="card-wait-figures">

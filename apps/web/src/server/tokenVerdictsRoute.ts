@@ -1,11 +1,10 @@
 import { isAddress } from "@solana/kit";
 import { fiatCode } from "@/lib/localMoney";
+import { MAX_PREVIEW_DUE } from "@/lib/walletPreview";
 import { type CoinGecko, CoinGeckoUnavailable } from "./coingecko";
 import { createLimiter, limitMessage } from "./limiter";
 import { type Rpc, readVerdicts } from "./tokenVerdicts";
 import { visitorAddress } from "./visitor";
-
-const MAX_DUE = 100_000_000_000n;
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
@@ -32,7 +31,7 @@ export function createVerdictsRoute(deps: {
     const dueText = q.get("due") ?? "";
     const currency = q.get("currency") ? fiatCode(q.get("currency")) : "usd";
     if (!isAddress(wallet)) return reply(400, { error: "That is not a Solana wallet address." });
-    if (!/^\d{1,12}$/.test(dueText) || BigInt(dueText) > MAX_DUE)
+    if (!/^\d{1,12}$/.test(dueText) || BigInt(dueText) > MAX_PREVIEW_DUE)
       return reply(400, { error: "The amount due must be whole USDC base units, at most 100,000 USDC." });
     if (!currency) return reply(400, { error: "That currency is not one CoinGecko prices." });
 

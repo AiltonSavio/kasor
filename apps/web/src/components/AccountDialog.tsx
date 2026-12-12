@@ -55,12 +55,12 @@ export function AccountDialog() {
             blocked={menu.blocked}
             onCopy={copy}
           />
-          <div className={`stat-tile wide account-balance${lastVisit !== undefined ? " refreshing" : ""}`}>
+          <div className={`account-balance${lastVisit !== undefined ? " refreshing" : ""}`}>
             <span className="stat-label">
               USDC balance
               {lastVisit !== undefined ? <span className="stat-refreshing"> · Refreshing</span> : null}
             </span>
-            <span className="stat-value">
+            <span className="stat-value account-value">
               {balance !== undefined ? (
                 <Num value={formatUsdc(balance)} />
               ) : lastVisit !== undefined ? (

@@ -153,6 +153,8 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
     );
     const words = text(html);
     expect(words).toMatch(/Sale price \$73 Loan repayment −\$13\.82 You receive \$59\.18/);
+    expect(html).toContain('dateTime="2026-11-27T17:30:00.000Z"');
+    expect(words).toContain("Offer expires");
     expect(words).toContain("It cannot be undone.");
     const buttons = [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => text(m[1] ?? ""));
     expect(buttons).toContain("Sell and receive $59.18");

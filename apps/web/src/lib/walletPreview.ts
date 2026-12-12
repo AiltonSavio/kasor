@@ -1,6 +1,8 @@
 import type { TokenVerdict } from "@/server/tokenVerdicts";
 import { NETWORKS } from "./config";
 
+export const MAX_PREVIEW_DUE = 100_000_000_000n;
+
 export type PreviewQuote = { spend: string; expected: string; minimum: string };
 
 export function previewAmount(spend: bigint, available: bigint): bigint {

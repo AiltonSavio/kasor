@@ -1853,6 +1853,7 @@ html.dialog-open {
 
 .wallet-name {
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .connect-foot {
@@ -4770,6 +4771,10 @@ body:has(.pinned-bar) {
   }
 }
 
+.dialog:has(.account, .sale-confirm, .tp-unknown) .dialog-title {
+  font: 500 28px / 1.15 var(--font-display);
+}
+
 .account-head {
   display: flex;
   align-items: center;
@@ -4799,12 +4804,25 @@ body:has(.pinned-bar) {
   color: var(--ice);
 }
 
-.stat-tile.wide.account-balance .stat-value {
-  font-size: 40px;
+.account-balance {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+
+.account-balance .account-value {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+  color: var(--brass-pale);
+  font-size: 28px;
 }
 
 /* The last visit's balance, from the device, until this visit's read lands. */
-.stat-tile.wide.account-balance.refreshing .stat-value {
+.account-balance.refreshing .account-value {
   opacity: 0.55;
 }
 
@@ -5733,6 +5751,10 @@ body:has(.pinned-bar) {
   font-size: 18px;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+
+.sale-confirm .actions {
+  padding-top: 6px;
 }
 
 .bet-confirm,
@@ -7805,6 +7827,7 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 .card-wait-beam {
+  max-width: 100%;
   position: absolute;
   left: 50%;
   top: -80px;
@@ -7821,21 +7844,23 @@ html[data-vt="back"]::view-transition-new(root) {
   display: grid;
   justify-items: center;
   width: min(100%, 420px);
-  padding-top: max(9svh, 56px);
+  padding-top: max(5svh, 32px);
   text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.card-wait.running .card-wait-stage {
+  align-self: center;
+  padding-block: 32px;
+}
+
+.card-wait.running .card-wait-column {
+  align-content: safe center;
 }
 
 .card-wait-card {
   position: relative;
   width: min(54vw, 230px, 34svh);
-  animation: wait-rise var(--dur-travel) var(--ease-move) both;
-}
-
-@keyframes wait-rise {
-  from {
-    opacity: 0;
-    transform: translateY(28px) scale(0.94);
-  }
 }
 
 .card-wait-card::after {
@@ -7924,16 +7949,6 @@ html[data-vt="back"]::view-transition-new(root) {
 
 .card-wait-plate.engraved {
   visibility: visible;
-  animation: plate-engrave 520ms var(--ease-out) both;
-}
-
-@keyframes plate-engrave {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
 }
 
 .card-wait-dots {
@@ -7943,6 +7958,14 @@ html[data-vt="back"]::view-transition-new(root) {
   margin: 18px 0 6px;
   padding: 0;
   list-style: none;
+}
+
+.card-wait.running .card-wait-plate {
+  display: none;
+}
+
+.card-wait.running .card-wait-dots {
+  margin-top: 40px;
 }
 
 .card-wait-dots::before {
@@ -8063,7 +8086,6 @@ html[data-vt="back"]::view-transition-new(root) {
 
 .card-wait:is(.done, .failed) .card-wait-card {
   width: min(40vw, 170px, 20svh);
-  transition: width var(--dur-base) var(--ease-out);
 }
 
 .card-wait-actions .btn.text {
@@ -8072,9 +8094,8 @@ html[data-vt="back"]::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card-wait-card,
-  .card-wait-plate.engraved {
-    animation: content-in 120ms var(--ease-out) both;
+  .card-wait {
+    animation: none;
   }
 
   .card-wait-card::after,
@@ -11853,8 +11874,22 @@ body.borrow-arrived .card-wait .card-wait-card {
   font-variant-numeric: tabular-nums;
 }
 
+.tp-unknown {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  color: var(--error);
+}
+
+.tp-unknown svg {
+  flex: none;
+  color: var(--brass-pale);
+}
+
 .tp-rows {
   display: grid;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -11868,15 +11903,36 @@ body.borrow-arrived .card-wait .card-wait-card {
   row-gap: 2px;
   width: 100%;
   min-height: 60px;
-  padding: 10px 4px;
-  border: 0;
-  border-bottom: 1px solid var(--hairline);
-  border-radius: 0;
-  background: transparent;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-button);
+  background: var(--glass);
   color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+button.tp-row {
+  grid-template-columns: 36px minmax(0, 1fr) auto 18px;
+}
+
+button.tp-row::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+button.tp-row:is(:active, [aria-busy="true"]) {
+  border-color: var(--brass-pale);
+}
+
+button.tp-row:is(:active, [aria-busy="true"])::after {
+  border-color: var(--brass-pale);
+  background: var(--brass-pale);
+  box-shadow: inset 0 0 0 3px var(--glass);
 }
 
 .tp-row:active:not(:disabled) {
@@ -11893,6 +11949,7 @@ body.borrow-arrived .card-wait .card-wait-card {
 }
 
 .tp-row.off {
+  border-color: var(--hairline);
   cursor: default;
 }
 
@@ -11920,6 +11977,8 @@ body.borrow-arrived .card-wait .card-wait-card {
 }
 
 .tp-held {
+  max-width: 30vw;
+  overflow-wrap: anywhere;
   justify-items: end;
   font-variant-numeric: tabular-nums;
 }

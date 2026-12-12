@@ -428,7 +428,19 @@ function SheetBody({
     case "unknown":
       return (
         <>
-          <p className="error" role="alert">
+          <p className="tp-unknown" role="alert">
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 6v6l4 2" />
+            </svg>
             {state.words}
           </p>
           <div className="actions">

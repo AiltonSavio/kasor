@@ -25,5 +25,5 @@ export function walletRows(input: {
 
 export function connectSheet(rows: WalletRow[]): { noWalletFound: boolean; tall: boolean } {
   const wallets = rows.filter((r) => r.kind !== "demo");
-  return { noWalletFound: wallets.length === 0, tall: wallets.length > 0 };
+  return { noWalletFound: wallets.length === 0, tall: wallets.length > 1 };
 }
