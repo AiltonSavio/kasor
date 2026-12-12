@@ -1,0 +1,63 @@
+// Point the isolated local origin at the same initially absent fixture file.
+import assert from "node:assert/strict";
+import { approveFixture } from "./creator-fixture.mjs";
+import { openTab, startChromium, STORIES_SEEN } from "./cdp.mjs";
+
+const base = process.env.BASE_URL;
+assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
+
+const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const browsers = [];
+async function visitor(width, height) {
+  const browser = await startChromium({ name: "creator-access" });
+  browsers.push(browser);
+  const tab = await openTab(browser.cdpUrl, "about:blank");
+  const seed = crypto.getRandomValues(new Uint8Array(32));
+
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    mobile: width < 500,
+    deviceScaleFactor: 1,
+  });
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `if(location.origin===${JSON.stringify(base)} && top===window){
+    ${STORIES_SEEN}
+    localStorage.setItem("kasor:wallet","demo");
+    localStorage.setItem("kasor:demo-wallet",'${JSON.stringify([...seed])}');
+  }`,
+  });
+  await tab.send("Page.navigate", { url: base + "/token-pack/preview" });
+  assert(await tab.waitFor("!!" + tab.button("My Token Packs"), 30000));
+  await tab.js('document.querySelector("[name=mint]").focus()');
+  await tab.send("Input.insertText", { text: mint });
+  return {
+    seed,
+    async check(label) {
+      const button = tab.button("Verify access");
+      assert(await tab.waitFor("!!" + button, 5000), JSON.stringify(await tab.read()).slice(-500));
+      await tab.js(button + ".click()");
+      assert(
+        await tab.waitFor(`document.body.innerText.includes(${JSON.stringify(label)})`, 60000),
+        JSON.stringify(await tab.read()).slice(-500),
+      );
+      assert(await tab.js("document.documentElement.scrollWidth <= innerWidth"));
+      console.log("PASS", width, height, label);
+    },
+  };
+}
+try {
+  const ben = await visitor(1440, 900);
+  const ana = await visitor(390, 844);
+  const revoke = await approveFixture(base, mint, ben.seed);
+  try {
+    await ben.check("Management access verified");
+    await ana.check("This wallet cannot manage");
+  } finally {
+    revoke();
+  }
+  await ben.check("Verification unavailable");
+  await (await visitor(360, 640)).check("Verification unavailable");
+} finally {
+  for (const browser of browsers) browser.stop();
+}

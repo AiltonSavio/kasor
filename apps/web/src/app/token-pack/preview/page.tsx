@@ -7,7 +7,7 @@ import { Button } from "@/components/Button";
 import { CopyButton } from "@/components/developers/CopyButton";
 import { PackFace } from "@/components/PackArt";
 import { Rip3D } from "@/components/rip3d/Rip3D";
-import { Creator, MyPages } from "@/components/tokens/Creator";
+import { Creator, MyPages, VerifyCreator } from "@/components/tokens/Creator";
 import { useWallet } from "@/components/WalletContext";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { appearanceRead, type TokenAppearance } from "@/lib/data/appearance";
@@ -34,6 +34,7 @@ export default function Preview() {
       setOwner(undefined);
     }
   }, [mint, owner, wallet]);
+  const [candidate, setCandidate] = useState("");
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [invalid, setInvalid] = useState(false);
@@ -58,7 +59,8 @@ export default function Preview() {
               disabled={!ready}
               name="mint"
               maxLength={64}
-              onChange={() => {
+              onChange={(event) => {
+                setCandidate(event.target.value.trim());
                 setMint("");
                 setInvalid(false);
               }}
@@ -69,6 +71,7 @@ export default function Preview() {
           </Button>
           {invalid && <p role="alert">Enter a valid Solana address.</p>}
         </form>
+        {isAddress(candidate) && <VerifyCreator key={candidate + wallet?.address} mint={candidate} />}
         <MyPages
           key={wallet?.address}
           open={(page) => {

@@ -1,6 +1,9 @@
 import { generateKeyPairSync, sign } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { getBase58Decoder } from "@solana/kit";
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import { openCheckoutStore } from "@/server/checkout/store";
 import { openCommunity } from "@/server/tokenPack/community";
 
@@ -23,18 +26,37 @@ const draft = {
   social: "https://example.com",
   prefer: "",
 };
-function fixture() {
+const dir = mkdtempSync(join(tmpdir(), "creator-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+function fixture(onEligibility?: () => void) {
   let now = Date.UTC(2026, 11, 12);
   const store = openCheckoutStore({ file: ":memory:", network: "devnet" });
   const delivered = new Set<string>();
   const reserved = new Map<string, number>();
   let eligible = ["pokemon_25"];
+  const authorityFile = join(dir, crypto.randomUUID());
+  const grant = {
+    origin: "https://kasor.test",
+    network: "devnet",
+    mint: draft.mint,
+    wallet: address(ben),
+    issued: now,
+    expires: now + 7200000,
+    decision: crypto.randomUUID(),
+    status: "approved",
+  };
+  const review = (...rows: object[]) => writeFileSync(authorityFile, JSON.stringify(rows));
+  review(grant);
   const service = openCommunity({
+    authorityFile,
     origin: "https://kasor.test",
     file: ":memory:",
     network: "devnet",
     now: () => now,
-    eligible: async () => eligible,
+    eligible: async () => {
+      onEligibility?.();
+      return eligible;
+    },
     store,
     delivered: (id) =>
       delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
@@ -55,6 +77,8 @@ function fixture() {
     };
   }
   return {
+    grant,
+    review,
     post,
     signed,
     act: async (input: object, who = ben) => post(await signed(input, who)),
@@ -268,4 +292,72 @@ it("credits the UTC reservation day even when binding occurs after midnight", as
     const { rows } = await (await act({ action: "report", id, from: day, to: day })).json();
     expect(rows[0].packs).toBe(day === "2026-12-11" ? 1 : 0);
   }
+});
+
+it("requires independent approval for the exact mint even with a valid signature", async () => {
+  const { act } = fixture();
+  expect((await act({ action: "publish", draft }, ana)).status).toBe(403);
+  expect((await act({ action: "save", draft: { ...draft, mint: address(ben) } })).status).toBe(403);
+  expect((await act({ action: "verify", mint: draft.mint })).status).toBe(200);
+});
+
+it("suspends live revisions, refuses conflicting reviews and never transfers private results", async () => {
+  const { act, review, grant, service, post, signed } = fixture();
+  const { id } = await (await act({ action: "publish", draft })).json();
+  const stale = await signed({ action: "unpublish", id, revision: 1 });
+  const next = { ...grant, wallet: address(ana), decision: crypto.randomUUID() };
+  review(grant, next);
+  expect(service.published(id)).toBeUndefined();
+  for (const who of [ana, ben])
+    expect((await act({ action: "verify", mint: draft.mint }, who)).status).toBe(403);
+  review(next);
+  expect((await post(stale)).status).toBe(403);
+  for (const action of ["save", "publish", "unpublish"]) {
+    for (const who of [ana, ben])
+      expect((await act({ action, id, revision: 1, draft }, who)).status).toBe(403);
+  }
+  const query = { action: "report", id, from: "2026-12-12", to: "2026-12-12" };
+  expect((await act(query, ana)).status).toBe(403);
+  expect((await act(query)).status).toBe(200);
+  expect((await act({ action: "verify", mint: draft.mint }, ana)).status).toBe(200);
+  review({ ...grant, decision: crypto.randomUUID() });
+  expect((await post(stale)).status).toBe(403);
+  expect(service.published(id)).toBeUndefined();
+});
+
+it("checks authority again after waiting for Pack availability", async () => {
+  const { review, act } = fixture(() => review());
+  expect((await act({ action: "publish", draft })).status).toBe(403);
+});
+
+it("rejects stale, suspended, wrong-site and wrong-network evidence and two simultaneous claimants", async () => {
+  const { review, grant, act, post, signed } = fixture();
+  for (const change of [
+    { status: "suspended" },
+    { network: "mainnet" },
+    { origin: "https://elsewhere.test" },
+    { issued: grant.issued + 1 },
+    { expires: grant.issued },
+    { expires: grant.issued + 86400001 },
+    { decision: "-".repeat(36) },
+  ]) {
+    review({ ...grant, ...change });
+    expect((await act({ action: "verify", mint: draft.mint })).status).toBe(403);
+  }
+  review(grant);
+  const claim = { action: "verify", mint: draft.mint };
+  const request = await signed(claim);
+  expect(request.message.split("\n").slice(1, 6)).toEqual([
+    grant.origin,
+    "devnet",
+    grant.wallet,
+    "verify",
+    "new",
+  ]);
+  expect(request.message.split("\n")).toContain(draft.mint);
+  const results = await Promise.all([post(request), post(request), act(claim, ana)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 403, 403]);
+  const stale = await signed(claim);
+  review({ ...grant, issued: grant.issued - 1 });
+  expect((await post(stale)).status).toBe(403);
 });

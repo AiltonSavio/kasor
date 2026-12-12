@@ -31,9 +31,11 @@ export async function signedAction<T>(
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(payload)));
   const hex = Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join("");
   const lines = message.split("\n");
+  const mint = input.mint ?? (input.draft as { mint?: string } | undefined)?.mint;
   if (
-    lines.length !== 9 ||
-    lines[0] !== "Kasor Token Pack" ||
+    (mint !== undefined && lines[7] !== mint) ||
+    lines.length !== 10 ||
+    lines[0] !== "Kasor Token Pack v2" ||
     lines[1] !== window.location.origin ||
     lines[2] !== NETWORK ||
     lines[3] !== wallet.address ||

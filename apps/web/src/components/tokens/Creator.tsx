@@ -37,6 +37,32 @@ function useCreator() {
   return { busy, run, wallet, message, setMessage };
 }
 
+export function VerifyCreator({ mint }: { mint: string }) {
+  const { busy, run, message, setMessage, wallet } = useCreator();
+  return (
+    <div className="creator-tools">
+      <Button
+        size="small"
+        disabled={busy}
+        onClick={() =>
+          run({ action: "verify", mint }, () =>
+            setMessage(
+              "Management access verified for this mint. Open Preview Pack, then Edit page. Each change requires a fresh check.",
+            ),
+          )
+        }
+      >
+        {wallet ? "Verify access" : "Connect to verify access"}
+      </Button>
+      <p role="status">
+        {busy
+          ? "Checking project approval. Sign the request in your wallet…"
+          : message || "Creators need project approval for this exact mint. Anyone can preview."}
+      </p>
+    </div>
+  );
+}
+
 export function MyPages({ open }: { open: (page: Owned) => void }) {
   const { busy, run, wallet, message } = useCreator();
   const list = usePageList(wallet?.address);
@@ -160,9 +186,7 @@ export function Creator({
   return (
     <section className="creator-tools">
       <h3>Community page</h3>
-      <p>
-        Sign with your wallet to manage this page. Anyone can create one. This does not verify the issuer.
-      </p>
+      <p>Only the approved project wallet can save or publish. Sign each change to confirm access.</p>
       {error && <p role="alert">{error.message}</p>}
       {data?.packs.map((p) => (
         <label key={p.code} className="creator-pack">

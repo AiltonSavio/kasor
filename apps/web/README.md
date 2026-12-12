@@ -603,3 +603,49 @@ Set `PHONE_CDP` to the local DevTools URL and `SITE_PORT` to that spare port. Th
 with a throwaway demo owner on both devices and taps the embedded link on the phone. Paid
 mode uses a separate desktop demo buyer. The script checks all five visits on the private report
 before any purchase. Allow the one-minute request window to clear between runs on a shared IP.
+
+### Who may manage a mint
+
+Ben can preview any mint. To manage one, he asks the Kasor operator for review, pastes
+the exact mint at `/token-pack/preview`, and chooses Verify access. Each save, publish
+and reset (Unpublish) needs its own signature. Verification grants no session or ownership.
+The v2 one-use challenge names the configured origin, network, wallet, action, page,
+payload digest, mint, two-minute expiry and nonce. The origin pins the nonce to the
+review decision and its exact validity window. Renewing approval invalidates outstanding
+requests. A wallet signature, token balance, symbol, metadata, old page, historic signer,
+mint authority or launchpad role alone has no weight.
+
+1. The operator independently locates the exact Solana contract on CoinGecko and archives
+   its pre-existing official homepage and GitHub project links. Check both histories
+   predate the request and identify this project and mint. Never use applicant-supplied
+   links as the anchor. For devnet use a controlled test fixture only.
+2. Issue a random UUID v4 decision and an expiry within 24 hours. Require identical
+   UTF-8 text `Kasor manage <origin> <network> <mint> <wallet> <decision> <issued> <expires>`
+   at DNS TXT `_kasor-verify.<official domain>` and in `.kasor/verify.txt` on the official
+   repository's default branch. Times are Unix milliseconds. Check two independent DNS
+   resolvers and the merged commit. Archive the answers, commit, listing, reviewer, time
+   and outcome privately outside the deployment. No public evidence or issuer badge.
+3. Only approve an unambiguous match naming one signing wallet. Missing channels, a
+   launchpad-controlled project without independent evidence, revoked control, a multisig
+   without an explicit delegated signer, or a contested takeover stays automatic.
+   On dispute or transfer immediately suspend the row, retire its decision in the private
+   ledger and investigate both channels from scratch. Never restore retired decisions.
+   The successor needs a new decision and gets no previous owner's drafts or results.
+4. On the single Node origin set `TOKEN_PACK_AUTHORITY_FILE` to a private, operator-owned
+   JSON array outside the checkout. Atomically rename a new file into place after review.
+   Each row has `origin` (exact TOKEN_PACK_ORIGIN), `network`, `mint`, `wallet`, `decision`,
+   `issued`, `expires`, and `status` (`approved` or `suspended`). Use one row per network
+   and mint. Missing, conflicting or expired approval stops management and hides revisions
+   published under it. For uninterrupted renewal recheck both statements with new times
+   before expiry and retain the decision only for continuous control. Changes outside
+   Kasor take effect when recorded here or on expiry. Never roll this file back with a backup.
+   Earlier independent links retain their original attribution. The original owner can
+   still sign to read their own drafts and private results unless blocked. The automatic
+   mint page and paid checkout recovery work independently of this file.
+
+For a repeatable local proof start an isolated devnet server with CHECKOUT_DB_FILE,
+TOKEN_PACK_ORIGIN=http://127.0.0.1:3212 and TOKEN_PACK_AUTHORITY_FILE pointing to an
+absent file in a fresh private directory. From apps/web use that same file variable and
+`BASE_URL=http://127.0.0.1:3212 node scripts/check-creator-access.mjs`. The community
+runner above also requires that variable. Both create a throwaway approval exclusively
+and remove it on completion. This simulates operator review and uses real message signatures.

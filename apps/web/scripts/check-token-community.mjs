@@ -1,5 +1,6 @@
 // A local devnet server with an isolated CHECKOUT_DB_FILE and CoinGecko configured.
 // Creates a throwaway owner, publishes, tests clean visits and unpublishes. Set BUY_DEVNET=1 to buy and Keep one Pack.
+import { approveFixture } from "./creator-fixture.mjs";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { createServer } from "node:http";
@@ -53,8 +54,9 @@ const expectPage = async (t, expression, timeout = 45000) => {
 
 const creator = await startChromium({ name: "creator" });
 const site = createServer();
-let member;
+let member, revoke;
 try {
+  revoke = await approveFixture(base, mint, Uint8Array.from(JSON.parse(seed)));
   const tab = await openTab(creator.cdpUrl, "about:blank");
   const { js, send, button } = tab;
   const click = async (label) => {
@@ -282,6 +284,7 @@ try {
   await tab.close();
 } finally {
   creator.stop();
+  revoke?.();
   member?.stop();
   site.close();
 }
