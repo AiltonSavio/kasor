@@ -1,0 +1,196 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { TokenFindView } from "@/components/tokens/TokenFindView";
+import { TokenPacksView } from "@/components/tokens/TokenPacksView";
+import { tokenPath } from "@/lib/routes";
+import type { FindReport, TokenPacksReport } from "@/lib/tokenPack/token";
+import { filterRows, packFilters } from "@/lib/tokenPack/view";
+
+// Ana opened the link a friend shared for FROG. Three Packs: the $25 Pokémon Pack can be swapped in full, the $50
+// Pokémon Pack's largest pulls can't, and the $50 One Piece Pack is empty in a tier.
+const FROG = "FRoG5kJpPq8pump111111111111111111111111111";
+const ATTRIBUTION = {
+  text: "Powered by CoinGecko API",
+  url: "https://www.coingecko.com/en/api?utm_source=kasor&utm_medium=referral",
+};
+const pokemon = { id: "pokemon", label: "Pokémon" };
+const onepiece = { id: "onepiece", label: "One Piece" };
+
+const REPORT: TokenPacksReport = {
+  token: { network: "mainnet", mint: FROG, name: "Frog", symbol: "FROG", decimals: 6 },
+  priceUsd: 0.001,
+  checkedAt: Date.parse("2026-12-11T12:00:00Z"),
+  swapsLive: false,
+  packs: [
+    {
+      code: "pokemon_25",
+      name: "Pokémon Pack",
+      franchise: pokemon,
+      price: 25,
+      eligibility: {
+        state: "available",
+        reason: "Every pull's sale, up to $510, can be swapped into FROG now.",
+      },
+    },
+    {
+      code: "pokemon_50",
+      name: "Pokémon Pack",
+      franchise: pokemon,
+      price: 50,
+      eligibility: {
+        state: "limited",
+        reason:
+          "A pull that sells for over $170 can't be swapped into FROG now (up to 0.5% of pulls): you would keep that Card, or sell it for USDC.",
+        unquotable: { aboveUsdc: "170000000", chance: 0.005 },
+      },
+    },
+    {
+      code: "onepiece_50",
+      name: "One Piece Pack",
+      franchise: onepiece,
+      price: 50,
+      eligibility: {
+        state: "unavailable",
+        reason: "One of this Pack's tiers is empty, so it can't be opened now.",
+      },
+    },
+  ],
+  attribution: ATTRIBUTION,
+};
+
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ");
+
+const packs = (report = REPORT, filter = {}) =>
+  renderToStaticMarkup(
+    <TokenPacksView
+      report={report}
+      filter={filter}
+      onFilter={() => undefined}
+      onRefresh={() => undefined}
+      shareUrl={`https://devnet.kasor.app${tokenPath(FROG)}`}
+    />,
+  );
+
+describe("the filters", () => {
+  it("offer each franchise and price the Packs have, in order", () => {
+    expect(packFilters(REPORT.packs)).toEqual({ franchises: [pokemon, onepiece], prices: [25, 50] });
+  });
+
+  it("keep the Packs of the chosen franchise and price", () => {
+    expect(filterRows(REPORT.packs, { franchise: "pokemon" }).map((p) => p.code)).toEqual([
+      "pokemon_25",
+      "pokemon_50",
+    ]);
+    expect(filterRows(REPORT.packs, { price: 50 }).map((p) => p.code)).toEqual(["pokemon_50", "onepiece_50"]);
+    expect(filterRows(REPORT.packs, { franchise: "pokemon", price: 50 }).map((p) => p.code)).toEqual([
+      "pokemon_50",
+    ]);
+  });
+});
+
+describe("the Packs for FROG", () => {
+  it("names the token by its network and full mint, and the link to share keeps the mint", () => {
+    const t = text(packs());
+    expect(t).toContain("Frog");
+    expect(t).toContain("FROG");
+    expect(t).toContain("Solana");
+    expect(t).toContain(FROG);
+    expect(packs()).toContain(`value="https://devnet.kasor.app/tokens/${FROG}"`);
+  });
+
+  it("tells what Ana receives apart from what she pays with", () => {
+    const t = text(packs());
+    expect(t).toContain("You receive FROG");
+    expect(t).toContain("You pay in USDC or a token you hold, chosen when you pay");
+  });
+
+  it("shows each Pack's state and its reason", () => {
+    const t = text(packs());
+    expect(t).toMatch(/Pokémon Pack \$25 Available Every pull's sale, up to \$510/);
+    expect(t).toMatch(/Pokémon Pack \$50 Limited A pull that sells for over \$170/);
+    expect(t).toMatch(/One Piece Pack \$50 Unavailable One of this Pack's tiers is empty/);
+  });
+
+  it("lists only the chosen franchise's Packs", () => {
+    const t = text(packs(REPORT, { franchise: "onepiece" }));
+    expect(t).toContain("One Piece Pack");
+    expect(t).not.toContain("Every pull's sale");
+  });
+
+  it("says on devnet that the routes are mainnet's and nothing is swapped", () => {
+    expect(text(packs())).toContain(
+      "Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped.",
+    );
+    expect(text(packs({ ...REPORT, swapsLive: true }))).not.toContain("On devnet");
+  });
+
+  it("puts the token's own problem above the Packs", () => {
+    const t = text(
+      packs({ ...REPORT, problem: "Its market opened 27 hours ago: too new to trust its price." }),
+    );
+    expect(t.indexOf("too new to trust")).toBeLessThan(t.indexOf("Pokémon Pack"));
+  });
+
+  it("credits CoinGecko with its link", () => {
+    expect(packs()).toContain(`href="${ATTRIBUTION.url.replace(/&/g, "&amp;")}"`);
+  });
+});
+
+describe("finding a token", () => {
+  const REPORT_FOUND: FindReport = {
+    query: "bonk",
+    tokens: [
+      {
+        chain: "Solana",
+        mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+        name: "Bonk",
+        symbol: "Bonk",
+        liquidityUsd: 1_000_000,
+        supported: true,
+        listed: true,
+      },
+      {
+        chain: "BNB Chain",
+        mint: "0xa697e272a73744b343528c3bc4702f2565b2f422",
+        name: "Bonk",
+        symbol: "Bonk",
+        liquidityUsd: 5_000,
+        supported: false,
+        listed: true,
+        reason: "This Bonk is on BNB Chain. Kasor sends Solana tokens only.",
+      },
+    ],
+    attribution: ATTRIBUTION,
+  };
+  const find = (report: FindReport | undefined) =>
+    renderToStaticMarkup(<TokenFindView query="bonk" report={report} onQuery={() => undefined} />);
+
+  it("links a Solana match to its Packs by full mint, showing the mint", () => {
+    const html = find(REPORT_FOUND);
+    expect(html).toContain(`href="/tokens/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"`);
+    expect(text(html)).toContain("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
+  });
+
+  it("marks a token CoinGecko lists as a coin", () => {
+    expect(text(find(REPORT_FOUND))).toContain("Listed on CoinGecko");
+    const unlisted = { ...REPORT_FOUND, tokens: REPORT_FOUND.tokens.map((t) => ({ ...t, listed: false })) };
+    expect(text(find(unlisted))).not.toContain("Listed on CoinGecko");
+  });
+
+  it("shows a same-named token on another network with its reason and no link", () => {
+    const html = find(REPORT_FOUND);
+    expect(text(html)).toContain("This Bonk is on BNB Chain. Kasor sends Solana tokens only.");
+    expect(html).not.toContain(`href="/tokens/0xa697e272a73744b343528c3bc4702f2565b2f422"`);
+  });
+
+  it("says why nothing was found", () => {
+    const t = text(find({ ...REPORT_FOUND, tokens: [], note: 'CoinGecko finds no token named "bonk".' }));
+    expect(t).toContain('CoinGecko finds no token named "bonk".');
+  });
+});

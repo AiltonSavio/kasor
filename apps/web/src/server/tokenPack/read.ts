@@ -1,0 +1,231 @@
+// What the token screens read: a token by its mint, tokens by name or ticker, and the Packs a Player could open for a
+// token, each judged by `packEligibility`.
+
+import { isAddress } from "@solana/kit";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import type { Network } from "@/lib/config";
+import type { Pack } from "@/lib/packs";
+import type {
+  FindReport,
+  FoundToken,
+  PackEligibility,
+  TokenIdentity,
+  TokenPacksReport,
+} from "@/lib/tokenPack/token";
+import { swapsOn } from "@/lib/tokenSwap";
+import { isEstablished, type SafetyCheck, WSOL_MINT } from "@/lib/tokenVerdict";
+import type { CoinGecko } from "../coingecko";
+import { stockIsCurrent } from "../packSplit/pricing";
+import type { StockSource } from "../stockSource";
+import {
+  packEligibility,
+  type RouteReach,
+  saleSizes,
+  type TokenFacts,
+  tokenProblem,
+  USDC_MINT,
+} from "./eligibility";
+
+export type TokenPackDeps = {
+  coingecko: CoinGecko;
+  routes: (mint: string, sizes: readonly bigint[]) => Promise<RouteReach>;
+  packs: () => Promise<Pack[]>;
+  /** The Packs' stock readings, and where to ask for one to be read again. */
+  stock: () => Promise<StockSource>;
+  network: Network;
+  now?: () => number;
+};
+
+const MIN_WORDS = 2;
+
+/** CoinGecko's network ids, as a Player names them. */
+const CHAINS: Record<string, string> = {
+  solana: "Solana",
+  eth: "Ethereum",
+  bsc: "BNB Chain",
+  base: "Base",
+  arbitrum: "Arbitrum",
+  polygon_pos: "Polygon",
+  avax: "Avalanche",
+  optimism: "Optimism",
+  ton: "TON",
+  tron: "TRON",
+  sui: "Sui",
+};
+const chainName = (network: string) => CHAINS[network] ?? network;
+
+/** A Solana token CoinGecko prices, or undefined when it lists no market at that address. */
+export async function readIdentity(
+  mint: string,
+  deps: Pick<TokenPackDeps, "coingecko">,
+): Promise<TokenIdentity | undefined> {
+  return (await readFacts(mint, deps))?.identity;
+}
+
+async function readFacts(mint: string, deps: Pick<TokenPackDeps, "coingecko">) {
+  const read = await deps.coingecko.market(mint);
+  if (!read) return undefined;
+  const { market, readAt } = read;
+  if (market.decimals === undefined) return undefined;
+  const symbol = market.symbol || (mint === WSOL_MINT ? "SOL" : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
+  const identity: TokenIdentity = {
+    network: "mainnet",
+    mint,
+    name: market.name || symbol,
+    symbol,
+    ...(market.image ? { image: market.image } : {}),
+    decimals: market.decimals,
+  };
+  return { identity, market, readAt };
+}
+
+export async function findTokens(query: string, deps: Pick<TokenPackDeps, "coingecko">): Promise<FindReport> {
+  const words = query.trim();
+  const report = (tokens: FoundToken[], note?: string): FindReport => ({
+    query: words,
+    tokens,
+    ...(note ? { note } : {}),
+    attribution: ATTRIBUTION,
+  });
+  if (isAddress(words)) {
+    const facts = await readFacts(words, deps);
+    if (!facts)
+      return report(
+        [],
+        "CoinGecko lists no Solana token at this address. Check you copied the token's mint, not a wallet or a pool.",
+      );
+    const { identity, market } = facts;
+    return report([
+      {
+        chain: chainName("solana"),
+        mint: identity.mint,
+        name: identity.name,
+        symbol: identity.symbol,
+        ...(identity.image ? { image: identity.image } : {}),
+        liquidityUsd: market.reserveUsd,
+        listed: market.listed ?? false,
+        supported: true,
+      },
+    ]);
+  }
+  if (words.length < MIN_WORDS) return report([], "Type at least two letters, or paste a mint.");
+  const found = await deps.coingecko.search(words);
+  const tokens = found
+    .map((t): FoundToken => {
+      const supported = t.network === "solana";
+      return {
+        chain: chainName(t.network),
+        mint: t.address,
+        name: t.name,
+        symbol: t.symbol,
+        ...(t.image ? { image: t.image } : {}),
+        liquidityUsd: t.liquidityUsd,
+        listed: t.listed,
+        supported,
+        ...(supported
+          ? {}
+          : { reason: `This ${t.symbol} is on ${chainName(t.network)}. Kasor sends Solana tokens only.` }),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.supported) - Number(a.supported) ||
+        Number(b.listed) - Number(a.listed) ||
+        b.liquidityUsd - a.liquidityUsd,
+    );
+  return report(tokens, tokens.length === 0 ? `CoinGecko finds no token named "${words}".` : undefined);
+}
+
+async function safetyOf(mint: string, coingecko: CoinGecko): Promise<SafetyCheck | undefined> {
+  if (mint === USDC_MINT || isEstablished(mint)) return undefined;
+  try {
+    return (await coingecko.safety(mint)) ?? "missing";
+  } catch {
+    return "unread";
+  }
+}
+
+/** Every Pack judged for the token, or undefined when CoinGecko lists no market for the mint. */
+export async function readTokenPacks(
+  mint: string,
+  deps: TokenPackDeps,
+): Promise<TokenPacksReport | undefined> {
+  const now = deps.now ?? Date.now;
+  const [facts, usdc, packs, stock] = await Promise.all([
+    readFacts(mint, deps),
+    deps.coingecko.usdcPrice("usd"),
+    deps.packs(),
+    deps.stock(),
+  ]);
+  if (!facts) return undefined;
+  const { identity, market, readAt } = facts;
+  const token: TokenFacts = {
+    ...identity,
+    market: {
+      priceUsd: market.priceUsd,
+      ...(market.volume24hUsd === undefined ? {} : { volume24hUsd: market.volume24hUsd }),
+      readAt,
+    },
+    safety: await safetyOf(mint, deps.coingecko),
+  };
+  const problem = tokenProblem(token, now());
+  const needsRoutes = !problem && mint !== USDC_MINT;
+  const reach: RouteReach = needsRoutes
+    ? await deps.routes(mint, packs.flatMap(saleSizes))
+    : { kind: "checked", at: readAt, upTo: 0n };
+  for (const pack of packs) {
+    const reading = stock.stock(pack.code);
+    if (!reading || !stockIsCurrent(pack, reading)) stock.stale(pack.code);
+  }
+  const judgedAt = now();
+  return {
+    token: identity,
+    priceUsd: market.priceUsd,
+    checkedAt: reach.kind === "checked" ? Math.min(readAt, reach.at) : readAt,
+    ...(problem ? { problem } : {}),
+    swapsLive: swapsOn(deps.network),
+    packs: packs.map((pack) => ({
+      code: pack.code,
+      name: pack.name,
+      franchise: { id: pack.category.id, label: pack.category.label },
+      price: pack.price,
+      eligibility: packEligibility({
+        token,
+        pack,
+        stock: stock.stock(pack.code),
+        reach,
+        usdcUsd: usdc.usd,
+        now: judgedAt,
+      }),
+    })),
+    attribution: ATTRIBUTION,
+  };
+}
+
+/** One Pack's verdict for a token, as a purchase asks it before it reserves the Pack. */
+export async function judgeTokenPack(
+  mint: string,
+  code: string,
+  deps: TokenPackDeps,
+): Promise<PackEligibility> {
+  const report = await readTokenPacks(mint, deps);
+  if (!report) return { state: "unavailable", reason: "CoinGecko lists no Solana token at this address." };
+  return (
+    report.packs.find((p) => p.code === code)?.eligibility ?? {
+      state: "unavailable",
+      reason: "This Pack is not on sale now.",
+    }
+  );
+}
+
+/** The Packs that can be opened for the token now, Available or Limited, from one report. */
+export async function openPackCodes(mint: string, deps: TokenPackDeps): Promise<string[]> {
+  const report = await readTokenPacks(mint, deps);
+  return report?.packs.filter((p) => p.eligibility.state !== "unavailable").map((p) => p.code) ?? [];
+}
+
+/** Whether any Pack can be opened for the token now, Available or Limited. */
+export async function anyOpen(mint: string, deps: TokenPackDeps): Promise<boolean> {
+  const report = await readTokenPacks(mint, deps);
+  return !!report?.packs.some((p) => p.eligibility.state !== "unavailable");
+}

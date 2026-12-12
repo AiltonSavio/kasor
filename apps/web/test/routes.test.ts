@@ -8,6 +8,8 @@ import {
   packPath,
   parseRoute,
   splitPackPath,
+  TOKENS,
+  tokenPath,
 } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
@@ -33,6 +35,15 @@ describe("the app's addresses", () => {
     expect(packOrPumpPath("pokemon_25")).toBe("/packs/pokemon_25/pack-or-pump");
     expect(parseRoute(packOrPumpPath("pokemon_25"))).toEqual({ name: "pack-or-pump", code: "pokemon_25" });
     expect(tabOf(packOrPumpPath("pokemon_25"))).toBe("packs");
+  });
+
+  it("gives a token's Packs a screen named by its full mint, under the Packs tab, so a copied link opens the same token", () => {
+    const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    expect(tokenPath(mint)).toBe(`/tokens/${mint}`);
+    expect(parseRoute(`${tokenPath(mint)}?q=x`)).toEqual({ name: "token", mint });
+    expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
+    expect(tabOf(tokenPath(mint))).toBe("packs");
+    expect(tabOf(TOKENS)).toBe("packs");
   });
 
   it("gives each market its own screen under Predictions, so a reload or a shared link opens it (ticket 99)", () => {
