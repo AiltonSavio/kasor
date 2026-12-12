@@ -140,6 +140,39 @@ try {
   await send("Fetch.disable");
   console.log("PASS unavailable Pack explained and publication blocked");
   await reopen();
+  member = await startChromium({ name: "community", args: [WITH_MOUSE] });
+  const discovery = async (phase, customized) => {
+    for (const [width, height] of [[360, 640], [390, 844], [1440, 900]]) {
+      const reader = await openTab(member.cdpUrl, "about:blank");
+      await reader.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+      await reader.send("Page.navigate", { url: base + "/" });
+      await expectPage(reader, 'document.body.innerText.includes("No trends to show") || document.body.innerText.includes("Trending on Solana")');
+      assert.doesNotMatch((await reader.read()).text, /Predictions|Rip · \$/i);
+      await reader.js(`{
+        const data = new DataTransfer();
+        data.setData("text/plain", "${mint}");
+        document.querySelector("input[type=search]").dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+        );
+      }`);
+      await expectPage(reader, 'document.querySelector("a.rip")');
+      assert.equal(await reader.js("location.href"), base + "/?token=" + mint);
+      const text = (await reader.read()).text;
+      assert.match(text, /Rip · \$[0-9]/);
+      assert.doesNotMatch(text, /Predictions|Borrow|Rip Again/i);
+      assert.equal(text.includes("River Club"), customized);
+      const split = `document.querySelector('a[href*="/split?"]')`;
+      // Split has a separate eligibility request after the priced Rip is ready.
+      if (customized) await expectPage(reader, split);
+      else assert.equal(await reader.js("!!" + split), false);
+      const promoted = await reader.js(`[...document.links].map(a => new URL(a.href).searchParams.get("token")).filter(Boolean)`);
+      assert(promoted.every((address) => address === mint), "unrelated mint link");
+      assert(await reader.js("document.documentElement.scrollWidth <= innerWidth + 1"));
+      await reader.close();
+      console.log("PASS discovery", phase, width);
+    }
+  };
+  if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("automatic", false);
   await click("Publish");
   await click("Copy button");
   const html = await js("window.copied");
@@ -152,7 +185,6 @@ try {
     res.end(html);
   });
   await new Promise((resolve) => site.listen(sitePort, "127.0.0.1", resolve));
-  member = await startChromium({ name: "community", args: [WITH_MOUSE] });
   const host = `http://127.0.0.1:${site.address().port}`;
   assert.equal(href, base + "/?token=" + mint);
   const current = async () => (await fetch(base + "/api/checkout/pages?mint=" + mint)).json();
@@ -299,6 +331,7 @@ try {
       const enabled = await current();
       assert.equal(enabled.revision, ++revision);
       assert.deepEqual(enabled.draft.actions, { split: true, borrow: false, ripAgain: false });
+      await discovery("Split only", true);
       for (const [width,height] of [[360,640],[390,844],[1440,900]]) {
         const reader = await openTab(member.cdpUrl, "about:blank");
         await reader.send("Emulation.setDeviceMetricsOverride", {width,height,mobile:width<500,deviceScaleFactor:1});
@@ -366,6 +399,7 @@ try {
     await expectPage(tab, 'document.body.innerText.includes("Page unpublished")');
   }
   assert.equal((await fetch(base + "/api/checkout/pages?mint=" + mint)).status, 404);
+  if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("reset", false);
   const fallback = await openTab(member.cdpUrl, legacy);
   await expectPage(fallback, 'document.querySelector("a.rip") && !document.querySelector(".community-head")');
   assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);

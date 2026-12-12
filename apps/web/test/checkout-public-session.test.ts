@@ -10,6 +10,7 @@ import { saleFromTransaction } from "@/server/checkout/sale";
 import { openCheckoutStore } from "@/server/checkout/store";
 import type { SwapAttempt } from "@/server/checkout/swapAttempt";
 import compressed from "./fixtures/cnft-delivery-devnet.json";
+import { address, ana, draft, fixture } from "./helpers/tokenCreator";
 
 const T0 = 1_800_000_000_000;
 const ANA = "8xAnA1111111111111111111111111111111111111";
@@ -696,4 +697,70 @@ it("a reserved payment finishes through reset and the same receipt survives Keep
   expect(await read(id)).toMatchObject({ state: "revealed", card: delivered });
   await call("POST", `/api/checkout/sessions/${id}/keep`, { secret: body.secret });
   expect(await read(id)).toMatchObject({ state: "kept", pack: { signature: "Pay" }, card: delivered });
+});
+
+it("recovers a paid button Purchase after a signed edit and reset, crediting only the original report", async () => {
+  const creator = fixture();
+  const wallet = address(ana);
+  const { id: page } = await (await creator.act({ action: "publish", draft })).json();
+  w.now = creator.now;
+  w.offered.set(draft.mint, draft.packs);
+  routes = createCheckoutRoutes({
+    ...depsOf(),
+    store: creator.store,
+    customized: (mint) => !!creator.service.current(mint),
+    published: (id) => {
+      const current = creator.service.published(id);
+      if (current)
+        return { revision: current.revision, mint: current.draft.mint, packs: current.draft.packs };
+    },
+  });
+  const open = () => call("POST", "/api/checkout/sessions", { wallet, page, source: "button", revision: 1 });
+  const start = await open();
+  expect(start.status).toBe(201);
+  const id = String(start.body.session.id);
+  expect(await reserve(id, "pokemon_25", "p1", { wallet })).toBeUndefined();
+  const paid = purchase({ wallet, payment: "paid", hold: "used", signature: "Pay1" });
+  w.purchases.set("p1", paid);
+  expect(await read(id)).toMatchObject({ state: "paid", wallet, source: "button" });
+
+  const edit = { action: "publish", id: page, revision: 1, draft: { ...draft, title: "River Club" } };
+  expect((await creator.act(edit)).status).toBe(200);
+  expect((await open()).status).toBe(409);
+  expect((await creator.act({ action: "unpublish", id: page, revision: 2 })).status).toBe(200);
+  expect((await routes.beforeReserve(id, "pokemon_25", wallet))?.code).toBe("PAGE_CHANGED");
+  const recover = { action: "recover", id };
+  expect((await creator.act(recover)).status).toBe(403);
+  const { secret } = await (await creator.act(recover, ana)).json();
+  w.purchases.set("p1", { ...paid, card: delivered, delivered: true });
+  creator.delivered.add("p1");
+  expect(await read(id)).toMatchObject({ state: "revealed", card: delivered });
+  const path = `/api/checkout/sessions/${id}/sold`;
+  const proof = sale({
+    signers: [CC_PAYER, wallet],
+    instructions: [{ program: CORE, accounts: [CARD, wallet] }],
+    usdcChange: { [wallet]: 31_000_000n, [CC_PAYER]: -31_000_000n },
+    blockTime: w.now / 1000 + 60,
+  });
+  w.sales.set(SALE_1, proof);
+  expect((await call("POST", path, { signature: SALE_1, secret: start.body.secret })).body.code).toBe(
+    "WRONG_SECRET",
+  );
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await call("POST", path, { signature: SALE_1, secret });
+    expect(result.body.session).toMatchObject({
+      state: "sold",
+      wallet,
+      destination: draft.mint,
+      source: "button",
+      pack: { price: "25000000", signature: "Pay1" },
+      sale: { signature: SALE_1, amount: "31000000" },
+    });
+  }
+  const report = { action: "report", id: page, from: "2026-12-12", to: "2026-12-12" };
+  expect((await creator.act(report, ana)).status).toBe(403);
+  const { rows } = await (await creator.act(report)).json();
+  expect(rows[0]).toMatchObject({ packs: 1, buyers: 1, volume: "25000000", sales: "31000000", converted: 0 });
+  expect(rows[1]).toMatchObject({ packs: 0 });
+  expect(rows[2]).toMatchObject({ packs: 1, sales: "31000000" });
 });
