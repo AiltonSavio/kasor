@@ -65,6 +65,7 @@ const STEP_OF: Record<JourneyScreen["kind"], number> = {
   loading: 0,
   failed: 0,
   pay: 0,
+  confirming: 0,
   opening: 1,
   reveal: 1,
   kept: 1,
@@ -230,6 +231,16 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
         </>
       );
     }
+    case "confirming":
+      return (
+        <header className="tc-head">
+          <h1 className="tc-title">Confirming your payment</h1>
+          <p className="tc-note" aria-live="polite">
+            Your payment is signed and confirming. Your Pack opens here once it is in; it is never charged
+            twice.
+          </p>
+        </header>
+      );
     case "opening":
       return (
         <header className="tc-head">

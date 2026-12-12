@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PublicSessionView } from "@/lib/checkout/session";
-import { type JourneyInput, journeyScreen } from "@/lib/checkout/tokenJourney";
+import { type JourneyInput, journeyScreen, unfinishedCheckout } from "@/lib/checkout/tokenJourney";
 
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const ANA = "8xAnA1111111111111111111111111111111111111";
@@ -40,6 +40,11 @@ describe("which step of Ana's token checkout shows", () => {
   it("shows the Pack to pay for while nothing is paid, and the opening once the payment is in", () => {
     expect(journeyScreen(input())).toEqual({ kind: "pay" });
     expect(journeyScreen(input({ session: session({ state: "paid" }) }))).toEqual({ kind: "opening" });
+  });
+
+  it("never offers the payment again while one she signed is confirming", () => {
+    const paying = session({ state: "opened", confirming: { code: "pokemon_25" } });
+    expect(journeyScreen(input({ session: paying }))).toEqual({ kind: "confirming" });
   });
 
   it("offers Keep and Sell on her revealed Card, with its Buyback Price", () => {
@@ -115,5 +120,32 @@ describe("which step of Ana's token checkout shows", () => {
     expect(journeyScreen(input({ session: session({ state: "abandoned" }) }))).toMatchObject({
       kind: "failed",
     });
+  });
+});
+
+describe("Ana's unfinished checkouts on Your Cards", () => {
+  it("says what each waits for and links back into it on its own Pack's page", () => {
+    const pack = { code: "pokemon_25", price: "25000000", signature: "Pay1" };
+    expect(unfinishedCheckout(session({ state: "paid", pack }))).toEqual({
+      text: "Your Pack is paid for and opening.",
+      href: `/tokens/${BONK}/buy/pokemon_25?session=${"a".repeat(32)}`,
+    });
+    expect(unfinishedCheckout(session({ state: "opened", confirming: { code: "pokemon_25" } }))?.text).toBe(
+      "Your payment for a Pack is confirming.",
+    );
+    expect(unfinishedCheckout(session({ state: "revealed", card: CARD, pack }))?.text).toBe(
+      "Glimmer Otter PSA 9 waits: keep it or sell it.",
+    );
+    expect(unfinishedCheckout(sold())?.text).toBe(
+      "Sold for $31.00: its USDC waits for the swap into your token.",
+    );
+  });
+
+  it("links a USDC checkout through mainnet USDC's page, and skips one with no Pack bound", () => {
+    const pack = { code: "pokemon_25", price: "25000000", signature: "Pay1" };
+    expect(unfinishedCheckout(session({ state: "paid", destination: null, pack }))?.href).toContain(
+      "/tokens/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/buy/",
+    );
+    expect(unfinishedCheckout(session({ state: "paid" }))).toBeUndefined();
   });
 });

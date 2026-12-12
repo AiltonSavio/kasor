@@ -373,6 +373,9 @@ describe("Ana finds her checkout again by her wallet", () => {
     // The sold one waits for its swap into FROG on a network where swaps run; on devnet it is finished.
     expect(list.body.sessions.map((s) => (s as { id: string }).id)).toEqual([onItsWay.id, paying.id]);
     expect(list.body.sessions[0]).not.toHaveProperty("secret");
+    // Her payment is signed and confirming: the checkout names its Pack, so no screen offers to pay again.
+    expect(list.body.sessions[0]).toMatchObject({ state: "opened", confirming: { code: "pokemon_25" } });
+    expect(list.body.sessions[1]).not.toHaveProperty("confirming");
     expect(unpaid.id).not.toBe(paying.id);
   });
 

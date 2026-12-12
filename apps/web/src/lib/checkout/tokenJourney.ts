@@ -1,3 +1,6 @@
+import { NETWORKS } from "../config";
+import { formatCents } from "../money";
+import { tokenBuyPath } from "../routes";
 import type { CheckoutCard, PublicSessionView } from "./session";
 
 /** How a sold checkout ends with no swap to offer, or with the one that ran. */
@@ -8,6 +11,7 @@ export type JourneyScreen =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
   | { kind: "pay" }
+  | { kind: "confirming" }
   | { kind: "opening" }
   | { kind: "reveal"; card: CheckoutCard; buyback: bigint | undefined; canDecide: boolean }
   | { kind: "selling"; card: CheckoutCard }
@@ -50,7 +54,7 @@ export function journeyScreen({
   const { card } = session;
   switch (session.state) {
     case "opened":
-      return { kind: "pay" };
+      return session.confirming ? { kind: "confirming" } : { kind: "pay" };
     case "paid":
       return { kind: "opening" };
     case "abandoned":
@@ -90,4 +94,22 @@ export function journeyScreen({
       return { kind: "swap", card, sale, canDecide: holdsSecret };
     }
   }
+}
+
+/** One unfinished checkout on Your Cards: what it waits for, and the way back into it. */
+export function unfinishedCheckout(s: PublicSessionView): { text: string; href: string } | undefined {
+  const code = s.pack?.code ?? s.confirming?.code;
+  if (!code) return undefined;
+  const href = `${tokenBuyPath(s.destination ?? NETWORKS.mainnet.usdcMint, code)}?session=${s.id}`;
+  const text =
+    s.state === "opened"
+      ? "Your payment for a Pack is confirming."
+      : s.state === "paid"
+        ? "Your Pack is paid for and opening."
+        : s.state === "revealed"
+          ? `${s.card?.name ?? "Your Card"} waits: keep it or sell it.`
+          : s.state === "sold" && s.sale
+            ? `Sold for ${formatCents(BigInt(s.sale.amount))}: its USDC waits for the swap into your token.`
+            : undefined;
+  return text ? { text, href } : undefined;
 }

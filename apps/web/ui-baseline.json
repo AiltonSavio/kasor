@@ -184,6 +184,11 @@
       "name": "token-checkout-kept",
       "path": "/dev/token-checkout/kept",
       "waitFor": ".tc"
+    },
+    {
+      "name": "token-checkout-confirming",
+      "path": "/dev/token-checkout/confirming",
+      "waitFor": ".tc"
     }
   ]
 }

@@ -38,6 +38,7 @@ import { SiteHeader } from "./SiteHeader";
 import { SoldRow } from "./SoldRow";
 import { SplitSeats } from "./SplitSeats";
 import { Tile } from "./Tile";
+import { UnfinishedCheckouts } from "./tokens/UnfinishedCheckouts";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 import { YoursList } from "./YoursList";
@@ -436,6 +437,7 @@ export function CardsScreen() {
       <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
         {owner && <SplitSeats owner={owner} />}
+        {wallet && <UnfinishedCheckouts wallet={wallet.address} />}
         {wallet && (
           <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={claim.refresh} />
         )}

@@ -48,9 +48,13 @@ export const tokenCheckoutRead = (id: string | undefined) =>
     retry: notRefused,
   });
 
-/** A token checkout that moves on its own: its Pack opening, its sale or its swap confirming. */
+/** A token checkout that moves on its own: its payment confirming, its Pack opening, its sale or its swap confirming. */
 export const tokenCheckoutSettling = (s: PublicSessionView | undefined): boolean =>
-  s !== undefined && (s.state === "paid" || s.salePending !== undefined || s.swapPending !== undefined);
+  s !== undefined &&
+  (s.state === "paid" ||
+    s.confirming !== undefined ||
+    s.salePending !== undefined ||
+    s.swapPending !== undefined);
 
 /** The checkouts a wallet paid a Pack in and has not finished: the way back to one from another visit. */
 export const tokenCheckoutsOfRead = (wallet: string | undefined) =>

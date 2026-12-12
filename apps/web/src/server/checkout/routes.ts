@@ -344,7 +344,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
 
   /** What Ana's screen and her recovery list read of her own checkout: never its secret. */
   function publicView(loaded: Loaded & { s: PublicSession }): PublicSessionView {
-    const { s, state } = loaded;
+    const { s, state, purchase } = loaded;
+    const confirming =
+      state === "opened" && purchase?.payment === "accepted" && purchase.packType
+        ? { confirming: { code: purchase.packType } }
+        : {};
     const { wallet: _paidBy, continuedIn: _never, ...paid } = paidPart(loaded);
     return {
       id: s.id,
@@ -355,6 +359,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       source: s.source,
       packs: s.packs,
       ...paid,
+      ...confirming,
       ...(s.pendingSwap ? { swapPending: s.pendingSwap.signature } : {}),
       ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
     };

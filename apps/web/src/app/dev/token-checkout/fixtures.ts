@@ -70,6 +70,7 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
   pay: base,
   "pay-connect": { ...base, walletName: undefined, balance: undefined },
   opening: { ...base, screen: { kind: "opening" } },
+  confirming: { ...base, screen: { kind: "confirming" } },
   reveal: {
     ...base,
     screen: { kind: "reveal", card: CARD, buyback: SALE, canDecide: true },
