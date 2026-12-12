@@ -144,3 +144,28 @@ it("moves a neighboring slab into the center with the arrow keys and keeps a sin
     root.unmount();
   }
 });
+
+it("chooses a Card in a modal and returns to the fan", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    flushSync(() =>
+      root.render(<YoursCollection rows={[longRow, eligible]} now={now} limits={SPEC_LIMITS} />),
+    );
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Choose a Card"]');
+    expect(trigger?.getAttribute("aria-haspopup")).toBe("dialog");
+    flushSync(() => trigger?.click());
+    const dialog = host.querySelector<HTMLDialogElement>("dialog");
+    expect(dialog?.open).toBe(true);
+    const options = dialog?.querySelectorAll<HTMLButtonElement>(".fan-choice");
+    expect(options).toHaveLength(2);
+    expect(options?.[0]?.getAttribute("aria-current")).toBe("true");
+    flushSync(() => options?.[1]?.click());
+    expect(dialog?.open).toBe(false);
+    expect(host.querySelector(".collection-fan a")?.getAttribute("href")).toBe(`/cards/${eligible.card}`);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

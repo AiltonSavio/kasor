@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type PointerEvent, useRef } from "react";
+import { type PointerEvent, useRef, useState } from "react";
 import { WINDOW_SECS } from "@/lib/config";
 import { formatCountdown } from "@/lib/live";
 import { formatOwed, formatUsdc } from "@/lib/money";
@@ -10,6 +10,7 @@ import { preloadCard } from "@/lib/preload";
 import { cardPath } from "@/lib/routes";
 import { Button } from "./Button";
 import { Countdown } from "./Countdown";
+import { Dialog } from "./Dialog";
 import { GlowSlab } from "./GlowSlab";
 import { MarketLogo } from "./MarketLogo";
 import { Pill } from "./Pill";
@@ -106,6 +107,7 @@ type Props = {
   move: (step: number) => void;
 };
 export function CardFan({ cards, index, now, choose, move }: Props) {
+  const [picking, setPicking] = useState(false);
   const viewer = useViewer();
   const active = cards[index];
   const preload = usePreload(
@@ -161,13 +163,33 @@ export function CardFan({ cards, index, now, choose, move }: Props) {
             variant="quiet"
             aria-label="Previous Card"
             onClick={() => move(-1)}
-          />
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <polyline
+                points="15 6 9 12 15 18"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </Button>
           <Button
             className="fan-step fan-next"
             variant="quiet"
             aria-label="Next Card"
             onClick={() => move(1)}
-          />
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <polyline
+                points="9 6 15 12 9 18"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </Button>
           <div className="fan-dots">
             {Array.from({ length: dots }, (_, i) => i).map((position) => (
               <span
@@ -188,7 +210,14 @@ export function CardFan({ cards, index, now, choose, move }: Props) {
               }}
             />
           </div>
-          <label className="fan-nav">
+          <Button
+            variant="quiet"
+            className="fan-nav"
+            aria-label="Choose a Card"
+            aria-haspopup="dialog"
+            aria-expanded={picking}
+            onClick={() => setPicking(true)}
+          >
             <svg
               aria-hidden="true"
               width="24"
@@ -202,21 +231,52 @@ export function CardFan({ cards, index, now, choose, move }: Props) {
                 [2, 14].map((y) => <rect key={x * 100 + y} x={x} y={y} width="8" height="8" rx="1.6" />),
               )}
             </svg>
-            <select aria-label="Choose a Card" value={active.card} onChange={(e) => choose(e.target.value)}>
-              {cards.map((row, i) => (
-                <option key={row.card} value={row.card}>
-                  {i + 1}. {row.name} ·{" "}
-                  {row.kind === "perp"
-                    ? "On a perp"
-                    : row.kind === "bet"
-                      ? "On a prediction market"
-                      : row.owed !== undefined
-                        ? "On loan"
-                        : "Borrow"}
-                </option>
-              ))}
-            </select>
-          </label>
+          </Button>
+          <Dialog title="Choose a Card" open={picking} onClose={() => setPicking(false)}>
+            {picking && (
+              <div className="fan-choices">
+                {cards.map((row) => (
+                  <Button
+                    variant="quiet"
+                    className="fan-choice"
+                    key={row.card}
+                    aria-current={row.card === active.card}
+                    onClick={() => {
+                      choose(row.card);
+                      setPicking(false);
+                    }}
+                  >
+                    <span aria-hidden="true">
+                      <GlowSlab card={row.card} name={row.name} url={row.imageUrl} />
+                    </span>
+                    <span>
+                      {row.name}
+                      <small>
+                        {row.kind === "perp"
+                          ? `${row.market} · ${positionWord(row.side, row.leverage)}`
+                          : row.kind === "bet"
+                            ? `${row.outcome.label} · ${row.question}`
+                            : row.owed !== undefined
+                              ? "On loan"
+                              : "Available to borrow"}
+                      </small>
+                    </span>
+                    {row.card === active.card && (
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path
+                          d="m5 12 4 4 10-10"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </Dialog>
         </>
       )}
     </section>

@@ -200,7 +200,9 @@
   background: #ffcb6f;
   transform: scale(1.27);
 }
-.fan-nav {
+.collection-fan .fan-nav {
+  padding: 0;
+  min-height: 44px;
   position: absolute;
   right: -8px;
   top: calc(var(--height) + var(--space));
@@ -210,8 +212,7 @@
   height: 44px;
   color: var(--gold);
 }
-.fan-dots input,
-.fan-nav select {
+.fan-dots input {
   margin: 0;
   position: absolute;
   inset: 0;
@@ -220,8 +221,7 @@
   opacity: 0;
   cursor: pointer;
 }
-.fan-dots:focus-within,
-.fan-nav:focus-within {
+.fan-dots:focus-within {
   outline: 2px solid var(--gold);
 }
 .collection-fan .yours-name {
@@ -291,4 +291,69 @@
 .collection .yours-thumb :is(.slab, .slab-empty) {
   aspect-ratio: 2 / 3;
   object-fit: contain;
+}
+
+.fan-step svg {
+  display: none;
+}
+@media (min-width: 601px), (hover: hover) and (pointer: fine) {
+  .collection-fan .fan-prev {
+    justify-content: flex-start;
+  }
+  .collection-fan .fan-next {
+    justify-content: flex-end;
+  }
+  .fan-step svg {
+    display: block;
+    width: 44px;
+    height: 44px;
+    padding: 8px;
+    margin: 0 6px;
+    color: var(--gold);
+    background: #101419eb;
+    border: 1px solid #ffda8a66;
+    border-radius: 50%;
+  }
+  .fan-step:is(:hover, :focus-visible) svg {
+    background: var(--gold);
+    color: var(--ground);
+  }
+}
+.fan-choices {
+  display: grid;
+  gap: 8px;
+}
+.fan-choices .fan-choice {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 22px;
+  gap: 14px;
+  padding: 10px 14px;
+  background: var(--charcoal);
+  color: var(--ivory);
+  text-align: left;
+  border: 1px solid transparent;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.fan-choice :is(.glow-slab, .slab-wrap, .slab, .slab-empty) {
+  width: 44px;
+  height: 68px;
+  object-fit: contain;
+}
+.fan-choice small {
+  display: block;
+  color: var(--steel);
+  font-weight: 400;
+  font-size: 14px;
+  margin-top: 5px;
+}
+.fan-choices .fan-choice[aria-current="true"] {
+  background: #251f15;
+  border-color: var(--gold);
+  color: var(--gold);
+}
+@media (hover: hover) {
+  .fan-choices .fan-choice:hover {
+    border-color: var(--gold);
+  }
 }
