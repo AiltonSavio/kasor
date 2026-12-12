@@ -75,6 +75,7 @@ let ben: KeyPairSigner;
 let routes: ReturnType<typeof createCheckoutRoutes>;
 
 const swaps = (): CheckoutSwaps => ({
+  balance: async () => SALE_USDC,
   issue: async (input) => {
     w.issued.push(input);
     return {
@@ -83,6 +84,7 @@ const swaps = (): CheckoutSwaps => ({
       outAmount: 41_000n,
       minOut: 40_000n,
       impact: 0.004,
+      feeLamports: 12500,
     };
   },
   send: async (bytes) => {
@@ -225,6 +227,7 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
       minOut: "40000",
       validUntil: "1000",
       impact: 0.004,
+      feeLamports: 12500,
       // 100 blocks are left on the quote's blockhash, about 0.4 s each.
       validForSecs: 40,
     });
@@ -306,6 +309,27 @@ describe("settling the swap from the finalized chain", () => {
     expect(await read(id)).toHaveProperty("swapPending");
   });
 
+  it("recovers an unanswered swap across restarts without issuing a second conversion", async () => {
+    const { id, secret } = await sold();
+    const signature = await sent(id, secret);
+    const sale = (await read(id)).sale;
+    routes = routesWith({ swaps: swaps() });
+    expect(await read(id)).toMatchObject({ sale, swapPending: signature });
+    expect((await quote(id, secret)).body.code).toBe("SWAP_PENDING");
+    expect(w.issued).toHaveLength(1);
+    expect(new Set(w.sent).size).toBe(1);
+
+    w.attempts.set(signature, "landed");
+    w.swaps.set(signature, proof());
+    const receipt = { sale, swap: { signature, mint: FROG, amount: "41200", decimals: 6 } };
+    expect(await read(id)).toMatchObject(receipt);
+    routes = routesWith({ swaps: swaps() });
+    expect(await read(id)).toMatchObject(receipt);
+    expect((await quote(id, secret)).body.code).toBe("SWAPPED");
+    expect(w.issued).toHaveLength(1);
+    expect(new Set(w.sent).size).toBe(1);
+  });
+
   it("forgets a swap the chain refused or let expire, keeps the sale, and quotes afresh", async () => {
     for (const outcome of ["refused", "expired"] as const) {
       routes = routesWith({ swaps: swaps(), file: `${outcome}.sqlite` });
@@ -377,4 +401,17 @@ describe("settling the swap from the finalized chain", () => {
     const after = await call(routes, "POST", `/api/checkout/sessions/${id}/keep-usdc`, { secret });
     expect(after).toMatchObject({ status: 409, body: { code: "SWAPPED" } });
   });
+});
+
+it("keeps the sale and issues no transaction if the Player has already spent part of its USDC", async () => {
+  routes = routesWith({ swaps: { ...swaps(), balance: async () => SALE_USDC - 1n } });
+  const { id, secret } = await sold();
+  expect((await quote(id, secret)).body.code).toBe("SALE_FUNDS_SHORT");
+  expect(w.issued).toHaveLength(0);
+  expect((await read(id)).state).toBe("sold");
+});
+it("limits the swap quote to a minute even with a later block expiry", async () => {
+  const { id, secret } = await sold();
+  w.height = 500n;
+  expect((await quote(id, secret)).body.quote?.validForSecs).toBe(60);
 });

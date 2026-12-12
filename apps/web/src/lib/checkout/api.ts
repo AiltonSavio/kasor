@@ -76,8 +76,8 @@ export type IssuedSwap = {
     minOut: bigint;
     validUntil: bigint;
     impact: number;
-    /** About how long the quote can still be sent, when Kasor could read the chain's height. */
-    validForSecs?: number;
+    feeLamports: number;
+    validForSecs: number;
   };
   session: PublicSessionView;
 };
@@ -106,8 +106,12 @@ const publicOf = (a: PublicAnswer): PublicSessionView => {
 /** A Player's own checkout for a token (ADR 0016): every change she makes carries the secret it was opened with. */
 export const tokenCheckoutApi = {
   /** Opens her checkout: the secret is handed out this once and only this device keeps it. */
-  open: async (query: { wallet: string; destination: string | null }) => {
-    const a = await publicCall("", { ...query, source: "direct" });
+  open: async (
+    query:
+      | { wallet: string; destination: string | null }
+      | { wallet: string; page: string; source: "button" | "page"; revision: number },
+  ) => {
+    const a = await publicCall("", "page" in query ? query : { ...query, source: "direct" });
     const session = publicOf(a);
     if (!a.secret) throw refused(a);
     return { session, secret: a.secret };
@@ -139,7 +143,8 @@ export const tokenCheckoutApi = {
         minOut: BigInt(q.minOut ?? 0),
         validUntil: BigInt(q.validUntil ?? 0),
         impact: Number(q.impact ?? 0),
-        ...(q.validForSecs === undefined ? {} : { validForSecs: Number(q.validForSecs) }),
+        validForSecs: Number(q.validForSecs ?? 0),
+        feeLamports: Number(q.feeLamports),
       },
       session,
     };

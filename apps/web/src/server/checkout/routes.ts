@@ -92,6 +92,7 @@ export type CheckoutDeps = {
    * public session opens (ADR 0016).
    */
   tokenPacks?: (destination: string | null) => Promise<string[]>;
+  published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
   /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
   swaps?: CheckoutSwaps;
   /** Where a signed transaction stands, read through the SDK's attempt rule; swaps need it. */
@@ -106,9 +107,11 @@ export type ChainAttempts = {
 
 /** The swap of a sale's USDC into a token, as the server issues, sends and settles it (ADR 0016). */
 export type CheckoutSwaps = {
+  balance: (wallet: string) => Promise<bigint>;
   /** A swap of exactly `usdc` into `mint` for `wallet` to sign, with its quote and its last valid block height. */
   issue(input: { wallet: string; mint: string; usdc: bigint }): Promise<{
     transaction: Uint8Array;
+    feeLamports: number;
     validUntil: bigint;
     outAmount: bigint;
     minOut: bigint;
@@ -537,7 +540,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   /** Ana's own checkout for a token: her wallet, the token and the Packs offered for it now are fixed at opening. */
   async function openPublic(body: Record<string, unknown>): Promise<Response> {
     if (!deps.tokenPacks) return refuse(CHECKOUT_OFF);
-    const { destination, wallet } = body;
+    const { wallet } = body;
+    const page = typeof body.page === "string" ? deps.published?.(body.page) : undefined;
+    if ("page" in body && (!page || body.revision !== page.revision || "destination" in body))
+      return refuse(pageChanged);
+    const destination = page?.mint ?? body.destination;
     if (destination !== null && (typeof destination !== "string" || !WALLET.test(destination)))
       return refuse(refusal(400, "BAD_DESTINATION", "destination must be a token's mint, or null for USDC."));
     if (typeof wallet !== "string" || !WALLET.test(wallet)) return refuse(BAD_WALLET);
@@ -547,11 +554,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       );
     const source = body.source ?? "direct";
     // A page or its button opens a session through the page, which names its own token and Packs.
-    if (source !== "direct") return refuse(refusal(400, "BAD_SOURCE", "Only a direct checkout opens here."));
-    const token = destination === mint ? null : destination;
+    if (page ? source !== "button" && source !== "page" : source !== "direct")
+      return refuse(refusal(400, "BAD_SOURCE", "Only a direct checkout opens here."));
+    const token = destination === mint || destination === NETWORKS.mainnet.usdcMint ? null : destination;
     let packs: string[];
     try {
       packs = await deps.tokenPacks(token);
+      if (page) packs = packs.filter((code) => page.packs.includes(code));
     } catch {
       return refuse(PRICES_OFF);
     }
@@ -559,7 +568,15 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refuse(refusal(409, "NO_PACKS", "No Pack can be bought for this token right now."));
     const secret = randomBytes(32).toString("hex");
     const s = store.openPublic(
-      { id: deps.newId(), wallet, destination: token, source, packs, secretHash: sha256(secret) },
+      {
+        id: deps.newId(),
+        wallet,
+        destination: token,
+        source: source as PublicSession["source"],
+        page: page ? { id: String(body.page), revision: page.revision } : undefined,
+        packs,
+        secretHash: sha256(secret),
+      },
       now(),
     );
     const loaded = await load(s.id);
@@ -625,6 +642,19 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const { s, swaps, chain } = found;
     if (s.pendingSwap) return refuse(SWAP_PENDING);
     const usdc = s.saleAmount;
+    const funds = await swaps.balance(s.wallet).catch(() => undefined);
+    if (funds === undefined)
+      return refuse(
+        refusal(503, "BALANCE_UNAVAILABLE", "Could not check the USDC in your wallet. Try again."),
+      );
+    if (funds < usdc)
+      return refuse(
+        refusal(
+          409,
+          "SALE_FUNDS_SHORT",
+          "Your wallet no longer holds the full sale amount. No swap was made.",
+        ),
+      );
     // The token must still be one Kasor sells Packs for: a token that lost its market is not bought with the sale.
     let offered: string[];
     try {
@@ -665,7 +695,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         minOut: issued.minOut.toString(),
         validUntil: issued.validUntil.toString(),
         impact: issued.impact,
-        ...(height === undefined ? {} : { validForSecs: secondsOfBlocks(issued.validUntil - height) }),
+        feeLamports: issued.feeLamports,
+        validForSecs: height === undefined ? 60 : Math.min(60, secondsOfBlocks(issued.validUntil - height)),
       },
       session: viewOf(await reload(id)),
     });
@@ -702,7 +733,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         refusal(503, "CHAIN_UNREACHABLE", "The chain can't be read right now. Try again in a moment."),
       );
     }
-    if (height > issued.validUntil)
+    if (height > issued.validUntil || now() - issued.issuedAt >= 60000)
       return refuse(refusal(409, "SWAP_EXPIRED", "This quote has expired. Ask for a fresh one."));
     if (store.signatureUsed(proof.signature))
       return refuse(refusal(409, "SWAP_USED", "This transaction is another checkout's."));
@@ -936,6 +967,19 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { receipt: receipt(await reloadApp(id)) });
   }
 
+  const pageChanged = refusal(
+    409,
+    "PAGE_CHANGED",
+    "This community page changed or is unavailable. Open its link again.",
+  );
+  const stillPublished = (s: StoredSession) => {
+    if (s.kind === "app" || !s.page) return true;
+    const page = deps.published?.(s.page.id);
+    return (
+      page?.revision === s.page.revision &&
+      (page.mint === NETWORKS.mainnet.usdcMint ? null : page.mint) === s.depositToken
+    );
+  };
   /** Asked by the pack route before it reserves a pack for a checkout: nothing is reserved when it refuses. */
   async function beforeReserve(
     id: unknown,
@@ -950,6 +994,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
     const refused = await checkOffer(s, packType);
     if (refused) return refused;
+    if (!stillPublished(s)) return pageChanged;
     if (purchase?.payment === "accepted")
       return refusal(409, "SESSION_PAYING", "This checkout's payment is on its way.");
     if (paidFor(purchase)) return refusal(409, "SESSION_PAID", "This checkout's pack is already paid for.");
@@ -995,6 +1040,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
     if (!replaceable(held))
       return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
+    if (!stillPublished(s)) return pageChanged;
     if (store.bind(s, purchaseId, s.kind === "app" ? PACK_FEE_BPS : null, now())) return undefined;
     const current = store.get(id);
     if (current && current.revision !== s.revision && current.purchaseId !== purchaseId)

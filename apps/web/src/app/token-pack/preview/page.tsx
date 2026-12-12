@@ -7,19 +7,33 @@ import { Button } from "@/components/Button";
 import { CopyButton } from "@/components/developers/CopyButton";
 import { PackFace } from "@/components/PackArt";
 import { Rip3D } from "@/components/rip3d/Rip3D";
+import { Creator, MyPages } from "@/components/tokens/Creator";
+import { useWallet } from "@/components/WalletContext";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { appearanceRead, type TokenAppearance } from "@/lib/data/appearance";
 import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
+import type { Owned } from "@/lib/tokenPack/community";
 import { decorate, type Finish, imageAt, ink, logoColor } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
 import "./preview.css";
 
 export default function Preview() {
+  const { wallet } = useWallet();
+  const [owner, setOwner] = useState<string>();
+  const [initial, load] = useState<Owned>();
   const [mint, setMint] = useState("");
+  useEffect(() => {
+    if (wallet && mint && !owner) setOwner(wallet.address);
+    if (owner && owner !== wallet?.address) {
+      load(undefined);
+      setMint("");
+      setOwner(undefined);
+    }
+  }, [mint, owner, wallet]);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [invalid, setInvalid] = useState(false);
@@ -55,30 +69,47 @@ export default function Preview() {
           </Button>
           {invalid && <p role="alert">Enter a valid Solana address.</p>}
         </form>
+        <MyPages
+          key={wallet?.address}
+          open={(page) => {
+            setOwner(wallet?.address);
+            load(page);
+            setMint(page.draft.mint);
+          }}
+        />
       </div>
       {mint && (
         <div className="studio-bar">
           <span>Kasor</span>
-          <Button size="small" onClick={() => setMint("")}>
+          <Button
+            size="small"
+            onClick={() => {
+              load(undefined);
+              setOwner(undefined);
+              setMint("");
+            }}
+          >
             Change mint
           </Button>
           <span>Preview · nothing is paid</span>
         </div>
       )}
-      {mint && <Draft key={mint} mint={mint} />}
+      {mint && (!owner || owner === wallet?.address) && <Draft initial={initial} key={mint} mint={mint} />}
     </main>
   );
 }
 
-function Draft({ mint }: { mint: string }) {
+function Draft({ mint, initial }: { mint: string; initial?: Owned }) {
   const { data, isPending } = useQuery(appearanceRead(mint));
   const { packs, failed, saved, freshFailed, retry } = usePackList(undefined, { live: true });
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(initial?.draft.packs[0] ?? "");
   const pack = packs?.find((p) => p.code === code) ?? packs?.[0];
   if (failed || packs?.length === 0) return <Button onClick={retry}>No Packs available · Retry</Button>;
   if (freshFailed) return <Button onClick={retry}>Couldn’t refresh Pack terms · Retry</Button>;
   if (saved || isPending || !pack) return <p role="status">Loading preview…</p>;
-  return <Editor mint={mint} metadata={data} pack={pack} packs={packs ?? []} choose={setCode} />;
+  return (
+    <Editor initial={initial} mint={mint} metadata={data} pack={pack} packs={packs ?? []} choose={setCode} />
+  );
 }
 function Terms({ pack, mint, symbol }: { pack: Pack; mint: string; symbol?: string }) {
   return (
@@ -137,6 +168,7 @@ function Upload({ label, onChange }: { label: string; onChange: (url: string) =>
 }
 
 type EditorProps = {
+  initial?: Owned;
   mint: string;
   metadata?: TokenAppearance;
   pack: Pack;
@@ -144,17 +176,19 @@ type EditorProps = {
   choose: (code: string) => void;
 };
 
-function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
+function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
+  const draft = initial?.draft;
+  const [managing, manage] = useState(!!initial);
   const fallback = plain(metadata?.name ?? "").slice(0, 42) || "Community Pack";
-  const [name, setName] = useState(fallback);
-  const [intro, setIntro] = useState("");
-  const [social, setSocial] = useState("");
-  const [logo, setLogo] = useState("");
-  const [background, setBackground] = useState("");
-  const [wrapper, setWrapper] = useState("");
-  const [accent, setAccent] = useState("");
-  const [customGround, setGround] = useState("");
-  const [finish, setFinish] = useState<Finish>("Foil");
+  const [name, setName] = useState(draft?.title ?? fallback);
+  const [intro, setIntro] = useState(draft?.intro ?? "");
+  const [social, setSocial] = useState(draft?.social ?? "");
+  const [logo, setLogo] = useState(draft?.logo ?? "");
+  const [background, setBackground] = useState(draft?.background ?? "");
+  const [wrapper, setWrapper] = useState(draft?.wrapper ?? "");
+  const [accent, setAccent] = useState(draft?.color ?? "");
+  const [customGround, setGround] = useState(draft?.ground ?? "");
+  const [finish, setFinish] = useState<Finish>(draft?.finish ?? "Foil");
   const [editing, setEditing] = useState(false);
   const [device, setDevice] = useState("Phone");
   const opener = useRef<HTMLButtonElement>(null);
@@ -325,7 +359,16 @@ function Editor({ mint, metadata, pack, packs, choose }: EditorProps) {
           <Upload label="Logo" onChange={setLogo} />
           <Upload label="Background image" onChange={setBackground} />
           <Upload label="3D Pouch artwork" onChange={setWrapper} />
-          <p>PNG or JPEG · 2 MB max · Stays on this device</p>
+          <p>PNG or JPEG · 2 MB max · Uploaded when you save or publish</p>
+          {managing ? (
+            <Creator
+              initial={initial}
+              code={pack.code}
+              design={{ mint, title: name, logo, wrapper, background, social, intro, finish, ground, color }}
+            />
+          ) : (
+            <Button onClick={() => manage(true)}>Choose Packs and publish</Button>
+          )}
           <a href={ATTRIBUTION.url}>{ATTRIBUTION.text}</a>
         </div>
         {!editing && (

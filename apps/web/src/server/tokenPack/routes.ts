@@ -24,7 +24,7 @@ export function createRouteReader(deps: { get?: JupiterGet; now?: () => number }
     quotes.get(`${mint}:${usdc}`, async (): Promise<Quoted> => {
       try {
         const q = await quoteBuy({ outputMint: mint, usdc }, get);
-        const out = BigInt((q.raw as { outAmount: string }).outAmount);
+        const out = q.outAmount;
         return { ok: true, at: now(), out, impact: q.impact };
       } catch (error) {
         if (error instanceof SwapRefused && !(error instanceof SwapBusy))

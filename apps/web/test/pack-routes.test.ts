@@ -175,6 +175,25 @@ describe("the pack routes", () => {
       expect(calls.map((c) => c.method)).toEqual(["reserve"]);
     });
 
+    it("does not add a new referral to a checkout reserved without one when the buyer retries", async () => {
+      const { checkout, seen } = gate();
+      const { routes, bound } = setup({
+        checkout,
+        reserveReply: {
+          status: 200,
+          replayed: true,
+          body: { transaction: "tx", purchase: { id: "p1" } },
+        },
+      });
+      const response = await routes.cc(
+        "generatePack",
+        post({ ...reservation, ref: "later" }, { "x-kasor-holder": "h1" }),
+      );
+      expect(response.status).toBe(200);
+      expect(seen).toContain(`bind ${SESSION} p1 replayed pokemon_25`);
+      expect(bound).toEqual([]);
+    });
+
     it("reserves nothing when the session refuses the pack", async () => {
       const before = { status: 400, code: "PACK_NOT_OFFERED", error: "This app does not offer this pack." };
       const { routes, calls } = setup({ checkout: gate({ before }).checkout });

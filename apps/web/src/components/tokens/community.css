@@ -1,0 +1,38 @@
+.community {
+  min-height: 100svh;
+  background-size: cover;
+  background-position: center;
+}
+.community-head {
+  max-width: var(--page);
+  margin: 0 auto 18px;
+  padding: 24px var(--gutter);
+  display: grid;
+  gap: 10px;
+  border-top: 5px solid;
+  overflow-wrap: anywhere;
+}
+.community-head h1 {
+  font: 44px / 1.05 var(--font-display);
+  margin: 4px 0;
+}
+.community-head label {
+  display: grid;
+  gap: 8px;
+}
+.community-head select {
+  background: var(--glass);
+  color: var(--ivory);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+.community .page {
+  background: var(--night, #07090c);
+}
+.community-head code {
+  font-size: 13px;
+}

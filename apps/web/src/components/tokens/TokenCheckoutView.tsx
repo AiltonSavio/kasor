@@ -11,11 +11,12 @@ import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, tokenPath } from "@/lib/routes";
-import type { TokenIdentity } from "@/lib/tokenPack/token";
+import type { PackEligibility, TokenIdentity } from "@/lib/tokenPack/token";
 import { formatTokenAmount } from "@/lib/tokenPay";
 import { Button } from "../Button";
-import { PackArt } from "../PackArt";
+import { PackArt, PackFace } from "../PackArt";
 import { Check } from "../Pending";
+import { Comparison } from "./Comparison";
 import "./token-checkout.css";
 
 export type Busy = "checking" | "selling" | "keeping" | "keeping-usdc" | "quoting" | "swapping";
@@ -39,9 +40,12 @@ export type SwapTerms = {
   minOut: bigint;
   impact: number;
   validForSecs?: number;
+  feeLamports?: number;
 };
 
 export type TokenCheckoutProps = {
+  pouchArt?: string;
+  compare?: boolean;
   mint: string;
   token: TokenIdentity | undefined;
   pack: Pack | undefined;
@@ -58,7 +62,7 @@ export type TokenCheckoutProps = {
   paused: boolean;
   stillOpening: boolean;
   swapped?: boolean;
-  limited?: string;
+  limited?: PackEligibility;
   swapsLive: boolean;
   on: TokenMoves;
 };
@@ -238,8 +242,22 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             <p className="tc-note tc-mint">{mint}</p>
           </header>
           <div className="tc-pack">
-            <PackArt pack={pack} accent={accentFor(pack.price)} priority="high" sizes="240px" />
+            {props.pouchArt ? (
+              <PackFace src={props.pouchArt} price={pack.price} category={pack.category.label} />
+            ) : (
+              <PackArt pack={pack} accent={accentFor(pack.price)} priority="high" sizes="240px" />
+            )}
           </div>
+          {props.compare && token && (
+            <>
+              <Comparison token={token} pack={pack} aboveUsdc={props.limited?.unquotable?.aboveUsdc} />
+              <p className="tc-note">
+                {props.swapsLive
+                  ? "Paying in the destination token and converting a sale back requires two trades. Each has its own costs."
+                  : "Devnet payments and sales use USDC. Mainnet token estimates are for comparison only."}
+              </p>
+            </>
+          )}
           <section className="tc-box">
             <Rows
               rows={[
@@ -289,7 +307,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                 ? ` Swapping the sale proceeds into ${symbol} is optional and costs another swap fee, even if you paid in ${symbol}. Review the quote before approving.`
                 : " No token swap runs on devnet."}
           </p>
-          {props.limited ? <p className="tc-note">{props.limited}</p> : null}
+          {props.limited ? <p className="tc-note">{props.limited.reason}</p> : null}
         </>
       );
     }
@@ -407,6 +425,12 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                   { label: "You get about", value: out(q.outAmount) },
                   { label: "At least", value: out(q.minOut) },
                   { label: "Price impact", value: `${(q.impact * 100).toFixed(1)}%` },
+                  ...(q.feeLamports === undefined
+                    ? []
+                    : [
+                        { label: "Network fee", value: `${q.feeLamports / 1e9} SOL` },
+                        { label: "Jupiter route fees", value: "Included" },
+                      ]),
                   ...(q.validForSecs === undefined
                     ? []
                     : [{ label: "Quote valid", value: `about ${q.validForSecs} s` }]),

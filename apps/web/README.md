@@ -540,3 +540,54 @@ CLOUDFLARE_ACCOUNT_ID=<account> HOURS=1 node scripts/check-worker-outcomes.mjs k
 
 It prints the Worker's requests by outcome with their CPU time and fails when any was stopped for going over a limit
 (`exceededResources`) or ended in an exception.
+
+### Buy with a Pack and Create a Token Pack
+
+At `/tokens`, choose a Solana mint and Pack. The direct comparison uses the Pack price and each
+Card’s insured cents times the machine’s buyback rate in basis points. A tier’s published odds
+are divided among its listed Cards. The first amount reaching half the weight is the median.
+The stock keeper retains the individual values on its next reading. Older snapshots trigger a
+shared listing read capped at 32 pages. Failed stock validation hides the comparison. Up to twelve
+distinct amounts get exact-in quotes per comparison. With more amounts we quote the budget, low,
+median and high only. The better, equal and worse probabilities require every quote. USDC needs
+no swap. Quotes include route impact, exclude network costs and expire after a minute.
+
+On the Node purchase server set `CHECKOUT_DB_FILE` and configure CoinGecko as above. The registered
+App registry is optional for personal checkouts. Mainnet checkouts remain off until an authorized
+buyback payer is known. Devnet sales end in USDC. No lending pool is needed.
+
+At `/token-pack/preview`, enter the mint, open Edit page, then Choose Packs and publish.
+Use a wallet that can sign messages to save, publish, unpublish, reopen My Token Packs or
+read private results. Publishing a different mint requires a new page. Copy link opens
+`/token-pack/<id>`. Copy button gives a normal link that also attempts a desktop popup.
+A suggested payment mint is checked against the buyer’s eligible holdings when they open
+the payment sheet. No creator has App credentials or authority over a buyer’s wallet.
+
+Keep the checkout file, its adjacent `.pages` database and the purchase file together across
+backups and restores. One Node origin owns writes and short-lived challenges. Set
+`TOKEN_PACK_ORIGIN` to the public site origin to enable creator pages and signed recovery.
+Each wallet can manage up to 16 pages. Reports span up to 92 days. The pages file is limited
+to 131,072 SQLite pages (512 MiB at the default page size). Set
+`TOKEN_PACK_DISABLED` to comma-separated page IDs, owner addresses or mints and restart to
+stop new visits and reservations. Existing paid checkouts resume from Your Cards.
+Results use UTC reservation dates and unique delivered Purchases. A later delivery updates
+the day of reservation. Visits are unverified page loads. The source label is descriptive.
+App fee and referral records remain separate.
+
+Monitor the pages file separately from payments. If abusive uploads consume its capacity, disable
+the offending owners first. Stop the origin, back up the databases together and verify the backup.
+For disabled pages only, archive their original rows, clear the live copy, remove the three images
+from the draft and increment its revision. Keep page IDs, owners, mints, visits and all checkout
+records intact. SQLite can reuse the released space. Verify the disabled links and paid recovery
+after restarting.
+
+From apps/web run `pnpm exec vitest run test/token-community.test.ts test/token-comparison.test.ts
+test/checkout-public-session.test.ts test/checkout-public-swap.test.ts`. On an isolated local devnet
+server, `BASE_URL=http://127.0.0.1:3196 node scripts/check-token-community.mjs` publishes a test
+page, opens it in a clean browser and unpublishes it. Add `BUY_DEVNET=1` to buy one devnet Pack through the button, unpublish, reload and Keep.
+For a connected Android device, forward a local port to the test browser’s DevTools socket and
+reverse-forward the dev server port and a spare local port for the static button host over USB.
+Set `PHONE_CDP` to the local DevTools URL and `SITE_PORT` to that spare port. The check signs
+with a throwaway demo owner on both devices and taps the embedded link on the phone. Paid
+mode uses a separate desktop demo buyer. The script checks all five visits on the private report
+before any purchase. Allow the one-minute request window to clear between runs on a shared IP.

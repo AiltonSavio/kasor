@@ -6,6 +6,7 @@ import { isAddress } from "@solana/kit";
 import { type CoinGecko, CoinGeckoUnavailable } from "../coingecko";
 import { limitMessage, type SharedLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
+import { comparison } from "./compare";
 import { findTokens, readIdentity, readTokenPacks, type TokenPackDeps } from "./read";
 
 const MAX_QUERY = 64;
@@ -85,6 +86,22 @@ export function createTokenPackApi(deps: Deps) {
       if (!isAddress(mint)) return Promise.resolve(INVALID());
       return answer(request, async (full) => {
         const report = await readTokenPacks(mint, full);
+        const code = new URL(request.url).searchParams.get("compare");
+        if (code && report) {
+          const row = report.packs.find((p) => p.code === code);
+          if (!row || row.eligibility.state === "unavailable")
+            return reply(409, { error: row?.eligibility.reason ?? "Pack unavailable." });
+          const pack = (await full.packs()).find((p) => p.code === code);
+          const stock = (await full.stock()).stock(code);
+          const result =
+            pack &&
+            pack.price === row.price &&
+            stock &&
+            (await comparison(mint, pack, stock, full.network, row.eligibility.unquotable?.aboveUsdc).catch(
+              () => undefined,
+            ));
+          return result ? reply(200, result) : reply(503, { error: "Waiting for a complete stock reading." });
+        }
         return report ? reply(200, report) : UNKNOWN();
       });
     },

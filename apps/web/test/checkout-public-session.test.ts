@@ -599,3 +599,28 @@ it("keeps App checkouts as they were: an App still opens with its key", async ()
   );
   expect(reply).toMatchObject({ status: 201, body: { session: { app: { id: "ben-perps" } } } });
 });
+it("a button gets only the published Packs and cannot bind after unpublishing, while a paid session can Keep", async () => {
+  let live = true;
+  const page = "c".repeat(32);
+  routes = createCheckoutRoutes({
+    ...depsOf(),
+    published: (id) => (live && id === page ? { revision: 3, mint: FROG, packs: ["pokemon_25"] } : undefined),
+  });
+  const launch = () =>
+    call("POST", "/api/checkout/sessions", { wallet: ANA, page, source: "button", revision: 3 });
+  const first = await launch();
+  expect(first.body.session).toMatchObject({ destination: FROG, source: "button", packs: ["pokemon_25"] });
+  const id = String(first.body.session.id);
+  expect(await reserve(id, "pokemon_25", "a")).toBeUndefined();
+  w.purchases.set("a", purchase({ payment: "paid", hold: "used", signature: "Pay", card: delivered }));
+  const second = String((await launch()).body.session.id);
+  expect(await routes.beforeReserve(second, "pokemon_25", ANA)).toBeUndefined();
+  w.purchases.set("b", purchase());
+  live = false;
+  expect((await routes.bindPurchase(second, "b", true, "pokemon_25"))?.code).toBe("PAGE_CHANGED");
+  expect((await launch()).status).toBe(409);
+  expect(
+    (await call("POST", `/api/checkout/sessions/${id}/keep`, { secret: first.body.secret })).body.session
+      .state,
+  ).toBe("kept");
+});

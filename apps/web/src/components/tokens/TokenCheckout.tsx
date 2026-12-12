@@ -22,25 +22,28 @@ import {
   tokenCheckoutSettling,
 } from "@/lib/data/checkout";
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
+import { signedAction } from "@/lib/data/community";
 import { freshPackTerms, usePackList } from "@/lib/data/packs";
-import { tokenPacksRead, useTokenPacks } from "@/lib/data/tokenPacks";
+import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
 import { packTerms } from "@/lib/ripAgain";
 import { tokenBuyPath } from "@/lib/routes";
 import { walletDeclined } from "@/lib/rpcRetry";
+import type { Published, Source } from "@/lib/tokenPack/community";
 import { swapsOn } from "@/lib/tokenSwap";
+import { Button } from "../Button";
 import { useRip } from "../RipProvider";
 import { SiteHeader } from "../SiteHeader";
 import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
 import { type Busy, TokenCheckoutView, type TokenMoves } from "./TokenCheckoutView";
+import { usePouch } from "./usePouch";
 
 const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
-const NO_SECRET =
-  "This checkout was opened on another device. Finish it there, or sell the Card from Your Cards.";
+const NO_SECRET = "Connect the original wallet and sign a message to resume here.";
 const NOT_OFFERED =
   "This Pack can't be bought for this token right now. Pick another from the token's Packs.";
 
@@ -53,7 +56,15 @@ function canChoose(
 const neverChanges = () => () => {};
 
 /** Runs Ana's own checkout of one Pack for a token: opens it, rips, then keeps, or sells and swaps into her token. */
-export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mint: string; code: string }) {
+export function TokenCheckout({
+  mint: requestedMint,
+  code: requestedCode,
+  community,
+}: {
+  mint: string;
+  code: string;
+  community?: { page: Published; source: Source };
+}) {
   const params = useSearchParams();
   const router = useRouter();
   const data = useQueryClient();
@@ -86,11 +97,26 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     () => true,
     () => false,
   );
-  const [id, setId] = useState(() => params.get("session") ?? undefined);
+  const [id, setId] = useState(() => (community ? undefined : (params.get("session") ?? undefined)));
+  const [restored, setRestored] = useState<string>();
   const [busy, setBusy] = useState<Busy>();
   const [notice, setNotice] = useState<string>();
   const [stillOpening, setStillOpening] = useState(false);
-  const [quote, setQuote] = useState<IssuedSwap>();
+  const [quote, setQuote] = useState<IssuedSwap & { expires: number }>();
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!quote) return;
+    const tick = () => {
+      const left = Math.ceil((quote.expires - Date.now()) / 1000);
+      if (left <= 0) {
+        setQuote(undefined);
+        setNotice("Quote expired. Get a fresh quote before approving.");
+      } else setSeconds(left);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [quote]);
 
   const read = useQuery({
     ...tokenCheckoutRead(id),
@@ -102,7 +128,11 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
   const session = read.data;
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
-  const token = useTokenPacks(mint);
+  const token = useQuery({
+    ...tokenPacksRead(mint),
+    // The comparison refreshes as routes change. Refresh the limit that governs it while choosing payment.
+    refetchInterval: !session || session.state === "opened" ? SHOWN_FOR.tokenPacks : false,
+  });
   const pack = packList.packs?.find((p) => p.code === code);
   const offer = token.data?.packs?.find((p) => p.code === code);
   const input = useQuery({
@@ -122,7 +152,8 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
       (session.state === "opened" &&
         !session.confirming &&
         session.destination !== destinationOf(requestedMint)));
-  const secret = id ? checkoutSecrets.of(id) : undefined;
+  const pouchArt = usePouch(pack, community?.page.draft);
+  const secret = id ? (restored ?? checkoutSecrets.of(id)) : undefined;
   const card = session?.card;
 
   const deciding = canChoose(session);
@@ -183,21 +214,41 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
   });
 
   const put = (s: PublicSessionView) => data.setQueryData(tokenCheckoutRead(s.id).queryKey, s);
-  const fail = (error: unknown) =>
+  const fail = (error: unknown) => {
+    if (id && error instanceof CheckoutRefused && error.code === "WRONG_SECRET") {
+      checkoutSecrets.forget(id);
+      setRestored(undefined);
+      setQuote(undefined);
+      setNotice("This checkout was resumed elsewhere. Sign again to continue here.");
+      return;
+    }
     setNotice(error instanceof CheckoutRefused ? checkoutError(error) : (error as Error).message);
+  };
 
   /** Her checkout, opened the first time she pays: its secret stays on this device. */
   const opened = async (address: string): Promise<PublicSessionView> => {
     if (session) return data.fetchQuery({ ...tokenCheckoutRead(session.id), staleTime: 0 });
     if (id) throw new Error("Wait for your checkout to load.");
-    const { session: fresh, secret } = await tokenCheckoutApi.open({
-      wallet: address,
-      destination: destinationOf(mint),
-    });
+    const { session: fresh, secret } = await tokenCheckoutApi.open(
+      community
+        ? {
+            wallet: address,
+            page: community.page.id,
+            revision: community.page.revision,
+            source: community.source,
+          }
+        : {
+            wallet: address,
+            destination: destinationOf(mint),
+          },
+    );
     checkoutSecrets.keep(fresh.id, secret);
     put(fresh);
     setId(fresh.id);
-    router.replace(`${tokenBuyPath(mint, code)}?session=${fresh.id}`);
+    const resume = `${tokenBuyPath(mint, code)}?session=${fresh.id}`;
+    // Keep the branded checkout mounted through approval. A refresh can resume without the page.
+    if (community) window.history.replaceState(null, "", resume);
+    else router.replace(resume);
     return fresh;
   };
 
@@ -251,7 +302,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
       setBusy(undefined);
       return false;
     }
-    const rip = ripper.begin(pack, { walletName: checkedWallet.name, stayOnPage: true });
+    const rip = ripper.begin(pack, { pouchArt, walletName: checkedWallet.name, stayOnPage: true });
     const { session: s, beforeSigning } = prepared;
     return ripPack(
       {
@@ -266,7 +317,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
         if (stage === "confirming") put({ ...s, confirming: { code } });
         rip.setStage(stage);
       },
-      { onCard: (c) => rip.expect(c), checkout: s.id },
+      { onCard: (c) => rip.expect(c), checkout: s },
     )
       .then((reveal) => {
         const priced: BulkBuyback = {
@@ -327,9 +378,11 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     setBusy("quoting");
     setNotice(undefined);
     try {
+      const started = Date.now();
       const issued = await tokenCheckoutApi.swapQuote(sessionId, secret);
       put(issued.session);
-      setQuote(issued);
+      setSeconds(issued.quote.validForSecs);
+      setQuote({ ...issued, expires: started + issued.quote.validForSecs * 1000 });
     } catch (error) {
       fail(error);
     } finally {
@@ -350,7 +403,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
       setNotice(undefined);
       const due = packTerms(pack).price;
       void prepare(due, "input")
-        .then(({ whole }) => tokenPay.show(due, { whole }))
+        .then(({ whole }) => tokenPay.show(due, { prefer: community?.page.draft.prefer || undefined, whole }))
         .catch(fail)
         .finally(() => setBusy(undefined));
     },
@@ -423,10 +476,24 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
       if (session && secret) void quoteSwap(session.id, secret);
     },
     swap: () => {
-      if (!session || !secret || !wallet || !quote) return;
+      if (
+        !session ||
+        !secret ||
+        !checkedWallet ||
+        !quote ||
+        !connected() ||
+        session.wallet !== checkedWallet.address ||
+        busy
+      )
+        return;
+      if (quote.expires <= Date.now()) {
+        setQuote(undefined);
+        void quoteSwap(session.id, secret);
+        return;
+      }
       setBusy("swapping");
       setNotice(undefined);
-      void wallet
+      void checkedWallet
         .signTransaction(quote.transaction)
         .then((signed) => tokenCheckoutApi.sendSwap(session.id, secret, signed))
         .then((s) => {
@@ -449,6 +516,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     },
     again: () => {
       setId(undefined);
+      setRestored(undefined);
       setQuote(undefined);
       setStillOpening(false);
       setNotice(undefined);
@@ -510,7 +578,24 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     <div className="page">
       <SiteHeader />
       {!wrongWallet && screen.kind === "pay" ? tokenPay.sheet : null}
+      {session && wallet && !wrongWallet && !secret && session.state !== "kept" && (
+        <Button
+          onClick={() =>
+            void signedAction<{ secret: string }>(wallet, { action: "recover", id: session.id })
+              .then((result) => {
+                checkoutSecrets.keep(session.id, result.secret);
+                setRestored(result.secret);
+                setNotice(undefined);
+              })
+              .catch(fail)
+          }
+        >
+          Resume with wallet
+        </Button>
+      )}
       <TokenCheckoutView
+        compare
+        pouchArt={pouchArt}
         mint={mint}
         token={token.data?.token}
         pack={pack}
@@ -518,7 +603,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
         balance={wallet ? balance : undefined}
         walletName={wallet?.name}
         worth={worth.data}
-        quote={quote?.quote}
+        quote={quote ? { ...quote.quote, validForSecs: seconds } : undefined}
         busy={busy}
         notice={
           wrongWallet
@@ -529,7 +614,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
                 saleNotice ??
                 (session && !secret && (deciding || screen.kind === "pay") ? NO_SECRET : undefined))
         }
-        limited={offer?.eligibility.state === "limited" ? offer.eligibility.reason : undefined}
+        limited={offer?.eligibility.state === "limited" ? offer.eligibility : undefined}
         swapped={!wrongWallet && input.data === "swapped"}
         paused={wrongWallet !== undefined || (screen.kind === "pay" && (inputPending || (!!id && !secret)))}
         stillOpening={stillOpening}

@@ -1,0 +1,271 @@
+import { generateKeyPairSync, sign } from "node:crypto";
+import { getBase58Decoder } from "@solana/kit";
+import { expect, it } from "vitest";
+import { openCheckoutStore } from "@/server/checkout/store";
+import { openCommunity } from "@/server/tokenPack/community";
+
+const key = () => generateKeyPairSync("ed25519");
+const ben = key(),
+  ana = key();
+const address = (pair: ReturnType<typeof key>) =>
+  getBase58Decoder().decode(pair.publicKey.export({ format: "der", type: "spki" }).subarray(-32));
+const draft = {
+  mint: address(ana),
+  packs: ["pokemon_25"],
+  title: "Frogs",
+  intro: "Welcome",
+  color: "#aabbcc",
+  ground: "#010203",
+  finish: "Foil",
+  logo: "",
+  wrapper: "",
+  background: "",
+  social: "https://example.com",
+  prefer: "",
+};
+function fixture() {
+  let now = Date.UTC(2026, 11, 12);
+  const store = openCheckoutStore({ file: ":memory:", network: "devnet" });
+  const delivered = new Set<string>();
+  const reserved = new Map<string, number>();
+  let eligible = ["pokemon_25"];
+  const service = openCommunity({
+    origin: "https://kasor.test",
+    file: ":memory:",
+    network: "devnet",
+    now: () => now,
+    eligible: async () => eligible,
+    store,
+    delivered: (id) =>
+      delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
+  });
+  const post = async (body: unknown) =>
+    service.handle(
+      new Request("https://kasor.test/api/checkout/pages", { method: "POST", body: JSON.stringify(body) }),
+    );
+  async function signed(input: object, who = ben) {
+    const payload = JSON.stringify(input);
+    const wallet = address(who);
+    const { message } = await (await post({ wallet, payload })).json();
+    return {
+      wallet,
+      payload,
+      message,
+      signature: sign(null, Buffer.from(message), who.privateKey).toString("base64"),
+    };
+  }
+  return {
+    post,
+    signed,
+    act: async (input: object, who = ben) => post(await signed(input, who)),
+    service,
+    advance: () => {
+      now += 3600000;
+    },
+    store,
+    now,
+    delivered,
+    reserved,
+    stop: () => {
+      eligible = [];
+    },
+  };
+}
+it("keeps drafts private, checks the exact signed action once, and expires old challenges", async () => {
+  const { post, signed, act, advance, service } = fixture();
+  const request = await signed({ action: "save", draft });
+  const saved = await (await post(request)).json();
+  expect(saved.draft).toEqual(draft);
+  expect(service.published(saved.id)).toBeUndefined();
+  expect((await post(request)).status).toBe(403);
+  expect((await act({ action: "read", id: saved.id }, ana)).status).toBe(403);
+  expect((await (await act({ action: "read", id: saved.id })).json()).draft).toEqual(draft);
+  const forged = await signed({ action: "save", draft });
+  expect((await post({ ...forged, payload: JSON.stringify({ action: "publish", draft }) })).status).toBe(403);
+  advance();
+  expect((await post(forged)).status).toBe(403);
+});
+it("publishes independent pages, pins the mint, preserves the live revision until republished and stops stale edits", async () => {
+  const { act, service, stop } = fixture();
+  const publish = { action: "publish", draft };
+  const first = await (await act(publish)).json();
+  const other = await (await act(publish)).json();
+  expect(other.id).not.toBe(first.id);
+  const update = { ...publish, id: first.id, revision: 1 };
+  expect((await act({ ...update, draft: { ...draft, mint: address(ben) } })).status).toBe(400);
+  expect(
+    (await act({ ...update, draft: { ...draft, logo: "data:image/webp;base64,PHN2Zz4=" } })).status,
+  ).toBe(400);
+  expect((await act({ ...update, draft: { ...draft, social: "javascript:foo" } })).status).toBe(400);
+  await act({ ...update, action: "save", draft: { ...draft, title: "New" } });
+  expect(service.published(first.id)?.draft.title).toBe("Frogs");
+  expect((await act(update)).status).toBe(409);
+  stop();
+  expect((await act({ ...update, revision: 2 })).status).toBe(409);
+  await act({ action: "unpublish", id: first.id, revision: 2 });
+  expect(service.published(first.id)).toBeUndefined();
+  expect(service.published(other.id)?.revision).toBe(1);
+});
+it("counts each delivered Purchase by its reservation date and its verified conversion only once after unpublish", async () => {
+  const { act, store, now, delivered } = fixture();
+  const { id } = await (await act({ action: "publish", draft })).json();
+  for (const purchase of ["paid", "refunded", "unfinished"]) {
+    const s = store.openPublic(
+      {
+        id: purchase,
+        wallet: address(ana),
+        destination: draft.mint,
+        packs: draft.packs,
+        secretHash: "hash",
+        source: "button",
+        page: { id, revision: 1 },
+      },
+      now,
+    );
+    store.bind(s, purchase, null, now);
+  }
+  delivered.add("paid");
+  const paid = store.get("paid");
+  if (!paid) throw new Error("Purchase missing");
+  store.end(paid, "sold", now, { signature: "sale", amount: 42000000n, slot: 3n });
+  const sold = store.get("paid");
+  if (!sold) throw new Error("Sale missing");
+  store.swapped(sold, { signature: "swap", amount: 41850000000n, mint: draft.mint, decimals: 6 }, now);
+  await act({ action: "unpublish", id, revision: 1 });
+  const query = { action: "report", id, from: "2026-12-12", to: "2026-12-12" };
+  for (let i = 0; i < 2; i++) {
+    const result = await (await act(query)).json();
+    expect(result.rows[0]).toMatchObject({
+      source: "all",
+      buyers: 1,
+      packs: 1,
+      volume: "25000000",
+      sales: "42000000",
+      converted: 1,
+      spent: "42000000",
+      units: "41850000000",
+      decimals: 6,
+    });
+    expect(result.rows[1].packs).toBe(0);
+    expect(result.rows[2].packs).toBe(1);
+    expect(JSON.stringify(result)).not.toContain(address(ana));
+  }
+  expect((await act(query, ana)).status).toBe(403);
+  expect((await (await act({ ...query, from: "2026-12-11", to: "2026-12-11" })).json()).rows[0].packs).toBe(
+    0,
+  );
+});
+it("only the buying wallet can resume a public session on another device", async () => {
+  const { act, store, now } = fixture();
+  const id = "d".repeat(32);
+  store.openPublic(
+    {
+      id,
+      wallet: address(ana),
+      destination: draft.mint,
+      packs: draft.packs,
+      secretHash: "original",
+      source: "direct",
+    },
+    now,
+  );
+  expect((await act({ action: "recover", id }, ben)).status).toBe(403);
+  const first = await (await act({ action: "recover", id }, ana)).json();
+  const second = await (await act({ action: "recover", id }, ana)).json();
+  expect(first.secret).toMatch(/^[0-9a-f]{64}$/);
+  expect(second.secret).not.toEqual(first.secret);
+});
+it("reports link and button visits separately, and counts a Keep and a sale without a swap", async () => {
+  const { act, post, store, now, delivered } = fixture();
+  const { id } = await (await act({ action: "publish", draft })).json();
+  for (const source of ["button", "page"] as const) {
+    await post({ visit: id, source });
+    const session = store.openPublic(
+      {
+        id: source,
+        wallet: address(ana),
+        destination: draft.mint,
+        packs: draft.packs,
+        secretHash: "hash",
+        source,
+        page: { id, revision: 1 },
+      },
+      now,
+    );
+    store.bind(session, source, null, now);
+    delivered.add(source);
+    const paid = store.get(source);
+    if (!paid) throw new Error("Expected the original session");
+    if (source === "page") store.end(paid, "kept", now);
+    else store.end(paid, "sold", now, { signature: "sale", amount: 42000000n, slot: 4n });
+  }
+  const { rows } = await (await act({ action: "report", id, from: "2026-12-12", to: "2026-12-12" })).json();
+  expect(rows[0]).toMatchObject({
+    visits: 2,
+    buyers: 1,
+    packs: 2,
+    volume: "50000000",
+    keeps: 1,
+    sales: "42000000",
+    converted: 0,
+    spent: "0",
+    units: "0",
+  });
+  expect(rows[1]).toMatchObject({ visits: 1, packs: 1, keeps: 1, sales: "0" });
+  expect(rows[2]).toMatchObject({ visits: 1, packs: 1, keeps: 0, sales: "42000000" });
+});
+
+it("does not charge server-rendered public reads against a creator's request limit", async () => {
+  const { service, act } = fixture();
+  const { id } = await (await act({ action: "publish", draft })).json();
+  for (let i = 0; i < 41; i++) {
+    const read = await service.handle(new Request(`https://kasor.test/api/checkout/pages?id=${id}`));
+    expect(read.status).toBe(200);
+  }
+  expect((await act({ action: "read", id })).status).toBe(200);
+});
+
+it("uses the configured signing origin even on a forwarded request", async () => {
+  const { service } = fixture();
+  const response = await service.handle(
+    new Request("https://forwarder.test/api/checkout/pages", {
+      method: "POST",
+      body: JSON.stringify({ wallet: address(ben), payload: JSON.stringify({ action: "list" }) }),
+    }),
+  );
+  expect((await response.json()).message.split("\n")[1]).toBe("https://kasor.test");
+});
+it("limits new drafts by owner without preventing edits, and bounds a report", async () => {
+  const { act } = fixture();
+  const first = await (await act({ action: "save", draft })).json();
+  for (let i = 1; i < 16; i++) expect((await act({ action: "save", draft })).status).toBe(200);
+  expect((await act({ action: "save", draft })).status).toBe(429);
+  expect((await act({ action: "publish", id: first.id, revision: 1, draft })).status).toBe(200);
+  expect((await act({ action: "report", id: first.id, from: "2020-01-01", to: "2026-12-12" })).status).toBe(
+    400,
+  );
+});
+
+it("credits the UTC reservation day even when binding occurs after midnight", async () => {
+  const { store, now, act, delivered, reserved } = fixture();
+  const { id } = await (await act({ action: "publish", draft })).json();
+  const session = store.openPublic(
+    {
+      id: "late",
+      wallet: address(ana),
+      destination: draft.mint,
+      packs: draft.packs,
+      secretHash: "hash",
+      source: "page",
+      page: { id, revision: 1 },
+    },
+    now - 2000,
+  );
+  store.bind(session, "late", null, now + 1000);
+  delivered.add("late");
+  reserved.set("late", now - 1000);
+  for (const day of ["2026-12-11", "2026-12-12"]) {
+    const { rows } = await (await act({ action: "report", id, from: day, to: day })).json();
+    expect(rows[0].packs).toBe(day === "2026-12-11" ? 1 : 0);
+  }
+});

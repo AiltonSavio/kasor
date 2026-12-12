@@ -54,3 +54,11 @@ it("still accounts for a completed input swap when the Pack disappears before pa
   expect(html).toContain("Your swap went through");
   expect(html).not.toContain("Pay with another token");
 });
+
+it("shows the quoted network fee apart from what the trade returns", () => {
+  const { quote } = fixtures.swap;
+  if (!quote) throw new Error("missing swap fixture");
+  const html = show({ ...fixtures.swap, quote: { ...quote, feeLamports: 12500 } });
+  expect(html).toContain("0.0000125 SOL");
+  expect(html).toContain("Jupiter");
+});

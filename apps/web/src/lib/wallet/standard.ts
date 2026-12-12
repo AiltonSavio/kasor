@@ -1,5 +1,8 @@
 import { address } from "@solana/kit";
-import type { SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
+import type {
+  SolanaSignMessageFeature,
+  SolanaSignTransactionFeature,
+} from "@solana/wallet-standard-features";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import type { StandardConnectFeature, StandardDisconnectFeature } from "@wallet-standard/features";
@@ -88,11 +91,19 @@ export async function connectStandardWallet(wallet: Wallet, input?: { silent: tr
     accounts.find((a) => a.chains.includes(CHAIN)) ??
     accounts.find((a) => a.chains.some((c) => c.startsWith("solana:")));
   if (!account) throw new Error(`${wallet.name} gave no Solana account`);
+  const messages = (wallet.features as Partial<SolanaSignMessageFeature>)["solana:signMessage"];
   const leave = (wallet.features as Partial<StandardDisconnectFeature>)["standard:disconnect"];
   return {
     name: wallet.name,
     address: address(account.address),
     isCurrent: () => wallet.accounts.some((a) => a.address === account.address && a.chains.includes(CHAIN)),
+    signMessage: messages
+      ? async (message) => {
+          const [result] = await messages.signMessage({ account, message });
+          if (!result) throw new Error("Wallet returned no signature.");
+          return result.signature;
+        }
+      : undefined,
     disconnect: leave ? () => leave.disconnect() : undefined,
     async signTransaction(transaction) {
       const [out] = await wallet.features["solana:signTransaction"].signTransaction({

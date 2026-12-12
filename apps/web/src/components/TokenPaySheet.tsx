@@ -539,7 +539,7 @@ export function useTokenPay(options: TokenPayOptions) {
     (amount: bigint, options: { prefer?: string; whole?: boolean } = {}) => {
       due.current = amount;
       prefer.current = options.prefer;
-      whole.current = options.whole || options.prefer !== undefined;
+      whole.current = options.whole ?? options.prefer !== undefined;
       setSwappedOnly(false);
       setOpen(true);
       void load();

@@ -417,3 +417,24 @@
     font-size: 11px;
   }
 }
+.creator-tools {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 12px 0;
+}
+.token-studio .creator-pack {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.creator-pack input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.creator-tools details summary {
+  cursor: pointer;
+  color: var(--brass-pale);
+}

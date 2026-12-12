@@ -251,3 +251,14 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
+.tc-note,
+.tc-box {
+  overflow-wrap: anywhere;
+}
+.tc-box details {
+  margin-top: 12px;
+}
+.tc-box summary {
+  cursor: pointer;
+  color: var(--brass-pale);
+}

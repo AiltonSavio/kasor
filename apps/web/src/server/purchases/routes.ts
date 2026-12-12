@@ -193,6 +193,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
           }
         }
         if (
+          !reply.replayed &&
           reply.status === 200 &&
           typeof purchase?.id === "string" &&
           typeof body.playerAddress === "string"

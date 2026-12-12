@@ -1,0 +1,225 @@
+"use client";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
+import { useTokenPacks } from "@/lib/data/tokenPacks";
+import { formatCents } from "@/lib/money";
+import { communityPath, type Draft, type Owned, type Totals } from "@/lib/tokenPack/community";
+import { Button } from "../Button";
+import { CopyButton } from "../developers/CopyButton";
+import { useWallet } from "../WalletContext";
+
+function useCreator() {
+  const { wallet, openConnect } = useWallet();
+  const client = useQueryClient();
+  const current = useRef(wallet);
+  useEffect(() => {
+    current.current = wallet;
+    return () => {
+      current.current = undefined;
+    };
+  }, [wallet]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function run<T>(input: Parameters<typeof signedAction>[1], done?: (response: T) => void) {
+    if (!wallet) return openConnect();
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await creatorRequest<T>(client, wallet, input);
+      if (current.current === wallet) done?.(result);
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, run, wallet, message, setMessage };
+}
+
+export function MyPages({ open }: { open: (page: Owned) => void }) {
+  const { busy, run, wallet, message } = useCreator();
+  const list = usePageList(wallet?.address);
+  return (
+    <div className="creator-tools">
+      <Button size="small" disabled={busy} onClick={() => run({ action: "list" })}>
+        {wallet ? "My Token Packs" : "Connect to manage pages"}
+      </Button>
+      {message && <p role="alert">{message}</p>}
+      {list?.length === 0 && <p>No drafts in this wallet.</p>}
+      {list?.map((p) => (
+        <Button
+          size="small"
+          key={p.id}
+          disabled={busy}
+          onClick={() => run({ action: "read", id: p.id }, open)}
+        >
+          {p.title} · {p.id.slice(-6)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function Share({ id }: { id: string }) {
+  const href = window.location.origin + communityPath(id);
+  const button = `<a href="${href}?source=button" target="_self" onclick="if(matchMedia('(pointer:fine)').matches){const w=window.open('about:blank','_blank','popup,width=540,height=840');if(w){w.opener=null;w.location.replace(this.href);return false}}">Open a Pack on Kasor</a>`;
+  return (
+    <div className="creator-tools">
+      <a href={href} target="_blank" rel="noreferrer">
+        {href}
+      </a>
+      <CopyButton text={href} label="Copy link" />
+      <CopyButton text={button} label="Copy button" />
+    </div>
+  );
+}
+
+function Report({ id }: { id: string }) {
+  const { busy, run, message } = useCreator();
+  const today = new Date().toISOString().slice(0, 10);
+  const [from, setFrom] = useState(today),
+    [to, setTo] = useState(today);
+  const [result, setResult] = useState<{ network: string; from: string; to: string; rows: Totals[] }>();
+  return (
+    <details>
+      <summary>Private results</summary>
+      <label>
+        From
+        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+      </label>
+      <label>
+        Through
+        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      </label>
+      <Button
+        size="small"
+        disabled={busy}
+        onClick={() => run<NonNullable<typeof result>>({ action: "report", id, from, to }, setResult)}
+      >
+        View results
+      </Button>
+      {message && <p role="alert">{message}</p>}
+      {result && (
+        <>
+          <p>
+            {result.network} · {result.from} – {result.to} · UTC reservation dates. Visits are estimates.
+            These figures show observed activity only.
+          </p>
+          {result.rows.map((r) => (
+            <section key={r.source}>
+              <strong>{{ all: "All sources", page: "Link", button: "Button" }[r.source]}</strong>
+              <p>
+                {r.visits} visits · {r.buyers} buying wallets · {r.packs} delivered · {r.keeps} kept
+              </p>
+              <p>
+                {formatCents(BigInt(r.volume))} Pack volume · {formatCents(BigInt(r.sales))} sales
+              </p>
+              <p>
+                {r.converted} swaps · {formatCents(BigInt(r.spent))} converted · {units(r.units, r.decimals)}{" "}
+                tokens received
+              </p>
+            </section>
+          ))}
+        </>
+      )}
+    </details>
+  );
+}
+function units(value: string, decimals: number) {
+  if (!decimals) return value;
+  const digits = value.padStart(decimals + 1, "0");
+  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+}
+
+export function Creator({
+  initial,
+  design,
+  code,
+}: {
+  initial?: Owned;
+  design: Omit<Draft, "packs" | "prefer">;
+  code: string;
+}) {
+  const { busy, run, wallet, message, setMessage } = useCreator();
+  const [saved, setSaved] = useState(initial);
+  const [codes, select] = useState(initial?.draft.packs ?? [code]);
+  const [prefer, setPrefer] = useState(initial?.draft.prefer ?? "");
+  const { data, error } = useTokenPacks(design.mint);
+  const save = (action: string) =>
+    run<Owned>(
+      { action, id: saved?.id, revision: saved?.revision, draft: { ...design, packs: codes, prefer } },
+      (page) => {
+        setSaved(page);
+        setMessage(
+          action === "publish" ? "Published" : action === "save" ? "Draft saved" : "Page unpublished",
+        );
+      },
+    );
+  const available = data?.packs.filter((p) => p.eligibility.state !== "unavailable") ?? [];
+  return (
+    <section className="creator-tools">
+      <h3>Community page</h3>
+      <p>
+        Sign with your wallet to manage this page. Anyone can create one. This does not verify the issuer.
+      </p>
+      {error && <p role="alert">{error.message}</p>}
+      {data?.packs.map((p) => (
+        <label key={p.code} className="creator-pack">
+          <input
+            type="checkbox"
+            disabled={p.eligibility.state === "unavailable" && !codes.includes(p.code)}
+            checked={codes.includes(p.code)}
+            onChange={(e) =>
+              select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
+            }
+          />
+          <span>
+            {p.franchise.label} · {p.name} · ${p.price}
+            {p.eligibility.state !== "available" && <span> · {p.eligibility.reason}</span>}
+          </span>
+        </label>
+      ))}
+      {codes
+        .filter((c) => data && !data.packs.some((p) => p.code === c))
+        .map((c) => (
+          <Button size="small" key={c} onClick={() => select(codes.filter((v) => v !== c))}>
+            Remove unavailable {c}
+          </Button>
+        ))}
+      <label>
+        Suggested payment mint · blank for USDC
+        <input value={prefer} onChange={(e) => setPrefer(e.target.value.trim())} />
+      </label>
+      <Button size="small" onClick={() => setPrefer(design.mint)}>
+        Suggest destination token
+      </Button>
+      {!wallet ? (
+        <Button onClick={() => save("save")}>Connect wallet</Button>
+      ) : (
+        <>
+          <Button disabled={busy} onClick={() => save("save")}>
+            Save draft
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy || !codes.length || codes.some((c) => !available.some((p) => p.code === c))}
+            onClick={() => save("publish")}
+          >
+            {saved?.live ? "Publish changes" : "Publish"}
+          </Button>
+          {saved?.live && (
+            <>
+              <Share id={saved.id} />
+              <Button disabled={busy} onClick={() => save("unpublish")}>
+                Unpublish
+              </Button>
+            </>
+          )}
+          {saved && <Report key={wallet.address} id={saved.id} />}
+        </>
+      )}
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
+}

@@ -69,3 +69,25 @@ Swaps run only where swaps are on (mainnet). Elsewhere `/swap-quote` refuses, an
 ## How to verify
 
 From `apps/web`: `pnpm exec vitest run test/checkout-session.test.ts test/checkout-public-session.test.ts test/checkout-public-swap.test.ts test/checkout-swap-attempt.test.ts test/checkout-migration-v3.test.ts test/checkout-swap-read.test.ts test/pack-routes.test.ts`.
+
+## Community pages
+
+Ana opens Ben’s page at revision 3. If Ben publishes revision 4 before Ana reserves, she must
+open the link again, even for a spelling edit. This avoids selling a Pack Ben removed. Once
+the Purchase is bound, the session keeps revision 3 and the original source. Unpublishing
+or disabling the page only stops new reservations. Reports count delivered Purchases by
+reservation date, including late deliveries, and use verified receipts for proceeds.
+
+One Node origin owns a separate pages file beside the checkout file. Back them up together
+with the purchase record. Drafts and published copies are separate. The page ID, owner,
+network and mint stay fixed. Each edit checks the revision. Publication is open to any
+wallet that signs messages. A signature proves control of that wallet only. The operator
+can disable a page, mint or wallet. Images are decoded and re-encoded before storage.
+
+The browser checks the signing origin, network, wallet, action, ID and exact payload digest.
+The origin consumes a short-lived random challenge synchronously after signature verification,
+before any write. A failed action needs a new signature. Restarting loses outstanding challenges.
+Wallet recovery uses a distinct action to rotate a public session’s secret. It grants no App rights.
+
+The App registry is optional for public sessions. A configured public origin enables community
+pages and wallet recovery. Requests cannot choose the origin shown in a signing prompt.

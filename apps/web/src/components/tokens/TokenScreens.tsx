@@ -48,6 +48,7 @@ export function TokenFindScreen() {
   const found = useFoundTokens(query);
   return (
     <Frame back={HOME} backLabel="Back to the Packs" title="Open a Pack for a token">
+      <IntentLink href="/token-pack/preview">Create a Token Pack</IntentLink>
       <TokenFindView
         query={query}
         report={found.data}
