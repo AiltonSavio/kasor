@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { CheckoutApp } from "@/server/checkout/apps";
 import { type CheckoutPurchase, createCheckoutRoutes, type SaleRead } from "@/server/checkout/routes";
+import { saleFromTransaction } from "@/server/checkout/sale";
 import { openCheckoutStore } from "@/server/checkout/store";
 import type { SwapAttempt } from "@/server/checkout/swapAttempt";
+import compressed from "./fixtures/cnft-delivery-devnet.json";
 
 const T0 = 1_800_000_000_000;
 const ANA = "8xAnA1111111111111111111111111111111111111";
@@ -394,6 +396,64 @@ describe("after the reveal", () => {
         await call("POST", `/api/checkout/sessions/${id}/sold`, { secret, signature: SALE_1 }),
       ).toMatchObject({ status: 400, body: { code: "SALE_NOT_FROM_BUYBACK" } });
     }
+  });
+
+  it.each(["reported", "pending"])("rechecks the paid Purchase before recording a %s sale", async (mode) => {
+    const { id, secret } = await revealed();
+    const path = `/api/checkout/sessions/${id}/sold`;
+    const post = () => call("POST", path, { signature: SALE_1, secret });
+    if (mode === "pending") await post();
+    routes = createCheckoutRoutes({
+      ...depsOf(),
+      readSale: async () => {
+        w.purchases.set("p1", purchase({ payment: "failed" }));
+        return sale();
+      },
+    });
+    if (mode === "reported") expect((await post()).body.code).toBe("NOT_REVEALED");
+    expect((await read(id)).state).toBe("opened");
+  });
+
+  it("matches a compressed sale by the transferred leaf, never by an unrelated account", async () => {
+    const { id, secret } = await revealed();
+    const path = `/api/checkout/sessions/${id}/sold`;
+    // Model the reverse of the captured delivery, with a buyback payment to Ana.
+    const transfer = compressed.tx.transaction.message.instructions[1] as {
+      accounts: string[];
+      data: string;
+      programId: string;
+    };
+    const accounts = [...transfer.accounts, CARD];
+    accounts[5] = accounts[3];
+    accounts[3] = ANA;
+    const balance = (owner: string, amount: string) => ({ owner, mint: USDC, uiTokenAmount: { amount } });
+    const tx = {
+      slot: 700,
+      blockTime: T0 / 1000 + 60,
+      meta: {
+        err: null,
+        preTokenBalances: [balance(CC_PAYER, "31000000")],
+        postTokenBalances: [balance(ANA, "31000000")],
+      },
+      transaction: {
+        message: {
+          header: { numRequiredSignatures: 2 },
+          accountKeys: [CC_PAYER, ANA, transfer.programId, ...accounts],
+          instructions: [
+            { programIdIndex: 2, accounts: accounts.map((_, index) => index + 3), data: transfer.data },
+          ],
+        },
+      },
+    };
+    const proof = saleFromTransaction(tx, USDC);
+    if (!proof) throw new Error("Sale was unreadable");
+    w.sales.set(SALE_1, proof);
+    expect((await call("POST", path, { signature: SALE_1, secret })).body.code).toBe("SALE_NOT_THIS_CARD");
+    w.purchases.set("p1", purchase({ payment: "paid", card: { ...delivered, address: compressed.card } }));
+    expect((await call("POST", path, { signature: SALE_1, secret })).body.session).toMatchObject({
+      state: "sold",
+      sale: { amount: "31000000" },
+    });
   });
 
   it("takes a sale only with the secret: anyone can find Ana's checkout by her wallet", async () => {

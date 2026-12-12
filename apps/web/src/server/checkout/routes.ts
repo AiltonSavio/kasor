@@ -37,7 +37,7 @@ export type SaleRead = {
   failed: boolean;
   signers: string[];
   /** The transaction's top-level instructions: each program and the accounts it was given. */
-  instructions: { program: string; accounts: string[] }[];
+  instructions: { program: string; accounts: string[]; compressedCard?: string }[];
   /** Each owner's change in USDC base units across the transaction. */
   usdcChange: Record<string, bigint>;
   blockTime: number | null;
@@ -131,12 +131,8 @@ export const ABANDON_AFTER_MS = 30 * 60_000;
 const WAITING_FOR_MS = 30 * 86_400_000;
 /** How far a sale's block time may sit before the session opened, for the chain's clock against ours. */
 const CLOCK_SLACK_SECS = 120;
-/** The programs that move a Card: Metaplex Core, Token Metadata (pNFT and legacy) and Bubblegum (compressed). */
-const CARD_PROGRAMS: readonly string[] = [
-  MPL_CORE_PROGRAM_ADDRESS,
-  TOKEN_METADATA_PROGRAM_ADDRESS,
-  BUBBLEGUM_PROGRAM_ADDRESS,
-];
+/** Programs that include the Card address in their accounts. */
+const CARD_PROGRAMS: readonly string[] = [MPL_CORE_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS];
 
 const json = (status: number, body: unknown) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -206,6 +202,16 @@ const paidFor = (
   p.payment !== "expired" &&
   (p.payment === "paid" || p.card !== null);
 
+/** A chain read may outlive the Purchase it was checking. */
+const sameReveal = (before: CheckoutPurchase, current: CheckoutPurchase | undefined) =>
+  paidFor(current) &&
+  current.wallet === before.wallet &&
+  current.signature === before.signature &&
+  current.packType === before.packType &&
+  current.price === before.price &&
+  !!current.card &&
+  current.card.address === before.card?.address;
+
 const saleOf = (s: StoredSession) =>
   s.saleSignature && s.saleAmount !== null
     ? { signature: s.saleSignature, amount: s.saleAmount.toString() }
@@ -244,12 +250,15 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (!s) return undefined;
     const app = s.kind === "app" ? appOf(s.app) : undefined;
     if (s.kind === "app" && !app) return undefined;
-    const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
-    if (s.pendingSale && !s.ended && purchase) {
+    let purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+    if (s.pendingSale && !s.ended && s.purchaseId && paidFor(purchase) && purchase.card) {
       const signature = s.pendingSale.signature;
       const judged = await judgeSale(s, purchase, signature);
       if ("amount" in judged) {
-        store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot });
+        const current = await deps.purchaseOf(s.purchaseId);
+        if (sameReveal(purchase, current))
+          store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot });
+        purchase = current;
       } else if ("code" in judged || (await saleCannotLand(s.pendingSale))) {
         store.saleNotLanded(s, now());
       } else if (s.pendingSale.validUntil === null && deps.chain) {
@@ -451,7 +460,16 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         "SALE_NOT_THIS_WALLET",
         "This sale was not signed by the wallet that bought the pack.",
       );
-    if (!read.instructions.some((ix) => CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card)))
+    if (
+      !read.instructions.some((ix) =>
+        ix.program === BUBBLEGUM_PROGRAM_ADDRESS
+          ? ix.compressedCard === card &&
+            ix.accounts[3] === purchase.wallet &&
+            !!ix.accounts[5] &&
+            ix.accounts[5] !== purchase.wallet
+          : CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card),
+      )
+    )
       return refusal(400, "SALE_NOT_THIS_CARD", "This transaction does not move this checkout's Card.");
     const amount = read.usdcChange[purchase.wallet] ?? 0n;
     if (amount <= 0n) return refusal(400, "SALE_PAID_NOTHING", "This sale paid the wallet no USDC.");
@@ -711,19 +729,21 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const used = refusal(409, "SALE_USED", "This transaction already ended another checkout.");
     if (store.signatureUsed(signature)) return refuse(used);
     const judged = await judgeSale(s, purchase, signature);
+    if ("code" in judged) return refuse(judged);
+    const attempt =
+      "pending" in judged && s.pendingSale?.signature !== signature
+        ? await saleAttempt(signature)
+        : undefined;
+    if (!s.purchaseId || !sameReveal(purchase, await deps.purchaseOf(s.purchaseId)))
+      return refuse(NOT_REVEALED);
     if ("pending" in judged) {
-      if (
-        s.pendingSale?.signature !== signature &&
-        !store.saleReported(s, await saleAttempt(signature), now())
-      )
-        return reportSold(id, signature, secret);
+      if (attempt && !store.saleReported(s, attempt, now())) return reportSold(id, signature, secret);
       return json(202, {
         code: "SALE_PENDING",
         error: "The sale is not on chain yet. It is checked again on every read.",
         session: viewOf(await reload(id)),
       });
     }
-    if (!("amount" in judged)) return refuse(judged);
     if (!store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
       return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature, secret);
     return json(200, { session: viewOf(await reload(id)) });

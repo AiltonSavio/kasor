@@ -161,6 +161,15 @@ function saleRows(receipt: SaleReceipt): Row[] {
   ];
 }
 
+function VerifiedSale({ receipt }: { receipt: SaleReceipt }) {
+  return (
+    <section className="tc-box" aria-label="Sale receipt">
+      <p className="tc-sub">{receipt.card.name}</p>
+      <Rows rows={saleRows(receipt)} />
+    </section>
+  );
+}
+
 function Credit() {
   return (
     <p className="tc-credit">
@@ -190,6 +199,7 @@ export function TokenCheckoutView(props: TokenCheckoutProps) {
 function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
   const { screen, pack, token, symbol, busy, on, paused, mint } = props;
   const tokenName = token?.name ?? symbol;
+  const usdcOnly = mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint;
   const backToToken = (
     <Link className="tc-text" href={tokenPath(mint)}>
       Packs for {tokenName}
@@ -211,7 +221,6 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
       if (!pack) return <p className="tc-note">Reading the Pack…</p>;
       const cost = BigInt(Math.round(pack.price * 1_000_000));
       const short = props.balance !== undefined && props.balance < cost;
-      const usdcOnly = mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint;
       return (
         <>
           <header className="tc-head">
@@ -325,9 +334,11 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             <>
               <p className="tc-note">
                 Selling is final.{" "}
-                {props.swapsLive
-                  ? "A swap needs separate approval. If it fails, you keep the USDC."
-                  : "Swaps are unavailable on devnet. You keep the USDC."}
+                {usdcOnly
+                  ? "You keep the USDC."
+                  : props.swapsLive
+                    ? "A swap needs separate approval. If it fails, you keep the USDC."
+                    : "Swaps are unavailable on devnet. You keep the USDC."}
               </p>
               <Button
                 variant="primary"
@@ -374,10 +385,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             </h1>
             <p className="tc-sub">{usdc(screen.sale)} is in your wallet.</p>
           </header>
-          <section className="tc-box" aria-label="Sale receipt">
-            <p className="tc-sub">{screen.card.name}</p>
-            <Rows rows={saleRows(screen)} />
-          </section>
+          <VerifiedSale receipt={screen} />
           {screen.usdcKept ? (
             <p className="tc-note tc-left">
               You kept the USDC in your wallet. You can still swap it into {symbol}.
@@ -437,13 +445,16 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
     }
     case "swapping":
       return (
-        <header className="tc-head tc-left">
-          <h1 className="tc-title">Swapping into {symbol}</h1>
-          <p className="tc-note" aria-live="polite">
-            Your {usdc(screen.sale)} is on its way into {symbol}. You can close this page: it shows here once
-            it is final.
-          </p>
-        </header>
+        <>
+          <header className="tc-head tc-left">
+            <h1 className="tc-title">Swapping into {symbol}</h1>
+            <p className="tc-note" aria-live="polite">
+              Your {usdc(screen.sale)} is on its way into {symbol}. You can close this page: it shows here
+              once it is final.
+            </p>
+          </header>
+          <VerifiedSale receipt={screen} />
+        </>
       );
     case "done": {
       const swap = screen.swap;

@@ -1,4 +1,6 @@
+import { BUBBLEGUM_PROGRAM_ADDRESS } from "@kasor/sdk";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
+import { compressedCardOf } from "../purchases/delivery";
 import type { SaleRead, SwapRead } from "./routes";
 
 type Json = Record<string, unknown>;
@@ -56,6 +58,8 @@ export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead
       const program = tx.keys[Number(ix?.programIdIndex)];
       if (!ix || !program) return [];
       const accounts = (Array.isArray(ix.accounts) ? ix.accounts : []).map((i) => tx.keys[Number(i)] ?? "");
+      if (program === BUBBLEGUM_PROGRAM_ADDRESS)
+        return [{ program, accounts, compressedCard: compressedCardOf(accounts, ix.data) }];
       return [{ program, accounts }];
     },
   );

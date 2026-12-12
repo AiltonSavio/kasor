@@ -23,6 +23,7 @@ const session = (over: Partial<PublicSessionView> = {}): PublicSessionView => ({
 const input = (over: Partial<JourneyInput> = {}): JourneyInput => ({
   session: session(),
   holdsSecret: true,
+  cardHeld: true,
   swapsLive: true,
   ...over,
 });
@@ -51,6 +52,12 @@ describe("which step of Ana's token checkout shows", () => {
     expect(
       journeyScreen(input({ session: session({ state: "revealed", card: CARD }), buyback: 31_000_000n })),
     ).toEqual({ kind: "reveal", card: CARD, buyback: 31_000_000n, canDecide: true });
+  });
+
+  it("requires both the secret and confirmed ownership to decide on a revealed Card", () => {
+    const choice = input({ session: session({ state: "revealed", card: CARD }), cardHeld: false });
+    expect(journeyScreen(choice)).toMatchObject({ kind: "reveal", canDecide: false });
+    expect(journeyScreen({ ...choice, session: sold() })).toMatchObject({ kind: "swap", canDecide: true });
   });
 
   it("waits for a sale on its way instead of offering Keep again", () => {
@@ -103,6 +110,8 @@ describe("which step of Ana's token checkout shows", () => {
   it("waits for a swap on its way, holds one that landed unproven, and ends with what she received", () => {
     expect(journeyScreen(input({ session: sold({ swapPending: "Swap1" }) }))).toEqual({
       kind: "swapping",
+      card: CARD,
+      ...receipt,
       sale: 31_000_000n,
     });
     expect(journeyScreen(input({ session: sold({ swapUnverified: true }) }))).toMatchObject({

@@ -27,7 +27,11 @@ const revealed: PublicSessionView = {
 let session: PublicSessionView;
 let owner: string | undefined;
 let sends: number;
+let connected: boolean;
+let loseAcknowledgement: boolean;
 const sign = vi.fn(async (bytes: Uint8Array) => bytes);
+
+const ana = { name: "Ana", address: wallet, signTransaction: sign, isCurrent: () => connected };
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
@@ -37,7 +41,7 @@ vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("@/components/RipProvider", () => ({ useRip: () => ({}) }));
 vi.mock("@/components/TokenPaySheet", () => ({ useTokenPay: () => ({}) }));
 vi.mock("@/components/WalletContext", () => ({
-  useWallet: () => ({ wallet: { name: "Ana", address: wallet, signTransaction: sign } }),
+  useWallet: () => ({ wallet: ana }),
 }));
 vi.mock("@/lib/cardInfo", () => ({ fetchCardInfo: async () => ({ ...card, owner }) }));
 vi.mock("@/lib/chain", async (original) => ({
@@ -69,13 +73,15 @@ beforeEach(() => {
   session = revealed;
   owner = wallet;
   sends = 0;
+  connected = true;
+  loseAcknowledgement = false;
   sign.mockClear();
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url.includes("/deposit-token?"))
       return Response.json({
         quote: { symbol: "BONK", amount: "163400000000", decimals: 5, mint: session.destination },
       });
-    if (url === "/api/packs") return Response.json({ packs: [] });
+    if (url.startsWith("/api/tokens/") || url === "/api/packs") return Response.json({ packs: [] });
     if (url === `/api/checkout/sessions/${id}`) return Response.json({ session });
     if (url.endsWith("/bulk"))
       return Response.json({ results: [{ nftAddress: card.address, available: true, amount: "18700000" }] });
@@ -86,6 +92,7 @@ beforeEach(() => {
       });
     if (url.endsWith("/sold")) {
       session = { ...revealed, salePending: JSON.parse(String(init?.body)).signature };
+      if (loseAcknowledgement) throw new TypeError("Failed to fetch");
       return Response.json({ session }, { status: 202 });
     }
     if (url.endsWith("/submitTransaction")) {
@@ -106,6 +113,8 @@ afterEach(() => {
 it("recovers a lost send response through the same signature and records only the finalized proceeds", async () => {
   await reload();
   expect(sign).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("You keep the USDC.");
+  expect(host.textContent).not.toContain("Swaps are unavailable");
   expect(sell()).toBeDefined();
   await act(async () => {
     sell()?.click();
@@ -176,4 +185,41 @@ it("uses the saved destination on return and never suggests selling a finalized 
   expect(host.querySelector("a[href^='/tokens/']")?.getAttribute("href")).toBe(
     `/tokens/${NETWORKS.mainnet.usdcMint}`,
   );
+});
+
+it("replaces a lost signature acknowledgement with the outcome once the server resolves it", async () => {
+  loseAcknowledgement = true;
+  await reload();
+  await act(async () => {
+    sell()?.click();
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(sends).toBe(0);
+  expect(host.textContent).toContain("Checking your sale");
+  session = revealed;
+  await act(async () => {
+    await root?.client.refetchQueries({ type: "active" });
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(host.textContent).toContain("Sale failed. The Card is still in your wallet.");
+  expect(host.textContent).not.toContain("Failed to fetch");
+  expect(sell()).toBeDefined();
+});
+
+it("does not register or send a sale if the wallet changes during approval", async () => {
+  await reload();
+  sign.mockImplementationOnce(async (bytes) => {
+    connected = false;
+    return bytes;
+  });
+  await act(async () => {
+    sell()?.click();
+  });
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(session.salePending).toBeUndefined();
+  expect(sends).toBe(0);
 });

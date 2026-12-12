@@ -101,7 +101,7 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
     ...base,
     screen: { kind: "swap", ...RECEIPT, card: CARD, sale: SALE, canDecide: true, usdcKept: true },
   },
-  swapping: { ...base, screen: { kind: "swapping", sale: SALE } },
+  swapping: { ...base, screen: { kind: "swapping", sale: SALE, card: CARD, ...RECEIPT } },
   done: {
     ...base,
     screen: {

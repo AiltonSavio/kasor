@@ -11,7 +11,7 @@ import { inputPayment } from "@/lib/checkout/inputPayment";
 import { checkoutError } from "@/lib/checkout/offer";
 import { CHANGED, checkPayment } from "@/lib/checkout/payment";
 import { checkoutSaleAttempts, checkoutSecrets } from "@/lib/checkout/secrets";
-import type { PublicSessionView } from "@/lib/checkout/session";
+import type { CheckoutCard, PublicSessionView } from "@/lib/checkout/session";
 import { type JourneyScreen, journeyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { buybackRead, cardInfoRead } from "@/lib/data/cards";
@@ -47,6 +47,12 @@ const NOT_OFFERED =
 /** USDC is the checkout with no swap: the server takes it as null. */
 const destinationOf = (mint: string) =>
   mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint ? null : mint;
+
+function canChoose(
+  session: PublicSessionView | undefined,
+): session is PublicSessionView & { card: CheckoutCard } {
+  return session?.state === "revealed" && !session.salePending && !!session.card;
+}
 
 const neverChanges = () => () => {};
 
@@ -118,7 +124,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
   const secret = id ? checkoutSecrets.of(id) : undefined;
   const card = session?.card;
 
-  const deciding = session?.state === "revealed" && !session.salePending && !!card;
+  const deciding = canChoose(session);
   const ownership = useQuery({
     ...cardInfoRead(card?.address ?? "", session?.wallet),
     enabled: deciding && !!secret,
@@ -140,7 +146,10 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
       : undefined;
 
   useEffect(() => {
-    if (session?.salePending) checkoutSaleAttempts.keep(session.id, session.salePending);
+    if (session?.salePending) {
+      checkoutSaleAttempts.keep(session.id, session.salePending);
+      setNotice(undefined);
+    }
     if (session?.state === "sold" || session?.state === "kept") checkoutSaleAttempts.forget(session.id);
   }, [session]);
 
@@ -347,14 +356,12 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     sell: () => {
       if (
         !held ||
-        !session?.card ||
-        !wallet ||
+        !checkedWallet ||
         !secret ||
-        session.wallet !== wallet.address ||
-        session.state !== "revealed" ||
-        session.salePending ||
+        session.wallet !== checkedWallet.address ||
         buyback === undefined ||
-        busy
+        busy ||
+        routeMismatch
       )
         return;
       const sessionId = session.id;
@@ -365,16 +372,16 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
       const submit = async () => {
         const [fresh, info] = await Promise.all([
           data.fetchQuery({ ...tokenCheckoutRead(sessionId), staleTime: 0 }),
-          data.fetchQuery({ ...cardInfoRead(address, wallet.address), staleTime: 0 }),
+          data.fetchQuery({ ...cardInfoRead(address, checkedWallet.address), staleTime: 0 }),
         ]);
         if (
-          fresh.state !== "revealed" ||
-          fresh.salePending ||
-          fresh.card?.address !== address ||
-          info.owner !== wallet.address
+          !canChoose(fresh) ||
+          fresh.wallet !== checkedWallet.address ||
+          fresh.card.address !== address ||
+          info.owner !== checkedWallet.address
         )
           return;
-        await sellCard(wallet, address, buyback, async (signature) => {
+        await sellCard(checkedWallet, address, buyback, async (signature) => {
           // The first read after a restart must find this signature even if the send never answers.
           const answer = await tokenCheckoutApi.sold(sessionId, signature, secret);
           await data.cancelQueries({ queryKey: tokenCheckoutRead(sessionId).queryKey });
@@ -393,7 +400,7 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
         .finally(() => {
           setBusy(undefined);
           void data.invalidateQueries({ queryKey: tokenCheckoutRead(sessionId).queryKey });
-          void walletChanged(data, wallet.address);
+          void walletChanged(data, checkedWallet.address);
         });
     },
     quote: () => {
@@ -460,7 +467,8 @@ export function TokenCheckout({ mint: requestedMint, code: requestedCode }: { mi
     : id
       ? journeyScreen({
           session,
-          holdsSecret: secret !== undefined && (session?.state !== "revealed" || held),
+          holdsSecret: secret !== undefined,
+          cardHeld: held,
           swapsLive: SWAPS,
           buyback,
           failed: routeMismatch

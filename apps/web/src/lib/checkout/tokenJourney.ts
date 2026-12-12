@@ -21,7 +21,7 @@ export type JourneyScreen =
   | { kind: "selling"; card: CheckoutCard; signature: string }
   /** `usdcKept`: she chose to keep the USDC; the swap is still offered. */
   | ({ kind: "swap"; canDecide: boolean; usdcKept: boolean } & SaleReceipt)
-  | { kind: "swapping"; sale: bigint }
+  | ({ kind: "swapping" } & SaleReceipt)
   | ({
       kind: "done";
       ending: JourneyEnding;
@@ -33,6 +33,8 @@ export type JourneyInput = {
   session: PublicSessionView | undefined;
   /** This device holds the session's secret: only it may sell, keep or swap. */
   holdsSecret: boolean;
+  /** A fresh ownership read confirmed the revealed Card is still in the checkout wallet. */
+  cardHeld?: boolean;
   /** Sales are swapped on this network (mainnet). */
   swapsLive: boolean;
   buyback?: bigint;
@@ -45,6 +47,7 @@ const TIMED_OUT = "This checkout timed out before its Pack was paid. Open a new 
 export function journeyScreen({
   session,
   holdsSecret,
+  cardHeld,
   swapsLive,
   buyback,
   failed,
@@ -65,7 +68,7 @@ export function journeyScreen({
     case "revealed":
       if (!card) return { kind: "loading" };
       if (session.salePending) return { kind: "selling", card, signature: session.salePending };
-      return { kind: "reveal", card, buyback, canDecide: holdsSecret };
+      return { kind: "reveal", card, buyback, canDecide: holdsSecret && cardHeld === true };
     case "sold": {
       if (!card || !session.sale) return { kind: "loading" };
       const sale = BigInt(session.sale.amount);
@@ -84,7 +87,7 @@ export function journeyScreen({
       if (session.destination === null) return done("usdc");
       if (!swapsLive) return done("no-swaps-here");
       if (session.swapUnverified) return done("swap-checking");
-      if (session.swapPending) return { kind: "swapping", sale };
+      if (session.swapPending) return { kind: "swapping", ...receipt };
       return { kind: "swap", ...receipt, canDecide: holdsSecret, usdcKept: session.usdcKept === true };
     }
   }
