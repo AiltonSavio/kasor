@@ -15,3 +15,11 @@ it.each(["mint", "tide", "eclipse"] as const)(
     expect(sample(12400).stage).toBe(0);
   },
 );
+
+it("brings the ticker in gradually before the final handoff", () => {
+  const opacity = (ms: number) => shot("mint", ms, phaseAt(ms)).ticker;
+  expect(opacity(10500)).toBe(0);
+  expect(opacity(11600)).toBeGreaterThan(0);
+  expect(opacity(11600)).toBeLessThan(1);
+  expect(opacity(12400)).toBe(1);
+});

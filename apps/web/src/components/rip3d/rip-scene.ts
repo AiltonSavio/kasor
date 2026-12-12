@@ -73,7 +73,10 @@ export type SceneStudy = (parts: {
   backdrop: THREE.Mesh;
   edge: THREE.PointLight;
   environment: THREE.Texture;
-}) => (ms: number, clock: ReturnType<typeof phaseAt>, seconds: number) => void;
+}) => {
+  reverse: (height: number, glass: THREE.MeshStandardMaterial, sheen: THREE.ShaderMaterial) => THREE.Material;
+  frame: (ms: number, clock: ReturnType<typeof phaseAt>, seconds: number) => void;
+};
 
 export interface RipSceneOptions {
   study?: SceneStudy;
@@ -573,13 +576,6 @@ export class RipScene {
       new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, alphaToCoverage: true }),
     );
     front.position.z = ART_Z;
-    const backTexture = plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`);
-    const back = new THREE.Mesh(
-      face(true),
-      new THREE.MeshBasicMaterial({ map: backTexture, transparent: true, depthWrite: false }),
-    );
-    back.renderOrder = 2;
-    back.position.z = -ART_Z;
     const bevel = 0.02;
     const body = new THREE.Mesh(
       new THREE.ExtrudeGeometry(rounded(bevel), {
@@ -609,6 +605,19 @@ export class RipScene {
           gl_FragColor = vec4(1.0, 0.97, 0.9, band * strength);
         }`,
     });
+    const reverse =
+      process.env.NODE_ENV === "development" ? this.compose?.reverse(ch, this.glass, this.sheen) : undefined;
+    const back = new THREE.Mesh(
+      face(true),
+      reverse ??
+        new THREE.MeshBasicMaterial({
+          map: plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`),
+          transparent: true,
+          depthWrite: false,
+        }),
+    );
+    back.renderOrder = 2;
+    back.position.z = -ART_Z;
     this.backSheet = new THREE.Mesh(face(true), this.sheen);
     this.backSheet.position.z = -ART_Z - 0.004;
     this.backSheet.renderOrder = 4;
@@ -772,7 +781,7 @@ export class RipScene {
     for (const m of [...this.packMaterials, this.stripMaterial]) {
       m.envMapRotation.y = this.seconds * 0.45 + this.tilt.x * 1.2;
     }
-    if (process.env.NODE_ENV === "development") this.compose?.(e, clock, this.seconds);
+    if (process.env.NODE_ENV === "development") this.compose?.frame(e, clock, this.seconds);
     const beforeRender = performance.now();
     const counts = this.renderer.info;
     const programs = counts.programs?.length ?? 0;

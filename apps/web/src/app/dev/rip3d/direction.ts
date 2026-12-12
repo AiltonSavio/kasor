@@ -2,7 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { SceneStudy } from "@/components/rip3d/rip-scene";
 import { PACK_REST } from "@/lib/rip3d/stage";
-import { BURST_MS } from "@/lib/rip3d/timeline";
+
 import reverse from "./kingfisher.webp";
 import river from "./river.webp";
 import { type Edition, ramp, shot } from "./shots";
@@ -11,8 +11,16 @@ const metal = { mint: 0xe2bd72, tide: 0x89eaff, eclipse: 0xffa852 };
 const tau = Math.PI * 2;
 type Parts = Parameters<SceneStudy>[0];
 
-function texture(src: string) {
-  const map = new T.TextureLoader().load(src);
+async function decode(src: string) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+}
+
+function texture(image: HTMLImageElement) {
+  const map = new T.Texture(image);
+  map.needsUpdate = true;
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
   return map;
@@ -77,9 +85,9 @@ function printedFoil(mode: Edition, map: T.Texture, envMap: T.Texture, slab = fa
   return material;
 }
 
-function sleeve(parts: Parts, mode: Edition) {
+function sleeve(parts: Parts, mode: Edition, print: T.Texture) {
   const { front, back, strip, environment } = parts;
-  const print = texture(river.src);
+  parts.pack.scale.x *= 0.83;
   const foil = printedFoil(mode, print, environment);
   // Keep the original swipe mesh as the hit surface and use its actual
   // per-frame position buffer, including finger pressure and seam release.
@@ -124,7 +132,6 @@ function sleeve(parts: Parts, mode: Edition) {
         vertices.setXYZ(
           i,
           base.getX(i) *
-            0.83 *
             (1 -
               (band
                 ? 0
@@ -227,122 +234,106 @@ function stageSet({ scene, environment }: Parts, mode: Edition) {
   };
 }
 
-export function direct(mode: Edition): SceneStudy {
-  return (parts) => {
-    const { pack, card, scene, environment } = parts;
-    const sleevePose = sleeve(parts, mode);
-    const lightStage = stageSet(parts, mode);
-    const back = printedFoil(mode, texture(reverse.src), environment, true);
-    const rim = new T.DirectionalLight(metal[mode], 1.75);
-    scene.add(rim);
-    let fitted = false;
-    const core = new T.Mesh(
-      new RoundedBoxGeometry(0.996, 1.44, 0.056, 3, 0.022),
-      new T.MeshStandardMaterial({
-        color: 0x879ba2,
-        metalness: 0.76,
-        roughness: 0.19,
-        envMap: environment,
-        envMapIntensity: 1.1,
-      }),
-    );
-    card.add(core);
-    const resting = new T.Vector3();
-    const rotation = new T.Quaternion();
-    let held = false;
-    let glass: T.MeshStandardMaterial | undefined;
-    let sheen: T.ShaderMaterial | undefined;
+export function direct(mode: Edition): () => Promise<SceneStudy> {
+  return async () => {
+    const [print, illustration] = await Promise.all([decode(river.src), decode(reverse.src)]);
+    return (parts) => {
+      const { pack, card, scene, environment } = parts;
+      const sleevePose = sleeve(parts, mode, texture(print));
+      const lightStage = stageSet(parts, mode);
 
-    // Keep the reverse texture attached for disposal even when Skip happens
-    // before the fixture delivers the Card.
-    const holder = new T.Mesh(new T.BufferGeometry(), back);
-    holder.visible = false;
-    scene.add(holder);
-    return (ms, clock, time) => {
-      const s = shot(mode, ms, clock);
-      const { retreat, exit, arrive, stage } = s;
-      const mint = mode === "mint",
-        tide = mode === "tide";
-      const rock = Math.sin(Math.PI * retreat);
-      const fall = tide ? exit : exit * exit;
-      lightStage(s, time);
-      rim.position.set(3 * Math.sin(time * 0.85), 1, 2);
-      parts.motes.visible = parts.fragments.visible = parts.impact.visible = false;
-      parts.backdrop.visible = false;
-      pack.visible = exit < 1;
-      if (pack.visible) {
-        sleevePose(exit, retreat);
-        if (clock.phase !== "idle") {
-          if (!held) {
-            resting.copy(pack.position);
-            rotation.copy(pack.quaternion);
-            held = true;
+      const rim = new T.DirectionalLight(metal[mode], 1.75);
+      scene.add(rim);
+
+      const core = new T.Mesh(
+        new RoundedBoxGeometry(0.996, 1.44, 0.056, 3, 0.022),
+        new T.MeshStandardMaterial({
+          color: 0x879ba2,
+          metalness: 0.76,
+          roughness: 0.19,
+          envMap: environment,
+          envMapIntensity: 1.1,
+        }),
+      );
+      card.add(core);
+      const resting = new T.Vector3();
+      const rotation = new T.Quaternion();
+      let held = false;
+      let glass: T.MeshStandardMaterial | undefined;
+      let sheen: T.ShaderMaterial | undefined;
+
+      const bands = parts.ribbon.children.flatMap((child) =>
+        child instanceof T.Mesh && child.material instanceof T.MeshBasicMaterial ? [child.material] : [],
+      );
+      for (const band of bands) band.transparent = true;
+      return {
+        reverse(height, body, highlight) {
+          glass = body;
+          sheen = highlight;
+          core.scale.y = height / 1.45;
+          return printedFoil(mode, texture(illustration), environment, true);
+        },
+        frame(ms, clock, time) {
+          const s = shot(mode, ms, clock);
+          const { retreat, exit, arrive, stage, pose, emerging } = s;
+          const mint = mode === "mint",
+            tide = mode === "tide";
+          const rock = Math.sin(Math.PI * retreat);
+          const fall = tide ? exit : exit * exit;
+          lightStage(s, time);
+          rim.position.set(3 * Math.sin(time * 0.85), 1, 2);
+          parts.motes.visible = parts.fragments.visible = parts.impact.visible = false;
+          parts.backdrop.visible = false;
+          pack.visible = exit < 1;
+          if (pack.visible) {
+            sleevePose(exit, retreat);
+            if (clock.phase !== "idle") {
+              if (!held) {
+                resting.copy(pack.position);
+                rotation.copy(pack.quaternion);
+                held = true;
+              }
+              pack.position.set(
+                (tide ? -0.26 : mint ? 0 : 0.18) * rock + (tide ? -0.66 : 0) * exit,
+                PACK_REST.y - 0.17 * retreat - 3.55 * fall,
+                pose.push * retreat + 0.18 * rock + 0.1,
+              );
+              pack.rotation.set(
+                0.12 * rock - 0.23 * exit,
+                pose.swing * rock,
+                pose.bank * rock + pose.drop * exit,
+              );
+              const follow = 1 - ramp(0, 420, ms);
+              pack.position.lerp(resting, follow);
+              pack.quaternion.slerp(rotation, follow);
+            }
           }
-          pack.position.set(
-            (tide ? -0.26 : mint ? 0 : 0.18) * rock + (tide ? -0.66 : 0) * exit,
-            PACK_REST.y - 0.17 * retreat - 3.55 * fall,
-            (mint ? 0.32 : tide ? 0.18 : -1.18) * retreat + 0.18 * rock + 0.1,
-          );
-          pack.rotation.set(
-            0.12 * rock - 0.23 * exit,
-            (mint ? 0.37 : tide ? -0.65 : 1.05) * rock,
-            (tide ? -0.29 : mint ? 0.04 : 0.16) * rock + (tide ? -0.83 : mint ? 0.09 : 0.5) * exit,
-          );
-          const follow = 1 - ramp(0, 420, ms);
-          pack.position.lerp(resting, follow);
-          pack.quaternion.slerp(rotation, follow);
-        }
-      }
-      if (!card.visible) return;
-      if (!fitted) {
-        const plate = card.children.find(
-          (o) => o instanceof T.Mesh && o.material instanceof T.MeshBasicMaterial && o.position.z < 0,
-        );
-        for (const child of card.children) {
-          if (!(child instanceof T.Mesh)) continue;
-          if (child !== core && child.material instanceof T.MeshStandardMaterial) glass = child.material;
-          if (child.material instanceof T.ShaderMaterial) sheen = child.material;
-        }
-        if (plate instanceof T.Mesh) {
-          plate.geometry.computeBoundingBox();
-          const bounds = plate.geometry.boundingBox;
-          if (bounds) core.scale.y = (bounds.max.y - bounds.min.y) / 1.45;
-          plate.material.map?.dispose();
-          plate.material.dispose();
-          plate.material = back;
-          fitted = true;
-        }
-      }
-      core.visible = clock.phase !== "done" && stage > 0.01;
-      if (clock.phase === "done") return;
-      if (glass) {
-        glass.opacity *= 0.08 + 0.58 * Math.abs(Math.sin(card.rotation.y)) ** 4;
-        glass.envMapIntensity *= 0.38;
-      }
-      if (sheen?.uniforms.strength) sheen.uniforms.strength.value *= 0.28;
-      parts.glow.visible = false;
-      parts.edge.intensity = 0.8 * stage;
-      // Keep the market band off the artwork during the three facts. It
-      // returns to the crown as the card turns into the live Reveal.
-      if (clock.phase !== "flip" || clock.t < 0.48) parts.ribbon.visible = false;
-      const extracting = ms - BURST_MS;
-      const emerging = ramp(mint ? 480 : tide ? 530 : 450, mint ? 1060 : tide ? 1260 : 990, extracting);
-      if (clock.phase !== "flip") {
-        card.position.set(
-          s.x,
-          s.y - 0.055 * (1 - arrive),
-          s.z * emerging - (mint ? 0.16 : tide ? 0.26 : 1.65) * (1 - emerging),
-        );
-        card.scale.setScalar(s.width);
-        card.rotation.set(s.pitch * emerging, Math.PI + s.yaw * emerging, s.roll);
-      } else {
-        // The live flip owns the exact final projection and dimensions.
-        const blend = 1 - ramp(0, 0.36, clock.t);
-        card.position.y += 0.06 * blend;
-        card.scale.multiplyScalar(1 + 0.033 * blend);
-        card.position.z -= 0.2 * blend;
-        card.rotation.y += s.yaw * blend;
-      }
+          if (!card.visible) return;
+          for (const band of bands) band.opacity = s.ticker;
+          if (s.ticker === 0) parts.ribbon.visible = false;
+          core.visible = clock.phase !== "done" && stage > 0.01;
+          if (clock.phase === "done") return;
+          if (glass) {
+            glass.opacity *= 0.08 + 0.58 * Math.abs(Math.sin(card.rotation.y)) ** 4;
+            glass.envMapIntensity *= 0.38;
+          }
+          if (sheen?.uniforms.strength) sheen.uniforms.strength.value *= 0.28;
+          parts.glow.visible = false;
+          parts.edge.intensity = 0.8 * stage;
+          if (clock.phase !== "flip") {
+            card.position.set(s.x, s.y - 0.055 * (1 - arrive), s.z * emerging - pose.depth * (1 - emerging));
+            card.scale.setScalar(s.width);
+            card.rotation.set(s.pitch * emerging, Math.PI + s.yaw * emerging, s.roll);
+          } else {
+            // The live flip owns the exact final projection and dimensions.
+            const blend = 1 - ramp(0, 0.36, clock.t);
+            card.position.y += 0.06 * blend;
+            card.scale.multiplyScalar(1 + 0.033 * blend);
+            card.position.z -= 0.2 * blend;
+            card.rotation.y += s.yaw * blend;
+          }
+        },
+      };
     };
   };
 }
