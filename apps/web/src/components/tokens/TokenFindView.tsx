@@ -1,10 +1,17 @@
+import { isAddress } from "@solana/kit";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { packArtFor } from "@/lib/packArt";
 import { tokenPath } from "@/lib/routes";
+import { SEAL_EDGE } from "@/lib/seal";
 import type { FindReport, FoundToken } from "@/lib/tokenPack/token";
+import type { Coin } from "@/server/packOrPump/coinRange";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { PackFace } from "../PackArt";
 import { CoinGeckoLink } from "./CoinGeckoLink";
+
+// Solana bars cut through the Pack ink to the foil beneath.
+const SOLANA = "M18 15h34l-8 9H10ZM10 28h34l8 9H18ZM18 41h34l-8 9H10Z";
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
@@ -12,10 +19,14 @@ const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 export function TokenFindView({
   query,
   report,
+  trends,
+  loading,
   onQuery,
   error,
 }: {
   query: string;
+  trends?: Coin[];
+  loading?: boolean;
   report: FindReport | undefined;
   onQuery: (query: string) => void;
   error?: string;
@@ -25,7 +36,7 @@ export function TokenFindView({
       <div className="tk-search-head">
         <div>
           <h1 className="tk-title">Find a token</h1>
-          <p className="tk-note">Choose what you’ll receive if you sell the Card you pull.</p>
+          <p className="tk-note">Search by name or paste a Solana mint to see its Packs.</p>
           <form
             className="tk-find"
             onReset={(event) => {
@@ -59,6 +70,13 @@ export function TokenFindView({
               </Button>
               <input
                 type="search"
+                onPaste={(event) => {
+                  const mint = event.clipboardData.getData("text").trim();
+                  if (isAddress(mint)) {
+                    event.preventDefault();
+                    onQuery(mint);
+                  }
+                }}
                 onChange={(e) => {
                   if (!e.target.value && query) onQuery("");
                 }}
@@ -91,6 +109,7 @@ export function TokenFindView({
           ].map((p) => (
             <PackFace
               key={p.name}
+              sealPath={SEAL_EDGE + SOLANA}
               src={packArtFor(p)}
               category={p.category}
               price={p.price}
@@ -100,6 +119,27 @@ export function TokenFindView({
           ))}
         </div>
       </div>
+      {loading ? (
+        <p role="status" className="tk-note">
+          {query ? "Searching…" : "Checking Solana trends…"}
+        </p>
+      ) : null}
+      {!query && !loading ? (
+        trends?.length ? (
+          <>
+            <p className="tk-note">
+              CoinGecko ranks these pools by trend. We show those with price history and cache them for 10
+              minutes. Rankings exclude Kasor activity.
+            </p>
+            <div className="tk-results">
+              <Matches title="Trending on Solana" tokens={trends} />
+            </div>
+            <CoinGeckoLink attribution={ATTRIBUTION} />
+          </>
+        ) : (
+          <p className="tk-note">No trends to show right now. Search for any Solana token above.</p>
+        )
+      ) : null}
       {error ? (
         <p className="tk-problem" role="alert">
           {error}
@@ -117,7 +157,7 @@ export function TokenFindView({
   );
 }
 
-function Matches({ title, tokens }: { title: string; tokens: FoundToken[] }) {
+function Matches({ title, tokens }: { title: string; tokens: (FoundToken | Coin)[] }) {
   if (!tokens.length) return null;
   return (
     <section>
@@ -126,6 +166,7 @@ function Matches({ title, tokens }: { title: string; tokens: FoundToken[] }) {
       </h2>
       <ul className="tk-found">
         {tokens.map((t) => {
+          const match = "supported" in t ? t : undefined;
           const body = (
             <>
               {t.image ? (
@@ -138,17 +179,19 @@ function Matches({ title, tokens }: { title: string; tokens: FoundToken[] }) {
                 <strong>{t.symbol}</strong>{" "}
                 {t.name !== t.symbol ? <span className="tk-meta">{t.name}</span> : null}
               </span>
-              <span className="tk-meta">
-                {t.chain}
-                {t.listed ? " · Listed on CoinGecko" : ""} · {usd(t.liquidityUsd)} in pools
-              </span>
+              {match ? (
+                <span className="tk-meta">
+                  {match.chain}
+                  {match.listed ? " · Listed on CoinGecko" : ""} · {usd(match.liquidityUsd)} in pools
+                </span>
+              ) : null}
               <code className="tk-found-mint">{t.mint}</code>
-              {t.reason ? <span className="tk-reason">{t.reason}</span> : null}
+              {match?.reason ? <span className="tk-reason">{match.reason}</span> : null}
             </>
           );
           return (
-            <li key={`${t.chain}:${t.mint}`}>
-              {t.supported ? (
+            <li key={`${match?.chain ?? "Solana"}:${t.mint}`}>
+              {!match || match.supported ? (
                 <IntentLink className="tk-found-row" href={tokenPath(t.mint)}>
                   {body}
                   <svg

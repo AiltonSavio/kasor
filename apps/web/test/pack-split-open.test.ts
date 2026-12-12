@@ -418,3 +418,19 @@ describe("the questions a pack offers", () => {
     expect(await offeredQuestions("eipokemon_50", paused.d)).toEqual([]);
   });
 });
+
+it("a standalone Pack bookmark cannot request a new Split transaction", async () => {
+  const { POST } = await import("../src/app/api/split/open/route");
+  const response = await POST(
+    new Request("http://localhost/api/split/open", {
+      method: "POST",
+      body: JSON.stringify({
+        player: "So11111111111111111111111111111111111111112",
+        machine: "pokemon_25",
+        question: "rarity",
+        answer: 0,
+      }),
+    }),
+  );
+  expect(await response.json()).toMatchObject({ ok: false, reason: "token-required" });
+});

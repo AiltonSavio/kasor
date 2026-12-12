@@ -13094,7 +13094,8 @@ html[data-hide~="predictions"] .home-markets {
 
 .tk-found {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 6%;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -13231,8 +13232,8 @@ html[data-hide~="predictions"] .home-markets {
 .tk-results {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   margin-bottom: 24px;
 }
 
@@ -13323,14 +13324,17 @@ a.tk-found-row:focus-visible,
     line-height: 1.45;
   }
   .tk-fan {
-    display: none;
+    height: 155px;
+    margin-top: 12px;
+  }
+  .tk-fan .pack-face {
+    width: 77px;
   }
   .tk-find input {
     font-size: 16px;
   }
-  .tk-results {
+  .tk-found {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
   }
   .tk-found-row {
     grid-template-columns: 38px minmax(0, 1fr) auto;

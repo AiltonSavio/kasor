@@ -166,13 +166,13 @@ export function createPackRoutes(deps: PackRouteDeps) {
         if (!body) return json(400, { error: "The request is not JSON.", code: "BAD_REQUEST" });
         const holder = request.headers.get("x-kasor-holder");
         const session = body.checkout;
-        const checkout = session === undefined ? undefined : deps.checkout?.();
-        if (session !== undefined) {
-          if (!checkout)
-            return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
-          const refused = await checkout.beforeReserve(session, body.packType, body.playerAddress);
-          if (refused) return json(refused.status, { error: refused.error, code: refused.code });
-        }
+        if (typeof session !== "string" || !session)
+          return json(400, { code: "TOKEN_REQUIRED", error: "Choose a token before opening a Pack." });
+        const checkout = deps.checkout?.();
+        if (!checkout)
+          return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
+        const refused = await checkout.beforeReserve(session, body.packType, body.playerAddress);
+        if (refused) return json(refused.status, { error: refused.error, code: refused.code });
         const reply = await p.service.reserve({
           playerAddress: body.playerAddress,
           packType: body.packType,
@@ -183,9 +183,9 @@ export function createPackRoutes(deps: PackRouteDeps) {
           fundedBy: body.fundedBy,
         });
         const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
-        if (checkout && reply.status === 200 && typeof purchase?.id === "string") {
+        if (reply.status === 200 && typeof purchase?.id === "string") {
           const created = !reply.replayed;
-          const unbound = await checkout.bindPurchase(session as string, purchase.id, created, body.packType);
+          const unbound = await checkout.bindPurchase(session, purchase.id, created, body.packType);
           if (unbound) {
             // A replayed reservation is someone's earlier one: only a reservation this request made is taken back.
             if (created) p.service.cancel({ id: purchase.id, network: deps.network, holder });

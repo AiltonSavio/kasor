@@ -61,6 +61,7 @@ export function PackArt({
 
 export function PackFace({
   src,
+  sealPath,
   price,
   category,
   className,
@@ -73,6 +74,7 @@ export function PackFace({
   priority?: Priority;
   sizes?: string;
   src: string;
+  sealPath?: string;
   price: number;
   category?: string;
   className?: string;
@@ -111,7 +113,7 @@ export function PackFace({
         <path
           fill={ink}
           fillRule="evenodd"
-          d={SEAL_KNOCKOUT}
+          d={sealPath ?? SEAL_KNOCKOUT}
           transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
         />
         {packLettering(price, category).map((line) => (

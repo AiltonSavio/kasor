@@ -217,6 +217,21 @@ describe("finding a token", () => {
   const find = (report: FindReport | undefined) =>
     renderToStaticMarkup(<TokenFindView query="bonk" report={report} onQuery={() => undefined} />);
 
+  it("identifies external trends without implying any Kasor openings or creator edits", () => {
+    const html = renderToStaticMarkup(
+      <TokenFindView
+        query=""
+        report={undefined}
+        trends={[{ mint: FROG, name: "Frog", symbol: "FROG" }]}
+        onQuery={() => undefined}
+      />,
+    );
+    expect(text(html)).toContain("Trending on Solana");
+    expect(text(html)).toContain("CoinGecko");
+    expect(text(html)).not.toMatch(/most opened|recently customized/i);
+    expect(html).toContain(`href="/tokens/${FROG}"`);
+  });
+
   it("separates the selectable Solana matches from other networks even when a namesake ranks first", () => {
     const html = find({ ...REPORT_FOUND, tokens: [...REPORT_FOUND.tokens].reverse() });
     expect(text(html)).toContain("Find a token");

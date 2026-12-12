@@ -1,7 +1,10 @@
 "use client";
 
+import { isAddress } from "@solana/kit";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { usePackList } from "@/lib/data/packs";
 import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
@@ -19,20 +22,22 @@ function Frame({
   children,
 }: {
   action?: ReactNode;
-  back: string;
-  backLabel: string;
+  back?: string;
+  backLabel?: string;
   children: ReactNode;
 }) {
   return (
     <div className="page tk-page">
       <SiteHeader />
       <div className="pack-page-bar tk-head">
-        <IntentLink href={back} className="tk-back" aria-label={backLabel}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-          </svg>
-          {backLabel}
-        </IntentLink>
+        {back ? (
+          <IntentLink href={back} className="tk-back" aria-label={backLabel}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
+            {backLabel}
+          </IntentLink>
+        ) : null}
         {action}
       </div>
       <main className="tk-stage">{children}</main>
@@ -46,26 +51,29 @@ const messageOf = (error: unknown) =>
 /** Find a token by name, ticker or mint. The words stay in the address (`?q=`), so a search can be shared too. */
 export function TokenFindScreen() {
   const router = useRouter();
-  const query = useSearchParams().get("q") ?? "";
+  const query = useSearchParams().get("q")?.trim() ?? "";
+  const trending = useQuery({ ...trendingCoinsRead(), enabled: !query });
   const found = useFoundTokens(query);
   return (
     <Frame
-      back={HOME}
-      backLabel="Back to the Packs"
       action={
         <IntentLink className="tk-back tk-link" href="/token-pack/preview">
-          Create a Token Pack
+          Manage token pages
         </IntentLink>
       }
     >
       <TokenFindView
+        key={query}
         query={query}
+        trends={!query && !trending.isError ? trending.data : undefined}
+        loading={query ? found.isPending : trending.isPending}
         report={found.data}
         error={found.isError ? messageOf(found.error) : undefined}
         onQuery={(words) => {
           const next = words.trim();
-          if (next && next === query) void found.refetch();
-          else router.replace(next ? `${TOKENS}?q=${encodeURIComponent(next)}` : TOKENS);
+          if (isAddress(next)) router.push(tokenPath(next));
+          else if (next && next === query) void found.refetch();
+          else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
         }}
       />
     </Frame>
@@ -89,7 +97,7 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
   useEffect(() => setShareUrl(`${window.location.origin}${tokenPath(mint)}`), [mint]);
 
   return (
-    <Frame back={TOKENS} backLabel="Find another token">
+    <Frame back={HOME} backLabel="Find another token">
       {read.isError ? (
         <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
       ) : current ? (

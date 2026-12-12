@@ -1,18 +1,6 @@
-import { App } from "@/components/App";
-import { packsForFirstPaint } from "@/server/packCatalogue";
+import { redirect } from "next/navigation";
+import { HOME } from "@/lib/routes";
 
-export const dynamic = "force-dynamic";
-
-export default async function Page({ params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params;
-  const stored = await packsForFirstPaint();
-  return (
-    <App
-      key={code}
-      view="pack-or-pump"
-      initialPackCode={code}
-      catalogueAge={stored && Date.now() - stored.at}
-      initialPacks={stored?.packs}
-    />
-  );
+export default function Page() {
+  redirect(HOME);
 }

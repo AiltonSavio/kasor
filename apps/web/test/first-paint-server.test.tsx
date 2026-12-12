@@ -14,15 +14,6 @@ const state = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
 }));
 
-vi.mock("../src/server/packCatalogue", () => ({
-  packsForFirstPaint: async () => state.packs && { packs: state.packs, at: Date.now() },
-}));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({
-    get: (name: string) =>
-      name === LAST_PACK_COOKIE && state.cookie !== undefined ? { name, value: state.cookie } : undefined,
-  }),
-}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined, prefetch: () => undefined }),
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -51,8 +42,8 @@ const other = all.find((p) => p.category.chip !== "pokemon") as Pack;
 async function firstHtml(search: Record<string, string> = {}) {
   const query = new URLSearchParams(search).toString();
   window.history.replaceState(null, "", query ? `/?${query}` : "/");
-  const { default: Page } = await import("../src/app/page");
-  const element = await Page();
+  const { App } = await import("../src/components/App");
+  const element = <App initialPacks={state.packs} catalogueAge={state.packs && 0} lastPack={state.cookie} />;
   return { element, html: renderToString(withData(element)) };
 }
 
@@ -102,7 +93,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the main page's first HTML", () => {
+it.each(["/", "/?c=pokemon&pack=pokemon_25", "/?q=Bonk"])(
+  "renders token discovery on %s despite a remembered Pack",
+  async (url) => {
+    rememberPack(other.code);
+    window.history.replaceState(null, "", url);
+    const { default: Page } = await import("../src/app/page");
+    const element = await Page();
+    host = parse(renderToString(withData(element)));
+    expect(host.textContent).toContain("Find a token");
+    expect(host.querySelector("input")?.value).toBe(
+      new URL(url, window.location.origin).searchParams.get("q") ?? "",
+    );
+    expect(host.querySelector(".carousel-item, .rip")).toBeNull();
+    expect(host.querySelector('a[href="/token-pack/preview"]')).toBeTruthy();
+  },
+);
+
+describe("the standalone carousel fixture's first HTML", () => {
   it("has the first pack's title and its carousel with that pack in the middle, the others beside it", async () => {
     const { html } = await firstHtml();
     host = parse(html);
@@ -180,7 +188,7 @@ describe("the Player's own choice is in the first HTML, and nothing changes afte
 
 // Spec review, 2026-11-30: Next's router hands back the page as first drawn on Back, with its first pack list and the cookie
 // another tab may have moved since. A later mount is not a first paint: it keeps the supplied list and opens on this tab's pack.
-describe("Back to the main page", () => {
+describe("Back to the carousel fixture", () => {
   it("opens on the pack this tab last looked at, and uses the list the page already has", async () => {
     state.cookie = all[0]?.code;
     const { element, html } = await firstHtml();

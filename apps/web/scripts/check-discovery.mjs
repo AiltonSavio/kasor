@@ -1,0 +1,108 @@
+// Local browser journey. Market responses are fixtures. No wallet or purchase is needed.
+import assert from "node:assert/strict";
+import { openTab, startChromium } from "./cdp.mjs";
+
+const base = process.env.BASE_URL ?? "http://127.0.0.1:3112";
+assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
+const mints = ["So11111111111111111111111111111111111111112", "11111111111111111111111111111111"];
+const tokens = mints.map((mint) => ({
+  mint,
+  name: "Example",
+  symbol: "EX",
+  chain: "Solana",
+  listed: false,
+  supported: true,
+  liquidityUsd: 1000,
+}));
+const browser = await startChromium({ name: "discovery" });
+try {
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+    [360, 640],
+  ]) {
+    const { send, js, waitFor, close, read } = await openTab(browser.cdpUrl, "about:blank");
+    const expectPage = async (test) => {
+      if (!(await waitFor(test, 45000))) throw Error(test + " " + JSON.stringify(await read()));
+    };
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      mobile: width < 800,
+      deviceScaleFactor: 1,
+    });
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `
+      const realFetch = window.fetch;
+      window.fetch = async (url, options) => {
+        if (url === "/api/packs") return Response.json({packs:[]});
+        if (url === "/api/coins/trending") return Response.json({coins:[]});
+        if (url === "/api/tokens/find?q=EX") return Response.json({query:"EX",tokens:${JSON.stringify(tokens)},attribution:{text:"CoinGecko",url:"https://www.coingecko.com"}});
+        if (String(url).startsWith("/api/tokens/") && String(url).endsWith("/packs"))
+          return Response.json({code:"UNKNOWN_TOKEN", error:"Unknown test token"},{status:404});
+        return realFetch(url,options);
+      };
+    `,
+    });
+    await send("Page.navigate", { url: base + "/" });
+    await expectPage(
+      'document.querySelector("input[type=search]") && document.body.innerText.includes("Find a token")',
+    );
+    await expectPage('document.body.innerText.includes("No trends to show")');
+    assert(
+      await js(
+        "!!document.querySelector('a[href=\"/token-pack/preview\"]') && !document.querySelector('a[href^=\"/packs/\"]')",
+      ),
+    );
+    await js(
+      'document.querySelector("input[type=search]").value="EX"; document.querySelector("input[type=search]").form.requestSubmit()',
+    );
+    await expectPage("document.querySelectorAll(\"main a[href^='/tokens/']\").length===2");
+    const rows = await js(
+      `[...document.querySelectorAll('main a[href^="/tokens/"]')].map(a=>({mint:a.querySelector("code").textContent,path:a.pathname,x:a.getBoundingClientRect().left}))`,
+    );
+    assert.deepEqual(
+      rows.map((r) => r.mint),
+      mints,
+    );
+    assert.equal(rows[0].x === rows[1].x, width < 800);
+    assert(await js("document.documentElement.scrollWidth <= innerWidth"));
+    await js(`document.querySelector('main a[href="/tokens/${mints[1]}"]').click()`);
+    await expectPage(
+      `location.pathname==="/tokens/${mints[1]}" && document.body.innerText.includes("Unknown test token")`,
+    );
+    await js("history.back()");
+    await expectPage('document.querySelector("input[type=search]")?.value==="EX"');
+    await js(`{
+      const data = new DataTransfer();
+      data.setData("text/plain", "${mints[1]}");
+      document.querySelector("input[type=search]").dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+    }`);
+    await expectPage(`location.pathname==="/tokens/${mints[1]}"`);
+    await js("window.beforeReload=true");
+    await send("Page.reload");
+    await expectPage(
+      `!window.beforeReload && document.body.innerText.includes("Unknown test token") && document.body.innerText.includes("${mints[1]}")`,
+    );
+    await js("document.querySelector(\"header a[href='/']\").click()");
+    await expectPage(
+      'location.pathname==="/" && !location.search && document.querySelector("input[type=search]")?.value===""',
+    );
+    for (const path of [
+      "/?c=pokemon&pack=pokemon_25",
+      "/packs/pokemon_25",
+      "/packs/pokemon_25/pack-or-pump",
+      "/packs/pokemon_25/split",
+    ]) {
+      await js("window.beforeNavigation=true");
+      await send("Page.navigate", { url: base + path });
+      await expectPage(
+        '!window.beforeNavigation && location.pathname==="/" && !!document.querySelector("input[type=search]")',
+      );
+    }
+    console.log("PASS discovery", width, height);
+    await close();
+  }
+} finally {
+  await browser.stop();
+}

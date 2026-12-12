@@ -596,7 +596,12 @@ export function TradeTicket({
             />
           ) : null}
 
-          {tab === "rip" ? (
+          {tab === "rip" && !ripFixture ? (
+            <div className="rip-none">
+              <p>Choose a token first. Borrowing for a new Pack is unavailable.</p>
+              <Button href="/">Find a token</Button>
+            </div>
+          ) : tab === "rip" ? (
             <RipAgainPanel
               buyback={reveal.buyback}
               limits={limits}

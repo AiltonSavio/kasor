@@ -65,9 +65,9 @@ export function NoCards({ connect }: { connect?: () => void }) {
           />
         ))}
       </div>
-      <p className="empty-line">No Cards yet. Rip a pack to get your first.</p>
+      <p className="empty-line">No Cards yet. Choose a token to open your first Pack.</p>
       <Button variant="primary" className="empty-cta" href={HOME}>
-        Rip a pack
+        Find a token
       </Button>
       {connect ? (
         <p className="empty-connect">

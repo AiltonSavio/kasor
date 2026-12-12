@@ -186,3 +186,21 @@ describe("Rip again when the packs cannot be read", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 });
+
+it("a bookmarked standalone Rip again cannot start a Loan before choosing a token", async () => {
+  await act(async () =>
+    root.render(
+      <TradeTicket
+        reveal={ana}
+        limits={SPEC_LIMITS}
+        busy={false}
+        error={undefined}
+        onBorrow={vi.fn()}
+        onBack={() => {}}
+        selection={{ tab: "rip", pack: "pokemon_25" }}
+      />,
+    ),
+  );
+  expect(host.querySelector('a[href="/"]')?.textContent).toContain("Find a token");
+  expect(ripButton()).toBeNull();
+});

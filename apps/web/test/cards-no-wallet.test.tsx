@@ -14,12 +14,12 @@ const { CardsScreen } = await import("../src/components/CardsScreen");
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Your Cards with no wallet connected", () => {
-  it("says there are no Cards yet and points to a pack, and still offers to connect", async () => {
+  it("says there are no Cards yet and points to token discovery, and still offers to connect", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const node = document.createElement("div");
     await act(async () => createRoot(node).render(<CardsScreen />));
-    expect(node.textContent).toContain("No Cards yet. Rip a pack to get your first.");
-    const rip = [...node.querySelectorAll("a")].find((a) => a.textContent === "Rip a pack");
+    expect(node.textContent).toContain("No Cards yet. Choose a token to open your first Pack.");
+    const rip = [...node.querySelectorAll("a")].find((a) => a.textContent === "Find a token");
     expect(rip?.getAttribute("href")).toBe("/");
     const connect = [...node.querySelectorAll("button")].find((b) => b.textContent === "Connect wallet");
     expect(node.textContent).toContain("Already have Cards?");

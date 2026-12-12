@@ -90,9 +90,28 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
 const get = (url: string) =>
   new Request(`http://localhost${url}`, { headers: { "x-forwarded-for": "10.0.0.1" } });
 
+const accepted = {
+  beforeReserve: async () => undefined,
+  bindPurchase: async () => undefined,
+};
+const session = "c".repeat(32);
+
 describe("the pack routes", () => {
+  it("requires a checkout before a new Rip, even with a claimed funding source", async () => {
+    const { routes, calls } = setup();
+    for (const extra of [{}, { fundedBy: "loan" }, { checkout: null }]) {
+      const response = await routes.cc(
+        "generatePack",
+        post({ playerAddress: "Ana", packType: "pokemon_25", ...extra }),
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "TOKEN_REQUIRED" });
+    }
+    expect(calls).toEqual([]);
+  });
+
   it("reserves through the service with the browser's holder key, never by forwarding the browser's body", async () => {
-    const { routes, calls, upstreamCalls } = setup();
+    const { routes, calls, upstreamCalls } = setup({ checkout: accepted });
     const res = await routes.cc(
       "generatePack",
       post(
@@ -102,6 +121,7 @@ describe("the pack routes", () => {
           price: "50000000",
           network: "devnet",
           attempt: "tap",
+          checkout: session,
           turbo: true,
         },
         { "x-kasor-holder": "holder-key" },
@@ -128,16 +148,17 @@ describe("the pack routes", () => {
 
   it("binds the browser's referral code to the Purchase it reserved (ticket 43), and nothing when it was refused", async () => {
     const body = {
+      checkout: session,
       playerAddress: "Ana",
       packType: "onepiece_50",
       price: "50000000",
       network: "devnet",
       attempt: "tap",
     };
-    const ok = setup();
+    const ok = setup({ checkout: accepted });
     await ok.routes.cc("generatePack", post({ ...body, ref: "cardsio" }, { "x-kasor-holder": "h" }));
     expect(ok.bound).toEqual([{ ref: "cardsio", wallet: "Ana", purchaseId: "p1" }]);
-    const refused = setup({ reserveReply: { status: 409, body: { code: "HOLD_OPEN" } } });
+    const refused = setup({ checkout: accepted, reserveReply: { status: 409, body: { code: "HOLD_OPEN" } } });
     await refused.routes.cc("generatePack", post({ ...body, ref: "cardsio" }, { "x-kasor-holder": "h" }));
     expect(refused.bound).toEqual([]);
   });
@@ -308,12 +329,16 @@ describe("the pack routes", () => {
   });
 
   it("limits reservations to 10 a minute from one address", async () => {
-    const { routes } = setup();
+    const { routes } = setup({ checkout: accepted });
     const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) statuses.push((await routes.cc("generatePack", post({}))).status);
+    for (let i = 0; i < 11; i++)
+      statuses.push((await routes.cc("generatePack", post({ checkout: session }))).status);
     expect(statuses.slice(0, 10).every((s) => s === 200)).toBe(true);
     expect(statuses[10]).toBe(429);
-    const other = await routes.cc("generatePack", post({}, { "x-forwarded-for": "10.0.0.2" }));
+    const other = await routes.cc(
+      "generatePack",
+      post({ checkout: session }, { "x-forwarded-for": "10.0.0.2" }),
+    );
     expect(other.status).toBe(200);
   });
 });

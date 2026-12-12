@@ -1,6 +1,6 @@
-import { SplitPackScreen } from "@/components/SplitPackScreen";
+import { redirect } from "next/navigation";
+import { HOME } from "@/lib/routes";
 
-export default async function Page({ params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params;
-  return <SplitPackScreen code={decodeURIComponent(code)} />;
+export default function Page() {
+  redirect(HOME);
 }
