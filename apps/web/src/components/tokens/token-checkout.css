@@ -1,0 +1,103 @@
+.tc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 8px 20px calc(var(--floor, 0px) + 32px);
+}
+.tc-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+.tc-steps li {
+  border-top: 2px solid var(--line);
+  padding-top: 6px;
+}
+.tc-steps li[data-done] {
+  border-top-color: var(--brass);
+}
+.tc-steps li[data-on] {
+  border-top-color: var(--brass-pale);
+  color: var(--brass-pale);
+  font-weight: 600;
+}
+.tc-title {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.1;
+  margin: 0;
+  text-align: center;
+}
+.tc-sub {
+  margin: -8px 0 0;
+  text-align: center;
+  color: var(--muted);
+}
+.tc-pack {
+  width: 200px;
+  margin: 4px auto;
+}
+.tc-slab {
+  width: min(260px, 70vw);
+  margin: 0 auto;
+}
+.tc-slab img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.tc-slab-empty {
+  aspect-ratio: 5 / 8;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.tc-rows {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.tc-rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tc-rows dt {
+  color: var(--muted);
+}
+.tc-rows dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.tc-box {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+}
+.tc-box h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.tc-note,
+.tc-credit,
+.tc-back {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.tc-notice {
+  margin: 0;
+  color: var(--error);
+}
+.tc-view {
+  margin-left: 8px;
+  font-weight: 500;
+}

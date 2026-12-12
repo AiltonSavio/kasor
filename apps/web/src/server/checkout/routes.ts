@@ -730,8 +730,9 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { session: windowView(await reloadApp(id)) });
   }
 
+  /** An amount of USDC in the session's token: the App's deposit token, or the token a Player's own checkout buys. */
   async function depositToken(id: string, request: Request): Promise<Response> {
-    const found = await loadApp(id);
+    const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
     const token = found.s.depositToken;
     if (!token) return refuse(NO_DEPOSIT_TOKEN);

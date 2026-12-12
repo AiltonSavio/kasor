@@ -1,0 +1,81 @@
+import type { CheckoutCard, PublicSessionView } from "./session";
+
+/** How a sold checkout ends with no swap to offer, or with the one that ran. */
+export type JourneyEnding = "usdc" | "no-swaps-here" | "swap-checking" | "swapped";
+
+/** Every step a Player's own token checkout can show, as data: the screen draws it, the fixtures are literals of it. */
+export type JourneyScreen =
+  | { kind: "loading" }
+  | { kind: "failed"; message: string }
+  | { kind: "pay" }
+  | { kind: "opening" }
+  | { kind: "reveal"; card: CheckoutCard; buyback: bigint | undefined; canDecide: boolean }
+  | { kind: "selling"; card: CheckoutCard }
+  | { kind: "swap"; card: CheckoutCard; sale: bigint; canDecide: boolean }
+  | { kind: "swapping"; sale: bigint }
+  | {
+      kind: "done";
+      card: CheckoutCard;
+      sale: bigint;
+      ending: JourneyEnding;
+      swap?: { signature: string; amount: bigint; decimals: number };
+    }
+  | { kind: "kept"; card: CheckoutCard };
+
+export type JourneyInput = {
+  session: PublicSessionView | undefined;
+  /** This device holds the session's secret: only it may sell, keep or swap. */
+  holdsSecret: boolean;
+  /** Sales are swapped on this network (mainnet). */
+  swapsLive: boolean;
+  buyback?: bigint;
+  failed?: string;
+};
+
+const TIMED_OUT = "This checkout timed out before its Pack was paid. Open a new one from the token's Packs.";
+
+/** Which step the Player's token checkout shows, from the session the server read and what this device holds. */
+export function journeyScreen({
+  session,
+  holdsSecret,
+  swapsLive,
+  buyback,
+  failed,
+}: JourneyInput): JourneyScreen {
+  if (failed) return { kind: "failed", message: failed };
+  if (!session) return { kind: "loading" };
+  const { card } = session;
+  switch (session.state) {
+    case "opened":
+      return { kind: "pay" };
+    case "paid":
+      return { kind: "opening" };
+    case "abandoned":
+      return { kind: "failed", message: TIMED_OUT };
+    case "kept":
+      return card ? { kind: "kept", card } : { kind: "loading" };
+    case "revealed":
+      if (!card) return { kind: "loading" };
+      if (session.salePending) return { kind: "selling", card };
+      return { kind: "reveal", card, buyback, canDecide: holdsSecret };
+    case "sold": {
+      if (!card || !session.sale) return { kind: "loading" };
+      const sale = BigInt(session.sale.amount);
+      const done = (ending: JourneyEnding) => ({ kind: "done" as const, card, sale, ending });
+      if (session.swap)
+        return {
+          ...done("swapped"),
+          swap: {
+            signature: session.swap.signature,
+            amount: BigInt(session.swap.amount),
+            decimals: session.swap.decimals,
+          },
+        };
+      if (session.destination === null) return done("usdc");
+      if (!swapsLive) return done("no-swaps-here");
+      if (session.swapUnverified) return done("swap-checking");
+      if (session.swapPending) return { kind: "swapping", sale };
+      return { kind: "swap", card, sale, canDecide: holdsSecret };
+    }
+  }
+}

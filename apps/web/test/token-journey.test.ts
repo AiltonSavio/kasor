@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import type { PublicSessionView } from "@/lib/checkout/session";
+import { type JourneyInput, journeyScreen } from "@/lib/checkout/tokenJourney";
+
+const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const ANA = "8xAnA1111111111111111111111111111111111111";
+const CARD = {
+  address: "BBJfvkXYSKKP6ii6rJY2ScQ2qbLrehoAGS2tEHLZ5DPR",
+  name: "Glimmer Otter PSA 9",
+  imageUrl: null,
+};
+
+const session = (over: Partial<PublicSessionView> = {}): PublicSessionView => ({
+  id: "a".repeat(32),
+  kind: "public",
+  state: "opened",
+  destination: BONK,
+  wallet: ANA,
+  source: "direct",
+  packs: ["pokemon_25"],
+  ...over,
+});
+const input = (over: Partial<JourneyInput> = {}): JourneyInput => ({
+  session: session(),
+  holdsSecret: true,
+  swapsLive: true,
+  ...over,
+});
+const sold = (over: Partial<PublicSessionView> = {}) =>
+  session({ state: "sold", card: CARD, sale: { signature: "Sale1", amount: "31000000" }, ...over });
+
+describe("which step of Ana's token checkout shows", () => {
+  it("shows the Pack to pay for while nothing is paid, and the opening once the payment is in", () => {
+    expect(journeyScreen(input())).toEqual({ kind: "pay" });
+    expect(journeyScreen(input({ session: session({ state: "paid" }) }))).toEqual({ kind: "opening" });
+  });
+
+  it("offers Keep and Sell on her revealed Card, with its Buyback Price", () => {
+    expect(
+      journeyScreen(input({ session: session({ state: "revealed", card: CARD }), buyback: 31_000_000n })),
+    ).toEqual({ kind: "reveal", card: CARD, buyback: 31_000_000n, canDecide: true });
+  });
+
+  it("waits for a sale on its way instead of offering Keep again", () => {
+    const selling = session({ state: "revealed", card: CARD, salePending: "Sale1" });
+    expect(journeyScreen(input({ session: selling }))).toEqual({ kind: "selling", card: CARD });
+  });
+
+  it("asks for the secret's device before any decision on another device", () => {
+    const revealed = input({ session: session({ state: "revealed", card: CARD }), holdsSecret: false });
+    expect(journeyScreen(revealed)).toMatchObject({ kind: "reveal", canDecide: false });
+    expect(journeyScreen({ ...revealed, session: sold() })).toMatchObject({ kind: "swap", canDecide: false });
+  });
+
+  it("offers the swap of the sale into her token where swaps run", () => {
+    expect(journeyScreen(input({ session: sold() }))).toEqual({
+      kind: "swap",
+      card: CARD,
+      sale: 31_000_000n,
+      canDecide: true,
+    });
+  });
+
+  it("ends at the sale for a USDC checkout, and on a network where no sale is swapped", () => {
+    expect(journeyScreen(input({ session: sold({ destination: null }) }))).toEqual({
+      kind: "done",
+      card: CARD,
+      sale: 31_000_000n,
+      ending: "usdc",
+    });
+    expect(journeyScreen(input({ session: sold(), swapsLive: false }))).toMatchObject({
+      kind: "done",
+      ending: "no-swaps-here",
+    });
+  });
+
+  it("waits for a swap on its way, holds one that landed unproven, and ends with what she received", () => {
+    expect(journeyScreen(input({ session: sold({ swapPending: "Swap1" }) }))).toEqual({
+      kind: "swapping",
+      sale: 31_000_000n,
+    });
+    expect(journeyScreen(input({ session: sold({ swapUnverified: true }) }))).toMatchObject({
+      kind: "done",
+      ending: "swap-checking",
+    });
+    const swap = { signature: "Swap1", mint: BONK, amount: "1640212", decimals: 5 };
+    expect(journeyScreen(input({ session: sold({ swap }) }))).toEqual({
+      kind: "done",
+      card: CARD,
+      sale: 31_000_000n,
+      ending: "swapped",
+      swap: { signature: "Swap1", amount: 1_640_212n, decimals: 5 },
+    });
+  });
+
+  it("shows the kept Card, the loading screen and a failure", () => {
+    expect(journeyScreen(input({ session: session({ state: "kept", card: CARD }) }))).toEqual({
+      kind: "kept",
+      card: CARD,
+    });
+    expect(journeyScreen(input({ session: undefined }))).toEqual({ kind: "loading" });
+    expect(journeyScreen(input({ session: undefined, failed: "No such checkout session." }))).toEqual({
+      kind: "failed",
+      message: "No such checkout session.",
+    });
+    expect(journeyScreen(input({ session: session({ state: "abandoned" }) }))).toMatchObject({
+      kind: "failed",
+    });
+  });
+});

@@ -9,6 +9,7 @@ import {
   parseRoute,
   splitPackPath,
   TOKENS,
+  tokenBuyPath,
   tokenPath,
 } from "../src/lib/routes";
 
@@ -47,6 +48,14 @@ describe("the app's addresses", () => {
     expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
     expect(tabOf(tokenPath(mint))).toBe("packs");
     expect(tabOf(TOKENS)).toBe("packs");
+  });
+
+  it("gives buying one Pack for a token its own screen, so a reload in the middle of a checkout lands back on it", () => {
+    const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    const buy = tokenBuyPath(mint, "onepiece_25");
+    expect(buy).toBe(`/tokens/${mint}/buy/onepiece_25`);
+    expect(parseRoute(`${buy}?session=abc`)).toEqual({ name: "token-buy", mint, code: "onepiece_25" });
+    expect(tabOf(buy)).toBe("packs");
   });
 
   it("gives each market its own screen under Predictions, so a reload or a shared link opens it (ticket 99)", () => {

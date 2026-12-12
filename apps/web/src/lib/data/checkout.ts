@@ -1,6 +1,6 @@
 import { queryOptions, skipToken } from "@tanstack/react-query";
-import { CheckoutRefused, checkoutApi } from "../checkout/api";
-import type { WindowSession } from "../checkout/session";
+import { CheckoutRefused, checkoutApi, tokenCheckoutApi } from "../checkout/api";
+import type { PublicSessionView, WindowSession } from "../checkout/session";
 import { SHOWN_FOR } from "./client";
 
 /** A refusal (4xx) is final; a busy server (5xx) or a lost request is asked again, three times at most. */
@@ -38,3 +38,25 @@ export const checkoutDepositRead = (id: string, amount: bigint | undefined) =>
 export const sessionSettling = (s: WindowSession | undefined, stillOpening: boolean): boolean =>
   s !== undefined &&
   (s.state === "paid" || (s.state === "opened" && stillOpening) || s.salePending !== undefined);
+
+/** A Player's own token checkout (ADR 0016). Each read also settles a sale or a swap on its way. */
+export const tokenCheckoutRead = (id: string | undefined) =>
+  queryOptions({
+    queryKey: ["token-checkout", id ?? ""],
+    queryFn: id ? () => tokenCheckoutApi.read(id) : skipToken,
+    staleTime: SHOWN_FOR.checkoutSession,
+    retry: notRefused,
+  });
+
+/** A token checkout that moves on its own: its Pack opening, its sale or its swap confirming. */
+export const tokenCheckoutSettling = (s: PublicSessionView | undefined): boolean =>
+  s !== undefined && (s.state === "paid" || s.salePending !== undefined || s.swapPending !== undefined);
+
+/** The checkouts a wallet paid a Pack in and has not finished: the way back to one from another visit. */
+export const tokenCheckoutsOfRead = (wallet: string | undefined) =>
+  queryOptions({
+    queryKey: ["token-checkouts", wallet ?? ""],
+    queryFn: wallet ? () => tokenCheckoutApi.ofWallet(wallet) : skipToken,
+    staleTime: SHOWN_FOR.checkoutSession,
+    retry: notRefused,
+  });

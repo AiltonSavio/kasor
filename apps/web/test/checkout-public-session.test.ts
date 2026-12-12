@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { CheckoutApp } from "@/server/checkout/apps";
 import { type CheckoutPurchase, createCheckoutRoutes, type SaleRead } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
@@ -55,21 +56,23 @@ beforeEach(() => {
     ]),
     ids: 0,
   };
-  routes = createCheckoutRoutes({
-    network: "devnet",
-    apps: () => [perps],
-    store: openCheckoutStore({ file: join(dir, "checkout.sqlite"), network: "devnet" }),
-    now: () => w.now,
-    newId: () => (++w.ids).toString(16).padStart(32, "0"),
-    purchaseOf: async (id) => w.purchases.get(id),
-    readSale: async (signature) => w.sales.get(signature),
-    readSwap: async () => undefined,
-    depositQuote: () => undefined,
-    buybackPayers: [CC_PAYER],
-    tokenPacks: async (mint) => w.offered.get(mint ?? "usdc") ?? [],
-  });
+  routes = createCheckoutRoutes(depsOf());
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const depsOf = (): Parameters<typeof createCheckoutRoutes>[0] => ({
+  network: "devnet",
+  apps: () => [perps],
+  store: openCheckoutStore({ file: join(dir, "checkout.sqlite"), network: "devnet" }),
+  now: () => w.now,
+  newId: () => (++w.ids).toString(16).padStart(32, "0"),
+  purchaseOf: async (id) => w.purchases.get(id),
+  readSale: async (signature) => w.sales.get(signature),
+  readSwap: async () => undefined,
+  depositQuote: () => undefined,
+  buybackPayers: [CC_PAYER],
+  tokenPacks: async (mint) => w.offered.get(mint ?? "usdc") ?? [],
+});
 
 type Answer = { code?: string; secret?: string; session: Record<string, unknown>; sessions: unknown[] };
 const call = async (method: "GET" | "POST", path: string, body?: unknown, key?: string) => {
@@ -324,7 +327,7 @@ describe("after the reveal", () => {
     const { id } = await revealed();
     for (const [method, path] of [
       ["GET", "result"],
-      ["GET", "waiting?wallet=" + ANA],
+      ["GET", `waiting?wallet=${ANA}`],
       ["POST", "claim"],
       ["POST", "continue"],
       ["POST", "swapped"],
@@ -375,6 +378,36 @@ describe("Ana finds her checkout again by her wallet", () => {
 
   it("refuses a list without a wallet", async () => {
     expect((await call("GET", "/api/checkout/sessions?wallet=x")).body.code).toBe("BAD_WALLET");
+  });
+});
+
+describe("Ana sees her Card's worth in her token", () => {
+  it("prices an amount of USDC in the token her checkout was opened for, and refuses a USDC checkout", async () => {
+    const asked: [string, bigint][] = [];
+    routes = createCheckoutRoutes({
+      ...depsOf(),
+      depositQuote: () => async (mint, usdc) => {
+        asked.push([mint, usdc]);
+        return {
+          mint,
+          symbol: "FROG",
+          decimals: 6,
+          amount: (usdc * 50n).toString(),
+          value: "$31.00",
+          verdict: "can-pay" as const,
+          reason: "Worth $31.00 at CoinGecko's price.",
+          attribution: ATTRIBUTION,
+        };
+      },
+    });
+    const frog = await openFor();
+    const quote = await call("GET", `/api/checkout/sessions/${frog.id}/deposit-token?amount=31000000`);
+    expect(quote.status).toBe(200);
+    expect(asked).toEqual([[FROG, 31_000_000n]]);
+    const usdc = await openFor(null);
+    expect((await call("GET", `/api/checkout/sessions/${usdc.id}/deposit-token?amount=1`)).body.code).toBe(
+      "NO_DEPOSIT_TOKEN",
+    );
   });
 });
 

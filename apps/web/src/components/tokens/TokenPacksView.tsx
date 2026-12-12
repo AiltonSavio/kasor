@@ -1,4 +1,5 @@
 import { formatPrice } from "@/lib/packs";
+import { tokenBuyPath } from "@/lib/routes";
 import type { TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, type PackFilter, packFilters, STATE_WORDS } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
@@ -125,6 +126,11 @@ export function TokenPacksView({
               <span className="tk-pack-price">{formatPrice(row.price)}</span>
               <span className="tk-state">{STATE_WORDS[row.eligibility.state]}</span>
               <span className="tk-reason">{row.eligibility.reason}</span>
+              {row.eligibility.state === "unavailable" ? null : (
+                <Button size="small" variant="primary" href={tokenBuyPath(token.mint, row.code)}>
+                  Buy
+                </Button>
+              )}
             </li>
           ))}
         </ul>

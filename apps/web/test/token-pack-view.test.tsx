@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TokenFindView } from "@/components/tokens/TokenFindView";
 import { TokenPacksView } from "@/components/tokens/TokenPacksView";
-import { tokenPath } from "@/lib/routes";
+import { tokenBuyPath, tokenPath } from "@/lib/routes";
 import type { FindReport, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, packFilters } from "@/lib/tokenPack/view";
 
@@ -115,6 +115,13 @@ describe("the Packs for FROG", () => {
     expect(t).toMatch(/Pokémon Pack \$25 Available Every pull's sale, up to \$510/);
     expect(t).toMatch(/Pokémon Pack \$50 Limited A pull that sells for over \$170/);
     expect(t).toMatch(/One Piece Pack \$50 Unavailable One of this Pack's tiers is empty/);
+  });
+
+  it("lets Ana buy a Pack that is Available or Limited, and offers no way into an Unavailable one", () => {
+    const html = packs();
+    expect(html).toContain(`href="${tokenBuyPath(FROG, "pokemon_25")}"`);
+    expect(html).toContain(`href="${tokenBuyPath(FROG, "pokemon_50")}"`);
+    expect(html).not.toContain(tokenBuyPath(FROG, "onepiece_50"));
   });
 
   it("lists only the chosen franchise's Packs", () => {
