@@ -72,6 +72,7 @@ const packs = (report = REPORT, filter = {}, chosen?: string) =>
       report={report}
       chosen={chosen}
       onChoose={() => undefined}
+      onOpen={() => undefined}
       filter={filter}
       onFilter={() => undefined}
       onRefresh={() => undefined}
@@ -132,6 +133,14 @@ describe("the Packs for FROG", () => {
     const t = text(packs());
     expect(t).toContain("Sell your Card for FROG");
     expect(t).toContain("Pay in USDC or a token you hold");
+  });
+
+  it("names the destination without promising conversion on restricted Packs", () => {
+    for (const code of ["pokemon_50", "onepiece_50"]) {
+      const t = text(packs(REPORT, {}, code));
+      expect(t).toContain("Sale destination FROG");
+      expect(t).not.toContain("Sell your Card for FROG");
+    }
   });
 
   it("shows each Pack's state and its reason", () => {

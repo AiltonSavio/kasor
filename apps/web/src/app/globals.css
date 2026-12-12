@@ -12568,6 +12568,7 @@ html[data-hide~="predictions"] .home-markets {
   margin-top: 9px;
 }
 
+.tk-found-row .tk-found-mint,
 .tk-identity .tk-mint code {
   font-size: 12px;
   color: #bec9d3;
@@ -12885,10 +12886,6 @@ html[data-hide~="predictions"] .home-markets {
 }
 .tk-found-name strong {
   font-weight: 550;
-}
-.tk-found-row .tk-found-mint {
-  font-size: 12px;
-  color: #bec9d3;
 }
 .tk-found-row > :is(.tk-found-name, .tk-found-mint, .tk-meta, .tk-reason) {
   grid-column: 2;

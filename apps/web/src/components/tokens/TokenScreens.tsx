@@ -10,7 +10,7 @@ import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
 import { SiteHeader } from "../SiteHeader";
 import { TokenFindView } from "./TokenFindView";
-import { TokenPacksView } from "./TokenPacksView";
+import { TokenPackDetails, TokenPacksView } from "./TokenPacksView";
 
 function Frame({ back, backLabel, children }: { back: string; backLabel: string; children: ReactNode }) {
   return (
@@ -58,6 +58,13 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
   const read = useTokenPacks(mint);
   const catalogue = usePackList(undefined, { live: true });
   const [chosen, setChosen] = useState<string>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const current = !read.isError && (!read.isStale || read.data?.problem) ? read.data : undefined;
+  const details = detailsOpen ? current?.packs.find((p) => p.code === chosen) : undefined;
+  const packs = catalogue.saved || catalogue.freshFailed ? undefined : catalogue.packs;
+  useEffect(() => {
+    if (detailsOpen && !details) setDetailsOpen(false);
+  }, [detailsOpen, details]);
   const [filter, setFilter] = useState<PackFilter>({});
   const [shareUrl, setShareUrl] = useState(tokenPath(mint));
   useEffect(() => setShareUrl(`${window.location.origin}${tokenPath(mint)}`), [mint]);
@@ -66,12 +73,16 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
     <Frame back={TOKENS} backLabel="Find another token">
       {read.isError ? (
         <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
-      ) : read.data && (!read.isStale || read.data.problem) ? (
+      ) : current ? (
         <TokenPacksView
-          report={read.data}
+          report={current}
           chosen={chosen}
           onChoose={setChosen}
-          catalogue={catalogue.saved || catalogue.freshFailed ? undefined : catalogue.packs}
+          onOpen={(code) => {
+            setChosen(code);
+            setDetailsOpen(true);
+          }}
+          catalogue={packs}
           filter={filter}
           onFilter={(change) => setFilter((f) => ({ ...f, ...change }))}
           onRefresh={() => void read.refetch()}
@@ -95,6 +106,7 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
           Checking the Packs and swap routes for this token…
         </p>
       )}
+      <TokenPackDetails row={details} catalogue={packs} onClose={() => setDetailsOpen(false)} />
     </Frame>
   );
 }

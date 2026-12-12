@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ALL } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
-import type { TokenPacksReport } from "@/lib/tokenPack/token";
+import type { TokenPackRow, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, type PackFilter, packFilters, STATE_WORDS } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
@@ -70,7 +70,15 @@ function ShareToken({ url }: { url: string }) {
   );
 }
 
-function TokenStrip({ report, shareUrl }: { report: TokenPacksReport; shareUrl: string }) {
+function TokenStrip({
+  report,
+  shareUrl,
+  available,
+}: {
+  report: TokenPacksReport;
+  shareUrl: string;
+  available: boolean;
+}) {
   const { token } = report;
   return (
     <section className="tk-token" aria-label="The token">
@@ -103,7 +111,7 @@ function TokenStrip({ report, shareUrl }: { report: TokenPacksReport; shareUrl: 
         <p>
           <Icon path="M5 3h14v18H5zm0 4h14M5 17h14" />
           <span>
-            Sell your Card for <strong>{token.symbol}</strong>
+            {available ? "Sell your Card for" : "Sale destination"} <strong>{token.symbol}</strong>
           </span>
         </p>
         {report.swapsLive ? null : <p className="tk-note">Mainnet quotes · No swaps on devnet</p>}
@@ -119,6 +127,7 @@ export function TokenPacksView({
   catalogue,
   chosen,
   onChoose,
+  onOpen,
   filter,
   onFilter,
   onRefresh,
@@ -129,6 +138,7 @@ export function TokenPacksView({
   catalogue?: Pack[];
   chosen?: string;
   onChoose: (code: string) => void;
+  onOpen: (code: string) => void;
   filter: PackFilter;
   /** Changes one filter, keeping the other. */
   onFilter: (change: PackFilter) => void;
@@ -137,7 +147,6 @@ export function TokenPacksView({
   refreshing?: boolean;
 }) {
   const { franchises, prices } = packFilters(report.packs);
-  const [opened, setOpened] = useState<string>();
   const rows = useMemo(() => {
     const rank = { available: 0, limited: 1, unavailable: 2 };
     return filterRows(report.packs, filter).sort(
@@ -153,12 +162,11 @@ export function TokenPacksView({
     rows.findIndex((row) => row.code === chosen),
   );
   const row = rows[index];
-  const pack =
-    row && catalogue?.find((p) => p.code === row.code && p.price === row.price && p.name === row.name);
+  const pack = matchingPack(row, catalogue);
 
   return (
     <>
-      <TokenStrip report={report} shareUrl={shareUrl} />
+      <TokenStrip available={row?.eligibility.state === "available"} report={report} shareUrl={shareUrl} />
       {report.problem ? (
         <p className="tk-problem" role="status">
           {report.problem}
@@ -192,7 +200,7 @@ export function TokenPacksView({
             packs={faces}
             index={index}
             onIndex={(i) => rows[i] && onChoose(rows[i].code)}
-            onOpen={() => setOpened(row.code)}
+            onOpen={() => onOpen(row.code)}
             leaving={false}
           />
           <section className="tk-pack pack-info still" data-state={row.eligibility.state} aria-live="polite">
@@ -203,7 +211,7 @@ export function TokenPacksView({
                 variant="quiet"
                 className="pack-title-link"
                 aria-label="See what's inside"
-                onClick={() => setOpened(row.code)}
+                onClick={() => onOpen(row.code)}
               >
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -217,14 +225,6 @@ export function TokenPacksView({
             <span className="tk-reason">{row.eligibility.reason}</span>
             {pack ? <PackFacts pack={pack} /> : null}
           </section>
-          <Dialog open={opened === row.code} title={row.name} onClose={() => setOpened(undefined)}>
-            {pack ? (
-              <PackDetails pack={pack} />
-            ) : (
-              <p>Pack odds are unavailable right now. Try again in a moment.</p>
-            )}
-            <p>{row.eligibility.reason}</p>
-          </Dialog>
         </>
       ) : report.packs.length ? (
         <p className="tk-empty">No Pack matches these filters.</p>
@@ -242,5 +242,31 @@ export function TokenPacksView({
       </p>
       <CoinGeckoLink attribution={report.attribution} />
     </>
+  );
+}
+
+function matchingPack(row: TokenPackRow | undefined, catalogue: Pack[] | undefined) {
+  return row && catalogue?.find((p) => p.code === row.code && p.price === row.price && p.name === row.name);
+}
+
+export function TokenPackDetails({
+  row,
+  catalogue,
+  onClose,
+}: {
+  row?: TokenPackRow;
+  catalogue?: Pack[];
+  onClose: () => void;
+}) {
+  const pack = matchingPack(row, catalogue);
+  return (
+    <Dialog open={!!row} title={row?.name ?? "Pack details"} onClose={onClose}>
+      {pack ? (
+        <PackDetails pack={pack} />
+      ) : (
+        <p>Pack odds are unavailable right now. Try again in a moment.</p>
+      )}
+      <p>{row?.eligibility.reason}</p>
+    </Dialog>
   );
 }
