@@ -408,18 +408,6 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       );
       return get(s.id) as PublicSession;
     },
-    bySwapSignature(signature: string): StoredSession | undefined {
-      const row = db.prepare("SELECT * FROM sessions WHERE swap_signature = ?").get(signature) as
-        | Row
-        | undefined;
-      return row ? toSession(row) : undefined;
-    },
-    bySaleSignature(signature: string): StoredSession | undefined {
-      const row = db.prepare("SELECT * FROM sessions WHERE sale_signature = ?").get(signature) as
-        | Row
-        | undefined;
-      return row ? toSession(row) : undefined;
-    },
     /** Whether a transaction is already some session's sale or swap. */
     signatureUsed(signature: string): boolean {
       return db.prepare("SELECT 1 FROM chain_signatures WHERE signature = ?").get(signature) !== undefined;
@@ -471,10 +459,6 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         [ending, now, sale?.signature ?? null, sale?.amount ?? null, sale?.slot ?? null, now],
         "ended IS NULL",
       );
-    },
-    /** A public session's new secret, after its wallet proved itself on another device. */
-    newSecret(s: PublicSession, secretHash: string, now: number): boolean {
-      return change(s, "secret_hash = ?, updated_at = ?", [secretHash, now]);
     },
     /** Every Purchase a session has held, oldest first: a replaced one that was paid after all still belongs to it. */
     purchasesOf(session: string): string[] {

@@ -213,7 +213,9 @@ describe("the pack routes", () => {
       const { routes, calls } = setup({ checkout, reserveReply });
       const res = await routes.cc("generatePack", post(reservation, { "x-kasor-holder": "h1" }));
       expect(res.status).toBe(409);
-      expect(await res.json()).not.toHaveProperty("transaction");
+      const body = await res.json();
+      expect(body).toMatchObject({ code: "NOT_THIS_CHECKOUT" });
+      expect(body).not.toHaveProperty("transaction");
       expect(seen[1]).toBe(`bind ${SESSION} p1 replayed pokemon_25`);
       expect(calls.map((c) => c.method)).toEqual(["reserve"]);
     });

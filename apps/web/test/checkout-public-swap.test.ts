@@ -64,6 +64,8 @@ type World = {
   sent: string[];
   issued: { wallet: string; mint: string; usdc: bigint }[];
   ids: number;
+  /** The Packs FROG's checkout offers now: none once FROG stops being eligible. */
+  offered: string[];
 };
 
 let dir: string;
@@ -80,6 +82,7 @@ const swaps = (): CheckoutSwaps => ({
       validUntil: VALID_UNTIL,
       outAmount: 41_000n,
       minOut: 40_000n,
+      impact: 0.004,
     };
   },
   send: async (bytes) => {
@@ -101,7 +104,7 @@ const routesWith = (options: { swaps?: CheckoutSwaps; file?: string }) =>
     readSwap: async (signature) => w.swaps.get(signature),
     depositQuote: () => undefined,
     buybackPayers: [CC_PAYER],
-    tokenPacks: async () => ["pokemon_25"],
+    tokenPacks: async () => w.offered,
     swaps: options.swaps,
   });
 
@@ -116,6 +119,7 @@ beforeEach(async () => {
     sent: [],
     issued: [],
     ids: 0,
+    offered: ["pokemon_25"],
   };
   ana = await newPlayer();
   ben = await newPlayer();
@@ -175,7 +179,7 @@ async function sold(on = routes, destination: string | null = FROG) {
     slot: 700n,
   });
   expect(
-    (await call(on, "POST", `/api/checkout/sessions/${id}/sold`, { signature: sale })).body,
+    (await call(on, "POST", `/api/checkout/sessions/${id}/sold`, { signature: sale, secret })).body,
   ).toMatchObject({ session: { state: "sold" } });
   return { id, secret };
 }
@@ -217,6 +221,7 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
       outAmount: "41000",
       minOut: "40000",
       validUntil: "1000",
+      impact: 0.004,
     });
     expect(typeof reply.body.transaction).toBe("string");
   });
@@ -232,6 +237,13 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
       secret: there.secret,
     });
     expect(reply).toMatchObject({ status: 409, body: { code: "SWAPS_OFF" } });
+    expect(w.issued).toEqual([]);
+  });
+
+  it("quotes no swap into a token that is no longer eligible: the sale's USDC stays in the wallet", async () => {
+    const { id, secret } = await sold();
+    w.offered = [];
+    expect(await quote(id, secret)).toMatchObject({ status: 409, body: { code: "TOKEN_NOT_ELIGIBLE" } });
     expect(w.issued).toEqual([]);
   });
 

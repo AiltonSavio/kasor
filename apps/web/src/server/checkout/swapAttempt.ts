@@ -1,3 +1,5 @@
+import { type AttemptChain, resolveAttempt, seenStatus } from "@kasor/sdk";
+
 /** What the chain answers for one signature, its history searched; null when it has never seen it. */
 type Seen = { confirmationStatus: string | null; err: unknown } | null;
 
@@ -9,24 +11,24 @@ export type SwapAttemptChain = {
 
 export type SwapAttempt = "landed" | "refused" | "expired" | "unknown";
 
-const decided = (seen: Seen): SwapAttempt | undefined =>
-  seen?.confirmationStatus === "finalized" ? (seen.err == null ? "landed" : "refused") : undefined;
-
 /**
- * Where a swap the server sent stands. Unlike the SDK's `resolveAttempt`, only finalized answers count: a swap spends
- * the sale's USDC, so a failure seen on a fork that may still be rolled back must not let another swap start. An
- * unseen signature is over only once the finalized height has passed its last valid height and a second read still
- * finds nothing.
+ * Where a swap the server sent stands: the SDK's attempt rule, read at finalized only. A swap spends the sale's USDC,
+ * so a confirmed answer, which a dropped fork can still undo, must not let another swap start.
  */
 export async function settleAttempt(
   signature: string,
   validUntil: bigint,
   chain: SwapAttemptChain,
 ): Promise<SwapAttempt> {
-  const seen = await chain.status(signature);
-  if (seen) return decided(seen) ?? "unknown";
-  if ((await chain.finalizedHeight()) <= validUntil) return "unknown";
-  const again = await chain.status(signature);
-  if (again) return decided(again) ?? "unknown";
-  return "expired";
+  const finalized: AttemptChain = {
+    status: async (sig) => {
+      const seen = await chain.status(sig);
+      if (!seen) return undefined;
+      return seen.confirmationStatus === "finalized" ? seenStatus(seen) : { status: "unconfirmed" };
+    },
+    blockHeight: () => chain.finalizedHeight(),
+  };
+  const outcome = await resolveAttempt({ signature, lastValidBlockHeight: validUntil }, finalized);
+  if (outcome.outcome === "not-landed") return outcome.why;
+  return outcome.outcome;
 }

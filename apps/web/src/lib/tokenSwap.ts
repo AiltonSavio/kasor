@@ -107,7 +107,7 @@ export async function quoteSwap(
 export async function quoteBuy(
   input: { outputMint: string; usdc: bigint },
   get: JupiterGet = jupiterGet,
-): Promise<SwapQuote> {
+): Promise<SwapQuote & { outAmount: bigint }> {
   const answer = await get(
     `${JUPITER_SWAP}/quote?inputMint=${USDC}&outputMint=${input.outputMint}&amount=${input.usdc}` +
       `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}`,
@@ -124,6 +124,7 @@ export async function quoteBuy(
     mode: "ExactIn",
     spendMax: BigInt(answer.body.inAmount),
     receiveMin: BigInt(answer.body.otherAmountThreshold),
+    outAmount: BigInt(answer.body.outAmount),
     impact,
     raw: answer.body,
   };

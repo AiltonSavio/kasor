@@ -7,6 +7,7 @@ import {
 import type { DepositQuote, PublicSessionView, SessionState, WindowSession } from "@/lib/checkout/session";
 import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
+import { SwapRefused } from "@/lib/tokenSwap";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { createLimiter, limitMessage } from "@/server/limiter";
 import type { Hold } from "@/server/purchases/store";
@@ -103,6 +104,8 @@ export type CheckoutSwaps = {
     validUntil: bigint;
     outAmount: bigint;
     minOut: bigint;
+    /** How far the swap moves the token's price, as a fraction. */
+    impact: number;
   }>;
   /** Sends signed bytes; whatever it answers, the chain decides on later reads. */
   send(bytes: Uint8Array): Promise<void>;
@@ -141,6 +144,13 @@ const NOT_REVEALED = refusal(409, "NOT_REVEALED", "This checkout's Card has not 
 const NOT_SOLD = refusal(409, "NOT_SOLD", "This checkout's Card has not been sold.");
 const NO_DEPOSIT_TOKEN = refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
 const BAD_WALLET = refusal(400, "BAD_WALLET", "wallet must be a Solana address.");
+const SWAP_PENDING = refusal(409, "SWAP_PENDING", "A swap of this sale is on its way.");
+const NO_SWAP = refusal(503, "NO_SWAP", "No swap can be built right now.");
+const PRICES_OFF = refusal(
+  503,
+  "PRICES_OFF",
+  "This token's Packs can't be checked right now. Try again in a minute.",
+);
 const WRONG_SECRET = refusal(401, "WRONG_SECRET", "This is not the secret this checkout was opened with.");
 /** How many of a wallet's checkouts the recovery list returns. */
 const RECOVERY_LIST = 20;
@@ -227,8 +237,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if ("amount" in judged) {
         if (store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
           s = store.get(s.id) as StoredSession;
-      } else if ("code" in judged && judged.code === "SALE_FAILED" && store.saleNotLanded(s, now()))
-        s = store.get(s.id) as StoredSession;
+      } else if ("code" in judged && store.saleNotLanded(s, now())) s = store.get(s.id) as StoredSession;
     }
     if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
     return { s, app, purchase, state: stateOf(s, purchase) };
@@ -410,9 +419,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const payers = Object.entries(read.usdcChange).filter(
       ([owner, change]) => change < 0n && owner !== purchase.wallet,
     );
-    if (payers.length === 0 || payers.some(([owner]) => !deps.buybackPayers.includes(owner)))
-      return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only Collector Crypt's buyback may pay for this sale.");
-    if (!read.signers.some((signer) => deps.buybackPayers.includes(signer)))
+    if (
+      payers.length === 0 ||
+      payers.some(([owner]) => !deps.buybackPayers.includes(owner)) ||
+      !read.signers.some((signer) => deps.buybackPayers.includes(signer))
+    )
       return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only Collector Crypt's buyback may pay for this sale.");
     if (read.blockTime === null)
       return refusal(
@@ -486,9 +497,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     try {
       packs = await deps.tokenPacks(token);
     } catch {
-      return refuse(
-        refusal(503, "PRICES_OFF", "This token's Packs can't be checked right now. Try again in a minute."),
-      );
+      return refuse(PRICES_OFF);
     }
     if (packs.length === 0)
       return refuse(refusal(409, "NO_PACKS", "No Pack can be bought for this token right now."));
@@ -518,21 +527,28 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         !s.swap &&
         !s.unverifiedSwap &&
         deps.swaps !== undefined;
-      if (state !== "paid" && state !== "revealed" && !waitsForSwap) continue;
+      const paying = purchase.payment === "accepted";
+      if (state !== "paid" && state !== "revealed" && !paying && !waitsForSwap) continue;
       sessions.push(publicView({ s, purchase, state }));
     }
     return json(200, { sessions });
   }
 
-  /** The sold checkout a swap is asked of: Ana's own, with its secret, sold, with a token to swap into and none swapped. */
-  async function swappable(id: string, secret: unknown): Promise<(Loaded & { s: PublicSession }) | Response> {
+  type Swappable = Loaded & {
+    s: PublicSession & { saleAmount: bigint; depositToken: string };
+    swaps: CheckoutSwaps;
+  };
+
+  /** The sold checkout a swap is asked of: the Player's own, with its secret, sold, with a token to swap into and none swapped. */
+  async function swappable(id: string, secret: unknown): Promise<Swappable | Response> {
     const found = await load(id);
     if (found?.s.kind !== "public") return refuse(NOT_FOUND);
     const s = found.s;
     if (!secretMatches(s, secret)) return refuse(WRONG_SECRET);
     if (found.state !== "sold" || s.saleAmount === null) return refuse(NOT_SOLD);
     if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
-    if (!deps.swaps)
+    const swaps = deps.swaps;
+    if (!swaps)
       return refuse(
         refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet."),
       );
@@ -541,28 +557,39 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refuse(
         refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor."),
       );
-    return { ...found, s };
+    const { saleAmount, depositToken } = s;
+    return { ...found, s: { ...s, saleAmount, depositToken }, swaps };
   }
 
   async function swapQuote(id: string, secret: unknown): Promise<Response> {
     const found = await swappable(id, secret);
     if (found instanceof Response) return found;
-    const { s } = found;
-    const swaps = deps.swaps as CheckoutSwaps;
-    if (s.pendingSwap) return refuse(refusal(409, "SWAP_PENDING", "A swap of this sale is on its way."));
-    const usdc = s.saleAmount as bigint;
+    const { s, swaps } = found;
+    if (s.pendingSwap) return refuse(SWAP_PENDING);
+    const usdc = s.saleAmount;
+    // The token must still be one Kasor sells Packs for: a token that lost its market is not bought with the sale.
+    let offered: string[];
+    try {
+      offered = deps.tokenPacks ? await deps.tokenPacks(s.depositToken) : [];
+    } catch {
+      return refuse(PRICES_OFF);
+    }
+    if (offered.length === 0)
+      return refuse(
+        refusal(
+          409,
+          "TOKEN_NOT_ELIGIBLE",
+          "This token can't be bought right now: the sale's USDC stays in the wallet.",
+        ),
+      );
     let issued: Awaited<ReturnType<CheckoutSwaps["issue"]>>;
     try {
-      issued = await swaps.issue({ wallet: s.wallet, mint: s.depositToken as string, usdc });
+      issued = await swaps.issue({ wallet: s.wallet, mint: s.depositToken, usdc });
     } catch (error) {
-      const words =
-        error instanceof Error && error.name === "SwapRefused"
-          ? error.message
-          : "No swap can be built right now.";
-      return refuse(refusal(503, "NO_SWAP", words));
+      return refuse(error instanceof SwapRefused ? refusal(503, "NO_SWAP", error.message) : NO_SWAP);
     }
     const messageHash = messageHashOf(issued.transaction);
-    if (!messageHash) return refuse(refusal(503, "NO_SWAP", "No swap can be built right now."));
+    if (!messageHash) return refuse(NO_SWAP);
     const terms = {
       messageHash,
       validUntil: issued.validUntil,
@@ -578,6 +605,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         outAmount: issued.outAmount.toString(),
         minOut: issued.minOut.toString(),
         validUntil: issued.validUntil.toString(),
+        impact: issued.impact,
       },
       session: viewOf(await reload(id)),
     });
@@ -589,15 +617,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refuse(refusal(400, "BAD_REQUEST", "signedTransaction must be the signed swap, in base64."));
     const found = await swappable(id, secret);
     if (found instanceof Response) return found;
-    const { s } = found;
-    const swaps = deps.swaps as CheckoutSwaps;
+    const { s, swaps } = found;
     const bytes = new Uint8Array(Buffer.from(signed, "base64"));
     const proof = await signedByWallet(bytes, s.wallet);
     if (!proof)
       return refuse(refusal(400, "NOT_SIGNED", "The swap is not signed by this checkout's wallet."));
     if (s.pendingSwap?.signature === proof.signature)
       return json(202, { code: "SWAP_SENT", session: viewOf(found) });
-    if (s.pendingSwap) return refuse(refusal(409, "SWAP_PENDING", "A swap of this sale is on its way."));
+    if (s.pendingSwap) return refuse(SWAP_PENDING);
     const issued = s.issuedSwap;
     if (!issued || issued.messageHash !== proof.messageHash)
       return refuse(
@@ -626,12 +653,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(202, { code: "SWAP_SENT", session: viewOf({ ...found, s: store.get(id) as PublicSession }) });
   }
 
-  async function reportSold(id: string, signature: unknown): Promise<Response> {
+  async function reportSold(id: string, signature: unknown, secret: unknown): Promise<Response> {
     if (typeof signature !== "string" || !SIGNATURE.test(signature))
       return refuse(refusal(400, "BAD_REQUEST", "signature must be the sale's transaction signature."));
     const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state, purchase } = found;
+    // A public checkout is found by its wallet, which anyone can name: a reported sale would hold off Keep.
+    if (s.kind === "public" && !secretMatches(s, secret)) return refuse(WRONG_SECRET);
     if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: viewOf(found) });
     if (s.ended) return refuse(ENDED);
     if (state !== "revealed" || !purchase) return refuse(NOT_REVEALED);
@@ -641,7 +670,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if ("pending" in judged) {
       const attempt = { signature, validUntil: null, bytes: null };
       if (s.pendingSale?.signature !== signature && !store.saleReported(s, attempt, now()))
-        return reportSold(id, signature);
+        return reportSold(id, signature, secret);
       return json(202, {
         code: "SALE_PENDING",
         error: "The sale is not on chain yet. It is checked again on every read.",
@@ -650,7 +679,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     }
     if (!("amount" in judged)) return refuse(judged);
     if (!store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
-      return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature);
+      return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature, secret);
     return json(200, { session: viewOf(await reload(id)) });
   }
 
@@ -839,8 +868,9 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (s.ended) return ENDED;
     if (s.kind === "public" && wallet !== s.wallet)
       return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
-    if (typeof packType !== "string" || !(await offers(s, packType)))
-      return refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
+    const offered = typeof packType === "string" ? await offers(s, packType) : false;
+    if (offered === "unreadable") return PRICES_OFF;
+    if (!offered) return refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
     if (purchase?.payment === "accepted")
       return refusal(409, "SESSION_PAYING", "This checkout's payment is on its way.");
     if (paidFor(purchase)) return refusal(409, "SESSION_PAID", "This checkout's pack is already paid for.");
@@ -848,14 +878,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   /** An App's Packs are its own; a token's are read again, as a Pack may have stopped being offered for it. */
-  async function offers(s: StoredSession, packType: string): Promise<boolean> {
+  async function offers(s: StoredSession, packType: string): Promise<boolean | "unreadable"> {
     if (!s.packs.includes(packType)) return false;
     if (s.kind === "app") return true;
     if (!deps.tokenPacks) return false;
     try {
       return (await deps.tokenPacks(s.depositToken)).includes(packType);
     } catch {
-      return false;
+      return "unreadable";
     }
   }
 
@@ -885,10 +915,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (!replaceable(held))
       return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
     if (store.bind(s, purchaseId, s.kind === "app" ? PACK_FEE_BPS : null, now())) return undefined;
-    const now_ = store.get(id);
-    if (now_ && now_.revision !== s.revision && now_.purchaseId !== purchaseId)
+    const current = store.get(id);
+    if (current && current.revision !== s.revision && current.purchaseId !== purchaseId)
       return bindPurchase(id, purchaseId, created, packType);
-    return now_?.purchaseId === purchaseId
+    return current?.purchaseId === purchaseId
       ? undefined
       : refusal(409, "NOT_THIS_CHECKOUT", "This reservation belongs to another checkout.");
   }
@@ -925,7 +955,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return found instanceof Response ? found : json(200, { receipt: receipt(found) });
       }
       if (request.method === "POST") {
-        if (action === "sold") return reportSold(id, (await readJson(request))?.signature);
+        if (action === "sold") {
+          const body = await readJson(request);
+          return reportSold(id, body?.signature, body?.secret);
+        }
         if (action === "keep") return keep(id, (await readJson(request))?.secret);
         if (action === "swap-quote") return swapQuote(id, (await readJson(request))?.secret);
         if (action === "swap") {

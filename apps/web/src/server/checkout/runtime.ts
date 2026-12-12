@@ -63,12 +63,12 @@ function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
     async issue({ wallet, mint, usdc }) {
       const quote = await quoteBuy({ outputMint: mint, usdc });
       const built = await swapTransaction(quote, address(wallet));
-      const outAmount = BigInt((quote.raw as { outAmount: string }).outAmount);
       return {
         transaction: built.transaction,
         validUntil: built.lastValidBlockHeight,
-        outAmount,
+        outAmount: quote.outAmount,
         minOut: quote.receiveMin,
+        impact: quote.impact,
       };
     },
     async send(bytes) {

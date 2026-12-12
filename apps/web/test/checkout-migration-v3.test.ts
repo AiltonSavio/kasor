@@ -174,25 +174,25 @@ describe("the version 3 file's own rules", () => {
       db.exec(
         `${row("wallet, source, app, return_url, always_sell, secret_hash")} VALUES ('${id("a")}', 'devnet', 'public', '[]', 0, 0, 'Ana', 'direct', 'ben-perps', 'https://x.example/', 0, 'h')`,
       ),
-    ).toThrow();
+    ).toThrow(/CHECK constraint failed/);
     expect(() =>
       db.exec(
         `${row("wallet, source, always_sell, claimed_at, secret_hash")} VALUES ('${id("b")}', 'devnet', 'public', '[]', 0, 0, 'Ana', 'direct', 0, 5, 'h')`,
       ),
-    ).toThrow();
+    ).toThrow(/CHECK constraint failed/);
     expect(() =>
       db.exec(`${row("source, always_sell")} VALUES ('${id("c")}', 'devnet', 'app', '[]', 0, 0, 'app', 0)`),
-    ).toThrow();
+    ).toThrow(/CHECK constraint failed/);
     expect(() =>
       db.exec(
         `${row("wallet, source, always_sell, secret_hash")} VALUES ('${id("d")}', 'devnet', 'public', '[]', 0, 0, 'Ana', 'page', 0, 'h')`,
       ),
-    ).toThrow();
+    ).toThrow(/CHECK constraint failed/);
     expect(() =>
       db.exec(
         `${row("wallet, source, always_sell")} VALUES ('${id("e")}', 'devnet', 'public', '[]', 0, 0, 'Ana', 'direct', 0)`,
       ),
-    ).toThrow();
+    ).toThrow(/CHECK constraint failed/);
     db.exec(
       `${row("wallet, source, always_sell, secret_hash")} VALUES ('${id("f")}', 'devnet', 'public', '[]', 0, 0, 'Ana', 'direct', 0, 'h')`,
     );
@@ -221,7 +221,9 @@ describe("the version 3 file's own rules", () => {
       `packs = '["pokemon_1000"]'`,
       "kind = 'app'",
     ])
-      expect(() => db.exec(`UPDATE sessions SET ${set} WHERE id = '${id("a")}'`), set).toThrow();
+      expect(() => db.exec(`UPDATE sessions SET ${set} WHERE id = '${id("a")}'`), set).toThrow(
+        /a checkout session keeps what it was opened with/,
+      );
     db.close();
   });
 

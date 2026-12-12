@@ -291,14 +291,32 @@ describe("after the reveal", () => {
   });
 
   it("ends sold for the USDC Collector Crypt paid Ana, and keeps the sale's slot for the swap to follow", async () => {
-    const { id } = await revealed();
+    const { id, secret } = await revealed();
     w.sales.set(SALE_1, sale());
-    const reply = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+    const reply = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
     expect(reply).toMatchObject({
       status: 200,
       body: {
         session: { state: "sold", sale: { signature: SALE_1, amount: "31000000" }, destination: FROG },
       },
+    });
+  });
+
+  it("takes a sale only with the secret: anyone can find Ana's checkout by her wallet", async () => {
+    const { id } = await revealed();
+    const ben = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+    expect(ben).toMatchObject({ status: 401, body: { code: "WRONG_SECRET" } });
+    expect(await read(id)).not.toHaveProperty("salePending");
+  });
+
+  it("forgets a reported sale that landed but is not this Card's sale, so Ana may keep it", async () => {
+    const { id, secret } = await revealed();
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect(await read(id)).toMatchObject({ salePending: SALE_1 });
+    w.sales.set(SALE_1, sale({ instructions: [{ program: CORE, accounts: ["OtherCard1", ANA] }] }));
+    expect(await read(id)).not.toHaveProperty("salePending");
+    expect((await call("POST", `/api/checkout/sessions/${id}/keep`, { secret })).body.session).toMatchObject({
+      state: "kept",
     });
   });
 
@@ -338,14 +356,19 @@ describe("Ana finds her checkout again by her wallet", () => {
     await reserve(sold.id, "pokemon_25", "p3");
     w.purchases.set("p3", purchase({ payment: "paid", hold: "used", card: delivered }));
     w.sales.set(SALE_1, sale({ blockTime: w.now / 1000 + 10 }));
-    await call("POST", `/api/checkout/sessions/${sold.id}/sold`, { signature: SALE_1 });
+    await call("POST", `/api/checkout/sessions/${sold.id}/sold`, { signature: SALE_1, secret: sold.secret });
     const bens = await openFor(FROG, BEN);
     await reserve(bens.id, "pokemon_25", "p4", { wallet: BEN });
+    w.now += 1000;
+    // Ana signed and closed the tab while her payment was on its way.
+    const onItsWay = await openFor();
+    await reserve(onItsWay.id, "pokemon_25", "p5");
+    w.purchases.set("p5", purchase({ payment: "accepted", hold: "used", signature: "Pay5" }));
 
     const list = await call("GET", `/api/checkout/sessions?wallet=${ANA}`);
     expect(list.status).toBe(200);
     // The sold one waits for its swap into FROG on a network where swaps run; on devnet it is finished.
-    expect(list.body.sessions.map((s) => (s as { id: string }).id)).toEqual([paying.id]);
+    expect(list.body.sessions.map((s) => (s as { id: string }).id)).toEqual([onItsWay.id, paying.id]);
     expect(list.body.sessions[0]).not.toHaveProperty("secret");
     expect(unpaid.id).not.toBe(paying.id);
   });
