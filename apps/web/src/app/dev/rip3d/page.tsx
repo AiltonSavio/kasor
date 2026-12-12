@@ -107,10 +107,13 @@ function Dev() {
 
   const accent = accentFor(price);
 
+  const runStats = stats.current;
   const done = () => {
+    // The previous fade can finish after the player has already chosen Replay.
+    if (runStats !== stats.current) return;
     setFinished(true);
-    const f = stats.current.frameMs.slice(3);
-    const sc = stats.current.sceneMs.slice(3);
+    const f = runStats.frameMs.slice(3);
+    const sc = runStats.sceneMs.slice(3);
     const pct = (a: number[], p: number) =>
       [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)]?.toFixed(1);
     if (f.length) {
@@ -129,7 +132,7 @@ function Dev() {
     from: from,
     reducedMotion: reduced,
     forceNoWebgl: q.get("webgl") === "off",
-    stats: stats.current,
+    stats: runStats,
     manual: q.get("manual") === "1",
     getTickerText: () => document.querySelector<HTMLElement>(".stage .ring")?.dataset.ticker ?? "",
     getSlabRect: () => document.querySelector(".stage-slab .slab")?.getBoundingClientRect() ?? undefined,
