@@ -3,7 +3,7 @@
 
 import { type JupiterGet, jupiterGet, quoteBuy, SwapBusy, SwapRefused } from "@/lib/tokenSwap";
 import { definiteCache } from "../definiteCache";
-import { type RouteReach, TOKEN_PACK_LIMITS, USDC_MINT } from "./eligibility";
+import { type RouteReach, TOKEN_PACK_LIMITS } from "./eligibility";
 
 /** The most quotes one check asks across all Packs. */
 export const MAX_ROUTE_QUOTES = 12;
@@ -14,34 +14,6 @@ type Quoted =
 
 class Busy extends Error {}
 class BudgetReached extends Error {}
-
-// A malformed success is retryable. Only a definite refusal belongs in the shared route cache.
-function checkedResponse(get: JupiterGet, mint: string, usdc: bigint): JupiterGet {
-  return async (url) => {
-    const answer = await get(url);
-    if (answer.status !== 200) return answer;
-    const q = answer.body as Record<string, unknown> | null;
-    if (
-      q?.inputMint !== USDC_MINT ||
-      q.outputMint !== mint ||
-      q.swapMode !== "ExactIn" ||
-      q.inAmount !== String(usdc) ||
-      !Array.isArray(q.routePlan) ||
-      !q.routePlan.length ||
-      typeof q.otherAmountThreshold !== "string" ||
-      !/^[1-9]\d*$/.test(q.otherAmountThreshold) ||
-      typeof q.outAmount !== "string" ||
-      !/^[1-9]\d*$/.test(q.outAmount) ||
-      BigInt(q.otherAmountThreshold) > BigInt(q.outAmount) ||
-      typeof q.priceImpactPct !== "string" ||
-      !q.priceImpactPct.trim() ||
-      !Number.isFinite(Number(q.priceImpactPct)) ||
-      Number(q.priceImpactPct) < 0
-    )
-      throw new Busy();
-    return answer;
-  };
-}
 
 export function createRouteReader(deps: { get?: JupiterGet; now?: () => number } = {}) {
   const get = deps.get ?? jupiterGet;
@@ -54,7 +26,7 @@ export function createRouteReader(deps: { get?: JupiterGet; now?: () => number }
       count();
       const at = now();
       try {
-        const q = await quoteBuy({ outputMint: mint, usdc }, checkedResponse(get, mint, usdc));
+        const q = await quoteBuy({ outputMint: mint, usdc }, get);
         return { ok: true, at, out: q.outAmount, impact: q.impact };
       } catch (error) {
         if (error instanceof SwapRefused && !(error instanceof SwapBusy))

@@ -179,6 +179,10 @@ export function parseMachines(body: unknown): Pack[] {
     const ranges = (m.tierRanges ?? {}) as Record<string, { start?: unknown; end?: unknown } | undefined>;
     const stock = (m.stock ?? {}) as Record<string, unknown>;
     if (!code || price === undefined) return [];
+    // The checkout delivers one Card. It cannot account for a second pull or a weighted tier outside the listing.
+    if (m.contains !== undefined && m.contains !== 1) return [];
+    if (Object.entries(odds).some(([key, weight]) => weight !== 0 && !TIER_KEYS.some((tier) => tier === key)))
+      return [];
     const tiers: Tier[] = [];
     for (const key of TIER_KEYS) {
       const o = num(odds[key]);

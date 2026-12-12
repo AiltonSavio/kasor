@@ -256,6 +256,9 @@ it.each([0, 50000])(
       await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
       expect(host.textContent).not.toContain("Large sales cannot swap");
       expect(host.textContent).toContain("High · $50.00");
+      expect(host.textContent).toContain("Network fees");
+      expect(host.textContent).toContain("0.001 SOL");
+      expect(host.textContent).toContain("price impact");
       expect(host.textContent).not.toContain("No quote");
       expect(sign).not.toHaveBeenCalled();
     } finally {

@@ -135,3 +135,13 @@ it("drops a cached comparison if the current Pack limit excludes one of its toke
   expect(currentComparison({ at: 1000, prices }, 25, 1100, "50000000")).toBe(true);
   expect(currentComparison({ at: 1000, prices }, 25, 1100, "25000000")).toBe(false);
 });
+
+it("withholds the odds of beating a direct buy when one eligible Card is missing from the listing", async () => {
+  const terms = { ...pack, ev: 15, tiers: [{ ...pack.tiers[0], stock: 21, odds: 1 }] };
+  const partial = {
+    date: stock.date,
+    tiers: [{ from: 10, meanCents: 1500, n: 20, values: Array(20).fill(1500) }],
+  };
+  const result = await comparePack(terms, partial, async (n) => n);
+  expect(result?.chance).toBeUndefined();
+});

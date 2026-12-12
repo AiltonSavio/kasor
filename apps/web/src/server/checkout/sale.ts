@@ -27,13 +27,25 @@ function readTransaction(result: unknown) {
     let decimals: number | undefined;
     const add = (list: unknown, sign: 1n | -1n) => {
       for (const b of (Array.isArray(list) ? list : []) as TokenBalance[]) {
-        if (b.mint !== mint || !b.owner) continue;
-        change[b.owner] = (change[b.owner] ?? 0n) + sign * BigInt(b.uiTokenAmount?.amount ?? "0");
-        if (typeof b.uiTokenAmount?.decimals === "number") decimals = b.uiTokenAmount.decimals;
+        if (!b || typeof b.mint !== "string") return false;
+        if (b.mint !== mint) continue;
+        const { amount, decimals: places } = b.uiTokenAmount ?? {};
+        if (!b.owner || typeof amount !== "string" || !/^\d+$/.test(amount)) return false;
+        if (places !== undefined) {
+          if (
+            !Number.isInteger(places) ||
+            places < 0 ||
+            places > 255 ||
+            (decimals !== undefined && places !== decimals)
+          )
+            return false;
+          decimals = places;
+        }
+        change[b.owner] = (change[b.owner] ?? 0n) + sign * BigInt(amount);
       }
+      return true;
     };
-    add(meta.postTokenBalances, 1n);
-    add(meta.preTokenBalances, -1n);
+    if (!add(meta.postTokenBalances, 1n) || !add(meta.preTokenBalances, -1n)) return undefined;
     return { change, decimals };
   };
   return {
@@ -52,6 +64,8 @@ function readTransaction(result: unknown) {
 export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead | undefined {
   const tx = readTransaction(result);
   if (!tx) return undefined;
+  const usdc = tx.tokenChange(usdcMint);
+  if (!usdc) return undefined;
   const instructions = (Array.isArray(tx.message.instructions) ? tx.message.instructions : []).flatMap(
     (raw) => {
       const ix = obj(raw);
@@ -67,7 +81,7 @@ export function saleFromTransaction(result: unknown, usdcMint: string): SaleRead
     failed: tx.failed,
     signers: tx.signers,
     instructions,
-    usdcChange: tx.tokenChange(usdcMint).change,
+    usdcChange: usdc.change,
     blockTime: tx.blockTime,
     slot: tx.slot,
   };
@@ -86,6 +100,9 @@ export function swapFromTransaction(
   const tx = readTransaction(result);
   if (!tx) return undefined;
   const token = tx.tokenChange(of.mint);
+  const usdc = tx.tokenChange(of.usdcMint);
+  if (!token || !usdc) return undefined;
+  if (token.change[of.wallet] && token.decimals === undefined) return undefined;
   let received = token.change[of.wallet] ?? 0n;
   if (of.mint === WSOL_MINT) {
     const at = tx.keys.indexOf(of.wallet);
@@ -99,7 +116,7 @@ export function swapFromTransaction(
   return {
     failed: tx.failed,
     signers: tx.signers,
-    usdcChange: tx.tokenChange(of.usdcMint).change[of.wallet] ?? 0n,
+    usdcChange: usdc.change[of.wallet] ?? 0n,
     received,
     decimals: token.decimals ?? (of.mint === WSOL_MINT ? SOL_DECIMALS : 0),
     blockTime: tx.blockTime,

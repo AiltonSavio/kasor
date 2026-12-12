@@ -163,6 +163,8 @@ const PRICES_OFF = refusal(
  */
 const BLOCKHASH_LIFE = 151n;
 /** About how long a number of blocks takes to pass, at Solana's 400 ms slots: what a quote shows as its time left. */
+const SWAP_LIFETIME_MS = 60_000;
+const SWAP_EXPIRED = refusal(409, "SWAP_EXPIRED", "This quote has expired. Ask for a fresh one.");
 const secondsOfBlocks = (blocks: bigint) => (blocks > 0n ? Math.floor((Number(blocks) * 400) / 1000) : 0);
 const WRONG_SECRET = refusal(401, "WRONG_SECRET", "This is not the secret this checkout was opened with.");
 /** How many of a wallet's checkouts the recovery list returns. */
@@ -636,11 +638,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return { ...found, s: { ...s, saleAmount, depositToken }, swaps, chain };
   }
 
-  async function swapQuote(id: string, secret: unknown): Promise<Response> {
-    const found = await swappable(id, secret);
-    if (found instanceof Response) return found;
-    const { s, swaps, chain } = found;
-    if (s.pendingSwap) return refuse(SWAP_PENDING);
+  /** Check before issuing and again after approval. An already sent attempt must be reconciled first. */
+  async function swapBlocked({ s, swaps }: Swappable): Promise<Response | undefined> {
     const usdc = s.saleAmount;
     const funds = await swaps.balance(s.wallet).catch(() => undefined);
     if (funds === undefined)
@@ -670,6 +669,18 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           "This token can't be bought right now: the sale's USDC stays in the wallet.",
         ),
       );
+    return undefined;
+  }
+
+  async function swapQuote(id: string, secret: unknown): Promise<Response> {
+    const found = await swappable(id, secret);
+    if (found instanceof Response) return found;
+    const { s, swaps, chain } = found;
+    if (s.pendingSwap) return refuse(SWAP_PENDING);
+    const usdc = s.saleAmount;
+    const blocked = await swapBlocked(found);
+    if (blocked) return blocked;
+    const issuedAt = now();
     let issued: Awaited<ReturnType<CheckoutSwaps["issue"]>>;
     try {
       issued = await swaps.issue({ wallet: s.wallet, mint: s.depositToken, usdc });
@@ -683,10 +694,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       validUntil: issued.validUntil,
       inAmount: usdc,
       minOut: issued.minOut,
-      issuedAt: now(),
+      issuedAt,
     };
-    if (!store.issueSwap(s, terms, now())) return swapQuote(id, secret);
     const height = await chain.blockHeight().catch(() => undefined);
+    if (height === undefined) return refuse(NO_SWAP);
+    const remaining = Math.floor((issuedAt + SWAP_LIFETIME_MS - now()) / 1000);
+    const validForSecs = Math.min(remaining, secondsOfBlocks(issued.validUntil - height));
+    if (validForSecs <= 0) return refuse(SWAP_EXPIRED);
+    if (!store.issueSwap(s, terms, now())) return swapQuote(id, secret);
     return json(200, {
       transaction: Buffer.from(issued.transaction).toString("base64"),
       quote: {
@@ -696,7 +711,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         validUntil: issued.validUntil.toString(),
         impact: issued.impact,
         feeLamports: issued.feeLamports,
-        validForSecs: height === undefined ? 60 : Math.min(60, secondsOfBlocks(issued.validUntil - height)),
+        validForSecs,
       },
       session: viewOf(await reload(id)),
     });
@@ -725,6 +740,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           "This is not the swap Kasor issued for this sale. Ask for a fresh quote.",
         ),
       );
+    const blocked = await swapBlocked(found);
+    if (blocked) return blocked;
     let height: bigint;
     try {
       height = await chain.blockHeight();
@@ -733,8 +750,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         refusal(503, "CHAIN_UNREACHABLE", "The chain can't be read right now. Try again in a moment."),
       );
     }
-    if (height > issued.validUntil || now() - issued.issuedAt >= 60000)
-      return refuse(refusal(409, "SWAP_EXPIRED", "This quote has expired. Ask for a fresh one."));
+    if (height > issued.validUntil || now() - issued.issuedAt >= SWAP_LIFETIME_MS)
+      return refuse(SWAP_EXPIRED);
     if (store.signatureUsed(proof.signature))
       return refuse(refusal(409, "SWAP_USED", "This transaction is another checkout's."));
     const attempt = { signature: proof.signature, validUntil: issued.validUntil, bytes: signed };

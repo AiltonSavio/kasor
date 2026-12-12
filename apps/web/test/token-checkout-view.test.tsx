@@ -62,3 +62,19 @@ it("shows the quoted network fee apart from what the trade returns", () => {
   expect(html).toContain("0.0000125 SOL");
   expect(html).toContain("Jupiter");
 });
+
+it("shows the exact approval minimum and final token gain, with separate payment, sale and swap receipts", () => {
+  const { quote } = fixtures.swap;
+  const { screen } = fixtures.done;
+  if (!quote || screen.kind !== "done" || !screen.swap || !screen.paid)
+    throw new Error("missing swap receipt");
+  const terms = show({ ...fixtures.swap, quote: { ...quote, minOut: 161_700_000_071n } });
+  expect(terms).toContain("1,617,000.00071 BONK");
+  const html = show({
+    ...fixtures.done,
+    screen: { ...screen, swap: { ...screen.swap, amount: 9_007_199_254_740_993n } },
+  });
+  expect(html).toContain("90,071,992,547.40993 BONK");
+  for (const signature of [screen.paid.signature, screen.saleSignature, screen.swap.signature])
+    expect(html).toContain(`explorer.solana.com/tx/${signature}`);
+});

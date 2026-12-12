@@ -9,6 +9,7 @@ const base = process.env.BASE_URL ?? "http://127.0.0.1:3196";
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const buy = process.env.BUY_DEVNET === "1";
+const usable = (p) => p.eligibility.state === "available" && p.price <= 50;
 async function catalogue() {
   const url = base + "/api/tokens/" + mint + "/packs";
   const deadline = Date.now() + 30000;
@@ -16,14 +17,14 @@ async function catalogue() {
     const response = await fetch(url);
     assert(response.ok, "Cannot load Packs: HTTP " + response.status);
     const data = await response.json();
-    if (data.packs.length || Date.now() >= deadline) return data;
+    if (data.packs.some(usable) || Date.now() >= deadline) return data;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 }
 const catalogueResponse = await catalogue();
 assert.equal(catalogueResponse.swapsLive, false);
 const pack = catalogueResponse.packs
-  .filter((p) => p.eligibility.state === "available" && p.price <= 50)
+  .filter(usable)
   .sort((a, b) => a.price - b.price)[0];
 assert(pack, "Need a devnet Pack up to $50");
 // PHONE_CDP connects to a Seeker with the dev server and SITE_PORT reverse-forwarded over USB.
@@ -350,7 +351,8 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
         }
       }
       if (mode === "popup") {
-        for (let i = 0; i < 100; i++) {
+        const deadline = Date.now() + 45000;
+        while (Date.now() < deadline) {
           const tabs = await (await fetch(desktop + "/json")).json();
           if (tabs.some((t) => t.url === destination)) break;
           await new Promise((resolve) => setTimeout(resolve, 100));

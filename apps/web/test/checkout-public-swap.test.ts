@@ -59,6 +59,7 @@ type World = {
   purchases: Map<string, CheckoutPurchase>;
   sales: Map<string, SaleRead>;
   swaps: Map<string, SwapRead>;
+  time: number;
   height: bigint;
   attempts: Map<string, SwapAttempt>;
   sent: string[];
@@ -92,12 +93,15 @@ const swaps = (): CheckoutSwaps => ({
   },
 });
 
-const routesWith = (options: { swaps?: CheckoutSwaps; file?: string }) =>
+const routesWith = (options: { swaps?: CheckoutSwaps; file?: string; network?: "devnet" | "mainnet" }) =>
   createCheckoutRoutes({
-    network: "devnet",
+    network: options.network ?? "devnet",
     apps: () => [],
-    store: openCheckoutStore({ file: join(dir, options.file ?? "checkout.sqlite"), network: "devnet" }),
-    now: () => T0,
+    store: openCheckoutStore({
+      file: join(dir, options.file ?? "checkout.sqlite"),
+      network: options.network ?? "devnet",
+    }),
+    now: () => w.time,
     newId: () => (++w.ids).toString(16).padStart(32, "0"),
     purchaseOf: async (id) => w.purchases.get(id),
     readSale: async (signature) => w.sales.get(signature),
@@ -118,6 +122,7 @@ beforeEach(async () => {
     purchases: new Map(),
     sales: new Map(),
     swaps: new Map(),
+    time: T0,
     height: 900n,
     attempts: new Map(),
     sent: [],
@@ -345,6 +350,9 @@ describe("settling the swap from the finalized chain", () => {
 
   it("holds a swap that landed but cannot be proven, and offers no other", async () => {
     const cases: [string, Partial<SwapRead>][] = [
+      ["failed on chain", { failed: true }],
+      ["received a different mint", { received: 0n }],
+      ["spent less than the sale", { usdcChange: -SALE_USDC + 1n }],
       ["spent more than the sale", { usdcChange: -SALE_USDC - 1n }],
       ["paid less than the quote's least", { received: 39_999n }],
       ["landed before the sale", { slot: 700n }],
@@ -414,4 +422,71 @@ it("limits the swap quote to a minute even with a later block expiry", async () 
   const { id, secret } = await sold();
   w.height = 500n;
   expect((await quote(id, secret)).body.quote?.validForSecs).toBe(60);
+});
+
+it.each(["funds", "eligibility"])(
+  "rechecks %s after wallet approval before sending a conversion",
+  async (change) => {
+    let balance = SALE_USDC;
+    routes = routesWith({ swaps: { ...swaps(), balance: async () => balance } });
+    const { id, secret } = await sold();
+    const issued = await quote(id, secret);
+    const signed = await signAs(ana, issued.body.transaction as string);
+    if (change === "funds") balance -= 1n;
+    else w.offered = [];
+    expect(await send(id, secret, signed)).toMatchObject({
+      status: 409,
+      body: { code: change === "funds" ? "SALE_FUNDS_SHORT" : "TOKEN_NOT_ELIGIBLE" },
+    });
+    expect(w.sent).toEqual([]);
+    expect(await read(id)).toMatchObject({ state: "sold" });
+    balance = SALE_USDC;
+    w.offered = ["pokemon_25"];
+    expect((await quote(id, secret)).status).toBe(200);
+  },
+);
+
+it("never renews an expired quote by spending a minute building the transaction", async () => {
+  const live = swaps();
+  routes = routesWith({
+    swaps: {
+      ...live,
+      issue: async (input) => {
+        const reply = await live.issue(input);
+        w.time += 60_000;
+        return reply;
+      },
+    },
+  });
+  const { id, secret } = await sold();
+  expect(await quote(id, secret)).toMatchObject({ status: 409, body: { code: "SWAP_EXPIRED" } });
+  expect(w.sent).toEqual([]);
+  expect(await read(id)).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
+});
+
+it("refuses to replay a conversion from a different checkout, even for equal proceeds", async () => {
+  const first = await sold();
+  const signature = await sent(first.id, first.secret);
+  w.attempts.set(signature, "landed");
+  w.swaps.set(signature, proof());
+  expect(await read(first.id)).toHaveProperty("swap");
+  const second = await sold();
+  // Model Jupiter handing back the same message and blockhash for the same amount and wallet.
+  w.issued.length = 0;
+  const issued = await quote(second.id, second.secret);
+  const signed = await signAs(ana, issued.body.transaction as string);
+  expect((await send(second.id, second.secret, signed)).body.code).toBe("SWAP_USED");
+  expect(await read(second.id)).not.toHaveProperty("swap");
+  expect(w.sent).toHaveLength(1);
+});
+
+it("will not issue or relay a devnet checkout on a different network after restart", async () => {
+  const { id, secret } = await sold();
+  const signed = await signAs(ana, (await quote(id, secret)).body.transaction as string);
+  routes = routesWith({ swaps: swaps(), network: "mainnet" });
+  expect((await quote(id, secret)).status).toBe(404);
+  expect((await send(id, secret, signed)).status).toBe(404);
+  expect(w.sent).toEqual([]);
+  routes = routesWith({ swaps: swaps() });
+  expect(await read(id)).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
 });

@@ -85,6 +85,14 @@ const STEP_OF: Record<JourneyScreen["kind"], number> = {
 const usdc = (units: bigint) =>
   units % 10_000n ? formatExact(units) : `${formatCents(units).slice(1)} USDC`;
 
+/** A wallet approval or receipt must preserve the last base unit, even above Number.MAX_SAFE_INTEGER. */
+function exactToken(units: bigint, decimals: number, symbol: string): string {
+  const one = 10n ** BigInt(decimals);
+  const whole = (units / one).toLocaleString("en-US");
+  const fraction = (units % one).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${whole}${fraction ? `.${fraction}` : ""} ${symbol}`;
+}
+
 /** A token amount: whole from 1,000 up ("1,634,000 BONK"), else to its first figures. */
 function tokenAmount(units: bigint, decimals: number, symbol: string): string {
   const one = 10n ** BigInt(decimals);
@@ -401,7 +409,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
       const q = props.quote;
       // The quote's figures wait for the token's own decimals: shown in any other unit they would mislead.
       const decimals = token?.decimals;
-      const out = (units: bigint) => tokenAmount(units, decimals ?? 0, symbol);
+      const out = (units: bigint) => exactToken(units, decimals ?? 0, symbol);
       return (
         <>
           <header className="tc-head tc-left">
@@ -489,7 +497,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
       );
     case "done": {
       const swap = screen.swap;
-      const got = swap ? tokenAmount(swap.amount, swap.decimals, symbol) : undefined;
+      const got = swap ? exactToken(swap.amount, swap.decimals, symbol) : undefined;
       const rows: Row[] = [
         ...saleRows(screen),
         ...(swap && got ? [{ label: "Swapped", value: got, link: swap.signature }] : []),

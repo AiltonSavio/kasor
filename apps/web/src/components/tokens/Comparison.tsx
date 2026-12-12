@@ -6,6 +6,7 @@ import { formatCents } from "@/lib/money";
 import type { Pack } from "@/lib/packs";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
 import { formatTokenAmount } from "@/lib/tokenPay";
+import { MAX_PRIORITY_LAMPORTS } from "@/lib/tokenSwap";
 import { PackDetails } from "../PackDetails";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
@@ -21,6 +22,7 @@ export function Comparison({
   const query = useComparison(token.mint, pack.code, pack.price, aboveUsdc);
   const prices = query.error ? undefined : query.data?.prices;
   const chance = prices?.chance;
+  const usdcOnly = token.mint === NETWORKS.mainnet.usdcMint;
   return (
     <section className="tc-box">
       <strong>Estimated outcomes · {token.symbol}</strong>
@@ -51,9 +53,15 @@ export function Comparison({
               : "We can’t compare every pull. Keep the Card or take USDC if there’s no route."}
           </p>
           <small>
-            {token.mint === NETWORKS.mainnet.usdcMint ? "USDC estimates" : "Jupiter estimates"} at{" "}
-            {new Date(query.data?.at ?? 0).toLocaleTimeString()} · Route costs included. Network fees in SOL
-            are extra. No guaranteed minimum.
+            {usdcOnly ? "USDC estimates" : "Jupiter estimates"} at{" "}
+            {new Date(query.data?.at ?? 0).toLocaleTimeString()}.{" "}
+            {usdcOnly ? "A sale pays USDC directly." : "Quotes include route costs and price impact."} No
+            guaranteed minimum.
+          </small>
+          <small>
+            Network fees are extra. Payment and sale each incur a fee in SOL.
+            {!usdcOnly &&
+              ` Each swap also costs a base fee plus a priority fee requested up to ${MAX_PRIORITY_LAMPORTS / 1e9} SOL.`}
           </small>
         </>
       ) : (

@@ -38,7 +38,12 @@ export type SwapQuote = {
   raw: unknown;
 };
 
-type RawQuote = { inAmount: string; outAmount: string; otherAmountThreshold: string; priceImpactPct: string };
+type RawQuote = Record<string, unknown> & {
+  inAmount: string;
+  outAmount: string;
+  otherAmountThreshold: string;
+  priceImpactPct: string;
+};
 const isQuote = (b: unknown): b is RawQuote => {
   const q = b as Partial<RawQuote> | undefined;
   return (
@@ -116,14 +121,28 @@ export async function quoteBuy(
       `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}`,
   );
   if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
-  if (answer.status !== 200 || !isQuote(answer.body))
-    throw new SwapRefused("No swap route can buy it with USDC right now.");
-  const impact = Number(answer.body.priceImpactPct);
-  const spendMax = BigInt(answer.body.inAmount);
-  const receiveMin = BigInt(answer.body.otherAmountThreshold);
-  const outAmount = BigInt(answer.body.outAmount);
-  if (spendMax !== input.usdc || receiveMin <= 0n || outAmount < receiveMin || !Number.isFinite(impact))
-    throw new SwapRefused("Invalid sale quote");
+  if (answer.status !== 200) throw new SwapRefused("No swap route can buy it with USDC right now.");
+  // A malformed success is retryable. Never cache it as a refusal or build a swap from it.
+  const q = answer.body as Record<string, unknown> | null;
+  if (
+    !isQuote(q) ||
+    q.inputMint !== USDC ||
+    q.outputMint !== input.outputMint ||
+    q.swapMode !== "ExactIn" ||
+    q.inAmount !== String(input.usdc) ||
+    !Array.isArray(q.routePlan) ||
+    !q.routePlan.length ||
+    !/^[1-9]\d*$/.test(q.otherAmountThreshold) ||
+    !/^[1-9]\d*$/.test(q.outAmount) ||
+    !q.priceImpactPct.trim()
+  )
+    throw new SwapBusy("Invalid sale quote");
+  const impact = Number(q.priceImpactPct);
+  const spendMax = input.usdc;
+  const receiveMin = BigInt(q.otherAmountThreshold);
+  const outAmount = BigInt(q.outAmount);
+  if (outAmount < receiveMin || !Number.isFinite(impact) || impact < 0)
+    throw new SwapBusy("Invalid sale quote");
   if (impact > SWAP_RULES.maxImpact)
     throw new SwapRefused(
       `Buying this much would move its price ${(impact * 100).toFixed(1)}%: too much to swap into.`,
@@ -151,7 +170,7 @@ export const jupiterPost: JupiterPost = async (url, body) => {
 
 const NOT_BUILT = "The swap could not be built. Pick the token again for a fresh quote.";
 
-const MAX_PRIORITY_LAMPORTS = 1_000_000;
+export const MAX_PRIORITY_LAMPORTS = 1_000_000;
 
 export async function swapTransaction(
   quote: SwapQuote,
