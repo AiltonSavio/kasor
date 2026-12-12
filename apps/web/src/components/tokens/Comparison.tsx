@@ -9,8 +9,16 @@ import { formatTokenAmount } from "@/lib/tokenPay";
 import { PackDetails } from "../PackDetails";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
-export function Comparison({ pack, token }: { pack: Pack; token: TokenIdentity }) {
-  const query = useComparison(token.mint, pack.code, pack.price);
+export function Comparison({
+  pack,
+  token,
+  aboveUsdc,
+}: {
+  pack: Pack;
+  token: TokenIdentity;
+  aboveUsdc?: string;
+}) {
+  const query = useComparison(token.mint, pack.code, pack.price, aboveUsdc);
   const prices = query.error ? undefined : query.data?.prices;
   const chance = prices?.chance;
   return (

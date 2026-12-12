@@ -610,7 +610,7 @@ export function TokenCheckout({
                 saleNotice ??
                 (session && !secret && (deciding || screen.kind === "pay") ? NO_SECRET : undefined))
         }
-        limited={offer?.eligibility.state === "limited" ? offer.eligibility.reason : undefined}
+        limited={offer?.eligibility.state === "limited" ? offer.eligibility : undefined}
         swapped={!wrongWallet && input.data === "swapped"}
         paused={wrongWallet !== undefined || (screen.kind === "pay" && (inputPending || (!!id && !secret)))}
         stillOpening={stillOpening}

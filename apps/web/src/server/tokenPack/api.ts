@@ -94,7 +94,12 @@ export function createTokenPackApi(deps: Deps) {
           const pack = (await full.packs()).find((p) => p.code === code);
           const stock = (await full.stock()).stock(code);
           const result =
-            pack && stock && (await comparison(mint, pack, stock, full.network).catch(() => undefined));
+            pack &&
+            pack.price === row.price &&
+            stock &&
+            (await comparison(mint, pack, stock, full.network, row.eligibility.unquotable?.aboveUsdc).catch(
+              () => undefined,
+            ));
           return result ? reply(200, result) : reply(503, { error: "Waiting for a complete stock reading." });
         }
         return report ? reply(200, report) : UNKNOWN();

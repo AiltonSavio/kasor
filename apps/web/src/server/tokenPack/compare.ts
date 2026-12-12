@@ -11,7 +11,7 @@ export async function comparePack(
   pack: Pick<Pack, "price" | "buybackPct" | "tiers" | "ev">,
   stock: StockValues,
   quote: (amount: bigint) => Promise<bigint | undefined>,
-  usdcOnly = false,
+  { usdcOnly = false, aboveUsdc }: { usdcOnly?: boolean; aboveUsdc?: string } = {},
 ) {
   if (!stockIsCurrent(pack, stock) || pack.buybackPct <= 0) return;
   const weighted = new Map<bigint, number>();
@@ -43,7 +43,9 @@ export async function comparePack(
   const budget = BigInt(Math.round(pack.price * 1e6));
   const asked = new Set([budget, low, typical, high, ...sizes]);
   const results = new Map<bigint, bigint>();
+  const limit = aboveUsdc === undefined ? undefined : BigInt(aboveUsdc);
   for (const size of asked) {
+    if (limit !== undefined && size > limit) continue;
     if (!usdcOnly && asked.size > MAX_ROUTE_QUOTES && ![budget, low, typical, high].includes(size)) continue;
     const units = usdcOnly ? size : await quote(size);
     if (units && units > 0n) results.set(size, units);
@@ -97,9 +99,25 @@ type Comparison = {
   network: Network;
   prices: NonNullable<Awaited<ReturnType<typeof comparePack>>>;
 };
-export async function comparison(mint: string, pack: Pack, stock: StockValues, network: Network) {
+export async function comparison(
+  mint: string,
+  pack: Pack,
+  stock: StockValues,
+  network: Network,
+  aboveUsdc?: string,
+) {
   const result = await comparisons.get(
-    JSON.stringify([mint, pack.code, pack.price, pack.buybackPct, pack.tiers, stock.date]),
+    JSON.stringify([
+      mint,
+      pack.code,
+      pack.price,
+      pack.buybackPct,
+      pack.ev,
+      pack.tiers,
+      stock.date,
+      network,
+      aboveUsdc,
+    ]),
     async () => {
       const listing = await detailed(pack, stock, Date.now());
       if (!listing) return;
@@ -115,7 +133,7 @@ export async function comparison(mint: string, pack: Pack, stock: StockValues, n
             return;
           }
         },
-        mint === USDC_MINT,
+        { usdcOnly: mint === USDC_MINT, aboveUsdc },
       );
       if (prices && Date.now() - at < TOKEN_PACK_LIMITS.freshMs) return { at, network, prices };
     },

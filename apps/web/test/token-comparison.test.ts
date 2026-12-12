@@ -101,10 +101,37 @@ it("honors a machine's fractional buyback and excludes stocked tiers it cannot p
     async () => {
       throw new Error("No swap quote for USDC");
     },
-    true,
+    { usdcOnly: true },
   );
   expect(result?.low).toEqual({ usdc: "10937500", units: "10937500" });
   expect(result?.typical).toEqual(result?.low);
   expect(result?.high).toEqual({ usdc: "21875000", units: "21875000" });
   expect(result?.chance).toEqual({ better: 0, equal: 0, worse: 1 });
+});
+
+it("does not quote outcomes above the Pack's active conversion limit even if a route responds", async () => {
+  const requests: bigint[] = [];
+  const prices = await comparePack(
+    pack,
+    stock,
+    async (amount) => {
+      requests.push(amount);
+      return amount * 2n;
+    },
+    { aboveUsdc: "25000000" },
+  );
+  expect(prices?.high).toEqual({ usdc: "50000000", units: null });
+  expect(prices?.direct.units).toEqual("50000000");
+  expect(prices?.chance).toBeUndefined();
+  expect(requests).not.toContain(50000000n);
+});
+
+it("drops a cached comparison if the current Pack limit excludes one of its token quotes", async () => {
+  const { currentComparison } = await import("@/lib/data/tokenPacks");
+  const prices = {
+    direct: { usdc: "25000000", units: "400" },
+    high: { usdc: "50000000", units: "790" },
+  };
+  expect(currentComparison({ at: 1000, prices }, 25, 1100, "50000000")).toBe(true);
+  expect(currentComparison({ at: 1000, prices }, 25, 1100, "25000000")).toBe(false);
 });

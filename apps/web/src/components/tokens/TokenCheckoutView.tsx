@@ -11,7 +11,7 @@ import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, tokenPath } from "@/lib/routes";
-import type { TokenIdentity } from "@/lib/tokenPack/token";
+import type { PackEligibility, TokenIdentity } from "@/lib/tokenPack/token";
 import { formatTokenAmount } from "@/lib/tokenPay";
 import { Button } from "../Button";
 import { PackArt, PackFace } from "../PackArt";
@@ -62,7 +62,7 @@ export type TokenCheckoutProps = {
   paused: boolean;
   stillOpening: boolean;
   swapped?: boolean;
-  limited?: string;
+  limited?: PackEligibility;
   swapsLive: boolean;
   on: TokenMoves;
 };
@@ -250,7 +250,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
           </div>
           {props.compare && token && (
             <>
-              <Comparison token={token} pack={pack} />
+              <Comparison token={token} pack={pack} aboveUsdc={props.limited?.unquotable?.aboveUsdc} />
               <p className="tc-note">
                 {props.swapsLive
                   ? "Paying in the destination token and converting a sale back requires two trades. Each has its own costs."
@@ -307,7 +307,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                 ? ` Swapping the sale proceeds into ${symbol} is optional and costs another swap fee, even if you paid in ${symbol}. Review the quote before approving.`
                 : " No token swap runs on devnet."}
           </p>
-          {props.limited ? <p className="tc-note">{props.limited}</p> : null}
+          {props.limited ? <p className="tc-note">{props.limited.reason}</p> : null}
         </>
       );
     }

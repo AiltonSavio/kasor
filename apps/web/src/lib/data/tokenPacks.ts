@@ -67,17 +67,25 @@ type Comparison = {
   };
 };
 export function currentComparison(
-  value: { at: number; prices: { direct: Outcome } },
+  value: { at: number; prices: { direct: Outcome } & Partial<Record<"low" | "typical" | "high", Outcome>> },
   price: number,
   now: number,
+  aboveUsdc?: string,
 ) {
+  if (aboveUsdc !== undefined) {
+    const limit = BigInt(aboveUsdc);
+    for (const key of ["direct", "low", "typical", "high"] as const) {
+      const row = value.prices[key];
+      if (row?.units && BigInt(row.usdc) > limit) return false;
+    }
+  }
   return (
     now - value.at < SHOWN_FOR.tokenPacks && value.prices.direct.usdc === String(Math.round(price * 1e6))
   );
 }
-export const comparisonRead = (mint: string, code: string, price: number) =>
+export const comparisonRead = (mint: string, code: string, price: number, aboveUsdc?: string) =>
   queryOptions({
-    queryKey: ["token", mint, "compare", code, price],
+    queryKey: ["token", mint, "compare", code, price, aboveUsdc],
     queryFn: () =>
       read<Comparison>(`/api/tokens/${encodeURIComponent(mint)}/packs?compare=${encodeURIComponent(code)}`),
     staleTime: SHOWN_FOR.tokenPacks,
@@ -87,10 +95,10 @@ export const comparisonRead = (mint: string, code: string, price: number) =>
         ? Math.max(1000, state.data.at + SHOWN_FOR.tokenPacks - Date.now())
         : SHOWN_FOR.tokenPacks,
   });
-export function useComparison(mint: string, code: string, price: number) {
-  const query = useQuery(comparisonRead(mint, code, price));
+export function useComparison(mint: string, code: string, price: number, aboveUsdc?: string) {
+  const query = useQuery(comparisonRead(mint, code, price, aboveUsdc));
   return {
     ...query,
-    data: query.data && currentComparison(query.data, price, Date.now()) ? query.data : undefined,
+    data: query.data && currentComparison(query.data, price, Date.now(), aboveUsdc) ? query.data : undefined,
   };
 }
