@@ -2,6 +2,7 @@ import * as T from "three";
 import { expect, it } from "vitest";
 import { openings, pose } from "@/app/dev/rip3d/choreography";
 import { direct } from "@/app/dev/rip3d/direction";
+import { FoilBurst } from "@/components/rip3d/foil-burst";
 import { sheetMesh } from "@/components/rip3d/rip-scene";
 import { CAMERA } from "@/lib/rip3d/handover";
 import { buildGrid, POUCH, restState, writeSheet } from "@/lib/rip3d/pouch";
@@ -31,8 +32,8 @@ it("changes the Pack's motion through the wind-up, before anything flies away", 
   }
 });
 
-it("keeps the Helix Card behind the spiral until the bottom seam clears", () => {
-  // At the midpoint the lower foil still covers the Card. Its glass should not cut through.
+it("keeps the Helix Card behind the spiralling foil as it breaks apart", () => {
+  // Keep the glass behind the point of impact until the spinning fragments clear.
   for (const side of [-1, 1]) {
     for (let ms = BURST_MS; ms <= BURST_MS + 420; ms += 30) {
       const { card, z } = pose("helix", ms, 1, side);
@@ -44,7 +45,7 @@ it("keeps the Helix Card behind the spiral until the bottom seam clears", () => 
   }
 });
 
-it("clears both Bloom halves before hiding the Pack on a wide screen", () => {
+function fixture(mode: (typeof openings)[number]) {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(CAMERA.fov, 1440 / 900, 0.1, 120);
   camera.position.z = CAMERA.z;
@@ -59,7 +60,10 @@ it("clears both Bloom halves before hiding the Pack on a wide screen", () => {
     pack.add(mesh);
     return mesh;
   };
-  const frame = direct("bloom")({
+  const fragments = new FoilBurst(new T.MeshStandardMaterial(), new T.Texture());
+  pack.add(fragments.group);
+  const frame = direct(mode)({
+    fragments,
     scene,
     camera,
     pack,
@@ -67,6 +71,28 @@ it("clears both Bloom halves before hiding the Pack on a wide screen", () => {
     back: sheet(-1),
     accent: new T.Color(),
   });
+  return { scene, frame, camera, pack, fragments };
+}
+
+it.each(openings)("%s explodes from the charged Pack only when the Card is available", (mode) => {
+  const { frame, fragments, pack } = fixture(mode);
+  const pieces = fragments.group;
+  frame(BURST_MS - 1, 1, 1, 2);
+  expect(pieces.visible).toBe(false);
+  const origin = pack.position.clone();
+  frame(BURST_MS + 100, 1, 1, 2.1);
+  expect(pieces.visible).toBe(true);
+  expect(pieces.position.distanceTo(origin)).toBeLessThan(0.005);
+  expect(pieces.children.length).toBeGreaterThanOrEqual(10);
+  for (const anchor of pieces.children) {
+    expect(anchor.children[0]?.position.length()).toBeGreaterThan(0.28);
+  }
+  frame(SETTLE_MS, 1, 1, 3);
+  expect(pieces.visible).toBe(false);
+});
+
+it("clears both Bloom halves before hiding the Pack on a wide screen", () => {
+  const { frame, pack, camera } = fixture("bloom");
   frame(BURST_MS + 620, 1, 1, 3);
   pack.updateMatrixWorld();
   const halves = pack.children.filter((part): part is T.Mesh => part instanceof T.Mesh && part.visible);

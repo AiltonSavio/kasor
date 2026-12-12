@@ -61,6 +61,7 @@ export interface RipTextures {
 
 type Entrance = { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; width: number };
 export type OpeningStudy = (parts: {
+  fragments: FoilBurst;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   pack: THREE.Group;
@@ -410,8 +411,13 @@ export class RipScene {
     this.ribbon = new RibbonMesh(options.font ?? "system-ui, sans-serif");
     this.getTickerText = options.getTickerText ?? (() => "");
     this.scene.add(this.ribbon.group);
+    this.fragments = new FoilBurst(frontMaterial, this.environment);
+    this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
+    this.impactGlow.position.z = -0.25;
+    this.pack.add(this.fragments.group, this.impactGlow);
     if (process.env.NODE_ENV === "development")
       this.study = options.study?.({
+        fragments: this.fragments,
         scene: this.scene,
         camera: this.camera,
         pack: this.pack,
@@ -419,10 +425,6 @@ export class RipScene {
         back: this.back.mesh,
         accent,
       });
-    this.fragments = new FoilBurst(frontMaterial, this.environment);
-    this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
-    this.impactGlow.position.z = -0.25;
-    this.pack.add(this.fragments.group, this.impactGlow);
 
     this.glass = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0xdcecf0).lerp(accent, 0.12),

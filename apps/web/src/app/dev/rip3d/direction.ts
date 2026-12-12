@@ -3,9 +3,10 @@ import type { OpeningStudy } from "@/components/rip3d/rip-scene";
 import { visibleHeight } from "@/lib/rip3d/handover";
 import { POUCH } from "@/lib/rip3d/pouch";
 import { ease, type Opening, type Pose, pose } from "./choreography";
+import { explosion } from "./explosion";
 import { trails } from "./trails";
 
-// Keep the centre column on both halves so they can peel apart without stretching the print.
+// The centre half of the print goes to the burst. Curl the two outer quarters away.
 function petal(source: T.Mesh, side: number, face: number) {
   const g = source.geometry.clone();
   const uv = g.getAttribute("uv");
@@ -16,7 +17,7 @@ function petal(source: T.Mesh, side: number, face: number) {
     const a = index.getX(i),
       b = index.getX(i + 1),
       c = index.getX(i + 2);
-    if ((uv.getX(a) + uv.getX(b) + uv.getX(c) - 1.5) * side * face > 0) triangles.push(a, b, c);
+    if ((uv.getX(a) + uv.getX(b) + uv.getX(c) - 1.5) * side * face > 0.75) triangles.push(a, b, c);
   }
   g.setIndex(triangles);
   const mesh = new T.Mesh(g, source.material);
@@ -26,42 +27,19 @@ function petal(source: T.Mesh, side: number, face: number) {
   return { mesh, side };
 }
 
-// The moving edge of the spiral consumes the actual two foil surfaces, including the print.
-function spiralCut(mesh: T.Mesh) {
-  const material = mesh.material as T.MeshStandardMaterial;
-  const compile = material.onBeforeCompile;
-  const cut = { value: 0 };
-  material.onBeforeCompile = (shader, renderer) => {
-    compile.call(material, shader, renderer);
-    shader.uniforms.cut = cut;
-    shader.fragmentShader =
-      "uniform float cut;\n" +
-      shader.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        `
-     float edge=1.06-vMapUv.y-1.23*cut+0.105*sin(vMapUv.x*4.5+cut*10.);
-     if(edge<0.)discard;
-     outgoingLight+=vec3(1.7,1.35,.72)*smoothstep(0.,.08,cut)*exp(-edge*45.);
-     #include <opaque_fragment>`,
-      );
-  };
-  return cut;
-}
-
 function foil(mode: Opening, source: T.Mesh, face: number) {
   const halves = mode === "bloom" ? [petal(source, -1, face), petal(source, 1, face)] : [];
-  const cut = mode === "helix" ? spiralCut(source) : null;
   const base = source.geometry.getAttribute("position");
   const uv = source.geometry.getAttribute("uv");
   const intact = [{ mesh: source, side: 0 }];
   return (s: Pose, travel: number) => {
-    if (cut) cut.value = s.open;
     const split = halves.length > 0 && s.age >= 0;
-    source.visible = !split;
+    source.visible = s.age < 0;
     for (const part of halves) part.mesh.visible = split;
+    if (!source.visible && !split) return;
     // The scene writes a fresh pouch grid each frame, including the deformation under the finger.
     const active = split ? halves : intact;
-    const torque = s.side * (0.6 * Math.sin(s.wind * Math.PI) + 1.2 * Math.sin(s.open * Math.PI));
+    const torque = s.side * (0.6 * Math.sin(s.wind * Math.PI));
     for (const { mesh, side } of active) {
       const g = mesh.geometry;
       const pos = g.getAttribute("position");
@@ -71,13 +49,13 @@ function foil(mode: Opening, source: T.Mesh, face: number) {
           y = base.getY(i),
           z = base.getZ(i);
         if (mode === "bloom") {
-          const delay = (1 - v) * 150;
-          const fold = ease(delay, delay + 385, s.age);
+          const delay = (1 - v) * 48;
+          const fold = ease(delay, delay + 255, s.age);
           const angle = side * fold * (2.6 - 2 * Math.abs(x));
           const hinge = side * 0.4;
           pos.setXYZ(
             i,
-            hinge + (x - hinge) * Math.cos(angle) + side * (travel * s.release ** 2 + 0.08 * fold),
+            hinge + (x - hinge) * Math.cos(angle) + side * (travel * s.open ** 2 + 0.08 * fold),
             y + 0.22 * fold - 0.54 * s.release ** 2,
             z * (1 + s.wind * 0.72) - (x - hinge) * Math.sin(angle),
           );
@@ -107,7 +85,8 @@ function foil(mode: Opening, source: T.Mesh, face: number) {
 }
 
 export function direct(mode: Opening): OpeningStudy {
-  return ({ scene, camera, pack, front, back, accent }) => {
+  return ({ scene, camera, pack, front, back, accent, fragments }) => {
+    const burst = explosion(mode, scene, fragments, accent);
     const print = foil(mode, front, 1);
     const reverse = foil(mode, back, -1);
     const illuminate = trails(mode, scene, pack, accent);
@@ -127,6 +106,7 @@ export function direct(mode: Opening): OpeningStudy {
         print(s, travel);
         reverse(s, travel);
       }
+      burst(s);
       illuminate(s, seconds);
       return s;
     };
