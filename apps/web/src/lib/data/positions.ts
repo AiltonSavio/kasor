@@ -35,7 +35,9 @@ export const walletHoldingsRead = (owner: string | undefined) =>
 /** The holdings, or a failed read's empty answer when none is held. Undefined while read, and with no wallet. */
 export function useWalletHoldings(owner: string | undefined): WalletHoldings | undefined {
   const read = useQuery(walletHoldingsRead(owner));
-  if (!owner || !builder) return undefined;
+  if (!owner) return undefined;
+  // A preview without a creator has World positions but no on-chain shares to wait for.
+  if (!builder) return { owner, held: [], unlinked: [], closed: {} };
   return (
     read.data ?? (read.isError ? { owner, held: [], unlinked: [], closed: {}, failed: true } : undefined)
   );
