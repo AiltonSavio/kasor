@@ -33,6 +33,7 @@ async function visitor(width, height) {
   await tab.send("Input.insertText", { text: mint });
   return {
     seed,
+    stop: browser.stop,
     async reopen() {
       await tab.js(tab.button("Preview Pack") + ".click()");
       assert(await tab.waitFor("!!" + tab.button("Change mint"), 10000));
@@ -55,18 +56,21 @@ async function visitor(width, height) {
   };
 }
 try {
-  const ben = await visitor(1440, 900);
-  const ana = await visitor(390, 844);
-  const revoke = await approveFixture(base, mint, ben.seed);
-  try {
-    await ben.check("Management access verified");
-    await ana.check("This wallet cannot manage");
-  } finally {
-    revoke();
+  for (const [width, height] of [[360, 640], [390, 844], [1440, 900]]) {
+    const ben = await visitor(width, height);
+    const ana = await visitor(width, height);
+    const revoke = await approveFixture(base, mint, ben.seed);
+    try {
+      await ben.check("Management access verified");
+      await ana.check("This wallet cannot manage");
+    } finally {
+      revoke();
+    }
+    await ben.reopen();
+    await ben.check("Verification unavailable");
+    ana.stop();
+    ben.stop();
   }
-  await ben.reopen();
-  await ben.check("Verification unavailable");
-  await (await visitor(360, 640)).check("Verification unavailable");
 } finally {
   for (const browser of browsers) browser.stop();
 }

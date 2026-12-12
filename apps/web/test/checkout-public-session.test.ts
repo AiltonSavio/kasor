@@ -729,6 +729,10 @@ it("recovers a paid button Purchase after a signed edit and reset, crediting onl
   expect((await open()).status).toBe(409);
   expect((await creator.act({ action: "unpublish", id: page, revision: 2 })).status).toBe(200);
   expect((await routes.beforeReserve(id, "pokemon_25", wallet))?.code).toBe("PAGE_CHANGED");
+  const replacement = await creator.act({ action: "publish", draft });
+  expect(replacement.status).toBe(200);
+  const next = await replacement.json();
+  expect(next.id).not.toBe(page);
   const recover = { action: "recover", id };
   expect((await creator.act(recover)).status).toBe(403);
   const { secret } = await (await creator.act(recover, ana)).json();
@@ -763,4 +767,6 @@ it("recovers a paid button Purchase after a signed edit and reset, crediting onl
   expect(rows[0]).toMatchObject({ packs: 1, buyers: 1, volume: "25000000", sales: "31000000", converted: 0 });
   expect(rows[1]).toMatchObject({ packs: 0 });
   expect(rows[2]).toMatchObject({ packs: 1, sales: "31000000" });
+  const other = await (await creator.act({ ...report, id: next.id })).json();
+  expect(other.rows[0]).toMatchObject({ packs: 0, sales: "0", volume: "0" });
 });

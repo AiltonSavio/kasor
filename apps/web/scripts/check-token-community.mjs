@@ -141,10 +141,23 @@ try {
   console.log("PASS unavailable Pack explained and publication blocked");
   await reopen();
   member = await startChromium({ name: "community", args: [WITH_MOUSE] });
+  const sizes = [[360, 640], [390, 844], [1440, 900]];
+  const memberTab = async (width, height) => {
+    const reader = await openTab(member.cdpUrl, "about:blank");
+    await reader.send("Emulation.setDeviceMetricsOverride", {
+      width, height, mobile: width < 500, deviceScaleFactor: 1,
+    });
+    return reader;
+  };
   const discovery = async (phase, customized) => {
-    for (const [width, height] of [[360, 640], [390, 844], [1440, 900]]) {
-      const reader = await openTab(member.cdpUrl, "about:blank");
-      await reader.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+    for (const [width, height] of sizes) {
+      const reader = await memberTab(width, height);
+      const previews = [];
+      await reader.send("Network.enable");
+      reader.on(({ method, params }) => {
+        if (method === "Network.requestWillBeSent" && params.request.url === base + "/api/split/open")
+          previews.push(params.request.url);
+      });
       await reader.send("Page.navigate", { url: base + "/" });
       await expectPage(reader, 'document.body.innerText.includes("No trends to show") || document.body.innerText.includes("Trending on Solana")');
       assert.doesNotMatch((await reader.read()).text, /Predictions|Rip · \$/i);
@@ -157,6 +170,7 @@ try {
       }`);
       await expectPage(reader, 'document.querySelector("a.rip")');
       assert.equal(await reader.js("location.href"), base + "/?token=" + mint);
+      assert.equal(await reader.js('document.querySelector("a.rip").pathname'), "/tokens/" + mint + "/buy/" + pack.code);
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
       assert.doesNotMatch(text, /Predictions|Borrow|Rip Again/i);
@@ -164,7 +178,12 @@ try {
       const split = `document.querySelector('a[href*="/split?"]')`;
       // Split has a separate eligibility request after the priced Rip is ready.
       if (customized) await expectPage(reader, split);
-      else assert.equal(await reader.js("!!" + split), false);
+      else {
+        // Give effects a chance to start. An automatic page must never even request a Split preview.
+        await reader.js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+        assert.equal(await reader.js("!!" + split), false);
+        assert.deepEqual(previews, []);
+      }
       const promoted = await reader.js(`[...document.links].map(a => new URL(a.href).searchParams.get("token")).filter(Boolean)`);
       assert(promoted.every((address) => address === mint), "unrelated mint link");
       assert(await reader.js("document.documentElement.scrollWidth <= innerWidth + 1"));
@@ -332,9 +351,8 @@ try {
       assert.equal(enabled.revision, ++revision);
       assert.deepEqual(enabled.draft.actions, { split: true, borrow: false, ripAgain: false });
       await discovery("Split only", true);
-      for (const [width,height] of [[360,640],[390,844],[1440,900]]) {
-        const reader = await openTab(member.cdpUrl, "about:blank");
-        await reader.send("Emulation.setDeviceMetricsOverride", {width,height,mobile:width<500,deviceScaleFactor:1});
+      for (const [width,height] of sizes) {
+        const reader = await memberTab(width, height);
         await reader.send("Page.navigate",{url:href+"&source=button"});
         const link = `document.querySelector('a[href*="/split?"]')`;
         await expectPage(reader,link);
