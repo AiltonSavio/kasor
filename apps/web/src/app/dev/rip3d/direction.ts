@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { SceneStudy } from "@/components/rip3d/rip-scene";
+import { CAMERA } from "@/lib/rip3d/handover";
 import { PACK_REST } from "@/lib/rip3d/stage";
 
 import reverse from "./kingfisher.webp";
@@ -148,7 +149,7 @@ function sleeve(parts: Parts, mode: Edition, print: T.Texture) {
 
 // A machined bezel, caustic wave fronts or a solar disc occupy the same
 // physical space behind the subject. Each has its own release choreography.
-function stageSet({ scene, environment }: Parts, mode: Edition) {
+export function stageSet({ scene, environment }: Pick<Parts, "scene" | "environment">, mode: Edition) {
   const rig = new T.Group();
   scene.add(rig);
   const trim = new T.MeshStandardMaterial({
@@ -218,6 +219,11 @@ function stageSet({ scene, environment }: Parts, mode: Edition) {
       rig.position.y = -1.14 + 0.32 * arrive + 0.61 * flare;
       rig.position.z = -3.9;
     }
+    // Double both size and distance from the camera. The dial and disc keep
+    // their framing while even the nearest rotating rim clears the slab.
+    rig.scale.multiplyScalar(2);
+    rig.position.multiplyScalar(2);
+    rig.position.z -= CAMERA.z;
     rings.forEach((r, i) => {
       if (mode === "tide") {
         const wave = (time * 0.15 + i / 6) % 1;
