@@ -8,6 +8,7 @@ import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { usePackList } from "@/lib/data/packs";
 import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
+import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
@@ -71,7 +72,7 @@ export function TokenFindScreen() {
         error={found.isError ? messageOf(found.error) : undefined}
         onQuery={(words) => {
           const next = words.trim();
-          if (isAddress(next)) router.push(tokenPath(next));
+          if (isAddress(next)) router.push(mintPath(next));
           else if (next && next === query) void found.refetch();
           else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
         }}
@@ -138,7 +139,15 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
   );
 }
 
-function TokenReadProblem({ mint, error, onRetry }: { mint: string; error: unknown; onRetry: () => void }) {
+export function TokenReadProblem({
+  mint,
+  error,
+  onRetry,
+}: {
+  mint: string;
+  error: unknown;
+  onRetry: () => void;
+}) {
   const lasting =
     error instanceof TokenReadError && (error.code === "UNKNOWN_TOKEN" || error.code === "INVALID_MINT");
   return (

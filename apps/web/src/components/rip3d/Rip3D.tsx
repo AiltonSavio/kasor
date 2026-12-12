@@ -69,6 +69,7 @@ export type FrameSample = {
 export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: FrameSample[] };
 
 export type Rip3DProps = {
+  sealPath?: string;
   pouchArt?: string;
   price: number;
   name?: string;
@@ -235,7 +236,12 @@ export function Rip3D(p: Rip3DProps) {
         mod = await preloadRip3D();
         if (cancelled) return;
         step("code");
-        const face = await packFaceUrl(art, latest.current.price, latest.current.category);
+        const face = await packFaceUrl(
+          art,
+          latest.current.price,
+          latest.current.category,
+          latest.current.sealPath,
+        );
         if (cancelled) return;
         step("pack face");
         const pack = await mod.loadTexture(face);
@@ -611,7 +617,7 @@ export function Rip3D(p: Rip3DProps) {
             style={{ left: place.left, top: floorY + 2, width: place.width }}
             aria-hidden="true"
           >
-            <PackFace src={art} price={p.price} category={p.category} />
+            <PackFace sealPath={p.sealPath} src={art} price={p.price} category={p.category} />
           </div>
         ) : null}
       </div>
@@ -623,6 +629,7 @@ export function Rip3D(p: Rip3DProps) {
         >
           <PackFace
             className={cardReady && mode === "fade" && (!still || opened) ? "rip3d-flat out" : "rip3d-flat"}
+            sealPath={p.sealPath}
             src={art}
             price={p.price}
             category={p.category}

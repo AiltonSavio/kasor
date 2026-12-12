@@ -229,7 +229,7 @@ describe("finding a token", () => {
     expect(text(html)).toContain("Trending on Solana");
     expect(text(html)).toContain("CoinGecko");
     expect(text(html)).not.toMatch(/most opened|recently customized/i);
-    expect(html).toContain(`href="/tokens/${FROG}"`);
+    expect(html).toContain(`href="/?token=${FROG}"`);
   });
 
   it("separates the selectable Solana matches from other networks even when a namesake ranks first", () => {
@@ -243,7 +243,7 @@ describe("finding a token", () => {
 
   it("links a Solana match to its Packs by full mint, showing the mint", () => {
     const html = find(REPORT_FOUND);
-    expect(html).toContain(`href="/tokens/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"`);
+    expect(html).toContain(`href="/?token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"`);
     expect(text(html)).toContain("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
   });
 
@@ -256,7 +256,7 @@ describe("finding a token", () => {
   it("shows a same-named token on another network with its reason and no link", () => {
     const html = find(REPORT_FOUND);
     expect(text(html)).toContain("This Bonk is on BNB Chain. Kasor sends Solana tokens only.");
-    expect(html).not.toContain(`href="/tokens/0xa697e272a73744b343528c3bc4702f2565b2f422"`);
+    expect(html).not.toContain(`href="/?token=0xa697e272a73744b343528c3bc4702f2565b2f422"`);
   });
 
   it("says why nothing was found", () => {

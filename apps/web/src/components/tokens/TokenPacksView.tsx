@@ -33,7 +33,7 @@ function Icon({ path }: { path: string }) {
   );
 }
 
-function ShareToken({ url }: { url: string }) {
+export function ShareToken({ url }: { url: string }) {
   const [result, setResult] = useState<"copied" | "manual">();
   async function copy() {
     try {

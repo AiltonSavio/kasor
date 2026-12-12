@@ -475,6 +475,7 @@ type TokenPayOptions =
       rip: () => Promise<boolean>;
       swaps?: boolean;
       checkout?: {
+        onlyMint?: string;
         outputSymbol?: string;
         check: (due: bigint) => Promise<void>;
         send: (signed: Uint8Array, height: bigint) => Promise<string>;
@@ -512,12 +513,19 @@ export function useTokenPay(options: TokenPayOptions) {
   const payable = options.purpose === "seat" || options.purpose === "seat-open" ? options.payable : true;
 
   const data = useQueryClient();
+  const onlyMint = options.purpose === "pack" ? options.checkout?.onlyMint : undefined;
   const balances = useCallback(
-    (wallet: AppWallet) =>
-      data.fetchQuery(
+    async (wallet: AppWallet) => {
+      const report = await data.fetchQuery(
         tokenVerdictsRead(wallet.address, due.current, navigator.language || "en-US", seat || whole.current),
-      ),
-    [data, seat],
+      );
+      if (!onlyMint) return report;
+      const tokens = report.tokens.filter((t) => t.mint === onlyMint);
+      if (!tokens.length)
+        throw new SwapRefused("The selected token is unavailable in this wallet. You can still pay in USDC.");
+      return { ...report, tokens };
+    },
+    [data, seat, onlyMint],
   );
 
   const load = useCallback(async () => {

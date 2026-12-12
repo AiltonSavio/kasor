@@ -1,7 +1,8 @@
 "use client";
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import type { FindReport, TokenPacksReport } from "../tokenPack/token";
+import { NETWORK } from "../config";
+import type { FindReport, TokenIdentity, TokenPacksReport } from "../tokenPack/token";
 import { SHOWN_FOR } from "./client";
 
 /** The server's refusal, in its own words: `code` says whether to retry (`PRICES_UNAVAILABLE`, `TOO_MANY`) or not. */
@@ -129,4 +130,19 @@ export function useComparison(mint: string, code: string, price: number, aboveUs
     ...query,
     data: query.data && currentComparison(query.data, price, Date.now(), aboveUsdc) ? query.data : undefined,
   };
+}
+
+/** Automatic pages have no creator revision. Identity never depends on a wallet or a swap quote. */
+export function useMintIdentity(mint: string) {
+  return useQuery({
+    queryKey: ["token-identity", NETWORK, mint, "automatic"],
+    queryFn: async () => {
+      const identity = await read<TokenIdentity>(`/api/tokens/${encodeURIComponent(mint)}`);
+      if (identity.mint !== mint || identity.network !== "mainnet")
+        throw new TokenReadError(503, "MISMATCH", "The token details did not match this mint. Try again.");
+      return identity;
+    },
+    staleTime: SHOWN_FOR.tokenAppearance,
+    retry: false,
+  });
 }

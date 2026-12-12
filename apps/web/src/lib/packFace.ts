@@ -57,9 +57,14 @@ export const packSealTransform = () => {
 
 const faces = new Map<string, Promise<string>>();
 
-export function packFaceUrl(src: string, price: number, category?: string): Promise<string> {
+export function packFaceUrl(
+  src: string,
+  price: number,
+  category?: string,
+  sealPath?: string,
+): Promise<string> {
   // Edited wrappers belong to one preview. Never retain their data URLs in the shared face cache.
-  if (src.startsWith("data:")) return drawFace(src, price, category);
+  if (sealPath || src.startsWith("data:")) return drawFace(src, price, category, sealPath);
   const key = faceKey(src, price, category);
   let face = faces.get(key);
   if (!face) {
@@ -70,7 +75,7 @@ export function packFaceUrl(src: string, price: number, category?: string): Prom
   return face;
 }
 
-async function drawFace(src: string, price: number, category?: string): Promise<string> {
+async function drawFace(src: string, price: number, category?: string, sealPath?: string): Promise<string> {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;
@@ -98,7 +103,7 @@ async function drawFace(src: string, price: number, category?: string): Promise<
   ctx.save();
   ctx.translate(seal.x * scale, seal.y * scale);
   ctx.scale(seal.scale * scale, seal.scale * scale);
-  ctx.fill(new Path2D(SEAL_KNOCKOUT), "evenodd");
+  ctx.fill(new Path2D(sealPath ?? SEAL_KNOCKOUT), "evenodd");
   ctx.restore();
   for (const line of packLettering(price, category)) {
     ctx.font = `${line.weight} ${line.size * scale}px ${family[line.font]}`;

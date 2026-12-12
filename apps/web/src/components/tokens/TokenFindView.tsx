@@ -1,8 +1,8 @@
 import { isAddress } from "@solana/kit";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { packArtFor } from "@/lib/packArt";
-import { tokenPath } from "@/lib/routes";
 import { SEAL_EDGE } from "@/lib/seal";
+import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { FindReport, FoundToken } from "@/lib/tokenPack/token";
 import type { Coin } from "@/server/packOrPump/coinRange";
 import { Button } from "../Button";
@@ -192,7 +192,7 @@ function Matches({ title, tokens }: { title: string; tokens: (FoundToken | Coin)
           return (
             <li key={`${match?.chain ?? "Solana"}:${t.mint}`}>
               {!match || match.supported ? (
-                <IntentLink className="tk-found-row" href={tokenPath(t.mint)}>
+                <IntentLink className="tk-found-row" href={mintPath(t.mint)}>
                   {body}
                   <svg
                     className="tk-arrow"

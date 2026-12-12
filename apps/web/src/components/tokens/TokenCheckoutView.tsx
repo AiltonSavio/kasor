@@ -11,6 +11,7 @@ import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, tokenPath } from "@/lib/routes";
+import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { PackEligibility, TokenIdentity } from "@/lib/tokenPack/token";
 import { formatTokenAmount } from "@/lib/tokenPay";
 import { Button } from "../Button";
@@ -44,6 +45,9 @@ export type SwapTerms = {
 };
 
 export type TokenCheckoutProps = {
+  automatic?: boolean;
+  code?: string;
+  sealPath?: string;
   pouchArt?: string;
   compare?: boolean;
   mint: string;
@@ -214,7 +218,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
   const tokenName = token?.name ?? symbol;
   const usdcOnly = destinationOf(mint) === null;
   const backToToken = (
-    <Link className="tc-text" href={tokenPath(mint)}>
+    <Link className="tc-text" href={props.automatic ? mintPath(mint, props.code) : tokenPath(mint)}>
       Packs for {tokenName}
     </Link>
   );
@@ -253,7 +257,13 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             {props.pouchArt ? (
               <PackFace src={props.pouchArt} price={pack.price} category={pack.category.label} />
             ) : (
-              <PackArt pack={pack} accent={accentFor(pack.price)} priority="high" sizes="240px" />
+              <PackArt
+                sealPath={props.sealPath}
+                pack={pack}
+                accent={accentFor(pack.price)}
+                priority="high"
+                sizes="240px"
+              />
             )}
           </div>
           {props.compare && token && (
@@ -296,7 +306,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               Connect wallet
             </Button>
           )}
-          {props.swapsLive && props.walletName && !props.swapped ? (
+          {props.swapsLive && props.walletName && !props.swapped && !(props.automatic && usdcOnly) ? (
             <Button
               variant="quiet"
               size="text"
@@ -304,7 +314,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               onClick={on.payWithToken}
               disabled={paused || busy !== undefined || props.balance === undefined}
             >
-              Pay with another token
+              {props.automatic ? `Pay with ${symbol}` : "Pay with another token"}
             </Button>
           ) : null}
           <p className="tc-note">
@@ -315,6 +325,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                 ? ` Swapping the sale proceeds into ${symbol} is optional and costs another swap fee, even if you paid in ${symbol}. Review the quote before approving.`
                 : " No token swap runs on devnet."}
           </p>
+          {props.automatic && backToToken}
           {props.limited ? <p className="tc-note">{props.limited.reason}</p> : null}
         </>
       );
@@ -522,9 +533,11 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             <p className="tc-sub">{screen.card.name}</p>
             <Rows rows={rows} />
           </section>
-          <Button variant="primary" onClick={on.again}>
-            Open another Pack
-          </Button>
+          {!props.automatic && (
+            <Button variant="primary" onClick={on.again}>
+              Open another Pack
+            </Button>
+          )}
           {backToToken}
         </>
       );

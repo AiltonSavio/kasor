@@ -25,11 +25,13 @@ export type PackArtwork = Pick<Pack, "code" | "name" | "price"> & { category: { 
 export function PackArt({
   pack,
   accent,
+  sealPath,
   priority,
   sizes,
 }: {
   pack: PackArtwork;
   accent: string;
+  sealPath?: string;
   priority?: Priority;
   sizes?: string;
 }) {
@@ -39,6 +41,7 @@ export function PackArt({
     return (
       <PackFace
         src={packArtFor({ name: pack.name, price: pack.price, category })}
+        sealPath={sealPath}
         priority={priority}
         sizes={sizes}
         price={pack.price}
@@ -61,20 +64,20 @@ export function PackArt({
 
 export function PackFace({
   src,
-  sealPath,
   price,
   category,
   className,
   style,
   onError,
+  sealPath,
   priority,
   sizes,
 }: {
   onError?: () => void;
+  sealPath?: string;
   priority?: Priority;
   sizes?: string;
   src: string;
-  sealPath?: string;
   price: number;
   category?: string;
   className?: string;

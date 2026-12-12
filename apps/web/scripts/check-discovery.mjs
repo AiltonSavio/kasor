@@ -38,7 +38,7 @@ try {
         if (url === "/api/packs") return Response.json({packs:[]});
         if (url === "/api/coins/trending") return Response.json({coins:[]});
         if (url === "/api/tokens/find?q=EX") return Response.json({query:"EX",tokens:${JSON.stringify(tokens)},attribution:{text:"CoinGecko",url:"https://www.coingecko.com"}});
-        if (String(url).startsWith("/api/tokens/") && String(url).endsWith("/packs"))
+        if (url === "/api/tokens/${mints[1]}")
           return Response.json({code:"UNKNOWN_TOKEN", error:"Unknown test token"},{status:404});
         return realFetch(url,options);
       };
@@ -57,9 +57,9 @@ try {
     await js(
       'document.querySelector("input[type=search]").value="EX"; document.querySelector("input[type=search]").form.requestSubmit()',
     );
-    await expectPage("document.querySelectorAll(\"main a[href^='/tokens/']\").length===2");
+    await expectPage("document.querySelectorAll(\"main a[href^='/?token=']\").length===2");
     const rows = await js(
-      `[...document.querySelectorAll('main a[href^="/tokens/"]')].map(a=>({mint:a.querySelector("code").textContent,path:a.pathname,x:a.getBoundingClientRect().left}))`,
+      `[...document.querySelectorAll('main a[href^="/?token="]')].map(a=>({mint:a.querySelector("code").textContent,path:a.pathname,x:a.getBoundingClientRect().left}))`,
     );
     assert.deepEqual(
       rows.map((r) => r.mint),
@@ -67,9 +67,9 @@ try {
     );
     assert.equal(rows[0].x === rows[1].x, width < 800);
     assert(await js("document.documentElement.scrollWidth <= innerWidth"));
-    await js(`document.querySelector('main a[href="/tokens/${mints[1]}"]').click()`);
+    await js(`document.querySelector('main a[href="/?token=${mints[1]}"]').click()`);
     await expectPage(
-      `location.pathname==="/tokens/${mints[1]}" && document.body.innerText.includes("Unknown test token")`,
+      `location.pathname==="/" && location.search==="?token=${mints[1]}" && document.body.innerText.includes("Unknown test token")`,
     );
     await js("history.back()");
     await expectPage('document.querySelector("input[type=search]")?.value==="EX"');
@@ -78,7 +78,7 @@ try {
       data.setData("text/plain", "${mints[1]}");
       document.querySelector("input[type=search]").dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
     }`);
-    await expectPage(`location.pathname==="/tokens/${mints[1]}"`);
+    await expectPage(`location.pathname==="/" && location.search==="?token=${mints[1]}"`);
     await js("window.beforeReload=true");
     await send("Page.reload");
     await expectPage(

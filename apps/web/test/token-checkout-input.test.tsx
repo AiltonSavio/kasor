@@ -23,6 +23,7 @@ const wallet = {
   signTransaction: sign,
   isCurrent: () => connected,
 };
+let automatic = false;
 let connected: boolean;
 let limited: boolean;
 let balance: bigint;
@@ -33,7 +34,7 @@ const sent = vi.fn();
 const quote = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
-  useSearchParams: () => new URLSearchParams({ session: id }),
+  useSearchParams: () => new URLSearchParams(automatic ? { session: id, from: "mint" } : { session: id }),
 }));
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("@/components/Dialog", () => ({
@@ -90,6 +91,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
   document.body.appendChild(host);
+  automatic = false;
   limited = false;
   connected = true;
   balance = 12_800_000n;
@@ -312,4 +314,13 @@ it("does not keep polling for an unknown destination mint", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("limits an automatic SOL Pack to SOL and USDC even when Ana holds other tokens", async () => {
+  automatic = true;
+  await mount();
+  await click("Pay with SOL");
+  await wait(() => !!button("SOL"));
+  expect(host.textContent).not.toMatch(/TROLL|XORA/);
+  expect(sign).not.toHaveBeenCalled();
 });

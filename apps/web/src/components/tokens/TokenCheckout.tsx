@@ -40,6 +40,7 @@ import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
 import { type Busy, TokenCheckoutView, type TokenMoves } from "./TokenCheckoutView";
 import { usePouch } from "./usePouch";
+import { useTokenSeal } from "./useTokenSeal";
 
 const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
@@ -66,6 +67,7 @@ export function TokenCheckout({
   community?: { page: Published; source: Source };
 }) {
   const params = useSearchParams();
+  const automatic = !community && params.get("from") === "mint";
   const router = useRouter();
   const data = useQueryClient();
   const ripper = useRip();
@@ -153,6 +155,10 @@ export function TokenCheckout({
       (session.state === "opened" &&
         !session.confirming &&
         session.destination !== destinationOf(requestedMint)));
+  const seal = useTokenSeal(
+    automatic && token.data?.token?.mint === mint ? token.data.token.image : undefined,
+  );
+  const sealPath = automatic ? seal.path : undefined;
   const pouchArt = usePouch(pack, community?.page.draft);
   const secret = id ? (restored ?? checkoutSecrets.of(id)) : undefined;
   const card = session?.card;
@@ -246,7 +252,7 @@ export function TokenCheckout({
     checkoutSecrets.keep(fresh.id, secret);
     put(fresh);
     setId(fresh.id);
-    const resume = `${tokenBuyPath(mint, code)}?session=${fresh.id}`;
+    const resume = `${tokenBuyPath(mint, code)}?session=${fresh.id}${automatic ? "&from=mint" : ""}`;
     // Keep the branded checkout mounted through approval. A refresh can resume without the page.
     if (community) window.history.replaceState(null, "", resume);
     else router.replace(resume);
@@ -303,7 +309,7 @@ export function TokenCheckout({
       setBusy(undefined);
       return false;
     }
-    const rip = ripper.begin(pack, { pouchArt, walletName: checkedWallet.name, stayOnPage: true });
+    const rip = ripper.begin(pack, { pouchArt, sealPath, walletName: checkedWallet.name, stayOnPage: true });
     const { session: s, beforeSigning } = prepared;
     return ripPack(
       {
@@ -349,6 +355,7 @@ export function TokenCheckout({
     swaps: SWAPS,
     rip: ripNow,
     checkout: {
+      onlyMint: automatic ? mint : undefined,
       outputSymbol: destinationOf(mint) ? token.data?.token?.symbol : undefined,
       async check(due) {
         if (!id || !pack || packTerms(pack).price !== due) throw new Error(CHANGED);
@@ -602,6 +609,9 @@ export function TokenCheckout({
       )}
       <TokenCheckoutView
         compare
+        automatic={automatic}
+        code={code}
+        sealPath={sealPath}
         pouchArt={pouchArt}
         mint={mint}
         token={token.data?.token}

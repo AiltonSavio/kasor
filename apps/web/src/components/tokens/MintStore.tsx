@@ -1,0 +1,202 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { NETWORK, NETWORKS } from "@/lib/config";
+import { usePackList } from "@/lib/data/packs";
+import { useMintIdentity } from "@/lib/data/tokenPacks";
+import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
+import { formatPrice, type Pack } from "@/lib/packs";
+import { tokenBuyPath } from "@/lib/routes";
+import { mintPath } from "@/lib/tokenPack/mintPath";
+import type { TokenIdentity } from "@/lib/tokenPack/token";
+import { Button } from "../Button";
+import { PackCarousel } from "../PackCarousel";
+import { PackChips } from "../PackChips";
+import { PackTabs } from "../PackTabs";
+import { SiteHeader } from "../SiteHeader";
+import { WhatsInside } from "../WhatsInside";
+import { CoinGeckoLink } from "./CoinGeckoLink";
+import { ShareToken } from "./TokenPacksView";
+import { TokenReadProblem } from "./TokenScreens";
+import { useTokenSeal } from "./useTokenSeal";
+import "./mint-store.css";
+
+export function MintStore({ mint }: { mint: string }) {
+  const read = useMintIdentity(mint);
+  const catalogue = usePackList(undefined, { live: true });
+  const seal = useTokenSeal(read.data?.image);
+  const packs = catalogue.saved ? undefined : catalogue.packs;
+  return (
+    <div className="page mint-store">
+      <SiteHeader />
+      <main className="tk-stage">
+        {read.isError ? (
+          <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
+        ) : !read.data ? (
+          <p role="status">Reading token…</p>
+        ) : (
+          <>
+            <MintHeader image={seal.image} token={read.data} />
+            {catalogue.failed || catalogue.freshFailed ? (
+              <Button onClick={catalogue.retry}>Retry loading Packs</Button>
+            ) : !packs ? (
+              <p role="status">Reading Packs…</p>
+            ) : packs.length ? (
+              <Shelf sealPath={seal.path} packs={packs} mint={mint} />
+            ) : (
+              <p>No Packs are on sale right now.</p>
+            )}
+            <CoinGeckoLink attribution={ATTRIBUTION} />
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function MintHeader({ token, image }: { token: TokenIdentity; image?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const { mint, name, symbol } = token;
+  return (
+    <section className="tk-token" aria-label="Token">
+      <div className="tk-token-head">
+        {image ? (
+          // biome-ignore lint/performance/noImgElement: decoded CoinGecko token icon
+          <img className="tk-logo" width="52" height="52" src={image} alt="" />
+        ) : (
+          <svg className="tk-logo" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
+            <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
+          </svg>
+        )}
+        <div>
+          <h1 className="tk-name">
+            Packs for <bdi>{symbol}</bdi>
+          </h1>
+          <p className="tk-meta">
+            <bdi>{name}</bdi> · Solana
+          </p>
+        </div>
+        <Button
+          size="chip"
+          variant="quiet"
+          className="mint-expand"
+          aria-expanded={expanded}
+          aria-controls="mint-info"
+          aria-label="Address and payment"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "−" : "+"}
+        </Button>
+      </div>
+      <div className="mint-info" id="mint-info" data-expanded={expanded}>
+        <p className="tk-mint">
+          <code>{mint}</code>
+        </p>
+        <p>
+          Pay in USDC
+          {NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint ? (
+            <>
+              {" "}
+              or <bdi>{symbol}</bdi> where available
+            </>
+          ) : null}{" "}
+          · Keep or sell your Card
+        </p>
+      </div>
+      <ShareToken url={window.location.origin + mintPath(mint)} />
+    </section>
+  );
+}
+
+function Shelf({ mint, packs, sealPath }: { mint: string; packs: Pack[]; sealPath: string }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const [chip, setChip] = useState(ALL.id);
+  const [price, setPrice] = useState("");
+  const selected = params.get("pack") ?? undefined;
+  const details = params.get("details") === "1";
+  const prices = [...new Set(packs.map((p) => p.price))].sort((a, b) => a - b);
+  const filtered = filterPacks(packs, chip).filter((p) => !price || p.price === Number(price));
+  const shown = details ? packs.filter((p) => p.code === selected) : filtered;
+  const index = indexAfterChip(selected, shown);
+  const pack = shown[index];
+  const choose = (code?: string) => window.history.replaceState(null, "", mintPath(mint, code));
+  const open = (code: string) => `${mintPath(mint, code)}&details=1`;
+  return (
+    <>
+      {details ? (
+        <Button variant="quiet" size="compact" href={mintPath(mint, pack?.code)}>
+          Back to Packs
+        </Button>
+      ) : (
+        <div className="tk-filters">
+          <PackChips
+            chips={chipsFor(packs, chip)}
+            chosen={chip}
+            onChoose={(id) => {
+              setChip(id);
+              choose();
+            }}
+          />
+          <select
+            aria-label="Filter by price"
+            value={price}
+            onChange={(e) => {
+              setPrice(e.target.value);
+              choose();
+            }}
+          >
+            <option value="">Any price</option>
+            {prices.map((p) => (
+              <option key={p} value={p}>
+                {formatPrice(p)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {pack ? (
+        <>
+          <PackCarousel
+            sealPath={sealPath}
+            key={shown.map((p) => p.code).join(",")}
+            packs={shown}
+            index={index}
+            onIndex={(i) => choose(shown[i].code)}
+            onOpen={(i) => {
+              if (!details) router.push(open(shown[i].code));
+            }}
+            leaving={false}
+          />
+          <div className="tk-pack pack-info still">
+            <h2 className="pack-title">
+              {pack.name}
+              {!details && (
+                <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                  </svg>
+                </Link>
+              )}
+            </h2>
+            <span className="tk-pack-price">{formatPrice(pack.price)}</span>
+            <Button
+              variant="primary"
+              className="rip"
+              sweep
+              href={`${tokenBuyPath(mint, pack.code)}?from=mint`}
+            >
+              Rip · {formatPrice(pack.price)}
+            </Button>
+          </div>
+          {details ? <PackTabs key={pack.code} pack={pack} /> : <WhatsInside pack={pack} />}
+        </>
+      ) : (
+        <p role="status">{details ? "This Pack is no longer on sale." : "No Packs match these filters."}</p>
+      )}
+    </>
+  );
+}

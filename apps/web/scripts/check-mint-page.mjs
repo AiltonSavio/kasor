@@ -1,0 +1,160 @@
+// Local fixture journey. No creator, wallet or transaction endpoint.
+import assert from "node:assert/strict";
+import { openTab, startChromium } from "./cdp.mjs";
+
+const base = process.env.BASE_URL ?? "http://127.0.0.1:3198";
+assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
+const first = "So11111111111111111111111111111111111111112";
+const second = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const browser = await startChromium({ name: "mint-page" });
+async function expectPage(tab, expression) {
+  if (!(await tab.waitFor(expression, 45000)))
+    assert.fail(expression + " " + JSON.stringify(await tab.read()).slice(0, 500));
+}
+const packs = [25, 50].map((price) => ({
+  code: "pokemon_" + price,
+  name: price === 25 ? "Pokémon Meadow" : "Pokémon Creek",
+  price,
+  category: { id: "pokemon", chip: "pokemon", label: "Pokémon", order: 10 },
+  isPublic: true,
+  buybackPct: 85,
+  tiers: [
+    { key: "common", odds: 0.75, from: 13, to: 30, stock: 10 },
+    { key: "rare", odds: 0.25, from: 31, to: 500, stock: 5 },
+  ],
+}));
+const unexpected = [];
+async function visit(mint, width, height) {
+  const tab = await openTab(browser.cdpUrl, "about:blank");
+  const { send, on } = tab;
+  const logo = await tab.js(
+    `(()=>{const canvas=document.createElement("canvas"); canvas.width=canvas.height=64;const ctx=canvas.getContext("2d");ctx.fillStyle="black";ctx.fillRect(0,0,64,64);ctx.fillStyle="white";ctx.fillRect(16,8,32,48);return canvas.toDataURL()})()`,
+  );
+  await send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    mobile: width < 500,
+    deviceScaleFactor: 1,
+  });
+  await send("Page.addScriptToEvaluateOnNewDocument", {
+    source:
+      'Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}})',
+  });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
+  on(({ method, params }) => {
+    if (method !== "Fetch.requestPaused") return;
+    const { requestId, request } = params;
+    const url = new URL(request.url);
+    let body;
+    const identity = {
+      image: mint === first ? logo : undefined,
+      mint,
+      network: "mainnet",
+      symbol: "SAME",
+      name: mint === first ? "River" : "Forest",
+      decimals: 6,
+    };
+    if (url.pathname === "/api/packs") body = { packs };
+    else if (url.pathname === "/api/tokens/" + mint) body = identity;
+    else if (url.pathname.startsWith("/api/packs/"))
+      body = { items: [{ address: first, name: "Meadow Card" }] };
+    else if (url.pathname === "/api/tokens/" + mint + "/packs")
+      body = {
+        token: identity,
+        checkedAt: Date.now() - 120000,
+        packs: packs.map((p) => ({
+          ...p,
+          eligibility: { state: "unavailable", reason: "Swap quote expired." },
+        })),
+      };
+    else unexpected.push(request.url);
+    if (request.method !== "GET") unexpected.push(request.method);
+    void send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: body ? 200 : 404,
+      responseHeaders: [{ name: "content-type", value: "application/json" }],
+      body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
+    });
+  });
+  await send("Page.navigate", { url: base + "/?token=" + mint + "&ref=test" });
+  await expectPage(tab, 'document.body.innerText.includes("Rip · $25")');
+  if (process.env.SHOT_DIR) {
+    await expectPage(
+      tab,
+      'document.fonts.status==="loaded" && document.querySelector(".selected .pack-face img")?.naturalWidth>0',
+    );
+    await tab.shot(process.env.SHOT_DIR + "/" + width + ".png");
+  }
+  return tab;
+}
+try {
+  const tab = await openTab(browser.cdpUrl, "about:blank");
+  await tab.send("Page.navigate", { url: base + "/?token=" + first + "&token=" + second });
+  await expectPage(tab, 'document.body.innerText.includes("Conflicting")');
+  console.log("PASS conflicting mints");
+  for (const [input, problem] of [
+    ["bad", "not a Solana"],
+    [first + "&network=eth", "Unsupported network"],
+    ["", "not a Solana"],
+  ]) {
+    await tab.send("Page.navigate", { url: base + "/?token=" + input });
+    await expectPage(tab, 'document.body.innerText.includes("' + problem + '")');
+    assert.doesNotMatch((await tab.read()).text, /Rip ·/);
+  }
+  console.log("PASS invalid and unsupported links");
+  const a = await visit(first, 1440, 900);
+  const b = await visit(second, 390, 844);
+  for (const [t, mint, name] of [
+    [a, first, "River"],
+    [b, second, "Forest"],
+  ]) {
+    await expectPage(t, 'document.body.innerText.includes("' + name + '")');
+    await t.js(t.button("Copy link") + ".click()");
+    assert.equal(await t.js("window.copied"), base + "/?token=" + mint);
+    assert.doesNotMatch(
+      (await t.read()).text,
+      /Borrow|Pack Split|Rip again|Pack or Pump|Swap quote expired/i,
+    );
+    assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
+  }
+  const seals = '[...document.querySelectorAll(".pack-face svg path")].map(p=>p.getAttribute("d"))';
+  await expectPage(a, 'document.querySelector(".tk-logo")?.naturalWidth>0');
+  const art = await a.js(seals);
+  assert.equal(new Set(art).size, 1);
+  assert.notEqual(art[0], (await b.js(seals))[0]);
+  console.log("PASS distinct token seal and neutral fallback");
+  const c = await visit(second, 360, 640);
+  for (const t of [a, b, c]) {
+    assert.match((await t.read()).text, /Odds and value/);
+    assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
+    await t.js(
+      'const select=document.querySelector("select"); select.value="50"; select.dispatchEvent(new Event("change",{bubbles:true}))',
+    );
+    await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
+    await t.js('document.querySelector(".pack-title a").click()');
+    await expectPage(t, 'document.body.innerText.includes("Latest pulls")');
+    await t.send("Page.reload");
+    await expectPage(
+      t,
+      'document.body.innerText.includes("Latest pulls") && document.body.innerText.includes("Pokémon Creek")',
+    );
+    await t.js('document.querySelector("#tab-pulls").click()');
+    await expectPage(t, 'document.body.innerText.includes("Meadow Card")');
+    await t.js('document.querySelector("main a.rip").click()');
+    await expectPage(t, 'document.body.innerText.includes("Swap quote expired.")');
+    await t.js('document.querySelector("a.tc-text").click()');
+    await expectPage(
+      t,
+      'document.body.innerText.includes("Rip · $50") && location.search.includes("token="+(innerWidth===1440?"' +
+        first +
+        '":"' +
+        second +
+        '"))',
+    );
+    console.log("PASS details, reload, pulls, checkout restriction and return", await t.js("innerWidth"));
+  }
+  assert.deepEqual(unexpected, []);
+  console.log("PASS same ticker in separate tabs, no creator or quote required");
+} finally {
+  browser.stop();
+}

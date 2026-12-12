@@ -82,6 +82,7 @@ export function RipOverlay({
   return (
     <Suspense fallback={null}>
       <Rip3D
+        sealPath={active.sealPath}
         pouchArt={active.pouchArt}
         price={active.pack.price}
         name={active.pack.name}
