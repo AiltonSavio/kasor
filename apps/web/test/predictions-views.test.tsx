@@ -8,8 +8,9 @@ vi.mock("next/navigation", async (load) => ({
   usePathname: () => window.location.pathname,
 }));
 let wallet: { address: string } | undefined;
-vi.mock("../src/lib/data/positions", () => ({
-  useWalletHoldings: () => ({ held: [] }),
+vi.mock("../src/lib/pm/settings", async (load) => ({
+  ...(await load<typeof import("../src/lib/pm/settings")>()),
+  builder: undefined,
 }));
 vi.mock("../src/components/WalletContext", () => ({
   useWallet: () => ({ wallet, restoring: false, openConnect: vi.fn() }),
@@ -66,6 +67,7 @@ describe("Predictions' Markets and Your positions", () => {
     await renderScreen();
     await press("Positions");
     expect(window.location.pathname).toBe("/predictions/positions");
+    expect(node.textContent).toContain("No positions yet.");
     const link = node.querySelector<HTMLAnchorElement>(".mk-empty a");
     expect(link?.textContent).toBe("See the markets");
     expect(link?.getAttribute("href")).toBe("/predictions");

@@ -27,10 +27,9 @@ import {
 } from "../src/lib/routes";
 
 describe("the destinations", () => {
-  it("are Packs, Predictions and Your Cards, in that order, each with its own screen", () => {
+  it("are Packs and Your Cards, in that order, each with its own screen", () => {
     expect(DESTINATIONS.map((d) => [d.label, d.href])).toEqual([
       ["Packs", HOME],
-      ["Predictions", PREDICTIONS],
       ["Your Cards", CARDS],
     ]);
   });
@@ -52,10 +51,11 @@ describe("every route maps to its tab or to no tab", () => {
       expect(tabOf(path), path).toBe("packs");
   });
 
-  it("Predictions holds the markets", () => {
-    expect(tabOf(PREDICTIONS)).toBe("predictions");
-    expect(tabOf("/predictions/")).toBe("predictions");
-    expect(tabOf(marketPath("63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp"))).toBe("predictions");
+  it("legacy bookmarks leave both tabs unselected", () => {
+    expect(tabOf(PREDICTIONS)).toBeUndefined();
+    expect(tabOf("/predictions/positions")).toBeUndefined();
+    expect(tabOf("/predictions/")).toBeUndefined();
+    expect(tabOf(marketPath("63o6Jd6w2jLgHk97hx2Ly5F8WxpKVt1WfAEEXqv5W3Yp"))).toBeUndefined();
   });
 
   it("Your Cards holds the list, a Card, its trade and its bet", () => {
@@ -96,15 +96,15 @@ describe("the current tab is marked", () => {
   const marks = (path: string) => navItems(path).map((i) => i.current);
 
   it("as the page on the tab's own screen, and as the section on a screen under it", () => {
-    expect(marks(HOME)).toEqual(["page", undefined, undefined]);
-    expect(marks(PREDICTIONS)).toEqual([undefined, "page", undefined]);
-    expect(marks(CARDS)).toEqual([undefined, undefined, "page"]);
-    expect(marks(cardPath("abc"))).toEqual([undefined, undefined, "true"]);
-    expect(marks(packPath("pokemon_50"))).toEqual(["true", undefined, undefined]);
+    expect(marks(HOME)).toEqual(["page", undefined]);
+    expect(marks(PREDICTIONS)).toEqual([undefined, undefined]);
+    expect(marks(CARDS)).toEqual([undefined, "page"]);
+    expect(marks(cardPath("abc"))).toEqual([undefined, "true"]);
+    expect(marks(packPath("pokemon_50"))).toEqual(["true", undefined]);
   });
 
-  it("no tab is marked outside the three", () => {
-    expect(marks(TERMS)).toEqual([undefined, undefined, undefined]);
+  it("no tab is marked outside the two", () => {
+    expect(marks(TERMS)).toEqual([undefined, undefined]);
   });
 });
 
@@ -123,7 +123,7 @@ describe("a tap on a tab", () => {
   it("opens the tab's screen from anywhere else, a screen under the same tab included", () => {
     expect(tap(cardPath("abc"), "cards")).toBe("go");
     expect(tap(CARDS, "packs")).toBe("go");
-    expect(tap(TERMS, "predictions")).toBe("go");
+    expect(tap(PREDICTIONS, "cards")).toBe("go");
   });
 });
 
@@ -186,12 +186,12 @@ describe("a fixture screen stands in for a real one", () => {
       return real === undefined ? undefined : tabOf(real);
     };
     expect(tab("/dev/screens/pack-page-offer")).toBe("packs");
-    expect(tab("/dev/screens/market-sheet")).toBe("predictions");
+    expect(tab("/dev/screens/market-sheet")).toBeUndefined();
     expect(tab("/dev/screens/yours")).toBe("cards");
     expect(tab("/dev/screens/owned")).toBe("cards");
     expect(tab("/dev/forfeit/live")).toBe("cards");
     expect(tab("/dev/predict/open")).toBe("cards");
-    expect(tab("/dev/screens/direct-bets-no-wallet")).toBe("predictions");
+    expect(tab("/dev/screens/direct-bets-no-wallet")).toBeUndefined();
     expect(tab("/dev/screens/yours-no-wallet")).toBe("cards");
     expect(tab("/dev/screens/split-choose")).toBe("packs");
     expect(tab("/dev/screens/split-filling")).toBe("packs");

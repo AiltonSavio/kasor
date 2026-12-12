@@ -12,7 +12,9 @@ import { packPath } from "../src/lib/routes";
 
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("../src/components/WhatsInside", () => ({ WhatsInside: () => null }));
-vi.mock("../src/components/HomeMarkets", () => ({ HomeMarkets: () => null }));
+vi.mock("../src/components/HomeMarkets", () => ({
+  HomeMarkets: () => <a href="/predictions">Predictions</a>,
+}));
 vi.mock("../src/components/PackFacts", () => ({ PackFacts: () => null }));
 vi.mock("../src/components/PackBorrow", () => ({ PackBorrow: () => null }));
 vi.mock("../src/components/SplitCard", () => ({ SplitCard: () => null }));
@@ -177,4 +179,8 @@ it.each([
   host.remove();
   expect(select.mock.calls).toEqual(expected);
   expect(open).not.toHaveBeenCalled();
+});
+
+it("does not promote prediction markets below the packs", () => {
+  expect(screen(0).querySelector('a[href^="/predictions"]')).toBeNull();
 });

@@ -13,7 +13,6 @@ const ROWS: [StoryId, { title: string; art: string[] }][] = [
   ["split", { title: "Split a pack with others", art: ["/guide/stories/split-1.webp"] }],
   ["borrow", { title: "Borrow against a Card", art: [SLAB, "/guide/seal.webp"] }],
   ["rip-again", { title: "Rip again with a Card", art: [SLAB, "/guide/pack-torn.webp"] }],
-  ["predictions", { title: "Bet on predictions", art: ["/guide/stories/predictions-1.webp"] }],
 ];
 
 function firstCaption(story: StoryId): string {
@@ -22,12 +21,11 @@ function firstCaption(story: StoryId): string {
 }
 
 /**
- * One row per story the Player can see. Borrow's row names what the Card's own Borrow is for there: the kinds left to
- * trade, and Rip again, which keeps Borrow open where no trade is.
+ * The overview offers trading where Perps are available. The Predictions story stays on direct judging paths.
  */
 export function guideChoices(hidden: Hidden[] = []): GuideChoice[] {
-  const uses = borrowUseWords(hidden);
-  return ROWS.filter(([story]) => !hidden.some((h) => h === story)).map(([story, row]) => {
+  const uses = borrowUseWords([...hidden, "predictions"]);
+  return ROWS.map(([story, row]) => {
     const line =
       story === "borrow" ? `${uses.charAt(0).toUpperCase()}${uses.slice(1)} with it` : firstCaption(story);
     return { story, ...row, line };

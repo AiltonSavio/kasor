@@ -41,38 +41,25 @@ beforeEach(() => {
 });
 
 describe("the phone's tab bar", () => {
-  it("is a navigation of Packs, Predictions and Your Cards, each an icon with a label", () => {
+  it("is a navigation of Packs and Your Cards, each an icon with a label", () => {
     const html = renderToStaticMarkup(<TabBar />);
     expect(html).toMatch(/^<nav class="tabbar" aria-label="Main">/);
     expect(links(html)).toEqual([
       { label: "Packs", href: "/", current: "page", icon: true },
-      { label: "Predictions", href: "/predictions", current: undefined, icon: true },
       { label: "Your Cards", href: "/cards", current: undefined, icon: true },
     ]);
   });
 
   it("marks the tab of the screen the Player is on, a screen under a tab included", () => {
     state.path = "/predictions";
-    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
-      undefined,
-      "page",
-      undefined,
-    ]);
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([undefined, undefined]);
     state.path = "/cards/abc";
-    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([
-      undefined,
-      undefined,
-      "true",
-    ]);
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.current)).toEqual([undefined, "true"]);
   });
 
   it("works the same with no wallet connected", () => {
     state.path = "/cards";
-    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.href)).toEqual([
-      "/",
-      "/predictions",
-      "/cards",
-    ]);
+    expect(links(renderToStaticMarkup(<TabBar />)).map((l) => l.href)).toEqual(["/", "/cards"]);
   });
 
   it("is put away by its look as well as its reach", () => {
@@ -129,13 +116,12 @@ describe("the bar and the page on a phone", () => {
 });
 
 describe("the wide screen's header links", () => {
-  it("are the same three destinations, with or without a wallet, and the current one marked", () => {
+  it("are the same two destinations, with or without a wallet, and the current one marked", () => {
     state.path = "/predictions";
     const html = renderToStaticMarkup(<HeaderLinks />);
     expect(html).toMatch(/^<nav class="links header-nav" aria-label="Main">/);
     expect(links(html).map((l) => [l.label, l.href, l.current])).toEqual([
       ["Packs", "/", undefined],
-      ["Predictions", "/predictions", "page"],
       ["Your Cards", "/cards", undefined],
     ]);
   });
@@ -152,15 +138,21 @@ describe("the wide screen's header links", () => {
   it("are real links from the first paint, while the wallet button is still held", () => {
     state.restoring = true;
     const html = renderToStaticMarkup(<SiteHeader />);
-    expect(links(html).map((l) => l.label)).toEqual(["Kasor", "Packs", "Predictions", "Your Cards"]);
+    expect(links(html).map((l) => l.label)).toEqual(["Kasor", "Packs", "Your Cards"]);
     expect(html).toContain('<span class="btn secondary chip header-hold" aria-hidden="true"></span>');
   });
 });
 
 describe("the account menu", () => {
-  it("no longer holds Predictions: the navigation does", () => {
+  it("offers Your Cards without a Predictions entry", () => {
     const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
     const items = [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(items).toEqual(["Your Cards", "Copy address", "Balance and funds", "Disconnect"]);
+    expect(items).toEqual([
+      "Your Cards",
+      "Your positions",
+      "Copy address",
+      "Balance and funds",
+      "Disconnect",
+    ]);
   });
 });

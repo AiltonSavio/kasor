@@ -11,7 +11,6 @@ import {
   showsDevnetFunds,
   showsSiteChrome,
 } from "@/lib/navigation";
-import { useHidden } from "./useHidden";
 
 function useScreenPath(): string {
   const path = usePathname() ?? "/";
@@ -20,7 +19,7 @@ function useScreenPath(): string {
 }
 
 export function useNavItems(): NavItem[] {
-  return navItems(useScreenPath(), useHidden());
+  return navItems(useScreenPath());
 }
 
 export function useShowsDevnetFunds(): boolean {

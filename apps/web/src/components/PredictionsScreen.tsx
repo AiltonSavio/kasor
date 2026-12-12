@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useWalletHoldings } from "@/lib/data/positions";
 import { groupPositions } from "@/lib/pm/holdings";
+import { builder } from "@/lib/pm/settings";
 import { POSITIONS, PREDICTIONS } from "@/lib/routes";
 import { YourPositions } from "./PositionsScreen";
 import { MarketFeed, PredictionsHead, type PredictionsView } from "./PredictionsBoard";
@@ -14,7 +15,10 @@ import { useWallet } from "./WalletContext";
 export function PredictionsScreen() {
   const { wallet, restoring, openConnect } = useWallet();
   const view = usePathname() === POSITIONS ? "positions" : "markets";
-  const holdings = useWalletHoldings(wallet?.address);
+  const shares = useWalletHoldings(wallet?.address);
+  // A preview without a market creator still has World positions and no on-chain read to wait for.
+  const holdings =
+    !builder && wallet ? { owner: wallet.address, held: [], unlinked: [], closed: {} } : shares;
   const world = useWorldBets(wallet?.address);
   const groups = holdings && groupPositions([...world.held, ...holdings.held]);
   const show = (next: PredictionsView) => {

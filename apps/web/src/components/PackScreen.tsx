@@ -9,7 +9,6 @@ import { type EntranceState, nextEntrance } from "@/lib/packInfoEntrance";
 import type { Pack } from "@/lib/packs";
 import { packPath } from "@/lib/routes";
 import { Button } from "./Button";
-import { HomeMarkets } from "./HomeMarkets";
 import { PackBorrow } from "./PackBorrow";
 import { PackCarousel } from "./PackCarousel";
 import { PackChips } from "./PackChips";
@@ -136,7 +135,6 @@ export function PackScreen(p: PackScreenProps) {
             <WhatsInside pack={pack} key={`odds-${pack.code}`} />
           </>
         ) : null}
-        <HomeMarkets />
       </main>
     </div>
   );

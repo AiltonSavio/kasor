@@ -38,12 +38,19 @@ describe("the header, once a wallet is connected", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('role="menu"');
   });
-  it("opens a menu of Your Cards, Copy address, Balance and funds and Disconnect, as menu items", () => {
+  it("opens a menu of Your Cards, Your positions, Copy address, Balance and funds and Disconnect, as menu items", () => {
     const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('role="menu"');
+    expect(html).toContain('href="/predictions/positions"');
     const items = [...html.matchAll(/role="menuitem"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(items).toEqual(["Your Cards", "Copy address", "Balance and funds", "Disconnect"]);
+    expect(items).toEqual([
+      "Your Cards",
+      "Your positions",
+      "Copy address",
+      "Balance and funds",
+      "Disconnect",
+    ]);
   });
 });
 

@@ -34,13 +34,12 @@ afterEach(() => {
 });
 
 describe("the stories How it works offers", () => {
-  it("on devnet: Rip, Pack Split, Borrow, Rip again and Predictions, in that order, each with its first figure's words", () => {
+  it("on devnet: Rip, Pack Split, Borrow, and Rip again, in that order, each with its first figure's words", () => {
     expect(guideChoices().map(({ story, title, line }) => ({ story, title, line }))).toEqual([
       { story: "rip", title: "Rip a pack, get a graded Card", line: "$50 pack → 1 graded Card" },
       { story: "split", title: "Split a pack with others", line: "$25 pack → 4 seats" },
-      { story: "borrow", title: "Borrow against a Card", line: "Trade, bet or rip again with it" },
+      { story: "borrow", title: "Borrow against a Card", line: "Trade or rip again with it" },
       { story: "rip-again", title: "Rip again with a Card", line: "Your Card pays for a $25 pack" },
-      { story: "predictions", title: "Bet on predictions", line: "Yes pays $1 · No pays $0" },
     ]);
   });
 
@@ -54,7 +53,7 @@ describe("the stories How it works offers", () => {
     const choices = guideChoices(["predictions", "perps"]);
     expect(choices.map((c) => c.story)).toEqual(["rip", "split", "borrow", "rip-again"]);
     expect(choices.find((c) => c.story === "borrow")?.line).toBe("Rip again with it");
-    expect(guideChoices(["perps"]).find((c) => c.story === "borrow")?.line).toBe("Bet or rip again with it");
+    expect(guideChoices(["perps"]).find((c) => c.story === "borrow")?.line).toBe("Rip again with it");
   });
 });
 
@@ -107,7 +106,7 @@ describe("How it works opens on one overview (F2b)", () => {
     await open();
     expect(body()).toContain("How Kasor works");
     expect(body()).toContain("Pick one to see how it works");
-    expect(body()).toContain("Bet on predictions");
+    expect(body()).not.toMatch(/predictions|bet/i);
 
     await click("Split a pack with others");
     expect(body()).toContain("Split a pack, one Card");

@@ -37,15 +37,15 @@ async function labels() {
 }
 
 describe("the navigation on a page the Worker marked", () => {
-  it("drops Predictions once the app has read the mark; the server's HTML still holds it for the CSS to hide", async () => {
+  it("omits Predictions before and after hydration", async () => {
     document.documentElement.setAttribute("data-hide", "predictions");
     const { server, shown } = await labels();
-    expect(server).toContain("Predictions");
+    expect(server).not.toContain("Predictions");
     expect(shown).toEqual(["Packs", "Your Cards"]);
   });
 
-  it("keeps Predictions on a page with no mark", async () => {
-    expect((await labels()).shown).toEqual(["Packs", "Predictions", "Your Cards"]);
+  it("omits Predictions on a page with no mark", async () => {
+    expect((await labels()).shown).toEqual(["Packs", "Your Cards"]);
   });
 });
 

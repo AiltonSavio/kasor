@@ -8,13 +8,11 @@ import { DevnetStrip } from "./DevnetStrip";
 import { useGuide } from "./GuideProvider";
 import { IntentLink } from "./IntentLink";
 import { Seal } from "./Seal";
-import { useHidden } from "./useHidden";
 import { useShownNetwork } from "./useNav";
 
 export function SiteFooter() {
   const network = useShownNetwork();
-  const hidden = useHidden();
-  const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }), hidden });
+  const groups = footerGroups({ terms: termsAvailable({ ...TERMS_AVAILABLE_NOW, network }) });
   return (
     <footer className="site-foot">
       <div className="foot-about">

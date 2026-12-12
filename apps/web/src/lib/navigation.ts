@@ -1,14 +1,12 @@
 import type { Network } from "./config";
-import type { Hidden } from "./hidden";
-import { CARDS, HOME, PREDICTIONS, parseRoute, type Route } from "./routes";
+import { CARDS, HOME, parseRoute, type Route } from "./routes";
 
-export type Tab = "packs" | "predictions" | "cards";
+export type Tab = "packs" | "cards";
 
 export type Destination = { tab: Tab; label: string; href: string };
 
 export const DESTINATIONS: readonly Destination[] = [
   { tab: "packs", label: "Packs", href: HOME },
-  { tab: "predictions", label: "Predictions", href: PREDICTIONS },
   { tab: "cards", label: "Your Cards", href: CARDS },
 ];
 
@@ -21,9 +19,9 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   tokens: "packs",
   token: "packs",
   "token-buy": "packs",
-  predictions: "predictions",
-  positions: "predictions",
-  market: "predictions",
+  predictions: undefined,
+  positions: undefined,
+  market: undefined,
   cards: "cards",
   card: "cards",
   ticket: "cards",
@@ -36,7 +34,7 @@ const TAB_OF: Record<Route["name"], Tab | undefined> = {
   unknown: undefined,
 };
 
-const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", predictions: "predictions", cards: "cards" };
+const ROOT_OF: Record<Tab, Route["name"]> = { packs: "home", cards: "cards" };
 
 export function tabOf(path: string): Tab | undefined {
   return TAB_OF[parseRoute(path).name];
@@ -53,19 +51,21 @@ export function showsSiteChrome(path: string): boolean {
 
 export function showsDevnetFunds(path: string): boolean {
   const route = parseRoute(path).name;
-  return showsSiteChrome(path) && route !== "check-wallet" && TAB_OF[route] !== "predictions";
+  return (
+    showsSiteChrome(path) &&
+    route !== "check-wallet" &&
+    route !== "predictions" &&
+    route !== "positions" &&
+    route !== "market"
+  );
 }
 
 export type NavItem = Destination & { current: "page" | "true" | undefined };
 
-export function destinations(hidden: Hidden[] = []): Destination[] {
-  return DESTINATIONS.filter((d) => !hidden.some((h) => h === d.tab));
-}
-
-export function navItems(path: string, hidden: Hidden[] = []): NavItem[] {
+export function navItems(path: string): NavItem[] {
   const route = parseRoute(path).name;
   const tab = TAB_OF[route];
-  return destinations(hidden).map((d) => ({
+  return DESTINATIONS.map((d) => ({
     ...d,
     current: d.tab !== tab ? undefined : ROOT_OF[d.tab] === route ? "page" : "true",
   }));
