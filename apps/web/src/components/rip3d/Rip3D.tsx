@@ -89,6 +89,7 @@ export type Rip3DProps = {
   forceNoWebgl?: boolean;
   stats?: FrameStats;
   manual?: boolean;
+  study?: import("./rip-scene").SceneStudy;
 };
 
 type Mode = "3d" | "fade";
@@ -220,6 +221,7 @@ export function Rip3D(p: Rip3DProps) {
         const size = () => ({ width: window.innerWidth, height: window.innerHeight });
         scene = new mod.RipScene({
           deferWarm: true,
+          study: process.env.NODE_ENV === "development" ? latest.current.study : undefined,
           renderer,
           ...size(),
           textures: { packFront: pack.texture, packBack: pack.texture },

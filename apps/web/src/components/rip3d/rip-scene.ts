@@ -58,7 +58,25 @@ export interface RipTextures {
   packBack: THREE.Texture;
 }
 
+export type SceneStudy = (parts: {
+  scene: THREE.Scene;
+  pack: THREE.Group;
+  front: THREE.Mesh;
+  back: THREE.Mesh;
+  strip: THREE.Mesh;
+  card: THREE.Group;
+  ribbon: THREE.Group;
+  fragments: THREE.Group;
+  impact: THREE.Sprite;
+  motes: THREE.Points;
+  glow: THREE.Sprite;
+  backdrop: THREE.Mesh;
+  edge: THREE.PointLight;
+  environment: THREE.Texture;
+}) => (ms: number, clock: ReturnType<typeof phaseAt>, seconds: number) => void;
+
 export interface RipSceneOptions {
+  study?: SceneStudy;
   renderer: THREE.WebGLRenderer;
   width: number;
   height: number;
@@ -148,6 +166,7 @@ export function sheetMesh(
 }
 
 export class RipScene {
+  private readonly compose?: ReturnType<SceneStudy>;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
@@ -421,6 +440,24 @@ export class RipScene {
     this.edgeLight = new THREE.PointLight(0xfff0d0, 0, 5, 1.3);
     this.scene.add(this.edgeLight);
 
+    if (process.env.NODE_ENV === "development") {
+      this.compose = options.study?.({
+        scene: this.scene,
+        pack: this.pack,
+        front: this.front.mesh,
+        back: this.back.mesh,
+        strip: this.strip.mesh,
+        card: this.card,
+        ribbon: this.ribbon.group,
+        fragments: this.fragments.group,
+        impact: this.impactGlow,
+        motes: this.motes,
+        glow: this.cardGlow,
+        backdrop: this.backdropMesh,
+        edge: this.edgeLight,
+        environment: this.environment,
+      });
+    }
     this.resize(options.width, options.height);
     this.writePouch(restState(0));
     if (!options.deferWarm) this.warm();
@@ -735,6 +772,7 @@ export class RipScene {
     for (const m of [...this.packMaterials, this.stripMaterial]) {
       m.envMapRotation.y = this.seconds * 0.45 + this.tilt.x * 1.2;
     }
+    if (process.env.NODE_ENV === "development") this.compose?.(e, clock, this.seconds);
     const beforeRender = performance.now();
     const counts = this.renderer.info;
     const programs = counts.programs?.length ?? 0;

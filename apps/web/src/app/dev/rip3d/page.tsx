@@ -18,14 +18,16 @@ import type { PurchaseStage } from "@/lib/rip3d/words";
 import { ripDetails } from "@/lib/ripDetails";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 
-const Study = process.env.NODE_ENV === "development" ? lazy(() => import("./Study")) : null;
+const Cinema = process.env.NODE_ENV === "development" ? lazy(() => import("./Cinema")) : null;
+const Archive = process.env.NODE_ENV === "development" ? lazy(() => import("./Study")) : null;
 
 const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigGw9B7CK0raY6E9jpc";
 
 function Dev() {
   if (process.env.NODE_ENV === "production") notFound();
   const q = useSearchParams();
-  const [price, setPrice] = useState(Number(q.get("pack")) || 50);
+  const Study = q.get("round") === "1" ? Archive : Cinema;
+  const [price, setPrice] = useState(Study === Cinema && q.has("study") ? 25 : Number(q.get("pack")) || 50);
   const [delay, setDelay] = useState(Number(q.get("delay")) || 0);
   const [run, setRun] = useState(0);
   const [card, setCard] = useState<RipCard | undefined>();

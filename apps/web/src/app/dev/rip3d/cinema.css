@@ -1,0 +1,68 @@
+[data-cinema] .opening-options {
+  width: min(340px, calc(100vw - 94px));
+}
+[data-cinema] .opening-options .btn.chip {
+  font-size: clamp(12px, 3.45vw, 14px);
+  padding: 0 3px;
+  min-width: 0;
+}
+[data-cinema="mint"] {
+  --stage-color: #1e5844;
+  --accent-light: #ffe0a1;
+}
+[data-cinema="tide"] {
+  --stage-color: #0a5369;
+  --accent-light: #bbfaff;
+}
+[data-cinema="eclipse"] {
+  --stage-color: #60301d;
+  --accent-light: #ffcf82;
+}
+[data-cinema]:not([data-cinema="current"]) .rip3d[data-mode="3d"] {
+  .rip3d-backdrop {
+    background: radial-gradient(ellipse at 50% 50%, var(--stage-color), #06090c 68%);
+  }
+  .rip3d-door-frame {
+    filter: grayscale(1);
+    mix-blend-mode: luminosity;
+    opacity: 0.18;
+  }
+  .rip3d-reflection,
+  .rip3d-door-glow {
+    display: none;
+  }
+  .rip3d-details {
+    top: 19%;
+    text-shadow: 0 2px 12px #000;
+  }
+  .rip3d-detail-label {
+    color: var(--accent-light);
+    letter-spacing: 0.28em;
+  }
+  .rip3d-detail-value {
+    font-family: Georgia, serif;
+    font-weight: 400;
+    letter-spacing: -0.025em;
+  }
+}
+[data-cinema]:not([data-cinema="current"]) .rip3d-hint {
+  text-shadow: 0 2px 8px black;
+  background: #080e13db;
+  padding: 5px 12px;
+  border-radius: 30px;
+}
+
+[data-cinema]:not([data-cinema="current"]) .rip3d[data-mode="3d"] .rip3d-flat-move {
+  background: center / 79% 96% no-repeat url("./river.webp");
+}
+[data-cinema]:not([data-cinema="current"]) .rip3d[data-mode="3d"] .rip3d-flat {
+  visibility: hidden;
+}
+[data-cinema]:has(.rip3d[data-phase="flip"]) .opening-options {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-cinema] .opening-options:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
