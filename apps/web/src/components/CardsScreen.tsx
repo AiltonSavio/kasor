@@ -498,12 +498,13 @@ export function CardsScreen() {
               <YoursCollection
                 key={viewer}
                 wallet={viewer}
-                limits={borrowing.data && !borrowing.isError ? terms.data?.limits : undefined}
-                latest={
-                  deliveredCards
-                    .sort((a, b) => b.pulledAt - a.pulledAt)
-                    .find((d) => rows.some((r) => r.kind !== "loose-bet" && r.card === d.card))?.card
+                checking={borrowing.isPending || (borrowing.data === true && terms.isPending)}
+                limits={
+                  borrowing.data && !borrowing.isError && !terms.isError ? terms.data?.limits : undefined
                 }
+                latest={deliveredCards
+                  .sort((a, b) => b.pulledAt - a.pulledAt)
+                  .find((d) => rows.some((r) => r.kind !== "loose-bet" && r.card === d.card))}
                 rows={named}
                 now={nowSeconds}
                 runs={runs}

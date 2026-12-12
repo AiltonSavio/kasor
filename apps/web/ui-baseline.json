@@ -72,7 +72,18 @@
     },
     {
       "name": "yours",
-      "path": "/dev/screens/yours"
+      "path": "/dev/screens/yours",
+      "waitFor": ".collection-fan .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-long",
+      "path": "/dev/screens/yours-long",
+      "waitFor": ".collection-fan .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-pending",
+      "path": "/dev/screens/yours-pending",
+      "waitFor": "#sec-packs"
     },
     {
       "name": "terms",

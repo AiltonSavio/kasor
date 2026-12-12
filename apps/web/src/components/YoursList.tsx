@@ -305,7 +305,7 @@ export function YoursList({
               </h2>
               {isOwned && shown.length > 1 ? <SortControl sort={sort} onSort={choose} /> : null}
             </div>
-            <ul className="yours-card stagger">
+            <ul className={fan ? "yours-card" : "yours-card stagger"}>
               {shown.map((row) =>
                 row.kind === "loose-bet" ? (
                   <LooseBet key={`${row.card}:${row.loanNumber}`} row={row} />

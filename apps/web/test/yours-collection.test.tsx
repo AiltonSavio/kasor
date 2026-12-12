@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { YoursCollection } from "../src/components/YoursCollection";
 import { SPEC_LIMITS } from "../src/lib/borrow";
 import { longRow, owned } from "./fixtures/yours-rows";
@@ -76,5 +76,39 @@ it("keeps the selected Card through a delayed reorder and moves it to Owned when
     expect(host.querySelectorAll(".yours-row")).toHaveLength(1);
   } finally {
     root.unmount();
+  }
+});
+
+it("returns to the inspected Card when delayed limits move it from Owned into the fan", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const draw = (loading: boolean) =>
+    flushSync(() =>
+      root.render(
+        <YoursCollection
+          wallet="Ana"
+          rows={[longRow, eligible]}
+          now={now}
+          checking={loading}
+          limits={loading ? undefined : SPEC_LIMITS}
+        />,
+      ),
+    );
+  try {
+    sessionStorage.setItem(
+      "kasor:collection:Ana",
+      JSON.stringify({ href: `/cards/${eligible.card}`, chosen: longRow.card, top: 0 }),
+    );
+    draw(true);
+    await new Promise(requestAnimationFrame);
+    draw(false);
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute("href")).toBe(`/cards/${eligible.card}`),
+    );
+    expect(host.querySelector(".collection-fan a")?.getAttribute("href")).toBe(`/cards/${eligible.card}`);
+    expect(document.activeElement).toBe(host.querySelector(".collection-fan a"));
+  } finally {
+    root.unmount();
+    host.remove();
   }
 });

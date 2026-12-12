@@ -1,8 +1,9 @@
 "use client";
 
 import { drawDeadline } from "@kasor/sdk";
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { drawLimit, type Limits } from "@/lib/borrow";
+import { WINDOW_SECS } from "@/lib/config";
 import { cardPath } from "@/lib/routes";
 import type { Run } from "@/lib/yoursRuns";
 import { type OwnedRow, sortOwned, type YoursRow } from "@/lib/yoursSections";
@@ -22,17 +23,74 @@ function inFan(row: CardRow, now: bigint, limits?: Limits) {
   );
 }
 
+function useCollectionReturn(
+  wallet: string | undefined,
+  selected: string | undefined,
+  choose: (card: string) => void,
+  members: ReadonlySet<string>,
+  checking: boolean,
+) {
+  const root = useRef<HTMLDivElement>(null);
+  const key = `kasor:collection:${wallet}`;
+  const pending = useRef<{ href: string; top: number }>(undefined);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+      if (typeof saved?.href === "string" && Number.isFinite(saved.top)) {
+        if (typeof saved.chosen === "string") choose(saved.chosen);
+        pending.current = saved;
+        sessionStorage.removeItem(key);
+      }
+    } catch {}
+  }, [key, choose]);
+  useEffect(() => {
+    const target = pending.current;
+    if (!target || checking) return;
+    const inspected = [...members].find((card) => cardPath(card) === target.href);
+    if (inspected && inspected !== selected) {
+      choose(inspected);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const link = Array.from(root.current?.querySelectorAll<HTMLAnchorElement>("a.yours-row") ?? []).find(
+        (a) => a.getAttribute("href") === target.href,
+      );
+      if (!link) return;
+      link.focus({ preventScroll: true });
+      window.scrollBy({ top: link.getBoundingClientRect().top - target.top, behavior: "instant" });
+      pending.current = undefined;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  function remember(event: MouseEvent<HTMLDivElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element).closest("a.yours-row");
+    if (!link) return;
+    try {
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({
+          chosen: selected,
+          href: link.getAttribute("href"),
+          top: link.getBoundingClientRect().top,
+        }),
+      );
+    } catch {}
+  }
+  return { root, remember };
+}
+
 type Props = {
   rows: YoursRow[];
   now: bigint;
   limits?: Limits;
   runs?: Run[];
-  latest?: string;
+  latest?: { card: string; pulledAt: number };
+  checking?: boolean;
   wallet?: string;
 };
 
-export function YoursCollection({ rows, now, limits, runs, latest, wallet }: Props) {
-  const root = useRef<HTMLDivElement>(null);
+export function YoursCollection({ rows, now, limits, runs, latest, wallet, checking = false }: Props) {
   const [chosen, choose] = useState<string>();
   const cards = rows.filter((r): r is CardRow => r.kind !== "loose-bet");
   const fan = cards
@@ -49,39 +107,16 @@ export function YoursCollection({ rows, now, limits, runs, latest, wallet }: Pro
     fan.findIndex((r) => r.card === chosen),
   );
   const active = fan[index];
+  const newest = sortOwned(
+    cards.filter((r): r is OwnedRow => r.kind === "owned" && !!r.windowEndsAt),
+    "newest",
+  )[0];
   const last =
-    latest ??
-    sortOwned(
-      cards.filter((r): r is OwnedRow => r.kind === "owned" && !!r.windowEndsAt),
-      "newest",
-    )[0]?.card;
+    latest && latest.pulledAt >= (newest?.windowEndsAt?.getTime() ?? 0) - WINDOW_SECS * 1000
+      ? latest.card
+      : newest?.card;
   const passed = fan.filter((r) => r.deadline !== undefined && r.deadline <= now);
-  const key = `kasor:collection:${wallet}`;
-  const pending = useRef<{ href: string; top: number }>(undefined);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
-      if (saved) {
-        choose(saved.chosen);
-        pending.current = saved;
-        sessionStorage.removeItem(key);
-      }
-    } catch {}
-  }, [key]);
-  useEffect(() => {
-    const target = pending.current;
-    if (!target) return;
-    const frame = requestAnimationFrame(() => {
-      const link = Array.from(root.current?.querySelectorAll<HTMLAnchorElement>("a.yours-row") ?? []).find(
-        (a) => a.getAttribute("href") === target.href,
-      );
-      if (!link) return;
-      link.focus({ preventScroll: true });
-      window.scrollBy({ top: link.getBoundingClientRect().top - target.top, behavior: "instant" });
-      pending.current = undefined;
-    });
-    return () => cancelAnimationFrame(frame);
-  });
+  const { root, remember } = useCollectionReturn(wallet, active?.card, choose, members, checking);
   function reveal(card: string) {
     if (members.has(card)) choose(card);
     requestAnimationFrame(() => {
@@ -101,25 +136,7 @@ export function YoursCollection({ rows, now, limits, runs, latest, wallet }: Pro
       return fan[(from + step + fan.length) % fan.length]?.card;
     });
   return (
-    <div
-      ref={root}
-      className="collection"
-      onClickCapture={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        const link = (event.target as Element).closest("a.yours-row");
-        if (!link) return;
-        try {
-          sessionStorage.setItem(
-            key,
-            JSON.stringify({
-              chosen: active?.card,
-              href: link.getAttribute("href"),
-              top: link.getBoundingClientRect().top,
-            }),
-          );
-        } catch {}
-      }}
-    >
+    <div ref={root} className="collection" onClickCapture={remember}>
       <div className="collection-shortcuts">
         {last && (
           <Button variant="quiet" size="compact" onClick={() => reveal(last)}>
