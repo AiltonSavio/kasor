@@ -380,11 +380,11 @@ export function SplitResult({
           onDone={onRipDone}
         />
       ) : null}
-      <VaultStage className="split-reveal" glow={hexToRgb(accentFor(pack?.price ?? 25))}>
+      <div className="split-reveal">
         <div className="split-reveal-card">
           <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} />
         </div>
-      </VaultStage>
+      </div>
       <div className={`split-result${ripping ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
         <p className="split-truth">
           <SplitIcon name="check" size={18} />

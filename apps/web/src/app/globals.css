@@ -10917,17 +10917,29 @@ button.split-seat:disabled {
  * header, the words and the two actions (400px) have theirs. Its stage is 1.72 of its width (the slab and its clearance).
  */
 .split-reveal {
+  position: relative;
   --slab-w: clamp(120px, calc((var(--screen-h) - 400px) / 1.72), min(72vw, 300px));
   display: grid;
   place-items: center;
   min-height: calc(var(--slab-w) * 1.72);
 }
 
-.split-reveal .stage-door {
-  width: min(100vw, 720px);
-  background: url("/vault/treasury.svg") center / 100% 100% no-repeat;
-  mask-image: linear-gradient(transparent, black 10%, black 75%, transparent);
-  filter: none;
+.split-page-result {
+  isolation: isolate;
+}
+
+.split-reveal::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -16px;
+  bottom: -96px;
+  left: 50%;
+  width: min(100vw, 680px);
+  transform: translateX(-50%);
+  background: url("/vault/treasury.webp") center 56% / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 8%, black 76%, transparent);
+  pointer-events: none;
 }
 
 .split-reveal-card {
@@ -10945,7 +10957,7 @@ button.split-seat:disabled {
   padding: 7px 16px 7px 12px;
   border: 1px solid rgb(61 220 132 / 0.45);
   border-radius: var(--radius-pill);
-  background: rgb(61 220 132 / 0.1);
+  background: rgb(5 23 15 / 0.92);
   color: var(--ice);
   font-size: 16px;
   --split-icon: var(--profit);
@@ -11635,6 +11647,11 @@ button.split-seat:disabled {
     grid-column: 1;
     grid-row: 1;
     min-height: 620px;
+  }
+
+  .split-page-result .split-reveal::before {
+    width: 100%;
+    bottom: -48px;
   }
 
   .split-page-result .split-reveal-card {
