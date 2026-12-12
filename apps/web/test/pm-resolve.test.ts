@@ -88,6 +88,24 @@ describe("resolving a pack market from the treasury account", () => {
     );
     expect(no.answer).toBe("no");
   });
+  it("counts a purchase whose memo carries Collector Crypt's version after :open, as devnet writes it", async () => {
+    // Newest first, as the chain lists them: both fall inside the day.
+    const versioned = [
+      entries[0] as Entry,
+      open(9, DAY0 + 6000, 25, {
+        memo: "[117] cc-x9:open:v22142:cd6d5e9eabf49f6e52a251bab5e098ac5ae590591c46144ac41eee89b62eb510c",
+      }),
+      open(10, DAY0 + 6500, 25, { memo: "[60] cc-x10:open:refund" }),
+      ...entries.slice(1),
+    ];
+    const r = await resolveTemplate(
+      { kind: "count", day: "2026-12-05", threshold: 3 },
+      "mainnet",
+      deps(chain(versioned)),
+    );
+    expect(r.lines.join("\n")).toContain("4 pack purchases");
+  });
+
   it("skips a transaction that only mentions the treasury, or adds less than the cheapest pack, in volume and in count", async () => {
     const volume = await resolveTemplate(
       { kind: "volume", day: "2026-12-05", threshold: 374 },
