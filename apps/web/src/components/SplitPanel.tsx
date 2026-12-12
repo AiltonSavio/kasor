@@ -16,7 +16,7 @@ import { joinSplitWithWallet, type NewSplitInput, openSplitWithWallet } from "@/
 import { splitOffer } from "@/lib/packSplit/offer";
 import { type PaySource, payOptions } from "@/lib/packSplit/pay";
 import type { QuestionPrices, SplitQuestionId, SplitSummary } from "@/lib/packSplit/types";
-import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSplit/view";
+import { answerParts, FILL_MINUTES, formatPrice, formatWait, WINNER_RULE } from "@/lib/packSplit/view";
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
@@ -49,7 +49,12 @@ export function SplitPanel({
   const router = useRouter();
   const [chosen, setChosen] = useState<SplitQuestionId>();
   const [answer, setAnswer] = useState<number>();
-  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState<{
+    question: QuestionPrices;
+    offer: ReturnType<typeof splitOffer>;
+    picked: number;
+  }>();
+  const busy = submitted !== undefined;
   const [payPick, setPayPick] = useState<PaySource | undefined>(payFixture?.picked);
   const liveYours = useYours(payFixture ? undefined : wallet?.address);
   const yoursRead = payFixture
@@ -64,7 +69,7 @@ export function SplitPanel({
   const liveBalance = useUsdcBalance(wallet?.address, !payFixture).balance;
   const balance = payFixture ? payFixture.balance : liveBalance;
 
-  const question = questions.find((q) => q.id === chosen) ?? questions[0];
+  const question = submitted?.question ?? questions.find((q) => q.id === chosen) ?? questions[0];
   if (!question) {
     return (
       <div className="split-panel">
@@ -72,9 +77,11 @@ export function SplitPanel({
       </div>
     );
   }
-  const offer = splitOffer({ prices: question, open: filling, me: wallet?.address, now });
+  const offer = submitted?.offer ?? splitOffer({ prices: question, open: filling, me: wallet?.address, now });
   const firstFree = offer.answers.findIndex((a) => !a.taken);
-  const picked = answer !== undefined && !offer.answers[answer]?.taken ? answer : firstFree;
+  const picked =
+    submitted?.picked ??
+    (answer !== undefined && offer.answers[answer] && !offer.answers[answer].taken ? answer : firstFree);
   const pick = offer.answers[picked];
   const price = pick ? BigInt(pick.price) : 0n;
   const short = balance !== undefined && balance < price ? price - balance : undefined;
@@ -97,7 +104,7 @@ export function SplitPanel({
 
   async function take() {
     if (!wallet || !pick) return;
-    setBusy(true);
+    setSubmitted({ question, offer, picked });
     setError(undefined);
     try {
       let split = offer.kind === "join" ? offer.split.address : undefined;
@@ -112,7 +119,7 @@ export function SplitPanel({
       if (split) router.push(splitPath(split));
     } catch (e) {
       setError(e instanceof Error ? e.message : "The split could not be joined.");
-      setBusy(false);
+      setSubmitted(undefined);
     }
   }
 
@@ -136,7 +143,7 @@ export function SplitPanel({
           ))}
         </select>
       </label>
-      <p className="split-winner-rule">One winner · The correct answer gets the Card</p>
+      <p className="split-winner-rule">{WINNER_RULE}</p>
       <p className={offer.kind === "join" ? "split-joining" : "split-count"}>
         {offer.answers.filter((a) => a.taken).length} of {offer.answers.length} seats taken
         {offer.kind === "join" ? ` · ${formatWait(offer.fillsIn)} left` : null}

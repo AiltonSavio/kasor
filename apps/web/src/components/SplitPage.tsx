@@ -20,6 +20,7 @@ import {
   type SplitStage,
   seatAction,
   splitScreen,
+  WINNER_RULE,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, splitPackPath } from "@/lib/routes";
@@ -287,9 +288,7 @@ export function SplitRunning({
         </VaultStage>
       </div>
       <div className="split-side">
-        {screen.stage === "filling" ? (
-          <p className="split-winner-rule">One winner · The correct answer gets the Card</p>
-        ) : null}
+        {screen.stage === "filling" ? <p className="split-winner-rule">{WINNER_RULE}</p> : null}
         <div className="split-ledger">
           {screen.seats.map((s, i) => {
             const action = seatAction(screen, i, hasWallet);
@@ -360,6 +359,7 @@ export function SplitResult({
   onHandOver: () => void;
   onRipDone: () => void;
 }) {
+  const ripping = rip === "on" && pack !== undefined;
   const truth = screen.seats[screen.winner];
   const mine = screen.mine === undefined ? undefined : screen.seats[screen.mine];
   const verdict =
@@ -370,7 +370,7 @@ export function SplitResult({
         : `${truth?.holder ?? "Its holder"}'s`;
   return (
     <SplitShell kind="result">
-      {rip === "on" && pack ? (
+      {ripping ? (
         <SplitRip
           split={split}
           pack={pack}
@@ -385,7 +385,7 @@ export function SplitResult({
           <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} />
         </div>
       </VaultStage>
-      <div className={`split-result${rip === "on" ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
+      <div className={`split-result${ripping ? " waiting" : rip === "handed" ? " arriving" : ""}`}>
         <p className="split-truth">
           <SplitIcon name="check" size={18} />
           {screen.stage === "won" ? "Your answer · " : "Winning answer · "}

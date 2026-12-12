@@ -5,7 +5,8 @@ import { gradeSplit, NOW } from "./fixtures/pack-split";
 import { createRoot } from "./helpers/dataRoot";
 
 const CARLA = "Ca11a111111111111111111111111111111111111111";
-const split = gradeSplit();
+let split = gradeSplit();
+let root: ReturnType<typeof createRoot>;
 const join = vi.fn(async () => "sig");
 
 vi.mock("../src/components/WalletContext", () => ({
@@ -31,6 +32,7 @@ const button = (name: string) =>
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  split = gradeSplit();
   asked.length = 0;
   join.mockClear();
   vi.stubGlobal("fetch", async (url: string) => {
@@ -38,9 +40,13 @@ beforeEach(async () => {
     return Response.json({ error: "Not read in this test." }, { status: 503 });
   });
   node = document.createElement("div");
-  await act(async () => createRoot(node).render(<SplitPage split={split.address} />));
+  root = createRoot(node);
+  await act(async () => root.render(<SplitPage split={split.address} />));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
 
 describe("a shared split's page pays a seat with a token", () => {
   it("asks for the seat after Pay with another token, then opens the token sheet for that seat's whole price", async () => {
@@ -69,4 +75,19 @@ it("keeps a submitted seat pending until its holder is confirmed by the Split", 
   expect(node.textContent).toContain("Pending");
   expect(node.textContent).not.toContain("Your answer");
   expect(button("Take PSA 8 or lower for $2.83")?.disabled).toBe(true);
+  split = gradeSplit({ answers: split.answers.map((a, i) => (i === 3 ? { ...a, holder: CARLA } : a)) });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(node.textContent).not.toContain("Pending");
+  expect(node.querySelector(".mine")?.textContent).toContain("Not PSAYour answer");
+});
+
+it("shows the actual result with no pack available to rip", async () => {
+  split = gradeSplit({
+    state: "Closed",
+    answers: split.answers.map((a, i) => (i === 1 ? { ...a, holder: CARLA } : a)),
+    outcome: { answer: 1, card: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V" },
+  });
+  await act(async () => root.render(<SplitPage split={split.address} />));
+  expect(node.querySelector(".split-result:not(.waiting)")?.textContent).toContain("Your answer · PSA 9");
+  expect(node.querySelector(".split-verdict")?.textContent).toBe("Yours");
 });
