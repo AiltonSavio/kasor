@@ -102,7 +102,21 @@ export function TokenCheckout({
   const [busy, setBusy] = useState<Busy>();
   const [notice, setNotice] = useState<string>();
   const [stillOpening, setStillOpening] = useState(false);
-  const [quote, setQuote] = useState<IssuedSwap>();
+  const [quote, setQuote] = useState<IssuedSwap & { expires: number }>();
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!quote) return;
+    const tick = () => {
+      const left = Math.ceil((quote.expires - Date.now()) / 1000);
+      if (left <= 0) {
+        setQuote(undefined);
+        setNotice("Quote expired. Get a fresh quote before approving.");
+      } else setSeconds(left);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [quote]);
 
   const read = useQuery({
     ...tokenCheckoutRead(id),
@@ -196,8 +210,16 @@ export function TokenCheckout({
   });
 
   const put = (s: PublicSessionView) => data.setQueryData(tokenCheckoutRead(s.id).queryKey, s);
-  const fail = (error: unknown) =>
+  const fail = (error: unknown) => {
+    if (id && error instanceof CheckoutRefused && error.code === "WRONG_SECRET") {
+      checkoutSecrets.forget(id);
+      setRestored(undefined);
+      setQuote(undefined);
+      setNotice("This checkout was resumed elsewhere. Sign again to continue here.");
+      return;
+    }
     setNotice(error instanceof CheckoutRefused ? checkoutError(error) : (error as Error).message);
+  };
 
   /** Her checkout, opened the first time she pays: its secret stays on this device. */
   const opened = async (address: string): Promise<PublicSessionView> => {
@@ -352,9 +374,11 @@ export function TokenCheckout({
     setBusy("quoting");
     setNotice(undefined);
     try {
+      const started = Date.now();
       const issued = await tokenCheckoutApi.swapQuote(sessionId, secret);
       put(issued.session);
-      setQuote(issued);
+      setSeconds(issued.quote.validForSecs);
+      setQuote({ ...issued, expires: started + issued.quote.validForSecs * 1000 });
     } catch (error) {
       fail(error);
     } finally {
@@ -448,10 +472,24 @@ export function TokenCheckout({
       if (session && secret) void quoteSwap(session.id, secret);
     },
     swap: () => {
-      if (!session || !secret || !wallet || !quote) return;
+      if (
+        !session ||
+        !secret ||
+        !checkedWallet ||
+        !quote ||
+        !connected() ||
+        session.wallet !== checkedWallet.address ||
+        busy
+      )
+        return;
+      if (quote.expires <= Date.now()) {
+        setQuote(undefined);
+        void quoteSwap(session.id, secret);
+        return;
+      }
       setBusy("swapping");
       setNotice(undefined);
-      void wallet
+      void checkedWallet
         .signTransaction(quote.transaction)
         .then((signed) => tokenCheckoutApi.sendSwap(session.id, secret, signed))
         .then((s) => {
@@ -561,7 +599,7 @@ export function TokenCheckout({
         balance={wallet ? balance : undefined}
         walletName={wallet?.name}
         worth={worth.data}
-        quote={quote?.quote}
+        quote={quote ? { ...quote.quote, validForSecs: seconds } : undefined}
         busy={busy}
         notice={
           wrongWallet

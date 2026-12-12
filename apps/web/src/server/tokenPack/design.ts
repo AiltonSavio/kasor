@@ -67,3 +67,17 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
     return;
   }
 }
+
+/** Decode the uploaded WebP on the Node origin. The social renderer accepts PNG. */
+export async function socialArt(draft: Draft) {
+  const { color } = draft;
+  const art = draft.wrapper || draft.logo || draft.background;
+  if (art) {
+    const sharp = (await import("sharp")).default;
+    const png = await sharp(Buffer.from(art.slice(art.indexOf(",") + 1), "base64"))
+      .resize(280, 440, { fit: draft.logo === art ? "contain" : "cover", background: color })
+      .png()
+      .toBuffer();
+    return `data:image/png;base64,${png.toString("base64")}`;
+  }
+}

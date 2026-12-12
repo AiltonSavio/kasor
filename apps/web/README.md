@@ -574,6 +574,13 @@ Results use UTC reservation dates and unique delivered Purchases. A later delive
 the day of reservation. Visits are unverified page loads. The source label is descriptive.
 App fee and referral records remain separate.
 
+Monitor the pages file separately from payments. If abusive uploads consume its capacity, disable
+the offending owners first. Stop the origin, back up the databases together and verify the backup.
+For disabled pages only, archive their original rows, clear the live copy, remove the three images
+from the draft and increment its revision. Keep page IDs, owners, mints, visits and all checkout
+records intact. SQLite can reuse the released space. Verify the disabled links and paid recovery
+after restarting.
+
 From apps/web run `pnpm exec vitest run test/token-community.test.ts test/token-comparison.test.ts
 test/checkout-public-session.test.ts test/checkout-public-swap.test.ts`. On an isolated local devnet
 server, `BASE_URL=http://127.0.0.1:3196 node scripts/check-token-community.mjs` publishes a test

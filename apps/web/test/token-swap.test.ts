@@ -267,6 +267,14 @@ describe("swapInstructions: Jupiter's swap as instructions to put in front of th
 });
 
 describe("quoteBuy: the sale's USDC into the app's deposit token", () => {
+  it("rejects a changed input or an impossible output threshold", async () => {
+    for (const change of [{ inAmount: "1" }, { outAmount: "1" }, { priceImpactPct: "NaN" }]) {
+      const jup = jupiter({ status: 200, body: { ...usdcToSol, ...change } });
+      await expect(quoteBuy({ outputMint: SOL, usdc: 31_000_000n }, jup.get)).rejects.toThrow(
+        "Invalid sale quote",
+      );
+    }
+  });
   it("sells exactly the sale's 31 USDC for SOL, and Ana gets at least the quote's threshold, 0.51999 SOL", async () => {
     const jup = jupiter({ status: 200, body: usdcToSol });
     const quote = await quoteBuy({ outputMint: SOL, usdc: 31_000_000n }, jup.get);

@@ -363,12 +363,12 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
     rotateSecret(s: PublicSession, digest: string, now: number) {
       return change(s, "secret_hash = ?,updated_at = ?", [digest, now], "kind = 'public'");
     },
-    pagePurchases(page: string, start: number, end: number) {
+    pagePurchases(page: string, start: number) {
       const rows = db
         .prepare(`SELECT s.*,p.purchase_id AS bound_purchase FROM sessions s
       JOIN session_purchases p ON s.id=p.session
-      WHERE s.kind='public' AND s.network=? AND s.page_id=? AND p.bound_at>=? AND p.bound_at<?`)
-        .all(network, page, start, end);
+      WHERE s.kind='public' AND s.network=? AND s.page_id=? AND p.bound_at>=?`)
+        .all(network, page, start);
       return rows.map((row) => ({
         session: toSession(row as Row) as PublicSession,
         purchase: String(row.bound_purchase),

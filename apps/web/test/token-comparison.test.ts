@@ -58,3 +58,11 @@ it("bounds route reads and hides probabilities when intermediate amounts were no
   expect(amounts).toHaveLength(4);
   expect(result?.chance).toBeUndefined();
 });
+
+it("discards cached comparisons after one minute and when the Pack price changes", async () => {
+  const { currentComparison } = await import("@/lib/data/tokenPacks");
+  const stock = { at: 1000, prices: { direct: { usdc: "25000000", units: "400" } } };
+  expect(currentComparison(stock, 25, 60999)).toBe(true);
+  expect(currentComparison(stock, 25, 61000)).toBe(false);
+  expect(currentComparison(stock, 50, 1001)).toBe(false);
+});

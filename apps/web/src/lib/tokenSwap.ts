@@ -119,15 +119,20 @@ export async function quoteBuy(
   if (answer.status !== 200 || !isQuote(answer.body))
     throw new SwapRefused("No swap route can buy it with USDC right now.");
   const impact = Number(answer.body.priceImpactPct);
+  const spendMax = BigInt(answer.body.inAmount);
+  const receiveMin = BigInt(answer.body.otherAmountThreshold);
+  const outAmount = BigInt(answer.body.outAmount);
+  if (spendMax !== input.usdc || receiveMin <= 0n || outAmount < receiveMin || !Number.isFinite(impact))
+    throw new SwapRefused("Invalid sale quote");
   if (impact > SWAP_RULES.maxImpact)
     throw new SwapRefused(
       `Buying this much would move its price ${(impact * 100).toFixed(1)}%: too much to swap into.`,
     );
   return {
     mode: "ExactIn",
-    spendMax: BigInt(answer.body.inAmount),
-    receiveMin: BigInt(answer.body.otherAmountThreshold),
-    outAmount: BigInt(answer.body.outAmount),
+    spendMax,
+    receiveMin,
+    outAmount,
     impact,
     raw: answer.body,
   };

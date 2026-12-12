@@ -76,8 +76,8 @@ export type IssuedSwap = {
     minOut: bigint;
     validUntil: bigint;
     impact: number;
-    /** About how long the quote can still be sent, when Kasor could read the chain's height. */
-    validForSecs?: number;
+    feeLamports: number;
+    validForSecs: number;
   };
   session: PublicSessionView;
 };
@@ -143,7 +143,8 @@ export const tokenCheckoutApi = {
         minOut: BigInt(q.minOut ?? 0),
         validUntil: BigInt(q.validUntil ?? 0),
         impact: Number(q.impact ?? 0),
-        ...(q.validForSecs === undefined ? {} : { validForSecs: Number(q.validForSecs) }),
+        validForSecs: Number(q.validForSecs ?? 0),
+        feeLamports: Number(q.feeLamports),
       },
       session,
     };

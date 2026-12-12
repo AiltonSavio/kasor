@@ -1,6 +1,7 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { signedAction } from "@/lib/data/community";
+import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
 import { useTokenPacks } from "@/lib/data/tokenPacks";
 import { formatCents } from "@/lib/money";
 import { communityPath, type Draft, type Owned, type Totals } from "@/lib/tokenPack/community";
@@ -10,6 +11,7 @@ import { useWallet } from "../WalletContext";
 
 function useCreator() {
   const { wallet, openConnect } = useWallet();
+  const client = useQueryClient();
   const current = useRef(wallet);
   useEffect(() => {
     current.current = wallet;
@@ -19,13 +21,13 @@ function useCreator() {
   }, [wallet]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  async function run<T>(input: Parameters<typeof signedAction>[1], done: (response: T) => void) {
+  async function run<T>(input: Parameters<typeof signedAction>[1], done?: (response: T) => void) {
     if (!wallet) return openConnect();
     setBusy(true);
     setMessage("");
     try {
-      const result = await signedAction<T>(wallet, input);
-      if (current.current === wallet) done(result);
+      const result = await creatorRequest<T>(client, wallet, input);
+      if (current.current === wallet) done?.(result);
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
@@ -37,18 +39,10 @@ function useCreator() {
 
 export function MyPages({ open }: { open: (page: Owned) => void }) {
   const { busy, run, wallet, message } = useCreator();
-  const [list, setList] = useState<{ title: string; id: string }[]>();
+  const list = usePageList(wallet?.address);
   return (
     <div className="creator-tools">
-      <Button
-        size="small"
-        disabled={busy}
-        onClick={() =>
-          run<{ pages: { title: string; id: string }[] }>({ action: "list" }, (result) =>
-            setList(result.pages),
-          )
-        }
-      >
+      <Button size="small" disabled={busy} onClick={() => run({ action: "list" })}>
         {wallet ? "My Token Packs" : "Connect to manage pages"}
       </Button>
       {message && <p role="alert">{message}</p>}

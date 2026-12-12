@@ -90,6 +90,8 @@ beforeEach(() => {
         serializedTransaction: Buffer.from([1, ...Array(64).fill(7), 0, 1, 2]).toString("base64"),
         refundAmount: 18_700_000,
       });
+    if (url.endsWith("/keep"))
+      return Response.json({ code: "WRONG_SECRET", error: "Old secret" }, { status: 401 });
     if (url.endsWith("/sold")) {
       session = { ...revealed, salePending: JSON.parse(String(init?.body)).signature };
       if (loseAcknowledgement) throw new TypeError("Failed to fetch");
@@ -222,4 +224,17 @@ it("does not register or send a sale if the wallet changes during approval", asy
   expect(sign).toHaveBeenCalledTimes(1);
   expect(session.salePending).toBeUndefined();
   expect(sends).toBe(0);
+});
+
+it("allows wallet recovery on the first device after another device rotated its secret", async () => {
+  await reload();
+  const keep = [...host.querySelectorAll("button")].find(
+    (b) => b.textContent.includes("Keep the Card") && !b.disabled,
+  );
+  expect(keep).toBeDefined();
+  await act(async () => {
+    keep?.click();
+  });
+  expect(host.textContent).toContain("Resume with wallet");
+  expect(checkoutSecrets.of(id)).toBeUndefined();
 });

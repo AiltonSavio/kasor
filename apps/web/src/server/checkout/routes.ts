@@ -111,6 +111,7 @@ export type CheckoutSwaps = {
   /** A swap of exactly `usdc` into `mint` for `wallet` to sign, with its quote and its last valid block height. */
   issue(input: { wallet: string; mint: string; usdc: bigint }): Promise<{
     transaction: Uint8Array;
+    feeLamports: number;
     validUntil: bigint;
     outAmount: bigint;
     minOut: bigint;
@@ -694,7 +695,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         minOut: issued.minOut.toString(),
         validUntil: issued.validUntil.toString(),
         impact: issued.impact,
-        ...(height === undefined ? {} : { validForSecs: secondsOfBlocks(issued.validUntil - height) }),
+        feeLamports: issued.feeLamports,
+        validForSecs: height === undefined ? 60 : Math.min(60, secondsOfBlocks(issued.validUntil - height)),
       },
       session: viewOf(await reload(id)),
     });

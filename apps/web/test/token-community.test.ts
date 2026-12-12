@@ -27,6 +27,7 @@ function fixture() {
   let now = Date.UTC(2026, 11, 12);
   const store = openCheckoutStore({ file: ":memory:", network: "devnet" });
   const delivered = new Set<string>();
+  const reserved = new Map<string, number>();
   let eligible = ["pokemon_25"];
   const service = openCommunity({
     origin: "https://kasor.test",
@@ -35,7 +36,8 @@ function fixture() {
     now: () => now,
     eligible: async () => eligible,
     store,
-    delivered: (id) => (delivered.has(id) ? 25000000n : undefined),
+    delivered: (id) =>
+      delivered.has(id) ? { price: 25000000n, createdAt: reserved.get(id) ?? now } : undefined,
   });
   const post = async (body: unknown) =>
     service.handle(
@@ -63,6 +65,7 @@ function fixture() {
     store,
     now,
     delivered,
+    reserved,
     stop: () => {
       eligible = [];
     },
@@ -103,7 +106,7 @@ it("publishes independent pages, pins the mint, preserves the live revision unti
   expect(service.published(first.id)).toBeUndefined();
   expect(service.published(other.id)?.revision).toBe(1);
 });
-it("counts each delivered Purchase at binding time and its verified conversion only once after unpublish", async () => {
+it("counts each delivered Purchase by its reservation date and its verified conversion only once after unpublish", async () => {
   const { act, store, now, delivered } = fixture();
   const { id } = await (await act({ action: "publish", draft })).json();
   for (const purchase of ["paid", "refunded", "unfinished"]) {
@@ -241,4 +244,28 @@ it("limits new drafts by owner without preventing edits, and bounds a report", a
   expect((await act({ action: "report", id: first.id, from: "2020-01-01", to: "2026-12-12" })).status).toBe(
     400,
   );
+});
+
+it("credits the UTC reservation day even when binding occurs after midnight", async () => {
+  const { store, now, act, delivered, reserved } = fixture();
+  const { id } = await (await act({ action: "publish", draft })).json();
+  const session = store.openPublic(
+    {
+      id: "late",
+      wallet: address(ana),
+      destination: draft.mint,
+      packs: draft.packs,
+      secretHash: "hash",
+      source: "page",
+      page: { id, revision: 1 },
+    },
+    now - 2000,
+  );
+  store.bind(session, "late", null, now + 1000);
+  delivered.add("late");
+  reserved.set("late", now - 1000);
+  for (const day of ["2026-12-11", "2026-12-12"]) {
+    const { rows } = await (await act({ action: "report", id, from: day, to: day })).json();
+    expect(rows[0].packs).toBe(day === "2026-12-11" ? 1 : 0);
+  }
 });

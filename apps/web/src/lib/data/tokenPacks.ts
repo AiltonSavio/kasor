@@ -66,15 +66,31 @@ type Comparison = {
     chance?: { better: number; equal: number; worse: number };
   };
 };
-export const comparisonRead = (mint: string, code: string) =>
+export function currentComparison(
+  value: { at: number; prices: { direct: Outcome } },
+  price: number,
+  now: number,
+) {
+  return (
+    now - value.at < SHOWN_FOR.tokenPacks && value.prices.direct.usdc === String(Math.round(price * 1e6))
+  );
+}
+export const comparisonRead = (mint: string, code: string, price: number) =>
   queryOptions({
-    queryKey: ["token", mint, "compare", code],
+    queryKey: ["token", mint, "compare", code, price],
     queryFn: () =>
       read<Comparison>(`/api/tokens/${encodeURIComponent(mint)}/packs?compare=${encodeURIComponent(code)}`),
     staleTime: SHOWN_FOR.tokenPacks,
     retry: false,
-    refetchInterval: SHOWN_FOR.tokenPacks,
+    refetchInterval: ({ state }) =>
+      state.data && !state.error
+        ? Math.max(1000, state.data.at + SHOWN_FOR.tokenPacks - Date.now())
+        : SHOWN_FOR.tokenPacks,
   });
-export function useComparison(mint: string, code: string) {
-  return useQuery(comparisonRead(mint, code));
+export function useComparison(mint: string, code: string, price: number) {
+  const query = useQuery(comparisonRead(mint, code, price));
+  return {
+    ...query,
+    data: query.data && currentComparison(query.data, price, Date.now()) ? query.data : undefined,
+  };
 }

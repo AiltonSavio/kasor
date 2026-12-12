@@ -1,7 +1,10 @@
+import { type QueryClient, queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
+import type { Owned } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AppWallet } from "../wallet/types";
+import { walletRead } from "./client";
 
 async function request<T>(input: unknown): Promise<T> {
   const response = await fetch(pageApi, {
@@ -41,4 +44,53 @@ export async function signedAction<T>(
     throw new Error("The request changed. Try again.");
   const signature = toBase64(await wallet.signMessage(encoder.encode(message)));
   return request<T>({ ...ask, message, signature });
+}
+
+type PageList = { pages: { id: string; title: string }[] };
+const communityKey = (address: string, action: string, ...details: unknown[]) =>
+  walletRead(address, "community", action, ...details);
+export function usePageList(address: string | undefined) {
+  return useQuery<PageList>({
+    queryKey: communityKey(address ?? "", "list"),
+    queryFn: skipToken,
+    enabled: false,
+    retry: false,
+    gcTime: 0,
+  }).data?.pages;
+}
+
+/** Only a user gesture can request a signature. No background refetch or automatic retry. */
+export async function creatorRequest<T>(
+  client: QueryClient,
+  wallet: AppWallet,
+  input: Parameters<typeof signedAction>[1],
+): Promise<T> {
+  const { action, id, from, to } = input;
+  if (action === "read" || action === "report" || action === "list") {
+    const queryKey =
+      action === "list"
+        ? communityKey(wallet.address, action)
+        : communityKey(wallet.address, action, id, from, to);
+    return client.fetchQuery(
+      queryOptions({
+        queryKey,
+        queryFn: () => signedAction<T>(wallet, input),
+        retry: false,
+        staleTime: 0,
+        gcTime: 0,
+      }),
+    );
+  }
+  const result = await signedAction<T>(wallet, input);
+  if (action === "save" || action === "publish" || action === "unpublish") {
+    const page = result as Owned;
+    client.setQueryData<PageList>(
+      communityKey(wallet.address, "list"),
+      (list) =>
+        list && {
+          pages: [{ id: page.id, title: page.draft.title }, ...list.pages.filter((p) => p.id !== page.id)],
+        },
+    );
+  }
+  return result;
 }

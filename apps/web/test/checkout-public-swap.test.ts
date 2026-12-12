@@ -84,6 +84,7 @@ const swaps = (): CheckoutSwaps => ({
       outAmount: 41_000n,
       minOut: 40_000n,
       impact: 0.004,
+      feeLamports: 12500,
     };
   },
   send: async (bytes) => {
@@ -226,6 +227,7 @@ describe("Kasor issues the swap of Ana's whole sale into FROG", () => {
       minOut: "40000",
       validUntil: "1000",
       impact: 0.004,
+      feeLamports: 12500,
       // 100 blocks are left on the quote's blockhash, about 0.4 s each.
       validForSecs: 40,
     });
@@ -386,4 +388,9 @@ it("keeps the sale and issues no transaction if the Player has already spent par
   expect((await quote(id, secret)).body.code).toBe("SALE_FUNDS_SHORT");
   expect(w.issued).toHaveLength(0);
   expect((await read(id)).state).toBe("sold");
+});
+it("limits the swap quote to a minute even with a later block expiry", async () => {
+  const { id, secret } = await sold();
+  w.height = 500n;
+  expect((await quote(id, secret)).body.quote?.validForSecs).toBe(60);
 });

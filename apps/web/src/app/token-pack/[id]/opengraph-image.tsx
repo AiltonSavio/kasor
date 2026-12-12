@@ -4,9 +4,10 @@ import { ink } from "../preview/theme";
 
 export const dynamic = "force-dynamic";
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
-  const page = await publishedPage((await params).id);
+  const page = await publishedPage((await params).id, true);
   if (!page) return new Response(null, { status: 404 });
   const { ground, color, title, mint } = page.draft;
+  const image = page.socialArt;
   return new ImageResponse(
     <div
       style={{
@@ -25,7 +26,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           display: "flex",
           width: 280,
           height: 440,
-          background: color,
+          backgroundColor: color,
+          ...(image ? { backgroundImage: `url(${image})` } : {}),
           color: ink(color),
           borderRadius: 18,
           alignItems: "center",
@@ -33,7 +35,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           fontSize: 176,
         }}
       >
-        K
+        {image ? null : "K"}
       </div>
       <div style={{ display: "flex", flexDirection: "column", width: 710, gap: 24 }}>
         <div style={{ fontSize: 32 }}>Kasor · Unofficial community Pack</div>

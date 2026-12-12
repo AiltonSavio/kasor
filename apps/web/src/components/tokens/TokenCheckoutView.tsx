@@ -40,6 +40,7 @@ export type SwapTerms = {
   minOut: bigint;
   impact: number;
   validForSecs?: number;
+  feeLamports?: number;
 };
 
 export type TokenCheckoutProps = {
@@ -424,6 +425,12 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
                   { label: "You get about", value: out(q.outAmount) },
                   { label: "At least", value: out(q.minOut) },
                   { label: "Price impact", value: `${(q.impact * 100).toFixed(1)}%` },
+                  ...(q.feeLamports === undefined
+                    ? []
+                    : [
+                        { label: "Network fee", value: `${q.feeLamports / 1e9} SOL` },
+                        { label: "Jupiter route fees", value: "Included" },
+                      ]),
                   ...(q.validForSecs === undefined
                     ? []
                     : [{ label: "Quote valid", value: `about ${q.validForSecs} s` }]),

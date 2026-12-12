@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TOKEN_CHECKOUT_FIXTURES } from "@/app/dev/token-checkout/fixtures";
+import { useTokenPay } from "@/components/TokenPaySheet";
 import { TokenCheckout } from "@/components/tokens/TokenCheckout";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import { checkoutInputRead } from "@/lib/data/checkout";
@@ -15,7 +17,12 @@ if (!pack) throw new Error("The payment fixture needs a Pack");
 const code = pack.code;
 const mint = "SOL-mint";
 const sign = vi.fn(async (transaction: Uint8Array) => transaction);
-const wallet = { name: "Ana", address: BEN_REPORT.wallet, signTransaction: sign, isCurrent: () => connected };
+const wallet = {
+  name: "Ana",
+  address: address(BEN_REPORT.wallet),
+  signTransaction: sign,
+  isCurrent: () => connected,
+};
 let connected: boolean;
 let limited: boolean;
 let balance: bigint;
@@ -180,3 +187,32 @@ it.each(["wallet", "eligibility"])(
     expect(sign).not.toHaveBeenCalled();
   },
 );
+
+function Choice() {
+  const pay = useTokenPay({
+    purpose: "pack",
+    wallet,
+    swaps: true,
+    rip: async () => false,
+  });
+  return (
+    <>
+      <button type="button" onClick={() => pay.show(25000000n, { whole: false, prefer: "absent-mint" })}>
+        Choose input
+      </button>
+      {pay.sheet}
+    </>
+  );
+}
+
+it("keeps the USDC gap when a community payment preference isn't held", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  root = createRoot(host);
+  await act(async () => root.render(<Choice />));
+  await click("Choose input");
+  await wait(() => !!button("TROLL"));
+  expect(fetch.mock.calls.find(([url]) => String(url).includes("verdicts?"))?.[0]).not.toContain(
+    "cover=whole",
+  );
+  fetch.mockRestore();
+});

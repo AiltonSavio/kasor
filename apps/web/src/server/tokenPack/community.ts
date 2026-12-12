@@ -6,8 +6,8 @@ import type { Published } from "@/lib/tokenPack/community";
 import type { CheckoutStore } from "../checkout/store";
 import { createLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
-import { validateDraft } from "./design";
-import { report } from "./report";
+import { socialArt, validateDraft } from "./design";
+import { type Delivery, report } from "./report";
 
 type Deps = {
   file: string;
@@ -17,7 +17,7 @@ type Deps = {
   eligible: (mint: string) => Promise<string[]>;
   blocked?: () => string[];
   store: CheckoutStore;
-  delivered: (id: string) => bigint | undefined;
+  delivered: Delivery;
 };
 type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
 const reply = (body: unknown, status = 200) =>
@@ -50,7 +50,10 @@ export function openCommunity(deps: Deps) {
     const url = new URL(req.url);
     if (req.method === "GET") {
       const page = published(url.searchParams.get("id") ?? "");
-      return page ? reply(page) : reply({ error: "This page is unpublished or disabled." }, 404);
+      if (!page) return reply({ error: "This page is unpublished or disabled." }, 404);
+      if (url.searchParams.get("social") === "1")
+        return reply({ ...page, socialArt: await socialArt(page.draft) });
+      return reply(page);
     }
     if (!limits.hit(visitorAddress(req)).ok) return reply({ error: "Try again in a minute." }, 429);
     if (req.method !== "POST") return invalid();

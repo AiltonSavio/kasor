@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@kasor/sdk";
-import { address } from "@solana/kit";
+import { address, getTransactionDecoder } from "@solana/kit";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
 import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
@@ -102,15 +102,16 @@ function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
     },
     async issue({ wallet, mint, usdc }) {
       const quote = await quoteBuy({ outputMint: mint, usdc });
-      if (
-        quote.spendMax !== usdc ||
-        quote.receiveMin <= 0n ||
-        quote.outAmount < quote.receiveMin ||
-        !Number.isFinite(quote.impact)
-      )
-        throw new Error("Invalid sale quote");
       const built = await swapTransaction(quote, address(wallet));
+      const { messageBytes } = getTransactionDecoder().decode(built.transaction);
+      const fee = await rpc<{ value: number | null }>("getFeeForMessage", [
+        Buffer.from(messageBytes).toString("base64"),
+        { commitment: "confirmed" },
+      ]);
+      if (fee.value === null || !Number.isSafeInteger(fee.value) || fee.value < 0)
+        throw new Error("Network fee unavailable");
       return {
+        feeLamports: fee.value,
         transaction: built.transaction,
         validUntil: built.lastValidBlockHeight,
         outAmount: quote.outAmount,
@@ -180,7 +181,7 @@ export function checkoutRoutes(
           delivered: (id) => {
             const p = purchaseStore()?.get(id);
             return p?.card === "delivered" && p.payment === "paid" && !p.resolution && p.price !== null
-              ? BigInt(p.price)
+              ? { price: BigInt(p.price), createdAt: p.createdAt }
               : undefined;
           },
         });

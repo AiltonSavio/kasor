@@ -1,6 +1,7 @@
 // A local devnet server with an isolated CHECKOUT_DB_FILE and CoinGecko configured.
 // Creates a throwaway owner, publishes, tests clean visits and unpublishes. Set BUY_DEVNET=1 to buy and Keep one Pack.
 import assert from "node:assert/strict";
+import sharp from "sharp";
 import { createServer } from "node:http";
 import { openTab, startChromium, STORIES_SEEN } from "./cdp.mjs";
 
@@ -47,6 +48,20 @@ try {
   await fill("community", "River Club");
   await fill("intro", "Welcome to the river");
   await click("Poster");
+  // A distinctive logo makes it possible to check that the social image used the owner's artwork.
+  await js(`(async()=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=canvas.height=128;
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#ff00ff";
+    ctx.fillRect(0,0,128,128);
+    const png=await new Promise(resolve=>canvas.toBlob(resolve));
+    const transfer=new DataTransfer();
+    transfer.items.add(new File([png],"club.png",{type:"image/png"}));
+    const upload=document.querySelector('input[type=file]');
+    upload.files=transfer.files;
+    upload.dispatchEvent(new Event("change",{bubbles:true}));
+  })()`);
   await click("Choose Packs and publish");
   await expectPage(tab, 'document.querySelector(".creator-pack input:enabled:not(:checked)")');
   await js(`document.querySelectorAll(".creator-pack input:checked").forEach(el=>el.click())`);
@@ -56,6 +71,15 @@ try {
   await click("Suggest destination");
   await click("Save draft");
   await expectPage(tab, 'document.body.innerText.includes("Draft saved")');
+  await send("Page.reload", { ignoreCache: true });
+  await expectPage(
+    tab,
+    'document.querySelector("input[name=mint]:enabled") && !document.querySelector(".studio-bar")',
+  );
+  await click("My Token Packs");
+  await click("River Club");
+  await click("Edit page");
+  await expectPage(tab, 'document.querySelector("input[name=community]").value==="River Club"');
   await click("Publish");
   await click("Copy button");
   const html = await js("window.copied");
@@ -108,7 +132,11 @@ try {
     assert.ok(image, "social image missing");
     const response = await fetch(base + new URL(image).pathname);
     assert.equal(response.headers.get("content-type"), "image/png");
-    assert.ok((await response.arrayBuffer()).byteLength > 1000);
+    const pixel = await sharp(Buffer.from(await response.arrayBuffer()))
+      .extract({ left: 210, top: 315, width: 1, height: 1 })
+      .raw()
+      .toBuffer();
+    assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "social preview omitted uploaded logo");
     console.log(width, "checkout, terms and social preview passed");
     if (buy && width === 1440) {
       const press = async (label) => {
@@ -148,6 +176,7 @@ try {
         await t.js("document.querySelector('main a[href*=explorer]')?.href"),
         "https://explorer.solana.com/tx/" + kept.pack.signature + "?cluster=devnet",
       );
+      await verifyPayment(kept, pack.price);
       console.log("PASS resumed and kept after unpublish");
     }
     await t.close();
@@ -171,4 +200,36 @@ try {
   creator.stop();
   member?.stop();
   site.close();
+}
+
+// Read the finalized wallet delta independently of Kasor. Do not request another payment.
+async function verifyPayment(session, price) {
+  const response = await fetch("https://api.devnet.solana.com", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "getTransaction",
+      params: [session.pack.signature, { commitment: "finalized", maxSupportedTransactionVersion: 1 }],
+    }),
+  });
+  const { result } = await response.json();
+  assert(result, "Waiting for the devnet transaction to finalize");
+  assert.equal(result.meta.err, null);
+  const usdc = (balances) =>
+    balances
+      .filter((b) => b.owner === session.wallet && b.mint === "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr")
+      .reduce((sum, b) => sum + BigInt(b.uiTokenAmount.amount), 0n);
+  const spent = usdc(result.meta.preTokenBalances) - usdc(result.meta.postTokenBalances);
+  assert.equal(spent, BigInt(session.pack.price));
+  assert.equal(spent, BigInt(Math.round(price * 1e6)));
+  console.log(
+    "Finalized",
+    result.slot,
+    result.meta.computeUnitsConsumed,
+    "CU",
+    spent,
+    "USDC base units spent",
+  );
 }

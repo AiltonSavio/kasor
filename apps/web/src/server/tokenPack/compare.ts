@@ -106,7 +106,7 @@ export async function comparison(mint: string, pack: Pack, stock: StockValues, n
         async (usdc) => {
           try {
             const q = await quoteBuy({ outputMint: mint, usdc });
-            if (q.spendMax === usdc && q.receiveMin > 0n && Number.isFinite(q.impact)) return q.outAmount;
+            return q.outAmount;
           } catch {
             return;
           }
