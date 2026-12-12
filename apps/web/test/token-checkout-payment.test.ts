@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { checkInputQuote, checkPayment } from "@/lib/checkout/payment";
 import type { SwapQuote } from "@/lib/tokenSwap";
 import { BEN_REPORT } from "./fixtures/token-pay";
@@ -85,4 +85,23 @@ it("recovers an uncertain input by signature and only releases a new swap after 
   expect(await reopen().read({ ...chain, status: async () => ({ status: "landed" }) })).toBe("swapped");
   expect(await reopen().read(chain)).toBe("swapped");
   expect(() => reopen().start(attempt)).toThrow();
+});
+
+it("reads the wallet again for the same payment and keeps whole and shortfall verdicts separate", async () => {
+  const { tokenVerdictsRead } = await import("@/lib/data/tokenVerdicts");
+  const { newDataClient } = await import("@/lib/data/client");
+  const data = newDataClient();
+  const query = (whole: boolean) => tokenVerdictsRead(BEN_REPORT.wallet, 25000000n, "en-US", whole);
+  const fetchReport = vi.fn(async () => Response.json(BEN_REPORT));
+  vi.stubGlobal("fetch", fetchReport);
+  try {
+    expect(query(false).queryKey).not.toEqual(query(true).queryKey);
+    await data.fetchQuery(query(false));
+    await data.fetchQuery(query(false));
+    expect(fetchReport).toHaveBeenCalledTimes(2);
+    expect(data.getQueryData(query(false).queryKey)).toEqual(BEN_REPORT);
+  } finally {
+    vi.unstubAllGlobals();
+    data.clear();
+  }
 });

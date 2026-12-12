@@ -12,6 +12,11 @@ export const PROOF_AFTER_MS = 150_000;
 const SCHEMA_VERSION = 1;
 
 export type Hold = "reserving" | "live" | "used" | "cancelled" | "lapsed" | "superseded" | "void";
+/** The payment window closes even if no later reservation has swept lapsed holds yet. */
+export function effectiveHold(p: Pick<Purchase, "hold" | "handedAt">, now: number): Hold {
+  return p.hold === "live" && (p.handedAt ?? 0) <= now - HOLD_MS ? "lapsed" : p.hold;
+}
+
 export type Payment = "unsigned" | "accepted" | "paid" | "failed" | "expired";
 export type CardState = "none" | "candidate" | "delivered";
 export type Seen = "none" | "processed" | "confirmed" | "finalized";
@@ -649,7 +654,7 @@ export function openPurchaseStore(options: { file: string; network: Network; now
       if (!row) return undefined;
       const p = toPurchase(row);
       if (p.payment !== "unsigned") return undefined;
-      if (p.hold !== "live" || (p.handedAt ?? 0) <= now - HOLD_MS) return "HOLD_OVER";
+      if (effectiveHold(p, now) !== "live") return "HOLD_OVER";
       const lock = one(
         "SELECT id FROM purchases WHERE network = ? AND wallet = ? AND holds_lock = 1",
         network,

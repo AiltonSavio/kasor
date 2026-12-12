@@ -77,7 +77,7 @@ export const checkoutInputRead = (id: string | undefined) =>
           return inputPayment(id).read(rpcAttemptChain(rpc, "history"));
         }
       : skipToken,
-    staleTime: 0,
+    staleTime: SHOWN_FOR.checkoutSession,
     refetchInterval: (q) =>
       q.state.data === "pending" || q.state.error ? SHOWN_FOR.checkoutSettling : false,
   });

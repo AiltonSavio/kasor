@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { destinationOf } from "@/lib/checkout/payment";
 import type { CheckoutCard, DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen, SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { NETWORK, NETWORKS } from "@/lib/config";
+import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
@@ -199,7 +200,7 @@ export function TokenCheckoutView(props: TokenCheckoutProps) {
 function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
   const { screen, pack, token, symbol, busy, on, paused, mint } = props;
   const tokenName = token?.name ?? symbol;
-  const usdcOnly = mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint;
+  const usdcOnly = destinationOf(mint) === null;
   const backToToken = (
     <Link className="tc-text" href={tokenPath(mint)}>
       Packs for {tokenName}
@@ -214,6 +215,12 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
           <p className="tc-notice" role="alert">
             {screen.message}
           </p>
+          {props.swapped ? (
+            <p className="tc-note" role="status">
+              Your swap went through. The USDC stays in your wallet.
+              {props.balance !== undefined ? ` Wallet: ${usdc(props.balance)}` : null}
+            </p>
+          ) : null}
           {backToToken}
         </>
       );

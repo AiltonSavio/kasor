@@ -1,4 +1,5 @@
 import type { VerdictsReport } from "@/server/tokenVerdicts";
+import { NETWORK, NETWORKS } from "../config";
 import type { TokenPackRow } from "../tokenPack/token";
 import type { SwapQuote } from "../tokenSwap";
 import type { PublicSessionView } from "./session";
@@ -10,6 +11,10 @@ type Order = Terms & {
   cost: bigint;
   offer: Offer;
 };
+
+/** USDC needs no output swap. The checkout server represents it with null. */
+export const destinationOf = (mint: string) =>
+  mint === NETWORKS.mainnet.usdcMint || mint === NETWORKS[NETWORK].usdcMint ? null : mint;
 
 export const CHANGED = "The Pack or its terms changed. Review them before paying again.";
 
@@ -50,19 +55,29 @@ export function checkPayment(
     throw new Error("There isn't enough USDC in this wallet to pay for the Pack.");
 }
 
+export function checkedInput(shown: VerdictsReport, mint: string, report: VerdictsReport) {
+  const token = report.tokens.find((t) => t.mint === mint);
+  const previous = shown.tokens.find((t) => t.mint === mint);
+  if (
+    !token ||
+    token.verdict === "cant-pay" ||
+    token.verdict !== previous?.verdict ||
+    report.wallet !== shown.wallet ||
+    report.short !== shown.short ||
+    report.due !== shown.due
+  )
+    throw new Error("Your balance or token eligibility changed. Review a fresh quote before approving.");
+  return token;
+}
+
 /** The wallet can approve a fresh route only on the spend and receive terms it reviewed. */
 export function checkInputQuote(
   shown: { report: VerdictsReport; mint: string; quote: SwapQuote },
   report: VerdictsReport,
   quote: SwapQuote,
 ) {
-  const token = report.tokens.find((t) => t.mint === shown.mint);
+  const token = checkedInput(shown.report, shown.mint, report);
   if (
-    !token ||
-    token.verdict === "cant-pay" ||
-    report.wallet !== shown.report.wallet ||
-    report.short !== shown.report.short ||
-    report.due !== shown.report.due ||
     quote.spendMax > BigInt(token.amount) ||
     quote.receiveMin < BigInt(report.short) ||
     shown.quote.mode !== quote.mode ||

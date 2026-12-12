@@ -1,0 +1,28 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { VerdictsReport } from "@/server/tokenVerdicts";
+import { playerCurrency } from "../localMoney";
+import { SwapRefused } from "../tokenSwap";
+import { SHOWN_FOR, walletRead } from "./client";
+
+export const UNREADABLE = "Your tokens can't be read right now. Try again in a minute.";
+
+/** What this wallet can swap for the USDC gap, or for the whole price when requested. */
+export const tokenVerdictsRead = (wallet: string, due: bigint, locale: string, whole: boolean) =>
+  queryOptions({
+    queryKey: walletRead(wallet, "token-verdicts", due.toString(), locale, whole ? "whole" : "gap"),
+    queryFn: async () => {
+      const q = new URLSearchParams({
+        wallet,
+        due: due.toString(),
+        currency: playerCurrency(locale),
+        locale,
+        ...(whole ? { cover: "whole" } : {}),
+      });
+      const res = await fetch(`/api/tokens/verdicts?${q}`, { cache: "no-store" });
+      const body = (await res.json().catch(() => ({}))) as VerdictsReport & { error?: string };
+      if (!res.ok || body.wallet !== wallet || body.due !== due.toString())
+        throw new SwapRefused(body.error ?? UNREADABLE);
+      return body;
+    },
+    staleTime: SHOWN_FOR.balance,
+  });

@@ -678,3 +678,11 @@ describe("operator commands", () => {
     expect(store.command("cmd-2", T0, () => "ok")).toEqual({ result: "ok", replay: false });
   });
 });
+
+it("reports a live hold as lapsed at the same instant acceptance closes, even before cleanup", async () => {
+  const { effectiveHold } = await import("@/server/purchases/store");
+  const held = { hold: "live", handedAt: T0 } as const;
+  expect(effectiveHold(held, T0 + HOLD_MS - 1)).toBe("live");
+  expect(effectiveHold(held, T0 + HOLD_MS)).toBe("lapsed");
+  expect(effectiveHold({ ...held, hold: "used" }, T0 + HOLD_MS)).toBe("used");
+});
