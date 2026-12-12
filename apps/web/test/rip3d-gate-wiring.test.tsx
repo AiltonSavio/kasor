@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadTexture } from "../src/components/rip3d/entry";
 import { Rip3D, type Rip3DProps } from "../src/components/rip3d/Rip3D";
 
 const calls: { tearable: boolean[] } = { tearable: [] };
@@ -37,7 +38,7 @@ vi.mock("../src/components/rip3d/entry", () => {
   return {
     RipScene,
     createRenderer: () => ({ setPixelRatio() {}, setSize() {}, dispose() {}, forceContextLoss() {} }),
-    loadTexture: async () => ({ texture: {}, width: 600, height: 1000 }),
+    loadTexture: vi.fn(async () => ({ texture: {}, width: 600, height: 1000 })),
   };
 });
 vi.mock("../src/lib/packFace", async (importOriginal) => ({
@@ -98,7 +99,11 @@ describe("the rip screen and its scene's payment gate", () => {
   it("honours Skip during a cold study load and waits for the delivered Card", async () => {
     const onHandOver = vi.fn();
     const opening = props({ stage: "opening", study: "current", onHandOver });
+    vi.mocked(loadTexture)
+      .mockClear()
+      .mockImplementationOnce(() => new Promise(() => {}));
     await render(opening);
+    await vi.waitFor(() => expect(loadTexture).toHaveBeenCalledOnce());
     act(() => skip()?.click());
     expect(host.querySelector(".rip3d canvas")).toBeNull();
     expect(onHandOver).not.toHaveBeenCalled();

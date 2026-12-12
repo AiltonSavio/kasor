@@ -2,7 +2,7 @@ import type { BurstStudy } from "@/components/rip3d/rip-scene";
 import { FLIGHT_MS, fragmentFlight } from "@/lib/rip3d/burst";
 import { POUCH } from "@/lib/rip3d/pouch";
 
-// Keep the existing impulse, drag and gravity. Redirect the same pieces of foil.
+// Spread the existing foil pieces on the original burst clock.
 function impulse(t: number) {
   const seconds = (t * FLIGHT_MS) / 1000;
   return 1 - Math.exp(-3.8 * seconds);

@@ -27,7 +27,7 @@ function Dev() {
   if (process.env.NODE_ENV === "production") notFound();
   const q = useSearchParams();
   const Study = q.get("round") === "1" ? Archive : Cinema;
-  const [price, setPrice] = useState(Study === Cinema && q.has("study") ? 25 : Number(q.get("pack")) || 50);
+  const [price, setPrice] = useState(Number(q.get("pack")) || 50);
   const [delay, setDelay] = useState(Number(q.get("delay")) || 0);
   const [run, setRun] = useState(0);
   const [card, setCard] = useState<RipCard | undefined>();
