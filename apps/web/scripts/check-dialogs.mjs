@@ -97,9 +97,7 @@ const OPENERS = {
 await send("Page.enable");
 await send("Runtime.enable");
 await send("Log.enable");
-async function checkInfoBoxes(screen, path, viewport) {
-  const nearBar = screen === "perps" || screen === "predictions";
-  const actions = screen === "loan" || screen === "loan-overdue" ? ".loan-summary .action-bar" : ".pinned-bar";
+async function checkInfoBoxes(screen, path, viewport, { actions = ".pinned-bar", nearBar = false, expectBelow = false } = {}) {
   const tag = `${viewport} ${screen}`;
   await send("Page.navigate", { url: `${BASE}${path}` });
   const ready = [
@@ -145,7 +143,7 @@ async function checkInfoBoxes(screen, path, viewport) {
     openedAbove ||= result.above;
     check(`${name} is inside the window and clear of the action bar`,
       result.fits && result.clear && result.readable, JSON.stringify(result));
-    if (screen === "card" || screen === "loan-overdue")
+    if (expectBelow)
       check(`${name} still opens below with room to spare`, result.below);
     await shot(`info-${screen}-${index + 1}-${viewport}.png`);
     await key("Escape", 27);
@@ -161,11 +159,11 @@ const capabilitiesFixture = await send("Page.addScriptToEvaluateOnNewDocument", 
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
   const viewport = `${width}x${height}`;
-  await checkInfoBoxes("perps", "/dev/screens/ticket", viewport);
-  await checkInfoBoxes("predictions", "/dev/screens/predict-event", viewport);
-  await checkInfoBoxes("card", "/dev/screens/owned", viewport);
-  await checkInfoBoxes("loan", "/dev/forfeit/live", viewport);
-  await checkInfoBoxes("loan-overdue", "/dev/forfeit/overdue", viewport);
+  await checkInfoBoxes("perps", "/dev/screens/ticket", viewport, { nearBar: true });
+  await checkInfoBoxes("predictions", "/dev/screens/predict-event", viewport, { nearBar: true });
+  await checkInfoBoxes("card", "/dev/screens/owned", viewport, { expectBelow: true });
+  await checkInfoBoxes("loan", "/dev/forfeit/live", viewport, { actions: ".loan-summary .action-bar" });
+  await checkInfoBoxes("loan-overdue", "/dev/forfeit/overdue", viewport, { actions: ".loan-summary .action-bar", expectBelow: true });
 }
 async function checkDialog(tag, opener, mobile) {
   const before = await js(PAGE);
@@ -287,7 +285,7 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
   }
 }
 
-const BORROW_CHOICE = 'b.querySelector(".guide-choice-art.borrow")';
+const BORROW_CHOICE = 'b.querySelector(".guide-choice-title")?.textContent === "Borrow against a Card"';
 const GUIDE_COUNTER = `document.querySelector("dialog[open] .visually-hidden[aria-live]")?.textContent?.match(/^Step \\d of 6/)?.[0] ?? null`;
 for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, true, "390x844"]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
@@ -348,14 +346,15 @@ for (const [w, h, mobile, label] of [[1440, 900, false, "1440x900"], [390, 844, 
     touchOpened = await waitFor(`document.querySelectorAll("dialog[open]").length === 1`, 5000);
     check("390x844 guide, real touch: it opens", touchOpened);
   }
-  if (!touchOpened) throw new Error("Guide did not open");
-  check("390x844 guide: tap Borrow in the overview", await tap(BORROW_CHOICE) && await waitFor(`(${GUIDE_COUNTER}) === "Step 1 of 6"`));
-  await tap(`b.textContent === "Next"`);
-  check("390x844 guide, real touch: a tap on Next goes to step 2", (await counter()) === "Step 2 of 6", String(await counter()));
-  await tap(`b.getAttribute("aria-label") === "Back"`);
-  check("390x844 guide, real touch: a tap on Back returns to step 1", (await counter()) === "Step 1 of 6", String(await counter()));
-  await tap(`b.getAttribute("aria-label") === "Close"`);
-  check("390x844 guide, real touch: a tap on the X closes it", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 3000));
+  if (touchOpened) {
+    check("390x844 guide: tap Borrow in the overview", await tap(BORROW_CHOICE) && await waitFor(`(${GUIDE_COUNTER}) === "Step 1 of 6"`));
+    await tap(`b.textContent === "Next"`);
+    check("390x844 guide, real touch: a tap on Next goes to step 2", (await counter()) === "Step 2 of 6", String(await counter()));
+    await tap(`b.getAttribute("aria-label") === "Back"`);
+    check("390x844 guide, real touch: a tap on Back returns to step 1", (await counter()) === "Step 1 of 6", String(await counter()));
+    await tap(`b.getAttribute("aria-label") === "Close"`);
+    check("390x844 guide, real touch: a tap on the X closes it", await waitFor(`document.querySelectorAll("dialog[open]").length === 0`, 3000));
+  }
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
 }
 

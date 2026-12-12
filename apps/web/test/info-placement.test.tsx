@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Info } from "../src/components/Info";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 // QA P6: the popover opens with a scale(0.96) entrance. Its bounding box is measured while it is that small, so a 300 px
 // popover measured as 288 px and its right edge landed on the screen's edge instead of 12 px inside it. Its layout size
