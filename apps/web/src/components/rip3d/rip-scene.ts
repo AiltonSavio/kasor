@@ -62,6 +62,7 @@ export interface RipTextures {
 type Entrance = { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; width: number };
 export type OpeningStudy = (parts: {
   scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
   pack: THREE.Group;
   front: THREE.Mesh;
   back: THREE.Mesh;
@@ -412,6 +413,7 @@ export class RipScene {
     if (process.env.NODE_ENV === "development")
       this.study = options.study?.({
         scene: this.scene,
+        camera: this.camera,
         pack: this.pack,
         front: this.front.mesh,
         back: this.back.mesh,

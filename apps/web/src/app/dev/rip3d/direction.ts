@@ -1,5 +1,6 @@
 import * as T from "three";
 import type { OpeningStudy } from "@/components/rip3d/rip-scene";
+import { visibleHeight } from "@/lib/rip3d/handover";
 import { POUCH } from "@/lib/rip3d/pouch";
 import { ease, type Opening, type Pose, pose } from "./choreography";
 import { trails } from "./trails";
@@ -53,7 +54,7 @@ function foil(mode: Opening, source: T.Mesh, face: number) {
   const base = source.geometry.getAttribute("position");
   const uv = source.geometry.getAttribute("uv");
   const intact = [{ mesh: source, side: 0 }];
-  return (s: Pose) => {
+  return (s: Pose, travel: number) => {
     if (cut) cut.value = s.open;
     const split = halves.length > 0 && s.age >= 0;
     source.visible = !split;
@@ -76,7 +77,7 @@ function foil(mode: Opening, source: T.Mesh, face: number) {
           const hinge = side * 0.4;
           pos.setXYZ(
             i,
-            hinge + (x - hinge) * Math.cos(angle) + side * (1.45 * s.release ** 2 + 0.08 * fold),
+            hinge + (x - hinge) * Math.cos(angle) + side * (travel * s.release ** 2 + 0.08 * fold),
             y + 0.22 * fold - 0.54 * s.release ** 2,
             z * (1 + s.wind * 0.72) - (x - hinge) * Math.sin(angle),
           );
@@ -106,7 +107,7 @@ function foil(mode: Opening, source: T.Mesh, face: number) {
 }
 
 export function direct(mode: Opening): OpeningStudy {
-  return ({ scene, pack, front, back, accent }) => {
+  return ({ scene, camera, pack, front, back, accent }) => {
     const print = foil(mode, front, 1);
     const reverse = foil(mode, back, -1);
     const illuminate = trails(mode, scene, pack, accent);
@@ -121,8 +122,10 @@ export function direct(mode: Opening): OpeningStudy {
           mix(pack.rotation.y, s.yaw),
           mix(pack.rotation.z, s.roll),
         );
-        print(s);
-        reverse(s);
+        // Both foil halves must pass the edges before we hide them, even in landscape.
+        const travel = Math.max(1.45, (visibleHeight() * camera.aspect) / 2);
+        print(s, travel);
+        reverse(s, travel);
       }
       illuminate(s, seconds);
       return s;

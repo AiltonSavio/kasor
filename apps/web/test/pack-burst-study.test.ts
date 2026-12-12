@@ -1,5 +1,11 @@
+import * as T from "three";
 import { expect, it } from "vitest";
 import { openings, pose } from "@/app/dev/rip3d/choreography";
+import { direct } from "@/app/dev/rip3d/direction";
+import { sheetMesh } from "@/components/rip3d/rip-scene";
+import { CAMERA } from "@/lib/rip3d/handover";
+import { buildGrid, POUCH, restState, writeSheet } from "@/lib/rip3d/pouch";
+import { PACK_REST } from "@/lib/rip3d/stage";
 import { BURST_MS, FIRST_DETAIL_MS, SETTLE_MS } from "@/lib/rip3d/timeline";
 
 it.each(openings)("%s follows the swipe, holds the Card, then hands off at the original pose", (mode) => {
@@ -35,5 +41,47 @@ it("keeps the Helix Card behind the spiral until the bottom seam clears", () => 
         card.width * (0.5 * Math.abs(Math.sin(card.yaw)) + 0.8 * Math.abs(Math.sin(card.pitch)) + 0.06);
       expect(nearest).toBeLessThan(z - 0.15);
     }
+  }
+});
+
+it("clears both Bloom halves before hiding the Pack on a wide screen", () => {
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(CAMERA.fov, 1440 / 900, 0.1, 120);
+  camera.position.z = CAMERA.z;
+  camera.updateMatrixWorld();
+  const pack = new T.Group();
+  scene.add(pack);
+  pack.scale.setScalar(PACK_REST.scale);
+  const sheet = (face: 1 | -1) => {
+    const grid = buildGrid(28, 44, 0, POUCH.tearV, face === -1);
+    const { mesh, positions } = sheetMesh(grid, new T.MeshStandardMaterial());
+    writeSheet(grid, face, { ...restState(), front: 1 }, positions);
+    pack.add(mesh);
+    return mesh;
+  };
+  const frame = direct("bloom")({
+    scene,
+    camera,
+    pack,
+    front: sheet(1),
+    back: sheet(-1),
+    accent: new T.Color(),
+  });
+  frame(BURST_MS + 620, 1, 1, 3);
+  pack.updateMatrixWorld();
+  const halves = pack.children.filter((part): part is T.Mesh => part instanceof T.Mesh && part.visible);
+  expect(halves).toHaveLength(4);
+  for (const { geometry, matrixWorld } of halves) {
+    const point = new T.Vector3();
+    let nearest = Infinity;
+    for (const i of geometry.getIndex()?.array ?? []) {
+      point
+        .fromBufferAttribute(geometry.getAttribute("position"), i)
+        .applyMatrix4(matrixWorld)
+        .project(camera);
+      nearest = Math.min(nearest, Math.abs(point.x));
+    }
+    expect(nearest).toBeGreaterThan(1);
+    expect(Number.isFinite(nearest)).toBe(true);
   }
 });
