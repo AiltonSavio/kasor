@@ -74,8 +74,8 @@ export async function readPackStock(
     const outside = cents.filter((c) => !stated || c < stated.from * 100 || c >= stated.to * 100).length;
     if (outside > 0) return `${outside} ${key} Cards are outside the tier's range`;
     // Collector Crypt's listing can lag the count it states by a few Cards; the reading counts what it lists.
-    if (stated?.stock === undefined) return `No stock count for ${key}`;
-    if (Math.abs(cents.length - stated.stock) > stated.stock * STOCK_TOLERANCE)
+    const count = stated?.stock ?? 0;
+    if (!stated || Math.abs(cents.length - count) > count * STOCK_TOLERANCE)
       return `${key} lists ${cents.length} Cards, the pack states ${stated?.stock}`;
     const meanCents = cents.length === 0 ? 0 : Math.round(cents.reduce((a, b) => a + b, 0) / cents.length);
     tiers.push({ n: cents.length, from: stated.from, meanCents, categories, tallies });

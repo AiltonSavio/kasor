@@ -13,8 +13,18 @@ import { GridSkeleton } from "./Skeletons";
 
 const pullKey = (i: Item) => `${i.address}|${i.at ?? ""}`;
 const VIEWS = {
-  pulls: { key: pullKey, empty: "No pulls yet. Be the first to rip this pack.", showsTime: true },
-  cards: { key: (i: Item) => i.address, empty: "No cards to preview right now.", showsTime: false },
+  pulls: {
+    heading: "Latest pulls",
+    key: pullKey,
+    empty: "No pulls yet. Be the first to rip this pack.",
+    showsTime: true,
+  },
+  cards: {
+    heading: "Possible pulls",
+    key: (i: Item) => i.address,
+    empty: "No cards to preview right now.",
+    showsTime: false,
+  },
 };
 
 function CardImage({ image }: { image: string | undefined }) {
@@ -45,9 +55,7 @@ export function CardGrid({ code, view }: { code: string; view: PackView }) {
   const now = new Date();
   return (
     <>
-      <p className="muted inside-line">
-        {view === "cards" ? "Possible pulls" : "Latest pulls"} · Insured value
-      </p>
+      <p className="muted inside-line">{VIEWS[view].heading} · Insured value</p>
       <ul className="card-grid content-in">
         {items.map((item) => (
           <li key={VIEWS[view].key(item)} className="grid-card" data-address={item.address}>

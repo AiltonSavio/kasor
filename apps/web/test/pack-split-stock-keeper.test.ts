@@ -186,6 +186,20 @@ describe("reading a pack's stock from Collector Crypt's listing", () => {
     year: { none: [n, cents] },
   });
 
+  it("accepts an empty listing without a count for a tier that cannot be pulled", async () => {
+    const pack = {
+      ...SMALL,
+      ev: 23.6,
+      tiers: SMALL.tiers.map((tier) => {
+        if (tier.key === "epic") return { ...tier, odds: 0, stock: undefined };
+        return tier.key === "common" ? { ...tier, odds: 0.76 } : tier;
+      }),
+    };
+    const stock = await readPackStock(pack, pageOf({ ...listing, epic: [] }), "2026-12-12");
+    if (typeof stock === "string") throw new Error(stock);
+    expect(stock.tiers[3]?.n).toBe(0);
+  });
+
   it("counts each tier's Cards over every page and averages their insured value", async () => {
     expect(await readPackStock(SMALL, pageOf(listing), "2026-12-05")).toEqual({
       date: "2026-12-05",

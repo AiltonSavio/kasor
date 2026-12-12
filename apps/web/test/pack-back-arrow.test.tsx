@@ -63,10 +63,13 @@ it("explains one pull and separates missing stock from a reported zero without c
   const panel = host.querySelector('[role="tabpanel"]');
   expect(panel?.textContent).toContain("$250 buys one card");
   expect(panel?.textContent).toContain("Buyback Price is 90% of its insured value");
-  expect([...host.querySelectorAll(".odds-tile")].map((tile) => tile.textContent)).toEqual([
-    "Common75%$150 to $250519 in stock",
-    "Uncommon20%$250 to $400Stock unknown",
-    "Rare4%$400 to $2,0000 in stock",
-    "Epic1%$2,000 to $50,0009 in stock",
+  const tiers = [...host.querySelectorAll(".odds-tile")].map((tile) =>
+    [...tile.children].map((field) => field.textContent),
+  );
+  expect(tiers).toEqual([
+    ["Common", "75%", "$150 to $250", "519 in stock"],
+    ["Uncommon", "20%", "$250 to $400", "Stock unknown"],
+    ["Rare", "4%", "$400 to $2,000", "0 in stock"],
+    ["Epic", "1%", "$2,000 to $50,000", "9 in stock"],
   ]);
 });
