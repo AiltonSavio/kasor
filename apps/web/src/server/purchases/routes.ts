@@ -23,8 +23,14 @@ export type PackRouteDeps = {
 };
 
 export type CheckoutGate = {
-  beforeReserve(session: unknown, packType: unknown): Promise<Refusal | undefined>;
-  bindPurchase(session: string, purchaseId: string): Promise<Refusal | undefined>;
+  beforeReserve(session: unknown, packType: unknown, wallet: unknown): Promise<Refusal | undefined>;
+  /** `created` is false for a replayed attempt, whose purchase an earlier request reserved. */
+  bindPurchase(
+    session: string,
+    purchaseId: string,
+    created: boolean,
+    packType: unknown,
+  ): Promise<Refusal | undefined>;
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -164,7 +170,7 @@ export function createPackRoutes(deps: PackRouteDeps) {
         if (session !== undefined) {
           if (!checkout)
             return json(CHECKOUT_OFF.status, { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code });
-          const refused = await checkout.beforeReserve(session, body.packType);
+          const refused = await checkout.beforeReserve(session, body.packType, body.playerAddress);
           if (refused) return json(refused.status, { error: refused.error, code: refused.code });
         }
         const reply = await p.service.reserve({
@@ -178,9 +184,11 @@ export function createPackRoutes(deps: PackRouteDeps) {
         });
         const purchase = (reply.body as { purchase?: { id?: unknown } } | undefined)?.purchase;
         if (checkout && reply.status === 200 && typeof purchase?.id === "string") {
-          const unbound = await checkout.bindPurchase(session as string, purchase.id);
+          const created = !reply.replayed;
+          const unbound = await checkout.bindPurchase(session as string, purchase.id, created, body.packType);
           if (unbound) {
-            p.service.cancel({ id: purchase.id, network: deps.network, holder });
+            // A replayed reservation is someone's earlier one: only a reservation this request made is taken back.
+            if (created) p.service.cancel({ id: purchase.id, network: deps.network, holder });
             return json(unbound.status, { error: unbound.error, code: unbound.code });
           }
         }

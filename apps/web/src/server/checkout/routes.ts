@@ -1,17 +1,23 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   BUBBLEGUM_PROGRAM_ADDRESS,
   MPL_CORE_PROGRAM_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import type { DepositQuote, SessionState, WindowSession } from "@/lib/checkout/session";
+import type { DepositQuote, PublicSessionView, SessionState, WindowSession } from "@/lib/checkout/session";
 import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
+import { SwapRefused } from "@/lib/tokenSwap";
+import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { createLimiter, limitMessage } from "@/server/limiter";
+import type { Hold } from "@/server/purchases/store";
 import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
 import { feeOf, PACK_FEE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
-import type { CheckoutStore, StoredSession } from "./store";
+import { messageHashOf, signedByWallet } from "./signed";
+import type { AppSession, CheckoutStore, Pending, PublicSession, StoredSession } from "./store";
+import type { SwapAttempt } from "./swapAttempt";
 
 /** What the checkout needs from the purchase record: the payment and the Card are judged there, never by the window. */
 export type CheckoutPurchase = {
@@ -20,6 +26,8 @@ export type CheckoutPurchase = {
   /** The pack's price in USDC base units (6 decimals). */
   price: bigint | null;
   payment: "unsigned" | "accepted" | "paid" | "failed" | "expired";
+  /** The reservation's hold; a pack never paid for whose hold is gone can be replaced. */
+  hold?: Hold;
   signature: string | null;
   card: { address: string; name: string; imageUrl: string | null } | null;
 };
@@ -29,10 +37,12 @@ export type SaleRead = {
   failed: boolean;
   signers: string[];
   /** The transaction's top-level instructions: each program and the accounts it was given. */
-  instructions: { program: string; accounts: string[] }[];
+  instructions: { program: string; accounts: string[]; compressedCard?: string }[];
   /** Each owner's change in USDC base units across the transaction. */
   usdcChange: Record<string, bigint>;
   blockTime: number | null;
+  /** The slot it landed in, which orders it against the swap that follows. */
+  slot?: bigint | null;
 };
 
 /** One finalized swap as the swap check reads it, for the Player's wallet and the app's deposit token. */
@@ -45,6 +55,7 @@ export type SwapRead = {
   received: bigint;
   decimals: number;
   blockTime: number | null;
+  slot?: bigint | null;
 };
 
 /** One paid rip through an app's checkout, as the fee record lists it. Amounts are USDC base units. */
@@ -76,6 +87,36 @@ export type CheckoutDeps = {
   depositQuote: () => ((mint: string, usdc: bigint) => Promise<DepositQuote>) | undefined;
   /** The addresses Collector Crypt pays a Card's buyback from, which co-sign the sale. */
   buybackPayers: readonly string[];
+  /**
+   * The Packs a token's own checkout offers now (null: USDC), read again before every reservation. Without it no
+   * public session opens (ADR 0016).
+   */
+  tokenPacks?: (destination: string | null) => Promise<string[]>;
+  /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
+  swaps?: CheckoutSwaps;
+  /** Where a signed transaction stands, read through the SDK's attempt rule; swaps need it. */
+  chain?: ChainAttempts;
+};
+
+/** The two chain reads a signed sale or swap is settled with. */
+export type ChainAttempts = {
+  attempt(signature: string, validUntil: bigint): Promise<SwapAttempt>;
+  blockHeight(): Promise<bigint>;
+};
+
+/** The swap of a sale's USDC into a token, as the server issues, sends and settles it (ADR 0016). */
+export type CheckoutSwaps = {
+  /** A swap of exactly `usdc` into `mint` for `wallet` to sign, with its quote and its last valid block height. */
+  issue(input: { wallet: string; mint: string; usdc: bigint }): Promise<{
+    transaction: Uint8Array;
+    validUntil: bigint;
+    outAmount: bigint;
+    minOut: bigint;
+    /** How far the swap moves the token's price, as a fraction. */
+    impact: number;
+  }>;
+  /** Sends signed bytes; whatever it answers, the chain decides on later reads. */
+  send(bytes: Uint8Array): Promise<void>;
 };
 
 const ID = /^[0-9a-f]{32}$/;
@@ -90,12 +131,8 @@ export const ABANDON_AFTER_MS = 30 * 60_000;
 const WAITING_FOR_MS = 30 * 86_400_000;
 /** How far a sale's block time may sit before the session opened, for the chain's clock against ours. */
 const CLOCK_SLACK_SECS = 120;
-/** The programs that move a Card: Metaplex Core, Token Metadata (pNFT and legacy) and Bubblegum (compressed). */
-const CARD_PROGRAMS: readonly string[] = [
-  MPL_CORE_PROGRAM_ADDRESS,
-  TOKEN_METADATA_PROGRAM_ADDRESS,
-  BUBBLEGUM_PROGRAM_ADDRESS,
-];
+/** Programs that include the Card address in their accounts. */
+const CARD_PROGRAMS: readonly string[] = [MPL_CORE_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS];
 
 const json = (status: number, body: unknown) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -108,6 +145,40 @@ const ENDED = refusal(409, "SESSION_ENDED", "This checkout has ended.");
 const NOT_REVEALED = refusal(409, "NOT_REVEALED", "This checkout's Card has not been revealed yet.");
 const NOT_SOLD = refusal(409, "NOT_SOLD", "This checkout's Card has not been sold.");
 const NO_DEPOSIT_TOKEN = refusal(409, "NO_DEPOSIT_TOKEN", "This app takes its deposits in USDC.");
+const BAD_WALLET = refusal(400, "BAD_WALLET", "wallet must be a Solana address.");
+const SWAP_PENDING = refusal(409, "SWAP_PENDING", "A swap of this sale is on its way.");
+const SWAPPED = refusal(409, "SWAPPED", "This checkout's sale was swapped already.");
+const NO_SWAP = refusal(503, "NO_SWAP", "No swap can be built right now.");
+const PRICES_OFF = refusal(
+  503,
+  "PRICES_OFF",
+  "This token's Packs can't be checked right now. Try again in a minute.",
+);
+/**
+ * How many blocks a blockhash can still land a transaction after the block it names. A sale's blockhash already exists
+ * when its signature reaches Kasor, so the sale lands by the height read then plus this, or never.
+ */
+const BLOCKHASH_LIFE = 151n;
+/** About how long a number of blocks takes to pass, at Solana's 400 ms slots: what a quote shows as its time left. */
+const secondsOfBlocks = (blocks: bigint) => (blocks > 0n ? Math.floor((Number(blocks) * 400) / 1000) : 0);
+const WRONG_SECRET = refusal(401, "WRONG_SECRET", "This is not the secret this checkout was opened with.");
+/** How many of a wallet's checkouts the recovery list returns. */
+const RECOVERY_LIST = 20;
+/** Holds that end a reservation nobody paid for: its session may take another pack. */
+const GONE_HOLDS: readonly (Hold | undefined)[] = ["cancelled", "lapsed", "superseded", "void"];
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+const secretMatches = (s: PublicSession, secret: unknown) => {
+  if (typeof secret !== "string" || !/^[0-9a-f]{64}$/.test(secret)) return false;
+  return timingSafeEqual(Buffer.from(sha256(secret), "hex"), Buffer.from(s.secretHash, "hex"));
+};
+
+/** A purchase that can no longer be paid: its session may hold another in its place. */
+const replaceable = (p: CheckoutPurchase | undefined) =>
+  p === undefined ||
+  p.payment === "failed" ||
+  p.payment === "expired" ||
+  (p.payment === "unsigned" && GONE_HOLDS.includes(p.hold));
 
 async function readJson(request: Request): Promise<Record<string, unknown> | undefined> {
   const text = await request.text().catch(() => "");
@@ -131,6 +202,16 @@ const paidFor = (
   p.payment !== "expired" &&
   (p.payment === "paid" || p.card !== null);
 
+/** A chain read may outlive the Purchase it was checking. */
+const sameReveal = (before: CheckoutPurchase, current: CheckoutPurchase | undefined) =>
+  paidFor(current) &&
+  current.wallet === before.wallet &&
+  current.signature === before.signature &&
+  current.packType === before.packType &&
+  current.price === before.price &&
+  !!current.card &&
+  current.card.address === before.card?.address;
+
 const saleOf = (s: StoredSession) =>
   s.saleSignature && s.saleAmount !== null
     ? { signature: s.saleSignature, amount: s.saleAmount.toString() }
@@ -152,7 +233,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return hit.ok ? undefined : refuse(refusal(429, "TOO_MANY", limitMessage(hit.retryAfterSecs)));
   };
 
-  type Loaded = { s: StoredSession; app: CheckoutApp; state: SessionState; purchase?: CheckoutPurchase };
+  type Loaded = { s: StoredSession; app?: CheckoutApp; state: SessionState; purchase?: CheckoutPurchase };
+  /** An App's session whose App is still registered: the only kind the App routes act on. */
+  type AppLoaded = Loaded & { s: AppSession; app: CheckoutApp };
+  const isApp = (l: Loaded | undefined): l is AppLoaded => l !== undefined && l.s.kind === "app" && !!l.app;
 
   function stateOf(s: StoredSession, purchase: CheckoutPurchase | undefined): SessionState {
     if (s.ended) return s.ended;
@@ -163,24 +247,103 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   /** Reads a session with what its purchase says now, ending it sold on a sale the window reported before the chain had it. */
   async function load(id: unknown): Promise<Loaded | undefined> {
     let s = typeof id === "string" && ID.test(id) ? store.get(id) : undefined;
-    const app = s ? appOf(s.app) : undefined;
-    if (!s || !app) return undefined;
-    const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
-    if (s.pendingSale && !s.ended && purchase) {
-      const judged = await judgeSale(s, purchase, s.pendingSale);
-      if (
-        "amount" in judged &&
-        store.end(s, "sold", now(), { signature: s.pendingSale, amount: judged.amount })
-      )
-        s = store.get(s.id) as StoredSession;
+    if (!s) return undefined;
+    const app = s.kind === "app" ? appOf(s.app) : undefined;
+    if (s.kind === "app" && !app) return undefined;
+    let purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+    if (s.pendingSale && !s.ended && s.purchaseId && paidFor(purchase) && purchase.card) {
+      const signature = s.pendingSale.signature;
+      const judged = await judgeSale(s, purchase, signature);
+      if ("amount" in judged) {
+        const current = await deps.purchaseOf(s.purchaseId);
+        if (sameReveal(purchase, current))
+          store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot });
+        purchase = current;
+      } else if ("code" in judged || (await saleCannotLand(s.pendingSale))) {
+        store.saleNotLanded(s, now());
+      } else if (s.pendingSale.validUntil === null && deps.chain) {
+        // The first height read failed. A later height still gives a conservative upper bound.
+        const attempt = await saleAttempt(signature);
+        if (attempt.validUntil !== null) store.saleReported(s, attempt, now());
+      }
+      // Another reader may have settled this signature while the chain was answering.
+      s = store.get(s.id) as StoredSession;
     }
+    if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
     return { s, app, purchase, state: stateOf(s, purchase) };
+  }
+
+  async function saleAttempt(signature: string): Promise<Pending> {
+    const height = await deps.chain?.blockHeight().catch(() => undefined);
+    return { signature, validUntil: height === undefined ? null : height + BLOCKHASH_LIFE, bytes: null };
+  }
+
+  /** A reported sale the chain has not shown: true once the attempt rule says it can no longer land. */
+  async function saleCannotLand(pending: Pending): Promise<boolean> {
+    if (pending.validUntil === null || !deps.chain) return false;
+    const outcome = await deps.chain.attempt(pending.signature, pending.validUntil).catch(() => "unknown");
+    return outcome === "expired" || outcome === "refused";
+  }
+
+  /**
+   * Reads where the swap the server sent stands: recorded once finalized and proven, held as unverified when it landed
+   * but cannot be proven, forgotten when the chain refused it or let it expire, and sent again while undecided.
+   */
+  async function settleSwap(s: StoredSession, purchase: CheckoutPurchase): Promise<StoredSession> {
+    const pending = s.pendingSwap;
+    if (!deps.chain || !deps.swaps || !pending?.validUntil || !s.issuedSwap || !s.depositToken) return s;
+    let outcome: SwapAttempt;
+    try {
+      outcome = await deps.chain.attempt(pending.signature, pending.validUntil);
+    } catch {
+      return s;
+    }
+    const at = now();
+    const reread = (changed: boolean) => (changed ? (store.get(s.id) as StoredSession) : s);
+    if (outcome === "refused" || outcome === "expired") return reread(store.swapNotLanded(s, at));
+    if (outcome === "unknown") {
+      if (pending.bytes) await deps.swaps.send(Buffer.from(pending.bytes, "base64")).catch(() => undefined);
+      return s;
+    }
+    const read = await deps.readSwap(pending.signature, { wallet: purchase.wallet, mint: s.depositToken });
+    if (!read) return s;
+    const wrong = swapProofFails(s, read, purchase.wallet);
+    if (wrong) return reread(store.swapUnverified(s, { signature: pending.signature, reason: wrong }, at));
+    const swap = {
+      signature: pending.signature,
+      mint: s.depositToken,
+      amount: read.received,
+      decimals: read.decimals,
+    };
+    return reread(store.swapped(s, swap, at));
+  }
+
+  /** Why an issued swap that landed does not prove the sale was swapped as quoted; undefined when it does. */
+  function swapProofFails(s: StoredSession, read: SwapRead, wallet: string): string | undefined {
+    if (read.failed) return "it failed on chain";
+    if (!read.signers.includes(wallet)) return "it was not signed by the wallet that sold the Card";
+    if (s.saleAmount === null || -read.usdcChange !== s.saleAmount)
+      return "it did not spend exactly the sale's USDC";
+    if (s.issuedSwap && read.received < s.issuedSwap.minOut) return "it paid less than the quote's least";
+    if (s.saleSlot === null || read.slot == null || read.slot <= s.saleSlot)
+      return "it did not land after the sale";
+    return undefined;
+  }
+
+  async function loadApp(id: unknown): Promise<AppLoaded | undefined> {
+    const found = await load(id);
+    return isApp(found) ? found : undefined;
   }
 
   /** A session this request has just written, read back. */
   async function reload(id: string): Promise<Loaded> {
     const found = await load(id);
     if (!found) throw new Error(`checkout session ${id} is gone after a write`);
+    return found;
+  }
+  async function reloadApp(id: string): Promise<AppLoaded> {
+    const found = await reload(id);
+    if (!isApp(found)) throw new Error(`checkout session ${id} is not an App's`);
     return found;
   }
 
@@ -194,14 +357,14 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           : undefined,
       card: paid && purchase.card ? purchase.card : undefined,
       sale: saleOf(s),
-      salePending: s.pendingSale && !s.ended ? s.pendingSale : undefined,
-      continuedIn: s.continuedIn ?? undefined,
+      salePending: s.pendingSale && !s.ended ? s.pendingSale.signature : undefined,
+      continuedIn: (s.kind === "app" && s.continuedIn) || undefined,
       swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : undefined,
     };
   }
 
   /** What the window may know: no app reference, nothing an app's server alone should read. */
-  function windowView(loaded: Loaded): WindowSession {
+  function windowView(loaded: AppLoaded): WindowSession {
     const { s, app, state } = loaded;
     return {
       id: s.id,
@@ -219,8 +382,37 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     };
   }
 
+  /** What Ana's screen and her recovery list read of her own checkout: never its secret. */
+  function publicView(loaded: Loaded & { s: PublicSession }): PublicSessionView {
+    const { s, state, purchase } = loaded;
+    const confirming =
+      state === "opened" && purchase?.packType && !replaceable(purchase)
+        ? { confirming: { code: purchase.packType } }
+        : {};
+    const { wallet: _paidBy, continuedIn: _never, ...paid } = paidPart(loaded);
+    return {
+      id: s.id,
+      kind: "public",
+      state,
+      destination: s.depositToken,
+      wallet: s.wallet,
+      source: s.source,
+      packs: s.packs,
+      ...paid,
+      ...confirming,
+      ...(s.pendingSwap ? { swapPending: s.pendingSwap.signature } : {}),
+      ...(s.unverifiedSwap ? { swapUnverified: true as const } : {}),
+      ...(s.usdcKeptAt !== null ? { usdcKept: true as const } : {}),
+    };
+  }
+
+  const viewOf = (loaded: Loaded) =>
+    loaded.s.kind === "public"
+      ? publicView(loaded as Loaded & { s: PublicSession })
+      : windowView(loaded as AppLoaded);
+
   /** What the app's server reads with its key. Versioned: fields are added, never renamed. */
-  function receipt({ s, state, purchase }: Loaded) {
+  function receipt({ s, state, purchase }: AppLoaded) {
     const paid = paidFor(purchase) ? purchase : undefined;
     const sale = saleOf(s);
     return {
@@ -256,7 +448,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     s: StoredSession,
     purchase: CheckoutPurchase,
     signature: string,
-  ): Promise<Refusal | { amount: bigint } | { pending: true }> {
+  ): Promise<Refusal | { amount: bigint; slot: bigint | null } | { pending: true }> {
     const card = purchase.card?.address;
     if (!card) return NOT_REVEALED;
     const read = await deps.readSale(signature);
@@ -268,18 +460,36 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         "SALE_NOT_THIS_WALLET",
         "This sale was not signed by the wallet that bought the pack.",
       );
-    if (!read.instructions.some((ix) => CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card)))
+    if (
+      !read.instructions.some((ix) =>
+        ix.program === BUBBLEGUM_PROGRAM_ADDRESS
+          ? ix.compressedCard === card &&
+            ix.accounts[3] === purchase.wallet &&
+            !!ix.accounts[5] &&
+            ix.accounts[5] !== purchase.wallet
+          : CARD_PROGRAMS.includes(ix.program) && ix.accounts.includes(card),
+      )
+    )
       return refusal(400, "SALE_NOT_THIS_CARD", "This transaction does not move this checkout's Card.");
     const amount = read.usdcChange[purchase.wallet] ?? 0n;
     if (amount <= 0n) return refusal(400, "SALE_PAID_NOTHING", "This sale paid the wallet no USDC.");
     const payers = Object.entries(read.usdcChange).filter(
       ([owner, change]) => change < 0n && owner !== purchase.wallet,
     );
-    if (payers.length === 0 || payers.some(([owner]) => !deps.buybackPayers.includes(owner)))
+    if (
+      payers.some(([owner]) => !deps.buybackPayers.includes(owner) || !read.signers.includes(owner)) ||
+      payers.reduce((paid, [, change]) => paid - change, 0n) < amount
+    )
       return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only Collector Crypt's buyback may pay for this sale.");
-    if (read.blockTime !== null && read.blockTime < s.createdAt / 1000 - CLOCK_SLACK_SECS)
+    if (read.blockTime === null)
+      return refusal(
+        400,
+        "SALE_UNDATED",
+        "This sale has no time on chain, so it cannot be placed after the checkout opened.",
+      );
+    if (read.blockTime < s.createdAt / 1000 - CLOCK_SLACK_SECS)
       return refusal(400, "SALE_BEFORE_SESSION", "This sale happened before the checkout opened.");
-    return { amount };
+    return { amount, slot: read.slot ?? null };
   }
 
   async function open(request: Request) {
@@ -289,6 +499,17 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (deps.buybackPayers.length === 0) return refuse(CHECKOUT_OFF);
     const body = await readJson(request);
     if (!body) return refuse(refusal(400, "BAD_REQUEST", "The request is not JSON."));
+    if ("destination" in body || "wallet" in body) {
+      if ("app" in body || "returnUrl" in body || request.headers.has("authorization"))
+        return refuse(
+          refusal(
+            400,
+            "MIXED",
+            "A checkout is opened by an App with its key, or by a wallet for a token: not both.",
+          ),
+        );
+      return openPublic(body);
+    }
     const app = typeof body.app === "string" ? appOf(body.app) : undefined;
     if (!app) return refuse(refusal(404, "UNKNOWN_APP", "No app is registered with this id."));
     const key = bearer(request);
@@ -310,59 +531,263 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       },
       now(),
     );
-    return json(201, { session: windowView(await reload(s.id)) });
+    return json(201, { session: windowView(await reloadApp(s.id)) });
   }
 
-  async function reportSold(id: string, signature: unknown): Promise<Response> {
+  /** Ana's own checkout for a token: her wallet, the token and the Packs offered for it now are fixed at opening. */
+  async function openPublic(body: Record<string, unknown>): Promise<Response> {
+    if (!deps.tokenPacks) return refuse(CHECKOUT_OFF);
+    const { destination, wallet } = body;
+    if (destination !== null && (typeof destination !== "string" || !WALLET.test(destination)))
+      return refuse(refusal(400, "BAD_DESTINATION", "destination must be a token's mint, or null for USDC."));
+    if (typeof wallet !== "string" || !WALLET.test(wallet)) return refuse(BAD_WALLET);
+    if (destination === WSOL_MINT)
+      return refuse(
+        refusal(400, "SOL_NOT_OFFERED", "SOL is not offered as a destination yet: pick USDC or a token."),
+      );
+    const source = body.source ?? "direct";
+    // A page or its button opens a session through the page, which names its own token and Packs.
+    if (source !== "direct") return refuse(refusal(400, "BAD_SOURCE", "Only a direct checkout opens here."));
+    const token = destination === mint ? null : destination;
+    let packs: string[];
+    try {
+      packs = await deps.tokenPacks(token);
+    } catch {
+      return refuse(PRICES_OFF);
+    }
+    if (packs.length === 0)
+      return refuse(refusal(409, "NO_PACKS", "No Pack can be bought for this token right now."));
+    const secret = randomBytes(32).toString("hex");
+    const s = store.openPublic(
+      { id: deps.newId(), wallet, destination: token, source, packs, secretHash: sha256(secret) },
+      now(),
+    );
+    const loaded = await load(s.id);
+    if (!loaded) throw new Error(`checkout session ${s.id} is gone after a write`);
+    return json(201, { session: viewOf(loaded), secret });
+  }
+
+  /** A wallet's own checkouts that hold a paid Pack and wait for a step: the way back on another device. */
+  async function ofWallet(request: Request): Promise<Response> {
+    const wallet = new URL(request.url).searchParams.get("wallet") ?? "";
+    if (!WALLET.test(wallet)) return refuse(BAD_WALLET);
+    const sessions: PublicSessionView[] = [];
+    for (const s of store.publicOf(wallet)) {
+      if (sessions.length === RECOVERY_LIST) break;
+      const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+      if (purchase?.wallet !== wallet) continue;
+      const state = stateOf(s, purchase);
+      const waitsForSwap =
+        state === "sold" &&
+        s.depositToken !== null &&
+        !s.swap &&
+        !s.unverifiedSwap &&
+        s.usdcKeptAt === null &&
+        deps.swaps !== undefined;
+      const paying = purchase.payment === "accepted";
+      if (state !== "paid" && state !== "revealed" && !paying && !waitsForSwap) continue;
+      sessions.push(publicView({ s, purchase, state }));
+    }
+    return json(200, { sessions });
+  }
+
+  type Swappable = Loaded & {
+    s: PublicSession & { saleAmount: bigint; depositToken: string };
+    swaps: CheckoutSwaps;
+    chain: ChainAttempts;
+  };
+
+  /** The sold checkout a swap is asked of: the Player's own, with its secret, sold, with a token to swap into and none swapped. */
+  async function swappable(id: string, secret: unknown): Promise<Swappable | Response> {
+    const found = await load(id);
+    if (found?.s.kind !== "public") return refuse(NOT_FOUND);
+    const s = found.s;
+    if (!secretMatches(s, secret)) return refuse(WRONG_SECRET);
+    if (found.state !== "sold" || s.saleAmount === null) return refuse(NOT_SOLD);
+    if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
+    const { swaps, chain } = deps;
+    if (!swaps || !chain)
+      return refuse(
+        refusal(409, "SWAPS_OFF", "Swaps do not run on this network: the USDC stays in the wallet."),
+      );
+    if (s.swap) return refuse(SWAPPED);
+    if (s.unverifiedSwap)
+      return refuse(
+        refusal(409, "SWAP_UNVERIFIED", "A swap of this sale landed and is being checked by Kasor."),
+      );
+    const { saleAmount, depositToken } = s;
+    return { ...found, s: { ...s, saleAmount, depositToken }, swaps, chain };
+  }
+
+  async function swapQuote(id: string, secret: unknown): Promise<Response> {
+    const found = await swappable(id, secret);
+    if (found instanceof Response) return found;
+    const { s, swaps, chain } = found;
+    if (s.pendingSwap) return refuse(SWAP_PENDING);
+    const usdc = s.saleAmount;
+    // The token must still be one Kasor sells Packs for: a token that lost its market is not bought with the sale.
+    let offered: string[];
+    try {
+      offered = deps.tokenPacks ? await deps.tokenPacks(s.depositToken) : [];
+    } catch {
+      return refuse(PRICES_OFF);
+    }
+    if (offered.length === 0)
+      return refuse(
+        refusal(
+          409,
+          "TOKEN_NOT_ELIGIBLE",
+          "This token can't be bought right now: the sale's USDC stays in the wallet.",
+        ),
+      );
+    let issued: Awaited<ReturnType<CheckoutSwaps["issue"]>>;
+    try {
+      issued = await swaps.issue({ wallet: s.wallet, mint: s.depositToken, usdc });
+    } catch (error) {
+      return refuse(error instanceof SwapRefused ? refusal(503, "NO_SWAP", error.message) : NO_SWAP);
+    }
+    const messageHash = messageHashOf(issued.transaction);
+    if (!messageHash) return refuse(NO_SWAP);
+    const terms = {
+      messageHash,
+      validUntil: issued.validUntil,
+      inAmount: usdc,
+      minOut: issued.minOut,
+      issuedAt: now(),
+    };
+    if (!store.issueSwap(s, terms, now())) return swapQuote(id, secret);
+    const height = await chain.blockHeight().catch(() => undefined);
+    return json(200, {
+      transaction: Buffer.from(issued.transaction).toString("base64"),
+      quote: {
+        inAmount: usdc.toString(),
+        outAmount: issued.outAmount.toString(),
+        minOut: issued.minOut.toString(),
+        validUntil: issued.validUntil.toString(),
+        impact: issued.impact,
+        ...(height === undefined ? {} : { validForSecs: secondsOfBlocks(issued.validUntil - height) }),
+      },
+      session: viewOf(await reload(id)),
+    });
+  }
+
+  /** Ana's signed swap: only the message Kasor issued, signed by her wallet, kept before it is sent. */
+  async function sendSwap(id: string, secret: unknown, signed: unknown): Promise<Response> {
+    if (typeof signed !== "string" || signed.length > MAX_BODY_BYTES)
+      return refuse(refusal(400, "BAD_REQUEST", "signedTransaction must be the signed swap, in base64."));
+    const found = await swappable(id, secret);
+    if (found instanceof Response) return found;
+    const { s, swaps, chain } = found;
+    const bytes = new Uint8Array(Buffer.from(signed, "base64"));
+    const proof = await signedByWallet(bytes, s.wallet);
+    if (!proof)
+      return refuse(refusal(400, "NOT_SIGNED", "The swap is not signed by this checkout's wallet."));
+    if (s.pendingSwap?.signature === proof.signature)
+      return json(202, { code: "SWAP_SENT", session: viewOf(found) });
+    if (s.pendingSwap) return refuse(SWAP_PENDING);
+    const issued = s.issuedSwap;
+    if (!issued || issued.messageHash !== proof.messageHash)
+      return refuse(
+        refusal(
+          400,
+          "SWAP_NOT_ISSUED",
+          "This is not the swap Kasor issued for this sale. Ask for a fresh quote.",
+        ),
+      );
+    let height: bigint;
+    try {
+      height = await chain.blockHeight();
+    } catch {
+      return refuse(
+        refusal(503, "CHAIN_UNREACHABLE", "The chain can't be read right now. Try again in a moment."),
+      );
+    }
+    if (height > issued.validUntil)
+      return refuse(refusal(409, "SWAP_EXPIRED", "This quote has expired. Ask for a fresh one."));
+    if (store.signatureUsed(proof.signature))
+      return refuse(refusal(409, "SWAP_USED", "This transaction is another checkout's."));
+    const attempt = { signature: proof.signature, validUntil: issued.validUntil, bytes: signed };
+    if (!store.swapSent(s, attempt, now())) return sendSwap(id, secret, signed);
+    await swaps.send(bytes).catch(() => undefined);
+    // Drawn from the stored row: a read through `load` would settle the swap, and send it again, at once.
+    return json(202, { code: "SWAP_SENT", session: viewOf({ ...found, s: store.get(id) as PublicSession }) });
+  }
+
+  async function reportSold(id: string, signature: unknown, secret: unknown): Promise<Response> {
     if (typeof signature !== "string" || !SIGNATURE.test(signature))
       return refuse(refusal(400, "BAD_REQUEST", "signature must be the sale's transaction signature."));
     const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state, purchase } = found;
-    if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: windowView(found) });
+    // A public checkout is found by its wallet, which anyone can name: a reported sale would hold off Keep.
+    if (s.kind === "public" && !secretMatches(s, secret)) return refuse(WRONG_SECRET);
+    if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: viewOf(found) });
     if (s.ended) return refuse(ENDED);
     if (state !== "revealed" || !purchase) return refuse(NOT_REVEALED);
-    const usedBy = store.bySaleSignature(signature);
-    if (usedBy && usedBy.id !== s.id)
-      return refuse(refusal(409, "SALE_USED", "This sale already ended another checkout."));
+    if (s.kind === "public" && s.pendingSale && s.pendingSale.signature !== signature)
+      return refuse(refusal(409, "SALE_PENDING", "A sale of this Card is on its way."));
+    const used = refusal(409, "SALE_USED", "This transaction already ended another checkout.");
+    if (store.signatureUsed(signature)) return refuse(used);
     const judged = await judgeSale(s, purchase, signature);
+    if ("code" in judged) return refuse(judged);
+    const attempt =
+      "pending" in judged && s.pendingSale?.signature !== signature
+        ? await saleAttempt(signature)
+        : undefined;
+    if (!s.purchaseId || !sameReveal(purchase, await deps.purchaseOf(s.purchaseId)))
+      return refuse(NOT_REVEALED);
     if ("pending" in judged) {
-      if (s.pendingSale !== signature && !store.saleReported(s, signature, now()))
-        return reportSold(id, signature);
+      if (attempt && !store.saleReported(s, attempt, now())) return reportSold(id, signature, secret);
       return json(202, {
         code: "SALE_PENDING",
         error: "The sale is not on chain yet. It is checked again on every read.",
-        session: windowView(await reload(id)),
+        session: viewOf(await reload(id)),
       });
     }
-    if (!("amount" in judged)) return refuse(judged);
-    if (!store.end(s, "sold", now(), { signature, amount: judged.amount })) return reportSold(id, signature);
-    return json(200, { session: windowView(await reload(id)) });
+    if (!store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
+      return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature, secret);
+    return json(200, { session: viewOf(await reload(id)) });
   }
 
-  async function keep(id: string): Promise<Response> {
+  /** Ana keeps her sale's USDC: it is no longer listed as waiting for a swap, and she can still ask for one later. */
+  async function keepUsdc(id: string, secret: unknown): Promise<Response> {
+    const found = await load(id);
+    if (found?.s.kind !== "public") return refuse(NOT_FOUND);
+    const { s } = found;
+    if (!secretMatches(s, secret)) return refuse(WRONG_SECRET);
+    if (found.state !== "sold" || s.saleAmount === null) return refuse(NOT_SOLD);
+    if (s.swap) return refuse(SWAPPED);
+    if (s.pendingSwap) return refuse(SWAP_PENDING);
+    if (s.usdcKeptAt === null && !store.usdcKept(s, now())) return keepUsdc(id, secret);
+    return json(200, { session: viewOf(await reload(id)) });
+  }
+
+  async function keep(id: string, secret: unknown): Promise<Response> {
     const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state } = found;
-    if (s.ended === "kept") return json(200, { session: windowView(found) });
+    // Ana's checkout is found by her wallet, which anyone can name: ending it takes the secret she was handed.
+    if (s.kind === "public" && !secretMatches(s, secret)) return refuse(WRONG_SECRET);
+    if (s.ended === "kept") return json(200, { session: viewOf(found) });
     if (s.ended) return refuse(ENDED);
-    if (s.alwaysSell) return refuse(refusal(409, "KEEP_NOT_OFFERED", "This app always sells the Card."));
+    if (s.kind === "app" && s.alwaysSell)
+      return refuse(refusal(409, "KEEP_NOT_OFFERED", "This app always sells the Card."));
     if (state !== "revealed") return refuse(NOT_REVEALED);
     if (s.pendingSale) return refuse(refusal(409, "SALE_PENDING", "A sale of this Card is on its way."));
-    if (!store.end(s, "kept", now())) return keep(id);
-    return json(200, { session: windowView(await reload(id)) });
+    if (!store.end(s, "kept", now())) return keep(id, secret);
+    return json(200, { session: viewOf(await reload(id)) });
   }
 
   async function waiting(id: string, request: Request): Promise<Response> {
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     const wallet = new URL(request.url).searchParams.get("wallet") ?? "";
     if (!WALLET.test(wallet)) return refuse(refusal(400, "BAD_REQUEST", "wallet is required."));
     const list = [];
     for (const earlier of store.unfinished(found.app.id, now() - WAITING_FOR_MS)) {
       if (earlier.id === id) continue;
-      const loaded = await load(earlier.id);
-      if (!loaded || loaded.purchase?.wallet !== wallet) continue;
+      const loaded = await loadApp(earlier.id);
+      if (!loaded || loaded.app.id !== found.app.id || loaded.purchase?.wallet !== wallet) continue;
       if (loaded.state !== "paid" && loaded.state !== "revealed") continue;
       list.push({ id: earlier.id, state: loaded.state, card: loaded.purchase.card ?? undefined });
     }
@@ -370,9 +795,9 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   }
 
   async function continueInto(id: string, into: unknown): Promise<Response> {
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
-    const target = await load(into);
+    const target = await loadApp(into);
     const notWaiting = refusal(409, "NOT_WAITING", "That checkout has no paid pack waiting in this app.");
     if (!target || target.app.id !== found.app.id || target.s.id === id) return refuse(notWaiting);
     if (target.state !== "paid" && target.state !== "revealed") return refuse(notWaiting);
@@ -381,9 +806,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (found.purchase?.payment === "accepted" || paidFor(found.purchase))
       return refuse(refusal(409, "SESSION_PAID", "This checkout has its own pack."));
     if (!store.continuedIn(found.s, target.s.id, now())) return continueInto(id, into);
-    return json(200, { session: windowView(await reload(id)) });
+    return json(200, { session: windowView(await reloadApp(id)) });
   }
 
+  /** An amount of USDC in the session's token: the App's deposit token, or the token a Player's own checkout buys. */
   async function depositToken(id: string, request: Request): Promise<Response> {
     const found = await load(id);
     if (!found) return refuse(NOT_FOUND);
@@ -409,15 +835,18 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   async function reportSwap(id: string, signature: unknown): Promise<Response> {
     if (typeof signature !== "string" || !SIGNATURE.test(signature))
       return refuse(refusal(400, "BAD_REQUEST", "signature must be the swap's transaction signature."));
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     const { s, state, purchase } = found;
     if (s.swap?.signature === signature) return json(200, { session: windowView(found) });
-    if (s.swap) return refuse(refusal(409, "SWAPPED", "This checkout's sale was swapped already."));
+    if (s.swap) return refuse(SWAPPED);
     if (state !== "sold" || !purchase || s.saleAmount === null || s.endedAt === null) return refuse(NOT_SOLD);
     if (!s.depositToken) return refuse(NO_DEPOSIT_TOKEN);
-    if (store.bySwapSignature(signature))
-      return refuse(refusal(409, "SWAP_USED", "This swap is another checkout's."));
+    // A session whose swap the server issued settles it from that swap alone.
+    if (s.issuedSwap || s.pendingSwap || s.unverifiedSwap)
+      return refuse(refusal(409, "SWAP_ISSUED", "This checkout's swap is the one Kasor issued."));
+    const used = refusal(409, "SWAP_USED", "This transaction is another checkout's.");
+    if (store.signatureUsed(signature)) return refuse(used);
     const read = await deps.readSwap(signature, { wallet: purchase.wallet, mint: s.depositToken });
     if (!read)
       return json(202, {
@@ -437,9 +866,12 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return no("SWAP_UNDATED", "This swap has no time on chain, so it cannot be placed after the sale.");
     if (read.blockTime < s.endedAt / 1000 - CLOCK_SLACK_SECS)
       return no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold.");
+    if (s.saleSlot !== null && (read.slot == null || read.slot <= s.saleSlot))
+      return no("SWAP_BEFORE_SALE", "This swap happened before the Card was sold.");
     const swap = { signature, mint: s.depositToken, amount: read.received, decimals: read.decimals };
-    if (!store.swapped(s, swap, now())) return reportSwap(id, signature);
-    return json(200, { session: windowView(await reload(id)) });
+    if (!store.swapped(s, swap, now()))
+      return store.signatureUsed(signature) ? refuse(used) : reportSwap(id, signature);
+    return json(200, { session: windowView(await reloadApp(id)) });
   }
 
   /** The paid rips of one app, or of every app, newest first: each with its pack, its Pack Fee and the app's share. */
@@ -479,10 +911,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { app: app.id, rips: list, share: share.toString(), decimals: USDC_DECIMALS });
   }
 
-  async function forApp(id: string, request: Request): Promise<Loaded | Response> {
+  async function forApp(id: string, request: Request): Promise<AppLoaded | Response> {
     const key = bearer(request);
     if (!key) return refuse(WRONG_KEY);
-    const found = await load(id);
+    const found = await loadApp(id);
     if (!found) return refuse(NOT_FOUND);
     // Another app's key is refused as a wrong one: it learns nothing about whose session this is.
     if (!keyMatches(found.app, key)) return refuse(WRONG_KEY);
@@ -501,30 +933,75 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         receipt: receipt(found),
       });
     if (!store.claim(found.s, now())) return claim(id, request);
-    return json(200, { receipt: receipt(await reload(id)) });
+    return json(200, { receipt: receipt(await reloadApp(id)) });
   }
 
-  /** Asked by the pack route before it reserves a pack for a checkout window: nothing is reserved when it refuses. */
-  async function beforeReserve(id: unknown, packType: unknown): Promise<Refusal | undefined> {
+  /** Asked by the pack route before it reserves a pack for a checkout: nothing is reserved when it refuses. */
+  async function beforeReserve(
+    id: unknown,
+    packType: unknown,
+    wallet: unknown,
+  ): Promise<Refusal | undefined> {
     const found = await load(id);
     if (!found) return NOT_FOUND;
-    if (found.s.ended) return ENDED;
-    if (typeof packType !== "string" || !found.s.packs.includes(packType))
-      return refusal(400, "PACK_NOT_OFFERED", "This app does not offer this pack.");
-    if (found.purchase?.payment === "accepted")
+    const { s, purchase } = found;
+    if (s.ended) return ENDED;
+    if (s.kind === "public" && wallet !== s.wallet)
+      return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const refused = await checkOffer(s, packType);
+    if (refused) return refused;
+    if (purchase?.payment === "accepted")
       return refusal(409, "SESSION_PAYING", "This checkout's payment is on its way.");
-    if (paidFor(found.purchase))
-      return refusal(409, "SESSION_PAID", "This checkout's pack is already paid for.");
+    if (paidFor(purchase)) return refusal(409, "SESSION_PAID", "This checkout's pack is already paid for.");
     return undefined;
   }
 
-  /** Records the purchase the pack route just reserved as this session's pack. */
-  async function bindPurchase(id: string, purchaseId: string): Promise<Refusal | undefined> {
-    const s = store.get(id);
+  /** An App's Packs are its own; a token's are read again, as a Pack may have stopped being offered for it. */
+  async function checkOffer(s: StoredSession, pack: unknown): Promise<Refusal | undefined> {
+    const unavailable = refusal(400, "PACK_NOT_OFFERED", "This checkout does not offer this pack.");
+    if (typeof pack !== "string" || !s.packs.includes(pack)) return unavailable;
+    if (s.kind === "app") return undefined;
+    try {
+      return (await deps.tokenPacks?.(s.depositToken))?.includes(pack) ? undefined : unavailable;
+    } catch {
+      return PRICES_OFF;
+    }
+  }
+
+  /**
+   * Records the purchase the pack route reserved as this session's pack. A purchase this request did not create (a
+   * replayed attempt) is taken only if it is already the session's. The session keeps one live purchase: it takes a
+   * new one only in place of one that can no longer be paid.
+   */
+  async function bindPurchase(
+    id: string,
+    purchaseId: string,
+    created: boolean,
+    packType: unknown,
+  ): Promise<Refusal | undefined> {
+    const s = ID.test(id) ? store.get(id) : undefined;
     if (!s) return NOT_FOUND;
-    return store.bind(s, purchaseId, PACK_FEE_BPS, now())
+    const purchase = await deps.purchaseOf(purchaseId);
+    // A replayed attempt answers with the pack first asked for, which need not be the one asked for now.
+    if (!purchase || purchase.packType !== packType)
+      return refusal(409, "NOT_THIS_PACK", "This reservation is for another pack.");
+    if (s.purchaseId === purchaseId) return undefined;
+    if (!created)
+      return refusal(409, "NOT_THIS_CHECKOUT", "This reservation was not made for this checkout.");
+    if (s.kind === "public" && purchase.wallet !== s.wallet)
+      return refusal(403, "NOT_THIS_WALLET", "This checkout was opened for another wallet.");
+    const refused = await checkOffer(s, packType);
+    if (refused) return refused;
+    const held = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+    if (!replaceable(held))
+      return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
+    if (store.bind(s, purchaseId, s.kind === "app" ? PACK_FEE_BPS : null, now())) return undefined;
+    const current = store.get(id);
+    if (current && current.revision !== s.revision && current.purchaseId !== purchaseId)
+      return bindPurchase(id, purchaseId, created, packType);
+    return current?.purchaseId === purchaseId
       ? undefined
-      : refusal(409, "SESSION_CHANGED", "This checkout changed meanwhile. Try again.");
+      : refusal(409, "NOT_THIS_CHECKOUT", "This reservation belongs to another checkout.");
   }
 
   return {
@@ -541,12 +1018,16 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return refuse(refusal(404, "NOT_FOUND", "Not found."));
       const [id, action] = [parts[3], parts[4]];
       const get = request.method === "GET";
-      if (!id) return request.method === "POST" ? open(request) : refuse(refusal(405, "METHOD", "Use POST."));
+      if (!id) {
+        if (request.method === "POST") return open(request);
+        if (get) return limited(readLimit, request) ?? ofWallet(request);
+        return refuse(refusal(405, "METHOD", "Use POST."));
+      }
       const tooMany = limited(get ? readLimit : changeLimit, request);
       if (tooMany) return tooMany;
       if (get && !action) {
         const found = await load(id);
-        return found ? json(200, { session: windowView(found) }) : refuse(NOT_FOUND);
+        return found ? json(200, { session: viewOf(found) }) : refuse(NOT_FOUND);
       }
       if (get && action === "waiting") return waiting(id, request);
       if (get && action === "deposit-token") return depositToken(id, request);
@@ -555,8 +1036,17 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         return found instanceof Response ? found : json(200, { receipt: receipt(found) });
       }
       if (request.method === "POST") {
-        if (action === "sold") return reportSold(id, (await readJson(request))?.signature);
-        if (action === "keep") return keep(id);
+        if (action === "sold") {
+          const body = await readJson(request);
+          return reportSold(id, body?.signature, body?.secret);
+        }
+        if (action === "keep") return keep(id, (await readJson(request))?.secret);
+        if (action === "keep-usdc") return keepUsdc(id, (await readJson(request))?.secret);
+        if (action === "swap-quote") return swapQuote(id, (await readJson(request))?.secret);
+        if (action === "swap") {
+          const body = await readJson(request);
+          return sendSwap(id, body?.secret, body?.signedTransaction);
+        }
         if (action === "swapped") return reportSwap(id, (await readJson(request))?.signature);
         if (action === "continue") return continueInto(id, (await readJson(request))?.into);
         if (action === "claim") return claim(id, request);

@@ -86,7 +86,8 @@ export type PurchaseView = {
   fundedBy?: FundedBy;
 };
 
-export type Reply = { status: number; body: unknown };
+/** `replayed` marks the answer to an attempt reserved before: the purchase is an earlier request's, never sent to the browser. */
+export type Reply = { status: number; body: unknown; replayed?: true };
 export type PurchaseService = ReturnType<typeof createPurchaseService>;
 
 const FORWARD_AT = [0, 2000, 5000, 10_000, 20_000, 40_000, 60_000];
@@ -302,6 +303,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (fundedBy) store.fund(reserved.purchase.id, fundedBy, now());
     if (reserved.kind === "same") {
       return {
+        replayed: true,
         status: 200,
         body: { transaction: reserved.purchase.unsignedTx, purchase: view(reserved.purchase, true) },
       };

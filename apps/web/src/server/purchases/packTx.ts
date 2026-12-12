@@ -30,7 +30,9 @@ export type PackCheck = PackMessage | { ok: false; reason: string };
 
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
-const MEMO_OPEN = /^(cc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):open$/;
+/** A pack's memo: its id, `:open`, and since December 2026 on devnet a version and a hash (`:open:v22142:cd6d…`). */
+const MEMO_OPEN =
+  /^(cc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):open(?::v\d+:[0-9a-f]+)?$/;
 const TRANSFER_CHECKED = 12;
 const USDC_DECIMALS = 6;
 const ED25519_SPKI = Buffer.from("302a300506032b6570032100", "hex");
@@ -124,7 +126,7 @@ export async function checkPackMessage(
 
   const memoText = Buffer.from(memoIx?.data ?? new Uint8Array()).toString("utf8");
   const memo = MEMO_OPEN.exec(memoText)?.[1];
-  if (!memo) return no("the memo is not a pack memo ending in :open");
+  if (!memo) return no("the memo is not a pack memo: an id, :open, and at most a version");
 
   const data = transferIx?.data ?? new Uint8Array();
   if (data.length !== 10 || data[0] !== TRANSFER_CHECKED) return no("the transfer is not a transferChecked");

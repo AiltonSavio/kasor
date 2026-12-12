@@ -255,10 +255,10 @@ const delivered = { address: CARD, name: "Pikachu PSA 9", imageUrl: "https://img
 
 /** What the pack route does around Kasor's own reservation when the rip comes from a checkout window. */
 const reserve = async (session: string, packType: string, purchaseId: string, purchase = paidPurchase()) => {
-  const refused = await routes.beforeReserve(session, packType);
+  const refused = await routes.beforeReserve(session, packType, purchase.wallet);
   if (refused) return refused;
   w.purchases.set(purchaseId, { ...purchase, payment: "unsigned", packType });
-  return routes.bindPurchase(session, purchaseId);
+  return routes.bindPurchase(session, purchaseId, true, packType);
 };
 
 describe("paying for the pack", () => {
@@ -302,7 +302,9 @@ describe("paying for the pack", () => {
   });
 
   it("refuses an unknown session", async () => {
-    expect(await routes.beforeReserve("f".repeat(32), "pokemon_25")).toMatchObject({ code: "NOT_FOUND" });
+    expect(await routes.beforeReserve("f".repeat(32), "pokemon_25", ANA)).toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 });
 
@@ -359,6 +361,8 @@ describe("selling the Card", () => {
         "SALE_NOT_FROM_BUYBACK",
       ],
       ["before the session", sale({ blockTime: T0 / 1000 - 3600 }), "SALE_BEFORE_SESSION"],
+      ["without a time on chain", sale({ blockTime: null }), "SALE_UNDATED"],
+      ["paid by the buyback but not signed by it", sale({ signers: [ANA] }), "SALE_NOT_FROM_BUYBACK"],
     ];
     const id = await revealedSession();
     for (const [what, read, code] of cases) {
@@ -391,6 +395,14 @@ describe("selling the Card", () => {
       state: "sold",
       sale: { signature: SALE_1, amount: "31000000" },
     });
+  });
+
+  it("forgets a reported sale the chain refused, so the Player may keep the Card", async () => {
+    const id = await revealedSession();
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+    w.sales.set(SALE_1, sale({ failed: true }));
+    expect((await call("GET", `/api/checkout/sessions/${id}`)).body.session.salePending).toBeUndefined();
+    expect((await call("POST", `/api/checkout/sessions/${id}/keep`, {})).body.session.state).toBe("kept");
   });
 
   it("counts one sale for one session only", async () => {
@@ -817,6 +829,25 @@ describe("swapping the sale into the deposit token", () => {
       expect(await report(id)).toMatchObject({ status: 400, body: { code } });
     }
     expect((await call("GET", `/api/checkout/sessions/${id}`)).body.session.swap).toBeUndefined();
+  });
+
+  it("places a swap after the sale by slot when the sale's slot is known", async () => {
+    const id = await revealedSession();
+    w.sales.set(SALE_1, sale({ slot: 500n }));
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+    w.swaps.set(SWAP_1, swap({ slot: 500n }));
+    expect(await report(id)).toMatchObject({ status: 400, body: { code: "SWAP_BEFORE_SALE" } });
+    w.swaps.set(SWAP_1, swap({ slot: 501n }));
+    expect(await report(id)).toMatchObject({ status: 200 });
+  });
+
+  it("refuses as a swap a transaction that is another checkout's sale", async () => {
+    const id = await soldSession();
+    const other = await revealedSession("ben-perps", "p2");
+    w.sales.set(SALE_2, sale());
+    await call("POST", `/api/checkout/sessions/${other}/sold`, { signature: SALE_2 });
+    w.swaps.set(SALE_2, swap());
+    expect(await report(id, SALE_2)).toMatchObject({ status: 409, body: { code: "SWAP_USED" } });
   });
 
   it("keeps an amount above the largest signed 64-bit integer, as a token's base units can be", async () => {

@@ -14,6 +14,8 @@ export type PackSide = {
   typical: number;
   average: number;
   worst: number;
+  /** The top pull's share back. Absent from a side read before it was kept. */
+  best?: number;
   cards: number;
 };
 
@@ -50,6 +52,7 @@ export function packSide(pack: Stated, values: Partial<Record<TierKey, number[]>
     typical: fourFigures(middle?.ratio ?? 0),
     average: pulls.reduce((sum, p) => sum + p.ratio * p.weight, 0) / total,
     worst: fourFigures(sorted[0]?.ratio ?? 0),
+    best: fourFigures(sorted[sorted.length - 1]?.ratio ?? 0),
     cards: pulls.length,
   };
 }

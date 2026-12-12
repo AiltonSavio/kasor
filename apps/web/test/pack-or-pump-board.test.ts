@@ -57,6 +57,14 @@ describe("boardView: what the screen is told", () => {
   });
 
   it("still tells the pack side when there are too few coins", () => {
-    expect(boardView(file(NOW, 29), NOW)).toEqual({ state: "unavailable", packs: { pokemon_25: SIDE } });
+    expect(boardView(file(NOW, 29), NOW)).toEqual({
+      state: "unavailable",
+      packs: { pokemon_25: SIDE },
+      packsReadAtSec: NOW,
+    });
+  });
+
+  it("tells when the packs were read, so a pull's figure can carry its date", () => {
+    expect(boardView(file(NOW - 3600), NOW)).toMatchObject({ state: "loaded", packsReadAtSec: NOW - 3600 });
   });
 });

@@ -15,9 +15,17 @@ export const PREDICTIONS = "/predictions";
 export const POSITIONS = `${PREDICTIONS}/positions`;
 export const marketPath = (market: string) => `${PREDICTIONS}/${encodeURIComponent(market)}`;
 export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
+export const TOKENS = "/tokens";
+/** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
+export const tokenPath = (mint: string) => `${TOKENS}/${encodeURIComponent(mint)}`;
+/** Buying one Pack for a token: the checkout's session rides in `?session=` once it is opened. */
+export const tokenBuyPath = (mint: string, code: string) =>
+  `${tokenPath(mint)}/buy/${encodeURIComponent(code)}`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
-export const packOrPumpPath = (code: string) => `/packs/${encodeURIComponent(code)}/pack-or-pump`;
+/** Pack or Pump on a pack, against this week's launches or, with `coin`, one coin. */
+export const packOrPumpPath = (code: string, coin?: string) =>
+  `/packs/${encodeURIComponent(code)}/pack-or-pump${coin ? `?coin=${encodeURIComponent(coin)}` : ""}`;
 export const splitPath = (split: string) => `/splits/${encodeURIComponent(split)}`;
 export const betPath = (bet: { card: string; loanNumber: bigint }) =>
   `/bets/${encodeURIComponent(bet.card)}/${bet.loanNumber}`;
@@ -40,6 +48,9 @@ export type Route =
   | { name: "predictions" }
   | { name: "positions" }
   | { name: "market"; market: string }
+  | { name: "tokens" }
+  | { name: "token"; mint: string }
+  | { name: "token-buy"; mint: string; code: string }
   | { name: "unknown" };
 
 export function parseRoute(path: string): Route {
@@ -64,6 +75,10 @@ export function parseRoute(path: string): Route {
     return { name: "split-pack", code: second };
   if (first === "packs" && second && third === "pack-or-pump" && parts.length === 3)
     return { name: "pack-or-pump", code: second };
+  if (first === "tokens" && parts.length === 1) return { name: "tokens" };
+  if (first === "tokens" && second && parts.length === 2) return { name: "token", mint: second };
+  if (first === "tokens" && second && third === "buy" && parts[3] && parts.length === 4)
+    return { name: "token-buy", mint: second, code: parts[3] };
   if (first === "splits" && second && parts.length === 2) return { name: "split", split: second };
   if (first === "bets" && second && third && parts.length === 3 && /^\d{1,20}$/.test(third))
     return { name: "bet", card: second, loanNumber: BigInt(third) };

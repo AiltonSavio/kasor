@@ -1,0 +1,253 @@
+/* Ana's own checkout of one Pack for a token: design J1, a steps line over one calm column. */
+.tc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 4px var(--gutter) calc(var(--floor) + 32px);
+}
+
+.tc-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+/* The line runs from the first dot's centre to the last's. */
+.tc-steps::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 12.5%;
+  right: 12.5%;
+  height: 1px;
+  background: var(--line);
+}
+.tc-steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.tc-steps li::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 1px;
+  background: var(--steel);
+}
+.tc-steps li[aria-current="step"] {
+  color: var(--brass-pale);
+  font-weight: 600;
+}
+.tc-steps li[aria-current="step"]::before {
+  width: 11px;
+  height: 11px;
+  margin-top: 0;
+  background: var(--brass-pale);
+}
+
+.tc-head {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+}
+.tc-left {
+  text-align: left;
+}
+.tc-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.1;
+  text-align: center;
+}
+.tc-left .tc-title {
+  text-align: left;
+}
+.tc-title .check-mark {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  color: var(--ground);
+  background: var(--profit);
+}
+.tc-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+}
+.tc-amount {
+  margin: 8px 0 0;
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-pack {
+  position: relative;
+  width: min(200px, 52vw);
+  margin: 4px auto 8px;
+}
+.tc-pack::before {
+  content: "";
+  position: absolute;
+  inset: -18% -40%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(201 165 92 / 0.22), transparent);
+}
+
+.tc-slab {
+  width: min(240px, 62vw);
+  margin: 0 auto;
+}
+.tc-slab img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.tc-slab-empty {
+  aspect-ratio: 5 / 8;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+}
+
+.tc-box {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+}
+.tc-box-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+}
+.tc-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.tc-rows > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.tc-rows dt {
+  flex: 1;
+  color: var(--muted);
+}
+.tc-rows dd {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.tc-rows > div[data-strong] {
+  padding-top: 10px;
+  border-top: 1px solid var(--tile-line);
+  font-size: 18px;
+}
+.tc-rows > div[data-strong] dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* A 44 px tap area that keeps the row's height. */
+.tc-view {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -13px;
+  color: var(--brass-pale);
+  font-size: 14px;
+  text-align: right;
+  text-decoration: none;
+}
+.tc-wallet {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.tc-price {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 8px 0;
+  font-size: 18px;
+}
+.tc-price strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-note,
+.tc-credit {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.tc-credit a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
+  color: inherit;
+  text-decoration: none;
+}
+.tc-credit a::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  background: #8dc63f;
+}
+.tc-text {
+  justify-self: center;
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--brass-pale);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.tc-text:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tc-notice {
+  margin: 0;
+  color: var(--error);
+}
+
+.tc-mint {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

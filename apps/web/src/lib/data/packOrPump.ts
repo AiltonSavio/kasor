@@ -8,7 +8,12 @@ export async function getPackOrPump(): Promise<BoardView> {
   const res = await fetch("/api/pack-or-pump");
   if (!res.ok) throw new Error(`pack or pump answered ${res.status}`);
   const view = (await res.json()) as Partial<BoardView>;
-  if (view.state === "unavailable") return { state: "unavailable", packs: view.packs ?? {} };
+  if (view.state === "unavailable")
+    return {
+      state: "unavailable",
+      packs: view.packs ?? {},
+      ...(typeof view.packsReadAtSec === "number" ? { packsReadAtSec: view.packsReadAtSec } : {}),
+    };
   if ((view.state === "loaded" || view.state === "stale") && view.coin && view.packs)
     return view as BoardView;
   throw new Error("pack or pump answered something else");

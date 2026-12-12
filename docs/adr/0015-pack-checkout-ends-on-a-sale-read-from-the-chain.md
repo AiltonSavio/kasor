@@ -10,7 +10,7 @@ A session is opened, paid or revealed, then sold, kept or abandoned. An opened s
 
 ## What the server checks before a session reads sold
 
-The transaction is finalized and did not fail; Ana's wallet signed it; an instruction of a Card program (Core, Token Metadata or Bubblegum) names the session's Card; Ana's wallet gained USDC; every other account that lost USDC is a buyback payer we list (devnet: Collector Crypt's payer, which co-signs every sale); its block time is not more than two minutes before the session opened; and no other session holds that signature.
+The same proof applies to registered Apps and public token checkouts. The transaction finalized successfully and Ana signed it. A Core or Token Metadata instruction must name the session's Card. For a compressed Card the server derives the Card address from the tree and leaf nonce in Bubblegum’s TransferV2 and checks that Ana transfers it to another owner. The Purchase must still show the same paid Pack, wallet and Card after the chain read. The amount credited is Ana's actual USDC gain. Every owner whose USDC balance fell must be a listed buyback payer and must have signed this transaction. Their combined debit must cover her gain. The transaction must have a block time no earlier than two minutes before the session opened. Its signature can be used only once across sales and swaps.
 
 ## Considered options
 

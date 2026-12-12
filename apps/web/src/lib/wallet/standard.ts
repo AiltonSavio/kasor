@@ -92,6 +92,7 @@ export async function connectStandardWallet(wallet: Wallet, input?: { silent: tr
   return {
     name: wallet.name,
     address: address(account.address),
+    isCurrent: () => wallet.accounts.some((a) => a.address === account.address && a.chains.includes(CHAIN)),
     disconnect: leave ? () => leave.disconnect() : undefined,
     async signTransaction(transaction) {
       const [out] = await wallet.features["solana:signTransaction"].signTransaction({

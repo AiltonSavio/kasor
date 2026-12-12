@@ -8,6 +8,12 @@ import { QueryClient, type QueryKey } from "@tanstack/react-query";
  */
 export const SHOWN_FOR = {
   packs: 60_000,
+  /** Pack or Pump's chips: the server keeps CoinGecko's trending pools ten minutes. */
+  coinTrending: 10 * 60_000,
+  /** One coin's three-day holds over 30 days: the server keeps it an hour, and it moves by the hour. */
+  coinRange: 60 * 60_000,
+  /** Whether the wallet's compared coin can pay a pack: a verdict, which reads prices held a minute. */
+  coinPay: 60_000,
   packPage: 60_000,
   splitPrices: 60_000,
   markets: 5_000,
@@ -53,6 +59,10 @@ export const SHOWN_FOR = {
   buybackWaiting: 2000,
   /** Pack or Pump's board: its job rewrites it every few minutes. */
   packOrPump: 5 * 60_000,
+  /** A token's Packs: the server judges them on prices and routes at most a minute old (`TOKEN_PACK_LIMITS.freshMs`). */
+  tokenPacks: 60_000,
+  /** Tokens found by name: CoinGecko's search, which the server keeps a minute. */
+  tokenFind: 60_000,
 } as const;
 
 /** One client per page in the browser, one per request on the server. */

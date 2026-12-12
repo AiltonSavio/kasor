@@ -52,16 +52,23 @@ export function tokenImage(url: unknown): string | undefined {
   }
 }
 
+/** CoinGecko lists it as a coin (`coingecko_coin_id`), which a copycat token sharing its ticker is not. */
+const listedCoin = (a: Raw): boolean =>
+  typeof a.coingecko_coin_id === "string" && a.coingecko_coin_id.length > 0;
+
 function parseMarket(token: Raw): Market | undefined {
   const a = obj(token.attributes);
   const priceUsd = num(a?.price_usd);
   if (!a || priceUsd === undefined || priceUsd <= 0) return undefined;
   const image = tokenImage(a.image_url);
   const decimals = num(a.decimals);
+  const volume24hUsd = num(obj(a.volume_usd)?.h24);
   return {
-    ...(typeof a.name === "string" ? { name: a.name } : {}),
     symbol: String(a.symbol ?? ""),
+    ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
     priceUsd,
+    ...(volume24hUsd === undefined ? {} : { volume24hUsd }),
+    listed: listedCoin(a),
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,
     ...(image ? { image } : {}),
     ...(decimals !== undefined && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
@@ -94,6 +101,61 @@ function parseSafety(info: unknown, pools: unknown): Safety {
   };
 }
 
+/** A token CoinGecko's pool search found, on any network: `network` is CoinGecko's own id ("solana", "eth", "bsc"). */
+export type FoundToken = {
+  network: string;
+  address: string;
+  name: string;
+  symbol: string;
+  decimals?: number;
+  image?: string;
+  /** The money in the pools the search found it in, as each pool states it: a pool can claim a false amount. */
+  liquidityUsd: number;
+  /** CoinGecko lists it as a coin (`coingecko_coin_id`), which a copycat token sharing its ticker is not. */
+  listed: boolean;
+};
+
+/** The tokens of one page of pool search results whose name or symbol holds the words, deepest first. */
+function parseFound(body: unknown, words: string): FoundToken[] {
+  const tokens = new Map<string, FoundToken>();
+  const included = obj(body)?.included;
+  for (const t of Array.isArray(included) ? included : []) {
+    const token = obj(t);
+    const a = obj(token?.attributes);
+    const id = token?.type === "token" && typeof token.id === "string" ? token.id : undefined;
+    const address = typeof a?.address === "string" ? a.address : undefined;
+    const network =
+      id && address && id.endsWith(`_${address}`) ? id.slice(0, -address.length - 1) : undefined;
+    if (!a || !id || !address || !network) continue;
+    const name = String(a.name ?? "");
+    const symbol = String(a.symbol ?? "");
+    if (!`${name}\n${symbol}`.toLowerCase().includes(words)) continue;
+    const image = tokenImage(a.image_url);
+    const decimals = num(a.decimals);
+    tokens.set(id, {
+      network,
+      address,
+      name: name || symbol,
+      symbol,
+      ...(decimals !== undefined && Number.isInteger(decimals) ? { decimals } : {}),
+      ...(image ? { image } : {}),
+      liquidityUsd: 0,
+      listed: listedCoin(a),
+    });
+  }
+  const pools = obj(body)?.data;
+  for (const p of Array.isArray(pools) ? pools : []) {
+    const pool = obj(p);
+    const reserve = num(obj(pool?.attributes)?.reserve_in_usd) ?? 0;
+    const rel = obj(pool?.relationships);
+    for (const side of ["base_token", "quote_token"]) {
+      const found = tokens.get(String(obj(obj(rel?.[side])?.data)?.id ?? ""));
+      if (found) found.liquidityUsd += reserve;
+    }
+  }
+  return [...tokens.values()].sort((a, b) => b.liquidityUsd - a.liquidityUsd);
+}
+
 export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetch; now?: () => number }) {
   const fetchFn = deps.fetch ?? fetch;
   const now = deps.now ?? Date.now;
@@ -116,36 +178,49 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
   const markets = new Map<string, { at: number; market: Market | undefined }>();
   const safeties = definiteCache<Safety | undefined>(SAFETY_TTL_MS, now);
   const prices = definiteCache<{ usd: number; local: number }>(MARKET_TTL_MS, now);
+  const searches = definiteCache<FoundToken[]>(MARKET_TTL_MS, now);
+
+  async function readMarkets(mints: string[]): Promise<Map<string, Market>> {
+    const fresh = (m: string) => {
+      const hit = markets.get(m);
+      return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
+    };
+    const missing = [...new Set(mints)].filter((m) => !fresh(m));
+    for (let i = 0; i < missing.length; i += MULTI_MAX) {
+      const chunk = missing.slice(i, i + MULTI_MAX);
+      const { body } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
+      const found = new Map<string, Market>();
+      const data = obj(body)?.data;
+      for (const t of Array.isArray(data) ? data : []) {
+        const token = obj(t);
+        const address = obj(token?.attributes)?.address;
+        const market = token && parseMarket(token);
+        if (typeof address === "string" && market) found.set(address, market);
+      }
+      const at = now();
+      if (markets.size >= MARKETS_PRUNE_AT)
+        for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
+      for (const m of chunk) markets.set(m, { at, market: found.get(m) });
+    }
+    const out = new Map<string, Market>();
+    for (const m of mints) {
+      const market = fresh(m)?.market;
+      if (market) out.set(m, market);
+    }
+    return out;
+  }
 
   return {
-    async markets(mints: string[]): Promise<Map<string, Market>> {
-      const fresh = (m: string) => {
-        const hit = markets.get(m);
-        return hit && now() - hit.at < MARKET_TTL_MS ? hit : undefined;
-      };
-      const missing = [...new Set(mints)].filter((m) => !fresh(m));
-      for (let i = 0; i < missing.length; i += MULTI_MAX) {
-        const chunk = missing.slice(i, i + MULTI_MAX);
-        const { body } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
-        const found = new Map<string, Market>();
-        const data = obj(body)?.data;
-        for (const t of Array.isArray(data) ? data : []) {
-          const token = obj(t);
-          const address = obj(token?.attributes)?.address;
-          const market = token && parseMarket(token);
-          if (typeof address === "string" && market) found.set(address, market);
-        }
-        const at = now();
-        if (markets.size >= MARKETS_PRUNE_AT)
-          for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
-        for (const m of chunk) markets.set(m, { at, market: found.get(m) });
-      }
-      const out = new Map<string, Market>();
-      for (const m of mints) {
-        const market = fresh(m)?.market;
-        if (market) out.set(m, market);
-      }
-      return out;
+    /** One read: its body, or `found: false` for CoinGecko's 404. Throws `CoinGeckoUnavailable` when no key is answered. */
+    read: ask,
+
+    markets: readMarkets,
+
+    /** One token's market and when CoinGecko was asked for it: a kept answer is up to `MARKET_TTL_MS` old. */
+    async market(mint: string): Promise<{ market: Market; readAt: number } | undefined> {
+      const market = (await readMarkets([mint])).get(mint);
+      const readAt = markets.get(mint)?.at;
+      return market && readAt !== undefined ? { market, readAt } : undefined;
     },
 
     safety(mint: string): Promise<Safety | undefined> {
@@ -153,6 +228,16 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
         const base = `/onchain/networks/solana/tokens/${mint}`;
         const [info, pools] = await Promise.all([ask(`${base}/info`), ask(`${base}/pools?page=1`)]);
         return info.found ? parseSafety(info.body, pools.body) : undefined;
+      });
+    },
+
+    /** Tokens on any network whose name or ticker holds the words, from the first page of CoinGecko's pool search. */
+    search(query: string): Promise<FoundToken[]> {
+      const words = query.trim().toLowerCase();
+      return searches.get(words, async () => {
+        const q = new URLSearchParams({ query: words, include: "base_token,quote_token", page: "1" });
+        const { body } = await ask(`/onchain/search/pools?${q}`);
+        return parseFound(body, words);
       });
     },
 

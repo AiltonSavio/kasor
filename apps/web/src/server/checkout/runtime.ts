@@ -1,18 +1,28 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
+import { address } from "@solana/kit";
 import { NETWORK, NETWORKS, type Network, serverRpcUrl } from "@/lib/config";
+import { quoteBuy, swapsOn, swapTransaction } from "@/lib/tokenSwap";
 import { type CoinGecko, coinGeckoKeys, createCoinGecko } from "@/server/coingecko";
 import { readDepositQuote } from "@/server/depositQuote";
 import { jsonRpc } from "@/server/purchases/clients";
 import { PACK_TEMPLATES, purchaseStore } from "@/server/purchases/runtime";
-import type { PurchaseStore } from "@/server/purchases/store";
+import { effectiveHold, type PurchaseStore } from "@/server/purchases/store";
+import { USDC_MINT } from "@/server/tokenPack/eligibility";
+import { tokenPackEligibility } from "@/server/tokenPack/runtime";
 import { type CheckoutApp, readAppsFile } from "./apps";
 import { createDemoRoutes } from "./demo";
 import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
-import { type CheckoutPurchase, createCheckoutRoutes } from "./routes";
+import {
+  type ChainAttempts,
+  type CheckoutPurchase,
+  type CheckoutSwaps,
+  createCheckoutRoutes,
+} from "./routes";
 import { saleFromTransaction, swapFromTransaction } from "./sale";
 import { openCheckoutStore } from "./store";
+import { settleAttempt } from "./swapAttempt";
 
 /**
  * Collector Crypt's buyback payer per network: on devnet the gacha's fee payer, which co-signs a held Card's sale and
@@ -51,6 +61,47 @@ function appsFrom(file: string): () => CheckoutApp[] {
   };
 }
 
+type Rpc = ReturnType<typeof jsonRpc>;
+type StatusAnswer = { value: ({ confirmationStatus: string | null; err: unknown } | null)[] };
+
+/** Where a signed sale or swap stands, read through the server's RPC. */
+function chainAttempts(rpc: Rpc): ChainAttempts {
+  return {
+    attempt: (signature, validUntil) =>
+      settleAttempt(signature, validUntil, {
+        status: async (sig) =>
+          (await rpc<StatusAnswer>("getSignatureStatuses", [[sig], { searchTransactionHistory: true }]))
+            .value[0] ?? null,
+        finalizedHeight: async () =>
+          BigInt(await rpc<number>("getBlockHeight", [{ commitment: "finalized" }])),
+      }),
+    blockHeight: async () => BigInt(await rpc<number>("getBlockHeight", [{ commitment: "confirmed" }])),
+  };
+}
+
+/** Jupiter's swap of a sale into its token, sent and read through the server's RPC. */
+function jupiterSwaps(rpc: Rpc): CheckoutSwaps {
+  return {
+    async issue({ wallet, mint, usdc }) {
+      const quote = await quoteBuy({ outputMint: mint, usdc });
+      const built = await swapTransaction(quote, address(wallet));
+      return {
+        transaction: built.transaction,
+        validUntil: built.lastValidBlockHeight,
+        outAmount: quote.outAmount,
+        minOut: quote.receiveMin,
+        impact: quote.impact,
+      };
+    },
+    async send(bytes) {
+      await rpc("sendTransaction", [
+        Buffer.from(bytes).toString("base64"),
+        { encoding: "base64", maxRetries: 0 },
+      ]);
+    },
+  };
+}
+
 /** A purchase as the checkout reads it from the purchase record. */
 function checkoutPurchase(store: PurchaseStore | undefined, id: string): CheckoutPurchase | undefined {
   const p = store?.get(id);
@@ -64,6 +115,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     packType: p.packType,
     price: p.price === null ? null : BigInt(p.price),
     payment: p.payment,
+    hold: effectiveHold(p, Date.now()),
     signature: p.signature,
     card,
   };
@@ -107,6 +159,10 @@ export function checkoutRoutes(
         return (mint, usdc) => readDepositQuote({ mint, usdc }, { coingecko: prices });
       },
       buybackPayers: BUYBACK_PAYERS[NETWORK],
+      swaps: swapsOn(NETWORK) ? jupiterSwaps(rpc) : undefined,
+      chain: chainAttempts(rpc),
+      // Eligibility is judged on mainnet's markets on every network; a USDC checkout is judged as mainnet USDC.
+      tokenPacks: (destination) => tokenPackEligibility.openPacks(destination ?? USDC_MINT),
     });
     slot[KEY] = { routes };
     return { routes };

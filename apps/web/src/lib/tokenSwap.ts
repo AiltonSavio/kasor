@@ -49,6 +49,9 @@ const isQuote = (b: unknown): b is RawQuote => {
   );
 };
 
+/** Jupiter turned the request away: nothing was learned about a route, so try again later. */
+export class SwapBusy extends SwapRefused {}
+
 const NOT_ENOUGH = "You don't hold enough of it to cover the gap.";
 const NO_ROUTE = "No swap route can sell it for USDC right now.";
 const BUSY = "The swap service is busy. Try again in a moment.";
@@ -87,14 +90,14 @@ export async function quoteSwap(
 
   const exact = await ask("ExactOut", input.short);
   if (exact.status === 200 && isQuote(exact.body)) return accept("ExactOut", exact.body);
-  if (turnedAway(exact.status)) throw new SwapRefused(BUSY);
+  if (turnedAway(exact.status)) throw new SwapBusy(BUSY);
   if (input.estimate <= 0n) throw new SwapRefused(NO_ROUTE);
 
   let amount = (input.estimate * (100n + SWAP_RULES.headroomPct)) / 100n;
   for (let i = 0; i < SWAP_RULES.exactInTries; i++) {
     if (amount > input.spendable) throw new SwapRefused(NOT_ENOUGH);
     const answer = await ask("ExactIn", amount);
-    if (turnedAway(answer.status)) throw new SwapRefused(BUSY);
+    if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
     if (answer.status !== 200 || !isQuote(answer.body)) throw new SwapRefused(NO_ROUTE);
     const least = BigInt(answer.body.otherAmountThreshold);
     if (least >= input.short) return accept("ExactIn", answer.body);
@@ -107,12 +110,12 @@ export async function quoteSwap(
 export async function quoteBuy(
   input: { outputMint: string; usdc: bigint },
   get: JupiterGet = jupiterGet,
-): Promise<SwapQuote> {
+): Promise<SwapQuote & { outAmount: bigint }> {
   const answer = await get(
     `${JUPITER_SWAP}/quote?inputMint=${USDC}&outputMint=${input.outputMint}&amount=${input.usdc}` +
       `&swapMode=ExactIn&slippageBps=${SWAP_RULES.slippageBps}`,
   );
-  if (turnedAway(answer.status)) throw new SwapRefused(BUSY);
+  if (turnedAway(answer.status)) throw new SwapBusy(BUSY);
   if (answer.status !== 200 || !isQuote(answer.body))
     throw new SwapRefused("No swap route can buy it with USDC right now.");
   const impact = Number(answer.body.priceImpactPct);
@@ -124,6 +127,7 @@ export async function quoteBuy(
     mode: "ExactIn",
     spendMax: BigInt(answer.body.inAmount),
     receiveMin: BigInt(answer.body.otherAmountThreshold),
+    outAmount: BigInt(answer.body.outAmount),
     impact,
     raw: answer.body,
   };

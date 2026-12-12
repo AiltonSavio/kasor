@@ -8,6 +8,9 @@ import {
   packPath,
   parseRoute,
   splitPackPath,
+  TOKENS,
+  tokenBuyPath,
+  tokenPath,
 } from "../src/lib/routes";
 
 describe("the app's addresses", () => {
@@ -33,6 +36,26 @@ describe("the app's addresses", () => {
     expect(packOrPumpPath("pokemon_25")).toBe("/packs/pokemon_25/pack-or-pump");
     expect(parseRoute(packOrPumpPath("pokemon_25"))).toEqual({ name: "pack-or-pump", code: "pokemon_25" });
     expect(tabOf(packOrPumpPath("pokemon_25"))).toBe("packs");
+    expect(packOrPumpPath("pokemon_25", "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump")).toBe(
+      "/packs/pokemon_25/pack-or-pump?coin=NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump",
+    );
+  });
+
+  it("gives a token's Packs a screen named by its full mint, under the Packs tab, so a copied link opens the same token", () => {
+    const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    expect(tokenPath(mint)).toBe(`/tokens/${mint}`);
+    expect(parseRoute(`${tokenPath(mint)}?q=x`)).toEqual({ name: "token", mint });
+    expect(parseRoute(TOKENS)).toEqual({ name: "tokens" });
+    expect(tabOf(tokenPath(mint))).toBe("packs");
+    expect(tabOf(TOKENS)).toBe("packs");
+  });
+
+  it("gives buying one Pack for a token its own screen, so a reload in the middle of a checkout lands back on it", () => {
+    const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    const buy = tokenBuyPath(mint, "onepiece_25");
+    expect(buy).toBe(`/tokens/${mint}/buy/onepiece_25`);
+    expect(parseRoute(`${buy}?session=abc`)).toEqual({ name: "token-buy", mint, code: "onepiece_25" });
+    expect(tabOf(buy)).toBe("packs");
   });
 
   it("gives each market its own screen under Predictions, so a reload or a shared link opens it (ticket 99)", () => {

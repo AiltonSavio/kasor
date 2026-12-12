@@ -14,6 +14,8 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       name: "ni hao cat",
       symbol: "mihao",
       priceUsd: 0.004950286033,
+      volume24hUsd: 1680016.94184404,
+      listed: true,
       reserveUsd: 307001.2657096747,
       decimals: 6,
       image:
@@ -219,5 +221,53 @@ describe("the cache", () => {
     await expect(cg.usdcPrice("brl")).rejects.toBeInstanceOf(CoinGeckoUnavailable);
     fake.answerAgain();
     expect(await cg.usdcPrice("brl")).toEqual({ usd: 0.999575, local: 5.59 });
+  });
+});
+
+// Ana types "bonk". CoinGecko's pool search (recorded 2026-12-11) finds pools on four networks: Bonk is a Solana token,
+// and other tokens named Bonk trade on BNB Chain, Ethereum and Base. Each is told apart by its network and address.
+describe("searching by name or ticker", () => {
+  const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+
+  it("lists each matching token once, by network and full address, deepest first", async () => {
+    const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
+    const found = await cg.search("bonk");
+    expect(found.map((t) => `${t.network} ${t.symbol}`).sort()).toEqual([
+      "base Bonk",
+      "bsc Bonk",
+      "eth Bonk",
+      "solana Bonk",
+      "solana LetsBONK",
+      "solana SAVIOUR",
+    ]);
+    expect(found.map((t) => t.symbol)).not.toContain("SOL");
+    expect(found.map((t) => t.symbol)).not.toContain("USDT");
+    expect(found.find((t) => t.network === "solana")).toMatchObject({
+      network: "solana",
+      address: BONK,
+      name: "Bonk",
+      symbol: "Bonk",
+      decimals: 5,
+    });
+    expect(found.find((t) => t.network === "solana")?.image).toMatch(
+      /^https:\/\/coin-images\.coingecko\.com\//,
+    );
+    const depths = found.map((t) => t.liquidityUsd);
+    expect(depths).toEqual([...depths].sort((a, b) => b - a));
+  });
+
+  it("asks CoinGecko once a minute for the same words, whatever their case", async () => {
+    const fake = coinGeckoFake();
+    let now = RECORDED_AT;
+    const cg = createCoinGecko({ keys: KEYS, fetch: fake.fetch, now: () => now });
+    await cg.search("bonk");
+    now += 59_000;
+    await cg.search(" BONK ");
+    expect(fake.asked).toEqual([
+      "https://pro-api.coingecko.com/api/v3/onchain/search/pools?query=bonk&include=base_token%2Cquote_token&page=1",
+    ]);
+    now += 2_000;
+    await cg.search("bonk");
+    expect(fake.asked).toHaveLength(2);
   });
 });

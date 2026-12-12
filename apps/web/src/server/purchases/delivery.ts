@@ -20,7 +20,7 @@ const TRANSFER_V2 = [0x77, 0x28, 0x06, 0xeb, 0xea, 0xdd, 0xf8, 0x31];
  * The compressed Card a Bubblegum `TransferV2` moves: it is no account of the transfer, but Bubblegum's address of the tree
  * (its seventh account) and the leaf's nonce (the eight bytes before the last four of its data).
  */
-function compressedCardOf(accounts: unknown[], data: unknown): string | undefined {
+export function compressedCardOf(accounts: unknown[], data: unknown): string | undefined {
   if (typeof data !== "string" || typeof accounts[6] !== "string") return undefined;
   try {
     const bytes = getBase58Encoder().encode(data);

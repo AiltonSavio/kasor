@@ -1,0 +1,56 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { TOKEN_CHECKOUT_FIXTURES as fixtures } from "@/app/dev/token-checkout/fixtures";
+import { type TokenCheckoutProps, TokenCheckoutView } from "@/components/tokens/TokenCheckoutView";
+import { journeyScreen } from "@/lib/checkout/tokenJourney";
+
+const show = (props: Partial<TokenCheckoutProps>) =>
+  renderToStaticMarkup(<TokenCheckoutView {...fixtures.pay} {...props} />);
+
+it("keeps the actual payment and its Explorer link with the kept Card even if the Pack price changes", () => {
+  const signature = "5".repeat(88);
+  const screen = journeyScreen({
+    session: {
+      kind: "public",
+      state: "kept",
+      id: "a".repeat(32),
+      source: "direct",
+      wallet: "Ana",
+      destination: fixtures.pay.mint,
+      packs: ["onepiece"],
+      pack: { code: "onepiece", price: "21000000", signature },
+      card: { address: "card", name: "Ana’s Otter", imageUrl: null },
+    },
+    holdsSecret: false,
+    swapsLive: false,
+  });
+  const html = show({ screen });
+  expect(html).toContain("Ana’s Otter is yours");
+  expect(html).toContain("No sale was made");
+  expect(html).toContain("$21.00");
+  expect(html).toContain(`explorer.solana.com/tx/${signature}`);
+  expect(html).not.toContain("Swap into");
+});
+
+it("offers only the USDC payment after a swap and spells out the fallback when conversion is off", () => {
+  const recovered = show({ swapped: true, balance: 31_000_000n });
+  expect(recovered).toContain("31.00 USDC");
+  expect(recovered).toContain("Only the Pack payment remains");
+  expect(recovered).not.toContain("Pay with another token");
+  const devnet = show({ swapsLive: false, balance: 4_000_000n });
+  expect(devnet).toMatch(/disabled[^>]*>[^<]*Rip|disabled.*Rip ·/);
+  expect(devnet).toContain("No token swap");
+  expect(devnet).toContain(fixtures.pay.mint);
+  expect(show({ ...fixtures.reveal, swapsLive: false })).not.toContain("Sell and get BONK");
+});
+
+it("still accounts for a completed input swap when the Pack disappears before payment", () => {
+  const html = show({
+    screen: { kind: "failed", message: "Pack unavailable" },
+    swapped: true,
+    balance: 31_000_000n,
+  });
+  expect(html).toContain("31.00 USDC");
+  expect(html).toContain("Your swap went through");
+  expect(html).not.toContain("Pay with another token");
+});

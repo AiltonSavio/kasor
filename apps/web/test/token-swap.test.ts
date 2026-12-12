@@ -271,6 +271,7 @@ describe("quoteBuy: the sale's USDC into the app's deposit token", () => {
     const jup = jupiter({ status: 200, body: usdcToSol });
     const quote = await quoteBuy({ outputMint: SOL, usdc: 31_000_000n }, jup.get);
     expect(quote).toMatchObject({ mode: "ExactIn", spendMax: 31_000_000n, receiveMin: 519_993_574n });
+    expect(quote.outAmount).toBe(BigInt(usdcToSol.outAmount));
     const q = jup.asked[0].searchParams;
     expect([
       q.get("inputMint"),

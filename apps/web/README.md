@@ -238,6 +238,63 @@ Demo plan, a new token) is judged without: its rule passes. The exact slip comes
 that show these numbers carry "Powered by CoinGecko API", linked to https://www.coingecko.com/en/api with
 `?utm_source=kasor&utm_medium=referral` (the report's `attribution`).
 
+## A token's Packs
+
+A Player who wants a Solana token finds it on `/tokens` (by name, ticker or a pasted mint) and opens `/tokens/<mint>`: the
+Packs they could open for it, each **Available**, **Limited** or **Unavailable** with its reason. The link names the full
+mint, never a ticker, so a copied link opens the same token. Nothing on these screens is bought or swapped, and no wallet
+is read.
+
+- `GET /api/tokens/find?q=<words or mint>`: CoinGecko's pool search (`/onchain/search/pools`, first page, kept a minute),
+  every token whose name or ticker holds the words, on any network. Solana's come first and only they link to their
+  Packs; a token of the same name on another network says where it is. Tokens CoinGecko lists as a coin
+  (`coingecko_coin_id`) come before those it does not, then the money in the pools found: a copycat's pool can claim
+  hundreds of millions. A pasted mint is looked up directly.
+- `GET /api/tokens/<mint>`: the token's identity (`TokenIdentity` in `src/lib/tokenPack/token.ts`), kept a minute by any
+  cache; `404 UNKNOWN_TOKEN` when CoinGecko lists no market at that address, `400 INVALID_MINT` for words that are no
+  address.
+- `GET /api/tokens/<mint>/packs`: every Pack of the screens' list judged by `packEligibility`
+  (`src/server/tokenPack/eligibility.ts`). `tokenPackEligibility.forPack(mint, code)`, `.openPacks(mint)` and `.anyOpen(mint)` in
+  `src/server/tokenPack/runtime.ts` give the same verdicts on the same caches, for the payment step to ask again; no
+  purchase calls them yet.
+
+The three answer `503 PRICES_UNAVAILABLE` when CoinGecko can't be read or the server has no key, and share one limit of 30
+asks a minute from one address, counted for every instance in the `RATE_LIMIT` object (`sharedLimiter`).
+
+**How a pair is judged**, the first rule that fails deciding:
+
+| Rule | Verdict |
+|---|---|
+| CoinGecko's price was read under a minute ago (dated when CoinGecko was asked, not when a kept answer was reused) | Unavailable ("try again") |
+| Somebody traded it in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
+| CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
+| Every tier the Pack can pull has stock | Unavailable: the Pack is empty |
+| Kasor has a stock reading that still describes the Pack, by Pack Split's `stockIsCurrent`: each tier starts where it did and holds within 5% of the Cards read, and the tiers give the Pack's stated value within 2% | Unavailable until it is read again (the stock keeper is asked, as the pack list does; a server without the keeper only reports it) |
+| The destination is USDC | Available: the sale pays USDC, nothing is swapped |
+| Jupiter answered (not 429 or 5xx) and its routes were quoted under a minute ago | Unavailable ("try again") |
+| The route's price for the smallest size, before its own impact, is within 5% of CoinGecko's | Unavailable: one of the two is wrong |
+| The Pack's own price buys the token within the impact limit | Unavailable |
+| Every sale the Pack can give, up to its largest tier's top Buyback Price, buys the token moving its price at most 5% (`THRESHOLDS.maxImpact`, Jupiter's `priceImpactPct`) | Limited: the sales above the largest that passes, their chance (the odds of every tier whose top is above it) and what the Player keeps instead: the Card, or its USDC |
+| Otherwise | Available |
+
+No limit is new: the minute is CoinGecko's own market cache, 5% is the most a swap may move a token's price when paying with
+it, 5% and 2% are the counts and value Pack Split prices stock by, and 24 hours is Pack or Pump's stopped coin. A Pack
+whose own price can't be bought is Unavailable, not Limited: the spec judges the Pack price first, and a token that can't
+be bought for $25 has no route worth offering. Each is tested on both
+sides in `test/token-pack-eligibility.test.ts` and `test/token-pack-routes.test.ts`, with a shallow market that quotes
+$170 and fails at $510.
+
+**Quotes are bounded.** The sizes checked are every listed Pack's price and each pullable tier's top Buyback Price (tier
+top times the machine's buyback share), sorted and deduplicated. `createRouteReader` (`src/server/tokenPack/routes.ts`)
+quotes the smallest, then binary-searches for the largest that passes (a larger buy never moves the price less): one
+quote and one per halving of the sizes, never more than 12. Each quote is kept a minute, a check two Players start at
+once is shared, and a busy answer is never kept. Jupiter's free API (`lite-api.jup.ag`) is asked from the server, with no
+wallet, so no Player's quote is ever sent anywhere.
+
+**Devnet** has no swap market: the routes and prices are mainnet's, judged against devnet's Packs, and the report says
+`swapsLive: false` ("Prices and swap routes are read from Solana mainnet. On devnet no sale is swapped."). The screens
+carry CoinGecko's lockup, as below.
+
 ## Pack or Pump (ticket 178)
 
 What $25 did in a pack beside what $25 did in new Solana coins, on its own screen (`/packs/<code>/pack-or-pump`, opened by
@@ -263,6 +320,23 @@ the line under a pack's actions). Nothing on it is bought or swapped; it only re
   Analyst key again. A token CoinGecko leaves out of its answer is asked again later, never counted as gone (CoinGecko
   answers a gone token with its drained pools). Once a day it reads each offered pack's listing from Collector Crypt
   (one page every two seconds).
+- **One coin** (`src/server/packOrPump/coinRange.ts`, `src/server/coinRangeRoute.ts`): chips for the coins of
+  CoinGecko's trending Solana pools and an address field set the pack beside one coin (`?coin=<mint>` on the screen's address). `GET /api/coins/<mint>/range`
+  reads the token with its top pools, takes the deepest, reads its last 721 hourly candles in dollars (the newest is the hour still open, never measured) and measures
+  every hold of 72 hours: in at an hour's close, out at the close 72 hours later, an hour with no trade keeping the last
+  close. It answers the worst, the middle and the best, how many holds and how many hours they came from (under 720: the
+  screen says how many days), or `too-new` under 78 hours (fewer than six holds, no figures), `unknown` (CoinGecko knows
+  no token there), `no-pool`; CoinGecko down is a 503 with its own sentence. A range is kept an hour (an address with no coin
+  or no pool ten minutes), each visitor is limited to 10 range reads a minute like the token verdicts, and the edge
+  shares both answers. `GET /api/coins/trending` (kept ten minutes) offers only coins it can measure: one per coin, a
+  pool open at least 79 hours, at most ten measured (each kept like any range), the first six that are, each answered
+  with its range so a chip draws at once. The pack side adds its top pull (`best`). Moving between packs and coins
+  changes the address in place (`history.replaceState`), never the screen; with a server up,
+  `BASE_URL=<server> node scripts/check-pack-or-pump-moves.mjs` checks that at 1440x900 and 390x844. From 1024 px wide
+  the screen sets the pack and every trending coin in one table (`CoinTable`: worst, typical and best for the pack's
+  price, a strip per row on one scale, Rip in the pack's row, a pasted coin that is not trending first among the coins);
+  a coin's row is the link that compares it, and its full comparison follows the table. A phone keeps the chips. On mainnet,
+  a compared coin the wallet holds with a "can pay" verdict makes Rip open the token sheet on it, paying the whole pack.
 - **The server** that holds the board answers `GET /api/pack-or-pump` from `PACK_OR_PUMP_FILE`; the Worker passes the route
   to it. The board is dated at CoinGecko's last answer: over 26 hours old it is shown as stale with its date. No board,
   or under 30 coins, shows the pack side alone.
@@ -373,6 +447,7 @@ Other apps open Kasor's window to let their players deposit with a Pack ([ADR 00
 - `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
 - `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
 - The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed. The server answers it only when started with the same `CHECKOUT_RECORD_KEY`.
+- A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs a token is offered with now and answers its secret once; Keep, `/sold`, `/swap-quote` and `/swap` need that secret. `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions. It runs only when the server is given the token's Pack eligibility (`tokenPacks`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
 - A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
 
 ## Hosting on Cloudflare
