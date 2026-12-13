@@ -33,8 +33,15 @@ it("keeps the token logo when the seal fails and falls back only if the logo its
     await act(async () => root.render(<MintStore mint={mint} />));
     const logo = host.querySelector("img.tk-logo");
     expect(logo?.getAttribute("src")).toBe(image);
+    expect(logo?.getAttribute("crossorigin")).toBe("anonymous");
     await act(async () => {
       logo?.dispatchEvent(new Event("error"));
+    });
+    const plain = host.querySelector("img.tk-logo");
+    expect(plain?.getAttribute("src")).toBe(image);
+    expect(plain?.hasAttribute("crossorigin")).toBe(false);
+    await act(async () => {
+      plain?.dispatchEvent(new Event("error"));
     });
     expect(host.querySelector("svg.tk-logo")).toBeTruthy();
   } finally {

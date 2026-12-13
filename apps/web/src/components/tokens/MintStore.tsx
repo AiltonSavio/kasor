@@ -94,29 +94,37 @@ export function MintStore({ mint }: { mint: string }) {
   );
 }
 
+function MintLogo({ image }: { image?: string }) {
+  // Match the seal request first. A plain image cached first can block canvas access in Chromium.
+  const [mode, setMode] = useState<"anonymous" | "plain" | "failed">("anonymous");
+  if (!image || mode === "failed")
+    return (
+      <svg className="tk-logo" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
+      </svg>
+    );
+  return (
+    // biome-ignore lint/performance/noImgElement: CoinGecko token icon
+    <img
+      key={mode}
+      className="tk-logo"
+      width="52"
+      height="52"
+      crossOrigin={mode === "anonymous" ? "anonymous" : undefined}
+      src={image}
+      alt=""
+      onError={() => setMode(mode === "anonymous" ? "plain" : "failed")}
+    />
+  );
+}
+
 function MintHeader({ token }: { token: TokenIdentity }) {
-  const [failedImage, setFailedImage] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const { mint, name, symbol, image } = token;
   return (
     <section className="tk-token" aria-label="Token">
       <div className="tk-token-head">
-        {image && image !== failedImage ? (
-          // biome-ignore lint/performance/noImgElement: CoinGecko token icon
-          <img
-            className="tk-logo"
-            width="52"
-            height="52"
-            key={image}
-            src={image}
-            onError={() => setFailedImage(image)}
-            alt=""
-          />
-        ) : (
-          <svg className="tk-logo" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
-            <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
-          </svg>
-        )}
+        <MintLogo key={image} image={image} />
         <div>
           <h1 className="tk-name">
             Packs for <bdi>{symbol}</bdi>
