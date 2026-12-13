@@ -1,0 +1,141 @@
+// BASE_URL=<local devnet server with CHECKOUT_DB_FILE> node scripts/check-token-rip-in-place.mjs
+// One fresh demo wallet rips twice from the token page itself: Keep, then Sell. Prints every signature.
+import assert from "node:assert/strict";
+import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+
+const { origin, hostname } = new URL(process.env.BASE_URL);
+assert(["localhost", "127.0.0.1"].includes(hostname));
+const get = async (path) => {
+  const response = await fetch(origin + path);
+  assert(response.ok, `${path}: ${response.status}`);
+  return response.json();
+};
+const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+// A server rereads Pack stock now and then; until it has, a Pack is not offered.
+let pack;
+for (let n = 0; !pack && n < 40; n++) {
+  const report = await get(`/api/tokens/${mint}/packs`);
+  assert.equal(report.swapsLive, false);
+  pack = report.packs
+    .filter((p) => p.eligibility.state === "available" && p.price <= 50)
+    .sort((a, b) => a.price - b.price)[0];
+  if (!pack) await sleep(5000);
+}
+assert(pack, "Need an eligible devnet Pack up to $50");
+const shelf = `/?token=${mint}&pack=${pack.code}`;
+const landing = `/tokens/${mint}/buy/${pack.code}`;
+const chrome = await startChromium({ name: "token-rip-in-place" });
+try {
+  const tab = await openTab(chrome.cdpUrl, "about:blank");
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+  // Where the page stood when Collector Crypt's payment was submitted: the approval happened on the shelf.
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+      const request = window.fetch;
+      window.fetch = async (...args) => {
+        if (String(args[0]).endsWith("/submitTransaction"))
+          (window.submitted ??= []).push(location.pathname + location.search);
+        const response = await request(...args);
+        if (String(args[0]) === "/api/drip") window.dripped = response.status;
+        return response;
+      };`,
+  });
+  const wait = async (expr, ms = 120000) => {
+    if (!(await tab.waitFor(`Boolean(${expr})`, ms)))
+      throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 650)}`);
+  };
+  const press = async (text, ms) => {
+    await wait(tab.button(text), ms);
+    await tab.js(`(${tab.button(text)}).click()`);
+  };
+  const rip = 'document.querySelector("main button.rip")';
+  const read = async (id) => (await get("/api/checkout/sessions/" + id)).session;
+  /** The server rereads Pack stock now and then; until it has, the Pack is not offered. */
+  const eligible = async () => {
+    for (let n = 0; n < 40; n++) {
+      const { packs } = await get(`/api/tokens/${mint}/packs`);
+      if (packs.some((p) => p.code === pack.code && p.eligibility.state === "available")) return;
+      await sleep(5000);
+    }
+    assert.fail(`${pack.code} stayed unavailable`);
+  };
+  /** Rips from the shelf; starter funds on their way or a stock reread are waited out and tried again. */
+  const ripFromShelf = async () => {
+    await eligible();
+    await tab.send("Page.navigate", { url: origin + shelf });
+    await wait(`${rip}?.innerText.includes("Rip · $${pack.price}") && document.querySelector("header")?.innerText.includes("…")`);
+    for (let n = 0; ; n++) {
+      await tab.js(`${rip}.click()`);
+      await sleep(500);
+      await wait(`document.querySelector(".rip-page[inert]") || document.querySelector("main .tk-problem[role=alert]")`);
+      const refusal = await tab.js(`document.querySelector("main .tk-problem[role=alert]")?.innerText`);
+      if (!refusal) break;
+      assert(n < 20, refusal);
+      console.log("Refused, trying again:", refusal);
+      await sleep(3000);
+      if (!refusal.includes("enough USDC")) {
+        await eligible();
+        await tab.send("Page.reload");
+        await wait(`${rip}?.innerText.includes("Rip · $")`);
+      }
+    }
+    const before = await tab.js("location.pathname + location.search");
+    assert.equal(before.split("?")[0], "/");
+    const id = new URLSearchParams(before.split("?")[1]).get("session");
+    assert.match(id, /^[a-f0-9]{32}$/);
+    await wait(`location.pathname === ${JSON.stringify(landing)}`, 180000);
+    assert.equal(new URLSearchParams(await tab.js("location.search")).get("session"), id);
+    const submitted = await tab.js("window.submitted");
+    assert(submitted?.length >= 1, `no payment submitted: ${JSON.stringify(await read(id))} ${(await tab.read()).text.slice(0, 500)}`);
+    for (const at of submitted) assert(at.startsWith(`/?token=${mint}`) && at.includes(`session=${id}`), at);
+    await wait(`${tab.button("Skip")} || ${tab.button("Keep the Card")}`, 150000);
+    await tab.js(`(${tab.button("Skip")})?.click()`);
+    await wait(tab.button("Keep the Card"));
+    const revealed = await read(id);
+    assert.equal(revealed.state, "revealed");
+    assert.equal(revealed.pack.code, pack.code);
+    console.log("Ripped in place", pack.code, "session", id, "payment", revealed.pack.signature, "card", revealed.card.address);
+    return revealed;
+  };
+
+  await tab.send("Page.navigate", { url: origin + shelf });
+  await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
+  await tab.js(`${rip}.click()`);
+  await press("Try with a demo wallet");
+  // The starter funds are asked for after connecting: leaving the page before then would lose them.
+  await wait("window.dripped === 200");
+  console.log("Connected a demo wallet from Rip without leaving", await tab.js("location.pathname"));
+
+  const first = await ripFromShelf();
+  await press("Keep the Card");
+  await wait("document.querySelector('main')?.innerText.includes('No sale was made')");
+  const kept = await read(first.id);
+  assert.equal(kept.state, "kept");
+  console.log("PASS Rip, Keep", "payment", kept.pack.signature, "card", kept.card.address);
+
+  const second = await ripFromShelf();
+  assert.notEqual(second.id, first.id);
+  await press("Sell for USDC");
+  let sold;
+  for (let n = 0; n < 60; n++) {
+    sold = await read(second.id);
+    if (sold.state === "sold") break;
+    await sleep(3000);
+  }
+  assert.equal(sold.state, "sold");
+  console.log("PASS Rip, Sell", "payment", sold.pack.signature, "sale", sold.sale.signature, "USDC", sold.sale.amount);
+
+  let paid;
+  for (let n = 0; n < 45; n++) {
+    paid = (await get("/api/purchases?network=devnet&wallet=" + kept.wallet)).purchases.filter(
+      (p) => p.payment === "paid" || p.card,
+    );
+    if (paid.length === 2 && paid.every((p) => p.card?.final)) break;
+    await sleep(2000);
+  }
+  assert.deepEqual(paid.map((p) => p.signature).sort(), [kept.pack.signature, sold.pack.signature].sort());
+  console.log("PASS two payments, two final deliveries, one wallet", kept.wallet);
+} finally {
+  chrome.stop();
+}

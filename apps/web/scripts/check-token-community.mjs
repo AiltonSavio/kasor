@@ -168,9 +168,10 @@ try {
           new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
         );
       }`);
-      await expectPage(reader, 'document.querySelector("a.rip")');
+      await expectPage(reader, 'document.querySelector("main button.rip")');
       assert.equal(await reader.js("location.href"), base + "/?token=" + mint);
-      assert.equal(await reader.js('document.querySelector("a.rip").pathname'), "/tokens/" + mint + "/buy/" + pack.code);
+      // Rip runs on this page: it is a button, never a link to a second page.
+      assert.equal(await reader.js('document.querySelector("a.rip")'), null);
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
       assert.doesNotMatch(text, /Predictions|Borrow|Rip Again/i);
@@ -229,7 +230,7 @@ try {
       await t.js('document.querySelector("a").click()');
       await expectPage(t, 'location.search.includes("source=button")');
     }
-    await expectPage(t, 'document.querySelector(".community-head") && document.querySelector("a.rip")');
+    await expectPage(t, 'document.querySelector(".community-head") && document.querySelector("main button.rip")');
     assert.equal(
       await t.js(
         'document.querySelector(".tk-logo")?.getAttribute("src")===document.querySelector(".community-head img")?.src',
@@ -239,19 +240,13 @@ try {
     const storefront = (await t.read()).text;
     assert(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "storefront overflow");
     const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");
-    await t.js('document.querySelector("a.rip").click()');
-    await expectPage(t, 'document.querySelector(".tc-box details")');
-    await t.js('document.querySelector(".tc-box details").open=true');
+    // Without a wallet, Rip opens Connect over the storefront and stays on it.
+    const storefrontAt = await t.js("location.pathname + location.search");
+    await t.js('document.querySelector("main button.rip").click()');
+    await expectPage(t, t.button("Try with a demo wallet"));
+    assert.equal(await t.js("location.pathname + location.search"), storefrontAt);
     const text = storefront + (await t.read()).text;
-    for (const word of [
-      "River Club",
-      "Unofficial",
-      mint,
-      "Collector Crypt",
-      "hours on mainnet",
-      "Connect wallet",
-      "Estimated outcomes",
-    ])
+    for (const word of ["River Club", "Unofficial", mint, "Collector Crypt", "Connect wallet"])
       assert.ok(text.includes(word), word + " " + text);
     assert.ok(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
 
@@ -291,15 +286,26 @@ try {
         await expectPage(t, t.button(label), 120000);
         await t.js("(" + t.button(label) + ").click()");
       };
-      await press("Connect wallet");
+      await t.js(`{
+        const request = window.fetch;
+        window.fetch = async (...args) => {
+          const response = await request(...args);
+          if (String(args[0]) === "/api/drip") window.dripped = response.status;
+          return response;
+        };
+      }`);
       await press("Try with a demo wallet");
-      await expectPage(
-        t,
-        "Number(document.querySelector('.tc-wallet')?.textContent.split(' ')[1]) >= " + pack.price,
-        120000,
-      );
+      await expectPage(t, "window.dripped === 200", 120000);
       console.log("Buying", pack.code, "from the embedded button");
-      await press("Rip · $" + pack.price);
+      // The starter funds can land after the drip answers: a refusal for USDC is tried again.
+      for (let n = 0; ; n++) {
+        await press("Rip · $" + pack.price);
+        await expectPage(t, 'document.querySelector(".rip-page[inert]") || document.querySelector("main .tk-problem")');
+        const refusal = await t.js('document.querySelector("main .tk-problem")?.innerText');
+        if (!refusal) break;
+        assert(refusal.includes("enough USDC") && n < 20, refusal);
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
       await expectPage(t, t.button("Skip") + " || " + t.button("Keep the Card"), 150000);
       await t.js("(" + t.button("Skip") + ")?.click()");
       await expectPage(t, t.button("Keep the Card"), 120000);
@@ -362,7 +368,7 @@ try {
         assert.doesNotMatch((await reader.read()).text,/Borrow|Rip Again/i);
         assert(await reader.js("document.documentElement.scrollWidth<=innerWidth+1"));
         await reader.js('document.querySelector(".back-arrow").click()');
-        await expectPage(reader,'document.querySelector("a.rip")');
+        await expectPage(reader,'document.querySelector("main button.rip")');
         assert.equal(await reader.js("location.href"),href+"&pack="+pack.code+"&source=button");
         await reader.close();
         console.log("PASS Split only and return to same mint, Pack and source",width);
@@ -398,7 +404,7 @@ try {
         });
         await expectPage(
           reader,
-          `document.querySelector('.community-choices[data-layout="${layout}"]') && document.querySelector("a.rip")`,
+          `document.querySelector('.community-choices[data-layout="${layout}"]') && document.querySelector("main button.rip")`,
         );
         assert.equal(await reader.js("location.href"), width === 360 ? href + "&source=button" : href);
         assert(
@@ -419,7 +425,7 @@ try {
   assert.equal((await fetch(base + "/api/checkout/pages?mint=" + mint)).status, 404);
   if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("reset", false);
   const fallback = await openTab(member.cdpUrl, legacy);
-  await expectPage(fallback, 'document.querySelector("a.rip") && !document.querySelector(".community-head")');
+  await expectPage(fallback, 'document.querySelector("main button.rip") && !document.querySelector(".community-head")');
   assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);
   await fallback.close();
   console.log("PASS private report and unpublish");
@@ -509,7 +515,7 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
       const target = popup ?? launcher;
       await expectPage(
         target,
-        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.querySelector("a.rip")`,
+        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.querySelector("main button.rip")`,
       );
       if (mobile)
         assert(await target.js("localStorage === sessionStorage && !localStorage.getItem('kasor:wallet')"));

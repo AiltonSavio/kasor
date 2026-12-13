@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
@@ -12,7 +12,7 @@ import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { splitPackPath, tokenBuyPath } from "@/lib/routes";
+import { splitPackPath, tokenCheckoutPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
@@ -22,6 +22,7 @@ import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackTabs } from "../PackTabs";
+import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
 import { WhatsInside } from "../WhatsInside";
@@ -29,7 +30,9 @@ import { CoinGeckoLink } from "./CoinGeckoLink";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
 import { PriceFilter, ShareToken } from "./TokenPacksView";
 import { TokenReadProblem } from "./TokenScreens";
+import { useHeldElsewhere } from "./useHeldElsewhere";
 import { usePouch } from "./usePouch";
+import { useTokenCheckout } from "./useTokenCheckout";
 import { useTokenSeal } from "./useTokenSeal";
 import "./mint-store.css";
 
@@ -171,12 +174,43 @@ function Shelf({
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
   const source = params.get("source") === "button" ? "&source=button" : "";
-  const path = (code?: string) => mintPath(mint, code) + source;
   const draft = page?.draft;
   const face = usePouch(pack, draft);
   const layout = draft?.layout ?? "Default";
+  const checkout = useTokenCheckout({
+    mint,
+    code: pack?.code ?? "",
+    community: page && { page, source: source ? "button" : "page" },
+    session: params.get("session") ?? undefined,
+    fromToken: true,
+    place: {
+      resumeAt: (id) => window.history.replaceState(null, "", path(pack?.code, id)),
+      land: (id) => {
+        // The page under the Card goes back to the plain shelf; the checkout page offers the choice.
+        window.history.replaceState(null, "", path(pack?.code, null));
+        router.push(tokenCheckoutPath(mint, pack?.code ?? "", id));
+      },
+      from: pressedPack,
+      art: { sealPath: draft ? undefined : sealPath, pouchArt: face },
+    },
+  });
+  /** The shelf's address; an unpaid checkout rides along, so a reload resumes it. */
+  const path = (code?: string, session: string | null | undefined = checkout.id) =>
+    mintPath(mint, code) + source + (session ? `&session=${session}` : "");
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
-  const open = (code: string) => `${path(code)}&details=1`;
+  const open = (code: string) => `${path(code, null)}&details=1`;
+  const heldElsewhere = useHeldElsewhere(checkout.id);
+  useEffect(() => {
+    if (!checkout.id) return;
+    const step = checkout.onShelf(heldElsewhere);
+    if (step === "drop") {
+      checkout.forget();
+      window.history.replaceState(null, "", mintPath(mint, params.get("pack") ?? undefined) + source);
+    }
+    const s = checkout.session;
+    if (step === "resume" && s)
+      router.replace(tokenCheckoutPath(mint, s.pack?.code ?? s.confirming?.code ?? "", s.id));
+  });
   return (
     <>
       {details ? (
@@ -203,6 +237,7 @@ function Shelf({
           />
         </div>
       )}
+      {checkout.tokenPaySheet}
       {pack ? (
         <>
           {draft && !details && layout !== "Default" && (
@@ -254,14 +289,15 @@ function Shelf({
               <p>Suggested payment · community token where supported. You can choose USDC.</p>
             )}
             <span className="tk-pack-price">{formatPrice(pack.price)}</span>
-            <Button
-              variant="primary"
-              className="rip"
-              sweep
-              href={`${tokenBuyPath(mint, pack.code)}?from=mint${page ? `&design=${page.id}.${page.revision}${source}` : ""}`}
-            >
+            <Button variant="primary" className="rip" sweep pending={checkout.pending} onClick={checkout.rip}>
               Rip · {formatPrice(pack.price)}
             </Button>
+            {checkout.notice && (
+              <p className="tk-problem" role="alert">
+                {checkout.notice}
+              </p>
+            )}
+            {checkout.view.limited && <p className="tk-note">{checkout.view.limited.reason}</p>}
             {page?.draft.actions?.split && supportsTokenSplit(NETWORK) && (
               <SplitLink
                 code={pack.code}
