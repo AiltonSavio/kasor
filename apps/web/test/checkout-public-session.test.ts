@@ -568,7 +568,7 @@ describe("Ana finds her checkout again by her wallet", () => {
 });
 
 describe("Ana's Cards remember the token page their Pack came from", () => {
-  it("names each delivered Card's token and session, kept or sold, and leaves out USDC checkouts, undelivered Packs and Ben's", async () => {
+  it("names each delivered Card's token and session, kept or USDC, and leaves out undelivered Packs and Ben's", async () => {
     const kept = await revealed();
     await call("POST", `/api/checkout/sessions/${kept.id}/keep`, { secret: kept.secret });
     const usdc = await openFor(null);
@@ -589,7 +589,12 @@ describe("Ana's Cards remember the token page their Pack came from", () => {
 
     const list = await call("GET", `/api/checkout/cards?wallet=${ANA}`);
     expect(list.status).toBe(200);
-    expect(list.body.cards).toEqual([{ card: CARD, session: kept.id, token: FROG, page: null }]);
+    const byCard = (a: unknown, b: unknown) =>
+      String((a as { card: string }).card).localeCompare((b as { card: string }).card);
+    expect([...list.body.cards].sort(byCard)).toEqual([
+      { card: CARD, session: kept.id, token: FROG, page: null },
+      { card: "Plain", session: usdc.id, token: null, page: null },
+    ]);
   });
 
   it("names the creator's page a Card was bought through", async () => {
@@ -612,7 +617,7 @@ describe("Ana's Cards remember the token page their Pack came from", () => {
     ]);
   });
 
-  it("refuses a list without a wallet", async () => {
+  it("refuses a malformed wallet", async () => {
     expect((await call("GET", "/api/checkout/cards?wallet=x")).body.code).toBe("BAD_WALLET");
   });
 });
