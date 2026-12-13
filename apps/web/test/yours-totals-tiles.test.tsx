@@ -16,7 +16,7 @@ describe("Your Cards' totals", () => {
       <YoursTotals
         totals={{
           value: 238_230_000n,
-          byToken: [{ token: PUNCH, cards: 1, value: 12_230_000n, about: 3714 }],
+          byToken: [{ token: PUNCH, cards: 1, value: 12_230_000n }],
         }}
         tokens={tokens}
       />,
@@ -32,7 +32,7 @@ describe("Your Cards' totals", () => {
         totals={{
           value: 312_230_000n,
           byToken: [
-            { token: PUNCH, cards: 3, value: 12_230_000n, about: 3714.2 },
+            { token: PUNCH, cards: 3, value: 12_230_000n },
             { token: null, cards: 1, value: 300_000_000n },
           ],
         }}

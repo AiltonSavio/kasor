@@ -31,7 +31,7 @@ import { coveredByCheckout } from "@/lib/yoursBanners";
 import { runsOf } from "@/lib/yoursRuns";
 import type { YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
-import { type ShelfTokens, shelvesOf } from "@/lib/yoursShelves";
+import { collectionLayout, type ShelfTokens } from "@/lib/yoursShelves";
 import { Button } from "./Button";
 import { CollectWhenDue } from "./CollectWhenDue";
 import { PackFace } from "./PackArt";
@@ -403,10 +403,10 @@ export function CardsScreen() {
   const named = rows.map((r) => ({ ...r, name: nameOf(r.card, r.name) }));
   const originList = useQuery(cardOriginsRead(viewer)).data;
   const origins = useMemo(
-    () => new Map((originList ?? []).flatMap((o) => (o.token ? [[o.card, o.token] as const] : []))),
+    () => originList && new Map(originList.flatMap((o) => (o.token ? [[o.card, o.token] as const] : []))),
     [originList],
   );
-  const mints = [...new Set(origins.values())].sort();
+  const mints = [...new Set(origins?.values())].sort();
   const tickers = useQueries({ queries: mints.map((mint) => tokenTickerRead(mint)) });
   const tokens: ShelfTokens = Object.fromEntries(
     mints.flatMap((mint, i) => {
@@ -422,13 +422,13 @@ export function CardsScreen() {
     : [];
   const nowSeconds = BigInt(Math.floor(now.getTime() / 1000));
   const shape = yours
-    ? shelvesOf(named, origins)
-        .map((shelf) => shelf.cards.length)
+    ? collectionLayout(named, origins, runs, nowSeconds)
+        .shelves.map((shelf) => shelf.cards.length)
         .join()
     : undefined;
   useEffect(() => {
     if (wallet && shape !== undefined)
-      saveShape(browserStore(), wallet.address, shape.split(",").map(Number));
+      saveShape(browserStore(), wallet.address, shape === "" ? [] : shape.split(",").map(Number));
   }, [wallet, shape]);
   const main = useRef<HTMLElement>(null);
   useListSizes(main, yours !== undefined ? wallet?.address : undefined);
@@ -449,10 +449,9 @@ export function CardsScreen() {
       </Suspense>
     ) : null;
   const packsKnown = purchases !== undefined;
-  const collectionShown =
-    viewer !== undefined &&
-    yours !== undefined &&
-    !showsNoCards({ cards: rows.length, sold: sold.length, claimable });
+  const noCards = showsNoCards({ cards: rows.length, sold: sold.length, claimable });
+  const collectionShown = viewer !== undefined && yours !== undefined && !noCards;
+  const banners = wallet ? <UnfinishedCheckouts wallet={wallet.address} /> : null;
   const packsPending = (purchases ?? []).some(
     (p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)),
   );
@@ -463,30 +462,31 @@ export function CardsScreen() {
       <main className="cards-screen" ref={main}>
         <h1 className="terms-title">Your Cards</h1>
         {owner && <SplitSeats owner={owner} />}
-        {wallet && !collectionShown && <UnfinishedCheckouts wallet={wallet.address} />}
+        {!collectionShown && yours !== undefined && banners}
         {wallet && (
           <CollectWhenDue key={wallet.address} wallet={wallet} balance={claimable} refresh={claim.refresh} />
         )}
         {!viewer && restoring ? (
-          <SkeletonFromLastVisit wallet={undefined} />
+          <SkeletonFromLastVisit wallet={undefined} banners={banners} />
         ) : !viewer ? (
           <NoCards connect={openConnect} />
         ) : !yours ? (
           error ? (
             <>
+              {banners}
               {fromPacks}
               <p className="muted" aria-live="polite">
                 {error}
               </p>
             </>
           ) : (
-            <SkeletonFromLastVisit wallet={viewer} />
+            <SkeletonFromLastVisit wallet={viewer} banners={banners} />
           )
-        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && packsPending ? (
+        ) : noCards && packsPending ? (
           fromPacks
-        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) && !packsKnown ? (
+        ) : noCards && !packsKnown ? (
           <SkeletonFromLastVisit wallet={viewer} />
-        ) : showsNoCards({ cards: rows.length, sold: sold.length, claimable }) ? (
+        ) : noCards ? (
           <NoCards />
         ) : (
           <YoursCollection
@@ -500,7 +500,7 @@ export function CardsScreen() {
             fromLastVisit={fromLastVisit}
             banners={
               <>
-                {wallet && <UnfinishedCheckouts wallet={wallet.address} />}
+                {banners}
                 {fromPacks}
               </>
             }

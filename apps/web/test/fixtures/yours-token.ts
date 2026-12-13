@@ -45,7 +45,7 @@ export const TWELVE: { row: OwnedRow; token: string }[] = [
   { row: card("BeetleB", "Lumen Beetle", "PSA 8", 8.75, "beetle", ends(21, 3, 60)), token: BONK },
   { row: card("WhaleB", "Tidal Whale", "PSA 10", 69.5, "whale", ends(11, 17, 60)), token: BONK },
   { row: card("HeronB", "Moss Heron", "PSA 8", 8, "heron", ends(2, 7, 60)), token: BONK },
-  { row: card("FoxB", "Cinder Fox", "PSA 9", 36.2, "fox", ends(27, 4, 60)), token: WIF },
+  { row: card("FoxB", "Cinder Fox", "PSA 9", 36.2, "fox", ends(20, 4, 60)), token: WIF },
   { row: card("HeronC", "Moss Heron", "PSA 9", 11.25, "heron", ends(16, 1, 60)), token: WIF },
   { row: card("OtterB", "Glimmer Otter", "PSA 9", 96, "glimmer-otter", ends(8, 12, 60)), token: WIF },
   { row: card("WhaleC", "Tidal Whale", "CGC 8", 24.5, "whale", ends(-1)), token: WIF },

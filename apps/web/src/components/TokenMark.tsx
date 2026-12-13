@@ -1,4 +1,4 @@
-import type { ShelfTokens } from "@/lib/yoursShelves";
+import type { Shelf, ShelfTokens } from "@/lib/yoursShelves";
 
 /** A token's round mark beside its name: its picture, or its first letter while none is known; USDC has its own. */
 export function TokenMark({
@@ -6,10 +6,11 @@ export function TokenMark({
   tokens,
   size = 22,
 }: {
-  token: string | null;
+  token: Shelf["token"];
   tokens: ShelfTokens;
   size?: number;
 }) {
+  if (token === undefined) return null;
   const known = token === null ? undefined : tokens[token];
   const style = { width: size, height: size };
   if (known?.image)

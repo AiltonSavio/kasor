@@ -7,6 +7,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import type { OwnedCard } from "../cards";
+import type { CardOrigin } from "../checkout/session";
 import type { OpenLoan } from "../loans";
 import { walletKey } from "./client";
 
@@ -31,15 +32,19 @@ export type SavedVisitOptions = { version: string; owner: string | undefined };
 type Slot = { version: string; owner?: string; state: unknown };
 
 const SHARED_SUBJECTS = new Set(["packs", "markets", "world-markets"]);
-const WALLET_PARTS = new Set(["loans", "owned", "sales", "usdc"]);
+const WALLET_PARTS = new Set(["loans", "owned", "sales", "usdc", "card-origins"]);
 
 const isShared = (key: QueryKey) => key.length === 1 && SHARED_SUBJECTS.has(key[0] as string);
 
-/** The wallet's own reads, and the records and pictures of the Cards its Loans and wallet hold, with their prices. */
-function walletPart(owner: string, cards: ReadonlySet<string>) {
+/**
+ * The wallet's own reads, the records and pictures of the Cards its Loans and wallet hold, with their prices, and the
+ * names of the tokens its Cards were bought for.
+ */
+function walletPart(owner: string, { cards, tokens }: Held) {
   return (key: QueryKey): boolean => {
     const [subject, first, part, viewer] = key;
     if (subject === "wallet") return first === owner && key.length === 3 && WALLET_PARTS.has(part as string);
+    if (subject === "token") return part === "ticker" && key.length === 3 && tokens.has(first as string);
     if (subject === "buybacks") return key.length > 1 && key.slice(1).every((c) => cards.has(c as string));
     if (subject !== "card" || !cards.has(first as string)) return false;
     if (part === "info") return viewer === owner && key.length === 4;
@@ -47,14 +52,22 @@ function walletPart(owner: string, cards: ReadonlySet<string>) {
   };
 }
 
-/** The Cards of the owner's Loans and wallet, from the reads that list them. */
-function cardsOf(owner: string, listed: (key: QueryKey) => unknown): Set<string> {
+type Held = { cards: ReadonlySet<string>; tokens: ReadonlySet<string> };
+
+/** The Cards of the owner's Loans and wallet, and the tokens its Cards were bought for, from the reads that list them. */
+function heldBy(owner: string, listed: (key: QueryKey) => unknown): Held {
   const loans = listed([...walletKey(owner), "loans"]);
   const owned = listed([...walletKey(owner), "owned"]);
-  return new Set([
-    ...(Array.isArray(loans) ? (loans as OpenLoan[]).map((l) => l.card as string) : []),
-    ...(Array.isArray(owned) ? (owned as OwnedCard[]).map((c) => c.address as string) : []),
-  ]);
+  const origins = listed([...walletKey(owner), "card-origins"]);
+  return {
+    cards: new Set([
+      ...(Array.isArray(loans) ? (loans as OpenLoan[]).map((l) => l.card as string) : []),
+      ...(Array.isArray(owned) ? (owned as OwnedCard[]).map((c) => c.address as string) : []),
+    ]),
+    tokens: new Set(
+      Array.isArray(origins) ? (origins as CardOrigin[]).flatMap((o) => (o.token ? [o.token] : [])) : [],
+    ),
+  };
 }
 
 /** JSON with the values the reads hold that JSON lacks: bigint, Map and Date. */
@@ -117,7 +130,7 @@ export function saveVisit(client: QueryClient, store: SavedStore, { version, own
   if (!owner) return write(store, SAVED_WALLET, undefined);
   const device = peek(store, SAVED_WALLET, version);
   const all = newest(mine, device?.owner === owner ? device : undefined);
-  const keep = walletPart(owner, cardsOf(owner, found(all)));
+  const keep = walletPart(owner, heldBy(owner, found(all)));
   write(store, SAVED_WALLET, {
     version,
     owner,
@@ -174,8 +187,11 @@ export function restoreSavedVisit(
   const wallet = read(store, SAVED_WALLET, version);
   if (!wallet) return;
   if (!owner || wallet.owner !== owner) return write(store, SAVED_WALLET, undefined);
-  const cards = cardsOf(owner, found((wallet.state as ReturnType<typeof dehydrate>).queries));
-  restore(client, wallet, walletPart(owner, cards));
+  restore(
+    client,
+    wallet,
+    walletPart(owner, heldBy(owner, found((wallet.state as ReturnType<typeof dehydrate>).queries))),
+  );
 }
 
 /** Whether the answer the cache holds for `key` came from the saved copy and has not been read again since. */

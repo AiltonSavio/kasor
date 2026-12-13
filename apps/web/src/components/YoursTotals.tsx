@@ -1,6 +1,6 @@
 import { formatCents, formatOwedCents } from "@/lib/money";
 import { cents, positionState } from "@/lib/position";
-import { type ShelfTokens, shelfName } from "@/lib/yoursShelves";
+import { type ShelfTokens, shelfKey, shelfName } from "@/lib/yoursShelves";
 import type { CollectionTotals } from "@/lib/yoursTotals";
 import { Num } from "./Num";
 import { Tile } from "./Tile";
@@ -28,7 +28,7 @@ export function YoursTotals({ totals, tokens, positionsReading = false }: Props)
       {totals.byToken.length > 0 && (
         <ul className="yours-tokens" aria-label="By token">
           {totals.byToken.map((g) => (
-            <li key={g.token ?? "usdc"} className="yours-token">
+            <li key={shelfKey(g.token)} className="yours-token">
               <TokenMark token={g.token} tokens={tokens} />
               <span className="yours-token-name">{shelfName(g.token, tokens)}</span>
               <span className="yours-token-count">{cardsWord(g.cards)}</span>

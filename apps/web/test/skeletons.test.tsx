@@ -156,6 +156,22 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     expect(html.match(/class="shelf-card"/g)).toHaveLength(3);
   });
 
+  it("Your Cards: Carla's unfinished Purchase stands under the totals while her Cards load, as it will once they have", () => {
+    const html = renderToStaticMarkup(
+      <YoursSkeleton shape={[1]} banners={<p className="yours-banner">Your Punch pack is paid.</p>} />,
+    );
+    const totals = html.indexOf('class="yours-totals"');
+    const banner = html.indexOf('class="yours-banner"');
+    const shelf = html.indexOf('class="shelf"');
+    expect(totals).toBeGreaterThan(-1);
+    expect(banner).toBeGreaterThan(totals);
+    expect(shelf).toBeGreaterThan(banner);
+    const beforeBanner = html.slice(html.lastIndexOf("<div", html.indexOf('aria-busy="true"')), banner);
+    const opened = beforeBanner.match(/<div/g)?.length ?? 0;
+    const closed = beforeBanner.match(/<\/div>/g)?.length ?? 0;
+    expect(opened, "the banner is outside the busy region, which a screen reader may skip").toBe(closed);
+  });
+
   it("a Card: the slab on its floor with the back arrow, the head, the tiles, the tiers and the action bar", () => {
     const html = renderToStaticMarkup(<CardScreenSkeleton label="Opening your Card" />);
     const c = classes(html);

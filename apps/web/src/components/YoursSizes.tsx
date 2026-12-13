@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, useEffect, useSyncExternalStore } from "react";
+import { type ReactNode, type RefObject, useEffect, useSyncExternalStore } from "react";
 import { browserStore } from "@/lib/history";
 import { lastListWallet, readShape, readSizes, saveSizes } from "@/lib/yoursShape";
 import { YoursSkeleton } from "./Skeletons";
@@ -28,19 +28,22 @@ export function useListSizes(root: RefObject<HTMLElement | null>, wallet: string
 export function SkeletonFromLastVisit({
   wallet,
   sized = true,
+  banners,
 }: {
   wallet: string | undefined;
   sized?: boolean;
+  /** The unfinished Purchases' banners, drawn where the collection will draw them. */
+  banners?: ReactNode;
 }) {
   const known = useSyncExternalStore(
     () => () => undefined,
     () => true,
     () => false,
   );
-  if (!known) return <YoursSkeleton />;
+  if (!known) return <YoursSkeleton banners={banners} />;
   const store = browserStore();
   const who = wallet ?? lastListWallet(store);
   const shape = readShape(store, who);
   const sizes = sized ? readSizes(store, who, document.documentElement.clientWidth, shape.length) : undefined;
-  return <YoursSkeleton shape={shape} sizes={sizes} />;
+  return <YoursSkeleton shape={shape} sizes={sizes} banners={banners} />;
 }
