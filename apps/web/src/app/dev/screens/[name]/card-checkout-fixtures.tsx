@@ -37,7 +37,7 @@ const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   onKeep: noop,
   onSell: noop,
   onConvert: noop,
-  keepFirst: async () => {},
+  keepFirst: async () => true,
   ...extra,
 });
 

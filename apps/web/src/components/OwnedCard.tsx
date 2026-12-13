@@ -68,6 +68,7 @@ export function OwnedCard({
   onWaiting,
   bets,
   checkout,
+  notOffered,
 }: {
   reveal: Reveal;
   selection?: TicketSelection;
@@ -83,6 +84,8 @@ export function OwnedCard({
   onWaiting?: (waiting: boolean) => void;
   /** The token checkout the Card was bought through, while it waits for her choice. */
   checkout?: CheckoutBar;
+  /** The creator's page this Card was bought from does not offer borrowing. */
+  notOffered?: string;
 }) {
   const { wallet, openConnect } = useWallet();
   const { purchases } = usePurchases(wallet?.address);
@@ -480,6 +483,7 @@ export function OwnedCard({
     );
 
   const borrowRefusal =
+    notOffered ??
     cannotBorrow ??
     (borrowingOff ? BORROWING_UNAVAILABLE : undefined) ??
     (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
@@ -498,7 +502,10 @@ export function OwnedCard({
         onBorrow={
           borrowRefusal === undefined
             ? // Borrowing keeps the Card: the checkout is told first, so it no longer waits on a choice.
-              () => void (checkout ? checkout.keepFirst() : Promise.resolve()).then(() => openTicket())
+              () =>
+                void (checkout ? checkout.keepFirst() : Promise.resolve(true)).then((go) => {
+                  if (go) void openTicket();
+                })
             : undefined
         }
         borrowRefusal={borrowRefusal}

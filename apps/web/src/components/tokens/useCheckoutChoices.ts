@@ -24,7 +24,7 @@ export const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 export const NO_SECRET = "Connect the original wallet and sign a message to resume here.";
 
-export function canChoose(
+function canChoose(
   session: PublicSessionView | undefined,
 ): session is PublicSessionView & { card: CheckoutCard } {
   return session?.state === "revealed" && !session.salePending && !!session.card;
@@ -369,13 +369,10 @@ export function useCheckoutChoices({
     read,
     session,
     journey,
-    connected,
     requireWallet,
     checkedWallet,
     secret,
     deciding,
-    held,
-    buyback,
     saleUnavailable: price.data === null || price.data?.available === false || price.isError,
     worth: worth.data?.mint === session?.destination ? worth.data : undefined,
     quote: quote ? { ...quote.quote, validForSecs: seconds } : undefined,

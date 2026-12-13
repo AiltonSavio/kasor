@@ -41,6 +41,9 @@ let posted: { path: string; body: Record<string, unknown> }[];
 let swapAnswer: () => Response;
 const push = vi.fn();
 const onSold = vi.fn();
+const borrowed = vi.fn();
+let page: unknown;
+let keepAnswer: () => Response;
 const sign = vi.fn(async (bytes: Uint8Array) => bytes);
 const ana = { name: "Ana", address: wallet, signTransaction: sign, isCurrent: () => true };
 
@@ -81,7 +84,8 @@ function Screen({ session: sessionId }: { session?: string }) {
         reveal={reveal}
         canAct
         onSell={() => {}}
-        onBorrow={() => void checkout.bar?.keepFirst()}
+        onBorrow={() => void checkout.bar?.keepFirst().then((go) => go && borrowed())}
+        borrowRefusal={checkout.borrowRefusal}
         checkout={checkout.bar}
       />
       {checkout.sheet}
@@ -142,6 +146,12 @@ beforeEach(() => {
   posted = [];
   push.mockClear();
   onSold.mockClear();
+  borrowed.mockClear();
+  page = null;
+  keepAnswer = () => {
+    session = { ...revealed, state: "kept" };
+    return Response.json({ session });
+  };
   sign.mockClear();
   swapAnswer = () => Response.json({ session: sold({ swapPending: "7".repeat(88) }) }, { status: 202 });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -162,10 +172,9 @@ beforeEach(() => {
       session = sold();
       return Response.json({ session: { ...revealed, salePending: SALE } }, { status: 202 });
     }
-    if (path.endsWith("/keep")) {
-      session = { ...revealed, state: "kept" };
-      return Response.json({ session });
-    }
+    if (path.endsWith("/keep")) return keepAnswer();
+    if (path.startsWith("/api/checkout/pages?"))
+      return page ? Response.json(page) : new Response(null, { status: 404 });
     if (path.endsWith("/keep-usdc")) {
       session = sold({ usdcKept: true });
       return Response.json({ session });
@@ -288,10 +297,48 @@ it("shows the choices waiting while the paid Pack is still opening", async () =>
 });
 
 it("records the Card as kept before a Borrow, so the checkout no longer waits on a choice", async () => {
+  session = { ...revealed, source: "direct" };
   await mount();
   const borrow = [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Borrow"));
   await act(async () => borrow?.click());
   await settle();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep"]);
+  expect(borrowed).toHaveBeenCalledTimes(1);
   expect(push).not.toHaveBeenCalled();
+});
+
+it("opens no Borrow when the checkout could not record the Card as kept", async () => {
+  keepAnswer = () => Response.json({ code: "WRONG_SECRET", error: "Old secret" }, { status: 401 });
+  session = { ...revealed, source: "direct" };
+  await mount();
+  const borrow = [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Borrow"));
+  await act(async () => borrow?.click());
+  await settle();
+  expect(borrowed).not.toHaveBeenCalled();
+  expect(text()).toContain("resumed elsewhere");
+});
+
+it("keeps the USDC when she closes the swap's offer", async () => {
+  session = sold();
+  await mount();
+  const close = document.querySelector<HTMLButtonElement>("dialog[open] .dialog-x");
+  await act(async () => close?.click());
+  await settle();
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep-usdc"]);
+  expect(document.querySelector("dialog[open]")).toBeNull();
+});
+
+it.each([
+  ["a creator's page that does not offer borrowing", "page", false, true],
+  ["a creator's page that offers borrowing", "page", true, false],
+  ["the token's own Packs, with no creator", "direct", false, false],
+] as const)("Borrow on a Card bought from %s", async (_, source, offered, refused) => {
+  session = { ...revealed, source };
+  page = {
+    id: "p",
+    revision: 1,
+    draft: { mint: BONK, actions: { split: false, borrow: offered, ripAgain: false } },
+  };
+  await mount();
+  expect(text().includes("does not offer borrowing")).toBe(refused);
 });

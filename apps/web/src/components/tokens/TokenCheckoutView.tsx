@@ -136,7 +136,7 @@ function Slab({ card }: { card: CheckoutCard }) {
 }
 
 /** One line of a receipt; `link` is its transaction, `null` when the purchase names none yet. */
-export type Row = { label: string; value: ReactNode; strong?: boolean; link?: string | null };
+type Row = { label: string; value: ReactNode; strong?: boolean; link?: string | null };
 
 export function Rows({ rows }: { rows: Row[] }) {
   return (
@@ -180,7 +180,7 @@ export function saleRows(receipt: SaleReceipt): Row[] {
   ];
 }
 
-export function VerifiedSale({ receipt }: { receipt: SaleReceipt }) {
+function VerifiedSale({ receipt }: { receipt: SaleReceipt }) {
   return (
     <section className="tc-box" aria-label="Sale receipt">
       <p className="tc-sub">{receipt.card.name}</p>
