@@ -48,18 +48,12 @@ import { type RipController, useRip } from "./RipProvider";
 import { preloadRip3D } from "./rip3d/Rip3D";
 // The rip's layer is loaded on demand elsewhere; the screens that start a rip carry it, so a rip never waits for it.
 import "./RipOverlay";
+import { pressedPack } from "./pressedPack";
 import { ShareNotice } from "./ShareNotice";
 import { AnyTokenLine, useTokenPay } from "./TokenPaySheet";
 import { SEEN_AFTER_MS, usePreloadTools } from "./usePreload";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
-
-const pressedPack = (): HTMLElement | undefined =>
-  [
-    ...document.querySelectorAll<HTMLElement>(
-      ".pack-lift.selected .pack-float > :first-child, .pack-page-art > :first-child",
-    ),
-  ].find((el) => el.getBoundingClientRect().width > 0);
 
 /** How long the home screen gives its own reads before it reads a known wallet's Cards behind them. */
 const YOURS_AFTER_MS = 1500;

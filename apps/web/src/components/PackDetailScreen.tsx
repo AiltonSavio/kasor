@@ -24,16 +24,13 @@ export type PackDetailProps = {
   code?: string;
   pack: Pack | undefined;
   loading: boolean;
-  rip:
-    | { control: ReactNode }
-    | {
-        label: string;
-        disabled: boolean;
-        hint?: ReactNode;
-        footnote?: ReactNode;
-        onRip: (pack: Pack) => void;
-      };
-  token?: { back: string; sealPath?: string; sealImage?: string; art?: string };
+  rip: {
+    label: string;
+    disabled: boolean;
+    hint?: ReactNode;
+    footnote?: ReactNode;
+    onRip: (pack: Pack) => void;
+  };
   error?: string;
   refusal?: string;
   offer?: RipOffer;
@@ -46,14 +43,12 @@ export function PackDetailScreen({
   pack,
   loading,
   rip,
-  token,
   error,
   refusal,
   offer,
   onRetry,
 }: PackDetailProps) {
-  const split = useSplitQuestions(token ? undefined : (pack?.code ?? code));
-  const questions = token ? [] : split;
+  const questions = useSplitQuestions(pack?.code ?? code);
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   // Opened from the home screen, the back arrow is Back: the home comes back as the Player left it, from what the router kept.
   const fromHome = useRef(false);
@@ -84,11 +79,11 @@ export function PackDetailScreen({
       <SiteHeader />
       <div className="pack-page-bar">
         <IntentLink
-          href={token?.back ?? HOME}
+          href={HOME}
           className="back-arrow"
           aria-label="Back to the packs"
           onClick={(e) => {
-            if (token || !fromHome.current || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            if (!fromHome.current || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             window.history.back();
           }}
@@ -105,42 +100,25 @@ export function PackDetailScreen({
           <PackBorrow pack={pack} />
           <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
             <div className="pack-page-art">
-              <PackArt
-                src={token?.art}
-                sealPath={token?.sealPath}
-                sealImage={token?.sealImage}
-                pack={pack}
-                priority="high"
-                accent={accentFor(pack.price)}
-              />
+              <PackArt pack={pack} priority="high" accent={accentFor(pack.price)} />
             </div>
           </VaultStage>
-          {!token && (
-            <>
-              <SplitCard pack={pack} questions={questions} />
-              <PackOrPumpLine pack={pack} />
-            </>
-          )}
+          <SplitCard pack={pack} questions={questions} />
+          <PackOrPumpLine pack={pack} />
           <PackTabs pack={pack} />
           <PinnedBar className="rip-bar">
             <RipRefusal error={error} offer={offer} />
-            {"control" in rip ? (
-              rip.control
-            ) : (
-              <>
-                {rip.hint}
-                <Button
-                  variant="primary"
-                  className="rip"
-                  sweep
-                  disabled={rip.disabled}
-                  onClick={() => rip.onRip(pack)}
-                >
-                  {rip.label}
-                </Button>
-                {rip.footnote}
-              </>
-            )}
+            {rip.hint}
+            <Button
+              variant="primary"
+              className="rip"
+              sweep
+              disabled={rip.disabled}
+              onClick={() => rip.onRip(pack)}
+            >
+              {rip.label}
+            </Button>
+            {rip.footnote}
           </PinnedBar>
         </main>
       ) : (
@@ -159,7 +137,7 @@ export function PackDetailScreen({
               ) : (
                 <p className="packs-empty">This pack is not available right now.</p>
               )}
-              <Button href={token?.back ?? HOME} variant={onRetry && !refusal ? "quiet" : "secondary"}>
+              <Button href={HOME} variant={onRetry && !refusal ? "quiet" : "secondary"}>
                 Back to the packs
               </Button>
             </>
