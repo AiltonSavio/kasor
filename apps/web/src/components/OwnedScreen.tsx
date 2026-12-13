@@ -1,6 +1,7 @@
 "use client";
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
@@ -26,7 +27,7 @@ import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 import type { CheckoutBar } from "./tokens/CardCheckout";
-import type { CardOrigin } from "./tokens/useCardOrigin";
+import type { CardOriginView } from "./tokens/useCardOrigin";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
@@ -44,8 +45,7 @@ type Props = {
   /** Whether Borrow, its tile and its notices are on this screen: `lendingOn` decides. */
   lending: Lending;
   /** The token page the Card was bought on, and its worth there. */
-  token?: CardOrigin["token"];
-  worth?: CardOrigin["worth"];
+  origin?: Pick<CardOriginView, "token" | "worth">;
   onBorrow?: () => void;
   borrowRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
@@ -66,14 +66,14 @@ export function OwnedScreen({
   onKeep,
   justRipped,
   lending,
-  token,
-  worth,
+  origin,
   onBorrow,
   borrowRefusal,
   borrowFor = "to trade, bet or rip again",
   bets,
   checkout,
 }: Props) {
+  const { token, worth } = origin ?? {};
   const details = useQuery(cardDataRead(reveal.card.address)).data ?? undefined;
   const terms = useQuery({ ...loanLimitsRead(), enabled: lending.borrow });
   const limits = terms.data;
@@ -185,7 +185,7 @@ export function OwnedScreen({
           </div>
           {token ? (
             <p className="owned-origin">
-              <a href={tokenPath(token.mint)}>Packs for {token.symbol}</a>
+              <Link href={tokenPath(token.mint)}>Packs for {token.symbol}</Link>
             </p>
           ) : null}
 
@@ -262,13 +262,7 @@ export function OwnedScreen({
                     {kept ? "Kept" : "Keep"}
                   </Button>
                 ) : null}
-                <Button
-                  size={lending.borrow ? "compact" : undefined}
-                  variant={lending.borrow ? undefined : "primary"}
-                  disabled={disabled}
-                  onClick={onSell}
-                  pending={selling}
-                >
+                <Button size="compact" disabled={disabled} onClick={onSell} pending={selling}>
                   {selling ? "Selling your Card" : `Sell for ${price}`}
                 </Button>
               </div>

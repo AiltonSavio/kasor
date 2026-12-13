@@ -117,7 +117,8 @@ beforeEach(async () => {
         <OwnedCard
           reveal={REVEAL}
           borrowable
-          origin={{ page: null, known: true }}
+          lending={{ borrow: false, ripAgain: false }}
+          origin={{}}
           onChanged={onChanged}
           onLoanOpen={() => {}}
         />

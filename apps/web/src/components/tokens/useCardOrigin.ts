@@ -5,41 +5,42 @@ import type { DepositQuote } from "@/lib/checkout/session";
 import { cardOriginsRead, checkoutDepositRead, tokenCheckoutRead } from "@/lib/data/checkout";
 import { publicPageRead } from "@/lib/data/community";
 import { tokenPacksRead } from "@/lib/data/tokenPacks";
-import type { CreatorActions } from "@/lib/tokenPack/community";
-import { useWallet } from "../WalletContext";
+import type { BoughtFrom } from "@/lib/lendingOn";
+import { useViewer } from "../useViewer";
 
-/** The token page a Card was bought on, as its screen shows it. */
-export type CardOrigin = {
-  /** The token, once its name is read. */
+/** Where a Card was bought, as its screen shows it and as `lendingOn` reads it. */
+export type CardOriginView = {
+  /** The token it was bought for, once its name is read. */
   token?: { mint: string; symbol: string };
-  /** The creator's page's switches: null with no creator's page, undefined while unknown. */
-  page: CreatorActions | null | undefined;
+  from: BoughtFrom;
   /** What the Card's Buyback Price is worth in the token, when the token has a price. */
   worth?: DepositQuote;
-  /** Everything `lendingOn` needs is read: a screen may refuse Borrow on it. */
-  known: boolean;
+  /** `from` is final: read, or its reads failed (then it stays unknown and lending stays off). */
+  settled: boolean;
 };
 
 /**
- * Where a Card came from: the checkout in the address (`?session=`), else the wallet's own list of where its Cards
- * were bought, which the checkout server keeps, so the Card remembers its token page on any device.
+ * Where a Card came from: the checkout in the address (`?session=`) when it is this Card's, else the wallet's list of
+ * where its Cards were bought, which the checkout server keeps, so the Card remembers its token page on any device.
+ * A Card the list does not name was bought on Kasor's own Packs.
  */
 export function useCardOrigin(
   card: string,
   session: string | undefined,
   buyback: bigint | undefined,
-): CardOrigin {
-  const { wallet } = useWallet();
+): CardOriginView {
+  const viewer = useViewer();
   const inAddress = useQuery({ ...tokenCheckoutRead(session), refetchInterval: false });
-  const list = useQuery({ ...cardOriginsRead(wallet?.address), enabled: session === undefined });
+  const addressed = inAddress.data;
+  // A checkout in the address that delivered another Card says nothing about this one.
+  const ours = addressed !== undefined && (addressed.card === undefined || addressed.card.address === card);
+  const useList = session === undefined || inAddress.isError || (addressed !== undefined && !ours);
+  const list = useQuery({ ...cardOriginsRead(viewer), enabled: useList });
   const listed = list.data?.find((o) => o.card === card);
-  const found = session
-    ? inAddress.data && {
-        session,
-        token: inAddress.data.destination,
-        fromPage: inAddress.data.source !== "direct",
-      }
-    : listed && { session: listed.session, token: listed.token, fromPage: listed.page !== null };
+  const found =
+    !useList && addressed
+      ? { session: addressed.id, token: addressed.destination, fromPage: addressed.source !== "direct" }
+      : listed && { session: listed.session, token: listed.token, fromPage: listed.page !== null };
   const mint = found?.token ?? undefined;
 
   const identity = useQuery({
@@ -56,16 +57,19 @@ export function useCardOrigin(
     enabled: found !== undefined && mint !== undefined && buyback !== undefined,
   }).data;
 
-  const looked = session ? !inAddress.isPending : !wallet || !list.isPending;
-  const pageActions = !found?.fromPage
-    ? null
-    : page.isSuccess
-      ? (page.data?.draft.actions ?? null)
+  const from: BoughtFrom = found
+    ? !found.fromPage
+      ? null
+      : page.isSuccess
+        ? (page.data?.draft.actions ?? null)
+        : undefined
+    : useList && list.isSuccess
+      ? "kasor"
       : undefined;
   return {
     token: mint && identity?.mint === mint ? { mint, symbol: identity.symbol } : undefined,
-    page: looked ? pageActions : undefined,
+    from,
     worth: worth && worth.mint === mint && worth.amount !== "0" ? worth : undefined,
-    known: looked && (!found?.fromPage || !page.isPending),
+    settled: from !== undefined || list.isError || page.isError,
   };
 }

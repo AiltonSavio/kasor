@@ -11,19 +11,19 @@ const subscribe = (change: () => void) => {
   window.addEventListener("popstate", change);
   return () => window.removeEventListener("popstate", change);
 };
-/** The Card's page switched Borrow on, unless a test names another origin. */
-const BORROW_ON = { page: { split: false, borrow: true, ripAgain: true }, known: true };
+/** Borrow and Rip again on, as `lendingOn` decides for a Card from Kasor's own Packs while the platform lends. */
+const LENDING = { borrow: true, ripAgain: true };
 
 export function RoutedOwnedCard({
-  origin = BORROW_ON,
+  lending = LENDING,
+  origin = {},
   ...props
-}: Omit<React.ComponentProps<typeof OwnedCard>, "origin"> & {
-  origin?: React.ComponentProps<typeof OwnedCard>["origin"];
-}) {
+}: Omit<React.ComponentProps<typeof OwnedCard>, "lending" | "origin"> &
+  Partial<Pick<React.ComponentProps<typeof OwnedCard>, "lending" | "origin">>) {
   const path = useSyncExternalStore(subscribe, () => currentPath);
   const url = new URL(path, "http://kasor.test");
   const selection = url.pathname.endsWith("/trade") ? parseTicketSelection(url.searchParams) : undefined;
-  return <OwnedCard {...props} origin={origin} selection={selection} />;
+  return <OwnedCard {...props} lending={lending} origin={origin} selection={selection} />;
 }
 
 export const currentAddress = () => currentPath;

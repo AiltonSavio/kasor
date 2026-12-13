@@ -8,6 +8,8 @@ import { claimPress, type Press, peekPress, pressTarget } from "@/lib/arrivalPre
 import { isMine, packOf, stashedReveal } from "@/lib/cardData";
 import { NETWORK } from "@/lib/config";
 import { buybackRead, cardInfoRead, cardLoanRead, knownCard } from "@/lib/data/cards";
+import { SHOWN_FOR } from "@/lib/data/client";
+import { borrowingAvailableRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
@@ -347,12 +349,17 @@ function CardForViewer({
     lastTrade.current = trade;
   }, [trade, load]);
 
-  // A ticket opens only where Borrow is on the Card's screen: a Loan in its Custody, or its page's switch.
-  const lendingOff =
-    loaded?.kind === "owned" && origin.known && !lendingOn({ loan: loaded.resume, page: origin.page }).borrow;
+  // One answer for the whole screen: the Borrow it draws and the ticket address it lets open.
+  const platform = useQuery({ ...borrowingAvailableRead(), staleTime: SHOWN_FOR.yours });
+  const inCustody = loaded?.kind === "owned" && loaded.resume;
+  const lending = lendingOn({ loan: inCustody, from: origin.from, platform: platform.data === true });
+  const lendingKnown = inCustody || (origin.settled && (origin.from !== "kasor" || !platform.isPending));
+  const lendingRefused =
+    lendingKnown && (!lending.borrow || (query.get("tab") === "rip" && !lending.ripAgain));
   const rejectTicket =
     query.get("tab") === "seat" ||
-    (!restoring && (!viewer || (loaded && (loaded.kind !== "owned" || !loaded.borrowable || lendingOff))));
+    (!restoring &&
+      (!viewer || (loaded && (loaded.kind !== "owned" || !loaded.borrowable || lendingRefused))));
   useEffect(() => {
     if (trade && rejectTicket) router.replace(cardPath(card));
   }, [trade, rejectTicket, card, router]);
@@ -379,7 +386,7 @@ function CardForViewer({
             <Button href={CARDS}>Your Cards</Button>
           </div>
         </main>
-      ) : !loaded || (trade && rejectTicket) ? (
+      ) : !loaded || (trade && (rejectTicket || !lendingKnown)) ? (
         knownSale ? (
           <SoldSkeleton lines={knownSale.price === undefined ? 1 : 3} />
         ) : (
@@ -408,6 +415,7 @@ function CardForViewer({
           }}
           bets={<CardBetsWhenAny card={card} />}
           checkout={checkout.bar}
+          lending={lending}
           origin={origin}
         />
       ) : loaded.kind === "sold" ? (

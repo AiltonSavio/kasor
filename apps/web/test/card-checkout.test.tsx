@@ -88,9 +88,8 @@ function Screen({ session: sessionId }: { session?: string }) {
         reveal={reveal}
         canAct
         onSell={() => {}}
-        lending={lendingOn({ loan: false, page: origin.page })}
-        token={origin.token}
-        worth={origin.worth}
+        lending={lendingOn({ loan: false, from: origin.from, platform: true })}
+        origin={origin}
         onBorrow={() => void checkout.bar?.keepFirst().then((go) => go && borrowed())}
         checkout={checkout.bar}
       />
@@ -378,5 +377,21 @@ it("remembers the token page when the Card is opened later without its checkout 
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)?.textContent).toContain(
     "BONK",
   );
+  expect(borrowButton()).toBeDefined();
+});
+
+it("treats a Card its wallet's list does not name as one from Kasor's own Packs, lent while the platform lends", async () => {
+  origins = [];
+  await mount(null);
+  expect(borrowButton()).toBeDefined();
+  expect(text()).not.toContain("Packs for");
+});
+
+it("ignores a checkout in the address that delivered another Card, and reads the wallet's list instead", async () => {
+  session = { ...revealed, card: { ...card, address: "Another1111111111111111111111111111111111111" } };
+  origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
+  page = borrowOn;
+  await mount();
+  expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)).not.toBeNull();
   expect(borrowButton()).toBeDefined();
 });

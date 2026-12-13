@@ -98,6 +98,7 @@ export function TradeTicket({
   busy,
   error,
   cannotBorrow: refused,
+  ripAgain = true,
   onBorrow,
   onBack,
   preview,
@@ -113,6 +114,8 @@ export function TradeTicket({
   busy: boolean;
   error: string | undefined;
   cannotBorrow?: string;
+  /** Rip again is offered beside the trades: off where the Card's page leaves it out (`lendingOn`). */
+  ripAgain?: boolean;
   onBorrow: (choice: TicketChoice) => void;
   onBack: () => void;
   pmFixture?: { markets: Market[]; now: bigint; network?: Network; history?: MarketHistory };
@@ -591,7 +594,7 @@ export function TradeTicket({
               disabled={busy}
               options={[
                 ...kinds.map((kind) => ({ value: kind, label: KIND_LABEL[kind] })),
-                { value: "rip" as const, label: "Rip again" },
+                ...(ripAgain ? [{ value: "rip" as const, label: "Rip again" }] : []),
               ]}
             />
           ) : null}

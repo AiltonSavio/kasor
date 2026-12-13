@@ -84,8 +84,7 @@ export function CardCheckoutFixture({
         canAct
         onSell={noop}
         lending={LENDING_OFF}
-        token={{ mint: BONK_MINT, symbol: BONK.symbol }}
-        worth={WORTH}
+        origin={{ token: { mint: BONK_MINT, symbol: BONK.symbol }, worth: WORTH }}
         checkout={checkout}
       />
     </Wrap>
