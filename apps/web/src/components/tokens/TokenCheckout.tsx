@@ -634,6 +634,7 @@ export function TokenCheckout({
         automatic={automatic}
         code={code}
         sealPath={sealPath}
+        sealImage={seal.image}
         pouchArt={pouchArt}
         mint={mint}
         token={identity}

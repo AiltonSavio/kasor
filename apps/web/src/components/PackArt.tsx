@@ -4,7 +4,7 @@ import { type CSSProperties, useState } from "react";
 import { packArtFor, packInkFor } from "@/lib/packArt";
 import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { SEAL_KNOCKOUT } from "@/lib/seal";
+import { SEAL_EDGE, SEAL_KNOCKOUT } from "@/lib/seal";
 
 const TEETH = 22;
 
@@ -27,6 +27,7 @@ export function PackArt({
   src,
   accent,
   sealPath,
+  sealImage,
   priority,
   sizes,
 }: {
@@ -34,6 +35,7 @@ export function PackArt({
   src?: string;
   accent: string;
   sealPath?: string;
+  sealImage?: string;
   priority?: Priority;
   sizes?: string;
 }) {
@@ -44,6 +46,7 @@ export function PackArt({
       <PackFace
         src={src ?? packArtFor({ name: pack.name, price: pack.price, category })}
         sealPath={sealPath}
+        sealImage={sealImage}
         priority={priority}
         sizes={sizes}
         price={pack.price}
@@ -72,11 +75,13 @@ export function PackFace({
   style,
   onError,
   sealPath,
+  sealImage,
   priority,
   sizes,
 }: {
   onError?: () => void;
   sealPath?: string;
+  sealImage?: string;
   priority?: Priority;
   sizes?: string;
   src: string;
@@ -87,6 +92,8 @@ export function PackFace({
 }) {
   const { ink, shadow } = packInkFor(price);
   const seal = packSealTransform();
+  const [failedSeal, setFailedSeal] = useState<string>();
+  const icon = sealImage !== failedSeal ? sealImage : undefined;
   return (
     <div
       className={className ? `pack-img pack-face ${className}` : "pack-img pack-face"}
@@ -118,9 +125,23 @@ export function PackFace({
         <path
           fill={ink}
           fillRule="evenodd"
-          d={sealPath ?? SEAL_KNOCKOUT}
+          d={icon ? SEAL_EDGE : (sealPath ?? SEAL_KNOCKOUT)}
           transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
         />
+        {icon && (
+          <image
+            key={icon}
+            href={icon}
+            width={52}
+            height={52}
+            x={6}
+            y={6}
+            transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
+            preserveAspectRatio="xMidYMid slice"
+            style={{ clipPath: "circle(50% at center) fill-box" }}
+            onError={() => setFailedSeal(icon)}
+          />
+        )}
         {packLettering(price, category).map((line) => (
           <text
             key={line.text}

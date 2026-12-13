@@ -43,20 +43,31 @@ function cutout(image: HTMLImageElement) {
   return path;
 }
 
+// Trending may already have cached the plain image without permission to read pixels.
+function sealSource(image: string) {
+  if (!image.startsWith("https://")) return image;
+  const url = new URL(image);
+  url.search += (url.search ? "&" : "?") + "kasor-seal=1";
+  return url.href;
+}
+
 export function useTokenSeal(image?: string) {
   const [ready, setReady] = useState<{ image: string; path: string }>();
   useEffect(() => {
     let current = true;
     if (image)
-      void imageAt(image)
+      void imageAt(sealSource(image))
         .then(cutout)
         .then((path) => {
           if (current) setReady({ image, path });
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (current) setReady({ image, path: NEUTRAL });
+        });
     return () => {
       current = false;
     };
   }, [image]);
-  return { path: ready && ready.image === image ? ready.path : NEUTRAL };
+  const path = ready && ready.image === image ? ready.path : NEUTRAL;
+  return { path, image: path === NEUTRAL ? image : undefined };
 }

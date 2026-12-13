@@ -80,6 +80,7 @@ export function MintStore({ mint }: { mint: string }) {
                 key={`${page?.id}.${page?.revision}`}
                 page={page}
                 sealPath={seal.path}
+                sealImage={seal.image}
                 packs={packs}
                 mint={mint}
               />
@@ -169,12 +170,14 @@ function Shelf({
   mint,
   packs,
   sealPath,
+  sealImage,
   page,
 }: {
   page?: Published;
   mint: string;
   packs: Pack[];
   sealPath: string;
+  sealImage?: string;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -245,6 +248,7 @@ function Shelf({
               <PackCarousel
                 face={face}
                 sealPath={draft ? undefined : sealPath}
+                sealImage={draft ? undefined : sealImage}
                 key={shown.map((p) => p.code).join(",")}
                 packs={shown}
                 index={index}

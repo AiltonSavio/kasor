@@ -48,6 +48,7 @@ export type TokenCheckoutProps = {
   automatic?: boolean;
   code?: string;
   sealPath?: string;
+  sealImage?: string;
   pouchArt?: string;
   compare?: boolean;
   mint: string;
@@ -260,6 +261,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             ) : (
               <PackArt
                 sealPath={props.sealPath}
+                sealImage={props.sealImage}
                 pack={pack}
                 accent={accentFor(pack.price)}
                 priority="high"
