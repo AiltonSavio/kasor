@@ -36,7 +36,11 @@ try {
       const request = window.fetch;
       window.fetch = async (...args) => {
         if (String(args[0]).endsWith("/submitTransaction"))
-          (window.submitted ??= []).push(location.pathname + location.search);
+          // Kept in the tab, not the document: the landing may load the Card's screen as a new page.
+          sessionStorage.setItem("submitted", JSON.stringify([
+            ...JSON.parse(sessionStorage.getItem("submitted") ?? "[]"),
+            location.pathname + location.search,
+          ]));
         const response = await request(...args);
         if (String(args[0]) === "/api/drip") window.dripped = response.status;
         return response;
@@ -87,7 +91,10 @@ try {
     assert.match(id, /^[a-f0-9]{32}$/);
     await wait(`location.pathname.startsWith("/cards/")`, 180000);
     assert.equal(new URLSearchParams(await tab.js("location.search")).get("session"), id);
-    const submitted = await tab.js("window.submitted");
+    const submitted = await tab.js(`JSON.parse(sessionStorage.getItem("submitted") ?? "[]")`);
+    await tab.js(`sessionStorage.removeItem("submitted")`);
+    const loaded = await tab.js(`performance.getEntriesByType("navigation")[0].name`);
+    console.log("Landed", loaded.includes("/cards/") ? "by a page load (the landing's fallback)" : "by the router");
     assert(submitted?.length >= 1, `no payment submitted: ${JSON.stringify(await read(id))} ${(await tab.read()).text.slice(0, 500)}`);
     for (const at of submitted) assert(at.startsWith(`/?token=${mint}`) && at.includes(`session=${id}`), at);
     // The checkout's choices, on the Card's own screen: the same Card the checkout revealed.
