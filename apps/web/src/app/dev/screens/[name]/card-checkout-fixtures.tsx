@@ -3,16 +3,25 @@ import { OwnedScreen } from "@/components/OwnedScreen";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SoldView } from "@/components/SoldView";
 import { type CheckoutBar, SwapSheet } from "@/components/tokens/CardCheckout";
+import { QUOTE_EXPIRED, SWAP_NOT_LANDED } from "@/components/tokens/useCheckoutChoices";
+import { saleAbout, saleNote } from "@/lib/checkout/sellFor";
+import type { DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Reveal } from "@/lib/flow";
 
 /** The Card's screen opened from a token checkout (`/cards/<card>?session=`), one fixture per state. */
 export const CARD_CHECKOUT_FIXTURES = [
   "card-checkout-choose",
   "card-checkout-choose-usdc",
+  "card-checkout-choose-devnet",
+  "card-checkout-choose-no-route",
   "card-checkout-selling",
   "card-checkout-sold-quote",
   "card-checkout-sold-no-quote",
+  "card-checkout-sold-short",
+  "card-checkout-sold-not-landed",
+  "card-checkout-sold-devnet",
   "card-checkout-kept",
   "card-checkout-done",
 ];
@@ -30,13 +39,32 @@ const QUOTE = {
   validForSecs: 58,
 };
 
+/** 31 USDC at CoinGecko's price. */
+const WORTH: DepositQuote = {
+  mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  symbol: "BONK",
+  decimals: 5,
+  amount: "163400000000",
+  value: "$31.00",
+  verdict: "can-pay",
+  reason: "",
+  attribution: ATTRIBUTION,
+};
+
+/** The gold Sell for the token, priced as WORTH is. */
+const SALE_FOR_BONK = {
+  symbol: "BONK",
+  about: { amount: BigInt(WORTH.amount), decimals: WORTH.decimals },
+  simulated: false,
+};
+
 const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   canDecide: true,
-  convertTo: "BONK",
-  note: "Selling is final. A swap needs separate approval. If it fails, you keep the USDC.",
+  tokenSale: { symbol: "BONK", about: "About 1,634,000 BONK", simulated: false },
+  note: saleNote(WORTH.mint, SALE_FOR_BONK),
   onKeep: noop,
   onSell: noop,
-  onConvert: noop,
+  onSellForToken: noop,
   keepFirst: async () => true,
   ...extra,
 });
@@ -74,7 +102,7 @@ export function CardCheckoutFixture({
       />
     </Wrap>
   );
-  const sold = (journey: JourneyScreen, quote?: typeof QUOTE) => (
+  const sold = (journey: JourneyScreen, quote?: typeof QUOTE, notice?: string, simulated = false) => (
     <div className="page">
       <SiteHeader />
       <SoldView
@@ -86,11 +114,13 @@ export function CardCheckoutFixture({
       />
       <SwapSheet
         open
+        simulated={simulated}
+        worth={WORTH}
         journey={journey}
         {...BONK}
         quote={quote}
         busy={undefined}
-        notice={quote ? undefined : "Quote expired. Get a fresh quote before approving."}
+        notice={notice}
         paused={false}
         on={{ quote: noop, swap: noop, keepUsdc: noop }}
         onClose={noop}
@@ -101,13 +131,41 @@ export function CardCheckoutFixture({
     case "card-checkout-choose":
       return owned(bar());
     case "card-checkout-choose-usdc":
-      return owned(bar({ convertTo: undefined, note: "Selling is final. You keep the USDC." }));
+      return owned(bar({ tokenSale: undefined, note: saleNote(null, undefined) }));
+    case "card-checkout-choose-devnet":
+      return owned(
+        bar({
+          tokenSale: {
+            symbol: "BONK",
+            about: saleAbout({ ...SALE_FOR_BONK, simulated: true }),
+            simulated: true,
+          },
+          note: saleNote(WORTH.mint, { ...SALE_FOR_BONK, simulated: true }),
+        }),
+      );
+    case "card-checkout-choose-no-route":
+      return owned(
+        bar({
+          tokenSale: undefined,
+          note: saleNote(WORTH.mint, undefined),
+        }),
+      );
     case "card-checkout-selling":
       return owned(bar({ canDecide: false, busy: "selling", intent: "token" }));
     case "card-checkout-sold-quote":
       return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, QUOTE);
     case "card-checkout-sold-no-quote":
-      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false });
+      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, undefined, QUOTE_EXPIRED);
+    case "card-checkout-sold-short":
+      return sold(
+        { kind: "swap", ...receipt, canDecide: true, usdcKept: false },
+        QUOTE,
+        "This swap pays about 1,634,123 BONK, less than the 1,800,000 BONK shown. Approve it or keep your USDC.",
+      );
+    case "card-checkout-sold-not-landed":
+      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, undefined, SWAP_NOT_LANDED);
+    case "card-checkout-sold-devnet":
+      return sold({ kind: "done", ending: "no-swaps-here", ...receipt }, undefined, undefined, true);
     case "card-checkout-kept":
       return owned();
     case "card-checkout-done":

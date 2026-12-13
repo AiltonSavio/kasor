@@ -22,7 +22,7 @@ import { Info } from "./Info";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
-import type { CheckoutBar } from "./tokens/CardCheckout";
+import type { CheckoutBar, TokenSaleButton } from "./tokens/CardCheckout";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
@@ -42,7 +42,7 @@ type Props = {
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
   borrowFor?: string;
   bets?: React.ReactNode;
-  /** The token checkout the Card was bought through: its Keep, Sell and Sell and get take the Card's own Sell's place. */
+  /** The token checkout the Card was bought through: Sell for the token takes Borrow's gold place, Keep and Sell its own. */
   checkout?: CheckoutBar;
 };
 
@@ -211,22 +211,37 @@ export function OwnedScreen({
                 {error}
               </p>
             ) : null}
-            <Button
-              variant="primary"
-              className="two-line"
-              sweep
-              disabled={disabled || !onBorrow || borrowRefusal !== undefined}
-              onClick={onBorrow}
-            >
-              Borrow
-              <span className="sub">
-                {borrowUpTo !== undefined
-                  ? `Up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} ${borrowFor}`
-                  : " "}
-              </span>
-            </Button>
+            {checkout?.tokenSale ? (
+              <SellForToken checkout={checkout} sale={checkout.tokenSale} expired={expired} />
+            ) : (
+              <Button
+                variant="primary"
+                className="two-line"
+                sweep
+                disabled={disabled || !onBorrow || borrowRefusal !== undefined}
+                onClick={onBorrow}
+              >
+                Borrow
+                <span className="sub">
+                  {borrowUpTo !== undefined
+                    ? `Up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} ${borrowFor}`
+                    : " "}
+                </span>
+              </Button>
+            )}
             {checkout ? (
-              <CheckoutChoices checkout={checkout} price={price} expired={expired} />
+              <CheckoutChoices
+                checkout={checkout}
+                price={price}
+                expired={expired}
+                borrow={
+                  checkout.tokenSale && onBorrow && borrowRefusal === undefined ? (
+                    <Button size="compact" className="owned-choice" disabled={disabled} onClick={onBorrow}>
+                      Borrow
+                    </Button>
+                  ) : null
+                }
+              />
             ) : (
               <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
                 {keepOffered ? (
@@ -246,19 +261,51 @@ export function OwnedScreen({
   );
 }
 
-/** Keep, Sell and Sell and get the token, one weight, none of them gold: the checkout records whichever she takes. */
+/** The gold action on a token Purchase: sell the Card and get the token, with how much beside it. */
+function SellForToken({
+  checkout,
+  sale,
+  expired,
+}: {
+  checkout: CheckoutBar;
+  sale: TokenSaleButton;
+  expired: boolean;
+}) {
+  const selling = checkout.busy === "selling" && checkout.intent === "token";
+  return (
+    <Button
+      variant="primary"
+      className="two-line"
+      sweep
+      disabled={!checkout.canDecide || checkout.busy !== undefined || expired}
+      pending={selling}
+      onClick={checkout.onSellForToken}
+    >
+      {selling ? "Selling your Card" : `Sell for ${sale.symbol}`}
+      <span className="sub">{sale.about}</span>
+    </Button>
+  );
+}
+
+/**
+ * Keep and Sell for USDC, quiet: under the gold Sell for the token on a token Purchase, or under Borrow on a USDC one.
+ * The checkout records whichever she takes.
+ */
 function CheckoutChoices({
   checkout,
   price,
   expired,
+  borrow,
 }: {
   checkout: CheckoutBar;
   price: string;
   expired: boolean;
+  /** Borrow, quiet, where the gold action is the token sale and the Card may be borrowed against. */
+  borrow: React.ReactNode;
 }) {
-  const { busy, intent, convertTo } = checkout;
+  const { busy, intent } = checkout;
   const off = !checkout.canDecide || busy !== undefined;
-  const selling = busy === "selling";
+  const selling = busy === "selling" && intent !== "token";
   return (
     <>
       {checkout.notice ? (
@@ -272,7 +319,7 @@ function CheckoutChoices({
         </Button>
       ) : null}
       <p className="owned-checkout-note">{checkout.note}</p>
-      <div className={convertTo ? "owned-quiet-row three" : "owned-quiet-row two"}>
+      <div className={borrow ? "owned-quiet-row three" : "owned-quiet-row two"}>
         <Button
           size="compact"
           className="owned-choice"
@@ -286,22 +333,12 @@ function CheckoutChoices({
           size="compact"
           className="owned-choice"
           disabled={off || expired}
-          pending={selling && intent !== "token"}
+          pending={selling}
           onClick={checkout.onSell}
         >
-          {selling && intent !== "token" ? "Selling your Card" : `Sell for ${price}`}
+          {selling ? "Selling your Card" : `Sell for ${price}`}
         </Button>
-        {convertTo ? (
-          <Button
-            size="compact"
-            className="owned-choice"
-            disabled={off || expired}
-            pending={selling && intent === "token"}
-            onClick={checkout.onConvert}
-          >
-            {selling && intent === "token" ? "Selling your Card" : `Sell and get ${convertTo}`}
-          </Button>
-        ) : null}
+        {borrow}
       </div>
     </>
   );

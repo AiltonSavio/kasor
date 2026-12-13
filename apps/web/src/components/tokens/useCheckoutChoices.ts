@@ -5,7 +5,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { CheckoutRefused, type IssuedSwap, tokenCheckoutApi } from "@/lib/checkout/api";
 import { checkoutError } from "@/lib/checkout/offer";
-import { checkoutSaleAttempts, checkoutSecrets } from "@/lib/checkout/secrets";
+import { checkoutSaleAttempts, checkoutSecrets, checkoutSellFor } from "@/lib/checkout/secrets";
+import {
+  afterSale,
+  type SellFor,
+  swapRouteLive,
+  type TokenUnits,
+  tokenAmount,
+  tokenSaleOffer,
+} from "@/lib/checkout/sellFor";
 import type { CheckoutCard, PublicSessionView } from "@/lib/checkout/session";
 import { type JourneyScreen, journeyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORK } from "@/lib/config";
@@ -13,6 +21,7 @@ import { buybackRead, cardInfoRead } from "@/lib/data/cards";
 import { checkoutDepositRead, tokenCheckoutRead, tokenCheckoutSettling } from "@/lib/data/checkout";
 import { SHOWN_FOR, walletChanged } from "@/lib/data/client";
 import { signedAction } from "@/lib/data/community";
+import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import { sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
 import { walletDeclined } from "@/lib/rpcRetry";
@@ -22,6 +31,9 @@ import type { Busy } from "./TokenCheckoutView";
 
 export const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
+const USDC_STAYS = "Your USDC is still in your wallet.";
+export const SWAP_NOT_LANDED = `The swap did not go through. ${USDC_STAYS} Get a fresh quote to try again.`;
+export const QUOTE_EXPIRED = `The quote expired. ${USDC_STAYS} Get a fresh quote to swap.`;
 export const NO_SECRET = "Connect the original wallet and sign a message to resume here.";
 
 function canChoose(
@@ -39,12 +51,15 @@ export function useCheckoutChoices({
   id,
   expected,
   pollOpened = false,
+  readToken = true,
 }: {
   id: string | undefined;
   /** The destination this surface was opened for; an opened checkout for another is refused. Undefined: any. */
   expected?: string | null;
   /** Keep reading an opened checkout: its paid Pack may still be opening. */
   pollOpened?: boolean;
+  /** Read the checkout's token here; false where the surface already reads it. */
+  readToken?: boolean;
 }) {
   const data = useQueryClient();
   const { wallet } = useWallet();
@@ -71,7 +86,16 @@ export function useCheckoutChoices({
   const [restored, setRestored] = useState<string>();
   const [busy, setBusy] = useState<Busy>();
   const [notice, setNotice] = useState<string>();
-  const [quote, setQuote] = useState<IssuedSwap & { expires: number }>();
+  const [quote, setQuote] = useState<IssuedSwap & { expires: number; id: number }>();
+  const quotes = useRef(0);
+  /** Which Sell she pressed on this visit: only a tap here runs the swap's steps by themselves. */
+  const [pressed, setPressed] = useState<SellFor>();
+  /** What the gold button showed when she pressed it, and the USDC it was priced for. */
+  const shown = useRef<TokenUnits & { usdc: bigint }>(undefined);
+  const quoted = useRef(false);
+  /** Keep USDC was sent for this tap on Sell for USDC. */
+  const keptAsked = useRef(false);
+  const [approved, setApproved] = useState<number>();
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     if (!quote) return;
@@ -79,7 +103,7 @@ export function useCheckoutChoices({
       const left = Math.ceil((quote.expires - Date.now()) / 1000);
       if (left <= 0) {
         setQuote(undefined);
-        setNotice("Quote expired. Get a fresh quote before approving.");
+        setNotice(QUOTE_EXPIRED);
       } else setSeconds(left);
     };
     tick();
@@ -160,10 +184,35 @@ export function useCheckoutChoices({
         : false,
   });
   const buyback = !price.isError && price.data?.available ? price.data.price : undefined;
+  // What the Card is worth in the token: its Buyback Price while she chooses, the sale's USDC once sold.
+  const priced = deciding ? buyback : session?.sale ? BigInt(session.sale.amount) : undefined;
   const worth = useQuery({
-    ...checkoutDepositRead(id ?? "", session?.destination ? buyback : undefined),
-    enabled: deciding && id !== undefined && session?.destination != null && buyback !== undefined,
+    ...checkoutDepositRead(id ?? "", session?.destination ? priced : undefined),
+    enabled: id !== undefined && session?.destination != null && priced !== undefined,
   });
+  const worthHere = worth.data?.mint === session?.destination ? worth.data : undefined;
+  const destination = session?.destination;
+  const tokenRead = useQuery({
+    ...tokenPacksRead(destination ?? ""),
+    // Where the surface keeps this read itself, the hook only watches it: a second reader would ask again.
+    enabled: destination != null && readToken,
+    refetchInterval: false,
+  }).data;
+  /** The checkout's token, once read for the token it was opened for. */
+  const token = destination != null && tokenRead?.token?.mint === destination ? tokenRead.token : undefined;
+  const symbol = token?.symbol;
+  const tokenSale = session
+    ? tokenSaleOffer({
+        destination: session.destination,
+        swapsHere: swapsOn(NETWORK),
+        routeLive: token !== undefined && swapRouteLive(tokenRead, priced),
+        symbol,
+        worth: worthHere,
+      })
+    : undefined;
+  /** What she chose on this device, kept for the receipt after a reload. */
+  const kept = id ? checkoutSellFor.of(id) : undefined;
+  const chosen = pressed ?? (kept === "token" || kept === "usdc" ? kept : undefined);
 
   const put = (s: PublicSessionView) => data.setQueryData(tokenCheckoutRead(s.id).queryKey, s);
   const fail = (error: unknown) => {
@@ -179,6 +228,7 @@ export function useCheckoutChoices({
 
   /** Asks Kasor for a fresh swap of the whole sale: she approves its terms before anything is signed. */
   const quoteSwap = async (sessionId: string, secret: string) => {
+    quoted.current = true;
     setBusy("quoting");
     setNotice(undefined);
     try {
@@ -187,7 +237,8 @@ export function useCheckoutChoices({
       const received = Date.now();
       put(issued.session);
       setSeconds(issued.quote.validForSecs);
-      setQuote({ ...issued, expires: received + issued.quote.validForSecs * 1000 });
+      quotes.current += 1;
+      setQuote({ ...issued, expires: received + issued.quote.validForSecs * 1000, id: quotes.current });
     } catch (error) {
       fail(error);
     } finally {
@@ -200,6 +251,11 @@ export function useCheckoutChoices({
     setRestored(undefined);
     setQuote(undefined);
     setNotice(undefined);
+    setPressed(undefined);
+    setApproved(undefined);
+    quoted.current = false;
+    shown.current = undefined;
+    keptAsked.current = false;
   };
 
   /** Resolves true once the checkout has recorded the Card as kept. */
@@ -276,9 +332,24 @@ export function useCheckoutChoices({
     return saved;
   };
 
+  /** Sells the Card for USDC, or for the token: the sale, then by themselves the swap's quote and its approval. */
+  const sellFor = (wants: SellFor): Promise<boolean> => {
+    setPressed(wants);
+    if (id) checkoutSellFor.keep(id, wants);
+    quoted.current = false;
+    keptAsked.current = false;
+    setApproved(undefined);
+    shown.current =
+      wants === "token" && tokenSale && buyback !== undefined
+        ? { ...tokenSale.about, usdc: buyback }
+        : undefined;
+    return sell();
+  };
+
   const moves = {
     keep: () => void keep(),
-    sell: () => void sell(),
+    sell: () => void sellFor("usdc"),
+    sellForToken: () => void sellFor("token"),
     quote: () => {
       if (session && secret) void quoteSwap(session.id, secret);
     },
@@ -295,7 +366,7 @@ export function useCheckoutChoices({
         return;
       if (quote.expires <= Date.now()) {
         setQuote(undefined);
-        void quoteSwap(session.id, secret);
+        setNotice(QUOTE_EXPIRED);
         return;
       }
       setBusy("swapping");
@@ -310,10 +381,12 @@ export function useCheckoutChoices({
         .catch((error: unknown) => {
           if (walletDeclined(error)) return setNotice(SWAP_DECLINED);
           setQuote(undefined);
-          // Kasor alone sends a swap, so a quote that expired before it reached Kasor is simply asked again.
-          if (error instanceof CheckoutRefused && error.code === "SWAP_EXPIRED")
-            return void quoteSwap(session.id, secret);
-          fail(error);
+          if (error instanceof CheckoutRefused && error.code === "SWAP_EXPIRED") setNotice(QUOTE_EXPIRED);
+          else if (error instanceof CheckoutRefused && error.code === "WRONG_SECRET") fail(error);
+          else
+            setNotice(
+              `${error instanceof CheckoutRefused ? checkoutError(error) : (error as Error).message} ${USDC_STAYS}`,
+            );
           void data.invalidateQueries({ queryKey: tokenCheckoutRead(session.id).queryKey });
         })
         .finally(() => {
@@ -356,7 +429,7 @@ export function useCheckoutChoices({
     session,
     holdsSecret: secret !== undefined,
     cardHeld: held,
-    swapsLive: SWAPS,
+    swapsLive: swapsOn(NETWORK),
     buyback,
     failed: routeMismatch
       ? "This link does not match your checkout. Continue from Your Cards."
@@ -365,16 +438,62 @@ export function useCheckoutChoices({
         : undefined,
   });
 
+  // A swap Kasor sent that never landed puts the checkout back to offering one: say so.
+  const lastKind = useRef(journey.kind);
+  useEffect(() => {
+    if (lastKind.current === "swapping" && journey.kind === "swap") setNotice(SWAP_NOT_LANDED);
+    lastKind.current = journey.kind;
+  }, [journey.kind]);
+
+  // One tap on Sell for the token runs on by itself once the sale is final: the quote, then the wallet's approval.
+  const step = afterSale({
+    intent: pressed,
+    journey,
+    busy: busy !== undefined,
+    quote: quote && { id: quote.id, inAmount: quote.quote.inAmount, outAmount: quote.quote.outAmount },
+    quoted: quoted.current,
+    approved,
+    shown: shown.current,
+  });
+  const toldShort = useRef<number>(undefined);
+  useEffect(() => {
+    if (step === "keep-usdc" && !keptAsked.current) {
+      keptAsked.current = true;
+      moves.keepUsdc();
+    } else if (step === "quote") moves.quote();
+    else if (step === "approve" && quote) {
+      setApproved(quote.id);
+      moves.swap();
+    } else if (step === "short" && quote && toldShort.current !== quote.id && shown.current) {
+      toldShort.current = quote.id;
+      const sym = tokenSale?.symbol ?? symbol ?? "the token";
+      const decimals = shown.current.decimals;
+      setNotice(
+        `This swap pays about ${tokenAmount(quote.quote.outAmount, decimals, sym)}, less than the ${tokenAmount(
+          (shown.current.amount * quote.quote.inAmount) / shown.current.usdc,
+          decimals,
+          sym,
+        )} shown. Approve it or keep your USDC.`,
+      );
+    }
+  });
+
   return {
     read,
     session,
     journey,
+    token,
+    tokenSale,
+    /** Which Sell she pressed on this visit; undefined after a reload. */
+    pressed,
+    /** Which Sell this device chose, also after a reload: the receipt says what she asked for. */
+    chosen,
     requireWallet,
     checkedWallet,
     secret,
     deciding,
     saleUnavailable: price.data === null || price.data?.available === false || price.isError,
-    worth: worth.data?.mint === session?.destination ? worth.data : undefined,
+    worth: worthHere,
     quote: quote ? { ...quote.quote, validForSecs: seconds } : undefined,
     busy,
     setBusy,

@@ -4,10 +4,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
+import {
+  aboutWorth,
+  type SellFor,
+  SIMULATED_WORDS,
+  saleAbout,
+  saleNote,
+  simulatedDelivery,
+} from "@/lib/checkout/sellFor";
+import type { DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORKS } from "@/lib/config";
 import { publicPageRead } from "@/lib/data/community";
-import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import { formatCents } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
@@ -15,32 +23,38 @@ import { Dialog } from "../Dialog";
 import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
 import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
-import { NO_SECRET, SWAPS, useCheckoutChoices } from "./useCheckoutChoices";
+import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
 export const BORROW_NOT_OFFERED =
   "This token's page does not offer borrowing. You can keep or sell the Card.";
 
-/** Which Sell she pressed: the USDC kept, or the swap into the token quoted for her. */
-export type SellFor = "usdc" | "token";
+/** The gold Sell for the token, as the bar words it. */
+export type TokenSaleButton = {
+  symbol: string;
+  /** "About 1,634,000 BONK", or what stands for it when the token has no price. */
+  about: string;
+  /** Devnet: the sale pays USDC and the delivery is only shown. */
+  simulated: boolean;
+};
 
-/** What the Card's pinned bar offers for its checkout: three choices of equal weight. */
+/** What the Card's pinned bar offers for its checkout: Sell for the token in gold, Keep and Sell for USDC quiet. */
 export type CheckoutBar = {
   /** The choices can be taken: the checkout is read, this device holds its secret and the Card is proved held. */
   canDecide: boolean;
   busy?: "keeping" | "selling";
-  /** Which Sell she pressed on this visit; unknown after a reload while its sale is checked. */
+  /** Which Sell this device pressed, also after a reload while its sale is checked. */
   intent?: SellFor;
-  /** The token's symbol, when the sale can be swapped into it. */
-  convertTo?: string;
-  /** What a sale means, beside the Sell buttons. */
+  /** The gold action, when the Purchase came from a token that can be sold for (or, on devnet, simulated). */
+  tokenSale?: TokenSaleButton;
+  /** What a sale means, under the choices. */
   note: string;
   notice?: string;
   /** Resume the checkout on this device by signing a message with its wallet. */
   recover?: () => void;
   onKeep: () => void;
   onSell: () => void;
-  onConvert: () => void;
+  onSellForToken: () => void;
   /** Before a Borrow: the Card is kept, so the checkout no longer waits on it. False: the Borrow does not open. */
   keepFirst: () => Promise<boolean>;
 };
@@ -55,36 +69,17 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
   const after = useCheckoutChoices({ id: session });
   const s = after.session;
   const destination = s ? (s.destination ?? NETWORKS.mainnet.usdcMint) : undefined;
-  const token = useQuery({
-    ...tokenPacksRead(destination ?? ""),
-    enabled: s?.destination != null,
-    refetchInterval: false,
-  }).data;
-  const identity = token?.token?.mint === destination ? token?.token : undefined;
-  const convertTo = s?.destination && SWAPS && token?.swapsLive === true ? identity?.symbol : undefined;
-  const choices: CardChoices = session ? cardChoices(after.journey, card) : { kind: "own" };
+  const identity = after.token;
+  const sale = after.tokenSale;
+  const choices: CardChoices = session ? cardChoices(after.journey, card, after.chosen) : { kind: "own" };
   // Bought from a creator's page: Borrow (and Rip again in it) only as that page offers it.
   const fromPage = s !== undefined && s.source !== "direct";
   const page = useQuery({ ...publicPageRead(destination ?? ""), enabled: fromPage });
   const borrowOff = fromPage && page.data?.draft.actions?.borrow !== true;
 
-  /** What she picked with Sell: the swap is quoted for her, or the USDC kept. */
-  const [intent, setIntent] = useState<SellFor>();
   const [dismissed, setDismissed] = useState(false);
   const journey = after.journey;
-  const swapOffered = journey.kind === "swap" && journey.canDecide && !journey.usdcKept;
-  const { busy, quote, notice } = after;
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!swapOffered || busy || asked.current) return;
-    if (intent === "usdc") {
-      asked.current = true;
-      after.moves.keepUsdc();
-    } else if (intent === "token" && !quote && !notice) {
-      asked.current = true;
-      after.moves.quote();
-    }
-  });
+  const { busy, pressed: intent } = after;
 
   const sold = choices.kind === "sold";
   const told = useRef(false);
@@ -96,9 +91,8 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
 
   const sell = (wants: SellFor) => {
     if (!wallet) return openConnect();
-    setIntent(wants);
-    asked.current = false;
-    void after.sell();
+    if (wants === "token") after.moves.sellForToken();
+    else after.moves.sell();
   };
 
   const canDecide = choices.kind === "choose" && choices.canDecide && !after.wrongWallet;
@@ -113,15 +107,9 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
               : after.busy === "keeping"
                 ? "keeping"
                 : undefined,
-          convertTo,
-          intent,
-          note: `Selling is final. ${
-            s?.destination == null
-              ? "You keep the USDC."
-              : convertTo
-                ? "A swap needs separate approval. If it fails, you keep the USDC."
-                : "Swaps are unavailable here. You keep the USDC."
-          }`,
+          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale), simulated: sale.simulated },
+          intent: after.chosen,
+          note: saleNote(s?.destination, sale),
           notice:
             after.wrongWalletNotice ??
             after.notice ??
@@ -139,7 +127,7 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
             });
           },
           onSell: () => sell("usdc"),
-          onConvert: () => sell("token"),
+          onSellForToken: () => sell("token"),
           keepFirst: async () => canDecide && after.keep(),
         }
       : undefined;
@@ -149,9 +137,11 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
   const sheet = session ? (
     <SwapSheet
       open={sheetKind !== undefined && !dismissed && !(sheetKind === "swap" && intent === "usdc")}
+      simulated={sheetKind === "devnet-sale"}
       journey={journey}
       symbol={identity?.symbol ?? "the token"}
       decimals={identity?.decimals}
+      worth={after.worth}
       quote={after.quote}
       busy={after.busy}
       notice={after.wrongWalletNotice ?? after.notice}
@@ -177,9 +167,11 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
 /** The swap of the sale's USDC into the token, over the Card's screen: its terms, its progress, then its receipt. */
 export function SwapSheet({
   open,
+  simulated,
   journey,
   symbol,
   decimals,
+  worth,
   quote,
   busy,
   notice,
@@ -188,9 +180,13 @@ export function SwapSheet({
   onClose,
 }: {
   open: boolean;
+  /** Devnet's stand-in after Sell for the token: what mainnet would have delivered, never that it arrived. */
+  simulated?: boolean;
   journey: JourneyScreen;
   symbol: string;
   decimals: number | undefined;
+  /** The sale's worth in the token at CoinGecko's price. */
+  worth?: DepositQuote;
   quote: SwapTerms | undefined;
   busy: string | undefined;
   notice: string | undefined;
@@ -199,16 +195,33 @@ export function SwapSheet({
   onClose: () => void;
 }) {
   const swap = journey.kind === "done" ? journey.swap : undefined;
-  const title =
-    journey.kind === "swap"
+  const title = simulated
+    ? SIMULATED_WORDS.title(symbol)
+    : journey.kind === "swap"
       ? `Swap into ${symbol}`
       : swap
         ? `Swapped into ${symbol}`
         : `Swapping into ${symbol}`;
+  const about = aboutWorth(worth, symbol);
   return (
     <Dialog open={open} title={title} onClose={busy === "swapping" ? () => {} : onClose}>
       <div className="tc tc-sheet">
-        {journey.kind === "swap" ? (
+        {simulated && journey.kind === "done" ? (
+          <>
+            <p className="tc-amount">{about ?? `${symbol} at CoinGecko's price`}</p>
+            <p className="tc-sub">{SIMULATED_WORDS.priced}</p>
+            <p className="tc-note">{simulatedDelivery(symbol, usdc(journey.sale))}</p>
+            <Rows
+              rows={[
+                ...saleRows(journey),
+                { label: SIMULATED_WORDS.row(symbol), value: about ?? "No price" },
+              ]}
+            />
+            <Button variant="primary" onClick={onClose}>
+              Done
+            </Button>
+          </>
+        ) : journey.kind === "swap" ? (
           <>
             <p className="tc-sub">
               Sold for {formatCents(journey.sale)} <Check /> {usdc(journey.sale)} is in your wallet.

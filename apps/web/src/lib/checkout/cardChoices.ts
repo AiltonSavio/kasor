@@ -1,3 +1,4 @@
+import type { SellFor } from "./sellFor";
 import type { JourneyScreen } from "./tokenJourney";
 
 /** What a Card's screen opened with a token checkout in its address offers, as data: the screen draws it. */
@@ -6,14 +7,17 @@ export type CardChoices =
   | { kind: "own" }
   /** The checkout is still read or its Pack still opening: the choices show, none can be taken yet. */
   | { kind: "waiting" }
-  /** Keep, Sell or Sell and get the token; `canDecide` once this device holds the secret and the Card is proved held. */
+  /** Keep, Sell for USDC or Sell for the token; `canDecide` once this device holds the secret and the Card is proved held. */
   | { kind: "choose"; canDecide: boolean }
   | { kind: "selling" }
-  /** The sale is final: the screen shows the Card sold, with the swap's sheet over it while it has one. */
-  | { kind: "sold"; sheet?: "swap" | "swapping" | "swapped" };
+  /**
+   * The sale is final: the screen shows the Card sold, with the swap's sheet over it while it has one. "devnet-sale":
+   * devnet sold it for USDC after Sell for the token, and the sheet says what mainnet would have delivered.
+   */
+  | { kind: "sold"; sheet?: "swap" | "swapping" | "swapped" | "devnet-sale" };
 
-/** What the Card `card`'s screen offers for the checkout `journey` describes. */
-export function cardChoices(journey: JourneyScreen, card: string): CardChoices {
+/** What the Card `card`'s screen offers for the checkout `journey` describes; `chosen` is the Sell this device pressed. */
+export function cardChoices(journey: JourneyScreen, card: string, chosen?: SellFor): CardChoices {
   switch (journey.kind) {
     case "loading":
     case "opening":
@@ -35,6 +39,9 @@ export function cardChoices(journey: JourneyScreen, card: string): CardChoices {
     case "swapping":
       return { kind: "sold", sheet: "swapping" };
     case "done":
-      return journey.ending === "swapped" ? { kind: "sold", sheet: "swapped" } : { kind: "sold" };
+      if (journey.ending === "swapped") return { kind: "sold", sheet: "swapped" };
+      return journey.ending === "no-swaps-here" && chosen === "token"
+        ? { kind: "sold", sheet: "devnet-sale" }
+        : { kind: "sold" };
   }
 }

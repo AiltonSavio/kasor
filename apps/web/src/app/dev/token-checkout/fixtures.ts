@@ -38,6 +38,13 @@ const RECEIPT = {
 };
 const noop = () => {};
 
+/** The gold Sell for the token, priced as WORTH is. */
+const SALE_FOR_BONK = {
+  symbol: "BONK",
+  about: { amount: BigInt(WORTH.amount), decimals: WORTH.decimals },
+  simulated: false,
+};
+
 const base: TokenCheckoutProps = {
   mint: BONK_MINT,
   token: BONK,
@@ -58,6 +65,7 @@ const base: TokenCheckoutProps = {
     payWithToken: noop,
     keep: noop,
     sell: noop,
+    sellForToken: noop,
     quote: noop,
     swap: noop,
     keepUsdc: noop,
@@ -74,6 +82,14 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
     ...base,
     screen: { kind: "reveal", card: CARD, buyback: SALE, canDecide: true },
     worth: WORTH,
+    tokenSale: SALE_FOR_BONK,
+  },
+  "reveal-devnet": {
+    ...base,
+    swapsLive: false,
+    screen: { kind: "reveal", card: CARD, buyback: SALE, canDecide: true },
+    worth: WORTH,
+    tokenSale: { ...SALE_FOR_BONK, simulated: true },
   },
   "reveal-other-device": {
     ...base,
@@ -116,6 +132,13 @@ export const TOKEN_CHECKOUT_FIXTURES: Record<string, TokenCheckoutProps> = {
   "done-devnet": {
     ...base,
     swapsLive: false,
+    screen: { kind: "done", card: CARD, sale: SALE, ending: "no-swaps-here", ...RECEIPT },
+  },
+  "done-devnet-token": {
+    ...base,
+    swapsLive: false,
+    worth: WORTH,
+    soldFor: "token",
     screen: { kind: "done", card: CARD, sale: SALE, ending: "no-swaps-here", ...RECEIPT },
   },
   kept: { ...base, screen: { kind: "kept", card: CARD, buyback: SALE, paid: RECEIPT.paid } },
