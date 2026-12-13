@@ -1,0 +1,62 @@
+.creator-entry > p {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.creator-entry .mint-line {
+  display: grid;
+  gap: 14px;
+  margin: 24px 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.creator-entry .mint-line > * {
+  grid-column: 1 / -1;
+}
+.creator-entry .mint-line > label {
+  grid-column: 1;
+}
+.creator-entry .mint-line > .btn {
+  grid-column: 2;
+  grid-row: 1;
+}
+.mint-found {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.mint-found strong {
+  color: var(--ivory);
+  font-weight: 600;
+}
+.mint-found img,
+.mint-found i {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.mint-found i {
+  display: grid;
+  place-items: center;
+  background: var(--charcoal);
+  color: var(--ivory);
+  font-style: normal;
+}
+.mint-found code {
+  margin-left: auto;
+}
+@media (max-width: 560px) {
+  .creator-entry .mint-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .creator-entry .mint-line > label,
+  .creator-entry .mint-line > .btn {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}

@@ -137,6 +137,41 @@
       "waitFor": ".checkout-body"
     },
     {
+      "name": "creator-entry-empty",
+      "path": "/dev/creator-entry/empty",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-looking",
+      "path": "/dev/creator-entry/looking",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-found",
+      "path": "/dev/creator-entry/found",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-found-no-logo",
+      "path": "/dev/creator-entry/found-no-logo",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-unknown",
+      "path": "/dev/creator-entry/unknown",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-unavailable",
+      "path": "/dev/creator-entry/unavailable",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-invalid",
+      "path": "/dev/creator-entry/invalid",
+      "waitFor": ".creator-entry"
+    },
+    {
       "name": "token-checkout-pay",
       "path": "/dev/token-checkout/pay",
       "waitFor": ".tc"

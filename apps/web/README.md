@@ -608,7 +608,12 @@ before any purchase. Allow the one-minute request window to clear between runs o
 ### Who may manage a mint
 
 Ben can preview any mint. To manage one, he asks the Kasor operator for review, pastes
-the exact mint at `/token-pack/preview`, and chooses Verify access. Each save, publish
+the exact mint at `/token-pack/preview`, and chooses Verify access. The entry says in two
+lines what a creator can change and what proof editing needs; the field takes a bare mint
+or a link naming one (`mintFromText`) and shows the token it names before Preview. Its
+states are fixtures at `/dev/creator-entry/<state>` (`ui-baseline --only '^creator-entry-'`
+for phones; `BASE_URL=<server> [SHOT_DIR=<folder>] node scripts/check-creator-entry.mjs`
+also holds 1440x900). Each save, publish
 and reset (Unpublish) needs its own signature. Verification grants no session or ownership.
 The v2 one-use challenge names the configured origin, network, wallet, action, page,
 payload digest, mint, two-minute expiry and nonce. The origin pins the nonce to the

@@ -58,7 +58,7 @@ export function VerifyCreator({ mint }: { mint: string }) {
       <p role="status">
         {busy
           ? "Checking project approval. Sign the request in your wallet…"
-          : message || "Creators need project approval for this exact mint. Anyone can preview."}
+          : message || "Creators need Kasor’s approval for this exact mint. Anyone can preview."}
       </p>
     </div>
   );
