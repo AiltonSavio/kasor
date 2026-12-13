@@ -116,10 +116,11 @@ function MintHeader({ token, image }: { token: TokenIdentity; image?: string }) 
           <p className="tk-meta">
             {name !== symbol && (
               <>
-                <bdi>{name}</bdi> ·{" "}
+                <bdi>{name}</bdi>
+                <span aria-hidden="true">·</span>
               </>
             )}
-            Solana
+            <span className="mint-chain" role="img" aria-label="Solana" />
           </p>
         </div>
       </div>
