@@ -125,7 +125,7 @@ it("pays behind the payment dialog and opens the scene only once the payment is 
   expect(seen).toEqual([]);
   await act(async () => rip.setStage("opening"));
   expect(seen.at(-1)).toMatchObject({ stage: "opening", walletName: "Phantom" });
-  expect(paying()?.open).toBeFalsy();
+  expect(paying()?.open).toBe(false);
 });
 
 it("never shows the scene for a payment that fails, and closes the dialog", async () => {
@@ -136,5 +136,26 @@ it("never shows the scene for a payment that fails, and closes the dialog", asyn
   await act(async () => rip.setStage("paying"));
   await act(async () => rip.fail());
   expect(seen).toEqual([]);
-  expect(paying()?.open).toBeFalsy();
+  expect(paying()?.open).toBe(false);
+});
+
+it("keeps a payment's failure in its dialog until the Player closes it, and drops a failure the scene is past", async () => {
+  let rip!: ReturnType<typeof rips.begin>;
+  await act(async () => {
+    rip = rips.begin(PACK, { walletName: "Demo wallet" });
+  });
+  await act(async () => rip.fail("Your balance is too low."));
+  expect(paying()?.textContent).toContain("Your balance is too low.");
+  const back = [...host.querySelectorAll("dialog button")].find((b) => b.textContent === "Back");
+  await act(async () => (back as HTMLButtonElement).click());
+  expect(paying()?.open).toBe(false);
+  expect(seen).toEqual([]);
+
+  await act(async () => {
+    rip = rips.begin(PACK, { walletName: "Demo wallet" });
+  });
+  await act(async () => rip.setStage("opening"));
+  await act(async () => rip.fail("The pack could not be opened."));
+  expect(host.querySelector(".rip3d")).toBeNull();
+  expect(paying()?.open).toBe(false);
 });

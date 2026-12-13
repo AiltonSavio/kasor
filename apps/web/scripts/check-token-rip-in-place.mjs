@@ -1,7 +1,7 @@
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> node scripts/check-token-rip-in-place.mjs
 // One fresh demo wallet rips twice from the token page itself and lands on the Card's screen with the checkout: Keep,
 // then Sell (the screen must reach the Card sold). Prints every signature.
-// Each rip holds back the reads that tell the page its payment is confirmed: the pouch scene must not be on screen
+// Each rip holds back the reads that tell the page its payment is confirmed: the rip's scene must not be on screen
 // until they come through.
 import assert from "node:assert/strict";
 import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
@@ -87,17 +87,22 @@ try {
       await wait(`${submittedCount} > ${sent} || document.querySelector("main .tk-problem[role=alert]")`);
       const refusal = await tab.js(`document.querySelector("main .tk-problem[role=alert]")?.innerText`);
       if (!refusal) {
-        // Paid and sent, its confirmation held back: the payment wait is up and the pouch is not.
+        // Paid and sent, its confirmation held back: the payment wait is up and the scene is not, not even loading.
         await wait("window.heldReads > 0", 30000);
         await sleep(3000);
-        assert.equal(await tab.js('Boolean(document.querySelector(".rip3d"))'), false, "the pouch scene opened before the payment was confirmed");
+        assert.equal(
+          await tab.js('Boolean(document.querySelector(".rip3d, .rip-page[inert]"))'),
+          false,
+          "the rip's scene opened before the payment was confirmed",
+        );
         assert.match(await tab.js(`${paying}?.innerText ?? ""`), /Confirming your payment/);
         await tab.js("window.holdConfirm = false");
         await wait('document.querySelector(".rip3d")', 60000);
-        console.log("PASS the pouch opened only after the payment's confirmation came through");
+        console.log("PASS the rip's scene opened only after the payment's confirmation came through");
         break;
       }
       await tab.js("window.holdConfirm = false");
+      assert.equal(await tab.js('Boolean(document.querySelector(".rip3d"))'), false, `the rip's scene opened for a refusal: ${refusal}`);
       assert(n < 20, refusal);
       console.log("Refused, trying again:", refusal);
       await sleep(3000);

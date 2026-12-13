@@ -26,15 +26,25 @@ import { PackPaymentModal } from "./PackPaymentModal";
 /** The rip's layer: its scene, words and price ticker load when a rip starts, so other visits carry none of it. */
 const RipOverlay = lazy(() => import("./RipOverlay").then((m) => ({ default: m.RipOverlay })));
 
-const preloadLayer = () => {
+/** The scene's code and the pack's face, fetched while the payment is taken, so the scene opens ready to tear. */
+function preloadScene(pack: Pack, options: BeginOptions, reduced: boolean) {
   void import("./RipOverlay").catch(() => undefined);
-  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-    void import("./rip3d/Rip3D").then((m) => m.preloadRip3D()).catch(() => undefined);
-};
+  void import("./rip3d/Rip3D").then((m) => (reduced ? undefined : m.preloadRip3D())).catch(() => undefined);
+  // A seal draws a face of its own each time: there is nothing to keep ready.
+  if (reduced || options.sealPath) return;
+  const category = pack.category.label;
+  void Promise.all([import("@/lib/packArt"), import("@/lib/packFace")])
+    .then(([{ packArtFor }, { packFaceUrl }]) =>
+      packFaceUrl(options.pouchArt ?? packArtFor({ ...pack, category }), pack.price, category),
+    )
+    .catch(() => undefined);
+}
 
+/** Where the pressed pack stands now; a pack the page has since replaced gives no starting place. */
 const measured = (el: HTMLElement | undefined): Active["from"] => {
-  const r = el?.getBoundingClientRect();
-  return el && r ? { el, rect: { left: r.left, top: r.top, width: r.width, height: r.height } } : undefined;
+  if (!el?.isConnected) return undefined;
+  const r = el.getBoundingClientRect();
+  return { el, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
 };
 
 /** Holds the page and hides the pressed pack from the first frame of a rip, before its layer has loaded. */
@@ -55,7 +65,8 @@ export type RipController = {
   setStage: (stage: RipStage) => void;
   expect: (card: { address: string; imageUrl?: string }) => void;
   deliver: (reveal: Reveal, open: () => void) => void;
-  fail: () => void;
+  /** Ends the rip. A message shows in the payment dialog when the payment itself failed; the scene just closes. */
+  fail: (message?: string) => void;
 };
 
 type BeginOptions = {
@@ -86,6 +97,8 @@ export type Active = {
   /** The pressed pack, measured once the scene opens: it stays on the page while the payment is taken. */
   pressed?: HTMLElement;
   from?: { el: HTMLElement; rect: Rect };
+  /** Why the payment failed, shown in its dialog until the Player closes it. */
+  failed?: string;
   reveal?: Reveal;
   image?: string;
   facts?: { label: string; value: string }[];
@@ -106,7 +119,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const stage = options.stage ?? "reserving";
     const paying = isPaymentStage(stage);
-    if (paying) preloadLayer();
+    if (paying) preloadScene(pack, options, reduced.current);
     setActive({
       id,
       pack,
@@ -122,9 +135,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     /** Moves the rip on; the first stage past payment opens the scene from where the pack stands now. */
     const to = (a: Active, stage: PurchaseStage): Active =>
-      a.from || stage === "delivered" || !isPaymentStage(stage)
-        ? { ...a, stage, from: a.from ?? measured(a.pressed) }
-        : { ...a, stage };
+      isPaymentStage(stage) ? { ...a, stage } : { ...a, stage, from: a.from ?? measured(a.pressed) };
     let asked: string | undefined;
     const askFacts = (card: string) => {
       if (asked === card) return;
@@ -145,13 +156,17 @@ export function RipProvider({ children }: { children: ReactNode }) {
         askFacts(reveal.card.address);
         open();
       },
-      fail: () => setActive((a) => (a?.id === id ? undefined : a)),
+      fail: (message) =>
+        setActive((a) =>
+          a?.id !== id ? a : message && isPaymentStage(a.stage) ? { ...a, failed: message } : undefined,
+        ),
     };
   }, []);
 
   const value = useMemo(() => ({ begin }), [begin]);
   const page = useRef<HTMLDivElement>(null);
   const focusOnLanding = useRef(false);
+  const close = useCallback(() => setActive((a) => (a?.failed ? undefined : a)), []);
   const handOver = useCallback(() => {
     focusOnLanding.current = true;
     setActive((a) => (a ? { ...a, handedOver: true } : a));
@@ -170,9 +185,9 @@ export function RipProvider({ children }: { children: ReactNode }) {
         {children}
       </div>
       <PackPaymentModal
-        payment={paying ? { stage: paying } : undefined}
+        payment={paying ? { stage: paying, failed: active?.failed } : undefined}
         walletName={active?.walletName ?? ""}
-        onClose={() => undefined}
+        onClose={close}
       />
       {active && !paying ? (
         <Fragment key={active.id}>
