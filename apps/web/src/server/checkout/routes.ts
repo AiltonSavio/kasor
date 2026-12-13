@@ -4,7 +4,13 @@ import {
   MPL_CORE_PROGRAM_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import type { DepositQuote, PublicSessionView, SessionState, WindowSession } from "@/lib/checkout/session";
+import type {
+  CardOrigin,
+  DepositQuote,
+  PublicSessionView,
+  SessionState,
+  WindowSession,
+} from "@/lib/checkout/session";
 import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
 import { SwapRefused } from "@/lib/tokenSwap";
@@ -650,6 +656,24 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { sessions });
   }
 
+  /** The token page each of a wallet's Cards was bought on: the Card's screen remembers it on any device. */
+  async function cardsOf(request: Request): Promise<Response> {
+    const wallet = new URL(request.url).searchParams.get("wallet") ?? "";
+    if (!WALLET.test(wallet)) return refuse(BAD_WALLET);
+    const cards: CardOrigin[] = [];
+    for (const s of store.tokenSessionsOf(wallet)) {
+      const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
+      if (purchase?.wallet !== wallet || !paidFor(purchase) || !purchase.card || !s.depositToken) continue;
+      cards.push({
+        card: purchase.card.address,
+        session: s.id,
+        token: s.depositToken,
+        page: s.page?.id ?? null,
+      });
+    }
+    return json(200, { cards });
+  }
+
   type Swappable = Loaded & {
     s: PublicSession & { saleAmount: bigint; depositToken: string };
     swaps: CheckoutSwaps;
@@ -1125,6 +1149,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "rips" && parts.length === 3) {
         if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
         return limited(readLimit, request) ?? rips(request);
+      }
+      if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "cards" && parts.length === 3) {
+        if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
+        return limited(readLimit, request) ?? cardsOf(request);
       }
       if (parts[0] !== "api" || parts[1] !== "checkout" || parts[2] !== "sessions" || parts.length > 5)
         return refuse(refusal(404, "NOT_FOUND", "Not found."));

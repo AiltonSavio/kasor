@@ -51,6 +51,9 @@ export type PublicSessionView = {
 export type Waiting = { id: string; state: "paid" | "revealed"; card?: CheckoutCard };
 
 /** What a sale or a buyback is worth in an app's deposit token, at CoinGecko's price, and whether a swap into it may run. */
+/** Where one of a wallet's Cards was bought: its token checkout, the token, and the creator's page when there was one. */
+export type CardOrigin = { card: string; session: string; token: string; page: string | null };
+
 export type DepositQuote = {
   mint: string;
   symbol: string;
