@@ -193,6 +193,22 @@ try {
       t,
       'document.body.innerText.includes("Latest pulls") && document.body.innerText.includes("Pokémon Creek")',
     );
+    // A Pack's own screen: back arrow, its name above the Pack on the stage, Rip pinned to the window's foot.
+    assert.deepEqual(
+      await t.js(`(() => {
+        const screen = document.querySelector(".mint-pack");
+        const title = screen.querySelector(".pack-title").getBoundingClientRect();
+        const stage = screen.querySelector(".pack-stage").getBoundingClientRect();
+        return {
+          back: !!screen.querySelector('a.back-arrow[aria-label="Back to Packs"]'),
+          titleAboveStage: title.bottom <= stage.top,
+          art: screen.querySelector(".pack-page-art img, .pack-page-art canvas, .pack-page-art .pack") !== null,
+          ripPinned: getComputedStyle(screen.querySelector(".rip-bar")).position === "fixed",
+          carousel: !!document.querySelector(".mint-store .carousel"),
+        };
+      })()`),
+      { back: true, titleAboveStage: true, art: true, ripPinned: true, carousel: false },
+    );
     await t.js('document.querySelector("#tab-pulls").click()');
     await expectPage(t, 'document.body.innerText.includes("Meadow Card")');
     await t.js('document.querySelector("main a.rip").click()');

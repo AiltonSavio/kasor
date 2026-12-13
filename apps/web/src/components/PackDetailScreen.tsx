@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { hexToRgb } from "@/lib/carousel";
 import { useSplitQuestions } from "@/lib/data/packPages";
 import { takeOpenedFromHome } from "@/lib/homeReturn";
@@ -18,6 +18,7 @@ import { PinnedBar } from "./PinnedBar";
 import { type RipOffer, RipRefusal } from "./RipRefusal";
 import { SiteHeader } from "./SiteHeader";
 import { SplitCard } from "./SplitCard";
+import { useStageRoom } from "./useStageRoom";
 import { VaultStage } from "./VaultStage";
 
 export type PackDetailProps = {
@@ -56,24 +57,7 @@ export function PackDetailScreen({
     if (code && takeOpenedFromHome(code)) fromHome.current = true;
   }, [code]);
   const shown = pack ? "pack" : loading ? "skeleton" : "none";
-  // The skeleton and the pack are different elements: measure the stage and bar on screen now, never ones kept from before.
-  useLayoutEffect(() => {
-    if (!page || shown === "none") return;
-    const stage = page.querySelector<HTMLElement>(".pack-stage");
-    const bar = page.querySelector<HTMLElement>(".rip-bar");
-    if (!stage || !bar) return;
-    const measure = () => {
-      const top = stage.getBoundingClientRect().top + window.scrollY;
-      page.style.setProperty("--stage-top", `${Math.ceil(top)}px`);
-      page.style.setProperty("--action-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
-    };
-    measure();
-    const watcher = new ResizeObserver(measure);
-    for (const el of [page, bar, ...page.querySelectorAll<HTMLElement>(".pack-title")]) {
-      watcher.observe(el);
-    }
-    return () => watcher.disconnect();
-  }, [page, shown]);
+  useStageRoom(page, shown);
   return (
     <div className="page pack-page" ref={setPage}>
       <SiteHeader />

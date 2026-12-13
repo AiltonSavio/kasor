@@ -103,6 +103,12 @@
   width: 56px;
   height: 56px;
 }
+.mint-pack {
+  width: 100%;
+}
+.mint-pack .pack-title {
+  margin: 0;
+}
 @media (max-width: 800px) {
   .mint-store .tk-token {
     gap: 10px;

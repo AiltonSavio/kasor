@@ -3,15 +3,16 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
+import { hexToRgb } from "@/lib/carousel";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { formatPrice, type Pack } from "@/lib/packs";
+import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import { splitPackPath, tokenBuyPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
@@ -19,13 +20,18 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
+import { IntentLink } from "../IntentLink";
+import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackFacts } from "../PackFacts";
 import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
+import { PinnedBar } from "../PinnedBar";
 import { SiteHeader } from "../SiteHeader";
+import { useStageRoom } from "../useStageRoom";
 import { useViewer } from "../useViewer";
+import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
 import { PriceFilter, ShareToken } from "./TokenPacksView";
@@ -186,35 +192,83 @@ function Shelf({
   const layout = draft?.layout ?? "Default";
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => `${path(code)}&details=1`;
-  return (
-    <>
-      {details ? (
-        <Button variant="quiet" size="compact" href={path(pack?.code)}>
+  const ripHref = (code: string) =>
+    `${tokenBuyPath(mint, code)}?from=mint${page ? `&design=${page.id}.${page.revision}${source}` : ""}`;
+  const split = (code: string) =>
+    page?.draft.actions?.split && supportsTokenSplit(NETWORK) ? (
+      <SplitLink
+        code={code}
+        context={{
+          network: NETWORK,
+          mint,
+          page: page.id,
+          revision: page.revision,
+          source: source ? "button" : "page",
+        }}
+      />
+    ) : null;
+  const suggested =
+    draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint ? (
+      <p>Suggested payment · community token where supported. You can choose USDC.</p>
+    ) : null;
+  if (details)
+    return pack ? (
+      <PackScreen
+        pack={pack}
+        back={path(pack.code)}
+        ripHref={ripHref(pack.code)}
+        art={
+          page && layout !== "Default" ? (
+            <DesignedPack pack={pack} page={page} art={face} />
+          ) : (
+            <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+              <div className="pack-page-art">
+                <PackArt
+                  pack={pack}
+                  src={face}
+                  sealPath={draft ? undefined : sealPath}
+                  priority="high"
+                  accent={accentFor(pack.price)}
+                />
+              </div>
+            </VaultStage>
+          )
+        }
+      >
+        {suggested}
+        {split(pack.code)}
+      </PackScreen>
+    ) : (
+      <>
+        <p role="status">This Pack is no longer on sale.</p>
+        <Button variant="secondary" href={path()}>
           Back to Packs
         </Button>
-      ) : (
-        <div className="tk-filters">
-          <PackChips
-            chips={chipsFor(packs, chip)}
-            chosen={chip}
-            onChoose={(id) => {
-              setChip(id);
-              choose();
-            }}
-          />
-          <PriceFilter
-            prices={prices}
-            value={price}
-            onChange={(value) => {
-              setPrice(value);
-              choose();
-            }}
-          />
-        </div>
-      )}
+      </>
+    );
+  return (
+    <>
+      <div className="tk-filters">
+        <PackChips
+          chips={chipsFor(packs, chip)}
+          chosen={chip}
+          onChoose={(id) => {
+            setChip(id);
+            choose();
+          }}
+        />
+        <PriceFilter
+          prices={prices}
+          value={price}
+          onChange={(value) => {
+            setPrice(value);
+            choose();
+          }}
+        />
+      </div>
       {pack ? (
         <>
-          {draft && !details && layout !== "Default" && (
+          {draft && layout !== "Default" && (
             <PackChoices
               layout={layout}
               packs={shown}
@@ -241,9 +295,7 @@ function Shelf({
                 packs={shown}
                 index={index}
                 onIndex={(i) => choose(shown[i].code)}
-                onOpen={(i) => {
-                  if (!details) router.push(open(shown[i].code));
-                }}
+                onOpen={(i) => router.push(open(shown[i].code))}
                 leaving={false}
               />
             )}
@@ -251,45 +303,66 @@ function Shelf({
           <div className="tk-pack pack-info still">
             <h2 className="pack-title">
               {pack.name}
-              {!details && (
-                <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-                  </svg>
-                </Link>
-              )}
+              <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
+              </Link>
             </h2>
-            {draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint && (
-              <p>Suggested payment · community token where supported. You can choose USDC.</p>
-            )}
+            {suggested}
             <PackFacts pack={pack} />
-            <Button
-              variant="primary"
-              className="rip"
-              sweep
-              href={`${tokenBuyPath(mint, pack.code)}?from=mint${page ? `&design=${page.id}.${page.revision}${source}` : ""}`}
-            >
+            <Button variant="primary" className="rip" sweep href={ripHref(pack.code)}>
               Rip · {formatPrice(pack.price)}
             </Button>
-            {page?.draft.actions?.split && supportsTokenSplit(NETWORK) && (
-              <SplitLink
-                code={pack.code}
-                context={{
-                  network: NETWORK,
-                  mint,
-                  page: page.id,
-                  revision: page.revision,
-                  source: source ? "button" : "page",
-                }}
-              />
-            )}
+            {split(pack.code)}
           </div>
-          {details ? <PackTabs key={pack.code} pack={pack} /> : <WhatsInside pack={pack} />}
+          <WhatsInside pack={pack} />
         </>
       ) : (
-        <p role="status">{details ? "This Pack is no longer on sale." : "No Packs match these filters."}</p>
+        <p role="status">No Packs match these filters.</p>
       )}
     </>
+  );
+}
+
+/** One Pack's own screen on a token's page: its name and facts, the Pack large on the stage, what is inside, Rip pinned. */
+function PackScreen({
+  pack,
+  back,
+  ripHref,
+  art,
+  children,
+}: {
+  pack: Pack;
+  back: string;
+  ripHref: string;
+  art: ReactNode;
+  children?: ReactNode;
+}) {
+  const [screen, setScreen] = useState<HTMLDivElement | null>(null);
+  useStageRoom(screen, "pack");
+  return (
+    <div className="mint-pack" ref={setScreen}>
+      <div className="pack-page-bar">
+        <IntentLink href={back} className="back-arrow" aria-label="Back to Packs">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+        </IntentLink>
+      </div>
+      <div className="pack-page-main">
+        <h2 className="pack-title">{pack.name}</h2>
+        <PackFacts pack={pack} />
+        {art}
+        {children}
+        <PackTabs key={pack.code} pack={pack} />
+        <PinnedBar className="rip-bar">
+          <Button variant="primary" className="rip" sweep href={ripHref}>
+            Rip · {formatPrice(pack.price)}
+          </Button>
+        </PinnedBar>
+      </div>
+    </div>
   );
 }
 

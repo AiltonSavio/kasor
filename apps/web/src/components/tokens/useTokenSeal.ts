@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { imageAt } from "@/app/token-pack/preview/theme";
-import { SEAL_EDGE } from "@/lib/seal";
 
-const NEUTRAL = `${SEAL_EDGE}M32 12L48 32 32 52 16 32Z`;
+// A plain disc on the Pack: the scalloped edge is Kasor's own mark, not a token's.
+const DISC = "M32 1A31 31 0 1 1 32 63A31 31 0 1 1 32 1Z";
+const NEUTRAL = `${DISC}M32 12L48 32 32 52 16 32Z`;
 
 // Cut the icon out of the Pack's own ink. The same even-odd path prints on SVG and the opening texture.
 function cutout(image: HTMLImageElement) {
@@ -28,7 +29,7 @@ function cutout(image: HTMLImageElement) {
   const silhouette = Math.max(...visible) - Math.min(...visible) < 24;
   if (silhouette && visible.length === light.length) return NEUTRAL;
   const mask = light.map((v) => v >= 0 && (silhouette || v > mean));
-  let path = SEAL_EDGE;
+  let path = DISC;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; ) {
       if (!mask[y * size + x]) {
