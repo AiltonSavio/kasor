@@ -277,33 +277,61 @@ it("keeps the last Solana trends visible when refreshing them fails", async () =
   const view = createRoot(node);
   root = view;
   await act(async () => view.render(element));
-  await vi.waitFor(() => expect(node.textContent).toContain(coin.mint));
+  const shown = () => node.querySelector(`nav a[href="/?token=${coin.mint}"]`);
+  await vi.waitFor(() => expect(shown()).toBeTruthy());
   await act(async () => {
     await view.client.refetchQueries({ type: "active" });
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   expect(fetchTrends).toHaveBeenCalledTimes(2);
-  expect(node.textContent).toContain(coin.mint);
+  expect(shown()).toBeTruthy();
+  expect(node.textContent).toContain("Last saved trends");
 });
 
-it("labels actual Pack counts by network, source and period, independent of token trends", async () => {
+it("holds the finder back until its trends have arrived, then shows it whole", async () => {
   const { default: Page } = await import("../src/app/page");
   const element = await Page();
-  const mint = "So11111111111111111111111111111111111111112";
-  vi.stubGlobal("fetch", async (url: string) =>
-    url === "/api/checkout/discovery"
-      ? Response.json({ mostOpened: [{ mint, count: 3 }] })
-      : Response.json({ coins: [] }),
+  let answerTrends: (r: Response) => void = () => undefined;
+  const trends = new Promise<Response>((resolve) => {
+    answerTrends = resolve;
+  });
+  vi.stubGlobal("fetch", (url: string) =>
+    url === "/api/coins/trending" ? trends : Promise.resolve(Response.json({ packs: [] })),
   );
   const node = parse("");
   host = node;
   const view = createRoot(node);
   root = view;
   await act(async () => view.render(element));
-  await vi.waitFor(() => expect(node.textContent).toContain("Most opened"));
-  expect(node.textContent).toContain("Kasor devnet");
-  expect(node.textContent).toContain("24 hours");
-  const link = [...node.querySelectorAll("a")].find((a) => a.href.includes(mint));
-  expect(link?.textContent).toContain("3 Packs");
-  expect(link?.textContent).toContain(mint);
+  const home = () => node.querySelector(".tk-home");
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+  expect(home()?.getAttribute("data-ready")).toBe("false");
+  expect(home()?.querySelector("#tk-q")).toBeTruthy();
+  const coin = { mint: "So11111111111111111111111111111111111111112", name: "Solana", symbol: "SOL" };
+  await act(async () => {
+    answerTrends(
+      Response.json({ coins: [{ ...coin, change24h: 2.44, range: { state: "measured", coin } }] }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  await vi.waitFor(() => expect(home()?.getAttribute("data-ready")).toBe("true"));
+  expect(home()?.querySelector(".tk-strip")?.textContent).toContain("+2.4%");
+});
+
+it("ranks no token by Kasor openings on the home", async () => {
+  const { default: Page } = await import("../src/app/page");
+  const element = await Page();
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return Response.json({ coins: [] });
+  });
+  const node = parse("");
+  host = node;
+  const view = createRoot(node);
+  root = view;
+  await act(async () => view.render(element));
+  await vi.waitFor(() => expect(asked).toContain("/api/coins/trending"));
+  expect(node.textContent).not.toMatch(/most opened/i);
+  expect(asked).not.toContain("/api/checkout/discovery");
 });

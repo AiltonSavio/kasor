@@ -25,6 +25,9 @@ const packs = [25, 50].map((price) => ({
 }));
 const unexpected = [];
 const replies = [];
+let pagesDown = false;
+let packsHeld;
+let tokenDown = false;
 async function visit(mint, width, height) {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   const { send, on } = tab;
@@ -79,13 +82,20 @@ async function visit(mint, width, height) {
       };
     else unexpected.push(request.url);
     if (request.method !== "GET") unexpected.push(request.method);
+    const held = url.pathname === "/api/packs" ? packsHeld : undefined;
     replies.push(
-      send("Fetch.fulfillRequest", {
+      (held ?? Promise.resolve()).then(() => send("Fetch.fulfillRequest", {
         requestId,
-        responseCode: body ? 200 : 404,
+        responseCode:
+          (pagesDown && url.pathname === "/api/checkout/pages") ||
+          (tokenDown && url.pathname === "/api/tokens/" + mint)
+            ? 503
+            : body
+              ? 200
+              : 404,
         responseHeaders: [{ name: "content-type", value: "application/json" }],
         body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
-      }).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
+      })).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
     );
   });
   await send("Page.navigate", { url: base + "/?token=" + mint + "&ref=test" });
@@ -156,28 +166,34 @@ try {
   for (const t of [a, b, c]) {
     assert.match((await t.read()).text, /Odds and value/);
     const width = await t.js("innerWidth");
-    if (width < 800) {
-      await t.js('document.querySelector(".mint-expand").click()');
-      await expectPage(
-        t,
-        `document.body.innerText.includes("${second}") && document.body.innerText.includes("Pay in USDC")`,
-      );
-      await t.js('document.querySelector(".mint-expand").click()');
-    }
+    assert.equal(
+      await t.js(
+        'document.querySelector(".mint-address").title===new URL(location.href).searchParams.get("token")',
+      ),
+      true,
+    );
+    assert.equal(
+      await t.js(
+        '[...document.querySelectorAll(".mint-address code")].filter((c) => c.offsetParent).length',
+      ),
+      1,
+    );
     const contrast = await t.js(`(()=>{
       const luminance = ([r,g,b]) => [r,g,b].reduce((sum,value,i)=>{
         const v=value/255;
         return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
       },0);
       const ground=luminance([7,9,12]);
-      return Math.min(...[".tk-name",".tk-meta",".mint-info code"].map(selector=>
+      return Math.min(...[".tk-name",".mint-address code"].map(selector=>
       (luminance(getComputedStyle(document.querySelector(selector)).color.match(/\\d+/g).map(Number))+.05)/(ground+.05)));
     })()`);
     assert(contrast >= 4.5, "Header contrast " + contrast);
     console.log("PASS minimum header contrast", width, contrast.toFixed(2));
     assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
+    await t.js('document.querySelector(".price-filter > button").click()');
+    await expectPage(t, 'Boolean(document.querySelector(".price-menu"))');
     await t.js(
-      'const select=document.querySelector("select"); select.value="50"; select.dispatchEvent(new Event("change",{bubbles:true}))',
+      '[...document.querySelectorAll(".price-menu button")].find((b) => b.textContent === "$50").click()',
     );
     await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
     assert.doesNotMatch(await t.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
@@ -187,6 +203,22 @@ try {
     await expectPage(
       t,
       'document.body.innerText.includes("Latest pulls") && document.body.innerText.includes("Pokémon Creek")',
+    );
+    // A Pack's own screen: back arrow, its name above the Pack on the stage, Rip pinned to the window's foot.
+    assert.deepEqual(
+      await t.js(`(() => {
+        const screen = document.querySelector(".mint-pack");
+        const title = screen.querySelector(".pack-title").getBoundingClientRect();
+        const stage = screen.querySelector(".pack-stage").getBoundingClientRect();
+        return {
+          back: !!screen.querySelector('a.back-arrow[aria-label="Back to Packs"]'),
+          titleAboveStage: title.bottom <= stage.top,
+          art: screen.querySelector(".pack-page-art img, .pack-page-art canvas, .pack-page-art .pack") !== null,
+          ripPinned: getComputedStyle(screen.querySelector(".rip-bar")).position === "fixed",
+          carousel: !!document.querySelector(".mint-store .carousel"),
+        };
+      })()`),
+      { back: true, titleAboveStage: true, art: true, ripPinned: true, carousel: false },
     );
     await t.js('document.querySelector("#tab-pulls").click()');
     await expectPage(t, 'document.body.innerText.includes("Meadow Card")');
@@ -204,6 +236,71 @@ try {
     );
     console.log("PASS details, reload, pulls and the checkout restriction in place", await t.js("innerWidth"));
   }
+  pagesDown = true;
+  await a.send("Page.bringToFront");
+  await a.send("Page.reload");
+  await expectPage(a, 'document.body.innerText.includes("Rip · $")');
+  await a.js(`window.blanked = 0;
+    new MutationObserver(() => {
+      if (document.querySelector(".sk-token-packs")) window.blanked += 1;
+    }).observe(document.body, { childList: true, subtree: true })`);
+  for (let i = 0; i < 3; i += 1) {
+    await a.js('window.dispatchEvent(new Event("visibilitychange"))');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  assert.equal(await a.js("window.blanked"), 0);
+  assert.match((await a.read()).text, /Rip · \$/);
+  pagesDown = false;
+  console.log("PASS the Packs stay drawn while the creator design cannot be read");
+  // The wait for a Pack's own screen is that screen: its parts stand where the Pack's then stand, with no shelf.
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ]) {
+    await a.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+    let release;
+    packsHeld = new Promise((resolve) => {
+      release = resolve;
+    });
+    await a.send("Page.navigate", { url: base + "/?token=" + first + "&pack=pokemon_50&details=1" });
+    await expectPage(a, 'Boolean(document.querySelector(".sk-token-packs .mint-pack .pack-stage"))');
+    const parts = `(() => {
+      const box = (selector) => {
+        const r = document.querySelector(".mint-pack " + selector).getBoundingClientRect();
+        return { top: Math.round(r.top + scrollY), height: Math.round(r.height) };
+      };
+      return {
+        shelf: !!document.querySelector(".mint-store .carousel, .mint-store .chips"),
+        title: box(".pack-title"), facts: box(".pack-facts"), stage: box(".pack-stage"),
+        art: box(".pack-page-art"), rip: box(".rip-bar .rip, .rip-bar .sk-btn"),
+      };
+    })()`;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const waiting = await a.js(parts);
+    release();
+    packsHeld = undefined;
+    await expectPage(a, 'document.body.innerText.includes("Rip · $50") && !document.querySelector(".sk-token-packs")');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.deepEqual(waiting, await a.js(parts), "the wait for a Pack's screen is laid out differently at " + width);
+    console.log("PASS a Pack's screen waits in its own layout", width);
+  }
+  // A token that cannot be read says so and keeps saying so: coming back to the tab asks again without a skeleton.
+  tokenDown = true;
+  await a.send("Page.reload");
+  await expectPage(a, 'Boolean(document.querySelector(".tk-problem-box"))');
+  await a.js(`window.blanked = 0;
+    new MutationObserver(() => {
+      if (document.querySelector(".sk-token-packs") || !document.querySelector(".tk-problem-box")) window.blanked += 1;
+    }).observe(document.body, { childList: true, subtree: true })`);
+  for (let i = 0; i < 3; i += 1) {
+    await a.js('window.dispatchEvent(new Event("visibilitychange"))');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  }
+  assert.equal(await a.js("window.blanked"), 0, "the refusal gave way to the skeleton on a tab return");
+  tokenDown = false;
+  await a.js('window.dispatchEvent(new Event("visibilitychange"))');
+  await expectPage(a, 'document.body.innerText.includes("Rip · $")');
+  console.log("PASS a token that cannot be read keeps its refusal on a tab return, then recovers");
   // Navigation may cancel a read before the fixture reaches Chromium. Require the matching cancellation event.
   for (const result of await Promise.all(replies)) {
     if (!result.error) continue;

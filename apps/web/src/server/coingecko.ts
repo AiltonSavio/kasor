@@ -15,6 +15,9 @@ export class CoinGeckoUnavailable extends Error {
   }
 }
 
+/** CoinGecko lists the token but states no price for it: nothing has traded it lately. A later read may find one. */
+export class CoinGeckoNoPrice extends CoinGeckoUnavailable {}
+
 const PLANS = [
   { plan: "pro", base: "https://pro-api.coingecko.com/api/v3", header: "x-cg-pro-api-key" },
   { plan: "demo", base: "https://api.coingecko.com/api/v3", header: "x-cg-demo-api-key" },
@@ -235,7 +238,8 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
     async market(mint: string): Promise<{ market: Market; readAt: number } | undefined> {
       await readMarkets([mint]);
       const hit = markets.get(mint);
-      if (!hit || hit.market === null || now() - hit.at >= MARKET_TTL_MS) throw new CoinGeckoUnavailable();
+      if (!hit || now() - hit.at >= MARKET_TTL_MS) throw new CoinGeckoUnavailable();
+      if (hit.market === null) throw new CoinGeckoNoPrice();
       return hit.market && { market: hit.market, readAt: hit.at };
     },
 
