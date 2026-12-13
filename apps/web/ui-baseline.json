@@ -42,6 +42,16 @@
       "path": "/dev/screens/held"
     },
     {
+      "name": "ribbon-token-long",
+      "path": "/dev/screens/ribbon-token-long",
+      "waitFor": ".ring-orbit"
+    },
+    {
+      "name": "ribbon-none",
+      "path": "/dev/screens/ribbon-none",
+      "waitFor": ".ring-orbit"
+    },
+    {
       "name": "card-checkout-choose",
       "path": "/dev/screens/card-checkout-choose",
       "waitFor": ".action-bar"

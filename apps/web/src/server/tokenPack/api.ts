@@ -3,11 +3,12 @@
 // shared, and the identity is kept by any cache for a minute.
 
 import { isAddress } from "@solana/kit";
+import type { TokenTicker } from "@/lib/tokenTicker";
 import { type CoinGecko, CoinGeckoNoPrice, CoinGeckoUnavailable } from "../coingecko";
 import { limitMessage, type SharedLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
 import { comparison } from "./compare";
-import { findTokens, readIdentity, readTokenPackSnapshot, type TokenPackDeps } from "./read";
+import { findTokens, readFacts, readIdentity, readTokenPackSnapshot, type TokenPackDeps } from "./read";
 
 const MAX_QUERY = 64;
 
@@ -77,6 +78,25 @@ export function createTokenPackApi(deps: Deps) {
       return answer(request, async (full) => {
         const identity = await readIdentity(mint, full);
         return identity ? reply(200, identity, { "cache-control": "public, max-age=60" }) : UNKNOWN();
+      });
+    },
+
+    /** A token's price line: its name, ticker, picture, price and day's change (the ribbon, Your Cards' shelves). */
+    ticker(request: Request, mint: string): Promise<Response> {
+      if (!isAddress(mint)) return Promise.resolve(INVALID());
+      return answer(request, async (full) => {
+        const facts = await readFacts(mint, full);
+        if (!facts) return UNKNOWN();
+        const { identity, market } = facts;
+        const ticker: TokenTicker = {
+          mint,
+          name: identity.name,
+          symbol: identity.symbol,
+          ...(identity.image ? { image: identity.image } : {}),
+          priceUsd: market.priceUsd,
+          ...(market.change24h === undefined ? {} : { change24h: market.change24h }),
+        };
+        return reply(200, ticker, { "cache-control": "public, max-age=60" });
       });
     },
 

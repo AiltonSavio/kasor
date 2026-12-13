@@ -50,6 +50,12 @@ export type PublicSessionView = {
 /** An earlier session of the same app whose pack this wallet paid for and has not finished. */
 export type Waiting = { id: string; state: "paid" | "revealed"; card?: CheckoutCard };
 
+/**
+ * Where one of a wallet's Cards was bought: its checkout, the token it was bought for (null for USDC), and the creator's
+ * page when there was one. A Card with no entry was bought on Kasor's own Packs.
+ */
+export type CardOrigin = { card: string; session: string; token: string | null; page: string | null };
+
 /** What a sale or a buyback is worth in an app's deposit token, at CoinGecko's price, and whether a swap into it may run. */
 export type DepositQuote = {
   mint: string;

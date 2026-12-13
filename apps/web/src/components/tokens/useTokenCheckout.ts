@@ -220,6 +220,7 @@ export function useTokenCheckout({
     const rip = ripper.begin(pack, {
       pouchArt,
       sealPath,
+      destination: destinationOf(mint) ?? undefined,
       walletName: checkedWallet.name,
       from: place.from?.(),
       // A surface that lands sends the Card to its own screen with the checkout; the checkout page draws it itself.

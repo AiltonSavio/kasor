@@ -64,7 +64,7 @@ export async function readIdentity(
   return (await readFacts(mint, deps))?.identity;
 }
 
-async function readFacts(mint: string, deps: Pick<TokenPackDeps, "coingecko">) {
+export async function readFacts(mint: string, deps: Pick<TokenPackDeps, "coingecko">) {
   const read = await deps.coingecko.market(mint);
   if (!read) return undefined;
   const { market, readAt } = read;

@@ -15,6 +15,7 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
       symbol: "mihao",
       priceUsd: 0.004950286033,
       volume24hUsd: 1680016.94184404,
+      change24h: 2.443,
       listed: true,
       reserveUsd: 307001.2657096747,
       decimals: 6,
@@ -23,8 +24,18 @@ describe("CoinGecko's answers, read from ticket 110's recordings", () => {
     });
     expect(markets.get(MINTS.sol)?.priceUsd).toBe(72.1905857312);
     expect(fake.asked).toEqual([
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao},${MINTS.xora}`,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao},${MINTS.xora}?include=top_pools`,
     ]);
+  });
+
+  it("gives a day's change only from a top pool that prices the token itself, never one it only quotes", async () => {
+    const cg = createCoinGecko({ keys: KEYS, fetch: coinGeckoFake().fetch, now: () => RECORDED_AT });
+    const markets = await cg.markets([MINTS.sol, MINTS.mihao, MINTS.usdc]);
+    // The deepest pools of SOL and USDC are MONERO / SOL and RIVER / USDC: their changes are MONERO's and RIVER's.
+    expect(markets.get(MINTS.sol)?.priceUsd).toBe(72.1905857312);
+    expect(markets.get(MINTS.sol)).not.toHaveProperty("change24h");
+    expect(markets.get(MINTS.usdc)).not.toHaveProperty("change24h");
+    expect(markets.get(MINTS.mihao)?.change24h).toBe(2.443);
   });
 
   it("keeps a token's picture only from CoinGecko's own image hosts", async () => {
@@ -197,8 +208,8 @@ describe("the cache", () => {
     await cg.markets([MINTS.sol, MINTS.troll, MINTS.unknown]);
     await cg.markets([MINTS.unknown]);
     expect(fake.asked).toEqual([
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao}`,
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.troll},${MINTS.unknown}`,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.sol},${MINTS.mihao}?include=top_pools`,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/multi/${MINTS.troll},${MINTS.unknown}?include=top_pools`,
     ]);
   });
 

@@ -30,7 +30,7 @@ export function GlowSlab({
       <CardImage card={card} url={url} name={name} />
       {ring ? (
         <Suspense fallback={null}>
-          <TickerRing />
+          <TickerRing card={card} />
         </Suspense>
       ) : null}
     </div>

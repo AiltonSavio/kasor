@@ -59,18 +59,31 @@ export function tokenImage(url: unknown): string | undefined {
 const listedCoin = (a: Raw): boolean =>
   typeof a.coingecko_coin_id === "string" && a.coingecko_coin_id.length > 0;
 
-function parseMarket(token: Raw): Market | undefined {
+/** The day's change of the first top pool whose base token is `address`: a pool that only quotes it moves with the other token. */
+function ownChange(token: Raw, address: string, pools: Map<string, Raw>): number | undefined {
+  const listed = obj(obj(token.relationships)?.top_pools)?.data;
+  for (const ref of Array.isArray(listed) ? listed : []) {
+    const pool = pools.get(String(obj(ref)?.id));
+    if (obj(obj(obj(pool?.relationships)?.base_token)?.data)?.id !== `solana_${address}`) continue;
+    return num(obj(obj(pool?.attributes)?.price_change_percentage)?.h24);
+  }
+  return undefined;
+}
+
+function parseMarket(token: Raw, pools: Map<string, Raw>): Market | undefined {
   const a = obj(token.attributes);
   const priceUsd = num(a?.price_usd);
   if (!a || priceUsd === undefined || priceUsd <= 0) return undefined;
   const image = tokenImage(a.image_url);
   const decimals = num(a.decimals);
   const volume24hUsd = num(obj(a.volume_usd)?.h24);
+  const change24h = typeof a.address === "string" ? ownChange(token, a.address, pools) : undefined;
   return {
     symbol: String(a.symbol ?? ""),
     ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
     priceUsd,
     ...(volume24hUsd === undefined ? {} : { volume24hUsd }),
+    ...(change24h === undefined ? {} : { change24h }),
     listed: listedCoin(a),
     reserveUsd: num(a.total_reserve_in_usd) ?? 0,
     ...(image ? { image } : {}),
@@ -193,14 +206,22 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
     for (let i = 0; i < missing.length; i += MULTI_MAX) {
       const chunk = missing.slice(i, i + MULTI_MAX);
       const at = now();
-      const { body, found: ok } = await ask(`/onchain/networks/solana/tokens/multi/${chunk.join(",")}`);
+      const { body, found: ok } = await ask(
+        `/onchain/networks/solana/tokens/multi/${chunk.join(",")}?include=top_pools`,
+      );
       const found = new Map<string, Market | null>();
       const data = obj(body)?.data;
+      const included = obj(body)?.included;
+      const pools = new Map<string, Raw>();
+      for (const p of Array.isArray(included) ? included : []) {
+        const pool = obj(p);
+        if (pool?.type === "pool" && typeof pool.id === "string") pools.set(pool.id, pool);
+      }
       if (ok && !Array.isArray(data)) throw new CoinGeckoUnavailable();
       for (const t of Array.isArray(data) ? data : []) {
         const token = obj(t);
         const address = obj(token?.attributes)?.address;
-        const market = token && parseMarket(token);
+        const market = token && parseMarket(token, pools);
         if (typeof address === "string") found.set(address, market ?? null);
       }
       if (markets.size >= MARKETS_PRUNE_AT)

@@ -17,6 +17,7 @@ import { createDemoRoutes } from "./demo";
 import { recordReply } from "./record";
 import { CHECKOUT_OFF } from "./refusal";
 import {
+  CARD_ORIGIN_PATH,
   type ChainAttempts,
   type CheckoutPurchase,
   type CheckoutSwaps,
@@ -203,6 +204,7 @@ export function checkoutRoutes(
       now: Date.now,
       newId: () => randomBytes(16).toString("hex"),
       purchaseOf: async (id) => checkoutPurchase(purchaseStore(), id),
+      purchaseWithCard: async (card) => purchaseStore()?.latestWithCard(card),
       readSale: async (signature) =>
         saleFromTransaction(await rpc("getTransaction", [signature, READ_TX]), usdcMint),
       readSwap: async (signature, of) =>
@@ -238,6 +240,9 @@ const DEMO_ROOT = "/api/checkout/demo/";
 
 export async function handleCheckout(request: Request): Promise<Response> {
   const running = checkoutRoutes();
+  // With no checkout here, no Card came from a token page: the ribbon reads that, not a refusal.
+  if ("off" in running && request.method === "GET" && CARD_ORIGIN_PATH.test(new URL(request.url).pathname))
+    return Response.json({ origin: null });
   if ("off" in running)
     return Response.json(
       { error: CHECKOUT_OFF.error, code: CHECKOUT_OFF.code },

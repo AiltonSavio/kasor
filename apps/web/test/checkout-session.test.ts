@@ -76,6 +76,7 @@ beforeEach(() => {
     now: () => w.now,
     newId: () => (++w.ids).toString(16).padStart(32, "0"),
     purchaseOf: async (id) => w.purchases.get(id),
+    purchaseWithCard: async () => undefined,
     readSale: async (signature) => w.sales.get(signature),
     readSwap: async (signature) => w.swaps.get(signature),
     depositQuote: () =>
@@ -200,6 +201,7 @@ describe("refusals at opening", () => {
       now: () => w.now,
       newId: () => "f".repeat(32),
       purchaseOf: async () => undefined,
+      purchaseWithCard: async () => undefined,
       readSale: async () => undefined,
       readSwap: async () => undefined,
       depositQuote: () => undefined,
@@ -920,6 +922,7 @@ describe("a checkout file from before the deposit token and the fee record", () 
       newId: () => "",
       purchaseOf: async () =>
         paidPurchase({ packType: "pokemon_25", price: 25_000_000n, signature: "Pay-old" }),
+      purchaseWithCard: async () => undefined,
       readSale: async () => undefined,
       readSwap: async () => undefined,
       depositQuote: () => undefined,
