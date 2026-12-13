@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK, NETWORKS } from "@/lib/config";
@@ -13,7 +13,7 @@ import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
-import { splitPackPath, tokenBuyPath } from "@/lib/routes";
+import { splitPackPath, tokenCheckoutPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
@@ -28,6 +28,7 @@ import { PackScreenShell } from "../PackScreenShell";
 import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
 import { PinnedBar } from "../PinnedBar";
+import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
 import { VaultStage } from "../VaultStage";
@@ -35,7 +36,9 @@ import { WhatsInside } from "../WhatsInside";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
 import { PriceFilter, ShareToken } from "./TokenPacksView";
 import { TokenReadProblem } from "./TokenScreens";
+import { useHeldElsewhere } from "./useHeldElsewhere";
 import { usePouch } from "./usePouch";
+import { useTokenCheckout } from "./useTokenCheckout";
 import { useTokenSeal } from "./useTokenSeal";
 import "./mint-store.css";
 
@@ -63,7 +66,7 @@ export function MintStore({ mint }: { mint: string }) {
         ) : (
           <>
             {page && <CommunityHeader page={page} source={source} />}
-            <MintHeader image={seal.image} token={read.data} />
+            <MintHeader token={read.data} />
             {design.isRefetchError && (
               <p role="status">
                 Showing the last published design.{" "}
@@ -89,6 +92,7 @@ export function MintStore({ mint }: { mint: string }) {
                 key={`${page?.id}.${page?.revision}`}
                 page={page}
                 sealPath={seal.path}
+                sealImage={seal.image}
                 packs={packs}
                 mint={mint}
               />
@@ -102,20 +106,37 @@ export function MintStore({ mint }: { mint: string }) {
   );
 }
 
-function MintHeader({ token, image }: { token: TokenIdentity; image?: string }) {
-  const { mint, name, symbol } = token;
+function MintLogo({ image }: { image?: string }) {
+  // Match the seal request first. A plain image cached first can block canvas access in Chromium.
+  const [mode, setMode] = useState<"anonymous" | "plain" | "failed">("anonymous");
+  if (!image || mode === "failed")
+    return (
+      <svg className="tk-logo" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
+      </svg>
+    );
+  return (
+    // biome-ignore lint/performance/noImgElement: CoinGecko token icon
+    <img
+      key={mode}
+      className="tk-logo"
+      width="56"
+      height="56"
+      crossOrigin={mode === "anonymous" ? "anonymous" : undefined}
+      src={image}
+      alt=""
+      onError={() => setMode(mode === "anonymous" ? "plain" : "failed")}
+    />
+  );
+}
+
+function MintHeader({ token }: { token: TokenIdentity }) {
+  const { mint, name, symbol, image } = token;
   const [copied, setCopied] = useState(false);
   return (
     <section className="tk-token" aria-label="Token">
       <div className="tk-token-head">
-        {image ? (
-          // biome-ignore lint/performance/noImgElement: decoded CoinGecko token icon
-          <img className="tk-logo" width="56" height="56" src={image} alt="" />
-        ) : (
-          <svg className="tk-logo" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
-            <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
-          </svg>
-        )}
+        <MintLogo key={image} image={image} />
         <div>
           <h1 className="tk-name">
             <span className="visually-hidden">Packs for </span>
@@ -169,12 +190,14 @@ function Shelf({
   mint,
   packs,
   sealPath,
+  sealImage,
   page,
 }: {
   page?: Published;
   mint: string;
   packs: Pack[];
   sealPath: string;
+  sealImage?: string;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -188,14 +211,62 @@ function Shelf({
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
   const source = params.get("source") === "button" ? "&source=button" : "";
-  const path = (code?: string) => mintPath(mint, code) + source;
   const draft = page?.draft;
   const face = usePouch(pack, draft);
   const layout = draft?.layout ?? "Default";
+  // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
+  const screen = details ? "&details=1" : "";
+  const checkout = useTokenCheckout({
+    mint,
+    code: pack?.code ?? "",
+    community: page && { page, source: source ? "button" : "page" },
+    session: params.get("session") ?? undefined,
+    fromToken: true,
+    place: {
+      resumeAt: (id) => window.history.replaceState(null, "", path(pack?.code, id) + screen),
+      land: (id) => {
+        // The page under the Card goes back to the plain shelf; the checkout page offers the choice.
+        window.history.replaceState(null, "", path(pack?.code, null));
+        router.push(tokenCheckoutPath(mint, pack?.code ?? "", id));
+      },
+      from: pressedPack,
+      art: { sealPath: draft ? undefined : sealPath, pouchArt: face },
+    },
+  });
+  /** The shelf's address; an unpaid checkout rides along, so a reload resumes it. */
+  const path = (code?: string, session: string | null | undefined = checkout.id) =>
+    mintPath(mint, code) + source + (session ? `&session=${session}` : "");
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
-  const open = (code: string) => `${path(code)}&details=1`;
-  const ripHref = (code: string) =>
-    `${tokenBuyPath(mint, code)}?from=mint${page ? `&design=${page.id}.${page.revision}${source}` : ""}`;
+  const open = (code: string) => `${path(code, null)}&details=1`;
+  const heldElsewhere = useHeldElsewhere(checkout.id);
+  useEffect(() => {
+    if (!checkout.id) return;
+    const step = checkout.onShelf(heldElsewhere);
+    if (step === "drop") {
+      checkout.forget();
+      window.history.replaceState(
+        null,
+        "",
+        mintPath(mint, params.get("pack") ?? undefined) + source + screen,
+      );
+    }
+    const s = checkout.session;
+    if (step === "resume" && s)
+      router.replace(tokenCheckoutPath(mint, s.pack?.code ?? s.confirming?.code ?? "", s.id));
+  });
+  const rip = (price: number) => (
+    <>
+      <Button variant="primary" className="rip" sweep pending={checkout.pending} onClick={checkout.rip}>
+        Rip · {formatPrice(price)}
+      </Button>
+      {checkout.notice && (
+        <p className="tk-problem" role="alert">
+          {checkout.notice}
+        </p>
+      )}
+      {checkout.view.limited && <p className="tk-note">{checkout.view.limited.reason}</p>}
+    </>
+  );
   const split = (code: string) =>
     page?.draft.actions?.split && supportsTokenSplit(NETWORK) ? (
       <SplitLink
@@ -218,7 +289,8 @@ function Shelf({
       <PackScreen
         pack={pack}
         back={path(pack.code)}
-        ripHref={ripHref(pack.code)}
+        rip={rip(pack.price)}
+        sheet={checkout.tokenPaySheet}
         art={
           page && layout !== "Default" ? (
             <DesignedPack pack={pack} page={page} art={face} />
@@ -229,6 +301,7 @@ function Shelf({
                   pack={pack}
                   src={face}
                   sealPath={draft ? undefined : sealPath}
+                  sealImage={draft ? undefined : sealImage}
                   priority="high"
                   accent={accentFor(pack.price)}
                 />
@@ -268,6 +341,7 @@ function Shelf({
           }}
         />
       </div>
+      {checkout.tokenPaySheet}
       {pack ? (
         <>
           {draft && layout !== "Default" && (
@@ -293,6 +367,7 @@ function Shelf({
               <PackCarousel
                 face={face}
                 sealPath={draft ? undefined : sealPath}
+                sealImage={draft ? undefined : sealImage}
                 key={shown.map((p) => p.code).join(",")}
                 packs={shown}
                 index={index}
@@ -313,9 +388,7 @@ function Shelf({
             </h2>
             {suggested}
             <PackFacts pack={pack} />
-            <Button variant="primary" className="rip" sweep href={ripHref(pack.code)}>
-              Rip · {formatPrice(pack.price)}
-            </Button>
+            {rip(pack.price)}
             {split(pack.code)}
           </div>
           <WhatsInside pack={pack} />
@@ -331,13 +404,17 @@ function Shelf({
 function PackScreen({
   pack,
   back,
-  ripHref,
+  rip,
+  sheet,
   art,
   children,
 }: {
   pack: Pack;
   back: string;
-  ripHref: string;
+  /** The Rip button with whatever it has to say under it. */
+  rip: ReactNode;
+  /** The token payment sheet, when the Rip opened it. */
+  sheet?: ReactNode;
   art: ReactNode;
   children?: ReactNode;
 }) {
@@ -348,11 +425,8 @@ function PackScreen({
       {art}
       {children}
       <PackTabs key={pack.code} pack={pack} />
-      <PinnedBar className="rip-bar">
-        <Button variant="primary" className="rip" sweep href={ripHref}>
-          Rip · {formatPrice(pack.price)}
-        </Button>
-      </PinnedBar>
+      {sheet}
+      <PinnedBar className="rip-bar">{rip}</PinnedBar>
     </PackScreenShell>
   );
 }

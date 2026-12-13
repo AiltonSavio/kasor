@@ -163,3 +163,19 @@ describe("the Worker's front door", () => {
     expect(shared).toBe(0);
   });
 });
+
+it("upgrades beta links before loading the demo wallet, preserving the selected token", async () => {
+  const { f, seen } = front();
+  const response = await serve(new Request("http://beta.kasor.app/?token=abc&pack=pokemon_25"), f);
+  expect(response.status).toBe(308);
+  expect(response.headers.get("location")).toBe("https://beta.kasor.app/?token=abc&pack=pokemon_25");
+  expect(seen).toEqual([]);
+});
+
+it("checks beta Pack offers with the same stock and quote cache used at payment", async () => {
+  const { f, seen } = front();
+  for (const path of ["/api/tokens/abc/packs", "/api/checkout/sessions", "/api/tokens/abc"]) {
+    await serve(new Request(`https://beta.kasor.app${path}`), f);
+  }
+  expect(seen.map((s) => s.by)).toEqual(["origin", "origin", "app"]);
+});

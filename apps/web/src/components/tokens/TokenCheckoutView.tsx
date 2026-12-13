@@ -48,6 +48,7 @@ export type TokenCheckoutProps = {
   automatic?: boolean;
   code?: string;
   sealPath?: string;
+  sealImage?: string;
   pouchArt?: string;
   compare?: boolean;
   mint: string;
@@ -123,10 +124,10 @@ function Steps({ at, last }: { at: number; last: string }) {
 
 function Slab({ card }: { card: CheckoutCard }) {
   return (
-    <div className="tc-slab">
+    <div className="tc-slab card-page-slab" data-card={card.address}>
       {card.imageUrl ? (
         // biome-ignore lint/performance/noImgElement: the Player's own Card, as Collector Crypt draws it
-        <img src={card.imageUrl} alt={card.name} draggable={false} />
+        <img className="slab" src={card.imageUrl} alt={card.name} draggable={false} />
       ) : (
         <div className="tc-slab-empty" />
       )}
@@ -260,6 +261,7 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             ) : (
               <PackArt
                 sealPath={props.sealPath}
+                sealImage={props.sealImage}
                 pack={pack}
                 accent={accentFor(pack.price)}
                 priority="high"

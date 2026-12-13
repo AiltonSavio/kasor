@@ -62,6 +62,7 @@ export function PackCarousel({
   onIndex,
   onOpen,
   sealPath,
+  sealImage,
   face,
   onIntent,
   leaving,
@@ -71,6 +72,7 @@ export function PackCarousel({
   onIndex: (next: number) => void;
   onOpen: (index: number) => void;
   sealPath?: string;
+  sealImage?: string;
   face?: string;
   onIntent?: (index: number) => void;
   leaving: boolean;
@@ -369,6 +371,7 @@ export function PackCarousel({
                         src={index === i ? face : undefined}
                         pack={pack}
                         sealPath={sealPath}
+                        sealImage={sealImage}
                         priority={i === index ? "high" : "low"}
                         sizes="min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)"
                         accent={accents[i] ?? "#fdb52a"}

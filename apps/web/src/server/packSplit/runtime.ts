@@ -75,12 +75,12 @@ function keptStock(file: string) {
 function laneStock(recordsFile: string) {
   const served = servedKeeper();
   if (served) return served;
-  const keeper = createLaneKeeper(recordsFile);
+  const keeper = createOriginKeeper(`${recordsFile}.stock.json`);
   serveStockFrom(keeper);
   return keeper;
 }
 
-function createLaneKeeper(recordsFile: string) {
+function createOriginKeeper(stockFile: string) {
   const pages = listingPages(CC_API);
   return createStockKeeper({
     checkedIn: (code) => checkedInStock(NETWORK, code),
@@ -93,7 +93,7 @@ function createLaneKeeper(recordsFile: string) {
     packs: openPacks,
     now: Date.now,
     alert,
-    kept: keptStock(`${recordsFile}.stock.json`),
+    kept: keptStock(stockFile),
   });
 }
 
@@ -147,7 +147,12 @@ export async function startSplitRunner(env: NodeJS.ProcessEnv = process.env): Pr
   const off = (reason: string) =>
     console.error(JSON.stringify({ level: "error", msg: "pack-split-runner-off", reason }));
   const s = settings(env);
-  if (!s) return;
+  if (!s) {
+    // Token checkout also needs fresh stock on origins that never sign a Split.
+    if (NETWORK === "devnet" && env.PACK_STOCK_FILE && !servedKeeper())
+      serveStockFrom(createOriginKeeper(env.PACK_STOCK_FILE));
+    return;
+  }
   if ("off" in s) return off(s.off);
   const server = await createKeyPairSignerFromBytes(secretOf(s.keyFile));
   const lock = holdRunnerLock(server.address);

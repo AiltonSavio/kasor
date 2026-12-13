@@ -69,9 +69,10 @@ async function visit(mint, width, height) {
     else if (url.pathname === "/api/checkout/discovery") body = { mostOpened: [] };
     else if (url.pathname.startsWith("/api/packs/"))
       body = { items: [{ address: first, name: "Meadow Card" }] };
-    else if (url.pathname === "/api/tokens/" + mint + "/packs")
+    // The shelf reads a token's Packs to check a Rip; a tab that switches tokens reads the other one too.
+    else if (url.pathname === "/api/tokens/" + mint + "/packs" || url.pathname === "/api/tokens/" + second + "/packs")
       body = {
-        token: identity,
+        token: url.pathname.includes(second) ? { ...identity, mint: second, name: "Forest", image: undefined } : identity,
         checkedAt: Date.now() - 120000,
         packs: packs.map((p) => ({
           ...p,
@@ -93,6 +94,7 @@ async function visit(mint, width, height) {
   });
   await send("Page.navigate", { url: base + "/?token=" + mint + "&ref=test" });
   await expectPage(tab, 'document.body.innerText.includes("Rip · $25")');
+  assert.doesNotMatch(await tab.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
   if (process.env.SHOT_DIR) {
     await expectPage(
       tab,
@@ -188,6 +190,7 @@ try {
       '[...document.querySelectorAll(".price-menu button")].find((b) => b.textContent === "$50").click()',
     );
     await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
+    assert.doesNotMatch(await t.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
     await t.js('document.querySelector(".pack-title a").click()');
     await expectPage(t, 'document.body.innerText.includes("Latest pulls")');
     await t.send("Page.reload");
@@ -213,9 +216,10 @@ try {
     );
     await t.js('document.querySelector("#tab-pulls").click()');
     await expectPage(t, 'document.body.innerText.includes("Meadow Card")');
-    await t.js('document.querySelector("main a.rip").click()');
+    assert.equal(await t.js('document.querySelector("main a.rip")'), null);
+    await t.js('document.querySelector("main button.rip").click()');
     await expectPage(t, 'document.body.innerText.includes("Swap quote expired.")');
-    await t.js('document.querySelector("a.tc-text").click()');
+    assert.equal(await t.js("location.pathname"), "/");
     await expectPage(
       t,
       'document.body.innerText.includes("Rip · $50") && location.search.includes("token="+(innerWidth===1440?"' +
@@ -224,7 +228,7 @@ try {
         second +
         '"))',
     );
-    console.log("PASS details, reload, pulls, checkout restriction and return", await t.js("innerWidth"));
+    console.log("PASS details, reload, pulls and the checkout restriction in place", await t.js("innerWidth"));
   }
   pagesDown = true;
   await a.send("Page.bringToFront");
@@ -283,6 +287,121 @@ try {
   }
   assert.deepEqual(unexpected, []);
   console.log("PASS same ticker in separate tabs, no creator or quote required");
+  await ripInPlace();
 } finally {
   browser.stop();
+}
+
+// Rip in place with a throwaway demo wallet that holds no USDC: the checkout opens on the first Rip, so its session is
+// in the address before any approval. The payment is refused, nothing is signed, and a reload while paid resumes.
+async function ripInPlace() {
+  const third = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+  const seed = JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))));
+  const sessions = new Map();
+  const opened = [];
+  const identity = { mint: third, network: "mainnet", symbol: "TEST", name: "Third", decimals: 6 };
+  const answer = (send, requestId, body, status = 200) =>
+    send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: status,
+      responseHeaders: [{ name: "content-type", value: "application/json" }],
+      body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
+    }).catch(() => undefined);
+  const tabWithWallet = async (url) => {
+    const tab = await openTab(browser.cdpUrl, "about:blank");
+    const { send, on } = tab;
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `localStorage.setItem("kasor:wallet", "demo"); localStorage.setItem("kasor:demo-wallet", '${seed}');`,
+    });
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
+    on(({ method, params }) => {
+      if (method !== "Fetch.requestPaused") return;
+      const { requestId, request } = params;
+      const url = new URL(request.url);
+      const path = url.pathname;
+      // The throwaway wallet's balances are read from devnet itself: it holds no USDC.
+      if (path === "/api/rpc") return send("Fetch.continueRequest", { requestId }).catch(() => undefined);
+      if (path === "/api/packs") return answer(send, requestId, { packs });
+      if (path === "/api/tokens/" + third) return answer(send, requestId, identity);
+      if (path === "/api/tokens/" + third + "/packs")
+        return answer(send, requestId, {
+          token: identity,
+          checkedAt: Date.now(),
+          swapsLive: false,
+          packs: packs.map((p) => ({ ...p, franchise: "Pokémon", eligibility: { state: "available", reason: "" } })),
+        });
+      if (path === "/api/checkout/sessions" && request.method === "POST") {
+        const { wallet } = JSON.parse(request.postData);
+        const id = crypto.randomUUID().replaceAll("-", "");
+        const session = {
+          id,
+          kind: "public",
+          state: "opened",
+          wallet,
+          destination: third,
+          source: "direct",
+          packs: packs.map((p) => p.code),
+        };
+        sessions.set(id, session);
+        opened.push(id);
+        return answer(send, requestId, { session, secret: "secret-" + id });
+      }
+      const session = sessions.get(path.split("/")[4]);
+      if (path.startsWith("/api/checkout/sessions/") && session)
+        return answer(send, requestId, { session });
+      return answer(send, requestId, {}, 404);
+    });
+    await send("Page.navigate", { url: base + url });
+    return tab;
+  };
+  const query = (tab) => tab.js("Object.fromEntries(new URLSearchParams(location.search))");
+  // The remembered demo wallet reconnects after the page draws: until then Rip opens Connect.
+  const ready = 'document.querySelector("header")?.innerText.includes("…") && document.querySelector("main button.rip")?.innerText.includes("Rip · $25")';
+  const shelf = "/?token=" + third + "&pack=pokemon_25";
+  const a = await tabWithWallet(shelf);
+  await expectPage(a, ready);
+  assert.equal((await query(a)).session, undefined);
+  await a.js('document.querySelector("main button.rip").click()');
+  await expectPage(a, 'document.body.innerText.includes("isn\'t enough USDC")');
+  assert.equal(await a.js("location.pathname"), "/");
+  assert.equal(opened.length, 1);
+  assert.deepEqual(await query(a), { token: third, pack: "pokemon_25", session: opened[0] });
+  await a.js('document.querySelector("main button.rip").click()');
+  await expectPage(a, 'document.body.innerText.includes("isn\'t enough USDC")');
+  assert.equal(opened.length, 1, "a second Rip reuses the checkout");
+  console.log("PASS Rip opens one checkout in the address and keeps the path", opened[0]);
+
+  const b = await tabWithWallet(shelf);
+  await expectPage(b, ready);
+  assert.equal((await query(b)).session, undefined);
+  await b.js('document.querySelector("main button.rip").click()');
+  await expectPage(b, "new URLSearchParams(location.search).get('session')");
+  assert.equal(opened.length, 2);
+  assert.equal((await query(b)).session, opened[1]);
+  assert.equal((await query(a)).session, opened[0]);
+  assert.notEqual(opened[0], opened[1]);
+  console.log("PASS two token tabs hold separate checkouts");
+
+  // A duplicated tab copies the address: the tab that shows the checkout keeps it, the copy opens its own.
+  const c = await tabWithWallet(shelf + "&session=" + opened[0]);
+  await expectPage(c, ready + ' && !new URLSearchParams(location.search).get("session")');
+  await c.js('document.querySelector("main button.rip").click()');
+  await expectPage(c, "new URLSearchParams(location.search).get('session')");
+  assert.equal(opened.length, 3);
+  assert.equal((await query(c)).session, opened[2]);
+  assert.equal((await query(a)).session, opened[0]);
+  await c.close();
+  console.log("PASS a duplicated tab lets go of the checkout and opens its own");
+
+  const paid = sessions.get(opened[0]);
+  sessions.set(opened[0], { ...paid, state: "paid", pack: { code: "pokemon_25", price: "25000000", signature: null } });
+  await a.send("Page.reload");
+  await expectPage(
+    a,
+    `location.pathname === "/tokens/${third}/buy/pokemon_25" && document.body.innerText.includes("Opening your Pack")`,
+  );
+  assert.equal((await query(a)).session, opened[0]);
+  assert.equal(opened.length, 3, "a reload opens no checkout");
+  console.log("PASS reload while paid resumes the same Purchase on the checkout page");
 }

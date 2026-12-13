@@ -157,3 +157,31 @@ it("waits for the right Card, then allows a static landing when there is no artw
   expect(seen.at(-1)?.card?.name).toBe("Houndstone");
   expect(seen.at(-1)?.getSlabRect()).toBeUndefined();
 });
+
+it("lands on the token checkout Card and stays ready for a tear past the landing timeout", async () => {
+  const { TOKEN_CHECKOUT_FIXTURES } = await import("../src/app/dev/token-checkout/fixtures");
+  const { TokenCheckoutView } = await import("../src/components/tokens/TokenCheckoutView");
+  const card = { ...REVEAL.card, imageUrl: "/slab-glimmer-otter.webp" };
+  await act(async () =>
+    root.render(
+      <RipProvider>
+        <Grab />
+        <TokenCheckoutView
+          {...TOKEN_CHECKOUT_FIXTURES.reveal}
+          screen={{ kind: "reveal", card, buyback: REVEAL.buyback, canDecide: true }}
+        />
+      </RipProvider>,
+    ),
+  );
+  const img = host.querySelector(".tc-slab img");
+  if (!img) throw new Error("Missing token checkout artwork");
+  Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 600 } });
+  await act(async () => {
+    const rip = rips.begin(PACK, { stayOnPage: true, stage: "opening" });
+    rip.deliver({ ...REVEAL, card }, () => undefined);
+  });
+  await act(async () => vi.advanceTimersByTime(200));
+  expect(seen.at(-1)?.getSlabRect()).toBeDefined();
+  await act(async () => vi.advanceTimersByTime(LANDING_WAIT_MS));
+  expect(seen.at(-1)?.card?.imageUrl).toBe(card.imageUrl);
+});
