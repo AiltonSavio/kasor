@@ -1,5 +1,6 @@
 import { isAddress } from "@solana/kit";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { changeWords } from "@/lib/ribbon";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { FindReport, FoundToken } from "@/lib/tokenPack/token";
 import type { Coin } from "@/server/packOrPump/coinRange";
@@ -8,14 +9,6 @@ import { IntentLink } from "../IntentLink";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 export type TrendCoin = Coin & { change24h?: number };
-
-/** A day's move as the strip says it: one decimal under 100%, none above. */
-export function changeWords(percent: number): string {
-  const size = Math.abs(percent);
-  const digits = size >= 100 ? 0 : 1;
-  const sign = percent > 0 ? "+" : percent < 0 ? "−" : "";
-  return `${sign}${size.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`;
-}
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 

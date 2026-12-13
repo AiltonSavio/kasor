@@ -431,6 +431,10 @@ export function openPurchaseStore(options: { file: string; network: Network; now
     db.exec(
       "CREATE TABLE IF NOT EXISTS funded_by (purchase_id TEXT PRIMARY KEY, card TEXT NOT NULL, loan_number TEXT NOT NULL, created_at INTEGER NOT NULL)",
     );
+    // The Card a Purchase delivered, for its Card's token page (`latestWithCard`).
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS delivered_cards ON purchases (network, card_address, created_at) WHERE card = 'delivered'",
+    );
     db.exec("COMMIT");
     const other = db.prepare("SELECT network FROM purchases WHERE network <> ? LIMIT 1").get(network) as
       | { network: string }
@@ -836,6 +840,16 @@ export function openPurchaseStore(options: { file: string; network: Network; now
           now,
         ),
       );
+    },
+
+    /** The newest Purchase that delivered this Card: a Card sold back and pulled again belongs to the later one. */
+    latestWithCard(card: string): string | undefined {
+      const row = one(
+        "SELECT id FROM purchases WHERE network = ? AND card_address = ? AND card = 'delivered' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        network,
+        card,
+      );
+      return row ? String(row.id) : undefined;
     },
 
     deliver(id: string, slot: number, now: number, signature: string): boolean {

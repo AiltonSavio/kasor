@@ -350,6 +350,7 @@ export function useTokenCheckout({
     const rip = ripper.begin(pack, {
       pouchArt,
       sealPath,
+      destination: destinationOf(mint) ?? undefined,
       walletName: checkedWallet.name,
       from: place.from?.(),
       stayOnPage: true,

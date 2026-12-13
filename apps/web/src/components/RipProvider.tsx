@@ -51,6 +51,8 @@ type BeginOptions = {
   stage?: PurchaseStage;
   /** The Card lands on this page's own slab (another app's checkout window), never on Kasor's Card screen. */
   stayOnPage?: boolean;
+  /** The Destination token the Pack is ripped for: the ribbon carries its price. None prints Kasor's wordmark. */
+  destination?: string;
   sealPath?: string;
   pouchArt?: string;
 };
@@ -74,6 +76,7 @@ export type Active = {
   facts?: { label: string; value: string }[];
   handedOver?: boolean;
   stayOnPage?: boolean;
+  destination?: string;
   sealPath?: string;
   pouchArt?: string;
 };
@@ -98,6 +101,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
       walletName: options.walletName,
       from,
       stayOnPage: options.stayOnPage,
+      destination: options.destination,
       pouchArt: options.pouchArt,
       sealPath: options.sealPath,
     });

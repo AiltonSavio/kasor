@@ -17,6 +17,7 @@ import {
   TEAR_Y,
   writeSheet,
 } from "@/lib/rip3d/pouch";
+import type { TapeContent } from "@/lib/rip3d/ring";
 import { PACK_REST } from "@/lib/rip3d/stage";
 import {
   beginDrag,
@@ -77,7 +78,8 @@ export interface RipSceneOptions {
   textures: RipTextures;
   accent: string;
   getSlabRect?: () => Rect | undefined;
-  getTickerText?: () => string;
+  /** The ribbon to print across the slab, read each frame it shows: undefined prints a plain band. */
+  getRibbon?: () => TapeContent | undefined;
   font?: string;
   onPhase?: (phase: Phase) => void;
   onTearLine?: (state: TearLineState) => void;
@@ -165,7 +167,7 @@ export class RipScene {
   private readonly onPhase: (phase: Phase) => void;
   private readonly getSlabRect: () => Rect | undefined;
   private readonly ribbon: RibbonMesh;
-  private readonly getTickerText: () => string;
+  private readonly getRibbon: () => TapeContent | undefined;
   private readonly fragments: FoilBurst;
   private readonly study?: ReturnType<OpeningStudy>;
   private readonly impactGlow: THREE.Sprite;
@@ -406,7 +408,7 @@ export class RipScene {
     this.scene.add(this.motes);
 
     this.ribbon = new RibbonMesh(options.font ?? "system-ui, sans-serif");
-    this.getTickerText = options.getTickerText ?? (() => "");
+    this.getRibbon = options.getRibbon ?? (() => undefined);
     this.scene.add(this.ribbon.group);
     this.fragments = new FoilBurst(frontMaterial, this.environment);
     this.impactGlow = sprite(0, 1, accent.clone().lerp(new THREE.Color(0xfff4dc), 0.42).getHex());
@@ -1045,7 +1047,7 @@ export class RipScene {
     if (!ribbon.group.visible) return;
     const { position, scale } = this.card;
     ribbon.group.position.set(position.x, position.y, position.z + ART_Z * scale.x * winding.release);
-    ribbon.setText(this.getTickerText());
+    ribbon.setContent(this.getRibbon());
     ribbon.update(
       winding,
       scale.x,

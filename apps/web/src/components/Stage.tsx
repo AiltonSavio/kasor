@@ -1,4 +1,5 @@
 import { lazy, type ReactNode, Suspense } from "react";
+import type { Ribbon } from "@/lib/ribbon";
 import { BackToCards } from "./BackToCards";
 import { Floor } from "./Floor";
 
@@ -9,8 +10,14 @@ export function Stage({
   badge,
   compact,
   back,
+  card,
+  ribbon,
 }: {
   children: ReactNode;
+  /** The Card on the stage: its ribbon carries the token it was bought through. */
+  card?: string;
+  /** Fixed words for the ribbon (a fixture): no read is made. */
+  ribbon?: Ribbon;
   badge?: ReactNode;
   compact?: boolean;
   back?: boolean;
@@ -24,7 +31,7 @@ export function Stage({
         {badge}
         {compact ? null : (
           <Suspense fallback={null}>
-            <TickerRing />
+            <TickerRing card={card} ribbon={ribbon} />
           </Suspense>
         )}
       </div>

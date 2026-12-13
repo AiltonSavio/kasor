@@ -110,6 +110,7 @@ import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
+import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 
 const reveal: Reveal = {
@@ -640,6 +641,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
   if (isSplitFixture(name)) return <SplitFixture name={name} />;
+  if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
   if (name === "pouches") {
     const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id))?.id;
     if (!bare)

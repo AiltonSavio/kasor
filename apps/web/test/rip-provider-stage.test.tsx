@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { RipProvider, useRip } from "../src/components/RipProvider";
 import type { Rip3DProps } from "../src/components/rip3d/Rip3D";
 import type { Pack } from "../src/lib/packs";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 const seen: Rip3DProps[] = [];
 vi.mock("../src/components/rip3d/Rip3D", () => ({
@@ -13,7 +13,6 @@ vi.mock("../src/components/rip3d/Rip3D", () => ({
     return <div className="rip3d" />;
   },
 }));
-vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices: {}, stats: {} }) }));
 
 const PACK = {
   code: "onepiece_25",

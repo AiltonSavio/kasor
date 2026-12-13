@@ -34,6 +34,7 @@ const READS: Record<string, { pattern: RegExp; use: string }> = {
   "SOL balance": { pattern: /\bsolBalance\(/, use: "useSol, or fetchQuery(solRead) for an action" },
   "loan limits": { pattern: /\breadLimits\(/, use: "loanLimitsRead / useLoanLimits" },
   "claim balance": { pattern: /\breadClaimBalance\(/, use: "useClaimBalance" },
+  "a Card's checkout": { pattern: /\bgetCardOrigin\(|\/api\/checkout\/cards\//, use: "useRibbon" },
   "a token's ticker": {
     pattern: /\bgetTokenTicker\(|\/api\/tokens\/\$\{[^}]*\}\/ticker/,
     use: "tokenTickerRead",

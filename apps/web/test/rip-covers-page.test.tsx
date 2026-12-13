@@ -1,15 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RipController, RipProvider, useRip } from "../src/components/RipProvider";
 import { RouteTransition } from "../src/components/RouteTransition";
 import type { Reveal } from "../src/lib/flow";
 import type { Pack } from "../src/lib/packs";
 import { runPageTransition } from "../src/lib/pageTransition";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("../src/components/rip3d/Rip3D", () => ({ Rip3D: () => <div className="rip3d" /> }));
-vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices: {}, stats: {} }) }));
 vi.mock("../src/lib/ripDetails", async (original) => ({
   ...(await original<typeof import("../src/lib/ripDetails")>()),
   fetchRipFacts: async () => [],

@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { changeWords, TokenFindView } from "@/components/tokens/TokenFindView";
+import { TokenFindView } from "@/components/tokens/TokenFindView";
 import { TokenPacksView } from "@/components/tokens/TokenPacksView";
+import { changeWords } from "@/lib/ribbon";
 import { tokenBuyPath, tokenPath } from "@/lib/routes";
 import type { FindReport, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, packFilters } from "@/lib/tokenPack/view";

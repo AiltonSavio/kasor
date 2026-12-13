@@ -14,6 +14,7 @@ import { packFaceUrl } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
+import type { TapeContent } from "@/lib/rip3d/ring";
 import {
   arrivalFrom,
   packPlace,
@@ -84,7 +85,7 @@ export type Rip3DProps = {
   stage?: PurchaseStage;
   walletName?: string;
   from?: Rect;
-  getTickerText?: () => string;
+  getRibbon?: () => TapeContent | undefined;
   onHandOver: () => void;
   onDone: () => void;
   reducedMotion?: boolean;
@@ -261,7 +262,7 @@ export function Rip3D(p: Rip3DProps) {
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
           getSlabRect: () => latest.current.getSlabRect(),
-          getTickerText: () => latest.current.getTickerText?.() ?? "",
+          getRibbon: () => latest.current.getRibbon?.(),
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
             if (phase === "torn" || phase === "burst" || phase === "done") ripMark(phase);
