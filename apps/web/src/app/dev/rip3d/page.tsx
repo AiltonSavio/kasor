@@ -129,6 +129,7 @@ function Dev() {
     accent: accent,
     card: card,
     expectImage: imageUrl,
+    sealImage: q.get("logo") ? `/dev/token-logos/${q.get("logo")}.png` : undefined,
     stage: stage && card ? "delivered" : stage,
     walletName: q.get("wallet") ?? DEMO_WALLET_NAME,
     from: from,

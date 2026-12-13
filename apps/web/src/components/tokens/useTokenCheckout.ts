@@ -31,6 +31,7 @@ import { browserStore, recordSold, soldRecord } from "@/lib/history";
 import type { Pack } from "@/lib/packs";
 import { packTerms } from "@/lib/ripAgain";
 import { walletDeclined } from "@/lib/rpcRetry";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { swapsOn } from "@/lib/tokenSwap";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
@@ -39,7 +40,6 @@ import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
 import type { Busy, TokenCheckoutProps, TokenMoves } from "./TokenCheckoutView";
 import { usePouch } from "./usePouch";
-import { useTokenSeal } from "./useTokenSeal";
 
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
@@ -67,7 +67,7 @@ export type CheckoutPlace = {
   /** The pack the tear starts from, on a page that draws one. */
   from?: () => HTMLElement | undefined;
   /** The carousel's own art, so the tear plays with the pouch and seal on screen. */
-  art?: { sealPath?: string; pouchArt?: string };
+  art?: { sealPath?: string; sealImage?: string; pouchArt?: string };
 };
 
 /**
@@ -189,9 +189,10 @@ export function useTokenCheckout({
         !session.confirming &&
         session.destination !== destinationOf(requestedMint)));
   // A page that draws the pack itself hands its art over: the tear plays with the pouch and seal already on screen.
-  const seal = useTokenSeal(automatic && !place.art ? identity?.image : undefined);
+  const seal = tokenSeal(automatic && !place.art ? identity?.image : undefined);
   const ownPouch = usePouch(place.art ? undefined : pack, community?.page.draft);
   const sealPath = place.art ? place.art.sealPath : automatic ? seal.path : undefined;
+  const sealImage = place.art ? place.art.sealImage : seal.image;
   const pouchArt = place.art ? place.art.pouchArt : ownPouch;
   const secret = id ? (restored ?? checkoutSecrets.of(id)) : undefined;
   const card = session?.card;
@@ -350,6 +351,7 @@ export function useTokenCheckout({
     const rip = ripper.begin(pack, {
       pouchArt,
       sealPath,
+      sealImage,
       walletName: checkedWallet.name,
       from: place.from?.(),
       stayOnPage: true,
@@ -684,7 +686,7 @@ export function useTokenCheckout({
     automatic,
     code,
     sealPath,
-    sealImage: seal.image,
+    sealImage,
     pouchArt,
     mint,
     token: identity,

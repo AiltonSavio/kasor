@@ -1,6 +1,7 @@
 import { packInkFor } from "./packArt";
 import { formatPrice } from "./packs";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
+import { MEDALLION } from "./tokenMedallion";
 /** The cache key of a drawn pack face: the same art, price and category draw the same face. */
 export const faceKey = (src: string, price: number, category?: string) => `${src}|${price}|${category ?? ""}`;
 
@@ -62,9 +63,11 @@ export function packFaceUrl(
   price: number,
   category?: string,
   sealPath?: string,
+  sealImage?: string,
 ): Promise<string> {
   // Edited wrappers belong to one preview. Never retain their data URLs in the shared face cache.
-  if (sealPath || src.startsWith("data:")) return drawFace(src, price, category, sealPath);
+  if (sealPath || sealImage || src.startsWith("data:"))
+    return drawFace(src, price, category, sealPath, sealImage);
   const key = faceKey(src, price, category);
   let face = faces.get(key);
   if (!face) {
@@ -75,11 +78,39 @@ export function packFaceUrl(
   return face;
 }
 
-async function drawFace(src: string, price: number, category?: string, sealPath?: string): Promise<string> {
+const loaded = async (src: string) => {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;
   await image.decode();
+  return image;
+};
+
+// A token image the page already showed may sit in the cache without permission to read its pixels: ask afresh.
+function readableLogo(image: string) {
+  if (!image.startsWith("https://")) return image;
+  const url = new URL(image);
+  url.search += `${url.search ? "&" : "?"}kasor-seal=1`;
+  return url.href;
+}
+
+/** The token's medallion (the logo cut round on its foil well, under the ring), or undefined if a part cannot load. */
+async function medallion(logo: string) {
+  try {
+    return await Promise.all([loaded(readableLogo(logo)), loaded(MEDALLION.ring)]);
+  } catch {
+    return undefined;
+  }
+}
+
+async function drawFace(
+  src: string,
+  price: number,
+  category?: string,
+  sealPath?: string,
+  sealImage?: string,
+): Promise<string> {
+  const [image, medal] = await Promise.all([loaded(src), sealImage ? medallion(sealImage) : undefined]);
   await document.fonts.ready;
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
@@ -103,7 +134,38 @@ async function drawFace(src: string, price: number, category?: string, sealPath?
   ctx.save();
   ctx.translate(seal.x * scale, seal.y * scale);
   ctx.scale(seal.scale * scale, seal.scale * scale);
-  ctx.fill(new Path2D(sealPath ?? SEAL_KNOCKOUT), "evenodd");
+  if (medal) {
+    const [logo, ring] = medal;
+    const { outer, logo: r, well } = MEDALLION;
+    ctx.shadowColor = "transparent";
+    ctx.beginPath();
+    ctx.arc(outer, outer, r, 0, 2 * Math.PI);
+    // The page's SVG well: a radial gradient centred at 38% x 32% of the well's box, reaching 75% of its side.
+    const [fx, fy] = [outer - 0.24 * r, outer - 0.36 * r];
+    const fill = ctx.createRadialGradient(fx, fy, 0, fx, fy, 1.5 * r);
+    fill.addColorStop(0, well[0]);
+    fill.addColorStop(1, well[1]);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.clip();
+    const side = Math.min(logo.naturalWidth, logo.naturalHeight);
+    ctx.drawImage(
+      logo,
+      (logo.naturalWidth - side) / 2,
+      (logo.naturalHeight - side) / 2,
+      side,
+      side,
+      outer - r,
+      outer - r,
+      2 * r,
+      2 * r,
+    );
+    ctx.restore();
+    ctx.save();
+    ctx.translate(seal.x * scale, seal.y * scale);
+    ctx.scale(seal.scale * scale, seal.scale * scale);
+    ctx.drawImage(ring, 0, 0, 2 * outer, 2 * outer);
+  } else ctx.fill(new Path2D(sealPath ?? SEAL_KNOCKOUT), "evenodd");
   ctx.restore();
   for (const line of packLettering(price, category)) {
     ctx.font = `${line.weight} ${line.size * scale}px ${family[line.font]}`;

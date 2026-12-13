@@ -14,6 +14,7 @@ import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
 import { splitPackPath, tokenCheckoutPath } from "@/lib/routes";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
@@ -39,7 +40,6 @@ import { TokenReadProblem } from "./TokenScreens";
 import { useHeldElsewhere } from "./useHeldElsewhere";
 import { usePouch } from "./usePouch";
 import { useTokenCheckout } from "./useTokenCheckout";
-import { useTokenSeal } from "./useTokenSeal";
 import "./mint-store.css";
 
 export function MintStore({ mint }: { mint: string }) {
@@ -51,7 +51,7 @@ export function MintStore({ mint }: { mint: string }) {
   if (read.error) refused.current = { mint, error: read.error };
   const problem = read.error ?? (read.data ? undefined : refused.current?.error);
   const catalogue = usePackList(undefined, { live: true });
-  const seal = useTokenSeal(read.data?.image);
+  const seal = tokenSeal(read.data?.image);
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
   const params = useSearchParams();
@@ -236,7 +236,11 @@ function Shelf({
         router.push(tokenCheckoutPath(mint, pack?.code ?? "", id));
       },
       from: pressedPack,
-      art: { sealPath: draft ? undefined : sealPath, pouchArt: face },
+      art: {
+        sealPath: draft ? undefined : sealPath,
+        sealImage: draft ? undefined : sealImage,
+        pouchArt: face,
+      },
     },
   });
   /** The shelf's address; an unpaid checkout rides along, so a reload resumes it. */

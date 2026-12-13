@@ -1,10 +1,11 @@
 "use client";
 
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useId, useState } from "react";
 import { packArtFor, packInkFor } from "@/lib/packArt";
 import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { SEAL_DISC, SEAL_KNOCKOUT } from "@/lib/seal";
+import { SEAL_KNOCKOUT } from "@/lib/seal";
+import { MEDALLION } from "@/lib/tokenMedallion";
 
 const TEETH = 22;
 
@@ -122,24 +123,16 @@ export function PackFace({
         aria-hidden="true"
         style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}
       >
-        <path
-          fill={ink}
-          fillRule="evenodd"
-          d={icon ? SEAL_DISC : (sealPath ?? SEAL_KNOCKOUT)}
-          transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
-        />
-        {icon && (
-          <image
-            key={icon}
-            href={icon}
-            width={52}
-            height={52}
-            x={6}
-            y={6}
+        {icon ? (
+          <g transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}>
+            <Medallion logo={icon} onError={() => setFailedSeal(icon)} />
+          </g>
+        ) : (
+          <path
+            fill={ink}
+            fillRule="evenodd"
+            d={sealPath ?? SEAL_KNOCKOUT}
             transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
-            preserveAspectRatio="xMidYMid slice"
-            style={{ clipPath: "circle(50% at center) fill-box" }}
-            onError={() => setFailedSeal(icon)}
           />
         )}
         {packLettering(price, category).map((line) => (
@@ -158,5 +151,37 @@ export function PackFace({
         ))}
       </svg>
     </div>
+  );
+}
+
+/** A token's logo in full colour, cut round on a foil well, under the medallion's ring, in the seal's 64-unit box. */
+function Medallion({ logo, onError }: { logo: string; onError: () => void }) {
+  const id = useId();
+  const { outer, logo: r, ring, well } = MEDALLION;
+  return (
+    <>
+      <defs>
+        <clipPath id={`${id}-cut`}>
+          <circle cx={outer} cy={outer} r={r} />
+        </clipPath>
+        <radialGradient id={`${id}-well`} cx="0.38" cy="0.32" r="0.75">
+          <stop offset="0" stopColor={well[0]} />
+          <stop offset="1" stopColor={well[1]} />
+        </radialGradient>
+      </defs>
+      <circle cx={outer} cy={outer} r={r} fill={`url(#${id}-well)`} />
+      <image
+        key={logo}
+        href={logo}
+        x={outer - r}
+        y={outer - r}
+        width={2 * r}
+        height={2 * r}
+        preserveAspectRatio="xMidYMid slice"
+        clipPath={`url(#${id}-cut)`}
+        onError={onError}
+      />
+      <image href={ring} width={2 * outer} height={2 * outer} />
+    </>
   );
 }
