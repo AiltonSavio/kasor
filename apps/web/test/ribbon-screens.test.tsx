@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RipProvider, useRip } from "../src/components/RipProvider";
 import type { Rip3DProps } from "../src/components/rip3d/Rip3D";
 import { TickerRing } from "../src/components/TickerRing";
@@ -67,6 +67,8 @@ function Grab() {
 }
 
 describe("the ribbon in the opening scene", () => {
+  // The scene is two lazy modules; compiling them on first use can take longer than a wait for the ribbon allows.
+  beforeAll(() => import("../src/components/RipOverlay"));
   const ribbonOfRip = async (token?: string) => {
     await act(async () =>
       root.render(
