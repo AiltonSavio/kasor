@@ -5,12 +5,22 @@ export type Lending = { borrow: boolean; ripAgain: boolean };
 export const LENDING_OFF: Lending = { borrow: false, ripAgain: false };
 
 /**
- * Whether a screen shows Borrow (its button, its tile, its notices) and Rip again for a Card: where a Loan already
- * exists on it, or where the creator's page it came from switched Borrow on. The page's actions arrive from the server
- * already limited to what the platform allows (`pageActions`), so a page alone never turns lending on where it is off.
+ * Where a Card was bought, as the lending rule reads it: a creator's page (its switches), a token checkout with no
+ * creator's page (null), Kasor's own Packs ("kasor"), or not known yet (undefined).
  */
-export function lendingOn(facts: { loan: boolean; page: CreatorActions | null | undefined }): Lending {
-  if (facts.loan) return { borrow: true, ripAgain: true };
-  const borrow = facts.page?.borrow === true;
-  return { borrow, ripAgain: borrow && facts.page?.ripAgain === true };
+export type BoughtFrom = CreatorActions | null | "kasor" | undefined;
+
+/**
+ * Whether a screen shows Borrow (its button, its tile, its notices) and Rip again for a Card. A Loan already on the
+ * Card keeps both, so it stays reachable. A Card from a token page follows its creator's switches, which the server
+ * already limits to what the platform allows (`pageActions`). A token visitor with no creator's page gets neither. A
+ * Card from Kasor's own Packs gets both while the platform lends (`platform`, the Attestor's word), and neither when
+ * it does not: no screen shows a Borrow it cannot open.
+ */
+export function lendingOn(facts: { loan: boolean; from: BoughtFrom; platform: boolean }): Lending {
+  const { loan, from, platform } = facts;
+  if (loan) return { borrow: true, ripAgain: true };
+  if (from === "kasor") return platform ? { borrow: true, ripAgain: true } : LENDING_OFF;
+  const borrow = from?.borrow === true;
+  return { borrow, ripAgain: borrow && from?.ripAgain === true };
 }

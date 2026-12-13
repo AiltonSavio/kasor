@@ -25,7 +25,8 @@ stays a plain async function so the server and tests can call it too.
   one request are `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
   "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`, `"pm-holdings"`,
-  `"pm-position", market, side` and `"token-checkouts"` (the unfinished token checkouts Your Cards lists).
+  `"pm-position", market, side`, `"token-checkouts"` (the unfinished token checkouts Your Cards lists) and
+  `"card-origins"` (where each of the wallet's Cards was bought, which decides Borrow by `lendingOn`).
 
 ## How stale a screen accepts a thing
 

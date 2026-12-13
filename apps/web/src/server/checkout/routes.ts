@@ -660,17 +660,17 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   async function cardsOf(request: Request): Promise<Response> {
     const wallet = new URL(request.url).searchParams.get("wallet") ?? "";
     if (!WALLET.test(wallet)) return refuse(BAD_WALLET);
-    const cards: CardOrigin[] = [];
-    for (const s of store.tokenSessionsOf(wallet)) {
-      const purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
-      if (purchase?.wallet !== wallet || !paidFor(purchase) || !purchase.card || !s.depositToken) continue;
-      cards.push({
-        card: purchase.card.address,
-        session: s.id,
-        token: s.depositToken,
-        page: s.page?.id ?? null,
-      });
-    }
+    const sessions = store.purchasedOf(wallet);
+    const purchases = await Promise.all(
+      sessions.map((s) => (s.purchaseId ? deps.purchaseOf(s.purchaseId) : undefined)),
+    );
+    const cards: CardOrigin[] = sessions.flatMap((s, i) => {
+      const purchase = purchases[i];
+      if (purchase?.wallet !== wallet || !paidFor(purchase) || !purchase.card) return [];
+      return [
+        { card: purchase.card.address, session: s.id, token: s.depositToken, page: s.page?.id ?? null },
+      ];
+    });
     return json(200, { cards });
   }
 
