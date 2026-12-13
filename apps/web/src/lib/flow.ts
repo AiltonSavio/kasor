@@ -334,7 +334,7 @@ export async function ripPackDirect(
     if (result.opened) card = result.card;
     else await sleep(1500);
   }
-  if (!card) throw new CcError("Collector Crypt did not open the pack in time", 504);
+  if (!card) throw new CcError("The vault did not open the pack in time", 504);
   ripMark("opened");
   warmCardImage(card.imageUrl);
   onCard?.(card);

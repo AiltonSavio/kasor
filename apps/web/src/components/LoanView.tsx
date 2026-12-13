@@ -137,7 +137,7 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
           <p className="subtitle">
             {nameOf(card, info.name)}.{" "}
             {screen.isPlayer
-              ? `${HELD_LINE} Collector Crypt's buyback offer for it is not available right now, so it cannot be borrowed against.`
+              ? `${HELD_LINE} The vault's buyback offer for it is not available right now, so it cannot be borrowed against.`
               : "Nothing is borrowed against it."}
           </p>
         </div>

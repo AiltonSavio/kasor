@@ -48,6 +48,6 @@ describe("the footer's link groups", () => {
       /forfeit|pNFT|\bCore\b|Metaplex|\bDraw\b|Reclaim|simulated|Collector Crypt|Jupiter|Phoenix/i,
     );
     expect(FOOTER_INDEPENDENT).toBe("Kasor is an independent app.");
-    expect(PRODUCT_LINE).toBe("The financial layer for trading card packs.");
+    expect(PRODUCT_LINE).toBe("Trading card Packs for token communities.");
   });
 });

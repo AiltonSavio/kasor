@@ -196,7 +196,7 @@ export function OwnedScreen({
           ) : null}
 
           {details?.askPrice !== undefined ? (
-            <Tile wide label="Listed on Collector Crypt's marketplace" value={dollars(details.askPrice)} />
+            <Tile wide label="Listed on the vault's marketplace" value={dollars(details.askPrice)} />
           ) : null}
 
           {borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}

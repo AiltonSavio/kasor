@@ -256,8 +256,9 @@ try {
     assert.ok(await linked.js("document.documentElement.scrollWidth<=innerWidth+1"), "checkout overflow");
     await linked.close();
     const text = storefront + (await t.read()).text + terms;
-    for (const word of ["River Club", "Unofficial", mint, "Collector Crypt", "hours on mainnet", "Connect wallet", "Estimated outcomes"])
+    for (const word of ["River Club", "Unofficial", mint, "hours on mainnet", "Connect wallet", "Estimated outcomes"])
       assert.ok(text.includes(word), word + " " + text);
+    assert.ok(!/collector\s+crypt/i.test(text), "the vault is named on the page");
     assert.ok(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
 
     assert.ok(image, "social image missing");

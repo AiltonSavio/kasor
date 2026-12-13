@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Inter_Tight } from "next/font/google";
 import { GuideProvider } from "@/components/GuideProvider";
+import { PageOffersProvider } from "@/components/PageOffers";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { RipProvider } from "@/components/RipProvider";
 import { RouteTransition } from "@/components/RouteTransition";
@@ -9,7 +10,7 @@ import { SiteChrome } from "@/components/SiteChrome";
 import { ToastProvider } from "@/components/Toasts";
 import { WalletProvider } from "@/components/WalletContext";
 import { WalletDialogs } from "@/components/WalletDialogs";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { DataProvider, RefreshWalletReads, SaveVisit } from "@/lib/data/DataProvider";
 import { headerHintScript } from "@/lib/walletHint";
 import "./globals.css";
@@ -17,7 +18,7 @@ import "./globals.css";
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-sans" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", variable: "--font-serif" });
 
-export const metadata: Metadata = { title: PRODUCT_NAME };
+export const metadata: Metadata = { title: PRODUCT_NAME, description: PRODUCT_LINE };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#07090c" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -43,16 +44,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <WalletProvider>
               <RefreshWalletReads />
               <SaveVisit />
-              <GuideProvider>
-                <RipProvider>
-                  <RouteTransition />
-                  <ReferralCapture />
-                  <ServiceWorker />
-                  {children}
-                  <SiteChrome />
-                  <WalletDialogs />
-                </RipProvider>
-              </GuideProvider>
+              <PageOffersProvider>
+                <GuideProvider>
+                  <RipProvider>
+                    <RouteTransition />
+                    <ReferralCapture />
+                    <ServiceWorker />
+                    {children}
+                    <SiteChrome />
+                    <WalletDialogs />
+                  </RipProvider>
+                </GuideProvider>
+              </PageOffersProvider>
             </WalletProvider>
           </ToastProvider>
         </DataProvider>

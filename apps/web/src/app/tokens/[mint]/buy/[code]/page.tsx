@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { TokenCheckout } from "@/components/tokens/TokenCheckout";
+import { tokenPageTitle } from "@/lib/brand";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { canonicalPage } from "@/server/tokenPack/published";
 
 export const metadata: Metadata = {
-  title: "Buy a Pack for a token · Kasor",
+  title: tokenPageTitle(),
   description: "Rip one Pack, keep the Card or sell it and receive the token in your own wallet.",
 };
 

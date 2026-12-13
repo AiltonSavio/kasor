@@ -11,10 +11,10 @@ import {
 const refuse = (reason: string) => plainAttestMessage({ ok: false, kind: "refused", reason, message: "RAW" });
 
 describe("why the Attestor refused, in a Player's words", () => {
-  it("says the agreed sentence when Collector Crypt's allowance cannot cover the Card", () => {
+  it("says the agreed sentence when the vault's allowance cannot cover the Card", () => {
     for (const reason of ["buyback-allowance-too-low", "buyback-allowance-unavailable"]) {
       expect(refuse(reason)).toMatch(
-        /^Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it\./,
+        /^The vault cannot buy this Card back through our route right now, so we cannot lend against it\./,
       );
       expect(cannotBorrowReason(reason)).toBe(true);
     }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
+import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
@@ -27,6 +28,7 @@ import { PackFacts } from "../PackFacts";
 import { PackScreenShell } from "../PackScreenShell";
 import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
+import { useOffersOnScreen } from "../PageOffers";
 import { PinnedBar } from "../PinnedBar";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
@@ -54,6 +56,11 @@ export function MintStore({ mint }: { mint: string }) {
   const seal = useTokenSeal(read.data?.image);
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
+  useOffersOnScreen({
+    split: Boolean(page?.draft.actions?.split) && supportsTokenSplit(NETWORK),
+    borrow: Boolean(page?.draft.actions?.borrow),
+    ripAgain: Boolean(page?.draft.actions?.ripAgain),
+  });
   const params = useSearchParams();
   const source = params.get("source") === "button" ? "button" : "page";
   // A Pack's own screen is asked for: the wait is drawn as that screen, not as the shelf of Packs.
@@ -71,7 +78,11 @@ export function MintStore({ mint }: { mint: string }) {
           <TokenPacksSkeleton label="Reading token" header pack={onePack} />
         ) : (
           <>
-            {page && <CommunityHeader page={page} source={source} />}
+            {page ? (
+              <CommunityHeader page={page} source={source} />
+            ) : (
+              <title>{tokenPageTitle(read.data.symbol)}</title>
+            )}
             <MintHeader token={read.data} />
             {design.isRefetchError && (
               <p role="status">

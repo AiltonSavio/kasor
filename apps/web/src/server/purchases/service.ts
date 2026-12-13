@@ -319,7 +319,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       answer = await cc.generatePack(playerAddress, packType);
     } catch (error) {
       return fail(
-        refuse(502, "UPSTREAM", "Collector Crypt did not answer."),
+        refuse(502, "UPSTREAM", "The vault did not answer."),
         `generatePack threw: ${String(error)}`,
       );
     }
@@ -330,7 +330,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       const reply =
         answer.status >= 400
           ? { status: answer.status, body: answer.body }
-          : refuse(502, "UPSTREAM", "Collector Crypt returned no pack.");
+          : refuse(502, "UPSTREAM", "The vault returned no pack.");
       return fail(reply, `generatePack answered ${answer.status}`);
     }
     let bytes: Uint8Array;
@@ -338,7 +338,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       bytes = new Uint8Array(Buffer.from(transaction, "base64"));
     } catch {
       return fail(
-        refuse(502, "PACK_TEMPLATE", "Collector Crypt's pack could not be read."),
+        refuse(502, "PACK_TEMPLATE", "The vault's pack could not be read."),
         "transaction is not base64",
       );
     }
@@ -346,7 +346,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
     if (!checked.ok) {
       deps.alert("pack-template", { purchase: id, packType, reason: checked.reason });
       return fail(
-        refuse(502, "PACK_TEMPLATE", "Collector Crypt's pack is not what was asked for."),
+        refuse(502, "PACK_TEMPLATE", "The vault's pack is not what was asked for."),
         checked.reason,
       );
     }
@@ -381,10 +381,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       );
     } catch (error) {
       deps.alert("pack-repeated", { purchase: id, error: String(error) });
-      return fail(
-        refuse(502, "PACK_TEMPLATE", "Collector Crypt's pack is not what was asked for."),
-        String(error),
-      );
+      return fail(refuse(502, "PACK_TEMPLATE", "The vault's pack is not what was asked for."), String(error));
     }
     if (!issued) return refuse(409, "HOLD_OVER", "This purchase was ended before it was ready.");
     return { status: 200, body: { transaction, purchase: view(issued, true) } };
@@ -612,7 +609,7 @@ export function createPurchaseService(deps: PurchaseDeps) {
       // does for a memo it never issued. Asking again cannot open it; a person follows up the refund.
       store.holdOpening(p.id, "pack-closed-upstream", at);
       deps.alert("pack-closed", { purchase: p.id, signature: p.signature });
-      store.opened(p.id, { nextAt: cadence, error: "Collector Crypt no longer knows this pack" }, at);
+      store.opened(p.id, { nextAt: cadence, error: "The vault no longer knows this pack" }, at);
       return;
     }
     if (read.kind === "bad") {

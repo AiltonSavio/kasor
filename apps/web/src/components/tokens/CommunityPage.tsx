@@ -22,7 +22,7 @@ export function CommunityHeader({ page, source }: { page: Published; source: Sou
       className="community-head"
       style={{ borderColor: draft.color, backgroundColor: draft.ground, color: ink(draft.ground) }}
     >
-      <strong>Kasor · Unofficial community Pack · Collector Crypt</strong>
+      <strong>Kasor · Unofficial community Pack</strong>
       {draft.logo && (
         // biome-ignore lint/performance/noImgElement: re-encoded community artwork, separate from the token identity
         <img alt="Community artwork" width={48} height={48} src={draft.logo} />

@@ -61,7 +61,7 @@ describe("the footer", () => {
 
   it("says what Kasor is and that it is independent", () => {
     const words = footerWords();
-    expect(words).toContain("The financial layer for trading card packs.");
+    expect(words).toContain("Trading card Packs for token communities.");
     expect(words).toContain("Kasor is an independent app.");
   });
 

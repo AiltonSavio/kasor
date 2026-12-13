@@ -9,7 +9,6 @@ export const TERMS_NAMES: TermsNames = {
   product: PRODUCT_NAME,
   operator: OPERATOR_NAME.trim(),
   email: OPERATOR_EMAIL.trim(),
-  vault: "Collector Crypt",
   venue: "Phoenix",
 };
 

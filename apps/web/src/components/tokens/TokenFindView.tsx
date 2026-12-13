@@ -1,4 +1,5 @@
 import { isAddress } from "@solana/kit";
+import { HOME_TITLE, PRODUCT_LINE } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { FindReport, FoundToken } from "@/lib/tokenPack/token";
@@ -61,8 +62,8 @@ export function TokenFindView({
             ))}
           </div>
         ) : null}
-        <h1 className="tk-title">Find a token</h1>
-        <p className="tk-note">Trading card Packs for token communities.</p>
+        <h1 className="tk-title">{HOME_TITLE}</h1>
+        <p className="tk-note">{PRODUCT_LINE}</p>
         <form
           key={query}
           className="tk-find"

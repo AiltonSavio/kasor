@@ -326,7 +326,7 @@ describe("the transactions of a legacy Loan, built from the SDK (none of them re
       memoryExitChain({ loan: loan("drawn"), metadata: METADATA.data, policy: null }, TABLES),
       { kind: "settle", quote: QUOTE as never, card: MINT, loanNumber: loan("drawn").loanNumber, by: PLAYER },
     );
-    expect(() => exitToSign(built)).toThrow(/Collector Crypt/);
+    expect(() => exitToSign(built)).toThrow(/the vault/);
   });
 
   it("Give up stops before anything is signed when the price offer's note is over 100 bytes", async () => {

@@ -112,7 +112,7 @@ export async function answerPackList(read: () => Promise<Catalogue | undefined>)
     console.warn("Pack catalogue could not be read", String(error));
   }
   return Response.json(
-    { packs: [], error: "Collector Crypt's pack list could not be read." },
+    { packs: [], error: "The vault's pack list could not be read." },
     { status: 503, headers: { "cache-control": "no-store", "retry-after": "2" } },
   );
 }

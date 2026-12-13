@@ -91,7 +91,7 @@ describe("the ticket's markets, drawn as the Predictions screen draws them", () 
       "Yes if more than $50,000 in USDC is paid for packs on 2026-12-01 (00:00 to 24:00 UTC). Otherwise No.",
     );
     const more = node.querySelector("details.mk-rule");
-    expect(more?.textContent).toContain("Data from Collector Crypt's treasury account");
+    expect(more?.textContent).toContain("Data from the vault's treasury account");
     expect(node.textContent.replace(more?.textContent ?? "", "")).not.toContain("treasury");
     const link = more?.querySelector<HTMLAnchorElement>("a.rule-check");
     expect(link?.href).toBe(RULE?.verifyUrl);

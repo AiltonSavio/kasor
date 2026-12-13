@@ -1,3 +1,4 @@
+import { LENDING_OFFERED } from "@/lib/siteOffers";
 import type { CreatorActions } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 
@@ -14,7 +15,10 @@ export function pageActions(
 }
 
 // The sandbox Attestor also serves standalone judging journeys. Its key never enables token-page lending.
-export const tokenPageAvailability = (network: import("@/lib/config").Network, lending = false) => ({
+export const tokenPageAvailability = (
+  network: import("@/lib/config").Network,
+  lending = LENDING_OFFERED,
+) => ({
   split: supportsTokenSplit(network),
   lending,
 });

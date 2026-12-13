@@ -1166,7 +1166,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         borrowed: false,
         held: true,
         why: "price-spent",
-        message: "Collector Crypt's price offer ran out. Press Continue to get a fresh one.",
+        message: "The vault's price offer ran out. Press Continue to get a fresh one.",
         again: true,
         freshPriceAt: fixtureNow + 42_000,
       },

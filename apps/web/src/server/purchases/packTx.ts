@@ -98,12 +98,12 @@ export async function checkPackMessage(
     [string, Uint8Array | null],
     [string, Uint8Array | null],
   ];
-  if (feePayer !== template.feePayer) return no("the fee payer is not Collector Crypt's wallet");
+  if (feePayer !== template.feePayer) return no("the fee payer is not the vault's wallet");
   if (expected.player !== undefined && player !== expected.player) {
     return no("the second signer is not the Player");
   }
   if (!feePayerSignature || !verifies(feePayerSignature, decoded.messageBytes, feePayer)) {
-    return no("Collector Crypt's signature is missing or is not a signature of this message");
+    return no("the vault's signature is missing or is not a signature of this message");
   }
 
   if (instructions.length !== 4)
@@ -142,7 +142,7 @@ export async function checkPackMessage(
     return no("the transfer's authority is not the Player");
   }
   if (!destination || !template.treasuries.includes(destination)) {
-    return no("the transfer does not pay a known Collector Crypt treasury account");
+    return no("the transfer does not pay a known treasury account of the vault");
   }
   const [playerUsdc] = await findAssociatedTokenPda({
     owner: address(player),

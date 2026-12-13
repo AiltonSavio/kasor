@@ -1,13 +1,20 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CoreNote } from "../src/components/CoreNote";
+import { ShownOffers } from "../src/components/PageOffers";
 import { coreVerdict } from "../src/lib/coreShare";
 import { candidates, type Pack, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
 
 const base = candidates(parseMachines(machines))[0];
 if (!base) throw new Error("fixture");
-const note = (extra: Partial<Pack>) => renderToStaticMarkup(<CoreNote pack={{ ...base, ...extra }} />);
+const BORROW = { split: false, borrow: true, ripAgain: false };
+const note = (extra: Partial<Pack>, offers = BORROW) =>
+  renderToStaticMarkup(
+    <ShownOffers offers={offers}>
+      <CoreNote pack={{ ...base, ...extra }} />
+    </ShownOffers>,
+  );
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const COMPRESSED_RATED =
   "About 1 in 19 pulls here is a compressed Card. You can keep or sell it back, but not borrow against it.";
@@ -53,6 +60,10 @@ describe("the pack screen's line about Cards that cannot be borrowed against", (
     expect(text(note({ coreShare: 0.9464, coreShareFrom: "odds", compressedOnly: true }))).toContain(
       COMPRESSED_SOME,
     );
+  });
+  it("is not there at all where the page does not offer Borrow", () => {
+    expect(note({ coreShare: 0.947, coreShareFrom: "pulls" }, { ...BORROW, borrow: false })).toBe("");
+    expect(renderToStaticMarkup(<CoreNote pack={{ ...base, unsupportedObserved: true }} />)).toBe("");
   });
   it("is not there at all at 100% or when the share is not known", () => {
     expect(note({ coreShare: 1, coreShareFrom: "pulls" })).toBe("");

@@ -65,7 +65,7 @@ export function SaleConfirm({
             <p className="muted confirm-note" role="status">
               {words
                 ? `${ask?.phase === "ready" && ask.changed ? "The price changed while you were reading. These are the figures now. " : ""}${words.note}`
-                : "Asking Collector Crypt what it pays for this Card now."}
+                : "Asking the vault what it pays for this Card now."}
             </p>
           </>
         )}

@@ -10,7 +10,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * its story the first time, ticket 104) or buys a pack meets the screen, not the story. Run it with `js` or before any page
  * loads with `Page.addScriptToEvaluateOnNewDocument`.
  */
-export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:predictions", "kasor:guide-seen:split", "kasor:guide-seen:rip", "kasor:guide-seen:rip-again"]) localStorage.setItem(k, "1");`;
+export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:predictions", "kasor:guide-seen:split", "kasor:guide-seen:rip", "kasor:guide-seen:rip-again", "kasor:guide-seen:token"]) localStorage.setItem(k, "1");`;
 
 /**
  * The words that find a Card's Borrow button in its `textContent` (title and line run together, "BorrowUp to $45.90 to

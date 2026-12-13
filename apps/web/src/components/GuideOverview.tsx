@@ -4,6 +4,7 @@ import { PRODUCT_NAME } from "@/lib/brand";
 import { guideChoices } from "@/lib/guideChoices";
 import type { GuideEnd, StoryId } from "@/lib/guideState";
 import { StoryClose, StoryDialog } from "./GuideDialog";
+import { usePageOffers } from "./PageOffers";
 import { useHidden } from "./useHidden";
 
 /** How it works' first screen: every story the Player can see, one row each. */
@@ -14,7 +15,7 @@ export function GuideOverview({
   onPick: (story: StoryId) => void;
   onEnd: (how: GuideEnd) => void;
 }) {
-  const choices = guideChoices(useHidden());
+  const choices = guideChoices(useHidden(), usePageOffers());
   return (
     <StoryDialog onCancel={() => onEnd("skipped")}>
       <div className="story-top">

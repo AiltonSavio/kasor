@@ -55,7 +55,7 @@ export function checkDelivery(tx: unknown, expected: DeliveryExpectation): Deliv
 
   const keys = list(message.accountKeys).map(obj);
   if (keys[0]?.pubkey !== expected.feePayer || keys[0]?.signer !== true) {
-    return no("the sending transaction is not signed by Collector Crypt's wallet");
+    return no("the sending transaction is not signed by the vault's wallet");
   }
 
   const instructions = list(message.instructions).map(obj);

@@ -4,6 +4,24 @@ import { FILL_MINUTES } from "./packSplit/view";
 const scene = (name: string, caption: string) =>
   ({ kind: "scene", art: `/guide/stories/${name}.webp`, caption }) as const;
 
+/** How it works' first story: a token's Packs, from finding the token to selling for it or keeping the Card. */
+export function tokenSteps(): GuideStep[] {
+  return [
+    {
+      title: "Find your token",
+      line: "Its page shows the Packs you can open for it.",
+      figure: scene("token-1", "Name, ticker or Solana mint"),
+    },
+    { title: "Rip one of its Packs", figure: scene("token-2", "$25 Pack → 1 graded Card") },
+    {
+      title: "Take the token or the Card",
+      detail:
+        "Selling pays the Card's buyback price in USDC and swaps it for the token. If the swap fails, you keep the USDC.",
+      figure: scene("token-3", "Sell for the token, or keep the Card"),
+    },
+  ];
+}
+
 export function predictionSteps(): GuideStep[] {
   return [
     { title: "Pick a side", figure: scene("predictions-1", "Yes pays $1 · No pays $0") },

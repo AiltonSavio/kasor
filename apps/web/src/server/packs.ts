@@ -95,7 +95,7 @@ export async function evaluatePacks(
   if (shared) learn(options.requireStatus ? await shared.read() : await shared.read().catch(() => undefined));
   const fetchFn = options.fetchFn ?? fetch;
   const res = await fetchFn(`${CC_API}/api/machines`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Collector Crypt's machine list answered ${res.status}`);
+  if (!res.ok) throw new Error(`The vault's machine list answered ${res.status}`);
   const body = await res.json();
   const stock = options.stock ?? (await stockSource());
   const list = listableMachines(body, network, (code) => stock.stock(code));
@@ -126,7 +126,7 @@ export async function evaluatePacks(
         });
   const closed = await readClosed(fetchFn);
   const verdicts = new Map<string, CoreVerdict>();
-  if (!closed && options.requireStatus) throw new Error("Collector Crypt machine status is unavailable");
+  if (!closed && options.requireStatus) throw new Error("The vault's machine status is unavailable");
   let complete = true;
   const rippable = new Set<string>();
   const check = async (pack: Pack) => {
