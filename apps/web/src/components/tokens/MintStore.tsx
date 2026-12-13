@@ -20,16 +20,15 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenIdentity } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
-import { IntentLink } from "../IntentLink";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackFacts } from "../PackFacts";
+import { PackScreenShell } from "../PackScreenShell";
 import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
 import { PinnedBar } from "../PinnedBar";
 import { SiteHeader } from "../SiteHeader";
-import { useStageRoom } from "../useStageRoom";
 import { useViewer } from "../useViewer";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
@@ -46,7 +45,10 @@ export function MintStore({ mint }: { mint: string }) {
   const seal = useTokenSeal(read.data?.image);
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
-  const source = useSearchParams().get("source") === "button" ? "button" : "page";
+  const params = useSearchParams();
+  const source = params.get("source") === "button" ? "button" : "page";
+  // A Pack's own screen is asked for: the wait is drawn as that screen, not as the shelf of Packs.
+  const onePack = params.get("details") === "1";
   const packs = catalogue.saved
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
@@ -57,7 +59,7 @@ export function MintStore({ mint }: { mint: string }) {
         {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
           <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
         ) : !read.data || (design.isPending && design.errorUpdateCount === 0) ? (
-          <TokenPacksSkeleton label="Reading token" header />
+          <TokenPacksSkeleton label="Reading token" header pack={onePack} />
         ) : (
           <>
             {page && <CommunityHeader page={page} source={source} />}
@@ -81,7 +83,7 @@ export function MintStore({ mint }: { mint: string }) {
             {catalogue.failed || catalogue.freshFailed ? (
               <Button onClick={catalogue.retry}>Retry loading Packs</Button>
             ) : !packs ? (
-              <TokenPacksSkeleton label="Reading Packs" />
+              <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
             ) : packs.length ? (
               <Shelf
                 key={`${page?.id}.${page?.revision}`}
@@ -339,30 +341,19 @@ function PackScreen({
   art: ReactNode;
   children?: ReactNode;
 }) {
-  const [screen, setScreen] = useState<HTMLDivElement | null>(null);
-  useStageRoom(screen, "pack");
   return (
-    <div className="mint-pack" ref={setScreen}>
-      <div className="pack-page-bar">
-        <IntentLink href={back} className="back-arrow" aria-label="Back to Packs">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-          </svg>
-        </IntentLink>
-      </div>
-      <div className="pack-page-main">
-        <h2 className="pack-title">{pack.name}</h2>
-        <PackFacts pack={pack} />
-        {art}
-        {children}
-        <PackTabs key={pack.code} pack={pack} />
-        <PinnedBar className="rip-bar">
-          <Button variant="primary" className="rip" sweep href={ripHref}>
-            Rip · {formatPrice(pack.price)}
-          </Button>
-        </PinnedBar>
-      </div>
-    </div>
+    <PackScreenShell back={back}>
+      <h2 className="pack-title">{pack.name}</h2>
+      <PackFacts pack={pack} />
+      {art}
+      {children}
+      <PackTabs key={pack.code} pack={pack} />
+      <PinnedBar className="rip-bar">
+        <Button variant="primary" className="rip" sweep href={ripHref}>
+          Rip · {formatPrice(pack.price)}
+        </Button>
+      </PinnedBar>
+    </PackScreenShell>
   );
 }
 

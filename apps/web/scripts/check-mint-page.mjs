@@ -26,6 +26,7 @@ const packs = [25, 50].map((price) => ({
 const unexpected = [];
 const replies = [];
 let pagesDown = false;
+let packsHeld;
 async function visit(mint, width, height) {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   const { send, on } = tab;
@@ -79,14 +80,15 @@ async function visit(mint, width, height) {
       };
     else unexpected.push(request.url);
     if (request.method !== "GET") unexpected.push(request.method);
+    const held = url.pathname === "/api/packs" ? packsHeld : undefined;
     replies.push(
-      send("Fetch.fulfillRequest", {
+      (held ?? Promise.resolve()).then(() => send("Fetch.fulfillRequest", {
         requestId,
         responseCode:
           pagesDown && url.pathname === "/api/checkout/pages" ? 503 : body ? 200 : 404,
         responseHeaders: [{ name: "content-type", value: "application/json" }],
         body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
-      }).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
+      })).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
     );
   });
   await send("Page.navigate", { url: base + "/?token=" + mint + "&ref=test" });
@@ -240,6 +242,38 @@ try {
   assert.match((await a.read()).text, /Rip · \$/);
   pagesDown = false;
   console.log("PASS the Packs stay drawn while the creator design cannot be read");
+  // The wait for a Pack's own screen is that screen: its parts stand where the Pack's then stand, with no shelf.
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ]) {
+    await a.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+    let release;
+    packsHeld = new Promise((resolve) => {
+      release = resolve;
+    });
+    await a.send("Page.navigate", { url: base + "/?token=" + first + "&pack=pokemon_50&details=1" });
+    await expectPage(a, 'Boolean(document.querySelector(".sk-token-packs .mint-pack .pack-stage"))');
+    const parts = `(() => {
+      const box = (selector) => {
+        const r = document.querySelector(".mint-pack " + selector).getBoundingClientRect();
+        return { top: Math.round(r.top + scrollY), height: Math.round(r.height) };
+      };
+      return {
+        shelf: !!document.querySelector(".mint-store .carousel, .mint-store .chips"),
+        title: box(".pack-title"), facts: box(".pack-facts"), stage: box(".pack-stage"),
+        art: box(".pack-page-art"), rip: box(".rip-bar .rip, .rip-bar .sk-btn"),
+      };
+    })()`;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const waiting = await a.js(parts);
+    release();
+    packsHeld = undefined;
+    await expectPage(a, 'document.body.innerText.includes("Rip · $50") && !document.querySelector(".sk-token-packs")');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.deepEqual(waiting, await a.js(parts), "the wait for a Pack's screen is laid out differently at " + width);
+    console.log("PASS a Pack's screen waits in its own layout", width);
+  }
   // Navigation may cancel a read before the fixture reaches Chromium. Require the matching cancellation event.
   for (const result of await Promise.all(replies)) {
     if (!result.error) continue;

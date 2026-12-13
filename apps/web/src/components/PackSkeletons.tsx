@@ -1,4 +1,5 @@
 import { buttonClass } from "./Button";
+import { PackScreenShell } from "./PackScreenShell";
 import { PinnedBar } from "./PinnedBar";
 import { Busy, GridCards, Skeleton, SkInfo, SkLine } from "./Skeletons";
 import { SplitCardView } from "./SplitCard";
@@ -107,7 +108,16 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
 }
 
 /** A token's Packs while its identity or the Pack list is read: the same stage, title and Rip as the loaded page. */
-export function TokenPacksSkeleton({ label, header }: { label: string; header?: boolean }) {
+/** The wait for a token's page: its shelf of Packs, or with `pack` one Pack's own screen. */
+export function TokenPacksSkeleton({
+  label,
+  header,
+  pack,
+}: {
+  label: string;
+  header?: boolean;
+  pack?: boolean;
+}) {
   return (
     <Busy label={label} className="sk-packs sk-token-packs">
       {header ? (
@@ -124,31 +134,53 @@ export function TokenPacksSkeleton({ label, header }: { label: string; header?: 
           <SkLine width="14em" />
         </div>
       ) : null}
-      <div className="chips-row" aria-hidden="true">
-        <div className="chips">
-          {[46, 104, 112, 100, 108].map((w) => (
-            <Skeleton key={w} className="sk-chip" style={{ width: w }} />
-          ))}
-        </div>
-      </div>
-      <VaultStage className="carousel packs-free sk-carousel">
-        <div className="carousel-viewport" aria-hidden="true">
-          <PackSlot />
-          <PackSlot neighbour />
-        </div>
-        <div className="dots" aria-hidden="true">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={i === 0 ? "dot on" : "dot"} />
-          ))}
-        </div>
-      </VaultStage>
-      <div className="tk-pack pack-info">
-        <h2 className="pack-title">
-          <SkLine width="5em" />
-        </h2>
-        <RipButtonSkeleton />
-      </div>
-      <OddsSkeleton />
+      {pack ? (
+        <PackScreenShell>
+          <h2 className="pack-title">
+            <SkLine width="5em" />
+          </h2>
+          <p className="pack-facts">
+            <SkLine width="18.5em" />
+          </p>
+          <VaultStage className="pack-stage" spotlight={false}>
+            <div className="pack-page-art">
+              <Skeleton className="sk-pack" />
+            </div>
+          </VaultStage>
+          <PackTabsSkeleton />
+          <PinnedBar className="rip-bar">
+            <RipButtonSkeleton />
+          </PinnedBar>
+        </PackScreenShell>
+      ) : (
+        <>
+          <div className="chips-row" aria-hidden="true">
+            <div className="chips">
+              {[46, 104, 112, 100, 108].map((w) => (
+                <Skeleton key={w} className="sk-chip" style={{ width: w }} />
+              ))}
+            </div>
+          </div>
+          <VaultStage className="carousel packs-free sk-carousel">
+            <div className="carousel-viewport" aria-hidden="true">
+              <PackSlot />
+              <PackSlot neighbour />
+            </div>
+            <div className="dots" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} className={i === 0 ? "dot on" : "dot"} />
+              ))}
+            </div>
+          </VaultStage>
+          <div className="tk-pack pack-info">
+            <h2 className="pack-title">
+              <SkLine width="5em" />
+            </h2>
+            <RipButtonSkeleton />
+          </div>
+          <OddsSkeleton />
+        </>
+      )}
     </Busy>
   );
 }
