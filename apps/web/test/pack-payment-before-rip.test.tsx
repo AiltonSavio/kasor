@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/components/App";
+import { RipProvider } from "../src/components/RipProvider";
 import type { RipStage } from "../src/lib/flow";
 import { candidates, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
@@ -9,7 +10,6 @@ import { createRoot, type Root } from "./helpers/dataRoot";
 
 const h = vi.hoisted(() => ({
   walletName: "Demo wallet",
-  begin: vi.fn(),
   ripPack: vi.fn(),
   usdc: vi.fn(async () => 100_000_000n),
   pressRip: undefined as (() => void) | undefined,
@@ -38,11 +38,11 @@ vi.mock("../src/components/GuideProvider", () => {
   const guide = { beforePurchase: async () => "go" };
   return { useGuide: () => guide };
 });
-vi.mock("../src/components/RipProvider", () => {
-  const ripper = { begin: (...args: unknown[]) => h.begin(...args) };
-  return { useRip: () => ripper };
-});
-vi.mock("../src/components/rip3d/Rip3D", () => ({ preloadRip3D: () => Promise.resolve() }));
+vi.mock("../src/components/rip3d/Rip3D", () => ({
+  Rip3D: () => <div className="rip3d" />,
+  preloadRip3D: () => Promise.resolve(),
+}));
+vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices: {}, stats: {} }) }));
 vi.mock("../src/lib/packFace", async (original) => ({
   ...(await original<typeof import("../src/lib/packFace")>()),
   packFaceUrl: () => Promise.resolve(""),
@@ -68,6 +68,14 @@ vi.mock("../src/components/PackDetailScreen", () => ({
 }));
 
 const PACK = candidates(parseMachines(machines))[0];
+const app = () => (
+  <RipProvider>
+    <App view="pack" initialPackCode={PACK.code} initialPacks={[PACK]} />
+  </RipProvider>
+);
+
+// The rip's layer loads when a rip starts; the screens that start one carry it, as this does.
+beforeAll(() => import("../src/components/RipOverlay"));
 let host: HTMLElement;
 let root: Root;
 
@@ -75,7 +83,6 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   h.walletName = "Demo wallet";
-  h.begin.mockReset();
   h.ripPack.mockReset();
   vi.stubGlobal(
     "fetch",
@@ -84,7 +91,7 @@ beforeEach(async () => {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root.render(<App view="pack" initialPackCode={PACK.code} initialPacks={[PACK]} />));
+  await act(async () => root.render(app()));
 });
 
 afterEach(() => {
@@ -95,6 +102,7 @@ afterEach(() => {
 });
 
 const paying = () => document.querySelector<HTMLDialogElement>('dialog[aria-label="Paying for your pack"]');
+const scene = () => document.querySelector(".rip3d");
 const modal = () => paying()?.textContent ?? "";
 const press = () =>
   act(async () => {
@@ -127,17 +135,15 @@ describe("the pack payment comes before the rip screen", () => {
     expect(modal()).not.toContain("Approv");
     await at("confirming");
     expect(modal()).toContain("Confirming your payment");
-    expect(h.begin).not.toHaveBeenCalled();
-    h.begin.mockReturnValue({ setStage: vi.fn() });
+    expect(scene()).toBeNull();
     await at("opening");
-    expect(h.begin).toHaveBeenCalledTimes(1);
-    expect(h.begin.mock.calls[0][1]).toMatchObject({ stage: "opening" });
-    expect(paying()?.open).toBeFalsy();
+    expect(scene()).not.toBeNull();
+    expect(paying()?.open).toBe(false);
   });
 
   it("keeps the approval line for a wallet that prompts", async () => {
     h.walletName = "Phantom";
-    await act(async () => root.render(<App view="pack" initialPackCode={PACK.code} initialPacks={[PACK]} />));
+    await act(async () => root.render(app()));
     const at = hold(() => new Promise(() => undefined));
     await press();
     await at("paying");
@@ -150,7 +156,7 @@ describe("the pack payment comes before the rip screen", () => {
     const balanceReads = h.usdc.mock.calls.length;
     await act(async () => rejection.reject(new Error("Your balance is too low.")));
     expect(modal()).toContain("Your balance is too low.");
-    expect(h.begin).not.toHaveBeenCalled();
+    expect(scene()).toBeNull();
     // The seller, not this page, confirms a rip's payment: the rip itself reads the wallet's balance again.
     await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     expect(h.usdc.mock.calls.length).toBe(balanceReads + 1);
