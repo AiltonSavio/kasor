@@ -168,9 +168,9 @@ try {
           new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
         );
       }`);
-      await expectPage(reader, 'document.querySelector("a.rip")');
+      await expectPage(reader, 'document.querySelector("button.rip")');
       assert.equal(await reader.js("location.href"), base + "/?token=" + mint);
-      assert.equal(await reader.js('document.querySelector("a.rip").pathname'), "/tokens/" + mint + "/buy/" + pack.code);
+      assert.equal(await reader.js('document.querySelector(".pack-title-link").search'), "?token=" + mint + "&pack=" + pack.code + "&details=1");
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
       assert.doesNotMatch(text, /Predictions|Borrow|Rip Again/i);
@@ -229,7 +229,7 @@ try {
       await t.js('document.querySelector("a").click()');
       await expectPage(t, 'location.search.includes("source=button")');
     }
-    await expectPage(t, 'document.querySelector(".community-head") && document.querySelector("a.rip")');
+    await expectPage(t, 'document.querySelector(".community-head") && document.querySelector("button.rip")');
     assert.equal(
       await t.js(
         'document.querySelector(".tk-logo")?.getAttribute("src")===document.querySelector(".community-head img")?.src',
@@ -239,10 +239,18 @@ try {
     const storefront = (await t.read()).text;
     assert(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "storefront overflow");
     const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");
-    await t.js('document.querySelector("a.rip").click()');
-    await expectPage(t, 'document.querySelector(".tc-box details")');
-    await t.js('document.querySelector(".tc-box details").open=true');
-    const text = storefront + (await t.read()).text;
+    await t.js('document.querySelector("button.rip").click()');
+    await expectPage(t, 'document.querySelector("dialog[open]") && !document.querySelector(".tc-box")');
+    assert.equal(await t.js("location.pathname"), "/");
+    // Check the terms on a separate, directly linked checkout without leaving the storefront.
+    const linked = await openTab(member.cdpUrl, "about:blank");
+    await linked.send("Emulation.setDeviceMetricsOverride", {width, height: 844, mobile: width < 500, deviceScaleFactor: 1});
+    await linked.send("Page.navigate", {url: base + "/tokens/" + mint + "/buy/" + pack.code + "?from=mint"});
+    await expectPage(linked, 'document.querySelector(".tc-box details")');
+    await linked.js('document.querySelector(".tc-box details").open=true');
+    const text = storefront + (await linked.read()).text;
+    assert.ok(await linked.js("document.documentElement.scrollWidth<=innerWidth+1"), "checkout overflow");
+    await linked.close();
     for (const word of [
       "River Club",
       "Unofficial",
@@ -291,11 +299,10 @@ try {
         await expectPage(t, t.button(label), 120000);
         await t.js("(" + t.button(label) + ").click()");
       };
-      await press("Connect wallet");
       await press("Try with a demo wallet");
       await expectPage(
         t,
-        "Number(document.querySelector('.tc-wallet')?.textContent.split(' ')[1]) >= " + pack.price,
+        '!document.querySelector("dialog[open]") && !document.body.innerText.includes("Connect wallet") && document.querySelector("button.rip:not(:disabled)")?.innerText.includes("Rip · $' + pack.price + '")',
         120000,
       );
       console.log("Buying", pack.code, "from the embedded button");
@@ -362,7 +369,7 @@ try {
         assert.doesNotMatch((await reader.read()).text,/Borrow|Rip Again/i);
         assert(await reader.js("document.documentElement.scrollWidth<=innerWidth+1"));
         await reader.js('document.querySelector(".back-arrow").click()');
-        await expectPage(reader,'document.querySelector("a.rip")');
+        await expectPage(reader,'document.querySelector("button.rip")');
         assert.equal(await reader.js("location.href"),href+"&pack="+pack.code+"&source=button");
         await reader.close();
         console.log("PASS Split only and return to same mint, Pack and source",width);
@@ -398,7 +405,7 @@ try {
         });
         await expectPage(
           reader,
-          `document.querySelector('.community-choices[data-layout="${layout}"]') && document.querySelector("a.rip")`,
+          `document.querySelector('.community-choices[data-layout="${layout}"]') && document.querySelector("button.rip")`,
         );
         assert.equal(await reader.js("location.href"), width === 360 ? href + "&source=button" : href);
         assert(
@@ -419,7 +426,7 @@ try {
   assert.equal((await fetch(base + "/api/checkout/pages?mint=" + mint)).status, 404);
   if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("reset", false);
   const fallback = await openTab(member.cdpUrl, legacy);
-  await expectPage(fallback, 'document.querySelector("a.rip") && !document.querySelector(".community-head")');
+  await expectPage(fallback, 'document.querySelector("button.rip") && !document.querySelector(".community-head")');
   assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);
   await fallback.close();
   console.log("PASS private report and unpublish");
@@ -509,7 +516,7 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
       const target = popup ?? launcher;
       await expectPage(
         target,
-        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.querySelector("a.rip")`,
+        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.querySelector("button.rip")`,
       );
       if (mobile)
         assert(await target.js("localStorage === sessionStorage && !localStorage.getItem('kasor:wallet')"));
