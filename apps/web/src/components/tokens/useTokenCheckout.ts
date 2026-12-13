@@ -189,9 +189,11 @@ export function useTokenCheckout({
         !session.confirming &&
         session.destination !== destinationOf(requestedMint)));
   // A page that draws the pack itself hands its art over: the tear plays with the pouch and seal already on screen.
-  const seal = tokenSeal(automatic && !place.art ? identity?.image : undefined);
+  // A creator's design keeps Kasor's seal, as the token's page does.
+  const tokenMark = automatic && !place.art && !community;
+  const seal = tokenSeal(tokenMark ? identity?.image : undefined);
   const ownPouch = usePouch(place.art ? undefined : pack, community?.page.draft);
-  const sealPath = place.art ? place.art.sealPath : automatic ? seal.path : undefined;
+  const sealPath = place.art ? place.art.sealPath : tokenMark ? seal.path : undefined;
   const sealImage = place.art ? place.art.sealImage : seal.image;
   const pouchArt = place.art ? place.art.pouchArt : ownPouch;
   const secret = id ? (restored ?? checkoutSecrets.of(id)) : undefined;

@@ -78,7 +78,7 @@ export function packFaceUrl(
   return face;
 }
 
-const loaded = async (src: string) => {
+const decodedImage = async (src: string) => {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;
@@ -86,21 +86,49 @@ const loaded = async (src: string) => {
   return image;
 };
 
-// A token image the page already showed may sit in the cache without permission to read its pixels: ask afresh.
-function readableLogo(image: string) {
+/** A token image the page already showed may sit in the cache without permission to read its pixels: ask afresh. */
+export function readableLogo(image: string) {
   if (!image.startsWith("https://")) return image;
   const url = new URL(image);
   url.search += `${url.search ? "&" : "?"}kasor-seal=1`;
   return url.href;
 }
 
-/** The token's medallion (the logo cut round on its foil well, under the ring), or undefined if a part cannot load. */
-async function medallion(logo: string) {
+/** The images of a token's medallion, or undefined if either cannot load: the Pack then prints the plain seal. */
+async function medallionImages(logo: string) {
   try {
-    return await Promise.all([loaded(readableLogo(logo)), loaded(MEDALLION.ring)]);
+    const [cut, ring] = await Promise.all([
+      decodedImage(readableLogo(logo)),
+      decodedImage(MEDALLION.ringArt),
+    ]);
+    return { logo: cut, ring };
   } catch {
     return undefined;
   }
+}
+
+/** The medallion in the seal's 64-unit box: the logo cut round on its foil well, without shadow, then the ring. */
+function drawMedallion(
+  ctx: CanvasRenderingContext2D,
+  { logo, ring }: { logo: HTMLImageElement; ring: HTMLImageElement },
+) {
+  const { outerRadius: c, logoRadius: r, well } = MEDALLION;
+  ctx.save();
+  ctx.shadowColor = "transparent";
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, 2 * Math.PI);
+  const [x, y] = [c - r + 2 * r * well.x, c - r + 2 * r * well.y];
+  const light = ctx.createRadialGradient(x, y, 0, x, y, 2 * r * well.reach);
+  light.addColorStop(0, well.light);
+  light.addColorStop(1, well.shade);
+  ctx.fillStyle = light;
+  ctx.fill();
+  ctx.clip();
+  const side = Math.min(logo.naturalWidth, logo.naturalHeight);
+  const [left, top] = [(logo.naturalWidth - side) / 2, (logo.naturalHeight - side) / 2];
+  ctx.drawImage(logo, left, top, side, side, c - r, c - r, 2 * r, 2 * r);
+  ctx.restore();
+  ctx.drawImage(ring, 0, 0, 2 * c, 2 * c);
 }
 
 async function drawFace(
@@ -110,7 +138,10 @@ async function drawFace(
   sealPath?: string,
   sealImage?: string,
 ): Promise<string> {
-  const [image, medal] = await Promise.all([loaded(src), sealImage ? medallion(sealImage) : undefined]);
+  const [image, medallion] = await Promise.all([
+    decodedImage(src),
+    sealImage ? medallionImages(sealImage) : undefined,
+  ]);
   await document.fonts.ready;
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
@@ -134,38 +165,8 @@ async function drawFace(
   ctx.save();
   ctx.translate(seal.x * scale, seal.y * scale);
   ctx.scale(seal.scale * scale, seal.scale * scale);
-  if (medal) {
-    const [logo, ring] = medal;
-    const { outer, logo: r, well } = MEDALLION;
-    ctx.shadowColor = "transparent";
-    ctx.beginPath();
-    ctx.arc(outer, outer, r, 0, 2 * Math.PI);
-    // The page's SVG well: a radial gradient centred at 38% x 32% of the well's box, reaching 75% of its side.
-    const [fx, fy] = [outer - 0.24 * r, outer - 0.36 * r];
-    const fill = ctx.createRadialGradient(fx, fy, 0, fx, fy, 1.5 * r);
-    fill.addColorStop(0, well[0]);
-    fill.addColorStop(1, well[1]);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.clip();
-    const side = Math.min(logo.naturalWidth, logo.naturalHeight);
-    ctx.drawImage(
-      logo,
-      (logo.naturalWidth - side) / 2,
-      (logo.naturalHeight - side) / 2,
-      side,
-      side,
-      outer - r,
-      outer - r,
-      2 * r,
-      2 * r,
-    );
-    ctx.restore();
-    ctx.save();
-    ctx.translate(seal.x * scale, seal.y * scale);
-    ctx.scale(seal.scale * scale, seal.scale * scale);
-    ctx.drawImage(ring, 0, 0, 2 * outer, 2 * outer);
-  } else ctx.fill(new Path2D(sealPath ?? SEAL_KNOCKOUT), "evenodd");
+  if (medallion) drawMedallion(ctx, medallion);
+  else ctx.fill(new Path2D(sealPath ?? SEAL_KNOCKOUT), "evenodd");
   ctx.restore();
   for (const line of packLettering(price, category)) {
     ctx.font = `${line.weight} ${line.size * scale}px ${family[line.font]}`;

@@ -7,6 +7,7 @@ import { useTokenPay } from "@/components/TokenPaySheet";
 import { TokenCheckout } from "@/components/tokens/TokenCheckout";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import { checkoutInputRead } from "@/lib/data/checkout";
+import type { Published } from "@/lib/tokenPack/community";
 import type { AppWallet } from "@/lib/wallet/types";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -484,4 +485,61 @@ it("hands the checkout seal to the opening and rechecks every pullable tier befo
     expect.objectContaining({ sealPath }),
   );
   expect(sign).not.toHaveBeenCalled();
+});
+
+const LOGO = "/dev/token-logos/round.png";
+const creatorPage: Published = {
+  id: "page",
+  revision: 1,
+  draft: {
+    mint,
+    title: "Solana Club",
+    intro: "",
+    social: "",
+    logo: "",
+    wrapper: "",
+    background: "",
+    color: "#5fae84",
+    ground: "",
+    finish: "Classic",
+    packs: [code],
+    prefer: "",
+  },
+};
+
+it.each([
+  ["the token's own page: the logo", undefined, LOGO],
+  ["a creator's design: none", creatorPage, undefined],
+])("hands the opening scene the logo it prints on %s", async (_, page, logo) => {
+  automatic = true;
+  balance = 32_000_000n;
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string) => {
+    const answer = await original(url);
+    if (url !== `/api/tokens/${mint}/packs`) return answer;
+    const body = await answer.json();
+    return Response.json({ ...body, token: { ...body.token, image: LOGO } });
+  });
+  reserve = () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === "/api/packs"
+        ? Response.json({
+            packs: [
+              { ...pack, tiers: pack?.tiers.map((tier, i) => (i === 0 ? { ...tier, stock: 0 } : tier)) },
+            ],
+          })
+        : original(url),
+    );
+  };
+  root = createRoot(host);
+  await act(async () =>
+    root.render(<TokenCheckout mint={mint} code={code} community={page && { page, source: "page" }} />),
+  );
+  await wait(() => !!button("Rip ·"));
+  await click("Rip ·");
+  await wait(() => begin.mock.calls.length > 0);
+  expect(begin).toHaveBeenCalledWith(
+    expect.objectContaining({ code }),
+    expect.objectContaining({ sealImage: logo }),
+  );
 });

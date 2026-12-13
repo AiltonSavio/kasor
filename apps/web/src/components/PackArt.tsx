@@ -157,31 +157,31 @@ export function PackFace({
 /** A token's logo in full colour, cut round on a foil well, under the medallion's ring, in the seal's 64-unit box. */
 function Medallion({ logo, onError }: { logo: string; onError: () => void }) {
   const id = useId();
-  const { outer, logo: r, ring, well } = MEDALLION;
+  const { outerRadius: c, logoRadius: r, ringArt, well } = MEDALLION;
   return (
     <>
       <defs>
         <clipPath id={`${id}-cut`}>
-          <circle cx={outer} cy={outer} r={r} />
+          <circle cx={c} cy={c} r={r} />
         </clipPath>
-        <radialGradient id={`${id}-well`} cx="0.38" cy="0.32" r="0.75">
-          <stop offset="0" stopColor={well[0]} />
-          <stop offset="1" stopColor={well[1]} />
+        <radialGradient id={`${id}-well`} cx={well.x} cy={well.y} r={well.reach}>
+          <stop offset="0" stopColor={well.light} />
+          <stop offset="1" stopColor={well.shade} />
         </radialGradient>
       </defs>
-      <circle cx={outer} cy={outer} r={r} fill={`url(#${id}-well)`} />
+      <circle cx={c} cy={c} r={r} fill={`url(#${id}-well)`} />
       <image
         key={logo}
         href={logo}
-        x={outer - r}
-        y={outer - r}
+        x={c - r}
+        y={c - r}
         width={2 * r}
         height={2 * r}
         preserveAspectRatio="xMidYMid slice"
         clipPath={`url(#${id}-cut)`}
         onError={onError}
       />
-      <image href={ring} width={2 * outer} height={2 * outer} />
+      <image href={ringArt} width={2 * c} height={2 * c} onError={onError} />
     </>
   );
 }

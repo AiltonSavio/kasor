@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PackFace } from "@/components/PackArt";
+import { readableLogo } from "@/lib/packFace";
 import { MEDALLION, tokenSeal } from "@/lib/tokenMedallion";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
@@ -34,12 +35,12 @@ describe("a token's mark on a Pack", () => {
       expect(shown?.getAttribute("href")).toBe(src);
       // The logo is cut round and reaches under the ring's lip: no square corners, no gap.
       expect(shown?.getAttribute("clip-path")).toMatch(/^url\(#/);
-      expect(Number(shown?.getAttribute("width"))).toBeCloseTo(2 * MEDALLION.logo);
-      expect(MEDALLION.logo).toBeGreaterThan(MEDALLION.inner);
+      expect(Number(shown?.getAttribute("width"))).toBeCloseTo(2 * MEDALLION.logoRadius);
+      expect(MEDALLION.logoRadius).toBeGreaterThan(MEDALLION.innerRadius);
       // A transparent logo sits on the medallion's foil well, never on the bare Pack.
-      expect(Number(well?.getAttribute("r"))).toBeCloseTo(MEDALLION.logo);
+      expect(Number(well?.getAttribute("r"))).toBeCloseTo(MEDALLION.logoRadius);
       // The ring covers the seal's whole 64-unit box, so the mark fills the disc at every size.
-      expect(ring?.getAttribute("href")).toBe(MEDALLION.ring);
+      expect(ring?.getAttribute("href")).toBe(MEDALLION.ringArt);
       expect([ring?.getAttribute("width"), ring?.getAttribute("height")]).toEqual(["64", "64"]);
       // No cut-out in the Pack's ink is drawn under it.
       expect(host.querySelector(".pack-face svg path")).toBeNull();
@@ -56,6 +57,22 @@ describe("a token's mark on a Pack", () => {
     expect(host.querySelector(".pack-face svg path")?.getAttribute("d")).toBeTruthy();
     await act(async () => root.render(<Wrapper image={`${src}4`} />));
     expect(images()[0]?.getAttribute("href")).toBe(`${src}4`);
+  });
+
+  it("falls back to the plain ink seal when the ring's art cannot load, as the opening scene does", async () => {
+    await act(async () => root.render(<Wrapper image="/dev/token-logos/round.png" />));
+    await act(async () => {
+      images()[1]?.dispatchEvent(new Event("error"));
+    });
+    expect(images()).toHaveLength(0);
+    expect(host.querySelector(".pack-face svg path")?.getAttribute("d")).toBeTruthy();
+  });
+
+  it("asks the opening scene's logo apart from the header's, so a cached header image cannot block its pixels", () => {
+    const logo = "https://coin-images.coingecko.com/coins/images/1/large/frog.png?123";
+    expect(readableLogo(logo)).toBe(`${logo}&kasor-seal=1`);
+    expect(readableLogo("https://example.com/logo.png")).toBe("https://example.com/logo.png?kasor-seal=1");
+    expect(readableLogo("/dev/token-logos/round.png")).toBe("/dev/token-logos/round.png");
   });
 
   it("prints the plain seal for a token with no logo", async () => {

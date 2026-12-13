@@ -13,20 +13,26 @@ function Row({ logo }: { logo: (typeof TOKEN_LOGOS)[number] }) {
   const src = `/dev/token-logos/${logo}.png`;
   const seal = tokenSeal(src);
   return (
-    <section data-logo={logo} style={{ display: "grid", gap: 12 }}>
+    <section
+      data-logo={logo}
+      style={{
+        display: "grid",
+        gridTemplateColumns: "36px repeat(3, minmax(0, 220px))",
+        gap: 8,
+        alignItems: "center",
+      }}
+    >
       {/* biome-ignore lint/performance/noImgElement: a fixture logo as the page header shows it */}
-      <img src={src} width={52} height={52} alt={logo} style={{ borderRadius: "50%" }} />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 220px))", gap: 12 }}>
-        {PRICES.map((price) => (
-          <PackFace
-            key={price}
-            src={pouchFor(price).src}
-            price={price}
-            sealPath={seal.path}
-            sealImage={seal.image}
-          />
-        ))}
-      </div>
+      <img src={src} width={36} height={36} alt={logo} style={{ borderRadius: "50%" }} />
+      {PRICES.map((price) => (
+        <PackFace
+          key={price}
+          src={pouchFor(price).src}
+          price={price}
+          sealPath={seal.path}
+          sealImage={seal.image}
+        />
+      ))}
     </section>
   );
 }
@@ -34,7 +40,7 @@ function Row({ logo }: { logo: (typeof TOKEN_LOGOS)[number] }) {
 export default function TokenSealDev() {
   if (process.env.NODE_ENV === "production") notFound();
   return (
-    <main style={{ display: "grid", gap: 24, padding: 16, background: "#07090C" }}>
+    <main style={{ display: "grid", gap: 12, padding: 16, background: "#07090C" }}>
       {TOKEN_LOGOS.map((logo) => (
         <Row key={logo} logo={logo} />
       ))}
