@@ -56,7 +56,9 @@ export async function serve(request: Request, front: Front): Promise<Response> {
   const forwarded = new Request(request, { headers });
 
   const read = async () => {
-    if (front.origin && ownedByOrigin(url.pathname)) {
+    // The Pack offer and the purchase must see the same stock refresh and incremental swap quotes.
+    const betaOffer = url.hostname === "beta.kasor.app" && /^\/api\/tokens\/[^/]+\/packs$/.test(url.pathname);
+    if (front.origin && (ownedByOrigin(url.pathname) || betaOffer)) {
       try {
         return await front.origin(forwarded);
       } catch {
