@@ -1,6 +1,5 @@
 "use client";
 
-import { isAddress } from "@solana/kit";
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/Button";
@@ -10,6 +9,7 @@ import { PackCarousel } from "@/components/PackCarousel";
 import { Rip3D } from "@/components/rip3d/Rip3D";
 import { PackChoices } from "@/components/tokens/CommunityPage";
 import { Creator, MyPages, VerifyCreator } from "@/components/tokens/Creator";
+import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/tokens/CreatorEntryView";
 import { useWallet } from "@/components/WalletContext";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { appearanceRead, type TokenAppearance } from "@/lib/data/appearance";
@@ -18,6 +18,7 @@ import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { type Layout, layouts, type Owned, suggestedPayment } from "@/lib/tokenPack/community";
+import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { decorate, type Finish, imageAt, ink, logoColor } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
@@ -36,54 +37,40 @@ export default function Preview() {
       setOwner(undefined);
     }
   }, [mint, owner, wallet]);
-  const [candidate, setCandidate] = useState("");
+  const [text, setText] = useState("");
+  const candidate = mintFromText(text);
+  const lookup = useMintLookup(candidate);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [invalid, setInvalid] = useState(false);
   return (
     <main className="token-studio">
       <div hidden={!!mint}>
-        <small>Kasor / Token Packs</small>
-        <h1>Preview a branded Pack</h1>
-        <p>Try a sample Reveal without connecting a wallet. Nothing is bought or published.</p>
-        <form
-          className="mint-line"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const value = String(new FormData(event.currentTarget).get("mint")).trim();
-            setInvalid(!isAddress(value));
-            setMint(isAddress(value) ? value : "");
+        <CreatorEntryView
+          ready={ready}
+          text={text}
+          onText={(next) => {
+            setText(next);
+            setMint("");
+            setInvalid(false);
+          }}
+          lookup={lookup}
+          invalid={invalid}
+          onPreview={() => {
+            setInvalid(!candidate);
+            setMint(candidate ?? "");
           }}
         >
-          <label>
-            Destination mint
-            <input
-              disabled={!ready}
-              name="mint"
-              maxLength={64}
-              onChange={(event) => {
-                setCandidate(event.target.value.trim());
-                setMint("");
-                setInvalid(false);
-              }}
-            />
-          </label>
-          <Button disabled={!ready} type="submit" variant="primary">
-            Preview Pack
-          </Button>
-          {invalid && <p role="alert">Enter a valid Solana address.</p>}
-        </form>
-        {!mint && isAddress(candidate) && (
-          <VerifyCreator key={candidate + wallet?.address} mint={candidate} />
-        )}
-        <MyPages
-          key={wallet?.address}
-          open={(page) => {
-            setOwner(wallet?.address);
-            load(page);
-            setMint(page.draft.mint);
-          }}
-        />
+          {!mint && candidate && <VerifyCreator key={candidate + wallet?.address} mint={candidate} />}
+          <MyPages
+            key={wallet?.address}
+            open={(page) => {
+              setOwner(wallet?.address);
+              load(page);
+              setMint(page.draft.mint);
+            }}
+          />
+        </CreatorEntryView>
       </div>
       {mint && (
         <div className="studio-bar">
@@ -104,6 +91,18 @@ export default function Preview() {
       {mint && (!owner || owner === wallet?.address) && <Draft initial={initial} key={mint} mint={mint} />}
     </main>
   );
+}
+
+/** The token details for the field's mint, read once typing has paused: a mint typed by hand is valid one letter early. */
+function useMintLookup(mint: string | undefined): MintLookup {
+  const [settled, settle] = useState(mint);
+  useEffect(() => {
+    const timer = setTimeout(() => settle(mint), 400);
+    return () => clearTimeout(timer);
+  }, [mint]);
+  const current = settled === mint ? mint : undefined;
+  const read = useQuery({ ...appearanceRead(current ?? ""), enabled: !!current });
+  return mintLookup(mint, current ? read : { isError: false });
 }
 
 function Draft({ mint, initial }: { mint: string; initial?: Owned }) {

@@ -44,22 +44,14 @@
 .token-studio [role="alert"] {
   color: var(--error);
 }
-.mint-line,
 .studio-colors {
   display: flex;
   gap: 14px;
   align-items: end;
   flex-wrap: wrap;
 }
-.mint-line {
-  margin: 24px 0;
-}
-.mint-line label,
 .studio-colors label {
   flex: 1;
-}
-.mint-line label {
-  flex-basis: 280px;
 }
 
 .token-studio:has(.studio-bar) {
@@ -369,9 +361,6 @@
   }
   .studio-finishes {
     margin-top: 0;
-  }
-  .mint-line .btn {
-    width: 100%;
   }
 }
 .studio-card {
