@@ -31,14 +31,11 @@ let balance: bigint;
 let reserve: () => void;
 let host: HTMLElement;
 let root: Root;
-const delivered = vi.fn();
-const begin = vi.fn(() => ({ fail: () => {}, setStage: vi.fn(), expect: vi.fn(), deliver: delivered }));
-let complete = false;
-const replace = vi.fn();
+const begin = vi.fn(() => ({ fail: () => {} }));
 const sent = vi.fn();
 const quote = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace, push: replace }),
+  useRouter: () => ({ replace: vi.fn() }),
   useSearchParams: () =>
     new URLSearchParams(fresh ? {} : automatic ? { session: id, from: "mint" } : { session: id }),
 }));
@@ -76,16 +73,9 @@ vi.mock("@/lib/tokenSwap", async (original) => ({
 }));
 vi.mock("@/lib/flow", async (original) => ({
   ...(await original<typeof import("@/lib/flow")>()),
-  ripPack: async (payer: AppWallet, _pack: unknown, stage: (s: string) => void) => {
-    if (complete) stage("paying");
+  ripPack: async (payer: AppWallet) => {
     reserve();
     await payer.signTransaction(new Uint8Array([7]));
-    if (complete) {
-      stage("confirming");
-      expect(begin).not.toHaveBeenCalled();
-      stage("opening");
-      return { card: { address: "card" }, buyback: 1n };
-    }
     throw new Error("Pack payment failed.");
   },
 }));
@@ -110,7 +100,6 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
   document.body.appendChild(host);
-  complete = false;
   fresh = false;
   automatic = false;
   limited = false;
@@ -495,45 +484,4 @@ it("hands the checkout seal to the opening and rechecks every pullable tier befo
     expect.objectContaining({ sealPath }),
   );
   expect(sign).not.toHaveBeenCalled();
-});
-
-it("takes one shelf press through payment before opening the token-sealed vault", async () => {
-  fresh = true;
-  if (!pack) throw new Error("Missing Pack");
-  complete = true;
-  balance = 32_000_000n;
-  const original = fetch;
-  vi.stubGlobal("fetch", async (url: string) =>
-    url === "/api/checkout/sessions"
-      ? Response.json({
-          session: {
-            state: "opened",
-            id,
-            kind: "public",
-            destination: mint,
-            packs: [code],
-            wallet: wallet.address,
-          },
-          secret: "secret",
-        })
-      : original(url),
-  );
-  root = createRoot(host);
-  await act(async () =>
-    root.render(<TokenCheckout mint={mint} code={code} shelf={{ pack, sealPath: "foil" }} />),
-  );
-  await wait(() => !!button("Rip ·"));
-  expect(host.querySelector(".tc-box")).toBeNull();
-  reserve = () => {
-    expect(begin).not.toHaveBeenCalled();
-    expect(replace).not.toHaveBeenCalled();
-  };
-  await click("Rip ·");
-  await wait(() => delivered.mock.calls.length === 1);
-  expect(sign).toHaveBeenCalledTimes(1);
-  expect(begin).toHaveBeenCalledWith(
-    expect.objectContaining({ code }),
-    expect.objectContaining({ stage: "opening", sealPath: "foil" }),
-  );
-  expect(replace).toHaveBeenCalledWith(expect.stringContaining(`session=${id}`));
 });

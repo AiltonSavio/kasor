@@ -26,22 +26,16 @@ import { signedAction } from "@/lib/data/community";
 import { packListRead, usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, tokenPacksRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
-import type { RipStage } from "@/lib/flow";
 import { PackStillOpening, ripPack, sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
-import { isPaymentStage, type PackPayment } from "@/lib/packPayment";
 import type { Pack } from "@/lib/packs";
-import { ripAction, shortHint } from "@/lib/ripAction";
 import { packTerms } from "@/lib/ripAgain";
-import { ripTimingStart } from "@/lib/ripTiming";
 import { tokenBuyPath } from "@/lib/routes";
 import { walletDeclined } from "@/lib/rpcRetry";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { swapsOn } from "@/lib/tokenSwap";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { Button } from "../Button";
-import { PackPaymentModal } from "../PackPaymentModal";
-import type { RipController } from "../RipProvider";
 import { useRip } from "../RipProvider";
 import { SiteHeader } from "../SiteHeader";
 import { useTokenPay } from "../TokenPaySheet";
@@ -71,9 +65,7 @@ export function TokenCheckout({
   mint: requestedMint,
   code: requestedCode,
   community,
-  shelf,
 }: {
-  shelf?: { pack: Pack; sealPath?: string; art?: string };
   mint: string;
   code: string;
   community?: { page: Published; source: Source };
@@ -82,9 +74,7 @@ export function TokenCheckout({
   const router = useRouter();
   const data = useQueryClient();
   const ripper = useRip();
-  const { wallet, openConnect, starterRefusal, starterOnItsWay, setStarterFor } = useWallet();
-  const [payment, setPayment] = useState<PackPayment>();
-  const running = useRef(false);
+  const { wallet, openConnect } = useWallet();
   const packList = usePackList(undefined, { live: true });
   const current = useRef(wallet);
   useLayoutEffect(() => {
@@ -107,17 +97,12 @@ export function TokenCheckout({
     },
   };
   const { balance } = useUsdcBalance(wallet?.address);
-  useEffect(() => {
-    if (shelf && starterOnItsWay && balance !== undefined && balance > 0n) setStarterFor(undefined);
-  }, [shelf, starterOnItsWay, balance, setStarterFor]);
   const hydrated = useSyncExternalStore(
     neverChanges,
     () => true,
     () => false,
   );
-  const [id, setId] = useState<string | undefined>(() =>
-    shelf ? undefined : (params.get("session") ?? undefined),
-  );
+  const [id, setId] = useState(() => params.get("session") ?? undefined);
   const [restored, setRestored] = useState<string>();
   const [busy, setBusy] = useState<Busy>();
   const [notice, setNotice] = useState<string>();
@@ -156,7 +141,7 @@ export function TokenCheckout({
     // The comparison refreshes as routes change. Refresh the limit that governs it while choosing payment.
     refetchInterval: !session || session.state === "opened" ? options.refetchInterval : false,
   });
-  const pack = shelf?.pack ?? packList.packs?.find((p) => p.code === code);
+  const pack = packList.packs?.find((p) => p.code === code);
   const mismatched = automatic && !!token.data && token.data.token?.mint !== mint;
   const identity = mismatched ? undefined : token.data?.token;
   const offer = mismatched ? undefined : token.data?.packs?.find((p) => p.code === code);
@@ -178,10 +163,9 @@ export function TokenCheckout({
       (session.state === "opened" &&
         !session.confirming &&
         session.destination !== destinationOf(requestedMint)));
-  const seal = useTokenSeal(!shelf && automatic ? identity?.image : undefined);
-  const sealPath = shelf ? shelf.sealPath : automatic ? seal.path : undefined;
-  const designArt = usePouch(pack, shelf ? undefined : community?.page.draft);
-  const pouchArt = shelf ? shelf.art : designArt;
+  const seal = useTokenSeal(automatic ? identity?.image : undefined);
+  const sealPath = automatic ? seal.path : undefined;
+  const pouchArt = usePouch(pack, community?.page.draft);
   const secret = id ? (restored ?? checkoutSecrets.of(id)) : undefined;
   const card = session?.card;
 
@@ -277,7 +261,6 @@ export function TokenCheckout({
     checkoutSecrets.keep(fresh.id, secret);
     put(fresh);
     setId(fresh.id);
-    if (shelf) return fresh;
     const resume = `${tokenBuyPath(mint, code)}?session=${fresh.id}${automatic ? "&from=mint" : ""}`;
     // Keep the branded checkout mounted through approval. A refresh can resume without the page.
     if (community) window.history.replaceState(null, "", resume);
@@ -327,13 +310,7 @@ export function TokenCheckout({
   };
 
   const ripNow = async (): Promise<boolean> => {
-    if (!checkedWallet || !pack || running.current) return false;
-    running.current = true;
-    if (shelf) {
-      ripTimingStart();
-      setPayment({ stage: "reserving" });
-      void import("../rip3d/Rip3D").then((m) => m.preloadRip3D()).catch(() => undefined);
-    }
+    if (!checkedWallet || !pack) return false;
     setNotice(undefined);
     setBusy("checking");
     let prepared: Awaited<ReturnType<typeof prepare>>;
@@ -341,28 +318,11 @@ export function TokenCheckout({
       prepared = await prepare(packTerms(pack).price, "payment");
     } catch (error) {
       fail(error);
-      running.current = false;
-      setPayment(undefined);
       setBusy(undefined);
       return false;
     }
+    const rip = ripper.begin(pack, { pouchArt, sealPath, walletName: checkedWallet.name, stayOnPage: true });
     const { session: s, beforeSigning } = prepared;
-    const resume = `${tokenBuyPath(mint, code)}?session=${s.id}&from=mint`;
-    const options = { pouchArt, sealPath, walletName: checkedWallet.name, stayOnPage: true };
-    const from = shelf
-      ? (document.querySelector<HTMLElement>(
-          ".pack-lift.selected .pack-float > :first-child, .pack-page-art > :first-child",
-        ) ?? undefined)
-      : undefined;
-    let rip: RipController | undefined = shelf ? undefined : ripper.begin(pack, options);
-    const vault = (stage: RipStage) => {
-      if (!rip) {
-        rip = ripper.begin(pack, { ...options, stage, from });
-        setPayment(undefined);
-        router.push(resume);
-      }
-      return rip;
-    };
     return ripPack(
       {
         ...checkedWallet,
@@ -374,10 +334,9 @@ export function TokenCheckout({
       pack,
       (stage) => {
         if (stage === "confirming") put({ ...s, confirming: { code } });
-        if (shelf && isPaymentStage(stage)) setPayment({ stage });
-        else vault(stage).setStage(stage);
+        rip.setStage(stage);
       },
-      { onCard: (c) => vault("opening").expect(c), checkout: s },
+      { onCard: (c) => rip.expect(c), checkout: s },
     )
       .then((reveal) => {
         const priced: BulkBuyback = {
@@ -386,22 +345,18 @@ export function TokenCheckout({
           expiresAt: reveal.buybackEndsAt,
         };
         data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
-        vault("pricing").deliver(reveal, () => undefined);
+        rip.deliver(reveal, () => undefined);
         return true;
       })
       .catch((error: unknown) => {
-        rip?.fail();
-        setPayment(undefined);
-        if (error instanceof PackStillOpening) {
-          setStillOpening(true);
-          if (shelf && !rip) router.push(resume);
-        } else fail(error);
+        rip.fail();
+        if (error instanceof PackStillOpening) setStillOpening(true);
+        else fail(error);
         return false;
       })
       .finally(async () => {
         void walletChanged(data, checkedWallet.address);
         await data.invalidateQueries({ queryKey: tokenCheckoutRead(s.id).queryKey });
-        running.current = false;
         setBusy(undefined);
       });
   };
@@ -655,54 +610,6 @@ export function TokenCheckout({
         : !offer || !pack || (id && read.isFetching && !read.isFetchedAfterMount)
           ? { kind: "loading" }
           : step;
-  if (shelf) {
-    const action = ripAction({
-      price: shelf.pack.price,
-      hasWallet: !!wallet,
-      balance,
-      leaving: !!busy,
-      starterOnItsWay,
-      swaps: swapsLive && !!destinationOf(mint),
-    });
-    const message =
-      notice ??
-      (screen.kind === "failed"
-        ? screen.message
-        : action.note === "short" && !action.offer
-          ? shortHint({ price: shelf.pack.price, balance, starterRefusal })
-          : undefined);
-    const disabled =
-      action.disabled || !!busy || screen.kind !== "pay" || inputPending || !!wrongWallet || stillOpening;
-    return (
-      <>
-        <PackPaymentModal
-          payment={payment}
-          walletName={wallet?.name ?? ""}
-          onClose={() => setPayment(undefined)}
-        />
-        {tokenPay.sheet}
-        {message && (
-          <p className="pack-hint" role="alert">
-            {message}
-          </p>
-        )}
-        <Button
-          variant="primary"
-          className="rip"
-          sweep
-          disabled={disabled}
-          onClick={action.offer ? on.payWithToken : on.pay}
-        >
-          {action.label}
-        </Button>
-        {swapsLive && identity && destinationOf(mint) && !action.offer && input.data !== "swapped" && (
-          <Button variant="quiet" size="text" disabled={disabled} onClick={on.payWithToken}>
-            Pay with {identity.symbol}
-          </Button>
-        )}
-      </>
-    );
-  }
   return (
     <div className="page">
       <SiteHeader />
