@@ -50,7 +50,7 @@ export function MintStore({ mint }: { mint: string }) {
       <main className="tk-stage">
         {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
           <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
-        ) : !read.data || design.isPending ? (
+        ) : !read.data || (design.isPending && design.errorUpdateCount === 0) ? (
           <TokenPacksSkeleton label="Reading token" header />
         ) : (
           <>

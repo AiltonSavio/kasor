@@ -25,6 +25,7 @@ const packs = [25, 50].map((price) => ({
 }));
 const unexpected = [];
 const replies = [];
+let pagesDown = false;
 async function visit(mint, width, height) {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   const { send, on } = tab;
@@ -81,7 +82,8 @@ async function visit(mint, width, height) {
     replies.push(
       send("Fetch.fulfillRequest", {
         requestId,
-        responseCode: body ? 200 : 404,
+        responseCode:
+          pagesDown && url.pathname === "/api/checkout/pages" ? 503 : body ? 200 : 404,
         responseHeaders: [{ name: "content-type", value: "application/json" }],
         body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
       }).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
@@ -206,6 +208,22 @@ try {
     );
     console.log("PASS details, reload, pulls, checkout restriction and return", await t.js("innerWidth"));
   }
+  pagesDown = true;
+  await a.send("Page.bringToFront");
+  await a.send("Page.reload");
+  await expectPage(a, 'document.body.innerText.includes("Rip · $")');
+  await a.js(`window.blanked = 0;
+    new MutationObserver(() => {
+      if (document.querySelector(".sk-token-packs")) window.blanked += 1;
+    }).observe(document.body, { childList: true, subtree: true })`);
+  for (let i = 0; i < 3; i += 1) {
+    await a.js('window.dispatchEvent(new Event("visibilitychange"))');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  assert.equal(await a.js("window.blanked"), 0);
+  assert.match((await a.read()).text, /Rip · \$/);
+  pagesDown = false;
+  console.log("PASS the Packs stay drawn while the creator design cannot be read");
   // Navigation may cancel a read before the fixture reaches Chromium. Require the matching cancellation event.
   for (const result of await Promise.all(replies)) {
     if (!result.error) continue;
