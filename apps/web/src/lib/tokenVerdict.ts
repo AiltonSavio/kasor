@@ -4,6 +4,8 @@ export type Market = {
   priceUsd: number;
   /** Money traded in it across its pools in the last 24 hours. */
   volume24hUsd?: number;
+  /** Its price's change over 24 hours, in percent, from its deepest pool that prices it (not one that only quotes it). */
+  change24h?: number;
   /** CoinGecko lists it as a coin (`coingecko_coin_id`), not only as a token in a pool. */
   listed?: boolean;
   reserveUsd: number;
