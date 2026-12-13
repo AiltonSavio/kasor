@@ -1,10 +1,11 @@
 "use client";
 
 import { isAddress } from "@solana/kit";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
+import { packTopCardRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
 import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
@@ -47,12 +48,24 @@ function Frame({
 const messageOf = (error: unknown) =>
   error instanceof TokenReadError ? error.message : "This can't be read right now. Try again.";
 
+const SLAB_FRANCHISES = ["pokemon", "onepiece", "basketball", "baseball"];
+
+/** One real Card's photo from a Pack of each franchise, in a fixed order. */
+function useSlabs(active: boolean): string[] {
+  const { packs } = usePackList();
+  const codes = active
+    ? SLAB_FRANCHISES.flatMap((id) => packs?.find((p) => p.category.id === id)?.code ?? [])
+    : [];
+  return useQueries({ queries: codes.map((code) => packTopCardRead(code)) }).flatMap((r) => r.data ?? []);
+}
+
 /** Find a token by name, ticker or mint. The words stay in the address (`?q=`), so a search can be shared too. */
 export function TokenFindScreen() {
   const router = useRouter();
   const query = useSearchParams().get("q")?.trim() ?? "";
   const trending = useQuery({ ...trendingCoinsRead(), enabled: !query });
   const found = useFoundTokens(query);
+  const slabs = useSlabs(!query);
   return (
     <Frame>
       <TokenFindView
@@ -60,6 +73,7 @@ export function TokenFindScreen() {
         query={query}
         trends={trending.data}
         trendsStale={trending.isRefetchError}
+        slabs={slabs}
         loading={query ? found.isPending : trending.isPending}
         report={found.data}
         error={found.isError ? messageOf(found.error) : undefined}

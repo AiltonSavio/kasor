@@ -53,7 +53,7 @@ try {
     await expectPage(
       'document.querySelector("input[type=search]") && document.body.innerText.includes("Find a token")',
     );
-    await expectPage('document.body.innerText.includes("No trends to show")');
+    await expectPage('document.body.innerText.includes("Packs for token communities") && !document.querySelector(".tk-strip")');
     assert(
       await js(
         "!!document.querySelector('a[href=\"/token-pack/preview\"]') && !document.querySelector('a[href^=\"/packs/\"]')",

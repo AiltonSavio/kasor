@@ -99,42 +99,59 @@ function MintHeader({ token, image }: { token: TokenIdentity; image?: string }) 
   const [copied, setCopied] = useState(false);
   return (
     <section className="tk-token" aria-label="Token">
-      {image ? (
-        // biome-ignore lint/performance/noImgElement: decoded CoinGecko token icon
-        <img className="tk-logo" width="32" height="32" src={image} alt="" />
-      ) : (
-        <svg className="tk-logo" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
-          <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
-        </svg>
-      )}
-      <h1 className="tk-name">
-        <span className="visually-hidden">Packs for </span>
-        <bdi>{symbol}</bdi>
-      </h1>
-      {name !== symbol && (
-        <span className="tk-meta">
-          <bdi>{name}</bdi>
-        </span>
-      )}
-      <Button
-        size="text"
-        variant="quiet"
-        className="mint-address"
-        aria-label={copied ? "Address copied" : `Copy address ${mint}`}
-        title={mint}
-        aria-live="polite"
-        onClick={() =>
-          void navigator.clipboard.writeText(mint).then(
-            () => setCopied(true),
-            () => {},
-          )
-        }
-        onBlur={() => setCopied(false)}
-      >
-        <code className="mint-full">{copied ? "Address copied" : mint}</code>
-        <code className="mint-short">{copied ? "Copied" : shortAddress(mint)}</code>
-      </Button>
-      <ShareToken url={window.location.origin + mintPath(mint)} />
+      <div className="tk-token-head">
+        {image ? (
+          // biome-ignore lint/performance/noImgElement: decoded CoinGecko token icon
+          <img className="tk-logo" width="56" height="56" src={image} alt="" />
+        ) : (
+          <svg className="tk-logo" width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
+            <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
+          </svg>
+        )}
+        <div>
+          <h1 className="tk-name">
+            <span className="visually-hidden">Packs for </span>
+            <bdi>{symbol}</bdi>
+          </h1>
+          <p className="tk-meta">
+            {name !== symbol && (
+              <>
+                <bdi>{name}</bdi> ·{" "}
+              </>
+            )}
+            Solana
+          </p>
+        </div>
+      </div>
+      <div className="mint-side">
+        <Button
+          size="text"
+          variant="quiet"
+          className="mint-address"
+          aria-label={copied ? "Address copied" : `Copy address ${mint}`}
+          title={mint}
+          aria-live="polite"
+          onClick={() =>
+            void navigator.clipboard.writeText(mint).then(
+              () => setCopied(true),
+              () => {},
+            )
+          }
+          onBlur={() => setCopied(false)}
+        >
+          <code className="mint-full">{copied ? "Address copied" : mint}</code>
+          <code className="mint-short">{copied ? "Copied" : shortAddress(mint)}</code>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M9 9h11v11H9zM5 15H4V4h11v1"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </Button>
+        <ShareToken url={window.location.origin + mintPath(mint)} />
+      </div>
     </section>
   );
 }

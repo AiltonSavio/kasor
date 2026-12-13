@@ -277,13 +277,15 @@ it("keeps the last Solana trends visible when refreshing them fails", async () =
   const view = createRoot(node);
   root = view;
   await act(async () => view.render(element));
-  await vi.waitFor(() => expect(node.textContent).toContain(coin.mint));
+  const shown = () => node.querySelector(`nav a[href="/?token=${coin.mint}"]`);
+  await vi.waitFor(() => expect(shown()).toBeTruthy());
   await act(async () => {
     await view.client.refetchQueries({ type: "active" });
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   expect(fetchTrends).toHaveBeenCalledTimes(2);
-  expect(node.textContent).toContain(coin.mint);
+  expect(shown()).toBeTruthy();
+  expect(node.textContent).toContain("Last saved trends");
 });
 
 it("ranks no token by Kasor openings on the home", async () => {
@@ -299,7 +301,7 @@ it("ranks no token by Kasor openings on the home", async () => {
   const view = createRoot(node);
   root = view;
   await act(async () => view.render(element));
-  await vi.waitFor(() => expect(node.textContent).toContain("No trends to show"));
+  await vi.waitFor(() => expect(asked).toContain("/api/coins/trending"));
   expect(node.textContent).not.toMatch(/most opened/i);
   expect(asked).not.toContain("/api/checkout/discovery");
 });

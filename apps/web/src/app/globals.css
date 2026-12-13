@@ -13132,12 +13132,88 @@ html[data-hide~="predictions"] .home-markets {
   gap: 8px;
 }
 
-.tk-search-head {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+.tk-strip {
+  display: flex;
   align-items: center;
-  margin: 4px 0 22px;
+  gap: 22px;
+  width: 100%;
+  min-height: 52px;
+  border-block: 1px solid var(--hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tk-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tk-strip-label {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.tk-strip ul {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-strip a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ivory);
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tk-strip .tk-logo {
+  width: 22px;
+  height: 22px;
+}
+
+.tk-up,
+.tk-down {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-up {
+  color: var(--long);
+}
+
+.tk-down {
+  color: var(--loss);
+}
+
+.tk-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100vw;
+  min-height: clamp(460px, 62vh, 640px);
+  padding: 40px 20px;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-align: center;
+}
+
+.tk-hero > :not(.tk-slabs) {
+  position: relative;
+  z-index: 1;
 }
 
 .tk-title {
@@ -13146,9 +13222,55 @@ html[data-hide~="predictions"] .home-markets {
   color: var(--ivory);
 }
 
-.tk-search-head .tk-note {
+.tk-hero .tk-note {
   margin: 12px 0 30px;
   font-size: 18px;
+}
+
+.tk-hero .tk-find {
+  width: min(640px, 100%);
+}
+
+.tk-slabs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(black 78%, transparent);
+}
+
+.tk-slab {
+  position: absolute;
+  width: clamp(170px, 17vw, 250px);
+  border-radius: 12px;
+  filter: drop-shadow(0 24px 30px #000c);
+}
+
+.tk-slab:nth-child(1) {
+  left: max(2vw, calc(50% - 690px));
+  bottom: 4%;
+  transform: rotate(11deg);
+  z-index: 1;
+}
+
+.tk-slab:nth-child(2) {
+  right: max(2vw, calc(50% - 690px));
+  top: 5%;
+  transform: rotate(-12deg);
+  z-index: 1;
+}
+
+.tk-slab:nth-child(3) {
+  left: max(-7vw, calc(50% - 800px));
+  top: -6%;
+  transform: rotate(-14deg);
+  opacity: 0.55;
+}
+
+.tk-slab:nth-child(4) {
+  right: max(-7vw, calc(50% - 800px));
+  bottom: -14%;
+  transform: rotate(13deg);
+  opacity: 0.55;
 }
 
 .tk-find-row {
@@ -13186,36 +13308,6 @@ html[data-hide~="predictions"] .home-markets {
 }
 .tk-find-row:has(:placeholder-shown) .btn[type="reset"] {
   display: none;
-}
-
-.tk-fan {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: clamp(235px, 22vw, 300px);
-  background:
-    radial-gradient(ellipse closest-side, #b3823866, transparent),
-    url("/vault/door.webp") center / contain no-repeat;
-  mask-image:
-    radial-gradient(ellipse 56% 61%, black 52%, transparent),
-    linear-gradient(transparent, black 9%, black 70%, transparent);
-  mask-composite: intersect;
-}
-
-.tk-fan .pack-face {
-  position: absolute;
-  width: min(34%, 142px);
-  filter: drop-shadow(4px 10px 12px #000a);
-}
-
-.tk-fan .pack-face:first-child {
-  transform: translate(-63%, 5%) rotate(-16deg);
-}
-.tk-fan .pack-face:nth-child(2) {
-  z-index: 1;
-}
-.tk-fan .pack-face:last-child {
-  transform: translate(63%, 5%) rotate(16deg);
 }
 
 .tk-results {
@@ -13294,7 +13386,7 @@ a.tk-found-row:focus-visible,
 }
 
 .tk-credit {
-  margin-top: 40px;
+  margin-top: 18px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -13304,25 +13396,42 @@ a.tk-found-row:focus-visible,
 }
 
 @media (max-width: 800px) {
-  .tk-search-head {
-    display: block;
-    margin-top: 14px;
+  .tk-strip {
+    gap: 14px;
+    width: 100vw;
+    padding-inline: 20px;
+    box-sizing: border-box;
+  }
+  .tk-strip ul {
+    justify-content: flex-start;
+    gap: 18px;
+  }
+  .tk-hero {
+    min-height: 0;
+    padding: 34px 20px 250px;
   }
   .tk-title {
-    font-size: 42px;
+    font-size: 46px;
   }
-  .tk-search-head .tk-note {
+  .tk-hero .tk-note {
     font-size: 15px;
-    margin: 10px 0 20px;
-    text-wrap: balance;
-    line-height: 1.45;
+    margin: 10px 0 22px;
   }
-  .tk-fan {
-    height: 155px;
-    margin-top: 12px;
+  .tk-slab {
+    width: 150px;
   }
-  .tk-fan .pack-face {
-    width: 77px;
+  .tk-slab:nth-child(1) {
+    left: 6%;
+    bottom: -40px;
+    top: auto;
+  }
+  .tk-slab:nth-child(2) {
+    right: 6%;
+    top: auto;
+    bottom: -52px;
+  }
+  .tk-slab:nth-child(n + 3) {
+    display: none;
   }
   .tk-find input {
     font-size: 16px;

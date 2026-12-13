@@ -88,9 +88,13 @@ export function createCoinRoutes(deps: {
     if (read.length > 0 && read.every((r) => r.status === "rejected")) throw read[0].reason;
     const out: ChipCoin[] = [];
     read.forEach((r, i) => {
-      const coin = candidates[i]?.coin;
-      if (coin && r.status === "fulfilled" && r.value.state === "measured")
-        out.push({ ...coin, range: r.value });
+      const candidate = candidates[i];
+      if (candidate && r.status === "fulfilled" && r.value.state === "measured")
+        out.push({
+          ...candidate.coin,
+          range: r.value,
+          ...(candidate.change24h === undefined ? {} : { change24h: candidate.change24h }),
+        });
     });
     return out.slice(0, TRENDING_CHIPS);
   }

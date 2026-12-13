@@ -112,9 +112,16 @@ export function TokenPacksSkeleton({ label, header }: { label: string; header?: 
     <Busy label={label} className="sk-packs sk-token-packs">
       {header ? (
         <div className="tk-token" aria-hidden="true">
-          <Skeleton className="tk-logo sk-token-logo" />
-          <SkLine width="5em" />
-          <SkLine width="9em" />
+          <div className="tk-token-head">
+            <Skeleton className="tk-logo sk-token-logo" />
+            <div>
+              <div className="tk-name">
+                <SkLine width="4em" />
+              </div>
+              <SkLine width="7em" />
+            </div>
+          </div>
+          <SkLine width="14em" />
         </div>
       ) : null}
       <div className="chips-row" aria-hidden="true">
