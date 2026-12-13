@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { MintPage } from "@/components/tokens/MintPage";
 import { MintStore } from "@/components/tokens/MintStore";
 import { createRoot } from "./helpers/dataRoot";
 
@@ -60,4 +61,16 @@ it("names an address CoinGecko does not list as an unknown token, under a plain 
   expect(text).toContain("4Cxj…pump");
   expect(text).toContain("CoinGecko lists no Solana token at this address.");
   expect(findAnother(host)?.getAttribute("href")).toBe("/");
+});
+
+it("words that are no Solana address get the same screen, with no token header", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<MintPage query={{ token: "FROG" }} />));
+  unmount = () => act(() => root.unmount());
+  expect(host.querySelector(".mint-unavailable h2")?.textContent).toBe("Token not found");
+  expect(host.textContent).toContain("That is not a Solana token address.");
+  expect(findAnother(host)?.getAttribute("href")).toBe("/");
+  expect(host.querySelector(".tk-token, [role=alert]")).toBeNull();
 });

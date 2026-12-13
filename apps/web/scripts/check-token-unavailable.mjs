@@ -1,5 +1,5 @@
 // A token page that opens no Pack, at desktop and phone sizes: an unpriced or unknown token keeps its header with the
-// reason and Find another token on the first screen, not in an alert box; a filter with no Pack offers the nearest
+// reason and Find another token on the first screen, not in an alert box (words that are no address, without a header); a filter with no Pack offers the nearest
 // filters, and each one pressed shows a Pack to rip. ui-baseline compares the phone sizes; this also holds the desktop.
 // BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-token-unavailable.mjs
 import assert from "node:assert/strict";
@@ -61,6 +61,27 @@ try {
       assert(page.findBottom <= page.floor, `${at}: Find another token is on the first screen`);
       assert(page.fits, `${at}: fits the window`);
       await shot(state, width, height);
+      pass(at);
+    }
+
+    {
+      const at = `not-a-mint ${width}x${height}`;
+      await tab.send("Page.navigate", { url: `${base}/?token=FROG` });
+      assert(await tab.waitFor('!!document.querySelector(".mint-unavailable")', 90_000), `${at} never drew`);
+      const page = await tab.js(`({
+        title: document.querySelector(".mint-unavailable h2").textContent,
+        reason: document.querySelector(".mint-unavailable p").textContent,
+        header: !!document.querySelector(".tk-token"),
+        alert: !!document.querySelector("[role=alert]"),
+        href: [...document.querySelectorAll(".mint-unavailable a")].find((a) => a.textContent.trim() === "Find another token")?.getAttribute("href"),
+        fits: document.documentElement.scrollWidth <= innerWidth,
+      })`);
+      assert.equal(page.title, "Token not found", at);
+      assert.equal(page.reason, "That is not a Solana token address.", at);
+      assert(!page.header && !page.alert, `${at}: no token header and no alert box`);
+      assert.equal(page.href, "/", `${at}: Find another token opens the finder`);
+      assert(page.fits, `${at}: fits the window`);
+      await shot("not-a-mint", width, height);
       pass(at);
     }
 

@@ -2,6 +2,7 @@
 // token, each judged by `packEligibility`.
 
 import { isAddress } from "@solana/kit";
+import { shortAddress } from "@/lib/accountMenu";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Network } from "@/lib/config";
 import type {
@@ -67,7 +68,7 @@ export async function readIdentity(
 
 /** A token's name and ticker as its page shows them: its short mint when CoinGecko gives no ticker. */
 export function tokenNames(mint: string, listing: Listing): TokenNames {
-  const symbol = listing.symbol || (mint === WSOL_MINT ? "SOL" : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
+  const symbol = listing.symbol || (mint === WSOL_MINT ? "SOL" : shortAddress(mint));
   return { mint, name: listing.name || symbol, symbol, ...(listing.image ? { image: listing.image } : {}) };
 }
 

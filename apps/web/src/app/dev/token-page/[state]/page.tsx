@@ -11,6 +11,7 @@ import homePacks from "../../../../../test/fixtures/home/packs.json";
 /** Ana opens a token's page the server refuses, or narrows its Packs to a filter none matches. */
 const MINT = "6fDFCq5NNN34ResinV9wHzWPSTnCpDzv5CfduNmZLd3g";
 const MOONFROG = { mint: MINT, name: "Moonfrog", symbol: "FROG" };
+const IDENTITY = { network: "mainnet", ...MOONFROG, decimals: 6 };
 const FIXTURES: Record<string, { status: number; json: object; filter?: { chip: string; price: string } }> = {
   "no-price": {
     status: 503,
@@ -31,7 +32,7 @@ const FIXTURES: Record<string, { status: number; json: object; filter?: { chip: 
   },
   "empty-filter": {
     status: 200,
-    json: { network: "mainnet", ...MOONFROG, decimals: 6 },
+    json: IDENTITY,
     filter: { chip: "Riftbound", price: "$2,500" },
   },
 };
@@ -66,9 +67,14 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       if (pathname === `/api/tokens/${MINT}`) return { status: fixture.status, json: fixture.json };
       if (pathname === "/api/checkout/pages") return { status: 404, json: {} };
       if (pathname === `/api/tokens/${MINT}/packs`) {
-        const token = { network: "mainnet", ...MOONFROG, decimals: 6 };
         return {
-          json: { token, checkedAt: Date.now(), swapsLive: false, packs: [], attribution: ATTRIBUTION },
+          json: {
+            token: IDENTITY,
+            checkedAt: Date.now(),
+            swapsLive: false,
+            packs: [],
+            attribution: ATTRIBUTION,
+          },
         };
       }
       return homeFixtureAnswer(url, { packs, contents: {}, markets: { state: "none" } }, body);
@@ -79,8 +85,10 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
   useEffect(() => {
     const { filter } = fixture;
     if (!ready || !filter) return;
+    // Ten seconds at most: a fixture whose buttons never appear stays as drawn, for the check to fail on.
+    const until = Date.now() + 10_000;
     const timer = setInterval(() => {
-      if (pressFilter(filter.chip, filter.price)) clearInterval(timer);
+      if (pressFilter(filter.chip, filter.price) || Date.now() > until) clearInterval(timer);
     }, 50);
     return () => clearInterval(timer);
   }, [ready, fixture]);

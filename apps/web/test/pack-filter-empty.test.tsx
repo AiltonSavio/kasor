@@ -23,6 +23,10 @@ function heard(element: Element): string {
 
 /** Ana's filter shows no Pack: the screen under the chips, and the filters she picked from it. */
 function emptyFilter(chip: string, price?: number) {
+  return emptyFilterOf(catalogue, chip, price);
+}
+
+function emptyFilterOf(packs: typeof catalogue, chip: string, price?: number) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const picked: Omit<FilterChoice, "pack">[] = [];
   const host = document.createElement("div");
@@ -30,7 +34,7 @@ function emptyFilter(chip: string, price?: number) {
   act(() =>
     root.render(
       <PackFilterEmpty
-        catalogue={catalogue}
+        catalogue={packs}
         chip={chip}
         price={price}
         onFilter={({ chip, price }) => picked.push({ chip, price })}
@@ -66,4 +70,11 @@ it("a franchise gone from the catalogue offers only every Pack", () => {
   const screen = emptyFilter("mixed");
   expect(screen.host.querySelector("h2")?.textContent).toBe("No Mixed Packs right now");
   expect(screen.labels).toEqual(["See all Packs"]);
+});
+
+it("a franchise the table does not know keeps its own name in the heading", () => {
+  const widget = { ...catalogue[0], code: "widgets_50", price: 50 };
+  const named = { ...widget, category: { id: "widgets", label: "Widgets", order: 99, chip: "widgets" } };
+  const screen = emptyFilterOf([...catalogue, named], "widgets", 2500);
+  expect(screen.host.querySelector("h2")?.textContent).toBe("No Widgets Packs at $2,500");
 });

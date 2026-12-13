@@ -192,18 +192,23 @@ function MintHeader({ token }: { token: TokenNames }) {
   );
 }
 
+/** An address that names no Solana token: the same screen as an unknown token, with no token header to show. */
+export function NotAMint({ reason }: { reason: string }) {
+  return <TokenUnavailable error={new TokenReadError(400, "INVALID_MINT", reason)} />;
+}
+
 /**
  * A token Kasor opens no Packs for (no price, unknown, unreadable): its header stays as on a working page, with the
- * reason and Find another token under it.
+ * reason and Find another token under it. Words that are no address (`mint` left out) get no header.
  */
-function TokenUnavailable({ mint, error, onRetry }: { mint: string; error: unknown; onRetry: () => void }) {
+function TokenUnavailable({ mint, error, onRetry }: { mint?: string; error: unknown; onRetry?: () => void }) {
   const refusal = error instanceof TokenReadError ? error : undefined;
   const unknown = refusal?.code === "UNKNOWN_TOKEN" || refusal?.code === "INVALID_MINT";
-  const name = unknown ? "Unknown token" : shortAddress(mint);
-  const token = refusal?.token ?? { mint, name, symbol: name };
+  const name = mint && (unknown ? "Unknown token" : shortAddress(mint));
+  const token = refusal?.token ?? (mint && name ? { mint, name, symbol: name } : undefined);
   return (
     <>
-      <MintHeader token={token} />
+      {token && <MintHeader token={token} />}
       <section className="mint-unavailable" data-reason={unknown ? "unknown" : "unpriced"} aria-live="polite">
         <span className="mint-unavailable-mark">
           {unknown ? (
@@ -241,7 +246,7 @@ function TokenUnavailable({ mint, error, onRetry }: { mint: string; error: unkno
         <Button variant="primary" href={HOME}>
           Find another token
         </Button>
-        {canRetryTokenRead(error) && (
+        {onRetry && canRetryTokenRead(error) && (
           <Button variant="quiet" size="text" onClick={onRetry}>
             Try again
           </Button>

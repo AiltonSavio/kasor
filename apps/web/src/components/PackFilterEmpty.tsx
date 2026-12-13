@@ -20,7 +20,8 @@ export function PackFilterEmpty({
   sealPath?: string;
   sealImage?: string;
 }) {
-  const named = chip === ALL.id ? "" : `${chipLabel(chip)} `;
+  const label = catalogue.find((p) => p.category.chip === chip)?.category.label ?? chipLabel(chip);
+  const named = chip === ALL.id ? "" : `${label} `;
   const choices = nearestChoices(catalogue, chip, price);
   return (
     <section className="filter-empty" aria-live="polite">
