@@ -29,8 +29,10 @@ export type CheckoutBar = {
   intent?: SellFor;
   /** The token's symbol, when the sale can be swapped into it. */
   convertTo?: string;
-  /** What a sale means, beside the Sell buttons. */
-  note: string;
+  /** The Purchase was paid for a token: its USDC sale is never the gold action, even with no swap to offer. */
+  forToken: boolean;
+  /** What a sale into the token means, under the choices; none on a USDC Purchase. */
+  note?: string;
   notice?: string;
   /** Resume the checkout on this device by signing a message with its wallet. */
   recover?: () => void;
@@ -106,14 +108,14 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
                 ? "keeping"
                 : undefined,
           convertTo,
+          forToken: s?.destination != null,
           intent,
-          note: `Selling is final. ${
+          note:
             s?.destination == null
-              ? "You keep the USDC."
+              ? undefined
               : convertTo
                 ? "A swap needs separate approval. If it fails, you keep the USDC."
-                : "Swaps are unavailable here. You keep the USDC."
-          }`,
+                : "Swaps are unavailable here. You keep the USDC.",
           notice:
             after.wrongWalletNotice ??
             after.notice ??

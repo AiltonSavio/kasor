@@ -1,5 +1,4 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
-import { NETWORK } from "@/lib/config";
 import { formatUsdc } from "@/lib/money";
 import { TIER_KEYS } from "@/lib/packs";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -7,9 +6,7 @@ import { DEFAULT_SHAPE, type YoursSizes } from "@/lib/yoursShape";
 import { BackToCards } from "./BackToCards";
 import { Button, buttonClass } from "./Button";
 import { CardStage } from "./CardStage";
-import { PinnedBar } from "./PinnedBar";
 import { SaleSeal } from "./Seal";
-import { Tile } from "./Tile";
 
 export const STILL_LOADING_MS = 8000;
 
@@ -91,52 +88,67 @@ export function CardScreenSkeleton({
   return (
     <Busy label={label} onRetry={onRetry} className="card-page">
       <div className="card-page-grid">
-        <CardStage>
-          <div className="glow-slab has-ring">
-            {known?.imageUrl ? (
-              // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
-              <img className="sk-slab known-slab" src={known.imageUrl} alt="" />
-            ) : (
-              <Skeleton className="sk-slab" />
-            )}
-          </div>
-        </CardStage>
-        <div className="card-page-body owned-body">
+        <div className="owned-side">
+          <CardStage>
+            <div className="glow-slab has-ring">
+              {known?.imageUrl ? (
+                // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
+                <img className="sk-slab known-slab" src={known.imageUrl} alt="" />
+              ) : (
+                <Skeleton className="sk-slab" />
+              )}
+            </div>
+          </CardStage>
           <div className="owned-head">
             {known ? (
               <h1 className="card-title">{known.name}</h1>
             ) : (
               <h1 className="card-title sk-lines">
-                <SkLine width="15em" />
-                <SkLine width="13em" />
-                <SkLine width="11em" />
+                <SkLine width="9em" />
               </h1>
             )}
-            <p className="muted card-set">
-              <SkLine width="17em" />
-            </p>
             <p className="owned-grade">
-              <SkLine width="6em" />
+              <SkLine width="8em" />
             </p>
-            {NETWORK === "mainnet" ? (
-              <p className="owned-cert">
-                <SkLine width="7.5em" />
-              </p>
-            ) : null}
           </div>
-          <div className="stat-row">
-            <TileSkeleton icon />
-            {known?.price !== undefined ? (
-              <Tile label="Buyback Price" value={formatUsdc(known.price)} />
-            ) : (
-              <TileSkeleton />
-            )}
-            <TileSkeleton wide />
-          </div>
+        </div>
+        <div className="card-page-body owned-body">
+          <section className="owned-sale">
+            <div className="owned-sale-head">
+              <span className="owned-sale-title">Buyback Price</span>
+              <SkLine width="7em" />
+            </div>
+            <span
+              className={buttonClass({ variant: "primary", className: "sale-row sk-btn" })}
+              aria-hidden="true"
+            >
+              {"\u00a0"}
+            </span>
+            <span className={buttonClass({ className: "sale-row sk-btn" })} aria-hidden="true">
+              <span className="sale-row-label">
+                {known?.price !== undefined ? `Sell for ${formatUsdc(known.price)}` : "\u00a0"}
+              </span>
+            </span>
+          </section>
+          <dl className="owned-facts">
+            <div>
+              <dt>
+                <SkLine width="9em" />
+              </dt>
+              <dd>
+                <SkLine width="6em" />
+              </dd>
+            </div>
+            <div>
+              <dt>Insured value</dt>
+              <dd>
+                <SkLine width="4em" />
+              </dd>
+            </div>
+          </dl>
           <section className="owned-section">
             <h2 className="block-title">
               <SkLine width="14em" />
-              <SkInfo />
             </h2>
             <div className="tier-tiles">
               {TIER_KEYS.map((tier) => (
@@ -152,31 +164,6 @@ export function CardScreenSkeleton({
               ))}
             </div>
           </section>
-          <div className="stat-tile wide window-tile">
-            <span className="stat-label">Buyback Window</span>
-            <span className="countdown cd-large">
-              <span className="cd-figure">
-                <span className="cd-time">
-                  <SkLine width="3.6em" />
-                </span>
-              </span>
-              <span className="cd-bar" />
-            </span>
-          </div>
-          <PinnedBar className="action-bar">
-            <span
-              className={buttonClass({ variant: "primary", className: "two-line sk-btn" })}
-              aria-hidden="true"
-            >
-              {"\u00a0"}
-              <span className="sub">{"\u00a0"}</span>
-            </span>
-            <div className="owned-quiet-row">
-              <span className={buttonClass({ className: "sk-btn" })} aria-hidden="true">
-                {"\u00a0"}
-              </span>
-            </div>
-          </PinnedBar>
         </div>
       </div>
     </Busy>

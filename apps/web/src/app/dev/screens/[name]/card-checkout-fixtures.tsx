@@ -47,7 +47,8 @@ const QUOTE = {
 const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   canDecide: true,
   convertTo: "BONK",
-  note: "Selling is final. A swap needs separate approval. If it fails, you keep the USDC.",
+  forToken: true,
+  note: "A swap needs separate approval. If it fails, you keep the USDC.",
   onKeep: noop,
   onSell: noop,
   onConvert: noop,
@@ -76,7 +77,8 @@ export function CardCheckoutFixture({
     saleSignature: SIGNATURE,
     paid: { amount: 25_000_000n, signature: SIGNATURE },
   };
-  const owned = (checkout?: CheckoutBar) => (
+  const BONK_ORIGIN = { token: { mint: BONK_MINT, symbol: BONK.symbol }, worth: WORTH };
+  const owned = (checkout?: CheckoutBar, origin: typeof BONK_ORIGIN | null = BONK_ORIGIN) => (
     <Wrap>
       <OwnedScreen
         reveal={{ ...reveal, buyback: 31_000_000n }}
@@ -84,7 +86,7 @@ export function CardCheckoutFixture({
         canAct
         onSell={noop}
         lending={LENDING_OFF}
-        origin={{ token: { mint: BONK_MINT, symbol: BONK.symbol }, worth: WORTH }}
+        origin={origin ?? undefined}
         checkout={checkout}
       />
     </Wrap>
@@ -116,7 +118,7 @@ export function CardCheckoutFixture({
     case "card-checkout-choose":
       return owned(bar());
     case "card-checkout-choose-usdc":
-      return owned(bar({ convertTo: undefined, note: "Selling is final. You keep the USDC." }));
+      return owned(bar({ convertTo: undefined, forToken: false, note: undefined }), null);
     case "card-checkout-selling":
       return owned(bar({ canDecide: false, busy: "selling", intent: "token" }));
     case "card-checkout-sold-quote":

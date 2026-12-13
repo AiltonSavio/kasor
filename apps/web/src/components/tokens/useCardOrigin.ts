@@ -11,7 +11,7 @@ import { useViewer } from "../useViewer";
 /** Where a Card was bought, as its screen shows it and as `lendingOn` reads it. */
 export type CardOriginView = {
   /** The token it was bought for, once its name is read. */
-  token?: { mint: string; symbol: string };
+  token?: { mint: string; symbol: string; image?: string };
   from: BoughtFrom;
   /** What the Card's Buyback Price is worth in the token, when the token has a price. */
   worth?: DepositQuote;
@@ -67,7 +67,8 @@ export function useCardOrigin(
       ? "kasor"
       : undefined;
   return {
-    token: mint && identity?.mint === mint ? { mint, symbol: identity.symbol } : undefined,
+    token:
+      mint && identity?.mint === mint ? { mint, symbol: identity.symbol, image: identity.image } : undefined,
     from,
     worth: worth && worth.mint === mint && worth.amount !== "0" ? worth : undefined,
     settled: from !== undefined || list.isError || page.isError,

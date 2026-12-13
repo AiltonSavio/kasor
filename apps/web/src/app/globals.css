@@ -4407,15 +4407,6 @@ body:has(.pinned-bar) {
   text-underline-offset: 3px;
 }
 
-.owned-origin {
-  margin: 0;
-}
-
-.owned-origin a {
-  color: var(--ink);
-  text-underline-offset: 3px;
-}
-
 .owned-section {
   display: grid;
   gap: 10px;
@@ -13449,5 +13440,196 @@ a.tk-found-row:focus-visible,
   }
   .tk-pack .pack-title {
     font-size: clamp(34px, 9vw, 48px);
+  }
+}
+
+/* The Card's screen (option C): where it came from, its sales, its facts. */
+.owned-side {
+  display: grid;
+  gap: 14px;
+}
+
+/* Where the Card came from: the token's mark and its Packs, one row that opens them. */
+.owned-origin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--tile-line);
+  color: var(--ivory);
+  text-decoration: none;
+}
+
+.owned-origin-mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--charcoal);
+  object-fit: cover;
+}
+
+.owned-origin-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 400 22px / 1.1 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.owned-origin-go {
+  font-size: 24px;
+  color: var(--muted);
+}
+
+/* The Buyback Price's choices: each sale a row the column's width, what she does left and what she gets right. */
+.owned-sale {
+  display: grid;
+  gap: 10px;
+}
+
+.owned-sale-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.owned-sale-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.owned-sale-head .cd-figure {
+  flex-direction: row;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.owned-sale-head .cd-bar {
+  display: none;
+}
+
+.btn.sale-row {
+  justify-content: space-between;
+  min-height: 60px;
+  padding-inline: 16px;
+  font-size: 18px;
+}
+
+.btn.sale-row.primary {
+  font-size: 18px;
+}
+
+.sale-row-label {
+  min-width: 0;
+  text-align: left;
+}
+
+.sale-row-detail {
+  flex: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.btn.sale-row:not(.primary) .sale-row-detail {
+  color: var(--muted);
+}
+
+.btn.quiet.owned-keep {
+  --btn-ink: var(--ivory);
+  min-height: 44px;
+}
+
+.owned-worth {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.owned-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--tile-line);
+}
+
+.owned-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.owned-page .owned-facts dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.owned-page .owned-facts > div:first-child dt {
+  color: var(--ivory);
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.owned-page .owned-facts dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.owned-page .owned-facts dd a {
+  color: var(--muted);
+  font-weight: 400;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+  .owned-side {
+    position: sticky;
+    top: 24px;
+  }
+
+  .owned-side .card-page-slab {
+    position: relative;
+    top: auto;
+  }
+
+  .owned-page .tier-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .owned-page .tier-tile {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .owned-page .tier-tile-top {
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .owned-page .tier-tile {
+    position: relative;
+  }
+
+  .owned-page .tier-check {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+  }
+}
+
+@media (max-width: 899px) {
+  .inspection.owned-page .owned-body {
+    padding-top: 18px;
   }
 }

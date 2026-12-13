@@ -91,7 +91,8 @@ describe("the Card screen's Buyback Price tile", () => {
       expect(panel?.textContent).toBe(info);
       panel?.remove();
 
-      expect(button?.closest(".stat-tile")?.textContent).toBe(`Buyback Price${price}`);
+      expect(button?.closest(".owned-sale-head")?.textContent).toBe("Buyback Price");
+      expect(screen.querySelector(".sale-row-label")?.textContent).toBe(`Sell for ${price}`);
       expect(screen.body.textContent).toContain(`Insured value${insuredFigure}`);
     },
   );
