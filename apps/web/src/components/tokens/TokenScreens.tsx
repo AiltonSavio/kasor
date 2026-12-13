@@ -75,10 +75,10 @@ function useLoadedImages(urls: readonly string[]): { loaded: string[]; settled: 
  * Four photos of real Cards for this visit: a Pack drawn from each of four franchises, then one Card of its first
  * page. `settled` once every photo is ready to draw, or cannot be had.
  */
-function useSlabs(active: boolean): { slabs: string[]; settled: boolean } {
+function useSlabs(): { slabs: string[]; settled: boolean } {
   const [seed] = useState(() => Math.random());
   const list = usePackList();
-  const codes = active && list.packs ? slabPacks(list.packs, seededRandom(seed)) : [];
+  const codes = list.packs ? slabPacks(list.packs, seededRandom(seed)) : [];
   const reads = useQueries({ queries: codes.map((code) => packPhotosRead(code)) });
   const read = reads.every((r) => !r.isPending);
   const photos = read
@@ -89,7 +89,7 @@ function useSlabs(active: boolean): { slabs: string[]; settled: boolean } {
     : [];
   const images = useLoadedImages(photos);
   const listSettled = list.packs !== undefined || list.failed;
-  return { slabs: images.loaded, settled: !active || (listSettled && read && images.settled) };
+  return { slabs: images.loaded, settled: listSettled && read && images.settled };
 }
 
 /** True once `ms` have passed since the screen was drawn. */
@@ -106,17 +106,16 @@ function useWaited(ms: number): boolean {
 export function TokenFindScreen() {
   const router = useRouter();
   const query = useSearchParams().get("q")?.trim() ?? "";
-  const trending = useQuery({ ...trendingCoinsRead(), enabled: !query });
+  const trending = useQuery(trendingCoinsRead());
   const found = useFoundTokens(query);
-  const art = useSlabs(!query);
+  const art = useSlabs();
   const waited = useWaited(FINDER_WAIT_MS);
   // The finder shows itself whole: its trends and its Card photos arrive with its title and search, not after them.
-  const ready = Boolean(query) || waited || (!trending.isPending && art.settled);
+  const ready = waited || (!trending.isPending && art.settled);
   return (
     <Frame>
       <div className="tk-home" data-ready={ready}>
         <TokenFindView
-          key={query}
           query={query}
           trends={trending.data}
           trendsStale={trending.isRefetchError}
@@ -131,12 +130,26 @@ export function TokenFindScreen() {
             else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
           }}
         />
-        <p className="tk-note tk-manage">
-          Run a token?{" "}
-          <IntentLink className="tk-link" href="/token-pack/preview">
-            Manage its page
-          </IntentLink>
-        </p>
+        <IntentLink className="tk-manage" href="/token-pack/preview">
+          <span>Run a token?</span>
+          <strong>Manage its page</strong>
+          <svg
+            className="tk-manage-arrow"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4 12h16m-7-7 7 7-7 7"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </IntentLink>
       </div>
     </Frame>
   );

@@ -13174,25 +13174,57 @@ html[data-hide~="predictions"] .home-markets {
   text-transform: uppercase;
 }
 
+.tk-strip-track {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .tk-strip ul {
   display: flex;
   flex: 1;
   justify-content: space-between;
-  gap: 22px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.tk-strip .tk-strip-copy {
+  display: none;
 }
 
 .tk-strip a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 36px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
   color: var(--ivory);
   font-size: 15px;
   text-decoration: none;
   white-space: nowrap;
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
+}
+
+.tk-strip a:hover {
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--brass-pale);
+}
+
+.tk-strip a:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+@keyframes tk-strip-run {
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 .tk-strip .tk-logo {
@@ -13220,10 +13252,10 @@ html[data-hide~="predictions"] .home-markets {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   width: 100vw;
-  min-height: clamp(460px, 62vh, 640px);
-  padding: 40px 20px;
+  min-height: var(--tk-hero-h);
+  padding: calc(var(--tk-hero-h) * 0.27) 20px 40px;
+  --tk-hero-h: clamp(460px, 62vh, 640px);
   box-sizing: border-box;
   overflow: hidden;
   text-align: center;
@@ -13251,9 +13283,25 @@ html[data-hide~="predictions"] .home-markets {
 
 .tk-slabs {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  height: var(--tk-hero-h);
   pointer-events: none;
-  mask-image: linear-gradient(black 78%, transparent);
+  mask-image: linear-gradient(transparent, black 20%, black 78%, transparent);
+}
+
+.tk-answers {
+  width: min(640px, 100%);
+  margin-top: 26px;
+  text-align: left;
+}
+
+.tk-answers .tk-found {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tk-answers > .tk-note,
+.tk-answers > .tk-problem {
+  text-align: center;
 }
 
 .tk-slab {
@@ -13294,14 +13342,33 @@ html[data-hide~="predictions"] .home-markets {
 .tk-find-row {
   display: flex;
   align-items: center;
+  min-height: 62px;
+  padding: 0 8px 0 10px;
+  box-sizing: border-box;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--glass);
-  padding: 6px 0;
+  border-radius: 18px;
+  background: linear-gradient(#151b22, var(--glass));
+  box-shadow: 0 22px 44px -26px #000;
+  cursor: text;
+  transition:
+    border-color 0.15s ease-out,
+    box-shadow 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.tk-find-row:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
 }
 
 .tk-find-row:focus-within {
   border-color: var(--brass-pale);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--brass-pale) 16%, transparent),
+    0 22px 44px -26px #000;
+}
+
+.tk-find input::placeholder {
+  color: var(--steel);
 }
 
 .tk-find-row .btn {
@@ -13400,7 +13467,44 @@ a.tk-found-row:focus-visible,
 }
 
 .tk-manage {
-  margin-top: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 20px;
+  padding: 0 18px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 15px;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.tk-manage strong {
+  color: var(--brass-pale);
+  font-weight: 600;
+}
+
+.tk-manage-arrow {
+  color: var(--brass-pale);
+  transition: transform 0.15s ease-out;
+}
+
+.tk-manage:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
+  background: var(--glass);
+}
+
+.tk-manage:hover .tk-manage-arrow {
+  transform: translateX(3px);
+}
+
+.tk-manage:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
 }
 
 .tk-credit {
@@ -13415,18 +13519,48 @@ a.tk-found-row:focus-visible,
 
 @media (max-width: 800px) {
   .tk-strip {
-    gap: 14px;
+    position: relative;
+    gap: 0;
     width: 100vw;
-    padding-inline: 20px;
-    box-sizing: border-box;
+    overflow: hidden;
   }
-  .tk-strip ul {
+  .tk-strip-label {
+    position: relative;
+    z-index: 1;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 0 14px 0 20px;
+    background: var(--ground);
+    box-shadow: 12px 0 14px var(--ground);
+    font-size: 11px;
+  }
+  .tk-strip-track {
+    flex: none;
+    animation: tk-strip-run 32s linear infinite;
+  }
+  .tk-strip:is(:hover, :focus-within) .tk-strip-track {
+    animation-play-state: paused;
+  }
+  .tk-strip ul,
+  .tk-strip .tk-strip-copy {
+    display: flex;
+    flex: none;
     justify-content: flex-start;
-    gap: 18px;
+    gap: 10px;
+    padding-right: 10px;
   }
   .tk-hero {
     min-height: 0;
-    padding: 34px 20px 250px;
+    padding: 200px 20px 250px;
+  }
+  .tk-hero[data-searching="true"] {
+    padding-bottom: 28px;
+  }
+  .tk-slabs {
+    inset: 0;
+    height: auto;
+    mask-image: linear-gradient(transparent, black 96px, black calc(100% - 90px), transparent);
   }
   .tk-title {
     font-size: 46px;
@@ -13437,19 +13571,35 @@ a.tk-found-row:focus-visible,
   }
   .tk-slab {
     width: 150px;
+    opacity: 1;
   }
   .tk-slab:nth-child(1) {
-    left: 6%;
-    bottom: -40px;
-    top: auto;
+    left: 5%;
+    top: -76px;
+    bottom: auto;
+    transform: rotate(-9deg);
   }
   .tk-slab:nth-child(2) {
-    right: 6%;
-    top: auto;
-    bottom: -52px;
+    right: 5%;
+    top: -62px;
+    transform: rotate(10deg);
   }
-  .tk-slab:nth-child(n + 3) {
+  .tk-slab:nth-child(3) {
+    left: 6%;
+    top: auto;
+    bottom: -40px;
+    transform: rotate(11deg);
+  }
+  .tk-slab:nth-child(4) {
+    right: 6%;
+    bottom: -52px;
+    transform: rotate(-12deg);
+  }
+  .tk-hero[data-searching="true"] .tk-slab:nth-child(n + 3) {
     display: none;
+  }
+  .tk-find-row {
+    min-height: 56px;
   }
   .tk-find input {
     font-size: 16px;
@@ -13539,5 +13689,17 @@ a.tk-found-row:focus-visible,
   }
   .tk-pack .pack-title {
     font-size: clamp(34px, 9vw, 48px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 800px) {
+  .tk-strip {
+    overflow-x: auto;
+  }
+  .tk-strip-track {
+    animation: none;
+  }
+  .tk-strip .tk-strip-copy {
+    display: none;
   }
 }

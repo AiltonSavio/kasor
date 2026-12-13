@@ -70,7 +70,14 @@ try {
       rows.map((r) => r.mint),
       mints,
     );
-    assert.equal(rows[0].x === rows[1].x, width < 800);
+    // A search keeps the finder as it stands: the title and search stay, the matches list under them in one column.
+    assert.equal(rows[0].x, rows[1].x);
+    assert(
+      await js(
+        `(() => { const hero = document.querySelector(".tk-hero"); return hero.dataset.searching === "true" && !!hero.querySelector(".tk-title") && hero.querySelectorAll('.tk-answers a[href^="/?token="]').length === 2; })()`,
+      ),
+      "the matches are not listed under the search",
+    );
     assert(await js("document.documentElement.scrollWidth <= innerWidth"));
     await js(`document.querySelector('main a[href="/?token=${mints[1]}"]').click()`);
     await expectPage(
@@ -156,6 +163,23 @@ try {
       assert.equal(shown.slabs.length, 4, JSON.stringify(shown.slabs));
       assert(!shown.slabs.includes("not loaded"), "a Card photo was shown before it had loaded");
       assert.equal(new Set(shown.slabs).size, 4);
+      if (visit === 0) {
+        const top = await js(`document.querySelector(".tk-title").getBoundingClientRect().top`);
+        await js(
+          'document.querySelector("input[type=search]").value="zzzz"; document.querySelector("input[type=search]").form.requestSubmit()',
+        );
+        assert(await waitFor('location.search === "?q=zzzz"', 10000));
+        const kept = await js(
+          `(() => ({ top: document.querySelector(".tk-title").getBoundingClientRect().top, slabs: [...document.querySelectorAll(".tk-slab")].map((i) => i.src), strip: !!document.querySelector(".tk-strip") }))()`,
+        );
+        assert.deepEqual(kept, { top, slabs: shown.slabs, strip: true }, "a search moved or redrew the finder");
+        await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
+        const phone = await js(
+          `(() => ({ runs: getComputedStyle(document.querySelector(".tk-strip-track")).animationName, slabs: [...document.querySelectorAll(".tk-slab")].filter((i) => i.getClientRects().length).length, wide: document.documentElement.scrollWidth <= innerWidth }))()`,
+        );
+        assert.deepEqual(phone, { runs: "tk-strip-run", slabs: 2, wide: true });
+        await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, mobile: false, deviceScaleFactor: 1 });
+      }
       seen.add(shown.slabs.join());
     }
     assert(seen.size >= 4, `six visits drew only ${seen.size} different sets of Cards`);

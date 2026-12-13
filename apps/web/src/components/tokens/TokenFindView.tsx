@@ -42,31 +42,18 @@ export function TokenFindView({
 }) {
   return (
     <>
-      {!query && trends?.length ? (
+      {trends?.length ? (
         <nav className="tk-strip" aria-label="Trending on Solana">
           <span className="tk-strip-label">{trendsStale ? "Last saved trends" : "Trending on Solana"}</span>
-          <ul>
-            {trends.map((t) => (
-              <li key={t.mint}>
-                <IntentLink href={mintPath(t.mint)} title={`${t.name} · ${t.mint}`}>
-                  {t.image ? (
-                    // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
-                    <img className="tk-logo" src={t.image} alt="" width={22} height={22} />
-                  ) : (
-                    <span className="tk-logo" aria-hidden="true" />
-                  )}
-                  <strong>{t.symbol}</strong>
-                  {t.change24h === undefined ? null : (
-                    <span className={t.change24h < 0 ? "tk-down" : "tk-up"}>{changeWords(t.change24h)}</span>
-                  )}
-                </IntentLink>
-              </li>
-            ))}
-          </ul>
+          <div className="tk-strip-track">
+            <TrendList trends={trends} />
+            {/* A second copy, so the strip can run round without a gap on a phone. */}
+            <TrendList trends={trends} copy />
+          </div>
         </nav>
       ) : null}
-      <div className="tk-hero">
-        {!query && slabs?.length ? (
+      <div className="tk-hero" data-searching={Boolean(query)}>
+        {slabs?.length ? (
           <div className="tk-slabs" aria-hidden="true">
             {slabs.slice(0, 4).map((src) => (
               // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
@@ -77,6 +64,7 @@ export function TokenFindView({
         <h1 className="tk-title">Find a token</h1>
         <p className="tk-note">Trading card Packs for token communities.</p>
         <form
+          key={query}
           className="tk-find"
           onReset={(event) => {
             event.preventDefault();
@@ -140,25 +128,56 @@ export function TokenFindView({
           </div>
         </form>
         <CoinGeckoLink attribution={report?.attribution ?? ATTRIBUTION} />
+        {query ? (
+          <div className="tk-answers">
+            {loading && query ? (
+              <p role="status" className="tk-note">
+                Searching…
+              </p>
+            ) : null}
+            {error ? (
+              <p className="tk-problem" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {report?.note ? <p className="tk-note">{report.note}</p> : null}
+            {report && report.tokens.length > 0 ? (
+              <div className="tk-results">
+                <Matches title="Solana" tokens={report.tokens.filter((t) => t.supported)} />
+                <Matches title="Other networks" tokens={report.tokens.filter((t) => !t.supported)} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-      {loading && query ? (
-        <p role="status" className="tk-note">
-          Searching…
-        </p>
-      ) : null}
-      {error ? (
-        <p className="tk-problem" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {report?.note ? <p className="tk-note">{report.note}</p> : null}
-      {report && report.tokens.length > 0 ? (
-        <div className="tk-results">
-          <Matches title="Solana" tokens={report.tokens.filter((t) => t.supported)} />
-          <Matches title="Other networks" tokens={report.tokens.filter((t) => !t.supported)} />
-        </div>
-      ) : null}
     </>
+  );
+}
+
+function TrendList({ trends, copy }: { trends: TrendCoin[]; copy?: boolean }) {
+  return (
+    <ul aria-hidden={copy || undefined} className={copy ? "tk-strip-copy" : undefined}>
+      {trends.map((t) => (
+        <li key={t.mint}>
+          <IntentLink
+            href={mintPath(t.mint)}
+            title={`${t.name} · ${t.mint}`}
+            tabIndex={copy ? -1 : undefined}
+          >
+            {t.image ? (
+              // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
+              <img className="tk-logo" src={t.image} alt="" width={22} height={22} />
+            ) : (
+              <span className="tk-logo" aria-hidden="true" />
+            )}
+            <strong>{t.symbol}</strong>
+            {t.change24h === undefined ? null : (
+              <span className={t.change24h < 0 ? "tk-down" : "tk-up"}>{changeWords(t.change24h)}</span>
+            )}
+          </IntentLink>
+        </li>
+      ))}
+    </ul>
   );
 }
 
