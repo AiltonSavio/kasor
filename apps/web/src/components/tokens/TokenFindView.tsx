@@ -129,13 +129,7 @@ export function TokenFindView({
       {!query && !loading ? (
         trends?.length ? (
           <>
-            <p className="tk-note">
-              {trendsStale
-                ? "Last saved trends. Refresh failed."
-                : "Current snapshot, cached for 10 minutes."}{" "}
-              CoinGecko’s Solana pool ranking, filtered for price history. Kasor openings are counted
-              separately.
-            </p>
+            {trendsStale ? <p className="tk-note">Last saved trends. Refresh failed.</p> : null}
             <div className="tk-results">
               <Matches title="Trending on Solana" tokens={trends} />
             </div>

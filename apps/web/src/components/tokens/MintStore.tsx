@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { shortAddress } from "@/lib/accountMenu";
 import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
@@ -21,11 +21,12 @@ import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
+import { PackFacts } from "../PackFacts";
+import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
 import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
 import { WhatsInside } from "../WhatsInside";
-import { CoinGeckoLink } from "./CoinGeckoLink";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
 import { PriceFilter, ShareToken } from "./TokenPacksView";
 import { TokenReadProblem } from "./TokenScreens";
@@ -50,7 +51,7 @@ export function MintStore({ mint }: { mint: string }) {
         {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
           <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
         ) : !read.data || design.isPending ? (
-          <p role="status">Reading token…</p>
+          <TokenPacksSkeleton label="Reading token" header />
         ) : (
           <>
             {page && <CommunityHeader page={page} source={source} />}
@@ -74,7 +75,7 @@ export function MintStore({ mint }: { mint: string }) {
             {catalogue.failed || catalogue.freshFailed ? (
               <Button onClick={catalogue.retry}>Retry loading Packs</Button>
             ) : !packs ? (
-              <p role="status">Reading Packs…</p>
+              <TokenPacksSkeleton label="Reading Packs" />
             ) : packs.length ? (
               <Shelf
                 key={`${page?.id}.${page?.revision}`}
@@ -86,7 +87,6 @@ export function MintStore({ mint }: { mint: string }) {
             ) : (
               <p>No Packs are on sale right now.</p>
             )}
-            <CoinGeckoLink attribution={ATTRIBUTION} />
           </>
         )}
       </main>
@@ -95,54 +95,45 @@ export function MintStore({ mint }: { mint: string }) {
 }
 
 function MintHeader({ token, image }: { token: TokenIdentity; image?: string }) {
-  const [expanded, setExpanded] = useState(false);
   const { mint, name, symbol } = token;
+  const [copied, setCopied] = useState(false);
   return (
     <section className="tk-token" aria-label="Token">
-      <div className="tk-token-head">
-        {image ? (
-          // biome-ignore lint/performance/noImgElement: decoded CoinGecko token icon
-          <img className="tk-logo" width="52" height="52" src={image} alt="" />
-        ) : (
-          <svg className="tk-logo" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
-            <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
-          </svg>
-        )}
-        <div>
-          <h1 className="tk-name">
-            Packs for <bdi>{symbol}</bdi>
-          </h1>
-          <p className="tk-meta">
-            <bdi>{name}</bdi> · Solana
-          </p>
-        </div>
-        <Button
-          size="chip"
-          variant="quiet"
-          className="mint-expand"
-          aria-expanded={expanded}
-          aria-controls="mint-info"
-          aria-label="Address and payment"
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "−" : "+"}
-        </Button>
-      </div>
-      <div className="mint-info" id="mint-info" data-expanded={expanded}>
-        <p className="tk-mint">
-          <code>{mint}</code>
-        </p>
-        <p>
-          Pay in USDC
-          {NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint ? (
-            <>
-              {" "}
-              or <bdi>{symbol}</bdi> where available
-            </>
-          ) : null}{" "}
-          · Keep or sell your Card
-        </p>
-      </div>
+      {image ? (
+        // biome-ignore lint/performance/noImgElement: decoded CoinGecko token icon
+        <img className="tk-logo" width="32" height="32" src={image} alt="" />
+      ) : (
+        <svg className="tk-logo" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />
+        </svg>
+      )}
+      <h1 className="tk-name">
+        <span className="visually-hidden">Packs for </span>
+        <bdi>{symbol}</bdi>
+      </h1>
+      {name !== symbol && (
+        <span className="tk-meta">
+          <bdi>{name}</bdi>
+        </span>
+      )}
+      <Button
+        size="text"
+        variant="quiet"
+        className="mint-address"
+        aria-label={copied ? "Address copied" : `Copy address ${mint}`}
+        title={mint}
+        aria-live="polite"
+        onClick={() =>
+          void navigator.clipboard.writeText(mint).then(
+            () => setCopied(true),
+            () => {},
+          )
+        }
+        onBlur={() => setCopied(false)}
+      >
+        <code className="mint-full">{copied ? "Address copied" : mint}</code>
+        <code className="mint-short">{copied ? "Copied" : shortAddress(mint)}</code>
+      </Button>
       <ShareToken url={window.location.origin + mintPath(mint)} />
     </section>
   );
@@ -253,7 +244,7 @@ function Shelf({
             {draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint && (
               <p>Suggested payment · community token where supported. You can choose USDC.</p>
             )}
-            <span className="tk-pack-price">{formatPrice(pack.price)}</span>
+            <PackFacts pack={pack} />
             <Button
               variant="primary"
               className="rip"

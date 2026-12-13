@@ -286,24 +286,20 @@ it("keeps the last Solana trends visible when refreshing them fails", async () =
   expect(node.textContent).toContain(coin.mint);
 });
 
-it("labels actual Pack counts by network, source and period, independent of token trends", async () => {
+it("ranks no token by Kasor openings on the home", async () => {
   const { default: Page } = await import("../src/app/page");
   const element = await Page();
-  const mint = "So11111111111111111111111111111111111111112";
-  vi.stubGlobal("fetch", async (url: string) =>
-    url === "/api/checkout/discovery"
-      ? Response.json({ mostOpened: [{ mint, count: 3 }] })
-      : Response.json({ coins: [] }),
-  );
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return Response.json({ coins: [] });
+  });
   const node = parse("");
   host = node;
   const view = createRoot(node);
   root = view;
   await act(async () => view.render(element));
-  await vi.waitFor(() => expect(node.textContent).toContain("Most opened"));
-  expect(node.textContent).toContain("Kasor devnet");
-  expect(node.textContent).toContain("24 hours");
-  const link = [...node.querySelectorAll("a")].find((a) => a.href.includes(mint));
-  expect(link?.textContent).toContain("3 Packs");
-  expect(link?.textContent).toContain(mint);
+  await vi.waitFor(() => expect(node.textContent).toContain("No trends to show"));
+  expect(node.textContent).not.toMatch(/most opened/i);
+  expect(asked).not.toContain("/api/checkout/discovery");
 });

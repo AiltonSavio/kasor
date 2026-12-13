@@ -35,7 +35,6 @@ try {
       source: `
       const realFetch = window.fetch;
       window.fetch = async (url, options) => {
-        if (url === "/api/checkout/discovery") return Response.json({mostOpened:[{mint:"${mints[0]}",count:3}]});
         if (url === "/api/tokens/${mints[0]}") return Response.json({...(${JSON.stringify(tokens[0])}),network:"mainnet",decimals:9});
         if (url === "/api/packs") return Response.json({packs:[{
           code:"pokemon_25",name:"Pokémon Meadow",price:25,isPublic:true,buybackPct:85,
@@ -94,7 +93,9 @@ try {
     await expectPage(
       'location.pathname==="/" && !location.search && document.querySelector("input[type=search]")?.value===""',
     );
-    await expectPage('document.body.innerText.includes("3 Packs")');
+    await expectPage('!/most opened/i.test(document.body.innerText)');
+    await js('location.href="/?q=EX"');
+    await expectPage(`!!document.querySelector('main a[href="/?token=${mints[0]}"]')`);
     await js(`document.querySelector('main a[href="/?token=${mints[0]}"]').click()`);
     await expectPage(`location.search.includes("token=${mints[0]}") && document.body.innerText.includes("Rip · $25")`);
     for (const path of [

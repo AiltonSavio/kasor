@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ALL } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenBuyPath } from "@/lib/routes";
@@ -275,18 +275,59 @@ export function PriceFilter({
   value?: number;
   onChange: (price?: number) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      box.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
   return (
-    <select
-      aria-label="Filter by price"
-      value={value ?? ""}
-      onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}
-    >
-      <option value="">Any price</option>
-      {prices.map((price) => (
-        <option key={price} value={price}>
-          {formatPrice(price)}
-        </option>
-      ))}
-    </select>
+    <div className="price-filter" ref={box}>
+      <Button
+        size="chip"
+        selected={value !== undefined}
+        aria-label="Filter by price"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span>{value === undefined ? "Any price" : formatPrice(value)}</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
+      </Button>
+      {open ? (
+        <fieldset className="price-menu">
+          <legend className="visually-hidden">Pack price</legend>
+          {[undefined, ...prices].map((price) => (
+            <Button
+              key={price ?? "any"}
+              size="chip"
+              variant="quiet"
+              selected={price === value}
+              onClick={() => {
+                onChange(price);
+                setOpen(false);
+              }}
+            >
+              {price === undefined ? "Any price" : formatPrice(price)}
+            </Button>
+          ))}
+        </fieldset>
+      ) : null}
+    </div>
   );
 }

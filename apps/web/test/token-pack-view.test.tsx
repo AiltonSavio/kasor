@@ -227,7 +227,7 @@ describe("finding a token", () => {
       />,
     );
     expect(text(html)).toContain("Trending on Solana");
-    expect(text(html)).toContain("CoinGecko");
+    expect(html).toContain('alt="CoinGecko API"');
     expect(text(html)).not.toMatch(/most opened|recently customized/i);
     expect(html).toContain(`href="/?token=${FROG}"`);
   });

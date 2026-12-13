@@ -13048,17 +13048,6 @@ html[data-hide~="predictions"] .home-markets {
   min-width: 0;
 }
 
-.tk-filters select {
-  flex: none;
-  padding: 0 10px;
-  min-height: 40px;
-  border: 1px solid var(--grid);
-  border-radius: var(--radius-button);
-  background: var(--glass);
-  color: var(--ivory);
-  font: 600 14px var(--font);
-}
-
 .tk-stage .carousel {
   --carousel-h: clamp(286px, calc(var(--screen-h) - 520px), 600px);
 }
@@ -13300,7 +13289,12 @@ a.tk-found-row:focus-visible,
   color: var(--brass-pale);
 }
 
+.tk-manage {
+  margin-top: 28px;
+}
+
 .tk-credit {
+  margin-top: 40px;
   display: inline-flex;
   align-items: center;
   gap: 8px;

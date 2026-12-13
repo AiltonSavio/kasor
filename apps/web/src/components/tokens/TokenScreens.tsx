@@ -4,10 +4,9 @@ import { isAddress } from "@solana/kit";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
-import { NETWORK } from "@/lib/config";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { usePackList } from "@/lib/data/packs";
-import { discoveryRead, TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
+import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { PackFilter } from "@/lib/tokenPack/view";
@@ -54,15 +53,8 @@ export function TokenFindScreen() {
   const query = useSearchParams().get("q")?.trim() ?? "";
   const trending = useQuery({ ...trendingCoinsRead(), enabled: !query });
   const found = useFoundTokens(query);
-  const openings = useQuery({ ...discoveryRead(), enabled: !query });
   return (
-    <Frame
-      action={
-        <IntentLink className="tk-back tk-link" href="/token-pack/preview">
-          Manage token pages
-        </IntentLink>
-      }
-    >
+    <Frame>
       <TokenFindView
         key={query}
         query={query}
@@ -78,27 +70,12 @@ export function TokenFindScreen() {
           else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
         }}
       />
-      {!query && openings.data?.mostOpened?.length ? (
-        <section className="tk-results">
-          <h2 className="tk-group">Most opened on Kasor {NETWORK}</h2>
-          <p className="tk-note">
-            {openings.isRefetchError ? "Last saved ranking. " : ""}Paid and delivered public Packs reserved in
-            the last 24 hours, ranked by count.
-          </p>
-          <ol className="tk-found">
-            {openings.data.mostOpened.map(({ mint, count }) => (
-              <li key={mint}>
-                <IntentLink className="tk-found-row" href={mintPath(mint)}>
-                  <strong className="tk-found-name">
-                    {count} {count === 1 ? "Pack" : "Packs"}
-                  </strong>
-                  <code className="tk-found-mint">{mint}</code>
-                </IntentLink>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
+      <p className="tk-note tk-manage">
+        Run a token?{" "}
+        <IntentLink className="tk-link" href="/token-pack/preview">
+          Manage its page
+        </IntentLink>
+      </p>
     </Frame>
   );
 }

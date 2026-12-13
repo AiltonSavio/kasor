@@ -106,6 +106,46 @@ export function PacksSkeleton({ onRetry }: { onRetry?: () => void } = {}) {
   );
 }
 
+/** A token's Packs while its identity or the Pack list is read: the same stage, title and Rip as the loaded page. */
+export function TokenPacksSkeleton({ label, header }: { label: string; header?: boolean }) {
+  return (
+    <Busy label={label} className="sk-packs sk-token-packs">
+      {header ? (
+        <div className="tk-token" aria-hidden="true">
+          <Skeleton className="tk-logo sk-token-logo" />
+          <SkLine width="5em" />
+          <SkLine width="9em" />
+        </div>
+      ) : null}
+      <div className="chips-row" aria-hidden="true">
+        <div className="chips">
+          {[46, 104, 112, 100, 108].map((w) => (
+            <Skeleton key={w} className="sk-chip" style={{ width: w }} />
+          ))}
+        </div>
+      </div>
+      <VaultStage className="carousel packs-free sk-carousel">
+        <div className="carousel-viewport" aria-hidden="true">
+          <PackSlot />
+          <PackSlot neighbour />
+        </div>
+        <div className="dots" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className={i === 0 ? "dot on" : "dot"} />
+          ))}
+        </div>
+      </VaultStage>
+      <div className="tk-pack pack-info">
+        <h2 className="pack-title">
+          <SkLine width="5em" />
+        </h2>
+        <RipButtonSkeleton />
+      </div>
+      <OddsSkeleton />
+    </Busy>
+  );
+}
+
 function RipButtonSkeleton() {
   return (
     <span className={buttonClass({ variant: "primary", className: "rip sk-btn" })} aria-hidden="true">

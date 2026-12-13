@@ -1,18 +1,80 @@
-.mint-store .tk-token {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
-  padding-block: 12px;
+.price-filter {
+  position: relative;
+  flex: none;
 }
-.mint-info {
+.price-filter > .btn svg {
+  transition: transform 160ms var(--ease-out);
+}
+.price-filter > .btn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.price-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
   display: grid;
-  gap: 6px;
-  font-size: 15px;
-  color: var(--ivory);
+  gap: 2px;
+  min-width: 132px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--charcoal);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.5);
 }
-.mint-info code {
+.price-menu .btn {
+  justify-content: flex-start;
+  width: 100%;
+}
+.mint-store .tk-token {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: auto;
+  max-width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 0 6px 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--glass);
+  overflow-wrap: normal;
+}
+.mint-store .tk-logo {
+  width: 32px;
+  height: 32px;
+}
+.mint-store .tk-name {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mint-store .tk-token .tk-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.mint-store .mint-address {
+  min-height: 44px;
+  padding-inline: 4px;
+}
+.mint-address code {
+  font-size: 12px;
   color: #bec9d3;
 }
-.mint-store .mint-expand {
+.mint-short {
   display: none;
+}
+.mint-store .tk-share {
+  display: flex;
+}
+.mint-store .tk-share .btn {
+  min-height: 36px;
+  border-radius: 999px;
 }
 .mint-store .tk-share span {
   position: static;
@@ -26,45 +88,40 @@
 .mint-store .inside {
   max-width: 840px;
 }
-.mint-store select {
-  min-height: 44px;
-  background-color: #131921;
+.sk-token-logo {
+  display: block;
 }
 @media (max-width: 800px) {
   .mint-store .tk-token {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
-    padding-block: 8px;
+    gap: 8px;
   }
   .mint-store .tk-name {
-    font-size: clamp(22px, 6.5vw, 30px);
+    font-size: 21px;
   }
-  .mint-store .tk-token-head {
-    gap: 6px;
-  }
-  .mint-store .mint-expand {
-    display: inline-flex;
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0;
-    font-size: 22px;
-  }
-  .mint-store .tk-share {
-    grid-area: 1 / 2;
-    align-self: center;
-  }
-  .mint-store .tk-share .btn {
-    min-height: 44px;
-  }
-  .mint-info {
-    grid-column: 1 / -1;
-    padding: 8px 0;
-  }
-  .mint-info[data-expanded="false"] {
+  .mint-full {
     display: none;
   }
+  .mint-short {
+    display: inline;
+  }
+  .mint-store .tk-share {
+    grid-area: auto;
+  }
+  .mint-store .tk-share span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .mint-store .tk-share .btn {
+    min-width: 36px;
+    padding-inline: 9px;
+  }
   .mint-store .tk-filters {
-    margin-top: 0;
+    margin-top: 4px;
+    padding-right: 12px;
+    box-sizing: border-box;
   }
   .mint-store .tk-stage .carousel {
     --carousel-h: clamp(208px, calc(var(--screen-h) - 429px), 425px);

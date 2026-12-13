@@ -154,28 +154,34 @@ try {
   for (const t of [a, b, c]) {
     assert.match((await t.read()).text, /Odds and value/);
     const width = await t.js("innerWidth");
-    if (width < 800) {
-      await t.js('document.querySelector(".mint-expand").click()');
-      await expectPage(
-        t,
-        `document.body.innerText.includes("${second}") && document.body.innerText.includes("Pay in USDC")`,
-      );
-      await t.js('document.querySelector(".mint-expand").click()');
-    }
+    assert.equal(
+      await t.js(
+        'document.querySelector(".mint-address").title===new URL(location.href).searchParams.get("token")',
+      ),
+      true,
+    );
+    assert.equal(
+      await t.js(
+        '[...document.querySelectorAll(".mint-address code")].filter((c) => c.offsetParent).length',
+      ),
+      1,
+    );
     const contrast = await t.js(`(()=>{
       const luminance = ([r,g,b]) => [r,g,b].reduce((sum,value,i)=>{
         const v=value/255;
         return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
       },0);
       const ground=luminance([7,9,12]);
-      return Math.min(...[".tk-name",".tk-meta",".mint-info code"].map(selector=>
+      return Math.min(...[".tk-name",".mint-address code"].map(selector=>
       (luminance(getComputedStyle(document.querySelector(selector)).color.match(/\\d+/g).map(Number))+.05)/(ground+.05)));
     })()`);
     assert(contrast >= 4.5, "Header contrast " + contrast);
     console.log("PASS minimum header contrast", width, contrast.toFixed(2));
     assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
+    await t.js('document.querySelector(".price-filter > button").click()');
+    await expectPage(t, 'Boolean(document.querySelector(".price-menu"))');
     await t.js(
-      'const select=document.querySelector("select"); select.value="50"; select.dispatchEvent(new Event("change",{bubbles:true}))',
+      '[...document.querySelectorAll(".price-menu button")].find((b) => b.textContent === "$50").click()',
     );
     await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
     await t.js('document.querySelector(".pack-title a").click()');
