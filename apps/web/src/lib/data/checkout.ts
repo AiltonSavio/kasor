@@ -67,6 +67,15 @@ export const tokenCheckoutsOfRead = (wallet: string | undefined) =>
     retry: notRefused,
   });
 
+/** Where each of a wallet's Cards was bought: the token, its checkout and the creator's page. Each rip adds one. */
+export const cardOriginsRead = (wallet: string | undefined) =>
+  queryOptions({
+    queryKey: walletRead(wallet ?? "", "card-origins"),
+    queryFn: wallet ? () => tokenCheckoutApi.cards(wallet) : skipToken,
+    staleTime: SHOWN_FOR.yours,
+    retry: notRefused,
+  });
+
 /** A reload between the input swap and the Pack payment resumes at the recorded signature. */
 export const checkoutInputRead = (id: string | undefined) =>
   queryOptions({

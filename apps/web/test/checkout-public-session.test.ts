@@ -92,7 +92,13 @@ const depsOf = (): Parameters<typeof createCheckoutRoutes>[0] => ({
   },
 });
 
-type Answer = { code?: string; secret?: string; session: Record<string, unknown>; sessions: unknown[] };
+type Answer = {
+  code?: string;
+  secret?: string;
+  session: Record<string, unknown>;
+  sessions: unknown[];
+  cards: unknown[];
+};
 const call = async (method: "GET" | "POST", path: string, body?: unknown, key?: string) => {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (key) headers.authorization = `Bearer ${key}`;
@@ -558,6 +564,56 @@ describe("Ana finds her checkout again by her wallet", () => {
 
   it("refuses a list without a wallet", async () => {
     expect((await call("GET", "/api/checkout/sessions?wallet=x")).body.code).toBe("BAD_WALLET");
+  });
+});
+
+describe("Ana's Cards remember the token page their Pack came from", () => {
+  it("names each delivered Card's token and session, kept or sold, and leaves out USDC checkouts, undelivered Packs and Ben's", async () => {
+    const kept = await revealed();
+    await call("POST", `/api/checkout/sessions/${kept.id}/keep`, { secret: kept.secret });
+    const usdc = await openFor(null);
+    await reserve(usdc.id, "pokemon_25", "plain");
+    w.purchases.set(
+      "plain",
+      purchase({ payment: "paid", hold: "used", card: { ...delivered, address: "Plain" } }),
+    );
+    const paying = await openFor();
+    await reserve(paying.id, "pokemon_25", "paying");
+    w.purchases.set("paying", purchase({ payment: "accepted", hold: "used" }));
+    const bens = await openFor(FROG, BEN);
+    await reserve(bens.id, "pokemon_25", "bens", { wallet: BEN });
+    w.purchases.set(
+      "bens",
+      purchase({ wallet: BEN, payment: "paid", card: { ...delivered, address: "Bens" } }),
+    );
+
+    const list = await call("GET", `/api/checkout/cards?wallet=${ANA}`);
+    expect(list.status).toBe(200);
+    expect(list.body.cards).toEqual([{ card: CARD, session: kept.id, token: FROG, page: null }]);
+  });
+
+  it("names the creator's page a Card was bought through", async () => {
+    const page = "b".repeat(32);
+    routes = createCheckoutRoutes({
+      ...depsOf(),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+    });
+    const { body } = await call("POST", "/api/checkout/sessions", {
+      wallet: ANA,
+      page,
+      source: "page",
+      revision: 2,
+    });
+    const id = String(body.session.id);
+    await reserve(id, "pokemon_25", "p1");
+    w.purchases.set("p1", purchase({ payment: "paid", hold: "used", card: delivered }));
+    expect((await call("GET", `/api/checkout/cards?wallet=${ANA}`)).body.cards).toEqual([
+      { card: CARD, session: id, token: FROG, page },
+    ]);
+  });
+
+  it("refuses a list without a wallet", async () => {
+    expect((await call("GET", "/api/checkout/cards?wallet=x")).body.code).toBe("BAD_WALLET");
   });
 });
 
