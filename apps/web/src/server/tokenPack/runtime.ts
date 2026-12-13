@@ -1,9 +1,10 @@
 import { NETWORK } from "@/lib/config";
 import { CoinGeckoUnavailable, coinGeckoKeys, createCoinGecko } from "../coingecko";
 import { sharedLimiter } from "../limiter";
-import { catalogue } from "../packCatalogue";
+import { freshCatalogue } from "../packCatalogue";
 import { stockSource } from "../stockSource";
 import { createTokenPackApi } from "./api";
+import { CATALOGUE_REFRESH_AGE_MS } from "./eligibility";
 import { anyOpen, judgeTokenPack, openPackCodes, type TokenPackDeps } from "./read";
 import { createRouteReader } from "./routes";
 
@@ -12,7 +13,7 @@ const coingecko = keys.pro || keys.demo ? createCoinGecko({ keys }) : undefined;
 
 const shared: Omit<TokenPackDeps, "coingecko"> = {
   routes: createRouteReader(),
-  catalogue,
+  catalogue: () => freshCatalogue(CATALOGUE_REFRESH_AGE_MS),
   stock: () => stockSource(),
   network: NETWORK,
 };

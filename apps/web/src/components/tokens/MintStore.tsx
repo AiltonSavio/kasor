@@ -12,7 +12,7 @@ import { usePackList } from "@/lib/data/packs";
 import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { accentFor, formatPrice, type Pack } from "@/lib/packs";
+import { accentFor, type Pack } from "@/lib/packs";
 import { cardCheckoutPath, splitPackPath, tokenCheckoutPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
@@ -264,11 +264,23 @@ function Shelf({
           : tokenCheckoutPath(mint, s.pack?.code ?? s.confirming?.code ?? "", s.id),
       );
   });
-  const rip = (price: number) => (
+  const rip = (
     <>
-      <Button variant="primary" className="rip" sweep pending={checkout.pending} onClick={checkout.rip}>
-        Rip · {formatPrice(price)}
+      <Button
+        variant="primary"
+        className="rip"
+        sweep
+        pending={checkout.pending}
+        disabled={checkout.ripButton.disabled}
+        onClick={checkout.rip}
+      >
+        {checkout.ripButton.label}
       </Button>
+      {checkout.ripButton.hint && (
+        <p className="tk-note" aria-live="polite">
+          {checkout.ripButton.hint}
+        </p>
+      )}
       {checkout.notice && (
         <p className="tk-problem" role="alert">
           {checkout.notice}
@@ -299,7 +311,7 @@ function Shelf({
       <PackScreen
         pack={pack}
         back={path(pack.code)}
-        rip={rip(pack.price)}
+        rip={rip}
         sheet={checkout.tokenPaySheet}
         art={
           page && layout !== "Default" ? (
@@ -398,7 +410,7 @@ function Shelf({
             </h2>
             {suggested}
             <PackFacts pack={pack} />
-            {rip(pack.price)}
+            {rip}
             {split(pack.code)}
           </div>
           <WhatsInside pack={pack} />
