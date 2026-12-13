@@ -1,6 +1,8 @@
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> node scripts/check-token-rip-in-place.mjs
 // One fresh demo wallet rips twice from the token page itself and lands on the Card's screen with the checkout: Keep,
 // then Sell (the screen must reach the Card sold). Prints every signature.
+// Each rip holds back the reads that tell the page its payment is confirmed: the rip's scene must not be on screen
+// until they come through.
 import assert from "node:assert/strict";
 import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
@@ -31,6 +33,7 @@ try {
   await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
   // Where the page stood when Collector Crypt's payment was submitted: the approval happened on the shelf.
+  // While window.holdConfirm is set, a purchase's own read (the one that reports its payment confirmed) waits.
   await tab.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `
       const request = window.fetch;
@@ -41,6 +44,10 @@ try {
             ...JSON.parse(sessionStorage.getItem("submitted") ?? "[]"),
             location.pathname + location.search,
           ]));
+        if (/\\/api\\/purchases\\/[^/?]+\\?/.test(String(args[0])) && window.holdConfirm) {
+          window.heldReads = (window.heldReads ?? 0) + 1;
+          while (window.holdConfirm) await new Promise((resolve) => setTimeout(resolve, 100));
+        }
         const response = await request(...args);
         if (String(args[0]) === "/api/drip") window.dripped = response.status;
         return response;
@@ -70,12 +77,32 @@ try {
     await eligible();
     await tab.send("Page.navigate", { url: origin + shelf });
     await wait(`${rip}?.innerText.includes("Rip · $${pack.price}") && document.querySelector("header")?.innerText.includes("…")`);
+    const paying = 'document.querySelector(\'dialog[open][aria-label="Paying for your pack"]\')';
     for (let n = 0; ; n++) {
+      const submittedCount = `JSON.parse(sessionStorage.getItem("submitted") ?? "[]").length`;
+      const sent = await tab.js(submittedCount);
+      await tab.js("window.holdConfirm = true; window.heldReads = 0");
       await tab.js(`${rip}.click()`);
       await sleep(500);
-      await wait(`document.querySelector(".rip-page[inert]") || document.querySelector("main .tk-problem[role=alert]")`);
+      await wait(`${submittedCount} > ${sent} || document.querySelector("main .tk-problem[role=alert]")`);
       const refusal = await tab.js(`document.querySelector("main .tk-problem[role=alert]")?.innerText`);
-      if (!refusal) break;
+      if (!refusal) {
+        // Paid and sent, its confirmation held back: the payment wait is up and the scene is not, not even loading.
+        await wait("window.heldReads > 0", 30000);
+        await sleep(3000);
+        assert.equal(
+          await tab.js('Boolean(document.querySelector(".rip3d, .rip-page[inert]"))'),
+          false,
+          "the rip's scene opened before the payment was confirmed",
+        );
+        assert.match(await tab.js(`${paying}?.innerText ?? ""`), /Confirming your payment/);
+        await tab.js("window.holdConfirm = false");
+        await wait('document.querySelector(".rip3d")', 60000);
+        console.log("PASS the rip's scene opened only after the payment's confirmation came through");
+        break;
+      }
+      await tab.js("window.holdConfirm = false");
+      assert.equal(await tab.js('Boolean(document.querySelector(".rip3d"))'), false, `the rip's scene opened for a refusal: ${refusal}`);
       assert(n < 20, refusal);
       console.log("Refused, trying again:", refusal);
       await sleep(3000);

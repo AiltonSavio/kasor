@@ -310,7 +310,12 @@ try {
       // The starter funds can land after the drip answers: a refusal for USDC is tried again.
       for (let n = 0; ; n++) {
         await press("Rip · $" + pack.price);
-        await expectPage(t, 'document.querySelector(".rip-page[inert]") || document.querySelector("main .tk-problem")');
+        // The scene opens once the payment is confirmed: reserving, the approval and devnet's confirmation come first.
+        await expectPage(
+          t,
+          'document.querySelector(".rip-page[inert]") || document.querySelector("main .tk-problem")',
+          180000,
+        );
         const refusal = await t.js('document.querySelector("main .tk-problem")?.innerText');
         if (!refusal) break;
         assert(refusal.includes("enough USDC") && n < 20, refusal);

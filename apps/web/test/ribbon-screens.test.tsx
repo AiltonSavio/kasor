@@ -75,8 +75,12 @@ describe("the ribbon in the opening scene", () => {
         </RipProvider>,
       ),
     );
-    await act(async () => void rips.begin(PACK, { walletName: "Seeker", destination: token }));
-    // The scene reads its ribbon each frame: wait until the overlay has one to give.
+    let rip!: ReturnType<typeof rips.begin>;
+    await act(async () => {
+      rip = rips.begin(PACK, { walletName: "Seeker", destination: token });
+    });
+    // The scene opens once the payment is confirmed; it reads its ribbon each frame, so wait until it has one.
+    await act(async () => rip.setStage("opening"));
     await vi.waitFor(() => expect(seen.at(-1)?.getRibbon?.()).toBeDefined());
     return seen.at(-1)?.getRibbon?.();
   };
