@@ -63,6 +63,7 @@ async function visit(mint, width, height) {
     else if (url.pathname === "/api/tokens/" + second)
       body = { ...identity, mint: second, name: "Forest", image: undefined };
     else if (url.pathname === "/api/coins/trending") body = { coins: [] };
+    else if (url.pathname === "/api/attest/capabilities") body = { borrowing: false };
     else if (url.pathname === "/api/checkout/pages") body = undefined;
     else if (url.pathname === "/api/checkout/discovery") body = { mostOpened: [] };
     else if (url.pathname.startsWith("/api/packs/"))
@@ -189,7 +190,19 @@ try {
     );
     await t.js('document.querySelector("#tab-pulls").click()');
     await expectPage(t, 'document.body.innerText.includes("Meadow Card")');
-    await t.js('document.querySelector("main a.rip").click()');
+    assert(await t.js('!!document.querySelector(".pack-page .pack-page-art") && !document.querySelector(".tk-token,.carousel,.with-split")'));
+    assert.doesNotMatch((await t.read()).text, /Split this pack|Pack or Pump/i);
+    const mint = await t.js('new URLSearchParams(location.search).get("token")');
+    await t.js('document.querySelector(".rip-bar button.rip").click()');
+    await expectPage(t, '!!document.querySelector("dialog[open]") && location.pathname==="/"');
+    await t.js('document.querySelector("dialog[open] .dialog-x").click()');
+    await t.js('document.querySelector(".back-arrow").click()');
+    await expectPage(t, '!!document.querySelector(".tk-token") && document.body.innerText.includes("Rip · $50")');
+    assert.equal(await t.js('new URLSearchParams(location.search).get("token")'), mint);
+    await t.js('document.querySelector(".tk-pack button.rip").click()');
+    await expectPage(t, '!!document.querySelector("dialog[open]") && location.pathname==="/"');
+    // Existing checkout links still enforce sale restrictions.
+    await t.send("Page.navigate", {url: base + "/tokens/" + mint + "/buy/pokemon_50?from=mint"});
     await expectPage(t, 'document.body.innerText.includes("Swap quote expired.")');
     await t.js('document.querySelector("a.tc-text").click()');
     await expectPage(

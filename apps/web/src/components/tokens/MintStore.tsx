@@ -12,7 +12,7 @@ import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { splitPackPath, tokenBuyPath } from "@/lib/routes";
+import { splitPackPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
@@ -21,12 +21,14 @@ import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
-import { PackTabs } from "../PackTabs";
+import { PackDetailScreen } from "../PackDetailScreen";
 import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
+import { useWallet } from "../WalletContext";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
+import { TokenCheckout } from "./TokenCheckout";
 import { PriceFilter, ShareToken } from "./TokenPacksView";
 import { TokenReadProblem } from "./TokenScreens";
 import { usePouch } from "./usePouch";
@@ -39,10 +41,25 @@ export function MintStore({ mint }: { mint: string }) {
   const seal = useTokenSeal(read.data?.image);
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
-  const source = useSearchParams().get("source") === "button" ? "button" : "page";
+  const params = useSearchParams();
+  const source = params.get("source") === "button" ? "button" : "page";
   const packs = catalogue.saved
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
+  const detail = params.get("details") === "1" ? params.get("pack") : null;
+  if (detail && !read.isError && !design.isError) {
+    const pack = packs?.find((p) => p.code === detail);
+    return (
+      <MintDetail
+        mint={mint}
+        seal={seal}
+        pack={pack}
+        page={page}
+        source={source}
+        loading={!catalogue.failed && !catalogue.freshFailed && (!packs || !read.data || design.isPending)}
+      />
+    );
+  }
   return (
     <div className="page mint-store">
       <SiteHeader />
@@ -166,6 +183,63 @@ function MintHeader({ token }: { token: TokenIdentity }) {
   );
 }
 
+type MintPack = {
+  mint: string;
+  page?: Published;
+  source: "page" | "button";
+  sealPath?: string;
+  art?: string;
+  pack: Pack;
+};
+
+function MintRip({ mint, page, source, sealPath, art, pack }: MintPack) {
+  const { wallet, openConnect } = useWallet();
+  if (!wallet)
+    return (
+      <Button variant="primary" className="rip" sweep onClick={openConnect}>
+        Rip · {formatPrice(pack.price)}
+      </Button>
+    );
+  return (
+    <TokenCheckout
+      key={JSON.stringify([wallet.address, mint, pack.code, page?.id, page?.revision])}
+      mint={mint}
+      code={pack.code}
+      community={page ? { page, source } : undefined}
+      shelf={{ pack, sealPath, art }}
+    />
+  );
+}
+
+function MintDetail({
+  mint,
+  pack,
+  page,
+  source,
+  seal,
+  loading,
+}: Omit<MintPack, "pack"> & { pack?: Pack; seal: ReturnType<typeof useTokenSeal>; loading: boolean }) {
+  const art = usePouch(pack, page?.draft);
+  const sealPath = page ? undefined : seal.path;
+  return (
+    <PackDetailScreen
+      pack={loading ? undefined : pack}
+      loading={loading}
+      token={{
+        back: mintPath(mint, pack?.code) + (source === "button" ? "&source=button" : ""),
+        art,
+        sealPath,
+        sealImage: page ? undefined : seal.image,
+      }}
+      rip={{
+        control: pack && (
+          <MintRip mint={mint} page={page} source={source} pack={pack} sealPath={sealPath} art={art} />
+        ),
+      }}
+    />
+  );
+}
+
 function Shelf({
   mint,
   packs,
@@ -184,10 +258,9 @@ function Shelf({
   const [chip, setChip] = useState(ALL.id);
   const [price, setPrice] = useState<number>();
   const selected = params.get("pack") ?? undefined;
-  const details = params.get("details") === "1";
   const prices = packPrices(packs);
   const filtered = filterPacks(packs, chip).filter((p) => !price || p.price === price);
-  const shown = details ? packs.filter((p) => p.code === selected) : filtered;
+  const shown = filtered;
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
   const source = params.get("source") === "button" ? "&source=button" : "";
@@ -199,33 +272,27 @@ function Shelf({
   const open = (code: string) => `${path(code)}&details=1`;
   return (
     <>
-      {details ? (
-        <Button variant="quiet" size="compact" href={path(pack?.code)}>
-          Back to Packs
-        </Button>
-      ) : (
-        <div className="tk-filters">
-          <PackChips
-            chips={chipsFor(packs, chip)}
-            chosen={chip}
-            onChoose={(id) => {
-              setChip(id);
-              choose();
-            }}
-          />
-          <PriceFilter
-            prices={prices}
-            value={price}
-            onChange={(value) => {
-              setPrice(value);
-              choose();
-            }}
-          />
-        </div>
-      )}
+      <div className="tk-filters">
+        <PackChips
+          chips={chipsFor(packs, chip)}
+          chosen={chip}
+          onChoose={(id) => {
+            setChip(id);
+            choose();
+          }}
+        />
+        <PriceFilter
+          prices={prices}
+          value={price}
+          onChange={(value) => {
+            setPrice(value);
+            choose();
+          }}
+        />
+      </div>
       {pack ? (
         <>
-          {draft && !details && layout !== "Default" && (
+          {draft && layout !== "Default" && (
             <PackChoices
               layout={layout}
               packs={shown}
@@ -254,7 +321,7 @@ function Shelf({
                 index={index}
                 onIndex={(i) => choose(shown[i].code)}
                 onOpen={(i) => {
-                  if (!details) router.push(open(shown[i].code));
+                  router.push(open(shown[i].code));
                 }}
                 leaving={false}
               />
@@ -263,25 +330,24 @@ function Shelf({
           <div className="tk-pack pack-info still">
             <h2 className="pack-title">
               {pack.name}
-              {!details && (
-                <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-                  </svg>
-                </Link>
-              )}
+
+              <Link href={open(pack.code)} aria-label="See what's inside" className="pack-title-link">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                </svg>
+              </Link>
             </h2>
             {draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint && (
               <p>Suggested payment · community token where supported. You can choose USDC.</p>
             )}
-            <Button
-              variant="primary"
-              className="rip"
-              sweep
-              href={`${tokenBuyPath(mint, pack.code)}?from=mint${page ? `&design=${page.id}.${page.revision}${source}` : ""}`}
-            >
-              Rip · {formatPrice(pack.price)}
-            </Button>
+            <MintRip
+              mint={mint}
+              pack={pack}
+              source={source ? "button" : "page"}
+              page={page}
+              sealPath={draft ? undefined : sealPath}
+              art={face}
+            />
             {page?.draft.actions?.split && supportsTokenSplit(NETWORK) && (
               <SplitLink
                 code={pack.code}
@@ -295,10 +361,10 @@ function Shelf({
               />
             )}
           </div>
-          {details ? <PackTabs key={pack.code} pack={pack} /> : <WhatsInside pack={pack} />}
+          <WhatsInside pack={pack} />
         </>
       ) : (
-        <p role="status">{details ? "This Pack is no longer on sale." : "No Packs match these filters."}</p>
+        <p role="status">No Packs match these filters.</p>
       )}
     </>
   );

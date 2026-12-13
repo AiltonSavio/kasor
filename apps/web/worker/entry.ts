@@ -38,6 +38,10 @@ function refusal(pathname: string, sentence: string): Response {
 
 export async function serve(request: Request, front: Front): Promise<Response> {
   const url = new URL(request.url);
+  if (url.protocol === "http:" && url.hostname === "beta.kasor.app") {
+    url.protocol = "https:";
+    return Response.redirect(url, 308);
+  }
   // Routes one of our servers calls on the other; a visitor has no business there.
   if (url.pathname.startsWith("/api/internal/")) return new Response(null, { status: 404 });
   const verdict = countryVerdict({ network: front.network, country: front.country, pathname: url.pathname });

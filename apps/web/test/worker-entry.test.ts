@@ -163,3 +163,11 @@ describe("the Worker's front door", () => {
     expect(shared).toBe(0);
   });
 });
+
+it("upgrades beta links before loading the demo wallet, preserving the selected token", async () => {
+  const { f, seen } = front();
+  const response = await serve(new Request("http://beta.kasor.app/?token=abc&pack=pokemon_25"), f);
+  expect(response.status).toBe(308);
+  expect(response.headers.get("location")).toBe("https://beta.kasor.app/?token=abc&pack=pokemon_25");
+  expect(seen).toEqual([]);
+});
