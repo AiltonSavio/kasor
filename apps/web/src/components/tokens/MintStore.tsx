@@ -54,7 +54,7 @@ export function MintStore({ mint }: { mint: string }) {
         ) : (
           <>
             {page && <CommunityHeader page={page} source={source} />}
-            <MintHeader image={seal.image} token={read.data} />
+            <MintHeader token={read.data} />
             {design.isRefetchError && (
               <p role="status">
                 Showing the last published design.{" "}
@@ -94,15 +94,24 @@ export function MintStore({ mint }: { mint: string }) {
   );
 }
 
-function MintHeader({ token, image }: { token: TokenIdentity; image?: string }) {
+function MintHeader({ token }: { token: TokenIdentity }) {
+  const [failedImage, setFailedImage] = useState<string>();
   const [expanded, setExpanded] = useState(false);
-  const { mint, name, symbol } = token;
+  const { mint, name, symbol, image } = token;
   return (
     <section className="tk-token" aria-label="Token">
       <div className="tk-token-head">
-        {image ? (
-          // biome-ignore lint/performance/noImgElement: decoded CoinGecko token icon
-          <img className="tk-logo" width="52" height="52" src={image} alt="" />
+        {image && image !== failedImage ? (
+          // biome-ignore lint/performance/noImgElement: CoinGecko token icon
+          <img
+            className="tk-logo"
+            width="52"
+            height="52"
+            key={image}
+            src={image}
+            onError={() => setFailedImage(image)}
+            alt=""
+          />
         ) : (
           <svg className="tk-logo" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
             <path fill="#e5c783" d="M32 12L48 32 32 52 16 32Z" />

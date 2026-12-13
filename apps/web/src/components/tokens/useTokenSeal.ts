@@ -58,5 +58,5 @@ export function useTokenSeal(image?: string) {
       current = false;
     };
   }, [image]);
-  return ready && ready.image === image ? ready : { image: undefined, path: NEUTRAL };
+  return { path: ready && ready.image === image ? ready.path : NEUTRAL };
 }
