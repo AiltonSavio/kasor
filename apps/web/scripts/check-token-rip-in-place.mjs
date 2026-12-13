@@ -78,6 +78,8 @@ try {
     await tab.send("Page.navigate", { url: origin + shelf });
     await wait(`${rip}?.innerText.includes("Rip · $${pack.price}") && document.querySelector("header")?.innerText.includes("…")`);
     const paying = 'document.querySelector(\'dialog[open][aria-label="Paying for your pack"]\')';
+    /** The shelf's address while the payment waits on its confirmation; the landing clears the checkout from it. */
+    let before;
     for (let n = 0; ; n++) {
       const submittedCount = `JSON.parse(sessionStorage.getItem("submitted") ?? "[]").length`;
       const sent = await tab.js(submittedCount);
@@ -96,6 +98,7 @@ try {
           "the rip's scene opened before the payment was confirmed",
         );
         assert.match(await tab.js(`${paying}?.innerText ?? ""`), /Confirming your payment/);
+        before = await tab.js("location.pathname + location.search");
         await tab.js("window.holdConfirm = false");
         await wait('document.querySelector(".rip3d")', 60000);
         console.log("PASS the rip's scene opened only after the payment's confirmation came through");
@@ -112,7 +115,6 @@ try {
         await wait(`${rip}?.innerText.includes("Rip · $")`);
       }
     }
-    const before = await tab.js("location.pathname + location.search");
     assert.equal(before.split("?")[0], "/");
     const id = new URLSearchParams(before.split("?")[1]).get("session");
     assert.match(id, /^[a-f0-9]{32}$/);
