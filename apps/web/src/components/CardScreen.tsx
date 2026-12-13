@@ -30,6 +30,7 @@ import { CardWait } from "./LazyCardWait";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
+import { useCardCheckout } from "./tokens/CardCheckout";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 
@@ -272,6 +273,13 @@ function CardForViewer({
     [card, viewer, client],
   );
 
+  // Bought through a token checkout: its choices replace the Card's own Sell until she has made one.
+  const checkout = useCardCheckout(card, query.get("session") ?? undefined, () => {
+    // Sold through the checkout: the Card leaving the wallet is the sale, not a chain still catching up with the rip.
+    fromRip.current = false;
+    void load(true);
+  });
+
   const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
   useSettlePending(kept?.ref, kept?.position, (next) => {
     const loanNumber = kept?.ref.loanNumber;
@@ -388,6 +396,8 @@ function CardForViewer({
             setLoadedNow({ kind: "loan", opened: { then } });
           }}
           bets={<CardBetsWhenAny card={card} />}
+          checkout={checkout.bar}
+          notOffered={checkout.borrowRefusal}
         />
       ) : loaded.kind === "sold" ? (
         <Suspense fallback={<SoldSkeleton lines={loaded.received === undefined ? 1 : 3} />}>
@@ -408,6 +418,7 @@ function CardForViewer({
         </Suspense>
       )}
       {loaded?.kind === "other" ? <CardData card={card} /> : null}
+      {checkout.sheet}
     </div>
   );
 }

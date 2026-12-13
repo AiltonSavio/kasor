@@ -86,6 +86,14 @@ it("says where the Card is and loads the Card's screen itself when the move to i
   expect(loads).toHaveLength(1);
 });
 
+it("loads the Card's screen with its token checkout when the move to it never arrives", async () => {
+  const rip = rips.begin(PACK, { walletName: "Seeker", session: "s".repeat(32) });
+  await act(async () => rip.deliver(REVEAL, () => undefined));
+  await act(async () => vi.advanceTimersByTime(LANDING_WAIT_MS + 500));
+  expect(seen.at(-1)?.cardHref).toBe(`/cards/${CARD}?session=${"s".repeat(32)}`);
+  expect(loads).toEqual([`/cards/${CARD}?session=${"s".repeat(32)}`]);
+});
+
 it("lands without the slab once the Card's screen is the page but its slab is not drawn", async () => {
   await deliverWithoutArriving();
   setURL(`https://app.test/cards/${CARD}`);

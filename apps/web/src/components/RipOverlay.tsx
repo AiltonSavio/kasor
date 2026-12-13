@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { accentFor } from "@/lib/packs";
 import { ripDetails } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
-import { cardPath } from "@/lib/routes";
+import { cardCheckoutPath, cardPath } from "@/lib/routes";
 import { useRibbonForScene } from "@/lib/useRibbonTape";
 import type { Active } from "./RipProvider";
 import type { RipCard } from "./rip3d/Rip3D";
@@ -38,13 +38,13 @@ export function RipOverlay({
   const deliveredCard = active.reveal?.card.address;
   const stayOnPage = active.stayOnPage === true;
   const image = active.reveal?.card.imageUrl;
+  const session = active.session;
   useEffect(() => {
     if (!deliveredCard) return;
-    const href = cardPath(deliveredCard);
     const timer = setTimeout(() => {
       clearInterval(poll);
-      if (stayOnPage || window.location.pathname === href) setTarget("static");
-      else setCardHref(href);
+      if (stayOnPage || window.location.pathname === cardPath(deliveredCard)) setTarget("static");
+      else setCardHref(session ? cardCheckoutPath(deliveredCard, session) : cardPath(deliveredCard));
     }, LANDING_WAIT_MS);
     const poll = setInterval(() => {
       if (!landing(deliveredCard)) return;
@@ -64,7 +64,7 @@ export function RipOverlay({
       clearInterval(poll);
       clearTimeout(timer);
     };
-  }, [deliveredCard, stayOnPage, image]);
+  }, [deliveredCard, stayOnPage, image, session]);
   useEffect(() => {
     if (cardHref) window.location.assign(cardHref);
   }, [cardHref]);

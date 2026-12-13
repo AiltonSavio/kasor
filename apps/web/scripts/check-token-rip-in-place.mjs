@@ -1,5 +1,6 @@
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> node scripts/check-token-rip-in-place.mjs
-// One fresh demo wallet rips twice from the token page itself: Keep, then Sell. Prints every signature.
+// One fresh demo wallet rips twice from the token page itself and lands on the Card's screen with the checkout: Keep,
+// then Sell (the screen must reach the Card sold). Prints every signature.
 import assert from "node:assert/strict";
 import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
@@ -24,7 +25,6 @@ for (let n = 0; !pack && n < 40; n++) {
 }
 assert(pack, "Need an eligible devnet Pack up to $50");
 const shelf = `/?token=${mint}&pack=${pack.code}`;
-const landing = `/tokens/${mint}/buy/${pack.code}`;
 const chrome = await startChromium({ name: "token-rip-in-place" });
 try {
   const tab = await openTab(chrome.cdpUrl, "about:blank");
@@ -36,7 +36,11 @@ try {
       const request = window.fetch;
       window.fetch = async (...args) => {
         if (String(args[0]).endsWith("/submitTransaction"))
-          (window.submitted ??= []).push(location.pathname + location.search);
+          // Kept in the tab, not the document: the landing may load the Card's screen as a new page.
+          sessionStorage.setItem("submitted", JSON.stringify([
+            ...JSON.parse(sessionStorage.getItem("submitted") ?? "[]"),
+            location.pathname + location.search,
+          ]));
         const response = await request(...args);
         if (String(args[0]) === "/api/drip") window.dripped = response.status;
         return response;
@@ -85,15 +89,22 @@ try {
     assert.equal(before.split("?")[0], "/");
     const id = new URLSearchParams(before.split("?")[1]).get("session");
     assert.match(id, /^[a-f0-9]{32}$/);
-    await wait(`location.pathname === ${JSON.stringify(landing)}`, 180000);
+    await wait(`location.pathname.startsWith("/cards/")`, 180000);
     assert.equal(new URLSearchParams(await tab.js("location.search")).get("session"), id);
-    const submitted = await tab.js("window.submitted");
+    const submitted = await tab.js(`JSON.parse(sessionStorage.getItem("submitted") ?? "[]")`);
+    await tab.js(`sessionStorage.removeItem("submitted")`);
+    const loaded = await tab.js(`performance.getEntriesByType("navigation")[0].name`);
+    console.log("Landed", loaded.includes("/cards/") ? "by a page load (the landing's fallback)" : "by the router");
     assert(submitted?.length >= 1, `no payment submitted: ${JSON.stringify(await read(id))} ${(await tab.read()).text.slice(0, 500)}`);
     for (const at of submitted) assert(at.startsWith(`/?token=${mint}`) && at.includes(`session=${id}`), at);
-    await wait(`${tab.button("Skip")} || ${tab.button("Keep the Card")}`, 150000);
+    // The checkout's choices, on the Card's own screen: the same Card the checkout revealed.
+    const keep = `[...document.querySelectorAll(".action-bar button")].find((b) => b.innerText.trim() === "Keep" && !b.disabled)`;
+    await wait(`${tab.button("Skip")} || ${keep}`, 150000);
     await tab.js(`(${tab.button("Skip")})?.click()`);
-    await wait(tab.button("Keep the Card"));
+    await wait(keep);
+    await wait(tab.button("Sell for $"));
     const revealed = await read(id);
+    assert.equal(await tab.js("location.pathname"), `/cards/${revealed.card.address}`);
     assert.equal(revealed.state, "revealed");
     assert.equal(revealed.pack.code, pack.code);
     console.log("Ripped in place", pack.code, "session", id, "payment", revealed.pack.signature, "card", revealed.card.address);
@@ -109,15 +120,15 @@ try {
   console.log("Connected a demo wallet from Rip without leaving", await tab.js("location.pathname"));
 
   const first = await ripFromShelf();
-  await press("Keep the Card");
-  await wait("document.querySelector('main')?.innerText.includes('No sale was made')");
+  await tab.js(`[...document.querySelectorAll(".action-bar button")].find((b) => b.innerText.trim() === "Keep").click()`);
+  await wait(`location.pathname === "/cards"`);
   const kept = await read(first.id);
   assert.equal(kept.state, "kept");
   console.log("PASS Rip, Keep", "payment", kept.pack.signature, "card", kept.card.address);
 
   const second = await ripFromShelf();
   assert.notEqual(second.id, first.id);
-  await press("Sell for USDC");
+  await press("Sell for $");
   let sold;
   for (let n = 0; n < 60; n++) {
     sold = await read(second.id);
@@ -125,6 +136,7 @@ try {
     await sleep(3000);
   }
   assert.equal(sold.state, "sold");
+  await wait(`document.querySelector("main")?.innerText.includes("Card sold")`, 60000);
   console.log("PASS Rip, Sell", "payment", sold.pack.signature, "sale", sold.sale.signature, "USDC", sold.sale.amount);
 
   let paid;

@@ -8,6 +8,11 @@
       "rule": "under-pinned-bar",
       "screen": "^check-wallet-(connect|wallets)-",
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
+    },
+    {
+      "rule": "under-pinned-bar",
+      "screen": "^card-checkout-(sold|done)",
+      "why": "The swap sheet is open over the sold Card: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
   "clockRuns": "^split-(filling|refunded|buying)",
@@ -45,6 +50,41 @@
       "name": "ribbon-none",
       "path": "/dev/screens/ribbon-none",
       "waitFor": ".ring-orbit"
+    },
+    {
+      "name": "card-checkout-choose",
+      "path": "/dev/screens/card-checkout-choose",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-choose-usdc",
+      "path": "/dev/screens/card-checkout-choose-usdc",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-selling",
+      "path": "/dev/screens/card-checkout-selling",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-sold-quote",
+      "path": "/dev/screens/card-checkout-sold-quote",
+      "waitFor": "dialog[open]"
+    },
+    {
+      "name": "card-checkout-sold-no-quote",
+      "path": "/dev/screens/card-checkout-sold-no-quote",
+      "waitFor": "dialog[open]"
+    },
+    {
+      "name": "card-checkout-kept",
+      "path": "/dev/screens/card-checkout-kept",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-done",
+      "path": "/dev/screens/card-checkout-done",
+      "waitFor": "dialog[open]"
     },
     {
       "name": "pm-markets",

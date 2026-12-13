@@ -25,6 +25,9 @@ export const tokenBuyPath = (mint: string, code: string) =>
 export const tokenCheckoutPath = (mint: string, code: string, session: string) =>
   `${tokenBuyPath(mint, code)}?session=${session}&from=mint`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
+/** The Card's screen with the token checkout it was bought through, whose choices it offers. */
+export const cardCheckoutPath = (card: string, session: string) =>
+  `${cardPath(card)}?session=${encodeURIComponent(session)}`;
 export const splitPackPath = (code: string) => `/packs/${encodeURIComponent(code)}/split`;
 /** Pack or Pump on a pack, against this week's launches or, with `coin`, one coin. */
 export const packOrPumpPath = (code: string, coin?: string) =>

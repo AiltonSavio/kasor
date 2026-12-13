@@ -265,3 +265,15 @@
   cursor: pointer;
   color: var(--brass-pale);
 }
+
+/* The swap over the Card's screen: the dialog already pads it, so its two answers fit a 360x640 phone. */
+.tc.tc-sheet {
+  gap: 10px;
+  padding: 0;
+}
+.tc-sheet .tc-box {
+  padding: 12px 14px;
+}
+.tc-sheet .tc-rows {
+  gap: 6px;
+}
