@@ -27,6 +27,7 @@ const unexpected = [];
 const replies = [];
 let pagesDown = false;
 let packsHeld;
+let tokenDown = false;
 async function visit(mint, width, height) {
   const tab = await openTab(browser.cdpUrl, "about:blank");
   const { send, on } = tab;
@@ -86,7 +87,12 @@ async function visit(mint, width, height) {
       (held ?? Promise.resolve()).then(() => send("Fetch.fulfillRequest", {
         requestId,
         responseCode:
-          pagesDown && url.pathname === "/api/checkout/pages" ? 503 : body ? 200 : 404,
+          (pagesDown && url.pathname === "/api/checkout/pages") ||
+          (tokenDown && url.pathname === "/api/tokens/" + mint)
+            ? 503
+            : body
+              ? 200
+              : 404,
         responseHeaders: [{ name: "content-type", value: "application/json" }],
         body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
       })).catch((error) => ({ error, networkId: params.networkId, cancelled, url: request.url })),
@@ -278,6 +284,23 @@ try {
     assert.deepEqual(waiting, await a.js(parts), "the wait for a Pack's screen is laid out differently at " + width);
     console.log("PASS a Pack's screen waits in its own layout", width);
   }
+  // A token that cannot be read says so and keeps saying so: coming back to the tab asks again without a skeleton.
+  tokenDown = true;
+  await a.send("Page.reload");
+  await expectPage(a, 'Boolean(document.querySelector(".tk-problem-box"))');
+  await a.js(`window.blanked = 0;
+    new MutationObserver(() => {
+      if (document.querySelector(".sk-token-packs") || !document.querySelector(".tk-problem-box")) window.blanked += 1;
+    }).observe(document.body, { childList: true, subtree: true })`);
+  for (let i = 0; i < 3; i += 1) {
+    await a.js('window.dispatchEvent(new Event("visibilitychange"))');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  }
+  assert.equal(await a.js("window.blanked"), 0, "the refusal gave way to the skeleton on a tab return");
+  tokenDown = false;
+  await a.js('window.dispatchEvent(new Event("visibilitychange"))');
+  await expectPage(a, 'document.body.innerText.includes("Rip · $")');
+  console.log("PASS a token that cannot be read keeps its refusal on a tab return, then recovers");
   // Navigation may cancel a read before the fixture reaches Chromium. Require the matching cancellation event.
   for (const result of await Promise.all(replies)) {
     if (!result.error) continue;

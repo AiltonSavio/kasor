@@ -13137,15 +13137,26 @@ html[data-hide~="predictions"] .home-markets {
   flex-direction: column;
   align-items: center;
   width: 100%;
+}
+
+/* The finder arrives whole: header, footer and tab bar wait with it, and show by themselves if it never says ready. */
+body:has(.tk-home[data-ready="true"]) {
   transition: opacity 0.24s ease-out;
 }
 
-.tk-home[data-ready="false"] {
+body:has(.tk-home[data-ready="false"]) {
   opacity: 0;
+  animation: tk-show-late 0.24s 4s forwards;
+}
+
+@keyframes tk-show-late {
+  to {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tk-home {
+  body:has(.tk-home[data-ready="true"]) {
     transition: none;
   }
 }

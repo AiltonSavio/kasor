@@ -28,6 +28,9 @@ export function scallopPath(n = SEAL_SCALLOPS, inner = 30.2, outer = 31.8, cx = 
 
 export const SEAL_EDGE = scallopPath();
 
+/** A plain disc the size of the seal, for a token's mark on a Pack: the scalloped edge is Kasor's own. */
+export const SEAL_DISC = "M32 1A31 31 0 1 1 32 63A31 31 0 1 1 32 1Z";
+
 export const SEAL_COLOURS = {
   brass: "#C9A55C",
   paleBrass: "#E6C98A",

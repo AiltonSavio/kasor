@@ -152,12 +152,16 @@ try {
       await send("Page.navigate", { url: base + "/" });
       assert(await waitFor('!!document.querySelector(".tk-home")', 45000), "the finder never drew");
       const held = await js(
-        `(() => { const home = document.querySelector(".tk-home"); return { ready: home.dataset.ready, opacity: getComputedStyle(home).opacity, strip: !!document.querySelector(".tk-strip") }; })()`,
+        `(() => { const home = document.querySelector(".tk-home"); return { ready: home.dataset.ready, opacity: getComputedStyle(document.body).opacity, strip: !!document.querySelector(".tk-strip") }; })()`,
       );
       assert.deepEqual(held, { ready: "false", opacity: "0", strip: false }, "the finder showed before its trends");
       assert(await waitFor('document.querySelector(".tk-home").dataset.ready === "true"', 10000));
       const shown = await js(
         `(() => ({ strip: document.querySelector(".tk-strip")?.innerText ?? "", slabs: [...document.querySelectorAll(".tk-slab")].map((i) => i.complete && i.naturalWidth > 0 ? i.src : "not loaded") }))()`,
+      );
+      assert(
+        await waitFor('getComputedStyle(document.body).opacity === "1"', 3000),
+        "the page stayed hidden after the finder was ready",
       );
       assert.match(shown.strip, /EX\s*−3\.2%/);
       assert.equal(shown.slabs.length, 4, JSON.stringify(shown.slabs));

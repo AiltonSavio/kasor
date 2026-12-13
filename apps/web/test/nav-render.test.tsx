@@ -144,8 +144,8 @@ describe("the wide screen's header links", () => {
 });
 
 describe("the account menu", () => {
-  it("offers Your Cards without a Predictions entry", () => {
+  it("offers Your Cards, with no Predictions or positions entry", () => {
     const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
-    expect(links(html).map((link) => link.href)).toEqual(["/cards", "/predictions/positions"]);
+    expect(links(html).map((link) => link.href)).toEqual(["/cards"]);
   });
 });

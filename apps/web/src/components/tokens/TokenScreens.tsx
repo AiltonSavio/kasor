@@ -237,9 +237,16 @@ export function TokenReadProblem({
           Find the token by its name
         </IntentLink>
       ) : (
-        <Button size="compact" onClick={onRetry}>
-          Try again
-        </Button>
+        <>
+          <Button size="compact" onClick={onRetry}>
+            Try again
+          </Button>
+          {error instanceof TokenReadError && error.code === "NO_PRICE" ? (
+            <IntentLink href={HOME} className="tk-link">
+              Find another token
+            </IntentLink>
+          ) : null}
+        </>
       )}
     </section>
   );

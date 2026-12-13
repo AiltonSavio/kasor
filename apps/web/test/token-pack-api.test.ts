@@ -52,7 +52,7 @@ describe("GET /api/tokens/<mint>", () => {
     expect(await res.json()).toMatchObject({ code: "UNKNOWN_TOKEN" });
   });
 
-  it("lets Ana retry a known mint with a missing price, including on repeated searches and shared links", async () => {
+  it("tells Ana a known mint has no price and lets her retry, including on repeated searches and shared links", async () => {
     const { handlers } = api({
       fetch: async (url) =>
         String(url).includes("/simple/price")
@@ -66,8 +66,8 @@ describe("GET /api/tokens/<mint>", () => {
     ]) {
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({
-        code: "PRICES_UNAVAILABLE",
-        error: expect.stringMatching(/try again/i),
+        code: "NO_PRICE",
+        error: expect.stringMatching(/no price for this token.*try again/i),
       });
     }
   });

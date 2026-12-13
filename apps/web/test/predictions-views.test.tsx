@@ -94,7 +94,7 @@ describe("Predictions' Markets and Your positions", () => {
 });
 
 it.each(["", "predictions"])(
-  "keeps a wallet win reachable from the account and bookmark with data-hide=%s",
+  "keeps a wallet win reachable from its bookmark, not the account menu, with data-hide=%s",
   async (hidden) => {
     document.documentElement.setAttribute("data-hide", hidden);
     const owner = "Ana";
@@ -115,11 +115,9 @@ it.each(["", "predictions"])(
       end: 1,
     });
     await act(async () => root.render(<AccountMenu address={owner} defaultOpen />));
-    const link = [...node.querySelectorAll<HTMLAnchorElement>("a")].find(
-      (a) => a.textContent === "Your positions",
-    );
-    expect(link?.pathname).toBe("/predictions/positions");
-    for (const path of [link?.pathname, "/predictions/positions"]) {
+    expect(node.textContent).not.toContain("Your positions");
+    await act(async () => root.render(null));
+    for (const path of ["/predictions/positions"]) {
       window.history.pushState(null, "", path);
       await renderScreen();
       expect(node.querySelector(".pos-card button")?.textContent).toBe("Claim $24.39");

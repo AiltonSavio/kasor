@@ -4,7 +4,7 @@ import { type CSSProperties, useState } from "react";
 import { packArtFor, packInkFor } from "@/lib/packArt";
 import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { SEAL_EDGE, SEAL_KNOCKOUT } from "@/lib/seal";
+import { SEAL_DISC, SEAL_KNOCKOUT } from "@/lib/seal";
 
 const TEETH = 22;
 
@@ -125,7 +125,7 @@ export function PackFace({
         <path
           fill={ink}
           fillRule="evenodd"
-          d={icon ? SEAL_EDGE : (sealPath ?? SEAL_KNOCKOUT)}
+          d={icon ? SEAL_DISC : (sealPath ?? SEAL_KNOCKOUT)}
           transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
         />
         {icon && (

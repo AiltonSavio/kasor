@@ -3,7 +3,7 @@
 // shared, and the identity is kept by any cache for a minute.
 
 import { isAddress } from "@solana/kit";
-import { type CoinGecko, CoinGeckoUnavailable } from "../coingecko";
+import { type CoinGecko, CoinGeckoNoPrice, CoinGeckoUnavailable } from "../coingecko";
 import { limitMessage, type SharedLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
 import { comparison } from "./compare";
@@ -38,6 +38,12 @@ const UNKNOWN = () =>
     error:
       "CoinGecko lists no Solana token at this address. Check you copied the token's mint, not a wallet or a pool.",
   });
+const NO_PRICE = () =>
+  reply(503, {
+    code: "NO_PRICE",
+    error:
+      "CoinGecko has no price for this token right now: nothing has traded it lately. Packs open only on tokens with a price. Try again later.",
+  });
 const INVALID = () => reply(400, { code: "INVALID_MINT", error: "That is not a Solana token address." });
 
 export function createTokenPackApi(deps: Deps) {
@@ -59,6 +65,7 @@ export function createTokenPackApi(deps: Deps) {
     try {
       return await work({ ...deps, coingecko });
     } catch (e) {
+      if (e instanceof CoinGeckoNoPrice) return NO_PRICE();
       if (e instanceof CoinGeckoUnavailable) return UNAVAILABLE();
       throw e;
     }
