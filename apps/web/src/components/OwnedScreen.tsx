@@ -273,11 +273,18 @@ function CheckoutChoices({
       ) : null}
       <p className="owned-checkout-note">{checkout.note}</p>
       <div className={convertTo ? "owned-quiet-row three" : "owned-quiet-row two"}>
-        <Button size="compact" disabled={off} pending={busy === "keeping"} onClick={checkout.onKeep}>
+        <Button
+          size="compact"
+          className="owned-choice"
+          disabled={off}
+          pending={busy === "keeping"}
+          onClick={checkout.onKeep}
+        >
           {busy === "keeping" ? "Keeping…" : "Keep"}
         </Button>
         <Button
           size="compact"
+          className="owned-choice"
           disabled={off || expired}
           pending={selling && intent !== "token"}
           onClick={checkout.onSell}
@@ -287,7 +294,7 @@ function CheckoutChoices({
         {convertTo ? (
           <Button
             size="compact"
-            className="owned-convert"
+            className="owned-choice"
             disabled={off || expired}
             pending={selling && intent === "token"}
             onClick={checkout.onConvert}

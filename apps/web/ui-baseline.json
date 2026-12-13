@@ -8,6 +8,11 @@
       "rule": "under-pinned-bar",
       "screen": "^check-wallet-(connect|wallets)-",
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
+    },
+    {
+      "rule": "under-pinned-bar",
+      "screen": "^card-checkout-(sold|done)",
+      "why": "The swap sheet is open over the sold Card: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
   "clockRuns": "^split-(filling|refunded|buying)",

@@ -5885,20 +5885,15 @@ body:has(.pinned-bar) {
   grid-template-columns: 1fr 1fr;
 }
 
-/* A checkout's three choices: Keep and Sell side by side, Sell and get the token under them until there is room. */
+/* A checkout's three choices in one row at every width: a long one ("Sell and get BONK") takes two lines on a phone. */
 .owned-quiet-row.three {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
 }
-.owned-quiet-row .owned-convert {
-  grid-column: 1 / -1;
-}
-@media (min-width: 440px) {
-  .owned-quiet-row.three {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .owned-quiet-row .owned-convert {
-    grid-column: auto;
-  }
+.btn.owned-choice {
+  height: auto;
+  padding-inline: 8px;
+  white-space: normal;
+  line-height: 1.15;
 }
 .owned-checkout-note,
 .owned-checkout-notice {

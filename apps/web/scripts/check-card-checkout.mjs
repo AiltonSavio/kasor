@@ -47,7 +47,7 @@ try {
     await tab.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
     const open = async (name, ready) => {
       await tab.send("Page.navigate", { url: `${base}/dev/screens/${name}` });
-      assert.ok(await tab.waitFor(ready, 60_000), `${name} never drew ${ready}`);
+      assert.ok(await tab.waitFor(`Boolean(${ready})`, 60_000), `${name} never drew ${ready}`);
       await new Promise((r) => setTimeout(r, 400));
       if (shots) {
         const { data } = await tab.send("Page.captureScreenshot", { format: "png" });
