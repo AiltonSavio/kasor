@@ -74,7 +74,15 @@ describe("the Card screen's Buyback Price tile", () => {
         buybackPct: packPct,
       };
       const html = renderToStaticMarkup(
-        withData(<OwnedScreen reveal={reveal} pack={pack} canAct onSell={() => {}} />),
+        withData(
+          <OwnedScreen
+            reveal={reveal}
+            pack={pack}
+            canAct
+            lending={{ borrow: true, ripAgain: true }}
+            onSell={() => {}}
+          />,
+        ),
       );
       const screen = new DOMParser().parseFromString(html, "text/html");
       const button = screen.querySelector('[aria-label="More about the Buyback Price"]');
@@ -83,7 +91,8 @@ describe("the Card screen's Buyback Price tile", () => {
       expect(panel?.textContent).toBe(info);
       panel?.remove();
 
-      expect(button?.closest(".stat-tile")?.textContent).toBe(`Buyback Price${price}`);
+      expect(button?.closest(".owned-sale-head")?.textContent).toBe("Buyback Price");
+      expect(screen.querySelector(".sale-row-label")?.textContent).toBe(`Sell for ${price}`);
       expect(screen.body.textContent).toContain(`Insured value${insuredFigure}`);
     },
   );
@@ -140,7 +149,11 @@ describe("the Card screen before its limits are read", () => {
     },
   };
   it("mounts the Borrow up to tile with a skeleton value and no info button", () => {
-    const html = renderToStaticMarkup(withData(<OwnedScreen reveal={reveal} canAct onSell={() => {}} />));
+    const html = renderToStaticMarkup(
+      withData(
+        <OwnedScreen reveal={reveal} canAct lending={{ borrow: true, ripAgain: true }} onSell={() => {}} />,
+      ),
+    );
     const screen = new DOMParser().parseFromString(html, "text/html");
     const tile = [...screen.querySelectorAll(".stat-tile")].find((t) =>
       t.textContent?.startsWith("Borrow up to"),

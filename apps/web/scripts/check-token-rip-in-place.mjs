@@ -127,7 +127,7 @@ try {
     assert(submitted?.length >= 1, `no payment submitted: ${JSON.stringify(await read(id))} ${(await tab.read()).text.slice(0, 500)}`);
     for (const at of submitted) assert(at.startsWith(`/?token=${mint}`) && at.includes(`session=${id}`), at);
     // The checkout's choices, on the Card's own screen: the same Card the checkout revealed.
-    const keep = `[...document.querySelectorAll(".action-bar button")].find((b) => b.innerText.trim() === "Keep" && !b.disabled)`;
+    const keep = `[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim() === "Keep" && !b.disabled)`;
     await wait(`${tab.button("Skip")} || ${keep}`, 150000);
     await tab.js(`(${tab.button("Skip")})?.click()`);
     await wait(keep);
@@ -149,7 +149,7 @@ try {
   console.log("Connected a demo wallet from Rip without leaving", await tab.js("location.pathname"));
 
   const first = await ripFromShelf();
-  await tab.js(`[...document.querySelectorAll(".action-bar button")].find((b) => b.innerText.trim() === "Keep").click()`);
+  await tab.js(`[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim() === "Keep").click()`);
   await wait(`location.pathname === "/cards"`);
   const kept = await read(first.id);
   assert.equal(kept.state, "kept");

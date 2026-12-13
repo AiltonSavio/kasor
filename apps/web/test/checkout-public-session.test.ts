@@ -94,7 +94,13 @@ const depsOf = (): Parameters<typeof createCheckoutRoutes>[0] => ({
   },
 });
 
-type Answer = { code?: string; secret?: string; session: Record<string, unknown>; sessions: unknown[] };
+type Answer = {
+  code?: string;
+  secret?: string;
+  session: Record<string, unknown>;
+  sessions: unknown[];
+  cards: unknown[];
+};
 const call = async (method: "GET" | "POST", path: string, body?: unknown, key?: string) => {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (key) headers.authorization = `Bearer ${key}`;
@@ -562,6 +568,24 @@ describe("a Card remembers the token page it was bought through", () => {
     deliver("p1");
     deliver("p2", { wallet: BEN });
     expect((await originOf(CARD)).body).toEqual({ origin: null });
+  });
+
+  it("names the creator's page a Card was bought through", async () => {
+    const page = "b".repeat(32);
+    routes = createCheckoutRoutes({
+      ...depsOf(),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+    });
+    const { body } = await call("POST", "/api/checkout/sessions", {
+      wallet: ANA,
+      page,
+      source: "page",
+      revision: 2,
+    });
+    const id = String(body.session.id);
+    await reserve(id, "pokemon_25", "p1");
+    deliver("p1");
+    expect((await originOf(CARD)).body).toEqual({ origin: { card: CARD, session: id, token: FROG, page } });
   });
 
   it("refuses an address that is not one", async () => {

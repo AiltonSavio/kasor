@@ -54,17 +54,17 @@
     {
       "name": "card-checkout-choose",
       "path": "/dev/screens/card-checkout-choose",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-choose-usdc",
       "path": "/dev/screens/card-checkout-choose-usdc",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-selling",
       "path": "/dev/screens/card-checkout-selling",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-sold-quote",
@@ -79,7 +79,7 @@
     {
       "name": "card-checkout-kept",
       "path": "/dev/screens/card-checkout-kept",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-done",

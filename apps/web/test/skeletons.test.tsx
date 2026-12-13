@@ -156,7 +156,7 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     expect(html.match(/class="yours-row"/g)).toHaveLength(3);
   });
 
-  it("a Card: the slab on its floor with the back arrow, the head, the tiles, the tiers and the action bar", () => {
+  it("a Card: the slab on its floor with the back arrow and the name under it, the Buyback Price and its sale rows, the facts and the tiers", () => {
     const html = renderToStaticMarkup(<CardScreenSkeleton label="Opening your Card" />);
     const c = classes(html);
     for (const name of [
@@ -164,13 +164,18 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
       "card-page-slab",
       "floor",
       "glow-slab",
+      "owned-side",
       "owned-head",
       "card-title",
-      "stat-row",
+      "owned-sale",
+      "owned-sale-head",
+      "sale-row",
+      "owned-facts",
     ]) {
       expect(c).toContain(name);
     }
-    for (const name of ["owned-section", "tier-tile", "window-tile", "action-bar"]) expect(c).toContain(name);
+    for (const name of ["owned-section", "tier-tile"]) expect(c).toContain(name);
+    for (const name of ["action-bar", "window-tile", "stat-row"]) expect(c).not.toContain(name);
     expect(html).toContain('aria-label="Back to Your Cards"');
   });
 

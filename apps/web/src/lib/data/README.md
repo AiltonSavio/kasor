@@ -24,7 +24,8 @@ stays a plain async function so the server and tests can call it too.
   a Pack comparison `["token", mint, "compare", code, price, aboveUsdc]`, and one token checkout
   `["token-checkout", id]`.
 - A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback" | "origin"]` (`"origin"`:
-  the checkout it was bought through, for any viewer); several Cards' offers in one request are
+  the checkout it was bought through, for any viewer: the ribbon and the Card's screen, which decides Borrow by
+  `lendingOn`); several Cards' offers in one request are
   `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
   "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`, `"pm-holdings"`,

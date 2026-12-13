@@ -31,7 +31,14 @@ const buttons = (html: string) =>
   [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1]?.replace(/<[^>]+>/g, "").trim());
 
 describe("right after a rip the Card offers three choices", () => {
-  const props = { reveal, canAct: true, onSell: () => {}, onBorrow: () => {}, onKeep: () => {} };
+  const props = {
+    reveal,
+    canAct: true,
+    lending: { borrow: true, ripAgain: true },
+    onSell: () => {},
+    onBorrow: () => {},
+    onKeep: () => {},
+  };
 
   it("Keep, Sell and Borrow", () => {
     const labels = buttons(renderToStaticMarkup(withData(<OwnedScreen {...props} justRipped />)));
@@ -122,7 +129,16 @@ it("keeps all three Reveal facts on the landed Card, even without a Set", () => 
     ],
   }));
   const html = renderToStaticMarkup(
-    withData(<OwnedScreen reveal={reveal} justRipped canAct onSell={() => {}} />, client),
+    withData(
+      <OwnedScreen
+        reveal={reveal}
+        justRipped
+        canAct
+        lending={{ borrow: true, ripAgain: true }}
+        onSell={() => {}}
+      />,
+      client,
+    ),
   );
   expect(html).toContain("2026");
   expect(html).toContain("Gem MT 10");
