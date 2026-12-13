@@ -187,6 +187,11 @@
       "waitFor": ".checkout-body"
     },
     {
+      "name": "token-seal",
+      "path": "/dev/token-seal",
+      "waitFor": "[data-logo='transparent'] svg image"
+    },
+    {
       "name": "token-checkout-pay",
       "path": "/dev/token-checkout/pay",
       "waitFor": ".tc"

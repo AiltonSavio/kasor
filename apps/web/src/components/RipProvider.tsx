@@ -80,6 +80,7 @@ type BeginOptions = {
   /** The Destination token the Pack is ripped for: the ribbon carries its price. None prints Kasor's wordmark. */
   destination?: string;
   sealPath?: string;
+  sealImage?: string;
   pouchArt?: string;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
@@ -109,6 +110,7 @@ export type Active = {
   session?: string;
   destination?: string;
   sealPath?: string;
+  sealImage?: string;
   pouchArt?: string;
 };
 
@@ -135,6 +137,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
       destination: options.destination,
       pouchArt: options.pouchArt,
       sealPath: options.sealPath,
+      sealImage: options.sealImage,
     });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     /** Moves the rip on; the first stage past payment opens the scene from where the pack stands now. */
