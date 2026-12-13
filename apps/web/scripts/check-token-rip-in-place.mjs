@@ -1,10 +1,11 @@
-// BASE_URL=<local devnet server with CHECKOUT_DB_FILE> node scripts/check-token-rip-in-place.mjs
+// BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> node scripts/check-token-rip-in-place.mjs
 // One fresh demo wallet rips twice from the token page itself: Keep, then Sell. Prints every signature.
 import assert from "node:assert/strict";
 import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
 const { origin, hostname } = new URL(process.env.BASE_URL);
-assert(["localhost", "127.0.0.1"].includes(hostname));
+// It spends devnet funds: never the judges' site.
+assert(["localhost", "127.0.0.1", "beta.kasor.app"].includes(hostname), `Not a test server: ${hostname}`);
 const get = async (path) => {
   const response = await fetch(origin + path);
   assert(response.ok, `${path}: ${response.status}`);
