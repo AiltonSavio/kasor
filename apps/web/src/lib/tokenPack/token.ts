@@ -10,6 +10,9 @@ export type TokenIdentity = {
   decimals: number;
 };
 
+/** What a token is called and looks like: all its page shows of it when it has no price. */
+export type TokenNames = Pick<TokenIdentity, "mint" | "name" | "symbol" | "image">;
+
 /** Whether a Pack can be opened for a destination token, as `packEligibility` on the server judges it. */
 export type Eligibility = "available" | "limited" | "unavailable";
 

@@ -158,6 +158,11 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the copy-address icon in the modal's head, icon-only like the close cross",
   },
+  "components/PackFilterEmpty.tsx filter-empty-choice": {
+    count: 1,
+    reason:
+      "a filter card holding the Pack's pouch, franchise and price, like a row, not a button of the family",
+  },
   "components/checkout/CheckoutView.tsx checkout-close": {
     count: 1,
     reason: "the checkout window's icon-only close cross, in the app's colours",

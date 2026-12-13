@@ -10,20 +10,21 @@ import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { useTokenSplit } from "@/lib/data/splits";
-import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
+import { canRetryTokenRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, formatPrice, type Pack } from "@/lib/packs";
-import { splitPackPath, tokenCheckoutPath } from "@/lib/routes";
+import { HOME, splitPackPath, tokenCheckoutPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
-import type { TokenIdentity } from "@/lib/tokenPack/token";
+import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { PackArt } from "../PackArt";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackFacts } from "../PackFacts";
+import { PackFilterEmpty } from "../PackFilterEmpty";
 import { PackScreenShell } from "../PackScreenShell";
 import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
@@ -35,7 +36,6 @@ import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
 import { PriceFilter, ShareToken } from "./TokenPacksView";
-import { TokenReadProblem } from "./TokenScreens";
 import { useHeldElsewhere } from "./useHeldElsewhere";
 import { usePouch } from "./usePouch";
 import { useTokenCheckout } from "./useTokenCheckout";
@@ -66,7 +66,7 @@ export function MintStore({ mint }: { mint: string }) {
       <SiteHeader />
       <main className="tk-stage">
         {problem && (!read.data || !canRetryTokenRead(problem)) ? (
-          <TokenReadProblem mint={mint} error={problem} onRetry={() => void read.refetch()} />
+          <TokenUnavailable mint={mint} error={problem} onRetry={() => void read.refetch()} />
         ) : !read.data || (design.isPending && design.errorUpdateCount === 0) ? (
           <TokenPacksSkeleton label="Reading token" header pack={onePack} />
         ) : (
@@ -136,7 +136,7 @@ function MintLogo({ image }: { image?: string }) {
   );
 }
 
-function MintHeader({ token }: { token: TokenIdentity }) {
+function MintHeader({ token }: { token: TokenNames }) {
   const { mint, name, symbol, image } = token;
   const [copied, setCopied] = useState(false);
   return (
@@ -189,6 +189,65 @@ function MintHeader({ token }: { token: TokenIdentity }) {
         <ShareToken url={window.location.origin + mintPath(mint)} />
       </div>
     </section>
+  );
+}
+
+/**
+ * A token Kasor opens no Packs for (no price, unknown, unreadable): its header stays as on a working page, with the
+ * reason and Find another token under it.
+ */
+function TokenUnavailable({ mint, error, onRetry }: { mint: string; error: unknown; onRetry: () => void }) {
+  const refusal = error instanceof TokenReadError ? error : undefined;
+  const unknown = refusal?.code === "UNKNOWN_TOKEN" || refusal?.code === "INVALID_MINT";
+  const name = unknown ? "Unknown token" : shortAddress(mint);
+  const token = refusal?.token ?? { mint, name, symbol: name };
+  return (
+    <>
+      <MintHeader token={token} />
+      <section className="mint-unavailable" data-reason={unknown ? "unknown" : "unpriced"} aria-live="polite">
+        <span className="mint-unavailable-mark">
+          {unknown ? (
+            <svg className="mint-unavailable-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" strokeWidth="1.6" />
+              <path
+                d="M7.5 10.5h6M15.5 15.5 20 20"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
+          ) : (
+            <svg className="mint-unavailable-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M2 12h5l2.5-5 4 10 2.5-5H22"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+        </span>
+        <h2>
+          {unknown
+            ? "Token not found"
+            : refusal?.code === "NO_PRICE"
+              ? "No price available"
+              : "Can't read this token"}
+        </h2>
+        <p>
+          {error instanceof TokenReadError ? error.message : "This token can't be read right now. Try again."}
+        </p>
+        <Button variant="primary" href={HOME}>
+          Find another token
+        </Button>
+        {canRetryTokenRead(error) && (
+          <Button variant="quiet" size="text" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -400,7 +459,18 @@ function Shelf({
           <WhatsInside pack={pack} />
         </>
       ) : (
-        <p role="status">No Packs match these filters.</p>
+        <PackFilterEmpty
+          catalogue={packs}
+          chip={chip}
+          price={price}
+          sealPath={draft ? undefined : sealPath}
+          sealImage={draft ? undefined : sealImage}
+          onFilter={(to) => {
+            setChip(to.chip);
+            setPrice(to.price);
+            choose(to.pack?.code);
+          }}
+        />
       )}
     </>
   );

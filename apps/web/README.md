@@ -260,9 +260,18 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
   The payment step checks eligibility again.
 
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
-lacks a usable price or decimals. The three share one limit of 30 requests per minute from one address across
+lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
+identity's `NO_PRICE` carries the token's name, ticker and logo as `token`. The three share one limit of 30 requests per minute from one address across
 instances through `sharedLimiter`. The browser preserves the exact case of pasted mints, retries a cold catalogue
 and stops showing eligible rows on the older verdict screen when checks expire or a refresh fails.
+
+**When the page opens no Pack.** A token without a price, an unknown address or a failed read keeps the token's
+header (mark, name, mint; "Unknown token" under a plain mark when CoinGecko lists none), with the reason and Find
+another token under it. A chip and price that match no Pack say what is missing and offer the nearest filters that
+show one (`nearestChoices` in `src/lib/packFilter.ts`: the chip at its closest price, the price in the first other
+franchise that has it) and See all Packs. Fixtures: `/dev/token-page/<no-price|unknown|empty-filter>`
+(`ui-baseline --only '^token-page-'` for phones; `BASE_URL=<server> [SHOT_DIR=<folder>] node
+scripts/check-token-unavailable.mjs` also holds 1440x900 and presses each choice).
 
 **How a pair is judged**, the first rule that fails deciding:
 

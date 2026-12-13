@@ -2,7 +2,7 @@
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { NETWORK } from "../config";
-import type { FindReport, TokenIdentity, TokenPacksReport } from "../tokenPack/token";
+import type { FindReport, TokenIdentity, TokenNames, TokenPacksReport } from "../tokenPack/token";
 import { SHOWN_FOR } from "./client";
 
 /** The server's refusal, in its own words: `code` says whether to retry (`PRICES_UNAVAILABLE`, `TOO_MANY`) or not. */
@@ -11,6 +11,8 @@ export class TokenReadError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** What the token is called, when the server knows it but refuses it (`NO_PRICE`). */
+    readonly token?: TokenNames,
   ) {
     super(message);
   }
@@ -18,12 +20,13 @@ export class TokenReadError extends Error {
 
 async function read<T>(url: string): Promise<T> {
   const res = await fetch(url);
-  const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+  const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string; token?: TokenNames };
   if (!res.ok)
     throw new TokenReadError(
       res.status,
       body.code ?? "FAILED",
       body.error ?? "This can't be read right now. Try again.",
+      body.token,
     );
   return body as T;
 }

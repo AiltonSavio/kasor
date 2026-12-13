@@ -9,12 +9,13 @@ import type {
   FoundToken,
   PackEligibility,
   TokenIdentity,
+  TokenNames,
   TokenPacksReport,
 } from "@/lib/tokenPack/token";
 import { swapsOn } from "@/lib/tokenSwap";
 import { isEstablished, type SafetyCheck, WSOL_MINT } from "@/lib/tokenVerdict";
 import type { Catalogue } from "../catalogueStore";
-import { type CoinGecko, CoinGeckoUnavailable } from "../coingecko";
+import { type CoinGecko, CoinGeckoUnavailable, type Listing } from "../coingecko";
 import { stockIsCurrent } from "../packSplit/pricing";
 import type { StockSource } from "../stockSource";
 import {
@@ -64,18 +65,20 @@ export async function readIdentity(
   return (await readFacts(mint, deps))?.identity;
 }
 
+/** A token's name and ticker as its page shows them: its short mint when CoinGecko gives no ticker. */
+export function tokenNames(mint: string, listing: Listing): TokenNames {
+  const symbol = listing.symbol || (mint === WSOL_MINT ? "SOL" : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
+  return { mint, name: listing.name || symbol, symbol, ...(listing.image ? { image: listing.image } : {}) };
+}
+
 async function readFacts(mint: string, deps: Pick<TokenPackDeps, "coingecko">) {
   const read = await deps.coingecko.market(mint);
   if (!read) return undefined;
   const { market, readAt } = read;
   if (market.decimals === undefined) throw new CoinGeckoUnavailable();
-  const symbol = market.symbol || (mint === WSOL_MINT ? "SOL" : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
   const identity: TokenIdentity = {
     network: "mainnet",
-    mint,
-    name: market.name || symbol,
-    symbol,
-    ...(market.image ? { image: market.image } : {}),
+    ...tokenNames(mint, market),
     decimals: market.decimals,
   };
   return { identity, market, readAt };

@@ -172,6 +172,21 @@
       "waitFor": ".creator-entry"
     },
     {
+      "name": "token-page-no-price",
+      "path": "/dev/token-page/no-price",
+      "waitFor": ".mint-unavailable"
+    },
+    {
+      "name": "token-page-unknown",
+      "path": "/dev/token-page/unknown",
+      "waitFor": ".mint-unavailable"
+    },
+    {
+      "name": "token-page-empty-filter",
+      "path": "/dev/token-page/empty-filter",
+      "waitFor": ".filter-empty-choice"
+    },
+    {
       "name": "token-checkout-pay",
       "path": "/dev/token-checkout/pay",
       "waitFor": ".tc"

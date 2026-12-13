@@ -72,6 +72,33 @@ describe("GET /api/tokens/<mint>", () => {
     }
   });
 
+  it("names the unpriced token on its page: its name, ticker and logo come with the refusal", async () => {
+    const image = "https://coin-images.coingecko.com/coins/images/1/small/frog.png";
+    const { handlers } = api({
+      fetch: async () =>
+        Response.json({
+          data: [
+            {
+              attributes: {
+                address: MINTS.mihao,
+                name: "Moonfrog",
+                symbol: "FROG",
+                image_url: image,
+                decimals: 6,
+                price_usd: null,
+              },
+            },
+          ],
+        }),
+    });
+    const res = await handlers.identity(get(`/api/tokens/${MINTS.mihao}`), MINTS.mihao);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      code: "NO_PRICE",
+      token: { mint: MINTS.mihao, name: "Moonfrog", symbol: "FROG", image },
+    });
+  });
+
   it("answers 400 INVALID_MINT for words that are no Solana address, asking CoinGecko nothing", async () => {
     const { handlers, fake } = api();
     const res = await handlers.identity(get("/api/tokens/FROG"), "FROG");

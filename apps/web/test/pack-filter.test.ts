@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CategoryGlyph, GLYPH_IDS } from "../src/components/CategoryGlyph";
-import { chipFromQuery, chipsFor, filterPacks, indexAfterChip } from "../src/lib/packFilter";
+import { chipFromQuery, chipsFor, filterPacks, indexAfterChip, nearestChoices } from "../src/lib/packFilter";
 import { CATEGORIES, candidates, MIXED, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/machines-devnet-2026-11-22.json";
 
@@ -83,5 +83,44 @@ describe("every category has its own glyph", () => {
   it("one per chip id in the table, and an unknown one still draws (a plain card)", () => {
     for (const c of [...CATEGORIES, MIXED]) expect(GLYPH_IDS).toContain(c.chip);
     expect(CategoryGlyph({ id: "widgets" })).toBeTruthy();
+  });
+});
+
+describe("the nearest choices when a filter shows no Pack", () => {
+  const catalogue = candidates(parseMachines(machines));
+  const asked = (chip: string, price?: number) =>
+    nearestChoices(catalogue, chip, price).map((c) => `${c.chip} ${c.price ?? "any"} ${c.pack.code}`);
+
+  it("Riftbound at $2,500: Riftbound at its closest price, then $2,500 in the first franchise that has it", () => {
+    expect(asked("riftbound", 2500)).toEqual([
+      "riftbound 1000 eiriftbound_1000",
+      "pokemon 2500 eipokemon_2500",
+    ]);
+  });
+
+  it("closest price below as well as above: Riftbound at $25 offers $50, and One Piece's $25 Pack", () => {
+    expect(asked("riftbound", 25)).toEqual(["riftbound 50 eiriftbound_50", "onepiece 25 eionepiece_25"]);
+  });
+
+  it("a price no Pack has any more, with every franchise: the closest price that has one", () => {
+    expect(asked("all", 5000)).toEqual(["all 2500 eipokemon_2500"]);
+  });
+
+  it("a franchise with no Pack at all and no price: nothing to offer but every Pack", () => {
+    expect(asked("mixed")).toEqual([]);
+    expect(asked("mixed", 1000)).toEqual(["pokemon 1000 pokemon_1000"]);
+  });
+
+  it("each choice shows Packs when applied", () => {
+    for (const [chip, price] of [
+      ["riftbound", 2500],
+      ["riftbound", 25],
+      ["all", 5000],
+      ["mixed", 1000],
+    ] as const)
+      for (const c of nearestChoices(catalogue, chip, price))
+        expect(
+          filterPacks(catalogue, c.chip).filter((p) => c.price === undefined || p.price === c.price),
+        ).toContainEqual(c.pack);
   });
 });
