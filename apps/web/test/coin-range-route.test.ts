@@ -231,6 +231,13 @@ describe("GET /api/coins/trending", () => {
     ]);
   });
 
+  it("carries each trending pool's 24 hour price change", async () => {
+    const res = await routes().trending(request("/api/coins/trending"));
+    const body = (await res.json()) as { coins: { symbol: string; change24h?: number }[] };
+    expect(body.coins[0]).toMatchObject({ symbol: "Punch", change24h: 575.223 });
+    expect(body.coins.every((c) => typeof c.change24h === "number")).toBe(true);
+  });
+
   it("never reads a coin whose trending pool is younger than three days and a few hours", async () => {
     const r = routes();
     await r.trending(request("/api/coins/trending"));

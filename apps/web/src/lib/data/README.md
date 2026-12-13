@@ -7,7 +7,8 @@ does, and names the read to use.
 ## Where a read is defined
 
 One file per subject in this folder (`packs.ts`, `packPages.ts`, `markets.ts`, `splits.ts`, `positions.ts`,
-`cards.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `packOrPump.ts`, `coinRange.ts`, `tokenPacks.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
+`cards.ts`, `limits.ts`, `wallet.ts`, `purchases.ts`, `packOrPump.ts`, `coinRange.ts`, `tokenPacks.ts`,
+`tokenTicker.ts`, `ribbon.ts`). Each read is a `queryOptions` (or `infiniteQueryOptions`)
 factory named `<thing>Read`, holding its key, its fetch and its lifetime. A hook beside it (`use<Thing>`) gives
 screens the shape they draw; a screen with other needs calls `useQuery(<thing>Read(...))` itself. The fetch function
 stays a plain async function so the server and tests can call it too.
@@ -18,11 +19,13 @@ stays a plain async function so the server and tests can call it too.
   `["split-prices", code]`, `["splits", code, "filling"]`, `["split", address]`, `["markets"]`, `["market", address]`
   and its `["market", address, "history"]` (so invalidating a market refreshes its history), `["world-markets"]`,
   `["world-results", ...ids]`, `["loan-limits"]`, `["pack-or-pump"]`, `["coins", "trending"]`, one coin's
-  `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]` and the tokens found by name
-  `["token-find", words]` (case preserved for pasted mints), a Pack comparison
-  `["token", mint, "compare", code, price, aboveUsdc]`, and one token checkout `["token-checkout", id]`.
-- A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback"]`; several Cards' offers in
-  one request are `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
+  `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
+  `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
+  a Pack comparison `["token", mint, "compare", code, price, aboveUsdc]`, and one token checkout
+  `["token-checkout", id]`.
+- A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback" | "origin"]` (`"origin"`:
+  the checkout it was bought through, for any viewer); several Cards' offers in one request are
+  `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
   "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`, `"pm-holdings"`,
   `"pm-position", market, side`, `"token-checkouts"` (the unfinished token checkouts Your Cards lists) and

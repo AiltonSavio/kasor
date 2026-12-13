@@ -40,7 +40,7 @@ export function RevealScreen({
 
   return (
     <main className="screen">
-      <Stage badge={<Badge label="Buyback Price" amount={price} />}>
+      <Stage card={reveal.card.address} badge={<Badge label="Buyback Price" amount={price} />}>
         <CardImage card={reveal.card.address} url={reveal.card.imageUrl} name={reveal.card.name} />
       </Stage>
       <div className="below">

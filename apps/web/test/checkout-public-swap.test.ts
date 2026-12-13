@@ -106,6 +106,7 @@ const routesWith = (options: { swaps?: CheckoutSwaps; file?: string; network?: "
     now: () => w.time,
     newId: () => (++w.ids).toString(16).padStart(32, "0"),
     purchaseOf: async (id) => w.purchases.get(id),
+    purchaseWithCard: async () => undefined,
     readSale: async (signature) => w.sales.get(signature),
     readSwap: async (signature) => w.swaps.get(signature),
     depositQuote: () => undefined,

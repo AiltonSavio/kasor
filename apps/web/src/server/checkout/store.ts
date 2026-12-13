@@ -496,6 +496,15 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         "ended IS NULL",
       );
     },
+    /** The token checkout a Purchase was paid through, whatever became of it: where its Card's token page is read. */
+    publicOfPurchase(purchaseId: string): PublicSession | undefined {
+      return list(
+        `SELECT s.* FROM session_purchases p JOIN sessions s ON p.session = s.id
+         WHERE p.purchase_id = ? AND s.kind = 'public' AND s.network = ?`,
+        purchaseId,
+        network,
+      )[0] as PublicSession | undefined;
+    },
     /** Every Purchase a session has held, oldest first: a replaced one that was paid after all still belongs to it. */
     purchasesOf(session: string): string[] {
       return (

@@ -78,6 +78,8 @@ const depsOf = (): Parameters<typeof createCheckoutRoutes>[0] => ({
   now: () => w.now,
   newId: () => (++w.ids).toString(16).padStart(32, "0"),
   purchaseOf: async (id) => w.purchases.get(id),
+  purchaseWithCard: async (card) =>
+    [...w.purchases].reverse().find(([, p]) => p.delivered && p.card?.address === card)?.[0],
   readSale: async (signature) => w.sales.get(signature),
   readSwap: async () => undefined,
   depositQuote: () => undefined,
@@ -226,6 +228,7 @@ describe("Ana opens a checkout for a token, with no App", () => {
       now: () => w.now,
       newId: () => "e".repeat(32),
       purchaseOf: async () => undefined,
+      purchaseWithCard: async () => undefined,
       readSale: async () => undefined,
       readSwap: async () => undefined,
       depositQuote: () => undefined,
@@ -526,6 +529,49 @@ describe("after the reveal", () => {
         ).body.code,
         path,
       ).toBe("NOT_FOUND");
+  });
+});
+
+describe("a Card remembers the token page it was bought through", () => {
+  const originOf = async (card: string) => call("GET", `/api/checkout/cards/${card}`);
+  const deliver = (id: string, over: Partial<CheckoutPurchase> = {}) =>
+    w.purchases.set(
+      id,
+      purchase({ payment: "paid", hold: "used", signature: id, card: delivered, delivered: true, ...over }),
+    );
+
+  it("names FROG and the checkout for Ana's Card from a FROG checkout, to anyone who asks", async () => {
+    const opened = await openFor(FROG);
+    await reserve(opened.id, "pokemon_25", "p1");
+    deliver("p1");
+    const reply = await originOf(CARD);
+    expect(reply.status).toBe(200);
+    expect(reply.body).toEqual({ origin: { card: CARD, session: opened.id, token: FROG, page: null } });
+  });
+
+  it("names no token for a USDC checkout, and no checkout for a Card from Kasor's own Packs or one never delivered", async () => {
+    const opened = await openFor(null);
+    await reserve(opened.id, "pokemon_25", "p1");
+    deliver("p1");
+    expect((await originOf(CARD)).body).toEqual({
+      origin: { card: CARD, session: opened.id, token: null, page: null },
+    });
+    expect((await originOf(BEN)).body).toEqual({ origin: null });
+    w.purchases.clear();
+    w.purchases.set("plain", purchase({ card: delivered }));
+    expect((await originOf(CARD)).body).toEqual({ origin: null });
+  });
+
+  it("follows the Card's newest Purchase: sold back and pulled again on the old home, it has no token any more", async () => {
+    const opened = await openFor(FROG);
+    await reserve(opened.id, "pokemon_25", "p1");
+    deliver("p1");
+    deliver("p2", { wallet: BEN });
+    expect((await originOf(CARD)).body).toEqual({ origin: null });
+  });
+
+  it("refuses an address that is not one", async () => {
+    expect((await originOf("not-a-card")).status).toBe(400);
   });
 });
 

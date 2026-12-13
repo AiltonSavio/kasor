@@ -42,6 +42,16 @@
       "path": "/dev/screens/held"
     },
     {
+      "name": "ribbon-token-long",
+      "path": "/dev/screens/ribbon-token-long",
+      "waitFor": ".ring-orbit"
+    },
+    {
+      "name": "ribbon-none",
+      "path": "/dev/screens/ribbon-none",
+      "waitFor": ".ring-orbit"
+    },
+    {
       "name": "card-checkout-choose",
       "path": "/dev/screens/card-checkout-choose",
       "waitFor": ".owned-sale .btn"
@@ -175,6 +185,11 @@
       "name": "checkout-window-packs",
       "path": "/dev/checkout/packs",
       "waitFor": ".checkout-body"
+    },
+    {
+      "name": "token-seal",
+      "path": "/dev/token-seal",
+      "waitFor": "[data-logo='transparent'] svg image"
     },
     {
       "name": "token-checkout-pay",

@@ -93,10 +93,15 @@ function coinOf(mint: string, token: Raw | undefined, fallbackSymbol = ""): Coin
 }
 
 /** A trending coin and when its trending pool opened (0 when CoinGecko does not say). */
-export type TrendingCoin = { coin: Coin; openedSec: number };
+export type TrendingCoin = {
+  coin: Coin;
+  openedSec: number;
+  /** The trending pool's price change over 24 hours, in percent, when CoinGecko states one. */
+  change24h?: number;
+};
 
 /** A coin offered as a chip: measured, with its range, so a tap on it draws at once. */
-export type ChipCoin = Coin & { range: CoinRange & { state: "measured" } };
+export type ChipCoin = Coin & { range: CoinRange & { state: "measured" }; change24h?: number };
 
 /** The fewest hours of prices a coin is measured on: one hold, the holds a range needs, and the hour still open. */
 export const MEASURABLE_AFTER_SEC = (HOLD_HOURS + MIN_HOLDS + 1) * HOUR;
@@ -119,9 +124,12 @@ export function parseTrending(body: unknown): TrendingCoin[] {
     const attributes = obj(pool?.attributes);
     const name = String(attributes?.name ?? "").split(" / ")[0] ?? "";
     const opened = Date.parse(String(attributes?.pool_created_at ?? ""));
+    const stated = obj(attributes?.price_change_percentage)?.h24;
+    const change = stated === undefined || stated === null || stated === "" ? Number.NaN : Number(stated);
     out.push({
       coin: coinOf(mint, tokens.get(mint), name),
       openedSec: Number.isFinite(opened) ? opened / 1000 : 0,
+      ...(Number.isFinite(change) ? { change24h: change } : {}),
     });
   }
   return out;

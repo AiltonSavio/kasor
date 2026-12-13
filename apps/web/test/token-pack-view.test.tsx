@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TokenFindView } from "@/components/tokens/TokenFindView";
 import { TokenPacksView } from "@/components/tokens/TokenPacksView";
+import { changeWords } from "@/lib/ribbon";
 import { tokenBuyPath, tokenPath } from "@/lib/routes";
 import type { FindReport, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, packFilters } from "@/lib/tokenPack/view";
@@ -189,6 +190,13 @@ describe("the Packs for FROG", () => {
 });
 
 describe("finding a token", () => {
+  it("says a day's move with a sign, one decimal under 100% and none above", () => {
+    expect(changeWords(2.44)).toBe("+2.4%");
+    expect(changeWords(-14.16)).toBe("−14.2%");
+    expect(changeWords(575.223)).toBe("+575%");
+    expect(changeWords(0)).toBe("0.0%");
+  });
+
   const REPORT_FOUND: FindReport = {
     query: "bonk",
     tokens: [
@@ -227,7 +235,7 @@ describe("finding a token", () => {
       />,
     );
     expect(text(html)).toContain("Trending on Solana");
-    expect(text(html)).toContain("CoinGecko");
+    expect(html).toContain('alt="CoinGecko API"');
     expect(text(html)).not.toMatch(/most opened|recently customized/i);
     expect(html).toContain(`href="/?token=${FROG}"`);
   });

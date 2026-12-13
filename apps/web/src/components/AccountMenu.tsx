@@ -8,9 +8,7 @@ import {
   menuFocusTarget,
   shortAddress,
 } from "@/lib/accountMenu";
-import { NETWORK } from "@/lib/config";
-import { networkHides } from "@/lib/hidden";
-import { CARDS, POSITIONS } from "@/lib/routes";
+import { CARDS } from "@/lib/routes";
 import { usePresence } from "@/lib/usePresence";
 import { Button } from "./Button";
 import { IntentLink } from "./IntentLink";
@@ -90,11 +88,6 @@ export function AccountMenu({ address, defaultOpen = false }: { address: string;
           <IntentLink href={CARDS} role="menuitem" className="menu-item" onClick={() => close(false)}>
             Your Cards
           </IntentLink>
-          {!networkHides(NETWORK, "predictions") && (
-            <IntentLink href={POSITIONS} role="menuitem" className="menu-item" onClick={() => close(false)}>
-              Your positions
-            </IntentLink>
-          )}
           <button type="button" role="menuitem" className="menu-item" onClick={copy}>
             Copy address
           </button>

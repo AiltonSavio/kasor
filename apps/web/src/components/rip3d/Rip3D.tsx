@@ -14,6 +14,7 @@ import { packFaceUrl } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
+import type { TapeContent } from "@/lib/rip3d/ring";
 import {
   arrivalFrom,
   packPlace,
@@ -70,6 +71,7 @@ export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: Frame
 
 export type Rip3DProps = {
   sealPath?: string;
+  sealImage?: string;
   pouchArt?: string;
   price: number;
   name?: string;
@@ -84,7 +86,7 @@ export type Rip3DProps = {
   stage?: PurchaseStage;
   walletName?: string;
   from?: Rect;
-  getTickerText?: () => string;
+  getRibbon?: () => TapeContent | undefined;
   onHandOver: () => void;
   onDone: () => void;
   reducedMotion?: boolean;
@@ -241,6 +243,7 @@ export function Rip3D(p: Rip3DProps) {
           latest.current.price,
           latest.current.category,
           latest.current.sealPath,
+          latest.current.sealImage,
         );
         if (cancelled) return;
         step("pack face");
@@ -261,7 +264,7 @@ export function Rip3D(p: Rip3DProps) {
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
           getSlabRect: () => latest.current.getSlabRect(),
-          getTickerText: () => latest.current.getTickerText?.() ?? "",
+          getRibbon: () => latest.current.getRibbon?.(),
           font: getComputedStyle(document.body).fontFamily,
           onPhase: (phase) => {
             if (phase === "torn" || phase === "burst" || phase === "done") ripMark(phase);
@@ -617,7 +620,13 @@ export function Rip3D(p: Rip3DProps) {
             style={{ left: place.left, top: floorY + 2, width: place.width }}
             aria-hidden="true"
           >
-            <PackFace sealPath={p.sealPath} src={art} price={p.price} category={p.category} />
+            <PackFace
+              sealPath={p.sealPath}
+              sealImage={p.sealImage}
+              src={art}
+              price={p.price}
+              category={p.category}
+            />
           </div>
         ) : null}
       </div>
@@ -630,6 +639,7 @@ export function Rip3D(p: Rip3DProps) {
           <PackFace
             className={cardReady && mode === "fade" && (!still || opened) ? "rip3d-flat out" : "rip3d-flat"}
             sealPath={p.sealPath}
+            sealImage={p.sealImage}
             src={art}
             price={p.price}
             category={p.category}

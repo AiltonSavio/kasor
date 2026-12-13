@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createLimiter, limitMessage } from "../src/server/limiter";
 
 describe("the limiter", () => {
@@ -12,6 +12,18 @@ describe("the limiter", () => {
     expect(l.hit("a").ok).toBe(true);
     t += 1000;
     expect(l.hit("a")).toEqual({ ok: false, retryAfterSecs: 57 });
+  });
+  it("reads the clock at every hit, so one made before a test sets the time follows that time", () => {
+    const l = createLimiter({ windowMs: 60_000, max: 1 });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(1_000_000);
+      l.hit("a");
+      vi.setSystemTime(1_030_000);
+      expect(l.hit("a")).toEqual({ ok: false, retryAfterSecs: 30 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("counts each key on its own", () => {
     const l = createLimiter({ windowMs: 60_000, max: 1, now: () => 0 });

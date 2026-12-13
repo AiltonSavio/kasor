@@ -129,7 +129,7 @@ export function LoanView({ card, opened }: { card: string; opened?: { then?: Exi
   if (screen.kind === "deposited")
     return (
       <main className="screen">
-        <Stage back badge={<Badge label="Buyback Price" amount={formatUsdc(screen.floor)} />}>
+        <Stage back card={card} badge={<Badge label="Buyback Price" amount={formatUsdc(screen.floor)} />}>
           <CardImage card={card} url={info.imageUrl} name={info.name} />
         </Stage>
         <div className="below center">

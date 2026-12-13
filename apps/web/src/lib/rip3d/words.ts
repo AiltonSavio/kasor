@@ -1,13 +1,13 @@
 import { walletAsks } from "../approval";
 import type { RipStage } from "../flow";
+import { isPaymentStage, type PaymentStage } from "../packPayment";
 
 export type PurchaseStage = RipStage | "delivered";
 
-const PAYMENT_FILL = { reserving: 0.1, paying: 0.2, confirming: 0.4 } as const;
-type PaymentStage = keyof typeof PAYMENT_FILL;
+const PAYMENT_FILL: Record<PaymentStage, number> = { reserving: 0.1, paying: 0.2, confirming: 0.4 };
 
 const inPayment = (stage: PurchaseStage | undefined): stage is PaymentStage =>
-  stage !== undefined && Object.hasOwn(PAYMENT_FILL, stage);
+  stage !== undefined && isPaymentStage(stage);
 
 export const tearableStage = (stage: PurchaseStage | undefined): boolean => !inPayment(stage);
 

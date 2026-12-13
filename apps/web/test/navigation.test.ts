@@ -214,7 +214,14 @@ describe("a fixture screen stands in for a real one", () => {
   });
 
   it("a gallery, a full-screen flow and a real address stand for nothing", () => {
-    for (const path of ["/dev/screens/pouches", "/dev/guide/1", "/dev/rip3d", "/cards", "/"])
+    for (const path of [
+      "/dev/screens/pouches",
+      "/dev/token-seal",
+      "/dev/guide/1",
+      "/dev/rip3d",
+      "/cards",
+      "/",
+    ])
       expect(fixtureStandsFor(path), path).toBeUndefined();
   });
 });
