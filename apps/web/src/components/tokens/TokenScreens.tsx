@@ -5,11 +5,12 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
-import { packTopCardRead } from "@/lib/data/packPages";
+import { packPhotosRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
 import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
 import { mintPath } from "@/lib/tokenPack/mintPath";
+import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
 import type { PackFilter } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
 import { IntentLink } from "../IntentLink";
@@ -48,15 +49,57 @@ function Frame({
 const messageOf = (error: unknown) =>
   error instanceof TokenReadError ? error.message : "This can't be read right now. Try again.";
 
-const SLAB_FRANCHISES = ["pokemon", "onepiece", "basketball", "baseball"];
+/** Which of these pictures the browser has drawn-ready, and whether every one has loaded or failed. */
+function useLoadedImages(urls: readonly string[]): { loaded: string[]; settled: boolean } {
+  const [state, setState] = useState<Record<string, boolean>>({});
+  const key = urls.join(" ");
+  useEffect(() => {
+    let live = true;
+    for (const url of key ? key.split(" ") : []) {
+      const image = new Image();
+      const done = (ok: boolean) => () => {
+        if (live) setState((s) => (url in s ? s : { ...s, [url]: ok }));
+      };
+      image.onload = done(true);
+      image.onerror = done(false);
+      image.src = url;
+    }
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return { loaded: urls.filter((url) => state[url]), settled: urls.every((url) => url in state) };
+}
 
-/** One real Card's photo from a Pack of each franchise, in a fixed order. */
-function useSlabs(active: boolean): string[] {
-  const { packs } = usePackList();
-  const codes = active
-    ? SLAB_FRANCHISES.flatMap((id) => packs?.find((p) => p.category.id === id)?.code ?? [])
+/**
+ * Four photos of real Cards for this visit: a Pack drawn from each of four franchises, then one Card of its first
+ * page. `settled` once every photo is ready to draw, or cannot be had.
+ */
+function useSlabs(active: boolean): { slabs: string[]; settled: boolean } {
+  const [seed] = useState(() => Math.random());
+  const list = usePackList();
+  const codes = active && list.packs ? slabPacks(list.packs, seededRandom(seed)) : [];
+  const reads = useQueries({ queries: codes.map((code) => packPhotosRead(code)) });
+  const read = reads.every((r) => !r.isPending);
+  const photos = read
+    ? slabPhotos(
+        reads.map((r) => r.data ?? []),
+        seededRandom(seed + 0.5),
+      )
     : [];
-  return useQueries({ queries: codes.map((code) => packTopCardRead(code)) }).flatMap((r) => r.data ?? []);
+  const images = useLoadedImages(photos);
+  const listSettled = list.packs !== undefined || list.failed;
+  return { slabs: images.loaded, settled: !active || (listSettled && read && images.settled) };
+}
+
+/** True once `ms` have passed since the screen was drawn. */
+function useWaited(ms: number): boolean {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return waited;
 }
 
 /** Find a token by name, ticker or mint. The words stay in the address (`?q=`), so a search can be shared too. */
@@ -65,31 +108,36 @@ export function TokenFindScreen() {
   const query = useSearchParams().get("q")?.trim() ?? "";
   const trending = useQuery({ ...trendingCoinsRead(), enabled: !query });
   const found = useFoundTokens(query);
-  const slabs = useSlabs(!query);
+  const art = useSlabs(!query);
+  const waited = useWaited(FINDER_WAIT_MS);
+  // The finder shows itself whole: its trends and its Card photos arrive with its title and search, not after them.
+  const ready = Boolean(query) || waited || (!trending.isPending && art.settled);
   return (
     <Frame>
-      <TokenFindView
-        key={query}
-        query={query}
-        trends={trending.data}
-        trendsStale={trending.isRefetchError}
-        slabs={slabs}
-        loading={query ? found.isPending : trending.isPending}
-        report={found.data}
-        error={found.isError ? messageOf(found.error) : undefined}
-        onQuery={(words) => {
-          const next = words.trim();
-          if (isAddress(next)) router.push(mintPath(next));
-          else if (next && next === query) void found.refetch();
-          else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
-        }}
-      />
-      <p className="tk-note tk-manage">
-        Run a token?{" "}
-        <IntentLink className="tk-link" href="/token-pack/preview">
-          Manage its page
-        </IntentLink>
-      </p>
+      <div className="tk-home" data-ready={ready}>
+        <TokenFindView
+          key={query}
+          query={query}
+          trends={trending.data}
+          trendsStale={trending.isRefetchError}
+          slabs={art.slabs}
+          loading={query ? found.isPending : trending.isPending}
+          report={found.data}
+          error={found.isError ? messageOf(found.error) : undefined}
+          onQuery={(words) => {
+            const next = words.trim();
+            if (isAddress(next)) router.push(mintPath(next));
+            else if (next && next === query) void found.refetch();
+            else router.push(next ? `${HOME}?q=${encodeURIComponent(next)}` : HOME);
+          }}
+        />
+        <p className="tk-note tk-manage">
+          Run a token?{" "}
+          <IntentLink className="tk-link" href="/token-pack/preview">
+            Manage its page
+          </IntentLink>
+        </p>
+      </div>
     </Frame>
   );
 }

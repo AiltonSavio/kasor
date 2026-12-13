@@ -113,6 +113,55 @@ try {
     console.log("PASS discovery", width, height);
     await close();
   }
+  {
+    // The finder arrives whole: hidden while its trends are still on the way, then title, strip and Card photos at once,
+    // and each visit draws other Cards.
+    const { send, js, waitFor, close } = await openTab(browser.cdpUrl, "about:blank");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, mobile: false, deviceScaleFactor: 1 });
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `
+      const realFetch = window.fetch;
+      const franchises = ["pokemon","onepiece","baseball","basketball","football","riftbound"];
+      const photo = (code, n) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="100"><title>' + code + n + '</title><rect width="60" height="100" fill="teal"/></svg>');
+      window.fetch = async (url, options) => {
+        if (url === "/api/packs") return Response.json({packs: franchises.map((id, order) => ({
+          code:id+"_25",name:id,price:25,isPublic:true,buybackPct:85,
+          category:{id,chip:id,label:id,order},
+          tiers:[{key:"common",odds:1,from:13,to:30,stock:10}]
+        }))});
+        const cards = /^\\/api\\/packs\\/([a-z]+_25)\\?view=cards$/.exec(url);
+        if (cards) return Response.json({items:[1,2,3,4,5,6].map((n) => ({address:cards[1]+n,name:"Card",image:photo(cards[1],n)}))});
+        if (url === "/api/coins/trending") {
+          await new Promise((r) => setTimeout(r, 1200));
+          const coin = {mint:"${mints[0]}",symbol:"EX",name:"Example"};
+          return Response.json({coins:[{...coin,change24h:-3.21,range:{state:"measured",coin}}]});
+        }
+        return realFetch(url,options);
+      };
+    `,
+    });
+    const seen = new Set();
+    for (let visit = 0; visit < 6; visit++) {
+      await send("Page.navigate", { url: base + "/" });
+      assert(await waitFor('!!document.querySelector(".tk-home")', 45000), "the finder never drew");
+      const held = await js(
+        `(() => { const home = document.querySelector(".tk-home"); return { ready: home.dataset.ready, opacity: getComputedStyle(home).opacity, strip: !!document.querySelector(".tk-strip") }; })()`,
+      );
+      assert.deepEqual(held, { ready: "false", opacity: "0", strip: false }, "the finder showed before its trends");
+      assert(await waitFor('document.querySelector(".tk-home").dataset.ready === "true"', 10000));
+      const shown = await js(
+        `(() => ({ strip: document.querySelector(".tk-strip")?.innerText ?? "", slabs: [...document.querySelectorAll(".tk-slab")].map((i) => i.complete && i.naturalWidth > 0 ? i.src : "not loaded") }))()`,
+      );
+      assert.match(shown.strip, /EX\s*−3\.2%/);
+      assert.equal(shown.slabs.length, 4, JSON.stringify(shown.slabs));
+      assert(!shown.slabs.includes("not loaded"), "a Card photo was shown before it had loaded");
+      assert.equal(new Set(shown.slabs).size, 4);
+      seen.add(shown.slabs.join());
+    }
+    assert(seen.size >= 4, `six visits drew only ${seen.size} different sets of Cards`);
+    console.log("PASS the finder arrives whole and draws other Cards each visit", seen.size, "of 6");
+    await close();
+  }
 } finally {
   await browser.stop();
 }

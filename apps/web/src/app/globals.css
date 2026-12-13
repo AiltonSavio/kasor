@@ -13132,6 +13132,24 @@ html[data-hide~="predictions"] .home-markets {
   gap: 8px;
 }
 
+.tk-home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  transition: opacity 0.24s ease-out;
+}
+
+.tk-home[data-ready="false"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-home {
+    transition: none;
+  }
+}
+
 .tk-strip {
   display: flex;
   align-items: center;
