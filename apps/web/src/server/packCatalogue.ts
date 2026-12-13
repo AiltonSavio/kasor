@@ -5,6 +5,7 @@ import {
   type CatalogueKeeper,
   catalogueKeeper,
   readCatalogue,
+  readFreshCatalogue,
 } from "./catalogueStore";
 import { publicCatalogue } from "./host";
 import { evaluatePacks } from "./packs";
@@ -47,6 +48,11 @@ const shared = (): CatalogueKeeper | undefined =>
 
 export async function catalogue() {
   return readCatalogue(shared() ?? local, buildCatalogue, after);
+}
+
+/** The list for a read that judges on it: one older than `maxAgeMs` is rebuilt inside the request. */
+export async function freshCatalogue(maxAgeMs: number) {
+  return readFreshCatalogue(shared() ?? local, buildCatalogue, after, { maxAgeMs });
 }
 
 export function packListResponse() {

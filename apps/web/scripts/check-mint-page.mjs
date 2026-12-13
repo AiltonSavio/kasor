@@ -1,5 +1,7 @@
 // Local fixture journey. No creator, wallet or transaction endpoint.
 import assert from "node:assert/strict";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { address, createKeyPairSignerFromPrivateKeyBytes, getAddressEncoder } from "@solana/kit";
 import { openTab, startChromium } from "./cdp.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3198";
@@ -315,45 +317,98 @@ try {
   browser.stop();
 }
 
-// Rip in place with a throwaway demo wallet that holds no USDC: the checkout opens on the first Rip, so its session is
-// in the address before any approval. The payment is refused, nothing is signed, and a reload while paid resumes.
+// Rip in place with a throwaway demo wallet. With no USDC the button says what it is short by and opens nothing. With
+// USDC (its balance answered by this script, never funded on chain) the checkout opens on the first Rip, so its session
+// is in the address before any approval; the reservation is refused, nothing is signed, and a reload while paid resumes.
 async function ripInPlace() {
   const third = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
-  const seed = JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))));
+  const seedBytes = crypto.getRandomValues(new Uint8Array(32));
+  const seed = JSON.stringify(Array.from(seedBytes));
+  const owner = (await createKeyPairSignerFromPrivateKeyBytes(seedBytes)).address;
+  const devnetUsdc = address("Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
+  const [usdcAccount] = await findAssociatedTokenPda({ owner, mint: devnetUsdc, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+  /** The wallet's USDC account as the RPC answers it, holding `amount` base units. */
+  const usdcAccountData = (amount) => {
+    const data = new Uint8Array(165);
+    data.set(getAddressEncoder().encode(devnetUsdc), 0);
+    data.set(getAddressEncoder().encode(owner), 32);
+    new DataView(data.buffer).setBigUint64(64, amount, true);
+    data[108] = 1;
+    return Buffer.from(data).toString("base64");
+  };
   const sessions = new Map();
   const opened = [];
   const identity = { mint: third, network: "mainnet", symbol: "TEST", name: "Third", decimals: 6 };
+  const STALE = "Kasor can't read the Packs' stock right now, so none can be opened.";
   const answer = (send, requestId, body, status = 200) =>
     send("Fetch.fulfillRequest", {
       requestId,
       responseCode: status,
-      responseHeaders: [{ name: "content-type", value: "application/json" }],
+      // The RPC answer goes to another origin when the page reads devnet straight.
+      responseHeaders: [
+        { name: "content-type", value: "application/json" },
+        { name: "access-control-allow-origin", value: "*" },
+      ],
       body: Buffer.from(JSON.stringify(body ?? {})).toString("base64"),
     }).catch(() => undefined);
-  const tabWithWallet = async (url) => {
+  /**
+   * A phone-sized tab with the demo wallet. `usdc` is what its USDC account holds; `staleFirst` makes the first read of
+   * the token's Packs refuse every Pack as beta did after a quiet minute, and the reads after it clear.
+   */
+  const tabWithWallet = async (url, { usdc = 0n, staleFirst = false } = {}) => {
     const tab = await openTab(browser.cdpUrl, "about:blank");
     const { send, on } = tab;
+    let reports = 0;
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
     await send("Page.addScriptToEvaluateOnNewDocument", {
       source: `localStorage.setItem("kasor:wallet", "demo"); localStorage.setItem("kasor:demo-wallet", '${seed}');`,
     });
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
+    // The page reads the chain through Kasor's proxy or straight from devnet's RPC, as the build is set.
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }, { urlPattern: "*api.devnet.solana.com*" }] });
     on(({ method, params }) => {
       if (method !== "Fetch.requestPaused") return;
       const { requestId, request } = params;
       const url = new URL(request.url);
       const path = url.pathname;
-      // The throwaway wallet's balances are read from devnet itself: it holds no USDC.
-      if (path === "/api/rpc") return send("Fetch.continueRequest", { requestId }).catch(() => undefined);
+      if (path === "/api/rpc" || url.host === "api.devnet.solana.com") {
+        const call = request.postData ? JSON.parse(request.postData) : undefined;
+        if (usdc > 0n && call?.method === "getAccountInfo" && call.params?.[0] === usdcAccount)
+          return answer(send, requestId, {
+            jsonrpc: "2.0",
+            id: call.id,
+            result: {
+              context: { slot: 1 },
+              value: {
+                data: [usdcAccountData(usdc), "base64"],
+                executable: false,
+                lamports: 2039280,
+                owner: TOKEN_PROGRAM_ADDRESS,
+                rentEpoch: 0,
+                space: 165,
+              },
+            },
+          });
+        // Every other read goes to devnet itself: the throwaway wallet holds nothing there.
+        return send("Fetch.continueRequest", { requestId }).catch(() => undefined);
+      }
       if (path === "/api/packs") return answer(send, requestId, { packs });
       if (path === "/api/tokens/" + third) return answer(send, requestId, identity);
-      if (path === "/api/tokens/" + third + "/packs")
+      if (path === "/api/tokens/" + third + "/packs") {
+        const stale = staleFirst && reports++ === 0;
         return answer(send, requestId, {
           token: identity,
           checkedAt: Date.now(),
           swapsLive: false,
-          packs: packs.map((p) => ({ ...p, franchise: "Pokémon", eligibility: { state: "available", reason: "" } })),
+          ...(stale ? { problem: STALE } : {}),
+          packs: packs.map((p) => ({
+            ...p,
+            franchise: "Pokémon",
+            eligibility: stale ? { state: "unavailable", reason: STALE } : { state: "available", reason: "" },
+          })),
         });
+      }
+      // The reservation is refused, so no payment is ever built or signed.
+      if (path === "/api/cc/generatePack") return answer(send, requestId, { code: "PRICE_CHANGED" }, 409);
       if (path === "/api/checkout/sessions" && request.method === "POST") {
         const { wallet } = JSON.parse(request.postData);
         const id = crypto.randomUUID().replaceAll("-", "");
@@ -379,23 +434,41 @@ async function ripInPlace() {
     return tab;
   };
   const query = (tab) => tab.js("Object.fromEntries(new URLSearchParams(location.search))");
+  const funded = { usdc: 100_000_000n };
   // The remembered demo wallet reconnects after the page draws: until then Rip opens Connect.
-  const ready = 'document.querySelector("header")?.innerText.includes("…") && document.querySelector("main button.rip")?.innerText.includes("Rip · $25")';
+  const connected = 'document.querySelector("header")?.innerText.includes("…")';
+  const ready = connected + ' && document.querySelector("main button.rip")?.innerText.includes("Rip · $25")';
   const shelf = "/?token=" + third + "&pack=pokemon_25";
-  const a = await tabWithWallet(shelf);
+
+  // Ben's case on devnet: short of the price, Rip says by how much, is off, and opens nothing.
+  const short = await tabWithWallet("/?token=" + third + "&pack=pokemon_50");
+  await expectPage(
+    short,
+    connected + ' && document.querySelector("main button.rip")?.innerText === "Need $50 more"',
+  );
+  assert.equal(await short.js('document.querySelector("main button.rip").disabled'), true);
+  assert.match((await short.read()).text, /This pack costs \$50\. Your balance is \$0\./);
+  await short.js('document.querySelector("main button.rip").click()');
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(opened.length, 0, "a short wallet opened a checkout");
+  assert.equal((await query(short)).session, undefined);
+  await short.close();
+  console.log("PASS a wallet short of the price reads the shortfall on Rip and starts nothing");
+
+  const a = await tabWithWallet(shelf, funded);
   await expectPage(a, ready);
   assert.equal((await query(a)).session, undefined);
   await a.js('document.querySelector("main button.rip").click()');
-  await expectPage(a, 'document.body.innerText.includes("isn\'t enough USDC")');
+  await expectPage(a, 'document.body.innerText.includes("price has changed")');
   assert.equal(await a.js("location.pathname"), "/");
   assert.equal(opened.length, 1);
   assert.deepEqual(await query(a), { token: third, pack: "pokemon_25", session: opened[0] });
   await a.js('document.querySelector("main button.rip").click()');
-  await expectPage(a, 'document.body.innerText.includes("isn\'t enough USDC")');
+  await expectPage(a, 'document.body.innerText.includes("price has changed")');
   assert.equal(opened.length, 1, "a second Rip reuses the checkout");
   console.log("PASS Rip opens one checkout in the address and keeps the path", opened[0]);
 
-  const b = await tabWithWallet(shelf);
+  const b = await tabWithWallet(shelf, funded);
   await expectPage(b, ready);
   assert.equal((await query(b)).session, undefined);
   await b.js('document.querySelector("main button.rip").click()');
@@ -407,7 +480,7 @@ async function ripInPlace() {
   console.log("PASS two token tabs hold separate checkouts");
 
   // A duplicated tab copies the address: the tab that shows the checkout keeps it, the copy opens its own.
-  const c = await tabWithWallet(shelf + "&session=" + opened[0]);
+  const c = await tabWithWallet(shelf + "&session=" + opened[0], funded);
   await expectPage(c, ready + ' && !new URLSearchParams(location.search).get("session")');
   await c.js('document.querySelector("main button.rip").click()');
   await expectPage(c, "new URLSearchParams(location.search).get('session')");
@@ -417,6 +490,21 @@ async function ripInPlace() {
   await c.close();
   console.log("PASS a duplicated tab lets go of the checkout and opens its own");
 
+  // Beta after a quiet minute: the page's first read refused every Pack. A Rip asks again and rips; the stale refusal
+  // never reaches the Player.
+  const d = await tabWithWallet(shelf, { ...funded, staleFirst: true });
+  await expectPage(d, ready);
+  await d.js(`window.sawStale = false;
+    new MutationObserver(() => {
+      if (document.body.innerText.includes(${JSON.stringify(STALE)})) window.sawStale = true;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true })`);
+  await d.js('document.querySelector("main button.rip").click()');
+  await expectPage(d, "new URLSearchParams(location.search).get('session')");
+  assert.equal(opened.length, 4);
+  assert.equal(await d.js("window.sawStale"), false, "the stale refusal was shown to the Player");
+  await d.close();
+  console.log("PASS a refusal read before a Rip is asked again and does not stop the Rip once cleared");
+
   const paid = sessions.get(opened[0]);
   sessions.set(opened[0], { ...paid, state: "paid", pack: { code: "pokemon_25", price: "25000000", signature: null } });
   await a.send("Page.reload");
@@ -425,6 +513,6 @@ async function ripInPlace() {
     `location.pathname === "/tokens/${third}/buy/pokemon_25" && document.body.innerText.includes("Opening your Pack")`,
   );
   assert.equal((await query(a)).session, opened[0]);
-  assert.equal(opened.length, 3, "a reload opens no checkout");
+  assert.equal(opened.length, 4, "a reload opens no checkout");
   console.log("PASS reload while paid resumes the same Purchase on the checkout page");
 }

@@ -1,13 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Pack } from "@/lib/packs";
+import { catalogueKeeper, readFreshCatalogue } from "@/server/catalogueStore";
 import { createCoinGecko } from "@/server/coingecko";
 import { createLimiter } from "@/server/limiter";
 import { createTokenPackApi } from "@/server/tokenPack/api";
+import { CATALOGUE_REFRESH_AGE_MS } from "@/server/tokenPack/eligibility";
 import { coinGeckoFake, MINTS, type Refusal } from "./support/coingeckoFake";
 
 // The three addresses the token screens read: a token by its mint, tokens by words, and the Packs for a token.
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 
-function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number; fetch?: typeof fetch } = {}) {
+function api(
+  over: {
+    refuse?: Refusal;
+    keys?: boolean;
+    perMinute?: number;
+    fetch?: typeof fetch;
+    catalogue?: () => Promise<{ at: number; packs: Pack[] } | undefined>;
+  } = {},
+) {
   const fake = coinGeckoFake(over.refuse ? { pro: over.refuse } : {});
   const local = createLimiter({ windowMs: 60_000, max: over.perMinute ?? 30, now: () => RECORDED_AT });
   const handlers = createTokenPackApi({
@@ -21,7 +32,7 @@ function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number; fetch
               now: () => RECORDED_AT,
             }),
     routes: async () => ({ kind: "checked", at: RECORDED_AT, upTo: 0n, quotes: [] }),
-    catalogue: async () => ({ at: RECORDED_AT, packs: [] }),
+    catalogue: over.catalogue ?? (async () => ({ at: RECORDED_AT, packs: [] })),
     stock: async () => ({ stock: () => undefined, stale: () => undefined }),
     network: "devnet",
     now: () => RECORDED_AT,
@@ -122,6 +133,38 @@ describe("GET /api/tokens/<mint>/packs", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toMatchObject({ token: { symbol: "mihao" }, packs: [], swapsLive: false });
+  });
+
+  // Reproduced on beta 2026-12-13: the first read after a quiet minute refused every Pack with "Pack stock needs a
+  // fresh check", because the stored list was rebuilt only after the answer.
+  describe("after the Pack list sat unread for over a minute", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const quiet = (build: () => Promise<Pack[]>) => {
+      vi.spyOn(Date, "now").mockReturnValue(RECORDED_AT);
+      const keeper = catalogueKeeper({
+        read: async () => ({ at: RECORDED_AT - 61_000, packs: [] }),
+        write: async () => undefined,
+      });
+      return api({
+        catalogue: () =>
+          readFreshCatalogue(keeper, build, () => undefined, { maxAgeMs: CATALOGUE_REFRESH_AGE_MS }),
+      }).handlers;
+    };
+
+    it("refreshes the list inside the request and answers without a problem", async () => {
+      const res = await quiet(async () => []).packs(get(`/api/tokens/${MINTS.usdc}/packs`), MINTS.usdc);
+      expect(res.status).toBe(200);
+      expect(await res.json()).not.toHaveProperty("problem");
+    });
+
+    it("says what the Player can do when the list really cannot be read", async () => {
+      const res = await quiet(async () => {
+        throw new Error("machine list unavailable");
+      }).packs(get(`/api/tokens/${MINTS.usdc}/packs`), MINTS.usdc);
+      const { problem } = await res.json();
+      expect(problem).toMatch(/reload/i);
+      expect(problem).not.toMatch(/fresh check/i);
+    });
   });
 
   it("answers 404 UNKNOWN_TOKEN for an unknown mint", async () => {

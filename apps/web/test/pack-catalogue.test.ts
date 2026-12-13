@@ -1,6 +1,11 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Pack } from "../src/lib/packs";
-import { type Catalogue, catalogueKeeper, readCatalogue } from "../src/server/catalogueStore";
+import {
+  type Catalogue,
+  catalogueKeeper,
+  readCatalogue,
+  readFreshCatalogue,
+} from "../src/server/catalogueStore";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -101,4 +106,73 @@ it("dates a rebuilt list from when its build started, so the build's own time co
   await visit();
   await runJobs();
   expect(store.write).toHaveBeenCalledWith({ packs: [], at: 60_000 });
+});
+
+describe("a read that judges on the list (the token Packs)", () => {
+  const young = { maxAgeMs: 50_000, waitMs: 200, pollMs: 10 };
+  const fresh = (keeper: ReturnType<typeof catalogueKeeper>, build: () => Promise<Pack[]>) =>
+    readFreshCatalogue(keeper, build, () => undefined, young);
+
+  it("rebuilds a list past its age inside the request and answers the new one", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(61_000);
+    const store = stored({ at: 0, packs });
+    const build = vi.fn(async () => []);
+    const kept: Promise<unknown>[] = [];
+    const list = await readFreshCatalogue(catalogueKeeper(store), build, (job) => kept.push(job()), young);
+    expect(list).toEqual({ at: 61_000, packs: [] });
+    // The build is also kept alive past the answer, so a visitor hanging up does not cancel it.
+    expect(await Promise.all(kept)).toEqual([{ at: 61_000, packs: [] }]);
+    expect(build).toHaveBeenCalledOnce();
+    expect(store.write).toHaveBeenCalledWith({ at: 61_000, packs: [] });
+  });
+
+  it("answers a young list at once and leaves its due rebuild for after the answer", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(45_000);
+    const build = vi.fn(async () => []);
+    const jobs: (() => Promise<unknown>)[] = [];
+    const list = await readFreshCatalogue(
+      catalogueKeeper(stored({ at: 0, packs })),
+      build,
+      (job) => jobs.push(job),
+      young,
+    );
+    expect(list).toEqual({ at: 0, packs });
+    expect(build).not.toHaveBeenCalled();
+    expect(jobs).toHaveLength(1);
+  });
+
+  it("waits for the rebuild another visitor holds instead of building a second time", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(61_000);
+    const keeper = catalogueKeeper(stored({ at: 0, packs }));
+    const other = visitor(keeper, async () => []);
+    await other.visit();
+    const build = vi.fn(async () => packs);
+    const waiting = fresh(keeper, build);
+    await other.runJobs();
+    now.mockReturnValue(61_050);
+    expect(await waiting).toEqual({ at: 61_000, packs: [] });
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it("answers the old list when the visitor holding the rebuild has not landed it in time", async () => {
+    let clock = 61_000;
+    vi.spyOn(Date, "now").mockImplementation(() => (clock += 20));
+    const keeper = catalogueKeeper(stored({ at: 0, packs }));
+    await visitor(keeper, async () => []).visit();
+    const build = vi.fn(async () => []);
+    expect(await fresh(keeper, build)).toEqual({ at: 0, packs });
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it("answers the old list when the rebuild fails, so the caller refuses it, and backs off as before", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(61_000);
+    const store = stored({ at: 0, packs });
+    const keeper = catalogueKeeper(store);
+    const failing = async (): Promise<Pack[]> => {
+      throw new Error("machine list unavailable");
+    };
+    expect(await fresh(keeper, failing)).toEqual({ at: 0, packs });
+    expect(store.write).not.toHaveBeenCalled();
+    expect((await keeper.read()).rebuild).toBe(false);
+  });
 });

@@ -30,6 +30,12 @@ export const TOKEN_PACK_LIMITS = {
   stockCountTolerance: STOCK_TOLERANCE,
 } as const;
 
+/**
+ * A Pack list this old is rebuilt before a token's Packs are judged on it (`readFreshCatalogue`): it leaves the swap
+ * quotes ten seconds before the list passes `freshMs` and the judgement refuses it.
+ */
+export const CATALOGUE_REFRESH_AGE_MS = TOKEN_PACK_LIMITS.freshMs - 10_000;
+
 /** Float rounding must not move a pair across a limit it meets exactly. */
 const EPSILON = 1e-9;
 export const USDC_MINT = NETWORKS.mainnet.usdcMint;
@@ -75,7 +81,7 @@ export function tokenProblem(
   catalogueAt: number | undefined,
 ): string | undefined {
   if (catalogueAt === undefined || now - catalogueAt >= TOKEN_PACK_LIMITS.freshMs)
-    return "Pack stock needs a fresh check. Try again in a moment.";
+    return "Kasor can't read the Packs' stock right now, so none can be opened. Reload this page in a minute to check again.";
   const { market } = token;
   if (now - market.readAt >= TOKEN_PACK_LIMITS.freshMs)
     return `${token.symbol}'s price is over a minute old. Try again for a fresh one.`;
