@@ -109,6 +109,7 @@ import homeOnePiece from "../../../../../test/fixtures/home/onepiece_50.json";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
+import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 
@@ -713,6 +714,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     );
   }
   if (PACK_OR_PUMP_FIXTURES.includes(name)) return <PackOrPumpFixture name={name} />;
+  if (CARD_CHECKOUT_FIXTURES.includes(name))
+    return <CardCheckoutFixture name={name} reveal={otter} Wrap={InspectionFixture} />;
   if (name === "pack-page" || name === "pack-page-error" || name === "pack-page-offer") {
     const pokemon = {
       ...pack,

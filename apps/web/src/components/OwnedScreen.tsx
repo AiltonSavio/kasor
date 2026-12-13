@@ -22,6 +22,7 @@ import { Info } from "./Info";
 import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
+import type { CheckoutBar } from "./tokens/CardCheckout";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
@@ -41,6 +42,8 @@ type Props = {
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
   borrowFor?: string;
   bets?: React.ReactNode;
+  /** The token checkout the Card was bought through: its Keep, Sell and Sell and get take the Card's own Sell's place. */
+  checkout?: CheckoutBar;
 };
 
 export function OwnedScreen({
@@ -57,6 +60,7 @@ export function OwnedScreen({
   borrowRefusal,
   borrowFor = "to trade, bet or rip again",
   bets,
+  checkout,
 }: Props) {
   const details = useQuery(cardDataRead(reveal.card.address)).data ?? undefined;
   const terms = useQuery(loanLimitsRead());
@@ -77,14 +81,14 @@ export function OwnedScreen({
       ? largestDraw({ price: reveal.buyback, limits: limits.limits })
       : undefined;
   const borrowUpTo = largest ? Number(largest.max) / 1e6 : undefined;
-  const keepOffered = justRipped === true && onKeep !== undefined;
+  const keepOffered = !checkout && justRipped === true && onKeep !== undefined;
   const [kept, setKept] = useState(false);
   const keep = () => {
     setKept(true);
     setTimeout(() => onKeep?.(), 700);
   };
   const tier = pack && insured !== undefined ? pullTier(pack, insured) : undefined;
-  const disabled = selling || !canAct || kept || expired;
+  const disabled = selling || checkout?.busy !== undefined || !canAct || kept || expired;
   const pop = details?.population;
   const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = formatUsdc(reveal.buyback);
@@ -201,7 +205,7 @@ export function OwnedScreen({
 
           {borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
           {bets}
-          <PinnedBar className={keepOffered ? "action-bar with-keep" : "action-bar"}>
+          <PinnedBar className={keepOffered || checkout ? "action-bar with-keep" : "action-bar"}>
             {error ? (
               <p className="error" role="alert">
                 {error}
@@ -221,19 +225,77 @@ export function OwnedScreen({
                   : " "}
               </span>
             </Button>
-            <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
-              {keepOffered ? (
-                <Button size="compact" disabled={selling || kept} onClick={keep}>
-                  {kept ? "Kept" : "Keep"}
+            {checkout ? (
+              <CheckoutChoices checkout={checkout} price={price} expired={expired} />
+            ) : (
+              <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
+                {keepOffered ? (
+                  <Button size="compact" disabled={selling || kept} onClick={keep}>
+                    {kept ? "Kept" : "Keep"}
+                  </Button>
+                ) : null}
+                <Button size="compact" disabled={disabled} onClick={onSell} pending={selling}>
+                  {selling ? "Selling your Card" : `Sell for ${price}`}
                 </Button>
-              ) : null}
-              <Button size="compact" disabled={disabled} onClick={onSell} pending={selling}>
-                {selling ? "Selling your Card" : `Sell for ${price}`}
-              </Button>
-            </div>
+              </div>
+            )}
           </PinnedBar>
         </div>
       </div>
     </main>
+  );
+}
+
+/** Keep, Sell and Sell and get the token, one weight, none of them gold: the checkout records whichever she takes. */
+function CheckoutChoices({
+  checkout,
+  price,
+  expired,
+}: {
+  checkout: CheckoutBar;
+  price: string;
+  expired: boolean;
+}) {
+  const { busy, intent, convertTo } = checkout;
+  const off = !checkout.canDecide || busy !== undefined;
+  const selling = busy === "selling";
+  return (
+    <>
+      {checkout.notice ? (
+        <p className="owned-checkout-notice" role="status">
+          {checkout.notice}
+        </p>
+      ) : null}
+      {checkout.recover ? (
+        <Button size="compact" onClick={checkout.recover}>
+          Resume with wallet
+        </Button>
+      ) : null}
+      <p className="owned-checkout-note">{checkout.note}</p>
+      <div className={convertTo ? "owned-quiet-row three" : "owned-quiet-row two"}>
+        <Button size="compact" disabled={off} pending={busy === "keeping"} onClick={checkout.onKeep}>
+          {busy === "keeping" ? "Keeping…" : "Keep"}
+        </Button>
+        <Button
+          size="compact"
+          disabled={off || expired}
+          pending={selling && intent !== "token"}
+          onClick={checkout.onSell}
+        >
+          {selling && intent !== "token" ? "Selling your Card" : `Sell for ${price}`}
+        </Button>
+        {convertTo ? (
+          <Button
+            size="compact"
+            className="owned-convert"
+            disabled={off || expired}
+            pending={selling && intent === "token"}
+            onClick={checkout.onConvert}
+          >
+            {selling && intent === "token" ? "Selling your Card" : `Sell and get ${convertTo}`}
+          </Button>
+        ) : null}
+      </div>
+    </>
   );
 }

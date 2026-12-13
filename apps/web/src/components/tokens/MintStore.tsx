@@ -12,7 +12,7 @@ import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, mintIdentityRead } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { splitPackPath, tokenCheckoutPath } from "@/lib/routes";
+import { cardCheckoutPath, splitPackPath, tokenCheckoutPath } from "@/lib/routes";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
@@ -205,10 +205,10 @@ function Shelf({
     fromToken: true,
     place: {
       resumeAt: (id) => window.history.replaceState(null, "", path(pack?.code, id)),
-      land: (id) => {
-        // The page under the Card goes back to the plain shelf; the checkout page offers the choice.
+      land: (id, reveal) => {
+        // The page under the Card goes back to the plain shelf; the Card's screen offers the checkout's choices.
         window.history.replaceState(null, "", path(pack?.code, null));
-        router.push(tokenCheckoutPath(mint, pack?.code ?? "", id));
+        router.push(cardCheckoutPath(reveal.card.address, id));
       },
       from: pressedPack,
       art: { sealPath: draft ? undefined : sealPath, pouchArt: face },
@@ -229,7 +229,11 @@ function Shelf({
     }
     const s = checkout.session;
     if (step === "resume" && s)
-      router.replace(tokenCheckoutPath(mint, s.pack?.code ?? s.confirming?.code ?? "", s.id));
+      router.replace(
+        s.state === "revealed" && s.card
+          ? cardCheckoutPath(s.card.address, s.id)
+          : tokenCheckoutPath(mint, s.pack?.code ?? s.confirming?.code ?? "", s.id),
+      );
   });
   return (
     <>

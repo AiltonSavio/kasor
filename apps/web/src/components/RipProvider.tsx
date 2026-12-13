@@ -51,6 +51,8 @@ type BeginOptions = {
   stage?: PurchaseStage;
   /** The Card lands on this page's own slab (another app's checkout window), never on Kasor's Card screen. */
   stayOnPage?: boolean;
+  /** The token checkout the Pack was paid through: it rides in the Card's address. */
+  session?: string;
   sealPath?: string;
   pouchArt?: string;
 };
@@ -74,6 +76,7 @@ export type Active = {
   facts?: { label: string; value: string }[];
   handedOver?: boolean;
   stayOnPage?: boolean;
+  session?: string;
   sealPath?: string;
   pouchArt?: string;
 };
@@ -98,6 +101,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
       walletName: options.walletName,
       from,
       stayOnPage: options.stayOnPage,
+      session: options.session,
       pouchArt: options.pouchArt,
       sealPath: options.sealPath,
     });

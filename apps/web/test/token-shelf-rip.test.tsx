@@ -141,6 +141,9 @@ beforeEach(() => {
     if (url === `/api/checkout/sessions/${id}`)
       return stored ? Response.json({ session: stored }) : new Response(null, { status: 404 });
     if (url === `/api/checkout/sessions/${id}/input`) return Response.json({ state: "none" });
+    // A revealed checkout's Card is priced and its owner read while the page sends her on to it.
+    if (url === "/api/cc/buyback/available/bulk" && stored?.state === "revealed")
+      return Response.json({ results: [] });
     unexpected.push(url);
     return new Response(null, { status: 404 });
   });
@@ -213,16 +216,32 @@ it("says why an unavailable Pack can't be ripped, before asking for a wallet", a
   expect(opens).toEqual([]);
 });
 
-it("lands on the checkout page once the Card is delivered and leaves the shelf's address plain", async () => {
-  const reveal = { card: { address: "Card1111111111111111111111111111111111111111", name: "Otter" } };
+it("lands on the Card's screen with the checkout once the Card is delivered and leaves the shelf's address plain", async () => {
+  const card = "Card1111111111111111111111111111111111111111";
+  const reveal = { card: { address: card, name: "Otter" } };
   ripped = async () => reveal;
   rip.deliver.mockImplementation((_: unknown, open: () => void) => open());
   await mount();
   await click("Rip · $");
   await wait(() => router.push.mock.calls.length === 1);
+  // The landing rule's own fallback link carries the checkout too.
+  expect(begin).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ stayOnPage: false, session: id }),
+  );
   expect(rip.deliver).toHaveBeenCalledWith(reveal, expect.any(Function));
-  expect(router.push).toHaveBeenCalledWith(`/tokens/${mint}/buy/${code}?session=${id}&from=mint`);
+  expect(router.push).toHaveBeenCalledWith(`/cards/${card}?session=${id}`);
   expect(window.location.search).toBe(`?token=${mint}&pack=${code}`);
+});
+
+it("resumes a revealed checkout from the address on its Card's screen", async () => {
+  const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
+  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+  checkoutSecrets.keep(id, "secret");
+  stored = { ...opened(), state: "revealed", card, pack: { code, price: "25000000", signature: null } };
+  await mount();
+  await wait(() => router.replace.mock.calls.length > 0);
+  expect(router.replace).toHaveBeenCalledWith(`/cards/${card.address}?session=${id}`);
 });
 
 it.each([

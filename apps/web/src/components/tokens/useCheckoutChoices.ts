@@ -202,20 +202,24 @@ export function useCheckoutChoices({
     setNotice(undefined);
   };
 
-  /** Resolves once the move is over, whatever came of it. */
-  const keep = async () => {
+  /** Resolves true once the checkout has recorded the Card as kept. */
+  const keep = async (): Promise<boolean> => {
     if (!session || !secret || !connected() || session.wallet !== wallet?.address || busy || routeMismatch)
-      return;
+      return false;
     setBusy("keeping");
     setNotice(undefined);
-    await tokenCheckoutApi
+    return tokenCheckoutApi
       .keep(session.id, secret)
       .then((s) => {
         put(s);
         checkoutSecrets.forget(s.id);
         void walletChanged(data, s.wallet);
+        return s.state === "kept";
       })
-      .catch(fail)
+      .catch((error: unknown) => {
+        fail(error);
+        return false;
+      })
       .finally(() => setBusy(undefined));
   };
 

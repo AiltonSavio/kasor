@@ -19,6 +19,7 @@ import { packListRead, usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, tokenPacksRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, type Reveal, ripPack } from "@/lib/flow";
+import { keepRipped } from "@/lib/keepRipped";
 import type { Pack } from "@/lib/packs";
 import { packTerms } from "@/lib/ripAgain";
 import type { Published, Source } from "@/lib/tokenPack/community";
@@ -43,7 +44,7 @@ const neverChanges = () => () => {};
 export type CheckoutPlace = {
   /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
   resumeAt: (id: string) => void;
-  /** Called once the Card is delivered; the rip's layer stays over the page meanwhile. */
+  /** Called once the Card is delivered, to go to the Card's screen; the rip's layer stays over the page meanwhile. */
   land?: (id: string, reveal: Reveal) => void;
   /** The pack the tear starts from, on a page that draws one. */
   from?: () => HTMLElement | undefined;
@@ -208,14 +209,16 @@ export function useTokenCheckout({
     }
     ripping.current = true;
     tried.current = true;
+    const { session: s, beforeSigning } = prepared;
     const rip = ripper.begin(pack, {
       pouchArt,
       sealPath,
       walletName: checkedWallet.name,
       from: place.from?.(),
-      stayOnPage: true,
+      // A surface that lands sends the Card to its own screen with the checkout; the checkout page draws it itself.
+      stayOnPage: !place.land,
+      session: s.id,
     });
-    const { session: s, beforeSigning } = prepared;
     return ripPack(
       {
         ...checkedWallet,
@@ -238,6 +241,7 @@ export function useTokenCheckout({
           expiresAt: reveal.buybackEndsAt,
         };
         data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
+        if (place.land) keepRipped(reveal, checkedWallet.address);
         rip.deliver(reveal, () => place.land?.(s.id, reveal));
         return true;
       })

@@ -37,6 +37,41 @@
       "path": "/dev/screens/held"
     },
     {
+      "name": "card-checkout-choose",
+      "path": "/dev/screens/card-checkout-choose",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-choose-usdc",
+      "path": "/dev/screens/card-checkout-choose-usdc",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-selling",
+      "path": "/dev/screens/card-checkout-selling",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-sold-quote",
+      "path": "/dev/screens/card-checkout-sold-quote",
+      "waitFor": "dialog[open]"
+    },
+    {
+      "name": "card-checkout-sold-no-quote",
+      "path": "/dev/screens/card-checkout-sold-no-quote",
+      "waitFor": "dialog[open]"
+    },
+    {
+      "name": "card-checkout-kept",
+      "path": "/dev/screens/card-checkout-kept",
+      "waitFor": ".action-bar"
+    },
+    {
+      "name": "card-checkout-done",
+      "path": "/dev/screens/card-checkout-done",
+      "waitFor": "dialog[open]"
+    },
+    {
       "name": "pm-markets",
       "path": "/dev/screens/pm-markets"
     },

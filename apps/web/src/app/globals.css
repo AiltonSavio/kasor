@@ -5885,6 +5885,33 @@ body:has(.pinned-bar) {
   grid-template-columns: 1fr 1fr;
 }
 
+/* A checkout's three choices: Keep and Sell side by side, Sell and get the token under them until there is room. */
+.owned-quiet-row.three {
+  grid-template-columns: 1fr 1fr;
+}
+.owned-quiet-row .owned-convert {
+  grid-column: 1 / -1;
+}
+@media (min-width: 440px) {
+  .owned-quiet-row.three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .owned-quiet-row .owned-convert {
+    grid-column: auto;
+  }
+}
+.owned-checkout-note,
+.owned-checkout-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+}
+.owned-checkout-notice {
+  color: var(--ink);
+}
+
 .quick-pick .quick-min {
   display: block;
   font-weight: 600;
