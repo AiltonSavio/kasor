@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORKS } from "@/lib/config";
-import { publicPageRead } from "@/lib/data/community";
 import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import { formatCents } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
@@ -17,9 +16,6 @@ import { useWallet } from "../WalletContext";
 import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
 import { NO_SECRET, SWAPS, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
-
-export const BORROW_NOT_OFFERED =
-  "This token's page does not offer borrowing. You can keep or sell the Card.";
 
 /** Which Sell she pressed: the USDC kept, or the swap into the token quoted for her. */
 export type SellFor = "usdc" | "token";
@@ -63,10 +59,6 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
   const identity = token?.token?.mint === destination ? token?.token : undefined;
   const convertTo = s?.destination && SWAPS && token?.swapsLive === true ? identity?.symbol : undefined;
   const choices: CardChoices = session ? cardChoices(after.journey, card) : { kind: "own" };
-  // Bought from a creator's page: Borrow (and Rip again in it) only as that page offers it.
-  const fromPage = s !== undefined && s.source !== "direct";
-  const page = useQuery({ ...publicPageRead(destination ?? ""), enabled: fromPage });
-  const borrowOff = fromPage && page.data?.draft.actions?.borrow !== true;
 
   /** What she picked with Sell: the swap is quoted for her, or the USDC kept. */
   const [intent, setIntent] = useState<SellFor>();
@@ -169,8 +161,6 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
     choices,
     bar,
     sheet,
-    /** Why the Card's Borrow is not offered here, when the page it was bought from does not offer it. */
-    borrowRefusal: borrowOff ? BORROW_NOT_OFFERED : undefined,
   };
 }
 

@@ -7,11 +7,14 @@ import { displayName, titleSize } from "@/lib/cardName";
 import { cardDataRead } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
+import type { Lending } from "@/lib/lendingOn";
 import { formatUsdc } from "@/lib/money";
 import { formatRange, type Pack } from "@/lib/packs";
 import { pullTier } from "@/lib/pullTier";
 import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
+import { tokenPath } from "@/lib/routes";
+import { tokenAmount } from "@/lib/tokenAmount";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
 import { BuybackTerms } from "./BuybackTerms";
@@ -23,6 +26,7 @@ import { Pill } from "./Pill";
 import { PinnedBar } from "./PinnedBar";
 import { Tile } from "./Tile";
 import type { CheckoutBar } from "./tokens/CardCheckout";
+import type { CardOrigin } from "./tokens/useCardOrigin";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
@@ -37,6 +41,11 @@ type Props = {
   onSell: () => void;
   onKeep?: () => void;
   justRipped?: boolean;
+  /** Whether Borrow, its tile and its notices are on this screen: `lendingOn` decides. */
+  lending: Lending;
+  /** The token page the Card was bought on, and its worth there. */
+  token?: CardOrigin["token"];
+  worth?: CardOrigin["worth"];
   onBorrow?: () => void;
   borrowRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
@@ -56,6 +65,9 @@ export function OwnedScreen({
   onSell,
   onKeep,
   justRipped,
+  lending,
+  token,
+  worth,
   onBorrow,
   borrowRefusal,
   borrowFor = "to trade, bet or rip again",
@@ -63,7 +75,7 @@ export function OwnedScreen({
   checkout,
 }: Props) {
   const details = useQuery(cardDataRead(reveal.card.address)).data ?? undefined;
-  const terms = useQuery(loanLimitsRead());
+  const terms = useQuery({ ...loanLimitsRead(), enabled: lending.borrow });
   const limits = terms.data;
   const limitsFailed = terms.isError && !limits;
   const { end, expired } = useBuybackExpiry(reveal.buybackEndsAt);
@@ -77,7 +89,7 @@ export function OwnedScreen({
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
 
   const largest =
-    limits && !expired && borrowRefusal === undefined
+    lending.borrow && limits && !expired && borrowRefusal === undefined
       ? largestDraw({ price: reveal.buyback, limits: limits.limits })
       : undefined;
   const borrowUpTo = largest ? Number(largest.max) / 1e6 : undefined;
@@ -144,24 +156,38 @@ export function OwnedScreen({
                 }
               />
             ) : null}
-            <Tile
-              label="Borrow up to"
-              value={borrowUpTo === undefined ? "\u2014" : formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}
-              loading={limits === undefined && !limitsFailed && borrowRefusal === undefined}
-              info={
-                largest && limits ? (
-                  <Info label="the borrow limit">
-                    {borrowInfo({
-                      maxDrawBps: limits.limits.maxDrawBps,
-                      maxLoan: limits.limits.maxLoan,
-                      binding: largest.binding,
-                    })}
-                  </Info>
-                ) : undefined
-              }
-              wide={insured === undefined}
-            />
+            {worth ? (
+              <Tile
+                label={`In ${worth.symbol}`}
+                value={`About ${tokenAmount(BigInt(worth.amount), worth.decimals, worth.symbol)}`}
+                wide={insured === undefined}
+              />
+            ) : null}
+            {lending.borrow ? (
+              <Tile
+                label="Borrow up to"
+                value={borrowUpTo === undefined ? "\u2014" : formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}
+                loading={limits === undefined && !limitsFailed && borrowRefusal === undefined}
+                info={
+                  largest && limits ? (
+                    <Info label="the borrow limit">
+                      {borrowInfo({
+                        maxDrawBps: limits.limits.maxDrawBps,
+                        maxLoan: limits.limits.maxLoan,
+                        binding: largest.binding,
+                      })}
+                    </Info>
+                  ) : undefined
+                }
+                wide={insured === undefined}
+              />
+            ) : null}
           </div>
+          {token ? (
+            <p className="owned-origin">
+              <a href={tokenPath(token.mint)}>Packs for {token.symbol}</a>
+            </p>
+          ) : null}
 
           {tier && pack ? (
             <section className="owned-section">
@@ -203,7 +229,7 @@ export function OwnedScreen({
             <Tile wide label="Listed on Collector Crypt's marketplace" value={dollars(details.askPrice)} />
           ) : null}
 
-          {borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
+          {lending.borrow && borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
           {bets}
           <PinnedBar className={keepOffered || checkout ? "action-bar with-keep" : "action-bar"}>
             {error ? (
@@ -211,20 +237,22 @@ export function OwnedScreen({
                 {error}
               </p>
             ) : null}
-            <Button
-              variant="primary"
-              className="two-line"
-              sweep
-              disabled={disabled || !onBorrow || borrowRefusal !== undefined}
-              onClick={onBorrow}
-            >
-              Borrow
-              <span className="sub">
-                {borrowUpTo !== undefined
-                  ? `Up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} ${borrowFor}`
-                  : " "}
-              </span>
-            </Button>
+            {lending.borrow ? (
+              <Button
+                variant="primary"
+                className="two-line"
+                sweep
+                disabled={disabled || !onBorrow || borrowRefusal !== undefined}
+                onClick={onBorrow}
+              >
+                Borrow
+                <span className="sub">
+                  {borrowUpTo !== undefined
+                    ? `Up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} ${borrowFor}`
+                    : " "}
+                </span>
+              </Button>
+            ) : null}
             {checkout ? (
               <CheckoutChoices checkout={checkout} price={price} expired={expired} />
             ) : (
@@ -234,7 +262,13 @@ export function OwnedScreen({
                     {kept ? "Kept" : "Keep"}
                   </Button>
                 ) : null}
-                <Button size="compact" disabled={disabled} onClick={onSell} pending={selling}>
+                <Button
+                  size={lending.borrow ? "compact" : undefined}
+                  variant={lending.borrow ? undefined : "primary"}
+                  disabled={disabled}
+                  onClick={onSell}
+                  pending={selling}
+                >
                   {selling ? "Selling your Card" : `Sell for ${price}`}
                 </Button>
               </div>

@@ -11,9 +11,9 @@ import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, tokenPath } from "@/lib/routes";
+import { tokenAmount } from "@/lib/tokenAmount";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { PackEligibility, TokenIdentity } from "@/lib/tokenPack/token";
-import { formatTokenAmount } from "@/lib/tokenPay";
 import { Button } from "../Button";
 import { PackArt, PackFace } from "../PackArt";
 import { Check } from "../Pending";
@@ -97,16 +97,6 @@ export function exactToken(units: bigint, decimals: number, symbol: string): str
   const whole = (units / one).toLocaleString("en-US");
   const fraction = (units % one).toString().padStart(decimals, "0").replace(/0+$/, "");
   return `${whole}${fraction ? `.${fraction}` : ""} ${symbol}`;
-}
-
-/** A token amount: whole from 1,000 up ("1,634,000 BONK"), else to its first figures. */
-function tokenAmount(units: bigint, decimals: number, symbol: string): string {
-  const one = 10n ** BigInt(decimals);
-  const shown =
-    units >= 1000n * one
-      ? (units / one).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-      : formatTokenAmount(units, decimals, "down");
-  return `${shown} ${symbol}`;
 }
 
 /** Pay, Reveal, Sell and the token: the step on screen in brass, the rest as dots on one line. */

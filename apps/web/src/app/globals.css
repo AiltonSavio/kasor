@@ -4407,6 +4407,15 @@ body:has(.pinned-bar) {
   text-underline-offset: 3px;
 }
 
+.owned-origin {
+  margin: 0;
+}
+
+.owned-origin a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
 .owned-section {
   display: grid;
   gap: 10px;

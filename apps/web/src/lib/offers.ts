@@ -14,14 +14,17 @@ export function ticketKinds(hidden: Hidden[]): TicketKind[] {
 
 const USES: Record<TicketKind, string> = { perps: "trade", predictions: "bet" };
 
-/** What a Card's Borrow is for: the kinds of trade left, then Rip again, which is always offered ("trade, bet or rip again"). */
-export function borrowUseWords(hidden: Hidden[]): string {
-  const uses = [...ticketKinds(hidden).map((kind) => USES[kind]), "rip again"];
-  return uses.length === 1 ? uses[0] : `${uses.slice(0, -1).join(", ")} or ${uses.at(-1)}`;
+/** What a Card's Borrow is for: the kinds of trade left, then Rip again where it is on ("trade, bet or rip again"). */
+export function borrowUseWords(hidden: Hidden[], ripAgain = true): string {
+  const uses = [...ticketKinds(hidden).map((kind) => USES[kind]), ...(ripAgain ? ["rip again"] : [])];
+  return uses.length <= 1 ? (uses[0] ?? "") : `${uses.slice(0, -1).join(", ")} or ${uses.at(-1)}`;
 }
 
 /** What a Card's Borrow is for, as its button says it. */
-export const borrowUses = (hidden: Hidden[]): string => `to ${borrowUseWords(hidden)}`;
+export function borrowUses(hidden: Hidden[], ripAgain = true): string {
+  const uses = borrowUseWords(hidden, ripAgain);
+  return uses ? `to ${uses}` : "";
+}
 
 /** The selection a visitor is offered: the one asked for, or the other kind's start when theirs is hidden, or Rip again when no kind is left. */
 export function offeredSelection<S extends TicketSelection>(

@@ -114,7 +114,13 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <BorrowPortsContext.Provider value={fakePorts().ports}>
-        <OwnedCard reveal={REVEAL} borrowable onChanged={onChanged} onLoanOpen={() => {}} />
+        <OwnedCard
+          reveal={REVEAL}
+          borrowable
+          origin={{ page: null, known: true }}
+          onChanged={onChanged}
+          onLoanOpen={() => {}}
+        />
       </BorrowPortsContext.Provider>,
     ),
   );

@@ -786,6 +786,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           pack={pack}
           canAct
           onSell={() => {}}
+          lending={{ borrow: true, ripAgain: true }}
           onBorrow={() => {}}
           onKeep={() => router.push("/cards")}
           justRipped={search.has("ripped")}
