@@ -1,6 +1,6 @@
 /** The window's calls to Kasor's checkout API, on this same site. */
 import type { DepositQuote } from "@/lib/checkout/session";
-import type { CardOrigin, PublicSessionView, Waiting, WindowSession } from "./session";
+import type { PublicSessionView, Waiting, WindowSession } from "./session";
 
 type Answer = {
   status: number;
@@ -122,16 +122,6 @@ export const tokenCheckoutApi = {
     const a = await publicCall(`?wallet=${encodeURIComponent(wallet)}`);
     if (a.status !== 200 || !a.sessions) throw refused(a);
     return a.sessions;
-  },
-  /** The token page each of her Cards was bought on, by the checkout it was bought through. */
-  cards: async (wallet: string): Promise<CardOrigin[]> => {
-    const res = await fetch(`/api/checkout/cards?wallet=${encodeURIComponent(wallet)}`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(20_000),
-    });
-    const a = { status: res.status, ...((await res.json().catch(() => ({}))) as { cards?: CardOrigin[] }) };
-    if (a.status !== 200 || !a.cards) throw refused(a);
-    return a.cards;
   },
   /** 200: sold. 202: the chain does not have the sale yet; it is held and checked again on every read. */
   sold: async (id: string, signature: string, secret: string) => {

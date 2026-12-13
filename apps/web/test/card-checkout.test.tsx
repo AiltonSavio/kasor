@@ -45,7 +45,7 @@ const push = vi.fn();
 const onSold = vi.fn();
 const borrowed = vi.fn();
 let page: unknown;
-let origins: unknown[];
+let origins: { card: string; session: string; token: string | null; page: string | null }[];
 let keepAnswer: () => Response;
 const sign = vi.fn(async (bytes: Uint8Array) => bytes);
 const ana = { name: "Ana", address: wallet, signTransaction: sign, isCurrent: () => true };
@@ -175,7 +175,10 @@ beforeEach(() => {
         checkedAt: Date.now(),
       });
     if (path === `/api/checkout/sessions/${id}`) return Response.json({ session });
-    if (path === `/api/checkout/cards?wallet=${wallet}`) return Response.json({ cards: origins });
+    if (path.startsWith("/api/checkout/cards/")) {
+      const asked = decodeURIComponent(path.slice("/api/checkout/cards/".length));
+      return Response.json({ origin: origins.find((o) => o.card === asked) ?? null });
+    }
     if (path === `/api/checkout/sessions/${id}/deposit-token?amount=31000000`)
       return Response.json({
         quote: { mint: BONK, symbol: "BONK", decimals: 5, amount: "163400000000", value: "$31.00" },
@@ -392,14 +395,14 @@ it("remembers the token page when the Card is opened later without its checkout 
   expect(borrowButton()).toBeDefined();
 });
 
-it("treats a Card its wallet's list does not name as one from Kasor's own Packs, with no Borrow", async () => {
+it("treats a Card no checkout names as one from Kasor's own Packs, with no Borrow", async () => {
   origins = [];
   await mount(null);
   expect(borrowButton()).toBeUndefined();
   expect(text()).not.toContain("Packs for");
 });
 
-it("ignores a checkout in the address that delivered another Card, and reads the wallet's list instead", async () => {
+it("ignores a checkout in the address that delivered another Card, and reads the Card's own origin instead", async () => {
   session = { ...revealed, card: { ...card, address: "Another1111111111111111111111111111111111111" } };
   origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
   page = borrowOn;

@@ -675,24 +675,6 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(200, { sessions });
   }
 
-  /** The token page each of a wallet's Cards was bought on: the Card's screen remembers it on any device. */
-  async function cardsOf(request: Request): Promise<Response> {
-    const wallet = new URL(request.url).searchParams.get("wallet") ?? "";
-    if (!WALLET.test(wallet)) return refuse(BAD_WALLET);
-    const sessions = store.purchasedOf(wallet);
-    const purchases = await Promise.all(
-      sessions.map((s) => (s.purchaseId ? deps.purchaseOf(s.purchaseId) : undefined)),
-    );
-    const cards: CardOrigin[] = sessions.flatMap((s, i) => {
-      const purchase = purchases[i];
-      if (purchase?.wallet !== wallet || !paidFor(purchase) || !purchase.card) return [];
-      return [
-        { card: purchase.card.address, session: s.id, token: s.depositToken, page: s.page?.id ?? null },
-      ];
-    });
-    return json(200, { cards });
-  }
-
   type Swappable = Loaded & {
     s: PublicSession & { saleAmount: bigint; depositToken: string };
     swaps: CheckoutSwaps;
@@ -1173,10 +1155,6 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "rips" && parts.length === 3) {
         if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
         return limited(readLimit, request) ?? rips(request);
-      }
-      if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "cards" && parts.length === 3) {
-        if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
-        return limited(readLimit, request) ?? cardsOf(request);
       }
       if (parts[0] !== "api" || parts[1] !== "checkout" || parts[2] !== "sessions" || parts.length > 5)
         return refuse(refusal(404, "NOT_FOUND", "Not found."));

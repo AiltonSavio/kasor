@@ -2,11 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { DepositQuote } from "@/lib/checkout/session";
-import { cardOriginsRead, checkoutDepositRead, tokenCheckoutRead } from "@/lib/data/checkout";
+import { checkoutDepositRead, tokenCheckoutRead } from "@/lib/data/checkout";
 import { publicPageRead } from "@/lib/data/community";
+import { cardOriginRead } from "@/lib/data/ribbon";
 import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import type { BoughtFrom } from "@/lib/lendingOn";
-import { useViewer } from "../useViewer";
 
 /** Where a Card was bought, as its screen shows it and as `lendingOn` reads it. */
 export type CardOriginView = {
@@ -20,27 +20,26 @@ export type CardOriginView = {
 };
 
 /**
- * Where a Card came from: the checkout in the address (`?session=`) when it is this Card's, else the wallet's list of
- * where its Cards were bought, which the checkout server keeps, so the Card remembers its token page on any device.
- * A Card the list does not name was bought on Kasor's own Packs.
+ * Where a Card came from: the checkout in the address (`?session=`) when it is this Card's, else the checkout server's
+ * record of the Card (the read the ribbon shares), so the Card remembers its token page on any device and for any
+ * viewer. A Card no checkout names was bought on Kasor's own Packs.
  */
 export function useCardOrigin(
   card: string,
   session: string | undefined,
   buyback: bigint | undefined,
 ): CardOriginView {
-  const viewer = useViewer();
   const inAddress = useQuery({ ...tokenCheckoutRead(session), refetchInterval: false });
   const addressed = inAddress.data;
   // A checkout in the address that delivered another Card says nothing about this one.
   const ours = addressed !== undefined && (addressed.card === undefined || addressed.card.address === card);
-  const useList = session === undefined || inAddress.isError || (addressed !== undefined && !ours);
-  const list = useQuery({ ...cardOriginsRead(viewer), enabled: useList });
-  const listed = list.data?.find((o) => o.card === card);
+  const useRecord = session === undefined || inAddress.isError || (addressed !== undefined && !ours);
+  const record = useQuery({ ...cardOriginRead(card), enabled: useRecord });
+  const recorded = record.data ?? undefined;
   const found =
-    !useList && addressed
+    !useRecord && addressed
       ? { session: addressed.id, token: addressed.destination, fromPage: addressed.source !== "direct" }
-      : listed && { session: listed.session, token: listed.token, fromPage: listed.page !== null };
+      : recorded && { session: recorded.session, token: recorded.token, fromPage: recorded.page !== null };
   const mint = found?.token ?? undefined;
 
   const identity = useQuery({
@@ -63,7 +62,7 @@ export function useCardOrigin(
       : page.isSuccess
         ? (page.data?.draft.actions ?? null)
         : undefined
-    : useList && list.isSuccess
+    : useRecord && record.isSuccess
       ? "kasor"
       : undefined;
   return {
@@ -71,6 +70,6 @@ export function useCardOrigin(
       mint && identity?.mint === mint ? { mint, symbol: identity.symbol, image: identity.image } : undefined,
     from,
     worth: worth && worth.mint === mint && worth.amount !== "0" ? worth : undefined,
-    settled: from !== undefined || list.isError || page.isError,
+    settled: from !== undefined || record.isError || page.isError,
   };
 }
