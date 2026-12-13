@@ -33,6 +33,30 @@ function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number; fetch
 const get = (path: string, ip = "1.2.3.4") =>
   new Request(`http://localhost${path}`, { headers: { "x-forwarded-for": ip } });
 
+describe("GET /api/tokens/<mint>/ticker", () => {
+  it("answers mihao's name, ticker, picture, price and day's change, kept for a minute", async () => {
+    const res = await api().handlers.ticker(get(`/api/tokens/${MINTS.mihao}/ticker`), MINTS.mihao);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(await res.json()).toEqual({
+      mint: MINTS.mihao,
+      name: "ni hao cat",
+      symbol: "mihao",
+      image:
+        "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
+      priceUsd: 0.004950286033,
+      change24h: 2.443,
+    });
+  });
+
+  it("leaves the change out where only a pool quoting the token states one, and refuses an unknown mint", async () => {
+    const { handlers } = api();
+    expect(await (await handlers.ticker(get("/"), MINTS.sol)).json()).not.toHaveProperty("change24h");
+    expect((await handlers.ticker(get("/"), MINTS.unknown)).status).toBe(404);
+    expect((await handlers.ticker(get("/"), "FROG")).status).toBe(400);
+  });
+});
+
 describe("GET /api/tokens/<mint>", () => {
   it("answers mihao's identity, kept for a minute by any cache", async () => {
     const res = await api().handlers.identity(get(`/api/tokens/${MINTS.mihao}`), MINTS.mihao);

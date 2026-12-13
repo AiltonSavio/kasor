@@ -59,7 +59,10 @@ function answer(url: URL): Response {
   const many = /^\/onchain\/networks\/solana\/tokens\/multi\/(.+)$/.exec(path);
   if (many?.[1]) {
     const asked = new Set(many[1].split(","));
-    return json({ data: multi.body.data.filter((t) => asked.has(t.attributes.address)) });
+    const data = multi.body.data.filter((t) => asked.has(t.attributes.address));
+    if (url.searchParams.get("include") !== "top_pools") return json({ data });
+    const pools = new Set(data.flatMap((t) => t.relationships.top_pools.data.map((p) => p.id)));
+    return json({ data, included: multi.body.included.filter((p) => pools.has(p.id)) });
   }
   const info = /^\/onchain\/networks\/solana\/tokens\/([^/]+)\/info$/.exec(path);
   if (info?.[1]) {

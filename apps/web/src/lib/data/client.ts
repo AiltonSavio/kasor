@@ -67,6 +67,8 @@ export const SHOWN_FOR = {
   publicPage: 0,
   /** A cold catalogue builds after the first response. */
   tokenPackRetry: 5000,
+  /** A token's price line: CoinGecko's on-chain market, which the server keeps a minute. */
+  tokenTicker: 60_000,
   /** Tokens found by name: CoinGecko's search, which the server keeps a minute. */
   tokenFind: 60_000,
 } as const;
