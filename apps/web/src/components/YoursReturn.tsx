@@ -4,6 +4,16 @@ import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 
 type Saved = { href: string; top: number };
 
+/** Where `link` stands in the window by the page's layout: an entrance animation's lift on it or its rows is left out. */
+function layoutTop(link: Element, root: Element | null): number {
+  let lift = 0;
+  for (let at: Element | null = link; at && at !== root; at = at.parentElement) {
+    const transform = getComputedStyle(at).transform;
+    if (transform && transform !== "none") lift += new DOMMatrixReadOnly(transform).m42;
+  }
+  return link.getBoundingClientRect().top - lift;
+}
+
 /**
  * Brings Carla back to the Card she opened from Your Cards: a tap on a Card link (`data-yours-card`) keeps its address
  * and where it stood in the window for this tab; on the way back, once that link is drawn, it takes the focus and the
@@ -31,7 +41,7 @@ export function YoursReturn({ wallet, children }: { wallet: string | undefined; 
       ).find((a) => a.getAttribute("href") === target.href);
       if (!link) return;
       link.focus({ preventScroll: true });
-      window.scrollBy({ top: link.getBoundingClientRect().top - target.top, behavior: "instant" });
+      window.scrollBy({ top: layoutTop(link, root.current) - target.top, behavior: "instant" });
       pending.current = undefined;
     });
     return () => cancelAnimationFrame(frame);
@@ -43,7 +53,7 @@ export function YoursReturn({ wallet, children }: { wallet: string | undefined; 
     try {
       sessionStorage.setItem(
         key,
-        JSON.stringify({ href: link.getAttribute("href"), top: link.getBoundingClientRect().top }),
+        JSON.stringify({ href: link.getAttribute("href"), top: layoutTop(link, root.current) }),
       );
     } catch {}
   }

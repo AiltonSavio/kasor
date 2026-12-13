@@ -50,3 +50,18 @@ it("on her way back, focuses that Card and scrolls it to where it stood, once it
   expect(sessionStorage.getItem("kasor:collection:Carla")).toBeNull();
   root.unmount();
 });
+
+it("scrolls by where the Card stands on the page, not where its entrance animation has moved it for now", async () => {
+  sessionStorage.setItem("kasor:collection:Carla", JSON.stringify({ href: "/cards/fox", top: 120 }));
+  const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  flushSync(() => root.render(<YoursReturn wallet="Carla">{list(cards)}</YoursReturn>));
+  const fox = host.querySelector<HTMLAnchorElement>('a[href="/cards/fox"]');
+  if (!fox?.parentElement) throw new Error("no fox");
+  fox.parentElement.style.transform = "translateY(8px)";
+  fox.getBoundingClientRect = () => ({ top: 308 }) as DOMRect;
+  await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+  expect(scroll).toHaveBeenCalledWith({ top: 180, behavior: "instant" });
+  root.unmount();
+});

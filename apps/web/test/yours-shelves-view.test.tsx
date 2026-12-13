@@ -44,6 +44,18 @@ describe("a shelf of Carla's Cards", () => {
     expect(t).toMatch(/Moss Heron PSA 10 \$12\.23 about 3,714 PUNCH 29d 23h left to sell/);
   });
 
+  it("names a Card as on its slab, without the set's year and number or a grade in its name", () => {
+    const html = draw([
+      { ...heron, name: "2024 #008 Moss Heron PSA 10", grade: "PSA 10" },
+      { ...heron, card: "Other", name: "Moss Heron CGC 9", grade: undefined },
+    ]);
+    expect([...html.matchAll(/class="shelf-name"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
+      "Moss Heron",
+      "Moss Heron",
+    ]);
+    expect([...html.matchAll(/class="shelf-grade">([^<]*)</g)].map((m) => m[1])).toEqual(["PSA 10", "CGC 9"]);
+  });
+
   it("opens the Card's screen from the Card", () => {
     expect(draw([heron])).toContain(`href="/cards/${heron.card}"`);
   });

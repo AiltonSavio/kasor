@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { tileName } from "@/lib/cardName";
 import { countdown } from "@/lib/countdown";
 import { formatCents } from "@/lib/money";
 import { preloadCard } from "@/lib/preload";
@@ -53,7 +54,8 @@ function ShelfCard({
     !row.unpriced && known?.priceUsd && known.priceUsd > 0
       ? Math.round(Number(row.value) / 1e6 / known.priceUsd)
       : undefined;
-  const title = row.grade ? row.name.replace(row.grade, "").trim() : row.name;
+  const { name: title, grade: named } = tileName(row.name);
+  const grade = row.grade ?? named;
   return (
     <li>
       <Link className="shelf-card" data-yours-card="" href={cardPath(row.card)} prefetch={false} {...preload}>
@@ -62,7 +64,7 @@ function ShelfCard({
           <span className="shelf-name" title={row.name}>
             {title}
           </span>
-          {row.grade ? <span className="shelf-grade">{row.grade}</span> : null}
+          {grade ? <span className="shelf-grade">{grade}</span> : null}
           <span className="shelf-value">{row.unpriced ? "—" : <Num value={formatCents(row.value)} />}</span>
           {about !== undefined && known ? (
             <span className="shelf-about">
@@ -99,7 +101,7 @@ export function YoursShelves({
                 <Num value={formatCents(shelf.value)} />
               </span>
             </h2>
-            <ul className="shelf-cards">
+            <ul className="shelf-cards stagger">
               {shelf.cards.map((row) => (
                 <ShelfCard key={row.card} row={row} token={shelf.token} tokens={tokens} now={now} />
               ))}

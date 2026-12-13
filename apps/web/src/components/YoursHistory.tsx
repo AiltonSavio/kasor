@@ -9,7 +9,7 @@ export function YoursHistory({ sold }: { sold: readonly SoldRecord[] }) {
       <summary className="yours-history-head">
         Sold history<span className="yours-count">{sold.length}</span>
       </summary>
-      <ul className="yours-card">
+      <ul className="yours-card stagger">
         {sold.map((r) => (
           <SoldRow key={r.card} row={r} />
         ))}

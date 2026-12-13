@@ -7,7 +7,7 @@ export function YoursBanner({ children, href }: { children: ReactNode; href?: st
     <div className="yours-banner">
       <p>{children}</p>
       {href ? (
-        <Button variant="primary" href={href}>
+        <Button variant="primary" size="small" href={href}>
           Continue
         </Button>
       ) : null}
