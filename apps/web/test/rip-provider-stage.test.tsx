@@ -58,9 +58,8 @@ it("passes the purchase's stage and the wallet to the rip", async () => {
   await act(async () => {
     rip = rips.begin(PACK, { walletName: "Phantom" });
   });
-  expect(seen.at(-1)).toMatchObject({ stage: "reserving", walletName: "Phantom" });
   await act(async () => rip.setStage("opening"));
-  expect(seen.at(-1)?.stage).toBe("opening");
+  expect(seen.at(-1)).toMatchObject({ stage: "opening", walletName: "Phantom" });
   await act(async () => rip.setStage("pricing"));
   expect(seen.at(-1)?.stage).toBe("pricing");
 });
@@ -78,15 +77,19 @@ it("makes the page behind the rip inert until the hand-over, so Enter cannot pre
   );
   const page = () => host.querySelector("#behind")?.closest("[inert]");
   expect(page()).toBeNull();
+  let rip!: ReturnType<typeof rips.begin>;
   await act(async () => {
-    rips.begin(PACK, { walletName: "Demo wallet" });
+    rip = rips.begin(PACK, { walletName: "Demo wallet" });
   });
+  // While paying, the payment dialog is modal itself.
+  expect(page()).toBeNull();
+  await act(async () => rip.setStage("opening"));
   expect(page()).not.toBeNull();
   await act(async () => seen.at(-1)?.onHandOver());
   expect(page()).toBeNull();
 });
 
-it("starts from the pressed pack, hides it while the rip is up, and shows it again when the purchase fails", async () => {
+it("starts from the pressed pack where it stands once paid, hides it while the rip is up, and shows it again when the purchase fails", async () => {
   const pressed = document.createElement("div");
   document.body.appendChild(pressed);
   pressed.getBoundingClientRect = () =>
@@ -95,9 +98,43 @@ it("starts from the pressed pack, hides it while the rip is up, and shows it aga
   await act(async () => {
     rip = rips.begin(PACK, { walletName: "Demo wallet", from: pressed });
   });
-  expect(seen.at(-1)?.from).toEqual({ left: 120, top: 180, width: 160, height: 266 });
+  expect(pressed.style.visibility).toBe("");
+  pressed.getBoundingClientRect = () =>
+    ({ left: 120, top: 150, width: 160, height: 266, right: 280, bottom: 416, x: 120, y: 150 }) as DOMRect;
+  await act(async () => rip.setStage("opening"));
+  expect(seen.at(-1)?.from).toEqual({ left: 120, top: 150, width: 160, height: 266 });
   expect(pressed.style.visibility).toBe("hidden");
   await act(async () => rip.fail());
   expect(pressed.style.visibility).toBe("");
   pressed.remove();
+});
+
+const paying = () => document.querySelector<HTMLDialogElement>('dialog[aria-label="Paying for your pack"]');
+
+it("pays behind the payment dialog and opens the scene only once the payment is confirmed", async () => {
+  let rip!: ReturnType<typeof rips.begin>;
+  await act(async () => {
+    rip = rips.begin(PACK, { walletName: "Phantom" });
+  });
+  expect(seen).toEqual([]);
+  expect(paying()?.textContent).toContain("Getting your pack ready");
+  await act(async () => rip.setStage("paying"));
+  expect(paying()?.textContent).toContain("Approve in your wallet");
+  await act(async () => rip.setStage("confirming"));
+  expect(paying()?.textContent).toContain("Confirming your payment");
+  expect(seen).toEqual([]);
+  await act(async () => rip.setStage("opening"));
+  expect(seen.at(-1)).toMatchObject({ stage: "opening", walletName: "Phantom" });
+  expect(paying()?.open).toBeFalsy();
+});
+
+it("never shows the scene for a payment that fails, and closes the dialog", async () => {
+  let rip!: ReturnType<typeof rips.begin>;
+  await act(async () => {
+    rip = rips.begin(PACK, { walletName: "Demo wallet" });
+  });
+  await act(async () => rip.setStage("paying"));
+  await act(async () => rip.fail());
+  expect(seen).toEqual([]);
+  expect(paying()?.open).toBeFalsy();
 });
