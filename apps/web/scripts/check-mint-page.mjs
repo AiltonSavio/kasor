@@ -89,6 +89,7 @@ async function visit(mint, width, height) {
   });
   await send("Page.navigate", { url: base + "/?token=" + mint + "&ref=test" });
   await expectPage(tab, 'document.body.innerText.includes("Rip · $25")');
+  assert.doesNotMatch(await tab.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
   if (process.env.SHOT_DIR) {
     await expectPage(
       tab,
@@ -178,6 +179,7 @@ try {
       'const select=document.querySelector("select"); select.value="50"; select.dispatchEvent(new Event("change",{bubbles:true}))',
     );
     await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
+    assert.doesNotMatch(await t.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
     await t.js('document.querySelector(".pack-title a").click()');
     await expectPage(t, 'document.body.innerText.includes("Latest pulls")');
     await t.send("Page.reload");

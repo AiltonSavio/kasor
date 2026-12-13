@@ -274,7 +274,6 @@ function Shelf({
             {draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint && (
               <p>Suggested payment · community token where supported. You can choose USDC.</p>
             )}
-            <span className="tk-pack-price">{formatPrice(pack.price)}</span>
             <Button
               variant="primary"
               className="rip"
