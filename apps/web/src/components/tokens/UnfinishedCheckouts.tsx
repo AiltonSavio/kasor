@@ -1,9 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { unfinishedCheckout } from "@/lib/checkout/tokenJourney";
 import { tokenCheckoutsOfRead } from "@/lib/data/checkout";
+import { YoursBanner } from "../YoursBanner";
 
 /** Her token checkouts that wait for a step, each with the way back into it: a closed tab loses none of them. */
 export function UnfinishedCheckouts({ wallet }: { wallet: string }) {
@@ -14,15 +14,12 @@ export function UnfinishedCheckouts({ wallet }: { wallet: string }) {
   });
   if (lines.length === 0) return null;
   return (
-    <section className="yours-section" aria-labelledby="sec-checkouts">
-      <h2 id="sec-checkouts" className="yours-heading">
-        Unfinished checkouts<span className="yours-count">{lines.length}</span>
-      </h2>
+    <div className="yours-banners">
       {lines.map((l) => (
-        <p key={l.id} className="muted">
-          {l.text} <Link href={l.href}>Continue</Link>
-        </p>
+        <YoursBanner key={l.id} href={l.href}>
+          {l.text}
+        </YoursBanner>
       ))}
-    </section>
+    </div>
   );
 }

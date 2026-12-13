@@ -44,9 +44,16 @@ function groups(rows: readonly YoursRow[], origins: Facts["origins"], prices: Fa
       const price = g.token ? prices[g.token] : undefined;
       return price && price > 0 ? { ...g, about: Number(g.value) / 1e6 / price } : g;
     })
-    .sort((a, b) =>
-      a.token === null ? 1 : b.token === null ? -1 : a.value === b.value ? 0 : a.value < b.value ? 1 : -1,
-    );
+    .sort(tokenOrder);
+}
+
+/** Tokens worth most first; Cards bought with USDC alone last. */
+export function tokenOrder(
+  a: { token: string | null; value: bigint },
+  b: { token: string | null; value: bigint },
+) {
+  if (a.token === null || b.token === null) return a.token === b.token ? 0 : a.token === null ? 1 : -1;
+  return a.value === b.value ? 0 : a.value < b.value ? 1 : -1;
 }
 
 export function collectionTotals({ rows, origins, prices }: Facts): CollectionTotals {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OwnedRow, YoursRow } from "../src/lib/yoursSections";
+import type { OwnedRow } from "../src/lib/yoursSections";
 import { collectionTotals } from "../src/lib/yoursTotals";
 
 const PUNCH = "PunchMint1111111111111111111111111111111111";

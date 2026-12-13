@@ -73,17 +73,37 @@
     {
       "name": "yours",
       "path": "/dev/screens/yours",
-      "waitFor": ".collection-fan .slab-wrap:not(:has(.slab-empty))"
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "yours-long",
       "path": "/dev/screens/yours-long",
-      "waitFor": ".collection-fan .slab-wrap:not(:has(.slab-empty))"
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
     },
     {
       "name": "yours-pending",
       "path": "/dev/screens/yours-pending",
-      "waitFor": "#sec-packs"
+      "waitFor": ".yours-banner"
+    },
+    {
+      "name": "yours-token-one",
+      "path": "/dev/screens/yours-token-one",
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-token-twelve",
+      "path": "/dev/screens/yours-token-twelve",
+      "waitFor": ".shelf .slab-wrap:not(:has(.slab-empty))"
+    },
+    {
+      "name": "yours-token-opening",
+      "path": "/dev/screens/yours-token-opening",
+      "waitFor": ".yours-banner"
+    },
+    {
+      "name": "yours-token-none",
+      "path": "/dev/screens/yours-token-none",
+      "waitFor": ".empty-cta"
     },
     {
       "name": "terms",

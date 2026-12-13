@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { YoursTotals } from "../src/components/YoursTotals";
 
 const PUNCH = "PunchMint1111111111111111111111111111111111";
-const tokens = { [PUNCH]: { symbol: "PUNCH" } };
+const tokens = { [PUNCH]: { name: "Punch", symbol: "PUNCH", image: "https://img.example/punch.png" } };
 const text = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
@@ -11,7 +11,7 @@ const text = (html: string) =>
     .replaceAll(" ", " ");
 
 describe("Your Cards' totals", () => {
-  it("shows Carla the collection's value and no You owe or Positions tile when she has no Loan and no position", () => {
+  it("shows Carla the collection's value in USDC and no You owe or Positions tile when she has no Loan and no position", () => {
     const html = renderToStaticMarkup(
       <YoursTotals
         totals={{
@@ -21,12 +21,12 @@ describe("Your Cards' totals", () => {
         tokens={tokens}
       />,
     );
-    expect(text(html)).toContain("$238.23");
+    expect(text(html)).toMatch(/\$238\.23 USDC/);
     expect(html).not.toContain("You owe");
     expect(html).not.toContain("Positions");
   });
 
-  it("says, per token, how many Cards came from it and about what they are worth in it", () => {
+  it("gives one line per token: its mark, its name, how many Cards came from it and what they are worth", () => {
     const html = renderToStaticMarkup(
       <YoursTotals
         totals={{
@@ -40,8 +40,9 @@ describe("Your Cards' totals", () => {
       />,
     );
     const t = text(html);
-    expect(t).toMatch(/PUNCH.*3 Cards.*\$12\.23.*about 3,714 PUNCH/);
-    expect(t).toMatch(/USDC.*1 Card\b.*\$300\.00/);
+    expect(t).toMatch(/Punch 3 Cards \$12\.23/);
+    expect(t).toMatch(/USDC 1 Card \$300\.00/);
+    expect(html).toContain('src="https://img.example/punch.png"');
   });
 
   it("keeps Ben's You owe and Positions tiles when he has a Loan and a position", () => {

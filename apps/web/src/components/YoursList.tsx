@@ -52,7 +52,13 @@ function Frame({
   );
   return (
     <li>
-      <Link className="yours-row" href={href ?? cardPath(row.card)} prefetch={false} {...preload}>
+      <Link
+        className="yours-row"
+        data-yours-card=""
+        href={href ?? cardPath(row.card)}
+        prefetch={false}
+        {...preload}
+      >
         <GlowSlab
           card={row.card}
           url={row.imageUrl}

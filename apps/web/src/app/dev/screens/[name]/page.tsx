@@ -48,20 +48,20 @@ import {
   SoldSkeleton,
   YoursSkeleton,
 } from "@/components/Skeletons";
-import { SoldRow } from "@/components/SoldRow";
 import { SoldView } from "@/components/SoldView";
 import { SweepText } from "@/components/SweepText";
-import { Tile } from "@/components/Tile";
 import { AnyTokenLine, TokenPaySheet } from "@/components/TokenPaySheet";
 import { type TradeSelection, TradeTicket } from "@/components/TradeTicket";
 import type { BetFunding } from "@/components/useBet";
 import { useWallet } from "@/components/WalletContext";
+import { YoursBanner } from "@/components/YoursBanner";
 import { YoursCollection } from "@/components/YoursCollection";
 import { SkeletonFromLastVisit, useListSizes } from "@/components/YoursSizes";
 import { PLAIN } from "@/lib/attestMessages";
 import { SPEC_LIMITS } from "@/lib/borrow";
 import type { About } from "@/lib/borrowSession/session";
 import type { CustodyQuote } from "@/lib/cc";
+import { unfinishedCheckout } from "@/lib/checkout/tokenJourney";
 import { cardDataRead } from "@/lib/data/cards";
 import { newDataClient } from "@/lib/data/client";
 import { loanLimitsRead } from "@/lib/data/limits";
@@ -70,10 +70,10 @@ import { COLLECTOR_TROUBLE } from "@/lib/errorWords";
 import type { Reveal } from "@/lib/flow";
 import { refusalMessage } from "@/lib/flow";
 import { BET_MOVED } from "@/lib/followUps/pm";
+import type { SoldRecord } from "@/lib/history";
 import { browserStore } from "@/lib/history";
 import { answerFetch, type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";
 import { rememberPack } from "@/lib/lastPack";
-import { formatUsdc } from "@/lib/money";
 import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
 import type { PaySource } from "@/lib/packSplit/pay";
@@ -103,12 +103,14 @@ import { RUN_STEP_WORDS } from "@/lib/stepWords";
 import type { SimulatedTrade } from "@/lib/trade";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 import type { AppWallet } from "@/lib/wallet/types";
-import type { OwnedRow } from "@/lib/yoursSections";
+import type { Run } from "@/lib/yoursRuns";
+import type { OwnedRow, YoursRow } from "@/lib/yoursSections";
 import { saveShape } from "@/lib/yoursShape";
 import homeOnePiece from "../../../../../test/fixtures/home/onepiece_50.json";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
+import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../../test/fixtures/yours-token";
 import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
 
@@ -1293,10 +1295,10 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   }
   if (name === "yours-pending") {
     return (
-      <div className="page">
-        <SiteHeader />
-        <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
+      <YoursFixture
+        rows={[{ ...owned, windowEndsAt: undefined, unpriced: true, value: 0n }]}
+        now={700n}
+        banners={
           <PendingPacks
             shown={new Set()}
             now={700_000}
@@ -1317,10 +1319,39 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
               },
             ]}
           />
-          <YoursCollection
-            rows={[{ ...owned, windowEndsAt: undefined, unpriced: true, value: 0n }]}
-            now={700n}
-          />
+        }
+      />
+    );
+  }
+  if (name === "yours-token-one") {
+    return <YoursFixture rows={[HERON]} origins={new Map([[HERON.card, PUNCH]])} />;
+  }
+  if (name === "yours-token-twelve") {
+    return (
+      <YoursFixture
+        rows={TWELVE.map((c) => c.row)}
+        origins={new Map(TWELVE.map((c) => [c.row.card, c.token]))}
+        sold={[SOLD_FOX]}
+        banners={<CheckoutBanner state="revealed" card={TWELVE[4]?.row} />}
+      />
+    );
+  }
+  if (name === "yours-token-opening") {
+    return (
+      <YoursFixture
+        rows={[HERON]}
+        origins={new Map([[HERON.card, PUNCH]])}
+        banners={<CheckoutBanner state="paid" />}
+      />
+    );
+  }
+  if (name === "yours-token-none") {
+    return (
+      <div className="page">
+        <SiteHeader />
+        <main className="cards-screen">
+          <h1 className="terms-title">Your Cards</h1>
+          <NoCards />
         </main>
       </div>
     );
@@ -1329,65 +1360,55 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
     // Ana's Otter is on loan; its Loan ripped the Heron, which carries no Loan. A fixed Deadline keeps the screenshot still.
     const deadline = BigInt(Date.parse("2026-12-17T12:00:00Z") / 1000);
     return (
-      <div className="page">
-        <SiteHeader />
-        <main className="cards-screen">
-          <h1 className="terms-title">Your Cards</h1>
-          <YoursCollection
-            rows={[
-              {
-                ...owned,
-                card: "RunOtter11111111111111111111111111111111111",
-                imageUrl: "/slab-glimmer-otter.webp",
-                windowEndsAt: undefined,
-                status: "On loan",
-                owed: 25_250_000n,
-                deadline,
-              },
-              {
-                ...owned,
-                card: "RunHeron11111111111111111111111111111111111",
-                name: "Moss Heron PSA 9",
-                grade: "PSA 9",
-                value: 31_000_000n,
-                imageUrl: "/slab-glimmer-otter.webp",
-                windowEndsAt: undefined,
-              },
-              {
-                ...owned,
-                card: "OwnedOther111111111111111111111111111111111",
-                name: "Tide Beetle CGC 8",
-                grade: "CGC 8",
-                value: 12_000_000n,
-                imageUrl: "/slab-glimmer-otter.webp",
-                windowEndsAt: undefined,
-              },
-            ]}
-            runs={[
-              {
-                cards: [
-                  "RunOtter11111111111111111111111111111111111",
-                  "RunHeron11111111111111111111111111111111111",
-                ],
-              },
-            ]}
-            now={deadline - 3n * 86_400n}
-          />
-        </main>
-      </div>
+      <YoursFixture
+        rows={[
+          {
+            ...owned,
+            card: "RunOtter11111111111111111111111111111111111",
+            imageUrl: "/slab-glimmer-otter.webp",
+            windowEndsAt: undefined,
+            status: "On loan",
+            owed: 25_250_000n,
+            deadline,
+          },
+          {
+            ...owned,
+            card: "RunHeron11111111111111111111111111111111111",
+            name: "Moss Heron PSA 9",
+            grade: "PSA 9",
+            value: 31_000_000n,
+            imageUrl: "/slab-glimmer-otter.webp",
+            windowEndsAt: undefined,
+          },
+          {
+            ...owned,
+            card: "OwnedOther111111111111111111111111111111111",
+            name: "Tide Beetle CGC 8",
+            grade: "CGC 8",
+            value: 12_000_000n,
+            imageUrl: "/slab-glimmer-otter.webp",
+            windowEndsAt: undefined,
+          },
+        ]}
+        runs={[
+          {
+            cards: [
+              "RunOtter11111111111111111111111111111111111",
+              "RunHeron11111111111111111111111111111111111",
+            ],
+          },
+        ]}
+        now={deadline - 3n * 86_400n}
+      />
     );
   }
   if (name === "yours-long" || name === "yours" || name === "yours-reload") {
     const now = new Date();
     const list = (
       <>
-        <div className="stat-row totals3">
-          <Tile label="Cards value" value={formatUsdc(1_243_350_000n)} />
-          <Tile label="You owe" value={formatUsdc(145_840_000n)} />
-          <Tile label="Positions" tone="profit" value="+$1.20" />
-        </div>
         <YoursCollection
-          limits={SPEC_LIMITS}
+          origins={new Map([["Whale11111111111111111111111111111111111111", PUNCH]])}
+          tokens={TOKENS}
           rows={[
             { ...longRow, imageUrl: "/slab-heron.webp" },
             { ...shortRow, imageUrl: "/slab-beetle.webp" },
@@ -1436,25 +1457,18 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
               : []),
           ]}
           now={BigInt(Math.floor(now.getTime() / 1000))}
+          sold={[
+            {
+              card: "SOLDCARD",
+              name: "2023 #181 Dragonair PSA 10 Mew EN-151",
+              imageUrl: "/slab-glimmer-otter.webp",
+              refund: "20700000",
+              price: "51000000",
+              at: 0,
+              signature: DEV_SIGNATURE,
+            },
+          ]}
         />
-        <section className="yours-section" aria-labelledby="sec-sold">
-          <h2 id="sec-sold" className="yours-heading">
-            Sold<span className="yours-count">1</span>
-          </h2>
-          <ul className="yours-card">
-            <SoldRow
-              row={{
-                card: "SOLDCARD",
-                name: "2023 #181 Dragonair PSA 10 Mew EN-151",
-                imageUrl: "/slab-glimmer-otter.webp",
-                refund: "20700000",
-                price: "51000000",
-                at: 0,
-                signature: DEV_SIGNATURE,
-              }}
-            />
-          </ul>
-        </section>
       </>
     );
     if (name === "yours-reload") return <YoursReload>{list}</YoursReload>;
@@ -1577,3 +1591,53 @@ function YoursReload({ children }: { children: ReactNode }) {
 }
 
 const DEV_LIST_WALLET = "dev-fixture-list";
+
+function YoursFixture({
+  rows,
+  origins = new Map(),
+  sold,
+  banners,
+  runs,
+  now = TOKEN_NOW,
+}: {
+  rows: YoursRow[];
+  origins?: ReadonlyMap<string, string>;
+  sold?: SoldRecord[];
+  banners?: ReactNode;
+  runs?: Run[];
+  now?: bigint;
+}) {
+  return (
+    <div className="page">
+      <SiteHeader />
+      <main className="cards-screen">
+        <h1 className="terms-title">Your Cards</h1>
+        <YoursCollection
+          rows={rows}
+          origins={origins}
+          tokens={TOKENS}
+          now={now}
+          sold={sold}
+          banners={banners}
+          runs={runs}
+        />
+      </main>
+    </div>
+  );
+}
+
+/** A token checkout's banner, in the words the live list uses for that state. */
+function CheckoutBanner({ state, card }: { state: "paid" | "revealed"; card?: OwnedRow }) {
+  const line = unfinishedCheckout({
+    id: "fixture",
+    kind: "public",
+    state,
+    destination: PUNCH,
+    wallet: "Carla",
+    source: "page",
+    packs: ["pokemon_25"],
+    pack: { code: "pokemon_25", price: "25000000", signature: DEV_SIGNATURE },
+    ...(card ? { card: { address: card.card, name: card.name, imageUrl: card.imageUrl ?? null } } : {}),
+  });
+  return line ? <YoursBanner href={line.href}>{line.text}</YoursBanner> : null;
+}

@@ -10,8 +10,8 @@ export function useListSizes(root: RefObject<HTMLElement | null>, wallet: string
     const el = root.current;
     if (!wallet || !el) return;
     const measure = () => {
-      const tiles = el.querySelector(".stat-row.totals3");
-      const cards = [...el.querySelectorAll(".yours-section > .yours-card")];
+      const tiles = el.querySelector(".yours-totals");
+      const cards = [...el.querySelectorAll(".shelf > .shelf-cards")];
       if (!tiles || cards.length === 0) return;
       saveSizes(browserStore(), wallet, document.documentElement.clientWidth, {
         tiles: Number(tiles.getBoundingClientRect().height.toFixed(1)),

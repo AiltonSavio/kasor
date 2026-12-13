@@ -136,24 +136,24 @@ describe("a skeleton is drawn in the loaded screen's own boxes, so nothing moves
     }
   });
 
-  it("Your Cards: the three totals with their labels, then rows in the row's own grid", () => {
+  it("Your Cards: the worth and a token line, then a shelf per saved count of Cards, with no lending tiles", () => {
     const html = renderToStaticMarkup(<YoursSkeleton shape={[1, 2]} />);
     const c = classes(html);
     for (const name of [
-      "totals3",
-      "stat-tile",
-      "yours-section",
-      "yours-heading",
-      "yours-card",
-      "yours-row",
-    ]) {
+      "yours-totals",
+      "yours-worth",
+      "yours-tokens",
+      "shelf",
+      "shelf-head",
+      "shelf-cards",
+      "shelf-card",
+      "shelf-slab",
+      "shelf-text",
+    ])
       expect(c).toContain(name);
-    }
-    for (const name of ["yours-thumb", "yours-name", "yours-sub", "yours-tag", "yours-result"])
-      expect(c).toContain(name);
-    for (const label of ["Cards value", "You owe", "Positions"]) expect(html).toContain(`>${label}<`);
-    expect(html.match(/class="yours-section"/g)).toHaveLength(2);
-    expect(html.match(/class="yours-row"/g)).toHaveLength(3);
+    for (const label of ["Cards value", "You owe", "Positions"]) expect(html).not.toContain(label);
+    expect(html.match(/class="shelf"/g)).toHaveLength(2);
+    expect(html.match(/class="shelf-card"/g)).toHaveLength(3);
   });
 
   it("a Card: the slab on its floor with the back arrow, the head, the tiles, the tiers and the action bar", () => {

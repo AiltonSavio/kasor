@@ -260,43 +260,36 @@ export function YoursSkeleton({
 } = {}) {
   return (
     <Busy label="Reading your Cards" className="sk-yours">
-      <div className="stat-row totals3" style={sizes ? { height: sizes.tiles } : undefined}>
-        <TileSkeleton label="Cards value" />
-        <TileSkeleton label="You owe" />
-        <TileSkeleton label="Positions" />
+      <div className="yours-totals" style={sizes ? { height: sizes.tiles } : undefined}>
+        <p className="yours-worth">
+          <SkLine width="5em" />
+        </p>
+        <ul className="yours-tokens">
+          <li className="yours-token">
+            <SkLine width="12em" />
+          </li>
+        </ul>
       </div>
-      {shape.map((rows, section) => (
-        <section key={PLACES[section]} className="yours-section">
-          <h2 className="yours-heading">
-            <SkLine width="5.5em" />
+      {shape.map((cards, section) => (
+        <section key={PLACES[section]} className="shelf">
+          <h2 className="shelf-head">
+            <SkLine width="6em" />
           </h2>
           <ul
-            className="yours-card"
+            className="shelf-cards"
             style={sizes?.cards[section] ? { height: sizes.cards[section], overflow: "hidden" } : undefined}
           >
-            {PLACES.slice(0, rows).map((place) => (
+            {PLACES.slice(0, cards).map((place) => (
               <li key={place}>
-                <div className="yours-row">
-                  <div className="glow-slab yours-thumb">
+                <div className="shelf-card">
+                  <div className="glow-slab shelf-slab">
                     <Skeleton className="sk-slab" />
                   </div>
-                  <span className="yours-text">
-                    <span className="yours-name">
-                      <SkLine width="7.5em" />
-                      <SkLine width="4.5em" />
-                    </span>
-                    <span className="muted yours-sub">
-                      <SkLine width="9em" />
-                      <SkLine width="6em" />
-                    </span>
-                  </span>
-                  <span className="yours-tag">
-                    <PillSkeleton />
-                  </span>
-                  <span className="yours-result">
-                    <span className="yours-pnl">
-                      <SkLine width="3.5em" />
-                    </span>
+                  <span className="shelf-text">
+                    <SkLine width="7.5em" />
+                    <SkLine width="3em" />
+                    <SkLine width="4em" />
+                    <SkLine width="8em" />
                   </span>
                 </div>
               </li>
