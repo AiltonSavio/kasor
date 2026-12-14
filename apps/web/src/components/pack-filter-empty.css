@@ -55,6 +55,7 @@
   padding: 16px 0;
   background: radial-gradient(closest-side, rgb(255 255 255 / 0.07), transparent);
 }
+.filter-empty > .pack-img,
 .filter-empty-art .pack-img {
   width: min(84px, 26vw);
 }

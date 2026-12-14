@@ -1,6 +1,5 @@
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { formatExact } from "@/lib/money";
 import { type PreviewQuote, previewQuote } from "@/lib/walletPreview";
 import type { TokenVerdict, VerdictsReport } from "@/server/tokenVerdicts";
@@ -18,15 +17,6 @@ function tokenUnits(amount: string, decimals: number) {
   if (!decimals) return padded;
   const fraction = padded.slice(-decimals).replace(/0+$/, "");
   return padded.slice(0, -decimals) + (fraction ? `.${fraction}` : "");
-}
-
-function Credit() {
-  return (
-    <a className="preview-credit" href={ATTRIBUTION.url}>
-      <Image unoptimized src="/brand/coingecko.svg" width="20" height="20" alt="" />
-      {ATTRIBUTION.text}
-    </a>
-  );
 }
 
 export function PreviewWaiting() {
@@ -178,7 +168,7 @@ export function PreviewVerdicts({
             : `${report.notListed} more tokens weren’t priced.`}
         </p>
       )}
-      <Credit />
+      <CoinGeckoLink attribution={report.attribution} />
     </section>
   );
 }

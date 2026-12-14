@@ -22,10 +22,6 @@
 }
 .token-studio label,
 .studio-fields p,
-.studio-fields a {
-  font-size: 14px;
-  color: var(--muted);
-}
 .token-studio input,
 .token-studio select {
   padding: 10px;

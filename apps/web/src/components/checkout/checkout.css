@@ -221,11 +221,10 @@
   font-size: 12px;
 }
 
-.checkout-credit a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: color-mix(in srgb, var(--co-text) 64%, transparent);
+.checkout-credit .tk-credit {
+  background: var(--ground);
+  padding: 0 10px;
+  border-radius: 8px;
 }
 
 /* On devnet, short of a pack: the token choice below a Rip that cannot pay. */

@@ -2,7 +2,7 @@
 
 import { isAddress } from "@solana/kit";
 import { type FormEvent, type MouseEvent, type ReactNode, useState } from "react";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import {
   BAND_ROWS,
   BAND_WORDS,
@@ -528,11 +528,7 @@ function RangeLedger({
         </div>
       </section>
       <p className="pop-credit">
-        <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-          <span>Data powered by</span>
-          {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, shown at its size and never optimised */}
-          <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
-        </a>
+        <CoinGeckoLink />
       </p>
     </>
   );
@@ -634,11 +630,7 @@ function Ledger({
             {loaded.source === "recorder" ? ", from Kasor's recording of new pools" : ""}
           </span>
         ) : null}
-        <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-          <span>Data powered by</span>
-          {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, shown at its size and never optimised */}
-          <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
-        </a>
+        <CoinGeckoLink />
       </p>
     </>
   );

@@ -274,15 +274,8 @@
   height: 16px;
   border-radius: 99px;
 }
-.preview-credit {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  min-height: 44px;
+.preview-results .tk-credit {
   margin-top: 12px;
-  color: var(--ivory);
-  font-size: 14px;
 }
 
 .preview-results {

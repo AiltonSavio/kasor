@@ -1,12 +1,6 @@
 import type { CSSProperties } from "react";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import {
-  agentPrompt,
-  checkoutGuideMarkdown,
-  GUIDE,
-  pageCode,
-  serverCode,
-} from "@/lib/developers/checkoutGuide";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
+import { agentPrompt, GUIDE, pageCode, serverCode } from "@/lib/developers/checkoutGuide";
 import { formatUsdc } from "@/lib/money";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
 import { SAMPLE_CARD } from "@/lib/sampleCard";
@@ -14,7 +8,6 @@ import { Button } from "../Button";
 import { CheckoutView } from "../checkout/CheckoutView";
 import { SiteHeader } from "../SiteHeader";
 import { CodeBlock } from "./CodeBlock";
-import { CopyButton } from "./CopyButton";
 import "./developers.css";
 
 /** The demo app, as the checkout window draws it: its name and its own colours, not Kasor's. */
@@ -108,9 +101,7 @@ export function DeveloperPage({ site }: { site: string }) {
               <Button variant="primary" href={CHECKOUT_DEMO}>
                 Try the devnet demo
               </Button>
-              <CopyButton text={checkoutGuideMarkdown(site)} label="Copy page" />
             </div>
-            <p className="dev-note">{GUIDE.devnet}</p>
           </div>
           <CheckoutShown />
         </section>
@@ -147,17 +138,14 @@ export function DeveloperPage({ site }: { site: string }) {
           <div className="dev-tile">
             <h2 className="dev-h3">Your share</h2>
             <p className="dev-share">
-              <span className="dev-share-amount">{GUIDE.shareShown.amount}</span> {GUIDE.shareShown.on}
+              <span className="dev-share-amount">{GUIDE.shareShown.percentage}</span> {GUIDE.shareShown.basis}
             </p>
-            <p>{GUIDE.shareShown.line}</p>
+            <p>{GUIDE.shareShown.detail}</p>
           </div>
         </section>
 
-        <p className="dev-note dev-credit">
-          Token prices and checks:{" "}
-          <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-            {ATTRIBUTION.text}
-          </a>
+        <p className="dev-credit">
+          <CoinGeckoLink />
         </p>
       </main>
     </div>
