@@ -12,7 +12,7 @@ import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
-import { Rows, SwapQuote, type SwapTerms, saleRows } from "./TokenCheckoutView";
+import { Rows, SwapQuote, type SwapTerms, saleRows } from "./CheckoutRows";
 import { useCardOrigin } from "./useCardOrigin";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";

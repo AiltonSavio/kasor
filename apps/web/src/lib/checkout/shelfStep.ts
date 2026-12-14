@@ -1,7 +1,12 @@
-import type { PublicSessionView } from "./session";
+import { UNCONFIRMED } from "../flow";
+import type { CheckoutCard, PublicSessionView } from "./session";
+import { TIMED_OUT } from "./tokenJourney";
 
-/** What the token page does with the checkout named in its address. */
-export type ShelfStep = "stay" | "resume" | "drop";
+/**
+ * What the token page does with the checkout named in its address: `wait` shows the rip's wait over the page until the
+ * Pack opens, `resume` goes to the Card's screen with the checkout.
+ */
+export type ShelfStep = "stay" | "wait" | "resume" | "drop";
 
 export type ShelfFacts = {
   session: PublicSessionView | undefined;
@@ -13,13 +18,14 @@ export type ShelfFacts = {
   wallet: string | undefined;
   /** A rip runs on this page and lands on its own. */
   ripping: boolean;
-  /** A Rip was tried on this page, whatever came of it. */
+  /** A Rip was tried, or a wait shown, on this page, whatever came of it. */
   tried: boolean;
 };
 
 /**
- * The token page keeps an unpaid checkout it can still pay into, sends a paid one on to the checkout page, and lets go
- * of one that ended, is another wallet's, another device's or another tab's.
+ * The token page keeps an unpaid checkout it can still pay into, waits in place for a paid one, sends one whose Card is
+ * known to that Card's screen, and lets go of one that ended with no Card, is another wallet's, another device's or
+ * another tab's.
  */
 export function shelfStep(f: ShelfFacts): ShelfStep {
   if (f.ripping || f.heldElsewhere === undefined) return "stay";
@@ -29,14 +35,38 @@ export function shelfStep(f: ShelfFacts): ShelfStep {
   switch (s.state) {
     case "opened":
       // A Rip refused on this page leaves its reservation reading as confirming until it is cancelled.
-      if (s.confirming) return f.tried ? "stay" : "resume";
+      if (s.confirming) return f.tried ? "stay" : "wait";
       return !f.holdsSecret || (f.wallet !== undefined && s.wallet !== f.wallet) ? "drop" : "stay";
     case "paid":
+      // Once a wait or a Rip here has given up on it, the shelf says it is still opening and stays.
+      return f.tried ? "stay" : "wait";
     case "revealed":
-      return "resume";
+      return s.card ? "resume" : "stay";
     case "kept":
     case "sold":
+      return s.card ? "resume" : "drop";
     case "abandoned":
       return "drop";
+  }
+}
+
+/** Where the wait over the token page stands for a paid checkout: still paying or opening, its Card, or ended without one. */
+export function openingStep(
+  s: PublicSessionView,
+):
+  | { kind: "stage"; stage: "confirming" | "opening" }
+  | { kind: "card"; card: CheckoutCard }
+  | { kind: "ended"; message?: string } {
+  if (s.card) return { kind: "card", card: s.card };
+  switch (s.state) {
+    case "opened":
+      return s.confirming ? { kind: "stage", stage: "confirming" } : { kind: "ended", message: UNCONFIRMED };
+    case "abandoned":
+      return { kind: "ended", message: TIMED_OUT };
+    case "paid":
+    case "revealed":
+      return { kind: "stage", stage: "opening" };
+    default:
+      return { kind: "ended" };
   }
 }

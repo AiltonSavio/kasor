@@ -61,10 +61,14 @@ function PageHeld({ pressed }: { pressed: HTMLElement | undefined }) {
   return null;
 }
 
+/** What the tear needs of a delivered Card. */
+export type Delivered = Pick<Reveal, "card">;
+
 export type RipController = {
   setStage: (stage: RipStage) => void;
   expect: (card: { address: string; imageUrl?: string }) => void;
-  deliver: (reveal: Reveal, open: () => void) => void;
+  /** The Card is delivered: the tear plays with it, and `open` goes to its screen. */
+  deliver: (reveal: Delivered, open: () => void) => void;
   /** Ends the rip. A message shows in the payment dialog when the payment itself failed; the scene just closes. */
   fail: (message?: string) => void;
 };
@@ -102,7 +106,7 @@ export type Active = {
   from?: { el: HTMLElement; rect: Rect };
   /** Why the payment failed, shown in its dialog until the Player closes it. */
   failed?: string;
-  reveal?: Reveal;
+  reveal?: Delivered;
   image?: string;
   facts?: { label: string; value: string }[];
   handedOver?: boolean;

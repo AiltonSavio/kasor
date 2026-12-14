@@ -14,7 +14,7 @@ import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardCheckoutPath, HOME, splitPackPath, tokenCheckoutPath } from "@/lib/routes";
+import { cardCheckoutPath, HOME, splitPackPath } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
@@ -32,13 +32,14 @@ import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
 import { useOffersOnScreen } from "../PageOffers";
 import { PinnedBar } from "../PinnedBar";
+import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
-import { PriceFilter, ShareToken } from "./TokenPacksView";
+import { ShareToken } from "./TokenPacksView";
 import { useHeldElsewhere } from "./useHeldElsewhere";
 import { usePouch } from "./usePouch";
 import { useTokenCheckout } from "./useTokenCheckout";
@@ -296,11 +297,12 @@ function Shelf({
   const selected = params.get("pack") ?? undefined;
   const details = params.get("details") === "1";
   const prices = packPrices(packs);
-  const filtered = filterPacks(packs, chip).filter((p) => !price || p.price === price);
+  const inChip = filterPacks(packs, chip);
+  const filtered = inChip.filter((p) => !price || p.price === price);
   const shown = details ? packs.filter((p) => p.code === selected) : filtered;
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
-  const source = params.get("source") === "button" ? "&source=button" : "";
+  const source = params.get("source") === "button" ? "button" : undefined;
   const draft = page?.draft;
   const face = usePouch(pack, draft);
   const layout = draft?.layout ?? "Default";
@@ -309,15 +311,14 @@ function Shelf({
   const checkout = useTokenCheckout({
     mint,
     code: pack?.code ?? "",
-    community: page && { page, source: source ? "button" : "page" },
+    community: page && { page, source: source ?? "page" },
     session: params.get("session") ?? undefined,
-    fromToken: true,
     place: {
       resumeAt: (id) => window.history.replaceState(null, "", path(pack?.code, id) + screen),
-      land: (id, reveal) => {
+      land: (id, card) => {
         // The page under the Card goes back to the plain shelf; the Card's screen offers the checkout's choices.
         window.history.replaceState(null, "", path(pack?.code, null));
-        router.push(cardCheckoutPath(reveal.card.address, id));
+        router.push(cardCheckoutPath(card, id));
       },
       from: pressedPack,
       art: {
@@ -327,9 +328,9 @@ function Shelf({
       },
     },
   });
-  /** The shelf's address; an unpaid checkout rides along, so a reload resumes it. */
+  /** The shelf's address; its checkout rides along, so a reload resumes it. */
   const path = (code?: string, session: string | null | undefined = checkout.id) =>
-    mintPath(mint, code) + source + (session ? `&session=${session}` : "");
+    mintPath(mint, code, { source, session: session ?? undefined });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => `${path(code, null)}&details=1`;
   const heldElsewhere = useHeldElsewhere(checkout.id);
@@ -341,16 +342,12 @@ function Shelf({
       window.history.replaceState(
         null,
         "",
-        mintPath(mint, params.get("pack") ?? undefined) + source + screen,
+        mintPath(mint, params.get("pack") ?? undefined, { source }) + screen,
       );
     }
     const s = checkout.session;
-    if (step === "resume" && s)
-      router.replace(
-        s.state === "revealed" && s.card
-          ? cardCheckoutPath(s.card.address, s.id)
-          : tokenCheckoutPath(mint, s.pack?.code ?? s.confirming?.code ?? "", s.id),
-      );
+    if (step === "wait") checkout.waitHere();
+    if (step === "resume" && s?.card) router.replace(cardCheckoutPath(s.card.address, s.id));
   });
   const rip = (
     <>
@@ -374,7 +371,7 @@ function Shelf({
           {checkout.notice}
         </p>
       )}
-      {checkout.view.limited && <p className="tk-note">{checkout.view.limited.reason}</p>}
+      {checkout.limited && <p className="tk-note">{checkout.limited.reason}</p>}
     </>
   );
   const split = (code: string) =>
@@ -386,7 +383,7 @@ function Shelf({
           mint,
           page: page.id,
           revision: page.revision,
-          source: source ? "button" : "page",
+          source: source ?? "page",
         }}
       />
     ) : null;
@@ -445,6 +442,7 @@ function Shelf({
         <PriceFilter
           prices={prices}
           value={price}
+          packs={inChip}
           onChange={(value) => {
             setPrice(value);
             choose();

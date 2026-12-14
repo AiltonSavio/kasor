@@ -4,14 +4,13 @@ import { join, relative } from "node:path";
 /**
  * Every Player screen `check-tab-return.mjs` comes back to, by its page file under `src/app`. `path` builds the address
  * from what the check set up: `mint` (a token with Packs), `code` (one of its Packs), `card` (the Card it ripped) and
- * `checkout` (the address that resumes that rip's checkout).
+ * `checkout` (that Card's screen with the checkout that ripped it, where the rip lands).
  */
 export const TAB_RETURN_SCREENS = [
   { page: "page.tsx", name: "home", path: () => "/" },
   { page: "tokens/[mint]/page.tsx", name: "token page", path: (w) => `/tokens/${w.mint}` },
   { page: "packs/[code]/page.tsx", name: "a Pack's screen", path: (w) => `/packs/${w.code}` },
-  { page: "tokens/[mint]/buy/[code]/page.tsx", name: "checkout resume", path: (w) => w.checkout },
-  { page: "cards/[card]/page.tsx", name: "Card", path: (w) => `/cards/${w.card}` },
+  { page: "cards/[card]/page.tsx", name: "Card", path: (w) => w.checkout },
   { page: "cards/page.tsx", name: "Your Cards", path: () => "/cards" },
   { page: "token-pack/preview/page.tsx", name: "creator entry", path: () => "/token-pack/preview" },
   { page: "tokens/page.tsx", name: "token finder", path: () => "/tokens" },
@@ -34,6 +33,7 @@ export const NOT_RETURNED_TO = {
   "developers/checkout/page.tsx": "documentation, drawn from the server with no read",
   "developers/checkout/demo/page.tsx": "the pretend app, which needs its registered key",
   "check-wallet/page.tsx": "a form that reads only when asked",
+  "tokens/[mint]/buy/[code]/page.tsx": "an old checkout address that only redirects to the token page",
 };
 
 /** Every page file under `appDir` but the fixtures under `dev/`, as paths relative to it. */

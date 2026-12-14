@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ALL } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { tokenBuyPath } from "@/lib/routes";
+import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenPackRow, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, type PackFilter, packFilters, STATE_WORDS } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
@@ -10,6 +10,7 @@ import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackDetails } from "../PackDetails";
 import { PackFacts } from "../PackFacts";
+import { PriceFilter } from "../PriceFilter";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 const timeOf = (at: number) =>
@@ -180,7 +181,12 @@ export function TokenPacksView({
             chosen={filter.franchise ?? ALL.id}
             onChoose={(id) => onFilter({ franchise: id === ALL.id ? undefined : id })}
           />
-          <PriceFilter prices={prices} value={filter.price} onChange={(price) => onFilter({ price })} />
+          <PriceFilter
+            prices={prices}
+            value={filter.price}
+            packs={filterRows(report.packs, { franchise: filter.franchise })}
+            onChange={(price) => onFilter({ price })}
+          />
         </div>
       ) : null}
       {row ? (
@@ -215,7 +221,7 @@ export function TokenPacksView({
             <span className="tk-reason">{row.eligibility.reason}</span>
             {pack ? <PackFacts pack={pack} /> : null}
             {row.eligibility.state !== "unavailable" && (
-              <Button variant="primary" href={tokenBuyPath(report.token.mint, row.code)}>
+              <Button variant="primary" href={mintPath(report.token.mint, row.code)}>
                 Buy · {formatPrice(row.price)}
               </Button>
             )}
@@ -263,71 +269,5 @@ export function TokenPackDetails({
       )}
       <p>{row?.eligibility.reason}</p>
     </Dialog>
-  );
-}
-
-export function PriceFilter({
-  prices,
-  value,
-  onChange,
-}: {
-  prices: number[];
-  value?: number;
-  onChange: (price?: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      box.current?.querySelector("button")?.focus();
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  return (
-    <div className="price-filter" ref={box}>
-      <Button
-        size="chip"
-        selected={value !== undefined}
-        aria-label="Filter by price"
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <span>{value === undefined ? "Any price" : formatPrice(value)}</span>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-          <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-        </svg>
-      </Button>
-      {open ? (
-        <fieldset className="price-menu">
-          <legend className="visually-hidden">Pack price</legend>
-          {[undefined, ...prices].map((price) => (
-            <Button
-              key={price ?? "any"}
-              size="chip"
-              variant="quiet"
-              selected={price === value}
-              onClick={() => {
-                onChange(price);
-                setOpen(false);
-              }}
-            >
-              {price === undefined ? "Any price" : formatPrice(price)}
-            </Button>
-          ))}
-        </fieldset>
-      ) : null}
-    </div>
   );
 }
