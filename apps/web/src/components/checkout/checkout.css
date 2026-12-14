@@ -233,3 +233,8 @@
   justify-self: center;
   color: var(--co-accent);
 }
+
+/* The window as a picture inside another page: as tall as its content. */
+.checkout-picture {
+  min-height: 0;
+}

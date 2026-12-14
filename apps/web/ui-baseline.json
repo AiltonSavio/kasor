@@ -251,6 +251,11 @@
       "waitFor": ".split-countdown"
     },
     {
+      "name": "developers",
+      "path": "/dev/developers",
+      "waitFor": ".dev-show img.slab"
+    },
+    {
       "name": "checkout-window-packs",
       "path": "/dev/checkout/packs",
       "waitFor": ".checkout-body"
