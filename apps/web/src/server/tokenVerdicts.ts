@@ -61,6 +61,7 @@ const obj = (v: unknown): Raw | undefined => (v && typeof v === "object" ? (v as
 async function readHoldings(
   wallet: string,
   rpc: Rpc,
+  creator = false,
 ): Promise<{ usdc: bigint; holdings: Holding[]; notListed: number }> {
   const [balance, ...accounts] = await Promise.all([
     rpc("getBalance", [wallet, { commitment: "confirmed" }]),
@@ -72,22 +73,32 @@ async function readHoldings(
       ]),
     ),
   ]);
+  if (creator && typeof obj(balance)?.value !== "number") throw new Error("Missing balance");
   const lamports = BigInt(Number(obj(balance)?.value ?? 0));
   const byMint = new Map<string, { decimals: number; free: bigint; locked: bigint }>([
     [
       WSOL_MINT,
-      { decimals: 9, free: lamports > SOL_KEPT_LAMPORTS ? lamports - SOL_KEPT_LAMPORTS : 0n, locked: 0n },
+      {
+        decimals: 9,
+        free: creator ? lamports : lamports > SOL_KEPT_LAMPORTS ? lamports - SOL_KEPT_LAMPORTS : 0n,
+        locked: 0n,
+      },
     ],
   ]);
   for (const list of accounts) {
     const entries = obj(list)?.value;
+    if (creator && !Array.isArray(entries)) throw new Error("Missing token accounts");
     for (const entry of Array.isArray(entries) ? entries : []) {
       const info = obj(obj(obj(obj(obj(entry)?.account)?.data)?.parsed)?.info);
       const tokenAmount = obj(info?.tokenAmount);
-      if (typeof info?.mint !== "string" || typeof tokenAmount?.amount !== "string") continue;
+      if (typeof info?.mint !== "string" || typeof tokenAmount?.amount !== "string") {
+        if (creator) throw new Error("Missing token balance");
+        continue;
+      }
       const amount = BigInt(tokenAmount.amount);
       const decimals = Number(tokenAmount.decimals);
-      if (amount === 0n || !(decimals > 0)) continue;
+      if (creator && (!Number.isInteger(decimals) || decimals < 0)) throw new Error("Missing token decimals");
+      if (amount === 0n || (!creator && !(decimals > 0))) continue;
       const held = byMint.get(info.mint) ?? { decimals, free: 0n, locked: 0n };
       if (info.state === "frozen") held.locked += amount;
       else held.free += amount;
@@ -95,10 +106,16 @@ async function readHoldings(
     }
   }
   const usdc = byMint.get(USDC)?.free ?? 0n;
-  byMint.delete(USDC);
+  if (!creator) byMint.delete(USDC);
   const held = [...byMint]
-    .map(([mint, h]) => ({ mint, decimals: h.decimals, frozen: h.free === 0n, amount: h.free || h.locked }))
+    .map(([mint, h]) => ({
+      mint,
+      decimals: h.decimals,
+      frozen: h.free === 0n,
+      amount: creator ? h.free + h.locked : h.free || h.locked,
+    }))
     .filter((h) => h.amount > 0n);
+  if (creator) return { usdc, holdings: held, notListed: 0 };
   return { usdc, holdings: held.slice(0, MAX_TOKENS), notListed: Math.max(0, held.length - MAX_TOKENS) };
 }
 
@@ -181,4 +198,44 @@ export async function readVerdicts(
     })
     .sort((a, b) => ORDER[a.verdict] - ORDER[b.verdict] || b.valueUsd - a.valueUsd);
   return { ...report, tokens };
+}
+
+export type CreatorHoldings = {
+  wallet: string;
+  tokens: {
+    mint: string;
+    name?: string;
+    symbol?: string;
+    image?: string;
+    value?: string;
+    valueUsd?: number;
+  }[];
+  attribution: typeof ATTRIBUTION;
+};
+export async function readCreatorHoldings(
+  request: { wallet: string; currency: string; locale: string },
+  deps: { rpc: Rpc; coingecko: CoinGecko },
+): Promise<CreatorHoldings> {
+  const { holdings } = await readHoldings(request.wallet, deps.rpc, true);
+  const report: CreatorHoldings = { wallet: request.wallet, tokens: [], attribution: ATTRIBUTION };
+  if (!holdings.length) return report;
+  const [price, markets] = await Promise.all([
+    deps.coingecko.usdcPrice(request.currency),
+    deps.coingecko.markets(holdings.map((h) => h.mint)),
+  ]);
+  const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
+  for (const { mint, amount, decimals } of holdings) {
+    const market = markets.get(mint);
+    const unit = mint === USDC ? price.usd : market?.priceUsd;
+    const valueUsd = unit && unit > 0 ? (Number(amount) / 10 ** decimals) * unit : undefined;
+    report.tokens.push({
+      mint,
+      name: market?.name ?? (mint === USDC ? "USD Coin" : mint === WSOL_MINT ? "Solana" : undefined),
+      symbol: market?.symbol ?? (mint === USDC ? "USDC" : mint === WSOL_MINT ? "SOL" : undefined),
+      image: market?.image,
+      ...(valueUsd !== undefined && { valueUsd, value: money(valueUsd) }),
+    });
+  }
+  report.tokens.sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
+  return report;
 }

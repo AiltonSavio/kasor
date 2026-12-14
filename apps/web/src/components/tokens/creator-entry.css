@@ -1,4 +1,4 @@
-.token-studio:not(:has(.studio-bar)) {
+.token-studio:has(.creator-entry) {
   max-width: 1120px;
   padding-top: 16px;
 }
@@ -47,7 +47,7 @@
   background: url("/vault/small/ground.webp") center / 100% 100% no-repeat;
   mask-image: linear-gradient(to bottom, transparent, #000 45%);
 }
-.creator-stage img {
+.creator-stage .pack-face {
   position: absolute;
   top: 10%;
   left: 50%;
@@ -60,7 +60,7 @@
 .creator-side {
   grid-area: side;
   display: grid;
-  gap: 28px;
+  gap: 16px;
   align-content: start;
 }
 .creator-entry .mint-line {
@@ -99,11 +99,13 @@
   color: var(--ivory);
   font: 400 24px / 1 var(--font-display);
 }
-.mint-found:has(strong) span {
+.mint-found:where(:has(strong)) span {
   font-weight: 600;
 }
 .mint-found img,
 .mint-found i,
+.creator-list img,
+.creator-list i,
 .my-pages img,
 .my-pages i {
   flex: none;
@@ -113,6 +115,7 @@
   object-fit: cover;
 }
 .mint-found i,
+.creator-list i,
 .my-pages i {
   display: grid;
   place-items: center;
@@ -124,72 +127,8 @@
   margin-left: auto;
   font-size: 14px;
 }
-.creator-proof {
-  display: grid;
-  gap: 6px;
-  text-align: center;
-}
-.creator-proof p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.6;
-}
-.creator-verify {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.my-pages h2 {
-  margin: 0 0 6px;
-  font: 400 30px / 1.2 var(--font-display);
-}
-.my-pages p {
-  color: var(--muted);
-}
-.my-pages ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.my-pages li {
-  border-top: 1px solid rgb(255 255 255 / 0.1);
-}
-.saved-page {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 60px;
-  padding: 8px 2px;
-  border: 0;
-  background: none;
-  color: var(--ivory);
-  font: 16px var(--font);
-  text-align: left;
-  cursor: pointer;
-}
-.my-pages li strong {
-  flex: 1;
-  min-width: 0;
-  font-size: 17px;
-}
-.my-pages li span {
-  color: var(--muted);
-  font-size: 15px;
-}
-.saved-page:hover strong,
-.saved-page:focus-visible strong {
-  color: var(--brass-pale);
-}
-.my-pages li span::after {
-  content: "›";
-  margin-left: 12px;
-  font-size: 22px;
-  line-height: 0;
-}
 @media (min-width: 900px) {
-  .token-studio:not(:has(.studio-bar)) {
+  .token-studio:has(.creator-entry) {
     padding-top: 0;
   }
   .creator-entry {
@@ -218,14 +157,64 @@
   .creator-stage::after {
     background-image: url("/vault/ground.webp");
   }
-  .creator-stage img {
+  .creator-stage .pack-face {
     top: auto;
     bottom: 16%;
     height: min(440px, 66%);
   }
-  .creator-proof,
-  .creator-verify {
-    text-align: left;
-    justify-items: start;
-  }
+}
+.creator-holdings,
+.creator-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.creator-list {
+  max-height: 210px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.creator-list button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 60px;
+  height: auto;
+  white-space: normal;
+}
+.creator-list span {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.creator-list strong {
+  color: var(--ivory);
+  font-size: 16px;
+}
+.creator-list small {
+  display: block;
+  color: var(--brass-pale);
+}
+.creator-holdings .tk-credit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+  font-size: 12px;
+  color: var(--muted);
+}
+.token-studio input[type="search"] {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  color: var(--ivory);
+  font: 16px var(--font);
+  border-radius: 10px;
+}
+.creator-connect {
+  min-height: 60svh;
+  display: grid;
+  place-items: center;
 }

@@ -9,14 +9,22 @@ import { PackArt, PackFace } from "../PackArt";
 
 import "./community.css";
 
-export function CommunityHeader({ page, source }: { page: Published; source: Source }) {
+export function CommunityHeader({
+  page,
+  source,
+  preview,
+}: {
+  page: Published;
+  source: Source;
+  preview?: boolean;
+}) {
   const { draft } = page;
   const seen = useRef("");
   useEffect(() => {
-    if (seen.current === page.id) return;
+    if (preview || seen.current === page.id) return;
     seen.current = page.id;
     void countVisit(page.id, source).catch(() => undefined);
-  }, [page.id, source]);
+  }, [page.id, source, preview]);
   return (
     <header
       className="community-head"

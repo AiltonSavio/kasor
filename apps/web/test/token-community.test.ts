@@ -20,7 +20,9 @@ it("publishes one canonical page, pins the mint, preserves the live revision unt
   const { act, service, stop } = fixture();
   const publish = { action: "publish", draft };
   const first = await (await act(publish)).json();
-  expect((await act(publish)).status).toBe(409);
+  const duplicate = await act(publish);
+  expect(duplicate.status).toBe(409);
+  expect((await duplicate.json()).error).toContain("Your pages");
   const read = () => service.handle(new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}`));
   expect(await (await read()).json()).toEqual({ id: first.id, revision: 1, draft });
   const update = { ...publish, id: first.id, revision: 1 };
@@ -439,4 +441,34 @@ it("lists a wallet's pages newest first with the mint each names and whether it 
     { id: saved.id, title: "Moonfrog", mint: draft.mint, live: false },
   ]);
   expect((await (await act({ action: "list" }, ana)).json()).pages).toEqual([]);
+});
+
+it("preserves saved legacy art and settings through publication and a title edit", async () => {
+  const { studioDraft } = await import("@/lib/tokenPack/community");
+  const sharp = (await import("sharp")).default;
+  const bytes = await sharp(Buffer.from(Array.from({ length: 3072 }, (_, i) => i % 251)), {
+    raw: { width: 32, height: 32, channels: 3 },
+  })
+    .webp()
+    .toBuffer();
+  const art = `data:image/webp;base64,${bytes.toString("base64")}`;
+  const { act } = fixture();
+  const saved = await (
+    await act({
+      action: "save",
+      draft: { ...draft, finish: "Poster", layout: "Gallery", wrapper: art, logo: art, background: art },
+    })
+  ).json();
+  expect(saved.draft.logo).toBeTruthy();
+  const design = studioDraft(saved.draft);
+  expect(design).toEqual(saved.draft);
+  const live = await (
+    await act({ action: "publish", id: saved.id, revision: saved.revision, draft: design })
+  ).json();
+  expect(live.draft).toEqual(saved.draft);
+  const edit = studioDraft({ ...live.draft, title: "New", ground: "#aaaaaa" }, live.draft);
+  expect(edit).toEqual({ ...saved.draft, title: "New" });
+  expect(
+    (await (await act({ action: "save", id: live.id, revision: live.revision, draft: edit })).json()).draft,
+  ).toEqual(edit);
 });

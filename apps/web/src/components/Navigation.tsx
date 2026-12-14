@@ -3,10 +3,11 @@
 import type { MouseEvent, ReactNode } from "react";
 import { NAV_ICON } from "@/lib/navIcons";
 import { type NavItem, tapOn } from "@/lib/navigation";
+import { CREATOR_PAGES } from "@/lib/routes";
 import { scrollToTop } from "@/lib/scrollTop";
 import { IconSvg } from "./CategoryGlyph";
 import { IntentLink } from "./IntentLink";
-import { useBarHidden, useNavItems } from "./useNav";
+import { useBarHidden, useNavItems, useScreenPath } from "./useNav";
 
 function NavLink({ item, className, children }: { item: NavItem; className: string; children: ReactNode }) {
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -41,7 +42,8 @@ export function TabBar() {
   );
 }
 
-export function HeaderLinks() {
+export function HeaderLinks({ hasPages = false }: { hasPages?: boolean } = {}) {
+  const path = useScreenPath();
   const items = useNavItems();
   return (
     <nav className="links header-nav" aria-label="Main">
@@ -50,6 +52,15 @@ export function HeaderLinks() {
           {item.label}
         </NavLink>
       ))}
+      {hasPages && (
+        <IntentLink
+          className="header-link"
+          href={CREATOR_PAGES}
+          aria-current={path === CREATOR_PAGES ? "page" : undefined}
+        >
+          Your pages
+        </IntentLink>
+      )}
     </nav>
   );
 }

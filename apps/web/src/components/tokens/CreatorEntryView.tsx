@@ -1,11 +1,13 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { decorate, groundFor, imageAt, logoColor, paletteFor } from "@/app/token-pack/preview/theme";
+import { useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import type { TokenAppearance } from "@/lib/data/appearance";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { Button } from "../Button";
+import { PackFace } from "../PackArt";
+import { CoinGeckoLink } from "./CoinGeckoLink";
 
 import "./creator-entry.css";
 
@@ -22,15 +24,14 @@ export type CreatorEntryProps = {
   lookup: MintLookup;
   invalid: boolean;
   onPreview: () => void;
-  /** Verify access, or the way to connect a wallet for it: stands above the proof rule. */
-  access?: ReactNode;
-  /** The wallet's saved pages: under the proof rule. */
-  children?: ReactNode;
+  access?: string;
+  retryAccess?: () => void;
+  tokens?: Holding[];
+  status?: "ready" | "loading" | "failed";
+  retry?: () => void;
+  onPick?: (mint: string) => void;
 };
-
-/** The pouch art the entry draws its example on. */
-const POUCH = "/packs/pack-75.webp";
-
+export type Holding = TokenAppearance & { mint: string; value?: string; valueUsd?: number };
 /** What the entry shows for the mint in its field, from the token details read for it. A found token stays found. */
 export function mintLookup(
   mint: string | undefined,
@@ -43,7 +44,6 @@ export function mintLookup(
   return read.isError ? { state: "unavailable", mint } : { state: "looking", mint };
 }
 
-/** Design your token's page: the pouch the page starts from, the mint, one action, then the proof publishing needs. */
 export function CreatorEntryView({
   ready,
   text,
@@ -52,14 +52,83 @@ export function CreatorEntryView({
   invalid,
   onPreview,
   access,
-  children,
+  retryAccess,
+  tokens = [],
+  status = "ready",
+  retry,
+  onPick = onText,
 }: CreatorEntryProps) {
+  const [search, setSearch] = useState("");
+  const sorted = [...tokens].sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
+  const filtered = sorted.filter((t) =>
+    [t.name, t.symbol, t.mint].some((v) => v?.toLowerCase().includes(search.trim().toLowerCase())),
+  );
+  const selected = sorted.find((t) => t.mint === lookup.mint);
+  const token = lookup.state === "found" ? lookup.token : lookup.mint ? selected : sorted[0];
+  const seal = tokenSeal(token?.image);
   const field = useRef<HTMLInputElement>(null);
   return (
     <div className="creator-entry">
       <h1>Design your token’s page</h1>
-      <CreatorPouch lookup={lookup} />
+      <div
+        className="creator-stage"
+        data-ready=""
+        data-mint={lookup.mint ?? sorted[0]?.mint}
+        aria-hidden="true"
+      >
+        {(lookup.mint || token) && (
+          <PackFace price={75} src="/packs/pack-75.webp" sealPath={seal.path} sealImage={seal.image} />
+        )}
+      </div>
       <div className="creator-side">
+        <div className="creator-holdings">
+          {tokens.length > 0 && (
+            <input
+              type="search"
+              aria-label="Search tokens"
+              placeholder="Search tokens"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          )}
+          {status === "loading" ? (
+            <p role="status">Loading tokens…</p>
+          ) : status === "failed" ? (
+            <p role="alert">
+              Couldn’t load tokens.{" "}
+              <Button size="text" onClick={retry}>
+                Retry
+              </Button>
+            </p>
+          ) : !tokens.length ? (
+            <p>No tokens in this wallet</p>
+          ) : !filtered.length ? (
+            <p>No tokens match your search.</p>
+          ) : (
+            <div className="creator-list">
+              {filtered.map((t) => (
+                <Button
+                  key={t.mint}
+                  variant="quiet"
+                  size="compact"
+                  selected={t === selected}
+                  aria-pressed={t === selected}
+                  onClick={() => onPick(t.mint)}
+                >
+                  <TokenMark token={t} />
+                  <span>
+                    <strong>{t.name || shortAddress(t.mint)}</strong>{" "}
+                    {t.symbol && `$${t.symbol.toUpperCase()}`}
+                    {t === selected && <small role="status">{access}</small>}
+                  </span>
+                  <b>{t.value ?? "—"}</b>
+                </Button>
+              ))}
+            </div>
+          )}
+          <CoinGeckoLink />
+          <small>Choosing or pasting a token may ask for a wallet signature to check access.</small>
+        </div>
         <form
           className="mint-line"
           onSubmit={(event) => {
@@ -83,7 +152,7 @@ export function CreatorEntryView({
                 const mint = mintFromText(event.clipboardData.getData("text"));
                 if (!mint) return;
                 event.preventDefault();
-                onText(mint);
+                onPick(mint);
               }}
               onChange={(event) => onText(event.target.value)}
             />
@@ -108,7 +177,7 @@ export function CreatorEntryView({
                 onClick={() =>
                   navigator.clipboard
                     ?.readText()
-                    .then((copied) => onText(mintFromText(copied) ?? copied.trim()))
+                    .then((copied) => onPick(mintFromText(copied) ?? copied.trim()))
                     .catch(() => field.current?.focus())
                 }
               >
@@ -116,22 +185,24 @@ export function CreatorEntryView({
               </Button>
             )}
           </div>
-          <Found lookup={lookup} />
-          <Button disabled={!ready} type="submit" variant="primary">
+          {(!selected || !filtered.includes(selected)) && (
+            <>
+              <Found lookup={lookup} />
+              {access && <span role="status">{access}</span>}
+            </>
+          )}
+          {retryAccess && (
+            <Button size="text" className="creator-retry" onClick={retryAccess}>
+              Retry
+            </Button>
+          )}
+          <Button disabled={!ready || access === "Checking access…"} type="submit" variant="primary">
             Design page
           </Button>
           {invalid && (
             <p role="alert">Paste one Solana token mint address, or a link that names only that mint.</p>
           )}
         </form>
-        <section className="creator-proof">
-          {access}
-          <p>
-            To publish, post a statement naming your wallet in your site’s DNS and project repository. Kasor
-            approves your project once. Sign each change with that wallet.
-          </p>
-        </section>
-        {children}
       </div>
     </div>
   );
@@ -172,45 +243,5 @@ export function TokenMark({ token }: { token: TokenAppearance }) {
     <img src={token.image} alt="" onError={() => setFailed(true)} />
   ) : (
     <i aria-hidden="true">{Array.from(token.symbol ?? token.name ?? "?")[0]?.toUpperCase()}</i>
-  );
-}
-
-/** A made-up token, in the studio's teal, for the pouch before a token is found. */
-const SAMPLE = { color: "#28b8bf", mark: "/creator/sample-mark.png", title: "Sample" };
-
-/** The pouch on the vault stage, in the colour and mark the studio starts from: the found token's, else the sample's. */
-function CreatorPouch({ lookup }: { lookup: MintLookup }) {
-  const token = lookup.state === "found" ? lookup.token : undefined;
-  const mint = token ? lookup.mint : undefined;
-  const image = token?.image;
-  const title = token ? token.name || token.symbol || "" : SAMPLE.title;
-  const key = `${mint} ${image} ${title}`;
-  const [face, setFace] = useState<{ key: string; src?: string }>();
-  useEffect(() => {
-    let active = true;
-    const design = async (): Promise<{ color: string; mark?: string }> => {
-      if (!mint) return SAMPLE;
-      if (!image) return { color: paletteFor(mint) };
-      return { color: logoColor(await imageAt(image)) ?? paletteFor(mint), mark: image };
-    };
-    const asked = `${mint} ${image} ${title}`;
-    design()
-      .then(({ color, mark }) =>
-        decorate(POUCH, { color, ground: groundFor(color), title, mark, wrapper: "", finish: "Foil" }),
-      )
-      .then(
-        (src) => active && setFace({ key: asked, src }),
-        () => active && setFace({ key: asked }),
-      );
-    return () => {
-      active = false;
-    };
-  }, [mint, image, title]);
-  const painted = face?.key === key;
-  return (
-    <div className="creator-stage" aria-hidden="true" data-ready={painted ? "" : undefined}>
-      {/* biome-ignore lint/performance/noImgElement: bundled pouch art or the canvas it is drawn into */}
-      <img src={(painted && face.src) || POUCH} alt="" width={600} height={1000} />
-    </div>
   );
 }

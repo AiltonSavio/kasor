@@ -2,17 +2,27 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { appearanceRead } from "@/lib/data/appearance";
-import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
-import { useTokenPacks } from "@/lib/data/tokenPacks";
+import {
+  type Access,
+  checkAccess,
+  clearPublishedDraft,
+  creatorRequest,
+  localDrafts,
+  type SavedPage,
+  saveLocalDraft,
+  type signedAction,
+  usePageList,
+} from "@/lib/data/community";
+
 import { formatCents } from "@/lib/money";
-import { actionsOff, type Draft, type Owned, suggestedPayment, type Totals } from "@/lib/tokenPack/community";
+import type { Draft, Owned, Totals } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
 import { useWallet } from "../WalletContext";
 import { TokenMark } from "./CreatorEntryView";
 
-function useCreator() {
+export function useCreator() {
   const { wallet, openConnect } = useWallet();
   const client = useQueryClient();
   const current = useRef(wallet);
@@ -24,85 +34,131 @@ function useCreator() {
   }, [wallet]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  async function run<T>(input: Parameters<typeof signedAction>[1], done?: (response: T) => void) {
+  async function run<T>(
+    input: Parameters<typeof signedAction>[1],
+    done?: (response: T) => void | Promise<void>,
+  ) {
     if (!wallet) return openConnect();
     setBusy(true);
     setMessage("");
     try {
       const result = await creatorRequest<T>(client, wallet, input);
-      if (current.current === wallet) done?.(result);
+      if (current.current === wallet) await done?.(result);
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  return { busy, run, wallet, message, setMessage };
+  return { busy, run, wallet, message, setMessage, current };
 }
 
-/** Verify access for the mint in the field; with no wallet, the way to connect one. */
-export function VerifyCreator({ mint }: { mint?: string }) {
-  const { busy, run, message, setMessage, wallet } = useCreator();
-  const { openConnect } = useWallet();
-  if (wallet && !mint) return null;
-  return (
-    <div className="creator-verify">
-      <Button
-        variant="quiet"
-        size="small"
-        disabled={busy}
-        onClick={() =>
-          mint
-            ? run({ action: "verify", mint }, () =>
-                setMessage(
-                  "Access verified for this mint. Open Design page, then Edit page. Sign each change.",
-                ),
-              )
-            : openConnect()
-        }
-      >
-        {wallet ? "Verify access" : "Connect to verify access"}
-      </Button>
-      {(busy || message) && (
-        <p role="status">{busy ? "Checking project approval. Sign the request in your wallet…" : message}</p>
-      )}
-    </div>
-  );
-}
+export function MyPages({ open }: { open: (page: Owned, access: Access) => void }) {
+  const { busy, run, wallet, message, setMessage, current } = useCreator();
+  const client = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  const remote = usePageList(wallet?.address);
+  const local = wallet ? localDrafts(wallet.address) : [];
+  const pages: SavedPage[] = [
+    ...(remote ?? []),
+    ...local.map((p) => ({ id: p.id, mint: p.draft.mint, title: p.draft.title, live: false })),
+  ];
+  function act(row: SavedPage, publish: boolean) {
+    if (!wallet) return;
+    const cached = local.find((p) => p.id === row.id);
 
-/** The pages this wallet saved, each reopened in the studio; with no wallet, what connecting one shows. */
-export function MyPages({ open }: { open: (page: Owned) => void }) {
-  const { busy, run, wallet, message } = useCreator();
-  const list = usePageList(wallet?.address);
+    const page = cached ?? row.owned;
+    if (!page) {
+      setMessage("Refresh saved pages to open this design.");
+      return;
+    }
+    if (publish) {
+      void run(
+        {
+          action: "publish",
+          id: cached ? undefined : page.id,
+          revision: cached ? undefined : page.revision,
+          draft: page.draft,
+        },
+        () => {
+          if (cached) clearPublishedDraft(wallet.address, cached);
+          setMessage("Published");
+        },
+      );
+    } else {
+      setChecking(true);
+      void checkAccess(client, wallet, row.mint)
+        .then((result) => {
+          if (current.current === wallet) open(page, result);
+        })
+        .finally(() => setChecking(false));
+    }
+  }
   return (
-    <section className="my-pages" aria-labelledby="my-pages">
-      <h2 id="my-pages">My Token Packs</h2>
-      {!wallet && <p>Connect your wallet to see the pages you saved.</p>}
-      {wallet && !list && (
-        <Button variant="quiet" size="small" disabled={busy} onClick={() => run({ action: "list" })}>
-          Show my pages
-        </Button>
-      )}
-      {message && <p role="alert">{message}</p>}
-      {list?.length === 0 && <p>No pages in this wallet yet.</p>}
-      {!!list?.length && (
+    <section className="my-pages">
+      <h1>Your pages</h1>
+      {pages.length > 0 && (
         <ul>
-          {list.map((page) => (
-            <li key={page.id}>
-              <button
-                type="button"
-                className="saved-page"
-                disabled={busy}
-                onClick={() => run({ action: "read", id: page.id }, open)}
-              >
+          {pages.map((page) => {
+            const href = mintPath(page.mint);
+            return (
+              <li key={page.id}>
                 <SavedMark mint={page.mint} title={page.title} />
-                <strong>{page.title}</strong>
-                <span>{page.live ? "Published" : "Draft"}</span>
-              </button>
-            </li>
-          ))}
+                <div>
+                  <strong>{page.title}</strong>
+                  {page.live ? (
+                    <p>
+                      <span>✓ Published</span> ·{" "}
+                      <a href={href}>
+                        {typeof window === "undefined" ? "kasor.app" : window.location.host}/?token=
+                        {page.mint.slice(0, 4)}…{page.mint.slice(-4)}
+                      </a>
+                    </p>
+                  ) : (
+                    <p>○ Draft</p>
+                  )}
+                </div>
+                <div className="page-actions">
+                  {page.live && (
+                    <CopyButton
+                      text={(typeof window === "undefined" ? "" : window.location.origin) + href}
+                      label="Copy link"
+                    />
+                  )}
+                  <Button size="compact" disabled={busy || checking} onClick={() => act(page, false)}>
+                    Edit
+                  </Button>
+                  {!page.live && (
+                    <Button
+                      variant="primary"
+                      size="compact"
+                      disabled={busy || checking}
+                      onClick={() => act(page, true)}
+                    >
+                      Publish
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
+      {remote && !pages.length && <p>No pages in this wallet yet.</p>}
+      {message && <p role="status">{message}</p>}
+      <div className="page-options">
+        <Button
+          size={remote ? "text" : "small"}
+          pending={busy}
+          disabled={busy}
+          onClick={() => run({ action: "list", includeDrafts: true })}
+        >
+          {remote ? "Refresh saved pages" : "Sign to load saved pages"}
+        </Button>
+        <Button size="text" href="/token-pack/preview">
+          Design page
+        </Button>
+      </div>
     </section>
   );
 }
@@ -184,134 +240,85 @@ function units(value: string, decimals: number) {
 }
 
 export function Creator({
-  initial,
-  design,
-  codes,
-  select,
-  prefer,
-  setPrefer,
+  saved,
+  onSaved,
+  draft,
+  approved,
+  invalid,
+  canPublish,
 }: {
-  initial?: Owned;
-  design: Omit<Draft, "packs" | "prefer">;
-  codes: string[];
-  select: (codes: string[]) => void;
-  prefer: string;
-  setPrefer: (value: string) => void;
+  saved?: Owned;
+  onSaved: (page: Owned) => void;
+  draft: Draft;
+  approved: boolean;
+  invalid: boolean;
+  canPublish: boolean;
 }) {
   const { busy, run, wallet, message, setMessage } = useCreator();
-  const [saved, setSaved] = useState(initial);
-  const [actions, setActions] = useState(initial?.draft.actions ?? actionsOff);
-  const { data, error } = useTokenPacks(design.mint);
-  const save = (action: string) =>
-    run<Owned>(
-      {
-        action,
-        id: saved?.id,
-        revision: saved?.revision,
-        draft: { ...design, packs: codes, prefer, actions },
-      },
+  const local = saved?.id.startsWith("local-");
+  function save(action: string) {
+    if (!wallet) return;
+    if (!approved) {
+      try {
+        onSaved(saveLocalDraft(wallet.address, draft));
+        setMessage("Draft saved on this device.");
+      } catch {
+        setMessage("Couldn’t save on this device. Check browser storage.");
+      }
+      return;
+    }
+    void run<Owned>(
+      { action, id: local ? undefined : saved?.id, revision: local ? undefined : saved?.revision, draft },
       (page) => {
-        setSaved(page);
-        setActions(page.draft.actions ?? actionsOff);
-        setMessage(
-          action === "publish" ? "Published" : action === "save" ? "Draft saved" : "Page unpublished",
-        );
+        if (local && saved) clearPublishedDraft(wallet.address, saved);
+        onSaved(page);
+        setMessage(action === "publish" ? "Published" : "Page unpublished");
       },
     );
-  const available = data?.packs.filter((p) => p.eligibility.state !== "unavailable") ?? [];
+  }
   return (
-    <section className="creator-tools">
-      <h3>Community page</h3>
-      <p>Only the approved project wallet can save or publish. Sign each change to confirm access.</p>
-      {error && <p role="alert">{error.message}</p>}
-      {[...new Set(available.map((p) => p.price))].map((price) => (
-        <Button
-          key={price}
-          size="small"
-          onClick={() => select(available.filter((p) => p.price === price).map((p) => p.code))}
-        >
-          Only ${price} Packs
-        </Button>
-      ))}
-      {data?.packs.map((p) => (
-        <label key={p.code} className="creator-pack">
-          <input
-            type="checkbox"
-            disabled={p.eligibility.state === "unavailable" && !codes.includes(p.code)}
-            checked={codes.includes(p.code)}
-            onChange={(e) =>
-              select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
-            }
-          />
-          <span>
-            {p.franchise.label} · {p.name} · ${p.price}
-            {p.eligibility.state !== "available" && <span> · {p.eligibility.reason}</span>}
-          </span>
-        </label>
-      ))}
-      {codes
-        .filter((c) => data && !data.packs.some((p) => p.code === c))
-        .map((c) => (
-          <Button size="small" key={c} onClick={() => select(codes.filter((v) => v !== c))}>
-            Remove unavailable {c}
-          </Button>
-        ))}
-      <h3>Optional actions</h3>
-      {(
-        [
-          ["split", "Pack Split"],
-          ["borrow", "Borrow"],
-          ["ripAgain", "Rip Again"],
-        ] as const
-      ).map(([key, label]) => (
-        <label className="creator-action" key={key}>
-          <input
-            type="checkbox"
-            checked={actions[key]}
-            disabled={busy}
-            onChange={(e) => setActions({ ...actions, [key]: e.target.checked })}
-          />
-          {label}
-        </label>
-      ))}
-      <p>
-        Pack Split is available on devnet only, when the Pack has seats Kasor can price. Borrow is off on
-        token pages. Your preferences are saved, but Rip Again also needs Borrow and an eligible Card. It
-        never sells a Card.
-      </p>
-      <p>Suggested payment · {suggestedPayment(prefer)}. Players choose at checkout.</p>
-      <Button size="small" selected={!prefer} onClick={() => setPrefer("")}>
-        Suggest USDC
+    <div className="creator-tools">
+      <Button
+        variant="primary"
+        pending={busy}
+        disabled={busy || invalid || (approved && !canPublish)}
+        onClick={() => save(approved ? "publish" : "save")}
+      >
+        {approved ? (saved?.live ? "Publish changes" : "Publish") : "Save draft"}
       </Button>
-      <Button size="small" selected={!!prefer} onClick={() => setPrefer(design.mint)}>
-        Suggest destination token
-      </Button>
-      {!wallet ? (
-        <Button onClick={() => save("save")}>Connect wallet</Button>
+      {approved ? (
+        <small>Sign each change with the approved project wallet.</small>
       ) : (
-        <>
-          <Button disabled={busy} onClick={() => save("save")}>
-            Save draft
-          </Button>
-          <Button
-            variant="primary"
-            disabled={busy || !codes.length || codes.some((c) => !available.some((p) => p.code === c))}
-            onClick={() => save("publish")}
-          >
-            {saved?.live ? "Publish changes" : "Publish"}
-          </Button>
-          {saved?.live && (
-            <>
-              <Share mint={saved.draft.mint} />
-              <Button disabled={busy} onClick={() => save("unpublish")}>
-                Unpublish · reset to automatic
-              </Button>
-            </>
-          )}
-          {saved && <Report key={wallet.address} id={saved.id} />}
-        </>
+        <small>
+          Drafts stay on this device. Publish with a wallet named in DNS and your project repository, Kasor
+          approval and a signature per change.
+        </small>
       )}
       {message && <p role="status">{message}</p>}
-    </section>
+      {saved?.live && (
+        <>
+          <Share mint={draft.mint} />
+          <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
+            Unpublish · reset to automatic
+          </Button>
+        </>
+      )}
+      {saved && !local && wallet && <Report key={wallet.address} id={saved.id} />}
+    </div>
+  );
+}
+export function CreatorConnect() {
+  const { openConnect, closeConnect, restoring } = useWallet();
+  useEffect(() => {
+    if (restoring) return;
+    openConnect();
+    return closeConnect;
+  }, [restoring, openConnect, closeConnect]);
+  return (
+    <main className="creator-connect">
+      <Button variant="primary" disabled={restoring} aria-haspopup="dialog" onClick={openConnect}>
+        Connect wallet
+      </Button>
+    </main>
   );
 }

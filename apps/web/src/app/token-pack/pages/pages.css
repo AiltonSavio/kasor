@@ -1,0 +1,88 @@
+.my-pages {
+  max-width: 1024px;
+  margin: clamp(20px, 5vw, 64px) auto;
+  min-height: 64svh;
+}
+.token-studio .my-pages h1 {
+  text-align: center;
+  font-size: clamp(40px, 6vw, 80px);
+  margin-bottom: 30px;
+}
+.my-pages ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.my-pages li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 32px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.my-pages li :is(img, i) {
+  height: 78px;
+  width: 78px;
+}
+.my-pages strong {
+  font-size: 26px;
+}
+.my-pages p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+.my-pages li p span {
+  color: #a6e777;
+}
+.my-pages a {
+  color: inherit;
+}
+.page-actions,
+.page-options {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.page-actions > * {
+  min-width: 116px;
+}
+.page-options {
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .token-studio .my-pages h1 {
+    text-align: left;
+    margin-bottom: 12px;
+  }
+  .my-pages li {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 18px;
+    padding: 18px 0;
+    border: 0;
+  }
+  .my-pages li :is(img, i) {
+    height: 60px;
+    width: 60px;
+  }
+  .my-pages strong {
+    font-size: 20px;
+  }
+  .my-pages p {
+    font-size: 15px;
+  }
+  .my-pages p a {
+    display: block;
+    margin-top: 6px;
+  }
+  .page-actions {
+    grid-column: 1 / -1;
+    gap: 8px;
+  }
+  .page-actions > * {
+    flex: 1;
+    min-width: 0;
+  }
+}

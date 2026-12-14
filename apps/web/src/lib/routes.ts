@@ -1,3 +1,4 @@
+export const CREATOR_PAGES = "/token-pack/pages";
 export const HOME = "/";
 export const CARDS = "/cards";
 export const CHECK_WALLET = "/check-wallet";
@@ -37,6 +38,7 @@ export type Route =
   | { name: "card"; card: string }
   | { name: "ticket"; card: string }
   | { name: "bet"; card: string; loanNumber: bigint }
+  | { name: "creator-pages" }
   | { name: "check-wallet" }
   | { name: "checkout" }
   | { name: "terms" }
@@ -59,6 +61,7 @@ export function parseRoute(path: string): Route {
   const parts = clean.split("/").filter(Boolean).map(decodeURIComponent);
   const [first, second, third] = parts;
   if (parts.length === 0) return { name: "home" };
+  if (clean === CREATOR_PAGES) return { name: "creator-pages" };
   if (clean === CHECK_WALLET) return { name: "check-wallet" };
   if (clean === CHECKOUT) return { name: "checkout" };
   if (first === "terms" && parts.length === 1) return { name: "terms" };

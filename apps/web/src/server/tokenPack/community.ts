@@ -178,19 +178,23 @@ export function openCommunity(deps: Deps) {
         !challenges.delete(message)
       )
         return denied();
-      if (action === "list")
-        return reply({
-          pages: (
-            db
-              .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
-              .all(network, wallet) as Page[]
-          ).map((row) => ({
-            id: row.id,
-            title: (JSON.parse(row.draft) as Draft).title,
-            mint: row.mint,
-            live: !disabled(row) && !!approved(row),
-          })),
-        });
+      const documentFor = (row: Page) => {
+        const { linked, ...draft } = JSON.parse(row.draft);
+        return { id: row.id, revision: row.revision, draft, live: !!published(row.id) };
+      };
+      const list = () =>
+        (
+          db
+            .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
+            .all(network, wallet) as Page[]
+        ).map((row) => ({
+          id: row.id,
+          title: (JSON.parse(row.draft) as Draft).title,
+          mint: row.mint,
+          live: !disabled(row) && !!approved(row),
+          ...(input.includeDrafts === true && !disabled(row) && { owned: documentFor(row) }),
+        }));
+      if (action === "list") return reply({ pages: list() });
       if (action === "recover") {
         const session = id && deps.store.get(id);
         if (session?.kind !== "public" || session.wallet !== wallet) return denied();
@@ -198,9 +202,11 @@ export function openCommunity(deps: Deps) {
         return deps.store.rotateSecret(session, hash(secret), now()) ? reply({ secret }) : changed();
       }
       const approval = access();
+      const requestedPages = () => (input.includeDrafts === true ? { pages: list() } : {});
       const refused = () =>
         reply(
           {
+            ...(action === "verify" && { verified: false, ...requestedPages() }),
             error: approval?.denied
               ? "This wallet cannot manage this mint. Switch to the approved wallet and try again."
               : "Verification unavailable or expired. Request a fresh project review and try again. The automatic page remains available.",
@@ -210,18 +216,10 @@ export function openCommunity(deps: Deps) {
 
       if (manages && (!epoch || approval?.epoch !== epoch || disabled({ id: id ?? "", owner: wallet, mint })))
         return refused();
-      if (action === "verify") return reply({ verified: true });
+      if (action === "verify") return reply({ verified: true, ...requestedPages() });
       const old = id ? find(id) : undefined;
       if (id && (old?.owner !== wallet || disabled(old))) return denied();
-      const owned = (row: Page) => {
-        const { linked, ...draft } = JSON.parse(row.draft);
-        return reply({
-          id: row.id,
-          revision: row.revision,
-          draft,
-          live: !!published(row.id),
-        });
-      };
+      const owned = (row: Page) => reply(documentFor(row));
       if (action === "read") return old ? owned(old) : denied();
       if (action === "report" && old) {
         const { from, to } = input;
@@ -260,6 +258,12 @@ export function openCommunity(deps: Deps) {
       }
       if (action !== "save" && action !== "publish") return invalid();
       const draft = await validateDraft(input.draft);
+      if (draft && old) {
+        const stored = JSON.parse(old.draft) as Draft;
+        for (const field of ["logo", "background", "wrapper"] as const) {
+          if (input.draft[field] === stored[field]) draft[field] = stored[field];
+        }
+      }
       if (!draft || (old && draft.mint !== old.mint)) return invalid();
       const pageId = id ?? random();
       if (disabled({ owner: wallet, mint: draft.mint, id: pageId })) return denied();
@@ -272,7 +276,7 @@ export function openCommunity(deps: Deps) {
         // One origin owns the file. Check after the last await, immediately before the synchronous write.
         const active = current(mint, true);
         if (active && active.id !== pageId)
-          return reply({ error: "This mint already has a live page. Open My Token Packs to edit it." }, 409);
+          return reply({ error: "This mint already has a live page. Open Your pages to edit it." }, 409);
         live = JSON.stringify({
           canonical: true,
           id: pageId,

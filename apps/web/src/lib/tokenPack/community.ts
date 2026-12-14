@@ -47,3 +47,9 @@ export type SplitContext = {
   revision: number;
   source: Source;
 };
+
+export function studioDraft(input: Draft, stored?: Draft): Draft {
+  if (!stored) return input;
+  const { title, intro, color, social, packs } = input;
+  return { ...stored, title, intro, color, social, packs };
+}

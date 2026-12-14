@@ -146,6 +146,26 @@ describe("the wide screen's header links", () => {
 describe("the account menu", () => {
   it("offers Your Cards, with no Predictions or positions entry", () => {
     const html = renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />);
-    expect(links(html).map((link) => link.href)).toEqual(["/cards"]);
+    expect(links(html).map((link) => link.href)).toEqual(["/cards", "/token-pack/pages"]);
   });
+});
+it("puts saved pages beside Your Cards and in the wallet menu only for owners", () => {
+  state.path = "/token-pack/pages";
+  state.wallet = { address: ADDRESS };
+  expect(links(renderToStaticMarkup(<HeaderLinks />))).toHaveLength(2);
+  expect(links(renderToStaticMarkup(<HeaderLinks hasPages />)).at(-1)).toMatchObject({
+    label: "Your pages",
+    href: state.path,
+    current: "page",
+  });
+  expect(renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />)).toContain("Your pages");
+  expect(renderToStaticMarkup(<TabBar />)).not.toContain("Your pages");
+});
+it("leaves only the connect prompt at both creator addresses before connection", () => {
+  for (state.path of ["/token-pack/preview", "/token-pack/pages"]) {
+    state.wallet = undefined;
+    expect(renderToStaticMarkup(<SiteChrome />)).toBe("");
+    state.wallet = { address: ADDRESS };
+    expect(renderToStaticMarkup(<SiteChrome />)).toContain("site footer");
+  }
 });

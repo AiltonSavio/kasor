@@ -13,6 +13,7 @@ export const TAB_RETURN_SCREENS = [
   { page: "cards/[card]/page.tsx", name: "Card", path: (w) => w.checkout },
   { page: "cards/page.tsx", name: "Your Cards", path: () => "/cards" },
   { page: "token-pack/preview/page.tsx", name: "creator entry", path: () => "/token-pack/preview" },
+  { page: "token-pack/pages/page.tsx", name: "Your pages", path: () => "/token-pack/pages" },
   { page: "tokens/page.tsx", name: "token finder", path: () => "/tokens" },
   { page: "packs/[code]/pack-or-pump/page.tsx", name: "Pack or Pump", path: (w) => `/packs/${w.code}/pack-or-pump` },
   { page: "predictions/page.tsx", name: "Predictions", path: () => "/predictions" },

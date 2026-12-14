@@ -60,29 +60,54 @@ describe("CreatorEntryView", () => {
     expect(markup).not.toContain("Preview Pack");
   });
 
-  it("shows the pouch before anything is pasted", () => {
-    const markup = text({ state: "none" });
-    expect(markup).not.toContain("Packs, name, intro, links");
-    expect(
+  it("shows the most valuable token on the stage before a pick, then moves to the selection", () => {
+    const tokens = [
+      { mint: BONK, name: "Bonk", symbol: "bonk", valueUsd: 10, value: "$10", image: "/bonk.png" },
+      { mint: "mint2", name: "Frog", symbol: "frog", valueUsd: 55, value: "$55", image: "/frog.png" },
+    ];
+    const show = (mint?: string) =>
       renderToStaticMarkup(
         <CreatorEntryView
           ready
-          text=""
+          text={mint ?? ""}
+          lookup={mint ? { state: "found", mint, token: tokens[0] } : { state: "none" }}
           onText={() => {}}
-          lookup={{ state: "none" }}
-          invalid={false}
           onPreview={() => {}}
+          invalid={false}
+          tokens={tokens}
+          access={mint ? "You can publish" : undefined}
         />,
-      ),
-    ).toMatch(/class="creator-stage"[\s\S]*<img[^>]*src="\/packs\/pack-75\.webp"/);
+      );
+    const first = show();
+    expect(first).toContain('data-mint="mint2"');
+    expect(first.indexOf("$55")).toBeLessThan(first.indexOf("$10"));
+    expect(first).toContain("CoinGecko API");
+    expect(first).toContain("Search tokens");
+    expect(show(BONK)).toContain(`data-mint="${BONK}"`);
+    expect(show(BONK)).toContain("You can publish");
+    expect(first).not.toMatch(/DNS|Verify access|sample-mark|My Token Packs|Show my pages/);
   });
-
-  it("keeps the proof rule in plain words, after the one main action", () => {
-    const page = text({ state: "none" });
-    expect(page).toContain(
-      "To publish, post a statement naming your wallet in your site’s DNS and project repository. Kasor approves your project once. Sign each change with that wallet.",
-    );
-    expect(page.indexOf("Design page")).toBeLessThan(page.indexOf("To publish"));
+  it("distinguishes empty, loading and failed wallets without hiding paste", () => {
+    for (const [status, copy] of [
+      ["loading", "Loading tokens"],
+      ["failed", "Couldn’t load tokens"],
+      ["ready", "No tokens in this wallet"],
+    ] as const) {
+      const page = renderToStaticMarkup(
+        <CreatorEntryView
+          ready
+          text=""
+          lookup={{ state: "none" }}
+          onText={() => {}}
+          onPreview={() => {}}
+          invalid={false}
+          status={status}
+        />,
+      );
+      expect(page).toContain(copy);
+      expect(page).toContain("Paste mint");
+      expect(page).not.toContain("pack-face");
+    }
   });
 
   it("names the field for what it takes", () => {
@@ -143,4 +168,10 @@ describe("mintLookup", () => {
     expect(mintLookup(BONK, { data: undefined, isError: false }).state).toBe("looking");
     expect(mintLookup(undefined, { data: undefined, isError: false }).state).toBe("none");
   });
+});
+it("waits for the entry's stage in every legacy entry fixture, including a known creator", async () => {
+  const { screens } = await import("../ui-baseline.json");
+  const entries = screens.filter((s) => s.path.startsWith("/dev/creator-entry/"));
+  expect(entries.some((s) => s.name === "creator-entry-saved")).toBe(true);
+  expect(entries.filter((s) => s.waitFor !== ".creator-stage[data-ready]")).toEqual([]);
 });

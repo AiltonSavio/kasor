@@ -13,6 +13,31 @@
   "clockRuns": "^split-(filling|refunded|buying)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
+    { "name": "your-pages", "path": "/dev/screens/your-pages", "waitFor": ".my-pages" },
+    { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".my-pages" },
+
+    { "name": "creator-tokens", "path": "/dev/screens/creator-tokens", "waitFor": ".creator-holdings" },
+    { "name": "creator-loading", "path": "/dev/screens/creator-loading", "waitFor": ".creator-holdings" },
+    { "name": "creator-empty", "path": "/dev/screens/creator-empty", "waitFor": ".creator-holdings" },
+    { "name": "creator-no-wallet", "path": "/dev/screens/creator-no-wallet", "waitFor": ".creator-connect" },
+    { "name": "creator-failed", "path": "/dev/screens/creator-failed", "waitFor": ".creator-holdings" },
+
+    {
+      "name": "studio-phone",
+      "path": "/dev/screens/studio-phone",
+      "waitFor": ".studio-device[data-ready] iframe"
+    },
+    {
+      "name": "studio-laptop",
+      "path": "/dev/screens/studio-laptop",
+      "waitFor": ".studio-device[data-ready] iframe"
+    },
+    {
+      "name": "studio-sheet",
+      "path": "/dev/screens/studio-sheet",
+      "waitFor": ".studio-device[data-ready] iframe"
+    },
+
     {
       "name": "check-wallet-connect",
       "path": "/dev/wallet-preview/connect",
@@ -278,47 +303,47 @@
     {
       "name": "creator-entry-empty",
       "path": "/dev/creator-entry/empty",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-looking",
       "path": "/dev/creator-entry/looking",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-found",
       "path": "/dev/creator-entry/found",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-found-no-logo",
       "path": "/dev/creator-entry/found-no-logo",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-unknown",
       "path": "/dev/creator-entry/unknown",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-unavailable",
       "path": "/dev/creator-entry/unavailable",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-invalid",
       "path": "/dev/creator-entry/invalid",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-wallet",
       "path": "/dev/creator-entry/wallet",
-      "waitFor": ".creator-stage[data-ready] img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "creator-entry-saved",
       "path": "/dev/creator-entry/saved",
-      "waitFor": ".my-pages li img"
+      "waitFor": ".creator-stage[data-ready]"
     },
     {
       "name": "token-page-no-price",

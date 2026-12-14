@@ -71,65 +71,80 @@ export function MintStore({ mint }: { mint: string }) {
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
   return (
+    <TokenPage accent={accent}>
+      {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
+        <TokenUnavailable
+          mint={mint}
+          error={read.error}
+          checking={read.isFetching}
+          onRetry={() => void read.refetch()}
+        />
+      ) : !read.data || (design.isPending && design.errorUpdateCount === 0) || !accent ? (
+        <TokenPacksSkeleton label="Reading token" header pack={onePack} />
+      ) : (
+        <>
+          {page ? (
+            <CommunityHeader page={page} source={source} />
+          ) : (
+            <title>{tokenPageTitle(read.data.symbol)}</title>
+          )}
+          <MintHeader token={read.data} />
+          {design.isRefetchError && (
+            <p role="status">
+              Showing the last published design.{" "}
+              <Button size="text" onClick={() => void design.refetch()}>
+                Retry refresh
+              </Button>
+            </p>
+          )}
+          {read.isRefetchError && (
+            <p role="status">
+              Showing saved token details.{" "}
+              <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
+                Try again
+              </Button>
+            </p>
+          )}
+          {catalogue.failed || catalogue.freshFailed ? (
+            <Button onClick={catalogue.retry}>Retry loading Packs</Button>
+          ) : !packs ? (
+            <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
+          ) : packs.length ? (
+            <Shelf
+              key={`${page?.id}.${page?.revision}`}
+              page={page}
+              sealPath={seal.path}
+              sealImage={seal.image}
+              packs={packs}
+              mint={mint}
+            />
+          ) : (
+            <p>No Packs are on sale right now.</p>
+          )}
+        </>
+      )}
+    </TokenPage>
+  );
+}
+
+function TokenPage({
+  accent,
+  preview,
+  children,
+}: {
+  accent: ReturnType<typeof pageAccent> | undefined;
+  preview?: boolean;
+  children: ReactNode;
+}) {
+  return (
     <div
       className="page mint-store"
       data-accent={accentStyle(accent) ? "token" : undefined}
       style={accentStyle(accent)}
+      inert={preview}
     >
-      <SiteHeader />
-      <main className="tk-stage">
-        {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
-          <TokenUnavailable
-            mint={mint}
-            error={read.error}
-            checking={read.isFetching}
-            onRetry={() => void read.refetch()}
-          />
-        ) : !read.data || (design.isPending && design.errorUpdateCount === 0) || !accent ? (
-          <TokenPacksSkeleton label="Reading token" header pack={onePack} />
-        ) : (
-          <>
-            {page ? (
-              <CommunityHeader page={page} source={source} />
-            ) : (
-              <title>{tokenPageTitle(read.data.symbol)}</title>
-            )}
-            <MintHeader token={read.data} />
-            {design.isRefetchError && (
-              <p role="status">
-                Showing the last published design.{" "}
-                <Button size="text" onClick={() => void design.refetch()}>
-                  Retry refresh
-                </Button>
-              </p>
-            )}
-            {read.isRefetchError && (
-              <p role="status">
-                Showing saved token details.{" "}
-                <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
-                  Try again
-                </Button>
-              </p>
-            )}
-            {catalogue.failed || catalogue.freshFailed ? (
-              <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-            ) : !packs ? (
-              <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
-            ) : packs.length ? (
-              <Shelf
-                key={`${page?.id}.${page?.revision}`}
-                page={page}
-                sealPath={seal.path}
-                sealImage={seal.image}
-                packs={packs}
-                mint={mint}
-              />
-            ) : (
-              <p>No Packs are on sale right now.</p>
-            )}
-          </>
-        )}
-      </main>
+      <SiteHeader hideWallet={preview} />
+      <main className="tk-stage">{children}</main>
     </div>
   );
 }
@@ -303,16 +318,9 @@ function Shelf({
 }) {
   const params = useSearchParams();
   const router = useRouter();
-  const [chip, setChip] = useState(ALL.id);
-  const [price, setPrice] = useState<number>();
-  const selected = params.get("pack") ?? undefined;
   const details = params.get("details") === "1";
-  const prices = packPrices(packs);
-  const inChip = filterPacks(packs, chip);
-  const filtered = inChip.filter((p) => !price || p.price === price);
-  const shown = details ? packs.filter((p) => p.code === selected) : filtered;
-  const index = indexAfterChip(selected, shown);
-  const pack = shown[index];
+  const shelf = useShelf(packs, params.get("pack") ?? undefined, details);
+  const { pack } = shelf;
   const source = params.get("source") === "button" ? "button" : undefined;
   const draft = page?.draft;
   const face = usePouch(pack, draft);
@@ -398,10 +406,7 @@ function Shelf({
         }}
       />
     ) : null;
-  const suggested =
-    draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint ? (
-      <p>Suggested payment · community token where supported. You can choose USDC.</p>
-    ) : null;
+  const suggested = suggestedFor(page, mint);
   if (details)
     return pack ? (
       <PackScreen
@@ -440,6 +445,122 @@ function Shelf({
       </>
     );
   return (
+    <TokenShelf
+      shelf={shelf}
+      page={page}
+      face={face}
+      sealPath={sealPath}
+      sealImage={sealImage}
+      choose={choose}
+      open={open}
+      onOpen={(code) => router.push(open(code))}
+      suggested={suggested}
+      rip={rip}
+      split={split}
+      sheet={checkout.tokenPaySheet}
+    />
+  );
+}
+
+function useShelf(packs: Pack[], selected?: string, details = false) {
+  const [chip, setChip] = useState(ALL.id);
+  const [price, setPrice] = useState<number>();
+  const prices = packPrices(packs);
+  const inChip = filterPacks(packs, chip);
+  const filtered = inChip.filter((p) => !price || p.price === price);
+  const shown = details ? packs.filter((p) => p.code === selected) : filtered;
+  const index = indexAfterChip(selected, shown);
+  const pack = shown[index];
+  return { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack };
+}
+
+function suggestedFor(page: Published | undefined, mint: string) {
+  const draft = page?.draft;
+  return draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint ? (
+    <p>Suggested payment · community token where supported. You can choose USDC.</p>
+  ) : null;
+}
+export function StudioPage({
+  token,
+  page,
+  packs,
+  face,
+}: {
+  token: TokenNames;
+  page: Published;
+  packs: Pack[];
+  face?: string;
+}) {
+  const accent = pageAccent(page.draft.color);
+  const seal = tokenSeal(token.image);
+  const shelf = useShelf(packs);
+  const { pack } = shelf;
+  return (
+    <TokenPage accent={accent} preview>
+      <CommunityHeader page={page} source="page" preview />
+      <MintHeader token={token} />
+      {pack ? (
+        <TokenShelf
+          shelf={shelf}
+          choose={() => {}}
+          sealPath={seal.path}
+          sealImage={seal.image}
+          open={() => mintPath(token.mint)}
+          onOpen={() => {}}
+          rip={
+            <Button variant="primary" className="rip" disabled>
+              Rip · ${pack.price}
+            </Button>
+          }
+          page={page}
+          face={face}
+          suggested={suggestedFor(page, token.mint)}
+          split={() =>
+            page.draft.actions?.split && supportsTokenSplit(NETWORK) ? (
+              <Button disabled size="compact">
+                Pack Split
+              </Button>
+            ) : null
+          }
+        />
+      ) : (
+        <p>Select a Pack to preview.</p>
+      )}
+    </TokenPage>
+  );
+}
+
+function TokenShelf({
+  shelf,
+  choose,
+  page,
+  face,
+  sealPath,
+  sealImage,
+  open,
+  suggested,
+  rip,
+  split,
+  sheet,
+  onOpen,
+}: {
+  shelf: ReturnType<typeof useShelf>;
+  choose: (code?: string) => void;
+  page?: Published;
+  face?: string;
+  sealPath: string;
+  sealImage?: string;
+  open: (code: string) => string;
+  suggested?: ReactNode;
+  rip: ReactNode;
+  split: (code: string) => ReactNode;
+  sheet?: ReactNode;
+  onOpen: (code: string) => void;
+}) {
+  const { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack } = shelf;
+  const draft = page?.draft;
+  const layout = draft?.layout ?? "Default";
+  return (
     <>
       <div className="tk-filters">
         <PackChips
@@ -460,7 +581,7 @@ function Shelf({
           }}
         />
       </div>
-      {checkout.tokenPaySheet}
+      {sheet}
       {pack ? (
         <>
           {draft && layout !== "Default" && (
@@ -491,7 +612,7 @@ function Shelf({
                 packs={shown}
                 index={index}
                 onIndex={(i) => choose(shown[i].code)}
-                onOpen={(i) => router.push(open(shown[i].code))}
+                onOpen={(i) => onOpen(shown[i].code)}
                 leaving={false}
               />
             )}

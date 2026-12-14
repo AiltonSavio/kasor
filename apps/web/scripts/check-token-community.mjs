@@ -1,10 +1,12 @@
 // A local devnet server with an isolated CHECKOUT_DB_FILE and CoinGecko configured.
 // Creates a throwaway owner, publishes, tests clean visits and unpublishes. Set BUY_DEVNET=1 to buy and Keep one Pack.
-import { approveFixture } from "./creator-fixture.mjs";
+
 import assert from "node:assert/strict";
-import sharp from "sharp";
 import { createServer } from "node:http";
-import { attachTab, openTab, startChromium, STORIES_SEEN, WITH_MOUSE } from "./cdp.mjs";
+import { createKeyPairFromPrivateKeyBytes, getAddressFromPublicKey } from "@solana/kit";
+import sharp from "sharp";
+import { attachTab, openTab, STORIES_SEEN, startChromium, WITH_MOUSE } from "./cdp.mjs";
+import { approveFixture } from "./creator-fixture.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3196";
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
@@ -40,6 +42,32 @@ const isolatedTab = `if (location.origin === ${JSON.stringify(base)} && window =
   ${STORIES_SEEN}
 }`;
 const seed = JSON.stringify(Array.from(crypto.getRandomValues(new Uint8Array(32))));
+async function legacyDesign(input) {
+  const pair = await createKeyPairFromPrivateKeyBytes(Uint8Array.from(JSON.parse(seed)));
+  const wallet = await getAddressFromPublicKey(pair.publicKey);
+  const payload = JSON.stringify(input);
+  const post = async (proof = {}) => {
+    const response = await fetch(base + "/api/checkout/pages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ wallet, payload, ...proof }),
+    });
+    assert(response.ok, "Legacy fixture " + input.action + " returned " + response.status);
+    return response.json();
+  };
+  const { message } = await post();
+  assert.deepEqual(message.split("\n").slice(0, 6), [
+    "Kasor Token Pack v2",
+    base,
+    "devnet",
+    wallet,
+    input.action,
+    input.id ?? "new",
+  ]);
+  const bytes = await crypto.subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(message));
+  return post({ message, signature: Buffer.from(bytes).toString("base64") });
+}
+
 const ownerSetupScript = `${isolatedTab}
 if (location.origin === ${JSON.stringify(base)} && window === top && localStorage === sessionStorage) {
   sessionStorage.setItem("kasor:wallet", "demo");
@@ -66,7 +94,7 @@ try {
  Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});`,
   });
   await send("Page.navigate", { url: base + "/token-pack/preview" });
-  await expectPage(tab, button("Show my pages"));
+  await expectPage(tab, 'document.querySelector("[name=mint]:enabled")');
   const viewResults = async () => {
     await js('document.querySelector(".creator-tools details").open=true');
     await click("View results");
@@ -75,43 +103,51 @@ try {
     await js(`document.querySelector('[name="${name}"]').select()`);
     await send("Input.insertText", { text });
   };
-  await fill("mint", mint);
+  await js(
+    `(()=>{const clipboardData=new DataTransfer();clipboardData.setData("text/plain","${mint}");document.querySelector("[name=mint]").dispatchEvent(new ClipboardEvent("paste",{clipboardData,bubbles:true,cancelable:true}))})()`,
+  );
+  await expectPage(tab, 'document.body.innerText.includes("You can publish")');
   await click("Design page");
-  await click("Edit page");
+  await expectPage(tab, 'document.querySelector(".studio-grid")');
+  if (await js("innerWidth<=800")) await click("Edit page");
   await fill("community", "River Club");
   await fill("intro", "Welcome to the river");
-  await click("Poster");
-  // A distinctive logo makes it possible to check that the social image used the owner's artwork.
-  await js(`(async()=>{
-    const canvas=document.createElement("canvas");
-    canvas.width=canvas.height=128;
-    const ctx=canvas.getContext("2d");
-    ctx.fillStyle="#ff00ff";
-    ctx.fillRect(0,0,128,128);
-    const png=await new Promise(resolve=>canvas.toBlob(resolve));
-    const transfer=new DataTransfer();
-    transfer.items.add(new File([png],"club.png",{type:"image/png"}));
-    const upload=document.querySelector('input[type=file]');
-    upload.files=transfer.files;
-    upload.dispatchEvent(new Event("change",{bubbles:true}));
-  })()`);
-  await click("Choose Packs and publish");
-  await expectPage(tab, 'document.querySelector(".creator-pack input:enabled:not(:checked)")');
-  await js(`document.querySelectorAll(".creator-pack input:checked").forEach(el=>el.click())`);
-  await js(
-    `document.querySelectorAll(".creator-pack input")[${catalogueResponse.packs.findIndex((p) => p.code === pack.code)}].click()`,
+  await expectPage(
+    tab,
+    'document.querySelector(".studio-screen iframe").contentDocument.querySelector(".community-head h2")?.textContent==="River Club"',
   );
-  await expectPage(tab, `document.querySelectorAll('.studio-preview [role="slider"]').length===2`);
-  await click("Suggest destination");
-  await click("Save draft");
-  await expectPage(tab, 'document.body.innerText.includes("Draft saved")');
+  assert(await js('!document.querySelector("input[type=file],.studio-finishes")'));
+  await expectPage(tab, `document.querySelector('[data-code="${pack.code}"]:enabled')`);
+  await js(
+    `document.querySelectorAll(".studio-packs input").forEach(el=>{if(el.checked!==(el.dataset.code==="${pack.code}"))el.click()})`,
+  );
+  await expectPage(tab, 'document.querySelectorAll(".studio-packs :checked").length===1');
+  const logo = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#ff00ff" } })
+    .webp()
+    .toBuffer();
+  const old = await legacyDesign({
+    action: "save",
+    draft: {
+      mint,
+      title: "River Club",
+      intro: "Welcome to the river",
+      social: "https://river.example",
+      color: "#ffaa11",
+      ground: "#101010",
+      finish: "Poster",
+      layout: "Gallery",
+      logo: "data:image/webp;base64," + logo.toString("base64"),
+      background: "",
+      wrapper: "",
+      packs: [pack.code],
+      prefer: mint,
+      actions: { split: false, borrow: false, ripAgain: false },
+    },
+  });
+  assert.equal(old.draft.finish, "Poster");
   if (phone) await checkOwnerOnPhone(phone);
   const reopen = async () => {
-    await send("Page.reload", { ignoreCache: true });
-    await expectPage(
-      tab,
-      'document.querySelector("input[name=mint]:enabled") && !document.querySelector(".studio-bar")',
-    );
+    await send("Page.navigate", { url: base + "/token-pack/pages" });
     await openDraft(tab, click);
   };
   // Only this catalogue response is simulated. The signed draft read still goes to the server.
@@ -141,11 +177,18 @@ try {
   console.log("PASS unavailable Pack explained and publication blocked");
   await reopen();
   member = await startChromium({ name: "community", args: [WITH_MOUSE] });
-  const sizes = [[360, 640], [390, 844], [1440, 900]];
+  const sizes = [
+    [360, 640],
+    [390, 844],
+    [1440, 900],
+  ];
   const memberTab = async (width, height) => {
     const reader = await openTab(member.cdpUrl, "about:blank");
     await reader.send("Emulation.setDeviceMetricsOverride", {
-      width, height, mobile: width < 500, deviceScaleFactor: 1,
+      width,
+      height,
+      mobile: width < 500,
+      deviceScaleFactor: 1,
     });
     return reader;
   };
@@ -159,7 +202,10 @@ try {
           previews.push(params.request.url);
       });
       await reader.send("Page.navigate", { url: base + "/" });
-      await expectPage(reader, 'document.body.innerText.includes("No trends to show") || document.body.innerText.includes("Trending on Solana")');
+      await expectPage(
+        reader,
+        'document.body.innerText.includes("No trends to show") || document.body.innerText.includes("Trending on Solana")',
+      );
       assert.doesNotMatch((await reader.read()).text, /Predictions|Rip · \$/i);
       await reader.js(`{
         const data = new DataTransfer();
@@ -172,7 +218,10 @@ try {
       assert.equal(await reader.js("location.href"), base + "/?token=" + mint);
       // Rip runs on this page: it is a button, never a link to a second page.
       assert.equal(await reader.js('document.querySelector("a.rip")'), null);
-      assert.equal(await reader.js('document.querySelector(".pack-title-link").search'), "?token=" + mint + "&pack=" + pack.code + "&details=1");
+      assert.equal(
+        await reader.js('document.querySelector(".pack-title-link").search'),
+        "?token=" + mint + "&pack=" + pack.code + "&details=1",
+      );
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
       assert.doesNotMatch(text, /Predictions|Borrow|Rip Again/i);
@@ -182,12 +231,19 @@ try {
       if (customized) await expectPage(reader, split);
       else {
         // Give effects a chance to start. An automatic page must never even request a Split preview.
-        await reader.js("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+        await reader.js(
+          "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+        );
         assert.equal(await reader.js("!!" + split), false);
         assert.deepEqual(previews, []);
       }
-      const promoted = await reader.js(`[...document.links].map(a => new URL(a.href).searchParams.get("token")).filter(Boolean)`);
-      assert(promoted.every((address) => address === mint), "unrelated mint link");
+      const promoted = await reader.js(
+        `[...document.links].map(a => new URL(a.href).searchParams.get("token")).filter(Boolean)`,
+      );
+      assert(
+        promoted.every((address) => address === mint),
+        "unrelated mint link",
+      );
       assert(await reader.js("document.documentElement.scrollWidth <= innerWidth + 1"));
       await reader.close();
       console.log("PASS discovery", phase, width);
@@ -231,7 +287,10 @@ try {
       await t.js('document.querySelector("a").click()');
       await expectPage(t, 'location.search.includes("source=button")');
     }
-    await expectPage(t, 'document.querySelector(".community-head") && document.querySelector("main button.rip")');
+    await expectPage(
+      t,
+      'document.querySelector(".community-head") && document.querySelector("main button.rip")',
+    );
     assert.equal(
       await t.js(
         'document.querySelector(".tk-logo")?.getAttribute("src")===document.querySelector(".community-head img")?.src',
@@ -260,8 +319,8 @@ try {
       .extract({ left: 210, top: 315, width: 1, height: 1 })
       .raw()
       .toBuffer();
-    assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "social preview omitted uploaded logo");
-    console.log(width, "checkout, terms and social preview passed");
+    assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "saved social artwork changed");
+    assert.deepEqual(published.draft, old.draft);
     if (width === 1440) {
       // A throttled visit is an incomplete test. Check all six visits before spending any devnet USDC.
       await viewResults();
@@ -357,40 +416,41 @@ try {
       // A separate minute for another round of signed edits and visits from this loopback address.
       await new Promise((resolve) => setTimeout(resolve, 61000));
       assert.deepEqual(published.draft.actions, { split: false, borrow: false, ripAgain: false });
-      await js(`[...document.querySelectorAll("label")].find(el=>el.textContent.trim()==="Pack Split").click()`);
-      await click("Publish changes");
-      await expectPage(tab, 'document.body.innerText.includes("Published")');
+      await legacyDesign({
+        action: "publish",
+        id: published.id,
+        revision,
+        draft: { ...published.draft, actions: { ...published.draft.actions, split: true } },
+      });
       const enabled = await current();
       assert.equal(enabled.revision, ++revision);
       assert.deepEqual(enabled.draft.actions, { split: true, borrow: false, ripAgain: false });
       await discovery("Split only", true);
-      for (const [width,height] of sizes) {
+      for (const [width, height] of sizes) {
         const reader = await memberTab(width, height);
-        await reader.send("Page.navigate",{url:href+"&source=button"});
+        await reader.send("Page.navigate", { url: href + "&source=button" });
         const link = `document.querySelector('a[href*="/split?"]')`;
-        await expectPage(reader,link);
-        assert.doesNotMatch((await reader.read()).text,/Borrow|Rip Again/i);
-        await reader.js(link+".click()");
-        await expectPage(reader,'document.querySelector(".split-question")');
-        assert.doesNotMatch((await reader.read()).text,/Borrow|Rip Again/i);
+        await expectPage(reader, link);
+        assert.doesNotMatch((await reader.read()).text, /Borrow|Rip Again/i);
+        await reader.js(link + ".click()");
+        await expectPage(reader, 'document.querySelector(".split-question")');
+        assert.doesNotMatch((await reader.read()).text, /Borrow|Rip Again/i);
         assert(await reader.js("document.documentElement.scrollWidth<=innerWidth+1"));
         await reader.js('document.querySelector(".back-arrow").click()');
-        await expectPage(reader,'document.querySelector("main button.rip")');
-        assert.equal(await reader.js("location.href"),href+"&pack="+pack.code+"&source=button");
+        await expectPage(reader, 'document.querySelector("main button.rip")');
+        assert.equal(await reader.js("location.href"), href + "&pack=" + pack.code + "&source=button");
         await reader.close();
-        console.log("PASS Split only and return to same mint, Pack and source",width);
+        console.log("PASS Split only and return to same mint, Pack and source", width);
       }
     }
     for (const layout of ["Gallery", "Compare", "Showcase"]) {
-      await js(
-        `(()=>{const select=[...document.querySelectorAll("select")].find(el=>el.querySelector('option[value="Gallery"]'));select.value="${layout}";select.dispatchEvent(new Event("change",{bubbles:true}))})()`,
-      );
-      await expectPage(
-        tab,
-        `document.querySelectorAll('.studio-preview .community-choices[data-layout="${layout}"]').length===2`,
-      );
-      await click("Publish changes");
-      await expectPage(tab, 'document.body.innerText.includes("Published")');
+      const before = await current();
+      await legacyDesign({
+        action: "publish",
+        id: published.id,
+        revision,
+        draft: { ...before.draft, layout, logo: old.draft.logo },
+      });
       const next = await current();
       assert.equal(next.revision, ++revision);
       assert.equal(next.draft.layout, layout);
@@ -424,15 +484,25 @@ try {
         );
         await reader.close();
       }
-      console.log("PASS", layout, "both previews, updated social revision and three widths");
+      const art = await fetch(base + "/token-pack/" + published.id + "/opengraph-image?v=" + revision);
+      const pixel = await sharp(Buffer.from(await art.arrayBuffer()))
+        .extract({ left: 210, top: 315, width: 1, height: 1 })
+        .raw()
+        .toBuffer();
+      assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "legacy artwork missing");
+      console.log("PASS", layout, "legacy artwork, updated social revision and three widths");
     }
+    await reopen();
     await click("Unpublish");
     await expectPage(tab, 'document.body.innerText.includes("Page unpublished")');
   }
   assert.equal((await fetch(base + "/api/checkout/pages?mint=" + mint)).status, 404);
   if (process.env.CHECK_SPLIT === "1" && !buy) await discovery("reset", false);
   const fallback = await openTab(member.cdpUrl, legacy);
-  await expectPage(fallback, 'document.querySelector("main button.rip") && !document.querySelector(".community-head")');
+  await expectPage(
+    fallback,
+    'document.querySelector("main button.rip") && !document.querySelector(".community-head")',
+  );
   assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);
   await fallback.close();
   console.log("PASS private report and unpublish");
@@ -445,7 +515,11 @@ try {
 }
 
 async function openDraft(tab, press) {
-  for (const label of ["Show my pages", "River Club", "Edit page"]) await press(label);
+  await press("Sign to load saved pages");
+  await expectPage(tab, 'document.querySelector(".my-pages li")?.innerText.includes("River Club")');
+  await press("Edit");
+  await expectPage(tab, 'document.querySelector(".studio-grid")');
+  if (await tab.js("innerWidth<=800")) await press("Edit page");
   await expectPage(tab, 'document.querySelector("input[name=community]")?.value==="River Club"');
 }
 
@@ -453,21 +527,25 @@ async function checkOwnerOnPhone(phone) {
   const device = await openTab(phone, "about:blank");
   try {
     await device.send("Page.addScriptToEvaluateOnNewDocument", { source: ownerSetupScript });
-    await device.send("Page.navigate", { url: base + "/token-pack/preview" });
+    await device.send("Page.navigate", { url: base + "/token-pack/pages" });
     await openDraft(device, async (label) => {
       await expectPage(device, device.button(label));
       await device.tap(device.button(label));
     });
     assert(await device.js("localStorage === sessionStorage"));
-    assert.equal(await device.js(`(${device.button("Poster")}).getAttribute("aria-pressed")`), "true");
-    await expectPage(device, 'document.querySelector(".creator-pack input:checked")');
+    assert(await device.js('!document.querySelector("input[type=file],.studio-finishes")'));
+    await expectPage(device, 'document.querySelector(".studio-packs input:checked")');
     const picked = await device.js(
-      `Array.from(document.querySelectorAll(".creator-pack input:checked"), el=>el.closest("label").innerText)`,
+      `Array.from(document.querySelectorAll(".studio-packs input:checked"), el=>el.closest("label").innerText)`,
     );
     assert.equal(picked.length, 1);
     assert(picked[0].includes(pack.name) && picked[0].includes("$" + pack.price), picked[0]);
     await expectPage(device, device.button("Publish"));
-    console.log("PASS phone recovered desktop owner's draft, Poster and", pack.code, pack.price);
+    console.log(
+      "PASS phone recovered desktop owner's draft without retired choices and",
+      pack.code,
+      pack.price,
+    );
   } finally {
     await device.close();
   }

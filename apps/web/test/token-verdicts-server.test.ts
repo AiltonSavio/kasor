@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type CoinGecko, createCoinGecko } from "@/server/coingecko";
-import { type Rpc, readVerdicts } from "@/server/tokenVerdicts";
+import { type Rpc, readCreatorHoldings, readVerdicts } from "@/server/tokenVerdicts";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
@@ -219,4 +219,49 @@ describe("each token's picture", () => {
     );
     expect(image("XORA")).toBe("https://assets.geckoterminal.com/3hzzus2n9r4fesyk0d44ngyuky8t");
   });
+});
+
+it("keeps CoinGecko names for the creator token list", async () => {
+  const fake = coinGeckoFake();
+  const coingecko = createCoinGecko({ keys: { demo: "d" }, fetch: fake.fetch, now: () => RECORDED_AT });
+  const report = await readCreatorHoldings(
+    { wallet: ANA, currency: "usd", locale: "en-US" },
+    { rpc: anaRpc(), coingecko },
+  );
+  expect(report.tokens.some((t) => t.name)).toBe(true);
+  expect(report.tokens.map((t) => t.mint)).toContain(NFT);
+  expect(report.tokens.map((t) => t.mint)).toContain(MINTS.usdc);
+  expect(report.tokens.find((t) => t.mint === MINTS.unknown)?.value).toBeUndefined();
+  expect((await anaReport(1n, "whole")).report.tokens.some((t) => "name" in t)).toBe(false);
+});
+it("values all creator holdings, even below reserve, frozen, zero-decimal and beyond the payment cap", async () => {
+  const rpc: Rpc = async (method, params) => ({
+    value:
+      method === "getBalance"
+        ? 10000000
+        : (params[1] as { programId: string }).programId === TOKEN
+          ? [
+              ...Array.from({ length: 95 }, (_, i) => account(`missing${i}`, 1n, 0)),
+              account(NFT, 4n, 0),
+              account(NFT, 6n, 0, "frozen"),
+              account(MINTS.usdc, 3000000n, 6, "frozen"),
+            ]
+          : [],
+  });
+  const coingecko = {
+    markets: async () =>
+      new Map([NFT, MINTS.sol].map((m) => [m, { symbol: "A", priceUsd: 1, reserveUsd: 100 }])),
+    usdcPrice: async () => ({ usd: 1, local: 1 }),
+  } as unknown as CoinGecko;
+  const { tokens } = await readCreatorHoldings(
+    { wallet: ANA, currency: "usd", locale: "en-US" },
+    { rpc, coingecko },
+  );
+  expect(tokens).toHaveLength(98);
+  expect(tokens.slice(0, 3)).toMatchObject([
+    { mint: NFT, valueUsd: 10 },
+    { mint: MINTS.usdc, valueUsd: 3 },
+    { mint: MINTS.sol, valueUsd: 0.01 },
+  ]);
+  expect(tokens.at(-1)).not.toHaveProperty("value");
 });

@@ -5,6 +5,7 @@ import type { Owned, Published } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AppWallet } from "../wallet/types";
 import { SHOWN_FOR, walletRead } from "./client";
+import { localKey, rememberPages } from "./creatorPages";
 
 async function request<T>(input: unknown): Promise<T> {
   const response = await fetch(pageApi, {
@@ -14,6 +15,7 @@ async function request<T>(input: unknown): Promise<T> {
     cache: "no-store",
   });
   const data = await response.json();
+  if (response.status === 403 && data.verified === false) return data;
   if (!response.ok) throw new Error(data.error ?? "Could not load this page.");
   return data;
 }
@@ -49,7 +51,7 @@ export async function signedAction<T>(
 }
 
 /** A page this wallet saved: the mint it names, and whether Players see it now. */
-export type SavedPage = { id: string; title: string; mint: string; live: boolean };
+export type SavedPage = { id: string; title: string; mint: string; live: boolean; owned?: Owned };
 type PageList = { pages: SavedPage[] };
 const communityKey = (address: string, action: string, ...details: unknown[]) =>
   walletRead(address, "community", action, ...details);
@@ -61,8 +63,56 @@ export function usePageList(address: string | undefined) {
     queryFn: skipToken,
     enabled: false,
     retry: false,
-    gcTime: 0,
   }).data?.pages;
+}
+
+export type Access = "approved" | "denied" | "failed";
+const accessKey = (wallet: AppWallet, mint: string) =>
+  walletRead(wallet.address, "creator-access", NETWORK, mint);
+export function cachedAccess(client: QueryClient, wallet: AppWallet, mint: string): Access | undefined {
+  const key = accessKey(wallet, mint);
+  const current = client.getQueryData<Access>(key);
+  if (current) return current;
+  try {
+    const value = sessionStorage.getItem(JSON.stringify(key));
+    if (value === "approved" || value === "denied" || value === "failed") return value;
+  } catch {}
+}
+export function checkAccess(
+  client: QueryClient,
+  wallet: AppWallet,
+  mint: string,
+  retry = false,
+): Promise<Access> {
+  const queryKey = accessKey(wallet, mint);
+  const previous = cachedAccess(client, wallet, mint);
+  if (previous && !(retry && previous === "failed")) return Promise.resolve(previous);
+  return client.fetchQuery<Access>({
+    queryKey,
+    retry: false,
+    gcTime: Infinity,
+    networkMode: "always",
+    staleTime: 0,
+    queryFn: async () => {
+      let result: Access = "failed";
+      try {
+        const response = await signedAction<{ verified: boolean } & PageList>(wallet, {
+          action: "verify",
+          mint,
+          includeDrafts: true,
+        });
+        if (Array.isArray(response.pages)) {
+          client.setQueryData(pageListKey(wallet.address), { pages: response.pages });
+          rememberPages(wallet.address, response.pages.length > 0);
+        }
+        if (typeof response.verified === "boolean") result = response.verified ? "approved" : "denied";
+      } catch {}
+      try {
+        sessionStorage.setItem(JSON.stringify(queryKey), result);
+      } catch {}
+      return result;
+    },
+  });
 }
 
 /** Only a user gesture can request a signature. No background refetch or automatic retry. */
@@ -77,26 +127,29 @@ export async function creatorRequest<T>(
       action === "list"
         ? communityKey(wallet.address, action)
         : communityKey(wallet.address, action, id, from, to);
-    return client.fetchQuery(
+    const response = await client.fetchQuery(
       queryOptions({
         queryKey,
         queryFn: () => signedAction<T>(wallet, input),
         retry: false,
         staleTime: 0,
-        gcTime: 0,
+        gcTime: action === "list" ? Infinity : 0,
       }),
     );
+    if (action === "list") rememberPages(wallet.address, (response as PageList).pages.length > 0);
+    return response;
   }
   const result = await signedAction<T>(wallet, input);
   if (action === "save" || action === "publish" || action === "unpublish") {
     const page = result as Owned;
+    rememberPages(wallet.address, true);
     if (action !== "save") await client.invalidateQueries({ queryKey: publicKey(page.draft.mint) });
     client.setQueryData<PageList>(
       pageListKey(wallet.address),
       (list) =>
         list && {
           pages: [
-            { id: page.id, title: page.draft.title, mint: page.draft.mint, live: page.live },
+            { id: page.id, title: page.draft.title, mint: page.draft.mint, live: page.live, owned: page },
             ...list.pages.filter((p) => p.id !== page.id),
           ],
         },
@@ -128,4 +181,31 @@ export function publicPageRead(mint: string) {
 
 export function usePublicPage(mint: string) {
   return useQuery(publicPageRead(mint));
+}
+
+export function localDrafts(address: string): Owned[] {
+  try {
+    const pages: Owned[] = JSON.parse(localStorage.getItem(localKey(address)) ?? "[]");
+    return pages.filter((p) => p.id === `local-${p.draft.mint}` && Array.isArray(p.draft.packs) && !p.live);
+  } catch {
+    return [];
+  }
+}
+export function saveLocalDraft(address: string, draft: Owned["draft"]) {
+  const page = { draft, id: `local-${draft.mint}`, revision: 0, live: false };
+  localStorage.setItem(
+    localKey(address),
+    JSON.stringify([page, ...localDrafts(address).filter((p) => p.id !== page.id)]),
+  );
+  window.dispatchEvent(new Event("creator-pages"));
+  return page;
+}
+export function clearPublishedDraft(address: string, local: Owned) {
+  try {
+    const remaining = localDrafts(address).filter(
+      (p) => p.id !== local.id || JSON.stringify(p.draft) !== JSON.stringify(local.draft),
+    );
+    localStorage.setItem(localKey(address), JSON.stringify(remaining));
+    window.dispatchEvent(new Event("creator-pages"));
+  } catch {}
 }

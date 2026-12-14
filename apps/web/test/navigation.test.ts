@@ -226,3 +226,9 @@ describe("a fixture screen stands in for a real one", () => {
       expect(fixtureStandsFor(path), path).toBeUndefined();
   });
 });
+it("recognises Your pages without adding a phone tab", async () => {
+  const { parseRoute } = await import("../src/lib/routes");
+  expect(parseRoute("/token-pack/pages").name).toBe("creator-pages");
+  expect(fixtureStandsFor("/dev/screens/your-pages")).toBe("/token-pack/pages");
+  expect(navItems("/token-pack/pages").map((i) => i.current)).toEqual([undefined, undefined]);
+});
