@@ -32,13 +32,14 @@ import { TokenPacksSkeleton } from "../PackSkeletons";
 import { PackTabs } from "../PackTabs";
 import { useOffersOnScreen } from "../PageOffers";
 import { PinnedBar } from "../PinnedBar";
+import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
-import { PriceFilter, ShareToken } from "./TokenPacksView";
+import { ShareToken } from "./TokenPacksView";
 import { useHeldElsewhere } from "./useHeldElsewhere";
 import { usePouch } from "./usePouch";
 import { useTokenCheckout } from "./useTokenCheckout";
@@ -296,7 +297,8 @@ function Shelf({
   const selected = params.get("pack") ?? undefined;
   const details = params.get("details") === "1";
   const prices = packPrices(packs);
-  const filtered = filterPacks(packs, chip).filter((p) => !price || p.price === price);
+  const inChip = filterPacks(packs, chip);
+  const filtered = inChip.filter((p) => !price || p.price === price);
   const shown = details ? packs.filter((p) => p.code === selected) : filtered;
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
@@ -445,6 +447,7 @@ function Shelf({
         <PriceFilter
           prices={prices}
           value={price}
+          packs={inChip}
           onChange={(value) => {
             setPrice(value);
             choose();
