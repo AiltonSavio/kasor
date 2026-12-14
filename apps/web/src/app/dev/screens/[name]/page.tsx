@@ -131,12 +131,34 @@ const reveal: Reveal = {
 
 /** Keep the delivered picture, name and grade together even when the live record changes. */
 const otter = { ...reveal, card: { ...reveal.card, name: "Glimmer Otter", insuredValue: 35 } };
-function InspectionFixture({ children }: { children: ReactNode }) {
+/** Pulled Uncommon at $70 and sold back at the pack's 85% of that, while its public record says $250, the Epic range. */
+const recordedHigher = {
+  reveal: {
+    ...otter,
+    buyback: 59_500_000n,
+    card: {
+      ...otter.card,
+      address: "OwnedRarity1111111111111111111111111111111",
+      insuredValue: 70,
+      rarity: "Uncommon",
+    },
+  } satisfies Reveal,
+  recorded: 250,
+};
+function InspectionFixture({
+  children,
+  reveal = otter,
+  recorded = reveal.card.insuredValue,
+}: {
+  children: ReactNode;
+  reveal?: Reveal;
+  recorded?: number;
+}) {
   const [client] = useState(() => {
     const cache = newDataClient();
-    cache.setQueryData(cardDataRead(otter.card.address).queryKey, () => ({
+    cache.setQueryData(cardDataRead(reveal.card.address).queryKey, () => ({
       facts: [{ label: "Grade", value: "GEM MT 10", source: "Fixture" }],
-      insuredValue: 35,
+      insuredValue: recorded,
     }));
     cache.setQueryData(loanLimitsRead().queryKey, {
       limits: { ...SPEC_LIMITS, maxDrawBps: 9000 },
@@ -794,6 +816,20 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
           onBorrow={() => {}}
           onKeep={() => router.push("/cards")}
           justRipped={search.has("ripped")}
+        />
+      </InspectionFixture>
+    );
+  }
+  if (name === "owned-rarity") {
+    return (
+      <InspectionFixture {...recordedHigher}>
+        <OwnedScreen
+          reveal={recordedHigher.reveal}
+          pack={pack}
+          canAct
+          onSell={() => {}}
+          lending={{ borrow: true, ripAgain: true }}
+          onBorrow={() => {}}
         />
       </InspectionFixture>
     );

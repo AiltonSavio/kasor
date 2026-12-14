@@ -23,6 +23,12 @@ describe("the Buyback Price explanation", () => {
     );
   });
 
+  it("says the shortfall in plain words when the offer is below the pack's listed share", () => {
+    expect(buybackInfo({ buyback: 48_360_000n, insured: 125, packPct: 100 })).toBe(
+      "This Pack lists a buyback of 100% of insured value. This Card's offer is $48.36, 39% of its $125 insured value.",
+    );
+  });
+
   it("omits the explanation when there is no insured value", () => {
     expect(buybackInfo({ buyback: 13_000_000n, insured: undefined })).toBeUndefined();
     expect(buybackInfo({ buyback: 13_000_000n, insured: 0 })).toBeUndefined();

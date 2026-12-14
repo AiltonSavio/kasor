@@ -14,6 +14,7 @@ import {
 import type { Reveal } from "@/lib/flow";
 import { accentFor } from "@/lib/packs";
 import { POUCH_PRICES } from "@/lib/pouches";
+import { cardRarity } from "@/lib/rarity";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { ripDetails } from "@/lib/ripDetails";
 import { useRibbonForScene } from "@/lib/useRibbonTape";
@@ -103,7 +104,7 @@ function Dev() {
         : [
             { label: "Year", value: "2026" },
             { label: "Condition", value: "Gem MT 10" },
-            ...ripDetails([], reveal.card.rarity),
+            ...ripDetails([], cardRarity(reveal.card, undefined)),
           ];
     const t = setTimeout(() => setCard({ ...reveal.card, details }), delay);
     return () => clearTimeout(t);

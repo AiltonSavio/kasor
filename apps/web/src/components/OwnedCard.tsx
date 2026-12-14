@@ -19,6 +19,7 @@ import type { Reveal } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { keepRipped } from "@/lib/keepRipped";
+import { withKeptPull } from "@/lib/keptPull";
 import type { Lending } from "@/lib/lendingOn";
 import { refOf } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
@@ -495,7 +496,7 @@ export function OwnedCard({
   return (
     <ActionWait action={action} card={reveal.card}>
       <OwnedScreen
-        reveal={reveal}
+        reveal={withKeptPull(reveal, purchases)}
         receipt={purchase}
         pack={pack}
         selling={busy || action.wait !== undefined}

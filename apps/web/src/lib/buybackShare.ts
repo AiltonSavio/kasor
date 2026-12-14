@@ -12,9 +12,10 @@ export function buybackInfo(input: {
   if (insured === undefined || !(insured > 0)) return undefined;
   const pct = Math.round((Number(input.buyback) / 1e6 / insured) * 100);
   const sale = `A sale pays ${formatUsdc(input.buyback)}, ${pct}% of the Card's insured value of ${dollars(insured)}.`;
-  return packPct !== undefined && Math.abs(pct - packPct) >= 1
-    ? `${sale} The pack states ${packPct}%.`
-    : sale;
+  if (packPct === undefined || Math.abs(pct - packPct) < 1) return sale;
+  return pct < packPct
+    ? `This Pack lists a buyback of ${packPct}% of insured value. This Card's offer is ${formatUsdc(input.buyback)}, ${pct}% of its ${dollars(insured)} insured value.`
+    : `${sale} The pack states ${packPct}%.`;
 }
 
 export function shareFigures(input: { buyback: bigint; insured: number | undefined }): {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { CardInfo } from "@/lib/cardInfo";
 import { accentFor, type Pack } from "@/lib/packs";
+import type { CardRarity } from "@/lib/rarity";
 import { KASOR_RIBBON } from "@/lib/ribbon";
 import { type Fact, fetchRipFacts, ripDetails } from "@/lib/ripDetails";
 import { markSplitRipSeen } from "@/lib/splitRipSeen";
@@ -21,7 +22,7 @@ export function SplitRip({
   pack: Pack;
   card: string;
   info: CardInfo | undefined;
-  rarity?: string;
+  rarity?: CardRarity;
   onHandOver: () => void;
   onDone: () => void;
 }) {

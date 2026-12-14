@@ -8,11 +8,11 @@ import { displayName, titleSize } from "@/lib/cardName";
 import { cardDataRead } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
+import { insuredOf } from "@/lib/keptPull";
 import type { Lending } from "@/lib/lendingOn";
 import { formatUsdc } from "@/lib/money";
 import { formatRange, type Pack } from "@/lib/packs";
-import { pullTier } from "@/lib/pullTier";
-import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
+import { cardRarity, TIERS, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
 import { tokenPath } from "@/lib/routes";
 import { tokenAmount } from "@/lib/tokenAmount";
@@ -82,9 +82,10 @@ export function OwnedScreen({
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
   const setAndYear = [fact("Set")?.value, fact("Year")?.value].filter(Boolean).join(" ");
   const grade = fact("Grade")?.value;
-  const gradeAndRarity = [grade, reveal.card.rarity].filter(Boolean).join(" \u00b7 ");
   const cert = fact("Cert number");
-  const insured = details?.insuredValue ?? reveal.card.insuredValue;
+  const insured = insuredOf(reveal, details?.insuredValue);
+  const rarity = cardRarity({ rarity: reveal.card.rarity, insuredValue: insured }, pack);
+  const gradeAndRarity = [grade, rarity?.label].filter(Boolean).join(" · ");
 
   const largest =
     lending.borrow && limits && !expired && borrowRefusal === undefined
@@ -97,12 +98,11 @@ export function OwnedScreen({
     setKept(true);
     setTimeout(() => onKeep?.(), 700);
   };
-  const tier = pack && insured !== undefined ? pullTier(pack, insured) : undefined;
+  const tier = rarity?.tier;
   const disabled = selling || checkout?.busy !== undefined || !canAct || kept || expired;
   const pop = details?.population;
   const figures = shareFigures({ buyback: reveal.buyback, insured });
   const price = figures.buyback;
-  const light = tierOf(reveal.card.rarity);
   const priceInfo = buybackInfo({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
   const about = worth
     ? `about ${tokenAmount(BigInt(worth.amount), worth.decimals, worth.symbol)}`
@@ -115,7 +115,7 @@ export function OwnedScreen({
           <div
             className="card-page-slab treasury"
             data-card={reveal.card.address}
-            style={light ? tierStyle(light) : undefined}
+            style={tier ? tierStyle(tier) : undefined}
           >
             <BackToCards />
             <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
