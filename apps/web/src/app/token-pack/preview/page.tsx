@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/developers/CopyButton";
 import { PackFace } from "@/components/PackArt";
 import { PackCarousel } from "@/components/PackCarousel";
 import { Rip3D } from "@/components/rip3d/Rip3D";
+import { SiteHeader } from "@/components/SiteHeader";
 import { PackChoices } from "@/components/tokens/CommunityPage";
 import { Creator, MyPages, VerifyCreator } from "@/components/tokens/Creator";
 import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/tokens/CreatorEntryView";
@@ -19,7 +20,7 @@ import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { type Layout, layouts, type Owned, suggestedPayment } from "@/lib/tokenPack/community";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
-import { decorate, type Finish, imageAt, ink, logoColor } from "./theme";
+import { decorate, type Finish, groundFor, imageAt, ink, logoColor, paletteFor } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
 import "./preview.css";
@@ -45,6 +46,7 @@ export default function Preview() {
   const [invalid, setInvalid] = useState(false);
   return (
     <main className="token-studio">
+      {!mint && <SiteHeader />}
       <div hidden={!!mint}>
         <CreatorEntryView
           ready={ready}
@@ -60,8 +62,8 @@ export default function Preview() {
             setInvalid(!candidate);
             setMint(candidate ?? "");
           }}
+          access={<VerifyCreator key={(candidate ?? "") + wallet?.address} mint={candidate} />}
         >
-          {!mint && candidate && <VerifyCreator key={candidate + wallet?.address} mint={candidate} />}
           <MyPages
             key={wallet?.address}
             open={(page) => {
@@ -232,11 +234,8 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
       active = false;
     };
   }, [metadata?.image]);
-  const paletteIndex = Number.parseInt(mint.slice(0, 4), 36) % 4;
-  const color = accent || token?.color || ["#e5bc73", "#6ee7cf", "#a9a2ff", "#ff9774"][paletteIndex];
-  const ground =
-    customGround ||
-    `#${[1, 3, 5].map((i) => (9 + Math.round(Number.parseInt(color.slice(i, i + 2), 16) * 0.07)).toString(16).padStart(2, "0")).join("")}`;
+  const color = accent || token?.color || paletteFor(mint);
+  const ground = customGround || groundFor(color);
   const title = plain(name) || fallback;
   const links = social.trim() ? social.trim().split(/\s+/).map(socialLink) : [];
   const mark = logo || token?.logo;

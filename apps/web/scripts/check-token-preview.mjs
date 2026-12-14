@@ -96,9 +96,9 @@ try {
         });
     };
     const entry = await read();
-    for (const words of ["Packs, name, intro, links, colors, layout and artwork", "Editing needs proof you control this mint", "Token mint address"])
+    for (const words of ["Design your token’s page", "Token mint or link", "Design page", "To publish, post a statement naming your wallet"])
       assert.ok(entry.text.includes(words), words);
-    assert.ok(entry.text.indexOf("Editing needs proof") < entry.text.indexOf("Token mint address"));
+    assert.ok(entry.text.indexOf("Design page") < entry.text.indexOf("To publish"));
     await fill("mint", "invalid");
     await enter();
     await expectPage('document.body.innerText.includes("Paste one Solana token mint address")');

@@ -66,7 +66,7 @@ try {
  Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});`,
   });
   await send("Page.navigate", { url: base + "/token-pack/preview" });
-  await expectPage(tab, button("My Token Packs"));
+  await expectPage(tab, button("Show my pages"));
   const viewResults = async () => {
     await js('document.querySelector(".creator-tools details").open=true');
     await click("View results");
@@ -76,7 +76,7 @@ try {
     await send("Input.insertText", { text });
   };
   await fill("mint", mint);
-  await click("Preview Pack");
+  await click("Design page");
   await click("Edit page");
   await fill("community", "River Club");
   await fill("intro", "Welcome to the river");
@@ -454,7 +454,7 @@ try {
 }
 
 async function openDraft(tab, press) {
-  for (const label of ["My Token Packs", "River Club", "Edit page"]) await press(label);
+  for (const label of ["Show my pages", "River Club", "Edit page"]) await press(label);
   await expectPage(tab, 'document.querySelector("input[name=community]")?.value==="River Club"');
 }
 

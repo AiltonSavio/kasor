@@ -239,37 +239,47 @@
     {
       "name": "creator-entry-empty",
       "path": "/dev/creator-entry/empty",
-      "waitFor": ".creator-entry"
+      "waitFor": ".creator-stage[data-ready] img"
     },
     {
       "name": "creator-entry-looking",
       "path": "/dev/creator-entry/looking",
-      "waitFor": ".creator-entry"
+      "waitFor": ".creator-stage[data-ready] img"
     },
     {
       "name": "creator-entry-found",
       "path": "/dev/creator-entry/found",
-      "waitFor": ".creator-entry"
+      "waitFor": ".creator-stage[data-ready] img"
     },
     {
       "name": "creator-entry-found-no-logo",
       "path": "/dev/creator-entry/found-no-logo",
-      "waitFor": ".creator-entry"
+      "waitFor": ".creator-stage[data-ready] img"
     },
     {
       "name": "creator-entry-unknown",
       "path": "/dev/creator-entry/unknown",
-      "waitFor": ".creator-entry"
+      "waitFor": ".creator-stage[data-ready] img"
     },
     {
       "name": "creator-entry-unavailable",
       "path": "/dev/creator-entry/unavailable",
-      "waitFor": ".creator-entry"
+      "waitFor": ".creator-stage[data-ready] img"
     },
     {
       "name": "creator-entry-invalid",
       "path": "/dev/creator-entry/invalid",
-      "waitFor": ".creator-entry"
+      "waitFor": ".creator-stage[data-ready] img"
+    },
+    {
+      "name": "creator-entry-wallet",
+      "path": "/dev/creator-entry/wallet",
+      "waitFor": ".creator-stage[data-ready] img"
+    },
+    {
+      "name": "creator-entry-saved",
+      "path": "/dev/creator-entry/saved",
+      "waitFor": ".my-pages li img"
     },
     {
       "name": "token-page-no-price",

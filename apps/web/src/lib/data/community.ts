@@ -48,12 +48,16 @@ export async function signedAction<T>(
   return request<T>({ ...ask, message, signature });
 }
 
-type PageList = { pages: { id: string; title: string }[] };
+/** A page this wallet saved: the mint it names, and whether Players see it now. */
+export type SavedPage = { id: string; title: string; mint: string; live: boolean };
+type PageList = { pages: SavedPage[] };
 const communityKey = (address: string, action: string, ...details: unknown[]) =>
   walletRead(address, "community", action, ...details);
+/** Where a wallet's saved pages are kept once it signed for them. */
+export const pageListKey = (address: string) => communityKey(address, "list");
 export function usePageList(address: string | undefined) {
   return useQuery<PageList>({
-    queryKey: communityKey(address ?? "", "list"),
+    queryKey: pageListKey(address ?? ""),
     queryFn: skipToken,
     enabled: false,
     retry: false,
@@ -88,10 +92,13 @@ export async function creatorRequest<T>(
     const page = result as Owned;
     if (action !== "save") await client.invalidateQueries({ queryKey: publicKey(page.draft.mint) });
     client.setQueryData<PageList>(
-      communityKey(wallet.address, "list"),
+      pageListKey(wallet.address),
       (list) =>
         list && {
-          pages: [{ id: page.id, title: page.draft.title }, ...list.pages.filter((p) => p.id !== page.id)],
+          pages: [
+            { id: page.id, title: page.draft.title, mint: page.draft.mint, live: page.live },
+            ...list.pages.filter((p) => p.id !== page.id),
+          ],
         },
     );
   }

@@ -28,18 +28,18 @@ async function visitor(width, height) {
   }`,
   });
   await tab.send("Page.navigate", { url: base + "/token-pack/preview" });
-  assert(await tab.waitFor("!!" + tab.button("My Token Packs"), 30000));
+  assert(await tab.waitFor("!!" + tab.button("Show my pages"), 30000));
   await tab.js('document.querySelector("[name=mint]").focus()');
   await tab.send("Input.insertText", { text: mint });
   return {
     seed,
     stop: browser.stop,
     async reopen() {
-      await tab.js(tab.button("Preview Pack") + ".click()");
+      await tab.js(tab.button("Design page") + ".click()");
       assert(await tab.waitFor("!!" + tab.button("Change mint"), 10000));
       await tab.js(tab.button("Change mint") + ".click()");
       assert(await tab.waitFor("!!" + tab.button("Verify access"), 5000));
-      assert.equal(await tab.js('document.body.innerText.includes("Management access verified")'), false);
+      assert.equal(await tab.js('document.body.innerText.includes("Access verified for this mint")'), false);
       console.log("PASS returning to the mint clears earlier verification");
     },
     async check(label) {
@@ -61,7 +61,7 @@ try {
     const ana = await visitor(width, height);
     const revoke = await approveFixture(base, mint, ben.seed);
     try {
-      await ben.check("Management access verified");
+      await ben.check("Access verified for this mint");
       await ana.check("This wallet cannot manage");
     } finally {
       revoke();

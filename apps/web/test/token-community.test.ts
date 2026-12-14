@@ -428,3 +428,15 @@ it("publishes every signed combination with and without platform lending", async
           });
         }
 });
+
+it("lists a wallet's pages newest first with the mint each names and whether it is live", async () => {
+  const { act } = fixture();
+  const saved = await (await act({ action: "save", draft: { ...draft, title: "Moonfrog" } })).json();
+  const live = await (await act({ action: "publish", draft })).json();
+  const { pages } = await (await act({ action: "list" })).json();
+  expect(pages).toEqual([
+    { id: live.id, title: "Frogs", mint: draft.mint, live: true },
+    { id: saved.id, title: "Moonfrog", mint: draft.mint, live: false },
+  ]);
+  expect((await (await act({ action: "list" }, ana)).json()).pages).toEqual([]);
+});

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { getPublicKeyFromAddress, isAddress, type SignatureBytes, verifySignature } from "@solana/kit";
 import type { Network } from "@/lib/config";
-import type { Published } from "@/lib/tokenPack/community";
+import type { Draft, Published } from "@/lib/tokenPack/community";
 import type { CheckoutStore } from "../checkout/store";
 import { createLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
@@ -180,11 +180,16 @@ export function openCommunity(deps: Deps) {
         return denied();
       if (action === "list")
         return reply({
-          pages: db
-            .prepare(
-              "SELECT id,json_extract(draft,'$.title') AS title FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC",
-            )
-            .all(network, wallet),
+          pages: (
+            db
+              .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
+              .all(network, wallet) as Page[]
+          ).map((row) => ({
+            id: row.id,
+            title: (JSON.parse(row.draft) as Draft).title,
+            mint: row.mint,
+            live: !disabled(row) && !!approved(row),
+          })),
         });
       if (action === "recover") {
         const session = id && deps.store.get(id);

@@ -1,6 +1,7 @@
 "use client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { appearanceRead } from "@/lib/data/appearance";
 import { creatorRequest, type signedAction, usePageList } from "@/lib/data/community";
 import { useTokenPacks } from "@/lib/data/tokenPacks";
 import { formatCents } from "@/lib/money";
@@ -9,6 +10,7 @@ import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
 import { useWallet } from "../WalletContext";
+import { TokenMark } from "./CreatorEntryView";
 
 function useCreator() {
   const { wallet, openConnect } = useWallet();
@@ -38,54 +40,76 @@ function useCreator() {
   return { busy, run, wallet, message, setMessage };
 }
 
-export function VerifyCreator({ mint }: { mint: string }) {
+/** Verify access for the mint in the field; with no wallet, the way to connect one. */
+export function VerifyCreator({ mint }: { mint?: string }) {
   const { busy, run, message, setMessage, wallet } = useCreator();
+  const { openConnect } = useWallet();
+  if (wallet && !mint) return null;
   return (
-    <div className="creator-tools">
+    <div className="creator-verify">
       <Button
+        variant="quiet"
         size="small"
         disabled={busy}
         onClick={() =>
-          run({ action: "verify", mint }, () =>
-            setMessage(
-              "Management access verified for this mint. Open Preview Pack, then Edit page. Each change requires a fresh check.",
-            ),
-          )
+          mint
+            ? run({ action: "verify", mint }, () =>
+                setMessage(
+                  "Access verified for this mint. Open Design page, then Edit page. Sign each change.",
+                ),
+              )
+            : openConnect()
         }
       >
         {wallet ? "Verify access" : "Connect to verify access"}
       </Button>
-      <p role="status">
-        {busy
-          ? "Checking project approval. Sign the request in your wallet…"
-          : message || "Creators need Kasor’s approval for this exact mint. Anyone can preview."}
-      </p>
+      {(busy || message) && (
+        <p role="status">{busy ? "Checking project approval. Sign the request in your wallet…" : message}</p>
+      )}
     </div>
   );
 }
 
+/** The pages this wallet saved, each reopened in the studio; with no wallet, what connecting one shows. */
 export function MyPages({ open }: { open: (page: Owned) => void }) {
   const { busy, run, wallet, message } = useCreator();
   const list = usePageList(wallet?.address);
   return (
-    <div className="creator-tools">
-      <Button size="small" disabled={busy} onClick={() => run({ action: "list" })}>
-        {wallet ? "My Token Packs" : "Connect to manage pages"}
-      </Button>
-      {message && <p role="alert">{message}</p>}
-      {list?.length === 0 && <p>No drafts in this wallet.</p>}
-      {list?.map((p) => (
-        <Button
-          size="small"
-          key={p.id}
-          disabled={busy}
-          onClick={() => run({ action: "read", id: p.id }, open)}
-        >
-          {p.title} · {p.id.slice(-6)}
+    <section className="my-pages" aria-labelledby="my-pages">
+      <h2 id="my-pages">My Token Packs</h2>
+      {!wallet && <p>Connect your wallet to see the pages you saved.</p>}
+      {wallet && !list && (
+        <Button variant="quiet" size="small" disabled={busy} onClick={() => run({ action: "list" })}>
+          Show my pages
         </Button>
-      ))}
-    </div>
+      )}
+      {message && <p role="alert">{message}</p>}
+      {list?.length === 0 && <p>No pages in this wallet yet.</p>}
+      {!!list?.length && (
+        <ul>
+          {list.map((page) => (
+            <li key={page.id}>
+              <button
+                type="button"
+                className="saved-page"
+                disabled={busy}
+                onClick={() => run({ action: "read", id: page.id }, open)}
+              >
+                <SavedMark mint={page.mint} title={page.title} />
+                <strong>{page.title}</strong>
+                <span>{page.live ? "Published" : "Draft"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
+}
+
+function SavedMark({ mint, title }: { mint: string; title: string }) {
+  const { data } = useQuery(appearanceRead(mint));
+  return <TokenMark token={{ name: title, ...data }} />;
 }
 
 function Share({ mint }: { mint: string }) {

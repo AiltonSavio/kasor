@@ -171,6 +171,10 @@ const RAW_BUTTONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "the demo app stands for another app, so its button is in that app's own look, not Kasor's",
   },
+  "components/tokens/Creator.tsx saved-page": {
+    count: 1,
+    reason: "a row of the wallet's saved token pages, a list entry with the token's mark, not a button",
+  },
   "components/AccountMenu.tsx menu-item": {
     count: 3,
     reason: "rows of the wallet menu, a list entry and not a button",

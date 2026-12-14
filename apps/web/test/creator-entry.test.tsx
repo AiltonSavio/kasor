@@ -44,17 +44,7 @@ const text = (lookup: MintLookup, invalid = false) =>
     .replace(/\s+/g, " ");
 
 describe("CreatorEntryView", () => {
-  it("says what a creator can change and what proof editing needs, before the field", () => {
-    const page = text({ state: "none" });
-    expect(page).toContain("Packs, name, intro, links, colors, layout and artwork");
-    expect(page).toContain("Editing needs proof you control this mint");
-    expect(page).toContain("Kasor approves");
-    expect(page).toContain("DNS");
-    expect(page).not.toContain("Rip Again");
-    expect(page.indexOf("Editing needs proof")).toBeLessThan(page.indexOf("Token mint address"));
-  });
-
-  it("names the field for what it is", () => {
+  it("names the page once: the button says what the heading says", () => {
     const markup = renderToStaticMarkup(
       <CreatorEntryView
         ready
@@ -65,11 +55,53 @@ describe("CreatorEntryView", () => {
         onPreview={() => {}}
       />,
     );
-    expect(markup).toMatch(/<label[^>]*>Token mint address/);
-    expect(markup).toContain('name="mint"');
+    expect(markup).toMatch(/<h1[^>]*>Design your token’s page<\/h1>/);
+    expect(markup).toMatch(/<button[^>]*type="submit"[^>]*>Design page<\/button>/);
+    expect(markup).not.toContain("Preview Pack");
   });
 
-  it("shows the token it found before Preview", () => {
+  it("shows the pouch before anything is pasted", () => {
+    const markup = text({ state: "none" });
+    expect(markup).not.toContain("Packs, name, intro, links");
+    expect(
+      renderToStaticMarkup(
+        <CreatorEntryView
+          ready
+          text=""
+          onText={() => {}}
+          lookup={{ state: "none" }}
+          invalid={false}
+          onPreview={() => {}}
+        />,
+      ),
+    ).toMatch(/class="creator-stage"[\s\S]*<img[^>]*src="\/packs\/pack-75\.webp"/);
+  });
+
+  it("keeps the proof rule in plain words, after the one main action", () => {
+    const page = text({ state: "none" });
+    expect(page).toContain(
+      "To publish, post a statement naming your wallet in your site’s DNS and project repository. Kasor approves your project once. Sign each change with that wallet.",
+    );
+    expect(page.indexOf("Design page")).toBeLessThan(page.indexOf("To publish"));
+  });
+
+  it("names the field for what it takes", () => {
+    const markup = renderToStaticMarkup(
+      <CreatorEntryView
+        ready
+        text=""
+        onText={() => {}}
+        lookup={{ state: "none" }}
+        invalid={false}
+        onPreview={() => {}}
+      />,
+    );
+    expect(markup).toMatch(/<label[^>]*>Token mint or link/);
+    expect(markup).toContain('name="mint"');
+    expect(markup).toContain('placeholder="Paste mint address or link"');
+  });
+
+  it("shows the token it found before Design page", () => {
     const page = text({
       state: "found",
       mint: BONK,
@@ -78,13 +110,17 @@ describe("CreatorEntryView", () => {
     expect(page).toContain("Bonk");
     expect(page).toContain("$BONK");
     expect(page).toContain("DezX…B263");
-    expect(page.indexOf("Bonk")).toBeLessThan(page.indexOf("Preview Pack"));
+    expect(page.indexOf("Bonk")).toBeLessThan(page.indexOf("Design page"));
   });
 
-  it("says when it is still looking, and when no token details exist for the mint", () => {
+  it("says when it is still looking, and when no token is found at the address", () => {
     expect(text({ state: "looking", mint: BONK })).toContain("Looking up this mint");
-    expect(text({ state: "unknown", mint: BONK })).toContain("No token details found for DezX…B263");
-    expect(text({ state: "unavailable", mint: BONK })).toContain("Token details unavailable");
+    expect(text({ state: "unknown", mint: BONK })).toContain(
+      "No token found at this address. Check you copied the token’s mint, not a wallet or a pool. You can still design its page.",
+    );
+    expect(text({ state: "unavailable", mint: BONK })).toContain(
+      "Token details are unavailable right now. You can still design its page.",
+    );
   });
 
   it("refuses words that hold no mint", () => {
