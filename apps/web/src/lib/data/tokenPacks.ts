@@ -2,6 +2,7 @@
 
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { NETWORK } from "../config";
+import { readLogoAccent } from "../tokenAccent";
 import type { FindReport, TokenIdentity, TokenNames, TokenPacksReport } from "../tokenPack/token";
 import { SHOWN_FOR } from "./client";
 
@@ -162,3 +163,12 @@ export function mintIdentityRead(mint: string) {
     retry: false,
   });
 }
+
+/** The accent a token's page takes from its logo: a logo's pixels never change, so it is read once a visit. */
+export const logoAccentRead = (image: string | undefined) =>
+  queryOptions({
+    queryKey: ["token-logo-accent", image ?? null],
+    queryFn: () => readLogoAccent(image),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });

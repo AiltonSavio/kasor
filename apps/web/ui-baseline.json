@@ -287,6 +287,26 @@
       "waitFor": ".filter-empty-choice"
     },
     {
+      "name": "token-page-logo-orange",
+      "path": "/dev/token-page/logo-orange",
+      "waitFor": "h1.tk-name"
+    },
+    {
+      "name": "token-page-logo-blue",
+      "path": "/dev/token-page/logo-blue",
+      "waitFor": "h1.tk-name"
+    },
+    {
+      "name": "token-page-logo-black",
+      "path": "/dev/token-page/logo-black",
+      "waitFor": "h1.tk-name"
+    },
+    {
+      "name": "token-page-logo-white",
+      "path": "/dev/token-page/logo-white",
+      "waitFor": "h1.tk-name"
+    },
+    {
       "name": "token-checkout-pay",
       "path": "/dev/token-checkout/pay",
       "waitFor": ".tc"

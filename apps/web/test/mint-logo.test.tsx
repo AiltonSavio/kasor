@@ -9,7 +9,8 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("@/components/SiteHeader", () => ({ SiteHeader: () => null }));
 vi.mock("@/lib/data/community", () => ({ usePublicPage: () => ({ data: null }) }));
 vi.mock("@/lib/data/packs", () => ({ usePackList: () => ({ packs: [] }) }));
-vi.mock("@/app/token-pack/preview/theme", () => ({
+vi.mock("@/app/token-pack/preview/theme", async (original) => ({
+  ...(await original<object>()),
   imageAt: async () => {
     throw new Error("Seal image blocked");
   },

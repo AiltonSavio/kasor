@@ -1,36 +1,11 @@
-export function ink(color: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(color.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
-}
+import { imageAt, ink, logoAccentOf } from "@/lib/tokenAccent";
 
-export function imageAt(src: string) {
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.src = src;
-  return image.decode().then(() => image);
-}
+export { imageAt, ink };
 
+/** The colour the creator's editor proposes from a logo: the page accent's rule, or none when it falls back. */
 export function logoColor(image: HTMLImageElement) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 16;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.drawImage(image, 0, 0, 16, 16);
-  const pixels = ctx.getImageData(0, 0, 16, 16).data;
-  let best = -1,
-    color: string | undefined;
-  for (let i = 0; i < pixels.length; i += 4) {
-    const rgb = Array.from(pixels.slice(i, i + 3));
-    const saturation = Math.max(...rgb) - Math.min(...rgb);
-    if (pixels[i + 3] > 200 && saturation > best) {
-      best = saturation;
-      color = `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-    }
-  }
-  return color;
+  const accent = logoAccentOf(image);
+  return accent.fromLogo ? accent.accent : undefined;
 }
 
 // Draw inside the oval. PackFace and Rip3D still print the seal, franchise and price.
