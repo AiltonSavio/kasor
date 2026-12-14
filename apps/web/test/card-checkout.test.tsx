@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnedScreen } from "@/components/OwnedScreen";
-import { SoldView } from "@/components/SoldView";
+import { SoldCard } from "@/components/SoldCard";
 import { useCardSale } from "@/components/tokens/CardCheckout";
 import { checkoutSecrets, checkoutSellFor } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
@@ -123,9 +123,8 @@ function Screen({ session: sessionId }: { session?: string }) {
         checkout={checkout.bar}
       />
       {checkout.sold ? (
-        <SoldView card={card.address} name={card.name} received={checkout.sold.usdc} sale={checkout.sold} />
+        <SoldCard card={card.address} name={card.name} sale={checkout.sold} swap={checkout.swap} />
       ) : null}
-      {checkout.sheet}
     </>
   );
 }
@@ -339,7 +338,8 @@ it("sells the Card and asks the wallet for the swap into the token from one tap"
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
   expect(sign).toHaveBeenCalledTimes(1);
   expect(sign.mock.calls[0]?.[0]).toEqual(Uint8Array.from("tx", (c) => c.charCodeAt(0)));
-  expect(document.querySelector("dialog[open]")?.getAttribute("aria-label")).toBe("Swapping into BONK");
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(document.querySelector(".sold-from")?.textContent).toBe("On its way into BONK.");
 });
 
 it("stops at the swap's terms when the quote pays more than 5% under the amount on the button", async () => {
@@ -349,9 +349,10 @@ it("stops at the swap's terms when the quote pays more than 5% under the amount 
   await tapGold();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote"]);
   expect(sign).not.toHaveBeenCalled();
-  const sheet = document.querySelector("dialog[open]");
-  expect(sheet?.getAttribute("aria-label")).toBe("Swap into BONK");
-  const words = sheet?.textContent ?? "";
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  const panel = document.querySelector(".sold-swap");
+  expect(panel?.getAttribute("aria-label")).toBe("Swap into BONK");
+  const words = panel?.textContent ?? "";
   for (const shown of [
     "This swap pays about 1,634,000 BONK, less than the 1,800,000 BONK shown. Approve it or keep your USDC.",
     "You swap31.00 USDC",
@@ -407,7 +408,7 @@ it("leaves the USDC and offers a fresh quote alone once a quote expires", async 
 it("says so when a swap Kasor sent did not land, and offers a fresh quote", async () => {
   session = sold({ swapPending: "7".repeat(88) });
   await mount();
-  expect(document.querySelector("dialog[open]")?.getAttribute("aria-label")).toBe("Swapping into BONK");
+  expect(document.querySelector(".sold-from")?.textContent).toBe("On its way into BONK.");
   session = sold();
   await settle(3_300);
   expect(text()).toContain(
@@ -504,14 +505,16 @@ it("opens no Borrow when the checkout could not record the Card as kept", async 
   expect(text()).toContain("resumed elsewhere");
 });
 
-it("keeps the USDC when she closes the swap's offer", async () => {
+it("keeps the USDC when she declines the swap's offer on the sold screen, then offers the next rip", async () => {
   session = sold();
   await mount();
-  const close = document.querySelector<HTMLButtonElement>("dialog[open] .dialog-x");
-  await act(async () => close?.click());
-  await settle();
+  await click("Keep USDC");
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep-usdc"]);
-  expect(document.querySelector("dialog[open]")).toBeNull();
+  await mount();
+  expect(document.querySelector(".sold-swap")).toBeNull();
+  expect(document.querySelector<HTMLAnchorElement>(".sold-next")?.getAttribute("href")).toBe(
+    `/tokens/${BONK}`,
+  );
 });
 
 it.each([
@@ -866,4 +869,18 @@ it("does not label a sale with an estimate for a different mint", async () => {
   await mount();
   expect(text()).not.toContain("OTHER");
   expect(sellUsdc()?.disabled).toBe(false);
+});
+
+it("shows a swapped sale as the token received from its USDC, with the sale's and the swap's transactions", async () => {
+  const SWAPPED = "8".repeat(88);
+  session = sold({ swap: { signature: SWAPPED, mint: BONK, amount: "163398765432", decimals: 5 } });
+  await mount();
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  const screen = document.querySelector(".sold-sale")?.textContent ?? "";
+  expect(screen).toContain("1,633,987.65432 BONK");
+  expect(screen).toContain("From 31.00 USDC");
+  const links = [...document.querySelectorAll<HTMLAnchorElement>(".sold-links a")].map((a) => a.href);
+  expect(links.some((h) => h.includes(SALE))).toBe(true);
+  expect(links.some((h) => h.includes(SWAPPED))).toBe(true);
+  expect(document.querySelector(".sold-next")?.textContent).toBe("Rip another BONK Pack");
 });

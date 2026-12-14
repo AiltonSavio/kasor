@@ -1,18 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
 import { type SellFor, saleAbout, saleNote, worthUnits } from "@/lib/checkout/sellFor";
 import { soldSale } from "@/lib/checkout/soldSale";
-import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
-import { formatCents, usdc } from "@/lib/money";
+import { browserStore, recordSaleFacts } from "@/lib/history";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
-import { Dialog } from "../Dialog";
-import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
-import { Rows, SwapQuote, type SwapTerms, saleRows } from "./CheckoutRows";
+import { SwapQuote, type SwapTerms } from "./CheckoutRows";
 import { useCardOrigin } from "./useCardOrigin";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
@@ -107,9 +104,7 @@ export function useCardCheckout({
       : { kind: "own" };
   const kept = choices.kind === "choose" && choices.kept === true;
 
-  const [dismissed, setDismissed] = useState(false);
   const journey = after.journey;
-  const { busy, pressed: intent } = after;
 
   const sold = choices.kind === "sold";
   const told = useRef(false);
@@ -177,50 +172,35 @@ export function useCardCheckout({
         })
       : undefined;
 
-  const sheetKind = choices.kind === "sold" ? choices.sheet : undefined;
-  // Mounted for the whole visit, so closing it hands focus back to the screen.
-  const sheet = session ? (
-    <SwapSheet
-      open={sheetKind !== undefined && !dismissed && !(sheetKind === "swap" && intent === "usdc")}
-      journey={journey}
-      symbol={after.token?.symbol ?? "the token"}
-      decimals={after.token?.decimals}
-      quote={after.quote}
-      busy={after.busy}
-      notice={after.wrongWalletNotice ?? after.notice}
-      paused={after.wrongWallet !== undefined}
-      on={after.moves}
-      onClose={() => {
-        // Closing the swap's offer declines it: the USDC is kept, and the checkout stops waiting on her.
-        if (journey.kind === "swap" && !busy) after.moves.keepUsdc();
-        setDismissed(true);
-      }}
-    />
-  ) : null;
+  // Kept with the Card's Sold history, so it says what this screen says.
+  useEffect(() => {
+    if (soldFacts && s?.wallet) recordSaleFacts(browserStore(), s.wallet, card, soldFacts);
+  }, [soldFacts, s?.wallet, card]);
+
+  // The swap still to approve: drawn on the sold screen, under what the sale paid.
+  const swap: SwapStep | undefined =
+    soldFacts?.got.kind === "swap-offered"
+      ? {
+          symbol: after.token?.symbol ?? "the token",
+          decimals: after.token?.decimals,
+          quote: after.quote,
+          busy: after.busy,
+          notice: after.wrongWalletNotice ?? after.notice,
+          paused: after.wrongWallet !== undefined,
+          on: after.moves,
+        }
+      : undefined;
 
   return {
     choices,
     bar,
-    sheet,
     sold: soldFacts,
+    swap,
   };
 }
 
-/** The swap of the sale's USDC into the token, over the Card's sold screen: its terms, then its progress. */
-export function SwapSheet({
-  open,
-  journey,
-  symbol,
-  decimals,
-  quote,
-  busy,
-  notice,
-  paused,
-  on,
-  onClose,
-}: {
-  open: boolean;
-  journey: JourneyScreen;
+/** The swap of a sold Card's USDC into its token, still to approve, as the sold screen draws it. */
+export type SwapStep = {
   symbol: string;
   decimals: number | undefined;
   quote: SwapTerms | undefined;
@@ -228,64 +208,49 @@ export function SwapSheet({
   notice: string | undefined;
   paused: boolean;
   on: { quote: () => void; swap: () => void; keepUsdc: () => void };
-  onClose: () => void;
-}) {
-  const title = journey.kind === "swap" ? `Swap into ${symbol}` : `Swapping into ${symbol}`;
+};
+
+/** The swap on the sold screen, still to approve: its terms with Swap and Keep USDC. */
+export function SwapPanel({ step }: { step: SwapStep }) {
+  const { symbol, decimals, quote, busy, notice, paused, on } = step;
   return (
-    <Dialog open={open} title={title} onClose={busy === "swapping" ? () => {} : onClose}>
-      <div className="tc tc-sheet">
-        {journey.kind === "swap" ? (
-          <>
-            <p className="tc-sub">
-              Sold for {formatCents(journey.sale)} <Check /> {usdc(journey.sale)} is in your wallet.
-            </p>
-            {notice ? (
-              <p className="tc-notice" role="alert">
-                {notice}
-              </p>
-            ) : null}
-            {quote && decimals !== undefined ? (
-              <SwapQuote quote={quote} symbol={symbol} decimals={decimals} untitled />
-            ) : null}
-            {quote ? (
-              <Button
-                variant="primary"
-                onClick={on.swap}
-                pending={busy === "swapping"}
-                disabled={busy !== undefined || paused || decimals === undefined}
-              >
-                {busy === "swapping" ? "Approve in your wallet…" : `Swap into ${symbol}`}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                onClick={on.quote}
-                pending={busy === "quoting"}
-                disabled={busy !== undefined || paused}
-              >
-                {busy === "quoting" ? "Pricing the swap…" : `Get a quote into ${symbol}`}
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              onClick={on.keepUsdc}
-              pending={busy === "keeping-usdc"}
-              disabled={busy !== undefined || paused}
-            >
-              {busy === "keeping-usdc" ? "Keeping…" : "Keep USDC"}
-            </Button>
-          </>
-        ) : journey.kind === "swapping" ? (
-          <>
-            <p className="tc-note" aria-live="polite">
-              Your {usdc(journey.sale)} is on its way into {symbol}. You can close this: the swap finishes
-              without you.
-            </p>
-            <Rows rows={saleRows(journey)} />
-            <Button onClick={onClose}>Close</Button>
-          </>
-        ) : null}
-      </div>
-    </Dialog>
+    <section className="sold-swap" aria-label={`Swap into ${symbol}`}>
+      <h2 className="sold-swap-title">Swap into {symbol}</h2>
+      {notice ? (
+        <p className="tc-notice" role="alert">
+          {notice}
+        </p>
+      ) : null}
+      {quote && decimals !== undefined ? (
+        <SwapQuote quote={quote} symbol={symbol} decimals={decimals} untitled />
+      ) : null}
+      {quote ? (
+        <Button
+          variant="primary"
+          onClick={on.swap}
+          pending={busy === "swapping"}
+          disabled={busy !== undefined || paused || decimals === undefined}
+        >
+          {busy === "swapping" ? "Approve in your wallet…" : `Swap into ${symbol}`}
+        </Button>
+      ) : (
+        <Button
+          variant="primary"
+          onClick={on.quote}
+          pending={busy === "quoting"}
+          disabled={busy !== undefined || paused}
+        >
+          {busy === "quoting" ? "Pricing the swap…" : `Get a quote into ${symbol}`}
+        </Button>
+      )}
+      <Button
+        variant="quiet"
+        onClick={on.keepUsdc}
+        pending={busy === "keeping-usdc"}
+        disabled={busy !== undefined || paused}
+      >
+        {busy === "keeping-usdc" ? "Keeping…" : "Keep USDC"}
+      </Button>
+    </section>
   );
 }

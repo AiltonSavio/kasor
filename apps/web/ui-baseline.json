@@ -8,11 +8,6 @@
       "rule": "under-pinned-bar",
       "screen": "^check-wallet-(connect|wallets)-",
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
-    },
-    {
-      "rule": "under-pinned-bar",
-      "screen": "^card-checkout-sold-(quote|no-quote|short|not-landed)$",
-      "why": "The swap sheet is open over the sold Card: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
   "clockRuns": "^split-(filling|refunded|buying)",
@@ -79,22 +74,22 @@
     {
       "name": "card-checkout-sold-quote",
       "path": "/dev/screens/card-checkout-sold-quote",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-no-quote",
       "path": "/dev/screens/card-checkout-sold-no-quote",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-short",
       "path": "/dev/screens/card-checkout-sold-short",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-not-landed",
       "path": "/dev/screens/card-checkout-sold-not-landed",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-devnet",
@@ -104,6 +99,11 @@
     {
       "name": "card-checkout-sold-usdc",
       "path": "/dev/screens/card-checkout-sold-usdc",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-swapping",
+      "path": "/dev/screens/card-checkout-sold-swapping",
       "waitFor": ".sold-sale"
     },
     {

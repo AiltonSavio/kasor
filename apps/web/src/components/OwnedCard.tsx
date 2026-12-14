@@ -40,7 +40,7 @@ import { HeldCard } from "./HeldCard";
 import { CardWait } from "./LazyCardWait";
 import { OwnedScreen } from "./OwnedScreen";
 import { ScreenUnderWait } from "./ScreenUnderWait";
-import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
+import { CardScreenSkeleton } from "./Skeletons";
 import { TicketSkeleton } from "./TicketSkeleton";
 import type { CheckoutBar } from "./tokens/CardCheckout";
 import type { CardOriginView } from "./tokens/useCardOrigin";
@@ -55,7 +55,7 @@ import { useWallet } from "./WalletContext";
 const TradeTicket = lazy(() => import("./TradeTicket").then((m) => ({ default: m.TradeTicket })));
 const SeatTicket = lazy(() => import("./SeatTicket").then((m) => ({ default: m.SeatTicket })));
 const BetConfirm = lazy(() => import("./BetConfirm").then((m) => ({ default: m.BetConfirm })));
-const SoldView = lazy(() => import("./SoldView").then((m) => ({ default: m.SoldView })));
+const SoldCard = lazy(() => import("./SoldCard").then((m) => ({ default: m.SoldCard })));
 
 export function OwnedCard({
   reveal,
@@ -374,13 +374,13 @@ export function OwnedCard({
 
   if (screen === "sold") {
     return (
-      <Suspense fallback={<SoldSkeleton lines={sold === undefined ? 1 : 3} />}>
-        <SoldView
+      <Suspense fallback={<CardScreenSkeleton label="Opening your Card" />}>
+        <SoldCard
           card={reveal.card.address}
           name={reveal.card.name}
           imageUrl={reveal.card.imageUrl}
           received={sold}
-          receipt={soldReceipt}
+          signature={soldReceipt?.signature}
         />
       </Suspense>
     );

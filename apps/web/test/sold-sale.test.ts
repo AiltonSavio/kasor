@@ -53,6 +53,12 @@ const rows: [string, JourneyScreen, "token" | "usdc" | undefined, SoldSale | und
     { ...sold, got: { kind: "usdc-left" } },
   ],
   [
+    "Sell for USDC, its USDC not yet recorded as kept: no swap is waiting",
+    { kind: "swap", ...receipt, canDecide: true, usdcKept: false },
+    "usdc",
+    { ...sold, got: { kind: "usdc" } },
+  ],
+  [
     "the swap still offered",
     { kind: "swap", ...receipt, canDecide: true, usdcKept: false },
     "token",
@@ -70,6 +76,16 @@ const rows: [string, JourneyScreen, "token" | "usdc" | undefined, SoldSale | und
 
 it.each(rows)("%s", (_, journey, chosen, expected) => {
   expect(soldSale({ journey, chosen, worth: about })).toEqual(expected);
+});
+
+it("carries what the Pack cost, for the row of the token it was bought on", () => {
+  const journey: JourneyScreen = {
+    kind: "done",
+    ending: "usdc",
+    ...receipt,
+    paid: { amount: 25_000_000n, signature: SALE },
+  };
+  expect(soldSale({ journey, chosen: "usdc", worth: undefined })?.packPaid).toBe(25_000_000n);
 });
 
 it("states devnet's token sale with no worth when the token has no price", () => {

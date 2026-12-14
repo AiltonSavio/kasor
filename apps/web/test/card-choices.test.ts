@@ -31,7 +31,7 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
   [
     "sold, the swap offered",
     { kind: "swap", ...receipt, canDecide: true, usdcKept: false },
-    { kind: "sold", sheet: "swap" },
+    { kind: "sold" },
   ],
   [
     "sold, she kept the USDC",
@@ -43,7 +43,7 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
     { kind: "swap", ...receipt, canDecide: false, usdcKept: false },
     { kind: "sold" },
   ],
-  ["sold, swapping", { kind: "swapping", ...receipt }, { kind: "sold", sheet: "swapping" }],
+  ["sold, swapping", { kind: "swapping", ...receipt }, { kind: "sold" }],
   [
     "sold and swapped: the sold screen, no sheet",
     {

@@ -22,6 +22,8 @@ export type SoldSale = {
   saleSignature: string;
   got: SoldGot;
   token?: { mint: string; symbol: string };
+  /** What the Pack cost, shown beside the token it was bought on. */
+  packPaid?: bigint;
 };
 
 /** The sold screen's facts for a checkout's sale; undefined while the Card is not sold. */
@@ -39,13 +41,18 @@ export function soldSale({
   token?: { mint: string; symbol: string };
 }): SoldSale | undefined {
   if (journey.kind !== "swap" && journey.kind !== "swapping" && journey.kind !== "done") return undefined;
-  const sold = { usdc: journey.sale, saleSignature: journey.saleSignature };
+  const sold = {
+    usdc: journey.sale,
+    saleSignature: journey.saleSignature,
+    ...(journey.paid ? { packPaid: journey.paid.amount } : {}),
+  };
   const got = ((): SoldGot => {
     switch (journey.kind) {
       case "swapping":
         return { kind: "swapping" };
       case "swap":
-        if (!journey.usdcKept) return { kind: "swap-offered" };
+        // Sell for USDC keeps the USDC by itself: no swap waits for her meanwhile.
+        if (!journey.usdcKept) return chosen === "usdc" ? { kind: "usdc" } : { kind: "swap-offered" };
         return chosen === "token" ? { kind: "usdc-left" } : { kind: "usdc" };
       case "done":
         switch (journey.ending) {

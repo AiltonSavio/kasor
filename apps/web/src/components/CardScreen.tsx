@@ -6,10 +6,9 @@ import { useRouter, useSearchParams, useSelectedLayoutSegment } from "next/navig
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { claimPress, type Press, peekPress, pressTarget } from "@/lib/arrivalPress";
 import { isMine, packOf, stashedReveal } from "@/lib/cardData";
-import { NETWORK } from "@/lib/config";
 import { buybackRead, cardInfoRead, cardLoanRead, knownCard } from "@/lib/data/cards";
 import type { Reveal } from "@/lib/flow";
-import { browserStore, soldRecord } from "@/lib/history";
+import { browserStore, saleOfRecord, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
 import { lendingOn } from "@/lib/lendingOn";
 import { behind, type Landed } from "@/lib/loanModel/catchUp";
@@ -38,7 +37,7 @@ import { useWallet } from "./WalletContext";
 // Drawn only for a Card with a Loan.
 const LoanView = lazy(() => import("./LoanView").then((m) => ({ default: m.LoanView })));
 /** A sold Card's screen and its receipt, loaded only for a sold Card. */
-const SoldView = lazy(() => import("./SoldView").then((m) => ({ default: m.SoldView })));
+const SoldCard = lazy(() => import("./SoldCard").then((m) => ({ default: m.SoldCard })));
 
 type Loaded =
   /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
@@ -383,8 +382,9 @@ function CardForViewer({
           </div>
         </main>
       ) : !loaded || (trade && (rejectTicket || !lendingKnown)) ? (
-        knownSale ? (
-          <SoldSkeleton lines={knownSale.price === undefined ? 1 : 3} />
+        // A Loan's sale keeps its receipt; any other sold Card opens on the Card's own stage.
+        knownSale?.price !== undefined ? (
+          <SoldSkeleton lines={3} />
         ) : (
           <CardScreenSkeleton label="Opening your Card" known={known} />
         )
@@ -415,18 +415,20 @@ function CardForViewer({
           origin={origin}
         />
       ) : loaded.kind === "sold" ? (
-        <Suspense fallback={<SoldSkeleton lines={loaded.received === undefined ? 1 : 3} />}>
-          <SoldView
+        <Suspense fallback={<CardScreenSkeleton label="Opening your Card" known={known} />}>
+          <SoldCard
             card={card}
             name={loaded.name}
             imageUrl={loaded.imageUrl}
             received={loaded.received}
-            receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
-            sale={checkout.sold}
+            signature={loaded.signature}
+            sale={checkout.sold ?? saleOfRecord(knownSale)}
+            token={origin.token}
+            swap={checkout.swap}
           >
             <CardBetsWhenAny card={card} />
             <CardData card={card} />
-          </SoldView>
+          </SoldCard>
         </Suspense>
       ) : (
         <Suspense fallback={<CardScreenSkeleton label="Opening your Card" />}>
@@ -434,7 +436,6 @@ function CardForViewer({
         </Suspense>
       )}
       {loaded?.kind === "other" ? <CardData card={card} /> : null}
-      {checkout.sheet}
     </div>
   );
 }

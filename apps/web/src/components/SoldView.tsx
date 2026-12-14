@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
-import { type SoldSale, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { formatCents, formatExact } from "@/lib/money";
 import type { Receipt } from "@/lib/receipts";
-import { CARDS, tokenPath } from "@/lib/routes";
+import { CARDS } from "@/lib/routes";
 import { saleSplit, saleSplitText } from "@/lib/saleSplit";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
-import { Button } from "./Button";
-import { ExplorerLink } from "./ExplorerLink";
 import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
 
 const CENT = 10_000n;
@@ -24,7 +21,6 @@ export function SoldView({
   children,
   done = CARDS,
   share,
-  sale,
 }: {
   card: string;
   name: string;
@@ -37,11 +33,8 @@ export function SoldView({
   children?: ReactNode;
   done?: string;
   share?: ReactNode;
-  /** Sold through its token checkout: what she got, in which token, and where she rips next. */
-  sale?: SoldSale;
 }) {
   const split = received === undefined ? undefined : saleSplit({ price, received });
-  const network = receipt?.network ?? (NETWORK === "mainnet" ? "mainnet" : "devnet");
   return (
     <ClosedReceipt
       card={card}
@@ -56,23 +49,17 @@ export function SoldView({
           : saleRows({ price, received, exact: true })
       }
       signature={receipt?.signature}
-      network={network}
+      network={receipt?.network ?? (NETWORK === "mainnet" ? "mainnet" : "devnet")}
       what="sale"
       how={how}
       tail={tail}
       actions={
         <>
-          {sale?.token ? (
-            <Button variant="primary" href={tokenPath(sale.token.mint)} className="sold-next">
-              Rip another {sale.token.symbol} Pack
-            </Button>
-          ) : null}
-          <DoneButton href={done} secondary={sale?.token !== undefined} />
+          <DoneButton href={done} />
           {share}
         </>
       }
     >
-      {sale ? <SoldSaleFacts sale={sale} network={network} /> : null}
       {children}
     </ClosedReceipt>
   );
@@ -106,20 +93,4 @@ export function saleRows({
       exact && split.received > 0n ? `${WALLET_TRANSFER_TAG} · ${formatExact(split.received)}` : undefined,
   });
   return rows;
-}
-
-/** What a sale through its checkout paid and what she got, with the swap's transaction once it delivered. */
-function SoldSaleFacts({ sale, network }: { sale: SoldSale; network: "mainnet" | "devnet" }) {
-  const { headline, under } = soldWords(sale);
-  return (
-    <section className="sold-sale" aria-label="What you got">
-      <p className="sold-got">
-        {headline}
-        {sale.got.kind === "token" ? (
-          <ExplorerLink signature={sale.got.signature} network={network} what="swap" />
-        ) : null}
-      </p>
-      {under ? <p className="sold-from">{under}</p> : null}
-    </section>
-  );
 }
