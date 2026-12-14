@@ -49,7 +49,7 @@ import "./mint-store.css";
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
-  const seal = tokenSeal(read.data?.image);
+  const seal = tokenSeal(read.data?.image, read.data?.symbol);
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
   // A creator's saved colour wins; it is known with the design, so only a page without one waits on its logo.
@@ -121,6 +121,7 @@ export function MintStore({ mint }: { mint: string }) {
                 page={page}
                 sealPath={seal.path}
                 sealImage={seal.image}
+                sealName={seal.name}
                 packs={packs}
                 mint={mint}
               />
@@ -293,6 +294,7 @@ function Shelf({
   packs,
   sealPath,
   sealImage,
+  sealName,
   page,
 }: {
   page?: Published;
@@ -300,6 +302,7 @@ function Shelf({
   packs: Pack[];
   sealPath: string;
   sealImage?: string;
+  sealName?: string;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -335,6 +338,7 @@ function Shelf({
       art: {
         sealPath: draft ? undefined : sealPath,
         sealImage: draft ? undefined : sealImage,
+        sealName: draft ? undefined : sealName,
         pouchArt: face,
       },
     },
@@ -420,6 +424,7 @@ function Shelf({
                   src={face}
                   sealPath={draft ? undefined : sealPath}
                   sealImage={draft ? undefined : sealImage}
+                  sealName={draft ? undefined : sealName}
                   priority="high"
                   accent={accentFor(pack.price)}
                 />
@@ -487,6 +492,7 @@ function Shelf({
                 face={face}
                 sealPath={draft ? undefined : sealPath}
                 sealImage={draft ? undefined : sealImage}
+                sealName={draft ? undefined : sealName}
                 key={shown.map((p) => p.code).join(",")}
                 packs={shown}
                 index={index}
@@ -519,6 +525,7 @@ function Shelf({
           price={price}
           sealPath={draft ? undefined : sealPath}
           sealImage={draft ? undefined : sealImage}
+          sealName={draft ? undefined : sealName}
           onFilter={(to) => {
             setChip(to.chip);
             setPrice(to.price);

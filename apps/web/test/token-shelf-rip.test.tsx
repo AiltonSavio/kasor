@@ -211,10 +211,10 @@ it("opens one checkout on the first Rip, keeps the path and reuses it after a fa
   expect(window.location.pathname).toBe("/");
   expect(new URLSearchParams(window.location.search).get("session")).toBe(id);
   expect(new URLSearchParams(window.location.search).get("pack")).toBe(code);
-  // The opening scene prints the same mark: the logo in the medallion, the plain seal if it cannot be drawn.
+  // The opening scene draws the same Pack: the token's logo and ticker, the plain seal if the logo cannot be drawn.
   expect(begin).toHaveBeenCalledWith(
     expect.objectContaining({ code }),
-    expect.objectContaining({ sealImage: LOGO, sealPath: NEUTRAL_SEAL }),
+    expect.objectContaining({ sealImage: LOGO, sealPath: NEUTRAL_SEAL, sealName: "BONK" }),
   );
   expect(sign).toHaveBeenCalledOnce();
   await click("Rip · $");

@@ -85,6 +85,7 @@ type BeginOptions = {
   destination?: string;
   sealPath?: string;
   sealImage?: string;
+  sealName?: string;
   pouchArt?: string;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
@@ -115,6 +116,7 @@ export type Active = {
   destination?: string;
   sealPath?: string;
   sealImage?: string;
+  sealName?: string;
   pouchArt?: string;
 };
 
@@ -142,6 +144,7 @@ export function RipProvider({ children }: { children: ReactNode }) {
       pouchArt: options.pouchArt,
       sealPath: options.sealPath,
       sealImage: options.sealImage,
+      sealName: options.sealName,
     });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     /** Moves the rip on; the first stage past payment opens the scene from where the pack stands now. */

@@ -72,6 +72,7 @@ export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: Frame
 export type Rip3DProps = {
   sealPath?: string;
   sealImage?: string;
+  sealName?: string;
   pouchArt?: string;
   price: number;
   name?: string;
@@ -241,7 +242,14 @@ export function Rip3D(p: Rip3DProps) {
         const logo = latest.current.sealImage;
         // The token's logo for the Card's back loads beside the Pack's face, so the scene waits no longer.
         const [face, backLogo] = await Promise.all([
-          packFaceUrl(art, latest.current.price, latest.current.category, latest.current.sealPath, logo),
+          packFaceUrl(
+            art,
+            latest.current.price,
+            latest.current.category,
+            latest.current.sealPath,
+            logo,
+            latest.current.sealName,
+          ),
           logo ? tokenLogoImage(logo) : undefined,
         ]);
         if (cancelled) return;
@@ -623,6 +631,7 @@ export function Rip3D(p: Rip3DProps) {
             <PackFace
               sealPath={p.sealPath}
               sealImage={p.sealImage}
+              sealName={p.sealName}
               src={art}
               price={p.price}
               category={p.category}
@@ -640,6 +649,7 @@ export function Rip3D(p: Rip3DProps) {
             className={cardReady && mode === "fade" && (!still || opened) ? "rip3d-flat out" : "rip3d-flat"}
             sealPath={p.sealPath}
             sealImage={p.sealImage}
+            sealName={p.sealName}
             src={art}
             price={p.price}
             category={p.category}

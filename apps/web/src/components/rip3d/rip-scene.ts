@@ -1122,7 +1122,7 @@ function plainBackTexture(aspect: number, accent: string, logo?: HTMLImageElemen
     g.strokeRect(px + 10, py + 10, pw - 20, ph - 20);
     const cx = w / 2;
     const cy = py + ph / 2;
-    // The logo fills the circle; the circle's stroke covers its edge, as the medallion's ring does on a Pack.
+    // The logo fills the circle; the circle's stroke covers its edge.
     if (logo) drawLogoDisc(g, logo, { cx, cy, r: BACK_CIRCLE });
     g.strokeStyle = accent;
     g.shadowColor = accent;

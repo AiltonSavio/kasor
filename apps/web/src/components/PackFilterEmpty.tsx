@@ -12,6 +12,7 @@ export function PackFilterEmpty({
   onFilter,
   sealPath,
   sealImage,
+  sealName,
 }: {
   catalogue: readonly Pack[];
   chip: string;
@@ -19,6 +20,7 @@ export function PackFilterEmpty({
   onFilter: (choice: Omit<FilterChoice, "pack"> & { pack?: Pack }) => void;
   sealPath?: string;
   sealImage?: string;
+  sealName?: string;
 }) {
   const label = catalogue.find((p) => p.category.chip === chip)?.category.label ?? chipLabel(chip);
   const named = chip === ALL.id ? "" : `${label} `;
@@ -41,6 +43,7 @@ export function PackFilterEmpty({
                   accent={accentFor(c.pack.price)}
                   sealPath={sealPath}
                   sealImage={sealImage}
+                  sealName={sealName}
                   priority="low"
                   sizes="120px"
                 />

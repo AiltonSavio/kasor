@@ -1,11 +1,13 @@
 "use client";
 
 import { type CSSProperties, useId, useState } from "react";
+import { categoryIcon, ICON_VIEW } from "@/lib/categoryIcon";
 import { packArtFor, packInkFor } from "@/lib/packArt";
-import { PACK_H, PACK_W, packLettering, packSealTransform } from "@/lib/packFace";
+import { PACK_H, PACK_W, type PackLine, packLettering, packSealTransform } from "@/lib/packFace";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { SEAL_KNOCKOUT } from "@/lib/seal";
-import { MEDALLION } from "@/lib/tokenMedallion";
+import { TOKEN_DISC, TOKEN_RIM, type TokenFace, tokenFace } from "@/lib/tokenFace";
+import { IconPaths } from "./CategoryGlyph";
 
 const TEETH = 22;
 
@@ -29,6 +31,7 @@ export function PackArt({
   accent,
   sealPath,
   sealImage,
+  sealName,
   priority,
   sizes,
 }: {
@@ -37,6 +40,7 @@ export function PackArt({
   accent: string;
   sealPath?: string;
   sealImage?: string;
+  sealName?: string;
   priority?: Priority;
   sizes?: string;
 }) {
@@ -48,6 +52,7 @@ export function PackArt({
         src={src ?? packArtFor({ name: pack.name, price: pack.price, category })}
         sealPath={sealPath}
         sealImage={sealImage}
+        sealName={sealName}
         priority={priority}
         sizes={sizes}
         price={pack.price}
@@ -68,6 +73,10 @@ export function PackArt({
   );
 }
 
+/**
+ * A Pack's face. With a token's logo it is the token's Pack (`tokenFace`); with none, or when the logo or its Pouch
+ * cannot load, it is the plain Pack: the art given, the seal, the franchise and the price.
+ */
 export function PackFace({
   src,
   price,
@@ -77,12 +86,14 @@ export function PackFace({
   onError,
   sealPath,
   sealImage,
+  sealName,
   priority,
   sizes,
 }: {
   onError?: () => void;
   sealPath?: string;
   sealImage?: string;
+  sealName?: string;
   priority?: Priority;
   sizes?: string;
   src: string;
@@ -91,22 +102,26 @@ export function PackFace({
   className?: string;
   style?: CSSProperties;
 }) {
-  const { ink, shadow } = packInkFor(price);
+  const plain = packInkFor(price);
   const seal = packSealTransform();
   const [failedSeal, setFailedSeal] = useState<string>();
-  const icon = sealImage !== failedSeal ? sealImage : undefined;
+  const logo = sealImage !== failedSeal ? sealImage : undefined;
+  const token = logo ? tokenFace({ price, category, name: sealName }) : undefined;
+  const art = token?.art ?? src;
+  const { ink, shadow } = token ?? plain;
   return (
     <div
       className={className ? `pack-img pack-face ${className}` : "pack-img pack-face"}
       style={style}
       aria-hidden="true"
+      data-face={token ? "token" : "plain"}
     >
       {/* biome-ignore lint/performance/noImgElement: static pack art, sized by its container */}
       <img
-        src={src}
+        src={art}
         srcSet={
-          src.startsWith("/packs/")
-            ? `${src.replace("/packs/", "/packs/small/")} 300w, ${src} 600w`
+          art.startsWith("/packs/")
+            ? `${art.replace("/packs/", "/packs/small/")} 300w, ${art} 600w`
             : undefined
         }
         sizes={sizes ?? "(max-width: 600px) 58vw, 300px"}
@@ -116,72 +131,100 @@ export function PackFace({
         fetchPriority={priority}
         alt=""
         draggable={false}
-        onError={onError}
+        onError={token ? () => setFailedSeal(logo) : onError}
       />
       <svg
         viewBox={`0 0 ${PACK_W} ${PACK_H}`}
         aria-hidden="true"
         style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}
       >
-        {icon ? (
-          <g transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}>
-            <Medallion logo={icon} onError={() => setFailedSeal(icon)} />
-          </g>
+        {token && logo ? (
+          <TokenMarks face={token} logo={logo} onError={() => setFailedSeal(logo)} />
         ) : (
-          <path
-            fill={ink}
-            fillRule="evenodd"
-            d={sealPath ?? SEAL_KNOCKOUT}
-            transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
-          />
+          <>
+            <path
+              fill={ink}
+              fillRule="evenodd"
+              d={sealPath ?? SEAL_KNOCKOUT}
+              transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
+            />
+            {packLettering(price, category).map((line) => (
+              <FaceLine key={line.text} line={line} ink={ink} />
+            ))}
+          </>
         )}
-        {packLettering(price, category).map((line) => (
-          <text
-            key={line.text}
-            x={PACK_W / 2}
-            y={line.y}
-            textAnchor="middle"
-            fill={ink}
-            fillOpacity={line.opacity}
-            className={line.font === "serif" ? "pack-face-serif" : "pack-face-sans"}
-            style={{ fontSize: line.size, fontWeight: line.weight, letterSpacing: line.tracking }}
-          >
-            {line.text}
-          </text>
-        ))}
       </svg>
     </div>
   );
 }
 
-/** A token's logo in full colour, cut round on a foil well, under the medallion's ring, in the seal's 64-unit box. */
-function Medallion({ logo, onError }: { logo: string; onError: () => void }) {
+function FaceLine({ line, ink }: { line: PackLine; ink: string }) {
+  return (
+    <text
+      x={PACK_W / 2}
+      y={line.y}
+      textAnchor="middle"
+      fill={ink}
+      fillOpacity={line.opacity}
+      className={line.font === "serif" ? "pack-face-serif" : "pack-face-sans"}
+      style={{ fontSize: line.size, fontWeight: line.weight, letterSpacing: line.tracking }}
+    >
+      {line.text}
+    </text>
+  );
+}
+
+/** The token's logo cut round in the Pouch's disc, its name, the Pack type's plate and the price. */
+function TokenMarks({ face, logo, onError }: { face: TokenFace; logo: string; onError: () => void }) {
   const id = useId();
-  const { outerRadius: c, logoRadius: r, ringArt, well } = MEDALLION;
+  const { cx, cy, r } = TOKEN_DISC;
+  const { plate } = face;
+  const scale = plate.icon.size / ICON_VIEW;
   return (
     <>
       <defs>
         <clipPath id={`${id}-cut`}>
-          <circle cx={c} cy={c} r={r} />
+          <circle cx={cx} cy={cy} r={r} />
         </clipPath>
-        <radialGradient id={`${id}-well`} cx={well.x} cy={well.y} r={well.reach}>
-          <stop offset="0" stopColor={well.light} />
-          <stop offset="1" stopColor={well.shade} />
-        </radialGradient>
       </defs>
-      <circle cx={c} cy={c} r={r} fill={`url(#${id}-well)`} />
       <image
         key={logo}
         href={logo}
-        x={c - r}
-        y={c - r}
+        x={cx - r}
+        y={cy - r}
         width={2 * r}
         height={2 * r}
         preserveAspectRatio="xMidYMid slice"
         clipPath={`url(#${id}-cut)`}
         onError={onError}
       />
-      <image href={ringArt} width={2 * c} height={2 * c} onError={onError} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={TOKEN_RIM.colour} strokeWidth={TOKEN_RIM.width} />
+      {face.name && <FaceLine line={face.name} ink={face.ink} />}
+      <rect
+        x={plate.cx - plate.w / 2}
+        y={plate.cy - plate.h / 2}
+        width={plate.w}
+        height={plate.h}
+        rx={plate.radius}
+        fill={plate.fill}
+        transform={`translate(${plate.cx} ${plate.cy}) skewX(${plate.skew}) translate(${-plate.cx} ${-plate.cy})`}
+      />
+      <g transform={`translate(${plate.icon.x} ${plate.icon.y}) scale(${scale})`} color={plate.ink}>
+        <IconPaths shapes={categoryIcon(plate.icon.id)} />
+      </g>
+      <text
+        x={plate.textX}
+        y={plate.cy}
+        dominantBaseline="central"
+        textLength={plate.textW}
+        lengthAdjust="spacing"
+        fill={plate.ink}
+        className="pack-face-sans"
+        style={{ fontSize: plate.size, fontWeight: plate.weight }}
+      >
+        {plate.text}
+      </text>
+      <FaceLine line={face.price} ink={face.ink} />
     </>
   );
 }

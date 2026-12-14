@@ -73,20 +73,25 @@ export function IconSvg({
       <g
         transform={`translate(${ICON_VIEW / 2} ${ICON_VIEW / 2}) scale(${zoom}) translate(${-ICON_VIEW / 2} ${-ICON_VIEW / 2})`}
       >
-        {shapes.map((s) => (
-          <path
-            key={`${s.kind}${s.d}`}
-            d={s.d}
-            fill={s.kind === "accent" ? s.colour : s.kind === "solid" ? "currentColor" : "none"}
-            stroke={s.kind === "line" ? "currentColor" : s.kind === "accent-line" ? s.colour : undefined}
-            strokeWidth={s.kind === "line" || s.kind === "accent-line" ? ICON_STROKE / zoom : undefined}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
+        <IconPaths shapes={shapes} zoom={zoom} />
       </g>
     </svg>
   );
+}
+
+/** An icon's shapes in its 240-unit box: lines and solids in the current colour, accents in their own. */
+export function IconPaths({ shapes, zoom = 1 }: { shapes: IconShape[]; zoom?: number }) {
+  return shapes.map((s) => (
+    <path
+      key={`${s.kind}${s.d}`}
+      d={s.d}
+      fill={s.kind === "accent" ? s.colour : s.kind === "solid" ? "currentColor" : "none"}
+      stroke={s.kind === "line" ? "currentColor" : s.kind === "accent-line" ? s.colour : undefined}
+      strokeWidth={s.kind === "line" || s.kind === "accent-line" ? ICON_STROKE / zoom : undefined}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ));
 }
 
 export const GLYPH_IDS: readonly string[] = [...new Set([...ICON_IDS, ...Object.keys(PATHS)])];
