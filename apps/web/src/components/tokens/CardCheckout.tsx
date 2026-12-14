@@ -21,8 +21,6 @@ export type TokenSaleButton = {
   symbol: string;
   /** "About 1,634,000 BONK", or what stands for it when the token has no price. */
   about: string;
-  /** Devnet: the sale pays USDC and the delivery is only shown. */
-  simulated: boolean;
 };
 
 /** What the Card's pinned bar offers for its checkout: Sell for the token in gold, Keep and Sell for USDC quiet. */
@@ -32,7 +30,7 @@ export type CheckoutBar = {
   busy?: "keeping" | "selling";
   /** Which Sell this device pressed, also after a reload while its sale is checked. */
   intent?: SellFor;
-  /** The gold action, when the Purchase came from a token that can be sold for (or, on devnet, simulated). */
+  /** The gold action, when the Purchase came from a token that can be sold for (on devnet the sale pays USDC). */
   tokenSale?: TokenSaleButton;
   /** The Purchase was paid for a token: its USDC sale is never the gold action, even with no swap to offer. */
   forToken: boolean;
@@ -70,8 +68,9 @@ export function useCardSale({
   const origin = useCardOrigin(card, inAddress, buyback);
   const checkout = useCardCheckout({
     card,
-    session: inAddress ?? origin.session,
-    finding: inAddress === undefined && !origin.found,
+    // The origin names the address's checkout once it is read as this Card's, else the Card's record.
+    session: origin.session ?? inAddress,
+    finding: !origin.found,
     onSold,
   });
   return { origin, checkout };
@@ -137,10 +136,10 @@ export function useCardCheckout({
               : after.busy === "keeping"
                 ? "keeping"
                 : undefined,
-          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale), simulated: sale.simulated },
+          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale) },
           forToken: s?.destination != null,
           noTokenSale: !finding && !sale && after.tokenSaleSettled,
-          keepOffered: !kept && (choices.kind === "choose" || !finding),
+          keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
           note: saleNote(s?.destination, sale),
           notice:

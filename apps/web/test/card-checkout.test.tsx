@@ -18,6 +18,9 @@ const card = {
 };
 const pack = { code: "pokemon_25", price: "25000000", signature: "4".repeat(88) };
 const SALE = "5".repeat(88);
+/** A checkout that delivered another Card, named in an address that opens this one. */
+const otherId = "b".repeat(32);
+const OTHER_CARD = "Another1111111111111111111111111111111111111";
 const revealed: PublicSessionView = {
   id,
   wallet,
@@ -188,6 +191,8 @@ beforeEach(() => {
         checkedAt: Date.now(),
       });
     if (path === `/api/checkout/sessions/${id}`) return Response.json({ session });
+    if (path === `/api/checkout/sessions/${otherId}`)
+      return Response.json({ session: { ...revealed, id: otherId, card: { ...card, address: OTHER_CARD } } });
     if (path.startsWith("/api/checkout/cards/")) {
       const asked = decodeURIComponent(path.slice("/api/checkout/cards/".length));
       return Response.json({ origin: origins.find((o) => o.card === asked) ?? null });
@@ -601,4 +606,18 @@ it("stands nothing in for the choices while the Card's checkout is still looked 
   await act(async () => answer?.());
   await settle();
   expect(gold()).toBe(button("Sell for BONK"));
+});
+
+it("offers this Card's own checkout when the address names one that delivered another Card", async () => {
+  shelf();
+  await mount(otherId);
+  expect(gold()).toBe(button("Sell for BONK"));
+  expect(button("Keep")?.disabled).toBe(false);
+});
+
+it("offers no Keep on a kept Card while its sale is checked", async () => {
+  shelf();
+  session = { ...revealed, state: "kept", salePending: SALE };
+  await mount(null);
+  expect(button("Keep")).toBeUndefined();
 });

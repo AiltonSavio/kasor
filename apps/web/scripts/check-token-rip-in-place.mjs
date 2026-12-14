@@ -197,7 +197,10 @@ try {
   if (mint !== USDC) console.log("Gold action from the shelf:", await goldTokenSale());
   else assert.equal(await tab.js(`${gold}?.innerText.startsWith("Sell for $")`), true);
   assert.equal(await tab.js(`document.querySelector(".owned-worth")`), null, "a worth stands in for the token sale");
-  console.log("PASS from the shelf, with no checkout in the address: Sell, Sell for USDC and Keep", cardPath);
+  console.log(
+    `PASS from the shelf, with no checkout in the address: ${mint === USDC ? "Sell for USDC and Keep (no token: pass MINT for the three choices)" : "Sell for the token, Sell for USDC and Keep"}`,
+    cardPath,
+  );
   await tab.js(`(${keepButton}).click()`);
   await wait(`location.pathname === "/cards"`);
   const kept = await read(first.id);

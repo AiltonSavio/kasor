@@ -62,7 +62,7 @@ const SALE_FOR_BONK = {
 
 const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   canDecide: true,
-  tokenSale: { symbol: "BONK", about: saleAbout(SALE_FOR_BONK), simulated: false },
+  tokenSale: { symbol: "BONK", about: saleAbout(SALE_FOR_BONK) },
   forToken: true,
   noTokenSale: false,
   keepOffered: true,
@@ -143,7 +143,6 @@ export function CardCheckoutFixture({
           tokenSale: {
             symbol: "BONK",
             about: saleAbout({ ...SALE_FOR_BONK, simulated: true }),
-            simulated: true,
           },
           note: saleNote(BONK_MINT, { ...SALE_FOR_BONK, simulated: true }),
         }),
@@ -177,7 +176,6 @@ export function CardCheckoutFixture({
           tokenSale: {
             symbol: "BONK",
             about: saleAbout({ ...SALE_FOR_BONK, simulated: true }),
-            simulated: true,
           },
           note: saleNote(BONK_MINT, { ...SALE_FOR_BONK, simulated: true }),
         }),

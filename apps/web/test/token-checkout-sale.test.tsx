@@ -216,12 +216,12 @@ const withBonk = () => {
 const buttonNamed = (start: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent.startsWith(start));
 
-it("on devnet makes the simulated Sell for the token gold, with its amount, and Sell for USDC quiet", async () => {
+it("on devnet makes Sell for the token gold, with its amount and no word for the stand-in, and Sell for USDC quiet", async () => {
   session = { ...revealed, destination: BONK };
   withBonk();
   await reload();
   const gold = buttonNamed("Sell for BONK");
-  expect(gold?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
+  expect(gold?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
   expect(gold?.className).toContain("primary");
   expect(buttonNamed("Sell for USDC")?.className).not.toContain("primary");
   expect(host.textContent).toContain("Selling is final. Devnet has no swaps: the sale pays USDC.");

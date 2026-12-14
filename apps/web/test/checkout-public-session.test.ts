@@ -541,6 +541,29 @@ describe("after the reveal", () => {
     expect(await read(id)).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
   });
 
+  it("leaves a kept checkout alone once its Card was sold back and pulled again in another checkout", async () => {
+    const { id, secret } = await revealed();
+    await call("POST", `/api/checkout/sessions/${id}/keep`, { secret });
+    const again = await openFor(FROG);
+    await reserve(again.id, "pokemon_25", "p2");
+    w.purchases.set(
+      "p2",
+      purchase({ payment: "paid", hold: "used", signature: "Pay2", card: delivered, delivered: true }),
+    );
+    w.sales.set(SALE_1, sale());
+    const old = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect(old).toMatchObject({ status: 409, body: { code: "SESSION_ENDED" } });
+    expect(await read(id)).toMatchObject({ state: "kept" });
+  });
+
+  it("keeps a USDC checkout's kept Card out of its checkout: its own Sell sells it", async () => {
+    const { id, secret } = await revealed(null);
+    await call("POST", `/api/checkout/sessions/${id}/keep`, { secret });
+    w.sales.set(SALE_1, sale());
+    const reply = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect(reply).toMatchObject({ status: 409, body: { code: "SESSION_ENDED" } });
+  });
+
   it("never turns a sold checkout back to kept", async () => {
     const { id, secret } = await revealed();
     w.sales.set(SALE_1, sale());

@@ -6,8 +6,8 @@ const SCHEMA_VERSION = 3;
 
 export type Ending = "sold" | "kept" | "abandoned";
 
-/** A checkout a sale may still end: one not ended, or a Player's own that ended kept (she may sell the Card later). */
-const SELLABLE = "ended IS NULL OR (ended = 'kept' AND kind = 'public')";
+/** A checkout a sale may still end: one not ended, or a Player's own token checkout that ended kept (`sellable`). */
+const SELLABLE = "ended IS NULL OR (ended = 'kept' AND kind = 'public' AND deposit_token IS NOT NULL)";
 
 /** Who opened a public session, as the opener said: a label for the creator's report, never a permission. */
 export type PublicSource = "direct" | "page" | "button";
