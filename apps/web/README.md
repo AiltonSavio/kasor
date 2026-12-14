@@ -279,6 +279,16 @@ franchise that has it) and See all Packs. Fixtures: `/dev/token-page/<no-price|u
 (`ui-baseline --only '^token-page-'` for phones; `BASE_URL=<server> [SHOT_DIR=<folder>] node
 scripts/check-token-unavailable.mjs` also holds 1440x900 and presses each choice).
 
+**The ribbon after a rip.** The Card's screen gives its ribbon the Destination token it found (`useCardOrigin`'s
+`destination`: the checkout in the address when it is this Card's, else the Card's record), so a rip from a token's
+page lands with the token on the ribbon even before the record counts the Card (it does once the delivery is
+finalized). A screen that knows no checkout reads the record itself (`useRibbon({ card })`). On a token page rip the
+Card's back carries the token's logo in its circle, cut round as the Pack's medallion draws it (`drawLogoDisc`); a
+Pack bought for USDC keeps the empty circle. In a real browser: `BASE_URL=<devnet server with the checkout, or beta>
+[MINT=<a priced token>] [VIEWPORT=390x844|1440x900] [SHOT_DIR=<folder>] node scripts/check-ribbon-after-rip.mjs` rips
+twice (Skip, then the full reveal) and answers the Card's record `{ origin: null }`, as the server does before
+finalization (`HOLD_RECORD=0` lets the real answer through); it spends two Packs from the starter drip.
+
 **How a pair is judged**, the first rule that fails deciding:
 
 | Rule | Verdict |

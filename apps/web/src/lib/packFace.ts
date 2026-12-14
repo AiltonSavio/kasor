@@ -94,30 +94,39 @@ export function readableLogo(image: string) {
   return url.href;
 }
 
-/** The images of a token's medallion, or undefined if either cannot load: the Pack then prints the plain seal. */
-async function medallionImages(logo: string) {
+/** A token's logo ready to draw on a canvas, or undefined if it cannot load or be read. */
+export async function tokenLogoImage(logo: string): Promise<HTMLImageElement | undefined> {
   try {
-    const [cut, ring] = await Promise.all([
-      decodedImage(readableLogo(logo)),
-      decodedImage(MEDALLION.ringArt),
-    ]);
-    return { logo: cut, ring };
+    return await decodedImage(readableLogo(logo));
   } catch {
     return undefined;
   }
 }
 
-/** The medallion in the seal's 64-unit box: the logo cut round on its foil well, without shadow, then the ring. */
-function drawMedallion(
+/** The images of a token's medallion, or undefined if either cannot load: the Pack then prints the plain seal. */
+async function medallionImages(logo: string) {
+  const [cut, ring] = await Promise.all([
+    tokenLogoImage(logo),
+    decodedImage(MEDALLION.ringArt).catch(() => undefined),
+  ]);
+  return cut && ring ? { logo: cut, ring } : undefined;
+}
+
+/**
+ * A logo cut round at radius `r` round (`cx`, `cy`), its middle square filling the disc, on the medallion's pale foil
+ * well, which shows through a transparent logo.
+ */
+export function drawLogoDisc(
   ctx: CanvasRenderingContext2D,
-  { logo, ring }: { logo: HTMLImageElement; ring: HTMLImageElement },
+  logo: HTMLImageElement,
+  { cx, cy, r }: { cx: number; cy: number; r: number },
 ) {
-  const { outerRadius: c, logoRadius: r, well } = MEDALLION;
+  const { well } = MEDALLION;
   ctx.save();
   ctx.shadowColor = "transparent";
   ctx.beginPath();
-  ctx.arc(c, c, r, 0, 2 * Math.PI);
-  const [x, y] = [c - r + 2 * r * well.x, c - r + 2 * r * well.y];
+  ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+  const [x, y] = [cx - r + 2 * r * well.x, cy - r + 2 * r * well.y];
   const light = ctx.createRadialGradient(x, y, 0, x, y, 2 * r * well.reach);
   light.addColorStop(0, well.light);
   light.addColorStop(1, well.shade);
@@ -126,8 +135,17 @@ function drawMedallion(
   ctx.clip();
   const side = Math.min(logo.naturalWidth, logo.naturalHeight);
   const [left, top] = [(logo.naturalWidth - side) / 2, (logo.naturalHeight - side) / 2];
-  ctx.drawImage(logo, left, top, side, side, c - r, c - r, 2 * r, 2 * r);
+  ctx.drawImage(logo, left, top, side, side, cx - r, cy - r, 2 * r, 2 * r);
   ctx.restore();
+}
+
+/** The medallion in the seal's 64-unit box: the logo cut round on its foil well, without shadow, then the ring. */
+function drawMedallion(
+  ctx: CanvasRenderingContext2D,
+  { logo, ring }: { logo: HTMLImageElement; ring: HTMLImageElement },
+) {
+  const { outerRadius: c, logoRadius: r } = MEDALLION;
+  drawLogoDisc(ctx, logo, { cx: c, cy: c, r });
   ctx.drawImage(ring, 0, 0, 2 * c, 2 * c);
 }
 
