@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { SiteHeader } from "@/components/SiteHeader";
-import { SoldView } from "@/components/SoldView";
-import { type CheckoutBar, SwapSheet } from "@/components/tokens/CardCheckout";
+import { SoldCard } from "@/components/SoldCard";
+import type { CheckoutBar } from "@/components/tokens/CardCheckout";
 import { QUOTE_EXPIRED, SWAP_NOT_LANDED } from "@/components/tokens/useCheckoutChoices";
-import { saleAbout, saleNote } from "@/lib/checkout/sellFor";
+import { type SellFor, saleAbout, saleNote, worthUnits } from "@/lib/checkout/sellFor";
 import type { DepositQuote } from "@/lib/checkout/session";
+import { soldSale } from "@/lib/checkout/soldSale";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Reveal } from "@/lib/flow";
@@ -23,6 +24,9 @@ export const CARD_CHECKOUT_FIXTURES = [
   "card-checkout-sold-short",
   "card-checkout-sold-not-landed",
   "card-checkout-sold-devnet",
+  "card-checkout-sold-usdc",
+  "card-checkout-sold-usdc-left",
+  "card-checkout-sold-swapping",
   "card-checkout-kept",
   "card-checkout-kept-token",
   "card-checkout-kept-token-devnet",
@@ -113,26 +117,27 @@ export function CardCheckoutFixture({
       />
     </Wrap>
   );
-  const sold = (journey: JourneyScreen, quote?: typeof QUOTE, notice?: string, sheet = true) => (
+  const sold = (journey: JourneyScreen, quote?: typeof QUOTE, notice?: string, chosen: SellFor = "token") => (
     <div className="page">
       <SiteHeader />
-      <SoldView
+      <SoldCard
         card={card.address}
         name={card.name}
         imageUrl={reveal.card.imageUrl}
-        received={31_000_000n}
-        receipt={{ signature: SIGNATURE, network: "devnet" }}
-      />
-      <SwapSheet
-        open={sheet}
-        journey={journey}
-        {...BONK}
-        quote={quote}
-        busy={undefined}
-        notice={notice}
-        paused={false}
-        on={{ quote: noop, swap: noop, keepUsdc: noop }}
-        onClose={noop}
+        sale={soldSale({
+          journey,
+          chosen,
+          worth: worthUnits(WORTH),
+          token: { mint: BONK_MINT, symbol: BONK.symbol },
+        })}
+        swap={{
+          ...BONK,
+          quote,
+          busy: undefined,
+          notice,
+          paused: false,
+          on: { quote: noop, swap: noop, keepUsdc: noop },
+        }}
       />
     </div>
   );
@@ -168,7 +173,18 @@ export function CardCheckoutFixture({
     case "card-checkout-sold-not-landed":
       return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, undefined, SWAP_NOT_LANDED);
     case "card-checkout-sold-devnet":
-      return sold({ kind: "done", ending: "no-swaps-here", ...receipt }, undefined, undefined, false);
+      return sold({ kind: "done", ending: "no-swaps-here", ...receipt });
+    case "card-checkout-sold-usdc":
+      return sold(
+        { kind: "swap", ...receipt, canDecide: true, usdcKept: true },
+        undefined,
+        undefined,
+        "usdc",
+      );
+    case "card-checkout-sold-swapping":
+      return sold({ kind: "swapping", ...receipt });
+    case "card-checkout-sold-usdc-left":
+      return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: true });
     case "card-checkout-kept":
       return owned();
     case "card-checkout-kept-token":

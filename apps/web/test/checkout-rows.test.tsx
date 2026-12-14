@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { exactToken, Rows, SwapQuote, saleRows, usdc } from "@/components/tokens/CheckoutRows";
+import { Rows, SwapQuote, saleRows } from "@/components/tokens/CheckoutRows";
+import { usdc } from "@/lib/money";
+import { exactToken } from "@/lib/tokenAmount";
 
 const quote = { inAmount: 31_000_000n, outAmount: 163_400_000_000n, minOut: 161_700_000_071n, impact: 0.004 };
 const card = { address: "card", name: "Glimmer Otter PSA 9", imageUrl: null };

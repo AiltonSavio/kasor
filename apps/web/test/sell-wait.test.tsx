@@ -99,7 +99,10 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ packs: [] })),
+    vi.fn(async (url: string) =>
+      // The sold screen reads the Card's facts; none are kept for this test Card.
+      String(url).endsWith("/data") ? new Response(null, { status: 404 }) : Response.json({ packs: [] }),
+    ),
   );
   hoisted.sales.length = 0;
   hoisted.signs.length = 0;
@@ -197,9 +200,12 @@ describe("Sell on the wait", () => {
   it("after the result the receipt takes over, after a short hold or at once on a tap", async () => {
     await sell();
     await act(async () => hoisted.sales[0].resolve({ signature: "sig", refund: 150_000_000n }));
-    expect(text()).not.toContain("Card sold receipt");
+    expect(document.querySelector(".sold-sale")).toBeNull();
     await press("See your receipt");
-    expect(text()).toContain("Card sold receipt");
+    await vi.waitFor(() =>
+      expect(document.querySelector(".sold-sale")?.textContent).toContain("150.00 USDC"),
+    );
+    expect(document.querySelector(".sold-next")?.textContent).toBe("Rip another Pack");
   });
 
   it("the sold record and the receipt are written when the sale is confirmed, so leaving the screen cannot lose them", async () => {

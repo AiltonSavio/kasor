@@ -23,3 +23,24 @@ describe("Carla's sold Cards", () => {
     expect(renderToStaticMarkup(<YoursHistory sold={[]} />)).toBe("");
   });
 });
+
+describe("a sold token Card in Sold history", () => {
+  it("says what she received in the sold screen's words", () => {
+    const html = renderToStaticMarkup(
+      <YoursHistory
+        sold={[
+          {
+            ...sold,
+            refund: "11900000",
+            sale: {
+              token: { mint: "Pengu11111111111111111111111111111111111111", symbol: "PENGUIN" },
+              got: { kind: "token", amount: "7812000000", decimals: 6, signature: "w" },
+            },
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("Received 7,812 PENGUIN");
+    expect(html).toContain("From 11.90 USDC");
+  });
+});
