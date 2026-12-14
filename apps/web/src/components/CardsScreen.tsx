@@ -54,13 +54,13 @@ export function NoCards({ connect }: { connect?: () => void }) {
     <div className="cards-empty">
       <div className="empty-packs" aria-hidden="true">
         {[
-          { price: 25, category: "Pokémon" },
-          { price: 50, category: "One Piece" },
-          { price: 100, category: "Basketball" },
-        ].map(({ price, category }) => (
+          { place: "left", price: 25, category: "Pokémon" },
+          { place: "centre", price: 5000, category: "One Piece" },
+          { place: "right", price: 100, category: "Basketball" },
+        ].map(({ place, price, category }) => (
           <PackFace
-            key={price}
-            className={`empty-pack empty-pack-${price}`}
+            key={place}
+            className={`empty-pack empty-pack-${place}`}
             category={category}
             price={price}
           />

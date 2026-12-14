@@ -2707,18 +2707,18 @@ p > .btn.text:first-child {
   filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.55));
 }
 
-.empty-pack-25 {
+.empty-pack-left {
   margin-right: -26px;
   transform: rotate(-9deg);
 }
 
-.empty-pack-50 {
+.empty-pack-centre {
   position: relative;
   z-index: 1;
   height: 100%;
 }
 
-.empty-pack-100 {
+.empty-pack-right {
   margin-left: -26px;
   transform: rotate(9deg);
 }
