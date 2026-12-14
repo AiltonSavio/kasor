@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
 import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
@@ -66,11 +67,7 @@ const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 function Attribution({ report }: { report: VerdictsReport }) {
   return (
     <p className="tp-attribution">
-      <a href={report.attribution.url} target="_blank" rel="noopener noreferrer">
-        <span>Data powered by</span>
-        {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, drawn at its size and never optimised */}
-        <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
-      </a>
+      <CoinGeckoLink attribution={report.attribution} />
     </p>
   );
 }

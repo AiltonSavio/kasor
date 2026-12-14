@@ -1,9 +1,9 @@
 "use client";
 
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice } from "@/lib/packs";
@@ -95,9 +95,7 @@ type ChoiceWallet = Extract<CheckoutScreen, { kind: "packs" }>["wallet"];
 function CoinGeckoCredit() {
   return (
     <p className="checkout-credit">
-      <a href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-        {ATTRIBUTION.text}
-      </a>
+      <CoinGeckoLink />
     </p>
   );
 }

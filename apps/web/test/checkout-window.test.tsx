@@ -131,8 +131,11 @@ describe("the checkout window", () => {
   it("shows the sale in the app's token at CoinGecko's price, and credits CoinGecko", () => {
     const { text } = render("reveal-deposit");
     expect(text).toContain("About 0.4292 SOL at CoinGecko's price, the token Ben's Perps takes.");
-    expect(host?.querySelector(".checkout-credit a")?.textContent).toBe("Powered by CoinGecko API");
-    expect(render("reveal").text).not.toContain("CoinGecko");
+    expect(host?.querySelector(".checkout-credit a")?.textContent).toBe("Data powered by");
+    expect(host?.querySelector('.checkout-credit img[alt="CoinGecko API"]')).toBeTruthy();
+    const plain = render("reveal");
+    expect(plain.text).not.toContain("CoinGecko");
+    expect(host?.querySelector(".checkout-credit")).toBeNull();
   });
 
   it("on mainnet, after the sale, offers the swap into the app's token or the USDC as it is", () => {

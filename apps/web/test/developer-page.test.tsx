@@ -32,7 +32,7 @@ describe("the developer page's Markdown, for people and coding agents", () => {
     expect(md).toContain("**Who it suits:** Apps that earn on what players do after they deposit");
     expect(md).toContain("**Who it does not:** Apps that sell a fixed-price item.");
     expect(md).toContain(
-      "Half of Kasor's Pack Fee on every Pack ripped through your button: $0.25 on a $25 Pack.",
+      "1% of the Pack price. That's half of Kasor's Pack Fee on every Pack ripped through your button, or $0.25 on a $25 Pack.",
     );
   });
 
@@ -54,10 +54,14 @@ describe("the developer page's Markdown, for people and coding agents", () => {
 
   it("states the share the fee record keeps: half the Pack Fee on a $25 Pack", () => {
     const { share } = feeOf(25_000_000n, PACK_FEE_BPS);
+    expect(GUIDE.share).toMatch(new RegExp(`^${Number(share) / 250_000}% of the Pack price`));
+    expect(md).toContain(GUIDE.share);
+    expect(llmsTxt(SITE)).toContain(GUIDE.share);
     expect(GUIDE.share).toContain(`$${(Number(share) / 1e6).toFixed(2)} on a $25 Pack`);
   });
 
   it("credits CoinGecko where its prices are named", () => {
+    expect(llmsTxt(SITE)).toContain("Powered by CoinGecko API");
     expect(md).toContain("Token prices and checks: Powered by CoinGecko API");
   });
 
@@ -172,10 +176,16 @@ describe("the developer page", () => {
     ]);
     expect(fit?.textContent).toContain(GUIDE.suits);
     expect(fit?.textContent).toContain(GUIDE.notSuits);
-    expect(fit?.querySelector(".dev-share-amount")?.textContent).toBe(`$${(Number(share) / 1e6).toFixed(2)}`);
+    expect(fit?.querySelector(".dev-share-amount")?.textContent).toBe(`${Number(share) / 250_000}%`);
+    expect([...(fit?.querySelectorAll("p") ?? [])].map((p) => p.textContent).join(" ")).toContain(
+      GUIDE.share,
+    );
     expect(fit?.textContent).toContain("on a $25 Pack");
-    expect(host.textContent).toContain("Powered by CoinGecko API");
-    expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toContain("Copy page");
+    expect(host.querySelector(".dev-credit a")?.textContent).toBe("Data powered by");
+    expect(host.querySelector('.dev-credit img[alt="CoinGecko API"]')).not.toBeNull();
+    expect([...host.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Copy page");
+    expect(host.querySelectorAll(".dev-hero-words :is(a,button)")).toHaveLength(1);
+    expect(host.textContent).not.toContain(GUIDE.devnet);
     host.remove();
   });
 });

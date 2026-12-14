@@ -12138,15 +12138,6 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
   font-size: 13px;
 }
 
-.tp-attribution a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--muted);
-  text-decoration: none;
-}
-
 .packs-main > .inside,
 .sk-packs > .inside,
 .home-markets {
@@ -12204,14 +12195,18 @@ html[data-hide~="predictions"] .home-markets {
 }
 
 /* Pack or Pump: the line on a pack's screen (P1) and its own screen (B1). The pack side is brass, the coins rose. */
+.pop-line-row {
+  width: min(100%, 420px);
+  margin: 6px auto 0;
+  text-align: center;
+}
+
 .pop-line {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 12px;
-  width: min(100%, 420px);
   min-height: 52px;
-  margin: 6px auto 0;
   padding: 10px 14px;
   box-sizing: border-box;
   border: 1px solid var(--hairline);
@@ -12574,15 +12569,6 @@ html[data-hide~="predictions"] .home-markets {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
-}
-
-.pop-credit a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--muted);
-  text-decoration: none;
 }
 
 .pop-coin-picker {
@@ -13701,13 +13687,23 @@ a.tk-found-row:focus-visible,
 }
 
 .tk-credit {
-  margin-top: 18px;
+  width: fit-content;
+  min-height: 44px;
+  white-space: nowrap;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-weight: 400;
+  line-height: 20px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--muted);
   font-size: 13px;
   text-decoration: none;
+}
+
+.tk-find + .tk-credit,
+.tk-checked + .tk-credit {
+  margin-top: 18px;
 }
 
 @media (max-width: 800px) {

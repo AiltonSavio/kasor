@@ -1,6 +1,7 @@
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT_MD, LLMS_TXT } from "@/lib/routes";
+import { feeOf, PACK_FEE_BPS } from "@/server/checkout/fees";
 
 /**
  * The site an app calls for the checkout: the one serving the guide, so a copy read from any host names that host. A
@@ -18,12 +19,10 @@ export const PACKAGE_PATH = "/developers/checkout/package";
 export const agentPrompt = (site: string) =>
   `Add Kasor's pack checkout to this app: fetch and follow ${site}${DEVELOPERS_CHECKOUT_MD}`;
 
-const SHARE = {
-  what: "Half of Kasor's Pack Fee on every Pack ripped through your button",
-  amount: "$0.25",
-  on: "on a $25 Pack",
-  paid: "Kasor pays it by hand from its record.",
-};
+const percentage = `${Number(feeOf(100_000_000n, PACK_FEE_BPS).share) / 1e6}%`;
+const example = (Number(feeOf(25_000_000n, PACK_FEE_BPS).share) / 1e6).toFixed(2);
+const basis = "of the Pack price.";
+const detail = `That's half of Kasor's Pack Fee on every Pack ripped through your button, or $${example} on a $25 Pack. Kasor pays it by hand from its record.`;
 
 /** What the page says, once: the page draws it and the Markdown copy writes it out. */
 export const GUIDE = {
@@ -32,9 +31,8 @@ export const GUIDE = {
   suits: "Apps that earn on what players do after they deposit: perps, games, prediction markets.",
   notSuits:
     "Apps that sell a fixed-price item. A player deposits what the Card sold for: often less than the Pack's price, sometimes more.",
-  share: `${SHARE.what}: ${SHARE.amount} ${SHARE.on}. ${SHARE.paid}`,
-  /** The share as the page sets it: the worked number large, then what it is. */
-  shareShown: { amount: SHARE.amount, on: SHARE.on, line: `${SHARE.what}. ${SHARE.paid}` },
+  share: `${percentage} ${basis} ${detail}`,
+  shareShown: { percentage, basis, detail },
   /** The worked figures under who it suits and who it does not. */
   suitsSum: { from: ["Pack", "$25"], sign: "→", to: ["Example deposit", "$31"] },
   notSuitsSum: { from: ["Fixed price", "$25"], sign: "≠", to: ["Card sale", "$18"] },
@@ -108,7 +106,7 @@ async function kasorCredit(result) {
   return { credited: sale.amount, reference, wallet };
 }`;
 
-/** The whole guide as Markdown: the page's "Copy page", `checkout.md` for coding agents, and the source of llms.txt. */
+/** The whole guide as Markdown: `checkout.md` for coding agents, and the source of llms.txt. */
 export function checkoutGuideMarkdown(site: string): string {
   return `# ${GUIDE.title}
 
@@ -213,7 +211,7 @@ export function llmsTxt(site: string): string {
 
 ## Docs
 
-- [Pack checkout](${site}${DEVELOPERS_CHECKOUT_MD}): let your app's players deposit by ripping a pack. One package, two server calls.
+- [Pack checkout](${site}${DEVELOPERS_CHECKOUT_MD}): let your app's players deposit by ripping a pack. One package, two server calls. Your share is ${GUIDE.share} Token prices and checks: ${ATTRIBUTION.text} (${ATTRIBUTION.url}).
 
 ## Try it
 

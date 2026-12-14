@@ -3,6 +3,7 @@ import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
 import { cardDataRead } from "@/lib/data/cards";
@@ -296,6 +297,7 @@ export function OwnedScreen({
 
           {lending.borrow && borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
           {bets}
+          {token ? <CoinGeckoLink /> : null}
         </div>
       </div>
     </main>
