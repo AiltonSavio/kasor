@@ -92,10 +92,8 @@ describe("a token Pack's face", () => {
     expect(pouchFace({ price: 2500 }).price.text).toBe("$2,500 PACK");
   });
 
-  it("letters in white on every colour but the pale top price, which takes dark ink", () => {
-    for (const price of POUCH_PRICES.filter((p) => p !== 5000))
-      expect(pouchFace({ price }).ink).toBe("#FFFFFF");
-    expect(pouchFace({ price: 5000 }).ink).not.toBe("#FFFFFF");
+  it("letters in white on every colour", () => {
+    for (const price of POUCH_PRICES) expect(pouchFace({ price }).ink).toBe("#FFFFFF");
   });
 });
 

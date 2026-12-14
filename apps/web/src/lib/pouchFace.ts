@@ -55,7 +55,7 @@ const INKS: Record<number, { ink: string; shadow: string; deep: string }> = {
   500: { ...LIGHT, deep: "#6E0F1C" },
   1000: { ...LIGHT, deep: "#06454D" },
   2500: { ...LIGHT, deep: "#14120C" },
-  5000: { ink: "#4A3A16", shadow: "rgb(255 255 255 / 0.5)", deep: "#4A3A16" },
+  5000: { ...LIGHT, deep: "#2A1A66" },
 };
 
 const GLYPH_W = 0.62;
