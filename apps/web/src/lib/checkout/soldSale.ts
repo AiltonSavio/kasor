@@ -1,10 +1,12 @@
-import type { SellFor, TokenUnits } from "./sellFor";
+import { usdc } from "../money";
+import { exactToken } from "../tokenAmount";
+import { type SellFor, type TokenUnits, worthLine } from "./sellFor";
 import type { JourneyScreen } from "./tokenJourney";
 
 /**
  * What she got from a Card sold through its checkout: the sale's USDC always arrives first. "token": the swap delivered
  * the token. "worth": devnet sold for USDC after Sell for the token, so the token is only what the USDC is worth, never
- * what arrived. "usdc-left": she asked for the token and the swap did not run, so the USDC stays.
+ * what arrived. "usdc-left": she asked for the token, then kept the USDC (she declined the swap), so no swap was made.
  */
 export type SoldGot =
   | { kind: "usdc" }
@@ -61,4 +63,27 @@ export function soldSale({
     }
   })();
   return { ...sold, got, ...(token ? { token } : {}) };
+}
+
+/** The sold screen's words: what she got, large, and the line under it. The token is named as arrived only once it did. */
+export function soldWords(sale: SoldSale): { headline: string; under?: string } {
+  const symbol = sale.token?.symbol ?? "the token";
+  const paid = { headline: usdc(sale.usdc) };
+  const { got } = sale;
+  switch (got.kind) {
+    case "token":
+      return { headline: exactToken(got.amount, got.decimals, symbol), under: `From ${paid.headline}` };
+    case "worth": {
+      const worth = worthLine(got.about, symbol);
+      return worth ? { ...paid, under: worth } : paid;
+    }
+    case "usdc":
+      return paid;
+    case "usdc-left":
+      return { ...paid, under: `You kept the USDC. No swap into ${symbol} was made.` };
+    case "swap-offered":
+      return { ...paid, under: `The swap into ${symbol} waits for you.` };
+    case "swapping":
+      return { ...paid, under: `On its way into ${symbol}.` };
+  }
 }

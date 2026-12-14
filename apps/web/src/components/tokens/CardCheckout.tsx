@@ -3,16 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
-import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
+import { type SellFor, saleAbout, saleNote, worthUnits } from "@/lib/checkout/sellFor";
 import { soldSale } from "@/lib/checkout/soldSale";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
-import { formatCents } from "@/lib/money";
+import { formatCents, usdc } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
-import { Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
+import { Rows, SwapQuote, type SwapTerms, saleRows } from "./TokenCheckoutView";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
@@ -123,7 +123,7 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
       ? soldSale({
           journey,
           chosen: after.chosen,
-          worth: after.worth && { amount: BigInt(after.worth.amount), decimals: after.worth.decimals },
+          worth: worthUnits(after.worth),
           token: identity && s?.destination ? { mint: s.destination, symbol: identity.symbol } : undefined,
         })
       : undefined;

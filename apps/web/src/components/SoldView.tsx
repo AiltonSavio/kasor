@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { worthLine } from "@/lib/checkout/sellFor";
-import type { SoldSale } from "@/lib/checkout/soldSale";
+import { type SoldSale, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { formatCents, formatExact } from "@/lib/money";
 import type { Receipt } from "@/lib/receipts";
@@ -8,8 +7,8 @@ import { CARDS, tokenPath } from "@/lib/routes";
 import { saleSplit, saleSplitText } from "@/lib/saleSplit";
 import { WALLET_TRANSFER_TAG } from "@/lib/simulated";
 import { Button } from "./Button";
+import { ExplorerLink } from "./ExplorerLink";
 import { ClosedReceipt, DoneButton, type ReceiptTail, type Row } from "./Receipt";
-import { exactToken, usdc } from "./tokens/TokenCheckoutView";
 
 const CENT = 10_000n;
 
@@ -42,6 +41,7 @@ export function SoldView({
   sale?: SoldSale;
 }) {
   const split = received === undefined ? undefined : saleSplit({ price, received });
+  const network = receipt?.network ?? (NETWORK === "mainnet" ? "mainnet" : "devnet");
   return (
     <ClosedReceipt
       card={card}
@@ -56,7 +56,7 @@ export function SoldView({
           : saleRows({ price, received, exact: true })
       }
       signature={receipt?.signature}
-      network={receipt?.network ?? (NETWORK === "mainnet" ? "mainnet" : "devnet")}
+      network={network}
       what="sale"
       how={how}
       tail={tail}
@@ -72,7 +72,7 @@ export function SoldView({
         </>
       }
     >
-      {sale ? <SoldSaleFacts sale={sale} /> : null}
+      {sale ? <SoldSaleFacts sale={sale} network={network} /> : null}
       {children}
     </ClosedReceipt>
   );
@@ -108,26 +108,17 @@ export function saleRows({
   return rows;
 }
 
-/** What a sale through its checkout paid and what she got: the token only once it arrived, else what it is worth. */
-function SoldSaleFacts({ sale }: { sale: SoldSale }) {
-  const symbol = sale.token?.symbol ?? "the token";
-  const { got } = sale;
-  const headline = got.kind === "token" ? exactToken(got.amount, got.decimals, symbol) : usdc(sale.usdc);
-  const under =
-    got.kind === "token"
-      ? `From ${usdc(sale.usdc)}`
-      : got.kind === "worth"
-        ? worthLine(got.about, symbol)
-        : got.kind === "usdc-left"
-          ? `The swap into ${symbol} did not go through. You keep the USDC.`
-          : got.kind === "swap-offered"
-            ? `The swap into ${symbol} waits for you.`
-            : got.kind === "swapping"
-              ? `On its way into ${symbol}.`
-              : undefined;
+/** What a sale through its checkout paid and what she got, with the swap's transaction once it delivered. */
+function SoldSaleFacts({ sale, network }: { sale: SoldSale; network: "mainnet" | "devnet" }) {
+  const { headline, under } = soldWords(sale);
   return (
     <section className="sold-sale" aria-label="What you got">
-      <p className="sold-got">{headline}</p>
+      <p className="sold-got">
+        {headline}
+        {sale.got.kind === "token" ? (
+          <ExplorerLink signature={sale.got.signature} network={network} what="swap" />
+        ) : null}
+      </p>
       {under ? <p className="sold-from">{under}</p> : null}
     </section>
   );

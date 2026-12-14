@@ -11,7 +11,7 @@ export type CardChoices =
   | { kind: "selling" }
   /**
    * The sale is final: the screen shows the Card sold, with the swap's sheet over it while the swap waits or runs. A
-   * finished sale has no sheet: the sold screen says what she got (ticket 242).
+   * finished sale has no sheet: the sold screen says what she got.
    */
   | { kind: "sold"; sheet?: "swap" | "swapping" };
 

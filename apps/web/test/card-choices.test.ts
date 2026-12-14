@@ -55,7 +55,11 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
     { kind: "sold" },
   ],
   ["sold for USDC", { kind: "done", ending: "usdc", ...receipt }, { kind: "sold" }],
-  ["sold on devnet", { kind: "done", ending: "no-swaps-here", ...receipt }, { kind: "sold" }],
+  [
+    "sold on devnet, after either Sell: the sold screen, no sheet",
+    { kind: "done", ending: "no-swaps-here", ...receipt },
+    { kind: "sold" },
+  ],
   ["sold, a swap being checked", { kind: "done", ending: "swap-checking", ...receipt }, { kind: "sold" }],
   ["kept", { kind: "kept", card }, { kind: "own" }],
   ["another Card sold", { kind: "done", ending: "usdc", ...receipt, card: other }, { kind: "own" }],

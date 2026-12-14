@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { type SoldSale, soldSale } from "@/lib/checkout/soldSale";
+import { describe, expect, it } from "vitest";
+import { type SoldSale, soldSale, soldWords } from "@/lib/checkout/soldSale";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 
 const card = { address: "Zoro1111111111111111111111111111111111111111", name: "Zoroark", imageUrl: null };
@@ -47,7 +47,7 @@ const rows: [string, JourneyScreen, "token" | "usdc" | undefined, SoldSale | und
     { ...sold, got: { kind: "usdc" } },
   ],
   [
-    "Sell for the token whose swap did not run: the USDC stays",
+    "Sell for the token, then the USDC kept: no swap was made",
     { kind: "swap", ...receipt, canDecide: true, usdcKept: true },
     "token",
     { ...sold, got: { kind: "usdc-left" } },
@@ -77,5 +77,41 @@ it("states devnet's token sale with no worth when the token has no price", () =>
   expect(soldSale({ journey, chosen: "token", worth: undefined })).toEqual({
     ...sold,
     got: { kind: "worth" },
+  });
+});
+
+describe("soldWords: what the sold screen says she got", () => {
+  const token = { mint: "Pengu11111111111111111111111111111111111111", symbol: "PENGUIN" };
+  const words = (got: SoldSale["got"]) => soldWords({ ...sold, got, token });
+  it.each<[string, SoldSale["got"], ReturnType<typeof soldWords>]>([
+    [
+      "the token, from the USDC",
+      { kind: "token", amount: 7_812_000_000n, decimals: 6, signature: SWAP },
+      { headline: "7,812 PENGUIN", under: "From 11.90 USDC" },
+    ],
+    [
+      "devnet: the USDC, and the token as its worth",
+      { kind: "worth", about },
+      { headline: "11.90 USDC", under: "Worth about 7,855 PENGUIN" },
+    ],
+    ["devnet with no price: the USDC alone", { kind: "worth" }, { headline: "11.90 USDC" }],
+    ["USDC", { kind: "usdc" }, { headline: "11.90 USDC" }],
+    [
+      "the USDC kept after Sell for the token",
+      { kind: "usdc-left" },
+      { headline: "11.90 USDC", under: "You kept the USDC. No swap into PENGUIN was made." },
+    ],
+    [
+      "a swap that waits",
+      { kind: "swap-offered" },
+      { headline: "11.90 USDC", under: "The swap into PENGUIN waits for you." },
+    ],
+    [
+      "a swap on its way",
+      { kind: "swapping" },
+      { headline: "11.90 USDC", under: "On its way into PENGUIN." },
+    ],
+  ])("%s", (_, got, expected) => {
+    expect(words(got)).toEqual(expected);
   });
 });

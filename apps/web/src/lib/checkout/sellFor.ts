@@ -61,7 +61,7 @@ export function swapRouteLive(
 
 /**
  * What a sale into the token means, under the choices: none for a USDC Purchase (null), and none on devnet, where the
- * sold screen states the USDC paid (ticket 242).
+ * sold screen states the USDC paid.
  */
 export function saleNote(
   destination: string | null | undefined,
@@ -71,6 +71,11 @@ export function saleNote(
   if (sale?.simulated) return undefined;
   if (sale) return "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.";
   return "No swap into this token is available right now. You keep the USDC.";
+}
+
+/** A price read's amount in base units, as the screens count it. */
+export function worthUnits(worth: { amount: string; decimals: number } | undefined): TokenUnits | undefined {
+  return worth && { amount: BigInt(worth.amount), decimals: worth.decimals };
 }
 
 /** "Worth about 1,634,000 BONK": what a sale is worth in the token at CoinGecko's price; undefined without a price. */

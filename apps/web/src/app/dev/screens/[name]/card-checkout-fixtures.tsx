@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SoldView } from "@/components/SoldView";
 import { type CheckoutBar, SwapSheet } from "@/components/tokens/CardCheckout";
 import { QUOTE_EXPIRED, SWAP_NOT_LANDED } from "@/components/tokens/useCheckoutChoices";
-import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
+import { type SellFor, saleAbout, saleNote, worthUnits } from "@/lib/checkout/sellFor";
 import type { DepositQuote } from "@/lib/checkout/session";
 import { soldSale } from "@/lib/checkout/soldSale";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
@@ -120,7 +120,7 @@ export function CardCheckoutFixture({
         sale={soldSale({
           journey,
           chosen,
-          worth: { amount: BigInt(WORTH.amount), decimals: WORTH.decimals },
+          worth: worthUnits(WORTH),
           token: { mint: BONK_MINT, symbol: BONK.symbol },
         })}
       />
