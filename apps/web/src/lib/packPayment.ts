@@ -1,11 +1,12 @@
 import { walletAsks } from "./approval";
 import type { RipStage } from "./flow";
+import type { PurchaseStage } from "./rip3d/words";
 
 export type PackPayment = { stage: PaymentStage; failed?: string };
 
 export type PaymentStage = Extract<RipStage, "reserving" | "paying" | "confirming">;
 
-export const isPaymentStage = (stage: RipStage): stage is PaymentStage =>
+export const isPaymentStage = (stage: PurchaseStage): stage is PaymentStage =>
   stage === "reserving" || stage === "paying" || stage === "confirming";
 
 export const PAYMENT_TITLE = "Paying for your pack";

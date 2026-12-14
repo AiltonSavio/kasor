@@ -3,8 +3,10 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnedScreen } from "@/components/OwnedScreen";
 import { useCardCheckout } from "@/components/tokens/CardCheckout";
+import { useCardOrigin } from "@/components/tokens/useCardOrigin";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import { lendingOn } from "@/lib/lendingOn";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
 const id = "a".repeat(32);
@@ -49,6 +51,7 @@ const push = vi.fn();
 const onSold = vi.fn();
 const borrowed = vi.fn();
 let page: unknown;
+let origins: { card: string; session: string; token: string | null; page: string | null }[];
 let keepAnswer: () => Response;
 const sign = vi.fn(async (bytes: Uint8Array) => bytes);
 const ana = { name: "Ana", address: wallet, signTransaction: sign, isCurrent: () => true };
@@ -84,14 +87,16 @@ const reveal = {
 
 function Screen({ session: sessionId }: { session?: string }) {
   const checkout = useCardCheckout(card.address, sessionId, onSold);
+  const origin = useCardOrigin(card.address, sessionId, reveal.buyback);
   return (
     <>
       <OwnedScreen
         reveal={reveal}
         canAct
         onSell={() => {}}
+        lending={lendingOn({ loan: false, from: origin.from })}
+        origin={origin}
         onBorrow={() => void checkout.bar?.keepFirst().then((go) => go && borrowed())}
-        borrowRefusal={checkout.borrowRefusal}
         checkout={checkout.bar}
       />
       {checkout.sheet}
@@ -126,8 +131,11 @@ const mount = async (sessionId: string | null = id) => {
   });
   await settle();
 };
+/** A button by its words, or by a sale row's label ("Sell for $31" beside its "USDC"). */
 const button = (text: string) =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+  [...document.querySelectorAll("button")].find(
+    (b) => b.textContent?.trim() === text || b.querySelector(".sale-row-label")?.textContent === text,
+  );
 const text = () => document.body.textContent ?? "";
 const click = async (label: string) => {
   const b = button(label);
@@ -158,6 +166,7 @@ beforeEach(() => {
   onSold.mockClear();
   borrowed.mockClear();
   page = null;
+  origins = [];
   keepAnswer = () => {
     session = { ...revealed, state: "kept" };
     return Response.json({ session });
@@ -176,6 +185,10 @@ beforeEach(() => {
         checkedAt: Date.now(),
       });
     if (path === `/api/checkout/sessions/${id}`) return Response.json({ session });
+    if (path.startsWith("/api/checkout/cards/")) {
+      const asked = decodeURIComponent(path.slice("/api/checkout/cards/".length));
+      return Response.json({ origin: origins.find((o) => o.card === asked) ?? null });
+    }
     if (path.startsWith(`/api/checkout/sessions/${id}/deposit-token?amount=`))
       return Response.json({
         quote: {
@@ -213,25 +226,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const gold = () => document.querySelector<HTMLButtonElement>(".action-bar .btn.primary");
+/** The gold actions on the Card's sale. */
+const gold = () => document.querySelector<HTMLButtonElement>(".owned-sale .btn.primary");
 
-it("makes Sell for the token the gold action, with its amount, and Keep and Sell for USDC quiet", async () => {
+it("puts Sell for the token first and gold with its amount, Sell for USDC under it, then Keep, with no word that selling is final", async () => {
   await mount();
-  expect(gold()?.textContent).toBe("Sell for BONKAbout 1,634,000 BONK");
-  expect(gold()?.disabled).toBe(false);
-  for (const quiet of ["Keep", "Sell for $31"]) {
-    expect(button(quiet)?.disabled).toBe(false);
-    expect(button(quiet)?.className).not.toContain("primary");
-  }
-  expect(document.querySelectorAll(".action-bar .btn.primary")).toHaveLength(1);
-  expect(text()).toContain("Selling is final. Your wallet asks twice: the sale, then the swap.");
+  const [token, usdc, keep] = ["Sell for BONK", "Sell for $31", "Keep"].map(button);
+  expect([token, usdc, keep].every((b) => b && !b.disabled)).toBe(true);
+  expect(gold()).toBe(token);
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
+  expect(document.querySelectorAll(".owned-sale .btn.primary")).toHaveLength(1);
+  const order = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
+  expect(order.findIndex((t) => t.startsWith("Sell for BONK"))).toBeLessThan(
+    order.findIndex((t) => t.startsWith("Sell for $31")),
+  );
+  expect(usdc?.textContent).toContain("USDC");
+  expect(text()).toContain(
+    "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.",
+  );
+  expect(text()).not.toContain("Selling is final");
 });
 
 it("never makes Sell for USDC gold on a token Purchase, even with no route into the token", async () => {
   swapsLive = false;
   await mount();
   expect(button("Sell for $31")?.className).not.toContain("primary");
-  expect(gold()?.textContent).not.toContain("Sell");
+  expect(gold()).toBeNull();
 });
 
 it("leaves out the token sale when the token lost its market on mainnet", async () => {
@@ -246,12 +266,16 @@ it("leaves out the token sale when the checkout pays out in USDC or no route is 
   session = { ...revealed, destination: null };
   await mount();
   expect(button("Sell for $31")).toBeDefined();
-  expect(text()).not.toContain("Sell for BONK");
-  expect(text()).toContain("Selling is final. You keep the USDC.");
+  expect(button("Sell for BONK")).toBeUndefined();
+  expect(text()).not.toContain("Selling is final");
+  expect(text()).not.toContain("You keep the USDC.");
+  expect(button("Sell for $31")?.className).toContain("primary");
   session = revealed;
   swapsLive = false;
   await mount();
-  expect(text()).not.toContain("Sell for BONK");
+  expect(button("Sell for BONK")).toBeUndefined();
+  expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
+  expect(button("Sell for $31")?.className).not.toContain("primary");
 });
 
 it("shows the Card's own screen without a checkout in the address", async () => {
@@ -289,7 +313,7 @@ it("sells the Card and asks the wallet for the swap into the token from one tap"
 it("stops at the swap's terms when the quote pays more than 5% under the amount on the button", async () => {
   worthAmount = "180000000000";
   await mount();
-  expect(gold()?.textContent).toBe("Sell for BONKAbout 1,800,000 BONK");
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,800,000 BONK");
   await tapGold();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote"]);
   expect(sign).not.toHaveBeenCalled();
@@ -379,8 +403,8 @@ it("on devnet sells for USDC under the same gold button and marks the token deli
   net.swapsHere = false;
   swapsLive = false;
   await mount();
-  expect(gold()?.textContent).toBe("Sell for BONKAbout 1,634,000 BONK, simulated");
-  expect(text()).toContain("Selling is final. Devnet has no swaps: the sale pays USDC.");
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
+  expect(text()).toContain("Devnet has no swaps: the sale pays USDC. On mainnet it is swapped into BONK.");
   await tapGold();
   session = sold();
   await mount();
@@ -419,11 +443,18 @@ it("shows the choices waiting while the paid Pack is still opening", async () =>
   expect(text()).toContain("Reading your Pack's checkout…");
 });
 
+const borrowOn = {
+  id: "p",
+  revision: 1,
+  draft: { mint: BONK, actions: { split: false, borrow: true, ripAgain: false } },
+};
+const borrowButton = () =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Borrow"));
+
 it("records the Card as kept before a Borrow, so the checkout no longer waits on a choice", async () => {
-  session = { ...revealed, source: "direct" };
+  page = borrowOn;
   await mount();
-  const borrow = [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Borrow"));
-  await act(async () => borrow?.click());
+  await act(async () => borrowButton()?.click());
   await settle();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["keep"]);
   expect(borrowed).toHaveBeenCalledTimes(1);
@@ -432,10 +463,9 @@ it("records the Card as kept before a Borrow, so the checkout no longer waits on
 
 it("opens no Borrow when the checkout could not record the Card as kept", async () => {
   keepAnswer = () => Response.json({ code: "WRONG_SECRET", error: "Old secret" }, { status: 401 });
-  session = { ...revealed, source: "direct" };
+  page = borrowOn;
   await mount();
-  const borrow = [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Borrow"));
-  await act(async () => borrow?.click());
+  await act(async () => borrowButton()?.click());
   await settle();
   expect(borrowed).not.toHaveBeenCalled();
   expect(text()).toContain("resumed elsewhere");
@@ -452,10 +482,10 @@ it("keeps the USDC when she closes the swap's offer", async () => {
 });
 
 it.each([
-  ["a creator's page that does not offer borrowing", "page", false, true],
-  ["a creator's page that offers borrowing", "page", true, false],
+  ["a creator's page that does not offer borrowing", "page", false, false],
+  ["a creator's page that offers borrowing", "page", true, true],
   ["the token's own Packs, with no creator", "direct", false, false],
-] as const)("Borrow on a Card bought from %s", async (_, source, offered, refused) => {
+] as const)("Borrow on a Card bought from %s", async (_, source, offered, shown) => {
   session = { ...revealed, source };
   page = {
     id: "p",
@@ -463,5 +493,41 @@ it.each([
     draft: { mint: BONK, actions: { split: false, borrow: offered, ripAgain: false } },
   };
   await mount();
-  expect(text().includes("does not offer borrowing")).toBe(refused);
+  expect(borrowButton() !== undefined).toBe(shown);
+  expect(text().includes("Borrow up to")).toBe(shown);
+  expect(text()).not.toMatch(/does not offer borrowing|Borrowing is not available|borrowed against/);
+});
+
+it("shows what the Card is worth in USDC and in the token it came from", async () => {
+  await mount();
+  expect(button("Sell for $31")?.textContent).toContain("USDC");
+  expect(button("Sell for BONK")?.textContent).toContain("about 1,634,000 BONK");
+});
+
+it("remembers the token page when the Card is opened later without its checkout in the address", async () => {
+  origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
+  session = { ...revealed, state: "kept" };
+  page = borrowOn;
+  await mount(null);
+  expect(text()).toContain("Worth about 1,634,000 BONK");
+  expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)?.textContent).toContain(
+    "BONK",
+  );
+  expect(borrowButton()).toBeDefined();
+});
+
+it("treats a Card no checkout names as one from Kasor's own Packs, with no Borrow", async () => {
+  origins = [];
+  await mount(null);
+  expect(borrowButton()).toBeUndefined();
+  expect(text()).not.toContain("Packs for");
+});
+
+it("ignores a checkout in the address that delivered another Card, and reads the Card's own origin instead", async () => {
+  session = { ...revealed, card: { ...card, address: "Another1111111111111111111111111111111111111" } };
+  origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
+  page = borrowOn;
+  await mount();
+  expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)).not.toBeNull();
+  expect(borrowButton()).toBeDefined();
 });

@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
@@ -14,8 +13,6 @@ import {
 } from "@/lib/checkout/sellFor";
 import type { DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
-import { NETWORKS } from "@/lib/config";
-import { publicPageRead } from "@/lib/data/community";
 import { formatCents } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
@@ -25,9 +22,6 @@ import { useWallet } from "../WalletContext";
 import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
-
-export const BORROW_NOT_OFFERED =
-  "This token's page does not offer borrowing. You can keep or sell the Card.";
 
 /** The gold Sell for the token, as the bar words it. */
 export type TokenSaleButton = {
@@ -47,8 +41,10 @@ export type CheckoutBar = {
   intent?: SellFor;
   /** The gold action, when the Purchase came from a token that can be sold for (or, on devnet, simulated). */
   tokenSale?: TokenSaleButton;
-  /** What a sale means, under the choices. */
-  note: string;
+  /** The Purchase was paid for a token: its USDC sale is never the gold action, even with no swap to offer. */
+  forToken: boolean;
+  /** What a sale into the token means, under the choices; none on a USDC Purchase. */
+  note?: string;
   notice?: string;
   /** Resume the checkout on this device by signing a message with its wallet. */
   recover?: () => void;
@@ -68,14 +64,9 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
   const { openConnect, wallet } = useWallet();
   const after = useCheckoutChoices({ id: session });
   const s = after.session;
-  const destination = s ? (s.destination ?? NETWORKS.mainnet.usdcMint) : undefined;
   const identity = after.token;
   const sale = after.tokenSale;
   const choices: CardChoices = session ? cardChoices(after.journey, card, after.chosen) : { kind: "own" };
-  // Bought from a creator's page: Borrow (and Rip again in it) only as that page offers it.
-  const fromPage = s !== undefined && s.source !== "direct";
-  const page = useQuery({ ...publicPageRead(destination ?? ""), enabled: fromPage });
-  const borrowOff = fromPage && page.data?.draft.actions?.borrow !== true;
 
   const [dismissed, setDismissed] = useState(false);
   const journey = after.journey;
@@ -108,6 +99,7 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
                 ? "keeping"
                 : undefined,
           tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale), simulated: sale.simulated },
+          forToken: s?.destination != null,
           intent: after.chosen,
           note: saleNote(s?.destination, sale),
           notice:
@@ -159,8 +151,6 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
     choices,
     bar,
     sheet,
-    /** Why the Card's Borrow is not offered here, when the page it was bought from does not offer it. */
-    borrowRefusal: borrowOff ? BORROW_NOT_OFFERED : undefined,
   };
 }
 

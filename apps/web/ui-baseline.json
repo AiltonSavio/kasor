@@ -42,29 +42,39 @@
       "path": "/dev/screens/held"
     },
     {
+      "name": "ribbon-token-long",
+      "path": "/dev/screens/ribbon-token-long",
+      "waitFor": ".ring-orbit"
+    },
+    {
+      "name": "ribbon-none",
+      "path": "/dev/screens/ribbon-none",
+      "waitFor": ".ring-orbit"
+    },
+    {
       "name": "card-checkout-choose",
       "path": "/dev/screens/card-checkout-choose",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-choose-usdc",
       "path": "/dev/screens/card-checkout-choose-usdc",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-choose-devnet",
       "path": "/dev/screens/card-checkout-choose-devnet",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-choose-no-route",
       "path": "/dev/screens/card-checkout-choose-no-route",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-selling",
       "path": "/dev/screens/card-checkout-selling",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-sold-quote",
@@ -94,7 +104,7 @@
     {
       "name": "card-checkout-kept",
       "path": "/dev/screens/card-checkout-kept",
-      "waitFor": ".action-bar"
+      "waitFor": ".owned-sale .btn"
     },
     {
       "name": "card-checkout-done",
@@ -200,6 +210,11 @@
       "name": "checkout-window-packs",
       "path": "/dev/checkout/packs",
       "waitFor": ".checkout-body"
+    },
+    {
+      "name": "token-seal",
+      "path": "/dev/token-seal",
+      "waitFor": "[data-logo='transparent'] svg image"
     },
     {
       "name": "token-checkout-pay",

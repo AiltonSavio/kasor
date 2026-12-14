@@ -13070,17 +13070,6 @@ html[data-hide~="predictions"] .home-markets {
   min-width: 0;
 }
 
-.tk-filters select {
-  flex: none;
-  padding: 0 10px;
-  min-height: 40px;
-  border: 1px solid var(--grid);
-  border-radius: var(--radius-button);
-  background: var(--glass);
-  color: var(--ivory);
-  font: 600 14px var(--font);
-}
-
 .tk-stage .carousel {
   --carousel-h: clamp(286px, calc(var(--screen-h) - 520px), 600px);
 }
@@ -13165,12 +13154,149 @@ html[data-hide~="predictions"] .home-markets {
   gap: 8px;
 }
 
-.tk-search-head {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+.tk-home {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  margin: 4px 0 22px;
+  width: 100%;
+}
+
+/* The finder arrives whole: header, footer and tab bar wait with it, and show by themselves if it never says ready. */
+body:has(.tk-home[data-ready="true"]) {
+  transition: opacity 0.24s ease-out;
+}
+
+body:has(.tk-home[data-ready="false"]) {
+  opacity: 0;
+  animation: tk-show-late 0.24s 4s forwards;
+}
+
+@keyframes tk-show-late {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:has(.tk-home[data-ready="true"]) {
+    transition: none;
+  }
+}
+
+.tk-strip {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+  min-height: 52px;
+  border-block: 1px solid var(--hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tk-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tk-strip-label {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.tk-strip-track {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.tk-strip ul {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-strip .tk-strip-copy {
+  display: none;
+}
+
+.tk-strip a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  color: var(--ivory);
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
+}
+
+.tk-strip a:hover {
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--brass-pale);
+}
+
+.tk-strip a:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+@keyframes tk-strip-run {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.tk-strip .tk-logo {
+  width: 22px;
+  height: 22px;
+}
+
+.tk-up,
+.tk-down {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-up {
+  color: var(--long);
+}
+
+.tk-down {
+  color: var(--loss);
+}
+
+.tk-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100vw;
+  min-height: var(--tk-hero-h);
+  padding: calc(var(--tk-hero-h) * 0.27) 20px 40px;
+  --tk-hero-h: clamp(460px, 62vh, 640px);
+  box-sizing: border-box;
+  overflow: hidden;
+  text-align: center;
+}
+
+.tk-hero > :not(.tk-slabs) {
+  position: relative;
+  z-index: 1;
 }
 
 .tk-title {
@@ -13179,22 +13305,103 @@ html[data-hide~="predictions"] .home-markets {
   color: var(--ivory);
 }
 
-.tk-search-head .tk-note {
+.tk-hero .tk-note {
   margin: 12px 0 30px;
   font-size: 18px;
+}
+
+.tk-hero .tk-find {
+  width: min(640px, 100%);
+}
+
+.tk-slabs {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--tk-hero-h);
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, black 20%, black 78%, transparent);
+}
+
+.tk-answers {
+  width: min(640px, 100%);
+  margin-top: 26px;
+  text-align: left;
+}
+
+.tk-answers .tk-found {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tk-answers > .tk-note,
+.tk-answers > .tk-problem {
+  text-align: center;
+}
+
+.tk-slab {
+  position: absolute;
+  width: clamp(170px, 17vw, 250px);
+  border-radius: 12px;
+  filter: drop-shadow(0 24px 30px #000c);
+}
+
+.tk-slab:nth-child(1) {
+  left: max(2vw, calc(50% - 690px));
+  bottom: 4%;
+  transform: rotate(11deg);
+  z-index: 1;
+}
+
+.tk-slab:nth-child(2) {
+  right: max(2vw, calc(50% - 690px));
+  top: 5%;
+  transform: rotate(-12deg);
+  z-index: 1;
+}
+
+.tk-slab:nth-child(3) {
+  left: max(-7vw, calc(50% - 800px));
+  top: -6%;
+  transform: rotate(-14deg);
+  opacity: 0.55;
+}
+
+.tk-slab:nth-child(4) {
+  right: max(-7vw, calc(50% - 800px));
+  bottom: -14%;
+  transform: rotate(13deg);
+  opacity: 0.55;
 }
 
 .tk-find-row {
   display: flex;
   align-items: center;
+  min-height: 62px;
+  padding: 0 8px 0 10px;
+  box-sizing: border-box;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--glass);
-  padding: 6px 0;
+  border-radius: 18px;
+  background: linear-gradient(#151b22, var(--glass));
+  box-shadow: 0 22px 44px -26px #000;
+  cursor: text;
+  transition:
+    border-color 0.15s ease-out,
+    box-shadow 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.tk-find-row:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
 }
 
 .tk-find-row:focus-within {
   border-color: var(--brass-pale);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--brass-pale) 16%, transparent),
+    0 22px 44px -26px #000;
+}
+
+.tk-find input::placeholder {
+  color: var(--steel);
 }
 
 .tk-find-row .btn {
@@ -13219,36 +13426,6 @@ html[data-hide~="predictions"] .home-markets {
 }
 .tk-find-row:has(:placeholder-shown) .btn[type="reset"] {
   display: none;
-}
-
-.tk-fan {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: clamp(235px, 22vw, 300px);
-  background:
-    radial-gradient(ellipse closest-side, #b3823866, transparent),
-    url("/vault/door.webp") center / contain no-repeat;
-  mask-image:
-    radial-gradient(ellipse 56% 61%, black 52%, transparent),
-    linear-gradient(transparent, black 9%, black 70%, transparent);
-  mask-composite: intersect;
-}
-
-.tk-fan .pack-face {
-  position: absolute;
-  width: min(34%, 142px);
-  filter: drop-shadow(4px 10px 12px #000a);
-}
-
-.tk-fan .pack-face:first-child {
-  transform: translate(-63%, 5%) rotate(-16deg);
-}
-.tk-fan .pack-face:nth-child(2) {
-  z-index: 1;
-}
-.tk-fan .pack-face:last-child {
-  transform: translate(63%, 5%) rotate(16deg);
 }
 
 .tk-results {
@@ -13322,7 +13499,49 @@ a.tk-found-row:focus-visible,
   color: var(--brass-pale);
 }
 
+.tk-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 20px;
+  padding: 0 18px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 15px;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.tk-manage strong {
+  color: var(--brass-pale);
+  font-weight: 600;
+}
+
+.tk-manage-arrow {
+  color: var(--brass-pale);
+  transition: transform 0.15s ease-out;
+}
+
+.tk-manage:hover {
+  border-color: color-mix(in srgb, var(--brass-pale) 55%, var(--line));
+  background: var(--glass);
+}
+
+.tk-manage:hover .tk-manage-arrow {
+  transform: translateX(3px);
+}
+
+.tk-manage:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
 .tk-credit {
+  margin-top: 18px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -13332,25 +13551,88 @@ a.tk-found-row:focus-visible,
 }
 
 @media (max-width: 800px) {
-  .tk-search-head {
-    display: block;
-    margin-top: 14px;
+  .tk-strip {
+    position: relative;
+    gap: 0;
+    width: 100vw;
+    overflow: hidden;
+  }
+  .tk-strip-label {
+    position: relative;
+    z-index: 1;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 0 14px 0 20px;
+    background: var(--ground);
+    box-shadow: 12px 0 14px var(--ground);
+    font-size: 11px;
+  }
+  .tk-strip-track {
+    flex: none;
+    animation: tk-strip-run 32s linear infinite;
+  }
+  .tk-strip:is(:hover, :focus-within) .tk-strip-track {
+    animation-play-state: paused;
+  }
+  .tk-strip ul,
+  .tk-strip .tk-strip-copy {
+    display: flex;
+    flex: none;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-right: 10px;
+  }
+  .tk-hero {
+    min-height: 0;
+    padding: 200px 20px 250px;
+  }
+  .tk-hero[data-searching="true"] {
+    padding-bottom: 28px;
+  }
+  .tk-slabs {
+    inset: 0;
+    height: auto;
+    mask-image: linear-gradient(transparent, black 96px, black calc(100% - 90px), transparent);
   }
   .tk-title {
-    font-size: 42px;
+    font-size: 46px;
   }
-  .tk-search-head .tk-note {
+  .tk-hero .tk-note {
     font-size: 15px;
-    margin: 10px 0 20px;
-    text-wrap: balance;
-    line-height: 1.45;
+    margin: 10px 0 22px;
   }
-  .tk-fan {
-    height: 155px;
-    margin-top: 12px;
+  .tk-slab {
+    width: 150px;
+    opacity: 1;
   }
-  .tk-fan .pack-face {
-    width: 77px;
+  .tk-slab:nth-child(1) {
+    left: 5%;
+    top: -76px;
+    bottom: auto;
+    transform: rotate(-9deg);
+  }
+  .tk-slab:nth-child(2) {
+    right: 5%;
+    top: -62px;
+    transform: rotate(10deg);
+  }
+  .tk-slab:nth-child(3) {
+    left: 6%;
+    top: auto;
+    bottom: -40px;
+    transform: rotate(11deg);
+  }
+  .tk-slab:nth-child(4) {
+    right: 6%;
+    bottom: -52px;
+    transform: rotate(-12deg);
+  }
+  .tk-hero[data-searching="true"] .tk-slab:nth-child(n + 3) {
+    display: none;
+  }
+  .tk-find-row {
+    min-height: 56px;
   }
   .tk-find input {
     font-size: 16px;
@@ -13440,5 +13722,208 @@ a.tk-found-row:focus-visible,
   }
   .tk-pack .pack-title {
     font-size: clamp(34px, 9vw, 48px);
+  }
+}
+
+/* The Card's screen (option C): where it came from, its sales, its facts. */
+.owned-side {
+  display: grid;
+  gap: 14px;
+}
+
+/* Where the Card came from: the token's mark and its Packs, one row that opens them. */
+.owned-origin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--tile-line);
+  color: var(--ivory);
+  text-decoration: none;
+}
+
+.owned-origin-mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--charcoal);
+  object-fit: cover;
+}
+
+.owned-origin-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 400 22px / 1.1 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.owned-origin-go {
+  font-size: 24px;
+  color: var(--muted);
+}
+
+/* The Buyback Price's choices: each sale a row the column's width, what she does left and what she gets right. */
+.owned-sale {
+  display: grid;
+  gap: 10px;
+}
+
+.owned-sale-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.owned-sale-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.owned-sale-head .cd-figure {
+  flex-direction: row;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.owned-sale-head .cd-bar {
+  display: none;
+}
+
+.btn.sale-row {
+  justify-content: space-between;
+  min-height: 60px;
+  padding-inline: 16px;
+  font-size: 18px;
+}
+
+.btn.sale-row.primary {
+  font-size: 18px;
+}
+
+.sale-row-label {
+  min-width: 0;
+  text-align: left;
+}
+
+.sale-row-detail {
+  flex: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.btn.sale-row:not(.primary) .sale-row-detail {
+  color: var(--muted);
+}
+
+.btn.quiet.owned-keep {
+  --btn-ink: var(--ivory);
+  min-height: 44px;
+}
+
+.owned-worth {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.owned-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--tile-line);
+}
+
+.owned-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.owned-page .owned-facts dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.owned-page .owned-facts > div:first-child dt {
+  color: var(--ivory);
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.owned-page .owned-facts dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.owned-page .owned-facts dd a {
+  color: var(--muted);
+  font-weight: 400;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+  .owned-side {
+    position: sticky;
+    top: 24px;
+  }
+
+  .owned-side .card-page-slab {
+    position: relative;
+    top: auto;
+  }
+
+  .owned-page .tier-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .owned-page .tier-tile {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .owned-page .tier-tile-top {
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .owned-page .tier-tile {
+    position: relative;
+  }
+
+  .owned-page .tier-check {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+  }
+}
+
+@media (max-width: 899px) {
+  .inspection.owned-page .owned-body {
+    padding-top: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 800px) {
+  .tk-strip {
+    overflow-x: auto;
+  }
+  .tk-strip-track {
+    animation: none;
+  }
+  .tk-strip .tk-strip-copy {
+    display: none;
   }
 }

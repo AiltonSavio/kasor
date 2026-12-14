@@ -16,6 +16,7 @@ import { accentFor } from "@/lib/packs";
 import { POUCH_PRICES } from "@/lib/pouches";
 import type { PurchaseStage } from "@/lib/rip3d/words";
 import { ripDetails } from "@/lib/ripDetails";
+import { useRibbonForScene } from "@/lib/useRibbonTape";
 import { DEMO_WALLET_NAME } from "@/lib/wallet/names";
 
 const Cinema = process.env.NODE_ENV === "development" ? lazy(() => import("./Cinema")) : null;
@@ -26,6 +27,8 @@ const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigG
 function Dev() {
   if (process.env.NODE_ENV === "production") notFound();
   const q = useSearchParams();
+  // `?token=<mint>` prints that token's ribbon, as a rip from its page does; without it, Kasor's wordmark.
+  const getRibbon = useRibbonForScene(q.get("token") ?? undefined);
   const Study = q.get("round") === "1" ? Archive : Cinema;
   const [price, setPrice] = useState(Number(q.get("pack")) || 50);
   const [delay, setDelay] = useState(Number(q.get("delay")) || 0);
@@ -129,6 +132,7 @@ function Dev() {
     accent: accent,
     card: card,
     expectImage: imageUrl,
+    sealImage: q.get("logo") ? `/dev/token-logos/${q.get("logo")}.png` : undefined,
     stage: stage && card ? "delivered" : stage,
     walletName: q.get("wallet") ?? DEMO_WALLET_NAME,
     from: from,
@@ -136,7 +140,7 @@ function Dev() {
     forceNoWebgl: q.get("webgl") === "off",
     stats: runStats,
     manual: q.get("manual") === "1",
-    getTickerText: () => document.querySelector<HTMLElement>(".stage .ring")?.dataset.ticker ?? "",
+    getRibbon,
     getSlabRect: () => document.querySelector(".stage-slab .slab")?.getBoundingClientRect() ?? undefined,
     onHandOver: () => setHandedOver(true),
     onDone: done,

@@ -74,6 +74,20 @@ export function catalogueKeeper(storage: Store): CatalogueKeeper {
   };
 }
 
+/** The build a visitor was handed: the new list, dated from when its build started, or undefined when it failed. */
+async function rebuildNow(keeper: CatalogueKeeper, build: () => Promise<Pack[]>) {
+  const at = Date.now();
+  try {
+    const list = { packs: await build(), at };
+    await keeper.built(list);
+    return list;
+  } catch (error) {
+    console.warn("Pack catalogue refresh failed", String(error));
+    await keeper.failed();
+    return undefined;
+  }
+}
+
 /** A visitor's read: the stored list at once and, when handed the rebuild, the build after the answer is sent. */
 export async function readCatalogue(
   keeper: CatalogueKeeper,
@@ -81,18 +95,38 @@ export async function readCatalogue(
   later: Later,
 ): Promise<Catalogue | undefined> {
   const { list, rebuild } = await keeper.read();
-  if (rebuild) {
-    later(async () => {
-      const at = Date.now();
-      try {
-        await keeper.built({ packs: await build(), at });
-      } catch (error) {
-        console.warn("Pack catalogue refresh failed", String(error));
-        await keeper.failed();
-      }
-    });
-  }
+  if (rebuild) later(() => rebuildNow(keeper, build));
   return list;
+}
+
+/**
+ * A read that judges on the list (a token's Packs), so it needs one no older than `maxAgeMs`. A list that young is
+ * answered at once, as `readCatalogue` does. An older one is rebuilt inside the request when this visitor is handed the
+ * rebuild; otherwise the visitor waits for the one who was, up to `waitMs`. A failed or late rebuild answers the stored
+ * list, which the caller refuses.
+ */
+export async function readFreshCatalogue(
+  keeper: CatalogueKeeper,
+  build: () => Promise<Pack[]>,
+  later: Later,
+  { maxAgeMs, waitMs = 15_000, pollMs = 500 }: { maxAgeMs: number; waitMs?: number; pollMs?: number },
+): Promise<Catalogue | undefined> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const { list, rebuild } = await keeper.read();
+    if (list && Date.now() - list.at < maxAgeMs) {
+      if (rebuild) later(() => rebuildNow(keeper, build));
+      return list;
+    }
+    if (rebuild) {
+      // Handed to `later` as well, so a visitor who hangs up does not cancel the build and leave its lease unreleased.
+      const job = rebuildNow(keeper, build);
+      later(() => job);
+      return (await job) ?? list;
+    }
+    if (Date.now() >= deadline) return list;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
 }
 
 /**

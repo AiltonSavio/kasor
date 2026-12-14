@@ -1,15 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RipController, RipProvider, useRip } from "../src/components/RipProvider";
 import { RouteTransition } from "../src/components/RouteTransition";
 import type { Reveal } from "../src/lib/flow";
 import type { Pack } from "../src/lib/packs";
 import { runPageTransition } from "../src/lib/pageTransition";
+import { createRoot, type Root } from "./helpers/dataRoot";
 
 vi.mock("../src/components/rip3d/Rip3D", () => ({ Rip3D: () => <div className="rip3d" /> }));
-vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices: {}, stats: {} }) }));
 vi.mock("../src/lib/ripDetails", async (original) => ({
   ...(await original<typeof import("../src/lib/ripDetails")>()),
   fetchRipFacts: async () => [],
@@ -22,6 +21,8 @@ const PACK = {
   category: { label: "One Piece" },
   price: 25,
 } as Pack;
+// The scene opens once the payment is confirmed: these rips start there.
+const OPENING = { stage: "opening" } as const;
 const REVEAL: Reveal = {
   packType: "onepiece_25",
   buyback: 21_000_000n,
@@ -91,7 +92,7 @@ describe("page changes around a rip", () => {
   });
 
   it("while the rip is on screen, the same tap starts none", async () => {
-    await act(async () => void rips.begin(PACK));
+    await act(async () => void rips.begin(PACK, OPENING));
     expect(document.querySelector(".rip3d")).not.toBeNull();
     tapCardLink();
     expect(started).toBe(0);
@@ -100,7 +101,7 @@ describe("page changes around a rip", () => {
   it("the Card arriving moves to its screen with no View Transition, even when the move asks for one", async () => {
     let rip: RipController | undefined;
     await act(async () => {
-      rip = rips.begin(PACK);
+      rip = rips.begin(PACK, OPENING);
     });
     const go = vi.fn();
     await act(async () => rip?.deliver(REVEAL, () => runPageTransition(go)));
@@ -112,7 +113,7 @@ describe("page changes around a rip", () => {
   it("once the rip is gone, page changes are View Transitions again", async () => {
     let rip: RipController | undefined;
     await act(async () => {
-      rip = rips.begin(PACK);
+      rip = rips.begin(PACK, OPENING);
     });
     await act(async () => rip?.fail());
     expect(document.querySelector(".rip3d")).toBeNull();
@@ -133,7 +134,7 @@ describe("page changes around a rip", () => {
       });
       drawn.observe(host, { childList: true, subtree: true });
     });
-    rips.begin(PACK);
+    rips.begin(PACK, OPENING);
     expect(await tapped).toBe(0);
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   });

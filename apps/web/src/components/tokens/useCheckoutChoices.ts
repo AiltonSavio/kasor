@@ -11,7 +11,6 @@ import {
   type SellFor,
   swapRouteLive,
   type TokenUnits,
-  tokenAmount,
   tokenSaleOffer,
 } from "@/lib/checkout/sellFor";
 import type { CheckoutCard, PublicSessionView } from "@/lib/checkout/session";
@@ -25,6 +24,7 @@ import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import { sellCard } from "@/lib/flow";
 import { browserStore, recordSold, soldRecord } from "@/lib/history";
 import { walletDeclined } from "@/lib/rpcRetry";
+import { tokenAmount } from "@/lib/tokenAmount";
 import { swapsOn } from "@/lib/tokenSwap";
 import { useWallet } from "../WalletContext";
 import type { Busy } from "./TokenCheckoutView";

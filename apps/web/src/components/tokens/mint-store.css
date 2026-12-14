@@ -1,18 +1,90 @@
+.price-filter {
+  position: relative;
+  flex: none;
+}
+.price-filter > .btn svg {
+  transition: transform 160ms var(--ease-out);
+}
+.price-filter > .btn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.price-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  min-width: 132px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--radius-tile);
+  background: var(--charcoal);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.5);
+}
+.price-menu .btn {
+  justify-content: flex-start;
+  width: 100%;
+}
 .mint-store .tk-token {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
   padding-block: 12px;
 }
-.mint-info {
-  display: grid;
-  gap: 6px;
-  font-size: 15px;
-  color: var(--ivory);
+.mint-store .tk-token-head {
+  gap: 18px;
+  min-width: 0;
 }
-.mint-info code {
+.mint-store .tk-logo {
+  box-sizing: border-box;
+  padding: 3px;
+  border: 1px solid var(--brass);
+}
+.mint-store .tk-token .tk-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.mint-chain {
+  flex: none;
+  width: 74px;
+  height: 11px;
+  background: currentColor;
+  mask: url("/solana-logo.svg") center / contain no-repeat;
+}
+.mint-store .tk-meta bdi {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mint-side {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex: none;
+}
+.mint-store .mint-address {
+  gap: 8px;
+  min-height: 30px;
   color: #bec9d3;
 }
-.mint-store .mint-expand {
+.mint-address code {
+  font-size: 12px;
+  color: #bec9d3;
+}
+.mint-short {
   display: none;
+}
+.mint-store .tk-share .btn {
+  --btn-fill: transparent;
+  min-height: 30px;
+  padding-inline: 0;
+  border: 0;
 }
 .mint-store .tk-share span {
   position: static;
@@ -26,45 +98,58 @@
 .mint-store .inside {
   max-width: 840px;
 }
-.mint-store select {
-  min-height: 44px;
-  background-color: #131921;
+.sk-token-logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+}
+.mint-pack {
+  width: 100%;
+}
+.mint-pack .pack-page-bar {
+  display: flex;
+}
+.mint-pack .pack-title {
+  margin: 0;
 }
 @media (max-width: 800px) {
   .mint-store .tk-token {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
-    padding-block: 8px;
+    gap: 10px;
+    padding-block: 10px;
+  }
+  .mint-store .tk-token-head {
+    gap: 12px;
   }
   .mint-store .tk-name {
     font-size: clamp(22px, 6.5vw, 30px);
+    overflow-wrap: anywhere;
   }
-  .mint-store .tk-token-head {
-    gap: 6px;
+  .mint-store .tk-token-head > div {
+    min-width: 0;
   }
-  .mint-store .mint-expand {
-    display: inline-flex;
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0;
-    font-size: 22px;
+  .mint-store .tk-token .tk-meta {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .mint-store .tk-share {
-    grid-area: 1 / 2;
-    align-self: center;
-  }
-  .mint-store .tk-share .btn {
-    min-height: 44px;
-  }
-  .mint-info {
-    grid-column: 1 / -1;
-    padding: 8px 0;
-  }
-  .mint-info[data-expanded="false"] {
+  .mint-full {
     display: none;
   }
+  .mint-short {
+    display: inline;
+  }
+  .mint-store .tk-share {
+    grid-area: auto;
+  }
+  .mint-store .mint-address,
+  .mint-store .tk-share .btn {
+    min-height: 36px;
+  }
   .mint-store .tk-filters {
-    margin-top: 0;
+    margin-top: 4px;
+    padding-right: 12px;
+    box-sizing: border-box;
   }
   .mint-store .tk-stage .carousel {
     --carousel-h: clamp(208px, calc(var(--screen-h) - 429px), 425px);

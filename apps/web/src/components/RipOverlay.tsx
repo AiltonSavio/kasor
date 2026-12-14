@@ -5,8 +5,7 @@ import { accentFor } from "@/lib/packs";
 import { ripDetails } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
 import { cardCheckoutPath, cardPath } from "@/lib/routes";
-import { tickerLine } from "@/lib/ticker";
-import { useMarketPrices } from "@/lib/useMarketPrices";
+import { useRibbonForScene } from "@/lib/useRibbonTape";
 import type { Active } from "./RipProvider";
 import type { RipCard } from "./rip3d/Rip3D";
 
@@ -33,8 +32,7 @@ export function RipOverlay({
   onHandOver: () => void;
   onDone: () => void;
 }) {
-  const quotes = useMarketPrices();
-  const line = tickerLine(quotes);
+  const getRibbon = useRibbonForScene(active.destination);
   const [target, setTarget] = useState<"waiting" | "screen" | "slab" | "static">("waiting");
   const [cardHref, setCardHref] = useState<string>();
   const deliveredCard = active.reveal?.card.address;
@@ -83,6 +81,7 @@ export function RipOverlay({
     <Suspense fallback={null}>
       <Rip3D
         sealPath={active.sealPath}
+        sealImage={active.sealImage}
         pouchArt={active.pouchArt}
         price={active.pack.price}
         name={active.pack.name}
@@ -97,7 +96,7 @@ export function RipOverlay({
         reducedMotion={reduced}
         cardHref={cardHref}
         getSlabRect={() => (deliveredCard ? slabOnScreen(deliveredCard)?.getBoundingClientRect() : undefined)}
-        getTickerText={() => line}
+        getRibbon={getRibbon}
         onHandOver={onHandOver}
         onDone={onDone}
       />

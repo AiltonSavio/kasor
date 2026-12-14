@@ -19,6 +19,7 @@ import type { Reveal } from "@/lib/flow";
 import { browserStore, recordSalePayout, recordSold } from "@/lib/history";
 import { justRippedPurchase, takeJustRipped } from "@/lib/justRipped";
 import { keepRipped } from "@/lib/keepRipped";
+import type { Lending } from "@/lib/lendingOn";
 import { refOf } from "@/lib/loanRef";
 import { formatUsdc } from "@/lib/money";
 import { borrowUses, offeredSelection } from "@/lib/offers";
@@ -42,6 +43,7 @@ import { ScreenUnderWait } from "./ScreenUnderWait";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { TicketSkeleton } from "./TicketSkeleton";
 import type { CheckoutBar } from "./tokens/CardCheckout";
+import type { CardOriginView } from "./tokens/useCardOrigin";
 import { RunStopped, useActionRun, watchApproval, withConfirmedPayout } from "./useActionRun";
 import { useBorrowSession } from "./useBorrowSession";
 import { useHidden } from "./useHidden";
@@ -68,7 +70,8 @@ export function OwnedCard({
   onWaiting,
   bets,
   checkout,
-  notOffered,
+  lending,
+  origin,
 }: {
   reveal: Reveal;
   selection?: TicketSelection;
@@ -84,8 +87,10 @@ export function OwnedCard({
   onWaiting?: (waiting: boolean) => void;
   /** The token checkout the Card was bought through, while it waits for her choice. */
   checkout?: CheckoutBar;
-  /** The creator's page this Card was bought from does not offer borrowing. */
-  notOffered?: string;
+  /** Whether Borrow and Rip again are on this Card's screen, as `lendingOn` decided for it. */
+  lending: Lending;
+  /** Where the Card was bought: the token page it links back to and its worth there. */
+  origin: Pick<CardOriginView, "token" | "worth">;
 }) {
   const { wallet, openConnect } = useWallet();
   const { purchases } = usePurchases(wallet?.address);
@@ -399,6 +404,7 @@ export function OwnedCard({
         />
       ) : (
         <TradeTicket
+          ripAgain={lending.ripAgain}
           reveal={reveal}
           limits={terms.limits}
           busy={ticketBusy}
@@ -483,7 +489,6 @@ export function OwnedCard({
     );
 
   const borrowRefusal =
-    notOffered ??
     cannotBorrow ??
     (borrowingOff ? BORROWING_UNAVAILABLE : undefined) ??
     (borrowable ? undefined : "This Card cannot be borrowed against. You can still sell it back.");
@@ -499,6 +504,8 @@ export function OwnedCard({
         onSell={sell}
         onKeep={() => router.push(CARDS)}
         justRipped={justRipped}
+        lending={lending}
+        origin={origin}
         onBorrow={
           borrowRefusal === undefined
             ? // Borrowing keeps the Card: the checkout is told first, so it no longer waits on a choice.
@@ -509,7 +516,7 @@ export function OwnedCard({
             : undefined
         }
         borrowRefusal={borrowRefusal}
-        borrowFor={borrowUses(hidden)}
+        borrowFor={borrowUses(hidden, lending.ripAgain)}
         bets={bets}
         checkout={checkout}
       />

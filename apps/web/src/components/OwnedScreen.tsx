@@ -1,28 +1,32 @@
 "use client";
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
 import { cardDataRead } from "@/lib/data/cards";
 import { loanLimitsRead } from "@/lib/data/limits";
 import type { Reveal } from "@/lib/flow";
+import type { Lending } from "@/lib/lendingOn";
 import { formatUsdc } from "@/lib/money";
 import { formatRange, type Pack } from "@/lib/packs";
 import { pullTier } from "@/lib/pullTier";
 import { TIERS, tierOf, tierStyle } from "@/lib/rarity";
 import type { Receipt } from "@/lib/receipts";
+import { tokenPath } from "@/lib/routes";
+import { tokenAmount } from "@/lib/tokenAmount";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
-import { BuybackTerms } from "./BuybackTerms";
 import { CardZoom } from "./CardZoom";
+import { Countdown } from "./Countdown";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Info } from "./Info";
 import { Pill } from "./Pill";
-import { PinnedBar } from "./PinnedBar";
-import { Tile } from "./Tile";
-import type { CheckoutBar, TokenSaleButton } from "./tokens/CardCheckout";
+import { SkLine } from "./Skeletons";
+import type { CheckoutBar } from "./tokens/CardCheckout";
+import type { CardOriginView } from "./tokens/useCardOrigin";
 import { useBuybackExpiry } from "./useBuybackExpiry";
 
 const dollars = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
@@ -37,12 +41,16 @@ type Props = {
   onSell: () => void;
   onKeep?: () => void;
   justRipped?: boolean;
+  /** Whether Borrow, its tile and its notices are on this screen: `lendingOn` decides. */
+  lending: Lending;
+  /** The token page the Card was bought on, and its worth there. */
+  origin?: Pick<CardOriginView, "token" | "worth">;
   onBorrow?: () => void;
   borrowRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
   borrowFor?: string;
   bets?: React.ReactNode;
-  /** The token checkout the Card was bought through: Sell for the token takes Borrow's gold place, Keep and Sell its own. */
+  /** The token checkout the Card was bought through: its Sell for the token, Sell and Keep take the Card's own Sell's place. */
   checkout?: CheckoutBar;
 };
 
@@ -56,31 +64,33 @@ export function OwnedScreen({
   onSell,
   onKeep,
   justRipped,
+  lending,
+  origin,
   onBorrow,
   borrowRefusal,
   borrowFor = "to trade, bet or rip again",
   bets,
   checkout,
 }: Props) {
+  const { token, worth } = origin ?? {};
   const details = useQuery(cardDataRead(reveal.card.address)).data ?? undefined;
-  const terms = useQuery(loanLimitsRead());
+  const terms = useQuery({ ...loanLimitsRead(), enabled: lending.borrow });
   const limits = terms.data;
   const limitsFailed = terms.isError && !limits;
   const { end, expired } = useBuybackExpiry(reveal.buybackEndsAt);
   const name = displayName(reveal.card.name, details?.fullName);
   const fact = (label: string) => details?.facts.find((f) => f.label === label);
-  const set = fact("Set")?.value;
-  const year = fact("Year")?.value;
+  const setAndYear = [fact("Set")?.value, fact("Year")?.value].filter(Boolean).join(" ");
   const grade = fact("Grade")?.value;
-  const gradeAndRarity = [grade, reveal.card.rarity].filter(Boolean).join(" · ");
+  const gradeAndRarity = [grade, reveal.card.rarity].filter(Boolean).join(" \u00b7 ");
   const cert = fact("Cert number");
   const insured = details?.insuredValue ?? reveal.card.insuredValue;
 
   const largest =
-    limits && !expired && borrowRefusal === undefined
+    lending.borrow && limits && !expired && borrowRefusal === undefined
       ? largestDraw({ price: reveal.buyback, limits: limits.limits })
       : undefined;
-  const borrowUpTo = largest ? Number(largest.max) / 1e6 : undefined;
+  const borrowUpTo = largest ? formatUsdc(largest.max) : undefined;
   const keepOffered = !checkout && justRipped === true && onKeep !== undefined;
   const [kept, setKept] = useState(false);
   const keep = () => {
@@ -91,77 +101,165 @@ export function OwnedScreen({
   const disabled = selling || checkout?.busy !== undefined || !canAct || kept || expired;
   const pop = details?.population;
   const figures = shareFigures({ buyback: reveal.buyback, insured });
-  const price = formatUsdc(reveal.buyback);
+  const price = figures.buyback;
   const light = tierOf(reveal.card.rarity);
   const priceInfo = buybackInfo({ buyback: reveal.buyback, insured, packPct: pack?.buybackPct });
+  const about = worth
+    ? `about ${tokenAmount(BigInt(worth.amount), worth.decimals, worth.symbol)}`
+    : undefined;
 
   return (
-    <main className="card-page inspection">
+    <main className="card-page inspection owned-page">
       <div className="card-page-grid">
-        <div
-          className="card-page-slab treasury"
-          data-card={reveal.card.address}
-          style={light ? tierStyle(light) : undefined}
-        >
-          <BackToCards />
-          <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
-            <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
-          </CardZoom>
-        </div>
-
-        <div className="card-page-body owned-body">
+        <div className="owned-side">
+          <div
+            className="card-page-slab treasury"
+            data-card={reveal.card.address}
+            style={light ? tierStyle(light) : undefined}
+          >
+            <BackToCards />
+            <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
+              <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
+            </CardZoom>
+          </div>
           <div className="owned-head">
             <h1 tabIndex={-1} className={`card-title title-${titleSize(name)}`} title={name}>
               {name}
             </h1>
-            {set || year ? <p className="muted card-set">{[set, year].filter(Boolean).join(", ")}</p> : null}
             {gradeAndRarity ? <p className="owned-grade">{gradeAndRarity}</p> : null}
-            {cert ? (
-              <p className="owned-cert">
-                {cert.href ? (
-                  <a href={cert.href} target="_blank" rel="noreferrer">
-                    Cert {cert.value}
-                  </a>
-                ) : (
-                  `Cert ${cert.value}`
-                )}
+          </div>
+        </div>
+
+        <div className="card-page-body owned-body">
+          {token ? (
+            <Link className="owned-origin" href={tokenPath(token.mint)}>
+              {token.image ? (
+                // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
+                <img className="owned-origin-mark" src={token.image} alt="" width={32} height={32} />
+              ) : (
+                <span className="owned-origin-mark" aria-hidden="true" />
+              )}
+              <span className="owned-origin-name">Packs for {token.symbol}</span>
+              <span className="owned-origin-go" aria-hidden="true">
+                {"\u203a"}
+              </span>
+            </Link>
+          ) : null}
+
+          <section className="owned-sale" aria-label="Sell or keep">
+            <div className="owned-sale-head">
+              <span className="owned-sale-title">
+                Buyback Price
+                {priceInfo ? <Info label="the Buyback Price">{priceInfo}</Info> : null}
+              </span>
+              {end !== undefined ? <Countdown kind="window" endsAt={Math.floor(end / 1000)} /> : null}
+            </div>
+            {error ? (
+              <p className="error" role="alert">
+                {error}
               </p>
             ) : null}
-          </div>
+            {lending.borrow ? (
+              <Button
+                variant="primary"
+                className="two-line"
+                sweep
+                disabled={disabled || !onBorrow || borrowRefusal !== undefined}
+                onClick={onBorrow}
+              >
+                Borrow
+                <span className="sub">
+                  {borrowUpTo !== undefined ? `Up to ${borrowUpTo} ${borrowFor}` : "\u00a0"}
+                </span>
+              </Button>
+            ) : null}
+            {checkout ? (
+              <CheckoutChoices
+                checkout={checkout}
+                price={price}
+                expired={expired}
+                about={about}
+                borrowShown={lending.borrow}
+              />
+            ) : (
+              <>
+                <SaleRow
+                  gold={!token && !lending.borrow}
+                  label={selling ? "Selling your Card" : `Sell for ${price}`}
+                  detail="USDC"
+                  disabled={disabled}
+                  pending={selling}
+                  onClick={onSell}
+                />
+                {about ? <p className="owned-worth">Worth {about}</p> : null}
+                {keepOffered ? (
+                  <Button variant="quiet" className="owned-keep" disabled={selling || kept} onClick={keep}>
+                    {kept ? "Kept" : "Keep"}
+                  </Button>
+                ) : null}
+              </>
+            )}
+          </section>
 
-          <BuybackTerms price={figures.buyback} end={end} info={priceInfo} />
-          <div className="stat-row owned-values">
+          <dl className="owned-facts">
+            {setAndYear || cert ? (
+              <div>
+                <dt>{setAndYear}</dt>
+                <dd>
+                  {cert?.href ? (
+                    <a href={cert.href} target="_blank" rel="noreferrer">
+                      Cert {cert.value}
+                    </a>
+                  ) : cert ? (
+                    `Cert ${cert.value}`
+                  ) : null}
+                </dd>
+              </div>
+            ) : null}
             {insured !== undefined ? (
-              <Tile
-                label="Insured value"
-                value={figures.insured ?? dollars(insured)}
-                info={
+              <div>
+                <dt>
+                  Insured value
                   <ExplorerLink
                     signature={receipt?.signature}
                     network={receipt?.network ?? "devnet"}
                     what="purchase"
                   />
-                }
-              />
+                </dt>
+                <dd>{figures.insured ?? dollars(insured)}</dd>
+              </div>
             ) : null}
-            <Tile
-              label="Borrow up to"
-              value={borrowUpTo === undefined ? "\u2014" : formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))}
-              loading={limits === undefined && !limitsFailed && borrowRefusal === undefined}
-              info={
-                largest && limits ? (
-                  <Info label="the borrow limit">
-                    {borrowInfo({
-                      maxDrawBps: limits.limits.maxDrawBps,
-                      maxLoan: limits.limits.maxLoan,
-                      binding: largest.binding,
-                    })}
-                  </Info>
-                ) : undefined
-              }
-              wide={insured === undefined}
-            />
-          </div>
+            {pop ? (
+              <div>
+                <dt>PSA population</dt>
+                <dd>{`${pop.atGrade.toLocaleString("en-US")} of ${pop.total.toLocaleString("en-US")}`}</dd>
+              </div>
+            ) : null}
+            {lending.borrow ? (
+              <div>
+                <dt>
+                  Borrow up to
+                  {largest && limits ? (
+                    <Info label="the borrow limit">
+                      {borrowInfo({
+                        maxDrawBps: limits.limits.maxDrawBps,
+                        maxLoan: limits.limits.maxLoan,
+                        binding: largest.binding,
+                      })}
+                    </Info>
+                  ) : null}
+                </dt>
+                <dd>
+                  {borrowUpTo ??
+                    (limits === undefined && !limitsFailed && borrowRefusal === undefined ? (
+                      <SkLine width="64px" />
+                    ) : (
+                      "\u2014"
+                    ))}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
 
           {tier && pack ? (
             <section className="owned-section">
@@ -191,121 +289,61 @@ export function OwnedScreen({
             </section>
           ) : null}
 
-          {pop ? (
-            <Tile
-              wide
-              label="PSA population"
-              value={`${pop.atGrade.toLocaleString("en-US")} of ${pop.total.toLocaleString("en-US")}`}
-            />
-          ) : null}
-
-          {details?.askPrice !== undefined ? (
-            <Tile wide label="Listed on Collector Crypt's marketplace" value={dollars(details.askPrice)} />
-          ) : null}
-
-          {borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
+          {lending.borrow && borrowRefusal ? <p className="muted">{borrowRefusal}</p> : null}
           {bets}
-          <PinnedBar className={keepOffered || checkout ? "action-bar with-keep" : "action-bar"}>
-            {error ? (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            {checkout?.tokenSale ? (
-              <SellForToken checkout={checkout} sale={checkout.tokenSale} expired={expired} />
-            ) : (
-              <Button
-                variant="primary"
-                className="two-line"
-                sweep
-                disabled={disabled || !onBorrow || borrowRefusal !== undefined}
-                onClick={onBorrow}
-              >
-                Borrow
-                <span className="sub">
-                  {borrowUpTo !== undefined
-                    ? `Up to ${formatUsdc(BigInt(Math.round(borrowUpTo * 1e6)))} ${borrowFor}`
-                    : " "}
-                </span>
-              </Button>
-            )}
-            {checkout ? (
-              <CheckoutChoices
-                checkout={checkout}
-                price={price}
-                expired={expired}
-                borrow={
-                  checkout.tokenSale && onBorrow && borrowRefusal === undefined ? (
-                    <Button size="compact" className="owned-choice" disabled={disabled} onClick={onBorrow}>
-                      Borrow
-                    </Button>
-                  ) : null
-                }
-              />
-            ) : (
-              <div className={keepOffered ? "owned-quiet-row two" : "owned-quiet-row"}>
-                {keepOffered ? (
-                  <Button size="compact" disabled={selling || kept} onClick={keep}>
-                    {kept ? "Kept" : "Keep"}
-                  </Button>
-                ) : null}
-                <Button size="compact" disabled={disabled} onClick={onSell} pending={selling}>
-                  {selling ? "Selling your Card" : `Sell for ${price}`}
-                </Button>
-              </div>
-            )}
-          </PinnedBar>
         </div>
       </div>
     </main>
   );
 }
 
-/** The gold action on a token Purchase: sell the Card and get the token, with how much beside it. */
-function SellForToken({
-  checkout,
-  sale,
-  expired,
+/** One way to sell, the width of the column: what she does on the left, what she gets on the right. */
+function SaleRow({
+  gold,
+  label,
+  detail,
+  disabled,
+  pending,
+  onClick,
 }: {
-  checkout: CheckoutBar;
-  sale: TokenSaleButton;
-  expired: boolean;
+  gold: boolean;
+  label: string;
+  detail?: string;
+  disabled: boolean;
+  pending?: boolean;
+  onClick: () => void;
 }) {
-  const selling = checkout.busy === "selling" && checkout.intent === "token";
+  const look = gold ? ({ variant: "primary", sweep: true } as const) : ({ variant: "secondary" } as const);
   return (
-    <Button
-      variant="primary"
-      className="two-line"
-      sweep
-      disabled={!checkout.canDecide || checkout.busy !== undefined || expired}
-      pending={selling}
-      onClick={checkout.onSellForToken}
-    >
-      {selling ? "Selling your Card" : `Sell for ${sale.symbol}`}
-      <span className="sub">{sale.about}</span>
+    <Button {...look} className="sale-row" disabled={disabled} pending={pending} onClick={onClick}>
+      <span className="sale-row-label">{label}</span>
+      {detail ? <span className="sale-row-detail">{detail}</span> : null}
     </Button>
   );
 }
 
 /**
- * Keep and Sell for USDC, quiet: under the gold Sell for the token on a token Purchase, or under Borrow on a USDC one.
- * The checkout records whichever she takes.
+ * A token checkout's choices: Sell for the token in gold where it is offered (one tap sells, then swaps; on devnet a
+ * simulation), Sell for USDC, then Keep. The checkout records whichever she takes.
  */
 function CheckoutChoices({
   checkout,
   price,
   expired,
-  borrow,
+  about,
+  borrowShown,
 }: {
   checkout: CheckoutBar;
   price: string;
   expired: boolean;
-  /** Borrow, quiet, where the gold action is the token sale and the Card may be borrowed against. */
-  borrow: React.ReactNode;
+  /** The Buyback Price's worth in the token, as "about 3,714 Punch". */
+  about: string | undefined;
+  /** Borrow stands above as the gold action. */
+  borrowShown: boolean;
 }) {
-  const { busy, intent } = checkout;
+  const { busy, intent, tokenSale, forToken } = checkout;
   const off = !checkout.canDecide || busy !== undefined;
-  const selling = busy === "selling" && intent !== "token";
+  const selling = busy === "selling";
   return (
     <>
       {checkout.notice ? (
@@ -318,28 +356,35 @@ function CheckoutChoices({
           Resume with wallet
         </Button>
       ) : null}
-      <p className="owned-checkout-note">{checkout.note}</p>
-      <div className={borrow ? "owned-quiet-row three" : "owned-quiet-row two"}>
-        <Button
-          size="compact"
-          className="owned-choice"
-          disabled={off}
-          pending={busy === "keeping"}
-          onClick={checkout.onKeep}
-        >
-          {busy === "keeping" ? "Keeping…" : "Keep"}
-        </Button>
-        <Button
-          size="compact"
-          className="owned-choice"
+      {tokenSale ? (
+        <SaleRow
+          gold
+          label={selling && intent === "token" ? "Selling your Card" : `Sell for ${tokenSale.symbol}`}
+          detail={tokenSale.about}
           disabled={off || expired}
-          pending={selling}
-          onClick={checkout.onSell}
-        >
-          {selling ? "Selling your Card" : `Sell for ${price}`}
-        </Button>
-        {borrow}
-      </div>
+          pending={selling && intent === "token"}
+          onClick={checkout.onSellForToken}
+        />
+      ) : null}
+      <SaleRow
+        gold={!forToken && !borrowShown}
+        label={selling && intent !== "token" ? "Selling your Card" : `Sell for ${price}`}
+        detail="USDC"
+        disabled={off || expired}
+        pending={selling && intent !== "token"}
+        onClick={checkout.onSell}
+      />
+      {!tokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
+      <Button
+        variant="quiet"
+        className="owned-keep"
+        disabled={off}
+        pending={busy === "keeping"}
+        onClick={checkout.onKeep}
+      >
+        {busy === "keeping" ? "Keeping\u2026" : "Keep"}
+      </Button>
+      {checkout.note ? <p className="owned-checkout-note">{checkout.note}</p> : null}
     </>
   );
 }

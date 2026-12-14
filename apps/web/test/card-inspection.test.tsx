@@ -45,6 +45,7 @@ it("keeps the delivered Card but stops offering money when its window closes", a
           reveal={{ ...reveal, buybackEndsAt: new Date(Date.now() + 1000) }}
           justRipped
           canAct
+          lending={{ borrow: true, ripAgain: true }}
           onBorrow={action}
           onSell={action}
           onKeep={action}
@@ -65,7 +66,15 @@ it("keeps the delivered Card but stops offering money when its window closes", a
 });
 it("offers keyboard inspection and zoom without activating a financial choice", async () => {
   await act(async () =>
-    root.render(<OwnedScreen reveal={reveal} canAct onBorrow={action} onSell={action} />),
+    root.render(
+      <OwnedScreen
+        reveal={reveal}
+        canAct
+        lending={{ borrow: true, ripAgain: true }}
+        onBorrow={action}
+        onSell={action}
+      />,
+    ),
   );
   expect(host.querySelector(".treasury .has-ring")).toBeTruthy();
   const zoom = host.querySelector<HTMLButtonElement>(
@@ -127,6 +136,7 @@ it("keeps the Card name, price and sale without offering zoom for missing art", 
       <OwnedScreen
         reveal={{ ...reveal, card: { ...reveal.card, imageUrl: "", rarity: "Unknown" } }}
         canAct
+        lending={{ borrow: true, ripAgain: true }}
         onSell={action}
       />,
     ),

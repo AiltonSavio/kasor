@@ -15,7 +15,6 @@ vi.mock("../src/components/rip3d/Rip3D", () => ({
     return <div className="rip3d" />;
   },
 }));
-vi.mock("../src/lib/useMarketPrices", () => ({ useMarketPrices: () => ({ prices: {}, stats: {} }) }));
 vi.mock("../src/lib/ripDetails", async (original) => ({
   ...(await original<typeof import("../src/lib/ripDetails")>()),
   fetchRipFacts: async () => [

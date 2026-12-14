@@ -1,13 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Pack } from "@/lib/packs";
+import { catalogueKeeper, readFreshCatalogue } from "@/server/catalogueStore";
 import { createCoinGecko } from "@/server/coingecko";
 import { createLimiter } from "@/server/limiter";
 import { createTokenPackApi } from "@/server/tokenPack/api";
+import { CATALOGUE_REFRESH_AGE_MS } from "@/server/tokenPack/eligibility";
 import { coinGeckoFake, MINTS, type Refusal } from "./support/coingeckoFake";
 
 // The three addresses the token screens read: a token by its mint, tokens by words, and the Packs for a token.
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
 
-function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number; fetch?: typeof fetch } = {}) {
+function api(
+  over: {
+    refuse?: Refusal;
+    keys?: boolean;
+    perMinute?: number;
+    fetch?: typeof fetch;
+    catalogue?: () => Promise<{ at: number; packs: Pack[] } | undefined>;
+  } = {},
+) {
   const fake = coinGeckoFake(over.refuse ? { pro: over.refuse } : {});
   const local = createLimiter({ windowMs: 60_000, max: over.perMinute ?? 30, now: () => RECORDED_AT });
   const handlers = createTokenPackApi({
@@ -21,7 +32,7 @@ function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number; fetch
               now: () => RECORDED_AT,
             }),
     routes: async () => ({ kind: "checked", at: RECORDED_AT, upTo: 0n, quotes: [] }),
-    catalogue: async () => ({ at: RECORDED_AT, packs: [] }),
+    catalogue: over.catalogue ?? (async () => ({ at: RECORDED_AT, packs: [] })),
     stock: async () => ({ stock: () => undefined, stale: () => undefined }),
     network: "devnet",
     now: () => RECORDED_AT,
@@ -32,6 +43,30 @@ function api(over: { refuse?: Refusal; keys?: boolean; perMinute?: number; fetch
 
 const get = (path: string, ip = "1.2.3.4") =>
   new Request(`http://localhost${path}`, { headers: { "x-forwarded-for": ip } });
+
+describe("GET /api/tokens/<mint>/ticker", () => {
+  it("answers mihao's name, ticker, picture, price and day's change, kept for a minute", async () => {
+    const res = await api().handlers.ticker(get(`/api/tokens/${MINTS.mihao}/ticker`), MINTS.mihao);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(await res.json()).toEqual({
+      mint: MINTS.mihao,
+      name: "ni hao cat",
+      symbol: "mihao",
+      image:
+        "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
+      priceUsd: 0.004950286033,
+      change24h: 2.443,
+    });
+  });
+
+  it("leaves the change out where only a pool quoting the token states one, and refuses an unknown mint", async () => {
+    const { handlers } = api();
+    expect(await (await handlers.ticker(get("/"), MINTS.sol)).json()).not.toHaveProperty("change24h");
+    expect((await handlers.ticker(get("/"), MINTS.unknown)).status).toBe(404);
+    expect((await handlers.ticker(get("/"), "FROG")).status).toBe(400);
+  });
+});
 
 describe("GET /api/tokens/<mint>", () => {
   it("answers mihao's identity, kept for a minute by any cache", async () => {
@@ -52,7 +87,7 @@ describe("GET /api/tokens/<mint>", () => {
     expect(await res.json()).toMatchObject({ code: "UNKNOWN_TOKEN" });
   });
 
-  it("lets Ana retry a known mint with a missing price, including on repeated searches and shared links", async () => {
+  it("tells Ana a known mint has no price and lets her retry, including on repeated searches and shared links", async () => {
     const { handlers } = api({
       fetch: async (url) =>
         String(url).includes("/simple/price")
@@ -66,8 +101,8 @@ describe("GET /api/tokens/<mint>", () => {
     ]) {
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({
-        code: "PRICES_UNAVAILABLE",
-        error: expect.stringMatching(/try again/i),
+        code: "NO_PRICE",
+        error: expect.stringMatching(/no price for this token.*try again/i),
       });
     }
   });
@@ -122,6 +157,38 @@ describe("GET /api/tokens/<mint>/packs", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toMatchObject({ token: { symbol: "mihao" }, packs: [], swapsLive: false });
+  });
+
+  // Reproduced on beta 2026-12-13: the first read after a quiet minute refused every Pack with "Pack stock needs a
+  // fresh check", because the stored list was rebuilt only after the answer.
+  describe("after the Pack list sat unread for over a minute", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const quiet = (build: () => Promise<Pack[]>) => {
+      vi.spyOn(Date, "now").mockReturnValue(RECORDED_AT);
+      const keeper = catalogueKeeper({
+        read: async () => ({ at: RECORDED_AT - 61_000, packs: [] }),
+        write: async () => undefined,
+      });
+      return api({
+        catalogue: () =>
+          readFreshCatalogue(keeper, build, () => undefined, { maxAgeMs: CATALOGUE_REFRESH_AGE_MS }),
+      }).handlers;
+    };
+
+    it("refreshes the list inside the request and answers without a problem", async () => {
+      const res = await quiet(async () => []).packs(get(`/api/tokens/${MINTS.usdc}/packs`), MINTS.usdc);
+      expect(res.status).toBe(200);
+      expect(await res.json()).not.toHaveProperty("problem");
+    });
+
+    it("says what the Player can do when the list really cannot be read", async () => {
+      const res = await quiet(async () => {
+        throw new Error("machine list unavailable");
+      }).packs(get(`/api/tokens/${MINTS.usdc}/packs`), MINTS.usdc);
+      const { problem } = await res.json();
+      expect(problem).toMatch(/reload/i);
+      expect(problem).not.toMatch(/fresh check/i);
+    });
   });
 
   it("answers 404 UNKNOWN_TOKEN for an unknown mint", async () => {

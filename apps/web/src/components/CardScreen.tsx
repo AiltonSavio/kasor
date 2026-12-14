@@ -11,6 +11,7 @@ import { buybackRead, cardInfoRead, cardLoanRead, knownCard } from "@/lib/data/c
 import type { Reveal } from "@/lib/flow";
 import { browserStore, soldRecord } from "@/lib/history";
 import { isJustRipped } from "@/lib/justRipped";
+import { lendingOn } from "@/lib/lendingOn";
 import { behind, type Landed } from "@/lib/loanModel/catchUp";
 import type { LoanRef } from "@/lib/loanRef";
 import { type Position, remembered } from "@/lib/pm/position";
@@ -31,6 +32,7 @@ import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { useCardCheckout } from "./tokens/CardCheckout";
+import { useCardOrigin } from "./tokens/useCardOrigin";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 
@@ -280,6 +282,12 @@ function CardForViewer({
     void load(true);
   });
 
+  const origin = useCardOrigin(
+    card,
+    query.get("session") ?? undefined,
+    loaded?.kind === "owned" ? loaded.reveal.buyback : undefined,
+  );
+
   const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
   useSettlePending(kept?.ref, kept?.position, (next) => {
     const loanNumber = kept?.ref.loanNumber;
@@ -339,9 +347,16 @@ function CardForViewer({
     lastTrade.current = trade;
   }, [trade, load]);
 
+  // One answer for the whole screen: the Borrow it draws and the ticket address it lets open.
+  const inCustody = loaded?.kind === "owned" && loaded.resume;
+  const lending = lendingOn({ loan: inCustody, from: origin.from });
+  const lendingKnown = inCustody || origin.settled;
+  const lendingRefused =
+    lendingKnown && (!lending.borrow || (query.get("tab") === "rip" && !lending.ripAgain));
   const rejectTicket =
     query.get("tab") === "seat" ||
-    (!restoring && (!viewer || (loaded && (loaded.kind !== "owned" || !loaded.borrowable))));
+    (!restoring &&
+      (!viewer || (loaded && (loaded.kind !== "owned" || !loaded.borrowable || lendingRefused))));
   useEffect(() => {
     if (trade && rejectTicket) router.replace(cardPath(card));
   }, [trade, rejectTicket, card, router]);
@@ -368,7 +383,7 @@ function CardForViewer({
             <Button href={CARDS}>Your Cards</Button>
           </div>
         </main>
-      ) : !loaded || (trade && rejectTicket) ? (
+      ) : !loaded || (trade && (rejectTicket || !lendingKnown)) ? (
         knownSale ? (
           <SoldSkeleton lines={knownSale.price === undefined ? 1 : 3} />
         ) : (
@@ -397,7 +412,8 @@ function CardForViewer({
           }}
           bets={<CardBetsWhenAny card={card} />}
           checkout={checkout.bar}
-          notOffered={checkout.borrowRefusal}
+          lending={lending}
+          origin={origin}
         />
       ) : loaded.kind === "sold" ? (
         <Suspense fallback={<SoldSkeleton lines={loaded.received === undefined ? 1 : 3} />}>

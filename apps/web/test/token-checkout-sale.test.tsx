@@ -191,7 +191,7 @@ it("on devnet makes the simulated Sell for the token gold, with its amount, and 
   withBonk();
   await reload();
   const gold = buttonNamed("Sell for BONK");
-  expect(gold?.textContent).toBe("Sell for BONKAbout 1,634,000 BONK, simulated");
+  expect(gold?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
   expect(gold?.className).toContain("primary");
   expect(buttonNamed("Sell for USDC")?.className).not.toContain("primary");
   expect(host.textContent).toContain("Selling is final. Devnet has no swaps: the sale pays USDC.");

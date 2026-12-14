@@ -18,7 +18,6 @@ import {
   NOTHING_PAID,
   nextInCategory,
   PackStillOpening,
-  type RipStage,
   refusalMessage,
   ripPack,
 } from "@/lib/flow";
@@ -26,10 +25,7 @@ import { browserStore } from "@/lib/history";
 import { openPackFromHome } from "@/lib/homeReturn";
 import { keepRipped } from "@/lib/keepRipped";
 import { readLastPack, rememberPack } from "@/lib/lastPack";
-import { packArtFor } from "@/lib/packArt";
-import { packFaceUrl } from "@/lib/packFace";
 import { chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
-import { isPaymentStage, type PackPayment } from "@/lib/packPayment";
 import { chosenPack, firstChoice } from "@/lib/packSelection";
 import type { Pack } from "@/lib/packs";
 import { runPageTransition } from "@/lib/pageTransition";
@@ -42,10 +38,8 @@ import { expectShare, rememberShare } from "@/lib/shareSpace";
 import { useGuide } from "./GuideProvider";
 import { PackDetailScreen } from "./PackDetailScreen";
 import { PackOrPumpScreen } from "./PackOrPumpScreen";
-import { PackPaymentModal } from "./PackPaymentModal";
 import { PackScreen } from "./PackScreen";
-import { type RipController, useRip } from "./RipProvider";
-import { preloadRip3D } from "./rip3d/Rip3D";
+import { useRip } from "./RipProvider";
 // The rip's layer is loaded on demand elsewhere; the screens that start a rip carry it, so a rip never waits for it.
 import "./RipOverlay";
 import { pressedPack } from "./pressedPack";
@@ -94,7 +88,6 @@ export function App({
   const [refusal, setRefusal] = useState<string>();
   const [offer, setOffer] = useState<Pack>();
   const [leaving, setLeaving] = useState(false);
-  const [payment, setPayment] = useState<PackPayment>();
   const [shareExpected, setShareExpected] = useState(false);
   useLayoutEffect(() => {
     setShareExpected(expectShare(browserStore(), wallet?.address));
@@ -233,14 +226,6 @@ export function App({
       openConnect();
       return false;
     }
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      void preloadRip3D().catch(() => undefined);
-      void packFaceUrl(
-        packArtFor({ ...chosen, category: chosen.category.label }),
-        chosen.price,
-        chosen.category.label,
-      ).catch(() => undefined);
-    }
     const run = ++ripRun.current;
     tokenPay.forget();
     setError(undefined);
@@ -250,41 +235,23 @@ export function App({
     ripTimingStart();
     setLeaving(true);
     await new Promise((resolve) => setTimeout(resolve, 260));
-    const from = pressedPack();
-    const started: { rip?: RipController } = {};
-    const ripFrom = (stage: RipStage): RipController => {
-      if (!started.rip) {
-        started.rip = ripper.begin(chosen, { walletName: wallet.name, from, stage });
-        setPayment(undefined);
-      }
-      return started.rip;
-    };
-    setPayment({ stage: "reserving" });
+    // The payment is taken behind the rip's dialog on this screen; the scene opens once it is confirmed.
+    const rip = ripper.begin(chosen, { walletName: wallet.name, from: pressedPack() });
     setLeaving(false);
     refreshPurchases(wallet.address);
-    const refuse = (message: string) => {
-      if (started.rip) started.rip.fail();
-      else setPayment({ stage: "reserving", failed: message });
-    };
+    const refuse = (message: string) => rip.fail(message);
     try {
-      const reveal = await ripPack(
-        wallet,
-        chosen,
-        (stage) => (isPaymentStage(stage) ? setPayment({ stage }) : ripFrom(stage).setStage(stage)),
-        {
-          onCard: (card) => {
-            ripFrom("opening").expect(card);
-            router.prefetch(cardPath(card.address));
-          },
+      const reveal = await ripPack(wallet, chosen, rip.setStage, {
+        onCard: (card) => {
+          rip.expect(card);
+          router.prefetch(cardPath(card.address));
         },
-      );
+      });
       if (walletNow.current !== wallet.address) {
-        started.rip?.fail();
-        setPayment(undefined);
+        rip.fail();
         return false;
       }
       keepRipped(reveal, wallet.address);
-      const rip = ripFrom("pricing");
       rip.deliver(reveal, () => router.push(cardPath(reveal.card.address)));
       return true;
     } catch (e) {
@@ -352,14 +319,6 @@ export function App({
     ) : undefined,
   };
 
-  const paymentModal = (
-    <PackPaymentModal
-      payment={payment}
-      walletName={wallet?.name ?? ""}
-      onClose={() => setPayment(undefined)}
-    />
-  );
-
   const takeOffer = offer
     ? {
         pack: offer,
@@ -390,7 +349,6 @@ export function App({
     return (
       <>
         {tokenPay.sheet}
-        {paymentModal}
         <PackOrPumpScreen
           code={shownCode ?? ""}
           pack={pack}
@@ -415,7 +373,6 @@ export function App({
     return (
       <>
         {tokenPay.sheet}
-        {paymentModal}
         <PackDetailScreen
           code={initialPackCode}
           pack={named}
@@ -433,7 +390,6 @@ export function App({
   return (
     <>
       {tokenPay.sheet}
-      {paymentModal}
       <PackScreen
         packs={shown}
         total={packs?.length ?? 0}

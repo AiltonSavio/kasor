@@ -6,6 +6,7 @@ import { TOKEN_CHECKOUT_FIXTURES } from "@/app/dev/token-checkout/fixtures";
 import { MintStore } from "@/components/tokens/MintStore";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { AppWallet } from "@/lib/wallet/types";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
@@ -15,6 +16,7 @@ if (!pack) throw new Error("The payment fixture needs a Pack");
 const { code } = pack;
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const id = "b".repeat(32);
+const LOGO = "/dev/token-logos/square.png";
 const sign = vi.fn(async (transaction: Uint8Array) => transaction);
 // Ben's wallet from the token-pay fixtures: his verdicts answer the token sheet's read.
 const ben = {
@@ -27,6 +29,10 @@ let wallet: typeof ben | undefined;
 let balance: bigint;
 let balanceRead: Promise<void>;
 let eligibility: { state: "available" | "limited" | "unavailable"; reason: string };
+/** What the server says about swaps: devnet has none, so a short wallet gets no token sheet. */
+let swapsLive: boolean;
+/** How many times the token's Pack report was read. */
+let reportReads: number;
 let stored: PublicSessionView | undefined;
 let opens: unknown[];
 let unexpected: string[];
@@ -64,6 +70,11 @@ vi.mock("@/lib/chain", async (original) => ({
     await balanceRead;
     return balance;
   },
+}));
+// A failed balance read fails at once: the retries' seconds of waiting are not what these tests are about.
+vi.mock("@/lib/rpcRetry", async (original) => ({
+  ...(await original<typeof import("@/lib/rpcRetry")>()),
+  withRetries: <T,>(read: () => Promise<T>) => read(),
 }));
 vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
@@ -116,6 +127,8 @@ beforeEach(() => {
   balance = 40_000_000n;
   balanceRead = Promise.resolve();
   eligibility = { state: "available", reason: "" };
+  swapsLive = true;
+  reportReads = 0;
   stored = undefined;
   opens = [];
   unexpected = [];
@@ -123,15 +136,24 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url === "/api/packs") return Response.json({ packs: [pack] });
     if (url === `/api/tokens/${mint}`)
-      return Response.json({ mint, network: "mainnet", symbol: "BONK", name: "Bonk", decimals: 5 });
+      return Response.json({
+        mint,
+        network: "mainnet",
+        symbol: "BONK",
+        name: "Bonk",
+        decimals: 5,
+        image: LOGO,
+      });
     if (url.startsWith("/api/checkout/pages?")) return new Response(null, { status: 404 });
-    if (url === `/api/tokens/${mint}/packs`)
+    if (url === `/api/tokens/${mint}/packs`) {
+      reportReads++;
       return Response.json({
         token: { mint, symbol: "BONK", name: "Bonk" },
         checkedAt: Date.now(),
-        swapsLive: true,
+        swapsLive,
         packs: [{ ...pack, franchise: pack.category.label, eligibility }],
       });
+    }
     if (url.startsWith("/api/tokens/verdicts?")) return Response.json(BEN_REPORT);
     if (url === "/api/checkout/sessions" && init?.method === "POST") {
       opens.push(JSON.parse(String(init.body)));
@@ -175,17 +197,18 @@ it("opens one checkout on the first Rip, keeps the path and reuses it after a fa
     throw new Error("Pack payment failed.");
   };
   await mount();
-  await wait(() => !!host.querySelector(".selected .pack-face svg path"));
-  const sealPath = host.querySelector(".selected .pack-face svg path")?.getAttribute("d");
+  await wait(() => !!host.querySelector(".selected .pack-face svg image"));
+  expect(host.querySelector(".selected .pack-face svg image")?.getAttribute("href")).toBe(LOGO);
   await click("Rip · $");
   await wait(() => host.textContent.includes("Pack payment failed."));
   expect(opens).toEqual([{ wallet: ben.address, destination: mint, source: "direct" }]);
   expect(window.location.pathname).toBe("/");
   expect(new URLSearchParams(window.location.search).get("session")).toBe(id);
   expect(new URLSearchParams(window.location.search).get("pack")).toBe(code);
+  // The opening scene prints the same mark: the logo in the medallion, the plain seal if it cannot be drawn.
   expect(begin).toHaveBeenCalledWith(
     expect.objectContaining({ code }),
-    expect.objectContaining({ sealPath }),
+    expect.objectContaining({ sealImage: LOGO, sealPath: NEUTRAL_SEAL }),
   );
   expect(sign).toHaveBeenCalledOnce();
   await click("Rip · $");
@@ -345,4 +368,52 @@ it("says beside Rip when a large pull can't be swapped into the token", async ()
   eligibility = { state: "limited", reason: "A pull that sells for over $500 can't be swapped into BONK." };
   await mount();
   await wait(() => host.textContent.includes("can't be swapped into BONK"));
+});
+
+it("reads the shortfall on Rip when short of USDC with no swaps, and starts nothing", async () => {
+  swapsLive = false;
+  balance = 10_000_000n;
+  await mount();
+  const short = () =>
+    [...host.querySelectorAll<HTMLButtonElement>("button.rip")].find((b) => b.textContent.includes("more"));
+  await wait(() => !!short());
+  expect(short()?.textContent).toBe(`Need $${pack.price - 10} more`);
+  expect(short()?.disabled).toBe(true);
+  expect(host.textContent).toContain("Your balance is $10.");
+  await act(async () => short()?.click());
+  expect(opens).toEqual([]);
+  expect(begin).not.toHaveBeenCalled();
+  expect(tokenSheet).not.toHaveBeenCalled();
+});
+
+it("asks the server again when Rip meets a refusal, and rips once the refusal has cleared", async () => {
+  eligibility = { state: "unavailable", reason: "Kasor can't read the Packs' stock right now." };
+  await mount();
+  await wait(() => reportReads === 1);
+  eligibility = { state: "available", reason: "" };
+  await click("Rip · $");
+  await wait(() => opens.length === 1);
+  expect(host.textContent).not.toContain("can't read the Packs' stock");
+});
+
+it("shows a refusal that remains after asking again, without asking a third time", async () => {
+  eligibility = { state: "unavailable", reason: "Kasor can't read the Packs' stock right now." };
+  await mount();
+  await wait(() => reportReads === 1);
+  await click("Rip · $");
+  await wait(() => host.textContent.includes("can't read the Packs' stock"));
+  expect(reportReads).toBe(2);
+  expect(opens).toEqual([]);
+});
+
+it("reads an unread balance again on Rip, says so while it stays unread, and opens nothing until it is read", async () => {
+  balanceRead = Promise.reject(new Error("RPC down"));
+  balanceRead.catch(() => undefined);
+  await mount();
+  await click("Rip · $");
+  await wait(() => host.textContent.includes("can't read your USDC balance"));
+  expect(opens).toEqual([]);
+  balanceRead = Promise.resolve();
+  await click("Rip · $");
+  await wait(() => opens.length === 1);
 });

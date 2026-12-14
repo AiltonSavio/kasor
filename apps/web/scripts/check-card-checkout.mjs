@@ -1,6 +1,7 @@
-// The Card's screen with a token checkout in its address (fixtures only): the gold Sell for the token, the quiet Keep
-// and Sell for USDC, and the swap sheet at
-// 360x640, 390x844 and 1440x900. `ui-baseline` holds the two phone sizes as pictures; this checks all three by layout.
+// The Card's screen with a token checkout in its address (fixtures only): its choices as Ailton's pick C lays them out
+// (Sell for the token in gold with its amount, Sell for USDC under it, Keep as words), devnet's simulated Sell for the
+// token, and the swap sheets at 360x640, 390x844 and 1440x900. `ui-baseline` holds the two phone sizes as pictures;
+// this checks all three by layout.
 // BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-card-checkout.mjs
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -10,12 +11,7 @@ const base = process.env.BASE_URL ?? "http://localhost:3111";
 const shots = process.env.SHOT_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
 
-const QUIET = ["Keep", "Sell for $31"];
-/** The pinned bar's gold buttons: their words, and whether they fit the window. */
-const goldIn = `[...document.querySelectorAll(".action-bar .btn.primary")].map((b) => {
-  const r = b.getBoundingClientRect();
-  return { text: b.innerText.replace(/\\s+/g, " ").trim(), top: r.top, bottom: r.bottom, disabled: b.disabled };
-})`;
+const CHOICES = ["Sell for BONK", "Sell for $31.00", "Keep"];
 const SIZES = [
   [360, 640],
   [390, 844],
@@ -24,9 +20,9 @@ const SIZES = [
 
 /** Each choice's box and look, and whether it is a gold (primary) button. */
 const choicesIn = (labels) => `(() => {
-  const all = [...document.querySelectorAll(".action-bar button")];
+  const all = [...document.querySelectorAll(".owned-sale button")];
   return ${JSON.stringify(labels)}.map((label) => {
-    const b = all.find((x) => x.textContent.trim() === label);
+    const b = all.find((x) => (x.querySelector(".sale-row-label") ?? x).textContent.trim() === label);
     if (!b) return { label, missing: true };
     const r = b.getBoundingClientRect();
     const s = getComputedStyle(b);
@@ -64,52 +60,68 @@ try {
     const noSideScroll = async (name) =>
       check(await tab.js("document.documentElement.scrollWidth <= innerWidth"), `${at} ${name} no sideways scroll`);
 
-    await open("card-checkout-choose", "document.querySelector('.action-bar')");
-    const gold = await tab.js(goldIn);
+    await open("card-checkout-choose", "document.querySelector('.owned-sale button')");
+    const three = await tab.js(choicesIn(CHOICES));
     check(
-      gold.length === 1 && gold[0].text === "Sell for BONK About 1,634,000 BONK" && !gold[0].disabled,
-      `${at} choose: the one gold action is Sell for BONK with its amount (${JSON.stringify(gold.map((g) => g.text))})`,
-    );
-    const quiet = await tab.js(choicesIn(QUIET));
-    check(
-      quiet.every((b) => !b.missing && !b.disabled && !b.gold) &&
-        new Set(quiet.map((b) => `${b.background}|${b.color}|${b.font}|${b.height}`)).size === 1,
-      `${at} choose: Keep and Sell for $31 are offered, quiet and alike`,
+      three[0].gold && !three[1].gold && !three[2].gold,
+      `${at} choose: Sell for the token is the one gold choice`,
     );
     check(
-      [...quiet, ...gold].every((b) => b.top >= 0 && b.bottom <= height),
-      `${at} choose: every choice is on screen without scrolling`,
+      three[0].bottom <= three[1].top && three[1].bottom <= three[2].top,
+      `${at} choose: Sell for the token, then Sell for USDC, then Keep`,
+    );
+    check(
+      Math.abs(three[0].left - three[1].left) < 1 && Math.abs(three[0].right - three[1].right) < 1,
+      `${at} choose: the two sales are rows of one width`,
+    );
+    // The choices stand in the page (C), not in a pinned bar: above the tab bar, the gold one at every size and all
+    // three from 390x844 up; a 360x640 phone scrolls once to Sell for USDC and Keep.
+    const floor = await tab.js(
+      `innerHeight - ((() => { const t = document.querySelector("nav.tabbar"); return t && getComputedStyle(t).display !== "none" ? t.getBoundingClientRect().height : 0; })())`,
+    );
+    const shown = (b) => b.top >= 0 && b.bottom <= floor;
+    check(
+      height < 700 ? shown(three[0]) : three.every(shown),
+      `${at} choose: ${height < 700 ? "the gold choice is" : "every choice is"} above the tab bar without scrolling`,
     );
     check(
       await tab.js(
-        `document.querySelector(".owned-checkout-note")?.textContent === "Selling is final. Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC."`,
+        `document.querySelector(".owned-checkout-note")?.textContent === "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC." && !document.body.innerText.includes("Selling is final")`,
       ),
-      `${at} choose: what a sale means stands under the choices`,
+      `${at} choose: what a swap means stands under the choices, with no word that selling is final`,
     );
     await noSideScroll("choose");
 
-    await open("card-checkout-choose-devnet", "document.querySelector('.action-bar')");
-    const devnet = await tab.js(goldIn);
     check(
-      devnet.length === 1 && devnet[0].text === "Sell for BONK About 1,634,000 BONK, simulated",
+      (await tab.js(`document.querySelector(".owned-sale .sale-row.primary")?.innerText.replace(/\\s+/g, " ").trim()`)) ===
+        "Sell for BONK about 1,634,123 BONK",
+      `${at} choose: the gold Sell for BONK carries its amount`,
+    );
+
+    await open("card-checkout-choose-devnet", "document.querySelector('.owned-sale button')");
+    check(
+      (await tab.js(`document.querySelector(".owned-sale .sale-row.primary")?.innerText.replace(/\\s+/g, " ").trim()`)) ===
+        "Sell for BONK about 1,634,123 BONK, simulated",
       `${at} devnet: the gold Sell for BONK is marked simulated`,
     );
     await noSideScroll("devnet");
 
-    for (const name of ["card-checkout-choose-usdc", "card-checkout-choose-no-route"]) {
-      await open(name, "document.querySelector('.action-bar')");
-      const choices = await tab.js(choicesIn(QUIET));
-      check(
-        choices.every((b) => !b.missing && !b.gold) &&
-          !(await tab.js(`document.querySelector(".action-bar").innerText.includes("Sell for BONK")`)),
-        `${at} ${name}: Keep and Sell for $31, neither gold, no token sale`,
-      );
-    }
+    await open("card-checkout-choose-no-route", "document.querySelector('.owned-sale button')");
+    const noRoute = await tab.js(choicesIn(CHOICES));
+    check(
+      noRoute[0].missing && !noRoute[1].missing && !noRoute[1].gold && !noRoute[2].missing,
+      `${at} no route: Sell for USDC and Keep, neither gold, no token sale`,
+    );
 
-    await open("card-checkout-selling", "document.querySelector('.action-bar')");
+    await open("card-checkout-choose-usdc", "document.querySelector('.owned-sale button')");
+    const two = await tab.js(choicesIn(CHOICES));
+    check(two[0].missing && !two[1].missing && !two[2].missing, `${at} USDC checkout: Sell and Keep, no swap`);
+    check(two[1].gold, `${at} USDC checkout: Sell for USDC is the gold choice`);
+
+    await open("card-checkout-selling", "document.querySelector('.owned-sale button')");
     check(
       await tab.js(
-        `[...document.querySelectorAll(".action-bar button")].every((b) => b.disabled || b.getAttribute("aria-busy") === "true") && document.body.innerText.includes("Selling your Card")`,
+        `[...document.querySelectorAll(".owned-sale .btn")].every((b) => b.disabled || b.getAttribute("aria-busy") === "true") && document.body.innerText.includes("Selling your Card")`,
       ),
       `${at} selling: nothing else can be pressed while the sale is checked`,
     );
@@ -119,7 +131,7 @@ try {
       ["card-checkout-sold-no-quote", ["The quote expired. Your USDC is still in your wallet.", "Get a quote into BONK", "Keep USDC"]],
       ["card-checkout-sold-short", ["less than the 1,800,000 BONK shown", "At least", "Swap into BONK", "Keep USDC"]],
       ["card-checkout-sold-not-landed", ["The swap did not go through. Your USDC is still in your wallet.", "Get a quote into BONK"]],
-      ["card-checkout-sold-devnet", ["About 1,634,000 BONK", "Simulated at CoinGecko's price", "no BONK was delivered", "Done"]],
+      ["card-checkout-sold-devnet", ["About 1,634,123 BONK", "Simulated at CoinGecko's price", "no BONK was delivered", "Done"]],
       ["card-checkout-done", ["Pack paid", "Card sold", "Swapped", "Done"]],
     ]) {
       await open(name, "document.querySelector('dialog[open]')");
@@ -136,9 +148,15 @@ try {
       );
     }
 
-    await open("card-checkout-kept", "document.querySelector('.action-bar')");
-    const kept = await tab.js(choicesIn(QUIET));
-    check(kept[0].missing && !kept[1].missing, `${at} kept: the Card's own Sell, no checkout choices`);
+    await open("card-checkout-kept", "document.querySelector('.owned-sale button')");
+    const kept = await tab.js(choicesIn(CHOICES));
+    check(kept[0].missing && kept[2].missing && !kept[1].missing, `${at} kept: the Card's own Sell, no checkout choices`);
+    check(
+      await tab.js(
+        `Boolean(document.querySelector('a.owned-origin[href^="/tokens/"]')) && document.body.innerText.includes("Worth about 1,634,123 BONK")`,
+      ),
+      `${at} kept: the Card links back to Packs for BONK and says its worth in BONK`,
+    );
   }
 } finally {
   browser.stop();

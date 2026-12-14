@@ -1,16 +1,6 @@
+import { tokenAmount } from "../tokenAmount";
 import type { PackEligibility } from "../tokenPack/token";
-import { formatTokenAmount } from "../tokenPay";
 import type { JourneyScreen } from "./tokenJourney";
-
-/** A token amount: whole from 1,000 up ("1,634,000 BONK"), else to its first figures. */
-export function tokenAmount(units: bigint, decimals: number, symbol: string): string {
-  const one = 10n ** BigInt(decimals);
-  const shown =
-    units >= 1000n * one
-      ? (units / one).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-      : formatTokenAmount(units, decimals, "down");
-  return `${shown} ${symbol}`;
-}
 
 /** Which Sell she pressed: the sale's USDC kept, or swapped into the token her Purchase came from. */
 export type SellFor = "usdc" | "token";
@@ -69,14 +59,16 @@ export function swapRouteLive(
   );
 }
 
-/** The words for a sale beside its choices, for a Purchase from `destination` (null: USDC). */
-export function saleNote(destination: string | null | undefined, sale: TokenSaleOffer | undefined): string {
-  if (destination == null) return "Selling is final. You keep the USDC.";
+/** What a sale into the token means, for a Purchase from `destination`; none for a USDC Purchase (null). */
+export function saleNote(
+  destination: string | null | undefined,
+  sale: TokenSaleOffer | undefined,
+): string | undefined {
+  if (destination == null) return undefined;
   if (sale?.simulated)
-    return `Selling is final. Devnet has no swaps: the sale pays USDC. On mainnet it is swapped into ${sale.symbol}.`;
-  if (sale)
-    return "Selling is final. Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.";
-  return "Selling is final. No swap into this token is available right now. You keep the USDC.";
+    return `Devnet has no swaps: the sale pays USDC. On mainnet it is swapped into ${sale.symbol}.`;
+  if (sale) return "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.";
+  return "No swap into this token is available right now. You keep the USDC.";
 }
 
 /** "About 1,634,000 BONK": a worth CoinGecko priced, or undefined when it has no price. */
@@ -107,7 +99,7 @@ export const simulatedDelivery = (symbol: string, usdc: string) =>
 
 /** The amount under the gold Sell for the token: "About 1,634,000 BONK", marked on devnet as simulated. */
 export function saleAbout(sale: TokenSaleOffer): string {
-  const about = `About ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
+  const about = `about ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
   return sale.simulated ? `${about}, simulated` : about;
 }
 

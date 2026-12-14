@@ -4,7 +4,13 @@ import {
   MPL_CORE_PROGRAM_ADDRESS,
   TOKEN_METADATA_PROGRAM_ADDRESS,
 } from "@kasor/sdk";
-import type { DepositQuote, PublicSessionView, SessionState, WindowSession } from "@/lib/checkout/session";
+import type {
+  CardOrigin,
+  DepositQuote,
+  PublicSessionView,
+  SessionState,
+  WindowSession,
+} from "@/lib/checkout/session";
 import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
 import { SwapRefused } from "@/lib/tokenSwap";
@@ -84,6 +90,8 @@ export type CheckoutDeps = {
   now: () => number;
   newId: () => string;
   purchaseOf: (purchaseId: string) => Promise<CheckoutPurchase | undefined>;
+  /** The newest Purchase that delivered this Card, if Kasor sold one. */
+  purchaseWithCard: (card: string) => Promise<string | undefined>;
   readSale: (signature: string) => Promise<SaleRead | undefined>;
   readSwap: (
     signature: string,
@@ -144,6 +152,9 @@ const WAITING_FOR_MS = 30 * 86_400_000;
 const CLOCK_SLACK_SECS = 120;
 /** Programs that include the Card address in their accounts. */
 const CARD_PROGRAMS: readonly string[] = [MPL_CORE_PROGRAM_ADDRESS, TOKEN_METADATA_PROGRAM_ADDRESS];
+
+/** One Card's checkout, read by anyone: `GET /api/checkout/cards/<card>`. */
+export const CARD_ORIGIN_PATH = /^\/api\/checkout\/cards\/([^/]+)$/;
 
 const json = (status: number, body: unknown) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -624,6 +635,20 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const loaded = await load(s.id);
     if (!loaded) throw new Error(`checkout session ${s.id} is gone after a write`);
     return json(201, { session: viewOf(loaded), secret });
+  }
+
+  /**
+   * The checkout a Card was bought through, for anyone viewing it, from its newest Purchase: a Card sold back and pulled
+   * again elsewhere has the newer Purchase's. Null from Kasor's own Packs; `token` null from a USDC checkout.
+   */
+  async function cardOrigin(card: string): Promise<Response> {
+    if (!WALLET.test(card)) return refuse(refusal(400, "BAD_CARD", "That is not a Card's address."));
+    const purchase = await deps.purchaseWithCard(card);
+    const s = purchase ? store.publicOfPurchase(purchase) : undefined;
+    const origin: CardOrigin | null = s
+      ? { card, session: s.id, token: s.depositToken, page: s.page?.id ?? null }
+      : null;
+    return json(200, { origin });
   }
 
   /** A wallet's own checkouts that hold a paid Pack and wait for a step: the way back on another device. */
@@ -1121,6 +1146,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           limited(readLimit, request) ??
           json(200, { mostOpened: await rankings.get(deps.network, mostOpened) })
         );
+      }
+      const card = CARD_ORIGIN_PATH.exec(new URL(request.url).pathname)?.[1];
+      if (card !== undefined) {
+        if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));
+        return limited(readLimit, request) ?? cardOrigin(card);
       }
       if (parts[0] === "api" && parts[1] === "checkout" && parts[2] === "rips" && parts.length === 3) {
         if (request.method !== "GET") return refuse(refusal(405, "METHOD", "Use GET."));

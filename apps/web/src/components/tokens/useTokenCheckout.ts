@@ -21,7 +21,9 @@ import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
 import { PackStillOpening, type Reveal, ripPack } from "@/lib/flow";
 import { keepRipped } from "@/lib/keepRipped";
 import type { Pack } from "@/lib/packs";
+import { ripAction, shortHint } from "@/lib/ripAction";
 import { packTerms } from "@/lib/ripAgain";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
 import { useRip } from "../RipProvider";
@@ -30,11 +32,12 @@ import { useWallet } from "../WalletContext";
 import type { TokenCheckoutProps, TokenMoves } from "./TokenCheckoutView";
 import { NO_SECRET, SWAPS, useCheckoutChoices } from "./useCheckoutChoices";
 import { usePouch } from "./usePouch";
-import { useTokenSeal } from "./useTokenSeal";
 
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
 const CHECKING_SWAP = "Checking your last swap. No new payment is needed yet.";
+const BALANCE_UNREAD =
+  "Kasor can't read your USDC balance right now. Check your connection, then tap Rip again.";
 const NOT_OFFERED =
   "This Pack can't be bought for this token right now. Pick another from the token's Packs.";
 
@@ -49,7 +52,7 @@ export type CheckoutPlace = {
   /** The pack the tear starts from, on a page that draws one. */
   from?: () => HTMLElement | undefined;
   /** The carousel's own art, so the tear plays with the pouch and seal on screen. */
-  art?: { sealPath?: string; pouchArt?: string };
+  art?: { sealPath?: string; sealImage?: string; pouchArt?: string };
 };
 
 /**
@@ -75,9 +78,9 @@ export function useTokenCheckout({
 }) {
   const data = useQueryClient();
   const ripper = useRip();
-  const { wallet, openConnect } = useWallet();
+  const { wallet, openConnect, starterOnItsWay, starterRefusal } = useWallet();
   const packList = usePackList(undefined, { live: true });
-  const { balance } = useUsdcBalance(wallet?.address);
+  const { balance, failed: balanceFailed } = useUsdcBalance(wallet?.address);
   const hydrated = useSyncExternalStore(
     neverChanges,
     () => true,
@@ -87,6 +90,10 @@ export function useTokenCheckout({
   const [stillOpening, setStillOpening] = useState(false);
   /** A Rip tapped before the token's Pack check came in: it runs once the check is in. */
   const [queued, setQueued] = useState(false);
+  /** A Rip met a refusal or an unread balance, and is reading it again before it answers. */
+  const [rechecking, setRechecking] = useState(false);
+  /** What the last Rip read again: a second Rip on the same answer shows it instead of reading a third time. */
+  const askedAgain = useRef<"report" | "balance">(undefined);
   /** A rip runs on this page: its own landing moves on, not the resume of a settling checkout. */
   const ripping = useRef(false);
   /** A Rip was tried on this page, whatever came of it. */
@@ -128,9 +135,12 @@ export function useTokenCheckout({
 
   const { routeMismatch } = after;
   // A page that draws the pack itself hands its art over: the tear plays with the pouch and seal already on screen.
-  const seal = useTokenSeal(automatic && !place.art ? identity?.image : undefined);
+  // A creator's design keeps Kasor's seal, as the token's page does.
+  const tokenMark = automatic && !place.art && !community;
+  const seal = tokenSeal(tokenMark ? identity?.image : undefined);
   const ownPouch = usePouch(place.art ? undefined : pack, community?.page.draft);
-  const sealPath = place.art ? place.art.sealPath : automatic ? seal.path : undefined;
+  const sealPath = place.art ? place.art.sealPath : tokenMark ? seal.path : undefined;
+  const sealImage = place.art ? place.art.sealImage : seal.image;
   const pouchArt = place.art ? place.art.pouchArt : ownPouch;
   /** Her checkout, opened the first time she pays: its secret stays on this device. */
   const opened = async (address: string): Promise<PublicSessionView> => {
@@ -215,6 +225,8 @@ export function useTokenCheckout({
     const rip = ripper.begin(pack, {
       pouchArt,
       sealPath,
+      sealImage,
+      destination: destinationOf(mint) ?? undefined,
       walletName: checkedWallet.name,
       from: place.from?.(),
       // A surface that lands sends the Card to its own screen with the checkout; the checkout page draws it itself.
@@ -357,19 +369,59 @@ export function useTokenCheckout({
           ? { kind: "loading" }
           : step;
 
-  // Whether she is short of USDC decides between the token sheet and paying: a Rip waits for both reads.
-  const notReady = screen.kind === "loading" || (swapsLive && balance === undefined);
+  // Short of USDC, a Rip opens the token sheet where swaps run and this checkout may take the token; elsewhere the
+  // button says what she is short by and starts nothing. The old home's rule.
+  const action = ripAction({
+    price: pack?.price,
+    hasWallet: !!wallet,
+    balance,
+    leaving: false,
+    starterOnItsWay,
+    // Until the token's report says otherwise, a mainnet Rip may still offer the sheet: it says Rip meanwhile.
+    swaps: SWAPS && token.data?.swapsLive !== false && !(automatic && destinationOf(mint) === null),
+  });
+  // Whether she is short of USDC decides what a Rip does: it waits for her balance (a failed read is retried by the
+  // payment's own check) and for the token's Pack check.
+  const notReady =
+    screen.kind === "loading" || rechecking || (!!wallet && balance === undefined && !balanceFailed);
+  // A refusal from the token's Pack check may have cleared since it was read: a Rip asks again before showing it.
+  const mayClear = step.kind === "pay" && !soldOut && !mismatched && mint !== WSOL_MINT;
+
+  /** Reads `what` again and runs the Rip once it is back; false when this Rip already did, so it answers instead. */
+  const askAgain = (what: "report" | "balance", read: () => Promise<unknown>) => {
+    if (askedAgain.current === what) {
+      askedAgain.current = undefined;
+      return false;
+    }
+    askedAgain.current = what;
+    setRechecking(true);
+    void read().finally(() => {
+      setRechecking(false);
+      setQueued(true);
+    });
+    return true;
+  };
 
   /** The token page's Rip: Connect without a wallet, the token sheet when short of USDC with swaps live, else pay. */
   const rip = () => {
-    if (busy || !pack) return;
-    if (screen.kind === "failed") return setNotice(screen.message);
+    if (busy || rechecking || !pack) return;
+    if (screen.kind === "failed") {
+      if (mayClear && askAgain("report", () => token.refetch())) return;
+      askedAgain.current = undefined;
+      return setNotice(screen.message);
+    }
     if (!wallet) return openConnect();
     if (inputPending) return setNotice(CHECKING_SWAP);
     if (notReady) return setQueued(true);
-    const due = packTerms(pack).price;
-    const short = balance !== undefined && balance < due;
-    if (short && swapsLive && !(automatic && destinationOf(mint) === null)) return on.payWithToken();
+    // Her balance could not be read: read it again, and if it still can't be, say so rather than open a checkout.
+    if (balance === undefined) {
+      if (askAgain("balance", () => data.refetchQueries({ queryKey: usdcRead(wallet.address).queryKey })))
+        return;
+      return setNotice(BALANCE_UNREAD);
+    }
+    askedAgain.current = undefined;
+    if (action.offer) return on.payWithToken();
+    if (action.note) return;
     void ripNow();
   };
 
@@ -385,7 +437,7 @@ export function useTokenCheckout({
     automatic,
     code,
     sealPath,
-    sealImage: seal.image,
+    sealImage,
     pouchArt,
     mint,
     token: identity,
@@ -423,7 +475,16 @@ export function useTokenCheckout({
     notice,
     busy,
     /** A Rip is being checked or waits for the Pack check: the button shows it is working. */
-    pending: busy === "checking" || queued,
+    pending: busy === "checking" || queued || rechecking,
+    /** The Rip button's words, and why it is off: short of USDC with no token sheet, or starter funds on their way. */
+    ripButton: {
+      label: action.label,
+      disabled: !!action.note && !action.offer,
+      hint:
+        action.note === "short" && !action.offer && pack
+          ? shortHint({ price: pack.price, balance, starterRefusal })
+          : undefined,
+    },
 
     rip,
     /** What the token page does with this checkout, given whether another tab holds it. */

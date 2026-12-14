@@ -11,7 +11,6 @@ import {
   saleNote,
   simulatedDelivery,
   type TokenSaleOffer,
-  tokenAmount,
 } from "@/lib/checkout/sellFor";
 import type { CheckoutCard, DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen, SaleReceipt } from "@/lib/checkout/tokenJourney";
@@ -21,6 +20,7 @@ import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, formatExact, formatUsdc } from "@/lib/money";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardPath, tokenPath } from "@/lib/routes";
+import { tokenAmount } from "@/lib/tokenAmount";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { PackEligibility, TokenIdentity } from "@/lib/tokenPack/token";
 import { Button } from "../Button";
@@ -422,7 +422,9 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
             </Button>
           ) : screen.canDecide ? (
             <>
-              <p className="tc-note">{saleNote(destinationOf(mint), props.tokenSale)}</p>
+              <p className="tc-note">
+                Selling is final. {saleNote(destinationOf(mint), props.tokenSale) ?? "You keep the USDC."}
+              </p>
               {props.tokenSale ? (
                 <Button
                   variant="primary"

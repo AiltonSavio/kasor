@@ -73,6 +73,8 @@
   font: italic 36px / 1.08 var(--font-display);
   overflow-wrap: anywhere;
   display: block;
+  /* An italic's last letter leans past its box: room so "Otter" keeps its r. */
+  padding-inline: 0.12em;
 }
 .inspection .owned-head .title-medium {
   font-size: 28px;
@@ -369,14 +371,10 @@
   .held-inspection .card-page-body {
     gap: 26px;
   }
-  .held-intro,
-  .inspection .owned-head {
+  .held-intro {
     text-align: left;
     justify-items: start;
     gap: 10px;
-  }
-  .inspection .owned-head .card-title {
-    text-align: left;
   }
   .held-intro h1 {
     font-size: 46px;

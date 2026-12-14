@@ -264,11 +264,17 @@ lacks a usable price or decimals. The three share one limit of 30 requests per m
 instances through `sharedLimiter`. The browser preserves the exact case of pasted mints, retries a cold catalogue
 and stops showing eligible rows on the older verdict screen when checks expire or a refresh fails.
 
+A Pack list older than `CATALOGUE_REFRESH_AGE_MS` (50 s) is rebuilt inside the request before a token's Packs are judged on
+it (`freshCatalogue`, `readFreshCatalogue` in `src/server/catalogueStore.ts`): the visitor handed the rebuild builds it, any
+other waits up to 15 s for that build. A Player is never refused only because nobody read the list in the last minute; the
+refusal remains only when the rebuild fails, and then says to reload the page in a minute. On the token page a Rip that meets
+a refusal asks the server again before showing it.
+
 **How a pair is judged**, the first rule that fails deciding:
 
 | Rule | Verdict |
 |---|---|
-| The token and USDC prices and the Pack catalogue are under a minute old, measured from request start | Unavailable ("try again") |
+| The token and USDC prices and the Pack catalogue are under a minute old, measured from request start | Unavailable ("try again"; for the catalogue, which the request rebuilds itself, "reload this page in a minute") |
 | CoinGecko reports trading activity in the last 24 hours (`volume_usd.h24` above 0) | Unavailable: its price is stale |
 | For swaps, positive reported reserves and CoinGecko's safety checks, as for paying with a token (the table above; a low trust score reads "too low to swap into") | Unavailable |
 | The Pack has a price, buyback terms, tier odds summing to one and stock in every pullable tier | Unavailable: the Pack is empty |
@@ -360,7 +366,8 @@ as below.
 
 A Player whose USDC is short of a Pack's price still sees **Rip · $25** (Ailton, 2026-12-02: the button always says Rip), with
 "$12.80 USDC · any token you hold pays the rest" under it; Rip then opens the sheet (the gap as one figure, the tokens as picker rows with CoinGecko's picture of each, then the quote as a receipt). On devnet the button says
-"Need $X more" as before: devnet USDC has no market. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
+"Need $X more" as before: devnet USDC has no market. The token page's Rip follows the same rule (`ripAction`), and also says
+"Need $X more" on mainnet for a USDC destination, where there is no token to pay with. A short Rip opens no checkout. The sheet (`components/TokenPaySheet.tsx`) reads the verdicts above in
 the browser language's currency (`playerCurrency`), lists the tokens with "can pay" first and quotes a pick through Jupiter's
 free Swap API (`lite-api.jup.ag/swap/v1`, no key, called from the browser; `src/lib/tokenSwap.ts`):
 
@@ -459,7 +466,7 @@ Other apps open Kasor's window to let their players deposit with a Pack ([ADR 00
 - `/developers/checkout` is the guide, `/developers/checkout.md` its Markdown for coding agents and `/llms.txt` the index; each names the host it is read from. The package's source is served at `/developers/checkout/package/<file>` from `src/lib/developers/packageSource.ts`: after changing `packages/checkout/src`, rerun `pnpm exec tsx scripts/checkout-package-source.ts` (a test fails until then).
 - `/developers/checkout/demo` is a pretend app on Kasor's own site. Register `scripts/checkout-demo-app.json` and give the server its key as `CHECKOUT_DEMO_KEY` (its id as `CHECKOUT_DEMO_APP` if not `kasor-demo`); its server half is `src/server/checkout/demo.ts`.
 - The App share: `KASOR_URL=<the running server> CHECKOUT_RECORD_KEY=<key> pnpm exec tsx scripts/checkout-fees.ts [--app <id>] [--from <date>] [--to <date>]` lists the paid rips and what each app is owed. The server answers it only when started with the same `CHECKOUT_RECORD_KEY`.
-- A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs a token is offered with now and answers its secret once; Keep, `/sold`, `/swap-quote` and `/swap` need that secret. `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions. It runs only when the server is given the token's Pack eligibility (`tokenPacks`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
+- A public checkout session (ADR 0016) has no App: `POST /api/checkout/sessions` with `{ destination, wallet }` opens one for the Packs a token is offered with now and answers its secret once; Keep, `/sold`, `/swap-quote` and `/swap` need that secret. `GET /api/checkout/sessions?wallet=` lists a wallet's paid, unfinished public sessions; `GET /api/checkout/cards?wallet=` names, for each of the wallet's delivered Cards, the session, token and creator's page it was bought through (a Card it does not name came from Kasor's own Packs). The Card's screen and Your Cards decide Borrow and Rip again from it with `lendingOn` (`src/lib/lendingOn.ts`). It runs only when the server is given the token's Pack eligibility (`tokenPacks`); without it a public open answers `CHECKOUT_OFF`. The swap is issued by the server, signed by the wallet, sent by the server and settled from finalized answers only; swaps run on mainnet only, and SOL is not offered as a destination.
 - A deposit token's price and checks use the CoinGecko keys above. The swap into it runs on mainnet only: `SIM_WALLET=<a mainnet wallet holding USDC> [OUTPUT_MINT=<mint>] [USDC=<base units>] pnpm exec tsx scripts/check-deposit-swap.ts` quotes, builds and simulates it without signing.
 
 ## Hosting on Cloudflare
