@@ -3,15 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
-import {
-  aboutWorth,
-  type SellFor,
-  SIMULATED_WORDS,
-  saleAbout,
-  saleNote,
-  simulatedDelivery,
-} from "@/lib/checkout/sellFor";
-import type { DepositQuote } from "@/lib/checkout/session";
+import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { formatCents } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
@@ -20,6 +12,7 @@ import { Dialog } from "../Dialog";
 import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
 import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
+import { useCardOrigin } from "./useCardOrigin";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
@@ -43,6 +36,10 @@ export type CheckoutBar = {
   tokenSale?: TokenSaleButton;
   /** The Purchase was paid for a token: its USDC sale is never the gold action, even with no swap to offer. */
   forToken: boolean;
+  /** No Sell for the token can be offered: its reads answered without one. Only then may a worth stand in its place. */
+  noTokenSale: boolean;
+  /** Keep is offered: the Card is not kept yet. */
+  keepOffered: boolean;
   /** What a sale into the token means, under the choices; none on a USDC Purchase. */
   note?: string;
   notice?: string;
@@ -56,17 +53,59 @@ export type CheckoutBar = {
 };
 
 /**
- * The Card's screen opened with the token checkout it was bought through (`?session=`): keep, sell, or sell and
- * swap into the token, all through the checkout, so its credit, receipt and attribution are the checkout's.
+ * Where the Card was bought and its checkout's choices, however its screen was opened: the checkout in the address
+ * (`?session=`, straight after a rip), else the one the Card's record names (a shelf, a typed address, a reload).
  */
-export function useCardCheckout(card: string, session: string | undefined, onSold: () => void) {
+export function useCardSale({
+  card,
+  inAddress,
+  buyback,
+  onSold,
+}: {
+  card: string;
+  inAddress: string | undefined;
+  buyback: bigint | undefined;
+  onSold: () => void;
+}) {
+  const origin = useCardOrigin(card, inAddress, buyback);
+  const checkout = useCardCheckout({
+    card,
+    session: inAddress ?? origin.session,
+    finding: inAddress === undefined && !origin.found,
+    onSold,
+  });
+  return { origin, checkout };
+}
+
+/**
+ * The Card's screen with the token checkout it was bought through, named in the address (`?session=`) or found from
+ * the Card (`finding` while that is read): keep, sell, or sell and swap into the token, all through the checkout, so
+ * its credit, receipt and attribution are the checkout's. Only the checkout's own wallet is offered its choices.
+ */
+export function useCardCheckout({
+  card,
+  session,
+  finding,
+  onSold,
+}: {
+  card: string;
+  session: string | undefined;
+  /** The Card's checkout is still being looked for: its choices may yet come, so nothing stands in for them. */
+  finding: boolean;
+  onSold: () => void;
+}) {
   const router = useRouter();
   const { openConnect, wallet } = useWallet();
   const after = useCheckoutChoices({ id: session });
   const s = after.session;
-  const identity = after.token;
   const sale = after.tokenSale;
-  const choices: CardChoices = session ? cardChoices(after.journey, card, after.chosen) : { kind: "own" };
+  const othersCheckout = s !== undefined && wallet !== undefined && s.wallet !== wallet.address;
+  const choices: CardChoices = finding
+    ? { kind: "waiting" }
+    : session && !othersCheckout
+      ? cardChoices(after.journey, card)
+      : { kind: "own" };
+  const kept = choices.kind === "choose" && choices.kept === true;
 
   const [dismissed, setDismissed] = useState(false);
   const journey = after.journey;
@@ -100,6 +139,8 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
                 : undefined,
           tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale), simulated: sale.simulated },
           forToken: s?.destination != null,
+          noTokenSale: !finding && !sale && after.tokenSaleSettled,
+          keepOffered: !kept && (choices.kind === "choose" || !finding),
           intent: after.chosen,
           note: saleNote(s?.destination, sale),
           notice:
@@ -120,7 +161,7 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
           },
           onSell: () => sell("usdc"),
           onSellForToken: () => sell("token"),
-          keepFirst: async () => canDecide && after.keep(),
+          keepFirst: async () => kept || (canDecide && after.keep()),
         }
       : undefined;
 
@@ -129,11 +170,9 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
   const sheet = session ? (
     <SwapSheet
       open={sheetKind !== undefined && !dismissed && !(sheetKind === "swap" && intent === "usdc")}
-      simulated={sheetKind === "devnet-sale"}
       journey={journey}
-      symbol={identity?.symbol ?? "the token"}
-      decimals={identity?.decimals}
-      worth={after.worth}
+      symbol={after.token?.symbol ?? "the token"}
+      decimals={after.token?.decimals}
       quote={after.quote}
       busy={after.busy}
       notice={after.wrongWalletNotice ?? after.notice}
@@ -157,11 +196,9 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
 /** The swap of the sale's USDC into the token, over the Card's screen: its terms, its progress, then its receipt. */
 export function SwapSheet({
   open,
-  simulated,
   journey,
   symbol,
   decimals,
-  worth,
   quote,
   busy,
   notice,
@@ -170,13 +207,9 @@ export function SwapSheet({
   onClose,
 }: {
   open: boolean;
-  /** Devnet's stand-in after Sell for the token: what mainnet would have delivered, never that it arrived. */
-  simulated?: boolean;
   journey: JourneyScreen;
   symbol: string;
   decimals: number | undefined;
-  /** The sale's worth in the token at CoinGecko's price. */
-  worth?: DepositQuote;
   quote: SwapTerms | undefined;
   busy: string | undefined;
   notice: string | undefined;
@@ -185,33 +218,16 @@ export function SwapSheet({
   onClose: () => void;
 }) {
   const swap = journey.kind === "done" ? journey.swap : undefined;
-  const title = simulated
-    ? SIMULATED_WORDS.title(symbol)
-    : journey.kind === "swap"
+  const title =
+    journey.kind === "swap"
       ? `Swap into ${symbol}`
       : swap
         ? `Swapped into ${symbol}`
         : `Swapping into ${symbol}`;
-  const about = aboutWorth(worth, symbol);
   return (
     <Dialog open={open} title={title} onClose={busy === "swapping" ? () => {} : onClose}>
       <div className="tc tc-sheet">
-        {simulated && journey.kind === "done" ? (
-          <>
-            <p className="tc-amount">{about ?? `${symbol} at CoinGecko's price`}</p>
-            <p className="tc-sub">{SIMULATED_WORDS.priced}</p>
-            <p className="tc-note">{simulatedDelivery(symbol, usdc(journey.sale))}</p>
-            <Rows
-              rows={[
-                ...saleRows(journey),
-                { label: SIMULATED_WORDS.row(symbol), value: about ?? "No price" },
-              ]}
-            />
-            <Button variant="primary" onClick={onClose}>
-              Done
-            </Button>
-          </>
-        ) : journey.kind === "swap" ? (
+        {journey.kind === "swap" ? (
           <>
             <p className="tc-sub">
               Sold for {formatCents(journey.sale)} <Check /> {usdc(journey.sale)} is in your wallet.

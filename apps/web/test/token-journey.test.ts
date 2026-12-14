@@ -129,11 +129,30 @@ describe("which step of Ana's token checkout shows", () => {
     });
   });
 
-  it("shows the kept Card, the loading screen and a failure", () => {
-    expect(journeyScreen(input({ session: session({ state: "kept", card: CARD }) }))).toEqual({
+  it("shows the kept Card, sellable for its token by the device that holds the secret, once it is proved held", () => {
+    const kept = session({ state: "kept", card: CARD });
+    expect(journeyScreen(input({ session: kept }))).toEqual({
       kind: "kept",
       card: CARD,
+      sell: { canDecide: true },
     });
+    expect(journeyScreen(input({ session: kept, holdsSecret: false }))).toMatchObject({
+      sell: { canDecide: false },
+    });
+    expect(journeyScreen(input({ session: kept, cardHeld: false }))).toMatchObject({
+      sell: { canDecide: false },
+    });
+    expect(
+      journeyScreen(input({ session: session({ state: "kept", card: CARD, destination: null }) })),
+    ).toEqual({ kind: "kept", card: CARD });
+    expect(journeyScreen(input({ session: session({ ...kept, salePending: "Sale1" }) }))).toEqual({
+      kind: "selling",
+      card: CARD,
+      signature: "Sale1",
+    });
+  });
+
+  it("shows the loading screen and a failure", () => {
     expect(journeyScreen(input({ session: undefined }))).toEqual({ kind: "loading" });
     expect(journeyScreen(input({ session: undefined, failed: "No such checkout session." }))).toEqual({
       kind: "failed",

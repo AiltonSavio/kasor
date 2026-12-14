@@ -6,6 +6,9 @@ const SCHEMA_VERSION = 3;
 
 export type Ending = "sold" | "kept" | "abandoned";
 
+/** A checkout a sale may still end: one not ended, or a Player's own that ended kept (she may sell the Card later). */
+const SELLABLE = "ended IS NULL OR (ended = 'kept' AND kind = 'public')";
+
 /** Who opened a public session, as the opener said: a label for the creator's report, never a permission. */
 export type PublicSource = "direct" | "page" | "button";
 
@@ -493,7 +496,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         "ended = ?, ended_at = ?, sale_signature = ?, sale_amount = ?, sale_slot = ?, pending_sale = NULL, " +
           "pending_sale_valid_until = NULL, updated_at = ?",
         [ending, now, sale?.signature ?? null, sale?.amount ?? null, sale?.slot ?? null, now],
-        "ended IS NULL",
+        ending === "sold" ? SELLABLE : "ended IS NULL",
       );
     },
     /** The token checkout a Purchase was paid through, whatever became of it: where its Card's token page is read. */
@@ -518,7 +521,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         s,
         "pending_sale = ?, pending_sale_valid_until = ?, updated_at = ?",
         [attempt.signature, attempt.validUntil, now],
-        "ended IS NULL",
+        SELLABLE,
       );
     },
     /** Forgets a pending sale the chain refused or let expire. */

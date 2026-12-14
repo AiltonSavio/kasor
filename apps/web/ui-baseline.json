@@ -99,11 +99,21 @@
     {
       "name": "card-checkout-sold-devnet",
       "path": "/dev/screens/card-checkout-sold-devnet",
-      "waitFor": "dialog[open]"
+      "waitFor": ".rcpt-title"
     },
     {
       "name": "card-checkout-kept",
       "path": "/dev/screens/card-checkout-kept",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-kept-token",
+      "path": "/dev/screens/card-checkout-kept-token",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-kept-token-devnet",
+      "path": "/dev/screens/card-checkout-kept-token-devnet",
       "waitFor": ".owned-sale .btn"
     },
     {
