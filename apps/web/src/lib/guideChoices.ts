@@ -2,6 +2,7 @@ import type { StoryId } from "./guideState";
 import { storySteps } from "./guideStories";
 import type { Hidden } from "./hidden";
 import { borrowUseWords } from "./offers";
+import { SAMPLE_CARD } from "./sampleCard";
 import { actionsOff, type CreatorActions } from "./tokenPack/community";
 
 export type GuideChoice = { story: StoryId; title: string; line: string; art: string[] };
@@ -10,7 +11,7 @@ export type GuideChoice = { story: StoryId; title: string; line: string; art: st
 export type GuideOffers = CreatorActions;
 export const ONLY_RIP: GuideOffers = actionsOff;
 
-const SLAB = "/slab-glimmer-otter.webp";
+const SLAB = SAMPLE_CARD.imageUrl;
 
 /** How it works' overview, in its order: each story's row title, the art drawn beside it, and what must be offered. */
 const ROWS: { story: StoryId; title: string; art: string[]; needs?: keyof GuideOffers }[] = [

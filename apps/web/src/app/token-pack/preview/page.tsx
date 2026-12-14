@@ -18,6 +18,7 @@ import { usePackList } from "@/lib/data/packs";
 import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
+import { SAMPLE_CARD } from "@/lib/sampleCard";
 import { type Layout, layouts, type Owned, suggestedPayment } from "@/lib/tokenPack/community";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { decorate, type Finish, groundFor, imageAt, ink, logoColor, paletteFor } from "./theme";
@@ -512,7 +513,7 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
   );
 }
 
-const sample = { name: "Glimmer Otter PSA 9", imageUrl: "/slab-glimmer-otter.webp", details: [] };
+const sample = { ...SAMPLE_CARD, details: [] };
 type SampleProps = {
   carousel?: React.ReactNode;
   pack: Pack;

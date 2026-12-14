@@ -9,13 +9,14 @@ import type { GuideFigure } from "@/lib/guideSteps";
 import { storySteps } from "@/lib/guideStories";
 import { packInkFor } from "@/lib/packArt";
 import { categoryOf, formatPrice } from "@/lib/packs";
+import { SAMPLE_CARD } from "@/lib/sampleCard";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
 import { Button } from "./Button";
 import { StoryClose, StoryDialog } from "./GuideDialog";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
 
-const SLAB = "/slab-glimmer-otter.webp";
+const SLAB = SAMPLE_CARD.imageUrl;
 const TORN_PACK = "/guide/pack-torn.webp";
 const SEAL = "/guide/seal.webp";
 const K_SEAL = "/guide/seal-k.webp";
