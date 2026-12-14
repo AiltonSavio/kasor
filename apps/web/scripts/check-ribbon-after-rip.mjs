@@ -125,7 +125,7 @@ try {
     const data = await tab.js(`({ ...${ring}?.dataset })`);
     if (SHOT_DIR) await tab.shot(join(SHOT_DIR, `ribbon-${end}-${width}.png`));
     const words = `${data.ribbon} "${data.ticker}" ${((Date.now() - landedAt) / 1000).toFixed(1)} s after landing`;
-    if (shown && data.ticker?.startsWith(ticker.symbol) && /\$[\d.]+ [+-]\d/.test(data.ticker)) {
+    if (shown && data.ticker?.startsWith(ticker.symbol) && /\$[\d.]+ [+−-]\d/.test(data.ticker)) {
       console.log(`PASS ${end} at ${width}x${height}: the ribbon carries the token: ${words}`);
     } else {
       failed++;

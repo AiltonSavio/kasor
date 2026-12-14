@@ -176,7 +176,7 @@ try {
   };
   /** The sold Card: devnet's sale pays USDC, with no sheet over it and never the word "simulated". */
   const soldScreen = async () => {
-    await wait(`document.querySelector("main")?.innerText.includes("Card sold")`, 60000);
+    await wait(`document.querySelector("main.sold-page .sold-sale")`, 60000);
     await sleep(1500);
     assert.equal(await tab.js(`Boolean(document.querySelector("dialog[open]"))`), false, "a sheet over the sold Card");
     assert.doesNotMatch(await tab.js("document.body.innerText"), /simulated/i);
@@ -191,7 +191,10 @@ try {
   const linked = await tab.js(`${shelfLink}.getAttribute("href")`);
   await tab.js(`${shelfLink}.click()`);
   await wait(`location.pathname === "${cardPath}"`);
-  assert.equal(await tab.js("location.search"), "", `the shelf linked ${linked}`);
+  // An unfinished checkout's Continue carries its session; the Card must offer the same choices opened without it.
+  console.log("The shelf linked", linked);
+  await tab.send("Page.navigate", { url: `${origin}${cardPath}` });
+  await wait(`location.pathname === "${cardPath}" && location.search === ""`);
   await wait(keepButton, 60000);
   await wait(saleButton("Sell for $"));
   if (mint !== USDC) console.log("Gold action from the shelf:", await goldTokenSale());
@@ -223,6 +226,8 @@ try {
   }
 
   // Second rip: Sell on the landing.
+  // The kept Card's sale was submitted from the Card's screen: only the rip's own payment is counted below.
+  await tab.js(`sessionStorage.removeItem("submitted")`);
   const second = await ripFromShelf();
   assert.notEqual(second.id, first.id);
   if (mint === USDC) await press("Sell for $");

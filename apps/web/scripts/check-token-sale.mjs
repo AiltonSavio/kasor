@@ -83,7 +83,7 @@ try {
     await sleep(3000);
   }
   assert.equal(sold.state, "sold", JSON.stringify(sold));
-  await wait(`document.querySelector("main")?.innerText.includes("Card sold")`, 120000);
+  await wait(`document.querySelector("main.sold-page .sold-sale")`, 120000);
   assert.equal(await tab.js("location.pathname"), `/cards/${revealed.card.address}`);
   console.log("PASS the reloaded Card's screen shows the Card sold", sold.sale.signature);
   await verifySale(sold.pack.signature, sold.sale.signature, pack.price, BigInt(sold.sale.amount));
