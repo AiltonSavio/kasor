@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useEffect, useState } from "react";
 import { accentFor } from "@/lib/packs";
+import { cardRarity } from "@/lib/rarity";
 import { ripDetails } from "@/lib/ripDetails";
 import { ripMark } from "@/lib/ripTiming";
 import { cardCheckoutPath, cardPath } from "@/lib/routes";
@@ -74,7 +75,7 @@ export function RipOverlay({
       ? {
           name: active.reveal.card.name,
           imageUrl: animate ? image : undefined,
-          details: ripDetails(active.facts ?? [], active.reveal.card.rarity),
+          details: ripDetails(active.facts ?? [], cardRarity(active.reveal.card, active.pack)),
         }
       : undefined;
   return (

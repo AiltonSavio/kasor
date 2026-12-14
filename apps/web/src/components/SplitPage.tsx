@@ -22,7 +22,7 @@ import {
   splitScreen,
 } from "@/lib/packSplit/view";
 import { accentFor, type Pack } from "@/lib/packs";
-import { tierOf, tierStyle } from "@/lib/rarity";
+import { cardRarity, tierStyle } from "@/lib/rarity";
 import { cardPath, HOME } from "@/lib/routes";
 import { splitRipSeen } from "@/lib/splitRipSeen";
 import { splitReturn } from "@/lib/tokenPack/mintPath";
@@ -380,7 +380,8 @@ export function SplitResult({
 }) {
   const back = context ? splitReturn(context, machine) : undefined;
   const ripping = rip === "on" && pack !== undefined;
-  const light = tierOf(rarity);
+  const wonRarity = cardRarity({ rarity }, undefined);
+  const tier = wonRarity?.tier;
   const truth = screen.seats[screen.winner];
   const mine = screen.mine === undefined ? undefined : screen.seats[screen.mine];
   const verdict =
@@ -397,12 +398,12 @@ export function SplitResult({
           pack={pack}
           card={screen.card}
           info={card}
-          rarity={rarity}
+          rarity={wonRarity}
           onHandOver={onHandOver}
           onDone={onRipDone}
         />
       ) : null}
-      <div className="split-reveal" style={light ? tierStyle(light) : undefined}>
+      <div className="split-reveal" style={tier ? tierStyle(tier) : undefined}>
         <div className="split-reveal-card">
           <GlowSlab
             card={screen.card}

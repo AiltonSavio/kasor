@@ -33,6 +33,10 @@
       "path": "/dev/screens/owned"
     },
     {
+      "name": "owned-rarity",
+      "path": "/dev/screens/owned-rarity"
+    },
+    {
       "name": "held",
       "path": "/dev/screens/held"
     },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cardRarity } from "@/lib/rarity";
 import { ripDetails } from "@/lib/ripDetails";
 
 describe("the details the rip shows come only from what is known", () => {
@@ -9,7 +10,7 @@ describe("the details the rip shows come only from what is known", () => {
           { label: "Year", value: "2026" },
           { label: "Grade", value: "PSA 10" },
         ],
-        "Epic",
+        cardRarity({ rarity: "Epic" }, undefined),
       ),
     ).toEqual([
       { label: "Year", value: "2026" },
@@ -19,9 +20,11 @@ describe("the details the rip shows come only from what is known", () => {
   });
   it("leaves out whatever is missing and invents nothing", () => {
     expect(ripDetails([], undefined)).toEqual([]);
-    expect(ripDetails([{ label: "Set", value: "x" }], "Common")).toEqual([
+    expect(ripDetails([{ label: "Set", value: "x" }], cardRarity({ rarity: "Common" }, undefined))).toEqual([
       { label: "Rarity", value: "Common", tier: "common" },
     ]);
-    expect(ripDetails([], "Mythic")).toEqual([{ label: "Rarity", value: "Mythic" }]);
+    expect(ripDetails([], cardRarity({ rarity: "Mythic" }, undefined))).toEqual([
+      { label: "Rarity", value: "Mythic" },
+    ]);
   });
 });
