@@ -45,14 +45,14 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
   ],
   ["sold, swapping", { kind: "swapping", ...receipt }, { kind: "sold", sheet: "swapping" }],
   [
-    "sold and swapped",
+    "sold and swapped: the sold screen, no sheet",
     {
       kind: "done",
       ending: "swapped",
       ...receipt,
       swap: { signature: "6".repeat(88), amount: 1n, decimals: 5 },
     },
-    { kind: "sold", sheet: "swapped" },
+    { kind: "sold" },
   ],
   ["sold for USDC", { kind: "done", ending: "usdc", ...receipt }, { kind: "sold" }],
   ["sold on devnet", { kind: "done", ending: "no-swaps-here", ...receipt }, { kind: "sold" }],
@@ -63,13 +63,4 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
 
 it.each(rows)("%s", (_, journey, expected) => {
   expect(cardChoices(journey, card.address)).toEqual(expected);
-});
-
-it("shows devnet's simulated delivery after Sell for the token, never after Sell for USDC", () => {
-  const devnet: JourneyScreen = { kind: "done", ending: "no-swaps-here", ...receipt };
-  expect(cardChoices(devnet, card.address, "token")).toEqual({ kind: "sold", sheet: "devnet-sale" });
-  expect(cardChoices(devnet, card.address, "usdc")).toEqual({ kind: "sold" });
-  expect(cardChoices(devnet, card.address, undefined)).toEqual({ kind: "sold" });
-  const usdcPurchase: JourneyScreen = { kind: "done", ending: "usdc", ...receipt };
-  expect(cardChoices(usdcPurchase, card.address, "token")).toEqual({ kind: "sold" });
 });

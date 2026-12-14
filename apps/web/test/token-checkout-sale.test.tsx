@@ -216,19 +216,19 @@ const withBonk = () => {
 const buttonNamed = (start: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent.startsWith(start));
 
-it("on devnet makes the simulated Sell for the token gold, with its amount, and Sell for USDC quiet", async () => {
+it("on devnet makes Sell for the token gold, with its amount, and Sell for USDC quiet", async () => {
   session = { ...revealed, destination: BONK };
   withBonk();
   await reload();
   const gold = buttonNamed("Sell for BONK");
-  expect(gold?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
+  expect(gold?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
   expect(gold?.className).toContain("primary");
   expect(buttonNamed("Sell for USDC")?.className).not.toContain("primary");
-  expect(host.textContent).toContain("Selling is final. Devnet has no swaps: the sale pays USDC.");
+  expect(host.textContent).not.toContain("Devnet has no swaps");
   expect(sign).not.toHaveBeenCalled();
 });
 
-it("on devnet says the receipt's token delivery is simulated, never that it arrived", async () => {
+it("on devnet states the USDC paid and the token only as its worth, never that it arrived", async () => {
   session = {
     ...revealed,
     destination: BONK,
@@ -238,12 +238,13 @@ it("on devnet says the receipt's token delivery is simulated, never that it arri
   checkoutSellFor.keep(id, "token");
   withBonk();
   await reload();
-  expect(host.textContent).toContain("About 1,634,000 BONK, simulated at CoinGecko's price");
-  expect(host.textContent).toContain("Devnet has no swaps, so no BONK was delivered");
+  expect(host.textContent).toContain("31.00 USDC");
+  expect(host.textContent).toContain("Worth about 1,634,000 BONK");
+  expect(host.textContent).not.toMatch(/simulated/i);
   expect(host.textContent).not.toMatch(/BONK (is )?in your wallet/);
 });
 
-it("names no simulated token on a devnet receipt after Sell for USDC", async () => {
+it("names no token worth on a devnet receipt after Sell for USDC", async () => {
   session = {
     ...revealed,
     destination: BONK,
@@ -253,7 +254,7 @@ it("names no simulated token on a devnet receipt after Sell for USDC", async () 
   checkoutSellFor.keep(id, "usdc");
   withBonk();
   await reload();
-  expect(host.textContent).not.toContain("simulated");
+  expect(host.textContent).not.toContain("Worth about");
 });
 
 it("uses the saved destination on return and never suggests selling a finalized Card from another device", async () => {

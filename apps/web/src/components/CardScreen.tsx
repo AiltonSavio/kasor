@@ -423,6 +423,7 @@ function CardForViewer({
             imageUrl={loaded.imageUrl}
             received={loaded.received}
             receipt={loaded.signature ? { signature: loaded.signature, network: NETWORK } : undefined}
+            sale={checkout.sold}
           >
             <CardBetsWhenAny card={card} />
             <CardData card={card} />

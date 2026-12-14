@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnedScreen } from "@/components/OwnedScreen";
+import { SoldView } from "@/components/SoldView";
 import { useCardCheckout } from "@/components/tokens/CardCheckout";
 import { useCardOrigin } from "@/components/tokens/useCardOrigin";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
@@ -99,6 +100,9 @@ function Screen({ session: sessionId }: { session?: string }) {
         onBorrow={() => void checkout.bar?.keepFirst().then((go) => go && borrowed())}
         checkout={checkout.bar}
       />
+      {checkout.sold ? (
+        <SoldView card={card.address} name={card.name} received={checkout.sold.usdc} sale={checkout.sold} />
+      ) : null}
       {checkout.sheet}
     </>
   );
@@ -399,28 +403,28 @@ it("says the quote expired before Kasor sent the swap, and offers a fresh one", 
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["swap-quote", "swap"]);
 });
 
-it("on devnet sells for USDC under the same gold button and marks the token delivery as simulated", async () => {
+it("on devnet sells for USDC under the same gold button and lands on the sold screen stating the USDC paid", async () => {
   net.swapsHere = false;
   swapsLive = false;
   await mount();
-  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
-  expect(text()).toContain("Devnet has no swaps: the sale pays USDC. On mainnet it is swapped into BONK.");
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
+  expect(text()).not.toContain("Devnet has no swaps");
   await tapGold();
   session = sold();
   await mount();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold"]);
-  const sheet = document.querySelector("dialog[open]");
-  expect(sheet?.getAttribute("aria-label")).toBe("Sold for BONK, simulated");
-  const words = sheet?.textContent ?? "";
-  expect(words).toContain("About 1,634,000 BONK");
-  expect(words).toContain("Simulated at CoinGecko's price");
-  expect(words).toContain(
-    "Devnet has no swaps, so no BONK was delivered: 31.00 USDC is in your wallet. On mainnet this sale is swapped into BONK.",
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  const screen = document.querySelector(".sold-sale")?.textContent ?? "";
+  expect(screen).toContain("31.00 USDC");
+  expect(screen).toContain("Worth about 1,634,000 BONK");
+  expect(screen).not.toMatch(/BONK (is )?in your wallet/);
+  expect(screen).not.toMatch(/simulated/i);
+  expect(document.querySelector<HTMLAnchorElement>(".sold-next")?.getAttribute("href")).toBe(
+    `/tokens/${BONK}`,
   );
-  expect(words).not.toMatch(/BONK (is )?in your wallet/);
 });
 
-it("offers no simulated token sale on devnet for a token with no price", async () => {
+it("offers no token sale on devnet for a token with no price", async () => {
   net.swapsHere = false;
   worthAmount = "0";
   await mount();

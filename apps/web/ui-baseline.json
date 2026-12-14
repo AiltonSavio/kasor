@@ -11,7 +11,7 @@
     },
     {
       "rule": "under-pinned-bar",
-      "screen": "^card-checkout-(sold|done)",
+      "screen": "^card-checkout-sold-(quote|no-quote|short|not-landed)$",
       "why": "The swap sheet is open over the sold Card: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
@@ -99,7 +99,17 @@
     {
       "name": "card-checkout-sold-devnet",
       "path": "/dev/screens/card-checkout-sold-devnet",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-usdc",
+      "path": "/dev/screens/card-checkout-sold-usdc",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-usdc-left",
+      "path": "/dev/screens/card-checkout-sold-usdc-left",
+      "waitFor": ".sold-sale"
     },
     {
       "name": "card-checkout-kept",
@@ -109,7 +119,7 @@
     {
       "name": "card-checkout-done",
       "path": "/dev/screens/card-checkout-done",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-sale"
     },
     {
       "name": "pm-markets",

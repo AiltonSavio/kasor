@@ -3,15 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { destinationOf } from "@/lib/checkout/payment";
-import {
-  aboutWorth,
-  type SellFor,
-  SIMULATED_WORDS,
-  saleAbout,
-  saleNote,
-  simulatedDelivery,
-  type TokenSaleOffer,
-} from "@/lib/checkout/sellFor";
+import { type SellFor, saleAbout, saleNote, type TokenSaleOffer, worthLine } from "@/lib/checkout/sellFor";
 import type { CheckoutCard, DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen, SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
@@ -81,7 +73,7 @@ export type TokenCheckoutProps = {
   saleUnavailable?: boolean;
   limited?: PackEligibility;
   swapsLive: boolean;
-  /** The gold Sell for the token, where the Purchase came from a token that can be sold for (or simulated on devnet). */
+  /** The gold Sell for the token, where the Purchase came from a token that can be sold for (on devnet, paid in USDC). */
   tokenSale?: TokenSaleOffer;
   /** Which Sell this device pressed: the receipt says what she asked for. */
   soldFor?: SellFor;
@@ -542,15 +534,17 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
     case "done": {
       const swap = screen.swap;
       const got = swap ? exactToken(swap.amount, swap.decimals, symbol) : undefined;
-      // Devnet after Sell for the token: what mainnet would have delivered, marked simulated, never as arrived.
-      const simulated =
+      // Devnet after Sell for the token: the USDC is what arrived, the token only what it is worth.
+      const worth =
         screen.ending === "no-swaps-here" && props.soldFor === "token"
-          ? aboutWorth(props.worth, symbol)
+          ? worthLine(
+              props.worth && { amount: BigInt(props.worth.amount), decimals: props.worth.decimals },
+              symbol,
+            )
           : undefined;
       const rows: Row[] = [
         ...saleRows(screen),
         ...(swap && got ? [{ label: "Swapped", value: got, link: swap.signature }] : []),
-        ...(simulated ? [{ label: SIMULATED_WORDS.row(symbol), value: simulated }] : []),
       ];
       return (
         <>
@@ -560,10 +554,8 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               {screen.ending === "swap-checking" ? "from the Card sale" : "in your wallet"}
             </p>
           </header>
-          {simulated ? (
-            <p className="tc-note">
-              {SIMULATED_WORDS.at(simulated)} {simulatedDelivery(symbol, usdc(screen.sale))}
-            </p>
+          {worth ? (
+            <p className="tc-note">{worth}</p>
           ) : screen.ending === "no-swaps-here" ? (
             <p className="tc-note">On devnet no sale is swapped: the USDC stays in your wallet.</p>
           ) : null}

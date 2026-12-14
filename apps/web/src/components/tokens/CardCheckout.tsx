@@ -3,15 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
-import {
-  aboutWorth,
-  type SellFor,
-  SIMULATED_WORDS,
-  saleAbout,
-  saleNote,
-  simulatedDelivery,
-} from "@/lib/checkout/sellFor";
-import type { DepositQuote } from "@/lib/checkout/session";
+import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
+import { soldSale } from "@/lib/checkout/soldSale";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { formatCents } from "@/lib/money";
 import { CARDS } from "@/lib/routes";
@@ -19,7 +12,7 @@ import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
-import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
+import { Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
@@ -28,7 +21,7 @@ export type TokenSaleButton = {
   symbol: string;
   /** "About 1,634,000 BONK", or what stands for it when the token has no price. */
   about: string;
-  /** Devnet: the sale pays USDC and the delivery is only shown. */
+  /** Devnet: the sale pays USDC, and the token is only what it is worth. */
   simulated: boolean;
 };
 
@@ -39,7 +32,7 @@ export type CheckoutBar = {
   busy?: "keeping" | "selling";
   /** Which Sell this device pressed, also after a reload while its sale is checked. */
   intent?: SellFor;
-  /** The gold action, when the Purchase came from a token that can be sold for (or, on devnet, simulated). */
+  /** The gold action, when the Purchase came from a token that can be sold for (on devnet, paid in USDC). */
   tokenSale?: TokenSaleButton;
   /** The Purchase was paid for a token: its USDC sale is never the gold action, even with no swap to offer. */
   forToken: boolean;
@@ -66,7 +59,7 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
   const s = after.session;
   const identity = after.token;
   const sale = after.tokenSale;
-  const choices: CardChoices = session ? cardChoices(after.journey, card, after.chosen) : { kind: "own" };
+  const choices: CardChoices = session ? cardChoices(after.journey, card) : { kind: "own" };
 
   const [dismissed, setDismissed] = useState(false);
   const journey = after.journey;
@@ -124,16 +117,25 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
         }
       : undefined;
 
+  // The sold screen's facts: what the sale paid, what she got, and the token page she rips on next.
+  const soldFacts =
+    choices.kind === "sold"
+      ? soldSale({
+          journey,
+          chosen: after.chosen,
+          worth: after.worth && { amount: BigInt(after.worth.amount), decimals: after.worth.decimals },
+          token: identity && s?.destination ? { mint: s.destination, symbol: identity.symbol } : undefined,
+        })
+      : undefined;
+
   const sheetKind = choices.kind === "sold" ? choices.sheet : undefined;
   // Mounted for the whole visit, so closing it hands focus back to the screen.
   const sheet = session ? (
     <SwapSheet
       open={sheetKind !== undefined && !dismissed && !(sheetKind === "swap" && intent === "usdc")}
-      simulated={sheetKind === "devnet-sale"}
       journey={journey}
       symbol={identity?.symbol ?? "the token"}
       decimals={identity?.decimals}
-      worth={after.worth}
       quote={after.quote}
       busy={after.busy}
       notice={after.wrongWalletNotice ?? after.notice}
@@ -151,17 +153,16 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
     choices,
     bar,
     sheet,
+    sold: soldFacts,
   };
 }
 
-/** The swap of the sale's USDC into the token, over the Card's screen: its terms, its progress, then its receipt. */
+/** The swap of the sale's USDC into the token, over the Card's sold screen: its terms, then its progress. */
 export function SwapSheet({
   open,
-  simulated,
   journey,
   symbol,
   decimals,
-  worth,
   quote,
   busy,
   notice,
@@ -170,13 +171,9 @@ export function SwapSheet({
   onClose,
 }: {
   open: boolean;
-  /** Devnet's stand-in after Sell for the token: what mainnet would have delivered, never that it arrived. */
-  simulated?: boolean;
   journey: JourneyScreen;
   symbol: string;
   decimals: number | undefined;
-  /** The sale's worth in the token at CoinGecko's price. */
-  worth?: DepositQuote;
   quote: SwapTerms | undefined;
   busy: string | undefined;
   notice: string | undefined;
@@ -184,34 +181,11 @@ export function SwapSheet({
   on: { quote: () => void; swap: () => void; keepUsdc: () => void };
   onClose: () => void;
 }) {
-  const swap = journey.kind === "done" ? journey.swap : undefined;
-  const title = simulated
-    ? SIMULATED_WORDS.title(symbol)
-    : journey.kind === "swap"
-      ? `Swap into ${symbol}`
-      : swap
-        ? `Swapped into ${symbol}`
-        : `Swapping into ${symbol}`;
-  const about = aboutWorth(worth, symbol);
+  const title = journey.kind === "swap" ? `Swap into ${symbol}` : `Swapping into ${symbol}`;
   return (
     <Dialog open={open} title={title} onClose={busy === "swapping" ? () => {} : onClose}>
       <div className="tc tc-sheet">
-        {simulated && journey.kind === "done" ? (
-          <>
-            <p className="tc-amount">{about ?? `${symbol} at CoinGecko's price`}</p>
-            <p className="tc-sub">{SIMULATED_WORDS.priced}</p>
-            <p className="tc-note">{simulatedDelivery(symbol, usdc(journey.sale))}</p>
-            <Rows
-              rows={[
-                ...saleRows(journey),
-                { label: SIMULATED_WORDS.row(symbol), value: about ?? "No price" },
-              ]}
-            />
-            <Button variant="primary" onClick={onClose}>
-              Done
-            </Button>
-          </>
-        ) : journey.kind === "swap" ? (
+        {journey.kind === "swap" ? (
           <>
             <p className="tc-sub">
               Sold for {formatCents(journey.sale)} <Check /> {usdc(journey.sale)} is in your wallet.
@@ -260,24 +234,6 @@ export function SwapSheet({
             </p>
             <Rows rows={saleRows(journey)} />
             <Button onClick={onClose}>Close</Button>
-          </>
-        ) : journey.kind === "done" && swap ? (
-          <>
-            <p className="tc-amount">{exactToken(swap.amount, swap.decimals, symbol)}</p>
-            <p className="tc-sub">in your wallet</p>
-            <Rows
-              rows={[
-                ...saleRows(journey),
-                {
-                  label: "Swapped",
-                  value: exactToken(swap.amount, swap.decimals, symbol),
-                  link: swap.signature,
-                },
-              ]}
-            />
-            <Button variant="primary" onClick={onClose}>
-              Done
-            </Button>
           </>
         ) : null}
       </div>

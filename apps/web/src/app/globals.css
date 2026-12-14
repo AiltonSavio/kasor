@@ -9216,6 +9216,22 @@ button.rcpt-name::after {
   margin: 0;
 }
 
+.sold-sale {
+  margin: 16px 0 0;
+}
+
+.sold-got {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.sold-from {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
 .rcpt-row {
   display: flex;
   justify-content: space-between;

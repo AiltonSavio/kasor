@@ -1,4 +1,3 @@
-import type { SellFor } from "./sellFor";
 import type { JourneyScreen } from "./tokenJourney";
 
 /** What a Card's screen opened with a token checkout in its address offers, as data: the screen draws it. */
@@ -11,13 +10,13 @@ export type CardChoices =
   | { kind: "choose"; canDecide: boolean }
   | { kind: "selling" }
   /**
-   * The sale is final: the screen shows the Card sold, with the swap's sheet over it while it has one. "devnet-sale":
-   * devnet sold it for USDC after Sell for the token, and the sheet says what mainnet would have delivered.
+   * The sale is final: the screen shows the Card sold, with the swap's sheet over it while the swap waits or runs. A
+   * finished sale has no sheet: the sold screen says what she got (ticket 242).
    */
-  | { kind: "sold"; sheet?: "swap" | "swapping" | "swapped" | "devnet-sale" };
+  | { kind: "sold"; sheet?: "swap" | "swapping" };
 
-/** What the Card `card`'s screen offers for the checkout `journey` describes; `chosen` is the Sell this device pressed. */
-export function cardChoices(journey: JourneyScreen, card: string, chosen?: SellFor): CardChoices {
+/** What the Card `card`'s screen offers for the checkout `journey` describes. */
+export function cardChoices(journey: JourneyScreen, card: string): CardChoices {
   switch (journey.kind) {
     case "loading":
     case "opening":
@@ -39,9 +38,6 @@ export function cardChoices(journey: JourneyScreen, card: string, chosen?: SellF
     case "swapping":
       return { kind: "sold", sheet: "swapping" };
     case "done":
-      if (journey.ending === "swapped") return { kind: "sold", sheet: "swapped" };
-      return journey.ending === "no-swaps-here" && chosen === "token"
-        ? { kind: "sold", sheet: "devnet-sale" }
-        : { kind: "sold" };
+      return { kind: "sold" };
   }
 }
