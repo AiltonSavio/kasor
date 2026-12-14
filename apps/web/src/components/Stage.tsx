@@ -31,7 +31,7 @@ export function Stage({
         {badge}
         {compact ? null : (
           <Suspense fallback={null}>
-            <TickerRing card={card} ribbon={ribbon} />
+            <TickerRing from={card ? { card } : { destination: null }} ribbon={ribbon} />
           </Suspense>
         )}
       </div>

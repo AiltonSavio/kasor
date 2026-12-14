@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { drawLogoDisc } from "@/lib/packFace";
 import { burstAt } from "@/lib/rip3d/burst";
 import { flipMotion } from "@/lib/rip3d/flip";
 import { CAMERA, type Rect, slabTarget } from "@/lib/rip3d/handover";
@@ -77,6 +78,8 @@ export interface RipSceneOptions {
   height: number;
   textures: RipTextures;
   accent: string;
+  /** The token's logo for the circle on the Card's back (a token page rip); without it the circle stays empty. */
+  backLogo?: HTMLImageElement;
   getSlabRect?: () => Rect | undefined;
   /** The ribbon to print across the slab, read each frame it shows: undefined prints a plain band. */
   getRibbon?: () => TapeContent | undefined;
@@ -172,6 +175,7 @@ export class RipScene {
   private readonly study?: ReturnType<OpeningStudy>;
   private readonly impactGlow: THREE.Sprite;
   private readonly accent: THREE.Color;
+  private readonly backLogo: HTMLImageElement | undefined;
 
   private readonly backdrop: THREE.ShaderMaterial;
   private readonly backdropMesh: THREE.Mesh;
@@ -259,6 +263,7 @@ export class RipScene {
     this.getSlabRect = options.getSlabRect ?? (() => undefined);
     const accent = new THREE.Color(options.accent);
     this.accent = accent;
+    this.backLogo = options.backLogo;
     const { textures } = options;
     for (const texture of Object.values(textures)) texture.colorSpace = THREE.SRGBColorSpace;
 
@@ -559,7 +564,7 @@ export class RipScene {
       new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, alphaToCoverage: true }),
     );
     front.position.z = ART_Z;
-    const backTexture = plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`);
+    const backTexture = plainBackTexture(this.cardAspect, `#${this.accent.getHexString()}`, this.backLogo);
     const back = new THREE.Mesh(
       face(true),
       new THREE.MeshBasicMaterial({ map: backTexture, transparent: true, depthWrite: false }),
@@ -1074,7 +1079,10 @@ export class RipScene {
   }
 }
 
-function plainBackTexture(aspect: number, accent: string): THREE.CanvasTexture {
+/** The radius of the accent circle in the middle of the Card's back, in the back texture's 384-pixel width. */
+const BACK_CIRCLE = 82;
+
+function plainBackTexture(aspect: number, accent: string, logo?: HTMLImageElement): THREE.CanvasTexture {
   const w = 384;
   const h = Math.round(w / aspect);
   const canvas = document.createElement("canvas");
@@ -1114,12 +1122,14 @@ function plainBackTexture(aspect: number, accent: string): THREE.CanvasTexture {
     g.strokeRect(px + 10, py + 10, pw - 20, ph - 20);
     const cx = w / 2;
     const cy = py + ph / 2;
+    // The logo fills the circle; the circle's stroke covers its edge, as the medallion's ring does on a Pack.
+    if (logo) drawLogoDisc(g, logo, { cx, cy, r: BACK_CIRCLE });
     g.strokeStyle = accent;
     g.shadowColor = accent;
     g.shadowBlur = 22;
     g.lineWidth = 8;
     g.beginPath();
-    g.arc(cx, cy, 82, 0, Math.PI * 2);
+    g.arc(cx, cy, BACK_CIRCLE, 0, Math.PI * 2);
     g.stroke();
     g.shadowBlur = 0;
   }

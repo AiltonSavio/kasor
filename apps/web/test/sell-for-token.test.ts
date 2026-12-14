@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { afterSale, type SwapTermsSeen, swapRouteLive, tokenSaleOffer } from "@/lib/checkout/sellFor";
+import {
+  afterSale,
+  type SwapTermsSeen,
+  saleAbout,
+  saleNote,
+  swapRouteLive,
+  tokenSaleOffer,
+} from "@/lib/checkout/sellFor";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 
 const PUNCH = "PunchWQ1111111111111111111111111111111111111";
@@ -68,6 +75,22 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
   ];
   it.each(rows)("%s", (_, input, expected) => {
     expect(tokenSaleOffer(input)).toEqual(expected);
+  });
+});
+
+describe("the words beside Sell for the token", () => {
+  const about = { amount: 3_714_500_000n, decimals: 6 };
+  it("shows the amount the same on mainnet and devnet", () => {
+    expect(saleAbout({ symbol: "PUNCH", about, simulated: false })).toBe("about 3,714 PUNCH");
+    expect(saleAbout({ symbol: "PUNCH", about, simulated: true })).toBe("about 3,714 PUNCH");
+  });
+  it("puts no note under the choices on devnet", () => {
+    expect(saleNote(PUNCH, { symbol: "PUNCH", about, simulated: true })).toBeUndefined();
+  });
+  it("says on mainnet that the wallet asks twice and a failed swap leaves the USDC", () => {
+    expect(saleNote(PUNCH, { symbol: "PUNCH", about, simulated: false })).toBe(
+      "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.",
+    );
   });
 });
 

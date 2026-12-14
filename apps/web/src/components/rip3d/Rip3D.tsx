@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { packArtFor } from "@/lib/packArt";
-import { packFaceUrl } from "@/lib/packFace";
+import { packFaceUrl, tokenLogoImage } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import type { Rect } from "@/lib/rip3d/handover";
@@ -238,13 +238,12 @@ export function Rip3D(p: Rip3DProps) {
         mod = await preloadRip3D();
         if (cancelled) return;
         step("code");
-        const face = await packFaceUrl(
-          art,
-          latest.current.price,
-          latest.current.category,
-          latest.current.sealPath,
-          latest.current.sealImage,
-        );
+        const logo = latest.current.sealImage;
+        // The token's logo for the Card's back loads beside the Pack's face, so the scene waits no longer.
+        const [face, backLogo] = await Promise.all([
+          packFaceUrl(art, latest.current.price, latest.current.category, latest.current.sealPath, logo),
+          logo ? tokenLogoImage(logo) : undefined,
+        ]);
         if (cancelled) return;
         step("pack face");
         const pack = await mod.loadTexture(face);
@@ -263,6 +262,7 @@ export function Rip3D(p: Rip3DProps) {
           ...size(),
           textures: { packFront: pack.texture, packBack: pack.texture },
           accent: latest.current.accent,
+          backLogo,
           getSlabRect: () => latest.current.getSlabRect(),
           getRibbon: () => latest.current.getRibbon?.(),
           font: getComputedStyle(document.body).fontFamily,

@@ -405,7 +405,12 @@ export function SplitResult({
       ) : null}
       <div className="split-reveal" style={tier ? tierStyle(tier) : undefined}>
         <div className="split-reveal-card">
-          <GlowSlab card={screen.card} url={card?.imageUrl} name={card?.name ?? "The Card"} ring />
+          <GlowSlab
+            card={screen.card}
+            url={card?.imageUrl}
+            name={card?.name ?? "The Card"}
+            ribbonFrom={{ card: screen.card }}
+          />
         </div>
       </div>
       <div className={`split-result${ripping ? " waiting" : rip === "handed" ? " arriving" : ""}`}>

@@ -12,8 +12,8 @@ export type CardChoices =
    */
   | { kind: "choose"; canDecide: boolean; kept?: true }
   | { kind: "selling" }
-  /** The sale is final: the screen shows the Card sold, with the swap's sheet over it while it has one. */
-  | { kind: "sold"; sheet?: "swap" | "swapping" | "swapped" };
+  /** The sale is final: the screen shows the Card sold, with what she got and any swap still to come on it. */
+  | { kind: "sold" };
 
 /** What the Card `card`'s screen offers for the checkout `journey` describes. */
 export function cardChoices(journey: JourneyScreen, card: string): CardChoices {
@@ -37,11 +37,8 @@ export function cardChoices(journey: JourneyScreen, card: string): CardChoices {
     case "selling":
       return { kind: "selling" };
     case "swap":
-      return journey.canDecide && !journey.usdcKept ? { kind: "sold", sheet: "swap" } : { kind: "sold" };
     case "swapping":
-      return { kind: "sold", sheet: "swapping" };
     case "done":
-      // Devnet's sale after Sell for the token pays USDC: the sold Card says so, with no sheet over it.
-      return journey.ending === "swapped" ? { kind: "sold", sheet: "swapped" } : { kind: "sold" };
+      return { kind: "sold" };
   }
 }

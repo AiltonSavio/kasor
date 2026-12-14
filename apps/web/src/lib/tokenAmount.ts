@@ -9,3 +9,11 @@ export function tokenAmount(units: bigint, decimals: number, symbol: string): st
       : formatTokenAmount(units, decimals, "down");
   return `${shown} ${symbol}`;
 }
+
+/** A wallet approval or receipt must preserve the last base unit, even above Number.MAX_SAFE_INTEGER. */
+export function exactToken(units: bigint, decimals: number, symbol: string): string {
+  const one = 10n ** BigInt(decimals);
+  const whole = (units / one).toLocaleString("en-US");
+  const fraction = (units % one).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${whole}${fraction ? `.${fraction}` : ""} ${symbol}`;
+}

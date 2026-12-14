@@ -51,3 +51,7 @@ export function formatSigned(baseUnits: bigint): string {
   const text = `$${(cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${(cents % 100n).toString().padStart(2, "0")}`;
   return baseUnits < 0n && cents > 0n ? `-${text}` : `+${text}`;
 }
+
+/** USDC to the cent without its dollar sign, as "31.00 USDC" reads. */
+export const usdc = (units: bigint) =>
+  units % 10_000n ? formatExact(units) : `${formatCents(units).slice(1)} USDC`;
