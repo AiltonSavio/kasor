@@ -8,7 +8,15 @@ import { GET as packageRoute } from "../src/app/developers/checkout/package/[fil
 import { GET as markdownRoute } from "../src/app/developers/checkout.md/route";
 import { GET as llmsRoute } from "../src/app/llms.txt/route";
 import { DeveloperPage } from "../src/components/developers/DeveloperPage";
-import { agentPrompt, checkoutGuideMarkdown, GUIDE, llmsTxt } from "../src/lib/developers/checkoutGuide";
+import {
+  agentPrompt,
+  checkoutGuideMarkdown,
+  GUIDE,
+  llmsTxt,
+  pageCode,
+  serverCode,
+} from "../src/lib/developers/checkoutGuide";
+import { SAMPLE_CARD } from "../src/lib/sampleCard";
 import { feeOf, PACK_FEE_BPS } from "../src/server/checkout/fees";
 
 vi.mock("../src/components/SiteHeader", () => ({ SiteHeader: () => null }));
@@ -19,11 +27,12 @@ const SITE = "https://devnet.kasor.app";
 describe("the developer page's Markdown, for people and coding agents", () => {
   const md = checkoutGuideMarkdown(SITE);
 
-  it("says who it suits and who it does not, and the share: half of the Pack Fee, $0.25 on a $25 pack", () => {
+  it("opens with the page's title and lead, and says who it suits and who it does not, and the share: half of the Pack Fee, $0.25 on a $25 Pack", () => {
+    expect(md.startsWith(`# ${GUIDE.title}\n\n${GUIDE.lead}\n`)).toBe(true);
     expect(md).toContain("**Who it suits:** Apps that earn on what players do after they deposit");
     expect(md).toContain("**Who it does not:** Apps that sell a fixed-price item.");
     expect(md).toContain(
-      "Half of Kasor's Pack Fee on every pack ripped through your button: $0.25 on a $25 pack.",
+      "Half of Kasor's Pack Fee on every Pack ripped through your button: $0.25 on a $25 Pack.",
     );
   });
 
@@ -43,9 +52,9 @@ describe("the developer page's Markdown, for people and coding agents", () => {
       expect(md, piece).toContain(piece);
   });
 
-  it("states the share the fee record keeps: half the Pack Fee on a $25 pack", () => {
+  it("states the share the fee record keeps: half the Pack Fee on a $25 Pack", () => {
     const { share } = feeOf(25_000_000n, PACK_FEE_BPS);
-    expect(GUIDE.share).toContain(`$${(Number(share) / 1e6).toFixed(2)} on a $25 pack`);
+    expect(GUIDE.share).toContain(`$${(Number(share) / 1e6).toFixed(2)} on a $25 Pack`);
   });
 
   it("credits CoinGecko where its prices are named", () => {
@@ -88,23 +97,85 @@ describe("the package's source, served while it is not on npm", () => {
 });
 
 describe("the developer page", () => {
-  it("offers the demo, Copy page and the one line for a coding agent", () => {
+  const render = () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     act(() => createRoot(host).render(<DeveloperPage site={SITE} />));
-    const text = host.textContent ?? "";
-    expect(text).toContain("Pack checkout");
-    expect(text).toContain("Build it with your agent");
-    expect(text).toContain(agentPrompt(SITE));
-    expect(agentPrompt(SITE)).toBe(
-      "Add Kasor's pack checkout to this app: fetch and follow https://devnet.kasor.app/developers/checkout.md",
+    return host;
+  };
+
+  it("leads with what a player does and the demo, then shows the checkout window itself", () => {
+    const host = render();
+    expect(host.querySelector("h1")?.textContent).toBe("Deposit with a Pack");
+    expect(host.textContent).toContain(
+      "A player opens a $25 Pack and pulls a graded Card. If they sell it for $31, they can deposit $31 in USDC in your app.",
     );
-    const links = [...host.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(links).toEqual(
-      expect.arrayContaining(["/developers/checkout/demo", "/developers/checkout.md", "/llms.txt"]),
+    expect(host.querySelector('a[href="/developers/checkout/demo"]')?.textContent).toBe(
+      "Try the devnet demo",
     );
-    expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Copy page", "Copy"]);
-    expect(text).toContain("Powered by CoinGecko API");
+    const shown = host.querySelector("figure.dev-show");
+    expect(shown?.getAttribute("aria-label")).toMatch(/checkout window/);
+    expect(shown?.querySelector("[inert]")).not.toBeNull();
+    expect(shown?.textContent).toContain("Sell and deposit $31");
+    expect(shown?.querySelector("img")?.getAttribute("alt")).toBe(SAMPLE_CARD.name);
+    host.remove();
+  });
+
+  it("gives the path as three steps, each with its own code and its own Copy", () => {
+    const host = render();
+    const steps = [...host.querySelectorAll("ol.dev-steps > li")];
+    expect(steps.map((s) => s.querySelector("h2")?.textContent)).toEqual([
+      "Paste one line into your coding agent",
+      "Add the button",
+      "Credit the sale on your server",
+    ]);
+    expect(steps.map((s) => s.querySelector("pre")?.textContent)).toEqual([
+      agentPrompt(SITE),
+      pageCode(SITE),
+      serverCode(SITE),
+    ]);
+    expect(steps.map((s) => [...s.querySelectorAll("button")].map((b) => b.textContent))).toEqual([
+      ["Copy"],
+      ["Copy"],
+      ["Copy", "Show all lines"],
+    ]);
+    const links = [...steps[0].querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(links).toEqual(["/developers/checkout.md", "/llms.txt"]);
+    host.remove();
+  });
+
+  it("opens step 3 folded at the credit route, and Show all lines shows the rest", () => {
+    const host = render();
+    const step = host.querySelectorAll("ol.dev-steps > li")[2];
+    const shown = () =>
+      [...step.querySelectorAll(".dev-line")]
+        .filter((l) => !(l as HTMLElement).hidden)
+        .map((l) => l.textContent?.trimEnd())
+        .join("\n");
+    const fromCredit = serverCode(SITE).slice(serverCode(SITE).indexOf("// POST /api/kasor-credit"));
+    expect(shown()).toBe(fromCredit);
+    const more = [...step.querySelectorAll("button")].find((b) => b.textContent === "Show all lines");
+    act(() => more?.click());
+    expect(shown()).toBe(serverCode(SITE));
+    expect(more?.getAttribute("aria-expanded")).toBe("true");
+    host.remove();
+  });
+
+  it("keeps who it suits, who it does not, and the share with its worked number", () => {
+    const host = render();
+    const fit = host.querySelector(".dev-fit");
+    const { share } = feeOf(25_000_000n, PACK_FEE_BPS);
+    expect([...(fit?.querySelectorAll("h2") ?? [])].map((h) => h.textContent)).toEqual([
+      "Who it suits",
+      "Who it does not",
+      "Your share",
+    ]);
+    expect(fit?.textContent).toContain(GUIDE.suits);
+    expect(fit?.textContent).toContain(GUIDE.notSuits);
+    expect(fit?.querySelector(".dev-share-amount")?.textContent).toBe(`$${(Number(share) / 1e6).toFixed(2)}`);
+    expect(fit?.textContent).toContain("on a $25 Pack");
+    expect(host.textContent).toContain("Powered by CoinGecko API");
+    expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toContain("Copy page");
     host.remove();
   });
 });

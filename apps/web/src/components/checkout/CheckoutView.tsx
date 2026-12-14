@@ -448,11 +448,14 @@ export function CheckoutView({
   screen,
   network,
   on = NO_MOVES,
+  asPicture = false,
 }: {
   app: { name: string; theme: CheckoutTheme } | undefined;
   screen: CheckoutScreen;
   network: "devnet" | "mainnet";
   on?: CheckoutMoves;
+  /** Drawn as a picture inside another page (the Developers page): not the page's main, not a whole screen tall. */
+  asPicture?: boolean;
 }) {
   const theme = app?.theme ?? KASOR_THEME;
   const appName = app?.name ?? "the app";
@@ -461,8 +464,9 @@ export function CheckoutView({
     "--co-bg": theme.background,
     "--co-text": theme.text,
   } as CSSProperties;
+  const Root = asPicture ? "div" : "main";
   return (
-    <main className="checkout" style={style}>
+    <Root className={asPicture ? "checkout checkout-picture" : "checkout"} style={style}>
       <header className="checkout-head">
         <p className="checkout-app">{app?.name ?? "Pack checkout"}</p>
         <button type="button" className="checkout-close" onClick={on.back} aria-label={`Back to ${appName}`}>
@@ -476,6 +480,6 @@ export function CheckoutView({
         <p>Packs are sold by Kasor{network === "devnet" ? " · devnet test money" : ""}</p>
         <p className="checkout-powered">Powered by Kasor</p>
       </footer>
-    </main>
+    </Root>
   );
 }

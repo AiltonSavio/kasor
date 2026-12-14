@@ -5,6 +5,7 @@ import {
   CHECK_WALLET,
   CHECKOUT,
   cardPath,
+  DEVELOPERS_CHECKOUT,
   HOME,
   marketPath,
   POSITIONS,
@@ -21,6 +22,7 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (dev !== "dev") return undefined;
   if (group === "wallet-preview") return CHECK_WALLET;
   if (group === "checkout") return CHECKOUT;
+  if (group === "developers") return DEVELOPERS_CHECKOUT;
   if (group === "token-checkout") return tokenBuyPath("fixture", "fixture");
   if (group === "creator-entry") return "/token-pack/preview";
   if (group === "token-page") return HOME;

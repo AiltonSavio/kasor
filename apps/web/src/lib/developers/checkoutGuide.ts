@@ -18,15 +18,26 @@ export const PACKAGE_PATH = "/developers/checkout/package";
 export const agentPrompt = (site: string) =>
   `Add Kasor's pack checkout to this app: fetch and follow ${site}${DEVELOPERS_CHECKOUT_MD}`;
 
+const SHARE = {
+  what: "Half of Kasor's Pack Fee on every Pack ripped through your button",
+  amount: "$0.25",
+  on: "on a $25 Pack",
+  paid: "Kasor pays it by hand from its record.",
+};
+
 /** What the page says, once: the page draws it and the Markdown copy writes it out. */
 export const GUIDE = {
-  title: "Pack checkout",
-  lead: "Let your players deposit by ripping a trading card pack. They pay $25, pull a graded Card, sell it back and deposit what it sold for.",
+  title: "Deposit with a Pack",
+  lead: "A player opens a $25 Pack and pulls a graded Card. If they sell it for $31, they can deposit $31 in USDC in your app.",
   suits: "Apps that earn on what players do after they deposit: perps, games, prediction markets.",
   notSuits:
-    "Apps that sell a fixed-price item. A player deposits what the Card sold for: often less than the pack's price, sometimes more.",
-  share:
-    "Half of Kasor's Pack Fee on every pack ripped through your button: $0.25 on a $25 pack. Kasor pays it by hand from its record.",
+    "Apps that sell a fixed-price item. A player deposits what the Card sold for: often less than the Pack's price, sometimes more.",
+  share: `${SHARE.what}: ${SHARE.amount} ${SHARE.on}. ${SHARE.paid}`,
+  /** The share as the page sets it: the worked number large, then what it is. */
+  shareShown: { amount: SHARE.amount, on: SHARE.on, line: `${SHARE.what}. ${SHARE.paid}` },
+  /** The worked figures under who it suits and who it does not. */
+  suitsSum: { from: ["Pack", "$25"], sign: "→", to: ["Example deposit", "$31"] },
+  notSuitsSum: { from: ["Fixed price", "$25"], sign: "≠", to: ["Card sale", "$18"] },
   devnet: "Devnet only for now: test money with no value.",
 } as const;
 
