@@ -48,22 +48,26 @@ const FIXTURES: Record<string, { status: number; json: object; filter?: { chip: 
 
 const packs = (homePacks as { packs: Pack[] }).packs;
 
-/** Presses the chip, opens the price menu and presses the price, as Ana would: one step a call, true once done. */
+/**
+ * Opens the price sheet, presses the price, then presses the chip, as Ana would: one step a call, true once done. The
+ * price goes first, because the sheet offers no price the chosen chip has no Pack at.
+ */
 function pressFilter(chip: string, price: string): boolean {
-  const button = (words: string) =>
-    [...document.querySelectorAll<HTMLButtonElement>(".tk-filters button")].find(
-      (b) => b.textContent?.trim() === words,
+  const opener = document.querySelector<HTMLButtonElement>(".tk-filters .price-filter-open");
+  const chipButton = [...document.querySelectorAll<HTMLButtonElement>(".tk-filters button")].find(
+    (b) => b.textContent?.trim() === chip,
+  );
+  if (!opener || !chipButton) return false;
+  if (opener.getAttribute("aria-label") === "Filter by price") {
+    const row = [...document.querySelectorAll<HTMLButtonElement>(".price-filter-row")].find(
+      (b) => b.firstElementChild?.textContent?.trim() === price,
     );
-  const chipButton = button(chip);
-  const menu = document.querySelector<HTMLButtonElement>('.tk-filters [aria-label="Filter by price"]');
-  if (!chipButton || !menu) return false;
-  if (chipButton.getAttribute("aria-pressed") !== "true") chipButton.click();
-  else if (menu.getAttribute("aria-expanded") !== "true") menu.click();
-  else {
-    button(price)?.click();
-    return true;
+    if (row) row.click();
+    else opener.click();
+    return false;
   }
-  return false;
+  chipButton.click();
+  return true;
 }
 
 export default function Page({ params }: { params: Promise<{ state: string }> }) {
