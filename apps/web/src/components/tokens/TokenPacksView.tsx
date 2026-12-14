@@ -10,6 +10,7 @@ import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackDetails } from "../PackDetails";
 import { PackFacts } from "../PackFacts";
+import { PriceFilter } from "../PriceFilter";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 const timeOf = (at: number) =>
@@ -180,7 +181,12 @@ export function TokenPacksView({
             chosen={filter.franchise ?? ALL.id}
             onChoose={(id) => onFilter({ franchise: id === ALL.id ? undefined : id })}
           />
-          <PriceFilter prices={prices} value={filter.price} onChange={(price) => onFilter({ price })} />
+          <PriceFilter
+            prices={prices}
+            value={filter.price}
+            packs={filterRows(report.packs, { franchise: filter.franchise })}
+            onChange={(price) => onFilter({ price })}
+          />
         </div>
       ) : null}
       {row ? (
@@ -263,30 +269,5 @@ export function TokenPackDetails({
       )}
       <p>{row?.eligibility.reason}</p>
     </Dialog>
-  );
-}
-
-export function PriceFilter({
-  prices,
-  value,
-  onChange,
-}: {
-  prices: number[];
-  value?: number;
-  onChange: (price?: number) => void;
-}) {
-  return (
-    <select
-      aria-label="Filter by price"
-      value={value ?? ""}
-      onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}
-    >
-      <option value="">Any price</option>
-      {prices.map((price) => (
-        <option key={price} value={price}>
-          {formatPrice(price)}
-        </option>
-      ))}
-    </select>
   );
 }

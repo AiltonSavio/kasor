@@ -13033,30 +13033,74 @@ html[data-hide~="predictions"] .home-markets {
   font-size: 14px;
 }
 
+/* The chips and the price button are one centred group; the chips scroll, the button stays beside them. */
 .tk-filters {
   width: 100%;
   margin-top: 10px;
+  padding: 0 16px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   z-index: 2;
 }
 
 .tk-filters .chips-row {
-  flex-shrink: 1;
+  flex: 0 1 auto;
   width: auto;
   min-width: 0;
+  mask-image: none;
 }
 
-.tk-filters select {
+.tk-filters .chips {
+  min-width: 0;
+  padding: 0;
+}
+
+.tk-filters .chips-row[data-overflow] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.price-filter-open {
+  position: relative;
   flex: none;
-  padding: 0 10px;
-  min-height: 40px;
-  border: 1px solid var(--grid);
-  border-radius: var(--radius-button);
-  background: var(--glass);
-  color: var(--ivory);
-  font: 600 14px var(--font);
+  padding: 0 11px;
+}
+
+.price-filter-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brass-pale);
+}
+
+.price-filter-list {
+  display: grid;
+  gap: 8px;
+}
+
+.price-filter-row {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-filter-row.on {
+  --btn-ink: var(--brass-pale);
+  outline: 1px solid var(--brass-pale);
+  outline-offset: -1px;
+}
+
+.price-filter-count {
+  font-weight: 500;
+  font-size: 14px;
+  opacity: 0.75;
 }
 
 .tk-stage .carousel {
@@ -13409,12 +13453,6 @@ a.tk-found-row:focus-visible,
   }
   .tk-stage .carousel {
     --carousel-h: clamp(245px, calc(var(--screen-h) - 535px), 440px);
-  }
-  .tk-filters .chips {
-    padding-left: 6px;
-  }
-  .tk-filters .chips-row {
-    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
   }
   .tk-pack .pack-title {
     font-size: clamp(34px, 9vw, 48px);

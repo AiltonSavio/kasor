@@ -22,12 +22,13 @@ import { Button } from "../Button";
 import { PackCarousel } from "../PackCarousel";
 import { PackChips } from "../PackChips";
 import { PackTabs } from "../PackTabs";
+import { PriceFilter } from "../PriceFilter";
 import { SiteHeader } from "../SiteHeader";
 import { useViewer } from "../useViewer";
 import { WhatsInside } from "../WhatsInside";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
-import { PriceFilter, ShareToken } from "./TokenPacksView";
+import { ShareToken } from "./TokenPacksView";
 import { TokenReadProblem } from "./TokenScreens";
 import { usePouch } from "./usePouch";
 import { useTokenSeal } from "./useTokenSeal";
@@ -166,7 +167,8 @@ function Shelf({
   const selected = params.get("pack") ?? undefined;
   const details = params.get("details") === "1";
   const prices = packPrices(packs);
-  const filtered = filterPacks(packs, chip).filter((p) => !price || p.price === price);
+  const inChip = filterPacks(packs, chip);
+  const filtered = inChip.filter((p) => !price || p.price === price);
   const shown = details ? packs.filter((p) => p.code === selected) : filtered;
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
@@ -196,6 +198,7 @@ function Shelf({
           <PriceFilter
             prices={prices}
             value={price}
+            packs={inChip}
             onChange={(value) => {
               setPrice(value);
               choose();
