@@ -22,7 +22,22 @@ vi.mock("@/app/token-pack/preview/Editor", () => ({
     </p>
   ),
 }));
-vi.mock("@/lib/data/community", () => ({ checkAccess: state.request, cachedAccess: () => undefined }));
+vi.mock("@/lib/data/packs", () => ({
+  usePackList: () => ({
+    packs: [
+      { price: 25, code: "pokemon_25", name: "Pokémon Meadow", category: { label: "Pokémon" } },
+      { code: "onepiece_50", price: 50, name: "One Piece Fair Wind", category: { label: "One Piece" } },
+    ],
+  }),
+}));
+vi.mock("@/components/tokens/usePouch", () => ({
+  usePouch: (_pack: unknown, design: unknown) => (design ? "/custom.webp" : undefined),
+}));
+vi.mock("@/lib/data/community", () => ({
+  usePublicPage: (mint: string) => ({ data: mint === frog ? { draft: { packs: ["onepiece_50"] } } : null }),
+  checkAccess: state.request,
+  cachedAccess: () => undefined,
+}));
 const ben = "6n46Vf9rTn3D5JgqPkQx1sWm8KzH4dLyCuE7bA2Rq5r8";
 const bonk = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const frog = "FRoG8fUkDbWexEaZ2bSL7r6yUaC2h3o3HzKvQ2kXxQ2k";
@@ -41,13 +56,29 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   state.wallet = { address: ben };
   root.client.setQueryData(creatorHoldingsRead(ben, navigator.language || "en-US").queryKey, {
     tokens: [
-      { mint: bonk, name: "Bonk", symbol: "BONK", valueUsd: 2, value: "$2" },
+      { mint: bonk, name: "Bonk", image: "/bonk.png", symbol: "BONK", valueUsd: 2, value: "$2" },
       { mint: frog, name: "Frog", symbol: "FROG", valueUsd: 1, value: "$1" },
     ],
     wallet: ben,
     attribution: ATTRIBUTION,
   });
   await act(async () => root.render(<Preview />));
+  expect(state.request).not.toHaveBeenCalled();
+  const stage = () => host.querySelector(".creator-stage");
+  expect(stage()?.innerHTML).toContain("pokemon-25.webp");
+  expect(stage()?.innerHTML).toContain("/bonk.png");
+  const field = host.querySelector("input");
+  if (!field) throw new Error("Missing search field");
+  const type = async (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await type("fro");
+  expect(host.querySelectorAll(".creator-list button")).toHaveLength(1);
+  expect(stage()?.textContent).toContain("$50");
+  expect(stage()?.innerHTML).toContain("/custom.webp");
+  await type("");
   expect(state.request).not.toHaveBeenCalled();
   const late = Promise.withResolvers<string>();
   state.request
@@ -58,7 +89,12 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   await act(async () => rows[0].click());
   expect(state.request).toHaveBeenCalledWith(root.client, state.wallet, bonk, false);
   expect(host.querySelector<HTMLButtonElement>("[type=submit]")?.disabled).toBe(true);
+  const list = rows[1].parentElement;
+  if (!list) throw new Error("Missing token list");
+  Object.defineProperty(list, "clientHeight", { value: 200 });
+  Object.defineProperties(rows[1], { offsetTop: { value: 650 }, offsetHeight: { value: 70 } });
   await act(async () => rows[1].click());
+  expect(list.scrollTop).toBe(520);
   await act(async () => late.resolve("approved"));
   expect(rows[1].textContent).toContain("Couldn't check access");
   await act(async () => host.querySelector<HTMLButtonElement>(".creator-retry")?.click());

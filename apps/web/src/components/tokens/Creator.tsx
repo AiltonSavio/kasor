@@ -1,6 +1,7 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { shortAddress } from "@/lib/accountMenu";
 import { appearanceRead } from "@/lib/data/appearance";
 import {
   type Access,
@@ -53,11 +54,20 @@ export function useCreator() {
   return { busy, run, wallet, message, setMessage, current };
 }
 
-export function MyPages({ open }: { open: (page: Owned, access: Access) => void }) {
+export function MyPages({
+  open,
+  fixture = false,
+}: {
+  fixture?: boolean;
+  open: (page: Owned, access: Access) => void;
+}) {
   const { busy, run, wallet, message, setMessage, current } = useCreator();
   const client = useQueryClient();
   const [checking, setChecking] = useState(false);
-  const remote = usePageList(wallet?.address);
+  const [arrival] = useState(Date.now);
+  const remote = usePageList(wallet?.address, arrival);
+  const origin = fixture || typeof window === "undefined" ? "https://kasor.app" : window.location.origin;
+  const host = new URL(origin).host;
   const local = wallet ? localDrafts(wallet.address) : [];
   const pages: SavedPage[] = [
     ...(remote ?? []),
@@ -69,7 +79,7 @@ export function MyPages({ open }: { open: (page: Owned, access: Access) => void 
 
     const page = cached ?? row.owned;
     if (!page) {
-      setMessage("Refresh saved pages to open this design.");
+      setMessage("This design is unavailable.");
       return;
     }
     if (publish) {
@@ -97,6 +107,19 @@ export function MyPages({ open }: { open: (page: Owned, access: Access) => void 
   return (
     <section className="my-pages">
       <h1>Your pages</h1>
+      {!remote && (
+        <div className="page-load">
+          <Button
+            variant="primary"
+            size="compact"
+            pending={busy}
+            disabled={checking}
+            onClick={() => run({ action: "list", includeDrafts: true })}
+          >
+            Load my pages
+          </Button>
+        </div>
+      )}
       {pages.length > 0 && (
         <ul>
           {pages.map((page) => {
@@ -109,9 +132,8 @@ export function MyPages({ open }: { open: (page: Owned, access: Access) => void 
                   {page.live ? (
                     <p>
                       <span>✓ Published</span> ·{" "}
-                      <a href={href}>
-                        {typeof window === "undefined" ? "kasor.app" : window.location.host}/?token=
-                        {page.mint.slice(0, 4)}…{page.mint.slice(-4)}
+                      <a href={fixture ? origin + href : href}>
+                        {host}/?token={page.mint.length > 8 ? shortAddress(page.mint) : page.mint}
                       </a>
                     </p>
                   ) : (
@@ -119,12 +141,7 @@ export function MyPages({ open }: { open: (page: Owned, access: Access) => void 
                   )}
                 </div>
                 <div className="page-actions">
-                  {page.live && (
-                    <CopyButton
-                      text={(typeof window === "undefined" ? "" : window.location.origin) + href}
-                      label="Copy link"
-                    />
-                  )}
+                  {page.live && <CopyButton text={origin + href} label="Copy link" />}
                   <Button size="compact" disabled={busy || checking} onClick={() => act(page, false)}>
                     Edit
                   </Button>
@@ -147,16 +164,8 @@ export function MyPages({ open }: { open: (page: Owned, access: Access) => void 
       {remote && !pages.length && <p>No pages in this wallet yet.</p>}
       {message && <p role="status">{message}</p>}
       <div className="page-options">
-        <Button
-          size={remote ? "text" : "small"}
-          pending={busy}
-          disabled={busy}
-          onClick={() => run({ action: "list", includeDrafts: true })}
-        >
-          {remote ? "Refresh saved pages" : "Sign to load saved pages"}
-        </Button>
-        <Button size="text" href="/token-pack/preview">
-          Design page
+        <Button variant="quiet" size="text" href="/token-pack/preview">
+          New page
         </Button>
       </div>
     </section>
@@ -246,6 +255,7 @@ export function Creator({
   approved,
   invalid,
   canPublish,
+  fixture,
 }: {
   saved?: Owned;
   onSaved: (page: Owned) => void;
@@ -253,8 +263,18 @@ export function Creator({
   approved: boolean;
   invalid: boolean;
   canPublish: boolean;
+  fixture?: boolean;
 }) {
   const { busy, run, wallet, message, setMessage } = useCreator();
+  const reason = busy
+    ? "Waiting for your wallet…"
+    : invalid
+      ? "Check the name, intro and links."
+      : fixture
+        ? "Publishing is off in this preview."
+        : approved && !canPublish
+          ? "Choose an available Pack to publish."
+          : undefined;
   const local = saved?.id.startsWith("local-");
   function save(action: string) {
     if (!wallet) return;
@@ -281,13 +301,13 @@ export function Creator({
       <Button
         variant="primary"
         pending={busy}
-        disabled={busy || invalid || (approved && !canPublish)}
+        disabled={!!reason}
         onClick={() => save(approved ? "publish" : "save")}
       >
         {approved ? (saved?.live ? "Publish changes" : "Publish") : "Save draft"}
       </Button>
       {approved ? (
-        <small>Sign each change with the approved project wallet.</small>
+        <small>{reason ?? "Sign each change with the approved project wallet."}</small>
       ) : (
         <small>
           Drafts stay on this device. Publish with a wallet named in DNS and your project repository, Kasor

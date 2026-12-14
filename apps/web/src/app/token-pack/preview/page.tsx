@@ -68,16 +68,18 @@ function Connected({ wallet }: { wallet: AppWallet }) {
       ) : (
         <CreatorEntryView
           ready
+          pack="live"
           text={text}
           onText={change}
           onPick={(value) => change(value, true)}
           lookup={selected ? { state: "found", mint: selected.mint, token: selected } : lookup}
           invalid={invalid}
-          onPreview={() => {
-            setInvalid(!candidate);
-            if (!candidate || access === "checking") return;
-            if (!access) void verify(candidate, false, true);
-            else setMint(candidate);
+          onPreview={(next) => {
+            setInvalid(!next);
+            if (!next || access === "checking") return;
+            if (!candidate) setText(next);
+            if (!access) void verify(next, false, true);
+            else setMint(next);
           }}
           access={
             access &&

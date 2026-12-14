@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { use } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { CreatorEntryView, type MintLookup } from "@/components/tokens/CreatorEntryView";
-import { Connected } from "../../creator-fixtures";
+import { Connected, entryPack } from "../../creator-fixtures";
 
 const SOL = "So11111111111111111111111111111111111111112";
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
@@ -40,6 +40,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
       <SiteHeader />
       <CreatorEntryView
         ready
+        pack={entryPack}
         text={fixture.text}
         onText={() => {}}
         lookup={fixture.lookup}

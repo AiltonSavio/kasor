@@ -45,12 +45,23 @@ try {
       ),
     );
     if (width > 500) {
+      const centered = async () =>
+        check(
+          '(()=>{const box=document.querySelector(".studio-display").getBoundingClientRect(),d=document.querySelector(".studio-device"),r=d.getBoundingClientRect(),base=parseFloat(getComputedStyle(d,"::after").height)||0;return Math.abs(r.top+r.bottom+base-box.top-box.bottom)<5&&document.querySelector(".site-foot").getBoundingClientRect().top>=box.bottom-1})()',
+        );
+      await centered();
       await click("Laptop");
+      await centered();
       await check(
         '(()=>{const s=document.querySelector(".studio-screen"),r=s.getBoundingClientRect(),f=s.querySelector("iframe"),b=parseFloat(getComputedStyle(s.parentElement,"::after").height);return f.contentWindow.innerWidth===1440&&f.contentWindow.innerHeight===900&&Math.abs(r.width/r.height/1.6-1)<.02&&b/r.height>.03&&b/r.height<.05&&document.querySelectorAll(".studio-device").length===1})()',
       );
       await click("Phone");
-    } else await click("Edit page");
+    } else {
+      await click("Edit page");
+      await check(
+        '(()=>{const row=document.querySelector(".studio-heading"),y=Array.from(row.children,c=>c.getBoundingClientRect()).map(b=>b.top+b.height/2);return Math.max(...y)-Math.min(...y)<3&&row.scrollWidth<=row.clientWidth&&!!document.querySelector(".studio-drawer .studio-switch")})()',
+      );
+    }
     await check('document.querySelector("[name=community]").offsetWidth>0');
     await js(
       '(()=>{const input=document.querySelector("[name=community]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Night Market");input.dispatchEvent(new Event("input",{bubbles:true}))})()',

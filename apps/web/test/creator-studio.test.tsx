@@ -38,16 +38,60 @@ it("exposes the editable fields, shows one device, and explains proof at the onl
     expect(host.querySelectorAll("button.primary")).toHaveLength(1);
     expect(host.querySelector("button.primary")?.textContent).toBe("Save draft");
     expect(host.textContent).toMatch(/DNS.*repository.*Kasor.*signature/);
+    expect(host.querySelector(".studio-heading")?.textContent).toContain("Preview only");
+    expect(host.querySelector(".studio-heading a")).toBeNull();
+    expect(host.querySelectorAll(".studio-packs label .chip-glyph")).toHaveLength(2);
+    expect(host.querySelectorAll(".studio-switch fieldset button")).toHaveLength(2);
+    expect(host.querySelector(".studio-switch fieldset button[aria-pressed=true]")?.textContent).toBe(
+      "Phone",
+    );
+    expect(host.querySelector(".studio-drawer .studio-switch > button")?.textContent).toBe("Try the rip");
     const laptop = host.querySelectorAll<HTMLButtonElement>(".studio-switch button")[1];
     await act(async () => laptop.click());
     expect(host.querySelectorAll("iframe")).toHaveLength(1);
     expect(host.querySelector("iframe")?.width).toBe("1440");
     expect(host.querySelector("iframe")?.height).toBe("900");
+    expect(host.querySelector(".studio-switch fieldset button[aria-pressed=true]")?.textContent).toBe(
+      "Laptop",
+    );
     await render(true);
     expect(host.querySelector("button.primary")?.textContent).toBe("Publish");
-    expect(host.querySelector(".creator-tools")?.textContent).toContain("Sign each change");
+    expect(host.querySelector(".studio-heading")?.textContent).toContain("Draft");
+    expect(host.querySelector(".studio-heading")?.textContent).not.toContain("You can publish");
+    expect(host.querySelector(".creator-tools")?.textContent).toContain("Publishing is off in this preview");
+    expect(host.querySelector(".creator-tools")?.textContent).not.toContain("Sign each change");
+    await act(async () => host.querySelector<HTMLButtonElement>(".sheet-toggle")?.click());
+    expect(host.querySelector(".studio-heading")?.textContent).toBe("Edit pageDraftDone");
   } finally {
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+it("shows the signature reminder only for an enabled Publish action", async () => {
+  const { Creator } = await import("@/components/tokens/Creator");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draft = {
+    title: "Bonk",
+    mint: "mint",
+    intro: "",
+    logo: "",
+    wrapper: "",
+    background: "",
+    ground: "#111111",
+    color: "#aaaaaa",
+    packs: [],
+    social: "",
+    prefer: "",
+    finish: "Classic" as const,
+  };
+  for (const enabled of [true, false]) {
+    await act(async () =>
+      root.render(<Creator approved invalid={false} draft={draft} onSaved={() => {}} canPublish={enabled} />),
+    );
+    expect(host.textContent?.includes("Sign each change")).toBe(enabled);
+    if (!enabled) expect(host.textContent).toContain("Choose an available Pack");
+  }
+  await act(async () => root.unmount());
 });

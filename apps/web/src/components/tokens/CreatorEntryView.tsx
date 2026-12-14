@@ -1,13 +1,18 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import type { TokenAppearance } from "@/lib/data/appearance";
+import { usePublicPage } from "@/lib/data/community";
+import { usePackList } from "@/lib/data/packs";
+import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { Button } from "../Button";
-import { PackFace } from "../PackArt";
+import { PackArt, type PackArtwork } from "../PackArt";
 import { CoinGeckoLink } from "./CoinGeckoLink";
+import { usePouch } from "./usePouch";
 
 import "./creator-entry.css";
 
@@ -23,7 +28,8 @@ export type CreatorEntryProps = {
   onText: (text: string) => void;
   lookup: MintLookup;
   invalid: boolean;
-  onPreview: () => void;
+  onPreview: (mint?: string) => void;
+  pack?: PackArtwork | "live";
   access?: string;
   retryAccess?: () => void;
   tokens?: Holding[];
@@ -46,6 +52,7 @@ export function mintLookup(
 
 export function CreatorEntryView({
   ready,
+  pack,
   text,
   onText,
   lookup,
@@ -58,85 +65,42 @@ export function CreatorEntryView({
   retry,
   onPick = onText,
 }: CreatorEntryProps) {
-  const [search, setSearch] = useState("");
+  const search = lookup.mint ? "" : text.trim().toLowerCase();
   const sorted = [...tokens].sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
   const filtered = sorted.filter((t) =>
-    [t.name, t.symbol, t.mint].some((v) => v?.toLowerCase().includes(search.trim().toLowerCase())),
+    [t.name, t.symbol, t.mint].some((v) => v?.toLowerCase().includes(search)),
   );
-  const selected = sorted.find((t) => t.mint === lookup.mint);
-  const token = lookup.state === "found" ? lookup.token : lookup.mint ? selected : sorted[0];
+  const selected = lookup.mint ? sorted.find((t) => t.mint === lookup.mint) : filtered[0];
+  const mint = lookup.mint ?? selected?.mint;
+  const token = lookup.state === "found" ? lookup.token : selected;
   const seal = tokenSeal(token?.image);
   const field = useRef<HTMLInputElement>(null);
   return (
     <div className="creator-entry">
       <h1>Design your token’s page</h1>
-      <div
-        className="creator-stage"
-        data-ready=""
-        data-mint={lookup.mint ?? sorted[0]?.mint}
-        aria-hidden="true"
-      >
-        {(lookup.mint || token) && (
-          <PackFace price={75} src="/packs/pack-75.webp" sealPath={seal.path} sealImage={seal.image} />
-        )}
+      <div className="creator-stage" data-ready="" data-mint={mint} aria-hidden="true">
+        {mint &&
+          pack &&
+          (pack === "live" ? (
+            <LivePouch mint={mint} image={token?.image} />
+          ) : (
+            <PackArt
+              key={mint}
+              pack={pack}
+              sealImage={seal.image}
+              sealPath={seal.path}
+              accent="var(--brass-pale)"
+            />
+          ))}
       </div>
       <div className="creator-side">
-        <div className="creator-holdings">
-          {tokens.length > 0 && (
-            <input
-              type="search"
-              aria-label="Search tokens"
-              placeholder="Search tokens"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          )}
-          {status === "loading" ? (
-            <p role="status">Loading tokens…</p>
-          ) : status === "failed" ? (
-            <p role="alert">
-              Couldn’t load tokens.{" "}
-              <Button size="text" onClick={retry}>
-                Retry
-              </Button>
-            </p>
-          ) : !tokens.length ? (
-            <p>No tokens in this wallet</p>
-          ) : !filtered.length ? (
-            <p>No tokens match your search.</p>
-          ) : (
-            <div className="creator-list">
-              {filtered.map((t) => (
-                <Button
-                  key={t.mint}
-                  variant="quiet"
-                  size="compact"
-                  selected={t === selected}
-                  aria-pressed={t === selected}
-                  onClick={() => onPick(t.mint)}
-                >
-                  <TokenMark token={t} />
-                  <span>
-                    <strong>{t.name || shortAddress(t.mint)}</strong>{" "}
-                    {t.symbol && `$${t.symbol.toUpperCase()}`}
-                    {t === selected && <small role="status">{access}</small>}
-                  </span>
-                  <b>{t.value ?? "—"}</b>
-                </Button>
-              ))}
-            </div>
-          )}
-          <CoinGeckoLink />
-          <small>Choosing or pasting a token may ask for a wallet signature to check access.</small>
-        </div>
         <form
           className="mint-line"
           onSubmit={(event) => {
             event.preventDefault();
-            onPreview();
+            onPreview(mint);
           }}
         >
-          <label htmlFor="creator-mint">Token mint or link</label>
           <div className="mint-field">
             <input
               id="creator-mint"
@@ -147,7 +111,8 @@ export function CreatorEntryView({
               maxLength={200}
               autoComplete="off"
               spellCheck={false}
-              placeholder="Paste mint address or link"
+              placeholder="Search or paste a mint"
+              aria-label="Search or paste a mint"
               onPaste={(event) => {
                 const mint = mintFromText(event.clipboardData.getData("text"));
                 if (!mint) return;
@@ -184,6 +149,60 @@ export function CreatorEntryView({
                 Paste
               </Button>
             )}
+          </div>
+          <div className="creator-holdings">
+            {status === "loading" ? (
+              <p role="status">Loading tokens…</p>
+            ) : status === "failed" ? (
+              <p role="alert">
+                Couldn’t load tokens.{" "}
+                <Button size="text" onClick={retry}>
+                  Retry
+                </Button>
+              </p>
+            ) : !tokens.length ? (
+              <p>No tokens in this wallet</p>
+            ) : !filtered.length ? (
+              <p>No tokens match your search.</p>
+            ) : (
+              <div className="creator-list">
+                {filtered.map((t) => (
+                  <Button
+                    key={t.mint}
+                    variant="quiet"
+                    size="compact"
+                    selected={t === selected}
+                    ref={
+                      t === selected
+                        ? (row: HTMLButtonElement | null) => {
+                            const list = row?.parentElement;
+                            if (!row || !list) return;
+                            const bottom = row.offsetTop + row.offsetHeight;
+                            if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+                            else if (bottom > list.scrollTop + list.clientHeight)
+                              list.scrollTop = bottom - list.clientHeight;
+                          }
+                        : undefined
+                    }
+                    onClick={() => onPick(t.mint)}
+                  >
+                    <TokenMark token={t} />
+                    <span>
+                      <strong>{t.name || shortAddress(t.mint)}</strong>{" "}
+                      {t.symbol && `$${t.symbol.toUpperCase()}`}
+                      {t === selected && access && (
+                        <small role="status">
+                          {access === "You can publish" && "✓ "}
+                          {access}
+                        </small>
+                      )}
+                    </span>
+                    <b>{t.value ?? "—"}</b>
+                  </Button>
+                ))}
+              </div>
+            )}
+            <CoinGeckoLink />
           </div>
           {(!selected || !filtered.includes(selected)) && (
             <>
@@ -243,5 +262,25 @@ export function TokenMark({ token }: { token: TokenAppearance }) {
     <img src={token.image} alt="" onError={() => setFailed(true)} />
   ) : (
     <i aria-hidden="true">{Array.from(token.symbol ?? token.name ?? "?")[0]?.toUpperCase()}</i>
+  );
+}
+
+function LivePouch({ mint, image }: { mint: string; image?: string }) {
+  const catalogue = usePackList(undefined, { live: true });
+  const { data: page, isPending } = usePublicPage(mint);
+  const { data: identity } = useQuery(mintIdentityRead(mint));
+  const pack = catalogue.packs?.find((p) => !page || page.draft.packs.includes(p.code));
+  const face = usePouch(pack, page?.draft);
+  const seal = tokenSeal(identity?.image ?? image);
+  if (catalogue.saved || !pack || isPending) return null;
+  return (
+    <PackArt
+      key={mint}
+      pack={pack}
+      src={face}
+      accent={page?.draft.color ?? "var(--brass-pale)"}
+      sealPath={page ? undefined : seal.path}
+      sealImage={page ? undefined : seal.image}
+    />
   );
 }

@@ -515,7 +515,7 @@ try {
 }
 
 async function openDraft(tab, press) {
-  await press("Sign to load saved pages");
+  await press("Load my pages");
   await expectPage(tab, 'document.querySelector(".my-pages li")?.innerText.includes("River Club")');
   await press("Edit");
   await expectPage(tab, 'document.querySelector(".studio-grid")');
@@ -539,7 +539,12 @@ async function checkOwnerOnPhone(phone) {
       `Array.from(document.querySelectorAll(".studio-packs input:checked"), el=>el.closest("label").innerText)`,
     );
     assert.equal(picked.length, 1);
-    assert(picked[0].includes(pack.name) && picked[0].includes("$" + pack.price), picked[0]);
+    assert(
+      (
+        await device.js('document.querySelector(".studio-packs input:checked").getAttribute("aria-label")')
+      ).includes(pack.name),
+    );
+    assert(picked[0].includes(pack.franchise.label) && picked[0].includes("$" + pack.price), picked[0]);
     await expectPage(device, device.button("Publish"));
     console.log(
       "PASS phone recovered desktop owner's draft without retired choices and",

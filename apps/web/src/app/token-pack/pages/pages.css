@@ -1,7 +1,7 @@
 .my-pages {
   max-width: 1024px;
   margin: clamp(20px, 5vw, 64px) auto;
-  min-height: 64svh;
+  min-height: 60svh;
 }
 .token-studio .my-pages h1 {
   text-align: center;
@@ -26,12 +26,13 @@
   width: 78px;
 }
 .my-pages strong {
-  font-size: 26px;
+  font-size: 28px;
+  font-weight: 600;
 }
 .my-pages p {
   margin: 8px 0 0;
   color: var(--muted);
-  font-size: 18px;
+  font-size: 20px;
 }
 .my-pages li p span {
   color: #a6e777;
@@ -51,6 +52,37 @@
 .page-options {
   margin-top: 24px;
   flex-wrap: wrap;
+}
+
+.my-pages li:last-child {
+  border-bottom: 0;
+}
+.my-pages .page-actions .btn {
+  min-height: 54px;
+  font-size: 20px;
+  padding-inline: 24px;
+}
+.my-pages .page-actions .btn.secondary {
+  background: transparent;
+  border: 1px solid var(--brass-pale);
+}
+.my-pages .page-actions .btn.primary {
+  min-width: 150px;
+}
+.my-pages li p a {
+  text-decoration: none;
+}
+.my-pages li p a:hover {
+  text-decoration: underline;
+}
+.my-pages .page-options .btn {
+  padding-left: 0;
+  color: var(--muted);
+}
+.page-load {
+  display: grid;
+  justify-items: center;
+  padding: 32px 0;
 }
 @media (max-width: 760px) {
   .token-studio .my-pages h1 {
@@ -80,6 +112,12 @@
   .page-actions {
     grid-column: 1 / -1;
     gap: 8px;
+  }
+  .my-pages .page-actions .btn {
+    font-size: 16px;
+    padding-inline: 10px;
+    min-width: 0;
+    min-height: 46px;
   }
   .page-actions > * {
     flex: 1;

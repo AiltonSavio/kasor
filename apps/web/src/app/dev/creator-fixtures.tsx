@@ -17,6 +17,12 @@ import type { AppWallet } from "@/lib/wallet/types";
 import "@/app/token-pack/preview/preview.css";
 import "@/app/token-pack/pages/pages.css";
 
+export const entryPack = {
+  code: "pokemon_25",
+  category: { label: "Pokémon" },
+  price: 25,
+  name: "Pokémon Meadow",
+};
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const FROG = "FRoG8fUkDbWexEaZ2bSL7r6yUaC2h3o3HzKvQ2kXxQ2k";
 const BEN = "6n46Vf9rTn3D5JgqPkQx1sWm8KzH4dLyCuE7bA2Rq5r8";
@@ -88,6 +94,7 @@ export function EntryFixture({ name }: { name: string }) {
         <SiteHeader />
         <CreatorEntryView
           ready
+          pack={entryPack}
           text={text}
           onText={setText}
           lookup={lookup}
@@ -106,7 +113,7 @@ export function PagesFixture({ empty }: { empty: boolean }) {
     <Connected listed={!empty}>
       <main className="token-studio">
         <SiteHeader />
-        <MyPages open={() => {}} />
+        <MyPages fixture open={() => {}} />
       </main>
     </Connected>
   );

@@ -57,13 +57,15 @@ const communityKey = (address: string, action: string, ...details: unknown[]) =>
   walletRead(address, "community", action, ...details);
 /** Where a wallet's saved pages are kept once it signed for them. */
 export const pageListKey = (address: string) => communityKey(address, "list");
-export function usePageList(address: string | undefined) {
-  return useQuery<PageList>({
+export function usePageList(address: string | undefined, arrival?: number) {
+  const list = useQuery<PageList>({
     queryKey: pageListKey(address ?? ""),
     queryFn: skipToken,
     enabled: false,
     retry: false,
-  }).data?.pages;
+  });
+  if (arrival !== undefined && arrival - list.dataUpdatedAt >= SHOWN_FOR.creatorPages) return undefined;
+  return list.data?.pages;
 }
 
 export type Access = "approved" | "denied" | "failed";

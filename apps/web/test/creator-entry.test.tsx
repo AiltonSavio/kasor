@@ -82,7 +82,13 @@ describe("CreatorEntryView", () => {
     expect(first).toContain('data-mint="mint2"');
     expect(first.indexOf("$55")).toBeLessThan(first.indexOf("$10"));
     expect(first).toContain("CoinGecko API");
-    expect(first).toContain("Search tokens");
+    expect(first).toContain("Search or paste a mint");
+    expect(first.match(/<input /g)).toHaveLength(1);
+    expect(first).toContain('aria-pressed="true"');
+    expect(first.indexOf('aria-pressed="true"')).toBeLessThan(first.indexOf("$55"));
+    expect(first.indexOf('name="mint"')).toBeLessThan(first.indexOf("creator-list"));
+    expect(first).not.toContain("wallet signature");
+    expect(show(BONK)).toContain("✓");
     expect(show(BONK)).toContain(`data-mint="${BONK}"`);
     expect(show(BONK)).toContain("You can publish");
     expect(first).not.toMatch(/DNS|Verify access|sample-mark|My Token Packs|Show my pages/);
@@ -105,7 +111,7 @@ describe("CreatorEntryView", () => {
         />,
       );
       expect(page).toContain(copy);
-      expect(page).toContain("Paste mint");
+      expect(page).toContain("Search or paste a mint");
       expect(page).not.toContain("pack-face");
     }
   });
@@ -121,9 +127,10 @@ describe("CreatorEntryView", () => {
         onPreview={() => {}}
       />,
     );
-    expect(markup).toMatch(/<label[^>]*>Token mint or link/);
+    expect(markup).not.toContain("Token mint or link");
+    expect(markup).toContain('aria-label="Search or paste a mint"');
     expect(markup).toContain('name="mint"');
-    expect(markup).toContain('placeholder="Paste mint address or link"');
+    expect(markup).toContain('placeholder="Search or paste a mint"');
   });
 
   it("shows the token it found before Design page", () => {

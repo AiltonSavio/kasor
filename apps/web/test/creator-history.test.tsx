@@ -117,3 +117,17 @@ it("does not navigate after leaving while the wallet is checking access", async 
   await act(async () => pending.resolve("approved"));
   expect(location.search).toBe("");
 });
+
+it("uses the public host and copies the full canonical link in fixtures", async () => {
+  const { MyPages } = await import("@/components/tokens/Creator");
+  const root = createRoot(host);
+  const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  root.client.setQueryData(pageListKey("ben"), { pages: [{ id: "a", mint, title: "Bonk", live: true }] });
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await act(async () => root.render(<MyPages fixture open={() => {}} />));
+  expect(host.querySelector("li a")?.textContent).toBe("kasor.app/?token=DezX…B263");
+  await act(async () => host.querySelector<HTMLButtonElement>("li button")?.click());
+  expect(write).toHaveBeenCalledWith(`https://kasor.app/?token=${mint}`);
+  write.mockRestore();
+  await act(async () => root.unmount());
+});

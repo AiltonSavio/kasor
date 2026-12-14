@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/Button";
+import { CategoryGlyph } from "@/components/CategoryGlyph";
+import { Segmented } from "@/components/Segmented";
 import { Creator } from "@/components/tokens/Creator";
 import type { Holding } from "@/components/tokens/CreatorEntryView";
 import { StudioPage } from "@/components/tokens/MintStore";
@@ -134,163 +136,176 @@ export function Editor({
   };
   const state = retryAccess
     ? "Couldn't check access"
-    : saved?.live
-      ? "Published"
-      : approved
-        ? "You can publish"
-        : "Preview only";
+    : !approved
+      ? "Preview only"
+      : saved?.live
+        ? "Published"
+        : "Draft";
   return (
     <div className="studio-grid">
       <aside className="studio-drawer" data-expanded={editing}>
-        <div className="studio-heading">
-          <h1>Edit page</h1>
-          <Button
-            className="sheet-toggle"
-            size="small"
-            aria-expanded={editing}
-            aria-controls="studio-inputs"
-            onClick={() => setEditing(!editing)}
-          >
-            {editing ? "Done" : "Edit page"}
-          </Button>
-          <span>{state}</span>
-          <Button size="text" href="/token-pack/pages">
-            Your pages
-          </Button>
-        </div>
-        <div id="studio-inputs">
-          {retryAccess && (
-            <Button size="small" onClick={retryAccess}>
-              Retry
+        <div className="studio-panel">
+          <div className="studio-heading">
+            <h1>Edit page</h1>
+            <span className="studio-state" data-live={state === "Published"}>
+              {state}
+            </span>
+            <Button
+              className="sheet-toggle"
+              size="small"
+              aria-expanded={editing}
+              aria-controls="studio-inputs"
+              onClick={() => setEditing(!editing)}
+            >
+              {editing ? "Done" : "Edit page"}
             </Button>
-          )}
-          <label>
-            Name
-            <input name="community" value={name} maxLength={42} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Intro
-            <input name="intro" maxLength={160} value={intro} onChange={(e) => setIntro(e.target.value)} />
-          </label>
-          {(!plain(name) || (!!intro && !plain(intro))) && (
-            <span role="alert">Use a name and plain text without markup.</span>
-          )}
-          <div className="studio-colours">
-            Colour
-            <div>
-              {[...new Set([suggested, "#efaad1", "#f5eee4", "#14181d"])].map((c) => (
-                <label key={c} style={{ background: c, color: ink(c) }}>
-                  <input
-                    type="radio"
-                    name="colour"
-                    aria-label={`Colour ${c}`}
-                    checked={color === c}
-                    onChange={() => setAccent(c)}
-                  />
-                  {color === c ? "✓" : ""}
-                </label>
-              ))}
-              <label>
-                + Custom
-                <input type="color" name="accent" value={color} onChange={(e) => setAccent(e.target.value)} />
-              </label>
-            </div>
           </div>
-          <h2>Links</h2>
-          {["Site", "X", "Telegram"].map((label, i) => (
-            <label key={label}>
-              {label}
-              <input
-                name={label}
-                maxLength={600}
-                placeholder={["example.com", "@name", "t.me/name"][i]}
-                value={links[i]}
-                onChange={(e) => setLinks(links.map((v, j) => (i === j ? e.target.value : v)))}
-              />
+          <div id="studio-inputs">
+            {retryAccess && (
+              <Button size="small" onClick={retryAccess}>
+                Retry
+              </Button>
+            )}
+            <label>
+              Name
+              <input name="community" value={name} maxLength={42} onChange={(e) => setName(e.target.value)} />
             </label>
-          ))}
-          {social === undefined && (
-            <span role="alert">Use HTTPS links without credentials, up to 600 characters total.</span>
-          )}
-          <h2>Packs offered</h2>
-          {read.error && <p role="alert">{read.error.message}</p>}
-          <div className="studio-packs">
-            {packs.map((p) => (
-              <label key={p.code}>
+            <label>
+              Intro
+              <input name="intro" maxLength={160} value={intro} onChange={(e) => setIntro(e.target.value)} />
+            </label>
+            {(!plain(name) || (!!intro && !plain(intro))) && (
+              <span role="alert">Use a name and plain text without markup.</span>
+            )}
+            <div className="studio-colours">
+              Colour
+              <div>
+                {[...new Set([suggested, "#efaad1", "#f5eee4", "#14181d"])].map((c) => (
+                  <label key={c} style={{ background: c, color: ink(c) }}>
+                    <input
+                      type="radio"
+                      name="colour"
+                      aria-label={`Colour ${c}`}
+                      checked={color === c}
+                      onChange={() => setAccent(c)}
+                    />
+                    {color === c ? "✓" : ""}
+                  </label>
+                ))}
+                <label>
+                  + Custom
+                  <input
+                    type="color"
+                    name="accent"
+                    value={color}
+                    onChange={(e) => setAccent(e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+            <h2>Links</h2>
+            {["Site", "X", "Telegram"].map((label, i) => (
+              <label key={label}>
+                {label}
                 <input
-                  data-code={p.code}
-                  type="checkbox"
-                  checked={codes.includes(p.code)}
-                  disabled={!!read.data && !allowed(p.code) && !codes.includes(p.code)}
-                  onChange={(e) =>
-                    select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
-                  }
+                  name={label}
+                  maxLength={600}
+                  placeholder={["example.com", "@name", "t.me/name"][i]}
+                  value={links[i]}
+                  onChange={(e) => setLinks(links.map((v, j) => (i === j ? e.target.value : v)))}
                 />
-                {p.name} {formatPrice(p.price)}
-                {
-                  read.data?.packs.find(
-                    (item) => item.code === p.code && item.eligibility.state === "unavailable",
-                  )?.eligibility.reason
-                }
               </label>
             ))}
-            {codes
-              .filter((c) => !packs.some((p) => p.code === c))
-              .map((c) => (
-                <Button key={c} size="small" onClick={() => select(codes.filter((v) => v !== c))}>
-                  Remove unavailable {c}
-                </Button>
+            {social === undefined && (
+              <span role="alert">Use HTTPS links without credentials, up to 600 characters total.</span>
+            )}
+            <h2>Packs offered</h2>
+            {read.error && <p role="alert">{read.error.message}</p>}
+            <div className="studio-packs">
+              {packs.map((p) => (
+                <label key={p.code}>
+                  <input
+                    data-code={p.code}
+                    aria-label={`${p.name} ${formatPrice(p.price)}`}
+                    type="checkbox"
+                    checked={codes.includes(p.code)}
+                    disabled={!!read.data && !allowed(p.code) && !codes.includes(p.code)}
+                    onChange={(e) =>
+                      select(e.target.checked ? [...codes, p.code] : codes.filter((c) => c !== p.code))
+                    }
+                  />
+                  <CategoryGlyph id={p.category.chip} />
+                  <span>
+                    {p.category.label} {formatPrice(p.price)}
+                  </span>
+                  {
+                    read.data?.packs.find(
+                      (item) => item.code === p.code && item.eligibility.state === "unavailable",
+                    )?.eligibility.reason
+                  }
+                </label>
               ))}
+              {codes
+                .filter((c) => !packs.some((p) => p.code === c))
+                .map((c) => (
+                  <Button key={c} size="small" onClick={() => select(codes.filter((v) => v !== c))}>
+                    Remove unavailable {c}
+                  </Button>
+                ))}
+            </div>
+            <Creator
+              saved={saved}
+              onSaved={(page) => {
+                setSaved(page);
+                onSaved?.(page);
+              }}
+              draft={draft}
+              approved={approved}
+              invalid={invalid}
+              fixture={fixture}
+              canPublish={codes.length > 0 && codes.every(allowed) && shown.length === codes.length}
+            />
           </div>
-          <Creator
-            saved={saved}
-            onSaved={(page) => {
-              setSaved(page);
-              onSaved?.(page);
-            }}
-            draft={draft}
-            approved={approved}
-            invalid={invalid || fixture}
-            canPublish={codes.length > 0 && codes.every(allowed) && shown.length === codes.length}
-          />
         </div>
-      </aside>
-      <div className="studio-preview">
         <div className="studio-switch">
-          {(["Phone", "Laptop"] as const).map((d) => (
-            <Button
-              key={d}
-              selected={d === device}
-              size="small"
-              aria-pressed={d === device}
-              onClick={() => setDevice(d)}
-            >
-              <svg
-                width="21"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                aria-hidden="true"
-              >
-                {d === "Phone" ? (
-                  <>
-                    <rect x="6" y="2" width="12" height="20" rx="2" />
-                    <path d="M10 19h4" />
-                  </>
-                ) : (
-                  <>
-                    <rect x="3" y="4" width="18" height="13" rx="2" />
-                    <path d="M1 20h22" />
-                  </>
-                )}
-              </svg>
-              {d}
-            </Button>
-          ))}
+          <Segmented<Device>
+            label="Preview device"
+            value={device}
+            onChange={setDevice}
+            options={(["Phone", "Laptop"] as const).map((d) => ({
+              value: d,
+              label: (
+                <>
+                  <svg
+                    width="21"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    aria-hidden="true"
+                  >
+                    {d === "Phone" ? (
+                      <>
+                        <rect x="6" y="2" width="12" height="20" rx="2" />
+                        <path d="M10 19h4" />
+                      </>
+                    ) : (
+                      <>
+                        <rect x="3" y="4" width="18" height="13" rx="2" />
+                        <path d="M1 20h22" />
+                      </>
+                    )}
+                  </svg>
+                  {d}
+                </>
+              ),
+            }))}
+          />
           <TryRip pack={shown[0]} face={face} color={color} />
         </div>
+      </aside>
+      <div className="studio-display">
         <DevicePage device={device}>
           <StudioPage
             face={face}

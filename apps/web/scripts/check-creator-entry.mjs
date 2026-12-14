@@ -58,6 +58,17 @@ try {
       if (state === "creator-tokens") {
         assert(
           await tab.js(
+            `document.querySelectorAll(".creator-entry input").length===1&&document.querySelector("[name=mint]").placeholder==="Search or paste a mint"&&document.querySelector(".creator-list button").getAttribute("aria-pressed")==="true"&&document.querySelector(".creator-stage .pack-face img").src.endsWith("pokemon-25.webp")&&!document.body.innerText.includes("wallet signature")`,
+          ),
+        );
+        assert(
+          await tab.js(
+            `(()=>{const list=document.querySelector(".creator-list"),credit=document.querySelector(".creator-holdings .tk-credit"),row=list.querySelector("button");return Math.abs(list.getBoundingClientRect().left-credit.getBoundingClientRect().left)<2&&getComputedStyle(row.querySelector("b")).color===getComputedStyle(row.querySelector("strong")).color&&getComputedStyle(row).borderColor!==getComputedStyle(row.nextElementSibling).borderColor})()`,
+          ),
+        );
+
+        assert(
+          await tab.js(
             `(()=>{const stage=document.querySelector(".creator-stage"),field=document.querySelector("[name=mint]").getBoundingClientRect(),box=stage.getBoundingClientRect();return stage.dataset.mint.startsWith("DezX")&&!!stage.querySelector(".pack-face")&&!!document.querySelector(".creator-holdings .tk-credit")&&(innerWidth>900?box.left>=field.right:box.bottom<=field.top)})()`,
           ),
         );
@@ -68,7 +79,7 @@ try {
           await tab.js(`document.querySelectorAll(".creator-list button")[${i}].click()`);
           assert(
             await tab.waitFor(
-              `document.querySelector(".creator-list [aria-pressed=true]")?.innerText.includes("${result}")&&document.querySelector(".creator-stage").dataset.mint===document.querySelector("[name=mint]").value`,
+              `document.querySelector(".creator-list [aria-pressed=true]")?.innerText.includes("${result}")&&document.querySelector(".creator-stage").dataset.mint===document.querySelector("[name=mint]").value&&document.querySelector(".creator-stage").innerHTML.includes("${i === 1 ? "square.png" : "round.png"}")`,
             ),
           );
         }
@@ -87,8 +98,17 @@ try {
         !!count,
       );
       assert(await tab.js('document.querySelectorAll(".tabbar-item").length===2'));
+      assert(
+        await tab.js(
+          'document.querySelector(".page-options").innerText.trim()==="New page"&&!/Refresh saved pages|Load my pages/.test(document.body.innerText)',
+        ),
+      );
       if (count) {
-        assert(await tab.js(`!!document.querySelector('.my-pages a[href^="/?token="]')`));
+        assert(
+          await tab.js(
+            `document.querySelector('.my-pages a[href^="https://kasor.app/?token="]')?.textContent==='kasor.app/?token=DezX…B263'`,
+          ),
+        );
         assert(await tab.js('document.querySelectorAll(".page-actions button").length===4'));
       }
       await tab.js('document.querySelector(".account-menu button").click()');

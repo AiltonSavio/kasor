@@ -67,22 +67,18 @@
   display: grid;
   gap: 12px;
 }
-.creator-entry .mint-line > label {
-  font-size: 15px;
-  color: var(--muted);
-}
 .mint-field {
   position: relative;
 }
 .token-studio .mint-field input {
-  height: 52px;
-  padding: 0 72px 0 14px;
+  height: 50px;
+  padding: 0 80px 0 14px;
   font-size: 16px;
   border-radius: 12px;
 }
 .mint-field .btn {
   position: absolute;
-  top: 6px;
+  top: 5px;
   right: 6px;
 }
 .mint-found {
@@ -170,11 +166,15 @@
   min-width: 0;
 }
 .creator-list {
-  max-height: 210px;
+  position: relative;
+  max-height: 232px;
   overflow: auto;
   overscroll-behavior: contain;
 }
-.creator-list button {
+.creator-list .btn {
+  border: 1px solid transparent;
+  gap: 12px;
+  padding: 10px 14px;
   width: 100%;
   justify-content: flex-start;
   text-align: left;
@@ -192,26 +192,39 @@
   color: var(--ivory);
   font-size: 16px;
 }
-.creator-list small {
-  display: block;
-  color: var(--brass-pale);
-}
+
 .creator-holdings .tk-credit {
   display: flex;
   align-items: center;
   gap: 6px;
-  justify-self: end;
+  justify-self: start;
+  justify-content: flex-start;
+  margin: 4px 0 8px;
   font-size: 12px;
   color: var(--muted);
 }
-.token-studio input[type="search"] {
-  width: 100%;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  background: var(--glass);
+
+.creator-list .btn[aria-pressed="true"] {
+  border-color: var(--brass-pale);
+  background: rgb(230 201 138 / 7%);
+}
+.creator-list .btn b {
   color: var(--ivory);
-  font: 16px var(--font);
-  border-radius: 10px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.creator-list small {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--ivory);
+}
+.creator-list .btn span {
+  font-weight: 500;
+}
+.creator-list .btn strong {
+  font-weight: 650;
 }
 .creator-connect {
   min-height: 60svh;
