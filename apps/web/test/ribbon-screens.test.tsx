@@ -99,7 +99,7 @@ describe("the ribbon in the opening scene", () => {
 
 describe("the ribbon round a Card on its stage", () => {
   const ring = async (card: string) => {
-    await act(async () => root.render(<TickerRing card={card} />));
+    await act(async () => root.render(<TickerRing from={{ card }} />));
     await settle();
     return host.querySelector<HTMLElement>(".ring")?.dataset ?? {};
   };

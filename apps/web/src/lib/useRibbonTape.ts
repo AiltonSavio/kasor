@@ -49,7 +49,7 @@ export function useRibbonTape(ribbon: Ribbon | undefined): TapeContent | undefin
  * each frame the ribbon shows, so a price that arrives late is printed then.
  */
 export function useRibbonForScene(destination: string | undefined): () => TapeContent | undefined {
-  const tape = useRibbonTape(useRibbon({ destination }));
+  const tape = useRibbonTape(useRibbon({ destination: destination ?? null }));
   const latest = useRef(tape);
   latest.current = tape;
   return useRef(() => latest.current).current;

@@ -33,9 +33,6 @@ const NOT_SHOWN = new Set([
  */
 const WORLD_PREVIEW_WORDS = "/lib/pm/outside.ts";
 
-/** Ticket 225: devnet's stand-in for Sell for the token is called a simulation; its words live in this one module. */
-const DEVNET_SALE_WORDS = "/lib/checkout/sellFor.ts";
-
 const OPERATOR_ONLY = /^"PNFT_LOOKUP_TABLE is required when /;
 
 function playerTextsIn(file: string): { where: string; text: string }[] {
@@ -46,12 +43,7 @@ function playerTextsIn(file: string): { where: string; text: string }[] {
 
 function playerTexts(): { where: string; text: string }[] {
   return files(SRC_ROOT)
-    .filter(
-      (file) =>
-        !file.endsWith("/lib/playerWords.ts") &&
-        !file.endsWith(WORLD_PREVIEW_WORDS) &&
-        !file.endsWith(DEVNET_SALE_WORDS),
-    )
+    .filter((file) => !file.endsWith("/lib/playerWords.ts") && !file.endsWith(WORLD_PREVIEW_WORDS))
     .flatMap(playerTextsIn);
 }
 

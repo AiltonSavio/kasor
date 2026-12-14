@@ -27,25 +27,31 @@ import { walletDeclined } from "@/lib/rpcRetry";
 import { tokenAmount } from "@/lib/tokenAmount";
 import { swapsOn } from "@/lib/tokenSwap";
 import { useWallet } from "../WalletContext";
-import type { Busy } from "./TokenCheckoutView";
 
 export const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 const USDC_STAYS = "Your USDC is still in your wallet.";
 export const SWAP_NOT_LANDED = `The swap did not go through. ${USDC_STAYS} Get a fresh quote to try again.`;
 export const QUOTE_EXPIRED = `The quote expired. ${USDC_STAYS} Get a fresh quote to swap.`;
+export type Busy = "checking" | "selling" | "keeping" | "keeping-usdc" | "quoting" | "swapping";
+
 export const NO_SECRET = "Connect the original wallet and sign a message to resume here.";
 
+/** The checkout's Card may be kept or sold now: revealed and undecided, or a token checkout's Card she kept. */
 function canChoose(
   session: PublicSessionView | undefined,
 ): session is PublicSessionView & { card: CheckoutCard } {
-  return session?.state === "revealed" && !session.salePending && !!session.card;
+  return (
+    (session?.state === "revealed" || (session?.state === "kept" && session.destination !== null)) &&
+    !session.salePending &&
+    !!session.card
+  );
 }
 
 /**
  * One token checkout after its Pack is paid: reads it, and keeps the Card, or sells it through the checkout and
- * swaps the USDC into the token. The checkout page and the Card's screen both draw it; the payment side is
- * `useTokenCheckout`'s.
+ * swaps the USDC into the token. The Card's screen draws it; the payment side is `useTokenCheckout`'s, on the token
+ * page.
  */
 export function useCheckoutChoices({
   id,
@@ -195,12 +201,13 @@ export function useCheckoutChoices({
   });
   const worthHere = worth.data?.mint === session?.destination ? worth.data : undefined;
   const destination = session?.destination;
-  const tokenRead = useQuery({
+  const tokenQuery = useQuery({
     ...tokenPacksRead(destination ?? ""),
     // Where the surface keeps this read itself, the hook only watches it: a second reader would ask again.
     enabled: destination != null && readToken,
     refetchInterval: false,
-  }).data;
+  });
+  const tokenRead = tokenQuery.data;
   /** The checkout's token, once read for the token it was opened for. */
   const token = destination != null && tokenRead?.token?.mint === destination ? tokenRead.token : undefined;
   const symbol = token?.symbol;
@@ -213,6 +220,12 @@ export function useCheckoutChoices({
         worth: worthHere,
       })
     : undefined;
+  const answered = (q: { isFetched: boolean; isError: boolean }) => q.isFetched || q.isError;
+  /** Whether `tokenSale` is final: its reads have answered, so its absence means none can be offered. */
+  const tokenSaleSettled =
+    session !== undefined &&
+    (session.destination === null ||
+      (answered(tokenQuery) && answered(price) && (priced === undefined || answered(worth))));
   /** What she chose on this device, kept for the receipt after a reload. */
   const kept = id ? checkoutSellFor.of(id) : undefined;
   const chosen = pressed ?? (kept === "token" || kept === "usdc" ? kept : undefined);
@@ -271,7 +284,8 @@ export function useCheckoutChoices({
       .keep(session.id, secret)
       .then((s) => {
         put(s);
-        checkoutSecrets.forget(s.id);
+        // A token checkout's kept Card can still be sold through it: this device keeps the secret for that.
+        if (s.destination === null) checkoutSecrets.forget(s.id);
         void walletChanged(data, s.wallet);
         return s.state === "kept";
       })
@@ -417,7 +431,7 @@ export function useCheckoutChoices({
 
   /** The connected wallet may resume this checkout here after signing a message with it. */
   const recover =
-    session && wallet && !wrongWallet && !secret && session.state !== "kept"
+    session && wallet && !wrongWallet && !secret && (session.state !== "kept" || session.destination !== null)
       ? () =>
           void signedAction<{ secret: string }>(wallet, { action: "recover", id: session.id })
             .then((result) => {
@@ -487,6 +501,7 @@ export function useCheckoutChoices({
     journey,
     token,
     tokenSale,
+    tokenSaleSettled,
     /** Which Sell she pressed on this visit; undefined after a reload. */
     pressed,
     /** Which Sell this device chose, also after a reload: the receipt says what she asked for. */

@@ -15,8 +15,17 @@ export type CardOriginView = {
   from: BoughtFrom;
   /** What the Card's Buyback Price is worth in the token, when the token has a price. */
   worth?: DepositQuote;
+  /**
+   * The Destination token's mint as soon as the Card's checkout is found, before its name is read: null when it was
+   * bought for USDC or on Kasor's own Packs (or that cannot be read), undefined while that is being read.
+   */
+  destination: string | null | undefined;
   /** `from` is final: read, or its reads failed (then it stays unknown and lending stays off). */
   settled: boolean;
+  /** The checkout the Card was bought through, from the address or the Card's record. */
+  session?: string;
+  /** Which checkout the Card was bought through is known: none, or `session`. */
+  found: boolean;
 };
 
 /**
@@ -65,11 +74,15 @@ export function useCardOrigin(
     : useRecord && record.isSuccess
       ? "kasor"
       : undefined;
+  const destination = found ? (found.token ?? null) : useRecord && !record.isPending ? null : undefined;
   return {
+    destination,
     token:
       mint && identity?.mint === mint ? { mint, symbol: identity.symbol, image: identity.image } : undefined,
     from,
     worth: worth && worth.mint === mint && worth.amount !== "0" ? worth : undefined,
     settled: from !== undefined || record.isError || page.isError,
+    session: found?.session,
+    found: found !== undefined || !useRecord || record.isFetched || record.isError,
   };
 }

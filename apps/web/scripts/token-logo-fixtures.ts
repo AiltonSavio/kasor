@@ -1,6 +1,7 @@
 /**
- * Writes the three token logos the Pack's mark is checked against (public/dev/token-logos): a busy square photo-like
- * logo, a flat round one with transparent corners and a glyph on a transparent ground. Run with `pnpm exec tsx`.
+ * Writes the token logos the fixtures draw (public/dev/token-logos). The Pack's mark is checked against a busy square
+ * photo-like logo, a flat round one with transparent corners and a glyph on a transparent ground; the page's accent
+ * against an orange, a blue, a near-black and a near-white logo. Run with `pnpm exec tsx`.
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +28,24 @@ const LOGOS: Record<string, string> = {
   </svg>`,
   transparent: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
     <path fill="#6d3fd1" d="M72 8 28 74h30l-6 46 48-70H68z"/>
+  </svg>`,
+  orange: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+    <circle cx="64" cy="64" r="64" fill="#f7931a"/>
+    <circle cx="64" cy="70" r="34" fill="#fbd38d"/>
+    <circle cx="52" cy="62" r="5" fill="#3b2410"/><circle cx="76" cy="62" r="5" fill="#3b2410"/>
+    <path d="M50 82q14 10 28 0" stroke="#3b2410" stroke-width="4" fill="none"/>
+  </svg>`,
+  blue: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+    <circle cx="64" cy="64" r="64" fill="#2563eb"/>
+    <path fill="#fff" d="M14 78q20-26 44-8t56-6v18q-30 14-56 0t-44 8z"/>
+  </svg>`,
+  black: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+    <circle cx="64" cy="64" r="64" fill="#0a0a0c"/>
+    <path fill="#3c3c42" d="M64 24 96 52 64 104 32 52z"/>
+  </svg>`,
+  white: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+    <circle cx="64" cy="64" r="64" fill="#fafafc"/>
+    <path stroke="#d4d8e0" stroke-width="8" stroke-linecap="round" d="M64 28v72M33 46l62 36M33 82l62-36"/>
   </svg>`,
 };
 

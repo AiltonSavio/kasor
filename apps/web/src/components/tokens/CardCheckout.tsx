@@ -1,25 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
-import {
-  aboutWorth,
-  type SellFor,
-  SIMULATED_WORDS,
-  saleAbout,
-  saleNote,
-  simulatedDelivery,
-} from "@/lib/checkout/sellFor";
-import type { DepositQuote } from "@/lib/checkout/session";
-import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
-import { formatCents } from "@/lib/money";
+import { type SellFor, saleAbout, saleNote, worthUnits } from "@/lib/checkout/sellFor";
+import { soldSale } from "@/lib/checkout/soldSale";
+import { browserStore, recordSaleFacts } from "@/lib/history";
 import { CARDS } from "@/lib/routes";
 import { Button } from "../Button";
-import { Dialog } from "../Dialog";
-import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
-import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
+import { SwapQuote, type SwapTerms } from "./CheckoutRows";
+import { useCardOrigin } from "./useCardOrigin";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
@@ -28,8 +19,6 @@ export type TokenSaleButton = {
   symbol: string;
   /** "About 1,634,000 BONK", or what stands for it when the token has no price. */
   about: string;
-  /** Devnet: the sale pays USDC and the delivery is only shown. */
-  simulated: boolean;
 };
 
 /** What the Card's pinned bar offers for its checkout: Sell for the token in gold, Keep and Sell for USDC quiet. */
@@ -39,10 +28,14 @@ export type CheckoutBar = {
   busy?: "keeping" | "selling";
   /** Which Sell this device pressed, also after a reload while its sale is checked. */
   intent?: SellFor;
-  /** The gold action, when the Purchase came from a token that can be sold for (or, on devnet, simulated). */
+  /** The gold action, when the Purchase came from a token that can be sold for (on devnet the sale pays USDC). */
   tokenSale?: TokenSaleButton;
   /** The Purchase was paid for a token: its USDC sale is never the gold action, even with no swap to offer. */
   forToken: boolean;
+  /** No Sell for the token can be offered: its reads answered without one. Only then may a worth stand in its place. */
+  noTokenSale: boolean;
+  /** Keep is offered: the Card is not kept yet. */
+  keepOffered: boolean;
   /** What a sale into the token means, under the choices; none on a USDC Purchase. */
   note?: string;
   notice?: string;
@@ -56,21 +49,62 @@ export type CheckoutBar = {
 };
 
 /**
- * The Card's screen opened with the token checkout it was bought through (`?session=`): keep, sell, or sell and
- * swap into the token, all through the checkout, so its credit, receipt and attribution are the checkout's.
+ * Where the Card was bought and its checkout's choices, however its screen was opened: the checkout in the address
+ * (`?session=`, straight after a rip), else the one the Card's record names (a shelf, a typed address, a reload).
  */
-export function useCardCheckout(card: string, session: string | undefined, onSold: () => void) {
+export function useCardSale({
+  card,
+  inAddress,
+  buyback,
+  onSold,
+}: {
+  card: string;
+  inAddress: string | undefined;
+  buyback: bigint | undefined;
+  onSold: () => void;
+}) {
+  const origin = useCardOrigin(card, inAddress, buyback);
+  const checkout = useCardCheckout({
+    card,
+    // The origin names the address's checkout once it is read as this Card's, else the Card's record.
+    session: origin.session ?? inAddress,
+    finding: !origin.found,
+    onSold,
+  });
+  return { origin, checkout };
+}
+
+/**
+ * The Card's screen with the token checkout it was bought through, named in the address (`?session=`) or found from
+ * the Card (`finding` while that is read): keep, sell, or sell and swap into the token, all through the checkout, so
+ * its credit, receipt and attribution are the checkout's. Only the checkout's own wallet is offered its choices.
+ */
+export function useCardCheckout({
+  card,
+  session,
+  finding,
+  onSold,
+}: {
+  card: string;
+  session: string | undefined;
+  /** The Card's checkout is still being looked for: its choices may yet come, so nothing stands in for them. */
+  finding: boolean;
+  onSold: () => void;
+}) {
   const router = useRouter();
   const { openConnect, wallet } = useWallet();
   const after = useCheckoutChoices({ id: session });
   const s = after.session;
-  const identity = after.token;
   const sale = after.tokenSale;
-  const choices: CardChoices = session ? cardChoices(after.journey, card, after.chosen) : { kind: "own" };
+  const othersCheckout = s !== undefined && wallet !== undefined && s.wallet !== wallet.address;
+  const choices: CardChoices = finding
+    ? { kind: "waiting" }
+    : session && !othersCheckout
+      ? cardChoices(after.journey, card)
+      : { kind: "own" };
+  const kept = choices.kind === "choose" && choices.kept === true;
 
-  const [dismissed, setDismissed] = useState(false);
   const journey = after.journey;
-  const { busy, pressed: intent } = after;
 
   const sold = choices.kind === "sold";
   const told = useRef(false);
@@ -98,8 +132,10 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
               : after.busy === "keeping"
                 ? "keeping"
                 : undefined,
-          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale), simulated: sale.simulated },
+          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale) },
           forToken: s?.destination != null,
+          noTokenSale: !finding && !sale && after.tokenSaleSettled,
+          keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
           note: saleNote(s?.destination, sale),
           notice:
@@ -120,167 +156,101 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
           },
           onSell: () => sell("usdc"),
           onSellForToken: () => sell("token"),
-          keepFirst: async () => canDecide && after.keep(),
+          keepFirst: async () => kept || (canDecide && after.keep()),
         }
       : undefined;
 
-  const sheetKind = choices.kind === "sold" ? choices.sheet : undefined;
-  // Mounted for the whole visit, so closing it hands focus back to the screen.
-  const sheet = session ? (
-    <SwapSheet
-      open={sheetKind !== undefined && !dismissed && !(sheetKind === "swap" && intent === "usdc")}
-      simulated={sheetKind === "devnet-sale"}
-      journey={journey}
-      symbol={identity?.symbol ?? "the token"}
-      decimals={identity?.decimals}
-      worth={after.worth}
-      quote={after.quote}
-      busy={after.busy}
-      notice={after.wrongWalletNotice ?? after.notice}
-      paused={after.wrongWallet !== undefined}
-      on={after.moves}
-      onClose={() => {
-        // Closing the swap's offer declines it: the USDC is kept, and the checkout stops waiting on her.
-        if (journey.kind === "swap" && !busy) after.moves.keepUsdc();
-        setDismissed(true);
-      }}
-    />
-  ) : null;
+  // The sold screen's facts: what the sale paid, what she got, and the token page she rips on next.
+  const soldFacts =
+    choices.kind === "sold"
+      ? soldSale({
+          journey,
+          chosen: after.chosen,
+          worth: worthUnits(after.worth),
+          token:
+            after.token && s?.destination ? { mint: s.destination, symbol: after.token.symbol } : undefined,
+        })
+      : undefined;
+
+  // Kept with the Card's Sold history, so it says what this screen says.
+  useEffect(() => {
+    if (soldFacts && s?.wallet) recordSaleFacts(browserStore(), s.wallet, card, soldFacts);
+  }, [soldFacts, s?.wallet, card]);
+
+  // The swap still to approve: drawn on the sold screen, under what the sale paid.
+  const swap: SwapStep | undefined =
+    soldFacts?.got.kind === "swap-offered"
+      ? {
+          symbol: after.token?.symbol ?? "the token",
+          decimals: after.token?.decimals,
+          quote: after.quote,
+          busy: after.busy,
+          notice: after.wrongWalletNotice ?? after.notice,
+          paused: after.wrongWallet !== undefined,
+          on: after.moves,
+        }
+      : undefined;
 
   return {
     choices,
     bar,
-    sheet,
+    sold: soldFacts,
+    swap,
   };
 }
 
-/** The swap of the sale's USDC into the token, over the Card's screen: its terms, its progress, then its receipt. */
-export function SwapSheet({
-  open,
-  simulated,
-  journey,
-  symbol,
-  decimals,
-  worth,
-  quote,
-  busy,
-  notice,
-  paused,
-  on,
-  onClose,
-}: {
-  open: boolean;
-  /** Devnet's stand-in after Sell for the token: what mainnet would have delivered, never that it arrived. */
-  simulated?: boolean;
-  journey: JourneyScreen;
+/** The swap of a sold Card's USDC into its token, still to approve, as the sold screen draws it. */
+export type SwapStep = {
   symbol: string;
   decimals: number | undefined;
-  /** The sale's worth in the token at CoinGecko's price. */
-  worth?: DepositQuote;
   quote: SwapTerms | undefined;
   busy: string | undefined;
   notice: string | undefined;
   paused: boolean;
   on: { quote: () => void; swap: () => void; keepUsdc: () => void };
-  onClose: () => void;
-}) {
-  const swap = journey.kind === "done" ? journey.swap : undefined;
-  const title = simulated
-    ? SIMULATED_WORDS.title(symbol)
-    : journey.kind === "swap"
-      ? `Swap into ${symbol}`
-      : swap
-        ? `Swapped into ${symbol}`
-        : `Swapping into ${symbol}`;
-  const about = aboutWorth(worth, symbol);
+};
+
+/** The swap on the sold screen, still to approve: its terms with Swap and Keep USDC. */
+export function SwapPanel({ step }: { step: SwapStep }) {
+  const { symbol, decimals, quote, busy, notice, paused, on } = step;
   return (
-    <Dialog open={open} title={title} onClose={busy === "swapping" ? () => {} : onClose}>
-      <div className="tc tc-sheet">
-        {simulated && journey.kind === "done" ? (
-          <>
-            <p className="tc-amount">{about ?? `${symbol} at CoinGecko's price`}</p>
-            <p className="tc-sub">{SIMULATED_WORDS.priced}</p>
-            <p className="tc-note">{simulatedDelivery(symbol, usdc(journey.sale))}</p>
-            <Rows
-              rows={[
-                ...saleRows(journey),
-                { label: SIMULATED_WORDS.row(symbol), value: about ?? "No price" },
-              ]}
-            />
-            <Button variant="primary" onClick={onClose}>
-              Done
-            </Button>
-          </>
-        ) : journey.kind === "swap" ? (
-          <>
-            <p className="tc-sub">
-              Sold for {formatCents(journey.sale)} <Check /> {usdc(journey.sale)} is in your wallet.
-            </p>
-            {notice ? (
-              <p className="tc-notice" role="alert">
-                {notice}
-              </p>
-            ) : null}
-            {quote && decimals !== undefined ? (
-              <SwapQuote quote={quote} symbol={symbol} decimals={decimals} untitled />
-            ) : null}
-            {quote ? (
-              <Button
-                variant="primary"
-                onClick={on.swap}
-                pending={busy === "swapping"}
-                disabled={busy !== undefined || paused || decimals === undefined}
-              >
-                {busy === "swapping" ? "Approve in your wallet…" : `Swap into ${symbol}`}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                onClick={on.quote}
-                pending={busy === "quoting"}
-                disabled={busy !== undefined || paused}
-              >
-                {busy === "quoting" ? "Pricing the swap…" : `Get a quote into ${symbol}`}
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              onClick={on.keepUsdc}
-              pending={busy === "keeping-usdc"}
-              disabled={busy !== undefined || paused}
-            >
-              {busy === "keeping-usdc" ? "Keeping…" : "Keep USDC"}
-            </Button>
-          </>
-        ) : journey.kind === "swapping" ? (
-          <>
-            <p className="tc-note" aria-live="polite">
-              Your {usdc(journey.sale)} is on its way into {symbol}. You can close this: the swap finishes
-              without you.
-            </p>
-            <Rows rows={saleRows(journey)} />
-            <Button onClick={onClose}>Close</Button>
-          </>
-        ) : journey.kind === "done" && swap ? (
-          <>
-            <p className="tc-amount">{exactToken(swap.amount, swap.decimals, symbol)}</p>
-            <p className="tc-sub">in your wallet</p>
-            <Rows
-              rows={[
-                ...saleRows(journey),
-                {
-                  label: "Swapped",
-                  value: exactToken(swap.amount, swap.decimals, symbol),
-                  link: swap.signature,
-                },
-              ]}
-            />
-            <Button variant="primary" onClick={onClose}>
-              Done
-            </Button>
-          </>
-        ) : null}
-      </div>
-    </Dialog>
+    <section className="sold-swap" aria-label={`Swap into ${symbol}`}>
+      <h2 className="sold-swap-title">Swap into {symbol}</h2>
+      {notice ? (
+        <p className="tc-notice" role="alert">
+          {notice}
+        </p>
+      ) : null}
+      {quote && decimals !== undefined ? (
+        <SwapQuote quote={quote} symbol={symbol} decimals={decimals} untitled />
+      ) : null}
+      {quote ? (
+        <Button
+          variant="primary"
+          onClick={on.swap}
+          pending={busy === "swapping"}
+          disabled={busy !== undefined || paused || decimals === undefined}
+        >
+          {busy === "swapping" ? "Approve in your wallet…" : `Swap into ${symbol}`}
+        </Button>
+      ) : (
+        <Button
+          variant="primary"
+          onClick={on.quote}
+          pending={busy === "quoting"}
+          disabled={busy !== undefined || paused}
+        >
+          {busy === "quoting" ? "Pricing the swap…" : `Get a quote into ${symbol}`}
+        </Button>
+      )}
+      <Button
+        variant="quiet"
+        onClick={on.keepUsdc}
+        pending={busy === "keeping-usdc"}
+        disabled={busy !== undefined || paused}
+      >
+        {busy === "keeping-usdc" ? "Keeping…" : "Keep USDC"}
+      </Button>
+    </section>
   );
 }

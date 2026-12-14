@@ -173,3 +173,24 @@
 .mint-unavailable > a.btn {
   width: 100%;
 }
+/* The token's own colour (its logo's, or its creator's) stands in for Kasor's gold on the token's content: the main
+   button, the active chip, Copy link, links and the logo's ring. The site header, the tab bar and the vault behind
+   the Packs keep their own colours. Gold as words or lines on the ground becomes `--token-text`, the accent lightened
+   to read 4.5:1 there; the fills take the accent itself with `--token-ink` on it. Every shade of a fill moves toward
+   `--token-glint`, away from its ink, so the ink reads at least as well on the pressed state and the sweep. */
+.mint-store[data-accent="token"] .tk-stage {
+  --brass-pale: var(--token-text);
+  --brass: var(--token-text);
+  --amber: var(--token-text);
+}
+/* Only these fills take the token's ink: `--on-accent` is also the words on the pale tier tags, which keep theirs. */
+.mint-store[data-accent="token"] .tk-stage :is(.btn.primary, .btn.chip.on) {
+  --on-accent: var(--token-ink);
+  --brass-pale: var(--token-accent);
+  --brass: color-mix(in srgb, var(--token-accent) 80%, var(--token-glint));
+}
+.mint-store[data-accent="token"] .tk-stage .btn.primary.sweep {
+  --sweep-pale: color-mix(in srgb, var(--token-accent) 65%, var(--token-glint));
+  --sweep-cool: color-mix(in srgb, var(--token-accent) 80%, var(--token-glint));
+  --sweep-deep: color-mix(in srgb, var(--token-accent) 90%, var(--token-glint));
+}

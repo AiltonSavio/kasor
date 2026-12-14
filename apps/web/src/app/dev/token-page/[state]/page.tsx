@@ -8,11 +8,20 @@ import { answerFetch, homeFixtureAnswer } from "@/lib/homeFixture";
 import type { Pack } from "@/lib/packs";
 import homePacks from "../../../../../test/fixtures/home/packs.json";
 
-/** Ana opens a token's page the server refuses, or narrows its Packs to a filter none matches. */
+/** Ana opens a token's page the server refuses, narrows its Packs to a filter none matches, or sees its logo's colour. */
 const MINT = "6fDFCq5NNN34ResinV9wHzWPSTnCpDzv5CfduNmZLd3g";
 const MOONFROG = { mint: MINT, name: "Moonfrog", symbol: "FROG" };
 const IDENTITY = { network: "mainnet", ...MOONFROG, decimals: 6 };
+/** A token found by search, whose page takes its accent from its logo (or keeps gold when the logo has no colour). */
+const withLogo = (logo: string) => ({
+  status: 200,
+  json: { ...IDENTITY, image: `/dev/token-logos/${logo}.png` },
+});
 const FIXTURES: Record<string, { status: number; json: object; filter?: { chip: string; price: string } }> = {
+  "logo-orange": withLogo("orange"),
+  "logo-blue": withLogo("blue"),
+  "logo-black": withLogo("black"),
+  "logo-white": withLogo("white"),
   "no-price": {
     status: 503,
     json: {

@@ -71,6 +71,8 @@ export const SHOWN_FOR = {
   tokenTicker: 60_000,
   /** The token page a Card was bought through: fixed for that Purchase, so asked again only after a long while. */
   cardOrigin: 10 * 60_000,
+  /** A logo's colour: read from its pixels, which never change at one address, so once a visit. */
+  logoAccent: Number.POSITIVE_INFINITY,
   /** Tokens found by name: CoinGecko's search, which the server keeps a minute. */
   tokenFind: 60_000,
 } as const;

@@ -11,10 +11,11 @@ import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
 import { useTokenSplit } from "@/lib/data/splits";
-import { canRetryTokenRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
+import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardCheckoutPath, HOME, splitPackPath, tokenCheckoutPath } from "@/lib/routes";
+import { cardCheckoutPath, HOME, splitPackPath } from "@/lib/routes";
+import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
@@ -51,6 +52,12 @@ export function MintStore({ mint }: { mint: string }) {
   const seal = tokenSeal(read.data?.image);
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
+  // A creator's saved colour wins; it is known with the design, so only a page without one waits on its logo.
+  const logo = useQuery({
+    ...logoAccentRead(read.data?.image),
+    enabled: Boolean(read.data) && !page?.draft.color,
+  });
+  const accent = page?.draft.color ? pageAccent(page.draft.color) : logo.data;
   useOffersOnScreen({
     split: Boolean(page?.draft.actions?.split) && supportsTokenSplit(NETWORK),
     borrow: Boolean(page?.draft.actions?.borrow),
@@ -64,7 +71,11 @@ export function MintStore({ mint }: { mint: string }) {
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
   return (
-    <div className="page mint-store">
+    <div
+      className="page mint-store"
+      data-accent={accentStyle(accent) ? "token" : undefined}
+      style={accentStyle(accent)}
+    >
       <SiteHeader />
       <main className="tk-stage">
         {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
@@ -74,7 +85,7 @@ export function MintStore({ mint }: { mint: string }) {
             checking={read.isFetching}
             onRetry={() => void read.refetch()}
           />
-        ) : !read.data || (design.isPending && design.errorUpdateCount === 0) ? (
+        ) : !read.data || (design.isPending && design.errorUpdateCount === 0) || !accent ? (
           <TokenPacksSkeleton label="Reading token" header pack={onePack} />
         ) : (
           <>
@@ -302,7 +313,7 @@ function Shelf({
   const shown = details ? packs.filter((p) => p.code === selected) : filtered;
   const index = indexAfterChip(selected, shown);
   const pack = shown[index];
-  const source = params.get("source") === "button" ? "&source=button" : "";
+  const source = params.get("source") === "button" ? "button" : undefined;
   const draft = page?.draft;
   const face = usePouch(pack, draft);
   const layout = draft?.layout ?? "Default";
@@ -311,15 +322,14 @@ function Shelf({
   const checkout = useTokenCheckout({
     mint,
     code: pack?.code ?? "",
-    community: page && { page, source: source ? "button" : "page" },
+    community: page && { page, source: source ?? "page" },
     session: params.get("session") ?? undefined,
-    fromToken: true,
     place: {
       resumeAt: (id) => window.history.replaceState(null, "", path(pack?.code, id) + screen),
-      land: (id, reveal) => {
+      land: (id, card) => {
         // The page under the Card goes back to the plain shelf; the Card's screen offers the checkout's choices.
         window.history.replaceState(null, "", path(pack?.code, null));
-        router.push(cardCheckoutPath(reveal.card.address, id));
+        router.push(cardCheckoutPath(card, id));
       },
       from: pressedPack,
       art: {
@@ -329,9 +339,9 @@ function Shelf({
       },
     },
   });
-  /** The shelf's address; an unpaid checkout rides along, so a reload resumes it. */
+  /** The shelf's address; its checkout rides along, so a reload resumes it. */
   const path = (code?: string, session: string | null | undefined = checkout.id) =>
-    mintPath(mint, code) + source + (session ? `&session=${session}` : "");
+    mintPath(mint, code, { source, session: session ?? undefined });
   const choose = (code?: string) => window.history.replaceState(null, "", path(code));
   const open = (code: string) => `${path(code, null)}&details=1`;
   const heldElsewhere = useHeldElsewhere(checkout.id);
@@ -343,16 +353,12 @@ function Shelf({
       window.history.replaceState(
         null,
         "",
-        mintPath(mint, params.get("pack") ?? undefined) + source + screen,
+        mintPath(mint, params.get("pack") ?? undefined, { source }) + screen,
       );
     }
     const s = checkout.session;
-    if (step === "resume" && s)
-      router.replace(
-        s.state === "revealed" && s.card
-          ? cardCheckoutPath(s.card.address, s.id)
-          : tokenCheckoutPath(mint, s.pack?.code ?? s.confirming?.code ?? "", s.id),
-      );
+    if (step === "wait") checkout.waitHere();
+    if (step === "resume" && s?.card) router.replace(cardCheckoutPath(s.card.address, s.id));
   });
   const rip = (
     <>
@@ -376,7 +382,7 @@ function Shelf({
           {checkout.notice}
         </p>
       )}
-      {checkout.view.limited && <p className="tk-note">{checkout.view.limited.reason}</p>}
+      {checkout.limited && <p className="tk-note">{checkout.limited.reason}</p>}
     </>
   );
   const split = (code: string) =>
@@ -388,7 +394,7 @@ function Shelf({
           mint,
           page: page.id,
           revision: page.revision,
-          source: source ? "button" : "page",
+          source: source ?? "page",
         }}
       />
     ) : null;

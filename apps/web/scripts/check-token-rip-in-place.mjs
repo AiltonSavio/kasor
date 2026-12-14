@@ -1,8 +1,11 @@
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> [MINT=<a priced token>]
 //   node scripts/check-token-rip-in-place.mjs
-// One fresh demo wallet rips twice from the token page itself and lands on the Card's screen with the checkout: Keep,
-// then Sell (the screen must reach the Card sold). With MINT a token CoinGecko prices, the Sell is the gold Sell for
-// the token: devnet pays USDC and the receipt must call the token delivery simulated. Prints every signature.
+// One fresh demo wallet rips twice from the token page itself and lands on the Card's screen with the checkout.
+// First rip: she leaves without choosing, opens the Card from Your Cards (no checkout in the address) and must find
+// the same choices there; she keeps it, and the Card opened again still offers its Sell (for the token, with MINT)
+// and no Keep, which sells it through the checkout. Second rip: Sell on the landing (the screen must reach the Card
+// sold). With MINT a token CoinGecko prices, the Sell is the gold Sell for the token: devnet pays USDC, with no sheet
+// and no word "simulated". Prints every signature.
 // Each rip holds back the reads that tell the page its payment is confirmed: the rip's scene must not be on screen
 // until they come through.
 import assert from "node:assert/strict";
@@ -151,41 +154,85 @@ try {
   await wait("window.dripped === 200");
   console.log("Connected a demo wallet from Rip without leaving", await tab.js("location.pathname"));
 
+  const gold = `document.querySelector(".owned-sale .sale-row.primary")`;
+  const saleButton = (label) =>
+    `[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim().startsWith(${JSON.stringify(label)}) && !b.disabled)`;
+  const keepButton = saleButton("Keep");
+  /** The gold Sell for the token, enabled, with its amount and no word for devnet's stand-in. */
+  const goldTokenSale = async () => {
+    await wait(`${gold}?.innerText.startsWith("Sell for ") && !${gold}.innerText.includes("$") && !${gold}.disabled`, 60000);
+    const label = (await tab.js(`${gold}.innerText`)).replace(/\s+/g, " ");
+    assert.match(label, /^Sell for \S+ about [\d,.]+ /, label);
+    assert.doesNotMatch(label, /simulated/i, label);
+    return label;
+  };
+  const soldOnChain = async (id) => {
+    for (let n = 0; n < 60; n++) {
+      const s = await read(id);
+      if (s.state === "sold") return s;
+      await sleep(3000);
+    }
+    assert.fail(`${id} never ended sold: ${JSON.stringify(await read(id))}`);
+  };
+  /** The sold Card: devnet's sale pays USDC, with no sheet over it and never the word "simulated". */
+  const soldScreen = async () => {
+    await wait(`document.querySelector("main")?.innerText.includes("Card sold")`, 60000);
+    await sleep(1500);
+    assert.equal(await tab.js(`Boolean(document.querySelector("dialog[open]"))`), false, "a sheet over the sold Card");
+    assert.doesNotMatch(await tab.js("document.body.innerText"), /simulated/i);
+  };
+
+  // First rip: she leaves the landing without choosing, and finds the Card on Your Cards.
   const first = await ripFromShelf();
-  await tab.js(`[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim() === "Keep").click()`);
+  const cardPath = `/cards/${first.card.address}`;
+  await tab.send("Page.navigate", { url: `${origin}/cards` });
+  const shelfLink = `document.querySelector('main a[href^="${cardPath}"]')`;
+  await wait(shelfLink, 60000);
+  const linked = await tab.js(`${shelfLink}.getAttribute("href")`);
+  await tab.js(`${shelfLink}.click()`);
+  await wait(`location.pathname === "${cardPath}"`);
+  assert.equal(await tab.js("location.search"), "", `the shelf linked ${linked}`);
+  await wait(keepButton, 60000);
+  await wait(saleButton("Sell for $"));
+  if (mint !== USDC) console.log("Gold action from the shelf:", await goldTokenSale());
+  else assert.equal(await tab.js(`${gold}?.innerText.startsWith("Sell for $")`), true);
+  assert.equal(await tab.js(`document.querySelector(".owned-worth")`), null, "a worth stands in for the token sale");
+  console.log(
+    `PASS from the shelf, with no checkout in the address: ${mint === USDC ? "Sell for USDC and Keep (no token: pass MINT for the three choices)" : "Sell for the token, Sell for USDC and Keep"}`,
+    cardPath,
+  );
+  await tab.js(`(${keepButton}).click()`);
   await wait(`location.pathname === "/cards"`);
   const kept = await read(first.id);
   assert.equal(kept.state, "kept");
-  console.log("PASS Rip, Keep", "payment", kept.pack.signature, "card", kept.card.address);
+  console.log("PASS Keep from the shelf", "payment", kept.pack.signature, "card", kept.card.address);
 
+  // The kept Card, typed and reloaded: its Sell stays, Keep is gone.
+  await tab.send("Page.navigate", { url: origin + cardPath });
+  await wait(saleButton("Sell for $"), 60000);
+  await tab.send("Page.reload");
+  await wait(saleButton("Sell for $"), 60000);
+  assert.equal(await tab.js(`Boolean(${keepButton})`), false, "Keep offered on a kept Card");
+  let keptSale;
+  if (mint !== USDC) {
+    console.log("Gold action on the kept Card:", await goldTokenSale());
+    await tab.js(`${gold}.click()`);
+    keptSale = await soldOnChain(first.id);
+    await soldScreen();
+    console.log("PASS the kept Card sold through its checkout", "sale", keptSale.sale.signature, "USDC", keptSale.sale.amount);
+  }
+
+  // Second rip: Sell on the landing.
   const second = await ripFromShelf();
   assert.notEqual(second.id, first.id);
-  const gold = `document.querySelector(".owned-sale .sale-row.primary")`;
-  let symbol;
   if (mint === USDC) await press("Sell for $");
   else {
-    await wait(`${gold}?.innerText.startsWith("Sell for ") && ${gold}.innerText.includes("simulated") && !${gold}.disabled`, 60000);
-    const label = (await tab.js(`${gold}.innerText`)).replace(/\s+/g, " ");
-    symbol = label.split(" ")[2];
+    const label = await goldTokenSale();
     console.log("Gold action:", label);
-    assert.doesNotMatch(label, /\$/, "Sell for USDC must not be the gold action on a token Purchase");
     await tab.js(`${gold}.click()`);
   }
-  let sold;
-  for (let n = 0; n < 60; n++) {
-    sold = await read(second.id);
-    if (sold.state === "sold") break;
-    await sleep(3000);
-  }
-  assert.equal(sold.state, "sold");
-  await wait(`document.querySelector("main")?.innerText.includes("Card sold")`, 60000);
-  if (symbol) {
-    await wait(`document.querySelector("dialog[open]")?.innerText.includes("no ${symbol} was delivered")`, 60000);
-    const receipt = await tab.js(`document.querySelector("dialog[open]").innerText`);
-    assert.match(receipt, /Simulated at CoinGecko's price/);
-    assert.doesNotMatch(receipt, new RegExp(`${symbol} (is )?in your wallet`));
-    console.log("Simulated receipt:", receipt.replace(/\s+/g, " "));
-  }
+  const sold = await soldOnChain(second.id);
+  await soldScreen();
   console.log("PASS Rip, Sell", "payment", sold.pack.signature, "sale", sold.sale.signature, "USDC", sold.sale.amount);
 
   let paid;

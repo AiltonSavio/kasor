@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { useRibbon } from "@/lib/data/ribbon";
+import { type RibbonFrom, useRibbon } from "@/lib/data/ribbon";
 import type { Ribbon } from "@/lib/ribbon";
 import { bandHeight, drawTape, RING, RING_COLOURS, RING_PERIOD_S } from "@/lib/rip3d/ring";
 import { useRibbonTape } from "@/lib/useRibbonTape";
@@ -9,17 +9,17 @@ import { useRibbonTape } from "@/lib/useRibbonTape";
 type Tape = { url: string; aspect: number };
 
 /**
- * The yellow ribbon round a slab: the Destination token the Card was bought for, else Kasor's wordmark. A fixture
- * passes fixed words as `ribbon`: only a ring whose words come from a live price carries `data-ticker`, which the
- * screenshot checks hide.
+ * The yellow ribbon round a slab: the Destination token the Card was bought for (`from`), else Kasor's wordmark. A
+ * fixture passes fixed words as `ribbon`: only a ring whose words come from a live price carries `data-ticker`, which
+ * the screenshot checks hide.
  */
-export function TickerRing({ card, ribbon }: { card?: string; ribbon?: Ribbon }) {
+export function TickerRing({ from, ribbon }: { from: RibbonFrom; ribbon?: Ribbon }) {
   const host = useRef<HTMLDivElement>(null);
   const [tape, setTape] = useState<Tape>();
   const [width, setWidth] = useState(0);
   const [delay, setDelay] = useState(0);
 
-  const read = useRibbon(ribbon ? {} : { card });
+  const read = useRibbon(ribbon ? { destination: null } : from);
   const content = useRibbonTape(ribbon ?? read);
   // Until the words are read the band turns plain, so a slab never waits bare and never keeps another Card's words.
   useEffect(() => {

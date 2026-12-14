@@ -8,11 +8,6 @@
       "rule": "under-pinned-bar",
       "screen": "^check-wallet-(connect|wallets)-",
       "why": "The Connect wallet dialog is open as a bottom sheet: the page's footer is behind its backdrop, inert, as a modal leaves it."
-    },
-    {
-      "rule": "under-pinned-bar",
-      "screen": "^card-checkout-(sold|done)",
-      "why": "The swap sheet is open over the sold Card: the page's footer is behind its backdrop, inert, as a modal leaves it."
     }
   ],
   "clockRuns": "^split-(filling|refunded|buying)",
@@ -79,27 +74,42 @@
     {
       "name": "card-checkout-sold-quote",
       "path": "/dev/screens/card-checkout-sold-quote",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-no-quote",
       "path": "/dev/screens/card-checkout-sold-no-quote",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-short",
       "path": "/dev/screens/card-checkout-sold-short",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-not-landed",
       "path": "/dev/screens/card-checkout-sold-not-landed",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-swap"
     },
     {
       "name": "card-checkout-sold-devnet",
       "path": "/dev/screens/card-checkout-sold-devnet",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-usdc",
+      "path": "/dev/screens/card-checkout-sold-usdc",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-swapping",
+      "path": "/dev/screens/card-checkout-sold-swapping",
+      "waitFor": ".sold-sale"
+    },
+    {
+      "name": "card-checkout-sold-usdc-left",
+      "path": "/dev/screens/card-checkout-sold-usdc-left",
+      "waitFor": ".sold-sale"
     },
     {
       "name": "card-checkout-kept",
@@ -107,9 +117,19 @@
       "waitFor": ".owned-sale .btn"
     },
     {
+      "name": "card-checkout-kept-token",
+      "path": "/dev/screens/card-checkout-kept-token",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-kept-token-devnet",
+      "path": "/dev/screens/card-checkout-kept-token-devnet",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
       "name": "card-checkout-done",
       "path": "/dev/screens/card-checkout-done",
-      "waitFor": "dialog[open]"
+      "waitFor": ".sold-sale"
     },
     {
       "name": "pm-markets",
@@ -297,84 +317,24 @@
       "waitFor": ".filter-empty-choice"
     },
     {
-      "name": "token-checkout-pay",
-      "path": "/dev/token-checkout/pay",
-      "waitFor": ".tc"
+      "name": "token-page-logo-orange",
+      "path": "/dev/token-page/logo-orange",
+      "waitFor": "h1.tk-name"
     },
     {
-      "name": "token-checkout-pay-connect",
-      "path": "/dev/token-checkout/pay-connect",
-      "waitFor": ".tc"
+      "name": "token-page-logo-blue",
+      "path": "/dev/token-page/logo-blue",
+      "waitFor": "h1.tk-name"
     },
     {
-      "name": "token-checkout-opening",
-      "path": "/dev/token-checkout/opening",
-      "waitFor": ".tc"
+      "name": "token-page-logo-black",
+      "path": "/dev/token-page/logo-black",
+      "waitFor": "h1.tk-name"
     },
     {
-      "name": "token-checkout-reveal",
-      "path": "/dev/token-checkout/reveal",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-reveal-other-device",
-      "path": "/dev/token-checkout/reveal-other-device",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-reveal-devnet",
-      "path": "/dev/token-checkout/reveal-devnet",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-selling",
-      "path": "/dev/token-checkout/selling",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-swap",
-      "path": "/dev/token-checkout/swap",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-swap-no-quote",
-      "path": "/dev/token-checkout/swap-no-quote",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-swap-usdc-kept",
-      "path": "/dev/token-checkout/swap-usdc-kept",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-swapping",
-      "path": "/dev/token-checkout/swapping",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-done",
-      "path": "/dev/token-checkout/done",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-done-devnet",
-      "path": "/dev/token-checkout/done-devnet",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-done-devnet-token",
-      "path": "/dev/token-checkout/done-devnet-token",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-kept",
-      "path": "/dev/token-checkout/kept",
-      "waitFor": ".tc"
-    },
-    {
-      "name": "token-checkout-confirming",
-      "path": "/dev/token-checkout/confirming",
-      "waitFor": ".tc"
+      "name": "token-page-logo-white",
+      "path": "/dev/token-page/logo-white",
+      "waitFor": "h1.tk-name"
     }
   ]
 }

@@ -34,7 +34,7 @@ export function HeldCard({
       <div className="card-page-grid">
         <div className="card-page-slab treasury">
           <CardZoom inspect {...picture}>
-            <GlowSlab {...picture} ring />
+            <GlowSlab {...picture} ribbonFrom={{ card: picture.card }} />
           </CardZoom>
         </div>
         <div className="card-page-body">

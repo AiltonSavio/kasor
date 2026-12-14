@@ -246,17 +246,8 @@ try {
     await t.js('document.querySelector("main button.rip").click()');
     await expectPage(t, t.button("Try with a demo wallet"));
     assert.equal(await t.js("location.pathname + location.search"), storefrontAt);
-    // Check the terms on a separate, directly linked checkout without leaving the storefront.
-    const linked = await openTab(member.cdpUrl, "about:blank");
-    await linked.send("Emulation.setDeviceMetricsOverride", {width, height: 844, mobile: width < 500, deviceScaleFactor: 1});
-    await linked.send("Page.navigate", {url: base + "/tokens/" + mint + "/buy/" + pack.code + "?from=mint"});
-    await expectPage(linked, 'document.querySelector(".tc-box details")');
-    await linked.js('document.querySelector(".tc-box details").open=true');
-    const terms = (await linked.read()).text;
-    assert.ok(await linked.js("document.documentElement.scrollWidth<=innerWidth+1"), "checkout overflow");
-    await linked.close();
-    const text = storefront + (await t.read()).text + terms;
-    for (const word of ["River Club", "Unofficial", mint, "hours on mainnet", "Connect wallet", "Estimated outcomes"])
+    const text = storefront + (await t.read()).text;
+    for (const word of ["River Club", "Unofficial", mint, "hours on mainnet", "Connect wallet"])
       assert.ok(text.includes(word), word + " " + text);
     assert.ok(!/collector\s+crypt/i.test(text), "the vault is named on the page");
     assert.ok(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
@@ -322,9 +313,12 @@ try {
         assert(refusal.includes("enough USDC") && n < 20, refusal);
         await new Promise((resolve) => setTimeout(resolve, 3000));
       }
-      await expectPage(t, t.button("Skip") + " || " + t.button("Keep the Card"), 150000);
+      // The rip lands on the Card's screen, which offers the checkout's choices.
+      const keep =
+        '[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim() === "Keep" && !b.disabled)';
+      await expectPage(t, t.button("Skip") + " || " + keep, 150000);
       await t.js("(" + t.button("Skip") + ")?.click()");
-      await expectPage(t, t.button("Keep the Card"), 120000);
+      await expectPage(t, keep, 120000);
       const session = await t.js("new URLSearchParams(location.search).get('session')");
       assert.match(session, /^[a-f0-9]{32}$/);
       const read = async () =>
@@ -336,16 +330,13 @@ try {
       await click("Unpublish");
       await expectPage(tab, 'document.body.innerText.includes("Page unpublished")');
       await t.send("Page.reload", { ignoreCache: true });
-      await press("Keep the Card");
-      await expectPage(t, "document.querySelector('main')?.innerText.includes('No sale was made')");
+      await expectPage(t, keep, 120000);
+      await t.js("(" + keep + ").click()");
+      await expectPage(t, 'location.pathname === "/cards"');
       const kept = await read();
       assert.equal(kept.state, "kept");
       assert.equal(kept.card.address, revealed.card.address);
       assert.equal(kept.pack.signature, revealed.pack.signature);
-      assert.equal(
-        await t.js("document.querySelector('main a[href*=explorer]')?.href"),
-        "https://explorer.solana.com/tx/" + kept.pack.signature + "?cluster=devnet",
-      );
       assert.equal(reservations.length, 1);
       assert.equal(reservations[0].checkout, session);
       assert.equal(reservations[0].ref, "riverclub");

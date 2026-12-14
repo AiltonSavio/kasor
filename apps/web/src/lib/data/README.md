@@ -21,11 +21,14 @@ stays a plain async function so the server and tests can call it too.
   `["world-results", ...ids]`, `["loan-limits"]`, `["pack-or-pump"]`, `["coins", "trending"]`, one coin's
   `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
   `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
-  a Pack comparison `["token", mint, "compare", code, price, aboveUsdc]`, and one token checkout
-  `["token-checkout", id]`.
+  one token checkout `["token-checkout", id]` and the colour a token's page takes from its logo
+  `["token-logo-accent", image]` (keyed by the logo's address, not the mint: it is read from the picture, in the
+  browser only).
 - A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback" | "origin"]` (`"origin"`:
-  the checkout it was bought through, for any viewer: the ribbon and the Card's screen, which decides Borrow by
-  `lendingOn`); several Cards' offers in one request are
+  the checkout it was bought through, for any viewer: the Card's screen, which decides Borrow by `lendingOn`, and the
+  ribbon of a screen that knows no checkout; the Card's screen hands its ribbon the Destination token it found,
+  from `["token-checkout", id]` when the address names this Card's checkout, as the record counts a Card only once
+  its delivery is finalized; an answer of none is never fresh and is asked again every 10 s for a minute); several Cards' offers in one request are
   `["buybacks", ...addresses]`, which also fills each Card's `"buyback"`.
 - A read of one wallet's state starts with `walletKey(address)`: `walletRead(address, "usdc")` is `["wallet", address,
   "usdc"]`; likewise `"sol"`, `"claim"`, `"purchases"`, `"loans"`, `"owned"`, `"yours"`, `"sales"`, `"pm-holdings"`,
