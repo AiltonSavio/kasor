@@ -960,3 +960,79 @@ it("recovers a paid button Purchase after a signed edit and reset, crediting onl
   const other = await (await creator.act({ ...report, id: next.id })).json();
   expect(other.rows[0]).toMatchObject({ packs: 0, sales: "0", volume: "0" });
 });
+
+it.each(["token", "usdc"])(
+  "persists the %s choice through a pending sale and never reprices it",
+  async (sellFor) => {
+    const { id, secret } = await revealed();
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret, sellFor });
+    routes = createCheckoutRoutes({
+      ...depsOf(),
+      depositQuote: () => async (mint, usdc) => ({
+        mint,
+        amount: String(usdc * 2n),
+        decimals: 6,
+        symbol: "FROG",
+        value: "$31",
+        verdict: "can-pay",
+        reason: "",
+        attribution: ATTRIBUTION,
+      }),
+    });
+    w.sales.set(SALE_1, sale());
+    const settled = await read(id);
+    expect(settled.sale).toEqual({ signature: SALE_1, amount: "31000000" });
+    expect(settled.swap).toBeUndefined();
+    expect(settled.rehearsedSwap).toEqual(
+      sellFor === "token" ? { mint: FROG, amount: "62000000", decimals: 6, rehearsed: true } : undefined,
+    );
+    routes = createCheckoutRoutes(depsOf());
+    expect(await read(id)).toEqual(settled);
+  },
+);
+
+it("keeps the verified sale during an outage and stores the first later token price across restarts", async () => {
+  const { id, secret } = await revealed();
+  w.sales.set(SALE_1, sale());
+  routes = createCheckoutRoutes({
+    ...depsOf(),
+    depositQuote: () => async () => {
+      throw new Error("offline");
+    },
+  });
+  const reply = await call("POST", `/api/checkout/sessions/${id}/sold`, {
+    signature: SALE_1,
+    secret,
+    sellFor: "token",
+  });
+  expect(reply.body.session).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
+  expect(reply.body.session.rehearsedSwap).toBeUndefined();
+  expect(reply.body.session.rehearsalPending).toBe(true);
+  expect(await read(id)).toEqual(reply.body.session);
+  expect((await call("GET", `/api/checkout/sessions?wallet=${ANA}`)).body.sessions).toContainEqual(
+    reply.body.session,
+  );
+  let quotes = 0;
+  routes = createCheckoutRoutes({
+    ...depsOf(),
+    depositQuote: () => async (mint, usdc) => ({
+      mint,
+      amount: String(usdc * BigInt(quotes++)),
+      decimals: 6,
+      symbol: "FROG",
+      value: "$31",
+      verdict: "can-pay" as const,
+      reason: "",
+      attribution: ATTRIBUTION,
+    }),
+  });
+  expect(await read(id)).toEqual(reply.body.session);
+  expect(quotes).toBe(1);
+  const resolved = await read(id);
+  expect(resolved.rehearsalPending).toBeUndefined();
+  expect(resolved.rehearsedSwap).toEqual({ mint: FROG, amount: "31000000", decimals: 6, rehearsed: true });
+  expect(await read(id)).toEqual(resolved);
+  expect(quotes).toBe(2);
+  routes = createCheckoutRoutes(depsOf());
+  expect(await read(id)).toEqual(resolved);
+});

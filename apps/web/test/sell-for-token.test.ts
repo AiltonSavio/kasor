@@ -18,7 +18,7 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
     [
       "mainnet, a live route, priced",
       { destination: PUNCH, swapsHere: true, routeLive: true, symbol: "PUNCH", worth },
-      { symbol: "PUNCH", about: { amount: 3_714_500_000n, decimals: 6 }, simulated: false },
+      { symbol: "PUNCH", about: { amount: 3_714_500_000n, decimals: 6 } },
     ],
     [
       "mainnet, a live route, no CoinGecko price: no amount to put on the button",
@@ -31,9 +31,9 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
       undefined,
     ],
     [
-      "devnet, priced: a simulated delivery",
+      "devnet, priced: a rehearsed delivery",
       { destination: PUNCH, swapsHere: false, routeLive: false, symbol: "PUNCH", worth },
-      { symbol: "PUNCH", about: { amount: 3_714_500_000n, decimals: 6 }, simulated: true },
+      { symbol: "PUNCH", about: { amount: 3_714_500_000n, decimals: 6 } },
     ],
     [
       "devnet with no price: nothing to simulate",
@@ -80,16 +80,20 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
 
 describe("the words beside Sell for the token", () => {
   const about = { amount: 3_714_500_000n, decimals: 6 };
+  const offer = (swapsHere: boolean) =>
+    tokenSaleOffer({ destination: PUNCH, swapsHere, routeLive: swapsHere, symbol: "PUNCH", worth });
   it("shows the amount the same on mainnet and devnet", () => {
-    expect(saleAbout({ symbol: "PUNCH", about, simulated: false })).toBe("about 3,714 PUNCH");
-    expect(saleAbout({ symbol: "PUNCH", about, simulated: true })).toBe("about 3,714 PUNCH");
+    for (const live of [true, false]) {
+      const sale = offer(live);
+      expect(sale && saleAbout(sale)).toBe("about 3,714 PUNCH");
+    }
   });
-  it("puts no note under the choices on devnet", () => {
-    expect(saleNote(PUNCH, { symbol: "PUNCH", about, simulated: true })).toBeUndefined();
+  it("uses the same sale note on both networks", () => {
+    expect(saleNote(PUNCH, offer(true))).toBe(saleNote(PUNCH, offer(false)));
   });
-  it("says on mainnet that the wallet asks twice and a failed swap leaves the USDC", () => {
-    expect(saleNote(PUNCH, { symbol: "PUNCH", about, simulated: false })).toBe(
-      "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.",
+  it("asks for approval and explains what happens if the swap fails", () => {
+    expect(saleNote(PUNCH, { symbol: "PUNCH", about })).toBe(
+      "Approve in your wallet. If the swap fails, you keep the USDC.",
     );
   });
 });

@@ -933,3 +933,46 @@ describe("a checkout file from before the deposit token and the fee record", () 
     store.close();
   });
 });
+it("keeps the real USDC and a separate sale-time deposit on the claimed receipt", async () => {
+  registry = [{ ...perps, depositToken: SOL }, casino];
+  const id = await revealedSession();
+  w.sales.set(SALE_1, sale());
+  const result = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1 });
+  const rehearsedSwap = { rehearsed: true, mint: SOL, amount: "430555555", decimals: 9 };
+  expect(result.body.session.rehearsedSwap).toEqual(rehearsedSwap);
+  w.prices = false;
+  expect((await call("POST", `/api/checkout/sessions/${id}/claim`, {}, KEY)).body.receipt).toMatchObject({
+    sale: { amount: "31000000" },
+    swap: null,
+    rehearsedSwap,
+    deposit: { mint: SOL, amount: "430555555", decimals: 9 },
+  });
+});
+
+it("holds the App claim until the sale has a token amount, including after a pending sale", async () => {
+  registry = [{ ...perps, depositToken: SOL }, casino];
+  const id = await revealedSession();
+  const path = `/api/checkout/sessions/${id}`;
+  await call("POST", `${path}/sold`, { signature: SALE_1 });
+  w.prices = false;
+  w.sales.set(SALE_1, sale());
+  const pending = (await call("GET", path)).body.session;
+  expect(pending).toMatchObject({
+    state: "sold",
+    sale: { amount: "31000000", signature: SALE_1 },
+    rehearsalPending: true,
+  });
+  expect(await call("POST", `${path}/claim`, {}, KEY)).toMatchObject({
+    status: 409,
+    body: { code: "SWAP_PENDING" },
+  });
+  w.prices = true;
+  const priced = (await call("GET", path)).body.session;
+  expect(priced.rehearsalPending).toBeUndefined();
+  expect(priced.rehearsedSwap).toMatchObject({ mint: SOL, amount: "430555555", rehearsed: true });
+  w.prices = false;
+  expect(await call("POST", `${path}/claim`, {}, KEY)).toMatchObject({
+    status: 200,
+    body: { receipt: { deposit: { mint: SOL, amount: "430555555" }, swap: null } },
+  });
+});

@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SoldCard } from "@/components/SoldCard";
 import type { CheckoutBar } from "@/components/tokens/CardCheckout";
 import { QUOTE_EXPIRED, SWAP_NOT_LANDED } from "@/components/tokens/useCheckoutChoices";
-import { type SellFor, saleAbout, saleNote, worthUnits } from "@/lib/checkout/sellFor";
+import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
 import type { DepositQuote } from "@/lib/checkout/session";
 import { soldSale } from "@/lib/checkout/soldSale";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
@@ -61,7 +61,6 @@ const QUOTE = {
 const SALE_FOR_BONK = {
   symbol: "BONK",
   about: { amount: BigInt(WORTH.amount), decimals: WORTH.decimals },
-  simulated: false,
 };
 
 const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
@@ -128,7 +127,6 @@ export function CardCheckoutFixture({
         sale={soldSale({
           journey,
           chosen,
-          worth: worthUnits(WORTH),
           token: { mint: BONK_MINT, symbol: BONK.symbol },
         })}
         swap={{
@@ -143,20 +141,11 @@ export function CardCheckoutFixture({
     </div>
   );
   switch (name) {
+    case "card-checkout-choose-devnet":
     case "card-checkout-choose":
       return owned(bar());
     case "card-checkout-choose-usdc":
       return owned(bar({ tokenSale: undefined, forToken: false, note: saleNote(null, undefined) }), null);
-    case "card-checkout-choose-devnet":
-      return owned(
-        bar({
-          tokenSale: {
-            symbol: "BONK",
-            about: saleAbout({ ...SALE_FOR_BONK, simulated: true }),
-          },
-          note: saleNote(BONK_MINT, { ...SALE_FOR_BONK, simulated: true }),
-        }),
-      );
     case "card-checkout-choose-no-route":
       return owned(bar({ tokenSale: undefined, noTokenSale: true, note: saleNote(BONK_MINT, undefined) }));
     case "card-checkout-selling":
@@ -174,7 +163,12 @@ export function CardCheckoutFixture({
     case "card-checkout-sold-not-landed":
       return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: false }, undefined, SWAP_NOT_LANDED);
     case "card-checkout-sold-devnet":
-      return sold({ kind: "done", ending: "no-swaps-here", ...receipt });
+      return sold({
+        kind: "done",
+        ending: "swapped",
+        ...receipt,
+        swap: { ...SALE_FOR_BONK.about, rehearsed: true },
+      });
     case "card-checkout-sold-usdc":
       return sold(
         { kind: "swap", ...receipt, canDecide: true, usdcKept: true },
@@ -188,19 +182,9 @@ export function CardCheckoutFixture({
       return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: true });
     case "card-checkout-kept":
       return owned();
+    case "card-checkout-kept-token-devnet":
     case "card-checkout-kept-token":
       return owned(bar({ keepOffered: false }));
-    case "card-checkout-kept-token-devnet":
-      return owned(
-        bar({
-          keepOffered: false,
-          tokenSale: {
-            symbol: "BONK",
-            about: saleAbout({ ...SALE_FOR_BONK, simulated: true }),
-          },
-          note: saleNote(BONK_MINT, { ...SALE_FOR_BONK, simulated: true }),
-        }),
-      );
     case "card-checkout-done":
       return sold({
         kind: "done",

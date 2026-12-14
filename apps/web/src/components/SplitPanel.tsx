@@ -20,6 +20,7 @@ import { answerParts, FILL_MINUTES, formatPrice, formatWait } from "@/lib/packSp
 import type { Pack } from "@/lib/packs";
 import { splitPath } from "@/lib/routes";
 import { ticketPath } from "@/lib/ticketAddress";
+import { swapsOn } from "@/lib/tokenSwap";
 import type { AppWallet } from "@/lib/wallet/types";
 import { AnswerLabel } from "./AnswerLabel";
 import { Button } from "./Button";
@@ -297,7 +298,6 @@ export function SplitPanel({
 /**
  * T4: a text link above the confirm button that pays the seat's own USDC price with a token the Player holds. A member's seat
  * is one approval (the swap, then `join_split`); the opener's is two (the swap, then the server's co-signed `open_split`).
- * Devnet has no swap market: it shows the tokens, their live price and verdicts, and marks the payment mainnet only.
  */
 const SWAP_USDC_KEPT = "Your USDC from the swap is in your wallet.";
 const OPEN_UNCONFIRMED =
@@ -323,7 +323,7 @@ function PayWithToken({
   onTaken: (split: string) => void;
 }) {
   const [failed, setFailed] = useState<string>();
-  const payable = NETWORK === "mainnet";
+  const payable = swapsOn(NETWORK);
   const tokenPay = useTokenPay(
     offer.kind === "join"
       ? {

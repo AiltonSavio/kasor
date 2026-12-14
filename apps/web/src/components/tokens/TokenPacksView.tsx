@@ -116,7 +116,6 @@ function TokenStrip({
             {available ? "Sell your Card for" : "Sale destination"} <strong>{token.symbol}</strong>
           </span>
         </p>
-        {report.swapsLive ? null : <p className="tk-note">Mainnet quotes · No swaps on devnet</p>}
       </div>
       <ShareToken key={shareUrl} url={shareUrl} />
     </section>

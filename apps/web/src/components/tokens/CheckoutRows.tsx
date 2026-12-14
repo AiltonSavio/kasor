@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
-import { formatCents, usdc } from "@/lib/money";
+import { formatCents, soldUsdc, usdc } from "@/lib/money";
 import { exactToken } from "@/lib/tokenAmount";
 import "./token-checkout.css";
 
@@ -56,7 +56,7 @@ function paymentRows({ paid }: Pick<SaleReceipt, "paid">): Row[] {
 export function saleRows(receipt: SaleReceipt): Row[] {
   return [
     ...paymentRows(receipt),
-    { label: "Card sold", value: usdc(receipt.sale), link: receipt.saleSignature },
+    { label: "Card sold", value: soldUsdc(receipt.sale), link: receipt.saleSignature },
   ];
 }
 

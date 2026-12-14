@@ -84,8 +84,8 @@ describe("a sale's words kept with its record, so Sold history says what the sol
       { ...base, got: { kind: "token", amount: 7_812_000_000n, decimals: 6, signature: "w" } },
     ],
     [
-      "devnet's sale with its worth",
-      { ...base, got: { kind: "worth", about: { amount: 7_855_000_000n, decimals: 6 } } },
+      "devnet's rehearsed sale",
+      { ...base, got: { kind: "token", rehearsed: true, amount: 7_855_000_000n, decimals: 6 } },
     ],
     ["a USDC sale", { ...base, got: { kind: "usdc" } }],
     ["the USDC kept", { ...base, got: { kind: "usdc-left" } }],

@@ -23,10 +23,10 @@ const rows: [string, JourneyScreen, "token" | "usdc" | undefined, SoldSale | und
     { ...sold, got: { kind: "token", amount: 7_812_000_000n, decimals: 6, signature: SWAP } },
   ],
   [
-    "devnet after Sell for the token: USDC paid, the token only as its worth",
-    { kind: "done", ending: "no-swaps-here", ...receipt },
+    "devnet after Sell for the token: rehearsal saved at settlement",
+    { kind: "done", ending: "swapped", ...receipt, swap: { ...about, rehearsed: true } },
     "token",
-    { ...sold, got: { kind: "worth", about } },
+    { ...sold, got: { kind: "token", ...about, rehearsed: true } },
   ],
   [
     "devnet after Sell for USDC",
@@ -75,7 +75,7 @@ const rows: [string, JourneyScreen, "token" | "usdc" | undefined, SoldSale | und
 ];
 
 it.each(rows)("%s", (_, journey, chosen, expected) => {
-  expect(soldSale({ journey, chosen, worth: about })).toEqual(expected);
+  expect(soldSale({ journey, chosen })).toEqual(expected);
 });
 
 it("carries what the Pack cost, for the row of the token it was bought on", () => {
@@ -85,14 +85,14 @@ it("carries what the Pack cost, for the row of the token it was bought on", () =
     ...receipt,
     paid: { amount: 25_000_000n, signature: SALE },
   };
-  expect(soldSale({ journey, chosen: "usdc", worth: undefined })?.packPaid).toBe(25_000_000n);
+  expect(soldSale({ journey, chosen: "usdc" })?.packPaid).toBe(25_000_000n);
 });
 
 it("states devnet's token sale with no worth when the token has no price", () => {
   const journey: JourneyScreen = { kind: "done", ending: "no-swaps-here", ...receipt };
-  expect(soldSale({ journey, chosen: "token", worth: undefined })).toEqual({
+  expect(soldSale({ journey, chosen: "token" })).toEqual({
     ...sold,
-    got: { kind: "worth" },
+    got: { kind: "usdc" },
   });
 });
 
@@ -106,11 +106,11 @@ describe("soldWords: what the sold screen says she got", () => {
       { headline: "7,812 PENGUIN", under: "From 11.90 USDC" },
     ],
     [
-      "devnet: the USDC, and the token as its worth",
-      { kind: "worth", about },
-      { headline: "11.90 USDC", under: "Worth about 7,855 PENGUIN" },
+      "devnet: the same receipt",
+      { kind: "token", ...about, rehearsed: true },
+      { headline: "7,855 PENGUIN", under: "From 11.90 USDC" },
     ],
-    ["devnet with no price: the USDC alone", { kind: "worth" }, { headline: "11.90 USDC" }],
+    ["devnet with no price: the USDC alone", { kind: "usdc" }, { headline: "11.90 USDC" }],
     ["USDC", { kind: "usdc" }, { headline: "11.90 USDC" }],
     [
       "the USDC kept after Sell for the token",
@@ -130,4 +130,7 @@ describe("soldWords: what the sold screen says she got", () => {
   ])("%s", (_, got, expected) => {
     expect(words(got)).toEqual(expected);
   });
+});
+it("rounds a sold amount to cents without changing the sale", () => {
+  expect(soldWords({ ...sold, usdc: 11747000n, got: { kind: "usdc" } })).toEqual({ headline: "11.75 USDC" });
 });

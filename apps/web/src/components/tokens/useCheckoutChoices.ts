@@ -78,7 +78,7 @@ export function useCheckoutChoices({
   }, [wallet]);
   const connected = () => wallet && current.current === wallet && wallet.isCurrent?.() !== false;
   const requireWallet = () => {
-    if (!connected()) throw new Error(`Reconnect the original wallet on Solana ${NETWORK} to continue.`);
+    if (!connected()) throw new Error("Reconnect the original wallet to continue.");
   };
   const checkedWallet = wallet && {
     ...wallet,
@@ -193,8 +193,7 @@ export function useCheckoutChoices({
         : false,
   });
   const buyback = !price.isError && price.data?.available ? price.data.price : undefined;
-  // What the Card is worth in the token: its Buyback Price while she chooses, the sale's USDC once sold.
-  const priced = deciding ? buyback : session?.sale ? BigInt(session.sale.amount) : undefined;
+  const priced = deciding ? buyback : undefined;
   const worth = useQuery({
     ...checkoutDepositRead(id ?? "", session?.destination ? priced : undefined),
     enabled: id !== undefined && session?.destination != null && priced !== undefined,
@@ -297,7 +296,7 @@ export function useCheckoutChoices({
   };
 
   /** Resolves true once the sale is registered with the checkout (its signature), false if it never was. */
-  const sell = async (): Promise<boolean> => {
+  const sell = async (wants: SellFor): Promise<boolean> => {
     if (
       !held ||
       !checkedWallet ||
@@ -327,7 +326,7 @@ export function useCheckoutChoices({
         return;
       await sellCard(checkedWallet, address, buyback, async (signature) => {
         // The first read after a restart must find this signature even if the send never answers.
-        const answer = await tokenCheckoutApi.sold(sessionId, signature, secret);
+        const answer = await tokenCheckoutApi.sold(sessionId, signature, secret, wants);
         await data.cancelQueries({ queryKey: tokenCheckoutRead(sessionId).queryKey });
         put(answer.session);
         if (answer.session.salePending !== signature)
@@ -360,7 +359,7 @@ export function useCheckoutChoices({
       wants === "token" && tokenSale && buyback !== undefined
         ? { ...tokenSale.about, usdc: buyback }
         : undefined;
-    return sell();
+    return sell(wants);
   };
 
   const moves = {
@@ -511,7 +510,6 @@ export function useCheckoutChoices({
     secret,
     deciding,
     saleUnavailable: price.data === null || price.data?.available === false || price.isError,
-    worth: worthHere,
     quote: quote ? { ...quote.quote, validForSecs: seconds } : undefined,
     busy,
     setBusy,
@@ -527,9 +525,8 @@ export function useCheckoutChoices({
     fail,
     forget,
     recover,
-    /** Keep, sell and swap as promises, for a surface that chains them. */
     keep,
-    sell,
+    sell: sellFor,
     moves,
   };
 }

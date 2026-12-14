@@ -44,3 +44,33 @@ describe("a sold token Card in Sold history", () => {
     expect(html).toContain("From 11.90 USDC");
   });
 });
+it("keeps the exact rehearsal in Sold history with the rounded sale", () => {
+  const html = renderToStaticMarkup(
+    <YoursHistory
+      sold={[
+        {
+          ...sold,
+          refund: "11747000",
+          sale: {
+            token: { mint: "p", symbol: "PUNCH" },
+            got: { kind: "token", rehearsed: true, amount: "1634123000", decimals: 3 },
+          },
+        },
+      ]}
+    />,
+  );
+  expect(html).toContain("Received 1,634,123 PUNCH");
+  expect(html).toContain("From 11.75 USDC");
+});
+it("rounds a plain sold row to two decimals too", () => {
+  const html = renderToStaticMarkup(
+    <YoursHistory
+      sold={[
+        { ...sold, refund: "11747000" },
+        { ...sold, card: "other", refund: "12000000" },
+      ]}
+    />,
+  );
+  expect(html).toContain("Sold for $11.75");
+  expect(html).toContain("Sold for $12.00");
+});

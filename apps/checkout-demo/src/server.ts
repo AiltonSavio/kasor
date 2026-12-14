@@ -14,7 +14,11 @@ export type DemoConfig = {
   fetch?: typeof globalThis.fetch;
 };
 
-type Receipt = { state: string; sale: { amount: string } | null };
+type Receipt = {
+  deposit?: import("@kasor/checkout").Deposit;
+  state: string;
+  sale: { amount: string } | null;
+};
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
@@ -45,7 +49,12 @@ export function createDemoServer(config: DemoConfig) {
     const credited =
       res.ok && answer.receipt.state === "sold" ? BigInt(answer.receipt.sale?.amount ?? "0") : 0n;
     balance += credited;
-    return json(200, { state: answer.receipt.state, credited: String(credited), balance: String(balance) });
+    return json(200, {
+      state: answer.receipt.state,
+      credited: String(credited),
+      deposit: credited > 0n ? answer.receipt.deposit : undefined,
+      balance: String(balance),
+    });
   }
 
   return {

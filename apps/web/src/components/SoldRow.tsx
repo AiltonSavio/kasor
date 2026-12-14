@@ -2,14 +2,14 @@ import Link from "next/link";
 import { soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { type SoldRecord, saleOfRecord } from "@/lib/history";
-import { formatUsdc } from "@/lib/money";
+import { soldDollars } from "@/lib/money";
 import { cardPath } from "@/lib/routes";
 import { ExplorerLink } from "./ExplorerLink";
 import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
 
 export function SoldRow({ row: r }: { row: SoldRecord }) {
-  const received = r.refund === undefined ? undefined : formatUsdc(BigInt(r.refund));
+  const received = r.refund === undefined ? undefined : soldDollars(BigInt(r.refund));
   const sale = saleOfRecord(r);
   const words = sale && soldWords(sale);
   return (
@@ -29,7 +29,7 @@ export function SoldRow({ row: r }: { row: SoldRecord }) {
             {received === undefined
               ? "Payout amount unavailable"
               : r.price !== undefined
-                ? `Sold for ${formatUsdc(BigInt(r.price))}, you received ${received}`
+                ? `Sold for ${soldDollars(BigInt(r.price))}, you received ${received}`
                 : `Sold for ${received}`}
           </span>
         )}

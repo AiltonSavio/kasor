@@ -4,10 +4,11 @@ import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import type { OfferedPack } from "@/lib/checkout/offer";
 import type { CheckoutCard, CheckoutTheme, DepositQuote } from "@/lib/checkout/session";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { formatUsdc } from "@/lib/money";
+import { formatUsdc, soldDollars, soldUsdc } from "@/lib/money";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { formatPrice } from "@/lib/packs";
 import { cardPath } from "@/lib/routes";
+import { exactToken } from "@/lib/tokenAmount";
 import { formatTokenAmount } from "@/lib/tokenPay";
 import { swapsOn } from "@/lib/tokenSwap";
 import { Button } from "../Button";
@@ -121,41 +122,46 @@ function DepositLine({ deposit, appName }: { deposit: DepositShown | undefined; 
   );
 }
 
-/** After the sale, on an app that takes a token: the swap into it on mainnet, or why there is none. */
 function SoldInToken({
   screen,
   appName,
-  network,
   on,
 }: {
   screen: Extract<CheckoutScreen, { kind: "sold" }>;
   appName: string;
-  network: "devnet" | "mainnet";
   on: CheckoutMoves;
 }) {
   const { deposit, swap } = screen;
-  const usdc = formatUsdc(screen.amount);
+  const usdc = soldUsdc(screen.amount);
   const depositUsdc = (
     <Button variant="primary" onClick={on.done}>
       Deposit in {appName}
     </Button>
   );
   if (swap?.done) {
-    // From the swap the server read off the chain: the price read can be late or down, the swap stays done.
     const symbol = deposit && deposit !== "reading" ? deposit.symbol : `of the token ${appName} takes`;
-    const got = `${formatTokenAmount(swap.done.amount, swap.done.decimals, "down")} ${symbol}`;
+    const got = exactToken(swap.done.amount, swap.done.decimals, symbol);
     return (
-      <>
-        <p className="checkout-lead">
-          Swapped into {got}. It is in your wallet, and {appName} will ask you to deposit it.
-        </p>
-        {depositUsdc}
-      </>
+      <p className="checkout-lead" role="status">
+        Swapped into {got}. Back to {appName} to finish your deposit.
+      </p>
     );
   }
+  if (swap?.busy)
+    return (
+      <p className="checkout-note" role="status">
+        {swap.busy}
+      </p>
+    );
+  if (!deposit && !swap)
+    return (
+      <p className="checkout-lead" role="status">
+        Back to {appName} to finish your deposit.
+      </p>
+    );
   const lead = (
     <p className="checkout-lead">
-      {usdc} USDC is in your wallet. {appName} will ask you to deposit it.
+      {usdc} is in your wallet. {appName} will ask you to deposit it.
     </p>
   );
   if (!deposit || deposit === "reading" || (deposit.amount === "0" && deposit.verdict !== "cant-pay"))
@@ -169,9 +175,7 @@ function SoldInToken({
   const why =
     deposit.verdict === "cant-pay"
       ? `${appName} takes ${deposit.symbol}, but this checkout can't swap into it: ${deposit.reason}`
-      : !swapsOn(network)
-        ? `Swapping into ${deposit.symbol} works on mainnet only. Deposit the USDC on devnet.`
-        : undefined;
+      : undefined;
   return (
     <>
       {lead}
@@ -183,19 +187,14 @@ function SoldInToken({
           {swap.error}
         </p>
       ) : null}
-      {swap?.busy ? (
-        <p className="checkout-note" role="status">
-          {swap.busy}
-        </p>
-      ) : null}
       {why ? (
         depositUsdc
       ) : (
         <>
-          <Button variant="primary" onClick={on.swap} pending={swap?.busy !== undefined}>
-            {swap?.busy ? "Swapping…" : `Swap into ${deposit.symbol} and deposit`}
+          <Button variant="primary" onClick={on.swap}>
+            Swap into {deposit.symbol} and deposit
           </Button>
-          <Button variant="quiet" disabled={swap?.busy !== undefined} onClick={on.done}>
+          <Button variant="quiet" onClick={on.done}>
             Deposit the USDC instead
           </Button>
         </>
@@ -377,8 +376,8 @@ function Body({
           <h2 className="checkout-title">{screen.card.name}</h2>
           <Slab card={screen.card} />
           <p className="checkout-lead">
-            {price ? `It sells for ${price} right now.` : "Reading what it sells for…"} Sell it and the USDC
-            lands in your wallet, ready to deposit in {appName}.
+            {price ? `It sells for ${price} right now.` : "Reading what it sells for…"} Sell it to deposit in{" "}
+            {appName}.
           </p>
           <DepositLine deposit={screen.deposit} appName={appName} />
           {screen.error ? (
@@ -417,9 +416,9 @@ function Body({
     case "sold":
       return (
         <>
-          <h2 className="checkout-title">Sold for {formatUsdc(screen.amount)}</h2>
+          <h2 className="checkout-title">Sold for {soldDollars(screen.amount)}</h2>
           <Slab card={screen.card} />
-          <SoldInToken screen={screen} appName={appName} network={network} on={on} />
+          <SoldInToken screen={screen} appName={appName} on={on} />
         </>
       );
     case "kept":
@@ -428,8 +427,7 @@ function Body({
           <h2 className="checkout-title">{screen.card.name} is yours</h2>
           <Slab card={screen.card} />
           <p className="checkout-lead">
-            Nothing was deposited. The Card is in your wallet; you can sell it or borrow against it on Kasor
-            later.
+            The Card is in your wallet. You can sell it or borrow against it on Kasor later.
           </p>
           <a className="checkout-link" href={cardPath(screen.card.address)} target="_blank" rel="noopener">
             See it on Kasor

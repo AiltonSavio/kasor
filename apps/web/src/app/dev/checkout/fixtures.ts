@@ -137,7 +137,14 @@ export const CHECKOUT_FIXTURES: Record<string, CheckoutFixture> = {
     screen: { ...SOLD, deposit: IN_SOL, swap: { busy: "Approve the swap in your wallet." } },
   },
   "sold-deposit-refused": { app: PERPS, network: "mainnet", screen: { ...SOLD, deposit: IN_XORA } },
-  "sold-deposit-devnet": { app: PERPS, screen: { ...SOLD, deposit: IN_SOL } },
+  "sold-deposit-devnet": {
+    app: PERPS,
+    screen: {
+      ...SOLD,
+      deposit: IN_SOL,
+      swap: { done: { amount: BigInt(IN_SOL.amount), decimals: IN_SOL.decimals } },
+    },
+  },
   "sold-swapped": {
     app: PERPS,
     network: "mainnet",

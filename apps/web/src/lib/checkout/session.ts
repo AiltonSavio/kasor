@@ -1,3 +1,4 @@
+import type { Deposit } from "@kasor/checkout";
 import type { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { VerdictKind } from "@/lib/tokenVerdict";
 /** A checkout session as Kasor's window sees it: the server builds it, the window draws it. */
@@ -5,6 +6,10 @@ import type { VerdictKind } from "@/lib/tokenVerdict";
 export type CheckoutTheme = { accent: string; background: string; text: string };
 export type CheckoutCard = { address: string; name: string; imageUrl: string | null };
 export type SessionState = "opened" | "paid" | "revealed" | "sold" | "kept" | "abandoned";
+
+export type { Deposit };
+export type RehearsedSwap = Deposit & { rehearsed: true };
+export type SwapProof = { signature: string; rehearsed?: never } | { rehearsed: true; signature?: never };
 
 export type WindowSession = {
   id: string;
@@ -19,7 +24,9 @@ export type WindowSession = {
   sale?: { signature: string; amount: string };
   salePending?: string;
   /** The sale's USDC swapped into the app's deposit token, as read from the chain. */
-  swap?: { signature: string; mint: string; amount: string; decimals: number };
+  swap?: Deposit & { signature: string };
+  rehearsalPending?: true;
+  rehearsedSwap?: RehearsedSwap;
   continuedIn?: string;
 };
 
@@ -39,7 +46,9 @@ export type PublicSessionView = {
   card?: CheckoutCard;
   sale?: { signature: string; amount: string };
   salePending?: string;
-  swap?: { signature: string; mint: string; amount: string; decimals: number };
+  swap?: Deposit & { signature: string };
+  rehearsalPending?: true;
+  rehearsedSwap?: RehearsedSwap;
   swapPending?: string;
   /** A swap landed that could not be proven: no new swap is offered until Kasor has looked. */
   swapUnverified?: true;

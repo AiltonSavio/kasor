@@ -191,11 +191,13 @@ The receipt is version 1; fields are added, never renamed. Amounts are base unit
 
 ## A deposit token other than USDC
 
-If your app names a token, the window shows the sale in it at CoinGecko's on-chain price. On mainnet it then offers to swap the USDC into it, after checking that token's market: no market, failed safety checks, or a swap that would move its price more than 5% is refused, and the player keeps USDC. A swap the window made shows in the receipt's \`swap\` (\`signature\`, \`mint\`, \`amount\`, \`decimals\`), read from the chain. Token prices and checks: ${ATTRIBUTION.text} (${ATTRIBUTION.url}).
+The popup and redirect return the sale in \`amount\` (USDC base units) and the token in \`deposit\` (\`mint\`, \`amount\` in token base units, \`decimals\`). The receipt includes this same deposit. Devnet records the CoinGecko conversion as \`rehearsedSwap\` with \`rehearsed: true\`. Only the USDC sale moved on chain. Never credit a real balance from the window or a rehearsal.
+
+If your app names a token, the window shows the sale in it at CoinGecko's on-chain price. Sell and deposit starts the swap after checking the token's market. No market, failed safety checks, or a swap that would move its price more than 5% is refused, and the player keeps USDC. A swap the window made shows in the receipt's \`swap\` (\`signature\`, \`mint\`, \`amount\`, \`decimals\`), read from the chain. Token prices and checks: ${ATTRIBUTION.text} (${ATTRIBUTION.url}).
 
 ## Paying with a token
 
-On mainnet, a player short of a pack's price pays the rest with a token they hold: the window shows CoinGecko's verdict on each one ("Can pay", "Thin market", "Can't pay") before the swap. On devnet the window shows the verdicts and marks the payment as mainnet only.
+On mainnet, a player short of a pack's price pays the rest with a token they hold: the window shows CoinGecko's verdict on each one ("Can pay", "Thin market", "Can't pay") before the swap. On devnet, the wallet must hold enough USDC to pay for the Pack.
 
 ## Machine-readable index
 

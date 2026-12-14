@@ -3,6 +3,9 @@
  * the demo app's key, as an integrating app's server does, through the checkout's routes in this same process. Its
  * balance lives in the visitor's browser; this side only says what a claim verified.
  */
+import type { Deposit, RehearsedSwap } from "@/lib/checkout/session";
+import { depositOf } from "@/lib/checkout/swapMode";
+
 const SESSION_ID = /^[0-9a-f]{32}$/;
 
 type Checkout = { handle: (request: Request) => Promise<Response> };
@@ -37,12 +40,21 @@ export function createDemoRoutes(deps: { checkout: Checkout; app: string; key: s
       return json(400, { error: "That is not a checkout session." });
     const res = await ask(request, `/${session}/claim`, {});
     const answer = (await res.json()) as {
-      receipt?: { state: string; sale: { amount: string } | null };
+      receipt?: {
+        state: string;
+        swap?: Deposit | null;
+        rehearsedSwap?: RehearsedSwap;
+        sale: { amount: string } | null;
+      };
       error?: string;
     };
     if (!answer.receipt) return json(res.status, { error: answer.error ?? "The checkout did not answer." });
     const credited = res.ok && answer.receipt.state === "sold" ? (answer.receipt.sale?.amount ?? "0") : "0";
-    return json(200, { state: answer.receipt.state, credited });
+    return json(200, {
+      state: answer.receipt.state,
+      credited,
+      deposit: credited !== "0" ? depositOf(answer.receipt) : undefined,
+    });
   }
 
   return {

@@ -11,6 +11,7 @@ import type {
   SessionState,
   WindowSession,
 } from "@/lib/checkout/session";
+import { depositOf, rehearsedSwap } from "@/lib/checkout/swapMode";
 import { NETWORKS, type Network } from "@/lib/config";
 import { USDC_DECIMALS } from "@/lib/money";
 import { SwapRefused } from "@/lib/tokenSwap";
@@ -300,9 +301,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       const signature = s.pendingSale.signature;
       const judged = await judgeSale(s, purchase, signature);
       if ("amount" in judged) {
+        const forToken = s.kind === "app" || !!s.pendingSale.forToken;
         const current = await deps.purchaseOf(s.purchaseId);
         if (sameReveal(purchase, current))
-          store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot });
+          store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot, forToken });
         purchase = current;
       } else if ("code" in judged || (await saleCannotLand(s.pendingSale))) {
         store.saleNotLanded(s, now());
@@ -312,6 +314,19 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         if (attempt.validUntil !== null) store.saleReported(s, attempt, now());
       }
       // Another reader may have settled this signature while the chain was answering.
+      s = store.get(s.id) as StoredSession;
+    }
+    if (s.rehearsalPending && s.depositToken && s.saleAmount !== null) {
+      const quote = await deps
+        .depositQuote()?.(s.depositToken, s.saleAmount)
+        .catch(() => undefined);
+      const result = quote?.mint === s.depositToken ? rehearsedSwap(deps.network, quote) : undefined;
+      if (result)
+        store.resolveRehearsal(
+          s,
+          s.kind === "app" && quote?.verdict === "cant-pay" ? undefined : result,
+          now(),
+        );
       s = store.get(s.id) as StoredSession;
     }
     if (s.pendingSwap && purchase) s = await settleSwap(s, purchase);
@@ -412,6 +427,8 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       sale: saleOf(s),
       salePending: s.pendingSale && sellable(s) ? s.pendingSale.signature : undefined,
       continuedIn: (s.kind === "app" && s.continuedIn) || undefined,
+      rehearsalPending: s.rehearsalPending,
+      rehearsedSwap: s.rehearsedSwap,
       swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : undefined,
     };
   }
@@ -468,6 +485,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   function receipt({ s, state, purchase }: AppLoaded) {
     const paid = paidFor(purchase) ? purchase : undefined;
     const sale = saleOf(s);
+    const { swap, rehearsedSwap } = paidPart({ s, state, purchase });
     return {
       version: 1,
       id: s.id,
@@ -491,7 +509,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       card: paid?.card ?? null,
       sale: sale ? { ...sale, decimals: USDC_DECIMALS, mint } : null,
       depositToken: s.depositToken,
-      swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : null,
+      deposit: depositOf({ swap, rehearsedSwap }),
+      rehearsalPending: s.rehearsalPending,
+      rehearsedSwap,
+      swap: swap ?? null,
       ...(s.continuedIn ? { continuedIn: s.continuedIn } : {}),
       claimedAt: s.claimedAt,
     };
@@ -672,9 +693,10 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
         state === "sold" &&
         s.depositToken !== null &&
         !s.swap &&
+        !s.rehearsedSwap &&
         !s.unverifiedSwap &&
         s.usdcKeptAt === null &&
-        deps.swaps !== undefined;
+        (s.rehearsalPending || deps.swaps !== undefined);
       const paying = purchase.payment === "accepted";
       if (state !== "paid" && state !== "revealed" && !paying && !waitsForSwap) continue;
       sessions.push(publicView({ s, purchase, state }));
@@ -851,7 +873,12 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return json(202, { code: "SWAP_SENT", session: viewOf({ ...found, s: store.get(id) as PublicSession }) });
   }
 
-  async function reportSold(id: string, signature: unknown, secret: unknown): Promise<Response> {
+  async function reportSold(
+    id: string,
+    signature: unknown,
+    secret: unknown,
+    sellFor: unknown,
+  ): Promise<Response> {
     if (typeof signature !== "string" || !SIGNATURE.test(signature))
       return refuse(refusal(400, "BAD_REQUEST", "signature must be the sale's transaction signature."));
     const found = await load(id);
@@ -877,18 +904,22 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       "pending" in judged && s.pendingSale?.signature !== signature
         ? await saleAttempt(signature)
         : undefined;
+    const forToken =
+      s.kind === "app" ||
+      (s.pendingSale?.signature === signature ? !!s.pendingSale.forToken : sellFor === "token");
     if (!s.purchaseId || !sameReveal(purchase, await deps.purchaseOf(s.purchaseId)))
       return refuse(NOT_REVEALED);
     if ("pending" in judged) {
-      if (attempt && !store.saleReported(s, attempt, now())) return reportSold(id, signature, secret);
+      if (attempt && !store.saleReported(s, attempt, now(), forToken))
+        return reportSold(id, signature, secret, sellFor);
       return json(202, {
         code: "SALE_PENDING",
         error: "The sale is not on chain yet. It is checked again on every read.",
         session: viewOf(await reload(id)),
       });
     }
-    if (!store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot }))
-      return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature, secret);
+    if (!store.end(s, "sold", now(), { signature, amount: judged.amount, slot: judged.slot, forToken }))
+      return store.signatureUsed(signature) ? refuse(used) : reportSold(id, signature, secret, sellFor);
     return json(200, { session: viewOf(await reload(id)) });
   }
 
@@ -1076,6 +1107,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       return refuse(refusal(409, "NOT_SOLD", "Only a sold session can be claimed."), {
         receipt: receipt(found),
       });
+    if (found.s.rehearsalPending) return refuse(SWAP_PENDING);
     if (!store.claim(found.s, now())) return claim(id, request);
     return json(200, { receipt: receipt(await reloadApp(id)) });
   }
@@ -1214,7 +1246,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       if (request.method === "POST") {
         if (action === "sold") {
           const body = await readJson(request);
-          return reportSold(id, body?.signature, body?.secret);
+          return reportSold(id, body?.signature, body?.secret, body?.sellFor);
         }
         if (action === "keep") return keep(id, (await readJson(request))?.secret);
         if (action === "keep-usdc") return keepUsdc(id, (await readJson(request))?.secret);

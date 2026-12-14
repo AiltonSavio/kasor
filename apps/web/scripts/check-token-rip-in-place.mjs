@@ -8,6 +8,7 @@
 // and no word "simulated". Prints every signature.
 // Each rip holds back the reads that tell the page its payment is confirmed: the rip's scene must not be on screen
 // until they come through.
+import { checkSoldReceipt } from "./check-sold-receipt.mjs";
 import assert from "node:assert/strict";
 import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
@@ -22,10 +23,11 @@ const get = async (path) => {
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const mint = process.env.MINT ?? USDC;
 // A server rereads Pack stock now and then; until it has, a Pack is not offered.
-let pack;
+let pack, symbol;
 for (let n = 0; !pack && n < 40; n++) {
   const report = await get(`/api/tokens/${mint}/packs`);
   assert.equal(report.swapsLive, false);
+  symbol = report.token.symbol;
   pack = report.packs
     .filter((p) => p.eligibility.state === "available" && p.price <= 50)
     .sort((a, b) => a.price - b.price)[0];
@@ -222,6 +224,7 @@ try {
     await tab.js(`${gold}.click()`);
     keptSale = await soldOnChain(first.id);
     await soldScreen();
+    await checkSoldReceipt(tab, keptSale, symbol);
     console.log("PASS the kept Card sold through its checkout", "sale", keptSale.sale.signature, "USDC", keptSale.sale.amount);
   }
 
@@ -238,6 +241,7 @@ try {
   }
   const sold = await soldOnChain(second.id);
   await soldScreen();
+  await checkSoldReceipt(tab, sold, symbol);
   console.log("PASS Rip, Sell", "payment", sold.pack.signature, "sale", sold.sale.signature, "USDC", sold.sale.amount);
 
   let paid;

@@ -1,5 +1,6 @@
 import {
   type CheckoutStatus,
+  type Deposit,
   isStatus,
   MESSAGE_TYPE,
   RETURN_PARAMS,
@@ -9,6 +10,7 @@ import {
 
 export {
   type CheckoutStatus,
+  type Deposit,
   MESSAGE_TYPE,
   RETURN_PARAMS,
   returnWith,
@@ -39,6 +41,7 @@ export type CheckoutResult = {
   session: string | null;
   /** The sale's USDC in base units (6 decimals), when sold. */
   amount?: string;
+  deposit?: Deposit;
   error?: string;
   via: "popup" | "redirect";
 };
@@ -154,6 +157,7 @@ export function openPackCheckout(
           status: data.status,
           session,
           ...(typeof data.amount === "string" ? { amount: data.amount } : {}),
+          ...(data.status === "sold" && validDeposit(data.deposit) ? { deposit: data.deposit } : {}),
           ...(typeof data.error === "string" ? { error: data.error } : {}),
         });
       }),
@@ -182,9 +186,27 @@ export function readCheckoutReturn(env: BrowserEnv = browserEnv()): CheckoutResu
   const result: CheckoutResult = { status, session: params.get(RETURN_PARAMS.session), via: "redirect" };
   const amount = params.get(RETURN_PARAMS.amount);
   const error = params.get(RETURN_PARAMS.error);
+  const deposit = {
+    mint: params.get(RETURN_PARAMS.mint) ?? "",
+    amount: params.get(RETURN_PARAMS.units) ?? "",
+    decimals: Number(params.get(RETURN_PARAMS.decimals) ?? "NaN"),
+  };
+  if (status === "sold" && validDeposit(deposit)) result.deposit = deposit;
   if (amount) result.amount = amount;
   if (error) result.error = error;
   for (const name of Object.values(RETURN_PARAMS)) params.delete(name);
   env.replaceUrl(url.toString());
   return result;
+}
+function validDeposit(d: Deposit | undefined): d is Deposit {
+  return (
+    !!d &&
+    typeof d.mint === "string" &&
+    !!d.mint &&
+    typeof d.amount === "string" &&
+    /^[1-9]\d*$/.test(d.amount) &&
+    Number.isInteger(d.decimals) &&
+    d.decimals >= 0 &&
+    d.decimals <= 255
+  );
 }

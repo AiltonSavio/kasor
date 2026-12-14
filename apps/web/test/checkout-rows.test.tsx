@@ -60,3 +60,7 @@ it("keeps a row's place, with no link, while its payment names no transaction ye
   expect(html.match(/explorer\.solana\.com/g)).toHaveLength(1);
   expect(html).toContain('<span class="tc-view"></span>');
 });
+it("rounds the sale row and preserves the full precision of a proposed swap", () => {
+  expect(saleRows({ card, saleSignature: "sig", sale: 11747000n })[0]?.value).toBe("11.75 USDC");
+  expect(usdc(11747000n)).toBe("11.747 USDC");
+});

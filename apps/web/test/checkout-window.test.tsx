@@ -108,9 +108,9 @@ describe("the checkout window", () => {
     expect(render("always-sell").buttons.map((b) => b.text)).toEqual(["×", "Sell and deposit $31"]);
   });
 
-  it("ends with what was deposited, or that nothing was", () => {
-    expect(render("sold").text).toContain("$31 USDC is in your wallet");
-    expect(render("kept").text).toContain("Nothing was deposited");
+  it("leaves the deposit to the app and confirms a kept Card", () => {
+    expect(render("sold").text).toContain("Back to Ben's Perps to finish your deposit.");
+    expect(render("kept").text).toContain("The Card is in your wallet");
   });
 
   it("on mainnet, short of the price, Rip still says the price and opens the token sheet", () => {
@@ -150,10 +150,10 @@ describe("the checkout window", () => {
     expect(buttons.map((b) => b.text)).toEqual(["×", "Deposit in Ben's Perps"]);
   });
 
-  it("on devnet, marks the swap into the app's token as mainnet only", () => {
+  it("hands the sale back to the app without another tap", () => {
     const { text, buttons } = render("sold-deposit-devnet");
-    expect(text).toContain("Swapping into SOL works on mainnet only.");
-    expect(buttons.map((b) => b.text)).toEqual(["×", "Deposit in Ben's Perps"]);
+    expect(text).toContain("Swapped into 0.429242153 SOL");
+    expect(buttons.map((b) => b.text)).toEqual(["×"]);
   });
 
   it("after the swap, says what the wallet received in the app's token", () => {
@@ -178,3 +178,16 @@ describe("the checkout window", () => {
     expect(text).not.toContain("USDC is in your wallet");
   });
 });
+it("never shows a second deposit button during automatic swap approval", () => {
+  const { text, buttons } = render("sold-deposit-swapping");
+  expect(text).toContain("Approve the swap in your wallet.");
+  expect(buttons.map((b) => b.text)).toEqual(["×"]);
+});
+it.each(["sold", "sold-swapped", "sold-deposit-devnet", "kept"])(
+  "never claims a completed deposit on %s",
+  (name) => {
+    const { text } = render(name);
+    expect(text).not.toMatch(/deposited/i);
+    if (name !== "kept") expect(text).toContain("Back to Ben's Perps to finish your deposit.");
+  },
+);

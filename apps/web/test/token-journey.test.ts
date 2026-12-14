@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PublicSessionView } from "@/lib/checkout/session";
 import { type JourneyInput, journeyScreen, unfinishedCheckout } from "@/lib/checkout/tokenJourney";
+import { tokenCheckoutSettling } from "@/lib/data/checkout";
 
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const ANA = "8xAnA1111111111111111111111111111111111111";
@@ -215,4 +216,23 @@ it("keeps both proof links while USDC awaits a separate swap and never offers a 
     unfinishedCheckout(session({ state: "revealed", card: CARD, pack: sold().pack, salePending: "Sale1" }))
       ?.text,
   ).toBe("Checking the sale of Glimmer Otter PSA 9.");
+});
+it("the recorded rehearsal is a completed swap and never waits in Your Cards", () => {
+  const session = sold({
+    rehearsedSwap: { rehearsed: true, mint: BONK, amount: "163412300000", decimals: 5 },
+  });
+  expect(journeyScreen(input({ session, swapsLive: false }))).toMatchObject({
+    kind: "done",
+    ending: "swapped",
+    swap: { amount: 163412300000n, decimals: 5, rehearsed: true },
+  });
+  expect(unfinishedCheckout(session)).toBeUndefined();
+});
+it("polls an unpriced token sale as a swap on its way", () => {
+  const session = sold({ rehearsalPending: true });
+  expect(journeyScreen(input({ session, swapsLive: false }))).toMatchObject({
+    kind: "swapping",
+    sale: 31000000n,
+  });
+  expect(tokenCheckoutSettling(session)).toBe(true);
 });

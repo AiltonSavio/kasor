@@ -57,9 +57,6 @@ const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
     confirming: "Swapping into USDC. The seat comes next.",
   },
 };
-const SEAT_MAINNET_ONLY = "Paying with a token works on mainnet only. On devnet, take your seat in USDC.";
-export const MAINNET_ONLY =
-  "Paying with a token works on mainnet only. On devnet you see what each token in your wallet would do.";
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 
 /**
@@ -340,7 +337,7 @@ function SheetBody({
           />
           {swaps ? null : (
             <p className="muted confirm-note" role="status">
-              {MAINNET_ONLY}
+              Pay for this Pack in USDC.
             </p>
           )}
           <Attribution report={state.report} />
@@ -409,7 +406,7 @@ function SheetBody({
           <Attribution report={report} />
           <p className="muted confirm-note" role="status">
             {!payable
-              ? SEAT_MAINNET_ONLY
+              ? "Pay for this seat in USDC."
               : state.step === "quote" && state.note
                 ? state.note
                 : swapping
@@ -423,7 +420,7 @@ function SheetBody({
               </Button>
             ) : (
               <Button variant="primary" disabled>
-                Mainnet only
+                Unavailable
               </Button>
             )}
             <Button variant="quiet" disabled={swapping} onClick={onBack}>
