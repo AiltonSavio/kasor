@@ -59,14 +59,6 @@ it("bounds route reads and hides probabilities when intermediate amounts were no
   expect(result?.chance).toBeUndefined();
 });
 
-it("discards cached comparisons after one minute and when the Pack price changes", async () => {
-  const { currentComparison } = await import("@/lib/data/tokenPacks");
-  const stock = { at: 1000, prices: { direct: { usdc: "25000000", units: "400" } } };
-  expect(currentComparison(stock, 25, 60999)).toBe(true);
-  expect(currentComparison(stock, 25, 61000)).toBe(false);
-  expect(currentComparison(stock, 50, 1001)).toBe(false);
-});
-
 it("withholds probabilities when the stock header and the individual Cards disagree", async () => {
   // Same count and ranges, but the two Common Cards now average $25 instead of $18.75.
   const mixed = { ...stock, tiers: [{ ...stock.tiers[0], values: [2400, 2600] }, stock.tiers[1]] };
@@ -124,16 +116,6 @@ it("does not quote outcomes above the Pack's active conversion limit even if a r
   expect(prices?.direct.units).toEqual("50000000");
   expect(prices?.chance).toBeUndefined();
   expect(requests).not.toContain(50000000n);
-});
-
-it("drops a cached comparison if the current Pack limit excludes one of its token quotes", async () => {
-  const { currentComparison } = await import("@/lib/data/tokenPacks");
-  const prices = {
-    direct: { usdc: "25000000", units: "400" },
-    high: { usdc: "50000000", units: "790" },
-  };
-  expect(currentComparison({ at: 1000, prices }, 25, 1100, "50000000")).toBe(true);
-  expect(currentComparison({ at: 1000, prices }, 25, 1100, "25000000")).toBe(false);
 });
 
 it("withholds the whole distribution when one eligible Card is missing from the listing", async () => {

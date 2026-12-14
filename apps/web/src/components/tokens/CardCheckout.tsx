@@ -11,7 +11,7 @@ import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
-import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./TokenCheckoutView";
+import { exactToken, Rows, SwapQuote, type SwapTerms, saleRows, usdc } from "./CheckoutRows";
 import { useCardOrigin } from "./useCardOrigin";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";

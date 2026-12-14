@@ -1,7 +1,8 @@
-// BASE_URL=<local devnet checkout> node scripts/check-token-sale.mjs
-// Uses a fresh demo wallet. Buy one Pack, lose the sale response and recover by signature after a reload.
+// BASE_URL=<local devnet server with CHECKOUT_DB_FILE> node scripts/check-token-sale.mjs
+// Uses a fresh demo wallet. Rips one Pack on the token page, sells it from the Card's screen, loses the sale's answer,
+// and reloads: the sale is recovered by its signature, and the chain agrees with what the checkout recorded.
 import assert from "node:assert/strict";
-import { attachTab, startChromium, STORIES_SEEN } from "./cdp.mjs";
+import { attachTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
 const origin = new URL(process.env.BASE_URL).origin;
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -14,14 +15,18 @@ assert(pack, "No eligible devnet Pack up to $50");
 const chromium = await startChromium({ name: "token-sale" });
 try {
   const tab = await attachTab(chromium.cdpUrl, "about:blank");
-  await tab.send("Emulation.setDeviceMetricsOverride", {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 1,
-    mobile: true,
-  });
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
-  await tab.send("Page.navigate", { url: `${origin}/tokens/${mint}/buy/${pack.code}` });
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+      const request = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await request(...args);
+        if (String(args[0]) === "/api/drip") window.dripped = response.status;
+        return response;
+      };`,
+  });
+  await tab.send("Page.navigate", { url: `${origin}/?token=${mint}&pack=${pack.code}` });
   const wait = async (expr, ms = 60000) => {
     if (!(await tab.waitFor(`Boolean(${expr})`, ms)))
       throw new Error(`Waiting for ${expr}: ${(await tab.read()).text.slice(0, 600)}`);
@@ -30,15 +35,32 @@ try {
     await wait(tab.button(text));
     await tab.js(`(${tab.button(text)}).click()`);
   };
-  await press("Connect wallet");
+  const rip = 'document.querySelector("main button.rip")';
+  const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
+  await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
+  await tab.js(`${rip}.click()`);
   await press("Try with a demo wallet");
-  await wait("Number(document.querySelector('.tc-wallet')?.textContent.split(' ')[1]) >= " + pack.price);
+  await wait("window.dripped === 200", 120000);
   console.log("Funded devnet demo wallet, buying", pack.code);
-  await press(`Rip · $${pack.price}`);
-  await wait(`${tab.button("Skip")} || ${tab.button("Sell for USDC")}`, 120000);
+  // The starter funds can land after the drip answers: a refusal for USDC is tried again.
+  for (let n = 0; ; n++) {
+    await wait(`${rip} && !${rip}.disabled`, 120000);
+    await tab.js(`${rip}.click()`);
+    await wait(`location.pathname.startsWith("/cards/") || ${refusal}`, 180000);
+    if (await tab.js(`location.pathname.startsWith("/cards/")`)) break;
+    const refused = await tab.js(`${refusal}.innerText`);
+    assert(refused.includes("enough USDC") && n < 20, refused);
+    await sleep(3000);
+  }
+  const id = await tab.js("new URLSearchParams(location.search).get('session')");
+  const read = async () => (await (await fetch(`${origin}/api/checkout/sessions/${id}`)).json()).session;
+  await wait(`${tab.button("Skip")} || ${tab.button("Sell for $")}`, 150000);
   await tab.js(`(${tab.button("Skip")})?.click()`);
-  await wait(tab.button("Sell for USDC"), 90000);
-  console.log("Reveal", await tab.js("document.querySelector('main').innerText"));
+  await wait(tab.button("Sell for $"), 90000);
+  const revealed = await read();
+  assert.equal(revealed.state, "revealed");
+  console.log("Revealed", revealed.card.address, "payment", revealed.pack.signature);
+  // The sale is sent and its answer never reaches the page.
   await tab.js(`{
     const request = window.fetch;
     window.fetch = async (...args) => {
@@ -50,32 +72,28 @@ try {
       return response;
     };
   }`);
-  await press("Sell for USDC");
+  await press("Sell for $");
   await wait("window.saleSent");
-  const pending = await tab.js("document.querySelector('main a[href*=explorer]')?.href");
-  assert.match(pending, /cluster=devnet/);
-  console.log("Pending sale", pending);
+  console.log("Sale sent, its answer lost; reloading");
   await tab.send("Page.reload", { ignoreCache: true });
-  await wait(
-    "document.querySelector('main')?.innerText.includes('in your wallet') && document.querySelectorAll('main a[href*=explorer]').length === 2",
-    120000,
-  );
-  const [payment, sale] = await tab.js(
-    "[...document.querySelectorAll('main a[href*=explorer]')].map(a=>a.href)",
-  );
-  assert.equal(sale, pending);
-  assert.match(payment, /cluster=devnet/);
-  const receipt = await tab.js("document.querySelector('main').innerText");
-  console.log(receipt, payment, sale);
-  await verifyReceipt(payment, sale, pack.price, receipt);
+  let sold;
+  for (let n = 0; n < 60; n++) {
+    sold = await read();
+    if (sold.state === "sold") break;
+    await sleep(3000);
+  }
+  assert.equal(sold.state, "sold", JSON.stringify(sold));
+  await wait(`document.querySelector("main")?.innerText.includes("Card sold")`, 120000);
+  assert.equal(await tab.js("location.pathname"), `/cards/${revealed.card.address}`);
+  console.log("PASS the reloaded Card's screen shows the Card sold", sold.sale.signature);
+  await verifySale(sold.pack.signature, sold.sale.signature, pack.price, BigInt(sold.sale.amount));
 } finally {
   chromium.stop();
 }
 
-// Compare against the finalized transaction balances independently of the checkout server.
-async function verifyReceipt(payment, sale, price, receipt) {
-  async function deltas(link) {
-    const signature = new URL(link).pathname.split("/").at(-1);
+// Compares the finalized transaction balances with the checkout's record, independently of the checkout server.
+async function verifySale(payment, sale, price, recorded) {
+  async function deltas(signature) {
     const response = await fetch("https://api.devnet.solana.com", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -87,7 +105,7 @@ async function verifyReceipt(payment, sale, price, receipt) {
       }),
     });
     const { result } = await response.json();
-    assert(result, `No finalized transaction for ${link}`);
+    assert(result, `No finalized transaction for ${signature}`);
     assert.equal(result.meta.err, null);
     const changes = new Map();
     for (const [balances, sign] of [
@@ -102,13 +120,13 @@ async function verifyReceipt(payment, sale, price, receipt) {
     }
     return changes;
   }
-  const paid = await deltas(payment);
+  let paid;
+  for (let n = 0; n < 30 && !paid; n++) paid = await deltas(payment).catch(() => sleep(2000));
   const buyers = [...paid.keys()].filter((owner) => paid.get(owner) === -BigInt(Math.round(price * 1e6)));
   assert.equal(buyers.length, 1);
-  const received = (await deltas(sale)).get(buyers[0]);
-  assert(received > 0n);
-  const amount = receipt.match(/([\d,]+)(?:\.(\d{1,6}))? USDC\s+in your wallet/);
-  assert(amount);
-  assert.equal(BigInt(amount[1].replaceAll(",", "") + (amount[2] ?? "").padEnd(6, "0")), received);
-  console.log("Verified payment and sale for the same wallet", received, "USDC base units received");
+  let sold;
+  for (let n = 0; n < 30 && !sold; n++) sold = await deltas(sale).catch(() => sleep(2000));
+  const received = sold.get(buyers[0]);
+  assert.equal(received, recorded);
+  console.log("PASS payment and sale for the same wallet:", received, "USDC base units, as recorded");
 }

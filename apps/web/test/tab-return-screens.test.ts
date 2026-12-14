@@ -13,15 +13,7 @@ describe("the tab return check's screens", () => {
 
   it("visits the screens the Player came back to on 2026-12-13", () => {
     const visited = TAB_RETURN_SCREENS.map((s) => s.name);
-    for (const name of [
-      "home",
-      "token page",
-      "a Pack's screen",
-      "checkout resume",
-      "Card",
-      "Your Cards",
-      "creator entry",
-    ])
+    for (const name of ["home", "token page", "a Pack's screen", "Card", "Your Cards", "creator entry"])
       expect(visited).toContain(name);
   });
 

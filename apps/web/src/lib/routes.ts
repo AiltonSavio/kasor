@@ -18,12 +18,6 @@ export const packPath = (code: string) => `/packs/${encodeURIComponent(code)}`;
 export const TOKENS = "/tokens";
 /** A token's own address: its full mint, so a copied link names the same token whatever its ticker. */
 export const tokenPath = (mint: string) => `${TOKENS}/${encodeURIComponent(mint)}`;
-/** Buying one Pack for a token: the checkout's session rides in `?session=` once it is opened. */
-export const tokenBuyPath = (mint: string, code: string) =>
-  `${tokenPath(mint)}/buy/${encodeURIComponent(code)}`;
-/** A token checkout's own page, which resumes it and shows its receipt. */
-export const tokenCheckoutPath = (mint: string, code: string, session: string) =>
-  `${tokenBuyPath(mint, code)}?session=${session}&from=mint`;
 export const cardPath = (card: string) => `/cards/${encodeURIComponent(card)}`;
 /** The Card's screen with the token checkout it was bought through, whose choices it offers. */
 export const cardCheckoutPath = (card: string, session: string) =>
@@ -56,6 +50,7 @@ export type Route =
   | { name: "market"; market: string }
   | { name: "tokens" }
   | { name: "token"; mint: string }
+  /** The old checkout page's address: it only sends an old link on to the token page. */
   | { name: "token-buy"; mint: string; code: string }
   | { name: "unknown" };
 

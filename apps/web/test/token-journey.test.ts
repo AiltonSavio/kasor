@@ -165,12 +165,11 @@ describe("which step of Ana's token checkout shows", () => {
 });
 
 describe("Ana's unfinished checkouts on Your Cards", () => {
-  it("says what each waits for and links back into it on its own Pack's page", () => {
+  it("says what each waits for", () => {
     const pack = { code: "pokemon_25", price: "25000000", signature: "Pay1" };
-    expect(unfinishedCheckout(session({ state: "paid", pack }))).toEqual({
-      text: "Your Pack is paid for and opening.",
-      href: `/tokens/${BONK}/buy/pokemon_25?session=${"a".repeat(32)}`,
-    });
+    expect(unfinishedCheckout(session({ state: "paid", pack }))?.text).toBe(
+      "Your Pack is paid for and opening.",
+    );
     expect(unfinishedCheckout(session({ state: "opened", confirming: { code: "pokemon_25" } }))?.text).toBe(
       "Your payment for a Pack is confirming.",
     );
@@ -182,10 +181,29 @@ describe("Ana's unfinished checkouts on Your Cards", () => {
     );
   });
 
-  it("links a USDC checkout through mainnet USDC's page, and skips one with no Pack bound", () => {
+  it("opens the Card's screen with the checkout once the Card is known", () => {
     const pack = { code: "pokemon_25", price: "25000000", signature: "Pay1" };
-    expect(unfinishedCheckout(session({ state: "paid", destination: null, pack }))?.href).toContain(
-      "/tokens/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/buy/",
+    const onCard = `/cards/${CARD.address}?session=${"a".repeat(32)}`;
+    expect(unfinishedCheckout(session({ state: "revealed", card: CARD, pack }))?.href).toBe(onCard);
+    expect(
+      unfinishedCheckout(session({ state: "revealed", card: CARD, pack, salePending: "Sale1" }))?.href,
+    ).toBe(onCard);
+    expect(unfinishedCheckout(sold())?.href).toBe(onCard);
+  });
+
+  it("opens the token page's wait, with the Pack chosen, while the Card is not known", () => {
+    const pack = { code: "pokemon_25", price: "25000000", signature: "Pay1" };
+    const wait = `/?token=${BONK}&pack=pokemon_25&session=${"a".repeat(32)}`;
+    expect(unfinishedCheckout(session({ state: "paid", pack }))?.href).toBe(wait);
+    expect(unfinishedCheckout(session({ state: "opened", confirming: { code: "pokemon_25" } }))?.href).toBe(
+      wait,
+    );
+  });
+
+  it("waits on mainnet USDC's page for a USDC checkout, and skips one with no Pack bound", () => {
+    const pack = { code: "pokemon_25", price: "25000000", signature: "Pay1" };
+    expect(unfinishedCheckout(session({ state: "paid", destination: null, pack }))?.href).toBe(
+      `/?token=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&pack=pokemon_25&session=${"a".repeat(32)}`,
     );
     expect(unfinishedCheckout(session({ state: "paid" }))).toBeUndefined();
   });

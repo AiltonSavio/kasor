@@ -165,23 +165,22 @@ it("waits for the right Card, then allows a static landing when there is no artw
   expect(seen.at(-1)?.getSlabRect()).toBeUndefined();
 });
 
-it("lands on the token checkout Card and stays ready for a tear past the landing timeout", async () => {
-  const { TOKEN_CHECKOUT_FIXTURES } = await import("../src/app/dev/token-checkout/fixtures");
-  const { TokenCheckoutView } = await import("../src/components/tokens/TokenCheckoutView");
+it("lands on a slab the page draws itself and stays ready for a tear past the landing timeout", async () => {
   const card = { ...REVEAL.card, imageUrl: "/slab-glimmer-otter.webp" };
+  // Another app's checkout window draws the Card's slab on its own page, as this one does.
   await act(async () =>
     root.render(
       <RipProvider>
         <Grab />
-        <TokenCheckoutView
-          {...TOKEN_CHECKOUT_FIXTURES.reveal}
-          screen={{ kind: "reveal", card, buyback: REVEAL.buyback, canDecide: true }}
-        />
+        <div className="card-page-slab checkout-slab" data-card={card.address}>
+          {/* biome-ignore lint/performance/noImgElement: the checkout window's own slab, as it draws it */}
+          <img className="slab" src={card.imageUrl} alt={card.name} />
+        </div>
       </RipProvider>,
     ),
   );
-  const img = host.querySelector(".tc-slab img");
-  if (!img) throw new Error("Missing token checkout artwork");
+  const img = host.querySelector(".checkout-slab img");
+  if (!img) throw new Error("Missing the page's slab artwork");
   Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 600 } });
   await act(async () => {
     const rip = rips.begin(PACK, { stayOnPage: true, stage: "opening" });
