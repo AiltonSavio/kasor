@@ -198,7 +198,7 @@ export class RipScene {
   private lineState: TearLineState = "dimmed";
   private lineOpacity = 0;
   private readonly glint = { at: { value: -1 }, strength: { value: 0 } };
-  private foilMaps: THREE.Texture[] = [];
+  private readonly emboss = embossTexture();
 
   private readonly cardGlow: THREE.Sprite;
   private sheen?: THREE.ShaderMaterial;
@@ -323,20 +323,9 @@ export class RipScene {
     this.strip = sheetMesh(buildGrid(COLS, STRIP_ROWS, POUCH.tearV, 1, false), this.stripMaterial);
     this.pack.add(this.front.mesh, this.back.mesh, this.strip.mesh);
 
-    const surface = foilSurfaceMap(
-      textures.packFront.image as CanvasImageSource & { width: number; height: number },
-    );
-    const emboss = embossTexture();
-    this.foilMaps = [surface, emboss];
     for (const m of [...this.packMaterials, this.stripMaterial]) {
       m.envMap = this.environment;
-      m.envMapIntensity = 0.3;
-      m.metalness = 1;
-      m.roughness = 1;
-      m.metalnessMap = surface;
-      m.roughnessMap = surface;
-      m.bumpMap = emboss;
-      m.bumpScale = 0.3;
+      m.bumpMap = this.emboss;
       m.onBeforeCompile = (shader) => {
         shader.uniforms.glintAt = this.glint.at;
         shader.uniforms.glintStrength = this.glint.strength;
@@ -1074,7 +1063,7 @@ export class RipScene {
       }
     });
     this.environment.dispose();
-    for (const t of this.foilMaps) t.dispose();
+    this.emboss.dispose();
     this.glass.dispose();
   }
 }
@@ -1137,35 +1126,6 @@ function plainBackTexture(aspect: number, accent: string, logo?: HTMLImageElemen
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
-}
-
-function foilSurfaceMap(image: CanvasImageSource & { width: number; height: number }): THREE.CanvasTexture {
-  const w = 300;
-  const h = Math.round((w * image.height) / image.width);
-  const source = document.createElement("canvas");
-  source.width = w;
-  source.height = h;
-  const sg = source.getContext("2d", { willReadFrequently: true });
-  const out = document.createElement("canvas");
-  out.width = w;
-  out.height = h;
-  const og = out.getContext("2d");
-  if (sg && og) {
-    sg.drawImage(image, 0, 0, w, h);
-    const px = sg.getImageData(0, 0, w, h);
-    const d = px.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const hi = Math.max(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0);
-      const lo = Math.min(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0);
-      const band = hi > 110 && (hi - lo) / hi > 0.5;
-      d[i] = 0;
-      d[i + 1] = band ? 55 : 140; // roughness 0.22 on the band, 0.5 elsewhere
-      d[i + 2] = band ? 230 : 28; // metalness 0.9 on the band, 0.16 elsewhere
-      d[i + 3] = 255;
-    }
-    og.putImageData(px, 0, 0);
-  }
-  return new THREE.CanvasTexture(out);
 }
 
 function embossTexture(): THREE.CanvasTexture {
