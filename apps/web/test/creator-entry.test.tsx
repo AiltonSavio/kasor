@@ -74,9 +74,7 @@ describe("CreatorEntryView", () => {
           onPreview={() => {}}
         />,
       ),
-    ).toMatch(
-      /class="creator-stage"[\s\S]*<img[^>]*src="\/packs\/token\/mixed-75\.webp"[\s\S]*href="\/creator\/sample-mark\.png"[\s\S]*>SAMPLE</,
-    );
+    ).toMatch(/class="creator-stage"[\s\S]*<img[^>]*src="\/packs\/token\/mixed-5000\.webp"[\s\S]*>KASOR</);
   });
 
   it("keeps the proof rule in plain words, after the one main action", () => {

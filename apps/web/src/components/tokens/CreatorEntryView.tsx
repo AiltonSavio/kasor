@@ -174,13 +174,10 @@ export function TokenMark({ token }: { token: TokenAppearance }) {
 }
 
 function CreatorPouch({ lookup }: { lookup: MintLookup }) {
-  const seal =
-    lookup.state === "found"
-      ? tokenSeal(lookup.token.image, lookup.token.symbol)
-      : tokenSeal("/creator/sample-mark.png", "Sample");
+  const seal = lookup.state === "found" ? tokenSeal(lookup.token.image, lookup.token.symbol) : {};
   return (
     <div className="creator-stage" aria-hidden="true" data-ready="">
-      <PackFace price={75} category="Mixed" {...seal} />
+      <PackFace price={5000} category="Mixed" {...seal} />
     </div>
   );
 }
