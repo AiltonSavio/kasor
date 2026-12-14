@@ -1,6 +1,7 @@
 import { NETWORKS } from "../config";
 import { formatCents } from "../money";
-import { tokenBuyPath } from "../routes";
+import { cardCheckoutPath } from "../routes";
+import { mintPath } from "../tokenPack/mintPath";
 import type { CheckoutCard, PublicSessionView } from "./session";
 
 /** How a sold checkout ends with no swap to offer, or with the one that ran. */
@@ -41,7 +42,8 @@ export type JourneyInput = {
   failed?: string;
 };
 
-const TIMED_OUT = "This checkout timed out before its Pack was paid. Open a new one from the token's Packs.";
+export const TIMED_OUT =
+  "This checkout timed out before its Pack was paid. Open a new one from the token's Packs.";
 
 /** Which step the Player's token checkout shows, from the session the server read and what this device holds. */
 export function journeyScreen({
@@ -93,11 +95,20 @@ export function journeyScreen({
   }
 }
 
+/**
+ * The way back into a checkout: the Card's screen with its choices or receipt once the Card is known, else the token
+ * page with the Pack chosen, which waits in place for the Pack to open.
+ */
+export function checkoutReturnPath(s: PublicSessionView, code: string): string {
+  if (s.card) return cardCheckoutPath(s.card.address, s.id);
+  return mintPath(s.destination ?? NETWORKS.mainnet.usdcMint, code, { session: s.id });
+}
+
 /** One unfinished checkout on Your Cards: what it waits for, and the way back into it. */
 export function unfinishedCheckout(s: PublicSessionView): { text: string; href: string } | undefined {
   const code = s.pack?.code ?? s.confirming?.code;
   if (!code) return undefined;
-  const href = `${tokenBuyPath(s.destination ?? NETWORKS.mainnet.usdcMint, code)}?session=${s.id}`;
+  const href = checkoutReturnPath(s, code);
   const text =
     s.state === "opened"
       ? "Your payment for a Pack is confirming."

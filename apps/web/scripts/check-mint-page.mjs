@@ -508,11 +508,22 @@ async function ripInPlace() {
   const paid = sessions.get(opened[0]);
   sessions.set(opened[0], { ...paid, state: "paid", pack: { code: "pokemon_25", price: "25000000", signature: null } });
   await a.send("Page.reload");
-  await expectPage(
-    a,
-    `location.pathname === "/tokens/${third}/buy/pokemon_25" && document.body.innerText.includes("Opening your Pack")`,
-  );
+  // The rip's wait stands over the token page itself: the page under it is inert, the address keeps the checkout.
+  await expectPage(a, `location.pathname === "/" && Boolean(document.querySelector(".rip-page[inert]"))`);
   assert.equal((await query(a)).session, opened[0]);
   assert.equal(opened.length, 4, "a reload opens no checkout");
-  console.log("PASS reload while paid resumes the same Purchase on the checkout page");
+  console.log("PASS reload while paid waits for the same Purchase on the token page");
+
+  const card = { address: "Card1111111111111111111111111111111111111111", name: "Glimmer Otter PSA 9", imageUrl: null };
+  sessions.set(opened[0], { ...sessions.get(opened[0]), state: "revealed", card });
+  await expectPage(a, `location.pathname === "/cards/${card.address}"`);
+  assert.equal((await query(a)).session, opened[0]);
+  assert.equal(opened.length, 4, "the landing opens no checkout");
+  console.log("PASS the waited-for Pack lands on its Card's screen with the checkout");
+
+  const old = await tabWithWallet(`/tokens/${third}/buy/pokemon_50?from=mint`, funded);
+  await expectPage(old, `location.pathname === "/" && new URLSearchParams(location.search).get("pack") === "pokemon_50"`);
+  assert.equal((await query(old)).token, third);
+  await old.close();
+  console.log("PASS an old checkout link opens the token page with its Pack chosen");
 }

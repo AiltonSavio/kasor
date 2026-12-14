@@ -27,13 +27,14 @@ import { walletDeclined } from "@/lib/rpcRetry";
 import { tokenAmount } from "@/lib/tokenAmount";
 import { swapsOn } from "@/lib/tokenSwap";
 import { useWallet } from "../WalletContext";
-import type { Busy } from "./TokenCheckoutView";
 
 export const SWAPS = swapsOn(NETWORK);
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 const USDC_STAYS = "Your USDC is still in your wallet.";
 export const SWAP_NOT_LANDED = `The swap did not go through. ${USDC_STAYS} Get a fresh quote to try again.`;
 export const QUOTE_EXPIRED = `The quote expired. ${USDC_STAYS} Get a fresh quote to swap.`;
+export type Busy = "checking" | "selling" | "keeping" | "keeping-usdc" | "quoting" | "swapping";
+
 export const NO_SECRET = "Connect the original wallet and sign a message to resume here.";
 
 function canChoose(
@@ -44,8 +45,8 @@ function canChoose(
 
 /**
  * One token checkout after its Pack is paid: reads it, and keeps the Card, or sells it through the checkout and
- * swaps the USDC into the token. The checkout page and the Card's screen both draw it; the payment side is
- * `useTokenCheckout`'s.
+ * swaps the USDC into the token. The Card's screen draws it; the payment side is `useTokenCheckout`'s, on the token
+ * page.
  */
 export function useCheckoutChoices({
   id,
