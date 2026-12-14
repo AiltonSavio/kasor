@@ -67,7 +67,11 @@ export function SoldCard({
                 ribbonFrom={token ? { destination: token.mint } : { card }}
               />
               <span className="sold-seal" aria-hidden="true">
-                Sold
+                {token?.image ? (
+                  // biome-ignore lint/performance/noImgElement: a token's logo comes from any host
+                  <img className="sold-seal-mark" src={token.image} alt="" />
+                ) : null}
+                <span className="sold-seal-word">Sold</span>
               </span>
             </div>
           </div>

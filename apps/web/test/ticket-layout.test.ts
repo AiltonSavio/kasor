@@ -21,7 +21,7 @@ describe("the Card screen on a desktop", () => {
   it("shows a moderate Card (at most 340 px wide; the large one is the lightbox) with room above for its ribbon", () => {
     expect(css).toMatch(/--slab-w: clamp\(240px, calc\(\(100svh - 330px\) \* 0\.597\), 340px\);/);
     expect(css).toMatch(
-      /:is\(\.glow-slab\.has-ring, \.card-zoom:has\(> \.glow-slab\.has-ring\)\) \{\s*margin-top: calc\(var\(--slab-w\) \* 0\.26\);/,
+      /:is\(\.glow-slab\.has-ring, :is\(\.card-zoom, \.sold-stage\):has\(> \.glow-slab\.has-ring\)\) \{\s*margin-top: calc\(var\(--slab-w\) \* 0\.26\);/,
     );
   });
 });

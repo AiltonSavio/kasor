@@ -49,7 +49,7 @@
   mask-image: linear-gradient(black 84%, transparent);
   z-index: -1;
 }
-.treasury.card-page-slab > .inspect-slab {
+.treasury.card-page-slab > :is(.inspect-slab, .sold-stage) {
   width: min(57%, 25svh, 260px);
 }
 @media (max-width: 899px) {

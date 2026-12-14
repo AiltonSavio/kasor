@@ -3171,7 +3171,7 @@ body:has(.pinned-bar) {
   padding-top: 4px;
 }
 
-.card-page-slab > :is(.glow-slab, .card-zoom) {
+.card-page-slab > :is(.glow-slab, .card-zoom, .sold-stage) {
   position: relative;
   z-index: 1;
   width: min(62%, 260px, 23svh);
@@ -3783,11 +3783,11 @@ body:has(.pinned-bar) {
     --slab-w: clamp(240px, calc((100svh - 330px) * 0.597), 340px);
   }
 
-  .card-page-slab > :is(.glow-slab, .card-zoom) {
+  .card-page-slab > :is(.glow-slab, .card-zoom, .sold-stage) {
     width: var(--slab-w);
   }
 
-  .card-page-slab > :is(.glow-slab.has-ring, .card-zoom:has(> .glow-slab.has-ring)) {
+  .card-page-slab > :is(.glow-slab.has-ring, :is(.card-zoom, .sold-stage):has(> .glow-slab.has-ring)) {
     margin-top: calc(var(--slab-w) * 0.26);
   }
 
@@ -13931,14 +13931,33 @@ a.tk-found-row:focus-visible,
   bottom: 4%;
   display: grid;
   place-items: center;
-  width: clamp(72px, 22%, 150px);
+  width: clamp(60px, 36%, 150px);
+  container-type: inline-size;
   aspect-ratio: 1;
   border: 2px solid color-mix(in srgb, var(--ivory) 45%, transparent);
   border-radius: 50%;
   background: color-mix(in srgb, var(--glass) 88%, transparent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--glass) 70%, transparent);
   color: var(--ivory);
-  font: italic 400 clamp(26px, 6vw, 52px) / 1 var(--font-display);
+  font: italic 400 26px / 1 var(--font-display);
+  overflow: hidden;
+}
+
+/* The token the Card was sold for, faint behind the word. */
+.sold-seal-mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.3;
+  filter: saturate(0.85) brightness(0.9);
+}
+
+.sold-seal-word {
+  position: relative;
+  font-size: 36cqw;
+  text-shadow: 0 1px 6px color-mix(in srgb, var(--glass) 90%, transparent);
 }
 
 .sold-pack-paid {

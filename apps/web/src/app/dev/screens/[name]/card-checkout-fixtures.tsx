@@ -124,6 +124,7 @@ export function CardCheckoutFixture({
         card={card.address}
         name={card.name}
         imageUrl={reveal.card.imageUrl}
+        token={{ mint: BONK_MINT, symbol: BONK.symbol, image: "/dev/token-logos/orange.png" }}
         sale={soldSale({
           journey,
           chosen,
