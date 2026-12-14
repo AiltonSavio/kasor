@@ -3,9 +3,10 @@ import { useEffect, useRef } from "react";
 import { ink } from "@/app/token-pack/preview/theme";
 import { countVisit } from "@/lib/data/community";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
+import type { PackMark } from "@/lib/pouchFace";
 import type { Layout, Published, Source } from "@/lib/tokenPack/community";
 import { Button } from "../Button";
-import { PackArt, PackFace } from "../PackArt";
+import { PackArt } from "../PackArt";
 
 import "./community.css";
 
@@ -41,12 +42,14 @@ export function CommunityHeader({ page, source }: { page: Published; source: Sou
 }
 
 export function PackChoices({
+  seal,
   layout,
   packs,
   chosen,
   choose,
   accent,
 }: {
+  seal: PackMark;
   layout: Layout;
   packs: Pack[];
   chosen: string;
@@ -63,7 +66,7 @@ export function PackChoices({
           onClick={() => choose(pack.code)}
           style={{ borderColor: chosen === pack.code ? accent : undefined }}
         >
-          {layout === "Gallery" && <PackArt pack={pack} accent={accent} />}
+          {layout === "Gallery" && <PackArt {...seal} pack={pack} accent={accent} />}
           <strong>{pack.name}</strong> {formatPrice(pack.price)}
           {layout === "Compare" && (
             <span>{pack.tiers.map((t) => `${t.key} ${formatOdds(t.odds)}`).join(" · ")}</span>
@@ -74,14 +77,10 @@ export function PackChoices({
   );
 }
 
-export function DesignedPack({ page, pack, art }: { page: Published; pack: Pack; art?: string }) {
+export function DesignedPack({ page, pack, seal }: { page: Published; pack: Pack; seal: PackMark }) {
   return (
     <div className="community-face" data-layout={page.draft.layout}>
-      {art ? (
-        <PackFace src={art} price={pack.price} category={pack.category.label} />
-      ) : (
-        <PackArt pack={pack} accent={page.draft.color} />
-      )}
+      <PackArt {...seal} pack={pack} accent={page.draft.color} />
     </div>
   );
 }

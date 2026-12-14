@@ -47,7 +47,7 @@
   background: url("/vault/small/ground.webp") center / 100% 100% no-repeat;
   mask-image: linear-gradient(to bottom, transparent, #000 45%);
 }
-.creator-stage img {
+.creator-stage .pack-face {
   position: absolute;
   top: 10%;
   left: 50%;
@@ -218,7 +218,7 @@
   .creator-stage::after {
     background-image: url("/vault/ground.webp");
   }
-  .creator-stage img {
+  .creator-stage .pack-face {
     top: auto;
     bottom: 16%;
     height: min(440px, 66%);

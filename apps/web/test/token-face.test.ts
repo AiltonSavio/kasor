@@ -1,10 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SCENE_CATEGORIES } from "../src/lib/packArt";
-import { PACK_H, PACK_W } from "../src/lib/packFace";
+import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import { POUCH_PRICES } from "../src/lib/pouches";
-import { TOKEN_DISC, tokenFace, tokenPackArt } from "../src/lib/tokenFace";
+import { PACK_H, PACK_W, pouchArtUrl, pouchFace, SCENE_CATEGORIES, TOKEN_DISC } from "../src/lib/pouchFace";
 
 const PUBLIC = join(__dirname, "..", "public");
 
@@ -12,7 +11,7 @@ describe("a token Pack's Pouch", () => {
   it("has art for every Pack type at every price, at both sizes, 600 x 1000 with transparency", () => {
     for (const type of SCENE_CATEGORIES) {
       for (const price of POUCH_PRICES) {
-        const src = tokenPackArt(price, type);
+        const src = pouchArtUrl(price, type);
         expect(src).toBe(`/packs/token/${type}-${price}.webp`);
         const head = readFileSync(join(PUBLIC, src)).subarray(0, 30);
         expect(head.toString("ascii", 12, 16), src).toBe("VP8X");
@@ -24,20 +23,20 @@ describe("a token Pack's Pouch", () => {
   });
 
   it("takes the Pack type from its label, and the mixed Pouch for a type with no drawing", () => {
-    expect(tokenPackArt(25, "One Piece")).toBe("/packs/token/onepiece-25.webp");
-    expect(tokenPackArt(25, "Dragon Ball")).toBe("/packs/token/dragonball-25.webp");
-    expect(tokenPackArt(25, "Comic")).toBe("/packs/token/mixed-25.webp");
-    expect(tokenPackArt(25)).toBe("/packs/token/mixed-25.webp");
+    expect(pouchArtUrl(25, "One Piece")).toBe("/packs/token/onepiece-25.webp");
+    expect(pouchArtUrl(25, "Dragon Ball")).toBe("/packs/token/dragonball-25.webp");
+    expect(pouchArtUrl(25, "Comic")).toBe("/packs/token/mixed-25.webp");
+    expect(pouchArtUrl(25)).toBe("/packs/token/mixed-25.webp");
   });
 
   it("takes the colour of the nearest price at or below its own", () => {
-    expect(tokenPackArt(4000, "Pokémon")).toBe("/packs/token/pokemon-2500.webp");
-    expect(tokenPackArt(10, "Pokémon")).toBe("/packs/token/pokemon-25.webp");
+    expect(pouchArtUrl(4000, "Pokémon")).toBe("/packs/token/pokemon-2500.webp");
+    expect(pouchArtUrl(10, "Pokémon")).toBe("/packs/token/pokemon-25.webp");
   });
 });
 
 describe("a token Pack's face", () => {
-  const face = tokenFace({ price: 25, category: "Pokémon", name: "Bonk" });
+  const face = pouchFace({ price: 25, category: "Pokémon", sealName: "Bonk" });
 
   it("puts the token's logo in the Pouch's disc, the largest thing on the Pack", () => {
     expect(TOKEN_DISC.cx).toBe(PACK_W / 2);
@@ -58,43 +57,58 @@ describe("a token Pack's face", () => {
 
   it("names the Pack type on a plate with its icon, inside the pouch for the longest type", () => {
     for (const category of ["Pokémon", "Dragon Ball", "Basketball", "One Piece", "Mixed", "Comic"]) {
-      const { plate } = tokenFace({ price: 100, category, name: "Bonk" });
+      const { plate } = pouchFace({ price: 100, category, sealName: "Bonk" });
       expect(plate.w, category).toBeLessThanOrEqual(0.87 * PACK_W);
       expect(plate.icon.x - plate.pad, category).toBeCloseTo(PACK_W / 2 - plate.w / 2);
       expect(plate.textX + plate.textW + plate.pad, category).toBeCloseTo(PACK_W / 2 + plate.w / 2);
       expect(plate.textX, category).toBeGreaterThan(plate.icon.x + plate.icon.size);
     }
-    expect(tokenFace({ price: 25, category: "Dragon Ball" }).plate.icon.id).toBe("dragonball");
-    expect(tokenFace({ price: 25 }).plate.text).toBe("MIXED");
+    expect(pouchFace({ price: 25, category: "Dragon Ball" }).plate.icon.id).toBe("dragonball");
+    expect(pouchFace({ price: 25 }).plate.text).toBe("MIXED");
   });
 
   it("sets a long token name smaller and cuts a very long one, so it stays inside the pouch", () => {
     const width = (name: string) => {
-      const line = tokenFace({ price: 25, name }).name;
+      const line = pouchFace({ price: 25, sealName: name }).name;
       return (line?.text.length ?? 0) * ((line?.size ?? 0) * 0.7 + (line?.tracking ?? 0));
     };
-    expect(tokenFace({ price: 25, name: "Peanut the Squirrel" }).name?.size).toBeLessThan(
+    expect(pouchFace({ price: 25, sealName: "Peanut the Squirrel" }).name?.size).toBeLessThan(
       face.name?.size ?? 0,
     );
     for (const name of ["Bonk", "Peanut the Squirrel", "The Longest Token Name Anybody Ever Minted"])
       expect(width(name), name).toBeLessThanOrEqual(0.76 * PACK_W);
-    expect(tokenFace({ price: 25, name: "The Longest Token Name Anybody Ever Minted" }).name?.text).toMatch(
-      /…$/,
-    );
+    expect(
+      pouchFace({ price: 25, sealName: "The Longest Token Name Anybody Ever Minted" }).name?.text,
+    ).toMatch(/…$/);
   });
 
   it("leaves the name out when the token has none", () => {
-    expect(tokenFace({ price: 25 }).name).toBeUndefined();
-    expect(tokenFace({ price: 25, name: "  " }).name).toBeUndefined();
+    expect(pouchFace({ price: 25, sealImage: "logo" }).name).toBeUndefined();
+    expect(pouchFace({ price: 25, sealPath: NEUTRAL_SEAL }).name).toBeUndefined();
+    expect(pouchFace({ price: 25, sealName: "  " }).name).toBeUndefined();
   });
 
   it("prints the price with thousands separators", () => {
-    expect(tokenFace({ price: 2500 }).price.text).toBe("$2,500 PACK");
+    expect(pouchFace({ price: 2500 }).price.text).toBe("$2,500 PACK");
   });
 
   it("letters in white on every colour but the pale top price, which takes dark ink", () => {
     for (const price of POUCH_PRICES.filter((p) => p !== 5000))
-      expect(tokenFace({ price }).ink).toBe("#FFFFFF");
-    expect(tokenFace({ price: 5000 }).ink).not.toBe("#FFFFFF");
+      expect(pouchFace({ price }).ink).toBe("#FFFFFF");
+    expect(pouchFace({ price: 5000 }).ink).not.toBe("#FFFFFF");
   });
+});
+
+it("uses Kasor only for a Pack without a token", () => {
+  expect(pouchFace({ price: 25 })).toMatchObject({
+    name: { text: "KASOR" },
+    mark: { kind: "kasor" },
+  });
+  const pack = { price: 25, sealPath: NEUTRAL_SEAL, sealName: "Bonk" };
+  expect(pouchFace(pack)).toMatchObject({
+    name: { text: "BONK" },
+    mark: { kind: "seal", path: NEUTRAL_SEAL },
+  });
+  expect(pouchFace({ ...pack, sealImage: "logo" }, "failed")).toEqual(pouchFace(pack));
+  expect(pouchFace({ ...pack, sealImage: "logo" }, "unreadable").mark).toEqual({ kind: "empty" });
 });

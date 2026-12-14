@@ -74,10 +74,9 @@ import type { SoldRecord } from "@/lib/history";
 import { browserStore } from "@/lib/history";
 import { answerFetch, type FixtureMarkets, type HomeFixture, homeFixtureAnswer } from "@/lib/homeFixture";
 import { rememberPack } from "@/lib/lastPack";
-import { SCENE_CATEGORIES } from "@/lib/packArt";
 import { chipsFor } from "@/lib/packFilter";
 import type { PaySource } from "@/lib/packSplit/pay";
-import { accentFor, CATEGORIES, categoryOf, type Pack, packName, TIER_KEYS } from "@/lib/packs";
+import { accentFor, CATEGORIES, categoryOf, MIXED, type Pack, packName, TIER_KEYS } from "@/lib/packs";
 import type { BetCard } from "@/lib/pm/borrowToBet";
 import {
   HOME_MARKETS,
@@ -92,6 +91,7 @@ import { yesPrice } from "@/lib/pm/market";
 import { buildTitle } from "@/lib/pm/rules";
 import type { HeldWorldBet } from "@/lib/pm/worldBets";
 import { POUCH_PRICES } from "@/lib/pouches";
+import { SCENE_CATEGORIES } from "@/lib/pouchFace";
 import { devChoices, devUpDown } from "@/lib/predict/devData";
 import type { StoredBet } from "@/lib/predict/store";
 import { TIERS, tierStyle } from "@/lib/rarity";
@@ -668,36 +668,38 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (isSplitFixture(name)) return <SplitFixture name={name} />;
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
   if (name === "pouches") {
-    const bare = CATEGORIES.find((c) => !SCENE_CATEGORIES.includes(c.id))?.id;
-    if (!bare)
-      throw new Error("Every category has a scene: pick another way to show the pouches' own engraving");
     return (
       <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
-        {[bare, "pokemon"].map((id) => (
-          <div key={id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16 }}>
-            {POUCH_PRICES.map((price) => (
-              <div
-                key={price}
-                style={{
-                  width: 112,
-                  padding: "16px 8px",
-                  background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
-                }}
-              >
-                <PackArt
-                  pack={{
-                    ...pack,
-                    code: `${id}_${price}`,
-                    name: packName({ code: `${id}_${price}`, category: categoryOf(`${id}_${price}`), price }),
-                    category: categoryOf(`${id}_${price}`),
-                    price,
+        {SCENE_CATEGORIES.map((id) => [...CATEGORIES, MIXED].find((c) => c.id === id) ?? MIXED).map(
+          (category) => (
+            <div
+              key={category.id}
+              style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 16 }}
+            >
+              {POUCH_PRICES.map((price) => (
+                <div
+                  key={price}
+                  style={{
+                    width: 112,
+                    padding: "16px 8px",
+                    background: `radial-gradient(closest-side, ${accentFor(price)}66, transparent)`,
                   }}
-                  accent={accentFor(price)}
-                />
-              </div>
-            ))}
-          </div>
-        ))}
+                >
+                  <PackArt
+                    pack={{
+                      ...pack,
+                      code: `${category.id}_${price}`,
+                      name: packName({ code: `${category.id}_${price}`, category, price }),
+                      category,
+                      price,
+                    }}
+                    accent={accentFor(price)}
+                  />
+                </div>
+              ))}
+            </div>
+          ),
+        )}
       </main>
     );
   }

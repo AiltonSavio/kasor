@@ -7,7 +7,7 @@ One term per thing.
 | Vault | Collector Crypt, as a Player reads it: the company that sells the Packs, holds the Cards' records and pays the buyback. Every screen, the Terms and the Risks name it by this role and never by its name until it agrees in writing; the checkout window still calls it the pack seller. |
 | Card | A Collector Crypt asset (Metaplex Core) that its gacha sent out. |
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
-| Pouch | The foil art a Pack wears: its colour stands for the price. A plain Pack's Pouch is engraved, with a scene category's oval printed in it. A token's Pack wears a Pouch drawn for its Pack type, with a disc that holds the token's logo. |
+| Pouch | The foil art a Pack wears. Its picture shows the Pack type and its colour shows the price. The disc holds a logo or seal, with the name above and the Pack type and price below. |
 | Pack Fee | Our share of a Pack's price on a machine we adopted from Collector Crypt. It comes out of the Pack's expected card value. |
 | Reveal | The screen right after a pack is opened, where the Player chooses what to do with the Card. |
 | App | Another site registered by hand to offer Packs at its deposit: an id, a name, its return addresses, its colours, its Packs and the hash of its server key. Its deposit is the App's own, not Kasor's Deposit: the window's "Sell and deposit" button names it, and the code says `credit` for what an App adds to its account. |

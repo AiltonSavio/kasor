@@ -15,13 +15,13 @@ import { useWallet } from "@/components/WalletContext";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { appearanceRead, type TokenAppearance } from "@/lib/data/appearance";
 import { usePackList } from "@/lib/data/packs";
-import { packArtFor } from "@/lib/packArt";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { SAMPLE_CARD } from "@/lib/sampleCard";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import { type Layout, layouts, type Owned, suggestedPayment } from "@/lib/tokenPack/community";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
-import { decorate, type Finish, groundFor, imageAt, ink, logoColor, paletteFor } from "./theme";
+import { groundFor, imageAt, ink, logoColor, paletteFor } from "./theme";
 import { artwork, plain, socialLink } from "./validation";
 
 import "./preview.css";
@@ -192,16 +192,17 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
   const [prefer, setPrefer] = useState(draft?.prefer === mint ? mint : "");
   const [managing, manage] = useState(!!initial);
   const selected = packs.filter((p) => codes.includes(p.code));
-  const fallback = plain(metadata?.name ?? "").slice(0, 42) || "Community Pack";
+  const symbol = plain(metadata?.symbol ?? "")
+    .replace(/^\$/, "")
+    .slice(0, 16);
+  const fallback = symbol || plain(metadata?.name ?? "").slice(0, 42) || "Community Pack";
   const [name, setName] = useState(draft?.title ?? fallback);
   const [intro, setIntro] = useState(draft?.intro ?? "");
   const [social, setSocial] = useState(draft?.social ?? "");
   const [logo, setLogo] = useState(draft?.logo ?? "");
   const [background, setBackground] = useState(draft?.background ?? "");
-  const [wrapper, setWrapper] = useState(draft?.wrapper ?? "");
   const [accent, setAccent] = useState(draft?.color ?? "");
   const [customGround, setGround] = useState(draft?.ground ?? "");
-  const [finish, setFinish] = useState<Finish>(draft?.finish ?? "Foil");
   const [editing, setEditing] = useState(false);
   const [device, setDevice] = useState("Phone");
   const opener = useRef<HTMLButtonElement>(null);
@@ -240,27 +241,7 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
   const title = plain(name) || fallback;
   const links = social.trim() ? social.trim().split(/\s+/).map(socialLink) : [];
   const mark = logo || token?.logo;
-  const symbol = plain(metadata?.symbol ?? "")
-    .replace(/^\$/, "")
-    .slice(0, 16);
-  const [face, setFace] = useState("");
-  const category = pack.category.label;
-  const base = packArtFor({ price: pack.price, name: pack.name, category });
-  useEffect(() => {
-    let active = true;
-    setFace("");
-    const timer = setTimeout(() => {
-      void decorate(base, { color, title, mark, wrapper, finish, ground })
-        .catch(() => base)
-        .then((url) => {
-          if (active) setFace(url);
-        });
-    }, 80);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [base, color, title, mark, wrapper, finish, ground]);
+  const seal = tokenSeal(metadata?.image, symbol, { logo, title: plain(name) });
 
   return (
     <div
@@ -305,25 +286,6 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
             />
           ))}
         </div>
-        <div className="studio-finishes">
-          <span>Wrapper</span>
-          {(["Foil", "Poster", "Classic"] as const).map((style) => (
-            <Button size="small" key={style} aria-pressed={finish === style} onClick={() => setFinish(style)}>
-              {/* biome-ignore lint/performance/noImgElement: small local Pouch samples */}
-              <img
-                alt=""
-                src={
-                  style === "Poster"
-                    ? packArtFor({ name: pack.name, price: pack.price })
-                    : style === "Foil"
-                      ? "/packs/pack-25.webp"
-                      : "/packs/pack-50.webp"
-                }
-              />
-              {style}
-            </Button>
-          ))}
-        </div>
         <div className="studio-fields" id="studio-inputs" hidden={!editing}>
           <Button size="small" onClick={close}>
             Done editing
@@ -349,7 +311,7 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
             </select>
           </label>
           <label>
-            Community name
+            Page and Pack name
             <input name="community" maxLength={42} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label>
@@ -378,7 +340,6 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
           </div>
           <Upload label="Logo" onChange={setLogo} />
           <Upload label="Background image" onChange={setBackground} />
-          <Upload label="3D Pouch artwork" onChange={setWrapper} />
           <p>PNG or JPEG · 2 MB max · Uploaded when you save or publish</p>
           {managing ? (
             <Creator
@@ -395,11 +356,11 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
                 mint,
                 title: name,
                 logo,
-                wrapper,
+                wrapper: draft?.wrapper ?? "",
                 background,
                 social,
                 intro,
-                finish,
+                finish: draft?.finish ?? "Foil",
                 ground,
                 color,
               }}
@@ -474,6 +435,7 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
             {managing && <p style={{ background: ground }}>Suggested payment · {suggestedPayment(prefer)}</p>}
             {layout !== "Default" && (!managing || selected.length > 0) && (
               <PackChoices
+                seal={seal}
                 layout={layout}
                 packs={managing ? selected : [pack]}
                 chosen={pack.code}
@@ -493,15 +455,14 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
                       onIndex={(i) => choose(selected[i].code)}
                       onOpen={(i) => choose(selected[i].code)}
                       leaving={false}
-                      face={face || base}
+                      {...seal}
                     />
                   ) : undefined
                 }
                 key={pack.code}
                 pack={pack}
                 mint={mint}
-                face={face}
-                base={base}
+                seal={seal}
                 color={color}
                 symbol={symbol}
               />
@@ -518,13 +479,12 @@ type SampleProps = {
   carousel?: React.ReactNode;
   pack: Pack;
   mint: string;
-  face: string;
-  base: string;
+  seal: ReturnType<typeof tokenSeal>;
   color: string;
   symbol: string;
 };
 
-function Sample({ carousel, pack, mint, face, base, color, symbol }: SampleProps) {
+function Sample({ carousel, pack, mint, seal, color, symbol }: SampleProps) {
   const [step, setStep] = useState<"pack" | "rip" | "card">("pack");
   const dialog = useRef<HTMLDialogElement>(null);
   const category = pack.category.label;
@@ -551,7 +511,7 @@ function Sample({ carousel, pack, mint, face, base, color, symbol }: SampleProps
         <>
           {carousel ?? (
             <div className="studio-foil">
-              <PackFace src={face || base} price={pack.price} category={category} />
+              <PackFace {...seal} price={pack.price} category={category} />
             </div>
           )}
           <Terms pack={pack} mint={mint} symbol={symbol} />
@@ -561,7 +521,6 @@ function Sample({ carousel, pack, mint, face, base, color, symbol }: SampleProps
             </Button>
             <Button
               size="compact"
-              disabled={!face}
               onClick={() => {
                 if (dialog.current) showQuietly(dialog.current);
                 setStep("rip");
@@ -578,7 +537,7 @@ function Sample({ carousel, pack, mint, face, base, color, symbol }: SampleProps
             <Rip3D
               price={pack.price}
               category={category}
-              pouchArt={face}
+              {...seal}
               accent={color}
               card={sample}
               getSlabRect={() => undefined}

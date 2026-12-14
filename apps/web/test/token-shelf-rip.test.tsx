@@ -485,3 +485,43 @@ it("reads an unread balance again on Rip, says so while it stays unread, and ope
   await click("Rip · $");
   await wait(() => opens.length === 1);
 });
+
+it.each(["/dev/token-logos/round.png", ""])(
+  "carries the community title and logo (upload %s) from the shelf into the rip",
+  async (upload) => {
+    const original = fetch;
+    const logo = upload || LOGO;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/checkout/pages?"))
+        return Promise.resolve(
+          Response.json({
+            id: "club",
+            revision: 1,
+            draft: {
+              mint,
+              packs: [code],
+              title: "Bonk Club",
+              logo: upload,
+              color: "#abcdef",
+              ground: "#010203",
+              social: "",
+              finish: "Poster",
+              wrapper: "unused",
+            },
+          }),
+        );
+      if (url === "/api/checkout/pages") return Promise.resolve(Response.json({}));
+      return original(url, init);
+    });
+    await mount();
+    await wait(() => !!host.querySelector(".community-head"));
+    expect(host.querySelector(".selected .pack-face svg image")?.getAttribute("href")).toBe(logo);
+    expect(host.querySelector(".selected .pack-face text")?.textContent).toBe("BONK CLUB");
+    await click("Rip · $");
+    await wait(() => begin.mock.calls.length > 0);
+    expect(begin).toHaveBeenCalledWith(
+      expect.objectContaining({ code }),
+      expect.objectContaining({ sealImage: logo, sealName: "Bonk Club", sealPath: NEUTRAL_SEAL }),
+    );
+  },
+);

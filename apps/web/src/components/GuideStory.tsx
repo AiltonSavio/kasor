@@ -7,7 +7,7 @@ import { useLoanLimits } from "@/lib/data/limits";
 import { type GuideEnd, guideStepper, guideSwipe, guideTap, isTap, type StoryId } from "@/lib/guideState";
 import type { GuideFigure } from "@/lib/guideSteps";
 import { storySteps } from "@/lib/guideStories";
-import { packInkFor } from "@/lib/packArt";
+
 import { categoryOf, formatPrice } from "@/lib/packs";
 import { SAMPLE_CARD } from "@/lib/sampleCard";
 import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
@@ -43,7 +43,8 @@ function Slab({ reflect, children }: { reflect?: boolean; children?: ReactNode }
 }
 
 function TornPackFace({ price }: { price: number }) {
-  const { ink, shadow } = packInkFor(price);
+  const ink = price === 25 ? "#1E4A34" : "#3D220B";
+  const shadow = "rgb(255 255 255 / 0.55)";
   const seal = 74;
   return (
     <svg viewBox="0 0 520 900" aria-hidden="true" style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}>

@@ -64,7 +64,6 @@ export function PackCarousel({
   sealPath,
   sealImage,
   sealName,
-  face,
   onIntent,
   leaving,
 }: {
@@ -75,7 +74,6 @@ export function PackCarousel({
   sealPath?: string;
   sealImage?: string;
   sealName?: string;
-  face?: string;
   onIntent?: (index: number) => void;
   leaving: boolean;
 }) {
@@ -370,7 +368,6 @@ export function PackCarousel({
                   <div className="vault-pack">
                     <div className="pack-float">
                       <PackArt
-                        src={index === i ? face : undefined}
                         pack={pack}
                         sealPath={sealPath}
                         sealImage={sealImage}

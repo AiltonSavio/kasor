@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { address, ana, ben, draft, fixture } from "./helpers/tokenCreator";
@@ -439,4 +440,34 @@ it("lists a wallet's pages newest first with the mint each names and whether it 
     { id: saved.id, title: "Moonfrog", mint: draft.mint, live: false },
   ]);
   expect((await (await act({ action: "list" }, ana)).json()).pages).toEqual([]);
+});
+
+it("keeps saved artwork through editing and publishing, including the social preview", async () => {
+  const { act, service } = fixture();
+  const image = `data:image/webp;base64,${readFileSync("public/packs/small/token/mixed-25.webp", "base64")}`;
+  const { id } = await (
+    await act({ action: "save", draft: { ...draft, finish: "Poster", wrapper: image, background: image } })
+  ).json();
+  const saved = await (await act({ action: "read", id })).json();
+  expect(saved.draft.finish).toBe("Poster");
+  expect(saved.draft.wrapper).toMatch(/^data:image\/webp;base64,UklGR/);
+  expect(saved.draft.background).toMatch(/^data:image\/webp;base64,UklGR/);
+  const published = await act({
+    action: "publish",
+    id,
+    revision: saved.revision,
+    draft: { ...saved.draft, title: "Frog Club" },
+  });
+  expect(published.status).toBe(200);
+  const live = service.published(id)?.draft;
+  expect(live).toMatchObject({
+    title: "Frog Club",
+    finish: "Poster",
+    wrapper: expect.stringMatching(/^data:image\/webp;base64,UklGR/),
+    background: expect.stringMatching(/^data:image\/webp;base64,UklGR/),
+  });
+  const social = await service.handle(
+    new Request(`https://kasor.test/api/checkout/pages?mint=${draft.mint}&social=1`),
+  );
+  expect((await social.json()).socialArt).toMatch(/^data:image\/png;base64,iVBOR/);
 });

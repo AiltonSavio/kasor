@@ -1,24 +1,16 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PackFace } from "@/components/PackArt";
+import { PackArt, PackFace } from "@/components/PackArt";
 import { readableLogo } from "@/lib/packFace";
-import { TOKEN_DISC, tokenPackArt } from "@/lib/tokenFace";
-import { tokenSeal } from "@/lib/tokenMedallion";
+import { pouchArtUrl, TOKEN_DISC, TOKEN_RIM } from "@/lib/pouchFace";
+import { SEAL_COLOURS, SEAL_EDGE, SEAL_K } from "@/lib/seal";
+import { NEUTRAL_SEAL, tokenSeal } from "@/lib/tokenMedallion";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
 function Wrapper({ image, price = 25 }: { image?: string; price?: number }) {
   const seal = tokenSeal(image, "Bonk");
-  return (
-    <PackFace
-      src="/pack.webp"
-      price={price}
-      category="One Piece"
-      sealPath={seal.path}
-      sealImage={seal.image}
-      sealName={seal.name}
-    />
-  );
+  return <PackFace price={price} category="One Piece" {...seal} />;
 }
 
 let host: HTMLDivElement;
@@ -44,7 +36,6 @@ describe("a token's Pack", () => {
     it(`sets the ${logo} logo in full colour, cut round, filling the Pouch's disc`, async () => {
       const src = `/dev/token-logos/${logo}.png`;
       await act(async () => root.render(<Wrapper image={src} />));
-      expect(face()?.getAttribute("data-face")).toBe("token");
       const shown = images();
       expect(shown).toHaveLength(1);
       expect(shown[0]?.getAttribute("href")).toBe(src);
@@ -58,34 +49,53 @@ describe("a token's Pack", () => {
 
   it("wears the Pouch of its Pack type and price, and reads name, type, price", async () => {
     await act(async () => root.render(<Wrapper image="/dev/token-logos/round.png" price={250} />));
-    expect(pouch()?.getAttribute("src")).toBe(tokenPackArt(250, "One Piece"));
+    expect(pouch()?.getAttribute("src")).toBe(pouchArtUrl(250, "One Piece"));
     expect(pouch()?.getAttribute("srcset")).toContain("/packs/small/token/onepiece-250.webp 300w");
     expect(words()).toEqual(["BONK", "ONE PIECE", "$250 PACK"]);
   });
 
-  it("falls back to the plain Pack when the logo cannot load, and tries again for a new logo", async () => {
+  it("keeps the Pouch and name when the logo cannot load, and tries again for a new logo", async () => {
     const src = "https://coin-images.coingecko.com/coins/images/1/large/frog.png?123";
     await act(async () => root.render(<Wrapper image={src} />));
+    const art = pouch()?.getAttribute("src");
+    expect(art).toBe("/packs/token/onepiece-25.webp");
     await act(async () => {
       images()[0]?.dispatchEvent(new Event("error"));
     });
-    expect(face()?.getAttribute("data-face")).toBe("plain");
     expect(images()).toHaveLength(0);
-    expect(plainSeal()?.getAttribute("d")).toBeTruthy();
-    expect(pouch()?.getAttribute("src")).toBe("/pack.webp");
-    expect(words()).toEqual(["ONE PIECE", "$25"]);
+    expect(plainSeal()?.getAttribute("d")).toBe(NEUTRAL_SEAL);
+    expect(pouch()?.getAttribute("src")).toBe(art);
+    expect(words()).toEqual(["BONK", "ONE PIECE", "$25 PACK"]);
     await act(async () => root.render(<Wrapper image={`${src}4`} />));
     expect(images()[0]?.getAttribute("href")).toBe(`${src}4`);
   });
 
-  it("falls back to the plain Pack when the token Pouch cannot load, as the opening scene does", async () => {
-    await act(async () => root.render(<Wrapper image="/dev/token-logos/round.png" />));
+  it("shows the CSS ticket when the Pouch cannot load", async () => {
+    await act(async () =>
+      root.render(
+        <PackArt
+          pack={{ code: "test", name: "Test", category: { label: "One Piece" }, price: 25 }}
+          accent="#fff"
+          sealImage="/logo.png"
+        />,
+      ),
+    );
     await act(async () => {
       pouch()?.dispatchEvent(new Event("error"));
     });
-    expect(face()?.getAttribute("data-face")).toBe("plain");
-    expect(pouch()?.getAttribute("src")).toBe("/pack.webp");
-    expect(plainSeal()?.getAttribute("d")).toBeTruthy();
+    expect(face()).toBeNull();
+    expect(host.querySelector(".pack .pack-price")?.textContent).toBe("$25");
+  });
+  it("makes Kasor's scalloped seal the disc of a Pack with no token: brass edge, ink K, the rim on the edge", async () => {
+    await act(async () => root.render(<PackFace price={25} />));
+    expect(words()).toEqual(["KASOR", "MIXED", "$25 PACK"]);
+    const [edge, k] = [...host.querySelectorAll(".pack-face svg g > path")];
+    expect(edge?.getAttribute("d")).toBe(SEAL_EDGE);
+    expect(edge?.getAttribute("fill")).toBe(SEAL_COLOURS.brass);
+    expect(edge?.getAttribute("stroke")).toBe(TOKEN_RIM.colour);
+    expect(k?.getAttribute("d")).toBe(SEAL_K);
+    expect(k?.getAttribute("fill")).toBe(SEAL_COLOURS.ink);
+    expect(host.querySelectorAll(".pack-face svg circle")).toHaveLength(0);
   });
 
   it("asks the opening scene's logo apart from the header's, so a cached header image cannot block its pixels", () => {
@@ -95,11 +105,32 @@ describe("a token's Pack", () => {
     expect(readableLogo("/dev/token-logos/round.png")).toBe("/dev/token-logos/round.png");
   });
 
-  it("keeps the plain Pack for a token with no logo", async () => {
+  it("prints the neutral seal for a token with no logo", async () => {
     await act(async () => root.render(<Wrapper />));
-    expect(face()?.getAttribute("data-face")).toBe("plain");
     expect(images()).toHaveLength(0);
-    expect(plainSeal()?.getAttribute("d")).toBeTruthy();
-    expect(pouch()?.getAttribute("src")).toBe("/pack.webp");
+    expect(plainSeal()?.getAttribute("d")).toBe(NEUTRAL_SEAL);
+    expect(words()).toEqual(["BONK", "ONE PIECE", "$25 PACK"]);
+    expect(pouch()?.getAttribute("src")).toBe(pouchArtUrl(25, "One Piece"));
+  });
+});
+
+describe("a Pack whose Pouch cannot load", () => {
+  const pack = (price: number) => ({
+    code: `pokemon_${price}`,
+    name: "Pokémon",
+    price,
+    category: { label: "Pokémon" },
+  });
+
+  it("shows the plain ticket for that Pack only: the next Pack chosen in its place wears its own Pouch", async () => {
+    await act(async () => root.render(<PackArt pack={pack(25)} accent="#5fae84" />));
+    await act(async () => {
+      host.querySelector(".pack-face > img")?.dispatchEvent(new Event("error"));
+    });
+    expect(host.querySelector(".pack-face")).toBeNull();
+    expect(host.querySelector(".pack .pack-price")?.textContent).toBe("$25");
+    await act(async () => root.render(<PackArt pack={pack(50)} accent="#d9a441" />));
+    expect(host.querySelector(".pack-face > img")?.getAttribute("src")).toBe("/packs/token/pokemon-50.webp");
+    expect(host.querySelector(".pack")).toBeNull();
   });
 });

@@ -1226,10 +1226,6 @@ a.btn {
   overflow: visible;
 }
 
-.pack-face-serif {
-  font-family: var(--font-display);
-}
-
 .pack-face-sans {
   font-family: var(--font);
   font-variant-numeric: tabular-nums;

@@ -52,7 +52,7 @@ export type CheckoutPlace = {
   /** The pack the tear starts from. */
   from: () => HTMLElement | undefined;
   /** The carousel's own art, so the tear plays with the pouch and seal on screen. */
-  art: { sealPath?: string; sealImage?: string; sealName?: string; pouchArt?: string };
+  art: { sealPath?: string; sealImage?: string; sealName?: string };
 };
 
 /**
@@ -134,11 +134,10 @@ export function useTokenCheckout({
 
   const { routeMismatch } = after;
   // The shelf hands its art over: the tear plays with the pouch and seal already on screen.
-  const { sealPath, sealImage, sealName, pouchArt } = place.art;
+  const { sealPath, sealImage, sealName } = place.art;
   /** The rip's layer for this checkout, as the shelf draws it, landing on the Card's screen. */
   const scene = (stage?: "confirming" | "opening") => ({
     stage,
-    pouchArt,
     sealPath,
     sealImage,
     sealName,

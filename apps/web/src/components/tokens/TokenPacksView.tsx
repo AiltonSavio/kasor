@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ALL } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenPackRow, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, type PackFilter, packFilters, STATE_WORDS } from "@/lib/tokenPack/view";
@@ -192,6 +193,7 @@ export function TokenPacksView({
       {row ? (
         <>
           <PackCarousel
+            {...tokenSeal(report.token.image, report.token.symbol)}
             key={rows.map((r) => r.code).join(",")}
             packs={faces}
             index={index}

@@ -60,7 +60,6 @@
 }
 .studio-bar,
 .studio-tools,
-.studio-finishes,
 .studio-switch {
   display: flex;
   align-items: center;
@@ -132,27 +131,6 @@
 .studio-swatch[aria-pressed="true"]::before {
   outline: 2px solid white;
   outline-offset: 2px;
-}
-.studio-finishes {
-  justify-content: space-between;
-  padding: 9px 0;
-  border-block: 1px solid var(--line);
-  margin: 8px 0;
-}
-.studio-finishes .btn {
-  display: grid;
-  padding: 4px;
-  font-size: 13px;
-  gap: 2px;
-  background: none;
-  border: 1px solid transparent;
-}
-.studio-finishes .btn[aria-pressed="true"] {
-  border-color: var(--theme);
-}
-.studio-finishes img {
-  width: 42px;
-  margin: auto;
 }
 .studio-folds .btn {
   width: 100%;
@@ -358,9 +336,6 @@
     top: -4px;
     background: var(--glass);
     z-index: 1;
-  }
-  .studio-finishes {
-    margin-top: 0;
   }
 }
 .studio-card {

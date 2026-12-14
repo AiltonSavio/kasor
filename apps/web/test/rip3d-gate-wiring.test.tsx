@@ -47,7 +47,7 @@ vi.mock("../src/components/rip3d/entry", () => {
 });
 vi.mock("../src/lib/packFace", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/packFace")>()),
-  packFaceUrl: async () => "/packs/pack-25.webp",
+  packFaceUrl: async () => "/packs/token/mixed-25.webp",
 }));
 
 let host: HTMLElement;

@@ -13,4 +13,6 @@ export const MEDALLION = {
 export const NEUTRAL_SEAL = `${SEAL_DISC}M32 12L48 32 32 52 16 32Z`;
 
 /** A token's mark on a Pack: its logo and name for the token's Pack, with the plain seal as the fallback. */
-export const tokenSeal = (image?: string, name?: string) => ({ path: NEUTRAL_SEAL, image, name });
+export function tokenSeal(image?: string, name?: string, design?: { logo: string; title: string }) {
+  return { sealPath: NEUTRAL_SEAL, sealImage: design?.logo || image, sealName: design?.title.trim() || name };
+}

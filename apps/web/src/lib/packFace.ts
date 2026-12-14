@@ -1,74 +1,39 @@
 import { categoryIcon, ICON_STROKE, ICON_VIEW } from "./categoryIcon";
-import { packInkFor } from "./packArt";
-import { PACK_W, type PackLine } from "./packBox";
-import { formatPrice } from "./packs";
-import { SEAL_KNOCKOUT, SEAL_VIEW } from "./seal";
-import { TOKEN_DISC, TOKEN_RIM, type TokenFace, tokenFace } from "./tokenFace";
+import {
+  DISC_SEAL,
+  type FaceOptions,
+  KASOR_SEAL,
+  PACK_W,
+  type PackLine,
+  type PouchFace,
+  pouchFace,
+  TOKEN_DISC,
+  TOKEN_RIM,
+} from "./pouchFace";
 import { MEDALLION } from "./tokenMedallion";
 
-export { PACK_H, PACK_W, type PackLine } from "./packBox";
+export const faceKey = ({ price, category, sealImage, sealPath, sealName }: FaceOptions) =>
+  JSON.stringify([price, category, sealImage, sealPath, sealName]);
 
-/** The cache key of a drawn pack face: the same art, price and category draw the same face. */
-export const faceKey = (src: string, price: number, category?: string) => `${src}|${price}|${category ?? ""}`;
-
-const PRICE_MAX_W = 330;
-const PRICE_SIZE = 124;
-const PRICE_GLYPH_W = 0.6;
-
-export function packLettering(price: number, category?: string): PackLine[] {
-  const priceText = formatPrice(price);
-  const priceSize = Math.min(PRICE_SIZE, Math.floor(PRICE_MAX_W / (priceText.length * PRICE_GLYPH_W)));
-  const lines: PackLine[] = [];
-  if (category) {
-    lines.push({
-      text: category.toUpperCase(),
-      y: 232,
-      size: 34,
-      font: "sans",
-      weight: 600,
-      tracking: 5,
-      opacity: 1,
-    });
-  }
-  lines.push({
-    text: priceText,
-    y: 868,
-    size: priceSize,
-    font: "sans",
-    weight: 700,
-    tracking: -2,
-    opacity: 1,
-  });
-  return lines;
-}
-
-export const PACK_SEAL = { cx: PACK_W / 2, cy: 150, size: 76 } as const;
-
-export const packSealTransform = () => {
-  const s = PACK_SEAL.size / SEAL_VIEW;
-  return { x: PACK_SEAL.cx - PACK_SEAL.size / 2, y: PACK_SEAL.cy - PACK_SEAL.size / 2, scale: s };
-};
-
+// Token names and logo URLs can vary without limit. Retain only recent rip textures.
 const faces = new Map<string, Promise<string>>();
+const MAX_FACES = 16;
 
-export function packFaceUrl(
-  src: string,
-  price: number,
-  category?: string,
-  sealPath?: string,
-  sealImage?: string,
-  sealName?: string,
-): Promise<string> {
-  // Edited Pouches belong to one preview. Never retain their data URLs in the shared face cache.
-  if (sealPath || sealImage || src.startsWith("data:"))
-    return drawFace(src, price, category, sealPath, sealImage, sealName);
-  const key = faceKey(src, price, category);
-  let face = faces.get(key);
-  if (!face) {
-    face = drawFace(src, price, category);
-    faces.set(key, face);
-    face.catch(() => faces.delete(key));
+export function packFaceUrl(options: FaceOptions): Promise<string> {
+  // A logo is asked for afresh each rip: one that failed to load once must not stay a seal in the cache.
+  if (options.sealImage) return drawFace(options);
+  const key = faceKey(options);
+  const cached = faces.get(key);
+  if (cached) return cached;
+  const face = drawFace(options);
+  if (faces.size >= MAX_FACES) {
+    const oldest = faces.keys().next();
+    if (!oldest.done) faces.delete(oldest.value);
   }
+  faces.set(key, face);
+  face.catch(() => {
+    if (faces.get(key) === face) faces.delete(key);
+  });
   return face;
 }
 
@@ -107,18 +72,6 @@ const loads = (src: string) =>
   });
 
 /**
- * A token's logo and its Pack's Pouch. Undefined if the Pouch or the logo cannot load: the plain Pack is drawn then,
- * as the page draws it. A logo the page shows but whose host lets no canvas read it leaves `logo` out: the Pouch is
- * drawn with its disc empty, so the Pack keeps its look when the opening scene takes over from the page.
- */
-async function tokenImages(logo: string, face: TokenFace) {
-  const [cut, art] = await Promise.all([tokenLogoImage(logo), decodedImage(face.art).catch(() => undefined)]);
-  if (!art) return undefined;
-  if (cut) return { logo: cut, art };
-  return (await loads(logo)) ? { art } : undefined;
-}
-
-/**
  * A logo cut round at radius `r` round (`cx`, `cy`), its middle square filling the disc. With `well` it sits on the
  * pale foil well, which shows through a transparent logo; without, what is drawn under it shows through.
  */
@@ -147,29 +100,54 @@ export function drawLogoDisc(
   ctx.restore();
 }
 
-type Fonts = { serif: string; sans: string };
-
-function drawLine(ctx: CanvasRenderingContext2D, line: PackLine, family: Fonts, scale: number) {
-  ctx.font = `${line.weight} ${line.size * scale}px ${family[line.font]}`;
+function drawLine(ctx: CanvasRenderingContext2D, line: PackLine, family: string, scale: number) {
+  ctx.font = `${line.weight} ${line.size * scale}px ${family}`;
   ctx.letterSpacing = `${line.tracking * scale}px`;
   ctx.globalAlpha = line.opacity;
   ctx.fillText(line.text, (PACK_W / 2) * scale, line.y * scale);
   ctx.globalAlpha = 1;
 }
 
-/** The token's marks over its Pouch, in the Pack's 600-unit box: as `TokenMarks` draws them on the page. */
-export function drawTokenMarks(
+/** The Pouch's marks in the Pack's 600-unit box. */
+export function drawPackMarks(
   ctx: CanvasRenderingContext2D,
-  face: TokenFace,
+  face: PouchFace,
   logo: HTMLImageElement | undefined,
-  family: Fonts,
+  family: string,
   scale: number,
 ) {
   const { plate } = face;
   ctx.save();
   ctx.scale(scale, scale);
-  if (logo) {
-    drawLogoDisc(ctx, logo, { ...TOKEN_DISC, well: false });
+  if (face.mark.kind === "logo" && logo) drawLogoDisc(ctx, logo, { ...TOKEN_DISC, well: false });
+  if (face.mark.kind === "seal") {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(TOKEN_DISC.cx, TOKEN_DISC.cy, TOKEN_DISC.r, 0, 2 * Math.PI);
+    ctx.fillStyle = DISC_SEAL.ink;
+    ctx.fill();
+    ctx.translate(DISC_SEAL.x, DISC_SEAL.y);
+    ctx.scale(DISC_SEAL.scale, DISC_SEAL.scale);
+    ctx.fillStyle = DISC_SEAL.brass;
+    ctx.fill(new Path2D(face.mark.path), "evenodd");
+    ctx.restore();
+  }
+  if (face.mark.kind === "kasor") {
+    const edge = new Path2D(KASOR_SEAL.edge);
+    ctx.save();
+    ctx.translate(KASOR_SEAL.x, KASOR_SEAL.y);
+    ctx.scale(KASOR_SEAL.scale, KASOR_SEAL.scale);
+    ctx.fillStyle = KASOR_SEAL.brass;
+    ctx.fill(edge);
+    ctx.strokeStyle = TOKEN_RIM.colour;
+    ctx.lineWidth = KASOR_SEAL.rim;
+    ctx.lineJoin = "round";
+    ctx.stroke(edge);
+    ctx.fillStyle = KASOR_SEAL.ink;
+    ctx.fill(new Path2D(KASOR_SEAL.k));
+    ctx.restore();
+  }
+  if (face.mark.kind === "logo" || face.mark.kind === "seal") {
     ctx.beginPath();
     ctx.arc(TOKEN_DISC.cx, TOKEN_DISC.cy, TOKEN_DISC.r, 0, 2 * Math.PI);
     ctx.strokeStyle = TOKEN_RIM.colour;
@@ -202,7 +180,7 @@ export function drawTokenMarks(
   ctx.fillStyle = plate.ink;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.font = `${plate.weight} ${plate.size}px ${family.sans}`;
+  ctx.font = `${plate.weight} ${plate.size}px ${family}`;
   ctx.letterSpacing = "0px";
   const spare = plate.textW - ctx.measureText(plate.text).width;
   ctx.letterSpacing = `${spare / Math.max(1, plate.text.length - 1)}px`;
@@ -210,47 +188,33 @@ export function drawTokenMarks(
   ctx.restore();
 }
 
-async function drawFace(
-  src: string,
-  price: number,
-  category?: string,
-  sealPath?: string,
-  sealImage?: string,
-  sealName?: string,
-): Promise<string> {
-  const face = sealImage ? tokenFace({ price, category, name: sealName }) : undefined;
-  const token = face && sealImage ? await tokenImages(sealImage, face) : undefined;
-  const image = token?.art ?? (await decodedImage(src));
+async function drawFace(options: FaceOptions): Promise<string> {
+  let face = pouchFace(options);
+  const { mark } = face;
+  const [image, logo] = await Promise.all([
+    decodedImage(face.art),
+    mark.kind === "logo" ? tokenLogoImage(mark.src) : undefined,
+  ]);
+  // A host may allow display but refuse canvas access to the pixels.
+  if (mark.kind === "logo" && !logo)
+    face = pouchFace(options, (await loads(mark.src)) ? "unreadable" : "failed");
   await document.fonts.ready;
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return src;
+  if (!ctx) return face.art;
   ctx.drawImage(image, 0, 0);
   const scale = canvas.width / PACK_W;
   const css = getComputedStyle(document.documentElement);
-  const family = {
-    serif: `${css.getPropertyValue("--font-serif").trim() || "serif"}`,
-    sans: `${css.getPropertyValue("--font-sans").trim() || "sans-serif"}`,
-  };
-  const { ink, shadow } = face && token ? face : packInkFor(price);
+  const family = css.getPropertyValue("--font-sans").trim() || "sans-serif";
+  const { ink, shadow } = face;
   ctx.textAlign = "center";
   ctx.fillStyle = ink;
   ctx.shadowColor = shadow;
   ctx.shadowBlur = 3 * scale;
   ctx.shadowOffsetY = 1.5 * scale;
-  if (face && token) {
-    drawTokenMarks(ctx, face, token.logo, family, scale);
-    for (const line of [face.name, face.price]) if (line) drawLine(ctx, line, family, scale);
-    return canvas.toDataURL("image/webp", 0.92);
-  }
-  const seal = packSealTransform();
-  ctx.save();
-  ctx.translate(seal.x * scale, seal.y * scale);
-  ctx.scale(seal.scale * scale, seal.scale * scale);
-  ctx.fill(new Path2D(sealPath ?? SEAL_KNOCKOUT), "evenodd");
-  ctx.restore();
-  for (const line of packLettering(price, category)) drawLine(ctx, line, family, scale);
+  drawPackMarks(ctx, face, logo, family, scale);
+  for (const line of [face.name, face.price]) if (line) drawLine(ctx, line, family, scale);
   return canvas.toDataURL("image/webp", 0.92);
 }

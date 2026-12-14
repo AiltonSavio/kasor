@@ -2,11 +2,21 @@
 
 import { type CSSProperties, useId, useState } from "react";
 import { categoryIcon, ICON_VIEW } from "@/lib/categoryIcon";
-import { packArtFor, packInkFor } from "@/lib/packArt";
-import { PACK_H, PACK_W, type PackLine, packLettering, packSealTransform } from "@/lib/packFace";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { SEAL_KNOCKOUT } from "@/lib/seal";
-import { TOKEN_DISC, TOKEN_RIM, type TokenFace, tokenFace } from "@/lib/tokenFace";
+import {
+  DISC_SEAL,
+  type FaceOptions,
+  KASOR_SEAL,
+  PACK_H,
+  PACK_W,
+  type PackLine,
+  type PackMark,
+  type PouchFace,
+  pouchArtUrl,
+  pouchFace,
+  TOKEN_DISC,
+  TOKEN_RIM,
+} from "@/lib/pouchFace";
 import { IconPaths } from "./CategoryGlyph";
 
 const TEETH = 22;
@@ -27,29 +37,24 @@ export type PackArtwork = Pick<Pack, "code" | "name" | "price"> & { category: { 
 
 export function PackArt({
   pack,
-  src,
   accent,
   sealPath,
   sealImage,
   sealName,
   priority,
   sizes,
-}: {
+}: PackMark & {
   pack: PackArtwork;
-  src?: string;
   accent: string;
-  sealPath?: string;
-  sealImage?: string;
-  sealName?: string;
   priority?: Priority;
   sizes?: string;
 }) {
-  const [failed, setFailed] = useState(false);
   const category = pack.category.label;
-  if (!failed) {
+  const art = pouchArtUrl(pack.price, category);
+  const [failedArt, setFailedArt] = useState<string>();
+  if (failedArt !== art) {
     return (
       <PackFace
-        src={src ?? packArtFor({ name: pack.name, price: pack.price, category })}
         sealPath={sealPath}
         sealImage={sealImage}
         sealName={sealName}
@@ -57,7 +62,7 @@ export function PackArt({
         sizes={sizes}
         price={pack.price}
         category={category}
-        onError={() => setFailed(true)}
+        onError={() => setFailedArt(art)}
       />
     );
   }
@@ -73,12 +78,7 @@ export function PackArt({
   );
 }
 
-/**
- * A Pack's face. With a token's logo it is the token's Pack (`tokenFace`); with none, or when the logo or its Pouch
- * cannot load, it is the plain Pack: the art given, the seal, the franchise and the price.
- */
 export function PackFace({
-  src,
   price,
   category,
   className,
@@ -89,41 +89,29 @@ export function PackFace({
   sealName,
   priority,
   sizes,
-}: {
+}: FaceOptions & {
   onError?: () => void;
-  sealPath?: string;
-  sealImage?: string;
-  sealName?: string;
   priority?: Priority;
   sizes?: string;
-  src: string;
-  price: number;
-  category?: string;
   className?: string;
   style?: CSSProperties;
 }) {
-  const plain = packInkFor(price);
-  const seal = packSealTransform();
   const [failedSeal, setFailedSeal] = useState<string>();
-  const logo = sealImage !== failedSeal ? sealImage : undefined;
-  const token = logo ? tokenFace({ price, category, name: sealName }) : undefined;
-  const art = token?.art ?? src;
-  const { ink, shadow } = token ?? plain;
+  const face = pouchFace(
+    { price, category, sealImage, sealPath, sealName },
+    failedSeal && failedSeal === sealImage ? "failed" : "ready",
+  );
+  const { art, shadow } = face;
   return (
     <div
       className={className ? `pack-img pack-face ${className}` : "pack-img pack-face"}
       style={style}
       aria-hidden="true"
-      data-face={token ? "token" : "plain"}
     >
       {/* biome-ignore lint/performance/noImgElement: static pack art, sized by its container */}
       <img
         src={art}
-        srcSet={
-          art.startsWith("/packs/")
-            ? `${art.replace("/packs/", "/packs/small/")} 300w, ${art} 600w`
-            : undefined
-        }
+        srcSet={`${art.replace("/packs/", "/packs/small/")} 300w, ${art} 600w`}
         sizes={sizes ?? "(max-width: 600px) 58vw, 300px"}
         width={PACK_W}
         height={PACK_H}
@@ -131,28 +119,14 @@ export function PackFace({
         fetchPriority={priority}
         alt=""
         draggable={false}
-        onError={token ? () => setFailedSeal(logo) : onError}
+        onError={onError}
       />
       <svg
         viewBox={`0 0 ${PACK_W} ${PACK_H}`}
         aria-hidden="true"
         style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}
       >
-        {token && logo ? (
-          <TokenMarks face={token} logo={logo} onError={() => setFailedSeal(logo)} />
-        ) : (
-          <>
-            <path
-              fill={ink}
-              fillRule="evenodd"
-              d={sealPath ?? SEAL_KNOCKOUT}
-              transform={`translate(${seal.x} ${seal.y}) scale(${seal.scale})`}
-            />
-            {packLettering(price, category).map((line) => (
-              <FaceLine key={line.text} line={line} ink={ink} />
-            ))}
-          </>
-        )}
+        <PackMarks face={face} onError={() => setFailedSeal(sealImage)} />
       </svg>
     </div>
   );
@@ -166,7 +140,7 @@ function FaceLine({ line, ink }: { line: PackLine; ink: string }) {
       textAnchor="middle"
       fill={ink}
       fillOpacity={line.opacity}
-      className={line.font === "serif" ? "pack-face-serif" : "pack-face-sans"}
+      className="pack-face-sans"
       style={{ fontSize: line.size, fontWeight: line.weight, letterSpacing: line.tracking }}
     >
       {line.text}
@@ -174,31 +148,60 @@ function FaceLine({ line, ink }: { line: PackLine; ink: string }) {
   );
 }
 
-/** The token's logo cut round in the Pouch's disc, its name, the Pack type's plate and the price. */
-function TokenMarks({ face, logo, onError }: { face: TokenFace; logo: string; onError: () => void }) {
+function PackMarks({ face, onError }: { face: PouchFace; onError: () => void }) {
   const id = useId();
   const { cx, cy, r } = TOKEN_DISC;
-  const { plate } = face;
+  const { plate, mark } = face;
   const scale = plate.icon.size / ICON_VIEW;
   return (
     <>
-      <defs>
-        <clipPath id={`${id}-cut`}>
-          <circle cx={cx} cy={cy} r={r} />
-        </clipPath>
-      </defs>
-      <image
-        key={logo}
-        href={logo}
-        x={cx - r}
-        y={cy - r}
-        width={2 * r}
-        height={2 * r}
-        preserveAspectRatio="xMidYMid slice"
-        clipPath={`url(#${id}-cut)`}
-        onError={onError}
-      />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={TOKEN_RIM.colour} strokeWidth={TOKEN_RIM.width} />
+      {mark.kind === "logo" ? (
+        <>
+          <defs>
+            <clipPath id={`${id}-cut`}>
+              <circle cx={cx} cy={cy} r={r} />
+            </clipPath>
+          </defs>
+          <image
+            key={mark.src}
+            href={mark.src}
+            x={cx - r}
+            y={cy - r}
+            width={2 * r}
+            height={2 * r}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${id}-cut)`}
+            onError={onError}
+          />
+        </>
+      ) : (
+        mark.kind === "seal" && (
+          <>
+            <circle cx={cx} cy={cy} r={r} fill={DISC_SEAL.ink} />
+            <path
+              fill={DISC_SEAL.brass}
+              fillRule="evenodd"
+              d={mark.path}
+              transform={`translate(${DISC_SEAL.x} ${DISC_SEAL.y}) scale(${DISC_SEAL.scale})`}
+            />
+          </>
+        )
+      )}
+      {mark.kind === "kasor" && (
+        <g transform={`translate(${KASOR_SEAL.x} ${KASOR_SEAL.y}) scale(${KASOR_SEAL.scale})`}>
+          <path
+            d={KASOR_SEAL.edge}
+            fill={KASOR_SEAL.brass}
+            stroke={TOKEN_RIM.colour}
+            strokeWidth={KASOR_SEAL.rim}
+            strokeLinejoin="round"
+          />
+          <path d={KASOR_SEAL.k} fill={KASOR_SEAL.ink} />
+        </g>
+      )}
+      {(mark.kind === "logo" || mark.kind === "seal") && (
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke={TOKEN_RIM.colour} strokeWidth={TOKEN_RIM.width} />
+      )}
       {face.name && <FaceLine line={face.name} ink={face.ink} />}
       <rect
         x={plate.cx - plate.w / 2}

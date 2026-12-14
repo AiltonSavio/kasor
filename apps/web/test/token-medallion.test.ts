@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { drawLogoDisc, drawTokenMarks } from "@/lib/packFace";
-import { TOKEN_DISC, tokenFace } from "@/lib/tokenFace";
-import { MEDALLION } from "@/lib/tokenMedallion";
+import { drawLogoDisc, drawPackMarks } from "@/lib/packFace";
+import { KASOR_SEAL, pouchFace, TOKEN_DISC } from "@/lib/pouchFace";
+import { SEAL_EDGE, SEAL_K, SEAL_VIEW } from "@/lib/seal";
+import { MEDALLION, NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 
 it("cuts a logo round on the foil well, its middle square filling the disc at any size or place", () => {
   const calls: { name: string; args: unknown[] }[] = [];
@@ -76,13 +77,13 @@ function recordingCanvas() {
   });
   return { ctx, calls };
 }
-const fonts = { serif: "serif", sans: "sans-serif" };
+const family = "sans-serif";
 
 it("draws the opening scene's token Pack as the page does: logo in the disc, rim, plate, the Pack type", () => {
   const { ctx, calls } = recordingCanvas();
-  const face = tokenFace({ price: 250, category: "One Piece", name: "Bonk" });
+  const face = pouchFace({ price: 250, category: "One Piece", sealName: "Bonk", sealImage: "logo" });
   const logo = { naturalWidth: 200, naturalHeight: 200 } as HTMLImageElement;
-  drawTokenMarks(ctx, face, logo, fonts, 1);
+  drawPackMarks(ctx, face, logo, family, 1);
   const { cx, cy, r } = TOKEN_DISC;
   expect(calls.find((c) => c.name === "drawImage")?.args).toEqual([
     logo,
@@ -114,9 +115,51 @@ it("draws the opening scene's token Pack as the page does: logo in the disc, rim
 
 it("leaves the disc as the Pouch draws it when the logo's host lets no canvas read it", () => {
   const { ctx, calls } = recordingCanvas();
-  drawTokenMarks(ctx, tokenFace({ price: 25, category: "Pokémon", name: "Bonk" }), undefined, fonts, 1);
+  drawPackMarks(
+    ctx,
+    pouchFace({ price: 25, category: "Pokémon", sealName: "Bonk", sealImage: "logo" }, "unreadable"),
+    undefined,
+    family,
+    1,
+  );
   const names = calls.map((c) => c.name);
   expect(names).not.toContain("drawImage");
   expect(names).not.toContain("arc");
   expect(calls.find((c) => c.name === "fillText")?.args[0]).toBe("POKÉMON");
+});
+
+it("prints the neutral seal over the ink disc, under the rim", () => {
+  const { ctx, calls } = recordingCanvas();
+  drawPackMarks(
+    ctx,
+    pouchFace({ price: 25, sealPath: NEUTRAL_SEAL, sealName: "Bonk" }),
+    undefined,
+    family,
+    1,
+  );
+  const { cx, cy, r } = TOKEN_DISC;
+  expect(calls.filter((c) => c.name === "arc").map((c) => c.args.slice(0, 3))).toEqual([
+    [cx, cy, r],
+    [cx, cy, r],
+  ]);
+  expect(calls).toContainEqual({ name: "translate", args: [cx - r, cy - r] });
+  expect(calls).toContainEqual({ name: "scale", args: [(2 * r) / SEAL_VIEW, (2 * r) / SEAL_VIEW] });
+  const seal = calls.findIndex((c) => c.name === "fill" && c.args[1] === "evenodd");
+  expect(calls[seal]?.args[0]).toMatchObject({ d: NEUTRAL_SEAL });
+  expect(calls.findIndex((c) => c.name === "stroke")).toBeGreaterThan(seal);
+});
+
+it("prints Kasor's scalloped seal as the disc of a Pack with no token: no round disc, the rim on its edge", () => {
+  const { ctx, calls } = recordingCanvas();
+  drawPackMarks(ctx, pouchFace({ price: 25 }), undefined, family, 1);
+  expect(calls.filter((c) => c.name === "arc")).toHaveLength(0);
+  expect(calls).toContainEqual({ name: "translate", args: [KASOR_SEAL.x, KASOR_SEAL.y] });
+  const drawn = calls
+    .filter((c) => c.name === "fill" || c.name === "stroke")
+    .map((c) => [c.name, (c.args[0] as { d?: string } | undefined)?.d]);
+  expect(drawn.slice(0, 3)).toEqual([
+    ["fill", SEAL_EDGE],
+    ["stroke", SEAL_EDGE],
+    ["fill", SEAL_K],
+  ]);
 });

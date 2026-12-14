@@ -42,14 +42,13 @@ import { WhatsInside } from "../WhatsInside";
 import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
 import { ShareToken } from "./TokenPacksView";
 import { useHeldElsewhere } from "./useHeldElsewhere";
-import { usePouch } from "./usePouch";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
 
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
-  const seal = tokenSeal(read.data?.image, read.data?.symbol);
+
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
   // A creator's saved colour wins; it is known with the design, so only a page without one waits on its logo.
@@ -119,9 +118,7 @@ export function MintStore({ mint }: { mint: string }) {
               <Shelf
                 key={`${page?.id}.${page?.revision}`}
                 page={page}
-                sealPath={seal.path}
-                sealImage={seal.image}
-                sealName={seal.name}
+                seal={tokenSeal(read.data?.image, read.data?.symbol, page?.draft)}
                 packs={packs}
                 mint={mint}
               />
@@ -292,17 +289,13 @@ function TokenUnavailable({
 function Shelf({
   mint,
   packs,
-  sealPath,
-  sealImage,
-  sealName,
+  seal,
   page,
 }: {
   page?: Published;
   mint: string;
   packs: Pack[];
-  sealPath: string;
-  sealImage?: string;
-  sealName?: string;
+  seal: ReturnType<typeof tokenSeal>;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -318,7 +311,6 @@ function Shelf({
   const pack = shown[index];
   const source = params.get("source") === "button" ? "button" : undefined;
   const draft = page?.draft;
-  const face = usePouch(pack, draft);
   const layout = draft?.layout ?? "Default";
   // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
   const screen = details ? "&details=1" : "";
@@ -335,12 +327,7 @@ function Shelf({
         router.push(cardCheckoutPath(card, id));
       },
       from: pressedPack,
-      art: {
-        sealPath: draft ? undefined : sealPath,
-        sealImage: draft ? undefined : sealImage,
-        sealName: draft ? undefined : sealName,
-        pouchArt: face,
-      },
+      art: seal,
     },
   });
   /** The shelf's address; its checkout rides along, so a reload resumes it. */
@@ -415,19 +402,11 @@ function Shelf({
         sheet={checkout.tokenPaySheet}
         art={
           page && layout !== "Default" ? (
-            <DesignedPack pack={pack} page={page} art={face} />
+            <DesignedPack pack={pack} page={page} seal={seal} />
           ) : (
             <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
               <div className="pack-page-art">
-                <PackArt
-                  pack={pack}
-                  src={face}
-                  sealPath={draft ? undefined : sealPath}
-                  sealImage={draft ? undefined : sealImage}
-                  sealName={draft ? undefined : sealName}
-                  priority="high"
-                  accent={accentFor(pack.price)}
-                />
+                <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
               </div>
             </VaultStage>
           )
@@ -470,6 +449,7 @@ function Shelf({
         <>
           {draft && layout !== "Default" && (
             <PackChoices
+              seal={seal}
               layout={layout}
               packs={shown}
               chosen={pack.code}
@@ -486,13 +466,10 @@ function Shelf({
             }
           >
             {page && layout !== "Default" ? (
-              <DesignedPack pack={pack} page={page} art={face} />
+              <DesignedPack pack={pack} page={page} seal={seal} />
             ) : (
               <PackCarousel
-                face={face}
-                sealPath={draft ? undefined : sealPath}
-                sealImage={draft ? undefined : sealImage}
-                sealName={draft ? undefined : sealName}
+                {...seal}
                 key={shown.map((p) => p.code).join(",")}
                 packs={shown}
                 index={index}
@@ -523,9 +500,7 @@ function Shelf({
           catalogue={packs}
           chip={chip}
           price={price}
-          sealPath={draft ? undefined : sealPath}
-          sealImage={draft ? undefined : sealImage}
-          sealName={draft ? undefined : sealName}
+          {...seal}
           onFilter={(to) => {
             setChip(to.chip);
             setPrice(to.price);

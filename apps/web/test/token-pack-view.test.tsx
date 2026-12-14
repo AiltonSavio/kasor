@@ -274,3 +274,9 @@ describe("finding a token", () => {
     expect(t).toContain('CoinGecko finds no token named "bonk".');
   });
 });
+
+it("prints the report token's ticker and logo on the Pack carousel", () => {
+  const html = packs({ ...REPORT, token: { ...REPORT.token, image: "/frog.png" } });
+  expect(html).toMatch(/<image[^>]*href="\/frog.png"/);
+  expect(html).toContain(">FROG</text>");
+});

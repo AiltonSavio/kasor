@@ -1,16 +1,37 @@
+import { PRODUCT_NAME } from "./brand";
 import { ICON_IDS } from "./categoryIcon";
-import { SCENE_CATEGORIES } from "./packArt";
-import { PACK_W, type PackLine } from "./packBox";
 import { CATEGORIES, formatPrice, MIXED } from "./packs";
 import { pouchPriceFor } from "./pouches";
+import { SEAL_COLOURS, SEAL_EDGE, SEAL_K, SEAL_VIEW } from "./seal";
 
-/**
- * A token Pack's face: the token's name small at the top, its logo in the Pouch's disc, the Pack type on a plate
- * and the price under it. The Pouch's drawing says the Pack type and its colour says the price. The page's SVG and
- * the opening scene's canvas both draw from here.
- */
+/** The box every Pack face is drawn in, and one line of its lettering. */
+export const PACK_W = 600;
+export const PACK_H = 1000;
 
-/** The disc every token Pouch is drawn with, in the Pack's 600 x 1000 box. */
+export type PackLine = {
+  text: string;
+  y: number;
+  size: number;
+  weight: number;
+  tracking: number;
+  opacity: number;
+};
+
+export const SCENE_CATEGORIES: readonly string[] = [
+  "pokemon",
+  "onepiece",
+  "baseball",
+  "football",
+  "basketball",
+  "riftbound",
+  "mixed",
+  "soccer",
+  "sports",
+  "lorcana",
+  "dragonball",
+  "anime",
+];
+
 export const TOKEN_DISC = { cx: PACK_W / 2, cy: 497, r: 131 } as const;
 
 /** The rim drawn over the logo's cut edge. */
@@ -19,7 +40,7 @@ export const TOKEN_RIM = { colour: "rgb(255 255 255 / 0.9)", width: 5 } as const
 const typeOf = (category?: string) =>
   [...CATEGORIES, MIXED].find((c) => c.label === category || c.id === category) ?? MIXED;
 
-export function tokenPackArt(price: number, category?: string): string {
+export function pouchArtUrl(price: number, category?: string): string {
   const { id } = typeOf(category);
   return `/packs/token/${SCENE_CATEGORIES.includes(id) ? id : MIXED.id}-${pouchPriceFor(price)}.webp`;
 }
@@ -51,10 +72,10 @@ function nameLine(name?: string): PackLine | undefined {
   const size = Math.max(NAME.least, Math.min(NAME.size, Math.floor(NAME.maxW / widthAt(full.length, 1))));
   const fits = Math.floor(NAME.maxW / widthAt(1, size));
   const text = full.length > fits ? `${full.slice(0, fits - 1).trimEnd()}…` : full;
-  return { text, y: NAME.y, size, font: "sans", weight: 600, tracking: size * NAME.tracking, opacity: 0.94 };
+  return { text, y: NAME.y, size, weight: 600, tracking: size * NAME.tracking, opacity: 0.94 };
 }
 
-export type TokenPlate = {
+export type PackPlate = {
   text: string;
   cx: number;
   cy: number;
@@ -72,7 +93,7 @@ export type TokenPlate = {
   icon: { id: string; x: number; y: number; size: number };
 };
 
-function plateOf(category: string | undefined, ink: string): TokenPlate {
+function plateOf(category: string | undefined, ink: string): PackPlate {
   const type = typeOf(category);
   const text = (type === MIXED && category && category !== MIXED.label ? category : type.label).toUpperCase();
   const fixed = 2 * PLATE.pad + PLATE.icon + PLATE.gap;
@@ -104,28 +125,68 @@ function plateOf(category: string | undefined, ink: string): TokenPlate {
   };
 }
 
-export type TokenFace = {
+export type PackMark = { sealImage?: string; sealName?: string; sealPath?: string };
+export type FaceOptions = PackMark & { price: number; category?: string };
+export type LogoState = "ready" | "failed" | "unreadable";
+type Mark =
+  | { kind: "logo"; src: string }
+  | { kind: "empty" }
+  | { kind: "seal"; path: string }
+  | { kind: "kasor" };
+
+export const DISC_SEAL = {
+  x: TOKEN_DISC.cx - TOKEN_DISC.r,
+  y: TOKEN_DISC.cy - TOKEN_DISC.r,
+  scale: (2 * TOKEN_DISC.r) / SEAL_VIEW,
+  ink: SEAL_COLOURS.ink,
+  brass: SEAL_COLOURS.paleBrass,
+};
+
+const KASOR_SIZE = 285;
+
+/** Kasor's own seal: its scalloped edge stands in the disc's place, reaching a little past it, with the rim on the edge. */
+export const KASOR_SEAL = {
+  x: TOKEN_DISC.cx - KASOR_SIZE / 2,
+  y: TOKEN_DISC.cy - KASOR_SIZE / 2,
+  scale: KASOR_SIZE / SEAL_VIEW,
+  edge: SEAL_EDGE,
+  k: SEAL_K,
+  brass: SEAL_COLOURS.brass,
+  ink: SEAL_COLOURS.ink,
+  rim: (TOKEN_RIM.width * SEAL_VIEW) / KASOR_SIZE,
+};
+
+function markFor({ sealImage, sealPath }: PackMark, state: LogoState): Mark {
+  if (sealImage && state === "ready") return { kind: "logo", src: sealImage };
+  if (sealImage && state === "unreadable") return { kind: "empty" };
+  return sealPath ? { kind: "seal", path: sealPath } : { kind: "kasor" };
+}
+
+export type PouchFace = {
+  mark: Mark;
   art: string;
   ink: string;
   shadow: string;
   name?: PackLine;
-  plate: TokenPlate;
+  plate: PackPlate;
   price: PackLine;
 };
 
-export function tokenFace(pack: { price: number; category?: string; name?: string }): TokenFace {
+export function pouchFace(pack: FaceOptions, state: LogoState = "ready"): PouchFace {
   const { ink, shadow, deep } = INKS[pouchPriceFor(pack.price)] as (typeof INKS)[number];
   return {
-    art: tokenPackArt(pack.price, pack.category),
+    art: pouchArtUrl(pack.price, pack.category),
     ink,
     shadow,
-    name: nameLine(pack.name),
+    mark: markFor(pack, state),
+    name: nameLine(
+      pack.sealImage || pack.sealPath || pack.sealName !== undefined ? pack.sealName : PRODUCT_NAME,
+    ),
     plate: plateOf(pack.category, deep),
     price: {
       text: `${formatPrice(pack.price)} PACK`,
       y: PRICE.y,
       size: PRICE.size,
-      font: "sans",
       weight: 700,
       tracking: PRICE.size * PRICE.tracking,
       opacity: 1,

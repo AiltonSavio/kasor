@@ -2,7 +2,6 @@
 
 import { notFound } from "next/navigation";
 import { PackFace } from "@/components/PackArt";
-import { pouchFor } from "@/lib/pouches";
 import { tokenSeal } from "@/lib/tokenMedallion";
 
 /** A token's mark with a square, a round and a transparent logo on a pale, a gold and a dark Pack. */
@@ -25,14 +24,7 @@ function Row({ logo }: { logo: (typeof TOKEN_LOGOS)[number] }) {
       {/* biome-ignore lint/performance/noImgElement: a fixture logo as the page header shows it */}
       <img src={src} width={36} height={36} alt={logo} style={{ borderRadius: "50%" }} />
       {PRICES.map((price) => (
-        <PackFace
-          key={price}
-          src={pouchFor(price).src}
-          price={price}
-          sealPath={seal.path}
-          sealImage={seal.image}
-          sealName={seal.name}
-        />
+        <PackFace key={price} price={price} {...seal} />
       ))}
     </section>
   );

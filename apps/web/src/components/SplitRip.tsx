@@ -60,7 +60,6 @@ export function SplitRip({
   return (
     <Rip3D
       price={pack.price}
-      name={pack.name}
       category={pack.category.label}
       accent={accentFor(pack.price)}
       card={ripCard}

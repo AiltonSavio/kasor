@@ -1,4 +1,4 @@
-import type { Finish } from "@/app/token-pack/preview/theme";
+type Finish = "Foil" | "Poster" | "Classic";
 export const layouts = ["Default", "Gallery", "Compare", "Showcase"] as const;
 export type Layout = (typeof layouts)[number];
 export type CreatorActions = { split: boolean; borrow: boolean; ripAgain: boolean };

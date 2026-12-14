@@ -1,11 +1,12 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { decorate, groundFor, imageAt, logoColor, paletteFor } from "@/app/token-pack/preview/theme";
+import { type ReactNode, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import type { TokenAppearance } from "@/lib/data/appearance";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { Button } from "../Button";
+import { PackFace } from "../PackArt";
 
 import "./creator-entry.css";
 
@@ -27,9 +28,6 @@ export type CreatorEntryProps = {
   /** The wallet's saved pages: under the proof rule. */
   children?: ReactNode;
 };
-
-/** The pouch art the entry draws its example on. */
-const POUCH = "/packs/pack-75.webp";
 
 /** What the entry shows for the mint in its field, from the token details read for it. A found token stays found. */
 export function mintLookup(
@@ -175,42 +173,14 @@ export function TokenMark({ token }: { token: TokenAppearance }) {
   );
 }
 
-/** A made-up token, in the studio's teal, for the pouch before a token is found. */
-const SAMPLE = { color: "#28b8bf", mark: "/creator/sample-mark.png", title: "Sample" };
-
-/** The pouch on the vault stage, in the colour and mark the studio starts from: the found token's, else the sample's. */
 function CreatorPouch({ lookup }: { lookup: MintLookup }) {
-  const token = lookup.state === "found" ? lookup.token : undefined;
-  const mint = token ? lookup.mint : undefined;
-  const image = token?.image;
-  const title = token ? token.name || token.symbol || "" : SAMPLE.title;
-  const key = `${mint} ${image} ${title}`;
-  const [face, setFace] = useState<{ key: string; src?: string }>();
-  useEffect(() => {
-    let active = true;
-    const design = async (): Promise<{ color: string; mark?: string }> => {
-      if (!mint) return SAMPLE;
-      if (!image) return { color: paletteFor(mint) };
-      return { color: logoColor(await imageAt(image)) ?? paletteFor(mint), mark: image };
-    };
-    const asked = `${mint} ${image} ${title}`;
-    design()
-      .then(({ color, mark }) =>
-        decorate(POUCH, { color, ground: groundFor(color), title, mark, wrapper: "", finish: "Foil" }),
-      )
-      .then(
-        (src) => active && setFace({ key: asked, src }),
-        () => active && setFace({ key: asked }),
-      );
-    return () => {
-      active = false;
-    };
-  }, [mint, image, title]);
-  const painted = face?.key === key;
+  const seal =
+    lookup.state === "found"
+      ? tokenSeal(lookup.token.image, lookup.token.symbol)
+      : tokenSeal("/creator/sample-mark.png", "Sample");
   return (
-    <div className="creator-stage" aria-hidden="true" data-ready={painted ? "" : undefined}>
-      {/* biome-ignore lint/performance/noImgElement: bundled pouch art or the canvas it is drawn into */}
-      <img src={(painted && face.src) || POUCH} alt="" width={600} height={1000} />
+    <div className="creator-stage" aria-hidden="true" data-ready="">
+      <PackFace price={75} category="Mixed" {...seal} />
     </div>
   );
 }
