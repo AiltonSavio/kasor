@@ -21,6 +21,9 @@ export type GuideFigure =
 
 export type GuideStep = { title: string; line?: string; detail?: string; figure: GuideFigure };
 
+/** The torn Pack of a figure: the $25 Pouch's green or the $50 Pouch's gold, the two prices the guide rips. */
+export const tornPackArt = (price: number) => `/guide/pack-torn-${price === 25 ? 25 : 50}.webp`;
+
 const PACK_PRICE = 50;
 const BUYBACK = 51_000_000n;
 const BORROWED = 30_000_000n;

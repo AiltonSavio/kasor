@@ -1,4 +1,5 @@
 import type { StoryId } from "./guideState";
+import { tornPackArt } from "./guideSteps";
 import { storySteps } from "./guideStories";
 import type { Hidden } from "./hidden";
 import { borrowUseWords } from "./offers";
@@ -16,13 +17,13 @@ const SLAB = SAMPLE_CARD.imageUrl;
 /** How it works' overview, in its order: each story's row title, the art drawn beside it, and what must be offered. */
 const ROWS: { story: StoryId; title: string; art: string[]; needs?: keyof GuideOffers }[] = [
   { story: "token", title: "Packs for your token", art: ["/guide/stories/token-1.webp"] },
-  { story: "rip", title: "Rip a pack, get a graded Card", art: ["/guide/pack-torn.webp", SLAB] },
+  { story: "rip", title: "Rip a pack, get a graded Card", art: [tornPackArt(50), SLAB] },
   { story: "split", title: "Split a pack with others", art: ["/guide/stories/split-1.webp"], needs: "split" },
   { story: "borrow", title: "Borrow against a Card", art: [SLAB, "/guide/seal.webp"], needs: "borrow" },
   {
     story: "rip-again",
     title: "Rip again with a Card",
-    art: [SLAB, "/guide/pack-torn.webp"],
+    art: [SLAB, tornPackArt(25)],
     needs: "ripAgain",
   },
 ];

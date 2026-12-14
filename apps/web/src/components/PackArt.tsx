@@ -148,7 +148,8 @@ function FaceLine({ line, ink }: { line: PackLine; ink: string }) {
   );
 }
 
-function PackMarks({ face, onError }: { face: PouchFace; onError: () => void }) {
+/** The Pouch's marks in the Pack's box, for an svg laid over its art. */
+export function PackMarks({ face, onError }: { face: PouchFace; onError?: () => void }) {
   const id = useId();
   const { cx, cy, r } = TOKEN_DISC;
   const { plate, mark } = face;
