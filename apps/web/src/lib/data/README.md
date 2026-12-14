@@ -39,6 +39,23 @@ screen that needs fresher than the table passes its own `staleTime` beside the r
 staleTime: 0 })`. A held answer is shown at once and refreshed behind it once it is older than that; a failed refresh
 keeps the held answer. Polling is always a `refetchInterval`, never a timer of the screen's own.
 
+## Coming back to the tab
+
+What a screen drew stays drawn while its reads are asked again; only what changed is drawn again. A tab return (and a
+window's focus, `DataProvider`) asks again every read on screen older than its lifetime.
+
+- The cache keeps the last answer while a read is asked again, and also the last refusal of a read that has no answer
+  (`keepRefusalsWhileAskedAgain` in `client.ts`; TanStack Query alone puts such a read back to pending). A read is
+  pending only until its first answer or refusal.
+- So a screen draws its skeleton or "Reading…" only while a read `isPending`, never because it `isFetching` or
+  `isStale`. An answer older than its lifetime stays drawn until the new one lands.
+- A read that could not be answered (no network, a time limit, a 5xx) throws; it never answers "nothing". An empty
+  answer replaces what is drawn, a failure does not. Only a real "there is none" (a 404) answers `null`.
+- That is safe because no action decides from what is drawn: what it signs or quotes it reads fresh (below).
+- `scripts/check-tab-return.mjs` holds the rule in a browser: every screen in `scripts/tab-return-screens.mjs` comes back
+  three times with slow reads and fails if a skeleton shows or something drawn leaves. A new page goes in that list, or
+  in its `NOT_RETURNED_TO` with the reason; `test/tab-return-screens.test.ts` fails until it does.
+
 ## How an action marks what it changed
 
 - After the Player's own action, every read of the wallet, and the Cards' own reads and offers, are refreshed at once:

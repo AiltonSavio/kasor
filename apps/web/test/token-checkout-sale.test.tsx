@@ -5,6 +5,7 @@ import { TokenCheckout } from "@/components/tokens/TokenCheckout";
 import { checkoutSecrets, checkoutSellFor } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
 import { NETWORKS } from "@/lib/config";
+import { cardInfoRead } from "@/lib/data/cards";
 import { soldRecord } from "@/lib/history";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
@@ -43,7 +44,13 @@ vi.mock("@/components/TokenPaySheet", () => ({ useTokenPay: () => ({}) }));
 vi.mock("@/components/WalletContext", () => ({
   useWallet: () => ({ wallet: ana }),
 }));
-vi.mock("@/lib/cardInfo", () => ({ fetchCardInfo: async () => ({ ...card, owner }) }));
+let ownershipDown = false;
+vi.mock("@/lib/cardInfo", () => ({
+  fetchCardInfo: async () => {
+    if (ownershipDown) throw new TypeError("Failed to fetch");
+    return { ...card, owner };
+  },
+}));
 vi.mock("@/lib/chain", async (original) => ({
   ...(await original<typeof import("@/lib/chain")>()),
   usdcBalance: async () => 0n,
@@ -75,6 +82,7 @@ beforeEach(() => {
   sends = 0;
   connected = true;
   loseAcknowledgement = false;
+  ownershipDown = false;
   sign.mockClear();
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url.includes("/deposit-token?"))
@@ -156,6 +164,28 @@ it("explains an unsuccessful sale and waits for proof Ana still owns the Card be
   expect(host.textContent).toContain("still in your wallet");
   expect(sell()).toBeDefined();
   expect(sign).not.toHaveBeenCalled();
+});
+
+it("does not take ownership from before this visit when this visit cannot read it", async () => {
+  ownershipDown = true;
+  await act(async () => {
+    root = createRoot(host);
+    // A copy from the last visit, restored or preloaded, says the Card was in Ana's wallet.
+    root.client.setQueryData(cardInfoRead(card.address, wallet).queryKey, {
+      standard: "core",
+      borrowable: true,
+      address: card.address,
+      name: card.name,
+      imageUrl: undefined,
+      owner: wallet,
+    });
+    root.render(<TokenCheckout mint={NETWORKS.mainnet.usdcMint} code={pack.code} />);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  });
+  expect(sell()).toBeUndefined();
+  expect(host.textContent).toContain("Checking Card ownership");
 });
 
 it("keeps the payment receipt and current Buyback Price after Keep without selling", async () => {

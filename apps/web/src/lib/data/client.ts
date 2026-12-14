@@ -1,4 +1,4 @@
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import { type Query, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
 
 /**
  * How long a screen may show a held answer before it asks again, and how often a polled read is asked. `packs`,
@@ -75,9 +75,29 @@ export const SHOWN_FOR = {
   tokenFind: 60_000,
 } as const;
 
+/**
+ * A read asked again draws from its last answer. TanStack Query keeps an answer while it asks again, but a read that was
+ * refused with nothing to show goes back to "pending" (no error, no data) for as long as it is asked, and a screen draws
+ * pending as its skeleton: on every tab return, retry or poll. The cache keeps the refusal on such a read until the next
+ * answer or refusal replaces it.
+ */
+function keepRefusalsWhileAskedAgain(cache: QueryCache) {
+  const refusals = new WeakMap<Query, unknown>();
+  cache.subscribe((event) => {
+    if (event.type !== "updated") return;
+    const { query, action } = event;
+    if (action.type === "error") refusals.set(query, action.error);
+    else if (action.type === "setState" && query.state.status !== "error") refusals.delete(query);
+    else if (action.type === "fetch" && query.state.status === "pending" && refusals.has(query))
+      query.setState({ status: "error", error: refusals.get(query) });
+  });
+  return cache;
+}
+
 /** One client per page in the browser, one per request on the server. */
 export function newDataClient() {
   return new QueryClient({
+    queryCache: keepRefusalsWhileAskedAgain(new QueryCache()),
     defaultOptions: {
       queries: {
         // A read that should retry does so in its own function; a failed refresh keeps the held answer.

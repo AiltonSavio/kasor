@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { hexToRgb } from "@/lib/carousel";
 import { NETWORK, NETWORKS } from "@/lib/config";
@@ -44,12 +44,6 @@ import "./mint-store.css";
 
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
-  // A read that failed with nothing to show is asked again when the tab comes back, and is "pending" meanwhile:
-  // the refusal stays on screen until an answer replaces it, so the page never falls back to its skeleton.
-  const refused = useRef<{ mint: string; error: unknown }>(undefined);
-  if (read.data || refused.current?.mint !== mint) refused.current = undefined;
-  if (read.error) refused.current = { mint, error: read.error };
-  const problem = read.error ?? (read.data ? undefined : refused.current?.error);
   const catalogue = usePackList(undefined, { live: true });
   const seal = tokenSeal(read.data?.image);
   const design = usePublicPage(mint);
@@ -65,8 +59,13 @@ export function MintStore({ mint }: { mint: string }) {
     <div className="page mint-store">
       <SiteHeader />
       <main className="tk-stage">
-        {problem && (!read.data || !canRetryTokenRead(problem)) ? (
-          <TokenReadProblem mint={mint} error={problem} onRetry={() => void read.refetch()} />
+        {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
+          <TokenReadProblem
+            mint={mint}
+            error={read.error}
+            checking={read.isFetching}
+            onRetry={() => void read.refetch()}
+          />
         ) : !read.data || (design.isPending && design.errorUpdateCount === 0) ? (
           <TokenPacksSkeleton label="Reading token" header pack={onePack} />
         ) : (

@@ -128,7 +128,13 @@ export function useComparison(mint: string, code: string, price: number, aboveUs
   const query = useQuery(comparisonRead(mint, code, price, aboveUsdc));
   return {
     ...query,
-    data: query.data && currentComparison(query.data, price, Date.now(), aboveUsdc) ? query.data : undefined,
+    // An expired comparison, timed on screen, stays drawn while it is asked again; one for another price never does.
+    data:
+      query.data &&
+      (currentComparison(query.data, price, Date.now(), aboveUsdc) ||
+        (query.isFetching && currentComparison(query.data, price, query.data.at, aboveUsdc)))
+        ? query.data
+        : undefined,
   };
 }
 

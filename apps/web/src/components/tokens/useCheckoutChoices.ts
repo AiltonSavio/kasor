@@ -136,7 +136,10 @@ export function useCheckoutChoices({
     staleTime: 0,
     refetchInterval: (q) => (q.state.data?.owner && !q.state.error ? false : SHOWN_FOR.checkoutSettling),
   });
-  const owner = ownership.isFetching || ownership.isError ? undefined : ownership.data?.owner;
+  // Only an answer read since this screen opened, never a saved or preloaded copy. It stays drawn while it is asked
+  // again (a tab return), and Sell reads ownership again before it signs.
+  const [openedAt] = useState(Date.now);
+  const owner = ownership.dataUpdatedAt > openedAt ? ownership.data?.owner : undefined;
   const held = deciding && owner === session.wallet;
   const previous = id && checkoutSaleAttempts.of(id);
   const saleNotice =

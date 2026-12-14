@@ -33,7 +33,7 @@ export type JourneyInput = {
   session: PublicSessionView | undefined;
   /** This device holds the session's secret: only it may sell, keep or swap. */
   holdsSecret: boolean;
-  /** A fresh ownership read confirmed the revealed Card is still in the checkout wallet. */
+  /** This visit's ownership read found the revealed Card in the checkout wallet (Sell reads it again before signing). */
   cardHeld?: boolean;
   /** Sales are swapped on this network (mainnet). */
   swapsLive: boolean;
