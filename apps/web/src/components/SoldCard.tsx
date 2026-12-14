@@ -1,0 +1,137 @@
+"use client";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { displayName, titleSize } from "@/lib/cardName";
+import { type SoldSale, soldWords } from "@/lib/checkout/soldSale";
+import { NETWORK } from "@/lib/config";
+import { cardDataRead } from "@/lib/data/cards";
+import { explorerTxUrl } from "@/lib/explorer";
+import { formatCents, usdc } from "@/lib/money";
+import { HOME, tokenPath } from "@/lib/routes";
+import { BackToCards } from "./BackToCards";
+import { Button } from "./Button";
+import { GlowSlab } from "./GlowSlab";
+import { SwapPanel, type SwapStep } from "./tokens/CardCheckout";
+
+type Token = { mint: string; symbol: string; image?: string };
+
+/**
+ * A sold Card's screen: the Card's own stage marked sold, the token page it was bought on, what she received, and one
+ * next step (rip another Pack there). A swap still to approve stands in for the next step until she decides.
+ */
+export function SoldCard({
+  card,
+  name,
+  imageUrl,
+  sale,
+  received,
+  signature,
+  token: shown,
+  swap,
+  children,
+}: {
+  card: string;
+  name: string;
+  imageUrl?: string;
+  /** Sold through its token checkout: what she got. */
+  sale?: SoldSale;
+  /** Any other sale: the USDC it paid, when read. */
+  received?: bigint;
+  signature?: string;
+  /** The token page it was bought on, with its mark, when read. */
+  token?: Token;
+  swap?: SwapStep;
+  children?: React.ReactNode;
+}) {
+  const details = useQuery(cardDataRead(card)).data ?? undefined;
+  const title = displayName(name, details?.fullName);
+  const grade = details?.facts.find((f) => f.label === "Grade")?.value;
+  const token: Token | undefined = shown ?? sale?.token;
+  const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
+  const words = sale ? soldWords(sale) : received !== undefined ? { headline: usdc(received) } : undefined;
+  const saleLink = explorerTxUrl(sale?.saleSignature ?? signature ?? "", network);
+  const swapLink = sale?.got.kind === "token" ? explorerTxUrl(sale.got.signature, network) : undefined;
+  const swapOn = swap && sale?.got.kind === "swap-offered";
+
+  return (
+    <main className="card-page inspection owned-page sold-page">
+      <div className="card-page-grid">
+        <div className="owned-side">
+          <div className="card-page-slab treasury" data-card={card}>
+            <BackToCards />
+            <div className="sold-stage">
+              <GlowSlab
+                card={card}
+                url={imageUrl}
+                name={title}
+                ribbonFrom={token ? { destination: token.mint } : { card }}
+              />
+              <span className="sold-seal" aria-hidden="true">
+                Sold
+              </span>
+            </div>
+          </div>
+          <div className="owned-head">
+            <h1 tabIndex={-1} className={`card-title title-${titleSize(title)}`} title={title}>
+              {title}
+            </h1>
+            {grade ? <p className="owned-grade">{grade}</p> : null}
+          </div>
+        </div>
+
+        <div className="card-page-body owned-body">
+          {token ? (
+            <Link className="owned-origin" href={tokenPath(token.mint)}>
+              {token.image ? (
+                // biome-ignore lint/performance/noImgElement: a CoinGecko picture from an allowed host, shown small
+                <img className="owned-origin-mark" src={token.image} alt="" width={32} height={32} />
+              ) : (
+                <span className="owned-origin-mark" aria-hidden="true" />
+              )}
+              <span className="owned-origin-name">Packs for {token.symbol}</span>
+              {sale?.packPaid !== undefined ? (
+                <span className="sold-pack-paid">{formatCents(sale.packPaid)}</span>
+              ) : null}
+              <span className="owned-origin-go" aria-hidden="true">
+                {"›"}
+              </span>
+            </Link>
+          ) : null}
+
+          <section className="sold-sale" aria-label="What you received">
+            <div className="sold-sale-head">
+              <span className="sold-label">Received</span>
+              <span className="sold-links">
+                {saleLink ? (
+                  <a href={saleLink} target="_blank" rel="noopener noreferrer">
+                    Sale <span aria-hidden="true">{"↗"}</span>
+                  </a>
+                ) : null}
+                {swapLink ? (
+                  <a href={swapLink} target="_blank" rel="noopener noreferrer">
+                    Swap <span aria-hidden="true">{"↗"}</span>
+                  </a>
+                ) : null}
+              </span>
+            </div>
+            <p className="sold-got">{words?.headline ?? "Payout unavailable"}</p>
+            {words?.under ? (
+              <p className="sold-from" aria-live="polite">
+                {words.under}
+              </p>
+            ) : null}
+          </section>
+
+          {swapOn ? (
+            <SwapPanel step={swap} />
+          ) : (
+            <Button variant="primary" href={token ? tokenPath(token.mint) : HOME} className="sold-next">
+              {token ? `Rip another ${token.symbol} Pack` : "Rip another Pack"}
+            </Button>
+          )}
+          {children}
+        </div>
+      </div>
+    </main>
+  );
+}

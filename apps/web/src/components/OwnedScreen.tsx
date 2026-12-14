@@ -44,7 +44,7 @@ type Props = {
   /** Whether Borrow, its tile and its notices are on this screen: `lendingOn` decides. */
   lending: Lending;
   /** The token page the Card was bought on, and its worth there. */
-  origin?: Pick<CardOriginView, "token" | "worth">;
+  origin?: Pick<CardOriginView, "token" | "worth" | "destination">;
   onBorrow?: () => void;
   borrowRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
@@ -119,7 +119,12 @@ export function OwnedScreen({
           >
             <BackToCards />
             <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
-              <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
+              <GlowSlab
+                card={reveal.card.address}
+                url={reveal.card.imageUrl}
+                name={name}
+                ribbonFrom={{ destination: origin ? origin.destination : null }}
+              />
             </CardZoom>
           </div>
           <div className="owned-head">
@@ -323,8 +328,8 @@ function SaleRow({
 }
 
 /**
- * A token checkout's choices: Sell for the token in gold where it is offered (one tap sells, then swaps; on devnet a
- * simulation), Sell for USDC, then Keep. The checkout records whichever she takes.
+ * A token checkout's choices: Sell for the token in gold where it is offered (one tap sells, then swaps; on devnet the
+ * sale pays USDC), Sell for USDC, then Keep until she has kept it. The checkout records whichever she takes.
  */
 function CheckoutChoices({
   checkout,
@@ -374,16 +379,18 @@ function CheckoutChoices({
         pending={selling && intent !== "token"}
         onClick={checkout.onSell}
       />
-      {!tokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
-      <Button
-        variant="quiet"
-        className="owned-keep"
-        disabled={off}
-        pending={busy === "keeping"}
-        onClick={checkout.onKeep}
-      >
-        {busy === "keeping" ? "Keeping\u2026" : "Keep"}
-      </Button>
+      {checkout.noTokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
+      {checkout.keepOffered ? (
+        <Button
+          variant="quiet"
+          className="owned-keep"
+          disabled={off}
+          pending={busy === "keeping"}
+          onClick={checkout.onKeep}
+        >
+          {busy === "keeping" ? "Keeping\u2026" : "Keep"}
+        </Button>
+      ) : null}
       {checkout.note ? <p className="owned-checkout-note">{checkout.note}</p> : null}
     </>
   );

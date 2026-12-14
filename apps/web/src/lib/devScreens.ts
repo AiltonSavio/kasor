@@ -13,7 +13,6 @@ import {
   packPath,
   splitPackPath,
   splitPath,
-  tokenBuyPath,
 } from "./routes";
 
 export function fixtureStandsFor(path: string): string | undefined {
@@ -21,7 +20,6 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (dev !== "dev") return undefined;
   if (group === "wallet-preview") return CHECK_WALLET;
   if (group === "checkout") return CHECKOUT;
-  if (group === "token-checkout") return tokenBuyPath("fixture", "fixture");
   if (group === "creator-entry") return "/token-pack/preview";
   if (group === "token-page") return HOME;
   if (group === "guide" || group === "rip3d" || group === "token-seal") return undefined;

@@ -31,7 +31,7 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
   [
     "sold, the swap offered",
     { kind: "swap", ...receipt, canDecide: true, usdcKept: false },
-    { kind: "sold", sheet: "swap" },
+    { kind: "sold" },
   ],
   [
     "sold, she kept the USDC",
@@ -43,33 +43,39 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
     { kind: "swap", ...receipt, canDecide: false, usdcKept: false },
     { kind: "sold" },
   ],
-  ["sold, swapping", { kind: "swapping", ...receipt }, { kind: "sold", sheet: "swapping" }],
+  ["sold, swapping", { kind: "swapping", ...receipt }, { kind: "sold" }],
   [
-    "sold and swapped",
+    "sold and swapped: the sold screen, no sheet",
     {
       kind: "done",
       ending: "swapped",
       ...receipt,
       swap: { signature: "6".repeat(88), amount: 1n, decimals: 5 },
     },
-    { kind: "sold", sheet: "swapped" },
+    { kind: "sold" },
   ],
   ["sold for USDC", { kind: "done", ending: "usdc", ...receipt }, { kind: "sold" }],
-  ["sold on devnet", { kind: "done", ending: "no-swaps-here", ...receipt }, { kind: "sold" }],
+  [
+    "sold on devnet, after either Sell: the sold screen, no sheet",
+    { kind: "done", ending: "no-swaps-here", ...receipt },
+    { kind: "sold" },
+  ],
   ["sold, a swap being checked", { kind: "done", ending: "swap-checking", ...receipt }, { kind: "sold" }],
-  ["kept", { kind: "kept", card }, { kind: "own" }],
+  ["kept from a USDC checkout", { kind: "kept", card }, { kind: "own" }],
+  [
+    "kept from a token checkout, held here with the secret",
+    { kind: "kept", card, sell: { canDecide: true } },
+    { kind: "choose", canDecide: true, kept: true },
+  ],
+  [
+    "kept from a token checkout, not yet proved held",
+    { kind: "kept", card, sell: { canDecide: false } },
+    { kind: "choose", canDecide: false, kept: true },
+  ],
+  ["another Card kept", { kind: "kept", card: other, sell: { canDecide: true } }, { kind: "own" }],
   ["another Card sold", { kind: "done", ending: "usdc", ...receipt, card: other }, { kind: "own" }],
 ];
 
 it.each(rows)("%s", (_, journey, expected) => {
   expect(cardChoices(journey, card.address)).toEqual(expected);
-});
-
-it("shows devnet's simulated delivery after Sell for the token, never after Sell for USDC", () => {
-  const devnet: JourneyScreen = { kind: "done", ending: "no-swaps-here", ...receipt };
-  expect(cardChoices(devnet, card.address, "token")).toEqual({ kind: "sold", sheet: "devnet-sale" });
-  expect(cardChoices(devnet, card.address, "usdc")).toEqual({ kind: "sold" });
-  expect(cardChoices(devnet, card.address, undefined)).toEqual({ kind: "sold" });
-  const usdcPurchase: JourneyScreen = { kind: "done", ending: "usdc", ...receipt };
-  expect(cardChoices(usdcPurchase, card.address, "token")).toEqual({ kind: "sold" });
 });

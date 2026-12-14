@@ -276,6 +276,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
   type AppLoaded = Loaded & { s: AppSession; app: CheckoutApp };
   const isApp = (l: Loaded | undefined): l is AppLoaded => l !== undefined && l.s.kind === "app" && !!l.app;
 
+  /**
+   * A sale may still end this checkout: it has not ended, or it is a Player's own token checkout whose Card she kept,
+   * so she can still sell it for the token (a USDC checkout's kept Card sells by its own Sell). `SELLABLE` in the store.
+   */
+  const sellable = (s: StoredSession) =>
+    !s.ended || (s.ended === "kept" && s.kind === "public" && s.depositToken !== null);
+
   function stateOf(s: StoredSession, purchase: CheckoutPurchase | undefined): SessionState {
     if (s.ended) return s.ended;
     if (paidFor(purchase)) return purchase.card ? "revealed" : "paid";
@@ -289,7 +296,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     const app = s.kind === "app" ? appOf(s.app) : undefined;
     if (s.kind === "app" && !app) return undefined;
     let purchase = s.purchaseId ? await deps.purchaseOf(s.purchaseId) : undefined;
-    if (s.pendingSale && !s.ended && s.purchaseId && paidFor(purchase) && purchase.card) {
+    if (s.pendingSale && sellable(s) && s.purchaseId && paidFor(purchase) && purchase.card) {
       const signature = s.pendingSale.signature;
       const judged = await judgeSale(s, purchase, signature);
       if ("amount" in judged) {
@@ -403,7 +410,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
           : undefined,
       card: paid && purchase.card ? purchase.card : undefined,
       sale: saleOf(s),
-      salePending: s.pendingSale && !s.ended ? s.pendingSale.signature : undefined,
+      salePending: s.pendingSale && sellable(s) ? s.pendingSale.signature : undefined,
       continuedIn: (s.kind === "app" && s.continuedIn) || undefined,
       swap: s.swap ? { ...s.swap, amount: s.swap.amount.toString() } : undefined,
     };
@@ -853,8 +860,13 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     // A public checkout is found by its wallet, which anyone can name: a reported sale would hold off Keep.
     if (s.kind === "public" && !secretMatches(s, secret)) return refuse(WRONG_SECRET);
     if (s.ended === "sold" && s.saleSignature === signature) return json(200, { session: viewOf(found) });
-    if (s.ended) return refuse(ENDED);
-    if (state !== "revealed" || !purchase) return refuse(NOT_REVEALED);
+    if (!sellable(s)) return refuse(ENDED);
+    if ((state !== "revealed" && state !== "kept") || !purchase) return refuse(NOT_REVEALED);
+    // A kept Card sold back and pulled again belongs to its newer Purchase's checkout, not to this one.
+    if (state === "kept" && purchase.card) {
+      const newest = await deps.purchaseWithCard(purchase.card.address);
+      if (newest !== undefined && newest !== s.purchaseId) return refuse(ENDED);
+    }
     if (s.kind === "public" && s.pendingSale && s.pendingSale.signature !== signature)
       return refuse(refusal(409, "SALE_PENDING", "A sale of this Card is on its way."));
     const used = refusal(409, "SALE_USED", "This transaction already ended another checkout.");

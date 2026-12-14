@@ -10,8 +10,8 @@ export type TokenUnits = { amount: bigint; decimals: number };
 
 /**
  * The gold action on a token Purchase: sell the Card and get the token. `about` is the sale's worth in the token at
- * CoinGecko's price, when it has one. `simulated` on a network with no swap venue (devnet): the sale pays USDC and the
- * screens say what mainnet would deliver, never that the token arrived.
+ * CoinGecko's price, when it has one. `simulated` on a network with no swap venue (devnet): the sale pays USDC, and the
+ * sold screen states the USDC as what arrived and the token only as what it is worth.
  */
 export type TokenSaleOffer = { symbol: string; about: TokenUnits; simulated: boolean };
 
@@ -59,48 +59,35 @@ export function swapRouteLive(
   );
 }
 
-/** What a sale into the token means, for a Purchase from `destination`; none for a USDC Purchase (null). */
+/**
+ * What a sale into the token means, under the choices: none for a USDC Purchase (null), and none on devnet, where the
+ * sold screen states the USDC paid.
+ */
 export function saleNote(
   destination: string | null | undefined,
   sale: TokenSaleOffer | undefined,
 ): string | undefined {
   if (destination == null) return undefined;
-  if (sale?.simulated)
-    return `Devnet has no swaps: the sale pays USDC. On mainnet it is swapped into ${sale.symbol}.`;
+  if (sale?.simulated) return undefined;
   if (sale) return "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.";
   return "No swap into this token is available right now. You keep the USDC.";
 }
 
-/** "About 1,634,000 BONK": a worth CoinGecko priced, or undefined when it has no price. */
-export function aboutWorth(worth: { amount: string; decimals: number } | undefined, symbol: string) {
-  return worth && worth.amount !== "0"
-    ? `About ${tokenAmount(BigInt(worth.amount), worth.decimals, symbol)}`
+/** A price read's amount in base units, as the screens count it. */
+export function worthUnits(worth: { amount: string; decimals: number } | undefined): TokenUnits | undefined {
+  return worth && { amount: BigInt(worth.amount), decimals: worth.decimals };
+}
+
+/** "Worth about 1,634,000 BONK": what a sale is worth in the token at CoinGecko's price; undefined without a price. */
+export function worthLine(worth: TokenUnits | undefined, symbol: string): string | undefined {
+  return worth && worth.amount > 0n
+    ? `Worth about ${tokenAmount(worth.amount, worth.decimals, symbol)}`
     : undefined;
 }
 
-/**
- * Devnet's stand-in for Sell for the token is called a simulation on screen (Ailton, 2026-12-13). The guard against
- * that word elsewhere (`test/player-words.test.ts`) exempts this one module, so every such word lives here.
- */
-export const SIMULATED_WORDS = {
-  /** The sheet's title after the sale. */
-  title: (symbol: string) => `Sold for ${symbol}, simulated`,
-  /** The receipt row's label. */
-  row: (symbol: string) => `${symbol}, simulated`,
-  /** Under the amount on the sheet. */
-  priced: "Simulated at CoinGecko's price",
-  /** The resume page's receipt line before `simulatedDelivery`. */
-  at: (about: string) => `${about}, simulated at CoinGecko's price.`,
-};
-
-/** Devnet's receipt after Sell for the token: what mainnet would deliver, and that nothing but USDC arrived. */
-export const simulatedDelivery = (symbol: string, usdc: string) =>
-  `Devnet has no swaps, so no ${symbol} was delivered: ${usdc} is in your wallet. On mainnet this sale is swapped into ${symbol}.`;
-
-/** The amount under the gold Sell for the token: "About 1,634,000 BONK", marked on devnet as simulated. */
+/** The amount under the gold Sell for the token: "about 1,634,000 BONK", the same on every network. */
 export function saleAbout(sale: TokenSaleOffer): string {
-  const about = `about ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
-  return sale.simulated ? `${about}, simulated` : about;
+  return `about ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
 }
 
 /** A swap quote as the chain of one tap sees it: `id` tells one quote from the next. */

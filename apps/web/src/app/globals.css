@@ -13918,6 +13918,104 @@ a.tk-found-row:focus-visible,
   color: var(--muted);
 }
 
+/* A sold Card: the Card's stage with a seal, then what she received and one next step. */
+.sold-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.sold-seal {
+  position: absolute;
+  right: 6%;
+  bottom: 4%;
+  display: grid;
+  place-items: center;
+  width: clamp(72px, 22%, 150px);
+  aspect-ratio: 1;
+  border: 2px solid color-mix(in srgb, var(--ivory) 45%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--glass) 88%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--glass) 70%, transparent);
+  color: var(--ivory);
+  font: italic 400 clamp(26px, 6vw, 52px) / 1 var(--font-display);
+}
+
+.sold-pack-paid {
+  flex: none;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.sold-sale {
+  display: grid;
+  gap: 4px;
+}
+
+.sold-sale-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sold-label {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.sold-links {
+  display: flex;
+  gap: 18px;
+  font-size: 15px;
+}
+
+.sold-links a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: flex-end;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.sold-links a:hover,
+.sold-links a:focus-visible {
+  color: var(--ivory);
+}
+
+.sold-got {
+  margin: 0;
+  color: var(--ivory);
+  font-size: clamp(28px, 7vw, 40px);
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.sold-from {
+  margin: 0;
+  color: var(--muted);
+}
+
+.sold-swap {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--tile-line);
+}
+
+.sold-swap-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.yours-got {
+  color: var(--ivory);
+  font-weight: 700;
+}
+
 /* The Buyback Price's choices: each sale a row the column's width, what she does left and what she gets right. */
 .owned-sale {
   display: grid;

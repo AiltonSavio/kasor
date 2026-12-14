@@ -509,6 +509,71 @@ describe("after the reveal", () => {
     expect(await read(id)).toMatchObject({ state: "sold" });
   });
 
+  it("ends a kept checkout sold when Ana sells the Card later, with the same checks as before she chose", async () => {
+    const { id, secret } = await revealed();
+    const path = `/api/checkout/sessions/${id}/sold`;
+    await call("POST", `/api/checkout/sessions/${id}/keep`, { secret });
+    expect(await call("POST", path, { signature: SALE_1 })).toMatchObject({
+      status: 401,
+      body: { code: "WRONG_SECRET" },
+    });
+    w.sales.set(SALE_1, sale({ instructions: [{ program: CORE, accounts: ["OtherCard1", ANA] }] }));
+    expect((await call("POST", path, { signature: SALE_1, secret })).body.code).toBe("SALE_NOT_THIS_CARD");
+    expect(await read(id)).toMatchObject({ state: "kept" });
+    w.sales.set(SALE_1, sale());
+    expect(await call("POST", path, { signature: SALE_1, secret })).toMatchObject({
+      status: 200,
+      body: {
+        session: { state: "sold", sale: { signature: SALE_1, amount: "31000000" }, destination: FROG },
+      },
+    });
+  });
+
+  it("settles a later sale of a kept Card that the chain answers for only after the report", async () => {
+    const { id, secret } = await revealed();
+    await call("POST", `/api/checkout/sessions/${id}/keep`, { secret });
+    const reported = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect(reported).toMatchObject({
+      status: 202,
+      body: { session: { state: "kept", salePending: SALE_1 } },
+    });
+    w.sales.set(SALE_1, sale());
+    expect(await read(id)).toMatchObject({ state: "sold", sale: { amount: "31000000" } });
+  });
+
+  it("leaves a kept checkout alone once its Card was sold back and pulled again in another checkout", async () => {
+    const { id, secret } = await revealed();
+    await call("POST", `/api/checkout/sessions/${id}/keep`, { secret });
+    const again = await openFor(FROG);
+    await reserve(again.id, "pokemon_25", "p2");
+    w.purchases.set(
+      "p2",
+      purchase({ payment: "paid", hold: "used", signature: "Pay2", card: delivered, delivered: true }),
+    );
+    w.sales.set(SALE_1, sale());
+    const old = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect(old).toMatchObject({ status: 409, body: { code: "SESSION_ENDED" } });
+    expect(await read(id)).toMatchObject({ state: "kept" });
+  });
+
+  it("keeps a USDC checkout's kept Card out of its checkout: its own Sell sells it", async () => {
+    const { id, secret } = await revealed(null);
+    await call("POST", `/api/checkout/sessions/${id}/keep`, { secret });
+    w.sales.set(SALE_1, sale());
+    const reply = await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect(reply).toMatchObject({ status: 409, body: { code: "SESSION_ENDED" } });
+  });
+
+  it("never turns a sold checkout back to kept", async () => {
+    const { id, secret } = await revealed();
+    w.sales.set(SALE_1, sale());
+    await call("POST", `/api/checkout/sessions/${id}/sold`, { signature: SALE_1, secret });
+    expect((await call("POST", `/api/checkout/sessions/${id}/keep`, { secret })).body.code).toBe(
+      "SESSION_ENDED",
+    );
+    expect(await read(id)).toMatchObject({ state: "sold" });
+  });
+
   it("answers no App route for Ana's checkout", async () => {
     const { id } = await revealed();
     for (const [method, path] of [

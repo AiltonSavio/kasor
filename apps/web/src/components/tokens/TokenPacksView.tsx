@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ALL } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
-import { tokenBuyPath } from "@/lib/routes";
+import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenPackRow, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, type PackFilter, packFilters, STATE_WORDS } from "@/lib/tokenPack/view";
 import { Button } from "../Button";
@@ -221,7 +221,7 @@ export function TokenPacksView({
             <span className="tk-reason">{row.eligibility.reason}</span>
             {pack ? <PackFacts pack={pack} /> : null}
             {row.eligibility.state !== "unavailable" && (
-              <Button variant="primary" href={tokenBuyPath(report.token.mint, row.code)}>
+              <Button variant="primary" href={mintPath(report.token.mint, row.code)}>
                 Buy · {formatPrice(row.price)}
               </Button>
             )}

@@ -9,7 +9,7 @@ import { inputPayment } from "@/lib/checkout/inputPayment";
 import { CHANGED, checkPayment, destinationOf } from "@/lib/checkout/payment";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
-import { type ShelfStep, shelfStep } from "@/lib/checkout/shelfStep";
+import { openingStep, type ShelfStep, shelfStep } from "@/lib/checkout/shelfStep";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { NETWORKS } from "@/lib/config";
 import { buybackRead } from "@/lib/data/cards";
@@ -18,20 +18,17 @@ import { walletChanged } from "@/lib/data/client";
 import { packListRead, usePackList } from "@/lib/data/packs";
 import { canRetryTokenRead, tokenPacksRead } from "@/lib/data/tokenPacks";
 import { usdcRead, useUsdcBalance } from "@/lib/data/wallet";
-import { PackStillOpening, type Reveal, ripPack } from "@/lib/flow";
+import { PackStillOpening, ripPack, STILL_OPENING } from "@/lib/flow";
 import { keepRipped } from "@/lib/keepRipped";
 import type { Pack } from "@/lib/packs";
 import { ripAction, shortHint } from "@/lib/ripAction";
 import { packTerms } from "@/lib/ripAgain";
-import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Published, Source } from "@/lib/tokenPack/community";
 import { WSOL_MINT } from "@/lib/tokenVerdict";
-import { useRip } from "../RipProvider";
+import { type RipController, useRip } from "../RipProvider";
 import { useTokenPay } from "../TokenPaySheet";
 import { useWallet } from "../WalletContext";
-import type { TokenCheckoutProps, TokenMoves } from "./TokenCheckoutView";
 import { NO_SECRET, SWAPS, useCheckoutChoices } from "./useCheckoutChoices";
-import { usePouch } from "./usePouch";
 
 const soldOutPack = (pack: Pack) =>
   pack.tiers.some((tier) => tier.odds > 0 && tier.stock !== undefined && tier.stock <= 0);
@@ -42,29 +39,31 @@ const NOT_OFFERED =
   "This Pack can't be bought for this token right now. Pick another from the token's Packs.";
 
 const neverChanges = () => () => {};
+const OPENING = "Your Pack is paid for and opening. Your Card shows here once it lands.";
+/** How long the token page waits over a paid Pack from its address: as long as a Rip follows its purchase. */
+const WAIT_MS = 240_000;
 
-/** Where one surface keeps its checkout: the address that resumes it, and what a delivered Card does. */
+/** Where the shelf keeps its checkout: the address that resumes it, and what a delivered Card does. */
 export type CheckoutPlace = {
   /** Puts the opened checkout in the address, so a reload resumes the same Purchase. */
   resumeAt: (id: string) => void;
   /** Called once the Card is delivered, to go to the Card's screen; the rip's layer stays over the page meanwhile. */
-  land?: (id: string, reveal: Reveal) => void;
-  /** The pack the tear starts from, on a page that draws one. */
-  from?: () => HTMLElement | undefined;
+  land: (id: string, card: string) => void;
+  /** The pack the tear starts from. */
+  from: () => HTMLElement | undefined;
   /** The carousel's own art, so the tear plays with the pouch and seal on screen. */
-  art?: { sealPath?: string; sealImage?: string; pouchArt?: string };
+  art: { sealPath?: string; sealImage?: string; pouchArt?: string };
 };
 
 /**
- * One token checkout's state and moves: opens it on the first Rip, pays (in USDC or a token the Player holds), then
- * keeps, or sells and swaps into her token. The token page's shelf and the checkout page both run on it.
+ * One token checkout's payment on the token page's shelf: opens it on the first Rip and pays (in USDC or a token the
+ * Player holds), or waits in place for a paid one from the address. The Card's screen takes it from there.
  */
 export function useTokenCheckout({
   mint: requestedMint,
   code: requestedCode,
   community,
   session: initialId,
-  fromToken,
   place,
 }: {
   mint: string;
@@ -72,8 +71,6 @@ export function useTokenCheckout({
   community?: { page: Published; source: Source };
   /** The checkout named in the address on arrival. */
   session?: string;
-  /** Opened from the token's own page: payment is limited to that token and USDC. */
-  fromToken: boolean;
   place: CheckoutPlace;
 }) {
   const data = useQueryClient();
@@ -98,6 +95,10 @@ export function useTokenCheckout({
   const ripping = useRef(false);
   /** A Rip was tried on this page, whatever came of it. */
   const tried = useRef(false);
+  /** The rip's wait over this page for a paid checkout from the address: it plays the tear once the Card is known. */
+  const waiting = useRef<RipController>(undefined);
+  /** The stage the wait over this page shows. */
+  const waitStage = useRef<"confirming" | "opening">(undefined);
   const after = useCheckoutChoices({
     id,
     expected: destinationOf(requestedMint),
@@ -105,10 +106,8 @@ export function useTokenCheckout({
     // This page reads the token's Packs itself, below.
     readToken: false,
   });
-  const { read, session, secret, deciding, busy, setBusy, notice, setNotice, put, fail } = after;
+  const { read, session, secret, busy, setBusy, notice, setNotice, put, fail } = after;
   const { requireWallet, checkedWallet } = after;
-  // A recovery link from Your Cards has only a session ID. Its recorded source survives a reload.
-  const automatic = !!community || !id || session?.source !== undefined || fromToken;
   const mint = session ? (session.destination ?? NETWORKS.mainnet.usdcMint) : requestedMint;
   const code = session?.pack?.code ?? session?.confirming?.code ?? requestedCode;
   const options = tokenPacksRead(mint);
@@ -118,7 +117,7 @@ export function useTokenCheckout({
     refetchInterval: !session || session.state === "opened" ? options.refetchInterval : false,
   });
   const pack = packList.packs?.find((p) => p.code === code);
-  const mismatched = automatic && !!token.data && token.data.token?.mint !== mint;
+  const mismatched = !!token.data && token.data.token?.mint !== mint;
   const identity = mismatched ? undefined : token.data?.token;
   const offer = mismatched ? undefined : token.data?.packs?.find((p) => p.code === code);
   const swapsLive = SWAPS && token.data?.swapsLive === true;
@@ -134,14 +133,18 @@ export function useTokenCheckout({
   }, [data, input.data, session?.state, session?.wallet]);
 
   const { routeMismatch } = after;
-  // A page that draws the pack itself hands its art over: the tear plays with the pouch and seal already on screen.
-  // A creator's design keeps Kasor's seal, as the token's page does.
-  const tokenMark = automatic && !place.art && !community;
-  const seal = tokenSeal(tokenMark ? identity?.image : undefined);
-  const ownPouch = usePouch(place.art ? undefined : pack, community?.page.draft);
-  const sealPath = place.art ? place.art.sealPath : tokenMark ? seal.path : undefined;
-  const sealImage = place.art ? place.art.sealImage : seal.image;
-  const pouchArt = place.art ? place.art.pouchArt : ownPouch;
+  // The shelf hands its art over: the tear plays with the pouch and seal already on screen.
+  const { sealPath, sealImage, pouchArt } = place.art;
+  /** The rip's layer for this checkout, as the shelf draws it, landing on the Card's screen. */
+  const scene = (stage?: "confirming" | "opening") => ({
+    stage,
+    pouchArt,
+    sealPath,
+    sealImage,
+    destination: destinationOf(mint) ?? undefined,
+    walletName: wallet?.name,
+    stayOnPage: false,
+  });
   /** Her checkout, opened the first time she pays: its secret stays on this device. */
   const opened = async (address: string): Promise<PublicSessionView> => {
     if (session) return data.fetchQuery({ ...tokenCheckoutRead(session.id), staleTime: 0 });
@@ -223,14 +226,9 @@ export function useTokenCheckout({
     tried.current = true;
     const { session: s, beforeSigning } = prepared;
     const rip = ripper.begin(pack, {
-      pouchArt,
-      sealPath,
-      sealImage,
-      destination: destinationOf(mint) ?? undefined,
+      ...scene(),
       walletName: checkedWallet.name,
-      from: place.from?.(),
-      // A surface that lands sends the Card to its own screen with the checkout; the checkout page draws it itself.
-      stayOnPage: !place.land,
+      from: place.from(),
       session: s.id,
     });
     return ripPack(
@@ -255,15 +253,17 @@ export function useTokenCheckout({
           expiresAt: reveal.buybackEndsAt,
         };
         data.setQueryData(buybackRead(reveal.card.address).queryKey, priced);
-        if (place.land) keepRipped(reveal, checkedWallet.address);
-        rip.deliver(reveal, () => place.land?.(s.id, reveal));
+        keepRipped(reveal, checkedWallet.address);
+        rip.deliver(reveal, () => place.land(s.id, reveal.card.address));
         return true;
       })
       .catch((error: unknown) => {
         ripping.current = false;
         rip.fail();
-        if (error instanceof PackStillOpening) setStillOpening(true);
-        else fail(error);
+        if (error instanceof PackStillOpening) {
+          setStillOpening(true);
+          setNotice(error.message);
+        } else fail(error);
         return false;
       })
       .finally(async () => {
@@ -279,7 +279,7 @@ export function useTokenCheckout({
     swaps: SWAPS,
     rip: ripNow,
     checkout: {
-      onlyMint: automatic ? mint : undefined,
+      onlyMint: mint,
       outputSymbol: destinationOf(mint) ? identity?.symbol : undefined,
       async check(due, short) {
         if (!id || !pack || packTerms(pack).price !== due) throw new Error(CHANGED);
@@ -307,6 +307,69 @@ export function useTokenCheckout({
     },
   });
 
+  /** Shows the rip's wait over the page for this paid checkout, until its Pack opens or the checkout ends. */
+  const waitHere = () => {
+    if (waiting.current || !session) return;
+    const step = openingStep(session);
+    if (step.kind !== "stage") return;
+    tried.current = true;
+    // A Pack no longer listed has no art to wait with: the shelf says it is opening and moves on once it has.
+    if (!pack) return setNotice(OPENING);
+    ripping.current = true;
+    const rip = ripper.begin(pack, { ...scene(step.stage), session: session.id });
+    waiting.current = rip;
+    waitStage.current = step.stage;
+    // As long as a Rip here follows its purchase; then the wait closes and the shelf says the Pack is still opening.
+    setTimeout(() => {
+      if (waiting.current !== rip) return;
+      waiting.current = undefined;
+      ripping.current = false;
+      rip.fail();
+      setNotice(STILL_OPENING);
+    }, WAIT_MS);
+  };
+  useEffect(() => {
+    const rip = waiting.current;
+    if (!rip || !session) return;
+    const step = openingStep(session);
+    if (step.kind === "stage") {
+      if (waitStage.current !== step.stage) rip.setStage(step.stage);
+      waitStage.current = step.stage;
+      return;
+    }
+    waiting.current = undefined;
+    if (step.kind === "ended") {
+      ripping.current = false;
+      return rip.fail(step.message);
+    }
+    const card = {
+      ...step.card,
+      imageUrl: step.card.imageUrl ?? undefined,
+      insuredValue: undefined,
+      rarity: undefined,
+    };
+    const land = () => rip.deliver({ card }, () => place.land(session.id, card.address));
+    // The Card's screen treats it as just ripped, as after a Rip on this page: it waits for the chain to catch up.
+    void data
+      .fetchQuery(buybackRead(card.address))
+      .then((buyback) => {
+        if (!buyback?.available) return;
+        keepRipped(
+          {
+            card,
+            buyback: buyback.price,
+            buybackEndsAt: buyback.expiresAt,
+            packType: code,
+            paymentSignature: session.pack?.signature ?? "",
+            purchaseId: "",
+          },
+          session.wallet,
+        );
+      })
+      .catch(() => undefined)
+      .finally(land);
+  }, [session, code, data, place.land]);
+
   /** Forgets this page's checkout, so the next Rip opens a fresh one. */
   const forget = () => {
     setId(undefined);
@@ -314,24 +377,17 @@ export function useTokenCheckout({
     after.forget();
   };
 
-  const on: Omit<TokenMoves, "again"> = {
-    connect: openConnect,
-    pay: () => {
-      if (busy || inputPending) return;
-      void ripNow();
-    },
-    payWithToken: () => {
-      if (!wallet) return openConnect();
-      if (!swapsLive || !pack || busy || inputPending || input.data === "swapped") return;
-      setBusy("checking");
-      setNotice(undefined);
-      const due = packTerms(pack).price;
-      void prepare(due, "input")
-        .then(({ whole }) => tokenPay.show(due, { prefer: community?.page.draft.prefer || undefined, whole }))
-        .catch(fail)
-        .finally(() => setBusy(undefined));
-    },
-    ...after.moves,
+  /** Short of USDC: the token sheet, limited to this token and USDC. */
+  const payWithToken = () => {
+    if (!wallet) return openConnect();
+    if (!swapsLive || !pack || busy || inputPending || input.data === "swapped") return;
+    setBusy("checking");
+    setNotice(undefined);
+    const due = packTerms(pack).price;
+    void prepare(due, "input")
+      .then(({ whole }) => tokenPay.show(due, { prefer: community?.page.draft.prefer || undefined, whole }))
+      .catch(fail)
+      .finally(() => setBusy(undefined));
   };
 
   const { wrongWallet } = after;
@@ -378,7 +434,7 @@ export function useTokenCheckout({
     leaving: false,
     starterOnItsWay,
     // Until the token's report says otherwise, a mainnet Rip may still offer the sheet: it says Rip meanwhile.
-    swaps: SWAPS && token.data?.swapsLive !== false && !(automatic && destinationOf(mint) === null),
+    swaps: SWAPS && token.data?.swapsLive !== false && destinationOf(mint) !== null,
   });
   // Whether she is short of USDC decides what a Rip does: it waits for her balance (a failed read is retried by the
   // payment's own check) and for the token's Pack check.
@@ -420,7 +476,7 @@ export function useTokenCheckout({
       return setNotice(BALANCE_UNREAD);
     }
     askedAgain.current = undefined;
-    if (action.offer) return on.payWithToken();
+    if (action.offer) return payWithToken();
     if (action.note) return;
     void ripNow();
   };
@@ -431,47 +487,10 @@ export function useTokenCheckout({
     rip();
   });
 
-  const { recover } = after;
-
-  const view: Omit<TokenCheckoutProps, "on"> = {
-    automatic,
-    code,
-    sealPath,
-    sealImage,
-    pouchArt,
-    mint,
-    token: identity,
-    pack,
-    screen,
-    balance: wallet ? balance : undefined,
-    walletName: wallet?.name,
-    worth: after.worth,
-    saleUnavailable: after.saleUnavailable,
-    quote: after.quote,
-    busy,
-    notice: after.wrongWalletNotice
-      ? after.wrongWalletNotice
-      : inputPending && screen.kind === "pay"
-        ? CHECKING_SWAP
-        : (notice ??
-          after.saleNotice ??
-          (session && !secret && (deciding || screen.kind === "pay") ? NO_SECRET : undefined)),
-    limited: offer?.eligibility.state === "limited" ? offer.eligibility : undefined,
-    swapped: !wrongWallet && input.data === "swapped",
-    paused: wrongWallet !== undefined || (screen.kind === "pay" && (inputPending || (!!id && !secret))),
-    stillOpening,
-    swapsLive: screen.kind === "pay" ? swapsLive : SWAPS,
-    tokenSale: after.tokenSale,
-    soldFor: after.chosen,
-  };
-
   return {
     id,
     session,
-    screen,
-    view,
-    on,
-    /** This page's own refusal or failure, for a surface that draws no checkout steps. */
+    /** This page's own refusal or failure. */
     notice,
     busy,
     /** A Rip is being checked or waits for the Pack check: the button shows it is working. */
@@ -503,8 +522,10 @@ export function useTokenCheckout({
         ripping: ripping.current,
         tried: tried.current,
       }),
+    waitHere,
     forget,
-    recover,
+    /** The Pack is offered for this token with a limit, and why. */
+    limited: offer?.eligibility.state === "limited" ? offer.eligibility : undefined,
     tokenPaySheet: !wrongWallet && screen.kind === "pay" ? tokenPay.sheet : null,
   };
 }
