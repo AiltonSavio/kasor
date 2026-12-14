@@ -464,6 +464,15 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         network,
       ) as PublicSession[];
     },
+    /** A wallet's public sessions that hold a purchase, however they ended, newest first: where its Cards came from. */
+    purchasedOf(wallet: string): PublicSession[] {
+      return list(
+        `SELECT * FROM sessions WHERE kind = 'public' AND wallet = ? AND network = ? AND purchase_id IS NOT NULL
+         ORDER BY created_at DESC LIMIT 200`,
+        wallet,
+        network,
+      ) as PublicSession[];
+    },
     /** Binds the purchase the pack route reserved, only if the session still holds the purchase it was read with. */
     bind(s: StoredSession, purchaseId: string, packFeeBps: number | null, now: number): boolean {
       return change(

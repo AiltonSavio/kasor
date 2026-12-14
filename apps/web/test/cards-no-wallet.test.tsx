@@ -18,7 +18,7 @@ describe("Your Cards with no wallet connected", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const node = document.createElement("div");
     await act(async () => createRoot(node).render(<CardsScreen />));
-    expect(node.textContent).toContain("No Cards yet. Choose a token to open your first Pack.");
+    expect(node.querySelector(".empty-line")?.textContent).toBe("No Cards yet.");
     const findToken = [...node.querySelectorAll("a")].find((a) => a.textContent === "Find a token");
     expect(findToken?.getAttribute("href")).toBe("/");
     const connect = [...node.querySelectorAll("button")].find((b) => b.textContent === "Connect wallet");

@@ -90,10 +90,11 @@ describe("lists and changed figures", () => {
     );
   });
 
-  it("the lists that stagger are Your Cards, its Sold rows and the prediction events", () => {
+  it("the lists that stagger are Your Cards, its shelves, its Sold rows and the prediction events", () => {
     const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
     expect(read("../src/components/YoursList.tsx")).toContain("yours-card stagger");
-    expect(read("../src/components/CardsScreen.tsx")).toContain("yours-card stagger");
+    expect(read("../src/components/YoursShelves.tsx")).toContain("shelf-cards stagger");
+    expect(read("../src/components/YoursHistory.tsx")).toContain("yours-card stagger");
     expect(read("../src/components/PredictionPanel.tsx")).toContain("predict-rows stagger");
   });
 

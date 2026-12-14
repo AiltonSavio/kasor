@@ -224,74 +224,64 @@ function PillSkeleton() {
   );
 }
 
-function TileSkeleton({ wide, label, icon }: { wide?: boolean; label?: string; icon?: boolean }) {
-  return (
-    <div className={wide ? "stat-tile wide" : "stat-tile"}>
-      <span className="stat-label">
-        {label ?? <SkLine width="6em" />}
-        {icon ? <Skeleton className="explorer-icon sk-icon" /> : null}
-      </span>
-      <span className="stat-value">
-        <SkLine width="4.5em" />
-      </span>
-    </div>
-  );
-}
-
+/**
+ * Your Cards while they load: the totals, the unfinished Purchases' `banners` where the collection draws them (outside
+ * the busy region, as they can be acted on already), then a shelf per count in `shape`.
+ */
 export function YoursSkeleton({
   shape = DEFAULT_SHAPE,
   sizes,
+  banners,
 }: {
   shape?: readonly number[];
   sizes?: YoursSizes;
+  banners?: ReactNode;
 } = {}) {
   return (
-    <Busy label="Reading your Cards" className="sk-yours">
-      <div className="stat-row totals3" style={sizes ? { height: sizes.tiles } : undefined}>
-        <TileSkeleton label="Cards value" />
-        <TileSkeleton label="You owe" />
-        <TileSkeleton label="Positions" />
-      </div>
-      {shape.map((rows, section) => (
-        <section key={PLACES[section]} className="yours-section">
-          <h2 className="yours-heading">
-            <SkLine width="5.5em" />
-          </h2>
-          <ul
-            className="yours-card"
-            style={sizes?.cards[section] ? { height: sizes.cards[section], overflow: "hidden" } : undefined}
-          >
-            {PLACES.slice(0, rows).map((place) => (
-              <li key={place}>
-                <div className="yours-row">
-                  <div className="glow-slab yours-thumb">
-                    <Skeleton className="sk-slab" />
-                  </div>
-                  <span className="yours-text">
-                    <span className="yours-name">
-                      <SkLine width="7.5em" />
-                      <SkLine width="4.5em" />
-                    </span>
-                    <span className="muted yours-sub">
-                      <SkLine width="9em" />
-                      <SkLine width="6em" />
-                    </span>
-                  </span>
-                  <span className="yours-tag">
-                    <PillSkeleton />
-                  </span>
-                  <span className="yours-result">
-                    <span className="yours-pnl">
-                      <SkLine width="3.5em" />
-                    </span>
-                  </span>
-                </div>
-              </li>
-            ))}
+    <>
+      <Busy label="Reading your Cards" className="sk-yours">
+        <div className="yours-totals" style={sizes ? { height: sizes.tiles } : undefined}>
+          <p className="yours-worth">
+            <SkLine width="5em" />
+          </p>
+          <ul className="yours-tokens">
+            <li className="yours-token">
+              <SkLine width="12em" />
+            </li>
           </ul>
-        </section>
-      ))}
-    </Busy>
+        </div>
+      </Busy>
+      {banners}
+      <div className="sk-region sk-yours" aria-hidden="true">
+        {shape.map((cards, section) => (
+          <section key={PLACES[section]} className="shelf">
+            <h2 className="shelf-head">
+              <SkLine width="6em" />
+            </h2>
+            <ul
+              className="shelf-cards"
+              style={sizes?.cards[section] ? { height: sizes.cards[section], overflow: "hidden" } : undefined}
+            >
+              {PLACES.slice(0, cards).map((place) => (
+                <li key={place}>
+                  <div className="shelf-card">
+                    <div className="glow-slab shelf-slab">
+                      <Skeleton className="sk-slab" />
+                    </div>
+                    <span className="shelf-text">
+                      <SkLine width="7.5em" />
+                      <SkLine width="3em" />
+                      <SkLine width="4em" />
+                      <SkLine width="8em" />
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
 
