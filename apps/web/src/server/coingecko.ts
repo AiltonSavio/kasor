@@ -15,8 +15,15 @@ export class CoinGeckoUnavailable extends Error {
   }
 }
 
+/** What CoinGecko says a token is called and looks like, with or without a price. */
+export type Listing = { symbol: string; name?: string; image?: string };
+
 /** CoinGecko lists the token but states no price for it: nothing has traded it lately. A later read may find one. */
-export class CoinGeckoNoPrice extends CoinGeckoUnavailable {}
+export class CoinGeckoNoPrice extends CoinGeckoUnavailable {
+  constructor(readonly listing?: Listing) {
+    super();
+  }
+}
 
 const PLANS = [
   { plan: "pro", base: "https://pro-api.coingecko.com/api/v3", header: "x-cg-pro-api-key" },
@@ -68,6 +75,17 @@ function ownChange(token: Raw, address: string, pools: Map<string, Raw>): number
     return num(obj(obj(pool?.attributes)?.price_change_percentage)?.h24);
   }
   return undefined;
+}
+
+function parseListing(token: Raw): Listing | undefined {
+  const a = obj(token.attributes);
+  if (!a) return undefined;
+  const image = tokenImage(a.image_url);
+  return {
+    symbol: String(a.symbol ?? ""),
+    ...(typeof a.name === "string" && a.name ? { name: a.name } : {}),
+    ...(image ? { image } : {}),
+  };
 }
 
 function parseMarket(token: Raw, pools: Map<string, Raw>): Market | undefined {
@@ -192,7 +210,7 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
   }
 
   // A mint omitted from the response is unknown. A returned mint with no usable price (null) can be retried.
-  const markets = new Map<string, { at: number; market: Market | null | undefined }>();
+  const markets = new Map<string, { at: number; market: Market | null | undefined; listing?: Listing }>();
   const safeties = definiteCache<Safety | undefined>(SAFETY_TTL_MS, now);
   const prices = definiteCache<{ usd: number; local: number; readAt: number }>(MARKET_TTL_MS, now);
   const searches = definiteCache<FoundToken[]>(MARKET_TTL_MS, now);
@@ -209,7 +227,7 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
       const { body, found: ok } = await ask(
         `/onchain/networks/solana/tokens/multi/${chunk.join(",")}?include=top_pools`,
       );
-      const found = new Map<string, Market | null>();
+      const found = new Map<string, { market: Market | null; listing?: Listing }>();
       const data = obj(body)?.data;
       const included = obj(body)?.included;
       const pools = new Map<string, Raw>();
@@ -222,11 +240,12 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
         const token = obj(t);
         const address = obj(token?.attributes)?.address;
         const market = token && parseMarket(token, pools);
-        if (typeof address === "string") found.set(address, market ?? null);
+        if (typeof address === "string")
+          found.set(address, market ? { market } : { market: null, listing: token && parseListing(token) });
       }
       if (markets.size >= MARKETS_PRUNE_AT)
         for (const [m, hit] of markets) if (at - hit.at >= MARKET_TTL_MS) markets.delete(m);
-      for (const m of chunk) markets.set(m, { at, market: found.get(m) });
+      for (const m of chunk) markets.set(m, { at, market: undefined, ...found.get(m) });
     }
     const out = new Map<string, Market>();
     for (const m of mints) {
@@ -260,7 +279,7 @@ export function createCoinGecko(deps: { keys: CoinGeckoKeys; fetch?: typeof fetc
       await readMarkets([mint]);
       const hit = markets.get(mint);
       if (!hit || now() - hit.at >= MARKET_TTL_MS) throw new CoinGeckoUnavailable();
-      if (hit.market === null) throw new CoinGeckoNoPrice();
+      if (hit.market === null) throw new CoinGeckoNoPrice(hit.listing);
       return hit.market && { market: hit.market, readAt: hit.at };
     },
 

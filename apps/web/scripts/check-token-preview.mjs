@@ -95,12 +95,23 @@ try {
           text: type === "keyDown" ? "\r" : "",
         });
     };
+    const entry = await read();
+    for (const words of ["Packs, name, intro, links, colors, layout and artwork", "Editing needs proof you control this mint", "Token mint address"])
+      assert.ok(entry.text.includes(words), words);
+    assert.ok(entry.text.indexOf("Editing needs proof") < entry.text.indexOf("Token mint address"));
     await fill("mint", "invalid");
     await enter();
-    await expectPage('document.body.innerText.includes("valid Solana")');
-    await fill("mint", mint);
+    await expectPage('document.body.innerText.includes("Paste one Solana token mint address")');
+    // Ben pastes an explorer link: the field keeps the mint alone and names the token before Preview.
+    await js(`(()=>{const input=document.querySelector("[name=mint]");input.focus();input.select();
+      const data=new DataTransfer();data.setData("text","https://solscan.io/token/${mint}");
+      input.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))})()`);
+    await expectPage(
+      `document.querySelector("[name=mint]").value==="${mint}" && /Moon Club \\$MOON/.test(document.querySelector(".mint-found")?.innerText) && !document.querySelector(".studio-bar")`,
+    );
+    assert.ok(await js("document.documentElement.scrollWidth <= innerWidth"), "entry fits the window");
     await enter();
-    await expectPage('document.body.innerText.includes("Moon Club")');
+    await expectPage('document.body.innerText.includes("Moon Club") && !!document.querySelector(".studio-bar")');
     for (const word of [
       "Kasor",
       "Unofficial",
@@ -213,6 +224,7 @@ try {
     await expectPage(`!!(${button("Try Reveal")})`);
     await js(`(${button("Change mint")}).click()`);
     await fill("mint", "11111111111111111111111111111111");
+    await expectPage('document.querySelector(".mint-found")?.innerText.includes("No token details found")');
     await enter();
     await expectPage(
       'document.body.innerText.includes("Community Pack") && !document.body.innerText.includes("Night Market")',

@@ -260,7 +260,8 @@ Older `/tokens/<mint>` and published `/token-pack/<id>` links resolve to the sam
   The payment step checks eligibility again.
 
 All three return `503 PRICES_UNAVAILABLE` when CoinGecko cannot be read, the server has no key, or a known mint
-lacks a usable price or decimals. The three share one limit of 30 requests per minute from one address across
+lacks decimals, and `503 NO_PRICE` when CoinGecko lists the mint with no price (nothing has traded it lately); the
+identity's `NO_PRICE` carries the token's name, ticker and logo as `token`. The three share one limit of 30 requests per minute from one address across
 instances through `sharedLimiter`. The browser preserves the exact case of pasted mints, retries a cold catalogue
 and stops showing eligible rows on the older verdict screen when checks expire or a refresh fails.
 
@@ -269,6 +270,14 @@ it (`freshCatalogue`, `readFreshCatalogue` in `src/server/catalogueStore.ts`): t
 other waits up to 15 s for that build. A Player is never refused only because nobody read the list in the last minute; the
 refusal remains only when the rebuild fails, and then says to reload the page in a minute. On the token page a Rip that meets
 a refusal asks the server again before showing it.
+
+**When the page opens no Pack.** A token without a price, an unknown address or a failed read keeps the token's
+header (mark, name, mint; "Unknown token" under a plain mark when CoinGecko lists none), with the reason and Find
+another token under it. A chip and price that match no Pack say what is missing and offer the nearest filters that
+show one (`nearestChoices` in `src/lib/packFilter.ts`: the chip at its closest price, the price in the first other
+franchise that has it) and See all Packs. Fixtures: `/dev/token-page/<no-price|unknown|empty-filter>`
+(`ui-baseline --only '^token-page-'` for phones; `BASE_URL=<server> [SHOT_DIR=<folder>] node
+scripts/check-token-unavailable.mjs` also holds 1440x900 and presses each choice).
 
 **How a pair is judged**, the first rule that fails deciding:
 
@@ -615,7 +624,12 @@ before any purchase. Allow the one-minute request window to clear between runs o
 ### Who may manage a mint
 
 Ben can preview any mint. To manage one, he asks the Kasor operator for review, pastes
-the exact mint at `/token-pack/preview`, and chooses Verify access. Each save, publish
+the exact mint at `/token-pack/preview`, and chooses Verify access. The entry says in two
+lines what a creator can change and what proof editing needs; the field takes a bare mint
+or a link naming one (`mintFromText`) and shows the token it names before Preview. Its
+states are fixtures at `/dev/creator-entry/<state>` (`ui-baseline --only '^creator-entry-'`
+for phones; `BASE_URL=<server> [SHOT_DIR=<folder>] node scripts/check-creator-entry.mjs`
+also holds 1440x900). Each save, publish
 and reset (Unpublish) needs its own signature. Verification grants no session or ownership.
 The v2 one-use challenge names the configured origin, network, wallet, action, page,
 payload digest, mint, two-minute expiry and nonce. The origin pins the nonce to the

@@ -237,6 +237,56 @@
       "waitFor": "[data-logo='transparent'] svg image"
     },
     {
+      "name": "creator-entry-empty",
+      "path": "/dev/creator-entry/empty",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-looking",
+      "path": "/dev/creator-entry/looking",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-found",
+      "path": "/dev/creator-entry/found",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-found-no-logo",
+      "path": "/dev/creator-entry/found-no-logo",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-unknown",
+      "path": "/dev/creator-entry/unknown",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-unavailable",
+      "path": "/dev/creator-entry/unavailable",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "creator-entry-invalid",
+      "path": "/dev/creator-entry/invalid",
+      "waitFor": ".creator-entry"
+    },
+    {
+      "name": "token-page-no-price",
+      "path": "/dev/token-page/no-price",
+      "waitFor": ".mint-unavailable"
+    },
+    {
+      "name": "token-page-unknown",
+      "path": "/dev/token-page/unknown",
+      "waitFor": ".mint-unavailable"
+    },
+    {
+      "name": "token-page-empty-filter",
+      "path": "/dev/token-page/empty-filter",
+      "waitFor": ".filter-empty-choice"
+    },
+    {
       "name": "token-checkout-pay",
       "path": "/dev/token-checkout/pay",
       "waitFor": ".tc"

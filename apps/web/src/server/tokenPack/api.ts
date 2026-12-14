@@ -3,12 +3,20 @@
 // shared, and the identity is kept by any cache for a minute.
 
 import { isAddress } from "@solana/kit";
+import type { TokenNames } from "@/lib/tokenPack/token";
 import type { TokenTicker } from "@/lib/tokenTicker";
 import { type CoinGecko, CoinGeckoNoPrice, CoinGeckoUnavailable } from "../coingecko";
 import { limitMessage, type SharedLimiter } from "../limiter";
 import { visitorAddress } from "../visitor";
 import { comparison } from "./compare";
-import { findTokens, readFacts, readIdentity, readTokenPackSnapshot, type TokenPackDeps } from "./read";
+import {
+  findTokens,
+  readFacts,
+  readIdentity,
+  readTokenPackSnapshot,
+  type TokenPackDeps,
+  tokenNames,
+} from "./read";
 
 const MAX_QUERY = 64;
 
@@ -39,9 +47,10 @@ const UNKNOWN = () =>
     error:
       "CoinGecko lists no Solana token at this address. Check you copied the token's mint, not a wallet or a pool.",
   });
-const NO_PRICE = () =>
+const NO_PRICE = (token?: TokenNames) =>
   reply(503, {
     code: "NO_PRICE",
+    ...(token ? { token } : {}),
     error:
       "CoinGecko has no price for this token right now: nothing has traded it lately. Packs open only on tokens with a price. Try again later.",
   });
@@ -53,6 +62,8 @@ export function createTokenPackApi(deps: Deps) {
   async function answer(
     request: Request,
     work: (full: TokenPackDeps) => Promise<Response>,
+    /** The token asked about: a refusal for want of a price still names it. */
+    mint?: string,
   ): Promise<Response> {
     const hit = await deps.limiter.hit(visitorAddress(request));
     if (!hit.ok)
@@ -66,7 +77,8 @@ export function createTokenPackApi(deps: Deps) {
     try {
       return await work({ ...deps, coingecko });
     } catch (e) {
-      if (e instanceof CoinGeckoNoPrice) return NO_PRICE();
+      if (e instanceof CoinGeckoNoPrice)
+        return NO_PRICE(mint && e.listing ? tokenNames(mint, e.listing) : undefined);
       if (e instanceof CoinGeckoUnavailable) return UNAVAILABLE();
       throw e;
     }
@@ -75,10 +87,14 @@ export function createTokenPackApi(deps: Deps) {
   return {
     identity(request: Request, mint: string): Promise<Response> {
       if (!isAddress(mint)) return Promise.resolve(INVALID());
-      return answer(request, async (full) => {
-        const identity = await readIdentity(mint, full);
-        return identity ? reply(200, identity, { "cache-control": "public, max-age=60" }) : UNKNOWN();
-      });
+      return answer(
+        request,
+        async (full) => {
+          const identity = await readIdentity(mint, full);
+          return identity ? reply(200, identity, { "cache-control": "public, max-age=60" }) : UNKNOWN();
+        },
+        mint,
+      );
     },
 
     /** A token's price line: its name, ticker, picture, price and day's change (the ribbon, Your Cards' shelves). */

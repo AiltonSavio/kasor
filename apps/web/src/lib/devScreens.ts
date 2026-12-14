@@ -22,6 +22,8 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (group === "wallet-preview") return CHECK_WALLET;
   if (group === "checkout") return CHECKOUT;
   if (group === "token-checkout") return tokenBuyPath("fixture", "fixture");
+  if (group === "creator-entry") return "/token-pack/preview";
+  if (group === "token-page") return HOME;
   if (group === "guide" || group === "rip3d" || group === "token-seal") return undefined;
   if (group === "predict") return betPath({ card: "fixture", loanNumber: 1n });
   if (group !== "screens") return cardPath("fixture");

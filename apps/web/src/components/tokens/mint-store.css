@@ -146,6 +146,13 @@
   .mint-store .tk-share .btn {
     min-height: 36px;
   }
+  /* The mint takes taps 4px past its 36px line each way: 44px, clear of Copy link's area under it. */
+  .mint-store .mint-side {
+    gap: 8px;
+  }
+  .mint-store .mint-address::after {
+    inset: -4px 0;
+  }
   .mint-store .tk-filters {
     margin-top: 4px;
     padding-right: 12px;
@@ -154,4 +161,44 @@
   .mint-store .tk-stage .carousel {
     --carousel-h: clamp(208px, calc(var(--screen-h) - 429px), 425px);
   }
+}
+.mint-unavailable {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  width: min(100%, 420px);
+  margin: 0 auto;
+  padding: clamp(28px, 7svh, 72px) 0 40px;
+  text-align: center;
+}
+.mint-unavailable-mark {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 8px;
+  border: 1px solid var(--tile-line);
+  border-radius: 50%;
+  color: var(--steel);
+  box-shadow: 0 0 80px 40px rgb(110 140 180 / 0.08);
+}
+.mint-unavailable-icon {
+  width: 36px;
+  height: 36px;
+}
+.mint-unavailable h2 {
+  margin: 0;
+  font: 400 clamp(30px, 8vw, 40px) / 1.08 var(--font-display);
+  color: var(--ivory);
+  text-wrap: balance;
+}
+.mint-unavailable p {
+  margin: 0 0 8px;
+  max-width: 34ch;
+  color: var(--steel);
+  text-wrap: pretty;
+}
+.mint-unavailable > .btn-primary,
+.mint-unavailable > a.btn {
+  width: 100%;
 }
