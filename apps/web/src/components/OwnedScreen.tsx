@@ -328,8 +328,8 @@ function SaleRow({
 }
 
 /**
- * A token checkout's choices: Sell for the token in gold where it is offered (one tap sells, then swaps; on devnet a
- * simulation), Sell for USDC, then Keep. The checkout records whichever she takes.
+ * A token checkout's choices: Sell for the token in gold where it is offered (one tap sells, then swaps; on devnet the
+ * sale pays USDC), Sell for USDC, then Keep until she has kept it. The checkout records whichever she takes.
  */
 function CheckoutChoices({
   checkout,
@@ -379,16 +379,18 @@ function CheckoutChoices({
         pending={selling && intent !== "token"}
         onClick={checkout.onSell}
       />
-      {!tokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
-      <Button
-        variant="quiet"
-        className="owned-keep"
-        disabled={off}
-        pending={busy === "keeping"}
-        onClick={checkout.onKeep}
-      >
-        {busy === "keeping" ? "Keeping\u2026" : "Keep"}
-      </Button>
+      {checkout.noTokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
+      {checkout.keepOffered ? (
+        <Button
+          variant="quiet"
+          className="owned-keep"
+          disabled={off}
+          pending={busy === "keeping"}
+          onClick={checkout.onKeep}
+        >
+          {busy === "keeping" ? "Keeping\u2026" : "Keep"}
+        </Button>
+      ) : null}
       {checkout.note ? <p className="owned-checkout-note">{checkout.note}</p> : null}
     </>
   );

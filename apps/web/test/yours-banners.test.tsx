@@ -30,11 +30,24 @@ function draw(sessions: PublicSessionView[]) {
 }
 
 describe("Carla's unfinished Purchases on Your Cards", () => {
-  it("stand as a banner each, its words beside a Continue that goes back into the checkout", () => {
+  it("stand as a banner each, its words beside a Continue to the token page's wait while the Pack opens", () => {
     const html = draw([session({})]);
     expect(html).toContain("Your Pack is paid for and opening.");
     expect(html).toMatch(/class="yours-banner"/);
-    expect(html).toMatch(/<a[^>]*href="[^"]*\?session=s1"[^>]*>Continue<\/a>/);
+    expect(html).toContain(
+      '<a class="btn primary small" href="/?token=PunchMint1111111111111111111111111111111111&amp;pack=pokemon_25&amp;session=s1">Continue</a>',
+    );
+  });
+
+  it("send a Continue on a revealed Card to that Card's screen with its choices", () => {
+    const card = {
+      address: "Card1111111111111111111111111111111111111111",
+      name: "2026 #120 Sabo PSA 10",
+      imageUrl: null,
+    };
+    const html = draw([session({ state: "revealed", card })]);
+    expect(html).toContain("2026 #120 Sabo PSA 10 waits: keep it or sell it.");
+    expect(html).toContain(`href="/cards/${card.address}?session=s1">Continue</a>`);
   });
 
   it("draw nothing when no Purchase waits", () => {

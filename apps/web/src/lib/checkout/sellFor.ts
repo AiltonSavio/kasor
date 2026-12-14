@@ -83,12 +83,8 @@ export function aboutWorth(worth: { amount: string; decimals: number } | undefin
  * that word elsewhere (`test/player-words.test.ts`) exempts this one module, so every such word lives here.
  */
 export const SIMULATED_WORDS = {
-  /** The sheet's title after the sale. */
-  title: (symbol: string) => `Sold for ${symbol}, simulated`,
   /** The receipt row's label. */
   row: (symbol: string) => `${symbol}, simulated`,
-  /** Under the amount on the sheet. */
-  priced: "Simulated at CoinGecko's price",
   /** The resume page's receipt line before `simulatedDelivery`. */
   at: (about: string) => `${about}, simulated at CoinGecko's price.`,
 };
@@ -97,11 +93,12 @@ export const SIMULATED_WORDS = {
 export const simulatedDelivery = (symbol: string, usdc: string) =>
   `Devnet has no swaps, so no ${symbol} was delivered: ${usdc} is in your wallet. On mainnet this sale is swapped into ${symbol}.`;
 
-/** The amount under the gold Sell for the token: "About 1,634,000 BONK", marked on devnet as simulated. */
-export function saleAbout(sale: TokenSaleOffer): string {
-  const about = `about ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
-  return sale.simulated ? `${about}, simulated` : about;
-}
+/**
+ * The amount under the gold Sell for the token: "about 1,634,000 BONK". On devnet too, with no word for the stand-in:
+ * the note under the choices says the sale pays USDC there (Ailton, 2026-12-14).
+ */
+export const saleAbout = (sale: TokenSaleOffer): string =>
+  `about ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
 
 /** A swap quote as the chain of one tap sees it: `id` tells one quote from the next. */
 export type SwapTermsSeen = { id: number; inAmount: bigint; outAmount: bigint };

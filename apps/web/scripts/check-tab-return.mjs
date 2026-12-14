@@ -175,13 +175,15 @@ try {
       const saved = JSON.parse(readFileSync(STATE, "utf8"));
       await go("/terms");
       await tab.js(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(saved.storage)})) localStorage.setItem(k, v); })()`);
-      return saved.world;
+      // A state saved before the old checkout page went names it: the checkout now rides on the Card's screen.
+      const id = new URL(origin + saved.world.checkout).searchParams.get("session");
+      return { ...saved.world, checkout: `/cards/${saved.world.card}?session=${id}` };
     }
-    // Devnet Packs change as they are ripped, and one is refused (before any payment) until the server reads it
-    // again: each try takes the next Pack the server offers.
-    const ripped = `${tab.button("Skip")} || ${tab.button("Keep the Card")}`;
-    const refused = `/No Pack can be bought|does not offer this pack/.test(document.body.innerText)`;
-    let pack;
+    // Rips on the token page, as a Player does. Devnet Packs change as they are ripped, and one is refused (before any
+    // payment) until the server reads it again: each try takes the next Pack the server offers.
+    const rip = 'document.querySelector("main button.rip")';
+    const refusal = 'document.querySelector("main .tk-problem[role=alert]")';
+    let connected = false;
     for (let tries = 0; ; tries++) {
       assert(tries < 12, "No devnet Pack up to $50 could be ripped in 12 tries");
       if (tries > 0) await sleep(20_000);
@@ -189,28 +191,31 @@ try {
       const offered = report.packs
         .filter((p) => p.eligibility.state === "available" && p.price <= 50)
         .sort((a, b) => a.price - b.price);
-      pack = offered[tries % Math.max(offered.length, 1)];
+      const pack = offered[tries % Math.max(offered.length, 1)];
       if (!pack) continue;
-      await go(`/tokens/${mint}/buy/${pack.code}`);
-      await wait(`${tab.button("Connect wallet")} || document.querySelector('.tc-wallet')`);
-      if (await tab.js(`Boolean(${tab.button("Connect wallet")})`)) {
-        await press("Connect wallet");
+      await go(`/?token=${mint}&pack=${pack.code}`);
+      await wait(`${rip}?.innerText.includes("Rip · $${pack.price}")`);
+      if (!connected) {
+        await tab.js(`${rip}.click()`);
         await press("Try with a demo wallet");
+        connected = true;
       }
-      await wait(`Number(document.querySelector('.tc-wallet')?.textContent.split(' ')[1]) >= ${pack.price}`, 120_000);
+      // The starter funds arrive after connecting; until then Rip is off and says what she is short of.
+      await wait(`${rip} && !${rip}.disabled && !document.querySelector("main .tk-note")`, 120_000);
       console.log("Ripping", pack.code, "with a devnet demo wallet");
-      await press(`Rip · $${pack.price}`);
-      await wait(`${ripped} || ${refused}`, 180_000);
-      if (!(await tab.js(refused))) break;
-      console.log(pack.code, "refused before payment; trying again");
+      await tab.js(`${rip}.click()`);
+      await wait(`location.pathname.startsWith("/cards/") || ${refusal}`, 180_000);
+      if (await tab.js(`location.pathname.startsWith("/cards/")`)) break;
+      console.log(pack.code, "refused before payment; trying again:", await tab.js(`${refusal}.innerText`));
     }
-    await wait(ripped, 1_000);
+    const keep = `[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim() === "Keep" && !b.disabled)`;
+    await wait(`${tab.button("Skip")} || ${keep}`, 150_000);
     await tab.js(`(${tab.button("Skip")})?.click()`);
-    await wait(tab.button("Keep the Card"), 120_000);
+    await wait(keep, 120_000);
     const checkout = await tab.js("location.pathname + location.search");
     const id = new URL(origin + checkout).searchParams.get("session");
     const { session } = await (await fetch(`${origin}/api/checkout/sessions/${id}`)).json();
-    const world = { mint, code: pack.code, card: session.card.address, checkout, wallet: session.wallet };
+    const world = { mint, code: session.pack.code, card: session.card.address, checkout, wallet: session.wallet };
     const storage = await tab.js(
       "Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('kasor:')).map((k) => [k, localStorage.getItem(k)]))",
     );

@@ -31,8 +31,7 @@ import { CardWait } from "./LazyCardWait";
 import { OwnedCard } from "./OwnedCard";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
-import { useCardCheckout } from "./tokens/CardCheckout";
-import { useCardOrigin } from "./tokens/useCardOrigin";
+import { useCardSale } from "./tokens/CardCheckout";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
 
@@ -275,18 +274,18 @@ function CardForViewer({
     [card, viewer, client],
   );
 
-  // Bought through a token checkout: its choices replace the Card's own Sell until she has made one.
-  const checkout = useCardCheckout(card, query.get("session") ?? undefined, () => {
-    // Sold through the checkout: the Card leaving the wallet is the sale, not a chain still catching up with the rip.
-    fromRip.current = false;
-    void load(true);
-  });
-
-  const origin = useCardOrigin(
+  // Bought through a token checkout, named in the address or found from the Card: its choices replace the Card's own
+  // Sell, however the screen was opened.
+  const { origin, checkout } = useCardSale({
     card,
-    query.get("session") ?? undefined,
-    loaded?.kind === "owned" ? loaded.reveal.buyback : undefined,
-  );
+    inAddress: query.get("session") ?? undefined,
+    buyback: loaded?.kind === "owned" ? loaded.reveal.buyback : undefined,
+    onSold: () => {
+      // Sold through the checkout: the Card leaving the wallet is the sale, not a chain still catching up with the rip.
+      fromRip.current = false;
+      void load(true);
+    },
+  });
 
   const kept = loaded?.kind === "owned" ? loaded.kept : undefined;
   useSettlePending(kept?.ref, kept?.position, (next) => {

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { TokenFindView } from "@/components/tokens/TokenFindView";
 import { TokenPacksView } from "@/components/tokens/TokenPacksView";
 import { changeWords } from "@/lib/ribbon";
-import { tokenBuyPath, tokenPath } from "@/lib/routes";
+import { tokenPath } from "@/lib/routes";
+import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { FindReport, TokenPacksReport } from "@/lib/tokenPack/token";
 import { filterRows, packFilters } from "@/lib/tokenPack/view";
 
@@ -156,14 +157,15 @@ describe("the Packs for FROG", () => {
   });
 
   it("lets Ana buy a Pack that is Available or Limited, and offers no way into an Unavailable one", () => {
+    const buy = (code: string) => `href="${mintPath(FROG, code).replace("&", "&amp;")}"`;
     const available = packs();
-    expect(available).toContain(`href="${tokenBuyPath(FROG, "pokemon_25")}"`);
-    expect(available).not.toContain(tokenBuyPath(FROG, "pokemon_50"));
-    expect(available).not.toContain(tokenBuyPath(FROG, "onepiece_50"));
+    expect(available).toContain(buy("pokemon_25"));
+    expect(available).not.toContain(buy("pokemon_50"));
+    expect(available).not.toContain(buy("onepiece_50"));
     const limited = packs(REPORT, {}, "pokemon_50");
-    expect(limited).toContain(`href="${tokenBuyPath(FROG, "pokemon_50")}"`);
-    expect(limited).not.toContain(tokenBuyPath(FROG, "pokemon_25"));
-    expect(packs(REPORT, {}, "onepiece_50")).not.toContain("/buy/");
+    expect(limited).toContain(buy("pokemon_50"));
+    expect(limited).not.toContain(buy("pokemon_25"));
+    expect(packs(REPORT, {}, "onepiece_50")).not.toContain(buy("onepiece_50"));
   });
 
   it("lists only the chosen franchise's Packs", () => {

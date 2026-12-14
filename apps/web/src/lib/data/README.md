@@ -21,7 +21,7 @@ stays a plain async function so the server and tests can call it too.
   `["world-results", ...ids]`, `["loan-limits"]`, `["pack-or-pump"]`, `["coins", "trending"]`, one coin's
   `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
   `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
-  a Pack comparison `["token", mint, "compare", code, price, aboveUsdc]`, and one token checkout
+  and one token checkout
   `["token-checkout", id]`.
 - A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback" | "origin"]` (`"origin"`:
   the checkout it was bought through, for any viewer: the Card's screen, which decides Borrow by `lendingOn`, and the

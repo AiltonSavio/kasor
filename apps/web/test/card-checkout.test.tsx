@@ -2,10 +2,11 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnedScreen } from "@/components/OwnedScreen";
-import { useCardCheckout } from "@/components/tokens/CardCheckout";
-import { useCardOrigin } from "@/components/tokens/useCardOrigin";
-import { checkoutSecrets } from "@/lib/checkout/secrets";
+import { useCardSale } from "@/components/tokens/CardCheckout";
+import { checkoutSecrets, checkoutSellFor } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import { cardInfoRead } from "@/lib/data/cards";
+import { soldRecord } from "@/lib/history";
 import { lendingOn } from "@/lib/lendingOn";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
@@ -19,6 +20,9 @@ const card = {
 };
 const pack = { code: "pokemon_25", price: "25000000", signature: "4".repeat(88) };
 const SALE = "5".repeat(88);
+/** A checkout that delivered another Card, named in an address that opens this one. */
+const otherId = "b".repeat(32);
+const OTHER_CARD = "Another1111111111111111111111111111111111111";
 const revealed: PublicSessionView = {
   id,
   wallet,
@@ -43,6 +47,10 @@ let swapsLive: boolean;
 let packState: "available" | "unavailable";
 /** Sales are swapped on this network: mainnet. Devnet simulates the delivery. */
 const net = vi.hoisted(() => ({ swapsHere: true }));
+/** The real sale's signing and sending, for the tests about a lost answer; the others sign nothing for the sale. */
+const sale = vi.hoisted(() => ({ real: false }));
+/** Who the chain says holds the Card, and whether that read fails. */
+const chain = vi.hoisted(() => ({ owner: undefined as string | undefined, down: false }));
 /** What the sale is worth in BONK at CoinGecko's price; "0" when it has no price. */
 let worthAmount: string;
 let posted: { path: string; body: Record<string, unknown> }[];
@@ -56,23 +64,33 @@ let keepAnswer: () => Response;
 /** Bonk's price as `/api/tokens/<mint>/ticker` answers it; a 503 while the price cannot be read. */
 let tickerAnswer: () => Response;
 const sign = vi.fn(async (bytes: Uint8Array) => bytes);
-const ana = { name: "Ana", address: wallet, signTransaction: sign, isCurrent: () => true };
+let connected: boolean;
+const ana = { name: "Ana", address: wallet, signTransaction: sign, isCurrent: () => connected };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: ana, openConnect: vi.fn() }) }));
-vi.mock("@/lib/cardInfo", () => ({ fetchCardInfo: async () => ({ ...card, owner: wallet }) }));
+vi.mock("@/lib/cardInfo", () => ({
+  fetchCardInfo: async () => {
+    if (chain.down) throw new TypeError("Failed to fetch");
+    return { ...card, owner: chain.owner };
+  },
+}));
 vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
   swapsOn: () => net.swapsHere,
 }));
-vi.mock("@/lib/flow", async (original) => ({
-  ...(await original<typeof import("@/lib/flow")>()),
-  // The sale is signed, then its signature is handed to the checkout before it is sent.
-  sellCard: async (_w: unknown, _card: string, _price: bigint, onSigned: (s: string) => Promise<void>) => {
-    await onSigned(SALE);
-    return { signature: SALE, refund: 31_000_000n };
-  },
-}));
+vi.mock("@/lib/flow", async (original) => {
+  const real = await original<typeof import("@/lib/flow")>();
+  return {
+    ...real,
+    // The sale is signed, then its signature is handed to the checkout before it is sent.
+    sellCard: async (...args: Parameters<typeof real.sellCard>) => {
+      if (sale.real) return real.sellCard(...args);
+      await args[3]?.(SALE);
+      return { signature: SALE, refund: 31_000_000n };
+    },
+  };
+});
 
 const reveal = {
   card: {
@@ -88,8 +106,12 @@ const reveal = {
 };
 
 function Screen({ session: sessionId }: { session?: string }) {
-  const checkout = useCardCheckout(card.address, sessionId, onSold);
-  const origin = useCardOrigin(card.address, sessionId, reveal.buyback);
+  const { checkout, origin } = useCardSale({
+    card: card.address,
+    inAddress: sessionId,
+    buyback: reveal.buyback,
+    onSold,
+  });
   return (
     <>
       <OwnedScreen
@@ -176,6 +198,10 @@ beforeEach(() => {
   sign.mockReset();
   tickerAnswer = () =>
     Response.json({ mint: BONK, name: "Bonk", symbol: "BONK", priceUsd: 0.000001902, change24h: 1.04 });
+  sale.real = false;
+  chain.owner = wallet;
+  chain.down = false;
+  connected = true;
   swapAnswer = () => Response.json({ session: sold({ swapPending: "7".repeat(88) }) }, { status: 202 });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
@@ -190,6 +216,8 @@ beforeEach(() => {
       });
     if (path === `/api/checkout/sessions/${id}`) return Response.json({ session });
     if (path === `/api/tokens/${BONK}/ticker`) return tickerAnswer();
+    if (path === `/api/checkout/sessions/${otherId}`)
+      return Response.json({ session: { ...revealed, id: otherId, card: { ...card, address: OTHER_CARD } } });
     if (path.startsWith("/api/checkout/cards/")) {
       const asked = decodeURIComponent(path.slice("/api/checkout/cards/".length));
       return Response.json({ origin: origins.find((o) => o.card === asked) ?? null });
@@ -283,7 +311,7 @@ it("leaves out the token sale when the checkout pays out in USDC or no route is 
   expect(button("Sell for $31")?.className).not.toContain("primary");
 });
 
-it("shows the Card's own screen without a checkout in the address", async () => {
+it("shows the Card's own screen when no checkout names it", async () => {
   await mount(null);
   expect(button("Keep")).toBeUndefined();
   expect(button("Sell for $31")).toBeDefined();
@@ -404,25 +432,19 @@ it("says the quote expired before Kasor sent the swap, and offers a fresh one", 
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["swap-quote", "swap"]);
 });
 
-it("on devnet sells for USDC under the same gold button and marks the token delivery as simulated", async () => {
+it("on devnet sells for USDC under the same gold button, then shows the sold Card with no sheet over it", async () => {
   net.swapsHere = false;
   swapsLive = false;
   await mount();
-  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
   expect(text()).toContain("Devnet has no swaps: the sale pays USDC. On mainnet it is swapped into BONK.");
   await tapGold();
   session = sold();
   await mount();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold"]);
-  const sheet = document.querySelector("dialog[open]");
-  expect(sheet?.getAttribute("aria-label")).toBe("Sold for BONK, simulated");
-  const words = sheet?.textContent ?? "";
-  expect(words).toContain("About 1,634,000 BONK");
-  expect(words).toContain("Simulated at CoinGecko's price");
-  expect(words).toContain(
-    "Devnet has no swaps, so no BONK was delivered: 31.00 USDC is in your wallet. On mainnet this sale is swapped into BONK.",
-  );
-  expect(words).not.toMatch(/BONK (is )?in your wallet/);
+  expect(onSold).toHaveBeenCalled();
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(text().toLowerCase()).not.toContain("simulated");
 });
 
 it("offers no simulated token sale on devnet for a token with no price", async () => {
@@ -514,7 +536,7 @@ it("remembers the token page when the Card is opened later without its checkout 
   session = { ...revealed, state: "kept" };
   page = borrowOn;
   await mount(null);
-  expect(text()).toContain("Worth about 1,634,000 BONK");
+  expect(button("Sell for BONK")).toBeDefined();
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)?.textContent).toContain(
     "BONK",
   );
@@ -585,4 +607,307 @@ it("asks the Card's record again while it names no checkout, so a screen without
   } finally {
     vi.useRealTimers();
   }
+});
+
+const shelf = () => {
+  origins = [{ card: card.address, session: id, token: BONK, page: null }];
+};
+
+it("offers the three choices when the undecided Card is opened from a shelf, with no checkout in the address", async () => {
+  shelf();
+  await mount(null);
+  const [token, usdc, keep] = ["Sell for BONK", "Sell for $31", "Keep"].map(button);
+  expect([token, usdc, keep].every((b) => b && !b.disabled)).toBe(true);
+  expect(gold()).toBe(token);
+  expect(text()).not.toContain("Worth about");
+});
+
+it("offers Sell for the token in gold and Sell for USDC on a kept Card, and no Keep", async () => {
+  shelf();
+  session = { ...revealed, state: "kept" };
+  await mount(null);
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
+  expect(button("Sell for $31")?.disabled).toBe(false);
+  expect(button("Keep")).toBeUndefined();
+  expect(text()).not.toContain("Worth about");
+});
+
+it("sells a kept Card through its checkout and asks the wallet for the swap from one tap", async () => {
+  shelf();
+  session = { ...revealed, state: "kept" };
+  await mount(null);
+  await tapGold();
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
+  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret" });
+  expect(sign).toHaveBeenCalledTimes(1);
+});
+
+it("lets a Borrow go on from a kept Card without asking the checkout again", async () => {
+  origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
+  session = { ...revealed, state: "kept" };
+  page = borrowOn;
+  await mount(null);
+  await act(async () => borrowButton()?.click());
+  await settle();
+  expect(posted).toEqual([]);
+  expect(borrowed).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["opened from a shelf", null],
+  ["opened with the checkout in the address", id],
+])("shows another wallet's checkout as the plain Card, %s", async (_, inAddress) => {
+  shelf();
+  session = { ...revealed, wallet: "Ben11111111111111111111111111111111111111111" };
+  await mount(inAddress);
+  expect(button("Sell for BONK")).toBeUndefined();
+  expect(button("Keep")).toBeUndefined();
+  expect(text()).not.toContain("This checkout is for the wallet");
+  expect(button("Sell for $31")?.disabled).toBe(false);
+});
+
+it("stands nothing in for the choices while the Card's checkout is still looked for", async () => {
+  shelf();
+  let answer: (() => void) | undefined;
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (String(url).startsWith("/api/checkout/cards/")) await new Promise<void>((r) => (answer = r));
+    return real(url, init);
+  });
+  await mount(null);
+  expect(text()).not.toContain("Worth about");
+  expect(button("Keep")).toBeUndefined();
+  expect(button("Sell for $31")?.disabled).toBe(true);
+  await act(async () => answer?.());
+  await settle();
+  expect(gold()).toBe(button("Sell for BONK"));
+});
+
+it("offers this Card's own checkout when the address names one that delivered another Card", async () => {
+  shelf();
+  await mount(otherId);
+  expect(gold()).toBe(button("Sell for BONK"));
+  expect(button("Keep")?.disabled).toBe(false);
+});
+
+it("offers no Keep on a kept Card while its sale is checked", async () => {
+  shelf();
+  session = { ...revealed, state: "kept", salePending: SALE };
+  await mount(null);
+  expect(button("Keep")).toBeUndefined();
+});
+
+/** Ana's checkout paid out in USDC, from Kasor's own token page. */
+const inUsdc: PublicSessionView = { ...revealed, destination: null, source: "direct" };
+let sends: number;
+/** Collector Crypt builds the sale; its send never answers, as on a dropped connection. */
+const withRealSale = (
+  sold: (signature: string) => Response = () => Response.json({ session }, { status: 202 }),
+) => {
+  sale.real = true;
+  sends = 0;
+  sign.mockImplementation(async (bytes: Uint8Array) => bytes);
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/cc/buyback")
+      return Response.json({
+        serializedTransaction: Buffer.from([1, ...Array(64).fill(7), 0, 1, 2]).toString("base64"),
+        refundAmount: 31_000_000,
+      });
+    if (url === "/api/cc/submitTransaction") {
+      sends++;
+      throw new TypeError("Failed to fetch");
+    }
+    if (url.endsWith("/sold")) {
+      const signature = JSON.parse(String(init?.body)).signature;
+      session = { ...inUsdc, salePending: signature };
+      return sold(signature);
+    }
+    return original(url, init);
+  });
+};
+const sellUsdc = () => button("Sell for $31");
+
+it("recovers a lost send response through the same signature and records only the finalized proceeds", async () => {
+  session = inUsdc;
+  withRealSale();
+  await mount();
+  await click("Sell for $31");
+  expect(sends).toBe(1);
+  const signature = session.salePending;
+  if (!signature) throw new Error("No pending sale");
+  await mount();
+  expect(button("Selling your Card")?.disabled).toBe(true);
+  expect(soldRecord(localStorage, wallet, card.address)).toBeUndefined();
+  session = { ...inUsdc, state: "sold", sale: { signature, amount: "31000001" } };
+  await mount();
+  expect(soldRecord(localStorage, wallet, card.address)).toMatchObject({ signature, refund: "31000001" });
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(sends).toBe(1);
+});
+
+it("explains an unsuccessful sale and waits for proof Ana still owns the Card before a retry", async () => {
+  session = { ...inUsdc, salePending: SALE };
+  await mount();
+  session = inUsdc;
+  chain.owner = undefined;
+  await mount();
+  expect(sellUsdc()?.disabled).toBe(true);
+  expect(text()).toContain("Checking Card ownership…");
+  chain.owner = "Ben1111111111111111111111111111111111111111";
+  await mount();
+  expect(sellUsdc()?.disabled).toBe(true);
+  expect(text()).toContain("This Card is no longer in this wallet.");
+  chain.owner = wallet;
+  await mount();
+  expect(text()).toContain("Sale failed. The Card is still in your wallet.");
+  expect(sellUsdc()?.disabled).toBe(false);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("does not take ownership from before this visit when this visit cannot read it", async () => {
+  chain.down = true;
+  session = inUsdc;
+  await act(async () => {
+    root = createRoot(host);
+    // A copy from the last visit, restored or preloaded, says the Card was in Ana's wallet.
+    root.client.setQueryData(cardInfoRead(card.address, wallet).queryKey, {
+      standard: "core",
+      borrowable: true,
+      address: card.address,
+      name: card.name,
+      imageUrl: undefined,
+      owner: wallet,
+    });
+    root.render(<Screen session={id} />);
+  });
+  await settle();
+  expect(sellUsdc()?.disabled).toBe(true);
+  expect(text()).toContain("Checking Card ownership…");
+});
+
+it("shows the Card's own screen, with its Buyback Price and no checkout choice, once it was kept", async () => {
+  session = { ...inUsdc, state: "kept" };
+  await mount();
+  expect(button("Keep")).toBeUndefined();
+  expect(sellUsdc()?.disabled).toBe(false);
+  expect(posted).toEqual([]);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("opens no simulated token receipt on devnet after Sell for USDC", async () => {
+  net.swapsHere = false;
+  swapsLive = false;
+  session = sold();
+  checkoutSellFor.keep(id, "usdc");
+  await mount();
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(text()).not.toContain("no BONK was delivered");
+  expect(button("Selling your Card")?.querySelector(".sale-row-label")?.textContent).toBe(
+    "Selling your Card",
+  );
+  expect(button("Selling your Card")?.textContent).toContain("USDC");
+});
+
+it("offers no sale on another device, which holds no secret, and lets the wallet resume it", async () => {
+  checkoutSecrets.forget(id);
+  session = inUsdc;
+  await mount();
+  expect(sellUsdc()?.disabled).toBe(true);
+  expect(button("Keep")?.disabled).toBe(true);
+  expect(text()).toContain("Connect the original wallet and sign a message to resume here.");
+  expect(button("Resume with wallet")).toBeDefined();
+  expect(text()).not.toContain("sell the Card from Your Cards");
+});
+
+it("never offers a finalized sale again on another device", async () => {
+  checkoutSecrets.forget(id);
+  session = { ...inUsdc, state: "sold", sale: { signature: SALE, amount: "31000000" } };
+  await mount();
+  expect(
+    [...document.querySelectorAll("button")].some((b) => b.textContent?.includes("Sell") && !b.disabled),
+  ).toBe(false);
+  expect(text()).not.toContain("sell the Card from Your Cards");
+});
+
+it("replaces a lost signature acknowledgement with the outcome once the server resolves it", async () => {
+  session = inUsdc;
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/sold")) {
+      session = { ...inUsdc, salePending: SALE };
+      throw new TypeError("Failed to fetch");
+    }
+    return original(url, init);
+  });
+  await mount();
+  await click("Sell for $31");
+  expect(text()).not.toContain("Failed to fetch");
+  session = inUsdc;
+  await act(async () => {
+    await root?.client.refetchQueries({ type: "active" });
+  });
+  await settle();
+  expect(text()).toContain("Sale failed. The Card is still in your wallet.");
+  expect(text()).not.toContain("Failed to fetch");
+  expect(sellUsdc()?.disabled).toBe(false);
+});
+
+it("does not register or send a sale if the wallet changes during approval", async () => {
+  session = inUsdc;
+  withRealSale();
+  sign.mockImplementationOnce(async (bytes: Uint8Array) => {
+    connected = false;
+    return bytes;
+  });
+  await mount();
+  await click("Sell for $31");
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(session.salePending).toBeUndefined();
+  expect(sends).toBe(0);
+});
+
+it("lets the wallet resume on the first device after another device rotated its secret", async () => {
+  session = inUsdc;
+  keepAnswer = () => Response.json({ code: "WRONG_SECRET", error: "Old secret" }, { status: 401 });
+  await mount();
+  await click("Keep");
+  expect(button("Resume with wallet")).toBeDefined();
+  expect(checkoutSecrets.of(id)).toBeUndefined();
+  expect(push).not.toHaveBeenCalled();
+});
+
+it("still offers Keep when the Card has no Buyback Price, and sells nothing", async () => {
+  session = inUsdc;
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.endsWith("/bulk")
+      ? Response.json({ results: [{ nftAddress: card.address, available: false }] })
+      : original(url, init),
+  );
+  await mount();
+  expect(button("Keep")?.disabled).toBe(false);
+  await act(async () => sellUsdc()?.click());
+  await settle();
+  expect(posted).toEqual([]);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("does not label a sale with an estimate for a different mint", async () => {
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url.includes("/deposit-token?")
+      ? Response.json({
+          quote: {
+            mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            symbol: "OTHER",
+            amount: "47000000",
+            decimals: 6,
+          },
+        })
+      : original(url, init),
+  );
+  await mount();
+  expect(text()).not.toContain("OTHER");
+  expect(sellUsdc()?.disabled).toBe(false);
 });

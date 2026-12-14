@@ -2,17 +2,18 @@
 import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TOKEN_CHECKOUT_FIXTURES } from "@/app/dev/token-checkout/fixtures";
 import { MintStore } from "@/components/tokens/MintStore";
 import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
+import type { Pack } from "@/lib/packs";
 import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { AppWallet } from "@/lib/wallet/types";
+import homePacks from "./fixtures/home/packs.json";
 import { BEN_REPORT } from "./fixtures/token-pay";
 import { createRoot, type Root } from "./helpers/dataRoot";
 
-const pack = TOKEN_CHECKOUT_FIXTURES.pay.pack;
-if (!pack) throw new Error("The payment fixture needs a Pack");
+const pack = (homePacks.packs as Pack[]).find((p) => p.code === "eionepiece_25");
+if (!pack) throw new Error("The home fixture needs the One Piece $25 Pack");
 const { code } = pack;
 const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const id = "b".repeat(32);
@@ -99,8 +100,8 @@ const opened = (): PublicSessionView => ({
 });
 const button = (words: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent.includes(words) && !b.disabled);
-const wait = async (check: () => boolean) => {
-  for (let n = 0; n < 80 && !check(); n++)
+const wait = async (check: () => boolean, tries = 80) => {
+  for (let n = 0; n < tries && !check(); n++)
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
@@ -163,9 +164,13 @@ beforeEach(() => {
     if (url === `/api/checkout/sessions/${id}`)
       return stored ? Response.json({ session: stored }) : new Response(null, { status: 404 });
     if (url === `/api/checkout/sessions/${id}/input`) return Response.json({ state: "none" });
-    // A revealed checkout's Card is priced and its owner read while the page sends her on to it.
-    if (url === "/api/cc/buyback/available/bulk" && stored?.state === "revealed")
-      return Response.json({ results: [] });
+    // A checkout's Card is priced and its owner read while the page sends her on to it.
+    if (url === "/api/cc/buyback/available/bulk" && stored?.card)
+      return Response.json({
+        results: [{ nftAddress: stored.card.address, available: true, amount: 31_000_000 }],
+      });
+    if (url.startsWith(`/api/checkout/sessions/${id}/deposit-token?`) && stored?.card)
+      return new Response(null, { status: 404 });
     unexpected.push(url);
     return new Response(null, { status: 404 });
   });
@@ -177,6 +182,7 @@ afterEach(() => {
   host.remove();
   checkoutSecrets.forget(id);
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -268,16 +274,68 @@ it("resumes a revealed checkout from the address on its Card's screen", async ()
 });
 
 it.each([
-  ["paid", { state: "paid", pack: { code, price: "25000000", signature: null } }],
-  ["confirming", { confirming: { code } }],
-])("resumes a %s checkout from the address on the checkout page after a reload", async (_, change) => {
+  ["paid", { state: "paid", pack: { code, price: "25000000", signature: null } }, "opening"],
+  ["confirming", { confirming: { code } }, "confirming"],
+])(
+  "waits on the token page for a %s checkout in the address, then lands on its Card",
+  async (_, change, stage) => {
+    const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
+    window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+    checkoutSecrets.keep(id, "secret");
+    stored = { ...opened(), ...change } as PublicSessionView;
+    rip.deliver.mockImplementation((_: unknown, open: () => void) => open());
+    await mount();
+    await wait(() => begin.mock.calls.length === 1);
+    expect(begin).toHaveBeenCalledWith(
+      expect.objectContaining({ code }),
+      expect.objectContaining({ stage, session: id, stayOnPage: false }),
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+    stored = { ...opened(), state: "revealed", card, pack: { code, price: "25000000", signature: "Pay1" } };
+    await wait(() => router.push.mock.calls.length === 1, 500);
+    expect(rip.deliver).toHaveBeenCalledWith(
+      expect.objectContaining({ card: expect.objectContaining({ address: card.address, name: "Otter" }) }),
+      expect.any(Function),
+    );
+    expect(router.push).toHaveBeenCalledWith(`/cards/${card.address}?session=${id}`);
+    // The Card's screen treats it as just ripped, as after a Rip here.
+    expect(sessionStorage.getItem("kasor:just-ripped")).toContain(`${ben.address}:${card.address}`);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(opens).toEqual([]);
+  },
+  10_000,
+);
+
+it("closes the wait and lets go of a checkout that timed out before its Pack was paid", async () => {
   window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
   checkoutSecrets.keep(id, "secret");
-  stored = { ...opened(), ...change } as PublicSessionView;
+  stored = { ...opened(), confirming: { code } };
+  await mount();
+  await wait(() => begin.mock.calls.length === 1);
+  stored = { ...opened(), state: "abandoned" };
+  await wait(() => rip.fail.mock.calls.length === 1, 500);
+  expect(rip.fail).toHaveBeenCalledWith(expect.stringContaining("timed out before its Pack was paid"));
+  await wait(() => !window.location.search.includes("session="));
+  expect(router.push).not.toHaveBeenCalled();
+}, 10_000);
+
+it.each([
+  ["kept", "kept"],
+  ["sold", "sold"],
+])("sends a %s checkout in the address to its Card's receipt", async (_, state) => {
+  const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
+  window.history.replaceState(null, "", `/?token=${mint}&pack=${code}&session=${id}`);
+  checkoutSecrets.keep(id, "secret");
+  stored = {
+    ...opened(),
+    state,
+    card,
+    sale: { signature: "Sale1", amount: "31000000" },
+  } as PublicSessionView;
   await mount();
   await wait(() => router.replace.mock.calls.length > 0);
-  expect(router.replace).toHaveBeenCalledWith(`/tokens/${mint}/buy/${code}?session=${id}&from=mint`);
-  expect(opens).toEqual([]);
+  expect(router.replace).toHaveBeenCalledWith(`/cards/${card.address}?session=${id}`);
 });
 
 it.each([
@@ -337,17 +395,27 @@ it("stays on the shelf with the refusal while a declined payment's reservation i
   expect(new URLSearchParams(window.location.search).get("session")).toBe(id);
 });
 
-it("resumes on the checkout page when this page's paid Pack is still opening", async () => {
-  const { PackStillOpening } = await import("@/lib/flow");
+it("says on the shelf that a paid Pack is still opening, and moves to its Card once it opens", async () => {
+  const { PackStillOpening, STILL_OPENING } = await import("@/lib/flow");
+  const card = { address: "Card1111111111111111111111111111111111111111", name: "Otter", imageUrl: null };
   ripped = async () => {
     stored = { ...opened(), state: "paid", pack: { code, price: "25000000", signature: "4".repeat(88) } };
     throw new PackStillOpening("purchase");
   };
   await mount();
   await click("Rip · $");
-  await wait(() => router.replace.mock.calls.length > 0);
-  expect(router.replace).toHaveBeenCalledWith(`/tokens/${mint}/buy/${code}?session=${id}&from=mint`);
-});
+  await wait(() => host.textContent.includes(STILL_OPENING));
+  expect(rip.fail).toHaveBeenCalledTimes(1);
+  expect(begin).toHaveBeenCalledTimes(1);
+  stored = {
+    ...opened(),
+    state: "revealed",
+    card,
+    pack: { code, price: "25000000", signature: "4".repeat(88) },
+  };
+  await wait(() => router.replace.mock.calls.length > 0, 500);
+  expect(router.replace).toHaveBeenCalledWith(`/cards/${card.address}?session=${id}`);
+}, 10_000);
 
 it("waits for the USDC balance before choosing between the token sheet and paying", async () => {
   balance = 10_000_000n;
