@@ -13,6 +13,7 @@ import { Dialog } from "../Dialog";
 import { Check } from "../Pending";
 import { useWallet } from "../WalletContext";
 import { Rows, SwapQuote, type SwapTerms, saleRows } from "./TokenCheckoutView";
+import { useCardOrigin } from "./useCardOrigin";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
@@ -21,8 +22,6 @@ export type TokenSaleButton = {
   symbol: string;
   /** "About 1,634,000 BONK", or what stands for it when the token has no price. */
   about: string;
-  /** Devnet: the sale pays USDC, and the token is only what it is worth. */
-  simulated: boolean;
 };
 
 /** What the Card's pinned bar offers for its checkout: Sell for the token in gold, Keep and Sell for USDC quiet. */
@@ -32,10 +31,14 @@ export type CheckoutBar = {
   busy?: "keeping" | "selling";
   /** Which Sell this device pressed, also after a reload while its sale is checked. */
   intent?: SellFor;
-  /** The gold action, when the Purchase came from a token that can be sold for (on devnet, paid in USDC). */
+  /** The gold action, when the Purchase came from a token that can be sold for (on devnet the sale pays USDC). */
   tokenSale?: TokenSaleButton;
   /** The Purchase was paid for a token: its USDC sale is never the gold action, even with no swap to offer. */
   forToken: boolean;
+  /** No Sell for the token can be offered: its reads answered without one. Only then may a worth stand in its place. */
+  noTokenSale: boolean;
+  /** Keep is offered: the Card is not kept yet. */
+  keepOffered: boolean;
   /** What a sale into the token means, under the choices; none on a USDC Purchase. */
   note?: string;
   notice?: string;
@@ -49,17 +52,60 @@ export type CheckoutBar = {
 };
 
 /**
- * The Card's screen opened with the token checkout it was bought through (`?session=`): keep, sell, or sell and
- * swap into the token, all through the checkout, so its credit, receipt and attribution are the checkout's.
+ * Where the Card was bought and its checkout's choices, however its screen was opened: the checkout in the address
+ * (`?session=`, straight after a rip), else the one the Card's record names (a shelf, a typed address, a reload).
  */
-export function useCardCheckout(card: string, session: string | undefined, onSold: () => void) {
+export function useCardSale({
+  card,
+  inAddress,
+  buyback,
+  onSold,
+}: {
+  card: string;
+  inAddress: string | undefined;
+  buyback: bigint | undefined;
+  onSold: () => void;
+}) {
+  const origin = useCardOrigin(card, inAddress, buyback);
+  const checkout = useCardCheckout({
+    card,
+    // The origin names the address's checkout once it is read as this Card's, else the Card's record.
+    session: origin.session ?? inAddress,
+    finding: !origin.found,
+    onSold,
+  });
+  return { origin, checkout };
+}
+
+/**
+ * The Card's screen with the token checkout it was bought through, named in the address (`?session=`) or found from
+ * the Card (`finding` while that is read): keep, sell, or sell and swap into the token, all through the checkout, so
+ * its credit, receipt and attribution are the checkout's. Only the checkout's own wallet is offered its choices.
+ */
+export function useCardCheckout({
+  card,
+  session,
+  finding,
+  onSold,
+}: {
+  card: string;
+  session: string | undefined;
+  /** The Card's checkout is still being looked for: its choices may yet come, so nothing stands in for them. */
+  finding: boolean;
+  onSold: () => void;
+}) {
   const router = useRouter();
   const { openConnect, wallet } = useWallet();
   const after = useCheckoutChoices({ id: session });
   const s = after.session;
-  const identity = after.token;
   const sale = after.tokenSale;
-  const choices: CardChoices = session ? cardChoices(after.journey, card) : { kind: "own" };
+  const othersCheckout = s !== undefined && wallet !== undefined && s.wallet !== wallet.address;
+  const choices: CardChoices = finding
+    ? { kind: "waiting" }
+    : session && !othersCheckout
+      ? cardChoices(after.journey, card)
+      : { kind: "own" };
+  const kept = choices.kind === "choose" && choices.kept === true;
 
   const [dismissed, setDismissed] = useState(false);
   const journey = after.journey;
@@ -91,8 +137,10 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
               : after.busy === "keeping"
                 ? "keeping"
                 : undefined,
-          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale), simulated: sale.simulated },
+          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale) },
           forToken: s?.destination != null,
+          noTokenSale: !finding && !sale && after.tokenSaleSettled,
+          keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
           note: saleNote(s?.destination, sale),
           notice:
@@ -113,7 +161,7 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
           },
           onSell: () => sell("usdc"),
           onSellForToken: () => sell("token"),
-          keepFirst: async () => canDecide && after.keep(),
+          keepFirst: async () => kept || (canDecide && after.keep()),
         }
       : undefined;
 
@@ -124,7 +172,8 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
           journey,
           chosen: after.chosen,
           worth: worthUnits(after.worth),
-          token: identity && s?.destination ? { mint: s.destination, symbol: identity.symbol } : undefined,
+          token:
+            after.token && s?.destination ? { mint: s.destination, symbol: after.token.symbol } : undefined,
         })
       : undefined;
 
@@ -134,8 +183,8 @@ export function useCardCheckout(card: string, session: string | undefined, onSol
     <SwapSheet
       open={sheetKind !== undefined && !dismissed && !(sheetKind === "swap" && intent === "usdc")}
       journey={journey}
-      symbol={identity?.symbol ?? "the token"}
-      decimals={identity?.decimals}
+      symbol={after.token?.symbol ?? "the token"}
+      decimals={after.token?.decimals}
       quote={after.quote}
       busy={after.busy}
       notice={after.wrongWalletNotice ?? after.notice}

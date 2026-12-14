@@ -17,6 +17,10 @@ export type CardOriginView = {
   worth?: DepositQuote;
   /** `from` is final: read, or its reads failed (then it stays unknown and lending stays off). */
   settled: boolean;
+  /** The checkout the Card was bought through, from the address or the Card's record. */
+  session?: string;
+  /** Which checkout the Card was bought through is known: none, or `session`. */
+  found: boolean;
 };
 
 /**
@@ -71,5 +75,7 @@ export function useCardOrigin(
     from,
     worth: worth && worth.mint === mint && worth.amount !== "0" ? worth : undefined,
     settled: from !== undefined || record.isError || page.isError,
+    session: found?.session,
+    found: found !== undefined || !useRecord || record.isFetched || record.isError,
   };
 }

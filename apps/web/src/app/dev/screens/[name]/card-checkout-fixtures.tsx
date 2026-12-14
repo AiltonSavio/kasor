@@ -27,6 +27,8 @@ export const CARD_CHECKOUT_FIXTURES = [
   "card-checkout-sold-usdc",
   "card-checkout-sold-usdc-left",
   "card-checkout-kept",
+  "card-checkout-kept-token",
+  "card-checkout-kept-token-devnet",
   "card-checkout-done",
 ];
 
@@ -63,8 +65,10 @@ const SALE_FOR_BONK = {
 
 const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   canDecide: true,
-  tokenSale: { symbol: "BONK", about: saleAbout(SALE_FOR_BONK), simulated: false },
+  tokenSale: { symbol: "BONK", about: saleAbout(SALE_FOR_BONK) },
   forToken: true,
+  noTokenSale: false,
+  keepOffered: true,
   note: saleNote(BONK_MINT, SALE_FOR_BONK),
   onKeep: noop,
   onSell: noop,
@@ -150,13 +154,12 @@ export function CardCheckoutFixture({
           tokenSale: {
             symbol: "BONK",
             about: saleAbout({ ...SALE_FOR_BONK, simulated: true }),
-            simulated: true,
           },
           note: saleNote(BONK_MINT, { ...SALE_FOR_BONK, simulated: true }),
         }),
       );
     case "card-checkout-choose-no-route":
-      return owned(bar({ tokenSale: undefined, note: saleNote(BONK_MINT, undefined) }));
+      return owned(bar({ tokenSale: undefined, noTokenSale: true, note: saleNote(BONK_MINT, undefined) }));
     case "card-checkout-selling":
       return owned(bar({ canDecide: false, busy: "selling", intent: "token" }));
     case "card-checkout-sold-quote":
@@ -184,6 +187,19 @@ export function CardCheckoutFixture({
       return sold({ kind: "swap", ...receipt, canDecide: true, usdcKept: true });
     case "card-checkout-kept":
       return owned();
+    case "card-checkout-kept-token":
+      return owned(bar({ keepOffered: false }));
+    case "card-checkout-kept-token-devnet":
+      return owned(
+        bar({
+          keepOffered: false,
+          tokenSale: {
+            symbol: "BONK",
+            about: saleAbout({ ...SALE_FOR_BONK, simulated: true }),
+          },
+          note: saleNote(BONK_MINT, { ...SALE_FOR_BONK, simulated: true }),
+        }),
+      );
     case "card-checkout-done":
       return sold({
         kind: "done",

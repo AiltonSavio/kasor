@@ -61,7 +61,18 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
     { kind: "sold" },
   ],
   ["sold, a swap being checked", { kind: "done", ending: "swap-checking", ...receipt }, { kind: "sold" }],
-  ["kept", { kind: "kept", card }, { kind: "own" }],
+  ["kept from a USDC checkout", { kind: "kept", card }, { kind: "own" }],
+  [
+    "kept from a token checkout, held here with the secret",
+    { kind: "kept", card, sell: { canDecide: true } },
+    { kind: "choose", canDecide: true, kept: true },
+  ],
+  [
+    "kept from a token checkout, not yet proved held",
+    { kind: "kept", card, sell: { canDecide: false } },
+    { kind: "choose", canDecide: false, kept: true },
+  ],
+  ["another Card kept", { kind: "kept", card: other, sell: { canDecide: true } }, { kind: "own" }],
   ["another Card sold", { kind: "done", ending: "usdc", ...receipt, card: other }, { kind: "own" }],
 ];
 

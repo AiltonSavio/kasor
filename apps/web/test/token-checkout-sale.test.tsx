@@ -216,7 +216,7 @@ const withBonk = () => {
 const buttonNamed = (start: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent.startsWith(start));
 
-it("on devnet makes Sell for the token gold, with its amount, and Sell for USDC quiet", async () => {
+it("on devnet makes Sell for the token gold, with its amount and no word for the stand-in, and Sell for USDC quiet", async () => {
   session = { ...revealed, destination: BONK };
   withBonk();
   await reload();

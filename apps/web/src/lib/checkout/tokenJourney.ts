@@ -27,7 +27,8 @@ export type JourneyScreen =
       ending: JourneyEnding;
       swap?: { signature: string; amount: bigint; decimals: number };
     } & SaleReceipt)
-  | ({ kind: "kept"; card: CheckoutCard; buyback?: bigint } & Payment);
+  /** `sell`: a token checkout's kept Card may still be sold through it, for the token or USDC (not a USDC checkout's). */
+  | ({ kind: "kept"; card: CheckoutCard; buyback?: bigint; sell?: { canDecide: boolean } } & Payment);
 
 export type JourneyInput = {
   session: PublicSessionView | undefined;
@@ -64,7 +65,15 @@ export function journeyScreen({
     case "abandoned":
       return { kind: "failed", message: TIMED_OUT };
     case "kept":
-      return card ? { kind: "kept", card, buyback, ...payment } : { kind: "loading" };
+      if (!card) return { kind: "loading" };
+      if (session.salePending) return { kind: "selling", card, signature: session.salePending };
+      return {
+        kind: "kept",
+        card,
+        buyback,
+        ...payment,
+        ...(session.destination !== null ? { sell: { canDecide: holdsSecret && cardHeld === true } } : {}),
+      };
     case "revealed":
       if (!card) return { kind: "loading" };
       if (session.salePending) return { kind: "selling", card, signature: session.salePending };

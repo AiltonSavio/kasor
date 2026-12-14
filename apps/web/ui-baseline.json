@@ -117,6 +117,16 @@
       "waitFor": ".owned-sale .btn"
     },
     {
+      "name": "card-checkout-kept-token",
+      "path": "/dev/screens/card-checkout-kept-token",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-kept-token-devnet",
+      "path": "/dev/screens/card-checkout-kept-token-devnet",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
       "name": "card-checkout-done",
       "path": "/dev/screens/card-checkout-done",
       "waitFor": ".sold-sale"
