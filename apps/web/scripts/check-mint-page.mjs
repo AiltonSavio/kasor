@@ -192,12 +192,13 @@ try {
     assert(contrast >= 4.5, "Header contrast " + contrast);
     console.log("PASS minimum header contrast", width, contrast.toFixed(2));
     assert.equal(await t.js("document.documentElement.scrollWidth<=innerWidth"), true);
-    await t.js('document.querySelector(".price-filter > button").click()');
-    await expectPage(t, 'Boolean(document.querySelector(".price-menu"))');
+    await t.js('document.querySelector(".price-filter-open").click()');
+    await expectPage(t, 'Boolean(document.querySelector("dialog[open] .price-filter-list"))');
     await t.js(
-      '[...document.querySelectorAll(".price-menu button")].find((b) => b.textContent === "$50").click()',
+      '[...document.querySelectorAll("dialog[open] .price-filter-row")].find((b) => b.firstElementChild.textContent === "$50").click()',
     );
     await expectPage(t, 'document.body.innerText.includes("Rip · $50")');
+    await expectPage(t, '!document.querySelector("dialog[open]") && Boolean(document.querySelector(".price-filter-dot"))');
     assert.doesNotMatch(await t.js('document.querySelector(".tk-pack").innerText'), /^\$[\d,.]+$/m);
     await t.js('document.querySelector(".pack-title a").click()');
     await expectPage(t, 'document.body.innerText.includes("Latest pulls")');
