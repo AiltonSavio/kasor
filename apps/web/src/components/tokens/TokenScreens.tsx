@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { packPhotosRead } from "@/lib/data/packPages";
 import { usePackList } from "@/lib/data/packs";
-import { TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
+import { canRetryTokenRead, TokenReadError, useFoundTokens, useTokenPacks } from "@/lib/data/tokenPacks";
 import { HOME, TOKENS, tokenPath } from "@/lib/routes";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { FINDER_WAIT_MS, seededRandom, slabPacks, slabPhotos } from "@/lib/tokenPack/slabs";
@@ -161,7 +161,11 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
   const catalogue = usePackList(undefined, { live: true });
   const [chosen, setChosen] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const current = !read.isError && (!read.isStale || read.data?.problem) ? read.data : undefined;
+  // A report stays drawn while it is asked again (a tab return), and when that ask fails for a reason that passes; a Rip
+  // reads the Packs again before it pays.
+  const refused = read.isError && (!read.data || !canRetryTokenRead(read.error));
+  const current =
+    !refused && (!read.isStale || read.isFetching || read.data?.problem) ? read.data : undefined;
   const details = detailsOpen ? current?.packs.find((p) => p.code === chosen) : undefined;
   const packs = catalogue.saved || catalogue.freshFailed ? undefined : catalogue.packs;
   useEffect(() => {
@@ -173,8 +177,13 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
 
   return (
     <Frame back={{ href: HOME, label: "Find another token" }}>
-      {read.isError ? (
-        <TokenReadProblem mint={mint} error={read.error} onRetry={() => void read.refetch()} />
+      {refused ? (
+        <TokenReadProblem
+          mint={mint}
+          error={read.error}
+          checking={read.isFetching}
+          onRetry={() => void read.refetch()}
+        />
       ) : current ? (
         <TokenPacksView
           report={current}
@@ -216,10 +225,13 @@ export function TokenPacksScreen({ mint }: { mint: string }) {
 export function TokenReadProblem({
   mint,
   error,
+  checking = false,
   onRetry,
 }: {
   mint: string;
   error: unknown;
+  /** Asked again: the refusal stays on screen until the answer replaces it. */
+  checking?: boolean;
   onRetry: () => void;
 }) {
   const lasting =
@@ -238,7 +250,7 @@ export function TokenReadProblem({
         </IntentLink>
       ) : (
         <>
-          <Button size="compact" onClick={onRetry}>
+          <Button size="compact" pending={checking} onClick={onRetry}>
             Try again
           </Button>
           {error instanceof TokenReadError && error.code === "NO_PRICE" ? (

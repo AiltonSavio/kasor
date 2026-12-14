@@ -11,5 +11,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ card
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(card))
     return Response.json({ error: "Not found" }, { status: 404, headers: { "cache-control": "no-store" } });
   const { details, seconds } = await cardDetailsRead(card);
+  // Unread is not "no facts": the screen keeps what it shows and asks again.
+  if (!details)
+    return Response.json(
+      { error: "Collector Crypt did not answer" },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
   return publicJson(details, seconds);
 }

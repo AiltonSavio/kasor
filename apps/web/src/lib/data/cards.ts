@@ -75,7 +75,8 @@ export const cardPictureRead = (card: Pick<OwnedCard, "address" | "uri">) =>
     staleTime: SHOWN_FOR.cardRecord,
   });
 
-/** A Card's record from Collector Crypt: its full name, grade and facts. None when it cannot be read. */
+/** A Card's record from Collector Crypt: its full name, grade and facts. None when Collector Crypt has no record of it;
+ * a record that could not be read fails, so the facts already on screen stay. */
 export const cardDataRead = (card: string) =>
   queryOptions({
     queryKey: ["card", card, "data"],

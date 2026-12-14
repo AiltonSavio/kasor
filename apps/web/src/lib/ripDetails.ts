@@ -22,6 +22,6 @@ function rarityDetail(rarity: string): RipCard["details"][number] {
 
 export async function fetchRipFacts(card: string, ms = 2500, doFetch: typeof fetch = fetch): Promise<Fact[]> {
   const waited = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms));
-  const body = await Promise.race([fetchCardData(card, doFetch), waited]);
+  const body = await Promise.race([fetchCardData(card, doFetch).catch(() => undefined), waited]);
   return Array.isArray(body?.facts) ? body.facts : [];
 }

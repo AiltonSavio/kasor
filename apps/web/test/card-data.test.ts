@@ -281,7 +281,7 @@ describe("the picture Collector Crypt's record names for a Card", () => {
 });
 
 describe("reading a Card's record when Collector Crypt does not answer", () => {
-  it("gives up after its time limit and says there are no facts, instead of holding the request open", async () => {
+  it("gives up after its time limit and says it could not read them, instead of holding the request open", async () => {
     const hangs = ((_url: RequestInfo | URL, init?: RequestInit) =>
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
@@ -292,7 +292,8 @@ describe("reading a Card's record when Collector Crypt does not answer", () => {
       network: "devnet",
       timeoutMs: 30,
     });
-    expect(details).toEqual({ facts: [] });
+    // Not "no facts": a screen keeps the facts it already shows when asking again fails.
+    expect(details).toBeUndefined();
     expect(Date.now() - started).toBeLessThan(2000);
   });
 });
@@ -365,6 +366,7 @@ describe("the picture address alone", () => {
     const at = (now: number) => ({ fetchFn: down, now: () => now, network: "devnet" as const });
     expect(await cardPicture(MINT, at(5))).toBeUndefined();
     expect(await cardPicture(MINT, at(5 + RECORD_UNREAD_TTL_MS - 1))).toBeUndefined();
+    expect(await cardDetails(MINT, at(5 + RECORD_UNREAD_TTL_MS - 1))).toBeUndefined();
     expect(calls).toHaveLength(1);
     expect(RECORD_UNREAD_TTL_MS).toBe(10_000);
     const again: string[] = [];
