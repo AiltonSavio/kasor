@@ -217,7 +217,7 @@ try {
     if (width < 500) await js(`(${button("Open")}).focus()`);
     await enter();
     await expectPage(
-      'document.body.innerText.includes("Glimmer Otter") && document.body.innerText.includes("Try again")',
+      'document.body.innerText.includes("Charizard Holo Shadowless") && document.body.innerText.includes("Try again")',
     );
     await js(`(${button("Try again")}).focus()`);
     await enter();
