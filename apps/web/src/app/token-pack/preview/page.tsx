@@ -123,7 +123,7 @@ function Terms({ pack, mint, symbol }: { pack: Pack; mint: string; symbol?: stri
     <section>
       <strong>{pack.name}</strong> · Sold by Kasor
       <p>
-        Collector Crypt · {pack.category.label} · {formatPrice(pack.price)}
+        {pack.category.label} · {formatPrice(pack.price)}
       </p>
       <p>{pack.tiers.map((t) => `${t.key}\u00a0${formatOdds(t.odds)}`).join(" · ")}</p>
       <p>

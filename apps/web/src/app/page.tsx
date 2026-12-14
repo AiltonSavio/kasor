@@ -1,4 +1,5 @@
 import { MintPage } from "@/components/tokens/MintPage";
+import { PRODUCT_NAME, tokenPageTitle } from "@/lib/brand";
 import { NETWORK } from "@/lib/config";
 import { communityPath } from "@/lib/tokenPack/community";
 import { mintPath, mintProblem } from "@/lib/tokenPack/mintPath";
@@ -13,8 +14,8 @@ export async function generateMetadata({
   const query = await searchParams;
   if (typeof query.token !== "string" || mintProblem(query)) return metadata;
   const page = await canonicalPage(query.token);
-  if (!page) return metadata;
-  const title = `${page.draft.title} · Kasor`;
+  if (!page) return { ...metadata, title: tokenPageTitle() };
+  const title = `${page.draft.title} · ${PRODUCT_NAME}`;
   return {
     metadataBase: await siteUrl(),
     title,

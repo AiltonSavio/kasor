@@ -311,7 +311,7 @@ describe("Back on a Borrow wait that waits for the wallet", () => {
 it("keeps the allowance refusal on the Reveal when the Player goes back, with Keep and Sell available", async () => {
   markJustRipped(sessionStorage, REVEAL.card.address, ANA);
   const message =
-    "Collector Crypt cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
+    "The vault cannot buy this Card back through our route right now, so we cannot lend against it. Keep and Sell still work.";
   f.ports.attestor.preflight = async () => ({
     refused: true,
     reason: "buyback-allowance-too-low",

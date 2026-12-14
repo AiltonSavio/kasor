@@ -77,8 +77,20 @@ export function guideSteps(
       title: "If it can't be sold back",
       line: "If you have not repaid by then, you receive nothing more.",
       detail:
-        "If Collector Crypt does not buy the Card back and you do not repay, then seven days after its buyback window ends (and at least ten days after you borrowed) the Card becomes ours and you receive nothing more.",
+        "If the vault does not buy the Card back and you do not repay, then seven days after its buyback window ends (and at least ten days after you borrowed) the Card becomes ours and you receive nothing more.",
       figure: { kind: "timeline", points: ["Window ends", "+7 days", "The Card is ours"] },
+    },
+  ];
+}
+
+/** Rip on its own: the pack, then what the Card can do without a Loan. */
+export function ripSteps(): GuideStep[] {
+  const [rip] = guideSteps();
+  return [
+    ...(rip ? [rip] : []),
+    {
+      title: "Keep it or sell it back",
+      figure: { kind: "choices", options: ["Keep", `Sell for ${formatUsdc(BUYBACK)}`] },
     },
   ];
 }

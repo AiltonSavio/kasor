@@ -54,7 +54,7 @@ export const DRAW_REFUSED = "The Solana network refused the borrow before it wen
 
 /** The step a failure the app cannot name happened in, so the wait never falls to "Something went wrong". */
 const STAGE = {
-  quote: "We could not get Collector Crypt's price for your Card.",
+  quote: "We could not get the vault's price for your Card.",
   deposit: "We could not read your Card's deposit from the Solana network.",
   attest: PLAIN["attestor-unreachable"] as string,
   check: "We could not check the loan before you sign it.",

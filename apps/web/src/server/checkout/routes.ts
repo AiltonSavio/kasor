@@ -526,7 +526,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
       payers.some(([owner]) => !deps.buybackPayers.includes(owner) || !read.signers.includes(owner)) ||
       payers.reduce((paid, [, change]) => paid - change, 0n) < amount
     )
-      return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only Collector Crypt's buyback may pay for this sale.");
+      return refusal(400, "SALE_NOT_FROM_BUYBACK", "Only the vault's buyback may pay for this sale.");
     if (read.blockTime === null)
       return refusal(
         400,

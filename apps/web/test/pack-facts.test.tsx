@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PackFacts } from "../src/components/PackFacts";
+import { ShownOffers } from "../src/components/PageOffers";
 import { candidates, formatPrice, parseMachines } from "../src/lib/packs";
 import machines from "./fixtures/pack-core-machines-devnet.json";
 
@@ -33,7 +34,9 @@ describe("a pack's facts line", () => {
 
   it("keeps the (i) of a pack with pulls that cannot be borrowed against inside the last unbreakable run of words", () => {
     const html = renderToStaticMarkup(
-      <PackFacts pack={{ ...op2500, coreShare: 0.98, coreShareFrom: "pulls" }} />,
+      <ShownOffers offers={{ split: false, borrow: true, ripAgain: false }}>
+        <PackFacts pack={{ ...op2500, coreShare: 0.98, coreShareFrom: "pulls" }} />
+      </ShownOffers>,
     );
     expect(html).toMatch(
       /<span class="nowrap"><span class="facts-long">Top pull[\s\S]*info-btn[\s\S]*<\/span><\/p>$/,

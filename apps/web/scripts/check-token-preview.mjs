@@ -105,7 +105,6 @@ try {
       "Kasor",
       "Unofficial",
       "Preview",
-      "Collector Crypt",
       "Pokémon",
       "$25",
       "75%",
@@ -202,7 +201,7 @@ try {
         ? '!!document.querySelector("[data-motion=reduce]")'
         : 'document.body.innerText.includes("Swipe across")',
     );
-    for (const term of [mint, "75%", "Collector Crypt", "Unofficial", "$25"])
+    for (const term of [mint, "75%", "Unofficial", "$25"])
       assert.ok(await js(`document.querySelector("dialog[open]").innerText.includes("${term}")`), term);
     if (width < 500) await js(`(${button("Open")}).focus()`);
     await enter();

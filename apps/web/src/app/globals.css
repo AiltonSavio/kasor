@@ -2528,7 +2528,6 @@ html.dialog-open {
   }
 }
 
-.terms,
 .cards-screen {
   max-width: min(1100px, 100%);
   margin: 0 auto;
@@ -2543,33 +2542,148 @@ html.dialog-open {
   letter-spacing: -0.02em;
 }
 
-.terms-sub {
-  font-weight: 800;
-  font-size: 20px;
-  margin-top: 8px;
-  scroll-margin-top: 16px;
-}
-
 p > .btn.text:first-child {
   margin-left: -8px;
 }
 
-.terms-guides {
+/* Terms and Risks: numbered definitions, the serif title beside its words on a wide screen and above them on a phone. */
+.defs-page {
+  max-width: min(1112px, 100%);
+  margin: 0 auto;
+  padding: 28px 0 24px;
+}
+
+.defs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.defs-heading {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 1.1;
+  color: var(--ivory);
+  margin: 0 0 20px;
+  scroll-margin-top: 16px;
+}
+
+.defs + section {
+  margin-top: 48px;
+}
+
+.defs-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--steel);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.defs-group {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+
+.defs {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  justify-items: start;
-  gap: 4px;
+  border-bottom: 1px solid var(--hairline);
 }
 
-.terms-list {
-  margin: 0;
-  padding-left: 22px;
+.def {
   display: grid;
-  gap: 14px;
+  grid-template-columns: 34px 1fr;
+  align-items: baseline;
+  column-gap: 0;
+  padding: 22px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.def-num {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--steel);
+  font-variant-numeric: tabular-nums;
+}
+
+.def-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--ivory);
+  margin: 0;
+}
+
+.def-text {
+  grid-column: 1 / -1;
+  margin-top: 10px;
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.def-text p {
+  margin: 0;
+}
+
+.def-text p + p {
+  margin-top: 12px;
+}
+
+.defs-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding-top: 16px;
+}
+
+.defs-foot > .btn.text:first-child {
+  margin-left: -8px;
+}
+
+.defs-foot > .btn.text:last-child {
+  margin-right: -8px;
+}
+
+.btn.quiet.defs-guide {
+  --btn-ink: var(--steel);
+}
+
+@media (min-width: 760px) {
+  .defs-heading {
+    font-size: 64px;
+    margin-bottom: 24px;
+  }
+
+  .def {
+    grid-template-columns: 60px minmax(0, 33%) minmax(0, 1fr);
+    column-gap: 0;
+    padding: 26px 0;
+  }
+
+  .def-title {
+    font-size: 28px;
+    padding-right: 40px;
+  }
+
+  .def-text {
+    grid-column: auto;
+    margin-top: 0;
+    font-size: 17px;
+  }
 }
 
 .cards-empty {
@@ -3686,15 +3800,6 @@ body:has(.pinned-bar) {
   margin: 0;
   font-size: 14px;
   line-height: 1.4;
-}
-
-.terms section p {
-  margin: 0 0 12px;
-  line-height: 1.5;
-}
-
-.terms section .terms-sub {
-  margin-bottom: 8px;
 }
 
 .account {
@@ -8852,7 +8957,7 @@ dialog.story::backdrop {
   -webkit-user-select: none;
 }
 
-.guide-choice-art:is(.split, .predictions) .guide-choice-img {
+.guide-choice-art:is(.token, .split, .predictions) .guide-choice-img {
   inset: 0;
   width: 100%;
   height: 100%;

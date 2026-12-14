@@ -16,7 +16,7 @@ const NOW = 1_000_000;
 describe("the sentence for a purchase", () => {
   it("is 'still being confirmed' until the payment is seen confirmed without error", () => {
     expect(purchaseNotice(view(), NOW)?.text).toBe(
-      "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.",
+      "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as the vault opens it.",
     );
     expect(purchaseNotice(view({ chain: { seen: "confirmed", error: true } }), NOW)?.text).toMatch(
       /still being confirmed/,
@@ -26,7 +26,7 @@ describe("the sentence for a purchase", () => {
   it("is 'payment is confirmed' once it is, and shows the payment after ten minutes", () => {
     const confirmed = view({ chain: { seen: "confirmed", error: false }, signature: "sig", acceptedAt: NOW });
     expect(purchaseNotice(confirmed, NOW + 60_000)).toEqual({
-      text: "Your last payment is confirmed. The pack will appear here as soon as Collector Crypt opens it.",
+      text: "Your last payment is confirmed. The pack will appear here as soon as the vault opens it.",
       signature: undefined,
     });
     expect(purchaseNotice({ ...confirmed, payment: "paid" }, NOW + 11 * 60_000)).toMatchObject({
@@ -37,11 +37,11 @@ describe("the sentence for a purchase", () => {
   it("names an overdue pack and a refunded one, each with its link", () => {
     const paid = view({ payment: "paid", signature: "sig", locksWallet: false, overdue: true });
     expect(purchaseNotice(paid, NOW)).toEqual({
-      text: "Collector Crypt did not open this pack in time. We are checking with them. Keep your payment's link:",
+      text: "The vault did not open this pack in time. We are checking with it. Keep your payment's link:",
       signature: "sig",
     });
     expect(purchaseNotice({ ...paid, resolution: "refunded", resolutionSignature: "refund" }, NOW)).toEqual({
-      text: "Collector Crypt refunded this pack.",
+      text: "The vault refunded this pack.",
       signature: "refund",
     });
   });

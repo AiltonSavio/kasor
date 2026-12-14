@@ -16,6 +16,7 @@ import { IntentLink } from "./IntentLink";
 import { PackArt } from "./PackArt";
 import { PackFacts } from "./PackFacts";
 import { SplitPanelSkeleton } from "./PackSkeletons";
+import { useOffersOnScreen } from "./PageOffers";
 import { SiteHeader } from "./SiteHeader";
 import { Skeleton, SkLine } from "./Skeletons";
 import { SplitPanel, type SplitPayFixture } from "./SplitPanel";
@@ -23,6 +24,7 @@ import { useViewer } from "./useViewer";
 import { VaultStage } from "./VaultStage";
 
 export function SplitPackScreen({ code, context }: { code: string; context: SplitContext }) {
+  useOffersOnScreen({ split: true, borrow: false, ripAgain: false });
   const { packs, failed } = usePackList();
   const pack = packs ? (packs.find((p) => p.code === code) ?? null) : failed ? null : undefined;
   const { data: questions, isError } = useTokenSplit(context, code, useViewer());

@@ -15,11 +15,11 @@ export function WhatsInside({ pack, detail }: { pack: Pack; detail?: boolean }) 
               <>
                 One card per pack. The ranges show insured value.{" "}
                 {pack.buybackPct > 0
-                  ? `Collector Crypt’s Buyback Price is ${pack.buybackPct}% of its insured value.`
+                  ? `The vault’s Buyback Price is ${pack.buybackPct}% of its insured value.`
                   : "Buyback Price unavailable."}
               </>
             ) : (
-              "One card per pack, worth its insured value at Collector Crypt."
+              "One card per pack, worth its insured value at the vault."
             )}
           </Info>
         </InfoTail>

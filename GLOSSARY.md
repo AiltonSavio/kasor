@@ -4,6 +4,7 @@ One term per thing.
 
 | Term | Meaning |
 |---|---|
+| Vault | Collector Crypt, as a Player reads it: the company that sells the Packs, holds the Cards' records and pays the buyback. Every screen, the Terms and the Risks name it by this role and never by its name until it agrees in writing; the checkout window still calls it the pack seller. |
 | Card | A Collector Crypt asset (Metaplex Core) that its gacha sent out. |
 | Pack | One pull from a Collector Crypt gacha machine, bought at a fixed price. It yields one Card. |
 | Pouch | The engraved foil art a Pack wears, one per price: its colour stands for the price, and a scene category's oval is printed in it. |

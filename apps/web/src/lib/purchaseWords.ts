@@ -5,12 +5,11 @@ export type PurchaseList = { network: string; wallet: string; seq: number; purch
 export const LAST_STILL_OPENING = "Your last pack is still opening.";
 
 const CONFIRMING =
-  "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as Collector Crypt opens it.";
-const CONFIRMED =
-  "Your last payment is confirmed. The pack will appear here as soon as Collector Crypt opens it.";
+  "Your last pack is still being confirmed. If the payment went through, it will appear here as soon as the vault opens it.";
+const CONFIRMED = "Your last payment is confirmed. The pack will appear here as soon as the vault opens it.";
 const NOT_OPENED =
-  "Collector Crypt did not open this pack in time. We are checking with them. Keep your payment's link:";
-const REFUNDED = "Collector Crypt refunded this pack.";
+  "The vault did not open this pack in time. We are checking with it. Keep your payment's link:";
+const REFUNDED = "The vault refunded this pack.";
 const SHOW_PAYMENT_AFTER_MS = 10 * 60_000;
 
 export function purchaseNotice(

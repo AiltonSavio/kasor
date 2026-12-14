@@ -32,6 +32,7 @@ import { Button } from "./Button";
 import { GlowSlab } from "./GlowSlab";
 import { PackArt } from "./PackArt";
 import { SplitPageSkeleton } from "./PackSkeletons";
+import { useOffersOnScreen } from "./PageOffers";
 import { SiteHeader } from "./SiteHeader";
 import { SplitIcon } from "./SplitIcon";
 import { SplitRip } from "./SplitRip";
@@ -53,6 +54,7 @@ const MONEY_BACK: Partial<Record<SplitStage, string>> = {
 };
 
 export function SplitPage({ split: address }: { split: string }) {
+  useOffersOnScreen({ split: true, borrow: false, ripAgain: false });
   const client = useQueryClient();
   const { wallet, openConnect } = useWallet();
   const [pending, setPending] = useState<{ answer: number; owner: string }>();

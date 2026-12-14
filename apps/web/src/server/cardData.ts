@@ -4,7 +4,8 @@ import { isAllowedCardImage } from "../lib/rip3d/cardImage";
 
 export type CardFact = { label: string; value: string; source: string; href?: string };
 
-const CC = "Collector Crypt";
+/** Where a fact comes from: the vault's own record, named by its role. */
+const VAULT = "The vault";
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
@@ -56,13 +57,13 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
   };
 
   const trust = trustedParts(record);
-  add("Set", trust.catalogue ? text(r.set) : "", CC);
-  add("Year", trust.catalogue ? text(r.year) : "", CC);
+  add("Set", trust.catalogue ? text(r.set) : "", VAULT);
+  add("Year", trust.catalogue ? text(r.year) : "", VAULT);
   const parallel = text(r.parallel);
-  add("Parallel", trust.catalogue && parallel !== "Base" ? parallel : "", CC);
+  add("Parallel", trust.catalogue && parallel !== "Base" ? parallel : "", VAULT);
   const grader = text(r.gradingCompany);
   const grade = text(r.grade);
-  add("Grade", grade ? [grader, grade].filter(Boolean).join(" ") : "", CC);
+  add("Grade", grade ? [grader, grade].filter(Boolean).join(" ") : "", VAULT);
   // The cert number is shown only where it can be checked. Devnet's records give test numbers that differ from the slab in the
   // photograph (phone test 2026-11-26: Chopper 61161873 against 147610161 on the slab), so devnet shows none; on mainnet it links
   // to PSA's cert page, unless the record's own front image is filed under another cert number.
@@ -70,9 +71,9 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
   const imageCert = /\/cert\/(\d+)\//.exec(text(r.frontImage))?.[1];
   const certShown = cert && (!imageCert || imageCert === cert) ? cert : "";
   const psaPage = grader === "PSA" && certShown ? `https://www.psacard.com/cert/${certShown}` : undefined;
-  add("Cert number", certShown, CC, psaPage);
+  add("Cert number", certShown, VAULT, psaPage);
   const insured = Number(text(r.insuredValue));
-  add("Insured value", insured > 0 ? dollars(insured) : "", CC);
+  add("Insured value", insured > 0 ? dollars(insured) : "", VAULT);
 
   const pop = rec(r.population);
   const gradePop = Number(pop.gradePopulation);
@@ -90,13 +91,13 @@ export function factsFromRecords(record: unknown, market: unknown, network: Netw
     add(
       `${text(pop.gradingCompany) || grader || "Grader"} population`,
       `${gradePop} of ${totalPop} graded${grader ? ` ${grader}` : ""}${gradeName ? ` ${gradeName}` : ""}`,
-      `Gemrate through ${CC}${when}`,
+      `Gemrate${when}`,
     );
   }
 
   const listing = rec(rec(market).listing);
   const price = Number(listing.price);
-  if (Number.isFinite(price) && price > 0) add("Asking price", askPrice(price), `${CC} marketplace`);
+  if (Number.isFinite(price) && price > 0) add("Asking price", askPrice(price), `${VAULT}'s marketplace`);
   return facts;
 }
 

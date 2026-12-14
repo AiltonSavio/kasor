@@ -5,7 +5,7 @@ export function PackDetails({ pack }: { pack: Pack }) {
   return (
     <div>
       <p className="muted">
-        Every pack holds one collectible card. Its value is the insured value Collector Crypt records.
+        Every pack holds one collectible card. Its value is the insured value the vault records.
       </p>
       <ul className="tiers">
         {pack.tiers.map((tier) => (
@@ -17,8 +17,8 @@ export function PackDetails({ pack }: { pack: Pack }) {
         ))}
       </ul>
       <p className="muted">
-        Collector Crypt buys a card back for {pack.buybackPct}% of its value, for 30 days on devnet and 72
-        hours on mainnet.
+        The vault buys a card back for {pack.buybackPct}% of its value, for 30 days on devnet and 72 hours on
+        mainnet.
       </p>
     </div>
   );

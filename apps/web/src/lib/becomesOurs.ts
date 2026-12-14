@@ -18,5 +18,5 @@ export function formatDayTime(unixSeconds: bigint, locale = "en-GB"): string {
 }
 
 export function ruleSentence(input: { sellsFor: string; receiveAfter: string; becomesOurs: bigint }): string {
-  return `At the Deadline the Card is sold back to Collector Crypt for ${input.sellsFor} and you receive what is left after ${input.receiveAfter}. If Collector Crypt does not buy it and you do not repay, the Card becomes ours on ${formatDay(input.becomesOurs)}.`;
+  return `At the Deadline the Card is sold back to the vault for ${input.sellsFor} and you receive what is left after ${input.receiveAfter}. If the vault does not buy it and you do not repay, the Card becomes ours on ${formatDay(input.becomesOurs)}.`;
 }

@@ -58,7 +58,7 @@ export function ripStages(marks: RipMarks): RipStage[] {
   };
   span("purchase built", "tap", "pack-built");
   span("wallet signature", "pack-built", "signed");
-  span("sent by Collector Crypt", "signed", "submitted");
+  span("sent by the vault", "signed", "submitted");
   span("transaction confirmation", "submitted", "confirmed");
   span("pack opened (Card data)", "confirmed", "opened");
   span("Buyback Price", "opened", "priced");

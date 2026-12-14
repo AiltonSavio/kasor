@@ -162,7 +162,7 @@ describe("a failure before the Loan", () => {
     );
     expect(v.line).toBe("The trade was not opened");
     expect(v.hint).toBe(
-      "Collector Crypt's price offer ran out. A fresh one is ready in 42 s, and we will try again then. Your Card is held for you and you owe nothing. Press Back to see your Card, where you can take it back.",
+      "The vault's price offer ran out. A fresh one is ready in 42 s, and we will try again then. Your Card is held for you and you owe nothing. Press Back to see your Card, where you can take it back.",
     );
     expect(showsNeverShown(v.hint ?? "")).toBe(false);
     expect(labels(v)).toEqual(["Continue", "Back"]);

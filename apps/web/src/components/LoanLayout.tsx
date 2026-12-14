@@ -332,8 +332,8 @@ export function OpenLoan({
         The automatic sale has not gone through
       </h2>
       <p className="overdue-text">
-        You owe {formatOwed(owed)}. Repay to keep the Card, or sell it for what Collector Crypt offers. If
-        neither happens, the Card becomes ours on {formatDay(oursAt)}.
+        You owe {formatOwed(owed)}. Repay to keep the Card, or sell it for what the vault offers. If neither
+        happens, the Card becomes ours on {formatDay(oursAt)}.
       </p>
     </section>
   ) : null;

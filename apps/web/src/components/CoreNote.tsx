@@ -1,6 +1,7 @@
 import { oneInN } from "@/lib/coreShare";
 import type { Pack } from "@/lib/packs";
 import { Info } from "./Info";
+import { usePageOffers } from "./PageOffers";
 
 function limitSentence(pack: Pack, n: number | undefined): string | undefined {
   const some = pack.unsupportedObserved || n !== undefined;
@@ -17,8 +18,9 @@ function limitSentence(pack: Pack, n: number | undefined): string | undefined {
     : `Some pulls here are Cards you can keep or sell back, but ${cannot}.`;
 }
 
-/** The (i) on a pack's facts line, there only when some of its pulls cannot be borrowed against. */
+/** The (i) on a pack's facts line, there only where the page offers Borrow and some pulls cannot be borrowed against. */
 export function CoreNote({ pack }: { pack: Pack }) {
-  const limit = limitSentence(pack, oneInN(pack.coreShare));
+  const { borrow } = usePageOffers();
+  const limit = borrow ? limitSentence(pack, oneInN(pack.coreShare)) : undefined;
   return limit ? <Info label="Cards you cannot borrow against">{limit}</Info> : null;
 }
