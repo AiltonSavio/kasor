@@ -1,5 +1,6 @@
 import { type CheckoutStatus, MESSAGE_TYPE, returnWith, type WindowMessage } from "@kasor/checkout";
-import type { WindowSession } from "./session";
+import type { Deposit, WindowSession } from "./session";
+import { depositOf } from "./swapMode";
 
 /** How this window was opened, from its address: the package's popup or a phone's redirect, and the package's nonce. */
 export type WindowContext = { mode: "popup" | "redirect"; nonce: string };
@@ -20,13 +21,20 @@ export function announceOpened(ctx: WindowContext, session: string, returnUrl: s
   window.opener.postMessage(message, origin);
 }
 
-export type Outcome = { session: string | null; status: CheckoutStatus; amount?: string; error?: string };
+export type Outcome = {
+  session: string | null;
+  status: CheckoutStatus;
+  amount?: string;
+  deposit?: Deposit;
+  error?: string;
+};
 
 /** What the app is told as the window closes, by × or by its last button: how the session ended, else closed. */
 export function outcomeOf(session: WindowSession | undefined, failed?: string): Outcome {
   if (!session)
     return failed ? { session: null, status: "failed", error: failed } : { session: null, status: "closed" };
-  if (session.state === "sold") return { session: session.id, status: "sold", amount: session.sale?.amount };
+  if (session.state === "sold")
+    return { session: session.id, status: "sold", amount: session.sale?.amount, deposit: depositOf(session) };
   if (session.state === "kept") return { session: session.id, status: "kept" };
   return { session: session.id, status: "closed" };
 }

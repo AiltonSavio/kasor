@@ -1,11 +1,13 @@
 // BASE_URL=<local devnet server with CHECKOUT_DB_FILE> node scripts/check-token-sale.mjs
 // Uses a fresh demo wallet. Rips one Pack on the token page, sells it from the Card's screen, loses the sale's answer,
 // and reloads: the sale is recovered by its signature, and the chain agrees with what the checkout recorded.
+import { checkSoldReceipt } from "./check-sold-receipt.mjs";
 import assert from "node:assert/strict";
 import { attachTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
 
 const origin = new URL(process.env.BASE_URL).origin;
-const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const mint = process.env.MINT ?? USDC;
 const report = await (await fetch(`${origin}/api/tokens/${mint}/packs`)).json();
 assert.equal(report.swapsLive, false);
 const pack = report.packs
@@ -72,7 +74,7 @@ try {
       return response;
     };
   }`);
-  await press("Sell for $");
+  await press(mint === USDC ? "Sell for $" : `Sell for ${report.token.symbol}`);
   await wait("window.saleSent");
   console.log("Sale sent, its answer lost; reloading");
   await tab.send("Page.reload", { ignoreCache: true });
@@ -85,6 +87,7 @@ try {
   assert.equal(sold.state, "sold", JSON.stringify(sold));
   await wait(`document.querySelector("main.sold-page .sold-sale")`, 120000);
   assert.equal(await tab.js("location.pathname"), `/cards/${revealed.card.address}`);
+  await checkSoldReceipt(tab, sold, report.token.symbol);
   console.log("PASS the reloaded Card's screen shows the Card sold", sold.sale.signature);
   await verifySale(sold.pack.signature, sold.sale.signature, pack.price, BigInt(sold.sale.amount));
 } finally {

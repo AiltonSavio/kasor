@@ -174,8 +174,8 @@ describe("the Packs for FROG", () => {
     expect(t).not.toContain("Every pull's sale");
   });
 
-  it("says on devnet that the routes are mainnet's and nothing is swapped", () => {
-    expect(text(packs())).toContain("Mainnet quotes · No swaps on devnet");
+  it("uses the same Packs copy on both networks", () => {
+    expect(text(packs())).not.toContain("No swaps on devnet");
     expect(text(packs({ ...REPORT, swapsLive: true }))).not.toContain("No swaps on devnet");
   });
 

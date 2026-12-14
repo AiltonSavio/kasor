@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
 import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
@@ -57,9 +58,6 @@ const PHASE_WORDS: Record<Purpose, Record<SwapPhase, string>> = {
     confirming: "Swapping into USDC. The seat comes next.",
   },
 };
-const SEAT_MAINNET_ONLY = "Paying with a token works on mainnet only. On devnet, take your seat in USDC.";
-export const MAINNET_ONLY =
-  "Paying with a token works on mainnet only. On devnet you see what each token in your wallet would do.";
 const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 
 /**
@@ -69,11 +67,7 @@ const NO_QUOTE = "No swap quote can be read right now. Try again in a moment.";
 function Attribution({ report }: { report: VerdictsReport }) {
   return (
     <p className="tp-attribution">
-      <a href={report.attribution.url} target="_blank" rel="noopener noreferrer">
-        <span>Data powered by</span>
-        {/* biome-ignore lint/performance/noImgElement: CoinGecko's own SVG lockup, drawn at its size and never optimised */}
-        <img src="/coingecko-api.svg" alt="CoinGecko API" width={110} height={20} />
-      </a>
+      <CoinGeckoLink attribution={report.attribution} />
     </p>
   );
 }
@@ -340,7 +334,7 @@ function SheetBody({
           />
           {swaps ? null : (
             <p className="muted confirm-note" role="status">
-              {MAINNET_ONLY}
+              Pay for this Pack in USDC.
             </p>
           )}
           <Attribution report={state.report} />
@@ -409,7 +403,7 @@ function SheetBody({
           <Attribution report={report} />
           <p className="muted confirm-note" role="status">
             {!payable
-              ? SEAT_MAINNET_ONLY
+              ? "Pay for this seat in USDC."
               : state.step === "quote" && state.note
                 ? state.note
                 : swapping
@@ -423,7 +417,7 @@ function SheetBody({
               </Button>
             ) : (
               <Button variant="primary" disabled>
-                Mainnet only
+                Unavailable
               </Button>
             )}
             <Button variant="quiet" disabled={swapping} onClick={onBack}>

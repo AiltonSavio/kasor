@@ -277,9 +277,7 @@ it("puts Sell for the token first and gold with its amount, Sell for USDC under 
     order.findIndex((t) => t.startsWith("Sell for $31")),
   );
   expect(usdc?.textContent).toContain("USDC");
-  expect(text()).toContain(
-    "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.",
-  );
+  expect(text()).toContain("Approve in your wallet. If the swap fails, you keep the USDC.");
   expect(text()).not.toContain("Selling is final");
 });
 
@@ -327,7 +325,7 @@ it("sells for USDC through the checkout and keeps the USDC she chose, with no sw
   await settle(60);
   const paths = posted.map((p) => p.path.split("/").pop());
   expect(paths).toEqual(["sold", "keep-usdc"]);
-  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret" });
+  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "usdc" });
   expect(onSold).toHaveBeenCalledTimes(1);
   expect(document.querySelector("dialog[open]")).toBeNull();
 });
@@ -356,6 +354,7 @@ it("stops at the swap's terms when the quote pays more than 5% under the amount 
   expect(sign).not.toHaveBeenCalled();
   expect(document.querySelector("dialog[open]")).toBeNull();
   const panel = document.querySelector(".sold-swap");
+  expect(panel?.closest("main")?.querySelector('img[alt="CoinGecko API"]')).toBeTruthy();
   expect(panel?.getAttribute("aria-label")).toBe("Swap into BONK");
   const words = panel?.textContent ?? "";
   for (const shown of [
@@ -444,14 +443,18 @@ it("on devnet sells for USDC under the same gold button, then shows the sold Car
   expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
   expect(text()).not.toContain("Devnet has no swaps");
   await tapGold();
-  session = sold();
+  session = sold({ rehearsedSwap: { mint: BONK, amount: worthAmount, decimals: 5, rehearsed: true } });
+  worthAmount = "1";
   await mount();
+  expect(posted[0]?.body.sellFor).toBe("token");
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold"]);
   expect(onSold).toHaveBeenCalled();
   expect(document.querySelector("dialog[open]")).toBeNull();
   const screen = document.querySelector(".sold-sale")?.textContent ?? "";
   expect(screen).toContain("31.00 USDC");
-  expect(screen).toContain("Worth about 1,634,000 BONK");
+  expect(screen).toContain("1,634,000 BONK");
+  expect(screen).toContain("From 31.00 USDC");
+  expect(screen).not.toMatch(/Worth about|Keep USDC|Swap into/);
   expect(screen).not.toMatch(/BONK (is )?in your wallet/);
   expect(screen).not.toMatch(/simulated/i);
   expect(document.querySelector<HTMLAnchorElement>(".sold-next")?.getAttribute("href")).toBe(
@@ -551,6 +554,7 @@ it("remembers the token page when the Card is opened later without its checkout 
   page = borrowOn;
   await mount(null);
   expect(button("Sell for BONK")).toBeDefined();
+  expect(text()).toContain("Data powered by");
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)?.textContent).toContain(
     "BONK",
   );
@@ -562,6 +566,7 @@ it("treats a Card no checkout names as one from Kasor's own Packs, with no Borro
   await mount(null);
   expect(borrowButton()).toBeUndefined();
   expect(text()).not.toContain("Packs for");
+  expect(text()).not.toContain("Data powered by");
 });
 
 it("ignores a checkout in the address that delivered another Card, and reads the Card's own origin instead", async () => {
@@ -569,6 +574,7 @@ it("ignores a checkout in the address that delivered another Card, and reads the
   origins = [{ card: card.address, session: id, token: BONK, page: "p" }];
   page = borrowOn;
   await mount();
+  expect(text()).toContain("Data powered by");
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)).not.toBeNull();
   expect(borrowButton()).toBeDefined();
 });
@@ -652,7 +658,7 @@ it("sells a kept Card through its checkout and asks the wallet for the swap from
   await mount(null);
   await tapGold();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
-  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret" });
+  expect(posted[0]?.body).toEqual({ signature: SALE, secret: "secret", sellFor: "token" });
   expect(sign).toHaveBeenCalledTimes(1);
 });
 

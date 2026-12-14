@@ -6,12 +6,13 @@ import { type SheetState, SWAP_FAILED, SWAP_UNKNOWN } from "../src/lib/tokenPay"
 import { ATTRIBUTION } from "../src/server/tokenVerdicts";
 import { SEAT_STATES, STATES } from "./fixtures/token-pay";
 
-const render = (state: SheetState, purpose: Purpose = "pack", payable = true) =>
+const render = (state: SheetState, purpose: Purpose = "pack", payable = true, swaps = true) =>
   renderToStaticMarkup(
     <TokenPaySheet
       open
       purpose={purpose}
       payable={payable}
+      swaps={swaps}
       state={state}
       onPick={() => undefined}
       onBack={() => undefined}
@@ -172,12 +173,17 @@ describe("the same sheet paying a Pack Split seat (T4, Ailton's pick)", () => {
     );
   });
 
-  it("on devnet shows the token, its live price and verdict, and marks the payment mainnet only", () => {
+  it("shows price and verdict but never promises an unavailable payment", () => {
     const html = render(SEAT_STATES.quote as SheetState, "seat", false);
     const t = text(html);
     expect(t).toContain("You spend 0.0881 SOL");
-    expect(t).toContain("Paying with a token works on mainnet only. On devnet, take your seat in USDC.");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]+>)*\s*Mainnet only/);
+    expect(t).toContain("Pay for this seat in USDC.");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]+>)*\s*Unavailable/);
     expect(t).not.toContain("Swap SOL and take seat");
   });
+});
+it("keeps network names out of unavailable payment choices", () => {
+  const words = text(render(STATES.list as SheetState, "pack", true, false));
+  expect(words).not.toMatch(/mainnet|devnet/i);
+  expect(words).toContain("Pay for this Pack in USDC.");
 });

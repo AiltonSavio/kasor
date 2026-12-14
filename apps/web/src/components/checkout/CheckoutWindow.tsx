@@ -9,6 +9,7 @@ import { sendAndConfirm } from "@/lib/chain";
 import { CheckoutRefused, checkoutApi, reportSale, reportSwap } from "@/lib/checkout/api";
 import { checkoutError, offeredPacks, packListShown } from "@/lib/checkout/offer";
 import type { CheckoutCard, WindowSession } from "@/lib/checkout/session";
+import { depositOf } from "@/lib/checkout/swapMode";
 import { announceOpened, outcomeOf, tellApp, type WindowContext } from "@/lib/checkout/tellApp";
 import { NETWORK } from "@/lib/config";
 import { buybackRead } from "@/lib/data/cards";
@@ -31,8 +32,8 @@ import { useWallet } from "../WalletContext";
 import { type CheckoutMoves, type CheckoutScreen, CheckoutView, type SwapShown } from "./CheckoutView";
 
 const NO_SESSION = "This checkout link names no session. Open it again from the app.";
-/** Paying with a token and swapping into the app's token need a market: mainnet only. */
 const SWAPS = swapsOn(NETWORK);
+const swappingInto = (symbol = "the deposit token") => `Swapping into ${symbol}. This takes a few seconds.`;
 const SWAP_DECLINED = "You declined in your wallet. Your USDC is still in it.";
 const SWAP_NOT_DONE = "The swap did not go through. Your USDC is still in your wallet.";
 const SWAP_UNSURE = "We could not confirm the swap yet. Check your wallet before swapping again.";
@@ -71,6 +72,18 @@ export function CheckoutWindow() {
       sessionSettling(query.state.data, stillOpening) ? SHOWN_FOR.checkoutSettling : false,
   });
   const session = read.data;
+  const completed = session && depositOf(session);
+  const handedBack = useRef<string>(undefined);
+  const finished =
+    session?.state === "sold" &&
+    !!session.sale &&
+    !session.rehearsalPending &&
+    (!!completed || !session.app.depositToken || !SWAPS);
+  useEffect(() => {
+    if (!finished || !session || handedBack.current === session.id) return;
+    handedBack.current = session.id;
+    tellApp(ctx, outcomeOf(session), session.returnUrl);
+  }, [finished, session, ctx]);
   const failed = !id ? NO_SESSION : !session && read.error ? checkoutError(read.error) : undefined;
   const state = session?.state;
   const card = session?.card;
@@ -184,14 +197,13 @@ export function CheckoutWindow() {
     rip: async () => (swapFor.current ? ripNow(swapFor.current) : false),
   });
 
-  /** On mainnet: the sale's USDC swapped into the app's token, then reported until the server reads it on chain. */
-  const swapIntoDeposit = async () => {
-    if (!SWAPS || !session?.sale || !wallet || !depositMint) return;
-    const sale = BigInt(session.sale.amount);
+  const swapIntoDeposit = async (sold = session) => {
+    if (!SWAPS || !sold?.sale || !wallet || !depositMint) return;
+    const sale = BigInt(sold.sale.amount);
     try {
       setSwap({ busy: "Checking the token's market." });
       // The swap decides from a fresh verdict, never from the copy on screen.
-      const quoted = await data.fetchQuery({ ...checkoutDepositRead(session.id, sale), staleTime: 0 });
+      const quoted = await data.fetchQuery({ ...checkoutDepositRead(sold.id, sale), staleTime: 0 });
       if (quoted.verdict === "cant-pay") return setSwap({ error: quoted.reason });
       setSwap({ busy: "Getting a quote for the swap." });
       const quote = await quoteBuy({ outputMint: quoted.mint, usdc: sale });
@@ -202,17 +214,14 @@ export function CheckoutWindow() {
         send: sendAndConfirm,
         onStep: (step) =>
           setSwap({
-            busy:
-              step === "approving"
-                ? "Approve the swap in your wallet."
-                : `Swapping into ${quoted.symbol}. This takes a few seconds.`,
+            busy: step === "approving" ? "Approve the swap in your wallet." : swappingInto(quoted.symbol),
           }),
       });
       if (outcome.kind === "declined") return setSwap({ error: SWAP_DECLINED });
       if (outcome.kind === "failed") return setSwap({ error: SWAP_NOT_DONE });
       if (outcome.kind === "unknown") return setSwap({ error: SWAP_UNSURE });
       setSwap({ busy: "Checking the swap on chain." });
-      put(await reportSwap(session.id, outcome.signature));
+      put(await reportSwap(sold.id, outcome.signature));
       setSwap(undefined);
     } catch (error) {
       setSwap({
@@ -244,7 +253,7 @@ export function CheckoutWindow() {
     },
     swap: () => void swapIntoDeposit(),
     sell: () => {
-      if (!session?.card || !wallet) return;
+      if (!session?.card || !wallet || session.salePending || busy) return;
       if (session.wallet && session.wallet !== wallet.address) {
         setSaleError(
           `This Card is in the wallet ${shortAddress(session.wallet)}. Connect that wallet to sell it.`,
@@ -254,11 +263,18 @@ export function CheckoutWindow() {
       const sessionId = session.id;
       setBusy("selling");
       setSaleError(undefined);
-      void sellCard(wallet, session.card.address, buyback, (signature) => {
-        void checkoutApi.sold(sessionId, signature).catch(() => undefined);
+      void sellCard(wallet, session.card.address, buyback, async (signature) => {
+        const answer = await checkoutApi.sold(sessionId, signature);
+        await data.cancelQueries({ queryKey: checkoutSessionRead(sessionId).queryKey });
+        put(answer.session);
+        if (answer.session.salePending !== signature)
+          throw new Error("The sale was not submitted. Check your checkout before trying again.");
       })
         .then(({ signature }) => reportSale(sessionId, signature))
-        .then(put)
+        .then(async (sold) => {
+          put(sold);
+          if (SWAPS && sold.app.depositToken && !depositOf(sold)) await swapIntoDeposit(sold);
+        })
         .catch((error: unknown) => setSaleError(checkoutError(error)))
         .finally(() => {
           setBusy(undefined);
@@ -297,10 +313,12 @@ export function CheckoutWindow() {
               kind: "sold",
               card,
               amount: BigInt(session.sale.amount),
-              deposit: depositShown,
-              swap: session.swap
-                ? { done: { amount: BigInt(session.swap.amount), decimals: session.swap.decimals } }
-                : swap,
+              deposit: finished && !completed ? undefined : depositShown,
+              swap: session.rehearsalPending
+                ? { busy: swappingInto(deposit.data?.symbol) }
+                : completed
+                  ? { done: { amount: BigInt(completed.amount), decimals: completed.decimals } }
+                  : swap,
             }
           : { kind: "loading" };
       case "kept":
@@ -310,6 +328,7 @@ export function CheckoutWindow() {
           ? { kind: "loading" }
           : { kind: "failed", message: `This checkout timed out. Open it again from ${session.app.name}.` };
       case "revealed":
+        if (session.salePending) return { kind: "opening", message: "Checking the sale of your Card…" };
         return card
           ? {
               kind: "reveal",

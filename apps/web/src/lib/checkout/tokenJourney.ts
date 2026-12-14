@@ -1,8 +1,9 @@
 import { NETWORKS } from "../config";
-import { formatCents } from "../money";
+import { soldDollars } from "../money";
 import { cardCheckoutPath } from "../routes";
 import { mintPath } from "../tokenPack/mintPath";
-import type { CheckoutCard, PublicSessionView } from "./session";
+import type { CheckoutCard, PublicSessionView, SwapProof } from "./session";
+import { depositOf, rehearses } from "./swapMode";
 
 /** How a sold checkout ends with no swap to offer, or with the one that ran. */
 export type JourneyEnding = "usdc" | "no-swaps-here" | "swap-checking" | "swapped";
@@ -26,7 +27,7 @@ export type JourneyScreen =
   | ({
       kind: "done";
       ending: JourneyEnding;
-      swap?: { signature: string; amount: bigint; decimals: number };
+      swap?: SwapProof & { amount: bigint; decimals: number };
     } & SaleReceipt)
   /** `sell`: a token checkout's kept Card may still be sold through it, for the token or USDC (not a USDC checkout's). */
   | ({ kind: "kept"; card: CheckoutCard; buyback?: bigint; sell?: { canDecide: boolean } } & Payment);
@@ -96,6 +97,13 @@ export function journeyScreen({
           },
         };
       if (session.destination === null) return done("usdc");
+      const recorded = session.rehearsedSwap;
+      if (!swapsLive && rehearses() && recorded?.rehearsed && recorded.mint === session.destination)
+        return {
+          ...done("swapped"),
+          swap: { rehearsed: true, amount: BigInt(recorded.amount), decimals: recorded.decimals },
+        };
+      if (session.rehearsalPending) return { kind: "swapping", ...receipt };
       if (!swapsLive) return done("no-swaps-here");
       if (session.swapUnverified) return done("swap-checking");
       if (session.swapPending) return { kind: "swapping", ...receipt };
@@ -115,6 +123,7 @@ export function checkoutReturnPath(s: PublicSessionView, code: string): string {
 
 /** One unfinished checkout on Your Cards: what it waits for, and the way back into it. */
 export function unfinishedCheckout(s: PublicSessionView): { text: string; href: string } | undefined {
+  if (s.state === "sold" && depositOf(s)) return undefined;
   const code = s.pack?.code ?? s.confirming?.code;
   if (!code) return undefined;
   const href = checkoutReturnPath(s, code);
@@ -128,7 +137,7 @@ export function unfinishedCheckout(s: PublicSessionView): { text: string; href: 
             ? `Checking the sale of ${s.card?.name ?? "your Card"}.`
             : `${s.card?.name ?? "Your Card"} waits: keep it or sell it.`
           : s.state === "sold" && s.sale
-            ? `Sold for ${formatCents(BigInt(s.sale.amount))}: its USDC waits for the swap into your token.`
+            ? `Sold for ${soldDollars(BigInt(s.sale.amount))}: its USDC waits for the swap into your token.`
             : undefined;
   return text ? { text, href } : undefined;
 }

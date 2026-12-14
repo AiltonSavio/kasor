@@ -1,6 +1,6 @@
 # @kasor/checkout
 
-Opens Kasor's pack checkout from another app's deposit. The Player buys a Pack, sells the Card it pulls, and comes back with the USDC in their wallet, ready to deposit. Devnet only for now.
+Opens Kasor's pack checkout from another app's deposit. The Player buys a Pack, sells the Card it pulls and returns to the app to finish the deposit. Devnet only for now.
 
 ## Walk-through
 
@@ -17,7 +17,7 @@ Ben runs a perps app. Kasor registers it by hand as `ben-perps`, with its return
 
    The answer's `session.id` goes back to the page.
 3. Kasor's window opens in Ben's colours: a popup with a mouse, or the whole page on a phone. Ana pays $25, pulls a Card that sells for $32.30, and presses "Sell and deposit $32.30".
-4. The window hands back `{status: "sold", session, amount: "32300000"}`: in the popup's promise, or on Ben's return address after a redirect, where `readCheckoutReturn()` reads it.
+4. Once the sale and any swap are settled, the window automatically hands back `{status: "sold", session, amount: "32300000"}`: in the popup's promise, or on Ben's return address after a redirect, where `readCheckoutReturn()` reads it.
 5. That result is a hint. Ben's server claims the session with its key, `POST /api/checkout/sessions/<id>/claim`. The claim succeeds once, and only for a sale Kasor read from the chain. Its receipt carries the wallet, the Pack's payment, the Card, and the sale's amount and signature.
 6. The 32.30 USDC is in Ana's wallet, not Ben's. Ben's app asks Ana for its usual deposit, suggesting the receipt's amount, and credits only what that deposit brings.
 
@@ -48,6 +48,8 @@ The window opens only a session your server opened: the return address comes fro
 | `POST /api/checkout/sessions/<id>/claim` | yes | The receipt, once, for a sold session: `ALREADY_CLAIMED` (409) after that, `NOT_SOLD` (409) before. |
 | `GET /api/checkout/rips?app=<id>` | yes | Every paid rip through the app's checkout, with its pack, Kasor's Pack Fee and the app's share (half of it), and the total. |
 
-An app that takes deposits in a token other than USDC names its mint when it registers (`depositToken`). The window then shows the sale's worth in it at CoinGecko's price and, on mainnet, offers a swap into it after the sale, refused when the token's market fails CoinGecko's checks or the swap would move its price more than 5%. The receipt's `depositToken` names the token, and `swap` (`signature`, `mint`, `amount`, `decimals`) a swap the server read from the chain.
+An app that takes deposits in a token other than USDC names its mint when it registers (`depositToken`). The window shows the estimated token amount at CoinGecko’s price. On mainnet, it starts the swap after the sale. A swap is refused when the market fails CoinGecko’s checks or the swap would move the price more than 5%. The receipt's `depositToken` names the token, and `swap` (`signature`, `mint`, `amount`, `decimals`) a swap the server read from the chain.
+
+Kasor leaves collection and verification of the deposit to the app. A redirect clears every reserved checkout field before adding the current result. Both popup and redirect keep the sale's USDC base units in `amount`. A token result adds `deposit` with `mint`, `amount` in token base units and `decimals`. The claimed receipt carries the same `deposit`. On devnet a CoinGecko conversion is stored separately as `rehearsedSwap` with `rehearsed: true`. While pricing is unavailable, the window waits and a claim returns HTTP 409 with `SWAP_PENDING`. A later session read stores the first available amount. Only the sale moved USDC on devnet.
 
 Refusals carry a `code`: `UNKNOWN_APP`, `WRONG_KEY`, `RETURN_NOT_ALLOWED`, `BAD_REFERENCE`, and `CHECKOUT_OFF` (503) on a server that cannot check a sale, such as mainnet for now. Amounts are USDC base units (6 decimals) as strings. Why the sale is read from the chain: [ADR 0015](../../docs/adr/0015-pack-checkout-ends-on-a-sale-read-from-the-chain.md). A working example: [`apps/checkout-demo`](../../apps/checkout-demo). The same guide for people and coding agents is served by the site at `/developers/checkout` and `/developers/checkout.md`.

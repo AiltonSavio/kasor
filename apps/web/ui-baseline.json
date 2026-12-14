@@ -29,6 +29,16 @@
       "waitFor": ".pack-info .rip"
     },
     {
+      "name": "owned-empty",
+      "path": "/dev/screens/owned-empty",
+      "waitFor": ".filter-empty .empty-cta"
+    },
+    {
+      "name": "owned-empty-sold",
+      "path": "/dev/screens/owned-empty-sold",
+      "waitFor": ".filter-empty ~ .yours-history"
+    },
+    {
       "name": "owned",
       "path": "/dev/screens/owned"
     },

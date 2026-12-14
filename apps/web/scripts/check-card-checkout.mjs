@@ -1,6 +1,6 @@
 // The Card's screen with a token checkout in its address (fixtures only): its choices as Ailton's pick C lays them out
-// (Sell for the token in gold with its amount, Sell for USDC under it, Keep as words), devnet's simulated Sell for the
-// token, and the swap sheets at 360x640, 390x844 and 1440x900. `ui-baseline` holds the two phone sizes as pictures;
+// (Sell for the token in gold with its amount, Sell for USDC under it, Keep as words), devnet's rehearsed Sell for the
+// token, and the sold screens at 360x640, 390x844 and 1440x900. `ui-baseline` holds the two phone sizes as pictures;
 // this checks all three by layout.
 // BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-card-checkout.mjs
 import assert from "node:assert/strict";
@@ -86,7 +86,7 @@ try {
     );
     check(
       await tab.js(
-        `document.querySelector(".owned-checkout-note")?.textContent === "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC." && !document.body.innerText.includes("Selling is final")`,
+        `document.querySelector(".owned-checkout-note")?.textContent === "Approve in your wallet. If the swap fails, you keep the USDC." && !document.body.innerText.includes("Selling is final")`,
       ),
       `${at} choose: what a swap means stands under the choices, with no word that selling is final`,
     );
@@ -101,8 +101,8 @@ try {
     await open("card-checkout-choose-devnet", "document.querySelector('.owned-sale button')");
     check(
       (await tab.js(`document.querySelector(".owned-sale .sale-row.primary")?.innerText.replace(/\\s+/g, " ").trim()`)) ===
-        "Sell for BONK about 1,634,123 BONK, simulated",
-      `${at} devnet: the gold Sell for BONK is marked simulated`,
+        "Sell for BONK about 1,634,123 BONK",
+      `${at} devnet: the gold Sell for BONK has the same label`,
     );
     await noSideScroll("devnet");
 
@@ -131,20 +131,20 @@ try {
       ["card-checkout-sold-no-quote", ["The quote expired. Your USDC is still in your wallet.", "Get a quote into BONK", "Keep USDC"]],
       ["card-checkout-sold-short", ["less than the 1,800,000 BONK shown", "At least", "Swap into BONK", "Keep USDC"]],
       ["card-checkout-sold-not-landed", ["The swap did not go through. Your USDC is still in your wallet.", "Get a quote into BONK"]],
-      ["card-checkout-sold-devnet", ["About 1,634,123 BONK", "Simulated at CoinGecko's price", "no BONK was delivered", "Done"]],
-      ["card-checkout-done", ["Pack paid", "Card sold", "Swapped", "Done"]],
+      ["card-checkout-sold-devnet", ["Received", "1,634,123.45678 BONK", "From 31.00 USDC", "Rip another BONK Pack"]],
+      ["card-checkout-done", ["Received", "1,633,987.65432 BONK", "From 31.00 USDC", "Rip another BONK Pack"]],
     ]) {
-      await open(name, "document.querySelector('dialog[open]')");
-      const text = await tab.js(`document.querySelector("dialog[open]").innerText`);
+      await open(name, "document.querySelector('.sold-sale')");
+      const text = await tab.js(`document.querySelector(".sold-page").innerText`);
       check(
         words.every((w) => text.includes(w)),
-        `${at} ${name}: the sheet shows ${words.join(", ")}`,
+        `${at} ${name}: the sold screen shows ${words.join(", ")}`,
       );
       check(
         await tab.js(
-          `(() => { const b = [...document.querySelectorAll("dialog[open] button")].at(-1).getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()`,
+          `(() => { const b = [...document.querySelectorAll(".sold-swap button,.sold-next")].at(-1).getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()`,
         ),
-        `${at} ${name}: the sheet's last button is on screen`,
+        `${at} ${name}: the last action is on screen`,
       );
     }
 

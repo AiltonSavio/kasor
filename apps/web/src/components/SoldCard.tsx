@@ -1,12 +1,13 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type SoldSale, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
 import { cardDataRead } from "@/lib/data/cards";
 import { explorerTxUrl } from "@/lib/explorer";
-import { formatCents, usdc } from "@/lib/money";
+import { formatCents, soldUsdc } from "@/lib/money";
 import { HOME, tokenPath } from "@/lib/routes";
 import { BackToCards } from "./BackToCards";
 import { Button } from "./Button";
@@ -48,9 +49,14 @@ export function SoldCard({
   const grade = details?.facts.find((f) => f.label === "Grade")?.value;
   const token: Token | undefined = shown ?? sale?.token;
   const network = NETWORK === "mainnet" ? "mainnet" : "devnet";
-  const words = sale ? soldWords(sale) : received !== undefined ? { headline: usdc(received) } : undefined;
+  const words = sale
+    ? soldWords(sale)
+    : received !== undefined
+      ? { headline: soldUsdc(received) }
+      : undefined;
   const saleLink = explorerTxUrl(sale?.saleSignature ?? signature ?? "", network);
-  const swapLink = sale?.got.kind === "token" ? explorerTxUrl(sale.got.signature, network) : undefined;
+  const swapLink =
+    sale?.got.kind === "token" && sale.got.signature ? explorerTxUrl(sale.got.signature, network) : undefined;
   const swapOn = swap && sale?.got.kind === "swap-offered";
 
   return (
@@ -134,6 +140,7 @@ export function SoldCard({
             </Button>
           )}
           {children}
+          {token ? <CoinGeckoLink /> : null}
         </div>
       </div>
     </main>

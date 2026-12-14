@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
-import { type SellFor, saleAbout, saleNote, worthUnits } from "@/lib/checkout/sellFor";
+import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
 import { soldSale } from "@/lib/checkout/soldSale";
 import { browserStore, recordSaleFacts } from "@/lib/history";
 import { CARDS } from "@/lib/routes";
@@ -166,7 +166,6 @@ export function useCardCheckout({
       ? soldSale({
           journey,
           chosen: after.chosen,
-          worth: worthUnits(after.worth),
           token:
             after.token && s?.destination ? { mint: s.destination, symbol: after.token.symbol } : undefined,
         })

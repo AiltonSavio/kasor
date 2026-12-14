@@ -8,11 +8,11 @@ import { PackFace } from "@/components/PackArt";
 import { PackCarousel } from "@/components/PackCarousel";
 import { Rip3D } from "@/components/rip3d/Rip3D";
 import { SiteHeader } from "@/components/SiteHeader";
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { PackChoices } from "@/components/tokens/CommunityPage";
 import { Creator, MyPages, VerifyCreator } from "@/components/tokens/Creator";
 import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/tokens/CreatorEntryView";
 import { useWallet } from "@/components/WalletContext";
-import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { appearanceRead, type TokenAppearance } from "@/lib/data/appearance";
 import { usePackList } from "@/lib/data/packs";
 import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
@@ -375,7 +375,7 @@ function Editor({ mint, metadata, pack, packs, choose, initial }: EditorProps) {
               Choose Packs and publish
             </Button>
           )}
-          <a href={ATTRIBUTION.url}>{ATTRIBUTION.text}</a>
+          <CoinGeckoLink />
         </div>
         {!editing && (
           <div className="studio-folds">

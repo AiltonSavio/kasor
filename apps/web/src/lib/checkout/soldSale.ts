@@ -1,17 +1,13 @@
-import { usdc } from "../money";
+import { soldUsdc } from "../money";
 import { exactToken } from "../tokenAmount";
-import { type SellFor, type TokenUnits, worthLine } from "./sellFor";
+import type { SellFor } from "./sellFor";
+import type { SwapProof } from "./session";
+import { rehearses } from "./swapMode";
 import type { JourneyScreen } from "./tokenJourney";
 
-/**
- * What she got from a Card sold through its checkout: the sale's USDC always arrives first. "token": the swap delivered
- * the token. "worth": devnet sold for USDC after Sell for the token, so the token is only what the USDC is worth, never
- * what arrived. "usdc-left": she asked for the token, then kept the USDC (she declined the swap), so no swap was made.
- */
 export type SoldGot =
   | { kind: "usdc" }
-  | { kind: "token"; amount: bigint; decimals: number; signature: string }
-  | { kind: "worth"; about?: TokenUnits }
+  | ({ kind: "token"; amount: bigint; decimals: number } & SwapProof)
   | { kind: "usdc-left" }
   | { kind: "swap-offered" }
   | { kind: "swapping" };
@@ -30,14 +26,11 @@ export type SoldSale = {
 export function soldSale({
   journey,
   chosen,
-  worth,
   token,
 }: {
   journey: JourneyScreen;
   /** Which Sell this device pressed, also after a reload; undefined when it does not know. */
   chosen: SellFor | undefined;
-  /** The sale's USDC in the token at CoinGecko's price. */
-  worth: TokenUnits | undefined;
   token?: { mint: string; symbol: string };
 }): SoldSale | undefined {
   if (journey.kind !== "swap" && journey.kind !== "swapping" && journey.kind !== "done") return undefined;
@@ -57,13 +50,11 @@ export function soldSale({
       case "done":
         switch (journey.ending) {
           case "swapped":
+            if (journey.swap?.rehearsed && !rehearses()) return { kind: "usdc" };
             return journey.swap ? { kind: "token", ...journey.swap } : { kind: "swapping" };
           case "swap-checking":
             return { kind: "swapping" };
           case "no-swaps-here":
-            return chosen === "token"
-              ? { kind: "worth", ...(worth ? { about: worth } : {}) }
-              : { kind: "usdc" };
           case "usdc":
             return { kind: "usdc" };
         }
@@ -72,18 +63,14 @@ export function soldSale({
   return { ...sold, got, ...(token ? { token } : {}) };
 }
 
-/** The sold screen's words: what she got, large, and the line under it. The token is named as arrived only once it did. */
+/** The sold screen's words: what she got, large, and the line under it. */
 export function soldWords(sale: SoldSale): { headline: string; under?: string } {
   const symbol = sale.token?.symbol ?? "the token";
-  const paid = { headline: usdc(sale.usdc) };
+  const paid = { headline: soldUsdc(sale.usdc) };
   const { got } = sale;
   switch (got.kind) {
     case "token":
       return { headline: exactToken(got.amount, got.decimals, symbol), under: `From ${paid.headline}` };
-    case "worth": {
-      const worth = worthLine(got.about, symbol);
-      return worth ? { ...paid, under: worth } : paid;
-    }
     case "usdc":
       return paid;
     case "usdc-left":

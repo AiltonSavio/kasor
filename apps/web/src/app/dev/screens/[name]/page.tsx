@@ -1389,13 +1389,13 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
-  if (name === "yours-token-none") {
+  if (name === "yours-token-none" || name === "owned-empty" || name === "owned-empty-sold") {
     return (
       <div className="page">
         <SiteHeader />
         <main className="cards-screen">
           <h1 className="terms-title">Your Cards</h1>
-          <NoCards />
+          <NoCards sold={name === "owned-empty-sold" ? [SOLD_FOX] : []} />
         </main>
       </div>
     );

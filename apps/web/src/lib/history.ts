@@ -1,4 +1,6 @@
+import type { SwapProof } from "./checkout/session";
 import type { SoldSale } from "./checkout/soldSale";
+import { rehearses } from "./checkout/swapMode";
 
 /** A finished token checkout sale's words as JSON keeps them: amounts as strings. */
 export type StoredSale = {
@@ -6,7 +8,7 @@ export type StoredSale = {
   packPaid?: string;
   got:
     | { kind: "usdc" | "usdc-left" }
-    | { kind: "token"; amount: string; decimals: number; signature: string }
+    | ({ kind: "token"; amount: string; decimals: number } & SwapProof)
     | { kind: "worth"; about?: { amount: string; decimals: number } };
 };
 
@@ -98,15 +100,8 @@ export function recordSaleFacts(store: Store, wallet: string, card: string, sale
     got.kind === "usdc" || got.kind === "usdc-left"
       ? { kind: got.kind }
       : got.kind === "token"
-        ? { kind: "token", amount: got.amount.toString(), decimals: got.decimals, signature: got.signature }
-        : got.kind === "worth"
-          ? {
-              kind: "worth",
-              ...(got.about
-                ? { about: { amount: got.about.amount.toString(), decimals: got.about.decimals } }
-                : {}),
-            }
-          : undefined;
+        ? { ...got, amount: got.amount.toString() }
+        : undefined;
   if (!stored) return;
   const next: StoredSale = {
     ...(sale.token ? { token: sale.token } : {}),
@@ -127,15 +122,10 @@ export function saleOfRecord(record: SoldRecord | undefined): SoldSale | undefin
     saleSignature: record.signature,
     got:
       got.kind === "token"
-        ? { kind: "token", amount: BigInt(got.amount), decimals: got.decimals, signature: got.signature }
-        : got.kind === "worth"
-          ? {
-              kind: "worth",
-              ...(got.about
-                ? { about: { amount: BigInt(got.about.amount), decimals: got.about.decimals } }
-                : {}),
-            }
-          : { kind: got.kind },
+        ? got.rehearsed && !rehearses()
+          ? { kind: "usdc" }
+          : { ...got, amount: BigInt(got.amount) }
+        : { kind: got.kind === "worth" ? "usdc" : got.kind },
     ...(kept.token ? { token: kept.token } : {}),
     ...(kept.packPaid !== undefined ? { packPaid: BigInt(kept.packPaid) } : {}),
   };

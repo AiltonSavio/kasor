@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { RehearsedSwap } from "@/lib/checkout/session";
+import { rehearsedSwap, rehearses } from "@/lib/checkout/swapMode";
 import type { Network } from "@/lib/config";
 
 const SCHEMA_VERSION = 3;
@@ -56,7 +58,9 @@ type SessionBase = {
   saleAmount: bigint | null;
   /** The sale's slot, so a swap can be placed after it. Unknown for sales recorded before ADR 0016. */
   saleSlot: bigint | null;
-  pendingSale: Pending | null;
+  pendingSale: (Pending & { forToken?: boolean }) | null;
+  rehearsalPending?: true;
+  rehearsedSwap?: RehearsedSwap;
   swap: Swap | null;
   issuedSwap: IssuedSwap | null;
   pendingSwap: Pending | null;
@@ -251,7 +255,31 @@ function toSession(r: Row): StoredSession {
     saleSignature: str(r.sale_signature),
     saleAmount: big(r.sale_amount),
     saleSlot: big(r.sale_slot),
-    pendingSale: pending(r.pending_sale, r.pending_sale_valid_until),
+    pendingSale:
+      r.pending_sale && r.swap_mint
+        ? {
+            signature: String(r.pending_sale),
+            validUntil: big(r.pending_sale_valid_until),
+            bytes: null,
+            forToken: true,
+          }
+        : pending(r.pending_sale, r.pending_sale_valid_until),
+    rehearsalPending:
+      r.ended === "sold" &&
+      !r.swap_signature &&
+      r.swap_mint &&
+      r.swap_amount === null &&
+      rehearses(r.network as Network)
+        ? true
+        : undefined,
+    rehearsedSwap:
+      !r.swap_signature && r.swap_mint && r.swap_amount
+        ? rehearsedSwap(r.network as Network, {
+            mint: String(r.swap_mint),
+            amount: String(r.swap_amount),
+            decimals: Number(r.swap_decimals),
+          })
+        : undefined,
     swap:
       r.swap_signature === null || r.swap_signature === undefined
         ? null
@@ -485,17 +513,33 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
         "ended IS NULL",
       );
     },
+    resolveRehearsal(s: StoredSession, result: RehearsedSwap | undefined, now: number) {
+      return change(
+        s,
+        "swap_mint = ?, swap_amount = ?, swap_decimals = ?, updated_at = ?",
+        [result?.mint ?? null, result?.amount ?? null, result?.decimals ?? null, now],
+        "ended = 'sold' AND swap_signature IS NULL AND swap_mint IS NOT NULL AND swap_amount IS NULL",
+      );
+    },
     end(
       s: StoredSession,
       ending: Ending,
       now: number,
-      sale?: { signature: string; amount: bigint; slot: bigint | null },
+      sale?: { signature: string; amount: bigint; slot: bigint | null; forToken?: boolean },
     ): boolean {
       return change(
         s,
         "ended = ?, ended_at = ?, sale_signature = ?, sale_amount = ?, sale_slot = ?, pending_sale = NULL, " +
-          "pending_sale_valid_until = NULL, updated_at = ?",
-        [ending, now, sale?.signature ?? null, sale?.amount ?? null, sale?.slot ?? null, now],
+          "pending_sale_valid_until = NULL, swap_mint = ?, swap_amount = NULL, swap_decimals = NULL, updated_at = ?",
+        [
+          ending,
+          now,
+          sale?.signature ?? null,
+          sale?.amount ?? null,
+          sale?.slot ?? null,
+          sale?.forToken && rehearses(s.network) ? s.depositToken : null,
+          now,
+        ],
         ending === "sold" ? SELLABLE : "ended IS NULL",
       );
     },
@@ -516,15 +560,20 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
           .all(session) as { purchase_id: string }[]
       ).map((r) => r.purchase_id);
     },
-    saleReported(s: StoredSession, attempt: Pending, now: number): boolean {
+    /** Without a swap signature the mint alone records pending intent, and an amount records a rehearsal. */
+    saleReported(
+      s: StoredSession,
+      attempt: Pending,
+      now: number,
+      forToken = s.pendingSale?.forToken,
+    ): boolean {
       return change(
         s,
-        "pending_sale = ?, pending_sale_valid_until = ?, updated_at = ?",
-        [attempt.signature, attempt.validUntil, now],
+        "pending_sale = ?, pending_sale_valid_until = ?, swap_mint = ?, updated_at = ?",
+        [attempt.signature, attempt.validUntil, forToken ? s.depositToken : null, now],
         SELLABLE,
       );
     },
-    /** Forgets a pending sale the chain refused or let expire. */
     /** Records that the Player keeps a sold checkout's USDC, while no swap of it was recorded. */
     usdcKept(s: StoredSession, now: number): boolean {
       return change(
@@ -535,7 +584,11 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       );
     },
     saleNotLanded(s: StoredSession, now: number): boolean {
-      return change(s, "pending_sale = NULL, pending_sale_valid_until = NULL, updated_at = ?", [now]);
+      return change(
+        s,
+        "pending_sale = NULL, pending_sale_valid_until = NULL, swap_mint = NULL, updated_at = ?",
+        [now],
+      );
     },
     /** Keeps the swap the server just asked Jupiter for; replaces an earlier one nobody signed. */
     issueSwap(s: StoredSession, issued: IssuedSwap, now: number): boolean {

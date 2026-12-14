@@ -39,7 +39,10 @@ export const checkoutDepositRead = (id: string, amount: bigint | undefined) =>
 /** A session that moves on its own: its pack paid and opening, a pack still opening after the rip, or a sale confirming. */
 export const sessionSettling = (s: WindowSession | undefined, stillOpening: boolean): boolean =>
   s !== undefined &&
-  (s.state === "paid" || (s.state === "opened" && stillOpening) || s.salePending !== undefined);
+  (s.rehearsalPending === true ||
+    s.state === "paid" ||
+    (s.state === "opened" && stillOpening) ||
+    s.salePending !== undefined);
 
 /** A Player's own token checkout (ADR 0016). Each read also settles a sale or a swap on its way. */
 export const tokenCheckoutRead = (id: string | undefined) =>
@@ -53,7 +56,8 @@ export const tokenCheckoutRead = (id: string | undefined) =>
 /** A token checkout that moves on its own: its payment confirming, its Pack opening, its sale or its swap confirming. */
 export const tokenCheckoutSettling = (s: PublicSessionView | undefined): boolean =>
   s !== undefined &&
-  (s.state === "paid" ||
+  (s.rehearsalPending === true ||
+    s.state === "paid" ||
     s.confirming !== undefined ||
     s.salePending !== undefined ||
     s.swapPending !== undefined);

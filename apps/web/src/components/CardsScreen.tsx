@@ -3,6 +3,7 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { withBetMark } from "@/lib/betMarks";
+import { unfinishedCheckout } from "@/lib/checkout/tokenJourney";
 import { cardInfoRead, cardLoanRead, salesRead, useYours } from "@/lib/data/cards";
 import { cardOriginsRead, tokenCheckoutsOfRead } from "@/lib/data/checkout";
 import { useWalletHoldings } from "@/lib/data/positions";
@@ -10,7 +11,7 @@ import { usePurchases } from "@/lib/data/purchases";
 import { tokenTickerRead } from "@/lib/data/tokenTicker";
 import { useClaimBalance } from "@/lib/data/wallet";
 import { showsNoCards } from "@/lib/giveUp";
-import { browserStore, readSold, recordSold, soldRecord } from "@/lib/history";
+import { browserStore, readSold, recordSold, type SoldRecord, soldRecord } from "@/lib/history";
 import { refOf } from "@/lib/loanRef";
 import { looseBets, showsLooseBet } from "@/lib/looseBets";
 import type { MarketKey } from "@/lib/markets";
@@ -40,7 +41,9 @@ import { SplitSeats } from "./SplitSeats";
 import { UnfinishedCheckouts } from "./tokens/UnfinishedCheckouts";
 import { useViewer } from "./useViewer";
 import { useWallet } from "./WalletContext";
+import "./pack-filter-empty.css";
 import { YoursCollection } from "./YoursCollection";
+import { YoursHistory } from "./YoursHistory";
 
 /** Loaded only while the wallet has a pack purchase to show: most visits have none. */
 const PendingPacks = lazy(() => import("./PendingPacks").then((m) => ({ default: m.PendingPacks })));
@@ -49,7 +52,20 @@ import { SkeletonFromLastVisit, useListSizes } from "./YoursSizes";
 
 const GRADE = /\b(PSA|BGS|CGC|SGC)\s*\d+(?:\.\d)?\b/i;
 
-export function NoCards({ connect }: { connect?: () => void }) {
+export function NoCards({ connect, sold = [] }: { connect?: () => void; sold?: readonly SoldRecord[] }) {
+  if (!connect)
+    return (
+      <>
+        <section className="filter-empty" aria-live="polite">
+          <h2>No Cards yet.</h2>
+          <PackFace price={25} sizes="84px" />
+          <Button variant="primary" className="empty-cta" href={HOME}>
+            Open a Pack
+          </Button>
+        </section>
+        <YoursHistory sold={sold} />
+      </>
+    );
   return (
     <div className="cards-empty">
       <div className="empty-packs" aria-hidden="true">
@@ -70,14 +86,12 @@ export function NoCards({ connect }: { connect?: () => void }) {
       <Button variant="primary" className="empty-cta" href={HOME}>
         Find a token
       </Button>
-      {connect ? (
-        <p className="empty-connect">
-          Already have Cards?{" "}
-          <Button variant="quiet" size="text" onClick={connect} aria-haspopup="dialog">
-            Connect wallet
-          </Button>
-        </p>
-      ) : null}
+      <p className="empty-connect">
+        Already have Cards?{" "}
+        <Button variant="quiet" size="text" onClick={connect} aria-haspopup="dialog">
+          Connect wallet
+        </Button>
+      </p>
     </div>
   );
 }
@@ -418,7 +432,7 @@ export function CardsScreen() {
       return t ? [[mint, { name: t.name, symbol: t.symbol, image: t.image, priceUsd: t.priceUsd }]] : [];
     }),
   );
-  const checkouts = useQuery(tokenCheckoutsOfRead(wallet?.address)).data;
+  const { data: checkouts, isPending: readingCheckouts } = useQuery(tokenCheckoutsOfRead(wallet?.address));
   const sold = wallet
     ? readSold(browserStore(), wallet.address).filter(
         (r) => !rows.some((row) => row.kind !== "loose-bet" && row.card === r.card),
@@ -452,14 +466,15 @@ export function CardsScreen() {
         />
       </Suspense>
     ) : null;
-  const packsKnown = purchases !== undefined;
-  const noCards = showsNoCards({ cards: rows.length, sold: sold.length, claimable });
-  const collectionShown = viewer !== undefined && yours !== undefined && !noCards;
+  const packsKnown = purchases !== undefined && !readingCheckouts;
+  const nothingElseToShow = showsNoCards({ cards: rows.length, sold: sold.length, claimable });
   const banners = wallet ? <UnfinishedCheckouts wallet={wallet.address} /> : null;
-  const packsPending = (purchases ?? []).some(
-    (p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)),
-  );
+  const packsPending =
+    checkouts?.some(unfinishedCheckout) ||
+    (purchases ?? []).some((p) => unfinishedPurchase(p) || (p.card && !shownCards.has(p.card.address)));
 
+  const showEmpty = rows.length === 0 && packsKnown && !packsPending;
+  const collectionShown = viewer !== undefined && yours !== undefined && !nothingElseToShow && !showEmpty;
   return (
     <div className="page">
       <SiteHeader />
@@ -486,12 +501,12 @@ export function CardsScreen() {
           ) : (
             <SkeletonFromLastVisit wallet={viewer} banners={banners} />
           )
-        ) : noCards && packsPending ? (
+        ) : nothingElseToShow && packsPending ? (
           fromPacks
-        ) : noCards && !packsKnown ? (
+        ) : nothingElseToShow && !packsKnown ? (
           <SkeletonFromLastVisit wallet={viewer} />
-        ) : noCards ? (
-          <NoCards />
+        ) : showEmpty ? (
+          <NoCards sold={sold} />
         ) : (
           <YoursCollection
             rows={named}

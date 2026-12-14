@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { trendingCoinsRead } from "@/lib/data/coinRange";
 import { usePackOrPump } from "@/lib/data/packOrPump";
 import { dayOf, packLine } from "@/lib/packOrPump";
@@ -18,29 +19,30 @@ export function PackOrPumpLine({ pack }: { pack: Pack }) {
     void client.prefetchQuery(trendingCoinsRead());
   });
   return (
-    <IntentLink href={packOrPumpPath(pack.code)} className="pop-line" {...preload}>
-      <span className="pop-line-mark" aria-hidden="true">
-        <span className="pop-line-pack" />
-        <span className="pop-line-coins" />
-      </span>
-      <span className="pop-line-text">
-        {line ?? `$${pack.price} in this pack, or in new coins? See what each did`}
-        {line && view?.state !== "unavailable" ? (
-          <span className="pop-line-credit">
-            Coin prices from CoinGecko{view?.state === "stale" ? `, as of ${dayOf(view.computedAtSec)}` : ""}
-          </span>
-        ) : null}
-      </span>
-      <svg
-        className="pop-line-arrow"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-      </svg>
-    </IntentLink>
+    <div className="pop-line-row">
+      <IntentLink href={packOrPumpPath(pack.code)} className="pop-line" {...preload}>
+        <span className="pop-line-mark" aria-hidden="true">
+          <span className="pop-line-pack" />
+          <span className="pop-line-coins" />
+        </span>
+        <span className="pop-line-text">
+          {line ?? `$${pack.price} in this pack, or in new coins? See what each did`}
+          {line && view?.state === "stale" ? (
+            <span className="pop-line-credit">As of {dayOf(view.computedAtSec)}</span>
+          ) : null}
+        </span>
+        <svg
+          className="pop-line-arrow"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      </IntentLink>
+      {line ? <CoinGeckoLink /> : null}
+    </div>
   );
 }

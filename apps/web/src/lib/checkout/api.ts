@@ -134,8 +134,8 @@ export const tokenCheckoutApi = {
     return a.cards;
   },
   /** 200: sold. 202: the chain does not have the sale yet; it is held and checked again on every read. */
-  sold: async (id: string, signature: string, secret: string) => {
-    const a = await publicCall(`/${id}/sold`, { signature, secret });
+  sold: async (id: string, signature: string, secret: string, sellFor?: "token" | "usdc") => {
+    const a = await publicCall(`/${id}/sold`, { signature, secret, sellFor });
     return { pending: a.status === 202, session: publicOf(a) };
   },
   keep: async (id: string, secret: string) => publicOf(await publicCall(`/${id}/keep`, { secret })),

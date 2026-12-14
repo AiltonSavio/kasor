@@ -8,12 +8,7 @@ export type SellFor = "usdc" | "token";
 /** A token amount in its base units. */
 export type TokenUnits = { amount: bigint; decimals: number };
 
-/**
- * The gold action on a token Purchase: sell the Card and get the token. `about` is the sale's worth in the token at
- * CoinGecko's price, when it has one. `simulated` on a network with no swap venue (devnet): the sale pays USDC, and the
- * sold screen states the USDC as what arrived and the token only as what it is worth.
- */
-export type TokenSaleOffer = { symbol: string; about: TokenUnits; simulated: boolean };
+export type TokenSaleOffer = { symbol: string; about: TokenUnits };
 
 /** Whether a token Purchase offers Sell for the token, and what it shows. */
 export function tokenSaleOffer({
@@ -38,8 +33,7 @@ export function tokenSaleOffer({
   const priced = worth?.mint === destination && worth.amount !== "0" ? worth : undefined;
   if (!priced) return undefined;
   const about = { amount: BigInt(priced.amount), decimals: priced.decimals };
-  if (swapsHere) return routeLive ? { symbol, about, simulated: false } : undefined;
-  return { symbol, about, simulated: true };
+  return !swapsHere || routeLive ? { symbol, about } : undefined;
 }
 
 /**
@@ -59,30 +53,13 @@ export function swapRouteLive(
   );
 }
 
-/**
- * What a sale into the token means, under the choices: none for a USDC Purchase (null), and none on devnet, where the
- * sold screen states the USDC paid.
- */
 export function saleNote(
   destination: string | null | undefined,
   sale: TokenSaleOffer | undefined,
 ): string | undefined {
   if (destination == null) return undefined;
-  if (sale?.simulated) return undefined;
-  if (sale) return "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.";
+  if (sale) return "Approve in your wallet. If the swap fails, you keep the USDC.";
   return "No swap into this token is available right now. You keep the USDC.";
-}
-
-/** A price read's amount in base units, as the screens count it. */
-export function worthUnits(worth: { amount: string; decimals: number } | undefined): TokenUnits | undefined {
-  return worth && { amount: BigInt(worth.amount), decimals: worth.decimals };
-}
-
-/** "Worth about 1,634,000 BONK": what a sale is worth in the token at CoinGecko's price; undefined without a price. */
-export function worthLine(worth: TokenUnits | undefined, symbol: string): string | undefined {
-  return worth && worth.amount > 0n
-    ? `Worth about ${tokenAmount(worth.amount, worth.decimals, symbol)}`
-    : undefined;
 }
 
 /** The amount under the gold Sell for the token: "about 1,634,000 BONK", the same on every network. */

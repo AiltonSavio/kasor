@@ -59,7 +59,7 @@ export type TokenPacksReport = {
   checkedAt: number;
   /** Why no Pack can be opened for this token at all, when that is the token's doing. */
   problem?: string;
-  /** Swaps run on mainnet only: on devnet the routes are read from mainnet and no sale is swapped. */
+  /** Only a live swap may request a Jupiter transaction. */
   swapsLive: boolean;
   /** A bounded set of quotes is still being collected for this catalogue. */
   checkingRoutes?: boolean;
