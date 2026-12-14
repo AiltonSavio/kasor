@@ -211,9 +211,10 @@
   --brass-pale: var(--token-text);
   --brass: var(--token-text);
   --amber: var(--token-text);
-  --on-accent: var(--token-ink);
 }
+/* Only these fills take the token's ink: `--on-accent` is also the words on the pale tier tags, which keep theirs. */
 .mint-store[data-accent="token"] .tk-stage :is(.btn.primary, .btn.chip.on) {
+  --on-accent: var(--token-ink);
   --brass-pale: var(--token-accent);
   --brass: color-mix(in srgb, var(--token-accent) 80%, var(--token-glint));
 }

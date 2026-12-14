@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
@@ -15,7 +15,7 @@ import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } f
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
 import { cardCheckoutPath, HOME, splitPackPath, tokenCheckoutPath } from "@/lib/routes";
-import { KASOR_GOLD, pageAccent } from "@/lib/tokenAccent";
+import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Published, SplitContext } from "@/lib/tokenPack/community";
 import { supportsTokenSplit } from "@/lib/tokenPack/community";
@@ -72,17 +72,8 @@ export function MintStore({ mint }: { mint: string }) {
   return (
     <div
       className="page mint-store"
-      data-accent={accent && accent.accent !== KASOR_GOLD ? "token" : undefined}
-      style={
-        accent && accent.accent !== KASOR_GOLD
-          ? ({
-              "--token-accent": accent.accent,
-              "--token-ink": accent.ink,
-              "--token-text": accent.text,
-              "--token-glint": accent.ink === "#000000" ? "#ffffff" : "#000000",
-            } as CSSProperties)
-          : undefined
-      }
+      data-accent={accentStyle(accent) ? "token" : undefined}
+      style={accentStyle(accent)}
     >
       <SiteHeader />
       <main className="tk-stage">

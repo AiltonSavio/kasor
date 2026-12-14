@@ -62,6 +62,13 @@ describe("a token page's accent from its logo", () => {
     ["grey", logo([128, 128, 128, 255])],
     ["a navy too dark to see on the page", logo([16, 22, 70, 255])],
     ["a pastel too pale to stand out", logo([246, 214, 220, 255])],
+    ["a pale pink, white with a blush", logo([255, 208, 208, 255])],
+    ["a pale lilac", logo([232, 208, 255, 255])],
+    ["white with one tinted pixel", logo([255, 255, 255, 255], { 40: [255, 214, 214, 255] })],
+    [
+      "near-black with two red pixels",
+      logo([8, 8, 10, 255], { 40: [200, 30, 30, 255], 41: [200, 30, 30, 255] }),
+    ],
     ["fully transparent", logo([0, 0, 0, 0])],
     ["empty", new Uint8ClampedArray(0)],
   ])("falls back to Kasor's gold for a logo that is %s", (_, pixels) => {

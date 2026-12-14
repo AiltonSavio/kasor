@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 /** WCAG relative luminance of a `#rrggbb` colour. */
 export function luminance(color: string) {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -38,22 +40,44 @@ export const pageAccent = (color: string): PageAccent => ({
   fromLogo: false,
 });
 
+/**
+ * The CSS variables that put `accent` on a page (`mint-store.css` reads them), or none for Kasor's own gold.
+ * `--token-glint` is the opposite of the ink: a fill's pressed state and sweep move toward it, away from its words.
+ */
+export function accentStyle(accent: PageAccent | undefined) {
+  if (!accent || accent.accent === KASOR_GOLD) return undefined;
+  return {
+    "--token-accent": accent.accent,
+    "--token-ink": accent.ink,
+    "--token-text": accent.text,
+    "--token-glint": accent.ink === "#000000" ? "#ffffff" : "#000000",
+  } as CSSProperties;
+}
+
 /** The accent a token's page takes from its logo's RGBA pixels. */
 export function logoAccent(pixels: ArrayLike<number>): PageAccent {
   // Opaque coloured pixels vote for their hue (twelve bins), weighted by how vivid they are; the winning bin's
   // average is the colour. Greys, white and black carry no hue and get no vote.
-  const bins = Array.from({ length: HUES }, () => ({ weight: 0, sum: [0, 0, 0] }));
+  const bins = Array.from({ length: HUES }, () => ({ weight: 0, count: 0, sum: [0, 0, 0] }));
+  let opaque = 0;
   for (let i = 0; i + 3 < pixels.length; i += 4) {
+    if (pixels[i + 3] < 200) continue;
+    opaque++;
     const rgb = [pixels[i], pixels[i + 1], pixels[i + 2]];
     const chroma = Math.max(...rgb) - Math.min(...rgb);
-    if (pixels[i + 3] < 200 || chroma < MIN_CHROMA) continue;
+    if (chroma < MIN_CHROMA) continue;
     const bin = bins[Math.floor(hue(rgb) / (360 / HUES)) % HUES];
     bin.weight += chroma;
+    bin.count++;
     for (const c of [0, 1, 2]) bin.sum[c] += rgb[c] * chroma;
   }
   const best = bins.reduce((a, b) => (b.weight > a.weight ? b : a));
-  if (!best.weight) return GOLD;
-  const color = hex(best.sum.map((s) => s / best.weight));
+  // A colour must be a part of the logo, not a detail or a JPEG's noise on a black or white one.
+  if (!best.weight || best.count < MIN_SHARE * opaque) return GOLD;
+  const rgb = best.sum.map((s) => s / best.weight);
+  const color = hex(rgb);
+  // Too pale to read as a colour: a white with a tint (saturation, chroma over the brightest channel).
+  if ((Math.max(...rgb) - Math.min(...rgb)) / Math.max(...rgb) < MIN_SATURATION) return GOLD;
   // Too dark to stand out on the page's ground: drawn as a ring or a chip it would vanish.
   if (contrast(color, PAGE_GROUND) < 3) return GOLD;
   return { accent: color, ink: ink(color), text: onGround(color), fromLogo: true };
@@ -114,6 +138,8 @@ function contrast(a: string, b: string) {
 
 const HUES = 12;
 const MIN_CHROMA = 40;
+const MIN_SHARE = 0.05;
+const MIN_SATURATION = 0.3;
 
 function hue([r, g, b]: number[]) {
   const max = Math.max(r, g, b),

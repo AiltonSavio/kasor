@@ -22,7 +22,8 @@ stays a plain async function so the server and tests can call it too.
   `["coin", mint, "range"]`, a token's Packs `["token", mint, "packs"]`, a token's price line
   `["token", mint, "ticker"]` and the tokens found by name `["token-find", words]` (case preserved for pasted mints),
   a Pack comparison `["token", mint, "compare", code, price, aboveUsdc]`, and one token checkout
-  `["token-checkout", id]`.
+  `["token-checkout", id]`, and the colour a token's page takes from its logo `["token-logo-accent", image]` (keyed by
+  the logo's address, not the mint: it is read from the picture, in the browser only).
 - A Card's own reads: `["card", address, "info" | "picture" | "data" | "loan" | "buyback" | "origin"]` (`"origin"`:
   the checkout it was bought through, for any viewer: the ribbon and the Card's screen, which decides Borrow by
   `lendingOn`); several Cards' offers in one request are

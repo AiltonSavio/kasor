@@ -164,11 +164,11 @@ export function mintIdentityRead(mint: string) {
   });
 }
 
-/** The accent a token's page takes from its logo: a logo's pixels never change, so it is read once a visit. */
+/** The accent a token's page takes from its logo. */
 export const logoAccentRead = (image: string | undefined) =>
   queryOptions({
     queryKey: ["token-logo-accent", image ?? null],
     queryFn: () => readLogoAccent(image),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: SHOWN_FOR.logoAccent,
     retry: false,
   });
