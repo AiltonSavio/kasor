@@ -508,6 +508,8 @@ async function ripInPlace() {
 
   const paid = sessions.get(opened[0]);
   sessions.set(opened[0], { ...paid, state: "paid", pack: { code: "pokemon_25", price: "25000000", signature: null } });
+  // The Player watches the wait: a tab in the background asks for its checkout only when it comes back.
+  await a.send("Page.bringToFront");
   await a.send("Page.reload");
   // The rip's wait stands over the token page itself: the page under it is inert, the address keeps the checkout.
   await expectPage(a, `location.pathname === "/" && Boolean(document.querySelector(".rip-page[inert]"))`);
