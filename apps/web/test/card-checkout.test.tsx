@@ -39,6 +39,12 @@ const sold = (extra: Partial<PublicSessionView> = {}): PublicSessionView => ({
 
 let session: PublicSessionView;
 let swapsLive: boolean;
+/** Whether the token is still one Kasor sells a Pack for: the server's test before it quotes a swap. */
+let packState: "available" | "unavailable";
+/** Sales are swapped on this network: mainnet. Devnet simulates the delivery. */
+const net = vi.hoisted(() => ({ swapsHere: true }));
+/** What the sale is worth in BONK at CoinGecko's price; "0" when it has no price. */
+let worthAmount: string;
 let posted: { path: string; body: Record<string, unknown> }[];
 let swapAnswer: () => Response;
 const push = vi.fn();
@@ -55,7 +61,7 @@ vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: ana, 
 vi.mock("@/lib/cardInfo", () => ({ fetchCardInfo: async () => ({ ...card, owner: wallet }) }));
 vi.mock("@/lib/tokenSwap", async (original) => ({
   ...(await original<typeof import("@/lib/tokenSwap")>()),
-  swapsOn: () => true,
+  swapsOn: () => net.swapsHere,
 }));
 vi.mock("@/lib/flow", async (original) => ({
   ...(await original<typeof import("@/lib/flow")>()),
@@ -151,6 +157,10 @@ beforeEach(() => {
   checkoutSecrets.keep(id, "secret");
   session = revealed;
   swapsLive = true;
+  packState = "available";
+  net.swapsHere = true;
+  // 1,634,000 BONK for 31 USDC, the same as the route quotes.
+  worthAmount = "163400000000";
   posted = [];
   push.mockClear();
   onSold.mockClear();
@@ -161,7 +171,7 @@ beforeEach(() => {
     session = { ...revealed, state: "kept" };
     return Response.json({ session });
   };
-  sign.mockClear();
+  sign.mockReset();
   swapAnswer = () => Response.json({ session: sold({ swapPending: "7".repeat(88) }) }, { status: 202 });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
@@ -170,7 +180,7 @@ beforeEach(() => {
     if (path === `/api/tokens/${BONK}/packs`)
       return Response.json({
         token: { mint: BONK, symbol: "BONK", name: "Bonk", decimals: 5 },
-        packs: [],
+        packs: [{ code: "pokemon_25", eligibility: { state: packState, reason: "" } }],
         swapsLive,
         checkedAt: Date.now(),
       });
@@ -179,9 +189,16 @@ beforeEach(() => {
       const asked = decodeURIComponent(path.slice("/api/checkout/cards/".length));
       return Response.json({ origin: origins.find((o) => o.card === asked) ?? null });
     }
-    if (path === `/api/checkout/sessions/${id}/deposit-token?amount=31000000`)
+    if (path.startsWith(`/api/checkout/sessions/${id}/deposit-token?amount=`))
       return Response.json({
-        quote: { mint: BONK, symbol: "BONK", decimals: 5, amount: "163400000000", value: "$31.00" },
+        quote: {
+          mint: BONK,
+          symbol: "BONK",
+          decimals: 5,
+          amount: worthAmount,
+          value: "$31.00",
+          verdict: "can-pay",
+        },
       });
     if (path.endsWith("/bulk"))
       return Response.json({ results: [{ nftAddress: card.address, available: true, amount: "31000000" }] });
@@ -209,24 +226,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("puts Sell for the token first and gold, Sell for USDC under it, then Keep, with no word that selling is final", async () => {
+/** The gold actions on the Card's sale. */
+const gold = () => document.querySelector<HTMLButtonElement>(".owned-sale .btn.primary");
+
+it("puts Sell for the token first and gold with its amount, Sell for USDC under it, then Keep, with no word that selling is final", async () => {
   await mount();
   const [token, usdc, keep] = ["Sell for BONK", "Sell for $31", "Keep"].map(button);
   expect([token, usdc, keep].every((b) => b && !b.disabled)).toBe(true);
-  expect(token?.className).toContain("primary");
-  expect(usdc?.className).not.toContain("primary");
-  expect(keep?.className).not.toContain("primary");
+  expect(gold()).toBe(token);
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
+  expect(document.querySelectorAll(".owned-sale .btn.primary")).toHaveLength(1);
   const order = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
   expect(order.findIndex((t) => t.startsWith("Sell for BONK"))).toBeLessThan(
     order.findIndex((t) => t.startsWith("Sell for $31")),
   );
-  expect(token?.textContent).toContain("about 1,634,000 BONK");
   expect(usdc?.textContent).toContain("USDC");
-  expect(text()).toContain("A swap needs separate approval. If it fails, you keep the USDC.");
+  expect(text()).toContain(
+    "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC.",
+  );
   expect(text()).not.toContain("Selling is final");
 });
 
-it("leaves out the swap when the checkout pays out in USDC or swaps are off", async () => {
+it("never makes Sell for USDC gold on a token Purchase, even with no route into the token", async () => {
+  swapsLive = false;
+  await mount();
+  expect(button("Sell for $31")?.className).not.toContain("primary");
+  expect(gold()).toBeNull();
+});
+
+it("leaves out the token sale when the token lost its market on mainnet", async () => {
+  packState = "unavailable";
+  await mount();
+  expect(text()).not.toContain("Sell for BONK");
+  expect(button("Sell for $31")?.className).not.toContain("primary");
+  expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
+});
+
+it("leaves out the token sale when the checkout pays out in USDC or no route is live", async () => {
   session = { ...revealed, destination: null };
   await mount();
   expect(button("Sell for $31")).toBeDefined();
@@ -238,7 +274,7 @@ it("leaves out the swap when the checkout pays out in USDC or swaps are off", as
   swapsLive = false;
   await mount();
   expect(button("Sell for BONK")).toBeUndefined();
-  expect(text()).toContain("Swaps are unavailable here. You keep the USDC.");
+  expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
   expect(button("Sell for $31")?.className).not.toContain("primary");
 });
 
@@ -249,7 +285,7 @@ it("shows the Card's own screen without a checkout in the address", async () => 
   expect(posted).toEqual([]);
 });
 
-it("sells through the checkout and keeps the USDC she chose, with no swap sheet", async () => {
+it("sells for USDC through the checkout and keeps the USDC she chose, with no swap sheet", async () => {
   await mount();
   await click("Sell for $31");
   await settle(60);
@@ -260,15 +296,32 @@ it("sells through the checkout and keeps the USDC she chose, with no swap sheet"
   expect(document.querySelector("dialog[open]")).toBeNull();
 });
 
-it("sells, then quotes the whole sale into the token in a sheet with Keep USDC", async () => {
+const tapGold = async () => {
+  await act(async () => gold()?.click());
+  await settle(80);
+};
+
+it("sells the Card and asks the wallet for the swap into the token from one tap", async () => {
   await mount();
-  await click("Sell for BONK");
-  await settle(60);
+  await tapGold();
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote", "swap"]);
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(sign.mock.calls[0]?.[0]).toEqual(Uint8Array.from("tx", (c) => c.charCodeAt(0)));
+  expect(document.querySelector("dialog[open]")?.getAttribute("aria-label")).toBe("Swapping into BONK");
+});
+
+it("stops at the swap's terms when the quote pays more than 5% under the amount on the button", async () => {
+  worthAmount = "180000000000";
+  await mount();
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,800,000 BONK");
+  await tapGold();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote"]);
+  expect(sign).not.toHaveBeenCalled();
   const sheet = document.querySelector("dialog[open]");
   expect(sheet?.getAttribute("aria-label")).toBe("Swap into BONK");
   const words = sheet?.textContent ?? "";
   for (const shown of [
+    "This swap pays about 1,634,000 BONK, less than the 1,800,000 BONK shown. Approve it or keep your USDC.",
     "You swap31.00 USDC",
     "You get about1,634,000 BONK",
     "At least1,617,000 BONK",
@@ -280,13 +333,23 @@ it("sells, then quotes the whole sale into the token in a sheet with Keep USDC",
   expect(button("Keep USDC")).toBeDefined();
 });
 
+it("keeps the quote and the USDC when she declines the swap in her wallet, asking only once", async () => {
+  sign.mockRejectedValueOnce(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+  await mount();
+  await tapGold();
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(text()).toContain("You declined in your wallet. Your USDC is still in it.");
+  expect(button("Swap into BONK")).toBeDefined();
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote"]);
+});
+
 it("leaves the USDC and offers a fresh quote alone after a refused swap", async () => {
   session = sold();
   await mount();
   await click("Get a quote into BONK");
   swapAnswer = () => Response.json({ code: "SWAP_REFUSED", error: "The route moved." }, { status: 409 });
   await click("Swap into BONK");
-  expect(text()).toContain("The route moved.");
+  expect(text()).toContain("The route moved. Your USDC is still in your wallet.");
   expect(button("Get a quote into BONK")).toBeDefined();
   expect(button("Keep USDC")).toBeDefined();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["swap-quote", "swap"]);
@@ -299,12 +362,70 @@ it("leaves the USDC and offers a fresh quote alone once a quote expires", async 
   try {
     await click("Get a quote into BONK");
     await act(async () => void (await vi.advanceTimersByTimeAsync(61_000)));
-    expect(text()).toContain("Quote expired. Get a fresh quote before approving.");
+    expect(text()).toContain(
+      "The quote expired. Your USDC is still in your wallet. Get a fresh quote to swap.",
+    );
     expect(button("Get a quote into BONK")).toBeDefined();
     expect(posted.map((p) => p.path.split("/").pop())).toEqual(["swap-quote"]);
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("says so when a swap Kasor sent did not land, and offers a fresh quote", async () => {
+  session = sold({ swapPending: "7".repeat(88) });
+  await mount();
+  expect(document.querySelector("dialog[open]")?.getAttribute("aria-label")).toBe("Swapping into BONK");
+  session = sold();
+  await settle(3_300);
+  expect(text()).toContain(
+    "The swap did not go through. Your USDC is still in your wallet. Get a fresh quote to try again.",
+  );
+  expect(button("Get a quote into BONK")).toBeDefined();
+  expect(button("Keep USDC")).toBeDefined();
+});
+
+it("says the quote expired before Kasor sent the swap, and offers a fresh one", async () => {
+  session = sold();
+  await mount();
+  await click("Get a quote into BONK");
+  swapAnswer = () =>
+    Response.json({ code: "SWAP_EXPIRED", error: "This quote has expired." }, { status: 409 });
+  await click("Swap into BONK");
+  expect(text()).toContain(
+    "The quote expired. Your USDC is still in your wallet. Get a fresh quote to swap.",
+  );
+  expect(button("Get a quote into BONK")).toBeDefined();
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["swap-quote", "swap"]);
+});
+
+it("on devnet sells for USDC under the same gold button and marks the token delivery as simulated", async () => {
+  net.swapsHere = false;
+  swapsLive = false;
+  await mount();
+  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
+  expect(text()).toContain("Devnet has no swaps: the sale pays USDC. On mainnet it is swapped into BONK.");
+  await tapGold();
+  session = sold();
+  await mount();
+  expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold"]);
+  const sheet = document.querySelector("dialog[open]");
+  expect(sheet?.getAttribute("aria-label")).toBe("Sold for BONK, simulated");
+  const words = sheet?.textContent ?? "";
+  expect(words).toContain("About 1,634,000 BONK");
+  expect(words).toContain("Simulated at CoinGecko's price");
+  expect(words).toContain(
+    "Devnet has no swaps, so no BONK was delivered: 31.00 USDC is in your wallet. On mainnet this sale is swapped into BONK.",
+  );
+  expect(words).not.toMatch(/BONK (is )?in your wallet/);
+});
+
+it("offers no simulated token sale on devnet for a token with no price", async () => {
+  net.swapsHere = false;
+  worthAmount = "0";
+  await mount();
+  expect(text()).not.toContain("Sell for BONK");
+  expect(button("Sell for $31")?.className).not.toContain("primary");
 });
 
 it("keeps the Card through the checkout, then shows Your Cards", async () => {

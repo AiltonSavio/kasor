@@ -1,6 +1,8 @@
-// BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> node scripts/check-token-rip-in-place.mjs
+// BASE_URL=<local devnet server with CHECKOUT_DB_FILE, or https://beta.kasor.app> [MINT=<a priced token>]
+//   node scripts/check-token-rip-in-place.mjs
 // One fresh demo wallet rips twice from the token page itself and lands on the Card's screen with the checkout: Keep,
-// then Sell (the screen must reach the Card sold). Prints every signature.
+// then Sell (the screen must reach the Card sold). With MINT a token CoinGecko prices, the Sell is the gold Sell for
+// the token: devnet pays USDC and the receipt must call the token delivery simulated. Prints every signature.
 // Each rip holds back the reads that tell the page its payment is confirmed: the rip's scene must not be on screen
 // until they come through.
 import assert from "node:assert/strict";
@@ -14,7 +16,8 @@ const get = async (path) => {
   assert(response.ok, `${path}: ${response.status}`);
   return response.json();
 };
-const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const mint = process.env.MINT ?? USDC;
 // A server rereads Pack stock now and then; until it has, a Pack is not offered.
 let pack;
 for (let n = 0; !pack && n < 40; n++) {
@@ -157,7 +160,17 @@ try {
 
   const second = await ripFromShelf();
   assert.notEqual(second.id, first.id);
-  await press("Sell for $");
+  const gold = `document.querySelector(".owned-sale .sale-row.primary")`;
+  let symbol;
+  if (mint === USDC) await press("Sell for $");
+  else {
+    await wait(`${gold}?.innerText.startsWith("Sell for ") && ${gold}.innerText.includes("simulated") && !${gold}.disabled`, 60000);
+    const label = (await tab.js(`${gold}.innerText`)).replace(/\s+/g, " ");
+    symbol = label.split(" ")[2];
+    console.log("Gold action:", label);
+    assert.doesNotMatch(label, /\$/, "Sell for USDC must not be the gold action on a token Purchase");
+    await tab.js(`${gold}.click()`);
+  }
   let sold;
   for (let n = 0; n < 60; n++) {
     sold = await read(second.id);
@@ -166,6 +179,13 @@ try {
   }
   assert.equal(sold.state, "sold");
   await wait(`document.querySelector("main")?.innerText.includes("Card sold")`, 60000);
+  if (symbol) {
+    await wait(`document.querySelector("dialog[open]")?.innerText.includes("no ${symbol} was delivered")`, 60000);
+    const receipt = await tab.js(`document.querySelector("dialog[open]").innerText`);
+    assert.match(receipt, /Simulated at CoinGecko's price/);
+    assert.doesNotMatch(receipt, new RegExp(`${symbol} (is )?in your wallet`));
+    console.log("Simulated receipt:", receipt.replace(/\s+/g, " "));
+  }
   console.log("PASS Rip, Sell", "payment", sold.pack.signature, "sale", sold.sale.signature, "USDC", sold.sale.amount);
 
   let paid;

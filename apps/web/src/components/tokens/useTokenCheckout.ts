@@ -102,6 +102,8 @@ export function useTokenCheckout({
     id,
     expected: destinationOf(requestedMint),
     pollOpened: stillOpening,
+    // This page reads the token's Packs itself, below.
+    readToken: false,
   });
   const { read, session, secret, deciding, busy, setBusy, notice, setNotice, put, fail } = after;
   const { requireWallet, checkedWallet } = after;
@@ -459,6 +461,8 @@ export function useTokenCheckout({
     paused: wrongWallet !== undefined || (screen.kind === "pay" && (inputPending || (!!id && !secret))),
     stillOpening,
     swapsLive: screen.kind === "pay" ? swapsLive : SWAPS,
+    tokenSale: after.tokenSale,
+    soldFor: after.chosen,
   };
 
   return {

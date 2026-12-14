@@ -64,3 +64,12 @@ const rows: [string, JourneyScreen, ReturnType<typeof cardChoices>][] = [
 it.each(rows)("%s", (_, journey, expected) => {
   expect(cardChoices(journey, card.address)).toEqual(expected);
 });
+
+it("shows devnet's simulated delivery after Sell for the token, never after Sell for USDC", () => {
+  const devnet: JourneyScreen = { kind: "done", ending: "no-swaps-here", ...receipt };
+  expect(cardChoices(devnet, card.address, "token")).toEqual({ kind: "sold", sheet: "devnet-sale" });
+  expect(cardChoices(devnet, card.address, "usdc")).toEqual({ kind: "sold" });
+  expect(cardChoices(devnet, card.address, undefined)).toEqual({ kind: "sold" });
+  const usdcPurchase: JourneyScreen = { kind: "done", ending: "usdc", ...receipt };
+  expect(cardChoices(usdcPurchase, card.address, "token")).toEqual({ kind: "sold" });
+});

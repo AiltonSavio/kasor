@@ -323,8 +323,8 @@ function SaleRow({
 }
 
 /**
- * A token checkout's choices: Sell for the token in gold where the sale can be swapped into it, Sell for USDC, then
- * Keep. The checkout records whichever she takes.
+ * A token checkout's choices: Sell for the token in gold where it is offered (one tap sells, then swaps; on devnet a
+ * simulation), Sell for USDC, then Keep. The checkout records whichever she takes.
  */
 function CheckoutChoices({
   checkout,
@@ -341,7 +341,7 @@ function CheckoutChoices({
   /** Borrow stands above as the gold action. */
   borrowShown: boolean;
 }) {
-  const { busy, intent, convertTo, forToken } = checkout;
+  const { busy, intent, tokenSale, forToken } = checkout;
   const off = !checkout.canDecide || busy !== undefined;
   const selling = busy === "selling";
   return (
@@ -356,14 +356,14 @@ function CheckoutChoices({
           Resume with wallet
         </Button>
       ) : null}
-      {convertTo ? (
+      {tokenSale ? (
         <SaleRow
           gold
-          label={selling && intent === "token" ? "Selling your Card" : `Sell for ${convertTo}`}
-          detail={about}
+          label={selling && intent === "token" ? "Selling your Card" : `Sell for ${tokenSale.symbol}`}
+          detail={tokenSale.about}
           disabled={off || expired}
           pending={selling && intent === "token"}
-          onClick={checkout.onConvert}
+          onClick={checkout.onSellForToken}
         />
       ) : null}
       <SaleRow
@@ -374,7 +374,7 @@ function CheckoutChoices({
         pending={selling && intent !== "token"}
         onClick={checkout.onSell}
       />
-      {!convertTo && about ? <p className="owned-worth">Worth {about}</p> : null}
+      {!tokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
       <Button
         variant="quiet"
         className="owned-keep"

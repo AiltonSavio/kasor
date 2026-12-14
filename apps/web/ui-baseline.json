@@ -62,6 +62,16 @@
       "waitFor": ".owned-sale .btn"
     },
     {
+      "name": "card-checkout-choose-devnet",
+      "path": "/dev/screens/card-checkout-choose-devnet",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
+      "name": "card-checkout-choose-no-route",
+      "path": "/dev/screens/card-checkout-choose-no-route",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
       "name": "card-checkout-selling",
       "path": "/dev/screens/card-checkout-selling",
       "waitFor": ".owned-sale .btn"
@@ -74,6 +84,21 @@
     {
       "name": "card-checkout-sold-no-quote",
       "path": "/dev/screens/card-checkout-sold-no-quote",
+      "waitFor": "dialog[open]"
+    },
+    {
+      "name": "card-checkout-sold-short",
+      "path": "/dev/screens/card-checkout-sold-short",
+      "waitFor": "dialog[open]"
+    },
+    {
+      "name": "card-checkout-sold-not-landed",
+      "path": "/dev/screens/card-checkout-sold-not-landed",
+      "waitFor": "dialog[open]"
+    },
+    {
+      "name": "card-checkout-sold-devnet",
+      "path": "/dev/screens/card-checkout-sold-devnet",
       "waitFor": "dialog[open]"
     },
     {
@@ -217,6 +242,11 @@
       "waitFor": ".tc"
     },
     {
+      "name": "token-checkout-reveal-devnet",
+      "path": "/dev/token-checkout/reveal-devnet",
+      "waitFor": ".tc"
+    },
+    {
       "name": "token-checkout-selling",
       "path": "/dev/token-checkout/selling",
       "waitFor": ".tc"
@@ -249,6 +279,11 @@
     {
       "name": "token-checkout-done-devnet",
       "path": "/dev/token-checkout/done-devnet",
+      "waitFor": ".tc"
+    },
+    {
+      "name": "token-checkout-done-devnet-token",
+      "path": "/dev/token-checkout/done-devnet-token",
       "waitFor": ".tc"
     },
     {

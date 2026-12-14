@@ -28,6 +28,7 @@ One term per thing.
 | Draw plan | What a Draw settles on before any money moves: its fee and its Deadline, or the reason it is refused. |
 | Borrow session | One Player's run from the Deposit, through the Quote, the Attestor and the Draw, to the Position it funds. It can be left and continued. |
 | Reclaim | Pay back what is owed, if anything, and get the Card back. On screen, and in everything a Player reads, it is called Repay; the program, the SDK and the code keep `reclaim` as the instruction's name. |
+| Sell for the token | The gold action on a Card bought from a token's Packs: one tap sells the Card through its checkout, then Kasor quotes the swap of the whole sale into the Destination and the wallet is asked to approve it. It is offered only where the token has a price and a live route; a quote that pays more than 5% under the amount the button showed waits for her to read it. A refused or expired swap leaves the USDC. On devnet, which has no swaps, the sale pays USDC and the screens show the token amount as simulated at CoinGecko's price. |
 | Settle | Sell the Card to Collector Crypt, repay the Pool and pay the Player the rest: to the Player's wallet when the Player settles, to the Player's Claim account when anyone else does. |
 | Claim account | A USDC account the program holds for one Player, at one fixed address. A Settle by someone else pays the Player's share into it. |
 | Collect | The Player moves the balance of their Claim account to their wallet. |

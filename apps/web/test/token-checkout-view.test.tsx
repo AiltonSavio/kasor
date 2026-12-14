@@ -41,7 +41,9 @@ it("offers only the USDC payment after a swap and spells out the fallback when c
   expect(devnet).toMatch(/disabled[^>]*>[^<]*Rip|disabled.*Rip ·/);
   expect(devnet).toContain("No token swap");
   expect(devnet).toContain(fixtures.pay.mint);
-  expect(show({ ...fixtures.reveal, swapsLive: false })).not.toContain("Sell and get BONK");
+  const noRoute = show({ ...fixtures.reveal, tokenSale: undefined });
+  expect(noRoute).not.toContain("Sell for BONK");
+  expect(noRoute).toMatch(/class="btn secondary"[^>]*>Sell for USDC/);
 });
 
 it("still accounts for a completed input swap when the Pack disappears before payment", () => {

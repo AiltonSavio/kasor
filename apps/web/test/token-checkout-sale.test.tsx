@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TokenCheckout } from "@/components/tokens/TokenCheckout";
-import { checkoutSecrets } from "@/lib/checkout/secrets";
+import { checkoutSecrets, checkoutSellFor } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
 import { NETWORKS } from "@/lib/config";
 import { soldRecord } from "@/lib/history";
@@ -116,7 +116,7 @@ it("recovers a lost send response through the same signature and records only th
   await reload();
   expect(sign).not.toHaveBeenCalled();
   expect(host.textContent).toContain("You keep the USDC.");
-  expect(host.textContent).not.toContain("Swaps are unavailable");
+  expect(host.textContent).not.toContain("No swap into this token");
   expect(sell()).toBeDefined();
   await act(async () => {
     sell()?.click();
@@ -169,14 +169,61 @@ it("keeps the payment receipt and current Buyback Price after Keep without selli
   expect(sign).not.toHaveBeenCalled();
 });
 
-it("shows an estimate without promising a swap and names the irreversible approval", async () => {
-  session = { ...revealed, destination: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" };
+const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const withBonk = () => {
+  const original = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+    url === `/api/tokens/${BONK}/packs`
+      ? Response.json({
+          token: { mint: BONK, symbol: "BONK", name: "Bonk", decimals: 5 },
+          packs: [],
+          swapsLive: false,
+          checkedAt: Date.now(),
+        })
+      : original(url, init),
+  );
+};
+const buttonNamed = (start: string) =>
+  [...host.querySelectorAll("button")].find((b) => b.textContent.startsWith(start));
+
+it("on devnet makes the simulated Sell for the token gold, with its amount, and Sell for USDC quiet", async () => {
+  session = { ...revealed, destination: BONK };
+  withBonk();
   await reload();
-  expect(host.textContent).toContain("About 1,634,000 BONK");
-  expect(host.textContent).toContain("Selling is final");
-  expect(host.textContent).toContain("Swaps are unavailable");
-  expect(sell()?.textContent).toBe("Sell for USDC");
+  const gold = buttonNamed("Sell for BONK");
+  expect(gold?.textContent).toBe("Sell for BONKabout 1,634,000 BONK, simulated");
+  expect(gold?.className).toContain("primary");
+  expect(buttonNamed("Sell for USDC")?.className).not.toContain("primary");
+  expect(host.textContent).toContain("Selling is final. Devnet has no swaps: the sale pays USDC.");
   expect(sign).not.toHaveBeenCalled();
+});
+
+it("on devnet says the receipt's token delivery is simulated, never that it arrived", async () => {
+  session = {
+    ...revealed,
+    destination: BONK,
+    state: "sold",
+    sale: { signature: "5".repeat(88), amount: "31000000" },
+  };
+  checkoutSellFor.keep(id, "token");
+  withBonk();
+  await reload();
+  expect(host.textContent).toContain("About 1,634,000 BONK, simulated at CoinGecko's price");
+  expect(host.textContent).toContain("Devnet has no swaps, so no BONK was delivered");
+  expect(host.textContent).not.toMatch(/BONK (is )?in your wallet/);
+});
+
+it("names no simulated token on a devnet receipt after Sell for USDC", async () => {
+  session = {
+    ...revealed,
+    destination: BONK,
+    state: "sold",
+    sale: { signature: "5".repeat(88), amount: "31000000" },
+  };
+  checkoutSellFor.keep(id, "usdc");
+  withBonk();
+  await reload();
+  expect(host.textContent).not.toContain("simulated");
 });
 
 it("uses the saved destination on return and never suggests selling a finalized Card from another device", async () => {

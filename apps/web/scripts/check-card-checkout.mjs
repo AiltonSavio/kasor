@@ -1,6 +1,7 @@
 // The Card's screen with a token checkout in its address (fixtures only): its choices as Ailton's pick C lays them out
-// (Sell for the token in gold, Sell for USDC under it, Keep as words) and the swap sheet at 360x640, 390x844 and
-// 1440x900. `ui-baseline` holds the two phone sizes as pictures; this checks all three by layout.
+// (Sell for the token in gold with its amount, Sell for USDC under it, Keep as words), devnet's simulated Sell for the
+// token, and the swap sheets at 360x640, 390x844 and 1440x900. `ui-baseline` holds the two phone sizes as pictures;
+// this checks all three by layout.
 // BASE_URL=http://localhost:<port> [SHOT_DIR=<folder>] node scripts/check-card-checkout.mjs
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -62,10 +63,6 @@ try {
     await open("card-checkout-choose", "document.querySelector('.owned-sale button')");
     const three = await tab.js(choicesIn(CHOICES));
     check(
-      three.every((b) => !b.missing && !b.disabled),
-      `${at} choose: ${CHOICES.join(", ")} are offered`,
-    );
-    check(
       three[0].gold && !three[1].gold && !three[2].gold,
       `${at} choose: Sell for the token is the one gold choice`,
     );
@@ -89,11 +86,32 @@ try {
     );
     check(
       await tab.js(
-        `document.querySelector(".owned-checkout-note")?.textContent === "A swap needs separate approval. If it fails, you keep the USDC." && !document.body.innerText.includes("Selling is final")`,
+        `document.querySelector(".owned-checkout-note")?.textContent === "Your wallet asks twice: the sale, then the swap. If the swap fails, you keep the USDC." && !document.body.innerText.includes("Selling is final")`,
       ),
       `${at} choose: what a swap means stands under the choices, with no word that selling is final`,
     );
     await noSideScroll("choose");
+
+    check(
+      (await tab.js(`document.querySelector(".owned-sale .sale-row.primary")?.innerText.replace(/\\s+/g, " ").trim()`)) ===
+        "Sell for BONK about 1,634,123 BONK",
+      `${at} choose: the gold Sell for BONK carries its amount`,
+    );
+
+    await open("card-checkout-choose-devnet", "document.querySelector('.owned-sale button')");
+    check(
+      (await tab.js(`document.querySelector(".owned-sale .sale-row.primary")?.innerText.replace(/\\s+/g, " ").trim()`)) ===
+        "Sell for BONK about 1,634,123 BONK, simulated",
+      `${at} devnet: the gold Sell for BONK is marked simulated`,
+    );
+    await noSideScroll("devnet");
+
+    await open("card-checkout-choose-no-route", "document.querySelector('.owned-sale button')");
+    const noRoute = await tab.js(choicesIn(CHOICES));
+    check(
+      noRoute[0].missing && !noRoute[1].missing && !noRoute[1].gold && !noRoute[2].missing,
+      `${at} no route: Sell for USDC and Keep, neither gold, no token sale`,
+    );
 
     await open("card-checkout-choose-usdc", "document.querySelector('.owned-sale button')");
     const two = await tab.js(choicesIn(CHOICES));
@@ -110,7 +128,10 @@ try {
 
     for (const [name, words] of [
       ["card-checkout-sold-quote", ["You swap", "You get about", "At least", "Price impact", "Quote valid", "Keep USDC"]],
-      ["card-checkout-sold-no-quote", ["Quote expired", "Get a quote into BONK", "Keep USDC"]],
+      ["card-checkout-sold-no-quote", ["The quote expired. Your USDC is still in your wallet.", "Get a quote into BONK", "Keep USDC"]],
+      ["card-checkout-sold-short", ["less than the 1,800,000 BONK shown", "At least", "Swap into BONK", "Keep USDC"]],
+      ["card-checkout-sold-not-landed", ["The swap did not go through. Your USDC is still in your wallet.", "Get a quote into BONK"]],
+      ["card-checkout-sold-devnet", ["About 1,634,123 BONK", "Simulated at CoinGecko's price", "no BONK was delivered", "Done"]],
       ["card-checkout-done", ["Pack paid", "Card sold", "Swapped", "Done"]],
     ]) {
       await open(name, "document.querySelector('dialog[open]')");

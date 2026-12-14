@@ -3,6 +3,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { destinationOf } from "@/lib/checkout/payment";
+import {
+  aboutWorth,
+  type SellFor,
+  SIMULATED_WORDS,
+  saleAbout,
+  saleNote,
+  simulatedDelivery,
+  type TokenSaleOffer,
+} from "@/lib/checkout/sellFor";
 import type { CheckoutCard, DepositQuote } from "@/lib/checkout/session";
 import type { JourneyScreen, SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
@@ -28,6 +37,8 @@ export type TokenMoves = {
   payWithToken: () => void;
   keep: () => void;
   sell: () => void;
+  /** Sell the Card and get the token: the sale, then the swap's quote and the wallet's approval by themselves. */
+  sellForToken: () => void;
   quote: () => void;
   swap: () => void;
   keepUsdc: () => void;
@@ -70,6 +81,10 @@ export type TokenCheckoutProps = {
   saleUnavailable?: boolean;
   limited?: PackEligibility;
   swapsLive: boolean;
+  /** The gold Sell for the token, where the Purchase came from a token that can be sold for (or simulated on devnet). */
+  tokenSale?: TokenSaleOffer;
+  /** Which Sell this device pressed: the receipt says what she asked for. */
+  soldFor?: SellFor;
   on: TokenMoves;
 };
 
@@ -408,20 +423,29 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
           ) : screen.canDecide ? (
             <>
               <p className="tc-note">
-                Selling is final.{" "}
-                {usdcOnly
-                  ? "You keep the USDC."
-                  : props.swapsLive
-                    ? "A swap needs separate approval. If it fails, you keep the USDC."
-                    : "Swaps are unavailable on devnet. You keep the USDC."}
+                Selling is final. {saleNote(destinationOf(mint), props.tokenSale) ?? "You keep the USDC."}
               </p>
+              {props.tokenSale ? (
+                <Button
+                  variant="primary"
+                  className="two-line"
+                  onClick={on.sellForToken}
+                  pending={busy === "selling" && props.soldFor === "token"}
+                  disabled={busy !== undefined || price === undefined || paused}
+                >
+                  {busy === "selling" && props.soldFor === "token"
+                    ? "Selling…"
+                    : `Sell for ${props.tokenSale.symbol}`}
+                  <span className="sub">{saleAbout(props.tokenSale)}</span>
+                </Button>
+              ) : null}
               <Button
-                variant="primary"
+                variant={usdcOnly ? "primary" : "secondary"}
                 onClick={on.sell}
-                pending={busy === "selling"}
+                pending={busy === "selling" && props.soldFor !== "token"}
                 disabled={busy !== undefined || price === undefined || paused}
               >
-                {busy === "selling" ? "Selling…" : "Sell for USDC"}
+                {busy === "selling" && props.soldFor !== "token" ? "Selling…" : "Sell for USDC"}
               </Button>
               <Button
                 variant="secondary"
@@ -518,9 +542,15 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
     case "done": {
       const swap = screen.swap;
       const got = swap ? exactToken(swap.amount, swap.decimals, symbol) : undefined;
+      // Devnet after Sell for the token: what mainnet would have delivered, marked simulated, never as arrived.
+      const simulated =
+        screen.ending === "no-swaps-here" && props.soldFor === "token"
+          ? aboutWorth(props.worth, symbol)
+          : undefined;
       const rows: Row[] = [
         ...saleRows(screen),
         ...(swap && got ? [{ label: "Swapped", value: got, link: swap.signature }] : []),
+        ...(simulated ? [{ label: SIMULATED_WORDS.row(symbol), value: simulated }] : []),
       ];
       return (
         <>
@@ -530,7 +560,11 @@ function Body(props: TokenCheckoutProps & { symbol: string }): ReactNode {
               {screen.ending === "swap-checking" ? "from the Card sale" : "in your wallet"}
             </p>
           </header>
-          {screen.ending === "no-swaps-here" ? (
+          {simulated ? (
+            <p className="tc-note">
+              {SIMULATED_WORDS.at(simulated)} {simulatedDelivery(symbol, usdc(screen.sale))}
+            </p>
+          ) : screen.ending === "no-swaps-here" ? (
             <p className="tc-note">On devnet no sale is swapped: the USDC stays in your wallet.</p>
           ) : null}
           {screen.ending === "swap-checking" ? (

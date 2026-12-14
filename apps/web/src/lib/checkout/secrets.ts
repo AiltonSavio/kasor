@@ -8,6 +8,9 @@ export const checkoutSecrets = deviceValues("checkout-secret");
 /** A failed sale leaves no pending server signature. Remember the last one only to explain that outcome. */
 export const checkoutSaleAttempts = deviceValues("checkout-sale");
 
+/** Which Sell this device pressed on a checkout ("token" or "usdc"): its receipt says what she asked for. */
+export const checkoutSellFor = deviceValues("checkout-sell-for");
+
 function deviceValues(prefix: string) {
   const inTab = new Map<string, string>();
   const keyOf = (id: string) => `kasor:${prefix}:${id}`;
