@@ -16,7 +16,7 @@ const LENDING = { borrow: true, ripAgain: true };
 
 export function RoutedOwnedCard({
   lending = LENDING,
-  origin = {},
+  origin = { destination: null },
   ...props
 }: Omit<React.ComponentProps<typeof OwnedCard>, "lending" | "origin"> &
   Partial<Pick<React.ComponentProps<typeof OwnedCard>, "lending" | "origin">>) {

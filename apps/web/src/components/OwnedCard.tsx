@@ -90,7 +90,7 @@ export function OwnedCard({
   /** Whether Borrow and Rip again are on this Card's screen, as `lendingOn` decided for it. */
   lending: Lending;
   /** Where the Card was bought: the token page it links back to and its worth there. */
-  origin: Pick<CardOriginView, "token" | "worth">;
+  origin: Pick<CardOriginView, "token" | "worth" | "destination">;
 }) {
   const { wallet, openConnect } = useWallet();
   const { purchases } = usePurchases(wallet?.address);

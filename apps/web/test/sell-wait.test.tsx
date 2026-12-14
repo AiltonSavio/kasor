@@ -118,7 +118,7 @@ beforeEach(async () => {
           reveal={REVEAL}
           borrowable
           lending={{ borrow: false, ripAgain: false }}
-          origin={{}}
+          origin={{ destination: null }}
           onChanged={onChanged}
           onLoanOpen={() => {}}
         />

@@ -91,7 +91,11 @@ export function CardCheckoutFixture({
     saleSignature: SIGNATURE,
     paid: { amount: 25_000_000n, signature: SIGNATURE },
   };
-  const BONK_ORIGIN = { token: { mint: BONK_MINT, symbol: BONK.symbol }, worth: WORTH };
+  const BONK_ORIGIN = {
+    token: { mint: BONK_MINT, symbol: BONK.symbol },
+    worth: WORTH,
+    destination: BONK_MINT,
+  };
   const owned = (checkout?: CheckoutBar, origin: typeof BONK_ORIGIN | null = BONK_ORIGIN) => (
     <Wrap>
       <OwnedScreen

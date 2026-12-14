@@ -53,6 +53,8 @@ const borrowed = vi.fn();
 let page: unknown;
 let origins: { card: string; session: string; token: string | null; page: string | null }[];
 let keepAnswer: () => Response;
+/** Bonk's price as `/api/tokens/<mint>/ticker` answers it; a 503 while the price cannot be read. */
+let tickerAnswer: () => Response;
 const sign = vi.fn(async (bytes: Uint8Array) => bytes);
 const ana = { name: "Ana", address: wallet, signTransaction: sign, isCurrent: () => true };
 
@@ -172,6 +174,8 @@ beforeEach(() => {
     return Response.json({ session });
   };
   sign.mockReset();
+  tickerAnswer = () =>
+    Response.json({ mint: BONK, name: "Bonk", symbol: "BONK", priceUsd: 0.000001902, change24h: 1.04 });
   swapAnswer = () => Response.json({ session: sold({ swapPending: "7".repeat(88) }) }, { status: 202 });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
@@ -185,6 +189,7 @@ beforeEach(() => {
         checkedAt: Date.now(),
       });
     if (path === `/api/checkout/sessions/${id}`) return Response.json({ session });
+    if (path === `/api/tokens/${BONK}/ticker`) return tickerAnswer();
     if (path.startsWith("/api/checkout/cards/")) {
       const asked = decodeURIComponent(path.slice("/api/checkout/cards/".length));
       return Response.json({ origin: origins.find((o) => o.card === asked) ?? null });
@@ -530,4 +535,54 @@ it("ignores a checkout in the address that delivered another Card, and reads the
   await mount();
   expect(document.querySelector<HTMLAnchorElement>(`a[href="/tokens/${BONK}"]`)).not.toBeNull();
   expect(borrowButton()).toBeDefined();
+});
+
+/** The ribbon round the Card once its lazy ring has loaded. */
+const ribbon = async () => {
+  await vi.waitFor(() => expect(document.querySelector(".ring")).not.toBeNull());
+  await settle();
+  return document.querySelector<HTMLElement>(".ring")?.dataset ?? {};
+};
+
+it("carries the token on the ribbon straight after the rip, while the Card's record names no checkout yet", async () => {
+  // Revealed as soon as the delivery is confirmed; the record of the Card counts it only once it is finalized.
+  origins = [];
+  await mount();
+  expect(await ribbon()).toMatchObject({ ribbon: "token", ticker: "BONK $0.000001902 +1.0%" });
+});
+
+it("shows Kasor's wordmark while the token's price cannot be read, and the token once a later read lands", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    tickerAnswer = () => new Response(null, { status: 503 });
+    await mount();
+    expect(await ribbon()).toMatchObject({ ribbon: "kasor", ticker: "Kasor" });
+    tickerAnswer = () =>
+      Response.json({ mint: BONK, name: "Bonk", symbol: "BONK", priceUsd: 0.000001902, change24h: 1.04 });
+    await act(async () => vi.advanceTimersByTimeAsync(61_000));
+    expect(await ribbon()).toMatchObject({ ribbon: "token", ticker: "BONK $0.000001902 +1.0%" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("carries Kasor's wordmark for a Card from a USDC checkout", async () => {
+  session = { ...revealed, destination: null };
+  await mount();
+  expect(await ribbon()).toMatchObject({ ribbon: "kasor", ticker: "Kasor" });
+});
+
+it("asks the Card's record again while it names no checkout, so a screen without the session finds the token", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    // Borrow drops the checkout from the address seconds after the rip, before the record counts the Card.
+    origins = [];
+    await mount(null);
+    expect(await ribbon()).toMatchObject({ ribbon: "kasor" });
+    origins = [{ card: card.address, session: id, token: BONK, page: null }];
+    await act(async () => vi.advanceTimersByTimeAsync(11_000));
+    expect(await ribbon()).toMatchObject({ ribbon: "token", ticker: "BONK $0.000001902 +1.0%" });
+  } finally {
+    vi.useRealTimers();
+  }
 });

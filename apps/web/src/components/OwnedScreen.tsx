@@ -44,7 +44,7 @@ type Props = {
   /** Whether Borrow, its tile and its notices are on this screen: `lendingOn` decides. */
   lending: Lending;
   /** The token page the Card was bought on, and its worth there. */
-  origin?: Pick<CardOriginView, "token" | "worth">;
+  origin?: Pick<CardOriginView, "token" | "worth" | "destination">;
   onBorrow?: () => void;
   borrowRefusal?: string;
   /** What a Borrow is for where this visitor is, as `borrowUses` words it. */
@@ -119,7 +119,12 @@ export function OwnedScreen({
           >
             <BackToCards />
             <CardZoom inspect card={reveal.card.address} url={reveal.card.imageUrl} name={name}>
-              <GlowSlab card={reveal.card.address} url={reveal.card.imageUrl} name={name} ring />
+              <GlowSlab
+                card={reveal.card.address}
+                url={reveal.card.imageUrl}
+                name={name}
+                ribbonFrom={{ destination: origin ? origin.destination : null }}
+              />
             </CardZoom>
           </div>
           <div className="owned-head">
