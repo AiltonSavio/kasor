@@ -45,7 +45,7 @@ it("keeps an unpriced token's mark, name and mint, with the reason and Find anot
   expect(host.querySelector("h1")?.textContent).toContain("FROG");
   expect(text).toContain("Moonfrog");
   expect(host.querySelector("img.tk-logo")?.getAttribute("src")).toBe(IMAGE);
-  expect(text).toContain("4Cxj…pump");
+  expect(host.querySelector(".mint-address")?.getAttribute("aria-label")).toBe(`Copy address ${MINT}`);
   expect(text).toContain("nothing has traded it lately");
   expect(findAnother(host)?.getAttribute("href")).toBe("/");
   expect(host.querySelector(".tk-problem-box, [role=alert]")).toBeNull();
@@ -58,7 +58,7 @@ it("names an address CoinGecko does not list as an unknown token, under a plain 
   });
   expect(host.querySelector("h1")?.textContent).toContain("Unknown token");
   expect(host.querySelector("svg.tk-logo")).toBeTruthy();
-  expect(text).toContain("4Cxj…pump");
+  expect(host.querySelector(".mint-address")?.getAttribute("aria-label")).toBe(`Copy address ${MINT}`);
   expect(text).toContain("CoinGecko lists no Solana token at this address.");
   expect(findAnother(host)?.getAttribute("href")).toBe("/");
 });

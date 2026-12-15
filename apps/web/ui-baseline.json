@@ -404,6 +404,11 @@
       "waitFor": "h1.tk-name"
     },
     {
+      "name": "token-pack-screen",
+      "path": "/dev/token-page/logo-orange?pack=onepiece_50&details=1",
+      "waitFor": ".mint-pack .pack-page-art img"
+    },
+    {
       "name": "token-page-logo-blue",
       "path": "/dev/token-page/logo-blue",
       "waitFor": "h1.tk-name"

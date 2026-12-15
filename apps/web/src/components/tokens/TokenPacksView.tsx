@@ -14,6 +14,7 @@ import { PackDetails } from "../PackDetails";
 import { PackFacts } from "../PackFacts";
 import { PriceFilter } from "../PriceFilter";
 import { TokenIcon } from "../TokenAmount";
+import { useBriefly } from "../useBriefly";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 const timeOf = (at: number) =>
@@ -38,34 +39,29 @@ function Icon({ path }: { path: string }) {
 }
 
 export function ShareToken({ url }: { url: string }) {
-  const [result, setResult] = useState<"copied" | "manual">();
+  const [copied, setCopied] = useBriefly();
+  const [manual, setManual] = useState(false);
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
-      setResult("copied");
+      setCopied(true);
+      setManual(false);
     } catch {
-      setResult("manual");
+      setManual(true);
     }
   }
   return (
     <div className="tk-share">
-      <Button
-        size="chip"
-        onClick={copy}
-        aria-live="polite"
-        onBlur={() => {
-          if (result === "copied") setResult(undefined);
-        }}
-      >
-        {result === "copied" ? (
+      <Button size="chip" onClick={copy} aria-live="polite" onBlur={() => setCopied(false)}>
+        {copied ? (
           <Icon path="m4 12 5 5L20 6" />
         ) : (
           <Icon path="M9 15l6-6M7 11l-2 2a4.3 4.3 0 0 0 6 6l2-2M11 7l2-2a4.3 4.3 0 0 1 6 6l-2 2" />
         )}
-        <span>{result === "copied" ? "Copied" : "Copy link"}</span>
+        <span>{copied ? "Copied" : "Copy link"}</span>
       </Button>
       <input
-        hidden={result !== "manual"}
+        hidden={!manual}
         aria-label="Copy this link manually"
         readOnly
         value={url}

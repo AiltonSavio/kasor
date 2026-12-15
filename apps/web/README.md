@@ -279,6 +279,15 @@ franchise that has it) and See all Packs. Fixtures: `/dev/token-page/<no-price|u
 (`ui-baseline --only '^token-page-'` for phones; `BASE_URL=<server> [SHOT_DIR=<folder>] node
 scripts/check-token-unavailable.mjs` also holds 1440x900 and presses each choice).
 
+**The token page on a phone.** Up to 800 px wide the token bar is one row: a small logo, the ticker, Solana's mark,
+then copy address and copy link as 44 px icons that show a check for two seconds (the full name and the address
+stay for a screen reader). The height it gives up goes to the Pack. A Pack's own screen draws no bar: the token's
+logo stands beside the back arrow and the Pack is larger still. The sizes are in `src/components/tokens/mint-store.css`.
+With a dev server up, `BASE_URL=<server> [SHOT_DIR=<folder>] node scripts/check-token-phone.mjs` checks the bar, the
+Pack's least height, Rip above the tab bar and both copies at 390x844, 390x683 and 360x640, that the wait keeps every
+part's place, and that 1440x900 keeps the full bar. Fixtures: `/dev/token-page/logo-orange` and `token-pack-screen`
+in `ui-baseline.json`.
+
 **The ribbon after a rip.** The Card's screen gives its ribbon the Destination token it found (`useCardOrigin`'s
 `destination`: the checkout in the address when it is this Card's, else the Card's record), so a rip from a token's
 page lands with the token on the ribbon even before the record counts the Card (it does once the delivery is

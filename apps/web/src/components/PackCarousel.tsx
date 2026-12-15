@@ -66,6 +66,7 @@ export function PackCarousel({
   sealName,
   onIntent,
   leaving,
+  sizes = "min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)",
 }: {
   packs: readonly PackArtwork[];
   index: number;
@@ -76,6 +77,8 @@ export function PackCarousel({
   sealName?: string;
   onIntent?: (index: number) => void;
   leaving: boolean;
+  /** How wide the Pack's picture is drawn, for the browser to pick a file: a screen that sizes the Pack its own way says so. */
+  sizes?: string;
 }) {
   const reduce = usePrefersReducedMotion();
   const variant = usePacksVariant();
@@ -373,7 +376,7 @@ export function PackCarousel({
                         sealImage={sealImage}
                         sealName={sealName}
                         priority={i === index ? "high" : "low"}
-                        sizes="min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)"
+                        sizes={sizes}
                         accent={accents[i] ?? "#fdb52a"}
                       />
                     </div>

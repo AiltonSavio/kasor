@@ -48,20 +48,22 @@
   font-size: 12px;
   color: #bec9d3;
 }
-.mint-short {
-  display: none;
-}
 .mint-store .tk-share .btn {
   --btn-fill: transparent;
   min-height: 30px;
   padding-inline: 0;
   border: 0;
 }
-.mint-store .tk-share span {
-  position: static;
-  clip-path: none;
-  width: auto;
-  height: auto;
+.mint-pack .pack-page-mark {
+  display: none;
+}
+@media (min-width: 801px) {
+  .mint-store .tk-share span {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
 }
 .mint-store .pack-info {
   gap: 6px;
@@ -83,46 +85,134 @@
 .mint-pack .pack-title {
   margin: 0;
 }
+/* A phone: the token bar is one row (small logo, the name, the network's mark, then copy address and copy link as
+   icons), and the height it gives up goes to the Pack. A Pack's own screen puts the bar away: the token's logo stands
+   beside the back arrow. */
 @media (max-width: 800px) {
   .mint-store .tk-token {
-    gap: 10px;
-    padding-block: 10px;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    min-height: 56px;
+    padding-block: 5px;
   }
   .mint-store .tk-token-head {
-    gap: 12px;
+    flex: 1;
+    gap: 10px;
   }
-  .mint-store .tk-name {
-    font-size: clamp(22px, 6.5vw, 30px);
-    overflow-wrap: anywhere;
+  .mint-store .tk-token-head .tk-logo {
+    width: 36px;
+    height: 36px;
+    padding: 2px;
   }
   .mint-store .tk-token-head > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
   }
-  .mint-store .tk-token .tk-meta {
-    font-size: 13px;
+  /* The heading's parts join the row: the ticker, which gives way first, then the network's mark, then a creator's
+     link icons, as drawn. */
+  .mint-store .tk-name {
+    display: contents;
+    font-size: clamp(22px, 6.5vw, 28px);
     white-space: nowrap;
+  }
+  .mint-store .tk-name > bdi {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .mint-full {
+  .mint-store .tk-token .tk-meta {
+    flex: none;
+  }
+  .mint-store .tk-name .token-links {
+    flex: none;
+    order: 1;
+    margin-inline-start: 0;
+  }
+  /* The token's full name stays for a screen reader; the row shows its ticker and the network's mark. */
+  .mint-store .tk-meta > bdi {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+  .mint-store .tk-meta > [aria-hidden] {
     display: none;
   }
-  .mint-short {
-    display: inline;
+  /* The wordmark's first glyph alone: Solana's mark. */
+  .mint-chain {
+    width: 17px;
+    height: 14px;
+    mask-position: left center;
+    mask-size: auto 100%;
+  }
+  .mint-store .mint-side {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+  /* The address and "Address copied" stay for a screen reader to hear; the icon alone is drawn. */
+  .mint-store .mint-address code {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  /* Each icon stands at the right of its 44px target, so the last one meets the page's edge. */
+  .mint-store .mint-address,
+  .mint-store .tk-share .btn {
+    justify-content: flex-end;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    --btn-ink: #bec9d3;
+  }
+  .mint-store .mint-side svg {
+    width: 20px;
+    height: 20px;
   }
   .mint-store .tk-share {
     grid-area: auto;
   }
-  .mint-store .mint-address,
-  .mint-store .tk-share .btn {
-    min-height: 36px;
+  .sk-token-logo {
+    width: 36px;
+    height: 36px;
   }
-  /* The mint takes taps 4px past its 36px line each way: 44px, clear of Copy link's area under it. */
-  .mint-store .mint-side {
-    gap: 8px;
+  .sk-token-packs .tk-token-head > div > .sk-text:last-child {
+    display: none;
   }
-  .mint-store .mint-address::after {
-    inset: -4px 0;
+  .sk-token-packs .mint-side .sk-line {
+    max-width: 78px;
+  }
+  /* A browser that refuses the copy gets the link to copy by hand, on a row of its own. */
+  .mint-store .mint-side:has(input:not([hidden])) {
+    flex-basis: 100%;
+  }
+  .mint-store .mint-side .tk-share:has(input:not([hidden])) {
+    flex: 1;
+  }
+  /* A Pack's own screen draws no token bar; its heading stays as the page's one `h1`, its buttons go. */
+  .mint-store:has(.mint-pack) .tk-token {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+  }
+  .mint-store:has(.mint-pack) .mint-side {
+    display: none;
+  }
+  .mint-pack .pack-page-bar {
+    align-items: center;
+    gap: 2px;
+  }
+  .mint-pack .pack-page-mark {
+    display: flex;
   }
   .mint-store .tk-filters {
     margin-top: 4px;
@@ -130,7 +220,31 @@
     box-sizing: border-box;
   }
   .mint-store .tk-stage .carousel {
-    --carousel-h: clamp(208px, calc(var(--screen-h) - 429px), 425px);
+    /* A tall phone keeps "Odds and value" in sight under Rip; a short one (a browser's bars showing) gives that
+       room to the Pack; the shortest still shows the whole Rip button. */
+    --carousel-h: clamp(
+      250px,
+      max(calc(var(--screen-h) - 383px), min(calc(var(--screen-h) - 332px), 300px)),
+      470px
+    );
+  }
+  /* A Pack's own screen: the Pack takes the room down to the Rip bar, wider than on a shelf-less desktop column. */
+  .mint-pack .pack-stage {
+    /* Until the page measures it, the stage starts where it does under a one-line name with no token bar. */
+    --art-room: calc(
+      100svh -
+      var(--stage-top, 197px) -
+      var(--action-h, 168px) -
+      var(--art-gap) -
+      var(--art-peek, 0px)
+    );
+    --art-w: clamp(var(--art-min-w, 110px), min(64vw, 300px, var(--art-room) * 0.6), 300px);
+    --art-h: calc(var(--art-w) / 0.6);
+    --stage-h: calc(min(max(var(--art-h), var(--art-room)), var(--art-h) + 24px) + 64px);
+  }
+  .mint-store .packs-free .vault-pack {
+    left: 15%;
+    width: 70%;
   }
 }
 .mint-unavailable {

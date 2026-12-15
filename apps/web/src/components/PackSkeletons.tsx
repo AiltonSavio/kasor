@@ -131,7 +131,9 @@ export function TokenPacksSkeleton({
               <SkLine width="7em" />
             </div>
           </div>
-          <SkLine width="14em" />
+          <div className="mint-side">
+            <SkLine width="14em" />
+          </div>
         </div>
       ) : null}
       {pack ? (
@@ -154,11 +156,13 @@ export function TokenPacksSkeleton({
         </PackScreenShell>
       ) : (
         <>
-          <div className="chips-row" aria-hidden="true">
-            <div className="chips">
-              {[46, 104, 112, 100, 108].map((w) => (
-                <Skeleton key={w} className="sk-chip" style={{ width: w }} />
-              ))}
+          <div className="tk-filters" aria-hidden="true">
+            <div className="chips-row">
+              <div className="chips">
+                {[46, 104, 112, 100, 108].map((w) => (
+                  <Skeleton key={w} className="sk-chip" style={{ width: w }} />
+                ))}
+              </div>
             </div>
           </div>
           <VaultStage className="carousel packs-free sk-carousel">
@@ -176,6 +180,9 @@ export function TokenPacksSkeleton({
             <h2 className="pack-title">
               <SkLine width="5em" />
             </h2>
+            <p className="pack-facts">
+              <SkLine width="18.5em" />
+            </p>
             <RipButtonSkeleton />
           </div>
           <OddsSkeleton />
