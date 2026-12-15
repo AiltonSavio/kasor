@@ -91,7 +91,7 @@ it("holds its words until her sales and her last token are read", () => {
   expect(host.querySelector(".vault-empty")).toBeNull();
   expect(host.textContent).not.toContain("first Card");
 });
-it("leads back to the token she last ripped", () => {
+it("leads back to the token she last ripped without naming it", () => {
   const host = screen(undefined, (client) => {
     client.setQueryData(
       [...cardOriginsRead(wallet).queryKey],
@@ -105,30 +105,34 @@ it("leads back to the token she last ripped", () => {
   });
   const action = host.querySelector(".vault-empty a.primary");
   expect(action?.getAttribute("href")).toBe(tokenPath(PUNCH));
-  const mark = action?.querySelector(".token-mark");
-  expect(mark).toBeTruthy();
-  mark?.remove();
-  expect(action?.textContent).toBe("Packs for Punch");
+  expect(action?.querySelector(".token-mark")).toBeNull();
+  expect(action?.textContent).toBe("Open a Pack");
 });
 it.each(["purchase", "checkout", "loading"] as const)("holds the invitation back for %s", (pending) => {
   recordSold(localStorage, wallet, SOLD_FOX);
   const host = screen(pending);
   expect(host.querySelector(".vault-empty")).toBeNull();
-  expect(host.querySelector(".cards-head button")).toBeNull();
+  expect(host.querySelector(".cards-head > button")).toBeNull();
   expect(host.textContent).toContain("Sold history");
   if (pending === "checkout") expect(host.textContent).toContain("Your Pack is paid for and opening.");
+});
+it("keeps the Sold history sheet mounted when a Card arrives, so an open one is not taken away", () => {
+  recordSold(localStorage, wallet, SOLD_FOX);
+  const host = screen("held");
+  expect(host.querySelector(".cards-head > button")).toBeNull();
+  expect(host.querySelector('dialog[aria-label="Sold history"]')).toBeTruthy();
 });
 it.each(["held", "loan"] as const)("keeps the collection for a Card (%s)", (state) => {
   const host = screen(state);
   expect(host.querySelector(".vault-empty")).toBeNull();
-  expect(host.querySelector(".cards-head button")).toBeNull();
+  expect(host.querySelector(".cards-head > button")).toBeNull();
   expect(host.querySelector('a[href^="/cards/HeronCard"]')).toBeTruthy();
 });
 
 it("covers the connected empty fixtures at both sizes", () => {
   const config = JSON.parse(readFileSync("ui-baseline.json", "utf8"));
   expect(config.viewports).toEqual(expect.arrayContaining(["390x844", "360x640"]));
-  for (const name of ["owned-empty", "owned-empty-sold", "owned-empty-token"]) {
+  for (const name of ["owned-empty", "owned-empty-sold"]) {
     const path = `/dev/screens/${name}`;
     expect(config.screens).toContainEqual(expect.objectContaining({ name, path }));
     expect(fixtureStandsFor(path)).toBe(CARDS);

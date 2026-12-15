@@ -96,11 +96,6 @@
       "waitFor": ".cards-head .sold-chip"
     },
     {
-      "name": "owned-empty-token",
-      "path": "/dev/screens/owned-empty-token",
-      "waitFor": ".vault-empty .btn.primary .token-mark"
-    },
-    {
       "name": "owned",
       "path": "/dev/screens/owned"
     },
