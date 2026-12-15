@@ -279,11 +279,11 @@
 
   .dev-app {
     position: absolute;
-    left: 0;
+    left: -16px;
     top: 50%;
     transform: translateY(-50%);
     display: block;
-    width: 72%;
+    width: calc(100% + 16px);
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--app-text) 14%, transparent);
     border-radius: 14px;
@@ -292,16 +292,12 @@
     font-family: system-ui, sans-serif;
   }
 
-  .dev-app p {
-    margin: 0;
-  }
-
   .dev-app-bar {
+    margin: 0;
     display: flex;
     align-items: center;
-    justify-content: center;
     position: relative;
-    padding: 9px;
+    padding: 9px 9px 9px 64px;
     border-bottom: 1px solid color-mix(in srgb, var(--app-text) 14%, transparent);
     color: color-mix(in srgb, var(--app-text) 65%, transparent);
     font-size: 12px;
@@ -332,55 +328,17 @@
     left: 12px;
   }
 
-  .dev-app-body {
-    display: grid;
-    gap: 14px;
-    padding: 18px 46% 22px 18px;
-  }
-
-  .dev-app-name {
-    font-size: 21px;
-    font-weight: 700;
-  }
-
-  .dev-app-card {
-    display: grid;
-    gap: 6px;
-    padding: 14px;
-    border: 1px solid color-mix(in srgb, var(--app-text) 14%, transparent);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--app-text) 5%, var(--app-bg));
-  }
-
-  .dev-app-title {
-    font-weight: 700;
-  }
-
-  .dev-app-label {
-    color: color-mix(in srgb, var(--app-text) 65%, transparent);
-    font-size: 13px;
-    line-height: 1.4;
-  }
-
-  .dev-app-balance {
-    font-size: 28px;
-    font-weight: 700;
-  }
-
-  .dev-app-button {
-    margin-top: 6px;
-    padding: 10px;
-    border-radius: 10px;
-    background: var(--app-accent);
-    color: #fff;
-    font-weight: 600;
-    font-size: 14px;
-    text-align: center;
+  .dev-app img {
+    display: block;
+    width: 100%;
+    height: auto;
+    filter: brightness(0.8);
   }
 
   .dev-window {
     position: relative;
-    zoom: 0.84;
+    z-index: 1;
+    zoom: 0.72;
     width: 360px;
     border: 1px solid #2c2c3c;
     border-radius: 16px;
@@ -389,5 +347,11 @@
 
   .dev-fit {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1150px) {
+  .dev-window {
+    zoom: 0.84;
   }
 }
