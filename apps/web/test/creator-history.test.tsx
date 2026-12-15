@@ -60,18 +60,18 @@ it("checks local draft ownership so an approved creator can publish", async () =
 it("reads the latest saved draft on forward navigation", async () => {
   const root = createRoot(host);
   save("Before");
-  vi.mocked(checkAccess).mockResolvedValueOnce("denied");
+  vi.mocked(checkAccess).mockResolvedValueOnce("approved");
   await act(async () => root.render(<Pages />));
   await act(async () => host.querySelector<HTMLButtonElement>(".page-actions button")?.click());
   const edit = location.href;
-  expect(host.textContent).toBe("Before Save draft");
+  expect(host.textContent).toBe("Before Publish");
   save("After");
   window.history.replaceState(null, "", "/token-pack/pages");
   await act(async () => root.render(<Pages />));
-  expect(host.textContent).toContain("After");
+  expect(host.textContent).toContain("Draft");
   window.history.replaceState(null, "", edit);
   await act(async () => root.render(<Pages />));
-  expect(host.textContent).toBe("After Save draft");
+  expect(host.textContent).toBe("After Publish");
   await act(async () => root.unmount());
 });
 

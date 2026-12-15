@@ -22,7 +22,8 @@ try {
       "creator-no-wallet": "Connect wallet",
       "creator-tokens": "Moonfrog",
       "creator-loading": "Loading tokens",
-      "creator-empty": "No tokens in this wallet",
+      "creator-empty": "This wallet hasn't created a token",
+      "creator-denied": "This wallet doesn't own this token.",
       "creator-failed": "Couldn’t load tokens",
       looking: "Looking up this mint",
       unknown: "No token found",
@@ -55,10 +56,21 @@ try {
         ),
         state,
       );
-      if (state === "creator-tokens") {
+      if (state === "creator-denied") {
         assert(
           await tab.js(
-            `document.querySelectorAll(".creator-entry input").length===1&&document.querySelector("[name=mint]").placeholder==="Search or paste a mint"&&document.querySelector(".creator-list button").getAttribute("aria-pressed")==="true"&&document.querySelector(".creator-stage .pack-face img").src.endsWith("pokemon-25.webp")&&!document.body.innerText.includes("wallet signature")`,
+            'document.querySelector(".mint-line button[type=submit]").disabled&&!document.querySelector(".studio-grid")&&!document.body.innerText.includes("Preview only")',
+          ),
+        );
+      }
+      if (state === "creator-tokens") {
+        assert.deepEqual(
+          await tab.js('[...document.querySelectorAll(".creator-list strong")].map(el=>el.textContent)'),
+          ["Bonk", "Moonfrog", "Solana"],
+        );
+        assert(
+          await tab.js(
+            `document.querySelectorAll(".creator-entry input").length===1&&document.querySelector("[name=mint]").placeholder==="Search or paste a mint or link"&&document.querySelector(".creator-list button").getAttribute("aria-pressed")==="true"&&document.querySelector(".creator-stage .pack-face img").src.endsWith("pokemon-25.webp")&&!document.body.innerText.includes("wallet signature")`,
           ),
         );
         assert(
@@ -73,7 +85,7 @@ try {
           ),
         );
         for (const [i, result] of [
-          [1, "Preview only"],
+          [1, "You can publish"],
           [0, "You can publish"],
         ]) {
           await tab.js(`document.querySelectorAll(".creator-list button")[${i}].click()`);
@@ -104,6 +116,11 @@ try {
         ),
       );
       if (count) {
+        assert(
+          await tab.js(
+            'document.querySelectorAll(".page-stats").length===2&&document.querySelector(".page-stats").textContent.includes("128 visits · 9 buyers · 14 Packs · $350.00 volume")&&!document.body.innerText.includes("Old title")',
+          ),
+        );
         assert(
           await tab.js(
             `document.querySelector('.my-pages a[href^="https://kasor.app/?token="]')?.textContent==='kasor.app/?token=DezX…B263'`,

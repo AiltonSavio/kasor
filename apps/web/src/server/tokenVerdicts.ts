@@ -1,5 +1,5 @@
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
-import { NETWORKS } from "@/lib/config";
+import { NETWORK, NETWORKS, type Network } from "@/lib/config";
 import { localMoney, shortOf } from "@/lib/localMoney";
 import {
   needsSafetyRead,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/tokenVerdict";
 import { previewAmount } from "@/lib/walletPreview";
 import type { CoinGecko } from "./coingecko";
+import { ownsToken } from "./tokenPack/ownership";
 
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 
@@ -212,9 +213,10 @@ export type CreatorHoldings = {
   }[];
   attribution: typeof ATTRIBUTION;
 };
-export async function readCreatorHoldings(
+export async function readUnfilteredHoldings(
   request: { wallet: string; currency: string; locale: string },
   deps: { rpc: Rpc; coingecko: CoinGecko },
+  liquidity = new Map<string, number>(),
 ): Promise<CreatorHoldings> {
   const { holdings } = await readHoldings(request.wallet, deps.rpc, true);
   const report: CreatorHoldings = { wallet: request.wallet, tokens: [], attribution: ATTRIBUTION };
@@ -226,6 +228,7 @@ export async function readCreatorHoldings(
   const money = localMoney({ ...request, usdcUsd: price.usd, usdcLocal: price.local });
   for (const { mint, amount, decimals } of holdings) {
     const market = markets.get(mint);
+    liquidity.set(mint, market?.reserveUsd ?? 0);
     const unit = mint === USDC ? price.usd : market?.priceUsd;
     const valueUsd = unit && unit > 0 ? (Number(amount) / 10 ** decimals) * unit : undefined;
     report.tokens.push({
@@ -238,4 +241,22 @@ export async function readCreatorHoldings(
   }
   report.tokens.sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
   return report;
+}
+
+export async function readCreatorHoldings(
+  request: { wallet: string; currency: string; locale: string },
+  deps: { rpc: Rpc; coingecko: CoinGecko; network?: Network },
+): Promise<CreatorHoldings> {
+  const liquidity = new Map<string, number>();
+  const report = await readUnfilteredHoldings(request, deps, liquidity);
+  const sorted = report.tokens.sort((a, b) => (liquidity.get(b.mint) ?? 0) - (liquidity.get(a.mint) ?? 0));
+  const tokens: CreatorHoldings["tokens"] = [];
+  for (let i = 0; i < sorted.length && tokens.length < 3; i += 4) {
+    const batch = sorted.slice(i, i + 4);
+    const allowed = await Promise.all(
+      batch.map((t) => ownsToken(deps.network ?? NETWORK, deps.rpc, request.wallet, t.mint, true)),
+    );
+    tokens.push(...batch.filter((_, i) => allowed[i]));
+  }
+  return { ...report, tokens: tokens.slice(0, 3) };
 }

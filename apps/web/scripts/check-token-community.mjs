@@ -6,7 +6,6 @@ import { createServer } from "node:http";
 import { createKeyPairFromPrivateKeyBytes, getAddressFromPublicKey } from "@solana/kit";
 import sharp from "sharp";
 import { attachTab, openTab, STORIES_SEEN, startChromium, WITH_MOUSE } from "./cdp.mjs";
-import { approveFixture } from "./creator-fixture.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3196";
 assert.match(base, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
@@ -80,9 +79,8 @@ const expectPage = async (t, expression, timeout = 45000) => {
 
 const creator = await startChromium({ name: "creator" });
 const site = createServer();
-let member, revoke;
+let member;
 try {
-  revoke = await approveFixture(base, mint, Uint8Array.from(JSON.parse(seed)));
   const tab = await openTab(creator.cdpUrl, "about:blank");
   const { js, send, button } = tab;
   const click = async (label) => {
@@ -110,13 +108,16 @@ try {
   await click("Design page");
   await expectPage(tab, 'document.querySelector(".studio-grid")');
   if (await js("innerWidth<=800")) await click("Edit page");
-  await fill("community", "River Club");
-  await fill("intro", "Welcome to the river");
+  await fill("Site", "https://river.example");
+  await fill("X", "@river");
+  await fill("Telegram", "river");
   await expectPage(
     tab,
-    'document.querySelector(".studio-screen iframe").contentDocument.querySelector(".community-head h2")?.textContent==="River Club"',
+    'document.querySelector(".studio-screen iframe").contentDocument.querySelectorAll(".tk-name .token-links a").length===3',
   );
-  assert(await js('!document.querySelector("input[type=file],.studio-finishes")'));
+  assert(
+    await js('!document.querySelector("input[type=file],.studio-finishes,[name=community],[name=intro]")'),
+  );
   await expectPage(tab, `document.querySelector('[data-code="${pack.code}"]:enabled')`);
   await js(
     `document.querySelectorAll(".studio-packs input").forEach(el=>{if(el.checked!==(el.dataset.code==="${pack.code}"))el.click()})`,
@@ -131,7 +132,7 @@ try {
       mint,
       title: "River Club",
       intro: "Welcome to the river",
-      social: "https://river.example",
+      social: "https://river.example https://x.com/river https://t.me/river",
       color: "#ffaa11",
       ground: "#101010",
       finish: "Poster",
@@ -150,7 +151,6 @@ try {
     await send("Page.navigate", { url: base + "/token-pack/pages" });
     await openDraft(tab, click);
   };
-  // Only this catalogue response is simulated. The signed draft read still goes to the server.
   const reason = "This Pack has sold out since you saved the draft.";
   const unavailable = {
     ...catalogueResponse,
@@ -225,18 +225,16 @@ try {
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
       assert.doesNotMatch(text, /Predictions|Borrow|Rip Again/i);
-      assert.equal(text.includes("River Club"), customized);
-      const split = `document.querySelector('a[href*="/split?"]')`;
-      // Split has a separate eligibility request after the priced Rip is ready.
-      if (customized) await expectPage(reader, split);
-      else {
-        // Give effects a chance to start. An automatic page must never even request a Split preview.
-        await reader.js(
-          "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
-        );
-        assert.equal(await reader.js("!!" + split), false);
-        assert.deepEqual(previews, []);
-      }
+      assert.doesNotMatch(text, /River Club|Unofficial community Pack|Pack Split|Suggested payment/i);
+      assert.equal(
+        await reader.js('document.querySelectorAll(".tk-name .token-links a").length'),
+        customized ? 3 : 0,
+      );
+      await reader.js(
+        "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
+      );
+      assert.equal(await reader.js(`!!document.querySelector('a[href*="/split?"]')`), false);
+      assert.deepEqual(previews, []);
       const promoted = await reader.js(
         `[...document.links].map(a => new URL(a.href).searchParams.get("token")).filter(Boolean)`,
       );
@@ -289,14 +287,18 @@ try {
     }
     await expectPage(
       t,
-      'document.querySelector(".community-head") && document.querySelector("main button.rip")',
+      'document.querySelectorAll(".tk-name .token-links a").length===3 && document.querySelector("main button.rip")',
     );
-    assert.equal(
+    assert(
       await t.js(
-        'document.querySelector(".tk-logo")?.getAttribute("src")===document.querySelector(".community-head img")?.src',
+        `!document.querySelector(".community-head,.community-choices,.community-face")&&document.querySelector(".mint-address").title==="${mint}"&&!document.querySelector(".tk-logo")?.getAttribute("src")?.startsWith("data:image/webp")`,
       ),
-      false,
     );
+    assert.deepEqual(await t.js('[...document.querySelectorAll(".tk-name .token-links a")].map(a=>a.href)'), [
+      "https://river.example/",
+      "https://x.com/river",
+      "https://t.me/river",
+    ]);
     const storefront = (await t.read()).text;
     assert(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "storefront overflow");
     const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");
@@ -306,8 +308,11 @@ try {
     await expectPage(t, t.button("Try with a demo wallet"));
     assert.equal(await t.js("location.pathname + location.search"), storefrontAt);
     const text = storefront + (await t.read()).text;
-    for (const word of ["River Club", "Unofficial", mint, "hours on mainnet", "Connect wallet"])
-      assert.ok(text.includes(word), word + " " + text);
+    assert.doesNotMatch(
+      text,
+      /River Club|Unofficial community Pack|Welcome to the river|Pack Split|Borrow|Rip again|Suggested payment/i,
+    );
+    for (const word of ["Connect wallet"]) assert.ok(text.includes(word), word + " " + text);
     assert.ok(!/collector\s+crypt/i.test(text), "the vault is named on the page");
     assert.ok(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
 
@@ -316,10 +321,10 @@ try {
     const response = await fetch(base + new URL(image).pathname);
     assert.equal(response.headers.get("content-type"), "image/png");
     const pixel = await sharp(Buffer.from(await response.arrayBuffer()))
-      .extract({ left: 210, top: 315, width: 1, height: 1 })
+      .extract({ left: 120, top: 210, width: 1, height: 1 })
       .raw()
       .toBuffer();
-    assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "saved social artwork changed");
+    assert.ok(pixel[0] === 255 && pixel[1] === 170 && pixel[2] === 17, "social colour missing");
     assert.deepEqual(published.draft, old.draft);
     if (width === 1440) {
       // A throttled visit is an incomplete test. Check all six visits before spending any devnet USDC.
@@ -412,9 +417,8 @@ try {
     );
   } else {
     let revision = published.revision;
+    await new Promise((resolve) => setTimeout(resolve, 61000));
     if (process.env.CHECK_SPLIT === "1") {
-      // A separate minute for another round of signed edits and visits from this loopback address.
-      await new Promise((resolve) => setTimeout(resolve, 61000));
       assert.deepEqual(published.draft.actions, { split: false, borrow: false, ripAgain: false });
       await legacyDesign({
         action: "publish",
@@ -424,24 +428,8 @@ try {
       });
       const enabled = await current();
       assert.equal(enabled.revision, ++revision);
-      assert.deepEqual(enabled.draft.actions, { split: true, borrow: false, ripAgain: false });
-      await discovery("Split only", true);
-      for (const [width, height] of sizes) {
-        const reader = await memberTab(width, height);
-        await reader.send("Page.navigate", { url: href + "&source=button" });
-        const link = `document.querySelector('a[href*="/split?"]')`;
-        await expectPage(reader, link);
-        assert.doesNotMatch((await reader.read()).text, /Borrow|Rip Again/i);
-        await reader.js(link + ".click()");
-        await expectPage(reader, 'document.querySelector(".split-question")');
-        assert.doesNotMatch((await reader.read()).text, /Borrow|Rip Again/i);
-        assert(await reader.js("document.documentElement.scrollWidth<=innerWidth+1"));
-        await reader.js('document.querySelector(".back-arrow").click()');
-        await expectPage(reader, 'document.querySelector("main button.rip")');
-        assert.equal(await reader.js("location.href"), href + "&pack=" + pack.code + "&source=button");
-        await reader.close();
-        console.log("PASS Split only and return to same mint, Pack and source", width);
-      }
+      assert.deepEqual(enabled.draft.actions, { split: false, borrow: false, ripAgain: false });
+      await discovery("retired switches hidden", true);
     }
     for (const layout of ["Gallery", "Compare", "Showcase"]) {
       const before = await current();
@@ -471,7 +459,7 @@ try {
         });
         await expectPage(
           reader,
-          `document.querySelector('.community-choices[data-layout="${layout}"]') && document.querySelector("main button.rip")`,
+          `!document.querySelector(".community-choices,.community-head,.community-face") && document.querySelectorAll(".tk-name .token-links a").length===3 && document.querySelector("main button.rip")`,
         );
         assert.equal(await reader.js("location.href"), width === 360 ? href + "&source=button" : href);
         assert(
@@ -486,13 +474,25 @@ try {
       }
       const art = await fetch(base + "/token-pack/" + published.id + "/opengraph-image?v=" + revision);
       const pixel = await sharp(Buffer.from(await art.arrayBuffer()))
-        .extract({ left: 210, top: 315, width: 1, height: 1 })
+        .extract({ left: 120, top: 210, width: 1, height: 1 })
         .raw()
         .toBuffer();
-      assert.ok(pixel[0] > 240 && pixel[1] < 20 && pixel[2] > 240, "legacy artwork missing");
-      console.log("PASS", layout, "legacy artwork, updated social revision and three widths");
+      assert.ok(pixel[0] === 255 && pixel[1] === 170 && pixel[2] === 17, "legacy artwork leaked");
+      console.log("PASS", layout, "retired design hidden, updated social revision and three widths");
     }
     await reopen();
+    await fill("X", "@newriver");
+    await click("Publish changes");
+    await expectPage(
+      tab,
+      'document.querySelector(".creator-tools [role=status]")?.textContent==="Published"',
+    );
+    const edited = await current();
+    assert.deepEqual(edited.draft, {
+      ...old.draft,
+      layout: "Showcase",
+      social: "https://river.example https://x.com/newriver https://t.me/river",
+    });
     await click("Unpublish");
     await expectPage(tab, 'document.body.innerText.includes("Page unpublished")');
   }
@@ -509,18 +509,23 @@ try {
   await tab.close();
 } finally {
   creator.stop();
-  revoke?.();
   member?.stop();
   site.close();
 }
 
 async function openDraft(tab, press) {
   await press("Load my pages");
-  await expectPage(tab, 'document.querySelector(".my-pages li")?.innerText.includes("River Club")');
+  await expectPage(
+    tab,
+    'document.querySelector(".my-pages li .page-stats")?.innerText.includes("volume")&&!document.body.innerText.includes("River Club")',
+  );
   await press("Edit");
   await expectPage(tab, 'document.querySelector(".studio-grid")');
   if (await tab.js("innerWidth<=800")) await press("Edit page");
-  await expectPage(tab, 'document.querySelector("input[name=community]")?.value==="River Club"');
+  await expectPage(
+    tab,
+    'document.querySelector("input[name=Site]")?.value==="https://river.example"&&!document.querySelector("[name=community],[name=intro]")',
+  );
 }
 
 async function checkOwnerOnPhone(phone) {
@@ -605,12 +610,13 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
       const target = popup ?? launcher;
       await expectPage(
         target,
-        `location.href===${JSON.stringify(destination)} && document.querySelector(".community-head") && document.querySelector("main button.rip")`,
+        `location.href===${JSON.stringify(destination)} && document.querySelectorAll(".tk-name .token-links a").length===3 && document.querySelector("main button.rip")`,
       );
       if (mobile)
         assert(await target.js("localStorage === sessionStorage && !localStorage.getItem('kasor:wallet')"));
       const text = (await target.read()).text;
-      for (const term of ["Kasor", "Unofficial", "River Club", "Rip ·"]) assert(text.includes(term), term);
+      assert.doesNotMatch(text, /River Club|Unofficial community Pack|Pack Split|Suggested payment/i);
+      for (const term of ["Kasor", "Rip ·"]) assert(text.includes(term), term);
       assert(await target.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
       console.log("PASS", mode, await target.js("innerWidth"), "button before wallet connection");
     } finally {

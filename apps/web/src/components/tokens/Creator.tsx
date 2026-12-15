@@ -10,7 +10,6 @@ import {
   creatorRequest,
   localDrafts,
   type SavedPage,
-  saveLocalDraft,
   type signedAction,
   usePageList,
 } from "@/lib/data/community";
@@ -73,7 +72,8 @@ export function MyPages({
     ...(remote ?? []),
     ...local.map((p) => ({ id: p.id, mint: p.draft.mint, title: p.draft.title, live: false })),
   ];
-  function act(row: SavedPage, publish: boolean) {
+  const [retry, setRetry] = useState<SavedPage>();
+  function act(row: SavedPage, publish: boolean, again = false) {
     if (!wallet) return;
     const cached = local.find((p) => p.id === row.id);
 
@@ -97,9 +97,16 @@ export function MyPages({
       );
     } else {
       setChecking(true);
-      void checkAccess(client, wallet, row.mint)
+      setRetry(undefined);
+      setMessage("");
+      void checkAccess(client, wallet, row.mint, again)
         .then((result) => {
-          if (current.current === wallet) open(page, result);
+          if (current.current !== wallet) return;
+          if (result === "approved") open(page, result);
+          else if (result === "failed") {
+            setMessage("Couldn't check access");
+            setRetry(row);
+          } else setMessage("This wallet doesn't own this token.");
         })
         .finally(() => setChecking(false));
     }
@@ -126,9 +133,9 @@ export function MyPages({
             const href = mintPath(page.mint);
             return (
               <li key={page.id}>
-                <SavedMark mint={page.mint} title={page.title} />
+                <SavedMark mint={page.mint} />
                 <div>
-                  <strong>{page.title}</strong>
+                  <SavedMark mint={page.mint} name />
                   {page.live ? (
                     <p>
                       <span>✓ Published</span> ·{" "}
@@ -139,6 +146,10 @@ export function MyPages({
                   ) : (
                     <p>○ Draft</p>
                   )}
+                  <p className="page-stats">
+                    {page.stats?.visits ?? 0} visits · {page.stats?.buyers ?? 0} buyers ·{" "}
+                    {page.stats?.packs ?? 0} Packs · {formatCents(BigInt(page.stats?.volume ?? 0))} volume
+                  </p>
                 </div>
                 <div className="page-actions">
                   {page.live && <CopyButton text={origin + href} label="Copy link" />}
@@ -163,6 +174,11 @@ export function MyPages({
       )}
       {remote && !pages.length && <p>No pages in this wallet yet.</p>}
       {message && <p role="status">{message}</p>}
+      {retry && (
+        <Button size="small" onClick={() => act(retry, false, true)}>
+          Retry
+        </Button>
+      )}
       <div className="page-options">
         <Button variant="quiet" size="text" href="/token-pack/preview">
           New page
@@ -172,9 +188,10 @@ export function MyPages({
   );
 }
 
-function SavedMark({ mint, title }: { mint: string; title: string }) {
+function SavedMark({ mint, name }: { mint: string; name?: boolean }) {
   const { data } = useQuery(appearanceRead(mint));
-  return <TokenMark token={{ name: title, ...data }} />;
+  const label = data?.name || data?.symbol || shortAddress(mint);
+  return name ? <strong>{label}</strong> : <TokenMark token={{ ...data, name: label }} />;
 }
 
 function Share({ mint }: { mint: string }) {
@@ -269,24 +286,16 @@ export function Creator({
   const reason = busy
     ? "Waiting for your wallet…"
     : invalid
-      ? "Check the name, intro and links."
+      ? "Check the links."
       : fixture
         ? "Publishing is off in this preview."
-        : approved && !canPublish
+        : !canPublish
           ? "Choose an available Pack to publish."
           : undefined;
   const local = saved?.id.startsWith("local-");
   function save(action: string) {
     if (!wallet) return;
-    if (!approved) {
-      try {
-        onSaved(saveLocalDraft(wallet.address, draft));
-        setMessage("Draft saved on this device.");
-      } catch {
-        setMessage("Couldn’t save on this device. Check browser storage.");
-      }
-      return;
-    }
+    if (!approved) return;
     void run<Owned>(
       { action, id: local ? undefined : saved?.id, revision: local ? undefined : saved?.revision, draft },
       (page) => {
@@ -301,19 +310,12 @@ export function Creator({
       <Button
         variant="primary"
         pending={busy}
-        disabled={!!reason}
-        onClick={() => save(approved ? "publish" : "save")}
+        disabled={!approved || !!reason}
+        onClick={() => save("publish")}
       >
-        {approved ? (saved?.live ? "Publish changes" : "Publish") : "Save draft"}
+        {saved?.live ? "Publish changes" : "Publish"}
       </Button>
-      {approved ? (
-        <small>{reason ?? "Sign each change with the approved project wallet."}</small>
-      ) : (
-        <small>
-          Drafts stay on this device. Publish with a wallet named in DNS and your project repository, Kasor
-          approval and a signature per change.
-        </small>
-      )}
+      <small>{reason ?? "Sign each change with your wallet."}</small>
       {message && <p role="status">{message}</p>}
       {saved?.live && (
         <>

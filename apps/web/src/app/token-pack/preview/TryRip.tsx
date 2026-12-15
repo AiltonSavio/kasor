@@ -5,9 +5,10 @@ import { Rip3D } from "@/components/rip3d/Rip3D";
 import type { Pack } from "@/lib/packs";
 import { showQuietly } from "@/lib/quietFocus";
 import { SAMPLE_CARD } from "@/lib/sampleCard";
+import { tokenSeal } from "@/lib/tokenMedallion";
 
 const sample = { ...SAMPLE_CARD, details: [] };
-export function TryRip({ pack, face, color }: { pack?: Pack; face?: string; color: string }) {
+export function TryRip({ pack, image, color }: { pack?: Pack; image?: string; color: string }) {
   const [step, setStep] = useState<"idle" | "rip" | "card">("idle");
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -15,7 +16,7 @@ export function TryRip({ pack, face, color }: { pack?: Pack; face?: string; colo
     <>
       <Button
         size="small"
-        disabled={!pack || !face}
+        disabled={!pack}
         onClick={() => {
           if (dialog.current) showQuietly(dialog.current);
           setStep("rip");
@@ -28,7 +29,8 @@ export function TryRip({ pack, face, color }: { pack?: Pack; face?: string; colo
           <Rip3D
             price={pack.price}
             category={pack.category.label}
-            pouchArt={face}
+            sealPath={tokenSeal(image).path}
+            sealImage={image}
             accent={color}
             card={sample}
             getSlabRect={() => undefined}

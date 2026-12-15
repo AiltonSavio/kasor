@@ -13,10 +13,19 @@
   "clockRuns": "^split-(filling|refunded|buying)",
   "clock": "2026-11-27T12:00:00Z",
   "screens": [
-    { "name": "your-pages", "path": "/dev/screens/your-pages", "waitFor": ".my-pages" },
+    { "name": "your-pages", "path": "/dev/screens/your-pages", "waitFor": ".my-pages .page-stats" },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".my-pages" },
 
-    { "name": "creator-tokens", "path": "/dev/screens/creator-tokens", "waitFor": ".creator-holdings" },
+    {
+      "name": "creator-tokens",
+      "path": "/dev/screens/creator-tokens",
+      "waitFor": ".creator-list button:nth-child(3)"
+    },
+    {
+      "name": "creator-denied",
+      "path": "/dev/screens/creator-denied",
+      "waitFor": ".mint-line button[type=submit]:disabled"
+    },
     { "name": "creator-loading", "path": "/dev/screens/creator-loading", "waitFor": ".creator-holdings" },
     { "name": "creator-empty", "path": "/dev/screens/creator-empty", "waitFor": ".creator-holdings" },
     { "name": "creator-no-wallet", "path": "/dev/screens/creator-no-wallet", "waitFor": ".creator-connect" },
@@ -35,7 +44,7 @@
     {
       "name": "studio-sheet",
       "path": "/dev/screens/studio-sheet",
-      "waitFor": ".studio-device[data-ready] iframe"
+      "waitFor": ".studio-drawer[data-expanded=\"true\"] + .studio-display .studio-device[data-ready] iframe"
     },
 
     {

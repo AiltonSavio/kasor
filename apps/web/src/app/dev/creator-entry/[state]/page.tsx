@@ -46,7 +46,7 @@ export default function Page({ params }: { params: Promise<{ state: string }> })
         lookup={fixture.lookup}
         invalid={!!fixture.invalid}
         onPreview={() => {}}
-        access={fixture.lookup.mint ? "Preview only" : undefined}
+        access={fixture.lookup.state === "found" ? "You can publish" : undefined}
       />
     </main>
   );

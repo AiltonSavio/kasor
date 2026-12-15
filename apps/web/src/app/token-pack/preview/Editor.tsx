@@ -8,16 +8,16 @@ import { Segmented } from "@/components/Segmented";
 import { Creator } from "@/components/tokens/Creator";
 import type { Holding } from "@/components/tokens/CreatorEntryView";
 import { StudioPage } from "@/components/tokens/MintStore";
-import { usePouch } from "@/components/tokens/usePouch";
+
 import type { TokenAppearance } from "@/lib/data/appearance";
-import { appearanceRead } from "@/lib/data/appearance";
+
 import { usePackList } from "@/lib/data/packs";
-import { logoAccentRead, tokenPacksRead } from "@/lib/data/tokenPacks";
+import { logoAccentRead, mintIdentityRead, tokenPacksRead } from "@/lib/data/tokenPacks";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { type Owned, studioDraft } from "@/lib/tokenPack/community";
 import { TryRip } from "./TryRip";
 import { groundFor, ink, paletteFor } from "./theme";
-import { deviceSizes, editorLinks, linkFields, plain } from "./validation";
+import { deviceSizes, editorLinks, linkFields } from "./validation";
 import "./preview.css";
 
 type Device = keyof typeof deviceSizes;
@@ -71,7 +71,6 @@ export function Editor({
   metadata,
   initial,
   approved,
-  retryAccess,
   onSaved,
   packs,
   device: starting = "Phone",
@@ -82,7 +81,6 @@ export function Editor({
   metadata?: TokenAppearance;
   initial?: Owned;
   approved: boolean;
-  retryAccess?: () => void;
   onSaved?: (page: Owned) => void;
   packs: Pack[];
   device?: Device;
@@ -93,15 +91,13 @@ export function Editor({
   const [editing, setEditing] = useState(sheet);
   const [saved, setSaved] = useState(initial);
   const previous = initial?.draft;
-  const [name, setName] = useState(previous?.title ?? metadata?.name ?? metadata?.symbol ?? "");
-  const [intro, setIntro] = useState(previous?.intro ?? "");
   const [links, setLinks] = useState(() => linkFields(previous?.social ?? ""));
   const [accent, setAccent] = useState(previous?.color);
   const logo = useQuery(logoAccentRead(metadata?.image));
   const suggested = logo.data?.fromLogo ? logo.data.accent : paletteFor(mint);
   const color = accent ?? suggested;
   const social = editorLinks(links);
-  const invalid = !plain(name) || (!!intro && !plain(intro)) || social === undefined;
+  const invalid = social === undefined;
   const read = useQuery({ ...tokenPacksRead(mint), enabled: !fixture });
   const allowed = (code: string) =>
     fixture || read.data?.packs.some((p) => p.code === code && p.eligibility.state !== "unavailable");
@@ -111,8 +107,8 @@ export function Editor({
   const draft = studioDraft(
     {
       mint,
-      title: plain(name),
-      intro: plain(intro),
+      title: "",
+      intro: "",
       social: social ?? "",
       color,
       ground: groundFor(color),
@@ -127,20 +123,15 @@ export function Editor({
     },
     saved?.draft,
   );
-  const face = usePouch(shown[0], draft);
+
   const token = {
     mint,
-    name: metadata?.name ?? name,
+    name: metadata?.name ?? metadata?.symbol ?? mint,
     symbol: metadata?.symbol ?? "",
     image: metadata?.image,
   };
-  const state = retryAccess
-    ? "Couldn't check access"
-    : !approved
-      ? "Preview only"
-      : saved?.live
-        ? "Published"
-        : "Draft";
+  if (!approved) return null;
+  const state = saved?.live ? "Published" : "Draft";
   return (
     <div className="studio-grid">
       <aside className="studio-drawer" data-expanded={editing}>
@@ -161,22 +152,6 @@ export function Editor({
             </Button>
           </div>
           <div id="studio-inputs">
-            {retryAccess && (
-              <Button size="small" onClick={retryAccess}>
-                Retry
-              </Button>
-            )}
-            <label>
-              Name
-              <input name="community" value={name} maxLength={42} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              Intro
-              <input name="intro" maxLength={160} value={intro} onChange={(e) => setIntro(e.target.value)} />
-            </label>
-            {(!plain(name) || (!!intro && !plain(intro))) && (
-              <span role="alert">Use a name and plain text without markup.</span>
-            )}
             <div className="studio-colours">
               Colour
               <div>
@@ -302,13 +277,12 @@ export function Editor({
               ),
             }))}
           />
-          <TryRip pack={shown[0]} face={face} color={color} />
+          <TryRip pack={shown[0]} image={token.image} color={color} />
         </div>
       </aside>
       <div className="studio-display">
         <DevicePage device={device}>
           <StudioPage
-            face={face}
             page={{ draft, id: saved?.id ?? "preview", revision: saved?.revision ?? 0 }}
             packs={shown}
             token={token}
@@ -323,18 +297,16 @@ export function Draft({
   mint,
   initial,
   approved,
-  retryAccess,
   onSaved,
   token,
 }: {
   mint: string;
   initial?: Owned;
   approved: boolean;
-  retryAccess?: () => void;
   onSaved?: (page: Owned) => void;
   token?: Holding;
 }) {
-  const { data, isPending } = useQuery(appearanceRead(mint));
+  const { data, isPending } = useQuery(mintIdentityRead(mint));
   const { packs, failed, saved, freshFailed, retry } = usePackList(undefined, { live: true });
   const code = initial?.draft.packs[0];
   const pack = packs?.find((p) => p.code === code) ?? packs?.[0];
@@ -345,7 +317,6 @@ export function Draft({
     <Editor
       initial={initial}
       onSaved={onSaved}
-      retryAccess={retryAccess}
       mint={mint}
       metadata={{ ...token, ...data }}
       packs={packs ?? []}

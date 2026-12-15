@@ -27,7 +27,13 @@ const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const FROG = "FRoG8fUkDbWexEaZ2bSL7r6yUaC2h3o3HzKvQ2kXxQ2k";
 const BEN = "6n46Vf9rTn3D5JgqPkQx1sWm8KzH4dLyCuE7bA2Rq5r8";
 const SAVED: SavedPage[] = [
-  { id: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4", title: "Bonk Pack Room", mint: BONK, live: true },
+  {
+    id: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4",
+    title: "Old title",
+    mint: BONK,
+    live: true,
+    stats: { visits: 128, buyers: 9, packs: 14, volume: "350000000" },
+  },
   { id: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3", title: "Moonfrog", mint: FROG, live: false },
 ];
 /** Ben's wallet, connected, over a cache of its own; with `listed`, the pages it already signed for and each token's logo. */
@@ -65,7 +71,36 @@ export function Connected({ listed, children }: { listed: boolean; children: Rea
   );
 }
 
+export const studioDesign = {
+  id: "legacy",
+  revision: 1,
+  live: false,
+  draft: {
+    mint: BONK,
+    title: "Old title",
+    intro: "Old intro",
+    color: "#ef8827",
+    ground: "#222222",
+    social: "https://bonkcoin.com https://x.com/bonk_inu https://t.me/bonk_inu",
+    packs: ["pokemon_25"],
+    logo: "",
+    background: "",
+    wrapper: "",
+    layout: "Gallery" as const,
+    finish: "Poster" as const,
+    prefer: BONK,
+    actions: { split: true, borrow: true, ripAgain: true },
+  },
+};
 const holdings = [
+  {
+    mint: BONK,
+    name: "Bonk",
+    symbol: "bonk",
+    valueUsd: 128,
+    value: "$128.00",
+    image: "/dev/token-logos/round.png",
+  },
   {
     mint: FROG,
     name: "Moonfrog",
@@ -75,16 +110,17 @@ const holdings = [
     image: "/dev/token-logos/square.png",
   },
   {
-    mint: BONK,
-    name: "Bonk",
-    symbol: "bonk",
-    valueUsd: 128,
-    value: "$128.00",
-    image: "/dev/token-logos/round.png",
+    mint: "So11111111111111111111111111111111111111112",
+    name: "Solana",
+    symbol: "sol",
+    image: "/assets/sol.svg",
+    valueUsd: 44,
+    value: "$44.00",
   },
 ];
 export function EntryFixture({ name }: { name: string }) {
-  const [text, setText] = useState("");
+  const denied = name === "creator-denied";
+  const [text, setText] = useState(denied ? FROG : "");
   const token = holdings.find((t) => t.mint === text);
   const lookup: MintLookup = token ? { state: "found", mint: text, token } : { state: "none" };
   if (name === "creator-no-wallet") return <CreatorConnect />;
@@ -100,7 +136,7 @@ export function EntryFixture({ name }: { name: string }) {
           lookup={lookup}
           tokens={name === "creator-tokens" ? holdings : []}
           status={name === "creator-loading" ? "loading" : name === "creator-failed" ? "failed" : "ready"}
-          access={token ? (text === BONK ? "You can publish" : "Preview only") : undefined}
+          access={token ? (denied ? "This wallet doesn't own this token." : "You can publish") : undefined}
           invalid={false}
           onPreview={() => {}}
         />

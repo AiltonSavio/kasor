@@ -60,7 +60,7 @@ describe("CreatorEntryView", () => {
     expect(markup).not.toContain("Preview Pack");
   });
 
-  it("shows the most valuable token on the stage before a pick, then moves to the selection", () => {
+  it("shows the first by liquidity token on the stage before a pick, then moves to the selection", () => {
     const tokens = [
       { mint: BONK, name: "Bonk", symbol: "bonk", valueUsd: 10, value: "$10", image: "/bonk.png" },
       { mint: "mint2", name: "Frog", symbol: "frog", valueUsd: 55, value: "$55", image: "/frog.png" },
@@ -79,10 +79,10 @@ describe("CreatorEntryView", () => {
         />,
       );
     const first = show();
-    expect(first).toContain('data-mint="mint2"');
-    expect(first.indexOf("$55")).toBeLessThan(first.indexOf("$10"));
+    expect(first).toContain('data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"');
+    expect(first.indexOf("$10")).toBeLessThan(first.indexOf("$55"));
     expect(first).toContain("CoinGecko API");
-    expect(first).toContain("Search or paste a mint");
+    expect(first).toContain("Search or paste a mint or link");
     expect(first.match(/<input /g)).toHaveLength(1);
     expect(first).toContain('aria-pressed="true"');
     expect(first.indexOf('aria-pressed="true"')).toBeLessThan(first.indexOf("$55"));
@@ -97,7 +97,7 @@ describe("CreatorEntryView", () => {
     for (const [status, copy] of [
       ["loading", "Loading tokens"],
       ["failed", "Couldn’t load tokens"],
-      ["ready", "No tokens in this wallet"],
+      ["ready", "This wallet hasn&#x27;t created a token"],
     ] as const) {
       const page = renderToStaticMarkup(
         <CreatorEntryView
@@ -111,7 +111,7 @@ describe("CreatorEntryView", () => {
         />,
       );
       expect(page).toContain(copy);
-      expect(page).toContain("Search or paste a mint");
+      expect(page).toContain("Search or paste a mint or link");
       expect(page).not.toContain("pack-face");
     }
   });
@@ -128,9 +128,9 @@ describe("CreatorEntryView", () => {
       />,
     );
     expect(markup).not.toContain("Token mint or link");
-    expect(markup).toContain('aria-label="Search or paste a mint"');
+    expect(markup).toContain('aria-label="Search or paste a mint or link"');
     expect(markup).toContain('name="mint"');
-    expect(markup).toContain('placeholder="Search or paste a mint"');
+    expect(markup).toContain('placeholder="Search or paste a mint or link"');
   });
 
   it("shows the token it found before Design page", () => {
@@ -181,4 +181,32 @@ it("waits for the entry's stage in every legacy entry fixture, including a known
   const entries = screens.filter((s) => s.path.startsWith("/dev/creator-entry/"));
   expect(entries.some((s) => s.name === "creator-entry-saved")).toBe(true);
   expect(entries.filter((s) => s.waitFor !== ".creator-stage[data-ready]")).toEqual([]);
+});
+it("covers the three-token entry, a denied paste, loaded page stats and open sheet in the baseline", async () => {
+  const { screens } = await import("../ui-baseline.json");
+  for (const [name, waitFor] of Object.entries({
+    "creator-tokens": ".creator-list button:nth-child(3)",
+    "creator-denied": ".mint-line button[type=submit]:disabled",
+    "your-pages": ".my-pages .page-stats",
+    "studio-sheet":
+      '.studio-drawer[data-expanded="true"] + .studio-display .studio-device[data-ready] iframe',
+  })) {
+    expect(screens.find((s) => s.name === name)).toMatchObject({ path: `/dev/screens/${name}`, waitFor });
+  }
+});
+it("uses fixture token identities and real-shaped totals", async () => {
+  const { PagesFixture, EntryFixture } = await import("@/app/dev/creator-fixtures");
+  const html = renderToStaticMarkup(<PagesFixture empty={false} />);
+  expect(html).toContain("Bonk");
+  expect(html).toMatch(/128 visits.*9 buyers.*14 Packs.*\$350.00 volume/);
+  const entry = renderToStaticMarkup(<EntryFixture name="creator-tokens" />);
+  expect(
+    entry
+      .split('class="creator-list"')
+      .at(-1)
+      ?.match(/aria-pressed=/g),
+  ).toHaveLength(3);
+  const denied = renderToStaticMarkup(<EntryFixture name="creator-denied" />);
+  expect(denied).toContain("doesn&#x27;t own");
+  expect(denied).not.toContain("Preview only");
 });

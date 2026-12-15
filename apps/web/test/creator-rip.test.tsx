@@ -14,7 +14,7 @@ vi.mock("@/lib/config", async (original) => ({
   },
 }));
 vi.mock("@/components/rip3d/Rip3D", () => ({
-  Rip3D: ({ pouchArt }: { pouchArt: string }) => <div data-stage={pouchArt} />,
+  Rip3D: ({ sealImage }: { sealImage: string }) => <div data-stage={sealImage} />,
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 it("shows only the real rip stage with the published pouch", async () => {
@@ -23,7 +23,7 @@ it("shows only the real rip stage with the published pouch", async () => {
   const root = createRoot(container);
   try {
     await act(async () =>
-      root.render(<TryRip pack={home.packs[0] as Pack} face="/published.webp" color="#ffffff" />),
+      root.render(<TryRip pack={home.packs[0] as Pack} image="/published.webp" color="#ffffff" />),
     );
     await act(async () => container.querySelector("button")?.click());
     const stage = container.querySelector("dialog[open]");
@@ -34,43 +34,41 @@ it("shows only the real rip stage with the published pouch", async () => {
     container.remove();
   }
 });
-it.each(["devnet", "mainnet"])(
-  "renders the published layout and art, keeping Split and payment settings under the public network rules on %s",
-  async (network) => {
-    config.network = network;
-    const { StudioPage } = await import("@/components/tokens/MintStore");
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const { withData } = await import("./helpers/dataRoot");
-    const { NETWORK } = await import("@/lib/config");
-    const pack = home.packs[0] as Pack;
-    const draft = {
-      mint: "mint",
-      title: "Old",
-      intro: "",
-      social: "",
-      color: "#112233",
-      ground: "#ffffff",
-      logo: "",
-      wrapper: "",
-      background: "",
-      finish: "Poster" as const,
-      layout: "Gallery" as const,
-      prefer: "mint",
-      actions: { split: true, borrow: false, ripAgain: false },
-      packs: [pack.code],
-    };
-    const html = renderToStaticMarkup(
-      withData(
-        <StudioPage
-          token={{ mint: "mint", name: "M", symbol: "M" }}
-          page={{ id: "page", revision: 2, draft }}
-          packs={[pack]}
-          face="/published.webp"
-        />,
-      ),
-    );
-    expect(html).toContain('data-layout="Gallery"');
-    expect(html).toContain("/published.webp");
-    expect(html).toContain(NETWORK === "devnet" ? "Pack Split" : "Suggested payment");
-  },
-);
+it.each(["devnet", "mainnet"])("shows token links and ignores legacy controls on %s", async (network) => {
+  config.network = network;
+  const { StudioPage } = await import("@/components/tokens/MintStore");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { withData } = await import("./helpers/dataRoot");
+
+  const pack = home.packs[0] as Pack;
+  const draft = {
+    mint: "mint",
+    title: "Old",
+    intro: "",
+    social: "https://site.test https://x.com/project https://t.me/project",
+    color: "#112233",
+    ground: "#ffffff",
+    logo: "",
+    wrapper: "",
+    background: "",
+    finish: "Poster" as const,
+    layout: "Gallery" as const,
+    prefer: "mint",
+    actions: { split: true, borrow: false, ripAgain: false },
+    packs: [pack.code],
+  };
+  const html = renderToStaticMarkup(
+    withData(
+      <StudioPage
+        token={{ mint: "mint", name: "M", symbol: "M", image: "/token.webp" }}
+        page={{ id: "page", revision: 2, draft }}
+        packs={[pack]}
+      />,
+    ),
+  );
+  expect(html).not.toMatch(
+    /Unofficial community Pack|data-layout="Gallery"|>Old<|Pack Split|Suggested payment|Rip again|Borrow/,
+  );
+  expect(html).toContain("/token.webp");
+  for (const link of ["Site", "X", "Telegram"]) expect(html).toContain(`aria-label="${link}"`);
+});

@@ -1,7 +1,6 @@
 import { isAddress } from "@solana/kit";
 import { plain, socialLink } from "@/app/token-pack/preview/validation";
 import { type Draft, layouts } from "@/lib/tokenPack/community";
-import { WSOL_MINT } from "@/lib/tokenVerdict";
 
 async function image(data: string) {
   if (data === "") return "";
@@ -26,8 +25,7 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
     if (
       (layout !== undefined && !layouts.includes(layout)) ||
       !isAddress(mint) ||
-      mint === WSOL_MINT ||
-      !plain(title) ||
+      (title !== "" && !plain(title)) ||
       title.length > 42 ||
       intro.length > 160 ||
       typeof intro !== "string" ||
@@ -80,19 +78,5 @@ export async function validateDraft(input: Draft): Promise<Draft | undefined> {
     };
   } catch {
     return;
-  }
-}
-
-/** Decode the uploaded WebP on the Node origin. The social renderer accepts PNG. */
-export async function socialArt(draft: Draft) {
-  const { color } = draft;
-  const art = draft.wrapper || draft.logo || draft.background;
-  if (art) {
-    const sharp = (await import("sharp")).default;
-    const png = await sharp(Buffer.from(art.slice(art.indexOf(",") + 1), "base64"))
-      .resize(280, 440, { fit: draft.logo === art ? "contain" : "cover", background: color })
-      .png()
-      .toBuffer();
-    return `data:image/png;base64,${png.toString("base64")}`;
   }
 }

@@ -29,16 +29,17 @@ it("exposes the editable fields, shows one device, and explains proof at the onl
         ),
       );
     await render(false);
+    expect(host.querySelector("iframe")).toBeNull();
+    await render(true);
     expect(host.querySelectorAll("iframe")).toHaveLength(1);
     expect(host.querySelector("iframe")?.width).toBe("390");
     expect(host.querySelector("input[type=file],select,.studio-folds")).toBeNull();
-    for (const name of ["community", "intro", "accent", "Site", "X", "Telegram"])
+    for (const name of ["accent", "Site", "X", "Telegram"])
       expect(host.querySelector(`label input[name="${name}"]`)).toBeTruthy();
     expect(host.querySelectorAll(".studio-packs input")).toHaveLength(2);
     expect(host.querySelectorAll("button.primary")).toHaveLength(1);
-    expect(host.querySelector("button.primary")?.textContent).toBe("Save draft");
-    expect(host.textContent).toMatch(/DNS.*repository.*Kasor.*signature/);
-    expect(host.querySelector(".studio-heading")?.textContent).toContain("Preview only");
+    expect(host.querySelector("input[name=community],input[name=intro]")).toBeNull();
+    expect(host.textContent).not.toMatch(/DNS|repository|Preview only|Save draft/);
     expect(host.querySelector(".studio-heading a")).toBeNull();
     expect(host.querySelectorAll(".studio-packs label .chip-glyph")).toHaveLength(2);
     expect(host.querySelectorAll(".studio-switch fieldset button")).toHaveLength(2);

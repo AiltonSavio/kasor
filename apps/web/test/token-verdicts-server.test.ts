@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type CoinGecko, createCoinGecko } from "@/server/coingecko";
-import { type Rpc, readCreatorHoldings, readVerdicts } from "@/server/tokenVerdicts";
+import { type Rpc, readCreatorHoldings, readUnfilteredHoldings, readVerdicts } from "@/server/tokenVerdicts";
+import { address, ana, ben } from "./helpers/tokenCreator";
 import { coinGeckoFake, MINTS } from "./support/coingeckoFake";
 
 const RECORDED_AT = Date.parse("2026-12-02T02:44:35Z");
@@ -224,7 +225,7 @@ describe("each token's picture", () => {
 it("keeps CoinGecko names for the creator token list", async () => {
   const fake = coinGeckoFake();
   const coingecko = createCoinGecko({ keys: { demo: "d" }, fetch: fake.fetch, now: () => RECORDED_AT });
-  const report = await readCreatorHoldings(
+  const report = await readUnfilteredHoldings(
     { wallet: ANA, currency: "usd", locale: "en-US" },
     { rpc: anaRpc(), coingecko },
   );
@@ -253,7 +254,7 @@ it("values all creator holdings, even below reserve, frozen, zero-decimal and be
       new Map([NFT, MINTS.sol].map((m) => [m, { symbol: "A", priceUsd: 1, reserveUsd: 100 }])),
     usdcPrice: async () => ({ usd: 1, local: 1 }),
   } as unknown as CoinGecko;
-  const { tokens } = await readCreatorHoldings(
+  const { tokens } = await readUnfilteredHoldings(
     { wallet: ANA, currency: "usd", locale: "en-US" },
     { rpc, coingecko },
   );
@@ -264,4 +265,38 @@ it("values all creator holdings, even below reserve, frozen, zero-decimal and be
     { mint: MINTS.sol, valueUsd: 0.01 },
   ]);
   expect(tokens.at(-1)).not.toHaveProperty("value");
+});
+
+it("lists only three in CoinGecko liquidity order on devnet", async () => {
+  const fake = coinGeckoFake();
+  const coingecko = createCoinGecko({ keys: { demo: "d" }, fetch: fake.fetch, now: () => RECORDED_AT });
+  const request = { wallet: ANA, currency: "usd", locale: "en-US" };
+  const all = await readUnfilteredHoldings(request, { rpc: anaRpc(), coingecko });
+  const markets = await coingecko.markets(all.tokens.map((t) => t.mint));
+  const top = all.tokens
+    .sort((a, b) => (markets.get(b.mint)?.reserveUsd ?? 0) - (markets.get(a.mint)?.reserveUsd ?? 0))
+    .slice(0, 3);
+  expect(
+    (await readCreatorHoldings(request, { rpc: anaRpc(), coingecko, network: "devnet" })).tokens,
+  ).toEqual(top);
+});
+it("excludes held tokens without authority before taking the mainnet top three", async () => {
+  const { syntheticClassic } = await import("./helpers/chainOwnership");
+  const wallet = address(ben);
+  const holdings = anaRpc();
+  const rpc: Rpc = async (method, params) => {
+    if (method !== "getMultipleAccounts") return holdings(method, params);
+    const mint = (params[0] as string[])[1];
+    return { value: syntheticClassic(mint, mint === NFT ? wallet : address(ana)) };
+  };
+  const fake = coinGeckoFake();
+  const coingecko = createCoinGecko({ keys: { demo: "d" }, fetch: fake.fetch, now: () => RECORDED_AT });
+  expect(
+    (
+      await readCreatorHoldings(
+        { wallet, currency: "usd", locale: "en-US" },
+        { rpc, coingecko, network: "mainnet" },
+      )
+    ).tokens.map((t) => t.mint),
+  ).toEqual([NFT]);
 });

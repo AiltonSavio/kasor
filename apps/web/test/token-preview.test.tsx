@@ -75,3 +75,10 @@ it("paints the base artwork inside the legacy Poster when no wrapper is stored",
     vi.unstubAllGlobals();
   }
 });
+it("redirects a legacy page to the token and retains checkout context", async () => {
+  const { LegacyMint } = await import("@/components/tokens/LegacyMint");
+  const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  expect(() => LegacyMint({ mint, query: { source: "button" } })).toThrow(
+    expect.objectContaining({ digest: expect.stringContaining(`/?token=${mint}&source=button`) }),
+  );
+});

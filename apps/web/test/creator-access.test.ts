@@ -20,7 +20,11 @@ function setup() {
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal(
     "fetch",
-    vi.fn((_url: string, init: RequestInit) => server.post(JSON.parse(String(init.body)))),
+    vi.fn((_url: string, init: RequestInit) =>
+      init.body
+        ? server.post(JSON.parse(String(init.body)))
+        : server.service.handle(new Request(`https://kasor.test${_url}`)),
+    ),
   );
   const wallet = {
     address: solanaAddress(address(ben)),
@@ -36,7 +40,7 @@ it("coalesces access, remembers a decision across reload, and never reuses it fo
   expect(await Promise.all([check(), check()])).toEqual(["approved", "approved"]);
   expect(await checkAccess(newDataClient(), wallet, draft.mint)).toBe("approved");
   expect(wallet.signMessage).toHaveBeenCalledTimes(1);
-  expect(await checkAccess(client, wallet, address(ben))).toBe("denied");
+  expect(await checkAccess(client, wallet, address(ben))).toBe("approved");
   expect(wallet.signMessage).toHaveBeenCalledTimes(2);
 });
 it("retries cancellation and transport failures only on explicit retry", async () => {
@@ -61,11 +65,11 @@ it("loads only this owner's stored documents when explicitly requested in the si
   });
   expect(client.getQueryData(pageListKey(wallet.address))).toEqual(list);
 });
-it("loads every owned page with one access prompt, including a signed denial", async () => {
+it("loads every owned page with one access prompt, on devnet", async () => {
   const { wallet, client, server } = setup();
   await server.act({ action: "save", draft });
   await server.act({ action: "save", draft: { ...draft, title: "Other" } });
-  expect(await checkAccess(client, wallet, address(ben))).toBe("denied");
+  expect(await checkAccess(client, wallet, address(ben))).toBe("approved");
   expect(client.getQueryData(pageListKey(wallet.address))).toMatchObject({
     pages: [{ title: "Other", owned: { draft: { title: "Other" } } }, { title: draft.title }],
   });

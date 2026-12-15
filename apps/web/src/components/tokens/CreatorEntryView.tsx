@@ -12,7 +12,6 @@ import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { Button } from "../Button";
 import { PackArt, type PackArtwork } from "../PackArt";
 import { CoinGeckoLink } from "./CoinGeckoLink";
-import { usePouch } from "./usePouch";
 
 import "./creator-entry.css";
 
@@ -66,7 +65,7 @@ export function CreatorEntryView({
   onPick = onText,
 }: CreatorEntryProps) {
   const search = lookup.mint ? "" : text.trim().toLowerCase();
-  const sorted = [...tokens].sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
+  const sorted = tokens.slice(0, 3);
   const filtered = sorted.filter((t) =>
     [t.name, t.symbol, t.mint].some((v) => v?.toLowerCase().includes(search)),
   );
@@ -111,8 +110,8 @@ export function CreatorEntryView({
               maxLength={200}
               autoComplete="off"
               spellCheck={false}
-              placeholder="Search or paste a mint"
-              aria-label="Search or paste a mint"
+              placeholder="Search or paste a mint or link"
+              aria-label="Search or paste a mint or link"
               onPaste={(event) => {
                 const mint = mintFromText(event.clipboardData.getData("text"));
                 if (!mint) return;
@@ -161,7 +160,7 @@ export function CreatorEntryView({
                 </Button>
               </p>
             ) : !tokens.length ? (
-              <p>No tokens in this wallet</p>
+              <p>This wallet hasn't created a token</p>
             ) : !filtered.length ? (
               <p>No tokens match your search.</p>
             ) : (
@@ -215,7 +214,11 @@ export function CreatorEntryView({
               Retry
             </Button>
           )}
-          <Button disabled={!ready || access === "Checking access…"} type="submit" variant="primary">
+          <Button
+            disabled={!ready || (!!access && access !== "You can publish")}
+            type="submit"
+            variant="primary"
+          >
             Design page
           </Button>
           {invalid && (
@@ -270,17 +273,16 @@ function LivePouch({ mint, image }: { mint: string; image?: string }) {
   const { data: page, isPending } = usePublicPage(mint);
   const { data: identity } = useQuery(mintIdentityRead(mint));
   const pack = catalogue.packs?.find((p) => !page || page.draft.packs.includes(p.code));
-  const face = usePouch(pack, page?.draft);
+
   const seal = tokenSeal(identity?.image ?? image);
   if (catalogue.saved || !pack || isPending) return null;
   return (
     <PackArt
       key={mint}
       pack={pack}
-      src={face}
       accent={page?.draft.color ?? "var(--brass-pale)"}
-      sealPath={page ? undefined : seal.path}
-      sealImage={page ? undefined : seal.image}
+      sealPath={seal.path}
+      sealImage={seal.image}
     />
   );
 }

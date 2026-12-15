@@ -7,18 +7,15 @@ import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
-import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
-import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardCheckoutPath, HOME, splitPackPath } from "@/lib/routes";
+import { cardCheckoutPath, HOME } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import type { Published, SplitContext } from "@/lib/tokenPack/community";
-import { supportsTokenSplit } from "@/lib/tokenPack/community";
+import type { Published } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
@@ -36,13 +33,11 @@ import { PinnedBar } from "../PinnedBar";
 import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
-import { useViewer } from "../useViewer";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
-import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
+import { PageVisit, TokenLinks } from "./CommunityPage";
 import { ShareToken } from "./TokenPacksView";
 import { useHeldElsewhere } from "./useHeldElsewhere";
-import { usePouch } from "./usePouch";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
 
@@ -58,11 +53,7 @@ export function MintStore({ mint }: { mint: string }) {
     enabled: Boolean(read.data) && !page?.draft.color,
   });
   const accent = page?.draft.color ? pageAccent(page.draft.color) : logo.data;
-  useOffersOnScreen({
-    split: Boolean(page?.draft.actions?.split) && supportsTokenSplit(NETWORK),
-    borrow: Boolean(page?.draft.actions?.borrow),
-    ripAgain: Boolean(page?.draft.actions?.ripAgain),
-  });
+  useOffersOnScreen({ split: false, borrow: false, ripAgain: false });
   const params = useSearchParams();
   const source = params.get("source") === "button" ? "button" : "page";
   // A Pack's own screen is asked for: the wait is drawn as that screen, not as the shelf of Packs.
@@ -83,12 +74,9 @@ export function MintStore({ mint }: { mint: string }) {
         <TokenPacksSkeleton label="Reading token" header pack={onePack} />
       ) : (
         <>
-          {page ? (
-            <CommunityHeader page={page} source={source} />
-          ) : (
-            <title>{tokenPageTitle(read.data.symbol)}</title>
-          )}
-          <MintHeader token={read.data} />
+          <title>{tokenPageTitle(read.data.symbol)}</title>
+          {page && <PageVisit id={page.id} source={source} />}
+          <MintHeader token={read.data} social={page?.draft.social} />
           {design.isRefetchError && (
             <p role="status">
               Showing the last published design.{" "}
@@ -173,7 +161,7 @@ function MintLogo({ image }: { image?: string }) {
   );
 }
 
-function MintHeader({ token }: { token: TokenNames }) {
+function MintHeader({ token, social }: { token: TokenNames; social?: string }) {
   const { mint, name, symbol, image } = token;
   const [copied, setCopied] = useState(false);
   return (
@@ -184,6 +172,7 @@ function MintHeader({ token }: { token: TokenNames }) {
           <h1 className="tk-name">
             <span className="visually-hidden">Packs for </span>
             <bdi>{symbol}</bdi>
+            {social && <TokenLinks social={social} />}
           </h1>
           <p className="tk-meta">
             {name !== symbol && (
@@ -322,9 +311,6 @@ function Shelf({
   const shelf = useShelf(packs, params.get("pack") ?? undefined, details);
   const { pack } = shelf;
   const source = params.get("source") === "button" ? "button" : undefined;
-  const draft = page?.draft;
-  const face = usePouch(pack, draft);
-  const layout = draft?.layout ?? "Default";
   // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
   const screen = details ? "&details=1" : "";
   const checkout = useTokenCheckout({
@@ -341,9 +327,8 @@ function Shelf({
       },
       from: pressedPack,
       art: {
-        sealPath: draft ? undefined : sealPath,
-        sealImage: draft ? undefined : sealImage,
-        pouchArt: face,
+        sealPath: sealPath,
+        sealImage: sealImage,
       },
     },
   });
@@ -393,20 +378,6 @@ function Shelf({
       {checkout.limited && <p className="tk-note">{checkout.limited.reason}</p>}
     </>
   );
-  const split = (code: string) =>
-    page?.draft.actions?.split && supportsTokenSplit(NETWORK) ? (
-      <SplitLink
-        code={code}
-        context={{
-          network: NETWORK,
-          mint,
-          page: page.id,
-          revision: page.revision,
-          source: source ?? "page",
-        }}
-      />
-    ) : null;
-  const suggested = suggestedFor(page, mint);
   if (details)
     return pack ? (
       <PackScreen
@@ -415,27 +386,19 @@ function Shelf({
         rip={rip}
         sheet={checkout.tokenPaySheet}
         art={
-          page && layout !== "Default" ? (
-            <DesignedPack pack={pack} page={page} art={face} />
-          ) : (
-            <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
-              <div className="pack-page-art">
-                <PackArt
-                  pack={pack}
-                  src={face}
-                  sealPath={draft ? undefined : sealPath}
-                  sealImage={draft ? undefined : sealImage}
-                  priority="high"
-                  accent={accentFor(pack.price)}
-                />
-              </div>
-            </VaultStage>
-          )
+          <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+            <div className="pack-page-art">
+              <PackArt
+                pack={pack}
+                sealPath={sealPath}
+                sealImage={sealImage}
+                priority="high"
+                accent={accentFor(pack.price)}
+              />
+            </div>
+          </VaultStage>
         }
-      >
-        {suggested}
-        {split(pack.code)}
-      </PackScreen>
+      />
     ) : (
       <>
         <p role="status">This Pack is no longer on sale.</p>
@@ -447,16 +410,12 @@ function Shelf({
   return (
     <TokenShelf
       shelf={shelf}
-      page={page}
-      face={face}
       sealPath={sealPath}
       sealImage={sealImage}
       choose={choose}
       open={open}
       onOpen={(code) => router.push(open(code))}
-      suggested={suggested}
       rip={rip}
-      split={split}
       sheet={checkout.tokenPaySheet}
     />
   );
@@ -474,31 +433,14 @@ function useShelf(packs: Pack[], selected?: string, details = false) {
   return { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack };
 }
 
-function suggestedFor(page: Published | undefined, mint: string) {
-  const draft = page?.draft;
-  return draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint ? (
-    <p>Suggested payment · community token where supported. You can choose USDC.</p>
-  ) : null;
-}
-export function StudioPage({
-  token,
-  page,
-  packs,
-  face,
-}: {
-  token: TokenNames;
-  page: Published;
-  packs: Pack[];
-  face?: string;
-}) {
+export function StudioPage({ token, page, packs }: { token: TokenNames; page: Published; packs: Pack[] }) {
   const accent = pageAccent(page.draft.color);
   const seal = tokenSeal(token.image);
   const shelf = useShelf(packs);
   const { pack } = shelf;
   return (
     <TokenPage accent={accent} preview>
-      <CommunityHeader page={page} source="page" preview />
-      <MintHeader token={token} />
+      <MintHeader token={token} social={page.draft.social} />
       {pack ? (
         <TokenShelf
           shelf={shelf}
@@ -512,16 +454,6 @@ export function StudioPage({
               Rip · ${pack.price}
             </Button>
           }
-          page={page}
-          face={face}
-          suggested={suggestedFor(page, token.mint)}
-          split={() =>
-            page.draft.actions?.split && supportsTokenSplit(NETWORK) ? (
-              <Button disabled size="compact">
-                Pack Split
-              </Button>
-            ) : null
-          }
         />
       ) : (
         <p>Select a Pack to preview.</p>
@@ -533,33 +465,23 @@ export function StudioPage({
 function TokenShelf({
   shelf,
   choose,
-  page,
-  face,
   sealPath,
   sealImage,
   open,
-  suggested,
   rip,
-  split,
   sheet,
   onOpen,
 }: {
   shelf: ReturnType<typeof useShelf>;
   choose: (code?: string) => void;
-  page?: Published;
-  face?: string;
   sealPath: string;
   sealImage?: string;
   open: (code: string) => string;
-  suggested?: ReactNode;
   rip: ReactNode;
-  split: (code: string) => ReactNode;
   sheet?: ReactNode;
   onOpen: (code: string) => void;
 }) {
   const { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack } = shelf;
-  const draft = page?.draft;
-  const layout = draft?.layout ?? "Default";
   return (
     <>
       <div className="tk-filters">
@@ -584,39 +506,16 @@ function TokenShelf({
       {sheet}
       {pack ? (
         <>
-          {draft && layout !== "Default" && (
-            <PackChoices
-              layout={layout}
-              packs={shown}
-              chosen={pack.code}
-              choose={choose}
-              accent={draft.color}
-            />
-          )}
-          <div
-            className={draft ? "community-backdrop" : undefined}
-            style={
-              draft
-                ? { backgroundImage: draft.background ? `url(${draft.background})` : undefined }
-                : { display: "contents" }
-            }
-          >
-            {page && layout !== "Default" ? (
-              <DesignedPack pack={pack} page={page} art={face} />
-            ) : (
-              <PackCarousel
-                face={face}
-                sealPath={draft ? undefined : sealPath}
-                sealImage={draft ? undefined : sealImage}
-                key={shown.map((p) => p.code).join(",")}
-                packs={shown}
-                index={index}
-                onIndex={(i) => choose(shown[i].code)}
-                onOpen={(i) => onOpen(shown[i].code)}
-                leaving={false}
-              />
-            )}
-          </div>
+          <PackCarousel
+            sealPath={sealPath}
+            sealImage={sealImage}
+            key={shown.map((p) => p.code).join(",")}
+            packs={shown}
+            index={index}
+            onIndex={(i) => choose(shown[i].code)}
+            onOpen={(i) => onOpen(shown[i].code)}
+            leaving={false}
+          />
           <div className="tk-pack pack-info still">
             <h2 className="pack-title">
               {pack.name}
@@ -626,10 +525,8 @@ function TokenShelf({
                 </svg>
               </Link>
             </h2>
-            {suggested}
             <PackFacts pack={pack} />
             {rip}
-            {split(pack.code)}
           </div>
           <WhatsInside pack={pack} />
         </>
@@ -638,8 +535,8 @@ function TokenShelf({
           catalogue={packs}
           chip={chip}
           price={price}
-          sealPath={draft ? undefined : sealPath}
-          sealImage={draft ? undefined : sealImage}
+          sealPath={sealPath}
+          sealImage={sealImage}
           onFilter={(to) => {
             setChip(to.chip);
             setPrice(to.price);
@@ -658,7 +555,6 @@ function PackScreen({
   rip,
   sheet,
   art,
-  children,
 }: {
   pack: Pack;
   back: string;
@@ -667,32 +563,15 @@ function PackScreen({
   /** The token payment sheet, when the Rip opened it. */
   sheet?: ReactNode;
   art: ReactNode;
-  children?: ReactNode;
 }) {
   return (
     <PackScreenShell back={back}>
       <h2 className="pack-title">{pack.name}</h2>
       <PackFacts pack={pack} />
       {art}
-      {children}
       <PackTabs key={pack.code} pack={pack} />
       {sheet}
       <PinnedBar className="rip-bar">{rip}</PinnedBar>
     </PackScreenShell>
-  );
-}
-
-function SplitLink({ code, context }: { code: string; context: SplitContext }) {
-  const { data: questions, isError } = useTokenSplit(context, code, useViewer());
-  if (isError || !questions?.length) return null;
-  const query = new URLSearchParams({
-    token: context.mint,
-    design: `${context.page}.${context.revision}`,
-    source: context.source,
-  });
-  return (
-    <Button size="compact" href={`${splitPackPath(code)}?${query}`}>
-      Pack Split
-    </Button>
   );
 }

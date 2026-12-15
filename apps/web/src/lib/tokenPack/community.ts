@@ -50,6 +50,6 @@ export type SplitContext = {
 
 export function studioDraft(input: Draft, stored?: Draft): Draft {
   if (!stored) return input;
-  const { title, intro, color, social, packs } = input;
-  return { ...stored, title, intro, color, social, packs };
+  const { color, social, packs } = input;
+  return { ...stored, color, social, packs };
 }

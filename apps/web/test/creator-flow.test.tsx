@@ -30,12 +30,10 @@ vi.mock("@/lib/data/packs", () => ({
     ],
   }),
 }));
-vi.mock("@/components/tokens/usePouch", () => ({
-  usePouch: (_pack: unknown, design: unknown) => (design ? "/custom.webp" : undefined),
-}));
 vi.mock("@/lib/data/community", () => ({
   usePublicPage: (mint: string) => ({ data: mint === frog ? { draft: { packs: ["onepiece_50"] } } : null }),
   checkAccess: state.request,
+  checkedDesign: () => undefined,
   cachedAccess: () => undefined,
 }));
 const ben = "6n46Vf9rTn3D5JgqPkQx1sWm8KzH4dLyCuE7bA2Rq5r8";
@@ -77,7 +75,7 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   await type("fro");
   expect(host.querySelectorAll(".creator-list button")).toHaveLength(1);
   expect(stage()?.textContent).toContain("$50");
-  expect(stage()?.innerHTML).toContain("/custom.webp");
+  expect(stage()?.innerHTML).not.toContain("/custom.webp");
   await type("");
   expect(state.request).not.toHaveBeenCalled();
   const late = Promise.withResolvers<string>();
@@ -98,11 +96,18 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   await act(async () => late.resolve("approved"));
   expect(rows[1].textContent).toContain("Couldn't check access");
   await act(async () => host.querySelector<HTMLButtonElement>(".creator-retry")?.click());
-  expect(rows[1].textContent).toContain("Preview only");
+  expect(rows[1].textContent).toContain("doesn't own");
   await act(async () => {
     host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
-  expect(host.textContent).toBe(`${frog} Save draft`);
+  expect(host.textContent).toContain("Design page");
+  state.request.mockResolvedValue("approved");
+  await act(async () => rows[0].click());
+  expect(host.querySelector<HTMLButtonElement>("[type=submit]")?.disabled).toBe(false);
+  await act(async () => {
+    host.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(host.textContent).toBe(`${bonk} Publish`);
   state.wallet = undefined;
   await act(async () => root.render(<Preview />));
   expect(host.textContent).toBe("Connect wallet");

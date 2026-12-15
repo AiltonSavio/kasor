@@ -62,11 +62,12 @@ try {
         '(()=>{const row=document.querySelector(".studio-heading"),y=Array.from(row.children,c=>c.getBoundingClientRect()).map(b=>b.top+b.height/2);return Math.max(...y)-Math.min(...y)<3&&row.scrollWidth<=row.clientWidth&&!!document.querySelector(".studio-drawer .studio-switch")})()',
       );
     }
-    await check('document.querySelector("[name=community]").offsetWidth>0');
-    await js(
-      '(()=>{const input=document.querySelector("[name=community]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Night Market");input.dispatchEvent(new Event("input",{bubbles:true}))})()',
+    await check(
+      '!document.querySelector("[name=community],[name=intro],input[type=file]")&&!!document.querySelector("[name=Site]")&&!/Save draft|Preview only|DNS/.test(document.body.innerText)',
     );
-    await check(`${doc}.querySelector(".community-head h2").textContent==="Night Market"`);
+    await check(
+      `!${doc}.querySelector(".community-head,.community-choices")&&!/Unofficial community Pack|Pack Split|Borrow|Rip again/i.test(${doc}.body.innerText)`,
+    );
     await check(
       '(()=>{const color=document.querySelector("[name=accent]").value;return /^#f[0-5]8[0-9a-f]2[0-9a-f]$/i.test(color)})()',
     );
@@ -78,7 +79,19 @@ try {
     await check('document.querySelector("#studio-inputs [role=alert]")?.textContent.includes("HTTPS")');
     await enterSite("https://example.com");
     await check(
-      `!!${doc}.querySelector(".community-head a")&&!document.querySelector("#studio-inputs [role=alert]")`,
+      `${doc}.querySelector(".tk-name .token-links a")?.href==="https://example.com/"&&!document.querySelector("#studio-inputs [role=alert]")`,
+    );
+    for (const [name, text] of [
+      ["X", "@nightmarket"],
+      ["Telegram", "nightmarket"],
+    ]) {
+      await js(`document.querySelector("[name=${name}]").select()`);
+      await send("Input.insertText", { text });
+    }
+    await check(`${doc}.querySelectorAll(".tk-name .token-links a svg").length===3`);
+    await js('document.querySelectorAll(".studio-colours input[type=radio]")[1].click()');
+    await check(
+      `${doc}.querySelector(".mint-store").style.getPropertyValue("--token-accent").toLowerCase()==="#efaad1"`,
     );
     if (width < 500) await click("Done");
     assert.ok(await js("document.documentElement.scrollWidth<=innerWidth"));

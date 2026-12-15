@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { address } from "@solana/kit";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { checkoutSecrets } from "@/lib/checkout/secrets";
 import type { PublicSessionView } from "@/lib/checkout/session";
 import { checkoutInputRead } from "@/lib/data/checkout";
 import type { Pack } from "@/lib/packs";
+import { NEUTRAL_SEAL } from "@/lib/tokenMedallion";
 import type { Published } from "@/lib/tokenPack/community";
 import type { AppWallet } from "@/lib/wallet/types";
 import homePacks from "./fixtures/home/packs.json";
@@ -461,7 +463,7 @@ it("hands the shelf's seal to the opening and rechecks every pullable tier befor
   expect(sign).not.toHaveBeenCalled();
 });
 
-it("hands the opening no token logo on a creator's design", async () => {
+it("hands the opening the same token seal on a creator's design", async () => {
   balance = 32_000_000n;
   page = {
     id: "page",
@@ -486,6 +488,6 @@ it("hands the opening no token logo on a creator's design", async () => {
   await wait(() => begin.mock.calls.length > 0);
   expect(begin).toHaveBeenCalledWith(
     expect.objectContaining({ code }),
-    expect.objectContaining({ sealImage: undefined, sealPath: undefined }),
+    expect.objectContaining({ sealImage: undefined, sealPath: NEUTRAL_SEAL }),
   );
 });

@@ -124,3 +124,11 @@
     min-width: 0;
   }
 }
+.my-pages .page-stats {
+  font-size: 15px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.my-pages strong {
+  overflow-wrap: anywhere;
+}

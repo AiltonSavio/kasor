@@ -1,7 +1,7 @@
 import { type QueryClient, queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { toBase64 } from "../base64";
 import { NETWORK } from "../config";
-import type { Owned, Published } from "../tokenPack/community";
+import type { Owned, Published, Totals } from "../tokenPack/community";
 import { pageApi, type Source } from "../tokenPack/community";
 import type { AppWallet } from "../wallet/types";
 import { SHOWN_FOR, walletRead } from "./client";
@@ -51,7 +51,14 @@ export async function signedAction<T>(
 }
 
 /** A page this wallet saved: the mint it names, and whether Players see it now. */
-export type SavedPage = { id: string; title: string; mint: string; live: boolean; owned?: Owned };
+export type SavedPage = {
+  id: string;
+  title: string;
+  mint: string;
+  live: boolean;
+  stats?: Pick<Totals, "visits" | "packs" | "buyers" | "volume">;
+  owned?: Owned;
+};
 type PageList = { pages: SavedPage[] };
 const communityKey = (address: string, action: string, ...details: unknown[]) =>
   walletRead(address, "community", action, ...details);
@@ -80,6 +87,10 @@ export function cachedAccess(client: QueryClient, wallet: AppWallet, mint: strin
     if (value === "approved" || value === "denied" || value === "failed") return value;
   } catch {}
 }
+const designKey = (wallet: AppWallet, mint: string) => communityKey(wallet.address, "design", NETWORK, mint);
+export function checkedDesign(client: QueryClient, wallet: AppWallet, mint: string) {
+  return client.getQueryData<Owned | null>(designKey(wallet, mint)) ?? undefined;
+}
 export function checkAccess(
   client: QueryClient,
   wallet: AppWallet,
@@ -88,7 +99,7 @@ export function checkAccess(
 ): Promise<Access> {
   const queryKey = accessKey(wallet, mint);
   const previous = cachedAccess(client, wallet, mint);
-  if (previous && !(retry && previous === "failed")) return Promise.resolve(previous);
+  if (previous === "failed" && !retry) return Promise.resolve(previous);
   return client.fetchQuery<Access>({
     queryKey,
     retry: false,
@@ -98,11 +109,28 @@ export function checkAccess(
     queryFn: async () => {
       let result: Access = "failed";
       try {
-        const response = await signedAction<{ verified: boolean } & PageList>(wallet, {
-          action: "verify",
-          mint,
-          includeDrafts: true,
-        });
+        type Decision = { verified: boolean; design?: Owned; pages?: SavedPage[] };
+        const response: Decision =
+          previous && previous !== "failed"
+            ? await (async () => {
+                const r = await fetch(`${pageApi}?wallet=${wallet.address}&mint=${mint}`, {
+                  cache: "no-store",
+                });
+                if (!r.ok) throw Error();
+                return r.json();
+              })()
+            : await signedAction<Decision>(wallet, {
+                action: "verify",
+                mint,
+                includeDrafts: true,
+              });
+        const owned = client
+          .getQueryData<PageList>(pageListKey(wallet.address))
+          ?.pages.find((p) => p.id === response.design?.id)?.owned;
+        client.setQueryData(
+          designKey(wallet, mint),
+          owned && owned.revision === response.design?.revision ? owned : (response.design ?? null),
+        );
         if (Array.isArray(response.pages)) {
           client.setQueryData(pageListKey(wallet.address), { pages: response.pages });
           rememberPages(wallet.address, response.pages.length > 0);
@@ -151,7 +179,14 @@ export async function creatorRequest<T>(
       (list) =>
         list && {
           pages: [
-            { id: page.id, title: page.draft.title, mint: page.draft.mint, live: page.live, owned: page },
+            {
+              stats: list.pages.find((p) => p.id === page.id)?.stats,
+              id: page.id,
+              title: page.draft.title,
+              mint: page.draft.mint,
+              live: page.live,
+              owned: page,
+            },
             ...list.pages.filter((p) => p.id !== page.id),
           ],
         },

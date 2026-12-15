@@ -112,7 +112,7 @@ import homePacks from "../../../../../test/fixtures/home/packs.json";
 import { STATES as TOKEN_PAY } from "../../../../../test/fixtures/token-pay";
 import { betRow, longRow, owned, shortRow } from "../../../../../test/fixtures/yours-rows";
 import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../../test/fixtures/yours-token";
-import { Connected, EntryFixture, PagesFixture } from "../../creator-fixtures";
+import { Connected, EntryFixture, PagesFixture, studioDesign } from "../../creator-fixtures";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
 import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
@@ -678,6 +678,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         <main className="token-studio">
           <SiteHeader />
           <Editor
+            initial={name === "studio-phone" ? undefined : studioDesign}
             fixture
             mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
             metadata={{ name: "Bonk", symbol: "BONK", image: "/dev/token-logos/round.png" }}

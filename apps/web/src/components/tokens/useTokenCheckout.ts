@@ -385,7 +385,7 @@ export function useTokenCheckout({
     setNotice(undefined);
     const due = packTerms(pack).price;
     void prepare(due, "input")
-      .then(({ whole }) => tokenPay.show(due, { prefer: community?.page.draft.prefer || undefined, whole }))
+      .then(({ whole }) => tokenPay.show(due, { whole }))
       .catch(fail)
       .finally(() => setBusy(undefined));
   };

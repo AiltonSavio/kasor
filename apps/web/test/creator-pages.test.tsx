@@ -16,12 +16,20 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   expect(show()).toContain("No pages in this wallet");
   client.setQueryData(pageListKey("ben"), {
     pages: [
-      { id: "a", mint: "mint", title: "Bonk", live: true },
+      {
+        id: "a",
+        mint: "mint",
+        title: "Old title",
+        live: true,
+        stats: { visits: 15, buyers: 7, packs: 12, volume: "25000000" },
+      },
       { id: "b", mint: "frog", title: "Moonfrog", live: false },
     ],
   });
   const html = show();
   expect(html).toContain("Your pages");
+  expect(html).not.toContain("Old title");
+  expect(html).toMatch(/15 visits.*7 buyers.*12 Packs.*\$25.*volume/);
   expect(html).toContain('href="/?token=mint"');
   expect(html).not.toContain('href="/?token=frog"');
   expect(html.match(/>Edit</g)).toHaveLength(2);

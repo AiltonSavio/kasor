@@ -10,7 +10,7 @@ import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/toke
 import { useWallet } from "@/components/WalletContext";
 
 import { appearanceRead } from "@/lib/data/appearance";
-import { type Access, cachedAccess, checkAccess } from "@/lib/data/community";
+import { type Access, cachedAccess, checkAccess, checkedDesign } from "@/lib/data/community";
 import { creatorHoldingsRead } from "@/lib/data/tokenVerdicts";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import type { AppWallet } from "@/lib/wallet/types";
@@ -45,7 +45,7 @@ function Connected({ wallet }: { wallet: AppWallet }) {
     const decision = await checkAccess(client, wallet, next, retry);
     if (version.current !== id) return;
     setAccess(decision);
-    if (open && decision !== "failed") setMint(next);
+    if (open && decision === "approved") setMint(next);
   }
   function change(value: string, immediate = false) {
     const next = mintFromText(value);
@@ -63,7 +63,7 @@ function Connected({ wallet }: { wallet: AppWallet }) {
           mint={mint}
           approved={access === "approved"}
           token={selected}
-          retryAccess={access === "failed" ? () => void verify(mint, true) : undefined}
+          initial={checkedDesign(client, wallet, mint)}
         />
       ) : (
         <CreatorEntryView
@@ -78,14 +78,13 @@ function Connected({ wallet }: { wallet: AppWallet }) {
             setInvalid(!next);
             if (!next || access === "checking") return;
             if (!candidate) setText(next);
-            if (!access) void verify(next, false, true);
-            else setMint(next);
+            if (!access || access === "approved") void verify(next, false, true);
           }}
           access={
             access &&
             {
               approved: "You can publish",
-              denied: "Preview only",
+              denied: "This wallet doesn't own this token.",
               checking: "Checking access…",
               failed: "Couldn't check access",
             }[access]
