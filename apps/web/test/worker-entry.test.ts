@@ -179,3 +179,22 @@ it("checks beta Pack offers with the same stock and quote cache used at payment"
   }
   expect(seen.map((s) => s.by)).toEqual(["origin", "origin", "app"]);
 });
+
+it("serves the token pages at kasor.app as at the beta address", async () => {
+  const { f, seen } = front();
+  const upgraded = await serve(new Request("http://kasor.app/?token=abc"), f);
+  expect(upgraded.status).toBe(308);
+  expect(upgraded.headers.get("location")).toBe("https://kasor.app/?token=abc");
+  for (const path of ["/api/tokens/abc/packs", "/api/tokens/abc"]) {
+    await serve(new Request(`https://kasor.app${path}`), f);
+  }
+  expect(seen.map((s) => s.by)).toEqual(["origin", "app"]);
+});
+
+it("sends www.kasor.app to kasor.app, keeping the path and the query", async () => {
+  const { f, seen } = front();
+  const response = await serve(new Request("https://www.kasor.app/t/abc?pack=pokemon_25"), f);
+  expect(response.status).toBe(308);
+  expect(response.headers.get("location")).toBe("https://kasor.app/t/abc?pack=pokemon_25");
+  expect(seen).toEqual([]);
+});
