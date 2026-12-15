@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { TryRip } from "@/app/token-pack/preview/TryRip";
+import { tokenTickerRead } from "@/lib/data/tokenTicker";
 import type { Pack } from "@/lib/packs";
 import home from "./fixtures/home/packs.json";
+import { createRoot } from "./helpers/dataRoot";
 
 const config = vi.hoisted(() => ({ network: "devnet" }));
 vi.mock("@/lib/config", async (original) => ({
@@ -13,34 +14,74 @@ vi.mock("@/lib/config", async (original) => ({
     return config.network;
   },
 }));
+vi.mock("@/components/TickerRing", () => ({ TickerRing: () => null }));
 vi.mock("@/components/rip3d/Rip3D", () => ({
-  Rip3D: ({ sealImage, sealName }: { sealImage: string; sealName: string }) => (
-    <div data-name={sealName} data-stage={sealImage} />
+  Rip3D: (props: React.ComponentProps<typeof import("@/components/rip3d/Rip3D").Rip3D>) => (
+    <button
+      type="button"
+      data-name={props.sealName}
+      data-stage={props.sealImage}
+      data-phase={props.stage}
+      data-ready={!!props.getSlabRect() && !!props.card?.imageUrl}
+      data-details={JSON.stringify(props.card?.details)}
+      data-tape={props.getRibbon?.()?.text}
+      onClick={() => {
+        props.onHandOver();
+        props.onDone();
+      }}
+    />
   ),
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-it("shows only the real rip stage with the published pouch", async () => {
+it("passes the published pouch, three reveal details and a priced ribbon getter to the real rip stage", async () => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
+  root.client.setQueryData(tokenTickerRead("mint").queryKey, {
+    mint: "mint",
+    name: "Bonk",
+    symbol: "BONK",
+    priceUsd: 0.000019,
+  });
+  const loaded = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(300);
+  const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
   try {
     await act(async () =>
       root.render(
         <TryRip
           pack={home.packs[0] as Pack}
           seal={{ sealImage: "/published.webp", sealName: "Bonk" }}
-          color="#ffffff"
+          mint="mint"
         />,
       ),
     );
     await act(async () => container.querySelector("button")?.click());
     const stage = container.querySelector("dialog[open]");
+    const img = stage?.querySelector(".card-page-slab[data-card] img.slab");
+    expect(img).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    });
+    const scene = stage?.querySelector<HTMLButtonElement>("[data-stage]");
+    expect(scene?.dataset.phase).toBe("delivered");
+    expect(scene?.dataset.tape).toBe("BONK $0.000019");
+    expect(JSON.parse(scene?.dataset.details ?? "null")).toEqual([
+      { label: "Year", value: "1999" },
+      { label: "Condition", value: "BGS 7.5" },
+      { label: "Rarity", value: "Rare", tier: "rare" },
+    ]);
+    expect(scene?.dataset.ready).toBe("true");
     expect(stage?.querySelector("[data-stage]")?.getAttribute("data-stage")).toBe("/published.webp");
     expect(stage?.querySelector("[data-stage]")?.getAttribute("data-name")).toBe("Bonk");
     expect(stage?.textContent).toBe("");
+    await act(async () => scene?.click());
+    expect(container.querySelector("dialog[open]")).toBeNull();
+    expect(container.textContent).toBe("Try the rip");
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    loaded.mockRestore();
+    complete.mockRestore();
   }
 });
 it.each(["devnet", "mainnet"])("shows token links and ignores legacy controls on %s", async (network) => {

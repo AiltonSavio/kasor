@@ -67,6 +67,9 @@ export function phaseAt(msSinceRip: number | null, phases = PHASES): PhaseClock 
 
 export const HOLD_AT_MS = PHASES.find((p) => p.phase === "burst")!.startMs - 1;
 
+/** How long a torn Pack waits at the hold for the Card's art and facts once the Card's screen is ready. */
+export const ART_WAIT_MS = 4000;
+
 export const heldElapsed = (elapsedMs: number, cardReady: boolean): number =>
   cardReady ? elapsedMs : Math.min(elapsedMs, HOLD_AT_MS);
 

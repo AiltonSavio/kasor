@@ -31,7 +31,7 @@ function Dashboard() {
         edit.page)
       : undefined;
   return (
-    <main className="token-studio">
+    <main className="page token-studio">
       <SiteHeader />
       {edit?.access === "approved" && latest && params.get("edit") === edit.page.id ? (
         <Draft

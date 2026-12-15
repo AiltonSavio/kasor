@@ -108,14 +108,27 @@ try {
         '!/Destination mint|Unofficial community page|Sold by Kasor|%/.test(document.querySelector("dialog[open]").innerText)',
       ),
     );
-    if (width < 500) await js(`(${button("Open")}).focus()`);
+    await check('document.querySelector(".studio-rip .card-page-slab .slab")?.naturalWidth>0');
+    await check('(()=>{const box=document.querySelector(".studio-rip .slab").getBoundingClientRect();return box.width>0 && box.height>0 && box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight})()');
+    if (width < 500) {
+      await check(`!!(${button("Open")})`);
+      await js(`(${button("Open")}).focus()`);
+    } else {
+      await js(`(() => {
+        const stage = document.querySelector(".studio-rip .rip3d");
+        window.samplePhases = [];
+        new MutationObserver(() => window.samplePhases.push(stage.dataset.phase))
+          .observe(stage, { attributes: true, attributeFilter: ["data-phase"] });
+      })()`);
+    }
     for (const type of ["keyDown", "keyUp"])
       await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await check(
-      'document.body.innerText.includes("Charizard Holo Shadowless")&&document.body.innerText.includes("Try again")',
-    );
-    await click("Done");
+    await check('!document.querySelector("dialog[open]") && !!document.querySelector(".studio-grid") && !/No Card was purchased|Sample Reveal ·|Try again/.test(document.body.innerText)');
     await check(`document.activeElement===(${button("Try the rip")})`);
+    if (width > 500) {
+      const phases = await js("window.samplePhases");
+      for (const phase of ["burst", "details", "flip"]) assert(phases.includes(phase), phases.join(", "));
+    }
     assert.deepEqual(errors, []);
     console.log(width, "PASS device, live edit, unobstructed rip and no transactional requests");
     await close();

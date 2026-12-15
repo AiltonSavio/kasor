@@ -28,6 +28,8 @@ const REMOTE = "https://dq63y5568o1bp.cloudfront.net/kCmDgMM37Sy2GvEgwZUB-xTKigG
 function Dev() {
   if (process.env.NODE_ENV === "production") notFound();
   const q = useSearchParams();
+  // `?logoUrl=<address>` wears a remote logo, as a token's Pack does; `?landing=<ms>` has the Card's screen ready
+  // that long after the rip starts, before the Card that `?delay=<ms>` brings.
   // `?token=<mint>` prints that token's ribbon, as a rip from its page does; without it, Kasor's wordmark.
   const getRibbon = useRibbonForScene(q.get("token") ?? undefined);
   const Study = q.get("round") === "1" ? Archive : Cinema;
@@ -35,6 +37,7 @@ function Dev() {
   const [delay, setDelay] = useState(Number(q.get("delay")) || 0);
   const [run, setRun] = useState(0);
   const [card, setCard] = useState<RipCard | undefined>();
+  const [landed, setLanded] = useState(false);
   const [handedOver, setHandedOver] = useState(false);
   const [stage, setStage] = useState<PurchaseStage | undefined>();
   const [finished, setFinished] = useState(false);
@@ -96,6 +99,14 @@ function Dev() {
     return () => clearTimeout(t);
   }, [run, paid]);
 
+  const landing = q.get("landing");
+  useEffect(() => {
+    setLanded(false);
+    if (run === 0 || landing === null) return;
+    const t = setTimeout(() => setLanded(true), Number(landing));
+    return () => clearTimeout(t);
+  }, [run, landing]);
+
   useEffect(() => {
     if (run === 0) return;
     const details: RipCard["details"] =
@@ -132,8 +143,9 @@ function Dev() {
     price: price,
     accent: accent,
     card: card,
+    landingReady: landed,
     expectImage: imageUrl,
-    sealImage: q.get("logo") ? `/dev/token-logos/${q.get("logo")}.png` : undefined,
+    sealImage: q.get("logoUrl") ?? (q.get("logo") ? `/dev/token-logos/${q.get("logo")}.png` : undefined),
     sealName: q.get("logo") ?? undefined,
     stage: stage && card ? "delivered" : stage,
     walletName: q.get("wallet") ?? DEMO_WALLET_NAME,
