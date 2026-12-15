@@ -8,7 +8,7 @@ vi.mock("react-dom", async (original) => ({ ...(await original<typeof import("re
 
 import { Treasury } from "@/components/Treasury";
 import { VaultStage } from "@/components/VaultStage";
-import { SMALL_ART_TO, TREASURY_ART, vaultArt } from "@/lib/stageArt";
+import { CREATOR_SMALL_ART_TO, SMALL_ART_TO, TREASURY_ART, vaultArt } from "@/lib/stageArt";
 
 const root = join(__dirname, "..");
 const cssFiles = (dir: string): string[] =>
@@ -67,5 +67,9 @@ describe("stage art", () => {
       new RegExp(`@media \\(max-width: ${SMALL_ART_TO}px\\) \\{\\s*\\.stage-floor \\{[^}]*\\}`),
     )?.[0];
     expect(small).toContain("/vault/small/ground.webp");
+    const creator = sheets.find((s) => s.file.endsWith("creator-entry.css"))?.css ?? "";
+    const wide = creator.slice(creator.indexOf(`@media (min-width: ${CREATOR_SMALL_ART_TO + 1}px)`));
+    expect(creator.slice(0, creator.length - wide.length)).not.toContain('url("/vault/ground.webp")');
+    expect(wide).toContain('url("/vault/ground.webp")');
   });
 });
