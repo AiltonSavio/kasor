@@ -4,8 +4,8 @@ import type { ShelfTokens } from "./yoursShelves";
 
 export type EmptyCardsInvite = {
   heading: string;
-  /** `token` is set when the action leads back to the token she last ripped. */
-  action: { label: string; href: string; token?: string };
+  /** The words never name a token; the link leads back to the token she last ripped, when its Packs are known. */
+  action: { label: string; href: string };
 };
 
 /** What Your Cards says to a wallet that holds no Card. `origins` come newest first. */
@@ -21,7 +21,6 @@ export function emptyCardsInvite({
 }): EmptyCardsInvite {
   const heading = heldBefore > 0 ? "No Cards in the vault" : "Your first Card goes here";
   const last = origins?.find((o) => o.token !== null)?.token;
-  const name = last ? tokens[last]?.name : undefined;
-  if (!last || !name) return { heading, action: { label: "Open a Pack", href: HOME } };
-  return { heading, action: { label: `Packs for ${name}`, href: tokenPath(last), token: last } };
+  const known = last !== undefined && last !== null && tokens[last]?.name !== undefined;
+  return { heading, action: { label: "Open a Pack", href: known ? tokenPath(last) : HOME } };
 }

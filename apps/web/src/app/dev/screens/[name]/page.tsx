@@ -1503,23 +1503,25 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
       />
     );
   }
-  if (
-    name === "yours-token-none" ||
-    name === "owned-empty" ||
-    name === "owned-empty-sold" ||
-    name === "owned-empty-token"
-  ) {
-    // Ana holds no Card: never bought, three sold, and three sold after ripping Punch Packs.
+  if (name === "yours-token-none" || name === "owned-empty" || name === "owned-empty-sold") {
+    // Ana holds no Card: never bought, or three sold.
     const sold =
-      name === "owned-empty-sold" || name === "owned-empty-token"
-        ? ["Fox", "Whale", "Heron"].map((n, i) => ({
-            ...SOLD_FOX,
-            card: `Sold${n}${"1".repeat(36)}`.slice(0, 43),
-            at: i,
-          }))
+      name === "owned-empty-sold"
+        ? [
+            SOLD_FOX,
+            // The longest words a row holds: a full graded title, and a sale that names its price and its payout.
+            {
+              ...SOLD_FOX,
+              card: `SoldWhale${"1".repeat(34)}`,
+              name: "1999 #131 Dark Blastoise Holo 1st Edition Team Rocket PSA 9",
+              imageUrl: "/slab-whale.webp",
+              price: "1248360000",
+              refund: "1186940000",
+              at: 1,
+            },
+            { ...SOLD_FOX, card: `SoldHeron${"1".repeat(34)}`, name: "Moss Heron PSA 8", at: 2 },
+          ]
         : [];
-    const origins =
-      name === "owned-empty-token" ? [{ card: SOLD_FOX.card, session: "s", token: PUNCH, page: null }] : [];
     return (
       <div className="page">
         <SiteHeader />
@@ -1528,10 +1530,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             <h1 className="terms-title">Your Cards</h1>
             <SoldHistoryChip sold={sold} />
           </div>
-          <EmptyCards
-            invite={emptyCardsInvite({ heldBefore: sold.length, origins, tokens: TOKENS })}
-            tokens={TOKENS}
-          />
+          <EmptyCards invite={emptyCardsInvite({ heldBefore: sold.length, origins: [], tokens: {} })} />
         </main>
       </div>
     );

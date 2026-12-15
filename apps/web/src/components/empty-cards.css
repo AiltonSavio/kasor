@@ -19,31 +19,86 @@
 .sold-chip-list {
   margin: 0;
 }
+/* The sheet is one narrow column at every window width: the row keeps its phone layout, never the page's wide one. */
+.sold-chip-list .yours-row {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 14px;
+  padding: 14px 0;
+}
+.sold-chip-list .yours-row .yours-thumb {
+  grid-row: 1 / span 2;
+  width: 64px;
+}
+.sold-chip-list .yours-row .yours-text {
+  grid-column: 2 / -1;
+  grid-row: 1;
+}
+.sold-chip-list .yours-tag {
+  grid-column: 2;
+  grid-row: 2;
+}
+.sold-chip-list .yours-result {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+}
 
+/* The slab's room runs under the title row, as the Pack's spotlight does on a token's page. */
+.cards-screen:has(> .vault-empty) > :not(.vault-empty) {
+  position: relative;
+  z-index: 1;
+}
 .vault-empty {
   display: grid;
+  /* One column the page's width: the art may run past it to the window's edges without widening it. */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  gap: 20px;
   padding-bottom: 24px;
   text-align: center;
 }
-/* The art is its own dark room: the mask lets it fade into the page instead of ending at an edge. */
+/* The art is its own dark room: the mask fades its edges into the page instead of ending at one. */
 .vault-empty-stage {
-  width: min(100%, 520px);
-  height: clamp(210px, calc(var(--screen-h) - 372px), 470px);
-  margin-bottom: -8px;
+  max-width: calc(100% + var(--gutter) * 2);
+  height: clamp(210px, calc(var(--screen-h) - 330px), 424px);
+  aspect-ratio: 852 / 920;
   background: url("/vault/empty-slab.webp") center / cover no-repeat;
-  mask-image: radial-gradient(ellipse 56% 54% at 50% 50%, #000 42%, transparent 100%);
+  mask-image:
+    linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
+    linear-gradient(to bottom, transparent, #000 10%, #000 82%, transparent);
+  mask-composite: intersect;
+  pointer-events: none;
 }
 .vault-empty h2 {
-  margin: 0;
-  font: 400 clamp(28px, 7.6vw, 44px) / 1.08 var(--font-display);
+  position: relative;
+  margin: 4px 0 22px;
+  font: 400 clamp(32px, 9.4vw, 46px) / 1.08 var(--font-display);
   color: var(--ivory);
   text-wrap: balance;
 }
 .vault-empty > .btn {
   width: min(100%, 300px);
-  gap: 12px;
+  min-height: 56px;
+  font-size: 20px;
+}
+@media (min-width: 700px) {
+  .vault-empty-stage {
+    max-width: 100%;
+    height: clamp(300px, calc(var(--screen-h) - 386px), 514px);
+    aspect-ratio: 796 / 565;
+    margin-top: -96px;
+    background-image: url("/vault/empty-slab-wide.webp");
+    mask-image:
+      radial-gradient(ellipse 62% 78% at 50% 44%, #000 52%, transparent 100%),
+      linear-gradient(to bottom, #000 78%, transparent);
+  }
+  .vault-empty h2 {
+    margin-top: -6px;
+    margin-bottom: 30px;
+  }
+  .vault-empty > .btn {
+    width: 280px;
+  }
 }
 @media (max-width: 380px) {
   .sold-chip {
