@@ -1,10 +1,10 @@
-import { existsSync } from "node:fs";
+import { existsSync, renameSync, rmSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { RehearsedSwap } from "@/lib/checkout/session";
 import { rehearsedSwap, rehearses } from "@/lib/checkout/swapMode";
 import type { Network } from "@/lib/config";
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 export type Ending = "sold" | "kept" | "abandoned";
 
@@ -101,6 +101,16 @@ export type PublicSession = SessionBase & {
 /** One checkout session as stored. What the purchase did is not copied here: it is read from the purchase record. */
 export type StoredSession = AppSession | PublicSession;
 
+/** The Pack Fee in basis points when a pack was reserved from a published page, and the page's owner then. */
+export type OwnerFee = { packFeeBps: number; owner: string };
+/** One purchase a public session reserved, with the share recorded for it, if any. */
+export type BoundPurchase = {
+  session: PublicSession;
+  purchase: string;
+  boundAt: number;
+  fee: OwnerFee | null;
+};
+
 /** Version 2: the app's deposit token, the Pack Fee a rip was recorded at, and the swap into the deposit token. */
 const TO_V2 = `
 ALTER TABLE sessions ADD COLUMN deposit_token TEXT;
@@ -113,7 +123,7 @@ CREATE UNIQUE INDEX one_session_per_swap ON sessions (swap_signature) WHERE swap
 `;
 
 /** Version 3 (ADR 0016): App and public sessions, fixed opening terms, a revision per write, one use per signature. */
-const V3_TABLE = (name: string) => `
+const SESSIONS_TABLE = (name: string, fee: string) => `
 CREATE TABLE ${name} (
   id TEXT PRIMARY KEY,
   network TEXT NOT NULL,
@@ -153,31 +163,35 @@ CREATE TABLE ${name} (
   swap_unverified TEXT,
   secret_hash TEXT,
   usdc_kept_at INTEGER,
+  ${fee}
   CHECK ((kind = 'app') = (secret_hash IS NULL)),
   CHECK ((kind = 'app') = (app IS NOT NULL AND return_url IS NOT NULL AND source = 'app' AND wallet IS NULL)),
   CHECK (kind = 'app' OR (app IS NULL AND return_url IS NULL AND reference IS NULL AND claimed_at IS NULL
-    AND continued_in IS NULL AND pack_fee_bps IS NULL AND wallet IS NOT NULL AND source <> 'app')),
+    AND continued_in IS NULL AND wallet IS NOT NULL AND source <> 'app')),
   CHECK ((page_id IS NULL) = (page_revision IS NULL)),
   CHECK ((source IN ('page','button')) = (page_id IS NOT NULL))
 );
 `;
 
-const V3_REST = `
+/** Until version 5 a public session recorded no Pack Fee. */
+const V3_FEE = "CHECK (kind = 'app' OR pack_fee_bps IS NULL),";
+/**
+ * Version 5: a public session opened from a published page records the Pack Fee and the page's owner at the
+ * reservation, who is owed a share of it. A session with no page, and every App session, names no owner.
+ */
+const V5_FEE = `fee_owner TEXT,
+  CHECK (fee_owner IS NULL OR (kind = 'public' AND page_id IS NOT NULL)),
+  CHECK (kind = 'app' OR ((pack_fee_bps IS NULL) = (fee_owner IS NULL))),`;
+
+const SESSION_INDEXES = `
 CREATE UNIQUE INDEX one_session_per_purchase ON sessions (purchase_id) WHERE purchase_id IS NOT NULL;
 CREATE UNIQUE INDEX one_session_per_swap ON sessions (swap_signature) WHERE swap_signature IS NOT NULL;
 CREATE INDEX sessions_by_app ON sessions (app, created_at) WHERE kind = 'app';
 CREATE INDEX sessions_by_wallet ON sessions (wallet, created_at) WHERE kind = 'public';
-CREATE TABLE chain_signatures (
-  signature TEXT PRIMARY KEY,
-  session TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('sale','swap'))
-);
-CREATE TABLE session_purchases (
-  session TEXT NOT NULL,
-  purchase_id TEXT NOT NULL UNIQUE,
-  bound_at INTEGER NOT NULL,
-  PRIMARY KEY (session, purchase_id)
-);
+`;
+
+/** The triggers a rebuilt sessions table needs again: dropping the table drops them. */
+const SESSION_TRIGGERS = `
 CREATE TRIGGER purchase_bound AFTER UPDATE OF purchase_id ON sessions
 WHEN NEW.purchase_id IS NOT NULL AND NEW.purchase_id IS NOT OLD.purchase_id
 BEGIN INSERT INTO session_purchases (session, purchase_id, bound_at) VALUES (NEW.id, NEW.purchase_id, NEW.updated_at); END;
@@ -192,21 +206,78 @@ BEGIN SELECT RAISE(ABORT, 'a checkout session keeps what it was opened with'); E
 CREATE TRIGGER sale_signature_once AFTER UPDATE OF sale_signature ON sessions
 WHEN NEW.sale_signature IS NOT NULL AND NEW.sale_signature IS NOT OLD.sale_signature
 BEGIN INSERT INTO chain_signatures (signature, session, role) VALUES (NEW.sale_signature, NEW.id, 'sale'); END;
+`;
+
+const V3_SWAP_ONCE = `
 CREATE TRIGGER swap_signature_once AFTER UPDATE OF swap_signature ON sessions
 WHEN NEW.swap_signature IS NOT NULL AND NEW.swap_signature IS NOT OLD.swap_signature
 BEGIN INSERT INTO chain_signatures (signature, session, role) VALUES (NEW.swap_signature, NEW.id, 'swap'); END;
 `;
 
+const V3_REST = `
+${SESSION_INDEXES}
+CREATE TABLE chain_signatures (
+  signature TEXT PRIMARY KEY,
+  session TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('sale','swap'))
+);
+CREATE TABLE session_purchases (
+  session TEXT NOT NULL,
+  purchase_id TEXT NOT NULL UNIQUE,
+  bound_at INTEGER NOT NULL,
+  PRIMARY KEY (session, purchase_id)
+);
+${SESSION_TRIGGERS}
+${V3_SWAP_ONCE}`;
+
 /**
  * Version 4: one transaction may be both a session's sale and its swap (a sale built with its swap behind it). The
  * sale's row of `chain_signatures` already keeps every other session from using it, so the swap adds none.
  */
-const TO_V4 = `
-DROP TRIGGER swap_signature_once;
+const V4_SWAP_ONCE = `
 CREATE TRIGGER swap_signature_once AFTER UPDATE OF swap_signature ON sessions
 WHEN NEW.swap_signature IS NOT NULL AND NEW.swap_signature IS NOT OLD.swap_signature
   AND NEW.swap_signature IS NOT NEW.sale_signature
 BEGIN INSERT INTO chain_signatures (signature, session, role) VALUES (NEW.swap_signature, NEW.id, 'swap'); END;
+`;
+
+const TO_V4 = `
+DROP TRIGGER swap_signature_once;
+${V4_SWAP_ONCE}
+`;
+
+const V4_COLUMNS =
+  "id, network, kind, app, reference, return_url, wallet, source, page_id, page_revision, packs, always_sell, " +
+  "deposit_token, created_at, updated_at, revision, purchase_id, pack_fee_bps, ended, ended_at, sale_signature, " +
+  "sale_amount, sale_slot, pending_sale, pending_sale_valid_until, continued_in, claimed_at, swap_signature, " +
+  "swap_mint, swap_amount, swap_decimals, swap_issued, pending_swap, pending_swap_valid_until, pending_swap_bytes, " +
+  "swap_unverified, secret_hash, usdc_kept_at";
+
+/**
+ * Version 5 keeps the fee with each reserved purchase, not only with the session: a session may hold a second purchase
+ * after its first expired, and the first may still be paid late, to the owner it was reserved under.
+ */
+const V5_PURCHASES = `
+ALTER TABLE session_purchases ADD COLUMN pack_fee_bps INTEGER;
+ALTER TABLE session_purchases ADD COLUMN fee_owner TEXT;
+DROP TRIGGER purchase_bound;
+CREATE TRIGGER purchase_bound AFTER UPDATE OF purchase_id ON sessions
+WHEN NEW.purchase_id IS NOT NULL AND NEW.purchase_id IS NOT OLD.purchase_id
+BEGIN INSERT INTO session_purchases (session, purchase_id, bound_at, pack_fee_bps, fee_owner)
+  VALUES (NEW.id, NEW.purchase_id, NEW.updated_at, NEW.pack_fee_bps, NEW.fee_owner); END;
+CREATE INDEX purchases_by_fee_owner ON session_purchases (fee_owner) WHERE fee_owner IS NOT NULL;
+`;
+
+/** Version 5 rebuilds the sessions table, as SQLite cannot change a CHECK; every row is copied as it stands. */
+const TO_V5 = `
+${SESSIONS_TABLE("sessions_v5", V5_FEE)}
+INSERT INTO sessions_v5 (${V4_COLUMNS}) SELECT ${V4_COLUMNS} FROM sessions ORDER BY rowid;
+DROP TABLE sessions;
+ALTER TABLE sessions_v5 RENAME TO sessions;
+${SESSION_INDEXES}
+${SESSION_TRIGGERS}
+${V4_SWAP_ONCE}
+${V5_PURCHASES}
 `;
 
 const V2_COLUMNS =
@@ -215,7 +286,7 @@ const V2_COLUMNS =
   "swap_mint, swap_amount, swap_decimals";
 
 const TO_V3 = `
-${V3_TABLE("sessions_v3")}
+${SESSIONS_TABLE("sessions_v3", V3_FEE)}
 INSERT INTO sessions_v3 (${V2_COLUMNS}, kind, source)
   SELECT ${V2_COLUMNS}, 'app', 'app' FROM sessions;
 DROP TABLE sessions;
@@ -340,6 +411,15 @@ function toSession(r: Row): StoredSession {
   };
 }
 
+/** A whole copy or none: written beside its name and renamed, so a copy cut short is never taken for the way back. */
+function backUp(db: DatabaseSync, backup: string): void {
+  if (existsSync(backup)) return;
+  const partial = `${backup}.partial`;
+  rmSync(partial, { force: true });
+  db.prepare("VACUUM INTO ?").run(partial);
+  renameSync(partial, backup);
+}
+
 /** Moves a version-2 file to version 3 in one transaction, after a copy to roll back to; refuses a signature used twice. */
 function migrateToV3(db: DatabaseSync, file: string): void {
   const twice = db
@@ -352,8 +432,7 @@ function migrateToV3(db: DatabaseSync, file: string): void {
     throw new Error(
       `checkout file: transaction ${twice.signature} is one session's sale and another's swap; resolve it by hand before version 3`,
     );
-  const backup = `${file}.v2.bak`;
-  if (!existsSync(backup)) db.prepare("VACUUM INTO ?").run(backup);
+  backUp(db, `${file}.v2.bak`);
   db.exec(`PRAGMA foreign_keys = OFF; BEGIN; ${TO_V3} PRAGMA user_version = 3; COMMIT;`);
 }
 
@@ -362,9 +441,21 @@ function migrateToV3(db: DatabaseSync, file: string): void {
  * write: after it, a signed sale it lacks may still land, so a fault is fixed forward (ADR 0016).
  */
 function migrateToV4(db: DatabaseSync, file: string): void {
-  const backup = `${file}.v3.bak`;
-  if (!existsSync(backup)) db.prepare("VACUUM INTO ?").run(backup);
-  db.exec(`BEGIN; ${TO_V4} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
+  backUp(db, `${file}.v3.bak`);
+  db.exec(`BEGIN; ${TO_V4} PRAGMA user_version = 4; COMMIT;`);
+}
+
+/**
+ * Moves a version-4 file to version 5 in one transaction, after a copy, and only if the copied table holds exactly the
+ * rows it was built from. As for version 4, the copy is a way back only until the first write.
+ */
+function migrateToV5(db: DatabaseSync, file: string): void {
+  backUp(db, `${file}.v4.bak`);
+  const count = () => Number((db.prepare("SELECT count(*) AS n FROM sessions").get() as { n: bigint }).n);
+  const before = count();
+  db.exec(`BEGIN; ${TO_V5}`);
+  if (count() !== before) throw new Error("checkout file: version 5 did not keep every session");
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`);
 }
 
 export type CheckoutStore = ReturnType<typeof openCheckoutStore>;
@@ -387,7 +478,9 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   try {
     if (version === 0)
       db.exec(
-        `BEGIN; ${V3_TABLE("sessions")} ${V3_REST} ${TO_V4} PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`,
+        `BEGIN; ${SESSIONS_TABLE("sessions", V5_FEE)} ${V3_REST} ${TO_V4}
+         ${V5_PURCHASES}
+         PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT;`,
       );
     else if (version > SCHEMA_VERSION)
       throw new Error(`checkout file has schema ${version}, not ${SCHEMA_VERSION}`);
@@ -395,6 +488,7 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       if (version === 1) db.exec(`BEGIN; ${TO_V2} PRAGMA user_version = 2; COMMIT;`);
       if (version <= 2) migrateToV3(db, options.file);
       if (version <= 3) migrateToV4(db, options.file);
+      if (version <= 4) migrateToV5(db, options.file);
     }
   } catch (error) {
     if (db.isTransaction) db.exec("ROLLBACK");
@@ -410,6 +504,23 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
   };
   const list = (sql: string, ...values: SQLInputValue[]) =>
     (db.prepare(sql).all(...values) as Row[]).map(toSession);
+  const bound = (where: string, ...values: SQLInputValue[]): BoundPurchase[] =>
+    db
+      .prepare(
+        `SELECT s.*, p.purchase_id AS bound_purchase, p.bound_at AS bound_at, p.pack_fee_bps AS bound_bps,
+         p.fee_owner AS bound_owner FROM sessions s JOIN session_purchases p ON s.id = p.session
+         WHERE s.network = ? AND ${where}`,
+      )
+      .all(network, ...values)
+      .map((row) => ({
+        session: toSession(row as Row) as PublicSession,
+        purchase: String(row.bound_purchase),
+        boundAt: Number(row.bound_at),
+        fee:
+          row.bound_owner === null
+            ? null
+            : { packFeeBps: Number(row.bound_bps), owner: String(row.bound_owner) },
+      }));
   /**
    * One change, kept only if the session still has the revision it was read at and meets `when`: two requests that read
    * the same revision cannot both write. A write that breaks a uniqueness rule changes nothing and answers false.
@@ -443,16 +554,15 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
           AND p.bound_at>=? AND p.bound_at<?`)
         .all(network, start, end) as { mint: string; purchase: string }[];
     },
-    pagePurchases(page: string, start: number) {
-      const rows = db
-        .prepare(`SELECT s.*,p.purchase_id AS bound_purchase FROM sessions s
-      JOIN session_purchases p ON s.id=p.session
-      WHERE s.kind='public' AND s.network=? AND s.page_id=? AND p.bound_at>=?`)
-        .all(network, page, start);
-      return rows.map((row) => ({
-        session: toSession(row as Row) as PublicSession,
-        purchase: String(row.bound_purchase),
-      }));
+    pagePurchases(page: string, start: number): BoundPurchase[] {
+      return bound("s.kind='public' AND s.page_id=? AND p.bound_at>=?", page, start);
+    },
+    /** Every purchase reserved with a share for a page's owner, newest first; of one owner when named. */
+    ownerFees(owner?: string): BoundPurchase[] {
+      return bound(
+        `p.fee_owner IS NOT NULL ${owner ? "AND p.fee_owner = ?" : ""} ORDER BY p.bound_at DESC, p.rowid DESC`,
+        ...(owner ? [owner] : []),
+      );
     },
     open(
       s: Pick<AppSession, "id" | "app" | "reference" | "returnUrl" | "packs" | "alwaysSell" | "depositToken">,
@@ -545,11 +655,16 @@ export function openCheckoutStore(options: { file: string; network: Network }) {
       ) as PublicSession[];
     },
     /** Binds the purchase the pack route reserved, only if the session still holds the purchase it was read with. */
-    bind(s: StoredSession, purchaseId: string, packFeeBps: number | null, now: number): boolean {
+    bind(
+      s: StoredSession,
+      purchaseId: string,
+      fee: { packFeeBps: number; owner?: string } | null,
+      now: number,
+    ): boolean {
       return change(
         s,
-        "purchase_id = ?, pack_fee_bps = ?, updated_at = ?",
-        [purchaseId, packFeeBps, now],
+        "purchase_id = ?, pack_fee_bps = ?, fee_owner = ?, updated_at = ?",
+        [purchaseId, fee?.packFeeBps ?? null, fee?.owner ?? null, now],
         "ended IS NULL",
       );
     },

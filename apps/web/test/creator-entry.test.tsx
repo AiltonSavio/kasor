@@ -257,7 +257,7 @@ it("uses fixture token identities and real-shaped totals", async () => {
   expect(html).toContain("Your tokens");
   expect(html).toContain("Set up a token");
   expect(html).toContain("Bonk");
-  expect(html).toMatch(/Visits.*128<.*Buyers.*9<.*Packs sold.*14<.*Volume.*\$350.00</);
+  expect(html).toMatch(/Visits.*128<.*Buyers.*9<.*Packs sold.*14<.*Volume.*\$350.00<.*Earned.*\$3.50</);
   expect(html).toMatch(/pokemon-50.webp.*>BONK<.*pokemon-25.webp.*>FROG</);
   expect(html).toContain("Not published yet");
   const one = renderToStaticMarkup(<PagesFixture empty={false} one />);

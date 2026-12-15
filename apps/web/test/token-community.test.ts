@@ -97,6 +97,57 @@ it("counts each delivered Purchase by its reservation date and its verified conv
     0,
   );
 });
+it("shows the owner what the page earned: their share on Cards sold, not on Cards kept or owed to an earlier owner", async () => {
+  const { service, act, store, now, delivered } = fixture();
+  const { id } = await (await act({ action: "publish", draft })).json();
+  expect(service.ownerOf(id)).toBe(address(ben));
+  for (const [purchase, owner] of [
+    ["mine", address(ben)],
+    ["theirs", address(ana)],
+    ["unpaid", address(ben)],
+    ["kept", address(ben)],
+    ["held", address(ben)],
+  ]) {
+    const s = store.openPublic(
+      {
+        id: purchase,
+        wallet: address(ana),
+        destination: draft.mint,
+        packs: draft.packs,
+        secretHash: "hash",
+        source: "page",
+        page: { id, revision: 1 },
+      },
+      now,
+    );
+    store.bind(s, purchase, { packFeeBps: 200, owner }, now);
+  }
+  for (const purchase of ["mine", "theirs", "kept", "held"]) delivered.add(purchase);
+  const session = (id: string) => {
+    const s = store.get(id);
+    if (!s) throw new Error("Session missing");
+    return s;
+  };
+  for (const purchase of ["mine", "theirs", "unpaid"])
+    store.end(session(purchase), "sold", now, { signature: `sale-${purchase}`, amount: 21000000n, slot: 5n });
+  store.end(session("kept"), "kept", now);
+  const { rows } = await (await act({ action: "report", id, from: "2026-12-12", to: "2026-12-12" })).json();
+  expect(rows.map((r: { earned: string }) => r.earned)).toEqual(["250000", "250000", "0"]);
+  expect(rows[0]).toMatchObject({ packs: 4, volume: "100000000" });
+  const open = await (
+    await service.handle(new Request(`https://kasor.test/api/checkout/pages?publishedBy=${address(ben)}`))
+  ).json();
+  expect(open.pages[0].stats).toEqual({
+    visits: 0,
+    packs: 4,
+    buyers: 1,
+    volume: "100000000",
+    earned: "250000",
+  });
+  expect((await act({ action: "report", id, from: "2026-12-12", to: "2026-12-12" }, ana)).status).toBe(403);
+  await act({ action: "unpublish", id, revision: 1 });
+  expect(service.ownerOf(id)).toBeUndefined();
+});
 it("only the buying wallet can resume a public session on another device", async () => {
   const { act, store, now } = fixture();
   const id = "d".repeat(32);
@@ -522,7 +573,7 @@ it("keeps saved artwork through editing and publishing, including the social pre
   expect((await social.json()).socialArt).toMatch(/^data:image\/png;base64,iVBOR/);
 });
 
-it("lists only live snapshots and the four public totals by wallet without signing", async () => {
+it("lists only live snapshots and the five public totals by wallet without signing", async () => {
   const { service, act, post } = fixture();
   const { id, revision } = await (await act({ action: "publish", draft })).json();
   await post({ visit: id, source: "page" });
@@ -542,7 +593,7 @@ it("lists only live snapshots and the four public totals by wallet without signi
     live: true,
     published: { id, revision, draft: { title: draft.title } },
   });
-  expect(result.pages[0].stats).toEqual({ visits: 1, packs: 0, buyers: 0, volume: "0" });
+  expect(result.pages[0].stats).toEqual({ visits: 1, packs: 0, buyers: 0, volume: "0", earned: "0" });
   expect(JSON.stringify(result)).not.toMatch(/Secret edit|Private draft|owned/);
   await act({ action: "unpublish", id, revision: edit.revision });
   expect(await (await read(address(ben))).json()).toEqual({ pages: [] });

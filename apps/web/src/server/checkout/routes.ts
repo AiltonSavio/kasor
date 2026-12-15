@@ -22,7 +22,7 @@ import { createLimiter, limitMessage } from "@/server/limiter";
 import type { Hold } from "@/server/purchases/store";
 import { visitorAddress } from "@/server/visitor";
 import { type CheckoutApp, keyMatches, returnAllowed } from "./apps";
-import { feeOf, PACK_FEE_BPS } from "./fees";
+import { feeOf, PACK_FEE_BPS, PAGE_OWNER_SHARE_BPS } from "./fees";
 import { CHECKOUT_OFF, type Refusal, refusal } from "./refusal";
 import { messageHashOf, signedByWallet } from "./signed";
 import type { AppSession, CheckoutStore, Pending, PublicSession, StoredSession } from "./store";
@@ -37,6 +37,8 @@ export type CheckoutPurchase = {
   payment: "unsigned" | "accepted" | "paid" | "failed" | "expired";
   /** The Card has reached its owner. A candidate alone never counts toward discovery. */
   delivered?: boolean;
+  /** When the pack was reserved. */
+  createdAt?: number;
   /** The reservation's hold; a pack never paid for whose hold is gone can be replaced. */
   hold?: Hold;
   signature: string | null;
@@ -85,6 +87,19 @@ export type RipRecord = {
   state: SessionState;
 };
 
+/**
+ * One pack reserved from a published token page whose Card was sold through the checkout, as the fee record lists it
+ * for the page's owner: the same packs, by the same date, as the owner's own report counts.
+ */
+export type OwnerRipRecord = Omit<RipRecord, "app" | "reference"> & {
+  owner: string;
+  page: string;
+  source: "page" | "button";
+  purchase: string;
+  reservedAt: number;
+  saleSignature: string;
+};
+
 export type CheckoutDeps = {
   network: Network;
   apps: () => CheckoutApp[];
@@ -111,7 +126,7 @@ export type CheckoutDeps = {
   packsOnSale?: () => Promise<string[]>;
   pagesUnavailable?: boolean;
   customized?: (mint: string) => boolean;
-  published?: (id: string) => { mint: string; revision: number; packs: string[] } | undefined;
+  published?: (id: string) => { mint: string; revision: number; packs: string[]; owner: string } | undefined;
   /** Swaps of a sale into its destination, where they run (mainnet): elsewhere a sold public checkout is finished. */
   swaps?: CheckoutSwaps;
   /** Where a signed transaction stands, read through the SDK's attempt rule; swaps need it. */
@@ -1272,6 +1287,41 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     return rows;
   }
 
+  /**
+   * The packs reserved from published token pages whose Card was sold through the checkout, newest first: each with
+   * the share its page's owner is owed. Kasor is paid the second half of its Pack Fee only when a Card is sold back,
+   * and that half is the owner's: a Card kept, a payment still unproven or a pack refunded owes nothing.
+   */
+  async function ownerRecord(owner?: string): Promise<OwnerRipRecord[]> {
+    const rows: OwnerRipRecord[] = [];
+    for (const { session: s, purchase: purchaseId, boundAt, fee } of store.ownerFees(owner)) {
+      const purchase = await deps.purchaseOf(purchaseId);
+      if (purchase?.payment !== "paid" || !purchase.delivered || purchase.price === null) continue;
+      if (s.ended !== "sold" || !s.saleSignature || s.purchaseId !== purchaseId) continue;
+      if (!fee || !s.page || s.source === "direct") continue;
+      const { packFee, share } = feeOf(purchase.price, fee.packFeeBps, PAGE_OWNER_SHARE_BPS);
+      rows.push({
+        owner: fee.owner,
+        page: s.page.id,
+        source: s.source,
+        session: s.id,
+        purchase: purchaseId,
+        openedAt: s.createdAt,
+        reservedAt: purchase.createdAt ?? boundAt,
+        wallet: purchase.wallet,
+        pack: purchase.packType,
+        price: purchase.price.toString(),
+        paymentSignature: purchase.signature,
+        saleSignature: s.saleSignature,
+        packFeeBps: fee.packFeeBps,
+        packFee: packFee.toString(),
+        share: share.toString(),
+        state: stateOf(s, purchase),
+      });
+    }
+    return rows;
+  }
+
   async function rips(request: Request): Promise<Response> {
     const app = appOf(new URL(request.url).searchParams.get("app") ?? "");
     const key = bearer(request);
@@ -1379,7 +1429,11 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     if (!replaceable(held))
       return refusal(409, "SESSION_HOLDS_A_PACK", "This checkout holds a pack that may still be paid for.");
     if (!stillPublished(s)) return pageChanged;
-    if (store.bind(s, purchaseId, s.kind === "app" ? PACK_FEE_BPS : null, now())) return undefined;
+    // The owner is the page's at this reservation: a page unpublished or taken over later changes nothing recorded.
+    const owner = s.kind === "public" && s.page ? deps.published?.(s.page.id)?.owner : undefined;
+    const fee =
+      s.kind === "app" ? { packFeeBps: PACK_FEE_BPS } : owner ? { packFeeBps: PACK_FEE_BPS, owner } : null;
+    if (store.bind(s, purchaseId, fee, now())) return undefined;
     const current = store.get(id);
     if (current && current.revision !== s.revision && current.purchaseId !== purchaseId)
       return bindPurchase(id, purchaseId, created, packType);
@@ -1392,6 +1446,7 @@ export function createCheckoutRoutes(deps: CheckoutDeps) {
     beforeReserve,
     bindPurchase,
     record,
+    ownerRecord,
     async handle(request: Request): Promise<Response> {
       const parts = new URL(request.url).pathname.split("/").filter(Boolean);
       if (request.method === "GET" && new URL(request.url).pathname === "/api/checkout/discovery") {

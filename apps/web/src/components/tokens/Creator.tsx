@@ -220,6 +220,7 @@ function TokenCard({
               ["Buyers", stats?.buyers ?? 0],
               ["Packs sold", stats?.packs ?? 0],
               ["Volume", formatCents(BigInt(stats?.volume ?? 0))],
+              ["Earned", formatCents(BigInt(stats?.earned ?? 0))],
             ].map(([title, value]) => (
               <div key={title}>
                 <dt>{title}</dt>

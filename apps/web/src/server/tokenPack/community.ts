@@ -66,7 +66,7 @@ export function openCommunity(deps: Deps) {
     }
   }
   const totals = (row: Page) =>
-    report(deps.store, row.id, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
+    report(deps.store, row.id, row.owner, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
       Number(
         db.prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?").get(row.id, source)
           ?.count ?? 0,
@@ -89,7 +89,7 @@ export function openCommunity(deps: Deps) {
           const page = livePage(row);
           if (!page || disabled(row)) return [];
           if (page.draft.actions) page.draft.actions = actionsOff;
-          const { visits, buyers, packs, volume } = totals(row);
+          const { visits, buyers, packs, volume, earned } = totals(row);
           return [
             {
               id: page.id,
@@ -97,7 +97,7 @@ export function openCommunity(deps: Deps) {
               title: page.draft.title,
               live: true,
               published: page,
-              stats: { visits, buyers, packs, volume },
+              stats: { visits, buyers, packs, volume, earned },
             },
           ];
         });
@@ -304,6 +304,7 @@ export function openCommunity(deps: Deps) {
         const rows = report(
           deps.store,
           id,
+          old.owner,
           Date.parse(from),
           Date.parse(to) + 86400000,
           deps.delivered,
@@ -398,5 +399,10 @@ export function openCommunity(deps: Deps) {
       return invalid();
     }
   }
-  return { handle, published, current };
+  /** The wallet a published page belongs to: the one owed a share of the Pack Fee on packs reserved from it. */
+  const ownerOf = (id: string) => {
+    const row = find(id);
+    return row && published(id) ? row.owner : undefined;
+  };
+  return { handle, published, current, ownerOf };
 }

@@ -1,10 +1,13 @@
 import type { Source, Totals } from "@/lib/tokenPack/community";
+import { feeOf, PAGE_OWNER_SHARE_BPS } from "../checkout/fees";
 import type { CheckoutStore } from "../checkout/store";
 
 export type Delivery = (id: string) => { price: bigint; createdAt: number } | undefined;
 export function report(
   store: CheckoutStore,
   id: string,
+  /** The page's owner: `earned` counts the shares owed to this wallet, on packs whose Card was sold. */
+  owner: string,
   start: number,
   end: number,
   delivered: Delivery,
@@ -26,9 +29,10 @@ export function report(
       decimals = 0,
       volume = 0n,
       sales = 0n,
+      earned = 0n,
       spent = 0n,
       units = 0n;
-    for (const { session: s, purchase, amount } of purchases) {
+    for (const { session: s, purchase, amount, fee } of purchases) {
       if (source !== "all" && s.source !== source) continue;
       volume += amount;
       packs++;
@@ -37,6 +41,7 @@ export function report(
       if (s.ended === "kept") keeps++;
       if (s.ended !== "sold" || !s.saleAmount) continue;
       sales += s.saleAmount;
+      if (fee?.owner === owner) earned += feeOf(amount, fee.packFeeBps, PAGE_OWNER_SHARE_BPS).share;
       if (!s.swap || s.swap.mint !== s.depositToken) continue;
       converted++;
       spent += s.saleAmount;
@@ -53,6 +58,7 @@ export function report(
       decimals,
       volume: String(volume),
       sales: String(sales),
+      earned: String(earned),
       spent: String(spent),
       units: String(units),
     };

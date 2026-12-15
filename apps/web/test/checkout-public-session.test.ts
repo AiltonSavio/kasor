@@ -637,7 +637,7 @@ describe("a Card remembers the token page it was bought through", () => {
     const page = "b".repeat(32);
     routes = createCheckoutRoutes({
       ...depsOf(),
-      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"], owner: BEN }),
     });
     const { body } = await call("POST", "/api/checkout/sessions", {
       wallet: ANA,
@@ -728,7 +728,7 @@ describe("Ana's Cards remember the token page their Pack came from", () => {
     const page = "b".repeat(32);
     routes = createCheckoutRoutes({
       ...depsOf(),
-      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"] }),
+      published: () => ({ revision: 2, mint: FROG, packs: ["pokemon_25"], owner: BEN }),
     });
     const { body } = await call("POST", "/api/checkout/sessions", {
       wallet: ANA,
@@ -793,7 +793,8 @@ it("a button gets only the published Packs and cannot bind after unpublishing, w
   const page = "c".repeat(32);
   routes = createCheckoutRoutes({
     ...depsOf(),
-    published: (id) => (live && id === page ? { revision: 3, mint: FROG, packs: ["pokemon_25"] } : undefined),
+    published: (id) =>
+      live && id === page ? { revision: 3, mint: FROG, packs: ["pokemon_25"], owner: BEN } : undefined,
   });
   const launch = () =>
     call("POST", "/api/checkout/sessions", { wallet: ANA, page, source: "button", revision: 3 });
@@ -868,7 +869,7 @@ it("a reserved payment finishes through reset and the same receipt survives Keep
   const page = "a".repeat(32);
   routes = createCheckoutRoutes({
     ...depsOf(),
-    published: () => (live ? { revision: 4, mint: FROG, packs: ["pokemon_25"] } : undefined),
+    published: () => (live ? { revision: 4, mint: FROG, packs: ["pokemon_25"], owner: BEN } : undefined),
   });
   const { body } = await call("POST", "/api/checkout/sessions", {
     wallet: ANA,
@@ -899,8 +900,9 @@ it("recovers a paid button Purchase after a signed edit and reset, crediting onl
     customized: (mint) => !!creator.service.current(mint),
     published: (id) => {
       const current = creator.service.published(id);
-      if (current)
-        return { revision: current.revision, mint: current.draft.mint, packs: current.draft.packs };
+      const owner = creator.service.ownerOf(id);
+      if (current && owner)
+        return { revision: current.revision, mint: current.draft.mint, packs: current.draft.packs, owner };
     },
   });
   const open = () => call("POST", "/api/checkout/sessions", { wallet, page, source: "button", revision: 1 });

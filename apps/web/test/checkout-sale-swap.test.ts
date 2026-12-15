@@ -25,6 +25,7 @@ import {
 } from "@/server/checkout/routes";
 import { openCheckoutStore } from "@/server/checkout/store";
 import type { SwapAttempt } from "@/server/checkout/swapAttempt";
+import { V3 } from "./helpers/checkoutV4";
 import { MEMO, newPlayer, signAs } from "./support/packs";
 
 // Ana pulled a Pikachu from a FROG Pack. One approval sells it to Collector Crypt for 31 USDC and swaps that into
@@ -497,13 +498,8 @@ describe("the two-approval sale still runs beside it", () => {
 describe("a version 3 checkout file", () => {
   it("moves to version 4 in place, after a copy, and then takes one signature as sale and swap", async () => {
     const file = join(dir, "v3.sqlite");
-    openCheckoutStore({ file, network: "devnet" }).close();
     const db = new DatabaseSync(file);
-    db.exec(`DROP TRIGGER swap_signature_once;
-      CREATE TRIGGER swap_signature_once AFTER UPDATE OF swap_signature ON sessions
-      WHEN NEW.swap_signature IS NOT NULL AND NEW.swap_signature IS NOT OLD.swap_signature
-      BEGIN INSERT INTO chain_signatures (signature, session, role) VALUES (NEW.swap_signature, NEW.id, 'swap'); END;
-      PRAGMA user_version = 3;`);
+    db.exec(`BEGIN; ${V3} PRAGMA user_version = 3; COMMIT;`);
     db.close();
     routes = routesWith({ swaps: swaps(), file: "v3.sqlite" });
     expect(existsSync(`${file}.v3.bak`)).toBe(true);
@@ -512,7 +508,7 @@ describe("a version 3 checkout file", () => {
     landed(signature);
     expect(await read(id)).toMatchObject({ state: "sold", swap: { signature } });
     const after = new DatabaseSync(file);
-    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(after.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     expect(after.prepare("SELECT role FROM chain_signatures WHERE signature = ?").all(signature)).toEqual([
       { role: "sale" },
     ]);
@@ -520,11 +516,11 @@ describe("a version 3 checkout file", () => {
   });
 
   it("is refused by a file from a newer version", () => {
-    const file = join(dir, "v5.sqlite");
+    const file = join(dir, "v6.sqlite");
     openCheckoutStore({ file, network: "devnet" }).close();
     const db = new DatabaseSync(file);
-    db.exec("PRAGMA user_version = 5;");
+    db.exec("PRAGMA user_version = 6;");
     db.close();
-    expect(() => openCheckoutStore({ file, network: "devnet" })).toThrow("schema 5, not 4");
+    expect(() => openCheckoutStore({ file, network: "devnet" })).toThrow("schema 6, not 5");
   });
 });

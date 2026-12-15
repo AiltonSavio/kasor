@@ -16,7 +16,8 @@ Ben's community page (ticket 194) and its button (ticket 196) open the same sess
 |---|---|---|
 | `kind` | `app` | `public` |
 | `app`, `return_url` | set | NULL |
-| `reference`, `claimed_at`, `continued_in`, `pack_fee_bps` | as today | always NULL |
+| `reference`, `claimed_at`, `continued_in` | as today | always NULL |
+| `pack_fee_bps` | as today | NULL until version 5 (ADR 0018): set with `fee_owner` on a pack reserved from a page |
 | `wallet` | NULL (learnt from the Purchase) | set at open |
 | `source` | `app` | `direct`, `page` or `button` |
 | `page_id`, `page_revision` | NULL | set exactly for `page` and `button` |
