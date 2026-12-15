@@ -64,7 +64,24 @@ describe("CreatorEntryView", () => {
     expect(markup).not.toContain("Preview Pack");
   });
 
-  it("shows the first by liquidity token on the stage before a pick, then moves to the selection", () => {
+  it("shows the pouch before anything is pasted", () => {
+    const markup = text({ state: "none" });
+    expect(markup).not.toContain("Packs, name, intro, links");
+    expect(
+      renderToStaticMarkup(
+        <CreatorEntryView
+          ready
+          text=""
+          onText={() => {}}
+          lookup={{ state: "none" }}
+          invalid={false}
+          onPreview={() => {}}
+        />,
+      ),
+    ).toMatch(/class="creator-stage"[\s\S]*<img[^>]*src="\/packs\/token\/mixed-5000\.webp"[\s\S]*>KASOR</);
+  });
+
+  it("keeps liquidity order and switches from Kasor to the picked token", () => {
     const tokens = [
       { mint: BONK, name: "Bonk", symbol: "bonk", valueUsd: 10, value: "$10", image: "/bonk.png" },
       { mint: "mint2", name: "Frog", symbol: "frog", valueUsd: 55, value: "$55", image: "/frog.png" },
@@ -83,13 +100,14 @@ describe("CreatorEntryView", () => {
         />,
       );
     const first = show();
-    expect(first).toContain('data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"');
+    expect(first).toContain("mixed-5000.webp");
+    expect(first).toContain(">KASOR<");
     expect(first.indexOf("$10")).toBeLessThan(first.indexOf("$55"));
     expect(first).toContain("CoinGecko API");
     expect(first).toContain("Search or paste a mint or link");
     expect(first.match(/<input /g)).toHaveLength(1);
-    expect(first).toContain('aria-pressed="true"');
-    expect(first.indexOf('aria-pressed="true"')).toBeLessThan(first.indexOf("$55"));
+    expect(first).not.toContain('aria-pressed="true"');
+    expect(show(BONK).indexOf('aria-pressed="true"')).toBeLessThan(show(BONK).indexOf("$55"));
     expect(first.indexOf('name="mint"')).toBeLessThan(first.indexOf("creator-list"));
     expect(first).not.toContain("wallet signature");
     expect(show(BONK)).toContain("✓");
@@ -116,7 +134,8 @@ describe("CreatorEntryView", () => {
       );
       expect(page).toContain(copy);
       expect(page).toContain("Search or paste a mint or link");
-      expect(page).not.toContain("pack-face");
+      expect(page).toContain("mixed-5000.webp");
+      expect(page).toContain(">KASOR<");
     }
   });
 
@@ -191,7 +210,9 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
   for (const [name, waitFor] of Object.entries({
     "creator-tokens": ".creator-list button:nth-child(3)",
     "creator-denied": ".mint-line button[type=submit]:disabled",
-    "your-pages": ".my-pages .page-stats",
+    "your-pages": ".token-card:nth-child(2) .pack-face",
+    "your-pages-one": ".token-card:only-child .pack-face",
+    "your-pages-empty": ".tokens-empty .btn",
     "studio-sheet":
       '.studio-drawer[data-expanded="true"] + .studio-display .studio-device[data-ready] iframe',
   })) {
@@ -204,7 +225,13 @@ it("uses fixture token identities and real-shaped totals", async () => {
   expect(html).toContain("Your tokens");
   expect(html).toContain("Set up a token");
   expect(html).toContain("Bonk");
-  expect(html).toMatch(/128 visits.*9 buyers.*14 Packs.*\$350.00 volume/);
+  expect(html).toMatch(/Visits.*128<.*Buyers.*9<.*Packs sold.*14<.*Volume.*\$350.00</);
+  expect(html).toMatch(/pokemon-50.webp.*>BONK<.*pokemon-25.webp.*>FROG</);
+  expect(html).toContain("Not published yet");
+  const one = renderToStaticMarkup(<PagesFixture empty={false} one />);
+  expect(one.match(/class="token-card"/g)).toHaveLength(1);
+  expect(one).toContain("pokemon-50.webp");
+  expect(one).not.toContain("Moonfrog");
   const entry = renderToStaticMarkup(<EntryFixture name="creator-tokens" />);
   expect(
     entry

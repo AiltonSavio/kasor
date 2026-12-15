@@ -8,7 +8,7 @@ export const POUCH = {
   crimp: 0.058,
 } as const;
 
-export const PACK_FOIL = { left: 68 / 600, right: 530 / 600 } as const;
+export const PACK_FOIL = { left: 3 / 600, right: 597 / 600 } as const;
 
 export const TEAR_Y = (POUCH.tearV - 0.5) * POUCH.height;
 

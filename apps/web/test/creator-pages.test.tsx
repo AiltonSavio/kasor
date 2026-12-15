@@ -18,6 +18,8 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   expect(show()).not.toMatch(/Load my tokens|Refresh saved pages|Sign to load/);
   expect(show()).toContain("Set up a token");
   expect(show()).toContain("No tokens set up with this wallet");
+  expect(show()).toMatch(/class="tokens-empty".*class="[^"]*primary[^"]*".*Set up a token/);
+  expect(show().match(/Set up a token/g)).toHaveLength(1);
   client.setQueryData(pageListKey("ben"), {
     pages: [
       {
@@ -33,7 +35,10 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   const html = show();
   expect(html).toContain("Your tokens");
   expect(html).not.toContain("Old title");
-  expect(html).toMatch(/15 visits.*7 buyers.*12 Packs.*\$25.*volume/);
+  expect(html).toMatch(/Visits.*15<.*Buyers.*7<.*Packs sold.*12<.*Volume.*\$25.00</);
+  expect(html.match(/class="page-stats"/g)).toHaveLength(1);
+  expect(html).toContain("Not published yet");
+  expect(html.indexOf("Set up a token")).toBeLessThan(html.indexOf("Published"));
   expect(html).toContain('href="/?token=mint"');
   expect(html).not.toContain('href="/?token=frog"');
   expect(html.match(/>Edit</g)).toHaveLength(2);

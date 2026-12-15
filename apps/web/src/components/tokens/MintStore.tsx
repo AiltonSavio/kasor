@@ -44,7 +44,6 @@ import "./mint-store.css";
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
-  const seal = tokenSeal(read.data?.image);
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
   // A creator's saved colour wins; it is known with the design, so only a page without one waits on its logo.
@@ -101,8 +100,7 @@ export function MintStore({ mint }: { mint: string }) {
             <Shelf
               key={`${page?.id}.${page?.revision}`}
               page={page}
-              sealPath={seal.path}
-              sealImage={seal.image}
+              seal={tokenSeal(read.data.image, read.data.symbol, page?.draft)}
               packs={packs}
               mint={mint}
             />
@@ -295,15 +293,13 @@ function TokenUnavailable({
 function Shelf({
   mint,
   packs,
-  sealPath,
-  sealImage,
+  seal,
   page,
 }: {
   page?: Published;
   mint: string;
   packs: Pack[];
-  sealPath: string;
-  sealImage?: string;
+  seal: ReturnType<typeof tokenSeal>;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -326,10 +322,7 @@ function Shelf({
         router.push(cardCheckoutPath(card, id));
       },
       from: pressedPack,
-      art: {
-        sealPath: sealPath,
-        sealImage: sealImage,
-      },
+      art: seal,
     },
   });
   /** The shelf's address; its checkout rides along, so a reload resumes it. */
@@ -388,13 +381,7 @@ function Shelf({
         art={
           <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
             <div className="pack-page-art">
-              <PackArt
-                pack={pack}
-                sealPath={sealPath}
-                sealImage={sealImage}
-                priority="high"
-                accent={accentFor(pack.price)}
-              />
+              <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
             </div>
           </VaultStage>
         }
@@ -410,8 +397,7 @@ function Shelf({
   return (
     <TokenShelf
       shelf={shelf}
-      sealPath={sealPath}
-      sealImage={sealImage}
+      seal={seal}
       choose={choose}
       open={open}
       onOpen={(code) => router.push(open(code))}
@@ -435,7 +421,7 @@ function useShelf(packs: Pack[], selected?: string, details = false) {
 
 export function StudioPage({ token, page, packs }: { token: TokenNames; page: Published; packs: Pack[] }) {
   const accent = pageAccent(page.draft.color);
-  const seal = tokenSeal(token.image);
+  const seal = tokenSeal(token.image, token.symbol, page.draft);
   const shelf = useShelf(packs);
   const { pack } = shelf;
   return (
@@ -445,8 +431,7 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
         <TokenShelf
           shelf={shelf}
           choose={() => {}}
-          sealPath={seal.path}
-          sealImage={seal.image}
+          seal={seal}
           open={() => mintPath(token.mint)}
           onOpen={() => {}}
           rip={
@@ -465,8 +450,7 @@ export function StudioPage({ token, page, packs }: { token: TokenNames; page: Pu
 function TokenShelf({
   shelf,
   choose,
-  sealPath,
-  sealImage,
+  seal,
   open,
   rip,
   sheet,
@@ -474,8 +458,7 @@ function TokenShelf({
 }: {
   shelf: ReturnType<typeof useShelf>;
   choose: (code?: string) => void;
-  sealPath: string;
-  sealImage?: string;
+  seal: ReturnType<typeof tokenSeal>;
   open: (code: string) => string;
   rip: ReactNode;
   sheet?: ReactNode;
@@ -507,8 +490,7 @@ function TokenShelf({
       {pack ? (
         <>
           <PackCarousel
-            sealPath={sealPath}
-            sealImage={sealImage}
+            {...seal}
             key={shown.map((p) => p.code).join(",")}
             packs={shown}
             index={index}
@@ -535,8 +517,7 @@ function TokenShelf({
           catalogue={packs}
           chip={chip}
           price={price}
-          sealPath={sealPath}
-          sealImage={sealImage}
+          {...seal}
           onFilter={(to) => {
             setChip(to.chip);
             setPrice(to.price);

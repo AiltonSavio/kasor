@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl, tokenLogoImage } from "@/lib/packFace";
 import type { TierKey } from "@/lib/packs";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
@@ -72,9 +71,8 @@ export type FrameStats = { frameMs: number[]; sceneMs: number[]; samples?: Frame
 export type Rip3DProps = {
   sealPath?: string;
   sealImage?: string;
-  pouchArt?: string;
+  sealName?: string;
   price: number;
-  name?: string;
   category?: string;
   accent: string;
   card: RipCard | undefined;
@@ -130,7 +128,7 @@ export function Rip3D(p: Rip3DProps) {
   const opened = tornForMs !== null;
   const shown = useRef(false);
   const [skipped, setSkipped] = useState(false);
-  const art = p.pouchArt ?? packArtFor(p);
+  const { price, category, sealImage, sealName, sealPath } = p;
   const cardReady = Boolean(p.card || p.landingReady);
   const paying = !tearableStage(p.stage);
   const waitingForCard = opened || (mode === "fade" && !still && !paying);
@@ -238,11 +236,9 @@ export function Rip3D(p: Rip3DProps) {
         mod = await preloadRip3D();
         if (cancelled) return;
         step("code");
-        const logo = latest.current.sealImage;
-        // The token's logo for the Card's back loads beside the Pack's face, so the scene waits no longer.
         const [face, backLogo] = await Promise.all([
-          packFaceUrl(art, latest.current.price, latest.current.category, latest.current.sealPath, logo),
-          logo ? tokenLogoImage(logo) : undefined,
+          packFaceUrl({ price, category, sealPath, sealImage, sealName }),
+          sealImage ? tokenLogoImage(sealImage) : undefined,
         ]);
         if (cancelled) return;
         step("pack face");
@@ -522,7 +518,7 @@ export function Rip3D(p: Rip3DProps) {
       renderer?.dispose();
       renderer?.forceContextLoss();
     };
-  }, [mode, art, handOver, done, blurStage, skip]);
+  }, [mode, price, category, sealImage, sealName, sealPath, handOver, done, blurStage, skip]);
 
   const view = { width: vw, height: vh };
   const place = still ? stillPlace(view) : packPlace(view);
@@ -623,7 +619,7 @@ export function Rip3D(p: Rip3DProps) {
             <PackFace
               sealPath={p.sealPath}
               sealImage={p.sealImage}
-              src={art}
+              sealName={p.sealName}
               price={p.price}
               category={p.category}
             />
@@ -640,7 +636,7 @@ export function Rip3D(p: Rip3DProps) {
             className={cardReady && mode === "fade" && (!still || opened) ? "rip3d-flat out" : "rip3d-flat"}
             sealPath={p.sealPath}
             sealImage={p.sealImage}
-            src={art}
+            sealName={p.sealName}
             price={p.price}
             category={p.category}
           />

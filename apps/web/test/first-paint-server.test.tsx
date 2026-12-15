@@ -116,6 +116,10 @@ describe("the standalone carousel fixture's first HTML", () => {
     host = parse(html);
     expect(title(host)).toBe(all[0]?.name);
     expect(host.querySelector(".sk-packs")).toBeNull();
+    expect(host.querySelector(".selected .pack-face > img")?.getAttribute("src")).toMatch(
+      /^\/packs\/token\//,
+    );
+    expect(host.querySelector(".selected .pack-face text")?.textContent).toBe("KASOR");
     const s = slots(host);
     const chosen = s.filter((x) => x.selected);
     expect(chosen).toEqual([{ at: 0, scale: 1, z: 100, shown: true, selected: true }]);

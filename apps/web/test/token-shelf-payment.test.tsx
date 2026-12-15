@@ -453,7 +453,7 @@ it("hands the shelf's seal to the opening and rechecks every pullable tier befor
   await mount();
   await wait(() => !!host.querySelector(".selected .pack-face svg path"));
   const sealPath = host.querySelector(".selected .pack-face svg path")?.getAttribute("d");
-  expect(sealPath).toBeTruthy();
+  expect(sealPath).toBe(NEUTRAL_SEAL);
   await click("Rip · $");
   await wait(() => host.textContent.includes(CHANGED));
   expect(begin).toHaveBeenCalledWith(
@@ -463,7 +463,7 @@ it("hands the shelf's seal to the opening and rechecks every pullable tier befor
   expect(sign).not.toHaveBeenCalled();
 });
 
-it("hands the opening the same token seal on a creator's design", async () => {
+it("hands the opening the community name and neutral seal when neither creator nor token has a logo", async () => {
   balance = 32_000_000n;
   page = {
     id: "page",
@@ -488,6 +488,6 @@ it("hands the opening the same token seal on a creator's design", async () => {
   await wait(() => begin.mock.calls.length > 0);
   expect(begin).toHaveBeenCalledWith(
     expect.objectContaining({ code }),
-    expect.objectContaining({ sealImage: undefined, sealPath: NEUTRAL_SEAL }),
+    expect.objectContaining({ sealImage: undefined, sealPath: NEUTRAL_SEAL, sealName: "Solana Club" }),
   );
 });

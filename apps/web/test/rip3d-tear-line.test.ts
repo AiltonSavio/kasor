@@ -112,11 +112,8 @@ describe("the dotted line's reach", () => {
     timeout: 90_000,
   }, async () => {
     const dir = join(import.meta.dirname, "..", "public", "packs");
-    const files = [
-      "pack-25.webp",
-      "pack-5000.webp",
-      ...readdirSync(join(dir, "scene")).map((f) => join("scene", f)),
-    ];
+    const files = readdirSync(join(dir, "token")).map((f) => join("token", f));
+    expect(files).toHaveLength(108);
     for (const file of files) {
       const { data, info } = await sharp(join(dir, file))
         .ensureAlpha()

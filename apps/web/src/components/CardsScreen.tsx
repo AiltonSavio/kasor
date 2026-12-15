@@ -58,7 +58,7 @@ export function NoCards({ connect, sold = [] }: { connect?: () => void; sold?: r
       <>
         <section className="filter-empty" aria-live="polite">
           <h2>No Cards yet.</h2>
-          <PackFace src="/packs/pack-25.webp" price={25} sizes="84px" />
+          <PackFace price={25} sizes="84px" />
           <Button variant="primary" className="empty-cta" href={HOME}>
             Open a Pack
           </Button>
@@ -69,11 +69,15 @@ export function NoCards({ connect, sold = [] }: { connect?: () => void; sold?: r
   return (
     <div className="cards-empty">
       <div className="empty-packs" aria-hidden="true">
-        {[25, 50, 100].map((price) => (
+        {[
+          { place: "left", price: 25, category: "Pokémon" },
+          { place: "centre", price: 5000, category: "One Piece" },
+          { place: "right", price: 100, category: "Basketball" },
+        ].map(({ place, price, category }) => (
           <PackFace
-            key={price}
-            className={`empty-pack empty-pack-${price}`}
-            src={`/packs/pack-${price}.webp`}
+            key={place}
+            className={`empty-pack empty-pack-${place}`}
+            category={category}
             price={price}
           />
         ))}

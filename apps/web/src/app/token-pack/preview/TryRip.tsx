@@ -3,12 +3,12 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { Rip3D } from "@/components/rip3d/Rip3D";
 import type { Pack } from "@/lib/packs";
+import type { PackMark } from "@/lib/pouchFace";
 import { showQuietly } from "@/lib/quietFocus";
 import { SAMPLE_CARD } from "@/lib/sampleCard";
-import { tokenSeal } from "@/lib/tokenMedallion";
 
 const sample = { ...SAMPLE_CARD, details: [] };
-export function TryRip({ pack, image, color }: { pack?: Pack; image?: string; color: string }) {
+export function TryRip({ pack, seal, color }: { pack?: Pack; seal: PackMark; color: string }) {
   const [step, setStep] = useState<"idle" | "rip" | "card">("idle");
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -29,8 +29,7 @@ export function TryRip({ pack, image, color }: { pack?: Pack; image?: string; co
           <Rip3D
             price={pack.price}
             category={pack.category.label}
-            sealPath={tokenSeal(image).path}
-            sealImage={image}
+            {...seal}
             accent={color}
             card={sample}
             getSlabRect={() => undefined}

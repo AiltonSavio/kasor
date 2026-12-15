@@ -1,9 +1,8 @@
 import type { MouseEvent, PointerEvent } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { PackFace } from "@/components/PackArt";
 import { Rip3D, type Rip3DProps } from "@/components/rip3d/Rip3D";
-import { packArtFor } from "@/lib/packArt";
 import { packFaceUrl } from "@/lib/packFace";
 import { cardTextureSrc } from "@/lib/rip3d/cardImage";
 import { packPlace, STAGE_ARTS, stageArt } from "@/lib/rip3d/stage";
@@ -122,7 +121,11 @@ function Opening({
   const [waiting, setWaiting] = useState(false);
   const flat = failed || still;
   const { price } = rip;
-  const art = packArtFor({ price });
+  const { category, sealPath, sealImage, sealName } = rip;
+  const face = useMemo(
+    () => ({ price, category, sealPath, sealImage, sealName }),
+    [price, category, sealPath, sealImage, sealName],
+  );
   const place = packPlace(view);
   const door = stageArt(view);
   const bg = STAGE_ARTS[door.art].sharp;
@@ -181,7 +184,7 @@ function Opening({
     async function load(target: HTMLCanvasElement) {
       const [mod, pack, card] = await Promise.all([
         import("./scene"),
-        packFaceUrl(art, price).then(image),
+        packFaceUrl(face).then(image),
         image(cardTextureSrc(imageUrl)),
       ]);
       if (cancelled) return;
@@ -232,7 +235,7 @@ function Opening({
         scene.dispose();
       }
     };
-  }, [flat, direct, kind, art, price, imageUrl, finish]);
+  }, [flat, direct, kind, face, imageUrl, finish]);
   return (
     <div className="rip3d study-opening">
       <div className="rip3d-backdrop">
@@ -252,7 +255,7 @@ function Opening({
       </div>
       {(!loaded || flat) && (
         <div className="rip3d-flat-move" style={place}>
-          <PackFace src={art} price={price} />
+          <PackFace {...face} />
         </div>
       )}
       {!flat && <canvas ref={canvas} />}

@@ -30,12 +30,12 @@ const RipOverlay = lazy(() => import("./RipOverlay").then((m) => ({ default: m.R
 function preloadScene(pack: Pack, options: BeginOptions, reduced: boolean) {
   void import("./RipOverlay").catch(() => undefined);
   void import("./rip3d/Rip3D").then((m) => (reduced ? undefined : m.preloadRip3D())).catch(() => undefined);
-  // A seal draws a face of its own each time: there is nothing to keep ready.
-  if (reduced || options.sealPath) return;
-  const category = pack.category.label;
-  void Promise.all([import("@/lib/packArt"), import("@/lib/packFace")])
-    .then(([{ packArtFor }, { packFaceUrl }]) =>
-      packFaceUrl(options.pouchArt ?? packArtFor({ ...pack, category }), pack.price, category),
+  if (reduced) return;
+  const { sealImage, sealName, sealPath } = options;
+  if (sealImage?.startsWith("data:")) return;
+  void import("@/lib/packFace")
+    .then(({ packFaceUrl }) =>
+      packFaceUrl({ price: pack.price, category: pack.category.label, sealImage, sealName, sealPath }),
     )
     .catch(() => undefined);
 }
@@ -85,7 +85,7 @@ type BeginOptions = {
   destination?: string;
   sealPath?: string;
   sealImage?: string;
-  pouchArt?: string;
+  sealName?: string;
 };
 type Ctx = { begin: (pack: Pack, options?: BeginOptions) => RipController };
 const RipContext = createContext<Ctx | undefined>(undefined);
@@ -115,7 +115,7 @@ export type Active = {
   destination?: string;
   sealPath?: string;
   sealImage?: string;
-  pouchArt?: string;
+  sealName?: string;
 };
 
 export function RipProvider({ children }: { children: ReactNode }) {
@@ -139,9 +139,9 @@ export function RipProvider({ children }: { children: ReactNode }) {
       stayOnPage: options.stayOnPage,
       session: options.session,
       destination: options.destination,
-      pouchArt: options.pouchArt,
       sealPath: options.sealPath,
       sealImage: options.sealImage,
+      sealName: options.sealName,
     });
     const mine = (fn: (a: Active) => Active) => setActive((a) => (a?.id === id ? fn(a) : a));
     /** Moves the rip on; the first stage past payment opens the scene from where the pack stands now. */

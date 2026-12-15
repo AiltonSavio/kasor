@@ -71,18 +71,18 @@ try {
         );
         assert(
           await tab.js(
-            `document.querySelectorAll(".creator-entry input").length===1&&document.querySelector("[name=mint]").placeholder==="Search or paste a mint or link"&&document.querySelector(".creator-list button").getAttribute("aria-pressed")==="true"&&document.querySelector(".creator-stage .pack-face img").src.endsWith("pokemon-25.webp")&&!document.body.innerText.includes("wallet signature")`,
+            `document.querySelectorAll(".creator-entry input").length===1&&document.querySelector("[name=mint]").placeholder==="Search or paste a mint or link"&&document.querySelector(".creator-list button").getAttribute("aria-pressed")==="false"&&document.querySelector(".creator-stage .pack-face img").src.endsWith("mixed-5000.webp")&&document.querySelector(".creator-stage").textContent.includes("KASOR")&&!document.body.innerText.includes("wallet signature")`,
           ),
         );
         assert(
           await tab.js(
-            `(()=>{const list=document.querySelector(".creator-list"),credit=document.querySelector(".creator-holdings .tk-credit"),row=list.querySelector("button");return Math.abs(list.getBoundingClientRect().left-credit.getBoundingClientRect().left)<2&&getComputedStyle(row.querySelector("b")).color===getComputedStyle(row.querySelector("strong")).color&&getComputedStyle(row).borderColor!==getComputedStyle(row.nextElementSibling).borderColor})()`,
+            `(()=>{const list=document.querySelector(".creator-list"),credit=document.querySelector(".creator-holdings .tk-credit"),row=list.querySelector("button");return Math.abs(list.getBoundingClientRect().left-credit.getBoundingClientRect().left)<2&&getComputedStyle(row.querySelector("b")).color===getComputedStyle(row.querySelector("strong")).color})()`,
           ),
         );
 
         assert(
           await tab.js(
-            `(()=>{const stage=document.querySelector(".creator-stage"),field=document.querySelector("[name=mint]").getBoundingClientRect(),box=stage.getBoundingClientRect();return stage.dataset.mint.startsWith("DezX")&&!!stage.querySelector(".pack-face")&&!!document.querySelector(".creator-holdings .tk-credit")&&(innerWidth>900?box.left>=field.right:box.bottom<=field.top)})()`,
+            `(()=>{const stage=document.querySelector(".creator-stage"),field=document.querySelector("[name=mint]").getBoundingClientRect(),box=stage.getBoundingClientRect();return !stage.dataset.mint&&!!stage.querySelector(".pack-face")&&!!document.querySelector(".creator-holdings .tk-credit")&&(innerWidth>900?box.left>=field.right:box.bottom<=field.top)})()`,
           ),
         );
         for (const [i, result] of [
@@ -92,15 +92,15 @@ try {
           await tab.js(`document.querySelectorAll(".creator-list button")[${i}].click()`);
           assert(
             await tab.waitFor(
-              `document.querySelector(".creator-list [aria-pressed=true]")?.innerText.includes("${result}")&&document.querySelector(".creator-stage").dataset.mint===document.querySelector("[name=mint]").value&&document.querySelector(".creator-stage").innerHTML.includes("${i === 1 ? "square.png" : "round.png"}")`,
+              `document.querySelector(".creator-list [aria-pressed=true]")?.innerText.includes("${result}")&&document.querySelector(".creator-stage .pack-face img").src.endsWith("pokemon-25.webp")&&getComputedStyle(document.querySelector(".creator-list [aria-pressed=true]")).borderColor!==getComputedStyle(document.querySelector(".creator-list [aria-pressed=false]")).borderColor&&document.querySelector(".creator-stage").dataset.mint===document.querySelector("[name=mint]").value&&document.querySelector(".creator-stage").innerHTML.includes("${i === 1 ? "square.png" : "round.png"}")`,
             ),
           );
         }
       }
     }
-    for (const state of ["your-pages", "your-pages-empty"]) {
+    for (const state of ["your-pages", "your-pages-one", "your-pages-empty"]) {
       await tab.send("Page.navigate", { url: base + "/dev/screens/" + state });
-      const count = state === "your-pages" ? 2 : 0;
+      const count = state === "your-pages" ? 2 : state === "your-pages-one" ? 1 : 0;
       assert(
         await tab.waitFor(
           `location.pathname.endsWith("/${state}")&&!!document.querySelector(".my-pages")&&document.querySelectorAll(".my-pages li").length===${count}`,
@@ -113,21 +113,29 @@ try {
       assert(await tab.js('document.querySelectorAll(".tabbar-item").length===2'));
       assert(
         await tab.js(
-          'document.querySelector(".my-pages h1").textContent==="Your tokens"&&document.querySelector(".page-options").textContent.trim()==="Set up a token"&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
+          'document.querySelector(".my-pages h1").textContent==="Your tokens"&&document.querySelector(".my-pages a[href*=preview]").textContent.endsWith("Set up a token")&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
         ),
       );
       if (count) {
-        assert(
-          await tab.js(
-            'document.querySelectorAll(".page-stats").length===2&&document.querySelector(".page-stats").textContent.includes("128 visits · 9 buyers · 14 Packs · $350.00 volume")&&!document.body.innerText.includes("Old title")',
-          ),
-        );
+        assert.deepEqual(await tab.js('[...document.querySelectorAll(".page-stats dd")].map(n=>n.textContent)'),["128","9","14","$350.00"]);
+        assert(await tab.js('document.querySelector(".tokens-title .page-options").textContent.startsWith("+")&&!document.body.innerText.includes("Old title")'));
+        assert(await tab.waitFor(`document.querySelectorAll(".token-card .token-pouch .pack-face").length===${count}`));
+        assert(await tab.js(`(()=>{
+          const cards=[...document.querySelectorAll(".token-card")];
+          const [first,second]=cards.map(c=>c.getBoundingClientRect());
+          const fits=cards.every(c=>{const pack=c.querySelector(".pack-face").getBoundingClientRect(),actions=c.querySelector(".page-actions").getBoundingClientRect();
+          return pack.width>80&&pack.left>=c.querySelector(".token-card-info").getBoundingClientRect().right-2&&(pack.bottom<=actions.top+2||pack.left>=actions.right-2)&&pack.right<=c.getBoundingClientRect().right&&actions.right<=c.getBoundingClientRect().right});
+          return fits&&(second?(innerWidth>960?second.left>first.right:second.top>first.bottom):first.width>=document.querySelector(".my-pages ul").clientWidth-1);
+        })()`));
+        if(count===2) assert(await tab.js('document.querySelector(".draft-note").textContent==="Not published yet"&&!document.querySelector(".token-card[data-live=false] .page-stats")&&!!document.querySelector(".token-card[data-live=false] .btn.primary")'));
         assert(
           await tab.js(
             `document.querySelector('.my-pages a[href^="https://kasor.app/?token="]')?.textContent==='kasor.app/?token=DezX…B263'`,
           ),
         );
-        assert(await tab.js('document.querySelectorAll(".page-actions button").length===4'));
+        assert.equal(await tab.js('document.querySelectorAll(".page-actions button").length'),count*2);
+      } else {
+        assert(await tab.js('!!document.querySelector(".tokens-empty .btn.primary")&&!document.querySelector(".page-options")'));
       }
       await tab.js('document.querySelector(".account-menu button").click()');
       assert(await tab.waitFor(`document.querySelector('.account-menu a[href="/token-pack/pages"]')?.textContent.trim()==="Your tokens"`));

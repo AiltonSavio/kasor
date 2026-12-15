@@ -2,7 +2,6 @@
 
 import { address } from "@solana/kit";
 import { QueryClientProvider } from "@tanstack/react-query";
-
 import { type ReactNode, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { CreatorConnect, MyPages } from "@/components/tokens/Creator";
@@ -12,7 +11,10 @@ import { appearanceRead } from "@/lib/data/appearance";
 import { newDataClient } from "@/lib/data/client";
 import { pageListKey, type SavedPage } from "@/lib/data/community";
 import { PagesKnown } from "@/lib/data/creatorPages";
+import { packListRead } from "@/lib/data/packs";
+import type { Pack } from "@/lib/packs";
 import type { AppWallet } from "@/lib/wallet/types";
+import home from "../../../test/fixtures/home/packs.json";
 
 import "@/app/token-pack/preview/preview.css";
 import "@/app/token-pack/pages/pages.css";
@@ -37,13 +39,37 @@ const SAVED: SavedPage[] = [
   { id: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3", title: "Moonfrog", mint: FROG, live: false },
 ];
 /** Ben's wallet, connected, over a cache of its own; with `listed`, the pages it already signed for and each token's logo. */
-export function Connected({ listed, children }: { listed: boolean; children: ReactNode }) {
+export function Connected({
+  listed,
+  children,
+  one = false,
+}: {
+  listed: boolean;
+  children: ReactNode;
+  one?: boolean;
+}) {
   const context = useWallet();
   const [client] = useState(() => {
     const cache = newDataClient();
     cache.setQueryData(pageListKey(BEN), { pages: [] });
     if (listed) {
-      cache.setQueryData(pageListKey(BEN), { pages: SAVED });
+      cache.setQueryData(packListRead().queryKey, home.packs as Pack[]);
+      cache.setQueryData(pageListKey(BEN), {
+        pages: SAVED.slice(0, one ? 1 : 2).map((row) => ({
+          ...row,
+          owned: {
+            id: row.id,
+            revision: 1,
+            live: row.live,
+            draft: {
+              ...studioDesign.draft,
+              mint: row.mint,
+              title: "",
+              packs: [row.live ? "pokemon_50" : "pokemon_25"],
+            },
+          },
+        })),
+      });
       cache.setQueryData(appearanceRead(BONK).queryKey, {
         name: "Bonk",
         symbol: "bonk",
@@ -144,9 +170,9 @@ export function EntryFixture({ name }: { name: string }) {
     </Connected>
   );
 }
-export function PagesFixture({ empty }: { empty: boolean }) {
+export function PagesFixture({ empty, one }: { empty: boolean; one?: boolean }) {
   return (
-    <Connected listed={!empty}>
+    <Connected listed={!empty} one={one}>
       <main className="token-studio">
         <SiteHeader />
         <MyPages fixture open={() => {}} />

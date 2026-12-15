@@ -10,7 +10,7 @@ import { mintIdentityRead } from "@/lib/data/tokenPacks";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { Button } from "../Button";
-import { PackArt, type PackArtwork } from "../PackArt";
+import { PackArt, type PackArtwork, PackFace } from "../PackArt";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 import "./creator-entry.css";
@@ -69,10 +69,10 @@ export function CreatorEntryView({
   const filtered = sorted.filter((t) =>
     [t.name, t.symbol, t.mint].some((v) => v?.toLowerCase().includes(search)),
   );
-  const selected = lookup.mint ? sorted.find((t) => t.mint === lookup.mint) : filtered[0];
-  const mint = lookup.mint ?? selected?.mint;
+  const selected = lookup.mint ? sorted.find((t) => t.mint === lookup.mint) : undefined;
+  const mint = lookup.mint;
   const token = lookup.state === "found" ? lookup.token : selected;
-  const seal = tokenSeal(token?.image);
+
   const field = useRef<HTMLInputElement>(null);
   return (
     <div className="creator-entry">
@@ -82,26 +82,27 @@ export function CreatorEntryView({
         your token.
       </p>
       <div className="creator-stage" data-ready="" data-mint={mint} aria-hidden="true">
-        {mint &&
-          pack &&
-          (pack === "live" ? (
-            <LivePouch mint={mint} image={token?.image} />
-          ) : (
-            <PackArt
-              key={mint}
-              pack={pack}
-              sealImage={seal.image}
-              sealPath={seal.path}
-              accent="var(--brass-pale)"
-            />
-          ))}
+        {!mint ? (
+          <PackFace price={5000} category="Mixed" />
+        ) : pack === "live" ? (
+          <LivePouch mint={mint} token={token} />
+        ) : pack ? (
+          <PackArt
+            key={mint}
+            pack={pack}
+            {...tokenSeal(token?.image, token?.symbol)}
+            accent="var(--brass-pale)"
+          />
+        ) : (
+          <PackFace price={5000} category="Mixed" {...tokenSeal(token?.image, token?.symbol)} />
+        )}
       </div>
       <div className="creator-side">
         <form
           className="mint-line"
           onSubmit={(event) => {
             event.preventDefault();
-            onPreview(mint);
+            onPreview(mint ?? filtered[0]?.mint);
           }}
         >
           <div className="mint-field">
@@ -272,21 +273,13 @@ export function TokenMark({ token }: { token: TokenAppearance }) {
   );
 }
 
-function LivePouch({ mint, image }: { mint: string; image?: string }) {
+function LivePouch({ mint, token }: { mint: string; token?: TokenAppearance }) {
   const catalogue = usePackList(undefined, { live: true });
   const { data: page, isPending } = usePublicPage(mint);
   const { data: identity } = useQuery(mintIdentityRead(mint));
   const pack = catalogue.packs?.find((p) => !page || page.draft.packs.includes(p.code));
 
-  const seal = tokenSeal(identity?.image ?? image);
+  const seal = tokenSeal(identity?.image ?? token?.image, identity?.symbol ?? token?.symbol, page?.draft);
   if (catalogue.saved || !pack || isPending) return null;
-  return (
-    <PackArt
-      key={mint}
-      pack={pack}
-      accent={page?.draft.color ?? "var(--brass-pale)"}
-      sealPath={seal.path}
-      sealImage={seal.image}
-    />
-  );
+  return <PackArt key={mint} pack={pack} accent={page?.draft.color ?? "var(--brass-pale)"} {...seal} />;
 }

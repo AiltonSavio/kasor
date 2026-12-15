@@ -46,34 +46,17 @@ it("keeps only the latest local preview draft per wallet and mint", async () => 
     vi.unstubAllGlobals();
   }
 });
-it("paints the base artwork inside the legacy Poster when no wrapper is stored", async () => {
-  const { vi } = await import("vitest");
-  const paint = vi.fn();
-  const ctx = new Proxy({ drawImage: paint } as Record<string, unknown>, {
-    get: (obj, k: string) => obj[k] ?? (() => {}),
-  });
-  vi.stubGlobal(
-    "Image",
-    class {
-      width = 600;
-      height = 1000;
-      async decode() {}
-    },
+it("uses the base Pouch for a legacy Poster with the saved mark and name", async () => {
+  const { tokenSeal } = await import("@/lib/tokenMedallion");
+  const { pouchFace } = await import("@/lib/pouchFace");
+  const design = { finish: "Poster", wrapper: "", title: "Test", logo: "/mark.webp" };
+  const face = pouchFace(
+    { price: 25, category: "Mixed", ...tokenSeal("/token.webp", "ABC", design) },
+    "ready",
   );
-  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx, toDataURL: () => "poster" }) });
-  try {
-    const { decorate } = await import("@/app/token-pack/preview/theme");
-    await decorate("base", {
-      color: "#000000",
-      ground: "#ffffff",
-      title: "Test",
-      finish: "Poster",
-      wrapper: "",
-    });
-    expect(paint).toHaveBeenNthCalledWith(3, paint.mock.calls[0][0], 84, 140, 432, 720);
-  } finally {
-    vi.unstubAllGlobals();
-  }
+  expect(face.art).toBe("/packs/token/mixed-25.webp");
+  expect(face.name?.text).toBe("TEST");
+  expect(face.mark).toEqual({ kind: "logo", src: "/mark.webp" });
 });
 it("redirects a legacy page to the token and retains checkout context", async () => {
   const { LegacyMint } = await import("@/components/tokens/LegacyMint");

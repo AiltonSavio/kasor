@@ -8,7 +8,7 @@ import type { CheckoutStore } from "../checkout/store";
 import { createLimiter } from "../limiter";
 import type { Rpc } from "../tokenVerdicts";
 import { visitorAddress } from "../visitor";
-import { validateDraft } from "./design";
+import { socialArt, validateDraft } from "./design";
 import { ownsToken } from "./ownership";
 import { type Delivery, report } from "./report";
 
@@ -111,6 +111,11 @@ export function openCommunity(deps: Deps) {
       const page = mint ? current(mint) : published(url.searchParams.get("id") ?? "");
       if (!page) return reply({ error: "This design is unpublished or disabled." }, 404);
       if (page.draft.actions) page.draft.actions = actionsOff;
+      if (url.searchParams.get("social") === "1") {
+        const art = await socialArt(page.draft);
+        if (published(page.id)?.revision !== page.revision) return changed();
+        return reply({ ...page, socialArt: art });
+      }
       return reply(page);
     }
     if (!limits.hit(visitorAddress(req)).ok) return reply({ error: "Try again in a minute." }, 429);

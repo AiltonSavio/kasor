@@ -14,7 +14,9 @@ vi.mock("@/lib/config", async (original) => ({
   },
 }));
 vi.mock("@/components/rip3d/Rip3D", () => ({
-  Rip3D: ({ sealImage }: { sealImage: string }) => <div data-stage={sealImage} />,
+  Rip3D: ({ sealImage, sealName }: { sealImage: string; sealName: string }) => (
+    <div data-name={sealName} data-stage={sealImage} />
+  ),
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 it("shows only the real rip stage with the published pouch", async () => {
@@ -23,11 +25,18 @@ it("shows only the real rip stage with the published pouch", async () => {
   const root = createRoot(container);
   try {
     await act(async () =>
-      root.render(<TryRip pack={home.packs[0] as Pack} image="/published.webp" color="#ffffff" />),
+      root.render(
+        <TryRip
+          pack={home.packs[0] as Pack}
+          seal={{ sealImage: "/published.webp", sealName: "Bonk" }}
+          color="#ffffff"
+        />,
+      ),
     );
     await act(async () => container.querySelector("button")?.click());
     const stage = container.querySelector("dialog[open]");
     expect(stage?.querySelector("[data-stage]")?.getAttribute("data-stage")).toBe("/published.webp");
+    expect(stage?.querySelector("[data-stage]")?.getAttribute("data-name")).toBe("Bonk");
     expect(stage?.textContent).toBe("");
   } finally {
     await act(async () => root.unmount());

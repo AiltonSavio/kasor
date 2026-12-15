@@ -5,26 +5,26 @@ import { preload } from "react-dom";
 import type { LoanTerms } from "@/lib/borrow";
 import { useLoanLimits } from "@/lib/data/limits";
 import { type GuideEnd, guideStepper, guideSwipe, guideTap, isTap, type StoryId } from "@/lib/guideState";
-import type { GuideFigure } from "@/lib/guideSteps";
+import { type GuideFigure, tornPackArt } from "@/lib/guideSteps";
 import { storySteps } from "@/lib/guideStories";
-import { packInkFor } from "@/lib/packArt";
-import { categoryOf, formatPrice } from "@/lib/packs";
+import { pouchFace } from "@/lib/pouchFace";
 import { SAMPLE_CARD } from "@/lib/sampleCard";
-import { SEAL_KNOCKOUT, SEAL_VIEW } from "@/lib/seal";
 import { Button } from "./Button";
 import { StoryClose, StoryDialog } from "./GuideDialog";
 import { Info } from "./Info";
 import { InfoTail } from "./InfoTail";
+import { PackMarks } from "./PackArt";
 
 const SLAB = SAMPLE_CARD.imageUrl;
-const TORN_PACK = "/guide/pack-torn.webp";
 const SEAL = "/guide/seal.webp";
 const K_SEAL = "/guide/seal-k.webp";
 const NODE = "/guide/node.webp";
 
-const artOf = (figure: GuideFigure): string[] => (figure.kind === "scene" ? [figure.art] : ART[figure.kind]);
-const ART: Record<Exclude<GuideFigure["kind"], "scene">, string[]> = {
-  pack: [TORN_PACK, SLAB],
+const artOf = (figure: GuideFigure): string[] => {
+  if (figure.kind === "scene") return [figure.art];
+  return figure.kind === "pack" ? [tornPackArt(figure.price), SLAB] : ART[figure.kind];
+};
+const ART: Record<Exclude<GuideFigure["kind"], "scene" | "pack">, string[]> = {
   choices: [SLAB],
   borrow: [SLAB, SEAL],
   repay: [SLAB, SEAL],
@@ -42,23 +42,14 @@ function Slab({ reflect, children }: { reflect?: boolean; children?: ReactNode }
   );
 }
 
+/** The Pack's box as it lies on the torn art: the art's disc stands where the Pouch's does. */
+const TORN_VIEW = "-17 1 634 983";
+
 function TornPackFace({ price }: { price: number }) {
-  const { ink, shadow } = packInkFor(price);
-  const seal = 74;
+  const face = pouchFace({ price, category: "Pokémon" });
   return (
-    <svg viewBox="0 0 520 900" aria-hidden="true" style={{ filter: `drop-shadow(0 1px 1.5px ${shadow})` }}>
-      <path
-        fill={ink}
-        fillRule="evenodd"
-        d={SEAL_KNOCKOUT}
-        transform={`translate(${260 - seal / 2} 196) scale(${seal / SEAL_VIEW})`}
-      />
-      <text x="260" y="318" textAnchor="middle" fill={ink} className="pack-face-sans g-pack-category">
-        {categoryOf("pokemon_50").label.toUpperCase()}
-      </text>
-      <text x="260" y="760" textAnchor="middle" fill={ink} className="pack-face-sans g-pack-price">
-        {formatPrice(price)}
-      </text>
+    <svg viewBox={TORN_VIEW} aria-hidden="true" style={{ filter: `drop-shadow(0 1px 1.5px ${face.shadow})` }}>
+      <PackMarks face={face} />
     </svg>
   );
 }
@@ -82,11 +73,11 @@ function Figure({ figure, detail }: { figure: GuideFigure; detail?: string }) {
         <div className="story-fig g-pack">
           <div className="g-rise">
             {/* biome-ignore lint/performance/noImgElement: static pack art */}
-            <img className="g-pack-back" src={TORN_PACK} alt="" draggable={false} />
+            <img className="g-pack-back" src={tornPackArt(figure.price)} alt="" draggable={false} />
             <Slab />
             <span className="g-pack-front">
               {/* biome-ignore lint/performance/noImgElement: static pack art */}
-              <img src={TORN_PACK} alt="" draggable={false} />
+              <img src={tornPackArt(figure.price)} alt="" draggable={false} />
               <TornPackFace price={figure.price} />
             </span>
           </div>

@@ -31,7 +31,9 @@ vi.mock("@/lib/data/packs", () => ({
   }),
 }));
 vi.mock("@/lib/data/community", () => ({
-  usePublicPage: (mint: string) => ({ data: mint === frog ? { draft: { packs: ["onepiece_50"] } } : null }),
+  usePublicPage: (mint: string) => ({
+    data: mint === frog ? { draft: { title: "Frog", logo: "/custom.webp", packs: ["onepiece_50"] } } : null,
+  }),
   checkAccess: state.request,
   checkedDesign: () => undefined,
   cachedAccess: () => undefined,
@@ -63,8 +65,8 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   await act(async () => root.render(<Preview />));
   expect(state.request).not.toHaveBeenCalled();
   const stage = () => host.querySelector(".creator-stage");
-  expect(stage()?.innerHTML).toContain("pokemon-25.webp");
-  expect(stage()?.innerHTML).toContain("/bonk.png");
+  expect(stage()?.innerHTML).toContain("mixed-5000.webp");
+  expect(stage()?.textContent).toContain("KASOR");
   const field = host.querySelector("input");
   if (!field) throw new Error("Missing search field");
   const type = async (value: string) =>
@@ -74,8 +76,7 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
     });
   await type("fro");
   expect(host.querySelectorAll(".creator-list button")).toHaveLength(1);
-  expect(stage()?.textContent).toContain("$50");
-  expect(stage()?.innerHTML).not.toContain("/custom.webp");
+  expect(stage()?.textContent).toContain("KASOR");
   await type("");
   expect(state.request).not.toHaveBeenCalled();
   const late = Promise.withResolvers<string>();
@@ -85,6 +86,9 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
     .mockResolvedValueOnce("denied");
   const rows = host.querySelectorAll<HTMLButtonElement>(".creator-list button");
   await act(async () => rows[0].click());
+  expect(stage()?.innerHTML).toContain("pokemon-25.webp");
+  expect(stage()?.innerHTML).toContain("/bonk.png");
+  expect(stage()?.textContent).toContain("BONK");
   expect(state.request).toHaveBeenCalledWith(root.client, state.wallet, bonk, false);
   expect(host.querySelector<HTMLButtonElement>("[type=submit]")?.disabled).toBe(true);
   const list = rows[1].parentElement;
@@ -92,6 +96,9 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   Object.defineProperty(list, "clientHeight", { value: 200 });
   Object.defineProperties(rows[1], { offsetTop: { value: 650 }, offsetHeight: { value: 70 } });
   await act(async () => rows[1].click());
+  expect(stage()?.textContent).toContain("$50");
+  expect(stage()?.innerHTML).toContain("/custom.webp");
+  expect(stage()?.textContent).toContain("FROG");
   expect(list.scrollTop).toBe(520);
   await act(async () => late.resolve("approved"));
   expect(rows[1].textContent).toContain("Couldn't check access");

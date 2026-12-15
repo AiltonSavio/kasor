@@ -14,11 +14,15 @@ import {
   usePageList,
 } from "@/lib/data/community";
 
+import { packListRead } from "@/lib/data/packs";
 import { formatCents } from "@/lib/money";
+import { accentFor } from "@/lib/packs";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Draft, Owned } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import { Button } from "../Button";
 import { CopyButton } from "../developers/CopyButton";
+import { PackArt } from "../PackArt";
 import { useWallet } from "../WalletContext";
 import { TokenMark } from "./CreatorEntryView";
 
@@ -70,7 +74,7 @@ export function MyPages({
   const local = wallet ? localDrafts(wallet.address) : [];
   const pages: SavedPage[] = [
     ...(remote ?? []),
-    ...local.map((p) => ({ id: p.id, mint: p.draft.mint, title: p.draft.title, live: false })),
+    ...local.map((p) => ({ owned: p, id: p.id, mint: p.draft.mint, title: p.draft.title, live: false })),
   ];
   const [retry, setRetry] = useState<SavedPage>();
   function act(row: SavedPage, publish: boolean, again = false) {
@@ -113,7 +117,14 @@ export function MyPages({
   }
   return (
     <section className="my-pages">
-      <h1>Your tokens</h1>
+      <div className="tokens-title">
+        <h1>Your tokens</h1>
+        {(!remote || pages.length > 0) && (
+          <Button className="page-options" size="compact" href="/token-pack/preview">
+            <span aria-hidden="true">+</span> Set up a token
+          </Button>
+        )}
+      </div>
       {!remote && (
         <div className="page-load">
           <Button
@@ -129,69 +140,114 @@ export function MyPages({
       )}
       {pages.length > 0 && (
         <ul>
-          {pages.map((page) => {
-            const href = mintPath(page.mint);
-            return (
-              <li key={page.id}>
-                <SavedMark mint={page.mint} />
-                <div>
-                  <SavedMark mint={page.mint} name />
-                  {page.live ? (
-                    <p>
-                      <span>✓ Published</span> ·{" "}
-                      <a href={fixture ? origin + href : href}>
-                        {host}/?token={page.mint.length > 8 ? shortAddress(page.mint) : page.mint}
-                      </a>
-                    </p>
-                  ) : (
-                    <p>○ Draft</p>
-                  )}
-                  <p className="page-stats">
-                    {page.stats?.visits ?? 0} visits · {page.stats?.buyers ?? 0} buyers ·{" "}
-                    {page.stats?.packs ?? 0} Packs · {formatCents(BigInt(page.stats?.volume ?? 0))} volume
-                  </p>
-                </div>
-                <div className="page-actions">
-                  {page.live && <CopyButton text={origin + href} label="Copy link" />}
-                  <Button size="compact" disabled={busy || checking} onClick={() => act(page, false)}>
-                    Edit
-                  </Button>
-                  {!page.live && (
-                    <Button
-                      variant="primary"
-                      size="compact"
-                      disabled={busy || checking}
-                      onClick={() => act(page, true)}
-                    >
-                      Publish
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+          {pages.map((page) => (
+            <TokenCard
+              key={page.id}
+              page={page}
+              host={host}
+              origin={origin}
+              fixture={fixture}
+              busy={busy || checking}
+              act={act}
+            />
+          ))}
         </ul>
       )}
-      {remote && !pages.length && <p>No tokens set up with this wallet yet.</p>}
+      {remote && !pages.length && (
+        <div className="tokens-empty">
+          <p className="visually-hidden">No tokens set up with this wallet yet.</p>
+          <div className="empty-vault" aria-hidden="true">
+            <div className="empty-ring" />
+          </div>
+          <Button variant="primary" href="/token-pack/preview">
+            Set up a token
+          </Button>
+        </div>
+      )}
       {message && <p role="status">{message}</p>}
       {retry && (
         <Button size="small" onClick={() => act(retry, false, true)}>
           Retry
         </Button>
       )}
-      <div className="page-options">
-        <Button variant="quiet" size="text" href="/token-pack/preview">
-          Set up a token
-        </Button>
-      </div>
     </section>
   );
 }
 
-function SavedMark({ mint, name }: { mint: string; name?: boolean }) {
+function TokenCard({
+  page,
+  origin,
+  host,
+  fixture,
+  busy,
+  act,
+}: {
+  page: SavedPage;
+  origin: string;
+  host: string;
+  fixture: boolean;
+  busy: boolean;
+  act: (row: SavedPage, publish: boolean) => void;
+}) {
+  const { mint, owned, live, stats } = page;
+  const href = mintPath(mint);
   const { data } = useQuery(appearanceRead(mint));
   const label = data?.name || data?.symbol || shortAddress(mint);
-  return name ? <strong>{label}</strong> : <TokenMark token={{ ...data, name: label }} />;
+  const draft = owned?.draft;
+  const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
+  const pack = packs?.find((p) => draft?.packs.includes(p.code));
+  const seal = tokenSeal(data?.image, data?.symbol, draft);
+  return (
+    <li className="token-card" data-live={live}>
+      <div className="token-card-info">
+        <div className="token-card-head">
+          <TokenMark token={{ ...data, name: label }} />
+          <h2>{label}</h2>
+          <p>{live ? "✓ Published" : "○ Draft"}</p>
+          {live && (
+            <a href={fixture ? origin + href : href}>
+              {host}/?token={mint.length > 8 ? shortAddress(mint) : mint}
+            </a>
+          )}
+        </div>
+        {live ? (
+          <dl className="page-stats">
+            {[
+              ["Visits", stats?.visits ?? 0],
+              ["Buyers", stats?.buyers ?? 0],
+              ["Packs sold", stats?.packs ?? 0],
+              ["Volume", formatCents(BigInt(stats?.volume ?? 0))],
+            ].map(([title, value]) => (
+              <div key={title}>
+                <dt>{title}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="draft-note">Not published yet</p>
+        )}
+      </div>
+      <div
+        className="token-pouch"
+        aria-hidden="true"
+        style={{ color: pack ? accentFor(pack.price) : undefined }}
+      >
+        {pack && <PackArt pack={pack} accent={accentFor(pack.price)} {...seal} />}
+      </div>
+      <div className="page-actions">
+        {live && <CopyButton text={origin + href} label="Copy link" />}
+        <Button size="compact" disabled={busy} onClick={() => act(page, false)}>
+          Edit
+        </Button>
+        {!live && (
+          <Button variant="primary" size="compact" disabled={busy} onClick={() => act(page, true)}>
+            Publish
+          </Button>
+        )}
+      </div>
+    </li>
+  );
 }
 
 function Share({ mint }: { mint: string }) {

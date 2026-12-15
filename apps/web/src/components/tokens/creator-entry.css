@@ -110,9 +110,7 @@
 .mint-found img,
 .mint-found i,
 .creator-list img,
-.creator-list i,
-.my-pages img,
-.my-pages i {
+.creator-list i {
   flex: none;
   width: 36px;
   height: 36px;
@@ -121,7 +119,7 @@
 }
 .mint-found i,
 .creator-list i,
-.my-pages i {
+.token-card-head i {
   display: grid;
   place-items: center;
   background: var(--charcoal);

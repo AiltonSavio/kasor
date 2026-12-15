@@ -14,6 +14,7 @@ import type { TokenAppearance } from "@/lib/data/appearance";
 import { usePackList } from "@/lib/data/packs";
 import { logoAccentRead, mintIdentityRead, tokenPacksRead } from "@/lib/data/tokenPacks";
 import { formatPrice, type Pack } from "@/lib/packs";
+import { tokenSeal } from "@/lib/tokenMedallion";
 import { type Owned, studioDraft } from "@/lib/tokenPack/community";
 import { TryRip } from "./TryRip";
 import { groundFor, ink, paletteFor } from "./theme";
@@ -277,7 +278,7 @@ export function Editor({
               ),
             }))}
           />
-          <TryRip pack={shown[0]} image={token.image} color={color} />
+          <TryRip pack={shown[0]} seal={tokenSeal(token.image, token.symbol, draft)} color={color} />
         </div>
       </aside>
       <div className="studio-display">

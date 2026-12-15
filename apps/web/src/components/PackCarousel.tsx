@@ -63,7 +63,7 @@ export function PackCarousel({
   onOpen,
   sealPath,
   sealImage,
-  face,
+  sealName,
   onIntent,
   leaving,
 }: {
@@ -73,7 +73,7 @@ export function PackCarousel({
   onOpen: (index: number) => void;
   sealPath?: string;
   sealImage?: string;
-  face?: string;
+  sealName?: string;
   onIntent?: (index: number) => void;
   leaving: boolean;
 }) {
@@ -368,10 +368,10 @@ export function PackCarousel({
                   <div className="vault-pack">
                     <div className="pack-float">
                       <PackArt
-                        src={index === i ? face : undefined}
                         pack={pack}
                         sealPath={sealPath}
                         sealImage={sealImage}
+                        sealName={sealName}
                         priority={i === index ? "high" : "low"}
                         sizes="min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)"
                         accent={accents[i] ?? "#fdb52a"}

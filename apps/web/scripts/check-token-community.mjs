@@ -227,7 +227,7 @@ try {
       const text = (await reader.read()).text;
       assert.match(text, /Rip · \$[0-9]/);
       assert.doesNotMatch(text, /Predictions|Borrow|Rip Again/i);
-      assert.doesNotMatch(text, /River Club|Unofficial community Pack|Pack Split|Suggested payment/i);
+      assert.doesNotMatch(text, /Unofficial community Pack|Pack Split|Suggested payment/i);
       assert.equal(
         await reader.js('document.querySelectorAll(".tk-name .token-links a").length'),
         customized ? 3 : 0,
@@ -301,6 +301,8 @@ try {
       "https://x.com/river",
       "https://t.me/river",
     ]);
+    assert.equal(await t.js('document.querySelector(".selected .pack-face text")?.textContent'),"RIVER CLUB");
+    assert.equal(await t.js('document.querySelector(".selected .pack-face image")?.getAttribute("href")'),old.draft.logo);
     const storefront = (await t.read()).text;
     assert(await t.js("document.documentElement.scrollWidth<=innerWidth+1"), "storefront overflow");
     const image = await t.js("document.querySelector('meta[property=\"og:image\"]')?.content");
@@ -312,7 +314,7 @@ try {
     const text = storefront + (await t.read()).text;
     assert.doesNotMatch(
       text,
-      /River Club|Unofficial community Pack|Welcome to the river|Pack Split|Borrow|Rip again|Suggested payment/i,
+      /Unofficial community Pack|Welcome to the river|Pack Split|Borrow|Rip again|Suggested payment/i,
     );
     for (const word of ["Connect wallet"]) assert.ok(text.includes(word), word + " " + text);
     assert.ok(!/collector\s+crypt/i.test(text), "the vault is named on the page");
@@ -503,12 +505,11 @@ try {
   await send("Page.navigate", { url: base + "/token-pack/pages" });
   await click("Load my tokens");
   await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your tokens"');
-  await expectPage(tab, 'document.querySelector(".page-stats")');
-  const figures = await js('document.querySelector(".page-stats").textContent');
-  assert.match(figures, /^\d+ visits/);
-  assert(Number.parseInt(figures, 10) >= 6);
-  assert(figures.includes(buy ? `1 buyers · 1 Packs · $${pack.price}.00 volume` : "0 buyers · 0 Packs · $0.00 volume"));
-  console.log("PASS Your tokens totals and unpublish");
+  await expectPage(tab, 'document.querySelector(".draft-note")?.textContent==="Not published yet"&&!document.querySelector(".page-stats")');
+  const finalTotals = await totals(published.id);
+  assert(finalTotals.all.visits>=6);
+  assert.equal(finalTotals.all.packs,buy?1:0);
+  console.log("PASS Your tokens draft after unpublish");
   await tab.close();
 } finally {
   creator.stop();
@@ -520,8 +521,13 @@ async function openDraft(tab, press) {
   await press("Load my tokens");
   await expectPage(
     tab,
-    'document.querySelector(".my-pages li .page-stats")?.innerText.includes("volume")&&!document.body.innerText.includes("River Club")',
+    'document.querySelector(".token-card .page-stats,.token-card .draft-note")&&!document.querySelector(".token-card-head").innerText.includes("River Club")',
   );
+  if(await tab.js('!!document.querySelector(".page-stats")')){
+    const values=await tab.js('[...document.querySelectorAll(".page-stats dd")].map(el=>el.textContent)');
+    assert(Number(values[0])>=6);
+    assert.deepEqual(values.slice(1),["0","0","$0.00"]);
+  }
   await press("Edit");
   await expectPage(tab, 'document.querySelector(".studio-grid")');
   if (await tab.js("innerWidth<=800")) await press("Edit page");
@@ -619,7 +625,7 @@ async function checkLaunchers(host, href, desktop, mobileBrowser) {
       if (mobile)
         assert(await target.js("localStorage === sessionStorage && !localStorage.getItem('kasor:wallet')"));
       const text = (await target.read()).text;
-      assert.doesNotMatch(text, /River Club|Unofficial community Pack|Pack Split|Suggested payment/i);
+      assert.doesNotMatch(text, /Unofficial community Pack|Pack Split|Suggested payment/i);
       for (const term of ["Kasor", "Rip ·"]) assert(text.includes(term), term);
       assert(await target.js("document.documentElement.scrollWidth<=innerWidth+1"), "horizontal overflow");
       console.log("PASS", mode, await target.js("innerWidth"), "button before wallet connection");

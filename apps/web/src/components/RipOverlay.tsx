@@ -83,9 +83,8 @@ export function RipOverlay({
       <Rip3D
         sealPath={active.sealPath}
         sealImage={active.sealImage}
-        pouchArt={active.pouchArt}
+        sealName={active.sealName}
         price={active.pack.price}
-        name={active.pack.name}
         category={active.pack.category.label}
         accent={accentFor(active.pack.price)}
         card={card}
