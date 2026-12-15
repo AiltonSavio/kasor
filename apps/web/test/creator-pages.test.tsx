@@ -13,7 +13,8 @@ it("shows the published link, edit for both and publish only for a draft", () =>
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\bpages?\b/i);
     return html;
   };
-  expect(show()).toContain("Load my tokens");
+  expect(show()).not.toContain("<button");
+  expect(show()).toContain("draft-skeleton");
   client.setQueryData(pageListKey("ben"), { pages: [] });
   expect(show()).not.toMatch(/Load my tokens|Refresh saved pages|Sign to load/);
   expect(show()).toContain("Set up a token");
@@ -49,6 +50,7 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   expect(html.indexOf("Copy link")).toBeGreaterThan(html.indexOf("kasor.app"));
   expect(html.indexOf("Copy link")).toBeLessThan(html.indexOf("Edit"));
   client.setQueryData(pageListKey("ben"), { pages: [] }, { updatedAt: 1 });
-  expect(show()).toContain("Load my tokens");
+  expect(show()).toContain("tokens-empty");
+  expect(show()).not.toContain("<button");
   client.clear();
 });

@@ -11,7 +11,7 @@ vi.mock("@/components/WalletContext", () => ({ useWallet: () => ({ wallet: { add
 vi.mock("@/components/rip3d/Rip3D", () => ({ Rip3D: () => null }));
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-it("exposes the editable fields, shows one device, and explains proof at the only main action", async () => {
+it("exposes the editable fields, shows one device, and keeps one main action", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -69,7 +69,7 @@ it("exposes the editable fields, shows one device, and explains proof at the onl
   }
 });
 
-it("shows the signature reminder only for an enabled Publish action", async () => {
+it("explains a disabled Publish action without a signature reminder", async () => {
   const { Creator } = await import("@/components/tokens/Creator");
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -102,8 +102,48 @@ it("shows the signature reminder only for an enabled Publish action", async () =
     );
     expect(host.textContent).not.toMatch(/Private results|View results/);
     expect(host.querySelector("details")).toBeNull();
-    expect(host.textContent?.includes("Sign each change")).toBe(enabled);
+    expect(host.textContent).not.toContain("Sign each change");
     if (!enabled) expect(host.textContent).toContain("Choose an available Pack");
+    else {
+      expect(host.querySelector("#studio-inputs .creator-tools a")).toBeTruthy();
+      expect(host.querySelector("#studio-inputs")?.textContent).toContain("Unpublish");
+      expect(host.querySelector("#studio-inputs + .creator-tools")?.textContent).toBe("Publish changes");
+    }
   }
   await act(async () => root.unmount());
+});
+
+it("groups the recorded catalogue and describes unavailable Packs without printing reasons in tiles", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const reason = "Some sale sizes still need a quote. Check again in a moment.";
+  const packs = home.packs as Pack[];
+  root.client.setQueryData(["token", "mint", "packs"], {
+    checkedAt: Date.now(),
+    packs: packs.map((p, i) => ({
+      code: p.code,
+      eligibility: i % 3 ? { state: "unavailable", reason } : { state: "available", reason: "" },
+    })),
+  });
+  try {
+    await act(async () => root.render(<Editor mint="mint" approved packs={packs} sheet fixture />));
+    const groups = [...host.querySelectorAll(".studio-packs fieldset")];
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
+      ...new Set(packs.map((p) => p.category.label)),
+    ]);
+    expect(host.querySelectorAll(".studio-packs label")).toHaveLength(packs.length);
+    expect(host.textContent?.split("Some Packs can't be offered right now.")).toHaveLength(2);
+    expect(host.textContent).not.toContain(reason);
+    for (const [i, p] of packs.entries()) {
+      const input = host.querySelector<HTMLInputElement>(`[data-code="${p.code}"]`);
+      if (!input) throw Error(p.code);
+      expect(input.disabled).toBe(!!(i % 3));
+      expect(input.getAttribute("aria-description")).toBe(i % 3 ? reason : null);
+      expect(input.closest("label")?.textContent).toContain(p.name);
+      expect(input.closest("fieldset")?.getAttribute("aria-label")).toBe(p.category.label);
+    }
+    expect(host.querySelector("#studio-inputs + .creator-tools button.primary")).toBeTruthy();
+  } finally {
+    await act(async () => root.unmount());
+  }
 });

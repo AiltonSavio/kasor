@@ -161,10 +161,11 @@ it("shows Your tokens in the wallet menu and beside Your Cards for known creator
   expect(renderToStaticMarkup(<AccountMenu address={ADDRESS} defaultOpen />)).toContain("Your tokens");
   expect(renderToStaticMarkup(<TabBar />)).not.toContain("Your tokens");
 });
-it("leaves only the connect prompt at both creator addresses before connection", () => {
-  for (state.path of ["/token-pack/preview", "/token-pack/pages"]) {
+it("keeps the entry footer before connection and gates Your tokens", () => {
+  for (state.path of ["/token-pack/preview", "/dev/screens/creator-no-wallet", "/token-pack/pages"]) {
     state.wallet = undefined;
-    expect(renderToStaticMarkup(<SiteChrome />)).toBe("");
+    if (state.path === "/token-pack/pages") expect(renderToStaticMarkup(<SiteChrome />)).toBe("");
+    else expect(renderToStaticMarkup(<SiteChrome />)).toContain("site footer");
     state.wallet = { address: ADDRESS };
     expect(renderToStaticMarkup(<SiteChrome />)).toContain("site footer");
   }

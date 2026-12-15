@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import type { TokenAppearance } from "@/lib/data/appearance";
 import { usePublicPage } from "@/lib/data/community";
@@ -11,6 +11,8 @@ import { tokenSeal } from "@/lib/tokenMedallion";
 import { mintFromText } from "@/lib/tokenPack/mintFromText";
 import { Button } from "../Button";
 import { PackArt, type PackArtwork, PackFace } from "../PackArt";
+import { SiteHeader } from "../SiteHeader";
+import { useWallet } from "../WalletContext";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 import "./creator-entry.css";
@@ -75,6 +77,163 @@ export function CreatorEntryView({
 
   const field = useRef<HTMLInputElement>(null);
   return (
+    <EntryLayout
+      mint={mint}
+      pouch={
+        mint ? (
+          pack === "live" ? (
+            <LivePouch mint={mint} token={token} />
+          ) : pack ? (
+            <PackArt
+              key={mint}
+              pack={pack}
+              {...tokenSeal(token?.image, token?.symbol)}
+              accent="var(--brass-pale)"
+            />
+          ) : (
+            <PackFace price={5000} category="Mixed" {...tokenSeal(token?.image, token?.symbol)} />
+          )
+        ) : undefined
+      }
+    >
+      <form
+        className="mint-line"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onPreview(mint ?? filtered[0]?.mint);
+        }}
+      >
+        <div className="mint-field">
+          <input
+            id="creator-mint"
+            ref={field}
+            disabled={!ready}
+            name="mint"
+            value={text}
+            maxLength={200}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Search or paste a mint or link"
+            aria-label="Search or paste a mint or link"
+            onPaste={(event) => {
+              const mint = mintFromText(event.clipboardData.getData("text"));
+              if (!mint) return;
+              event.preventDefault();
+              onPick(mint);
+            }}
+            onChange={(event) => onText(event.target.value)}
+          />
+          {text ? (
+            <Button
+              variant="quiet"
+              size="small"
+              aria-label="Clear"
+              disabled={!ready}
+              onClick={() => {
+                onText("");
+                field.current?.focus();
+              }}
+            >
+              ×
+            </Button>
+          ) : (
+            <Button
+              variant="quiet"
+              size="small"
+              disabled={!ready}
+              onClick={() =>
+                navigator.clipboard
+                  ?.readText()
+                  .then((copied) => onPick(mintFromText(copied) ?? copied.trim()))
+                  .catch(() => field.current?.focus())
+              }
+            >
+              Paste
+            </Button>
+          )}
+        </div>
+        <div className="creator-holdings">
+          {status === "loading" ? (
+            <p role="status">Loading tokens…</p>
+          ) : status === "failed" ? (
+            <p role="alert">
+              Couldn’t load tokens.{" "}
+              <Button size="text" onClick={retry}>
+                Retry
+              </Button>
+            </p>
+          ) : !tokens.length ? (
+            <p>This wallet hasn't created a token</p>
+          ) : !filtered.length ? (
+            <p>No tokens match your search.</p>
+          ) : (
+            <div className="creator-list">
+              {filtered.map((t) => (
+                <Button
+                  key={t.mint}
+                  variant="quiet"
+                  size="compact"
+                  selected={t === selected}
+                  ref={
+                    t === selected
+                      ? (row: HTMLButtonElement | null) => {
+                          const list = row?.parentElement;
+                          if (!row || !list) return;
+                          const bottom = row.offsetTop + row.offsetHeight;
+                          if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+                          else if (bottom > list.scrollTop + list.clientHeight)
+                            list.scrollTop = bottom - list.clientHeight;
+                        }
+                      : undefined
+                  }
+                  onClick={() => onPick(t.mint)}
+                >
+                  <TokenMark token={t} />
+                  <span>
+                    <strong>{t.name || shortAddress(t.mint)}</strong>{" "}
+                    {t.symbol && `$${t.symbol.toUpperCase()}`}
+                    {t === selected && access && (
+                      <small role="status">
+                        {access === "You can publish" && "✓ "}
+                        {access}
+                      </small>
+                    )}
+                  </span>
+                  <b>{t.value ?? "—"}</b>
+                </Button>
+              ))}
+            </div>
+          )}
+          <CoinGeckoLink />
+        </div>
+        {(!selected || !filtered.includes(selected)) && (
+          <>
+            <Found lookup={lookup} />
+            {access && <span role="status">{access}</span>}
+          </>
+        )}
+        {retryAccess && (
+          <Button size="text" className="creator-retry" onClick={retryAccess}>
+            Retry
+          </Button>
+        )}
+        <Button
+          disabled={!ready || (!!access && access !== "You can publish")}
+          type="submit"
+          variant="primary"
+        >
+          Design page
+        </Button>
+        {invalid && (
+          <p role="alert">Paste one Solana token mint address, or a link that names only that mint.</p>
+        )}
+      </form>
+    </EntryLayout>
+  );
+}
+
+function EntryLayout({ mint, pouch, children }: { mint?: string; pouch?: ReactNode; children: ReactNode }) {
+  return (
     <div className="creator-entry">
       <h1>Design your token’s page</h1>
       <p className="creator-intro">
@@ -82,156 +241,25 @@ export function CreatorEntryView({
         your token.
       </p>
       <div className="creator-stage" data-ready="" data-mint={mint} aria-hidden="true">
-        {!mint ? (
-          <PackFace price={5000} category="Mixed" />
-        ) : pack === "live" ? (
-          <LivePouch mint={mint} token={token} />
-        ) : pack ? (
-          <PackArt
-            key={mint}
-            pack={pack}
-            {...tokenSeal(token?.image, token?.symbol)}
-            accent="var(--brass-pale)"
-          />
-        ) : (
-          <PackFace price={5000} category="Mixed" {...tokenSeal(token?.image, token?.symbol)} />
-        )}
+        {pouch ?? <PackFace price={5000} category="Mixed" />}
       </div>
-      <div className="creator-side">
-        <form
-          className="mint-line"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onPreview(mint ?? filtered[0]?.mint);
-          }}
-        >
-          <div className="mint-field">
-            <input
-              id="creator-mint"
-              ref={field}
-              disabled={!ready}
-              name="mint"
-              value={text}
-              maxLength={200}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Search or paste a mint or link"
-              aria-label="Search or paste a mint or link"
-              onPaste={(event) => {
-                const mint = mintFromText(event.clipboardData.getData("text"));
-                if (!mint) return;
-                event.preventDefault();
-                onPick(mint);
-              }}
-              onChange={(event) => onText(event.target.value)}
-            />
-            {text ? (
-              <Button
-                variant="quiet"
-                size="small"
-                aria-label="Clear"
-                disabled={!ready}
-                onClick={() => {
-                  onText("");
-                  field.current?.focus();
-                }}
-              >
-                ×
-              </Button>
-            ) : (
-              <Button
-                variant="quiet"
-                size="small"
-                disabled={!ready}
-                onClick={() =>
-                  navigator.clipboard
-                    ?.readText()
-                    .then((copied) => onPick(mintFromText(copied) ?? copied.trim()))
-                    .catch(() => field.current?.focus())
-                }
-              >
-                Paste
-              </Button>
-            )}
-          </div>
-          <div className="creator-holdings">
-            {status === "loading" ? (
-              <p role="status">Loading tokens…</p>
-            ) : status === "failed" ? (
-              <p role="alert">
-                Couldn’t load tokens.{" "}
-                <Button size="text" onClick={retry}>
-                  Retry
-                </Button>
-              </p>
-            ) : !tokens.length ? (
-              <p>This wallet hasn't created a token</p>
-            ) : !filtered.length ? (
-              <p>No tokens match your search.</p>
-            ) : (
-              <div className="creator-list">
-                {filtered.map((t) => (
-                  <Button
-                    key={t.mint}
-                    variant="quiet"
-                    size="compact"
-                    selected={t === selected}
-                    ref={
-                      t === selected
-                        ? (row: HTMLButtonElement | null) => {
-                            const list = row?.parentElement;
-                            if (!row || !list) return;
-                            const bottom = row.offsetTop + row.offsetHeight;
-                            if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
-                            else if (bottom > list.scrollTop + list.clientHeight)
-                              list.scrollTop = bottom - list.clientHeight;
-                          }
-                        : undefined
-                    }
-                    onClick={() => onPick(t.mint)}
-                  >
-                    <TokenMark token={t} />
-                    <span>
-                      <strong>{t.name || shortAddress(t.mint)}</strong>{" "}
-                      {t.symbol && `$${t.symbol.toUpperCase()}`}
-                      {t === selected && access && (
-                        <small role="status">
-                          {access === "You can publish" && "✓ "}
-                          {access}
-                        </small>
-                      )}
-                    </span>
-                    <b>{t.value ?? "—"}</b>
-                  </Button>
-                ))}
-              </div>
-            )}
-            <CoinGeckoLink />
-          </div>
-          {(!selected || !filtered.includes(selected)) && (
-            <>
-              <Found lookup={lookup} />
-              {access && <span role="status">{access}</span>}
-            </>
-          )}
-          {retryAccess && (
-            <Button size="text" className="creator-retry" onClick={retryAccess}>
-              Retry
-            </Button>
-          )}
-          <Button
-            disabled={!ready || (!!access && access !== "You can publish")}
-            type="submit"
-            variant="primary"
-          >
-            Design page
-          </Button>
-          {invalid && (
-            <p role="alert">Paste one Solana token mint address, or a link that names only that mint.</p>
-          )}
-        </form>
-      </div>
+      <div className="creator-side">{children}</div>
     </div>
+  );
+}
+
+export function DisconnectedEntry() {
+  const { restoring, openConnect } = useWallet();
+  return (
+    <main className="token-studio">
+      <SiteHeader />
+      <EntryLayout>
+        <p>Connect the wallet that created your token.</p>
+        <Button variant="primary" disabled={restoring} aria-haspopup="dialog" onClick={openConnect}>
+          Connect wallet
+        </Button>
+      </EntryLayout>
+    </main>
   );
 }
 

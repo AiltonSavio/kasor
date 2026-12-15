@@ -238,6 +238,10 @@
 .creator-list .btn strong {
   font-weight: 650;
 }
+.creator-side > p {
+  margin: 0;
+  line-height: 1.45;
+}
 .creator-connect {
   min-height: 60svh;
   display: grid;

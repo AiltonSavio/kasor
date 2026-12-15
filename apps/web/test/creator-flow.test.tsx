@@ -49,10 +49,16 @@ afterEach(async () => {
 });
 it("gates entry, verifies only the selected mint, ignores a late approval and forgets the studio on disconnect", async () => {
   await act(async () => root.render(<Preview />));
-  expect(host.textContent).toBe("Connect wallet");
-  expect(state.connect).toHaveBeenCalledOnce();
+  expect(host.querySelector("h1")?.textContent).toBe("Design your token’s page");
+  expect(host.querySelector(".creator-intro")?.textContent).toContain("Give your community");
+  expect(host.querySelector(".creator-stage .pack-face")).toBeTruthy();
+  expect(host.querySelector(".creator-side")?.textContent).toBe(
+    "Connect the wallet that created your token.Connect wallet",
+  );
+  expect(host.querySelector("form,.studio-grid")).toBeNull();
+  expect(state.connect).not.toHaveBeenCalled();
   await act(async () => host.querySelector("button")?.click());
-  expect(state.connect).toHaveBeenCalledTimes(2);
+  expect(state.connect).toHaveBeenCalledOnce();
   state.wallet = { address: ben };
   root.client.setQueryData(creatorHoldingsRead(ben, navigator.language || "en-US").queryKey, {
     tokens: [
@@ -117,5 +123,11 @@ it("gates entry, verifies only the selected mint, ignores a late approval and fo
   expect(host.textContent).toBe(`${bonk} Publish`);
   state.wallet = undefined;
   await act(async () => root.render(<Preview />));
-  expect(host.textContent).toBe("Connect wallet");
+  expect(host.querySelector("h1")?.textContent).toBe("Design your token’s page");
+  expect(host.querySelector(".creator-intro")?.textContent).toContain("Give your community");
+  expect(host.querySelector(".creator-stage .pack-face")).toBeTruthy();
+  expect(host.querySelector(".creator-side")?.textContent).toBe(
+    "Connect the wallet that created your token.Connect wallet",
+  );
+  expect(host.querySelector("form,.studio-grid")).toBeNull();
 });

@@ -79,5 +79,31 @@ it("never makes a partial list when publishing before discovery", async () => {
   const { wallet, client, server } = setup();
   await server.act({ action: "save", draft });
   await creatorRequest(client, wallet, { action: "publish", draft: { ...draft, title: "New" } });
-  expect(client.getQueryData(pageListKey(wallet.address))).toBeUndefined();
+  expect(client.getQueryData(pageListKey(wallet.address))).toMatchObject({
+    pages: [
+      { title: "New", live: true },
+      { title: draft.title, live: false },
+    ],
+  });
+  expect(wallet.signMessage).toHaveBeenCalledTimes(1);
+});
+
+it("updates a held list after Save and Publish, then rechecks ownership for Edit without signing again", async () => {
+  const { wallet, client } = setup();
+  const list = () => creatorRequest(client, wallet, { action: "list", includeDrafts: true });
+  expect(await list()).toEqual({ pages: [] });
+  const saved = await creatorRequest<{ id: string; revision: number }>(client, wallet, {
+    action: "save",
+    draft,
+  });
+  expect(await list()).toMatchObject({ pages: [{ live: false, owned: saved }] });
+  const live = await creatorRequest(client, wallet, {
+    action: "publish",
+    id: saved.id,
+    revision: saved.revision,
+    draft,
+  });
+  expect(await list()).toMatchObject({ pages: [{ live: true, owned: live }] });
+  expect(await checkAccess(client, wallet, draft.mint)).toBe("approved");
+  expect(wallet.signMessage).toHaveBeenCalledTimes(3);
 });

@@ -65,8 +65,8 @@ export const SHOWN_FOR = {
   tokenPacks: 60_000,
   /** Creator approval or publication may change between visits. */
   publicPage: 0,
-  /** A fresh signed list can serve the next visit without another wallet prompt. */
-  creatorPages: 60_000,
+  /** Only the in-memory wallet session holds private designs. */
+  creatorPages: Infinity,
   /** A cold catalogue builds after the first response. */
   tokenPackRetry: 5000,
   /** The ribbon's token price: CoinGecko's on-chain market, which the server keeps a minute. */

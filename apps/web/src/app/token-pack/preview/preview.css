@@ -32,6 +32,10 @@
   display: contents;
 }
 .studio-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: min(720px, calc(100dvh - 112px));
   grid-row: 1 / 3;
   grid-column: 1;
   padding: 12px clamp(16px, 2.5vw, 40px);
@@ -39,8 +43,7 @@
 }
 .studio-heading,
 .studio-switch,
-.studio-colours > div,
-.studio-packs {
+.studio-colours > div {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -91,6 +94,15 @@
 }
 .studio-heading .sheet-toggle {
   display: none;
+}
+#studio-inputs {
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 5px;
+  margin: -5px;
 }
 #studio-inputs,
 .creator-tools {
@@ -156,20 +168,48 @@
 }
 .studio-packs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-height: 132px;
-  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
   padding: 2px;
+}
+.studio-packs small {
+  color: var(--muted);
+}
+.studio-packs fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+  gap: 10px;
+}
+.studio-packs :where(fieldset) + fieldset {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 .studio-packs label {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px;
+  min-width: 0;
   min-height: 48px;
   cursor: pointer;
+  white-space: nowrap;
+  font-size: 16px;
+}
+.studio-pack-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-packs label > :last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .studio-packs label:has(:checked) {
   border-color: var(--brass-pale);
@@ -207,7 +247,8 @@
 .studio-grid .creator-tools .btn.primary {
   min-height: 54px;
 }
-.studio-panel .creator-tools {
+.studio-panel > .creator-tools {
+  margin-top: 16px;
   gap: 8px;
 }
 .studio-panel .creator-tools small {
@@ -416,6 +457,7 @@
     display: inline-flex;
   }
   #studio-inputs {
+    align-self: stretch;
     order: 2;
     margin-top: 12px;
   }
@@ -432,15 +474,20 @@
   .studio-colours > div {
     gap: 8px;
   }
-  .studio-packs {
-    grid-template-columns: 1fr;
+  .studio-drawer[data-expanded="true"] {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    max-height: min(75dvh, 600px);
+  }
+  .studio-panel > .creator-tools {
+    order: 3;
+  }
+  .studio-drawer[data-expanded="false"] .creator-tools {
+    display: none;
   }
   .studio-device[data-device="Laptop"]::after {
     display: none;
   }
   .studio-drawer .studio-heading {
-    position: sticky;
-    top: -10px;
     background: #0c1219;
     padding-block: 8px;
     z-index: 1;

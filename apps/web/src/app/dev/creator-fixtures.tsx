@@ -4,14 +4,16 @@ import { address } from "@solana/kit";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
-import { CreatorConnect, MyPages } from "@/components/tokens/Creator";
-import { CreatorEntryView, type MintLookup } from "@/components/tokens/CreatorEntryView";
+import { MyPages } from "@/components/tokens/Creator";
+import { CreatorEntryView, DisconnectedEntry, type MintLookup } from "@/components/tokens/CreatorEntryView";
 import { useWallet, WalletContext } from "@/components/WalletContext";
+import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import { appearanceRead } from "@/lib/data/appearance";
 import { newDataClient } from "@/lib/data/client";
-import { pageListKey, type SavedPage } from "@/lib/data/community";
+import { pageListKey, publishedListKey, type SavedPage } from "@/lib/data/community";
 import { PagesKnown } from "@/lib/data/creatorPages";
 import { packListRead } from "@/lib/data/packs";
+import { tokenPacksRead } from "@/lib/data/tokenPacks";
 import type { Pack } from "@/lib/packs";
 import type { AppWallet } from "@/lib/wallet/types";
 import home from "../../../test/fixtures/home/packs.json";
@@ -43,33 +45,64 @@ export function Connected({
   listed,
   children,
   one = false,
+  catalogue = false,
+  declined = false,
 }: {
   listed: boolean;
   children: ReactNode;
   one?: boolean;
+  catalogue?: boolean;
+  declined?: boolean;
 }) {
   const context = useWallet();
   const [client] = useState(() => {
     const cache = newDataClient();
-    cache.setQueryData(pageListKey(BEN), { pages: [] });
-    if (listed) {
-      cache.setQueryData(packListRead().queryKey, home.packs as Pack[]);
-      cache.setQueryData(pageListKey(BEN), {
-        pages: SAVED.slice(0, one ? 1 : 2).map((row) => ({
-          ...row,
-          owned: {
-            id: row.id,
-            revision: 1,
-            live: row.live,
-            draft: {
-              ...studioDesign.draft,
-              mint: row.mint,
-              title: "",
-              packs: [row.live ? "pokemon_50" : "pokemon_25"],
-            },
-          },
+    if (!declined) cache.setQueryData(pageListKey(BEN), { pages: [] });
+    if (catalogue)
+      cache.setQueryData(tokenPacksRead(BONK).queryKey, {
+        checkedAt: Date.now(),
+        swapsLive: false,
+        attribution: ATTRIBUTION,
+        token: { mint: BONK, name: "Bonk", symbol: "BONK", network: "devnet", decimals: 5 },
+        packs: home.packs.map((p, i) => ({
+          code: p.code,
+          name: p.name,
+          price: p.price,
+          franchise: p.category,
+          eligibility:
+            i % 3
+              ? {
+                  state: "unavailable" as const,
+                  reason: "Some sale sizes still need a quote. Check again in a moment.",
+                }
+              : { state: "available" as const, reason: "" },
         })),
       });
+    if (listed) {
+      cache.setQueryData(packListRead().queryKey, home.packs as Pack[]);
+      const pages = SAVED.slice(0, one || declined ? 1 : 2).map((row) => ({
+        ...row,
+        owned: {
+          id: row.id,
+          revision: 1,
+          live: row.live,
+          draft: {
+            ...studioDesign.draft,
+            mint: row.mint,
+            title: "",
+            packs: [row.live ? "pokemon_50" : "pokemon_25"],
+          },
+        },
+      }));
+      cache.setQueryData(publishedListKey(BEN), {
+        pages: pages.filter((p) => p.live).map(({ owned, ...row }) => ({ ...row, published: owned })),
+      });
+      if (declined) {
+        cache
+          .getQueryCache()
+          .build(cache, { queryKey: pageListKey(BEN) })
+          .setState({ status: "error", error: new Error("Declined") });
+      } else cache.setQueryData(pageListKey(BEN), { pages });
       cache.setQueryData(appearanceRead(BONK).queryKey, {
         name: "Bonk",
         symbol: "bonk",
@@ -149,7 +182,13 @@ export function EntryFixture({ name }: { name: string }) {
   const [text, setText] = useState(denied ? FROG : "");
   const token = holdings.find((t) => t.mint === text);
   const lookup: MintLookup = token ? { state: "found", mint: text, token } : { state: "none" };
-  if (name === "creator-no-wallet") return <CreatorConnect />;
+  const context = useWallet();
+  if (name === "creator-no-wallet")
+    return (
+      <WalletContext.Provider value={{ ...context, wallet: undefined, restoring: false }}>
+        <DisconnectedEntry />
+      </WalletContext.Provider>
+    );
   return (
     <Connected listed={false}>
       <main className="token-studio">
@@ -170,9 +209,17 @@ export function EntryFixture({ name }: { name: string }) {
     </Connected>
   );
 }
-export function PagesFixture({ empty, one }: { empty: boolean; one?: boolean }) {
+export function PagesFixture({
+  empty,
+  one,
+  declined,
+}: {
+  empty: boolean;
+  one?: boolean;
+  declined?: boolean;
+}) {
   return (
-    <Connected listed={!empty} one={one}>
+    <Connected listed={!empty} one={one} declined={declined}>
       <main className="token-studio">
         <SiteHeader />
         <MyPages fixture open={() => {}} />

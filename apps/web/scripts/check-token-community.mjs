@@ -171,7 +171,7 @@ try {
   });
   await send("Fetch.enable", { patterns: [{ urlPattern: base + "/api/tokens/" + mint + "/packs" }] });
   await reopen();
-  await expectPage(tab, `document.body.innerText.includes(${JSON.stringify(reason)})`);
+  await expectPage(tab, `[...document.querySelectorAll(".studio-packs input:disabled")].some(input=>input.getAttribute("aria-description")===${JSON.stringify(reason)}) && !document.body.innerText.includes(${JSON.stringify(reason)}) && document.body.innerText.includes("Some Packs can't be offered right now.")`);
   assert(
     await js('[...document.querySelectorAll("button")].some(b=>b.textContent==="Publish" && b.disabled)'),
   );
@@ -503,7 +503,7 @@ try {
   assert.equal(await fallback.js("document.body.innerText.includes('River Club')"), false);
   await fallback.close();
   await send("Page.navigate", { url: base + "/token-pack/pages" });
-  await click("Load my tokens");
+
   await expectPage(tab, 'document.querySelector(".my-pages h1")?.textContent==="Your tokens"');
   await expectPage(tab, 'document.querySelector(".draft-note")?.textContent==="Not published yet"&&!document.querySelector(".page-stats")');
   const finalTotals = await totals(published.id);
@@ -518,7 +518,8 @@ try {
 }
 
 async function openDraft(tab, press) {
-  await press("Load my tokens");
+  await expectPage(tab, 'document.querySelector(".my-pages") && !document.querySelector(".draft-skeleton") && document.querySelector(".page-actions button:not(:disabled)")');
+  assert(!await tab.js('document.querySelector(".my-pages").innerText.includes("Load my tokens")'));
   await expectPage(
     tab,
     'document.querySelector(".token-card .page-stats,.token-card .draft-note")&&!document.querySelector(".token-card-head").innerText.includes("River Club")',

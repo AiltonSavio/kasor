@@ -668,16 +668,29 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   const search = useSearchParams();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (!mounted || name !== "studio-catalogue") return;
+    const fields = document.getElementById("studio-inputs");
+    const heading = fields?.querySelector(".studio-packs")?.previousElementSibling;
+    if (fields && heading)
+      fields.scrollTop = heading.getBoundingClientRect().top - fields.getBoundingClientRect().top;
+  }, [mounted, name]);
   const [fixtureNow] = useState(() => Date.now());
   if (!mounted) return null;
   if (isSplitFixture(name)) return <SplitFixture name={name} />;
   if (isRibbonFixture(name)) return <RibbonFixture name={name} />;
-  if (["your-pages", "your-pages-one", "your-pages-empty"].includes(name))
-    return <PagesFixture one={name === "your-pages-one"} empty={name === "your-pages-empty"} />;
-  if (name.startsWith("creator-")) return <EntryFixture name={name} />;
-  if (["studio-phone", "studio-laptop", "studio-sheet"].includes(name))
+  if (["your-pages", "your-pages-one", "your-pages-empty", "your-pages-declined"].includes(name))
     return (
-      <Connected listed>
+      <PagesFixture
+        declined={name === "your-pages-declined"}
+        one={name === "your-pages-one"}
+        empty={name === "your-pages-empty"}
+      />
+    );
+  if (name.startsWith("creator-")) return <EntryFixture name={name} />;
+  if (["studio-phone", "studio-laptop", "studio-sheet", "studio-catalogue"].includes(name))
+    return (
+      <Connected listed catalogue={name === "studio-catalogue"}>
         <main className="token-studio">
           <SiteHeader />
           <Editor
@@ -686,17 +699,21 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
             mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
             metadata={{ name: "Bonk", symbol: "BONK", image: "/dev/token-logos/round.png" }}
             approved
-            packs={[
-              {
-                ...pack,
-                code: "pokemon_25",
-                price: 25,
-                category: categoryOf("pokemon_25"),
-                name: "Pokémon Meadow",
-              },
-              pack,
-            ]}
-            sheet={name === "studio-sheet"}
+            packs={
+              name === "studio-catalogue"
+                ? HOME_PACKS
+                : [
+                    {
+                      ...pack,
+                      code: "pokemon_25",
+                      price: 25,
+                      category: categoryOf("pokemon_25"),
+                      name: "Pokémon Meadow",
+                    },
+                    pack,
+                  ]
+            }
+            sheet={name === "studio-sheet" || name === "studio-catalogue"}
             device={name === "studio-laptop" ? "Laptop" : "Phone"}
           />
         </main>

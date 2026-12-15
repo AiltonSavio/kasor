@@ -58,21 +58,78 @@ export type SavedPage = {
   live: boolean;
   stats?: Pick<Totals, "visits" | "packs" | "buyers" | "volume">;
   owned?: Owned;
+  published?: Published;
 };
 type PageList = { pages: SavedPage[] };
 const communityKey = (address: string, action: string, ...details: unknown[]) =>
   walletRead(address, "community", action, ...details);
 /** Where a wallet's saved pages are kept once it signed for them. */
-export const pageListKey = (address: string) => communityKey(address, "list");
-export function usePageList(address: string | undefined, arrival?: number) {
-  const list = useQuery<PageList>({
-    queryKey: pageListKey(address ?? ""),
-    queryFn: skipToken,
-    enabled: false,
+export const pageListKey = (address: string) => communityKey(address, "list", NETWORK);
+export const publishedListKey = (address: string) => communityKey(address, "published", NETWORK);
+function holdList(client: QueryClient, address: string, pages: SavedPage[]) {
+  const key = pageListKey(address);
+  client.setQueryDefaults(key, { gcTime: Infinity });
+  client.setQueryData(key, { pages });
+  rememberPages(address, pages.length > 0);
+}
+function signedList(wallet: AppWallet | undefined) {
+  return queryOptions<PageList>({
+    queryKey: pageListKey(wallet?.address ?? ""),
+    queryFn: wallet
+      ? async () => {
+          const result = await signedAction<PageList>(wallet, { action: "list", includeDrafts: true });
+          rememberPages(wallet.address, result.pages.length > 0);
+          return result;
+        }
+      : skipToken,
+    retry: false,
+    gcTime: Infinity,
+    staleTime: SHOWN_FOR.creatorPages,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+export function usePageList(address: string | undefined) {
+  return useQuery<PageList>({ queryKey: pageListKey(address ?? ""), queryFn: skipToken, gcTime: Infinity })
+    .data?.pages;
+}
+export function useCreatorLists(wallet: AppWallet | undefined, fixture: boolean) {
+  const address = wallet?.address ?? "";
+  const published = useQuery({
+    queryKey: publishedListKey(address),
+    enabled: !!wallet && !fixture,
+    queryFn: async ({ signal }): Promise<PageList> => {
+      const response = await fetch(`${pageApi}?publishedBy=${encodeURIComponent(address)}`, {
+        signal,
+        cache: "no-store",
+      });
+      if (!response.ok) throw Error("Couldn't load published tokens.");
+      const result: PageList = await response.json();
+      if (result.pages.length) rememberPages(address, true);
+      return result;
+    },
+    staleTime: 0,
     retry: false,
   });
-  if (arrival !== undefined && arrival - list.dataUpdatedAt >= SHOWN_FOR.creatorPages) return undefined;
-  return list.data?.pages;
+  const signed = useQuery({
+    ...signedList(wallet),
+    enabled: (q) => !!wallet && !fixture && q.state.status === "pending",
+    retryOnMount: false,
+  });
+  const held = signed.data?.pages;
+  const live = published.data?.pages ?? [];
+  const pages =
+    held?.map((row) => {
+      const current = live.find((p) => p.id === row.id);
+      return row.live && current ? { ...row, stats: current.stats, published: current.published } : row;
+    }) ?? live;
+  return {
+    pages,
+    held: !!held,
+    failed: !held && signed.isError && !signed.isFetching,
+    retry: () => signed.refetch(),
+    publicError: !held && published.isError,
+  };
 }
 
 export type Access = "approved" | "denied" | "failed";
@@ -110,8 +167,9 @@ export function checkAccess(
       let result: Access = "failed";
       try {
         type Decision = { verified: boolean; design?: Owned; pages?: SavedPage[] };
+        const signedPages = client.getQueryData<PageList>(pageListKey(wallet.address))?.pages;
         const response: Decision =
-          previous && previous !== "failed"
+          (previous && previous !== "failed") || signedPages?.some((page) => page.mint === mint && page.owned)
             ? await (async () => {
                 const r = await fetch(`${pageApi}?wallet=${wallet.address}&mint=${mint}`, {
                   cache: "no-store",
@@ -124,16 +182,13 @@ export function checkAccess(
                 mint,
                 includeDrafts: true,
               });
-        const owned = client
-          .getQueryData<PageList>(pageListKey(wallet.address))
-          ?.pages.find((p) => p.id === response.design?.id)?.owned;
+        const owned = signedPages?.find((p) => p.id === response.design?.id)?.owned;
         client.setQueryData(
           designKey(wallet, mint),
           owned && owned.revision === response.design?.revision ? owned : (response.design ?? null),
         );
         if (Array.isArray(response.pages)) {
-          client.setQueryData(pageListKey(wallet.address), { pages: response.pages });
-          rememberPages(wallet.address, response.pages.length > 0);
+          holdList(client, wallet.address, response.pages);
         }
         if (typeof response.verified === "boolean") result = response.verified ? "approved" : "denied";
       } catch {}
@@ -145,54 +200,39 @@ export function checkAccess(
   });
 }
 
-/** Only a user gesture can request a signature. No background refetch or automatic retry. */
 export async function creatorRequest<T>(
   client: QueryClient,
   wallet: AppWallet,
   input: Parameters<typeof signedAction>[1],
 ): Promise<T> {
   const { action, id, from, to } = input;
+  if (action === "list" && input.includeDrafts === true) {
+    const held = client.getQueryData<PageList>(pageListKey(wallet.address));
+    return (held ?? (await client.fetchQuery(signedList(wallet)))) as T;
+  }
   if (action === "read" || action === "report" || action === "list") {
-    const queryKey =
-      action === "list"
-        ? communityKey(wallet.address, action)
-        : communityKey(wallet.address, action, id, from, to);
+    const queryKey = communityKey(wallet.address, action, id, from, to);
     const response = await client.fetchQuery(
       queryOptions({
         queryKey,
         queryFn: () => signedAction<T>(wallet, input),
         retry: false,
         staleTime: 0,
-        gcTime: action === "list" ? Infinity : 0,
+        gcTime: 0,
       }),
     );
     if (action === "list") rememberPages(wallet.address, (response as PageList).pages.length > 0);
     return response;
   }
-  const result = await signedAction<T>(wallet, input);
-  if (action === "save" || action === "publish" || action === "unpublish") {
-    const page = result as Owned;
-    rememberPages(wallet.address, true);
-    if (action !== "save") await client.invalidateQueries({ queryKey: publicKey(page.draft.mint) });
-    client.setQueryData<PageList>(
-      pageListKey(wallet.address),
-      (list) =>
-        list && {
-          pages: [
-            {
-              stats: list.pages.find((p) => p.id === page.id)?.stats,
-              id: page.id,
-              title: page.draft.title,
-              mint: page.draft.mint,
-              live: page.live,
-              owned: page,
-            },
-            ...list.pages.filter((p) => p.id !== page.id),
-          ],
-        },
-    );
+  if (action !== "save" && action !== "publish" && action !== "unpublish")
+    return signedAction<T>(wallet, input);
+  const { pages, ...page } = await signedAction<Owned & PageList>(wallet, { ...input, includeDrafts: true });
+  holdList(client, wallet.address, pages);
+  if (action !== "save") {
+    await client.invalidateQueries({ queryKey: publicKey(page.draft.mint) });
+    await client.invalidateQueries({ queryKey: publishedListKey(wallet.address) });
   }
-  return result;
+  return page as T;
 }
 
 const publicKey = (mint: string) => ["public-page", NETWORK, mint] as const;
