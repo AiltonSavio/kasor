@@ -22,7 +22,7 @@ const SIZES = [
 const choicesIn = (labels) => `(() => {
   const all = [...document.querySelectorAll(".owned-sale button")];
   return ${JSON.stringify(labels)}.map((label) => {
-    const b = all.find((x) => (x.querySelector(".sale-row-label") ?? x).textContent.trim() === label);
+    const b = all.find((x) => (x.querySelector(".btn-label") ?? x).textContent.trim() === label);
     if (!b) return { label, missing: true };
     const r = b.getBoundingClientRect();
     const s = getComputedStyle(b);

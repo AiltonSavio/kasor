@@ -86,6 +86,11 @@
       "waitFor": ".owned-sale .btn"
     },
     {
+      "name": "busy-buttons",
+      "path": "/dev/screens/busy-buttons",
+      "waitFor": ".busy-preview .btn-ring"
+    },
+    {
       "name": "card-checkout-sold-quote",
       "path": "/dev/screens/card-checkout-sold-quote",
       "waitFor": ".sold-swap"

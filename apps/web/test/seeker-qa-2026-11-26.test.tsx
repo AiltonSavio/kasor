@@ -174,7 +174,7 @@ describe("2. giving up a Card asks first, with the sale's own figures", () => {
       ),
     );
     expect(selling).toMatch(
-      /<button type="button" class="btn primary" disabled="" aria-busy="true"><svg class="btn-spinner"[^>]*>.*<\/svg>Selling your Card/,
+      /<button type="button" class="btn primary" disabled="" aria-busy="true"><span class="btn-busy"><svg class="btn-ring"[^>]*>.*<\/svg>Selling your Card<\/span>/,
     );
     expect(selling).toMatch(/<button type="button" class="btn secondary" disabled="">Back<\/button>/);
   });

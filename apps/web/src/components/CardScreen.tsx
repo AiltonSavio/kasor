@@ -28,6 +28,7 @@ import { CardBetsWhenAny } from "./CardBetsWhenAny";
 import { CardData } from "./CardData";
 import { CardWait } from "./LazyCardWait";
 import { OwnedCard } from "./OwnedCard";
+import { preloadable } from "./preloadable";
 import { SiteHeader } from "./SiteHeader";
 import { CardScreenSkeleton, SoldSkeleton } from "./Skeletons";
 import { useCardSale } from "./tokens/CardCheckout";
@@ -37,7 +38,8 @@ import { useWallet } from "./WalletContext";
 // Drawn only for a Card with a Loan.
 const LoanView = lazy(() => import("./LoanView").then((m) => ({ default: m.LoanView })));
 /** A sold Card's screen and its receipt, loaded only for a sold Card. */
-const SoldCard = lazy(() => import("./SoldCard").then((m) => ({ default: m.SoldCard })));
+// Loaded ahead of a sale's last read, so the busy Sell is followed by the sold screen and never by a skeleton.
+const SoldCard = preloadable(() => import("./SoldCard").then((m) => m.SoldCard));
 
 type Loaded =
   /** `opened`: the Loan has just paid out on this screen, so a read that does not find it yet is a node catching up. */
@@ -236,7 +238,10 @@ function CardForViewer({
             throw new Error("the chain has not caught up with the rip");
           const sale = viewer ? soldRecord(browserStore(), viewer, card) : undefined;
           if (viewer && sale && sale.price === undefined) {
-            const received = await readSalePayout(sale, viewer);
+            const [received] = await Promise.all([
+              readSalePayout(sale, viewer),
+              SoldCard.load().catch(() => undefined),
+            ]);
             return setLoaded({
               kind: "sold",
               name: sale.name,

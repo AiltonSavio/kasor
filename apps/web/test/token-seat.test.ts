@@ -11,7 +11,8 @@ import {
 } from "@solana/kit";
 import { describe, expect, it, vi } from "vitest";
 import { fitSeatQuote, JOIN_SPLIT_UNITS, swapSeatBytes } from "../src/lib/packSplit/tokenSeat";
-import { type SwapInstructions, type SwapQuote, SwapRefused } from "../src/lib/tokenSwap";
+import { SwapTooLarge } from "../src/lib/swapFit";
+import type { SwapInstructions, SwapQuote } from "../src/lib/tokenSwap";
 import { TransactionTooLarge } from "../src/lib/txs";
 import { gradeSplit } from "./fixtures/pack-split";
 
@@ -136,7 +137,7 @@ describe("fitSeatQuote: the quote shown is a route that fits beside the seat", (
           throw new TransactionTooLarge();
         },
       }),
-    ).rejects.toThrow(new SwapRefused("Its swap is too large to send with the seat. Pick another token."));
+    ).rejects.toThrow(new SwapTooLarge("Its swap is too large to send with the seat. Pick another token."));
     expect(caps).toEqual([40, 30, 24]);
   });
 });
