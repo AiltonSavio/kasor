@@ -216,6 +216,7 @@ export function useCheckoutChoices({
         swapsHere: swapsOn(NETWORK),
         routeLive: token !== undefined && swapRouteLive(tokenRead, priced),
         symbol,
+        image: token?.image,
         worth: worthHere,
       })
     : undefined;

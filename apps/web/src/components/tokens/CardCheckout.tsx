@@ -3,23 +3,22 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef } from "react";
 import { type CardChoices, cardChoices } from "@/lib/checkout/cardChoices";
-import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
+import { type SellFor, saleNote } from "@/lib/checkout/sellFor";
 import { soldSale } from "@/lib/checkout/soldSale";
+import { NETWORK } from "@/lib/config";
 import { browserStore, recordSaleFacts } from "@/lib/history";
 import { CARDS } from "@/lib/routes";
+import { swapsOn } from "@/lib/tokenSwap";
 import { Button } from "../Button";
+import type { AmountToken } from "../TokenAmount";
 import { useWallet } from "../WalletContext";
 import { SwapQuote, type SwapTerms } from "./CheckoutRows";
 import { useCardOrigin } from "./useCardOrigin";
 import { NO_SECRET, useCheckoutChoices } from "./useCheckoutChoices";
 import "./token-checkout.css";
 
-/** The gold Sell for the token, as the bar words it. */
-export type TokenSaleButton = {
-  symbol: string;
-  /** "About 1,634,000 BONK", or what stands for it when the token has no price. */
-  about: string;
-};
+/** The gold Sell for the token: the amount of the token the sale is worth, which the button names. */
+export type TokenSaleButton = { token: AmountToken; amount: bigint; decimals: number };
 
 /** What the Card's pinned bar offers for its checkout: Sell for the token in gold, Keep and Sell for USDC quiet. */
 export type CheckoutBar = {
@@ -129,12 +128,16 @@ export function useCardCheckout({
       ? {
           canDecide: canDecide && !after.busy,
           busy: selling ? "selling" : after.busy === "keeping" ? "keeping" : undefined,
-          tokenSale: sale && { symbol: sale.symbol, about: saleAbout(sale) },
+          tokenSale: sale && {
+            token: { symbol: sale.symbol, image: sale.image },
+            amount: sale.about.amount,
+            decimals: sale.about.decimals,
+          },
           forToken: s?.destination != null,
           noTokenSale: !finding && !sale && !selling && after.tokenSaleSettled,
           keepOffered: !finding && s?.state !== "kept",
           intent: after.chosen,
-          note: selling && !sale ? undefined : saleNote(s?.destination, sale),
+          note: selling && !sale ? undefined : saleNote(s?.destination, sale, swapsOn(NETWORK)),
           notice:
             after.wrongWalletNotice ??
             after.notice ??

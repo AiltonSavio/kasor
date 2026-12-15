@@ -11,7 +11,8 @@ const base = process.env.BASE_URL ?? "http://localhost:3111";
 const shots = process.env.SHOT_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
 
-const CHOICES = ["Sell for BONK", "Sell for $31.00", "Keep"];
+// The gold Sell for the token names an amount; the USDC sale is a row of its own or the line under the gold row.
+const CHOICES = ["^Sell for [\\d,.]+( \\S+)?$", "^(Sell for \\$31\\.00|or sell for \\$31\\.00 USDC)$", "^Keep$"];
 const SIZES = [
   [360, 640],
   [390, 844],
@@ -22,7 +23,7 @@ const SIZES = [
 const choicesIn = (labels) => `(() => {
   const all = [...document.querySelectorAll(".owned-sale button")];
   return ${JSON.stringify(labels)}.map((label) => {
-    const b = all.find((x) => (x.querySelector(".btn-label") ?? x).textContent.trim() === label);
+    const b = all.find((x) => new RegExp(label).test((x.querySelector(".btn-label") ?? x).textContent.trim()));
     if (!b) return { label, missing: true };
     const r = b.getBoundingClientRect();
     const s = getComputedStyle(b);
@@ -71,8 +72,9 @@ try {
       `${at} choose: Sell for the token, then Sell for USDC, then Keep`,
     );
     check(
-      Math.abs(three[0].left - three[1].left) < 1 && Math.abs(three[0].right - three[1].right) < 1,
-      `${at} choose: the two sales are rows of one width`,
+      three[1].right - three[1].left < three[0].right - three[0].left &&
+        (await tab.js(`document.querySelector(".owned-sale .owned-sell-usdc")?.classList.contains("text")`)),
+      `${at} choose: the USDC sale is a line of text under the gold row, not a second row`,
     );
     // The choices stand in the page (C), not in a pinned bar: above the tab bar, the gold one at every size and all
     // three from 390x844 up; a 360x640 phone scrolls once to Sell for USDC and Keep.
@@ -86,31 +88,31 @@ try {
     );
     check(
       await tab.js(
-        `document.querySelector(".owned-checkout-note")?.textContent === "Approve in your wallet. If the swap fails, you keep the USDC." && !document.body.innerText.includes("Selling is final")`,
+        `!document.querySelector(".owned-checkout-note") && !/If the swap fails|Selling is final/.test(document.body.innerText)`,
       ),
-      `${at} choose: what a swap means stands under the choices, with no word that selling is final`,
+      `${at} choose: one approval needs no note about a failed swap, and no word that selling is final`,
     );
     await noSideScroll("choose");
 
     check(
       (await tab.js(`document.querySelector(".owned-sale .sale-row.primary")?.innerText.replace(/\\s+/g, " ").trim()`)) ===
-        "Sell for BONK about 1,634,123 BONK",
-      `${at} choose: the gold Sell for BONK carries its amount`,
+        "Sell for 1,634,123 about $31.00",
+      `${at} choose: the gold Sell names the amount of the token, the dollars beside it`,
     );
 
     await open("card-checkout-choose-devnet", "document.querySelector('.owned-sale button')");
     check(
       (await tab.js(`document.querySelector(".owned-sale .sale-row.primary")?.innerText.replace(/\\s+/g, " ").trim()`)) ===
-        "Sell for BONK about 1,634,123 BONK",
-      `${at} devnet: the gold Sell for BONK has the same label`,
+        "Sell for 1,634,123 about $31.00",
+      `${at} devnet: the gold Sell has the same label`,
     );
     await noSideScroll("devnet");
 
     await open("card-checkout-choose-no-route", "document.querySelector('.owned-sale button')");
     const noRoute = await tab.js(choicesIn(CHOICES));
     check(
-      noRoute[0].missing && !noRoute[1].missing && !noRoute[1].gold && !noRoute[2].missing,
-      `${at} no route: Sell for USDC and Keep, neither gold, no token sale`,
+      noRoute[0].missing && noRoute[1].gold && !noRoute[2].missing,
+      `${at} no route: no token sale, so Sell for USDC is the gold choice, then Keep`,
     );
 
     await open("card-checkout-choose-usdc", "document.querySelector('.owned-sale button')");

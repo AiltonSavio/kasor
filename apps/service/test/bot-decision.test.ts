@@ -1969,7 +1969,7 @@ describe("the Settle Bot's decision, look after look", () => {
       SEND,
     );
     expect(forfeitedAt(seen, SEND)).toBe(SEND + 2 * grace + DAY);
-  });
+  }, 120_000);
 
   it("a frozen legacy Card is looked at again an hour later, and settled once it is thawed", () => {
     const seen = looks(

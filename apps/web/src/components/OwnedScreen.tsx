@@ -2,7 +2,7 @@
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
@@ -322,8 +322,8 @@ function SaleRow({
   onClick,
 }: {
   gold: boolean;
-  label: string;
-  detail?: string;
+  label: ReactNode;
+  detail?: ReactNode;
   disabled: boolean;
   pending?: boolean;
   onClick: () => void;
@@ -345,8 +345,9 @@ function SaleRow({
 }
 
 /**
- * A token checkout's choices: Sell for the token in gold where it is offered (one tap sells, then swaps; on devnet the
- * sale pays USDC), Sell for USDC, then Keep until she has kept it. The checkout records whichever she takes.
+ * A token checkout's choices: Sell for the token in gold, naming the amount (one tap sells and swaps; on devnet the
+ * sale pays USDC), with the USDC sale as a line of text under it, then Keep until she has kept it. With no sale for the
+ * token to offer, the USDC sale is the gold action. The checkout records whichever she takes.
  */
 function CheckoutChoices({
   checkout,
@@ -363,11 +364,16 @@ function CheckoutChoices({
   /** Borrow stands above as the gold action. */
   borrowShown: boolean;
 }) {
-  const { busy, intent, tokenSale, forToken } = checkout;
+  const { busy, intent, forToken } = checkout;
   const off = !checkout.canDecide || busy !== undefined;
   const selling = busy === "selling";
   // Her sale for the token keeps its gold row until the sold screen draws, also once its amount is no longer read.
   const sellingForToken = selling && intent === "token";
+  // The token's amount is no longer read once a sale runs: the row she tapped under keeps its shape and its amount.
+  const offered = useRef(checkout.tokenSale);
+  if (checkout.tokenSale) offered.current = checkout.tokenSale;
+  const tokenSale = checkout.tokenSale ?? (selling ? offered.current : undefined);
+  const forTheToken = tokenSale !== undefined || sellingForToken;
   return (
     <>
       {checkout.notice ? (
@@ -380,24 +386,52 @@ function CheckoutChoices({
           Resume with wallet
         </Button>
       ) : null}
-      {tokenSale || sellingForToken ? (
+      {forTheToken ? (
+        <>
+          <SaleRow
+            gold
+            label={
+              tokenSale ? (
+                <>
+                  Sell for{" "}
+                  <TokenAmount
+                    amount={tokenSale.amount}
+                    decimals={tokenSale.decimals}
+                    token={tokenSale.token}
+                  />
+                </>
+              ) : (
+                "Sell for the token"
+              )
+            }
+            detail={`about ${price}`}
+            disabled={off || expired}
+            pending={sellingForToken}
+            onClick={checkout.onSellForToken}
+          />
+          <Button
+            variant="quiet"
+            size="text"
+            className="owned-sell-usdc"
+            disabled={off || expired}
+            pending={selling && !sellingForToken}
+            pendingLabel="Selling your Card"
+            onClick={checkout.onSell}
+          >
+            or sell for {price} USDC
+          </Button>
+        </>
+      ) : (
         <SaleRow
-          gold
-          label={`Sell for ${tokenSale?.symbol ?? "the token"}`}
-          detail={tokenSale?.about}
+          // With no sale for the token to offer, the USDC sale is the main action.
+          gold={(!forToken || checkout.noTokenSale) && !borrowShown}
+          label={`Sell for ${price}`}
+          detail="USDC"
           disabled={off || expired}
-          pending={sellingForToken}
-          onClick={checkout.onSellForToken}
+          pending={selling}
+          onClick={checkout.onSell}
         />
-      ) : null}
-      <SaleRow
-        gold={!forToken && !borrowShown}
-        label={`Sell for ${price}`}
-        detail="USDC"
-        disabled={off || expired}
-        pending={selling && !sellingForToken}
-        onClick={checkout.onSell}
-      />
+      )}
       {checkout.noTokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
       {checkout.keepOffered ? (
         <Button

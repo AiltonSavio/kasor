@@ -22,12 +22,7 @@ const FIGURE_ALONE = '<span className="tp-amount">{tokenFigure(';
 const NOT_A_SCREEN = ["src/server/pm-funds.ts"];
 
 /** Files still going around the component, each with what clears it. Empty once they are cleared. */
-const KEPT: { file: string; why: string }[] = [
-  {
-    file: "src/lib/checkout/sellFor.ts",
-    why: 'the Sell button\'s "about 1,634,000 BONK": the button is being rebuilt to draw the amount with TokenAmount',
-  },
-];
+const KEPT: { file: string; why: string }[] = [];
 
 /** A file as one line: JSX's `{" "}` and line breaks read as the single space they draw. */
 const flat = (source: string) => withoutComments(source).replaceAll('{" "}', " ").replace(/\s+/g, " ");

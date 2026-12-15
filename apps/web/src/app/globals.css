@@ -14104,6 +14104,13 @@ a.tk-found-row:focus-visible,
   font-size: 18px;
 }
 
+.btn.text.owned-sell-usdc {
+  justify-self: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
 .btn.quiet.owned-keep {
   --btn-ink: var(--ivory);
   min-height: 44px;

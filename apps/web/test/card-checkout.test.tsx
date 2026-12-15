@@ -158,11 +158,17 @@ const mount = async (sessionId: string | null = id) => {
   });
   await settle();
 };
-/** A button by its words, or by a sale row's label ("Sell for $31" beside its "USDC"). */
+/**
+ * A button by its words, or by a sale row's label. "Sell for BONK" is the gold row, whatever amount it names;
+ * "Sell for $31" is the USDC sale, a row of its own or the line under the gold row.
+ */
 const button = (text: string) =>
-  [...document.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === text || b.querySelector(".btn-label")?.textContent === text,
-  );
+  [...document.querySelectorAll("button")].find((b) => {
+    const label = b.querySelector(".btn-label")?.textContent ?? b.textContent?.trim() ?? "";
+    if (text === "Sell for BONK") return /^Sell for (.+ BONK|the token)$/.test(label);
+    if (text === "Sell for $31") return label === text || label === "or sell for $31 USDC";
+    return b.textContent?.trim() === text || label === text;
+  });
 const text = () => document.body.textContent ?? "";
 const click = async (label: string) => {
   const b = button(label);
@@ -262,54 +268,63 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const USDC_LINK = "or sell for $31 USDC";
 /** The gold actions on the Card's sale. */
 const gold = () => document.querySelector<HTMLButtonElement>(".owned-sale .btn.primary");
 
-it("puts Sell for the token first and gold with its amount, Sell for USDC under it, then Keep, with no word that selling is final", async () => {
+it("names the amount of the token on the gold Sell, the dollars beside it, the USDC sale as a line under it, then Keep", async () => {
   await mount();
-  const [token, usdc, keep] = ["Sell for BONK", "Sell for $31", "Keep"].map(button);
-  expect([token, usdc, keep].every((b) => b && !b.disabled)).toBe(true);
-  expect(gold()).toBe(token);
-  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
+  const [usdc, keep] = [USDC_LINK, "Keep"].map(button);
+  expect([gold(), usdc, keep].every((b) => b && !b.disabled)).toBe(true);
+  expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
+  expect(gold()?.querySelector(".btn-detail")?.textContent).toBe("about $31");
   expect(document.querySelectorAll(".owned-sale .btn.primary")).toHaveLength(1);
-  const order = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
-  expect(order.findIndex((t) => t.startsWith("Sell for BONK"))).toBeLessThan(
-    order.findIndex((t) => t.startsWith("Sell for $31")),
-  );
-  expect(usdc?.textContent).toContain("USDC");
-  expect(text()).toContain("Approve in your wallet. If the swap fails, you keep the USDC.");
+  // the USDC sale is a line of text, not a second button the width of the column
+  expect(usdc?.className).toContain("text");
+  expect(usdc?.className).not.toContain("sale-row");
+  const order = [...document.querySelectorAll("button")];
+  expect(order.indexOf(gold() as HTMLButtonElement)).toBeLessThan(order.indexOf(usdc as HTMLButtonElement));
+  expect(order.indexOf(usdc as HTMLButtonElement)).toBeLessThan(order.indexOf(keep as HTMLButtonElement));
   expect(text()).not.toContain("Selling is final");
 });
 
-it("never makes Sell for USDC gold on a token Purchase, even with no route into the token", async () => {
+it("says nothing about a failed swap on devnet, where one approval sells, and says two approvals where the sale takes two", async () => {
+  net.swapsHere = false;
+  await mount();
+  expect(gold()?.querySelector(".btn-label")?.textContent).toBe("Sell for 1,634,000 BONK");
+  expect(text()).not.toMatch(/If the swap fails|Two approvals/);
+  net.swapsHere = true;
+  await mount();
+  expect(text()).toContain(
+    "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again.",
+  );
+  expect(text()).not.toContain("you keep the USDC");
+});
+
+it("makes the USDC sale the gold action when no sale for the token can be offered", async () => {
   swapsLive = false;
   await mount();
-  expect(button("Sell for $31")?.className).not.toContain("primary");
-  expect(gold()).toBeNull();
+  expect(gold()).toBe(button("Sell for $31"));
+  expect(gold()?.querySelector(".btn-detail")?.textContent).toBe("USDC");
+  expect(button(USDC_LINK)).toBeUndefined();
+  expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
 });
 
 it("leaves out the token sale when the token lost its market on mainnet", async () => {
   packState = "unavailable";
   await mount();
-  expect(text()).not.toContain("Sell for BONK");
-  expect(button("Sell for $31")?.className).not.toContain("primary");
+  expect(button("Sell for BONK")).toBeUndefined();
+  expect(gold()).toBe(button("Sell for $31"));
   expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
 });
 
-it("leaves out the token sale when the checkout pays out in USDC or no route is live", async () => {
+it("leaves out the token sale when the checkout pays out in USDC", async () => {
   session = { ...revealed, destination: null };
   await mount();
-  expect(button("Sell for $31")).toBeDefined();
-  expect(button("Sell for BONK")).toBeUndefined();
+  expect(gold()).toBe(button("Sell for $31"));
+  expect(button(USDC_LINK)).toBeUndefined();
   expect(text()).not.toContain("Selling is final");
   expect(text()).not.toContain("You keep the USDC.");
-  expect(button("Sell for $31")?.className).toContain("primary");
-  session = revealed;
-  swapsLive = false;
-  await mount();
-  expect(button("Sell for BONK")).toBeUndefined();
-  expect(text()).toContain("No swap into this token is available right now. You keep the USDC.");
-  expect(button("Sell for $31")?.className).not.toContain("primary");
 });
 
 it("shows the Card's own screen when no checkout names it", async () => {
@@ -348,7 +363,7 @@ it("sells the Card and asks the wallet for the swap into the token from one tap"
 it("stops at the swap's terms when the quote pays more than 5% under the amount on the button", async () => {
   worthAmount = "180000000000";
   await mount();
-  expect(gold()?.textContent).toBe("Sell for BONKabout 1,800,000 BONK");
+  expect(gold()?.textContent).toBe("Sell for 1,800,000 BONKabout $31");
   await tapGold();
   expect(posted.map((p) => p.path.split("/").pop())).toEqual(["sold", "swap-quote"]);
   expect(sign).not.toHaveBeenCalled();
@@ -440,7 +455,7 @@ it("on devnet sells for USDC under the same gold button, then shows the sold Car
   net.swapsHere = false;
   swapsLive = false;
   await mount();
-  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
+  expect(gold()?.textContent).toBe("Sell for 1,634,000 BONKabout $31");
   expect(text()).not.toContain("Devnet has no swaps");
   await tapGold();
   session = sold({ rehearsedSwap: { mint: BONK, amount: worthAmount, decimals: 5, rehearsed: true } });
@@ -466,8 +481,9 @@ it("offers no token sale on devnet for a token with no price", async () => {
   net.swapsHere = false;
   worthAmount = "0";
   await mount();
-  expect(text()).not.toContain("Sell for BONK");
-  expect(button("Sell for $31")?.className).not.toContain("primary");
+  expect(button("Sell for BONK")).toBeUndefined();
+  // with no sale for the token, the USDC sale is the main action
+  expect(gold()).toBe(button("Sell for $31"));
 });
 
 it("keeps the Card through the checkout, then shows Your Cards", async () => {
@@ -540,12 +556,6 @@ it.each([
   expect(borrowButton() !== undefined).toBe(shown);
   expect(text().includes("Borrow up to")).toBe(shown);
   expect(text()).not.toMatch(/does not offer borrowing|Borrowing is not available|borrowed against/);
-});
-
-it("shows what the Card is worth in USDC and in the token it came from", async () => {
-  await mount();
-  expect(button("Sell for $31")?.textContent).toContain("USDC");
-  expect(button("Sell for BONK")?.textContent).toContain("about 1,634,000 BONK");
 });
 
 it("remembers the token page when the Card is opened later without its checkout in the address", async () => {
@@ -646,7 +656,7 @@ it("offers Sell for the token in gold and Sell for USDC on a kept Card, and no K
   shelf();
   session = { ...revealed, state: "kept" };
   await mount(null);
-  expect(gold()?.textContent).toBe("Sell for BONKabout 1,634,000 BONK");
+  expect(gold()?.textContent).toBe("Sell for 1,634,000 BONKabout $31");
   expect(button("Sell for $31")?.disabled).toBe(false);
   expect(button("Keep")).toBeUndefined();
   expect(text()).not.toContain("Worth about");
@@ -862,6 +872,25 @@ it("the gold Sell stays from her tap through the confirming sale, with no render
   look.disconnect();
   expect(seen.length).toBeGreaterThan(0);
   expect(seen.every(Boolean)).toBe(true);
+});
+
+it("keeps the USDC line a line while her USDC sale runs, the gold row still over it", async () => {
+  await mount();
+  const seen: { line: boolean; goldOver: boolean }[] = [];
+  const look = new MutationObserver(() => {
+    const busy = document.querySelector('.owned-sale .btn[aria-busy="true"]');
+    if (!busy) return;
+    seen.push({
+      line: busy.classList.contains("text"),
+      goldOver: document.querySelector<HTMLButtonElement>(".owned-sale .sale-row.primary")?.disabled === true,
+    });
+  });
+  look.observe(host, { subtree: true, childList: true, attributes: true, characterData: true });
+  await click("Sell for $31");
+  await settle(100);
+  look.disconnect();
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((s) => s.line && s.goldOver)).toBe(true);
 });
 
 it("offers no sale on another device, which holds no secret, and lets the wallet resume it", async () => {

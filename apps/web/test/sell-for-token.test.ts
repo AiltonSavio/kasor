@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   afterSale,
   type SwapTermsSeen,
-  saleAbout,
   saleNote,
   swapRouteLive,
   tokenSaleOffer,
@@ -78,23 +77,33 @@ describe("tokenSaleOffer: the gold Sell for the token", () => {
   });
 });
 
-describe("the words beside Sell for the token", () => {
+describe("the gold Sell for the token", () => {
   const about = { amount: 3_714_500_000n, decimals: 6 };
   const offer = (swapsHere: boolean) =>
-    tokenSaleOffer({ destination: PUNCH, swapsHere, routeLive: swapsHere, symbol: "PUNCH", worth });
-  it("shows the amount the same on mainnet and devnet", () => {
-    for (const live of [true, false]) {
-      const sale = offer(live);
-      expect(sale && saleAbout(sale)).toBe("about 3,714 PUNCH");
-    }
+    tokenSaleOffer({
+      destination: PUNCH,
+      swapsHere,
+      routeLive: swapsHere,
+      symbol: "PUNCH",
+      image: "p.png",
+      worth,
+    });
+  it("carries the same amount and the token's logo on mainnet and devnet", () => {
+    for (const live of [true, false]) expect(offer(live)).toEqual({ symbol: "PUNCH", image: "p.png", about });
   });
-  it("uses the same sale note on both networks", () => {
-    expect(saleNote(PUNCH, offer(true))).toBe(saleNote(PUNCH, offer(false)));
+  it("needs no words where one approval sells and swaps", () => {
+    expect(saleNote(PUNCH, { symbol: "PUNCH", about }, false)).toBeUndefined();
   });
-  it("asks for approval and explains what happens if the swap fails", () => {
-    expect(saleNote(PUNCH, { symbol: "PUNCH", about })).toBe(
-      "Approve in your wallet. If the swap fails, you keep the USDC.",
+  it("says so only where the sale takes two approvals", () => {
+    expect(saleNote(PUNCH, { symbol: "PUNCH", about }, true)).toBe(
+      "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again.",
     );
+  });
+  it("says the USDC is kept when no swap into the token is offered, and nothing on a USDC Purchase", () => {
+    expect(saleNote(PUNCH, undefined, true)).toBe(
+      "No swap into this token is available right now. You keep the USDC.",
+    );
+    expect(saleNote(null, undefined, true)).toBeUndefined();
   });
 });
 
