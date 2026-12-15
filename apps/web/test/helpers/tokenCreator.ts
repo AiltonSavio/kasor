@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,32 +29,19 @@ const draft = {
 };
 const dir = mkdtempSync(join(tmpdir(), "creator-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-function fixture(onEligibility?: () => void, lending = false) {
+function fixture(onEligibility?: () => void, lending = false, rpc?: import("@/server/tokenVerdicts").Rpc) {
   let now = Date.UTC(2026, 11, 12);
   const store = openCheckoutStore({ file: ":memory:", network: "devnet" });
   const delivered = new Set<string>();
   const reserved = new Map<string, number>();
   let eligible = ["pokemon_25"];
-  const authorityFile = join(dir, crypto.randomUUID());
-  const grant = {
-    origin: "https://kasor.test",
-    network: "devnet",
-    mint: draft.mint,
-    wallet: address(ben),
-    issued: now,
-    expires: now + 7200000,
-    decision: crypto.randomUUID(),
-    status: "approved",
-  };
-  const review = (...rows: object[]) => writeFileSync(authorityFile, JSON.stringify(rows));
-  review(grant);
   const file = join(dir, crypto.randomUUID());
   const service = openCommunity({
     lending,
-    authorityFile,
+    rpc,
     origin: "https://kasor.test",
     file,
-    network: "devnet",
+    network: rpc ? "mainnet" : "devnet",
     now: () => now,
     eligible: async () => {
       onEligibility?.();
@@ -81,8 +68,7 @@ function fixture(onEligibility?: () => void, lending = false) {
   }
   return {
     file,
-    grant,
-    review,
+
     post,
     signed,
     act: async (input: object, who = ben) => post(await signed(input, who)),

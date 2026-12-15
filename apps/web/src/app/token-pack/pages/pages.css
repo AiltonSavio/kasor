@@ -1,0 +1,397 @@
+.token-studio:has(.my-pages) {
+  max-width: 1372px;
+  padding-bottom: 0;
+}
+.my-pages {
+  margin: 30px auto 54px;
+}
+.tokens-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 34px;
+}
+.token-studio .tokens-title h1 {
+  font-size: clamp(52px, 5vw, 72px);
+}
+.my-pages .btn.secondary {
+  color: var(--ivory);
+  background: transparent;
+  border: 1px solid var(--brass-pale);
+}
+.my-pages .btn.secondary:hover {
+  background: #edcc8012;
+}
+.my-pages .page-options {
+  padding-inline: 24px;
+  min-height: 51px;
+  font-size: 22px;
+}
+.page-options span {
+  color: var(--brass-pale);
+  font-weight: 400;
+  font-size: 1.3em;
+  line-height: 1;
+}
+.page-load {
+  display: grid;
+  justify-items: center;
+  padding: 32px 0;
+}
+.my-pages ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.token-card {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  border-radius: 18px;
+  border: 1px solid #82909d;
+  min-height: clamp(388px, 34vw, 492px);
+}
+.token-card-info {
+  width: 55cqw;
+  margin: 5.8cqw 0 0 3.6cqw;
+}
+.token-card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.3cqw 2.3cqw;
+}
+.token-card-head :is(img, i) {
+  width: 14cqw;
+  height: 14cqw;
+  grid-row: 1 / 3;
+  object-fit: cover;
+  border-radius: 50%;
+  font-size: 6cqw;
+}
+.token-card-head h2 {
+  font: 400 7cqw / 1.05 var(--font-display);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.token-card-head p,
+.draft-note {
+  color: var(--muted);
+  font-size: 3.55cqw;
+  margin: 0;
+}
+.token-card[data-live="true"] .token-card-head p {
+  color: #a6e777;
+}
+.token-card-head a {
+  grid-column: 1 / -1;
+  font-size: 2.85cqw;
+  color: var(--muted);
+  text-decoration: none;
+  text-align: right;
+  padding-right: 2cqw;
+}
+.token-card-head a:hover {
+  text-decoration: underline;
+}
+.draft-note {
+  margin-top: 5.4cqw;
+}
+.page-stats {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  margin: 5.2cqw 0 0;
+  row-gap: 5cqw;
+}
+.page-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.6cqw;
+  padding-left: 2cqw;
+  min-width: 0;
+}
+.page-stats div:nth-child(even) {
+  border-left: 1px solid var(--line);
+  padding-left: 4cqw;
+}
+.page-stats dd {
+  font: 650 4.95cqw / 1.05 var(--font);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.page-stats dt {
+  color: var(--muted);
+  font-size: 3.2cqw;
+  line-height: 1.1;
+}
+.token-pouch {
+  position: absolute;
+  z-index: -1;
+  width: 30cqw;
+  top: 6cqw;
+  right: 7.3cqw;
+  pointer-events: none;
+  aspect-ratio: 3 / 5;
+}
+.token-pouch::before {
+  content: "";
+  position: absolute;
+  inset: -4% -50% -30%;
+  opacity: 0.72;
+  background:
+    radial-gradient(ellipse 48% 3% at 50% 77%, currentColor, transparent),
+    radial-gradient(ellipse 52% 52% at 50% 60%, currentColor, transparent);
+  filter: blur(5px);
+}
+.token-pouch .pack-face {
+  filter: drop-shadow(0 6px 6px #000b);
+  -webkit-box-reflect: below 0 linear-gradient(transparent 78%, #0008);
+}
+.page-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2cqw;
+  width: 56cqw;
+  margin: 4.8cqw 0 4.6cqw 3.6cqw;
+}
+.my-pages .page-actions .btn {
+  min-width: 0;
+  min-height: max(44px, 7.8cqw);
+  font-size: max(16px, 3.25cqw);
+  padding-inline: 6px;
+}
+.tokens-empty {
+  max-width: 440px;
+  margin-inline: auto;
+  border: 1px solid var(--brass-pale);
+  border-radius: 14px;
+  padding: 0 min(6%, 26px) 25px;
+  overflow: hidden;
+}
+.my-pages .tokens-empty .btn {
+  width: 100%;
+  min-height: 46px;
+  font-size: 19px;
+}
+.empty-vault {
+  position: relative;
+  isolation: isolate;
+  margin: 0 -7%;
+  aspect-ratio: 0.84;
+  background:
+    url("/vault/small/spot.webp") 50% 12% / 84% 94% no-repeat,
+    url("/vault/small/ground.webp") 50% 100% / 160% 32% no-repeat;
+}
+.empty-vault::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/vault/door.webp") center / auto 88% no-repeat;
+  filter: brightness(1.55) blur(2px);
+  mask-image: radial-gradient(ellipse, #000 20%, #0007 55%, transparent 73%);
+}
+.empty-ring {
+  position: absolute;
+  width: 56%;
+  left: 22%;
+  bottom: 18%;
+  aspect-ratio: 0.87;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse, #111c24aa 48%, #18486577 65%, #142632 68%, transparent 69%),
+    conic-gradient(
+      #fff7d0,
+      #cd7526,
+      #ffe697,
+      #5b3213,
+      #ffb24b,
+      #fff8cd,
+      #37788d,
+      #c4f7ff,
+      #163f57,
+      #fff,
+      #6edfff,
+      #fff7d0
+    );
+  box-shadow:
+    4px 0 0 #734220,
+    7px 0 0 #e9ac55,
+    10px 0 0 #83501a,
+    0 0 12px #81dbff55;
+  -webkit-box-reflect: below 0 linear-gradient(transparent 70%, #0008);
+}
+.empty-ring::before {
+  content: "";
+  position: absolute;
+  inset: 3%;
+  border-radius: 50%;
+  background: linear-gradient(125deg, #163543, #10212a 28%, #274654 37%, #101d25 54%, #070d14 82%);
+  box-shadow:
+    inset 4px 0 10px #a3e8ff59,
+    inset -4px 0 8px #f8a74188;
+}
+.empty-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 15% 16%, white, #8eeaff8c 3%, transparent 10%),
+    radial-gradient(circle at 87% 88%, white, #ffb13ba1 2%, transparent 10%);
+}
+@media (min-width: 961px) {
+  .token-card:only-child {
+    grid-column: 1 / -1;
+    min-height: min(40vw, 525px);
+  }
+  .token-card:only-child .token-card-info {
+    width: 41cqw;
+    margin: 2.6cqw 0 0 5cqw;
+  }
+  .token-card:only-child .token-card-head {
+    gap: 0.55cqw 1.8cqw;
+  }
+  .token-card:only-child .token-card-head :is(img, i) {
+    width: 10cqw;
+    height: 10cqw;
+    grid-row: 1 / 4;
+  }
+  .token-card:only-child h2 {
+    font-size: 4.2cqw;
+  }
+  .token-card:only-child .token-card-head p,
+  .token-card:only-child .draft-note {
+    font-size: 2cqw;
+  }
+  .token-card:only-child .token-card-head a {
+    grid-column: 2;
+    text-align: left;
+    font-size: 1.75cqw;
+  }
+  .token-card:only-child .page-stats {
+    margin-top: 2.8cqw;
+    grid-template-columns: 1fr 1fr;
+    row-gap: 2.8cqw;
+    position: relative;
+  }
+  .token-card:only-child .page-stats::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    border-top: 1px solid var(--line);
+  }
+  .token-card:only-child .page-stats dd {
+    font-size: 3cqw;
+  }
+  .token-card:only-child .page-stats dt {
+    font-size: 1.9cqw;
+  }
+  .token-card:only-child .token-pouch {
+    width: 20.2cqw;
+    right: 17.5cqw;
+    top: 2cqw;
+  }
+  .token-card:only-child .page-actions {
+    width: 41cqw;
+    margin: 3cqw 0 3cqw 5cqw;
+  }
+  .token-card:only-child .page-actions .btn {
+    font-size: 1.65cqw;
+    min-height: 4.2cqw;
+  }
+}
+@media (max-width: 960px) {
+  .my-pages {
+    max-width: 655px;
+    margin: 22px auto 40px;
+  }
+  .my-pages ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .token-card {
+    min-height: min(77vw, 490px);
+  }
+}
+@media (max-width: 600px) {
+  .tokens-title {
+    margin-bottom: 21px;
+  }
+  .token-studio .tokens-title h1 {
+    font-size: clamp(30px, 10vw, 46px);
+  }
+  .my-pages .page-options {
+    min-height: 34px;
+    font-size: clamp(13px, 3.85vw, 17px);
+    padding: 4px 10px;
+    gap: 4px;
+  }
+  .my-pages ul {
+    margin-inline: -7px;
+  }
+  .token-card {
+    border-radius: 13px;
+  }
+  .token-card[data-live="false"] {
+    min-height: 70vw;
+  }
+  .token-card-info {
+    width: 58cqw;
+    margin: 6cqw 0 0 3.4cqw;
+  }
+  .token-card-head {
+    gap: 1.5cqw 2.6cqw;
+  }
+  .token-card-head :is(img, i) {
+    width: 15.4cqw;
+    height: 15.4cqw;
+  }
+  .token-card-head h2 {
+    font-size: 7.6cqw;
+  }
+  .token-card-head p,
+  .draft-note {
+    font-size: 4.15cqw;
+  }
+  .token-card-head a {
+    text-align: left;
+    font-size: 3.72cqw;
+    padding: 0;
+  }
+  .token-pouch {
+    width: 29cqw;
+    right: 8cqw;
+    top: 8cqw;
+  }
+  .token-card[data-live="false"] .token-pouch {
+    top: 4cqw;
+  }
+  .page-stats {
+    margin-top: 5.5cqw;
+    grid-template-columns: 42% 58%;
+    row-gap: 5cqw;
+  }
+  .page-stats dd {
+    font-size: 5.5cqw;
+  }
+  .page-stats dt {
+    font-size: 3.65cqw;
+  }
+  .page-actions {
+    width: auto;
+    margin: 6cqw 3.4cqw 4.4cqw;
+  }
+  .my-pages .page-actions .btn {
+    min-height: 41px;
+    font-size: 16px;
+  }
+}

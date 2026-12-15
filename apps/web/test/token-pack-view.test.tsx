@@ -122,7 +122,7 @@ describe("the Packs for FROG", () => {
 
   it("names the token by its network and full mint, and the link to share keeps the mint", () => {
     const t = text(packs());
-    expect(t).toContain("Packs for FROG");
+    expect(t).toContain("Frog Packs FROG · Solana");
     expect(t).toContain("Copy link");
     expect(t).toContain("Frog");
     expect(t).toContain("FROG");
@@ -133,15 +133,15 @@ describe("the Packs for FROG", () => {
 
   it("tells what Ana receives apart from what she pays with", () => {
     const t = text(packs());
-    expect(t).toContain("Sell your Card for FROG");
+    expect(t).toContain("Sell your Card for Frog");
     expect(t).toContain("Pay in USDC or a token you hold");
   });
 
   it("names the destination without promising conversion on restricted Packs", () => {
     for (const code of ["pokemon_50", "onepiece_50"]) {
       const t = text(packs(REPORT, {}, code));
-      expect(t).toContain("Sale destination FROG");
-      expect(t).not.toContain("Sell your Card for FROG");
+      expect(t).toContain("Sale destination Frog");
+      expect(t).not.toContain("Sell your Card for Frog");
     }
   });
 

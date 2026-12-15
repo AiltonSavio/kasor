@@ -116,7 +116,7 @@ it("puts the token's small logo beside the back arrow of a Pack's own screen", a
   expect(host.querySelector(".mint-pack .pack-page-bar img.tk-logo")?.getAttribute("src")).toBe(image);
   expect(host.textContent).not.toContain("See what's inside");
   expect(host.querySelector('[aria-label="See what\'s inside"]')).toBeNull();
-  expect(host.querySelector("h1")?.textContent).toBe("Packs for FROG");
+  expect(host.querySelector("h1")?.textContent).toBe("FROG Packs");
 });
 
 it("keeps the shelf's back row free of the logo: the token bar already shows it", async () => {

@@ -1,86 +1,51 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { ink } from "@/app/token-pack/preview/theme";
+import { linkFields, socialLink } from "@/app/token-pack/preview/validation";
 import { countVisit } from "@/lib/data/community";
-import { formatOdds, formatPrice, type Pack } from "@/lib/packs";
-import type { PackMark } from "@/lib/pouchFace";
-import type { Layout, Published, Source } from "@/lib/tokenPack/community";
-import { Button } from "../Button";
-import { PackArt } from "../PackArt";
-
+import type { Source } from "@/lib/tokenPack/community";
 import "./community.css";
-
-export function CommunityHeader({ page, source }: { page: Published; source: Source }) {
-  const { draft } = page;
+export function PageVisit({ id, source }: { id: string; source: Source }) {
   const seen = useRef("");
   useEffect(() => {
-    if (seen.current === page.id) return;
-    seen.current = page.id;
-    void countVisit(page.id, source).catch(() => undefined);
-  }, [page.id, source]);
+    if (seen.current === id) return;
+    seen.current = id;
+    void countVisit(id, source).catch(() => undefined);
+  }, [id, source]);
+  return null;
+}
+const icons = [
+  <g key="site" fill="none" stroke="currentColor" strokeWidth="1.7">
+    <circle cx="12" cy="12" r="10" />
+    <ellipse cx="12" cy="12" rx="4" ry="10" />
+    <path d="M2 12h20" />
+  </g>,
+  <path key="x" d="M2 2h6l5 7 6-7h3l-8 9 8 11h-6l-6-8-7 8H1l8-10zM6 4l11 16h1L7 4z" fillRule="evenodd" />,
+  <path
+    key="telegram"
+    d="M2 11 21 3q2-1 1 2l-3 15q-.3 2-2 1l-7-5q-1-.7 0-1.6L18 7 7 13.6 2 12.4q-2-.7 0-1.4"
+  />,
+];
+export function TokenLinks({ social }: { social: string }) {
   return (
-    <header
-      className="community-head"
-      style={{ borderColor: draft.color, backgroundColor: draft.ground, color: ink(draft.ground) }}
-    >
-      <strong>Kasor · Unofficial community Pack</strong>
-      {draft.logo && (
-        // biome-ignore lint/performance/noImgElement: re-encoded community artwork, separate from the token identity
-        <img alt="Community artwork" width={48} height={48} src={draft.logo} />
+    <span className="token-links">
+      {linkFields(social).map(
+        (url, i) =>
+          socialLink(url) && (
+            <a
+              key={url}
+              href={url}
+              aria-label={["Site", "X", "Telegram"][i]}
+              title={["Site", "X", "Telegram"][i]}
+              target="_blank"
+              rel="noreferrer nofollow ugc"
+            >
+              <span className="visually-hidden">{["Site", "X", "Telegram"][i]}</span>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+                {icons[i]}
+              </svg>
+            </a>
+          ),
       )}
-      <h2>{draft.title}</h2>
-      {draft.intro && <p>{draft.intro}</p>}
-      <div>
-        {[...new Set(draft.social.split(/\s+/).filter(Boolean))].map((url) => (
-          <a key={url} href={url} target="_blank" rel="noreferrer nofollow ugc">
-            {new URL(url).hostname}
-          </a>
-        ))}
-      </div>
-    </header>
-  );
-}
-
-export function PackChoices({
-  seal,
-  layout,
-  packs,
-  chosen,
-  choose,
-  accent,
-}: {
-  seal: PackMark;
-  layout: Layout;
-  packs: Pack[];
-  chosen: string;
-  choose: (code: string) => void;
-  accent: string;
-}) {
-  return (
-    <div className="community-choices" data-layout={layout}>
-      {packs.map((pack) => (
-        <Button
-          size="small"
-          key={pack.code}
-          selected={chosen === pack.code}
-          onClick={() => choose(pack.code)}
-          style={{ borderColor: chosen === pack.code ? accent : undefined }}
-        >
-          {layout === "Gallery" && <PackArt {...seal} pack={pack} accent={accent} />}
-          <strong>{pack.name}</strong> {formatPrice(pack.price)}
-          {layout === "Compare" && (
-            <span>{pack.tiers.map((t) => `${t.key} ${formatOdds(t.odds)}`).join(" · ")}</span>
-          )}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-export function DesignedPack({ page, pack, seal }: { page: Published; pack: Pack; seal: PackMark }) {
-  return (
-    <div className="community-face" data-layout={page.draft.layout}>
-      <PackArt {...seal} pack={pack} accent={page.draft.color} />
-    </div>
+    </span>
   );
 }

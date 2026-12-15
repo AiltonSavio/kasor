@@ -232,6 +232,50 @@ try {
     pass(`the wait for the shelf and for a Pack's screen keeps every part's place, ${width}x${height}`);
   }
 
+  // A creator's page, as the studio's phone preview frames it: the link icons stand in the same row, after the
+  // network's mark, and the row is no taller.
+  {
+    const studio = await openTab(chromium.cdpUrl, "about:blank");
+    await studio.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 });
+    await studio.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
+    await studio.send("Page.navigate", { url: `${base}/dev/screens/studio-sheet` });
+    const page = 'document.querySelector(".studio-device iframe")?.contentDocument';
+    assert(
+      await studio.waitFor(`${page}?.querySelector(".mint-store .token-links a") && document.fonts.status === "loaded"`, 90_000),
+      "the studio's page shows no link icons",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const row = await studio.js(`(() => {
+      const doc = ${page};
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) };
+      };
+      const bar = doc.querySelector(".mint-store .tk-token");
+      const one = (selector) => box(bar.querySelector(selector));
+      const name = bar.querySelector(".tk-name bdi");
+      return {
+        width: doc.documentElement.clientWidth,
+        bar: box(bar), name: box(name), chain: one(".mint-chain"), address: one(".mint-address"), link: one(".tk-share .btn"),
+        links: [...bar.querySelectorAll(".token-links a")].map(box),
+        whole: name.scrollWidth <= name.clientWidth + 1,
+      };
+    })()`);
+    if (shots) await studio.shot(`${shots}/links-studio.png`);
+    assert(row.width <= 800, `the studio's phone preview is ${row.width}px wide: not a phone`);
+    assert.equal(row.links.length, 3);
+    assert(row.bar.bottom - row.bar.top <= 58, `the bar with link icons is ${row.bar.bottom - row.bar.top}px tall`);
+    const inOrder = [row.name, row.chain, ...row.links, row.address, row.link];
+    for (const [i, part] of inOrder.entries()) {
+      assert(part.top >= row.bar.top && part.bottom <= row.bar.bottom, `part ${i} leaves the bar's row with link icons`);
+      if (i) assert(inOrder[i - 1].right <= part.left, `part ${i} of the row overlaps the one before it`);
+    }
+    assert(row.link.right <= row.bar.right, "the copy icons run past the bar");
+    assert(row.whole, "BONK is cut short beside three link icons");
+    await studio.close();
+    pass(`a creator's three link icons stand in the one row after the network's mark, ${row.width}px wide`);
+  }
+
   const desk = await open(SHELF, 1440, 900);
   const d = JSON.parse(JSON.stringify(await desk.js(boxes)));
   assert.deepEqual(d.words, [MINT, "Copy link"], "the desktop bar lost its address or Copy link's words");

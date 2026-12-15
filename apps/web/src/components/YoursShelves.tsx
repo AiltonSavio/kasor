@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { tileName } from "@/lib/cardName";
 import { countdown } from "@/lib/countdown";
-import { formatCents } from "@/lib/money";
+import { formatCents, USDC_DECIMALS } from "@/lib/money";
 import { preloadCard } from "@/lib/preload";
 import { cardPath } from "@/lib/routes";
 import type { OwnedRow } from "@/lib/yoursSections";
 import { type Shelf, type ShelfTokens, shelfKey, shelfName } from "@/lib/yoursShelves";
 import { GlowSlab } from "./GlowSlab";
 import { Num } from "./Num";
+import { TokenAmount } from "./TokenAmount";
 import { TokenMark } from "./TokenMark";
 import { usePreload } from "./usePreload";
 import { useViewer } from "./useViewer";
@@ -52,8 +53,10 @@ function ShelfCard({
   const known = token ? tokens[token] : undefined;
   const about =
     !row.unpriced && known?.priceUsd && known.priceUsd > 0
-      ? Math.round(Number(row.value) / 1e6 / known.priceUsd)
+      ? BigInt(Math.round(Number(row.value) / known.priceUsd))
       : undefined;
+  // USDC's base units over a price in dollars count the token in the same millionths.
+  const aboutDecimals = USDC_DECIMALS;
   const { name: title, grade: named } = tileName(row.name);
   const grade = row.grade ?? named;
   return (
@@ -68,7 +71,7 @@ function ShelfCard({
           <span className="shelf-value">{row.unpriced ? "—" : <Num value={formatCents(row.value)} />}</span>
           {about !== undefined && known ? (
             <span className="shelf-about">
-              about {about.toLocaleString("en-US")} {known.symbol}
+              about <TokenAmount amount={about} decimals={aboutDecimals} token={known} />
             </span>
           ) : null}
           <TimeLeft endsAt={row.windowEndsAt} now={now} />

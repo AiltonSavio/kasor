@@ -1,4 +1,4 @@
-import { tokenAmount } from "../tokenAmount";
+import { tokenFigure } from "../tokenAmount";
 import type { PackEligibility } from "../tokenPack/token";
 import type { JourneyScreen } from "./tokenJourney";
 
@@ -64,7 +64,7 @@ export function saleNote(
 
 /** The amount under the gold Sell for the token: "about 1,634,000 BONK", the same on every network. */
 export function saleAbout(sale: TokenSaleOffer): string {
-  return `about ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
+  return `about ${tokenFigure(sale.about.amount, sale.about.decimals)} ${sale.symbol}`;
 }
 
 /** A swap quote as the chain of one tap sees it: `id` tells one quote from the next. */

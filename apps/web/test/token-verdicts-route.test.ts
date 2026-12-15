@@ -152,3 +152,10 @@ describe("GET /api/tokens/verdicts", () => {
     expect((await ask(handler, `wallet=${ANA}&due=1`, "5.6.7.8")).status).toBe(200);
   });
 });
+it("separates empty creator holdings from an unreadable wallet without a payment amount", async () => {
+  const query = `wallet=${ANA}&view=holdings`;
+  expect(await (await ask(route(), query)).json()).toMatchObject({ wallet: ANA, tokens: [] });
+  expect((await ask(route({ rpc: async () => ({ context: { slot: 1 }, value: null }) }), query)).status).toBe(
+    502,
+  );
+});

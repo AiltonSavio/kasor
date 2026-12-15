@@ -1,5 +1,4 @@
 import { soldUsdc } from "../money";
-import { exactToken } from "../tokenAmount";
 import type { SellFor } from "./sellFor";
 import type { SwapProof } from "./session";
 import { rehearses } from "./swapMode";
@@ -12,12 +11,18 @@ export type SoldGot =
   | { kind: "swap-offered" }
   | { kind: "swapping" };
 
+/** The token a Card was bought with, as its sale names it: the mint and ticker always, its name and logo when read. */
+export type SoldToken = { mint: string; symbol: string; name?: string; image?: string };
+
+/** What she received, large: the sale's USDC as words, or an amount of the token for its icon to follow. */
+export type Received = { usdc: string } | { amount: bigint; decimals: number };
+
 /** `token`: the token the Card was bought with, where she rips next; absent on a USDC Purchase or while it is read. */
 export type SoldSale = {
   usdc: bigint;
   saleSignature: string;
   got: SoldGot;
-  token?: { mint: string; symbol: string };
+  token?: SoldToken;
   /** What the Pack cost, shown beside the token it was bought on. */
   packPaid?: bigint;
 };
@@ -31,7 +36,7 @@ export function soldSale({
   journey: JourneyScreen;
   /** Which Sell this device pressed, also after a reload; undefined when it does not know. */
   chosen: SellFor | undefined;
-  token?: { mint: string; symbol: string };
+  token?: SoldToken;
 }): SoldSale | undefined {
   if (journey.kind !== "swap" && journey.kind !== "swapping" && journey.kind !== "done") return undefined;
   const sold = {
@@ -64,13 +69,14 @@ export function soldSale({
 }
 
 /** The sold screen's words: what she got, large, and the line under it. */
-export function soldWords(sale: SoldSale): { headline: string; under?: string } {
+export function soldWords(sale: SoldSale): { headline: Received; under?: string } {
   const symbol = sale.token?.symbol ?? "the token";
-  const paid = { headline: soldUsdc(sale.usdc) };
+  const usdc = soldUsdc(sale.usdc);
+  const paid = { headline: { usdc } };
   const { got } = sale;
   switch (got.kind) {
     case "token":
-      return { headline: exactToken(got.amount, got.decimals, symbol), under: `From ${paid.headline}` };
+      return { headline: { amount: got.amount, decimals: got.decimals }, under: `From ${usdc}` };
     case "usdc":
       return paid;
     case "usdc-left":

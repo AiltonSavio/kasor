@@ -130,7 +130,7 @@ describe("the checkout window", () => {
 
   it("shows the sale in the app's token at CoinGecko's price, and credits CoinGecko", () => {
     const { text } = render("reveal-deposit");
-    expect(text).toContain("About 0.4292 SOL at CoinGecko's price, the token Ben's Perps takes.");
+    expect(text).toContain("About 0.429242 SOL at CoinGecko's price, the token Ben's Perps takes.");
     expect(host?.querySelector(".checkout-credit a")?.textContent).toBe("Data powered by");
     expect(host?.querySelector('.checkout-credit img[alt="CoinGecko API"]')).toBeTruthy();
     const plain = render("reveal");
@@ -155,7 +155,7 @@ describe("the checkout window", () => {
 
   it("hands the sale back to the app without another tap", () => {
     const { text, buttons } = render("sold-deposit-devnet");
-    expect(text).toContain("Swapped into 0.429242153 SOL");
+    expect(text).toContain("Swapped into 0.429242 SOL");
     expect(buttons.map((b) => b.text)).toEqual(["×"]);
   });
 

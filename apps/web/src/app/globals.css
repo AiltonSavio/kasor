@@ -12072,14 +12072,8 @@ button.tp-row:is(:active, [aria-busy="true"])::after {
   font-variant-numeric: tabular-nums;
 }
 
-.tp-spend-figure .tp-icon {
-  width: 40px;
-  height: 40px;
-}
-
 .tp-spend-sub {
   margin: 0;
-  padding-left: 52px;
   color: var(--muted);
   font-size: 14px;
 }

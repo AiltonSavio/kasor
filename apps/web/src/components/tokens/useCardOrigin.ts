@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { DepositQuote } from "@/lib/checkout/session";
+import type { SoldToken } from "@/lib/checkout/soldSale";
 import { checkoutDepositRead, tokenCheckoutRead } from "@/lib/data/checkout";
 import { publicPageRead } from "@/lib/data/community";
 import { cardOriginRead } from "@/lib/data/ribbon";
@@ -11,7 +12,7 @@ import type { BoughtFrom } from "@/lib/lendingOn";
 /** Where a Card was bought, as its screen shows it and as `lendingOn` reads it. */
 export type CardOriginView = {
   /** The token it was bought for, once its name is read. */
-  token?: { mint: string; symbol: string; image?: string };
+  token?: SoldToken;
   from: BoughtFrom;
   /** What the Card's Buyback Price is worth in the token, when the token has a price. */
   worth?: DepositQuote;
@@ -78,7 +79,9 @@ export function useCardOrigin(
   return {
     destination,
     token:
-      mint && identity?.mint === mint ? { mint, symbol: identity.symbol, image: identity.image } : undefined,
+      mint && identity?.mint === mint
+        ? { mint, symbol: identity.symbol, name: identity.name, image: identity.image }
+        : undefined,
     from,
     worth: worth && worth.mint === mint && worth.amount !== "0" ? worth : undefined,
     settled: from !== undefined || record.isError || page.isError,

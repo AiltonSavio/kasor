@@ -7,18 +7,15 @@ import { type ReactNode, useEffect, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { tokenPageTitle } from "@/lib/brand";
 import { hexToRgb } from "@/lib/carousel";
-import { NETWORK, NETWORKS } from "@/lib/config";
 import { usePublicPage } from "@/lib/data/community";
 import { usePackList } from "@/lib/data/packs";
-import { useTokenSplit } from "@/lib/data/splits";
 import { canRetryTokenRead, logoAccentRead, mintIdentityRead, TokenReadError } from "@/lib/data/tokenPacks";
 import { ALL, chipsFor, filterPacks, indexAfterChip } from "@/lib/packFilter";
 import { accentFor, type Pack } from "@/lib/packs";
-import { cardCheckoutPath, HOME, splitPackPath } from "@/lib/routes";
+import { cardCheckoutPath, HOME } from "@/lib/routes";
 import { accentStyle, pageAccent } from "@/lib/tokenAccent";
 import { tokenSeal } from "@/lib/tokenMedallion";
-import type { Published, SplitContext } from "@/lib/tokenPack/community";
-import { supportsTokenSplit } from "@/lib/tokenPack/community";
+import type { Published } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
 import type { TokenNames } from "@/lib/tokenPack/token";
 import { packPrices } from "@/lib/tokenPack/view";
@@ -37,10 +34,9 @@ import { PriceFilter } from "../PriceFilter";
 import { pressedPack } from "../pressedPack";
 import { SiteHeader } from "../SiteHeader";
 import { useBriefly } from "../useBriefly";
-import { useViewer } from "../useViewer";
 import { VaultStage } from "../VaultStage";
 import { WhatsInside } from "../WhatsInside";
-import { CommunityHeader, DesignedPack, PackChoices } from "./CommunityPage";
+import { PageVisit, TokenLinks } from "./CommunityPage";
 import { ShareToken } from "./TokenPacksView";
 import { useHeldElsewhere } from "./useHeldElsewhere";
 import { useTokenCheckout } from "./useTokenCheckout";
@@ -53,7 +49,6 @@ const SHELF_PACK_SIZES =
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
-
   const design = usePublicPage(mint);
   const page = design.data ?? undefined;
   // A creator's saved colour wins; it is known with the design, so only a page without one waits on its logo.
@@ -62,11 +57,7 @@ export function MintStore({ mint }: { mint: string }) {
     enabled: Boolean(read.data) && !page?.draft.color,
   });
   const accent = page?.draft.color ? pageAccent(page.draft.color) : logo.data;
-  useOffersOnScreen({
-    split: Boolean(page?.draft.actions?.split) && supportsTokenSplit(NETWORK),
-    borrow: Boolean(page?.draft.actions?.borrow),
-    ripAgain: Boolean(page?.draft.actions?.ripAgain),
-  });
+  useOffersOnScreen({ split: false, borrow: false, ripAgain: false });
   const params = useSearchParams();
   const source = params.get("source") === "button" ? "button" : "page";
   // A Pack's own screen is asked for: the wait is drawn as that screen, not as the shelf of Packs.
@@ -75,65 +66,77 @@ export function MintStore({ mint }: { mint: string }) {
     ? undefined
     : catalogue.packs?.filter((p) => !page || page.draft.packs.includes(p.code));
   return (
+    <TokenPage accent={accent}>
+      {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
+        <TokenUnavailable
+          mint={mint}
+          error={read.error}
+          checking={read.isFetching}
+          onRetry={() => void read.refetch()}
+        />
+      ) : !read.data || (design.isPending && design.errorUpdateCount === 0) || !accent ? (
+        <TokenPacksSkeleton label="Reading token" header pack={onePack} />
+      ) : (
+        <>
+          <title>{tokenPageTitle(read.data)}</title>
+          {page && <PageVisit id={page.id} source={source} />}
+          <MintHeader token={read.data} social={page?.draft.social} />
+          {design.isRefetchError && (
+            <p role="status">
+              Showing the last published design.{" "}
+              <Button size="text" onClick={() => void design.refetch()}>
+                Retry refresh
+              </Button>
+            </p>
+          )}
+          {read.isRefetchError && (
+            <p role="status">
+              Showing saved token details.{" "}
+              <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
+                Try again
+              </Button>
+            </p>
+          )}
+          {catalogue.failed || catalogue.freshFailed ? (
+            <Button onClick={catalogue.retry}>Retry loading Packs</Button>
+          ) : !packs ? (
+            <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
+          ) : packs.length ? (
+            <Shelf
+              key={`${page?.id}.${page?.revision}`}
+              page={page}
+              seal={tokenSeal(read.data.image, read.data.symbol, page?.draft)}
+              logo={read.data.image}
+              packs={packs}
+              mint={mint}
+            />
+          ) : (
+            <p>No Packs are on sale right now.</p>
+          )}
+        </>
+      )}
+    </TokenPage>
+  );
+}
+
+function TokenPage({
+  accent,
+  preview,
+  children,
+}: {
+  accent: ReturnType<typeof pageAccent> | undefined;
+  preview?: boolean;
+  children: ReactNode;
+}) {
+  return (
     <div
       className="page mint-store"
       data-accent={accentStyle(accent) ? "token" : undefined}
       style={accentStyle(accent)}
+      inert={preview}
     >
-      <SiteHeader />
-      <main className="tk-stage">
-        {read.isError && (!read.data || !canRetryTokenRead(read.error)) ? (
-          <TokenUnavailable
-            mint={mint}
-            error={read.error}
-            checking={read.isFetching}
-            onRetry={() => void read.refetch()}
-          />
-        ) : !read.data || (design.isPending && design.errorUpdateCount === 0) || !accent ? (
-          <TokenPacksSkeleton label="Reading token" header pack={onePack} />
-        ) : (
-          <>
-            {page ? (
-              <CommunityHeader page={page} source={source} />
-            ) : (
-              <title>{tokenPageTitle(read.data.symbol)}</title>
-            )}
-            <MintHeader token={read.data} />
-            {design.isRefetchError && (
-              <p role="status">
-                Showing the last published design.{" "}
-                <Button size="text" onClick={() => void design.refetch()}>
-                  Retry refresh
-                </Button>
-              </p>
-            )}
-            {read.isRefetchError && (
-              <p role="status">
-                Showing saved token details.{" "}
-                <Button variant="quiet" size="text" onClick={() => void read.refetch()}>
-                  Try again
-                </Button>
-              </p>
-            )}
-            {catalogue.failed || catalogue.freshFailed ? (
-              <Button onClick={catalogue.retry}>Retry loading Packs</Button>
-            ) : !packs ? (
-              <TokenPacksSkeleton label="Reading Packs" pack={onePack} />
-            ) : packs.length ? (
-              <Shelf
-                key={`${page?.id}.${page?.revision}`}
-                page={page}
-                seal={tokenSeal(read.data?.image, read.data?.symbol, page?.draft)}
-                logo={read.data.image}
-                packs={packs}
-                mint={mint}
-              />
-            ) : (
-              <p>No Packs are on sale right now.</p>
-            )}
-          </>
-        )}
-      </main>
+      <SiteHeader hideWallet={preview} />
+      <main className="tk-stage">{children}</main>
     </div>
   );
 }
@@ -162,7 +165,7 @@ function MintLogo({ image, size = 56 }: { image?: string; size?: number }) {
   );
 }
 
-function MintHeader({ token }: { token: TokenNames }) {
+function MintHeader({ token, social }: { token: TokenNames; social?: string }) {
   const { mint, name, symbol, image } = token;
   const [copied, setCopied] = useBriefly();
   return (
@@ -171,8 +174,9 @@ function MintHeader({ token }: { token: TokenNames }) {
         <MintLogo key={image} image={image} />
         <div>
           <h1 className="tk-name">
-            <span className="visually-hidden">Packs for </span>
             <bdi>{symbol}</bdi>
+            <span className="visually-hidden"> Packs</span>
+            {social && <TokenLinks social={social} />}
           </h1>
           <p className="tk-meta">
             {name !== symbol && (
@@ -315,19 +319,10 @@ function Shelf({
 }) {
   const params = useSearchParams();
   const router = useRouter();
-  const [chip, setChip] = useState(ALL.id);
-  const [price, setPrice] = useState<number>();
-  const selected = params.get("pack") ?? undefined;
   const details = params.get("details") === "1";
-  const prices = packPrices(packs);
-  const inChip = filterPacks(packs, chip);
-  const filtered = inChip.filter((p) => !price || p.price === price);
-  const shown = details ? packs.filter((p) => p.code === selected) : filtered;
-  const index = indexAfterChip(selected, shown);
-  const pack = shown[index];
+  const shelf = useShelf(packs, params.get("pack") ?? undefined, details);
+  const { pack } = shelf;
   const source = params.get("source") === "button" ? "button" : undefined;
-  const draft = page?.draft;
-  const layout = draft?.layout ?? "Default";
   // On a Pack's own screen the address keeps saying so, with or without a checkout riding along.
   const screen = details ? "&details=1" : "";
   const checkout = useTokenCheckout({
@@ -392,23 +387,6 @@ function Shelf({
       {checkout.limited && <p className="tk-note">{checkout.limited.reason}</p>}
     </>
   );
-  const split = (code: string) =>
-    page?.draft.actions?.split && supportsTokenSplit(NETWORK) ? (
-      <SplitLink
-        code={code}
-        context={{
-          network: NETWORK,
-          mint,
-          page: page.id,
-          revision: page.revision,
-          source: source ?? "page",
-        }}
-      />
-    ) : null;
-  const suggested =
-    draft?.prefer === mint && NETWORK === "mainnet" && mint !== NETWORKS.mainnet.usdcMint ? (
-      <p>Suggested payment · community token where supported. You can choose USDC.</p>
-    ) : null;
   if (details)
     return pack ? (
       <PackScreen
@@ -418,20 +396,13 @@ function Shelf({
         rip={rip}
         sheet={checkout.tokenPaySheet}
         art={
-          page && layout !== "Default" ? (
-            <DesignedPack pack={pack} page={page} seal={seal} />
-          ) : (
-            <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
-              <div className="pack-page-art">
-                <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
-              </div>
-            </VaultStage>
-          )
+          <VaultStage className="pack-stage" spotlight={false} glow={hexToRgb(accentFor(pack.price))}>
+            <div className="pack-page-art">
+              <PackArt pack={pack} {...seal} priority="high" accent={accentFor(pack.price)} />
+            </div>
+          </VaultStage>
         }
-      >
-        {suggested}
-        {split(pack.code)}
-      </PackScreen>
+      />
     ) : (
       <>
         <p role="status">This Pack is no longer on sale.</p>
@@ -440,6 +411,77 @@ function Shelf({
         </Button>
       </>
     );
+  return (
+    <TokenShelf
+      shelf={shelf}
+      seal={seal}
+      choose={choose}
+      open={open}
+      onOpen={(code) => router.push(open(code))}
+      rip={rip}
+      sheet={checkout.tokenPaySheet}
+    />
+  );
+}
+
+function useShelf(packs: Pack[], selected?: string, details = false) {
+  const [chip, setChip] = useState(ALL.id);
+  const [price, setPrice] = useState<number>();
+  const prices = packPrices(packs);
+  const inChip = filterPacks(packs, chip);
+  const filtered = inChip.filter((p) => !price || p.price === price);
+  const shown = details ? packs.filter((p) => p.code === selected) : filtered;
+  const index = indexAfterChip(selected, shown);
+  const pack = shown[index];
+  return { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack };
+}
+
+export function StudioPage({ token, page, packs }: { token: TokenNames; page: Published; packs: Pack[] }) {
+  const accent = pageAccent(page.draft.color);
+  const seal = tokenSeal(token.image, token.symbol, page.draft);
+  const shelf = useShelf(packs);
+  const { pack } = shelf;
+  return (
+    <TokenPage accent={accent} preview>
+      <MintHeader token={token} social={page.draft.social} />
+      {pack ? (
+        <TokenShelf
+          shelf={shelf}
+          choose={() => {}}
+          seal={seal}
+          open={() => mintPath(token.mint)}
+          onOpen={() => {}}
+          rip={
+            <Button variant="primary" className="rip" disabled>
+              Rip · ${pack.price}
+            </Button>
+          }
+        />
+      ) : (
+        <p>Select a Pack to preview.</p>
+      )}
+    </TokenPage>
+  );
+}
+
+function TokenShelf({
+  shelf,
+  choose,
+  seal,
+  open,
+  rip,
+  sheet,
+  onOpen,
+}: {
+  shelf: ReturnType<typeof useShelf>;
+  choose: (code?: string) => void;
+  seal: ReturnType<typeof tokenSeal>;
+  open: (code: string) => string;
+  rip: ReactNode;
+  sheet?: ReactNode;
+  onOpen: (code: string) => void;
+}) {
+  const { packs, chip, setChip, price, setPrice, prices, inChip, shown, index, pack } = shelf;
   return (
     <>
       <div className="tk-filters">
@@ -461,42 +503,19 @@ function Shelf({
           }}
         />
       </div>
-      {checkout.tokenPaySheet}
+      {sheet}
       {pack ? (
         <>
-          {draft && layout !== "Default" && (
-            <PackChoices
-              seal={seal}
-              layout={layout}
-              packs={shown}
-              chosen={pack.code}
-              choose={choose}
-              accent={draft.color}
-            />
-          )}
-          <div
-            className={draft ? "community-backdrop" : undefined}
-            style={
-              draft
-                ? { backgroundImage: draft.background ? `url(${draft.background})` : undefined }
-                : { display: "contents" }
-            }
-          >
-            {page && layout !== "Default" ? (
-              <DesignedPack pack={pack} page={page} seal={seal} />
-            ) : (
-              <PackCarousel
-                {...seal}
-                sizes={SHELF_PACK_SIZES}
-                key={shown.map((p) => p.code).join(",")}
-                packs={shown}
-                index={index}
-                onIndex={(i) => choose(shown[i].code)}
-                onOpen={(i) => router.push(open(shown[i].code))}
-                leaving={false}
-              />
-            )}
-          </div>
+          <PackCarousel
+            {...seal}
+            sizes={SHELF_PACK_SIZES}
+            key={shown.map((p) => p.code).join(",")}
+            packs={shown}
+            index={index}
+            onIndex={(i) => choose(shown[i].code)}
+            onOpen={(i) => onOpen(shown[i].code)}
+            leaving={false}
+          />
           <div className="tk-pack pack-info still">
             <h2 className="pack-title">
               {pack.name}
@@ -506,10 +525,8 @@ function Shelf({
                 </svg>
               </Link>
             </h2>
-            {suggested}
             <PackFacts pack={pack} />
             {rip}
-            {split(pack.code)}
           </div>
           <WhatsInside pack={pack} />
         </>
@@ -538,7 +555,6 @@ function PackScreen({
   rip,
   sheet,
   art,
-  children,
 }: {
   pack: Pack;
   back: string;
@@ -549,32 +565,15 @@ function PackScreen({
   /** The token payment sheet, when the Rip opened it. */
   sheet?: ReactNode;
   art: ReactNode;
-  children?: ReactNode;
 }) {
   return (
     <PackScreenShell back={back} mark={mark}>
       <h2 className="pack-title">{pack.name}</h2>
       <PackFacts pack={pack} />
       {art}
-      {children}
       <PackTabs key={pack.code} pack={pack} />
       {sheet}
       <PinnedBar className="rip-bar">{rip}</PinnedBar>
     </PackScreenShell>
-  );
-}
-
-function SplitLink({ code, context }: { code: string; context: SplitContext }) {
-  const { data: questions, isError } = useTokenSplit(context, code, useViewer());
-  if (isError || !questions?.length) return null;
-  const query = new URLSearchParams({
-    token: context.mint,
-    design: `${context.page}.${context.revision}`,
-    source: context.source,
-  });
-  return (
-    <Button size="compact" href={`${splitPackPath(code)}?${query}`}>
-      Pack Split
-    </Button>
   );
 }

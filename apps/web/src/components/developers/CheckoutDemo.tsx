@@ -1,10 +1,10 @@
 "use client";
 
 import { type CheckoutResult, type Deposit, openPackCheckout, readCheckoutReturn } from "@kasor/checkout";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { formatUsdc, soldUsdc } from "@/lib/money";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT } from "@/lib/routes";
-import { exactToken } from "@/lib/tokenAmount";
+import { SOL, TokenAmount } from "../TokenAmount";
 import "./demo.css";
 
 const BALANCE_KEY = "kasor:checkout-demo-balance";
@@ -34,7 +34,7 @@ const post = async (path: string, body: unknown) => {
  */
 export function CheckoutDemo() {
   const [balance, setBalance] = useState<bigint>();
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState<ReactNode>("");
   const [busy, setBusy] = useState(false);
   const held = useRef(START);
 
@@ -63,11 +63,20 @@ export function CheckoutDemo() {
       const deposit = answer.body.deposit;
       if (credited > 0n) keep(held.current + credited);
       setNote(
-        credited > 0n
-          ? `Deposited ${deposit ? exactToken(BigInt(deposit.amount), deposit.decimals, "SOL") : soldUsdc(credited)}.`
-          : answer.body.state === "kept"
-            ? "You kept the Card. Nothing was deposited."
-            : "Nothing was deposited.",
+        credited > 0n ? (
+          deposit ? (
+            <>
+              Deposited{" "}
+              <TokenAmount amount={BigInt(deposit.amount)} decimals={deposit.decimals} token={SOL} />.
+            </>
+          ) : (
+            `Deposited ${soldUsdc(credited)}.`
+          )
+        ) : answer.body.state === "kept" ? (
+          "You kept the Card. Nothing was deposited."
+        ) : (
+          "Nothing was deposited."
+        ),
       );
     },
     [keep],

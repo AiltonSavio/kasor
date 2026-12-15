@@ -1,11 +1,11 @@
-.token-studio:not(:has(.studio-bar)) {
+.token-studio:has(.creator-entry) {
   max-width: 1120px;
   padding-top: 16px;
 }
 .creator-entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "title" "stage" "side";
+  grid-template-areas: "title" "intro" "stage" "side";
 }
 .token-studio .creator-entry h1 {
   grid-area: title;
@@ -13,6 +13,15 @@
   text-align: center;
   font-size: clamp(32px, 9vw, 40px);
   line-height: 1.1;
+}
+.creator-intro {
+  grid-area: intro;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: center;
+  margin: 10px auto 8px;
+  max-width: 52ch;
 }
 /* The vault lit from above: the door behind, the floor's glow under the pouch. */
 .creator-stage {
@@ -60,29 +69,25 @@
 .creator-side {
   grid-area: side;
   display: grid;
-  gap: 28px;
+  gap: 16px;
   align-content: start;
 }
 .creator-entry .mint-line {
   display: grid;
   gap: 12px;
 }
-.creator-entry .mint-line > label {
-  font-size: 15px;
-  color: var(--muted);
-}
 .mint-field {
   position: relative;
 }
 .token-studio .mint-field input {
-  height: 52px;
-  padding: 0 72px 0 14px;
+  height: 50px;
+  padding: 0 80px 0 14px;
   font-size: 16px;
   border-radius: 12px;
 }
 .mint-field .btn {
   position: absolute;
-  top: 6px;
+  top: 5px;
   right: 6px;
 }
 .mint-found {
@@ -99,13 +104,13 @@
   color: var(--ivory);
   font: 400 24px / 1 var(--font-display);
 }
-.mint-found:has(strong) span {
+.mint-found:where(:has(strong)) span {
   font-weight: 600;
 }
 .mint-found img,
 .mint-found i,
-.my-pages img,
-.my-pages i {
+.creator-list img,
+.creator-list i {
   flex: none;
   width: 36px;
   height: 36px;
@@ -113,7 +118,8 @@
   object-fit: cover;
 }
 .mint-found i,
-.my-pages i {
+.creator-list i,
+.token-card-head i {
   display: grid;
   place-items: center;
   background: var(--charcoal);
@@ -124,85 +130,26 @@
   margin-left: auto;
   font-size: 14px;
 }
-.creator-proof {
-  display: grid;
-  gap: 6px;
-  text-align: center;
-}
-.creator-proof p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.6;
-}
-.creator-verify {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-}
-.my-pages h2 {
-  margin: 0 0 6px;
-  font: 400 30px / 1.2 var(--font-display);
-}
-.my-pages p {
-  color: var(--muted);
-}
-.my-pages ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.my-pages li {
-  border-top: 1px solid rgb(255 255 255 / 0.1);
-}
-.saved-page {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 60px;
-  padding: 8px 2px;
-  border: 0;
-  background: none;
-  color: var(--ivory);
-  font: 16px var(--font);
-  text-align: left;
-  cursor: pointer;
-}
-.my-pages li strong {
-  flex: 1;
-  min-width: 0;
-  font-size: 17px;
-}
-.my-pages li span {
-  color: var(--muted);
-  font-size: 15px;
-}
-.saved-page:hover strong,
-.saved-page:focus-visible strong {
-  color: var(--brass-pale);
-}
-.my-pages li span::after {
-  content: "›";
-  margin-left: 12px;
-  font-size: 22px;
-  line-height: 0;
-}
 @media (min-width: 900px) {
-  .token-studio:not(:has(.studio-bar)) {
+  .token-studio:has(.creator-entry) {
     padding-top: 0;
   }
   .creator-entry {
     grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
-    grid-template-rows: 1fr auto auto 1fr;
-    grid-template-areas: ". stage" "title stage" "side stage" ". stage";
+    grid-template-rows: 1fr auto auto auto 1fr;
+    grid-template-areas: ". stage" "title stage" "intro stage" "side stage" ". stage";
     column-gap: 48px;
     min-height: min(760px, calc(100svh - 90px));
   }
   .token-studio .creator-entry h1 {
-    margin: 0 0 28px;
+    margin: 0;
     text-align: left;
     font-size: clamp(44px, 4.4vw, 60px);
+  }
+  .creator-intro {
+    text-align: left;
+    margin: 12px 0 24px;
+    font-size: 17px;
   }
   .creator-stage {
     height: auto;
@@ -223,9 +170,76 @@
     bottom: 16%;
     height: min(440px, 66%);
   }
-  .creator-proof,
-  .creator-verify {
-    text-align: left;
-    justify-items: start;
-  }
+}
+.creator-holdings,
+.creator-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.creator-list {
+  position: relative;
+  max-height: 232px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.creator-list .btn {
+  border: 1px solid transparent;
+  gap: 12px;
+  padding: 10px 14px;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 60px;
+  height: auto;
+  white-space: normal;
+}
+.creator-list span {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.creator-list strong {
+  color: var(--ivory);
+  font-size: 16px;
+}
+
+.creator-holdings .tk-credit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  justify-content: flex-start;
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.creator-list .btn[aria-pressed="true"] {
+  border-color: var(--brass-pale);
+  background: rgb(230 201 138 / 7%);
+}
+.creator-list .btn b {
+  color: var(--ivory);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.creator-list small {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--ivory);
+}
+.creator-list .btn span {
+  font-weight: 500;
+}
+.creator-list .btn strong {
+  font-weight: 650;
+}
+.creator-connect {
+  min-height: 60svh;
+  display: grid;
+  place-items: center;
 }

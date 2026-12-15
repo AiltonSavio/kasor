@@ -3,17 +3,18 @@ import { DatabaseSync } from "node:sqlite";
 import { getPublicKeyFromAddress, isAddress, type SignatureBytes, verifySignature } from "@solana/kit";
 import type { Network } from "@/lib/config";
 import type { Draft, Published } from "@/lib/tokenPack/community";
+import { actionsOff } from "@/lib/tokenPack/community";
 import type { CheckoutStore } from "../checkout/store";
 import { createLimiter } from "../limiter";
+import type { Rpc } from "../tokenVerdicts";
 import { visitorAddress } from "../visitor";
-import { authority } from "./authority";
 import { socialArt, validateDraft } from "./design";
-import { pageActions, tokenPageAvailability } from "./pageActions";
+import { ownsToken } from "./ownership";
 import { type Delivery, report } from "./report";
 
 type Deps = {
   file: string;
-  authorityFile?: string;
+  rpc?: Rpc;
   origin: string;
   network: Network;
   lending?: boolean;
@@ -26,9 +27,9 @@ type Deps = {
 type Page = { id: string; owner: string; mint: string; revision: number; draft: string; live: string | null };
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
-const denied = () => reply({ error: "Sign a fresh request with the wallet that owns this page." }, 403);
-const changed = () => reply({ error: "This page changed. Open it again before editing." }, 409);
-const invalid = () => reply({ error: "Check the mint, Packs, text, HTTPS links and artwork." }, 400);
+const denied = () => reply({ error: "Sign a fresh request with the wallet that owns this token." }, 403);
+const changed = () => reply({ error: "This design changed. Open it again before editing." }, 409);
+const invalid = () => reply({ error: "Check the mint, Packs, colour and HTTPS links." }, 400);
 const random = () => randomBytes(16).toString("hex");
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -44,15 +45,14 @@ export function openCommunity(deps: Deps) {
     db.prepare("SELECT * FROM pages WHERE id=? AND network=?").get(id, network) as Page | undefined;
   const disabled = (page: Pick<Page, "id" | "owner" | "mint">) =>
     deps.blocked?.().some((x) => x === page.id || x === page.owner || x === page.mint);
-  function approved(row: Page | undefined): Published | undefined {
+  function livePage(row: Page | undefined): Published | undefined {
     if (!row?.live) return;
-    const { decision, canonical, id: pageId, revision, draft } = JSON.parse(row.live);
-    if (canonical === true && decision && decision === authority(deps, row.mint, row.owner)?.decision)
-      return { id: pageId, revision, draft };
+    const { canonical, id: pageId, revision, draft } = JSON.parse(row.live);
+    if (canonical === true) return { id: pageId, revision, draft };
   }
   function published(id: string) {
     const row = find(id);
-    return row && !disabled(row) ? approved(row) : undefined;
+    return row && !disabled(row) ? livePage(row) : undefined;
   }
   // Independent publications remain historical records until explicitly republished.
   function current(mint: string, includeDisabled = false) {
@@ -62,15 +62,32 @@ export function openCommunity(deps: Deps) {
       )
       .all(network, mint);
     for (const row of rows) {
-      const page = includeDisabled ? approved(find(String(row.id))) : published(String(row.id));
+      const page = includeDisabled ? livePage(find(String(row.id))) : published(String(row.id));
       if (page) return page;
     }
   }
   const limits = createLimiter({ max: 40, windowMs: 60000, now });
-  const challenges = new Map<string, { expires: number; epoch?: string }>();
+  const challenges = new Map<string, { expires: number }>();
   async function handle(req: Request) {
     const url = new URL(req.url);
     if (req.method === "GET") {
+      const viewer = url.searchParams.get("wallet");
+      if (viewer !== null) {
+        const mint = url.searchParams.get("mint");
+        if (!mint || !isAddress(mint) || !isAddress(viewer)) return invalid();
+        if (!limits.hit(visitorAddress(req)).ok) return reply({ error: "Try again in a minute." }, 429);
+        try {
+          const verified =
+            !disabled({ id: "", owner: viewer, mint }) && (await ownsToken(network, deps.rpc, viewer, mint));
+          const page = verified ? current(mint) : undefined;
+          return reply({
+            verified,
+            design: page ? { ...page, live: true, revision: find(page.id)?.revision } : undefined,
+          });
+        } catch {
+          return reply({ error: "Couldn't check access" }, 503);
+        }
+      }
       const alias = url.searchParams.get("resolve");
       if (alias !== null) {
         if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(alias)) return invalid();
@@ -92,9 +109,8 @@ export function openCommunity(deps: Deps) {
       )
         return invalid();
       const page = mint ? current(mint) : published(url.searchParams.get("id") ?? "");
-      if (!page) return reply({ error: "This page is unpublished or disabled." }, 404);
-      if (page.draft.actions)
-        page.draft.actions = pageActions(page.draft.actions, tokenPageAvailability(network, deps.lending));
+      if (!page) return reply({ error: "This design is unpublished or disabled." }, 404);
+      if (page.draft.actions) page.draft.actions = actionsOff;
       if (url.searchParams.get("social") === "1") {
         const art = await socialArt(page.draft);
         if (published(page.id)?.revision !== page.revision) return changed();
@@ -144,7 +160,6 @@ export function openCommunity(deps: Deps) {
       const mint =
         existingMint ?? (action === "verify" ? input.mint : manages ? input.draft?.mint : undefined);
       if (manages && (typeof mint !== "string" || !isAddress(mint))) return invalid();
-      const access = () => (manages ? authority(deps, mint, wallet) : undefined);
 
       const prefix = [
         "Kasor Token Pack v2",
@@ -161,10 +176,10 @@ export function openCommunity(deps: Deps) {
         for (const [m, { expires }] of challenges) if (expires <= now()) challenges.delete(m);
         const expiry = now() + 120000;
         const challenge = `${prefix + new Date(expiry).toISOString()}\n${random()}`;
-        challenges.set(challenge, { expires: expiry, epoch: access()?.epoch });
+        challenges.set(challenge, { expires: expiry });
         return reply({ message: challenge });
       }
-      const { expires, epoch } = challenges.get(message) ?? {};
+      const { expires } = challenges.get(message) ?? {};
       if (!expires || expires <= now() || !message.startsWith(prefix) || typeof signature !== "string")
         return denied();
       const key = await getPublicKeyFromAddress(wallet);
@@ -178,50 +193,81 @@ export function openCommunity(deps: Deps) {
         !challenges.delete(message)
       )
         return denied();
-      if (action === "list")
-        return reply({
-          pages: (
-            db
-              .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
-              .all(network, wallet) as Page[]
-          ).map((row) => ({
-            id: row.id,
-            title: (JSON.parse(row.draft) as Draft).title,
-            mint: row.mint,
-            live: !disabled(row) && !!approved(row),
-          })),
-        });
+      const documentFor = (row: Page) => {
+        const { linked, ...draft } = JSON.parse(row.draft);
+        return { id: row.id, revision: row.revision, draft, live: !!published(row.id) };
+      };
+      const list = () =>
+        (
+          db
+            .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
+            .all(network, wallet) as Page[]
+        ).map((row) => ({
+          id: row.id,
+          title: (JSON.parse(row.draft) as Draft).title,
+          mint: row.mint,
+          live: !disabled(row) && !!livePage(row),
+          ...(input.includeDrafts === true &&
+            !disabled(row) && {
+              owned: documentFor(row),
+              stats: report(deps.store, row.id, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
+                Number(
+                  db
+                    .prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?")
+                    .get(row.id, source)?.count ?? 0,
+                ),
+              )[0],
+            }),
+        }));
+      if (action === "list") return reply({ pages: list() });
       if (action === "recover") {
         const session = id && deps.store.get(id);
         if (session?.kind !== "public" || session.wallet !== wallet) return denied();
         const secret = random() + random();
         return deps.store.rotateSecret(session, hash(secret), now()) ? reply({ secret }) : changed();
       }
-      const approval = access();
-      const refused = () =>
-        reply(
-          {
-            error: approval?.denied
-              ? "This wallet cannot manage this mint. Switch to the approved wallet and try again."
-              : "Verification unavailable or expired. Request a fresh project review and try again. The automatic page remains available.",
-          },
-          403,
-        );
-
-      if (manages && (!epoch || approval?.epoch !== epoch || disabled({ id: id ?? "", owner: wallet, mint })))
-        return refused();
-      if (action === "verify") return reply({ verified: true });
-      const old = id ? find(id) : undefined;
-      if (id && (old?.owner !== wallet || disabled(old))) return denied();
-      const owned = (row: Page) => {
-        const { linked, ...draft } = JSON.parse(row.draft);
-        return reply({
-          id: row.id,
-          revision: row.revision,
-          draft,
-          live: !!published(row.id),
-        });
+      const check = async () => {
+        try {
+          if (
+            expires <= now() ||
+            disabled({ id: id ?? "", owner: wallet, mint }) ||
+            !(await ownsToken(network, deps.rpc, wallet, mint)) ||
+            expires <= now()
+          )
+            return reply(
+              {
+                error: "This wallet doesn't own this token.",
+                ...(action === "verify" && {
+                  verified: false,
+                  ...(input.includeDrafts === true && { pages: list() }),
+                }),
+              },
+              403,
+            );
+        } catch {
+          return reply({ error: "Couldn't check access" }, 503);
+        }
       };
+      if (action === "verify") {
+        const error = await check();
+        if (error) return error;
+        const page = current(mint);
+        const row = page && find(page.id);
+        return reply({
+          verified: true,
+          ...(input.includeDrafts === true && { pages: list() }),
+          design:
+            row && page
+              ? row.owner === wallet
+                ? documentFor(row)
+                : { ...page, revision: row.revision, live: true }
+              : undefined,
+        });
+      }
+      const old = id ? find(id) : undefined;
+      if (id && (!old || disabled(old) || (old.owner !== wallet && (!manages || !published(old.id)))))
+        return denied();
+      const owned = (row: Page) => reply(documentFor(row));
       if (action === "read") return old ? owned(old) : denied();
       if (action === "report" && old) {
         const { from, to } = input;
@@ -250,16 +296,29 @@ export function openCommunity(deps: Deps) {
       if (old && revision !== old.revision) return changed();
       if (action === "unpublish" && old) {
         if (!old.live) return changed();
+        const error = await check();
+        if (error) return error;
         // A reset retires the design. Keep only the fact that this ID was shared.
         const edit = db
           .prepare(
-            "UPDATE pages SET live=NULL,draft=json_set(json_remove(draft,'$.actions'),'$.linked',json('true')),revision=revision+1 WHERE id=? AND revision=?",
+            "UPDATE pages SET owner=?,live=NULL,draft=json_set(?,'$.linked',json('true')),revision=revision+1 WHERE id=? AND revision=?",
           )
-          .run(id, revision);
+          .run(
+            wallet,
+            old.owner === wallet ? old.draft : JSON.stringify(JSON.parse(old.live).draft),
+            id,
+            revision,
+          );
         return edit.changes ? owned(find(id) as Page) : changed();
       }
       if (action !== "save" && action !== "publish") return invalid();
       const draft = await validateDraft(input.draft);
+      if (draft && old) {
+        const stored = JSON.parse(old.draft) as Draft;
+        for (const field of ["logo", "background", "wrapper"] as const) {
+          if (input.draft[field] === stored[field]) draft[field] = stored[field];
+        }
+      }
       if (!draft || (old && draft.mint !== old.mint)) return invalid();
       const pageId = id ?? random();
       if (disabled({ owner: wallet, mint: draft.mint, id: pageId })) return denied();
@@ -269,26 +328,30 @@ export function openCommunity(deps: Deps) {
         const allowed: string[] = await deps.eligible(draft.mint).catch(() => []);
         if (!draft.packs.length || draft.packs.some((code) => !allowed.includes(code)))
           return reply({ error: "Choose available Packs before publishing." }, 409);
+      }
+      const error = await check();
+      if (error) return error;
+      if (action === "publish") {
         // One origin owns the file. Check after the last await, immediately before the synchronous write.
         const active = current(mint, true);
         if (active && active.id !== pageId)
-          return reply({ error: "This mint already has a live page. Open My Token Packs to edit it." }, 409);
+          return reply({ error: "This token is already published. Open Your tokens to edit it." }, 409);
         live = JSON.stringify({
           canonical: true,
           id: pageId,
           revision: next,
           draft,
-          decision: approval?.decision,
         });
       }
-      if (access()?.epoch !== epoch || expires <= now() || disabled({ owner: wallet, mint, id: pageId }))
-        return refused();
+
       if (old) {
         const saved = !live && JSON.parse(old.draft).linked ? { ...draft, linked: true } : draft;
         if (
           !db
-            .prepare("UPDATE pages SET draft=?,revision=?,live=? WHERE id=? AND revision=? AND owner=?")
-            .run(JSON.stringify(saved), next, live, id, revision, wallet).changes
+            .prepare(
+              "UPDATE pages SET owner=?,draft=?,revision=?,live=? WHERE id=? AND revision=? AND owner=?",
+            )
+            .run(wallet, JSON.stringify(saved), next, live, id, revision, old.owner).changes
         )
           return changed();
       } else {
@@ -296,7 +359,10 @@ export function openCommunity(deps: Deps) {
           .prepare("SELECT count(*) AS n FROM pages WHERE network=? AND owner=?")
           .get(network, wallet);
         if (Number(count?.n) >= 16)
-          return reply({ error: "This wallet has 16 pages. Edit an existing page." }, 429);
+          return reply(
+            { error: "This wallet has reached the limit of 16 designs. Edit an existing design." },
+            429,
+          );
         db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,?)").run(
           pageId,
           network,
