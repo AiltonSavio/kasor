@@ -46,6 +46,10 @@ import { useHeldElsewhere } from "./useHeldElsewhere";
 import { useTokenCheckout } from "./useTokenCheckout";
 import "./mint-store.css";
 
+/** The shelf's Pack on a phone is 70% of its case, sized by the screen's height (`mint-store.css`); wider screens keep the carousel's own size. */
+const SHELF_PACK_SIZES =
+  "(max-width: 800px) min(52vw, max(99px, calc((100svh - 485px) * 0.483))), min(41.44vw, clamp(99px, calc((100svh - 480px) * 0.3864), 246px), 246px)";
+
 export function MintStore({ mint }: { mint: string }) {
   const read = useQuery(mintIdentityRead(mint));
   const catalogue = usePackList(undefined, { live: true });
@@ -483,6 +487,7 @@ function Shelf({
             ) : (
               <PackCarousel
                 {...seal}
+                sizes={SHELF_PACK_SIZES}
                 key={shown.map((p) => p.code).join(",")}
                 packs={shown}
                 index={index}

@@ -54,7 +54,7 @@
   padding-inline: 0;
   border: 0;
 }
-.pack-page-mark {
+.mint-pack .pack-page-mark {
   display: none;
 }
 @media (min-width: 801px) {
@@ -153,8 +153,13 @@
     align-items: center;
     gap: 0;
   }
-  .mint-address code {
-    display: none;
+  /* The address and "Address copied" stay for a screen reader to hear; the icon alone is drawn. */
+  .mint-store .mint-address code {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
   /* Each icon stands at the right of its 44px target, so the last one meets the page's edge. */
   .mint-store .mint-address,
@@ -189,14 +194,25 @@
   .mint-store .mint-side .tk-share:has(input:not([hidden])) {
     flex: 1;
   }
+  /* A Pack's own screen draws no token bar; its heading stays as the page's one `h1`, its buttons go. */
   .mint-store:has(.mint-pack) .tk-token {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+  }
+  .mint-store:has(.mint-pack) .mint-side {
     display: none;
   }
   .mint-pack .pack-page-bar {
     align-items: center;
     gap: 2px;
   }
-  .pack-page-mark {
+  .mint-pack .pack-page-mark {
     display: flex;
   }
   .mint-store .tk-filters {

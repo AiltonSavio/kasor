@@ -83,6 +83,20 @@ it("copies the address from an icon that says so for a moment, then offers the c
   expect(copy?.querySelector("svg[data-icon=copy]")).toBeTruthy();
 });
 
+it("keeps saying Copied for a moment after the last of two copies", async () => {
+  await open(`?token=${mint}`);
+  const copy = named(/^Copy link$/);
+  await act(async () => copy?.click());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  await act(async () => copy?.click());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
+  expect(copy?.textContent).toBe("Copied");
+});
+
 it("copies the token's link from an icon that says so for a moment", async () => {
   await open(`?token=${mint}`);
   const copy = named(/^Copy link$/);
@@ -102,6 +116,7 @@ it("puts the token's small logo beside the back arrow of a Pack's own screen", a
   expect(host.querySelector(".mint-pack .pack-page-bar img.tk-logo")?.getAttribute("src")).toBe(image);
   expect(host.textContent).not.toContain("See what's inside");
   expect(host.querySelector('[aria-label="See what\'s inside"]')).toBeNull();
+  expect(host.querySelector("h1")?.textContent).toBe("Packs for FROG");
 });
 
 it("keeps the shelf's back row free of the logo: the token bar already shows it", async () => {

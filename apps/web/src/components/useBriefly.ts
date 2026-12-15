@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
-/** A flag that lowers itself `ms` after it is raised: a copy button's "Copied". */
-export function useBriefly(ms = 2000) {
-  const [on, setOn] = useState(false);
+/** A flag that lowers itself two seconds after it was last raised: a copy button's "Copied". */
+export function useBriefly() {
+  const [raisedAt, setRaisedAt] = useState<number>();
   useEffect(() => {
-    if (!on) return;
-    const timer = setTimeout(() => setOn(false), ms);
+    if (raisedAt === undefined) return;
+    const timer = setTimeout(() => setRaisedAt(undefined), 2000);
     return () => clearTimeout(timer);
-  }, [on, ms]);
-  return [on, setOn] as const;
+  }, [raisedAt]);
+  return [raisedAt !== undefined, (on: boolean) => setRaisedAt(on ? performance.now() : undefined)] as const;
 }

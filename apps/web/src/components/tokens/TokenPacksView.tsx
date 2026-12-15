@@ -43,6 +43,7 @@ export function ShareToken({ url }: { url: string }) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      setManual(false);
     } catch {
       setManual(true);
     }

@@ -15,7 +15,7 @@ export function PackScreenShell({
   children,
 }: {
   back?: string;
-  /** Whose Pack this is, beside the back arrow: shown on a phone, where the token bar is put away. */
+  /** A small mark beside the back arrow, for a screen whose styles show it. */
   mark?: ReactNode;
   children: ReactNode;
 }) {

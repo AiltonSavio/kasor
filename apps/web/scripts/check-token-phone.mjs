@@ -25,9 +25,10 @@ const boxes = `(() => {
     const el = document.querySelector(selector);
     if (!el || !el.getClientRects().length) return null;
     const r = el.getBoundingClientRect();
+    // Clipped to a pixel: kept for a screen reader, not drawn.
+    if (r.width <= 1) return null;
     return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) };
   };
-  const tab = document.querySelector(".tab-bar, nav.tabs, [class*=tab-bar]");
   return {
     bar: box(".tk-token"), logo: box(".tk-token .tk-logo"), name: box(".tk-name bdi"), chain: box(".mint-chain"),
     address: box(".mint-address"), link: box(".tk-share .btn"),
@@ -85,6 +86,7 @@ async function waitThenLoaded(path, width, height, parts) {
     const el = document.querySelector(selector);
     if (!el || !el.getClientRects().length) return [name, null];
     const r = el.getBoundingClientRect();
+    if (r.width <= 1) return [name, null];
     return [name, { top: Math.round(r.top + scrollY), height: Math.round(r.height) }];
   })))()`;
   await send("Page.navigate", { url: base + path });
@@ -189,6 +191,8 @@ try {
     assert(p.mark.left >= p.back.right - 12 && p.mark.top >= p.back.top && p.mark.bottom <= p.back.bottom);
     assert(p.mark.width <= 30, "the back row's logo is not small");
     assert.doesNotMatch(p.text, /See what's inside/);
+    assert.equal(await own.js('document.querySelectorAll("h1").length'), 1, "a Pack's screen has no one h1");
+    assert.equal(await own.js('document.querySelectorAll(".tk-token button").length && [...document.querySelectorAll(".tk-token button")].some((b) => b.getClientRects().length)'), false, "the put-away bar still takes focus");
     assert(p.pack.top - p.facts.bottom >= 24, `only ${p.pack.top - p.facts.bottom}px between the value line and the Pack`);
     assert(p.pack.height >= leastOwn, `the Pack is ${p.pack.height}px tall on its own screen at ${size}, under ${leastOwn}`);
     assert(p.pack.height > s.pack.height, "the Pack is no larger on its own screen than on the shelf");
