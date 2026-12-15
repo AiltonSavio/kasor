@@ -1,6 +1,7 @@
 "use client";
 
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
+import { ATTRIBUTION, FOOTER_CREDIT } from "@/lib/coingeckoCredit";
 import { FOOTER_INDEPENDENT, type FooterItem, footerGroups, X_URL } from "@/lib/footer";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
@@ -38,7 +39,12 @@ export function SiteFooter() {
         </section>
       ))}
       <div className="foot-base">
-        <p>{FOOTER_INDEPENDENT}</p>
+        <div className="foot-notes">
+          <p>{FOOTER_INDEPENDENT}</p>
+          <a className="foot-credit" href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
+            {FOOTER_CREDIT}
+          </a>
+        </div>
         <a className="foot-x" href={X_URL} target="_blank" rel="noopener noreferrer">
           <span className="visually-hidden">X</span>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
