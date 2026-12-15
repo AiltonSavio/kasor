@@ -133,15 +133,15 @@ describe("the Packs for FROG", () => {
 
   it("tells what Ana receives apart from what she pays with", () => {
     const t = text(packs());
-    expect(t).toContain("Sell your Card for FROG");
+    expect(t).toContain("Sell your Card for Frog");
     expect(t).toContain("Pay in USDC or a token you hold");
   });
 
   it("names the destination without promising conversion on restricted Packs", () => {
     for (const code of ["pokemon_50", "onepiece_50"]) {
       const t = text(packs(REPORT, {}, code));
-      expect(t).toContain("Sale destination FROG");
-      expect(t).not.toContain("Sell your Card for FROG");
+      expect(t).toContain("Sale destination Frog");
+      expect(t).not.toContain("Sell your Card for Frog");
     }
   });
 

@@ -4,10 +4,9 @@ import { type CheckoutResult, type Deposit, openPackCheckout, readCheckoutReturn
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { formatUsdc, soldUsdc } from "@/lib/money";
 import { CHECKOUT_DEMO, DEVELOPERS_CHECKOUT } from "@/lib/routes";
-import { TokenAmount } from "../TokenAmount";
+import { SOL, TokenAmount } from "../TokenAmount";
 import "./demo.css";
 
-const SOL = { symbol: "SOL", image: "/assets/sol.svg" };
 const BALANCE_KEY = "kasor:checkout-demo-balance";
 const START = 1_000_000_000n;
 

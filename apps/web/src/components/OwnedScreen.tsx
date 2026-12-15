@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
+import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
 import { displayName, titleSize } from "@/lib/cardName";
 import { cardDataRead } from "@/lib/data/cards";
@@ -152,7 +153,7 @@ export function OwnedScreen({
               ) : (
                 <span className="owned-origin-mark" aria-hidden="true" />
               )}
-              <span className="owned-origin-name">{token.name ?? token.symbol} Packs</span>
+              <span className="owned-origin-name">{tokenPacksName(token)}</span>
               <span className="owned-origin-go" aria-hidden="true">
                 {"\u203a"}
               </span>

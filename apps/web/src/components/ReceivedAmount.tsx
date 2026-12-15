@@ -11,10 +11,9 @@ export function ReceivedAmount({
 }) {
   if ("usdc" in received) return received.usdc;
   return (
-    <TokenAmount
-      amount={received.amount}
-      decimals={received.decimals}
-      token={token ?? { symbol: "of the token" }}
-    />
+    <>
+      <TokenAmount amount={received.amount} decimals={received.decimals} token={token} />
+      {token ? null : " of the token"}
+    </>
   );
 }

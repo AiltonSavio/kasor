@@ -3,7 +3,7 @@ import type { SaleReceipt } from "@/lib/checkout/tokenJourney";
 import { NETWORK } from "@/lib/config";
 import { explorerTxUrl } from "@/lib/explorer";
 import { formatCents, soldUsdc, usdc } from "@/lib/money";
-import { type AmountToken, TokenAmount } from "../TokenAmount";
+import { type AmountToken, SOL, TokenAmount } from "../TokenAmount";
 import "./token-checkout.css";
 
 export type SwapTerms = {
@@ -74,8 +74,9 @@ export function SwapQuote({
   untitled?: boolean;
 }) {
   const { symbol } = token;
-  // What a wallet is asked to approve keeps every base unit.
-  const out = (units: bigint) => <TokenAmount amount={units} decimals={decimals} token={token} how="exact" />;
+  const out = (units: bigint, how?: "exact") => (
+    <TokenAmount amount={units} decimals={decimals} token={token} how={how} />
+  );
   return (
     <section className="tc-box" aria-label={`Swap into ${symbol}`}>
       {untitled ? null : <h2 className="tc-box-title">Swap into {symbol}</h2>}
@@ -83,12 +84,16 @@ export function SwapQuote({
         rows={[
           { label: "You swap", value: usdc(q.inAmount) },
           { label: "You get about", value: out(q.outAmount) },
-          { label: "At least", value: out(q.minOut) },
+          // The least the swap may pay is what her wallet is asked to approve: it keeps every base unit.
+          { label: "At least", value: out(q.minOut, "exact") },
           { label: "Price impact", value: `${(q.impact * 100).toFixed(1)}%` },
           ...(q.feeLamports === undefined
             ? []
             : [
-                { label: "Network fee", value: `${q.feeLamports / 1e9} SOL` },
+                {
+                  label: "Network fee",
+                  value: <TokenAmount amount={BigInt(q.feeLamports)} decimals={9} token={SOL} how="up" />,
+                },
                 { label: "Jupiter route fees", value: "Included" },
               ]),
           ...(q.validForSecs === undefined

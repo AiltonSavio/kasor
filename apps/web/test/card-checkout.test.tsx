@@ -565,7 +565,7 @@ it("treats a Card no checkout names as one from Kasor's own Packs, with no Borro
   origins = [];
   await mount(null);
   expect(borrowButton()).toBeUndefined();
-  expect(text()).not.toContain(" Packs›");
+  expect(document.querySelector(".owned-origin")).toBeNull();
   expect(text()).not.toContain("Data powered by");
 });
 

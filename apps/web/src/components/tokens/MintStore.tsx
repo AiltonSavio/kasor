@@ -91,7 +91,7 @@ export function MintStore({ mint }: { mint: string }) {
             {page ? (
               <CommunityHeader page={page} source={source} />
             ) : (
-              <title>{tokenPageTitle(read.data.symbol)}</title>
+              <title>{tokenPageTitle(read.data)}</title>
             )}
             <MintHeader token={read.data} />
             {design.isRefetchError && (
@@ -165,8 +165,8 @@ function MintHeader({ token }: { token: TokenNames }) {
         <MintLogo key={image} image={image} />
         <div>
           <h1 className="tk-name">
-            <span className="visually-hidden">Packs for </span>
             <bdi>{symbol}</bdi>
+            <span className="visually-hidden"> Packs</span>
           </h1>
           <p className="tk-meta">
             {name !== symbol && (

@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
+import { tokenPacksName } from "@/lib/brand";
 import { displayName, titleSize } from "@/lib/cardName";
 import { type SoldSale, type SoldToken, soldWords } from "@/lib/checkout/soldSale";
 import { NETWORK } from "@/lib/config";
@@ -97,7 +98,7 @@ export function SoldCard({
               ) : (
                 <span className="owned-origin-mark" aria-hidden="true" />
               )}
-              <span className="owned-origin-name">{token.name ?? token.symbol} Packs</span>
+              <span className="owned-origin-name">{tokenPacksName(token)}</span>
               {sale?.packPaid !== undefined ? (
                 <span className="sold-pack-paid">{formatCents(sale.packPaid)}</span>
               ) : null}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { tokenPacksName } from "@/lib/brand";
 import { ALL } from "@/lib/packFilter";
 import { formatPrice, type Pack } from "@/lib/packs";
 import { tokenSeal } from "@/lib/tokenMedallion";
@@ -12,6 +13,7 @@ import { PackChips } from "../PackChips";
 import { PackDetails } from "../PackDetails";
 import { PackFacts } from "../PackFacts";
 import { PriceFilter } from "../PriceFilter";
+import { TokenIcon } from "../TokenAmount";
 import { CoinGeckoLink } from "./CoinGeckoLink";
 
 const timeOf = (at: number) =>
@@ -92,7 +94,7 @@ function TokenStrip({
             <img className="tk-logo" src={token.image} alt="" width={56} height={56} />
           ) : null}
           <div>
-            <h1 className="tk-name">{token.name} Packs</h1>
+            <h1 className="tk-name">{tokenPacksName(token)}</h1>
             <p className="tk-meta">
               {token.symbol} · Solana
               {report.priceUsd === undefined ? null : ` · $${Number(report.priceUsd.toPrecision(4))}`}
@@ -114,7 +116,10 @@ function TokenStrip({
         <p>
           <Icon path="M5 3h14v18H5zm0 4h14M5 17h14" />
           <span>
-            {available ? "Sell your Card for" : "Sale destination"} <strong>{token.symbol}</strong>
+            {available ? "Sell your Card for" : "Sale destination"}{" "}
+            <strong>
+              {token.image ? <TokenIcon token={token} /> : null} {token.name}
+            </strong>
           </span>
         </p>
       </div>

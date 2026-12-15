@@ -10,14 +10,14 @@ import { GlowSlab } from "./GlowSlab";
 import { Pill } from "./Pill";
 import { ReceivedAmount } from "./ReceivedAmount";
 
-const pick = (read: ShelfToken | undefined) => (read?.image ? { image: read.image } : {});
+const logoOf = (read: ShelfToken | undefined) => (read?.image ? { image: read.image } : {});
 
 export function SoldRow({ row: r, tokens = {} }: { row: SoldRecord; tokens?: ShelfTokens }) {
   const received = r.refund === undefined ? undefined : soldDollars(BigInt(r.refund));
   const sale = saleOfRecord(r);
   const words = sale && soldWords(sale);
   // The logo as Your Cards reads it now, else as the sale kept it.
-  const token = sale?.token && { ...sale.token, ...pick(tokens[sale.token.mint]) };
+  const token = sale?.token && { ...sale.token, ...logoOf(tokens[sale.token.mint]) };
   return (
     <li className="yours-row yours-sold">
       <GlowSlab card={r.card} url={r.imageUrl} name={r.name} className="yours-thumb" />

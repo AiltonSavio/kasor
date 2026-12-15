@@ -11,7 +11,7 @@ export function shortSwapNotice({
   pays: bigint;
   shown: bigint;
   decimals: number;
-  token: AmountToken;
+  token: AmountToken | undefined;
 }): ReactNode {
   return (
     <>

@@ -55,6 +55,8 @@ function ShelfCard({
     !row.unpriced && known?.priceUsd && known.priceUsd > 0
       ? BigInt(Math.round(Number(row.value) / known.priceUsd))
       : undefined;
+  // USDC's base units over a price in dollars count the token in the same millionths.
+  const aboutDecimals = USDC_DECIMALS;
   const { name: title, grade: named } = tileName(row.name);
   const grade = row.grade ?? named;
   return (
@@ -69,7 +71,7 @@ function ShelfCard({
           <span className="shelf-value">{row.unpriced ? "—" : <Num value={formatCents(row.value)} />}</span>
           {about !== undefined && known ? (
             <span className="shelf-about">
-              about <TokenAmount amount={about} decimals={USDC_DECIMALS} token={known} />
+              about <TokenAmount amount={about} decimals={aboutDecimals} token={known} />
             </span>
           ) : null}
           <TimeLeft endsAt={row.windowEndsAt} now={now} />

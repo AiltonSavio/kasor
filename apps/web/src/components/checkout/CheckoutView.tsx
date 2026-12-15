@@ -137,8 +137,13 @@ function SoldInToken({
     </Button>
   );
   if (swap?.done) {
-    const token = deposit && deposit !== "reading" ? deposit : { symbol: `of the token ${appName} takes` };
-    const got = <TokenAmount amount={swap.done.amount} decimals={swap.done.decimals} token={token} />;
+    const token = deposit && deposit !== "reading" ? deposit : undefined;
+    const got = (
+      <>
+        <TokenAmount amount={swap.done.amount} decimals={swap.done.decimals} token={token} />
+        {token ? null : ` of the token ${appName} takes`}
+      </>
+    );
     return (
       <p className="checkout-lead" role="status">
         Swapped into {got}. Back to {appName} to finish your deposit.

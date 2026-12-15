@@ -487,7 +487,7 @@ export function useCheckoutChoices({
           pays: quote.quote.outAmount,
           shown: (shown.current.amount * quote.quote.inAmount) / shown.current.usdc,
           decimals: shown.current.decimals,
-          token: { symbol: tokenSale?.symbol ?? symbol ?? "of the token", image: token?.image },
+          token: token && { symbol: token.symbol, image: token.image },
         }),
       );
     }

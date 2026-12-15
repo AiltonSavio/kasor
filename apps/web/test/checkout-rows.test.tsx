@@ -18,7 +18,7 @@ it("shows the swap's exact minimum, with the quoted network fee apart from what 
   expect(html).toContain('1,634,000 <span class="token-icon-ticker">BONK</span>');
   expect(html).toContain('1,617,000.00071 <span class="token-icon-ticker">BONK</span>');
   expect(html).toContain("0.4%");
-  expect(html).toContain("0.0000125 SOL");
+  expect(html).toContain('0.000013 <img class="token-icon" src="/assets/sol.svg" alt="SOL"/>');
   expect(html).toContain("Jupiter route fees");
   expect(html).toContain("about 60 s");
 });
