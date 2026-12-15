@@ -1,7 +1,6 @@
 "use client";
 
 import { PRODUCT_LINE, PRODUCT_NAME } from "@/lib/brand";
-import { ATTRIBUTION, FOOTER_CREDIT } from "@/lib/coingeckoCredit";
 import { FOOTER_INDEPENDENT, type FooterItem, footerGroups, X_URL } from "@/lib/footer";
 import { TERMS_AVAILABLE_NOW } from "@/lib/operator";
 import { termsAvailable } from "@/lib/termsText";
@@ -9,6 +8,7 @@ import { DevnetStrip } from "./DevnetStrip";
 import { useGuide } from "./GuideProvider";
 import { IntentLink } from "./IntentLink";
 import { Seal } from "./Seal";
+import { CoinGeckoWords } from "./tokens/CoinGeckoLink";
 import { useShownNetwork } from "./useNav";
 
 export function SiteFooter() {
@@ -41,9 +41,7 @@ export function SiteFooter() {
       <div className="foot-base">
         <div className="foot-notes">
           <p>{FOOTER_INDEPENDENT}</p>
-          <a className="foot-credit" href={ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
-            {FOOTER_CREDIT}
-          </a>
+          <CoinGeckoWords className="foot-credit" />
         </div>
         <a className="foot-x" href={X_URL} target="_blank" rel="noopener noreferrer">
           <span className="visually-hidden">X</span>

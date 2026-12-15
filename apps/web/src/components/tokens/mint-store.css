@@ -308,3 +308,8 @@
   --sweep-cool: color-mix(in srgb, var(--token-accent) 80%, var(--token-glint));
   --sweep-deep: color-mix(in srgb, var(--token-accent) 90%, var(--token-glint));
 }
+
+/* CoinGecko's credit for the token's name and logo, under the Packs. */
+.mint-store .tk-stage > .tk-credit {
+  margin: 8px auto 0;
+}

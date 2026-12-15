@@ -3,6 +3,7 @@
 import { address } from "@solana/kit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
+import { CoinGeckoWords } from "@/components/tokens/CoinGeckoLink";
 import { sendAndConfirm } from "@/lib/chain";
 import { checkedInput, checkInputQuote } from "@/lib/checkout/payment";
 import { tokenVerdictsRead, UNREADABLE } from "@/lib/data/tokenVerdicts";
@@ -324,6 +325,7 @@ function SheetBody({
               Pay for this Pack in USDC.
             </p>
           )}
+          <CoinGeckoWords />
         </>
       );
     case "quote":
@@ -381,6 +383,7 @@ function SheetBody({
               before approving, with up to {SWAP_RULES.slippageBps / 100}% slippage.
             </p>
           ) : null}
+          <CoinGeckoWords />
           <p className="muted confirm-note" role="status">
             {!payable
               ? "Pay for this seat in USDC."

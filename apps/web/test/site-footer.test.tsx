@@ -24,7 +24,7 @@ vi.mock("../src/components/GuideProvider", () => ({
 
 const { SiteFooter } = await import("../src/components/SiteFooter");
 const { navState } = await import("../src/lib/navigation");
-const { ATTRIBUTION } = await import("../src/lib/coingeckoCredit");
+const { PRICE_CREDIT } = await import("../src/lib/coingeckoCredit");
 
 let leave: (() => void) | undefined;
 afterEach(() => {
@@ -48,8 +48,8 @@ const link = (host: HTMLElement, words: string) =>
 describe("the footer", () => {
   it("credits CoinGecko for token prices in plain words, linked to its API page, with no logo", () => {
     const host = footer();
-    const credit = link(host, "Token prices by CoinGecko");
-    expect(credit?.getAttribute("href")).toBe(ATTRIBUTION.url);
+    const credit = link(host, "Price data by CoinGecko");
+    expect(credit?.getAttribute("href")).toBe(PRICE_CREDIT.url);
     expect(credit?.getAttribute("target")).toBe("_blank");
     expect(credit?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(host.querySelector('img[src*="coingecko"]')).toBeNull();
