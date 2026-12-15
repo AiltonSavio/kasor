@@ -52,7 +52,7 @@ export function saleIssuer(deps: SaleIssueDeps): NonNullable<CheckoutSwaps["issu
       const held: Record<Address, Address[]> = {};
       tables.forEach((table, i) => {
         const account = value[i];
-        if (!account) throw new Error(`lookup table ${table} is not on chain`);
+        if (!account) throw new Error(`the sale table ${table} is not on chain`);
         held[table] = parseLookupTable(Uint8Array.from(Buffer.from(account.data[0], "base64")));
       });
       return held;
