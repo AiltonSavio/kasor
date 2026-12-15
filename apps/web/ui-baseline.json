@@ -114,6 +114,11 @@
       "waitFor": ".owned-sale .btn"
     },
     {
+      "name": "card-checkout-choose-two-approvals",
+      "path": "/dev/screens/card-checkout-choose-two-approvals",
+      "waitFor": ".owned-sale .btn"
+    },
+    {
       "name": "card-checkout-choose-usdc",
       "path": "/dev/screens/card-checkout-choose-usdc",
       "waitFor": ".owned-sale .btn"

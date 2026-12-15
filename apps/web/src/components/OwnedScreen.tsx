@@ -2,7 +2,7 @@
 import { largestDraw } from "@kasor/sdk";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { tokenPacksName } from "@/lib/brand";
 import { borrowInfo, buybackInfo, shareFigures } from "@/lib/buybackShare";
@@ -364,11 +364,15 @@ function CheckoutChoices({
   /** Borrow stands above as the gold action. */
   borrowShown: boolean;
 }) {
-  const { busy, intent, tokenSale, forToken } = checkout;
+  const { busy, intent, forToken } = checkout;
   const off = !checkout.canDecide || busy !== undefined;
   const selling = busy === "selling";
   // Her sale for the token keeps its gold row until the sold screen draws, also once its amount is no longer read.
   const sellingForToken = selling && intent === "token";
+  // The token's amount is no longer read once a sale runs: the row she tapped under keeps its shape and its amount.
+  const offered = useRef(checkout.tokenSale);
+  if (checkout.tokenSale) offered.current = checkout.tokenSale;
+  const tokenSale = checkout.tokenSale ?? (selling ? offered.current : undefined);
   const forTheToken = tokenSale !== undefined || sellingForToken;
   return (
     <>

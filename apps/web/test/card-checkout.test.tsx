@@ -874,6 +874,25 @@ it("the gold Sell stays from her tap through the confirming sale, with no render
   expect(seen.every(Boolean)).toBe(true);
 });
 
+it("keeps the USDC line a line while her USDC sale runs, the gold row still over it", async () => {
+  await mount();
+  const seen: { line: boolean; goldOver: boolean }[] = [];
+  const look = new MutationObserver(() => {
+    const busy = document.querySelector('.owned-sale .btn[aria-busy="true"]');
+    if (!busy) return;
+    seen.push({
+      line: busy.classList.contains("text"),
+      goldOver: document.querySelector<HTMLButtonElement>(".owned-sale .sale-row.primary")?.disabled === true,
+    });
+  });
+  look.observe(host, { subtree: true, childList: true, attributes: true, characterData: true });
+  await click("Sell for $31");
+  await settle(100);
+  look.disconnect();
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((s) => s.line && s.goldOver)).toBe(true);
+});
+
 it("offers no sale on another device, which holds no secret, and lets the wallet resume it", async () => {
   checkoutSecrets.forget(id);
   session = inUsdc;

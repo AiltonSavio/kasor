@@ -16,6 +16,7 @@ import { LENDING_OFF } from "@/lib/lendingOn";
 /** The Card's screen opened from a token checkout (`/cards/<card>?session=`), one fixture per state. */
 export const CARD_CHECKOUT_FIXTURES = [
   "card-checkout-choose",
+  "card-checkout-choose-two-approvals",
   "card-checkout-choose-usdc",
   "card-checkout-choose-devnet",
   "card-checkout-choose-no-route",
