@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Kasor. Trading card Packs for every token." width="100%">
+  <img src="docs/images/banner.png" alt="Kasor. Trading card Packs for every token. A graded Charizard rises from a torn green $25 Pokémon Pack bearing the BONK logo." width="100%">
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/LiteSVM-0.18-4B5563?style=flat-square" alt="LiteSVM 0.18">
 </p>
 
-**[Kasor](https://kasor.app) gives every Solana token its own page of real graded trading card Packs.** It’s our entry for Superteam’s **Long Tail: Consumer Apps with CoinGecko Data** track.
+**[Kasor](https://kasor.app) gives every Solana token community its own page of real graded trading card Packs.**
 
 [Try it at kasor.app](https://kasor.app) on Solana devnet. Packs cost devnet USDC. Prices come from mainnet.
 
@@ -87,6 +87,8 @@ Our earlier **Perps & Prediction Markets** entry runs at [devnet.kasor.app](http
 </p>
 
 ## How Kasor uses CoinGecko’s API
+
+We built this integration for Superteam’s Long Tail: Consumer Apps with CoinGecko Data track.
 
 Kasor makes the calls on the server and credits CoinGecko beside the data. The server tries the Pro key first and falls back to the Demo key. The browser never needs an API key. These paths are relative to API v3.
 
