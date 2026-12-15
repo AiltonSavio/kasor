@@ -41,7 +41,7 @@ const READS: Record<string, { pattern: RegExp; use: string }> = {
   },
 };
 
-/** Where a read is defined, and what is not a screen: the server, and the home fixture's stand-in server. */
+/** Where a read is defined, and what is not a screen: the server, and the fixtures' stand-in servers. */
 const NOT_SCREENS = [
   "src/lib/data/",
   "src/server/",
@@ -50,6 +50,7 @@ const NOT_SCREENS = [
   "src/lib/claimRead.ts",
   "src/lib/packSplit/reads.ts",
   "src/lib/homeFixture.ts",
+  "src/app/dev/screens/[name]/fixtureReads.ts",
   "src/lib/pm/positionRead.ts",
   "src/lib/pm/walletHoldings.ts",
   "src/lib/loans.ts",

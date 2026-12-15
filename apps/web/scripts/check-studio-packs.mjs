@@ -6,7 +6,7 @@ import { openTab, STORIES_SEEN, startChromium } from "./cdp.mjs";
 const { packs } = JSON.parse(readFileSync(new URL("../test/fixtures/home/packs.json", import.meta.url)));
 const browser = await startChromium({ name: "studio-packs" });
 try {
-  for (const [width, height] of [[1440, 900], [390, 844]]) {
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 640]]) {
     const tab = await openTab(browser.cdpUrl, "about:blank");
     await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: STORIES_SEEN });
     await tab.send("Emulation.setDeviceMetricsOverride", { width, height, mobile: width < 500, deviceScaleFactor: 1 });
@@ -20,6 +20,17 @@ try {
       const publish = document.querySelector(".creator-tools button.primary").getBoundingClientRect();
       const labels = [...fields.querySelectorAll(".studio-packs label")];
       const errors = [];
+      const panel = document.querySelector(".studio-panel");
+      const frame = panel.getBoundingClientRect();
+      for (const child of panel.children) {
+        const r = child.getBoundingClientRect();
+        if (!frame.height || !frame.width || r.left < frame.left - 1 || r.right > frame.right + 1 ||
+            r.top < frame.top - 1 || r.bottom > frame.bottom + 1)
+          errors.push("outside panel " + (child.id || child.className));
+      }
+      for (const field of fields.querySelectorAll("input:not([type])")) {
+        if (field.getBoundingClientRect().height < 44) errors.push("small field " + field.name);
+      }
       const boxes = labels.map(label => label.getBoundingClientRect());
       for (const [i, label] of labels.entries()) {
         const box = boxes[i];

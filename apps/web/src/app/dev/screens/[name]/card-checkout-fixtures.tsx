@@ -12,6 +12,7 @@ import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
 import { ATTRIBUTION } from "@/lib/coingeckoCredit";
 import type { Reveal } from "@/lib/flow";
 import { LENDING_OFF } from "@/lib/lendingOn";
+import { checkoutBonk as BONK_TOKEN, checkoutWorth } from "./fixtureReads";
 
 /** The Card's screen opened from a token checkout (`/cards/<card>?session=`), one fixture per state. */
 export const CARD_CHECKOUT_FIXTURES = [
@@ -38,14 +39,13 @@ export const CARD_CHECKOUT_FIXTURES = [
 const SIGNATURE = "5UfgJ5vVZxUxefDGqzqkVLHzHxVTyGH9StYVm7sYeVf6uZrgzVY9DZnqMKbqApmqF3DHTSpT4bQtwSeHNkZr3WWo";
 const SWAP = "2pXmc1q9VAMw6y4Qd2KXwDkQ5xMGypa2cEfZ1LBDWqtiZkStq6jhDLxD8NoGpPsRfAeoWp3WFEyJrsJ4m5rXtNGY";
 const noop = () => {};
-const BONK = { symbol: "BONK", decimals: 5 };
-const BONK_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-const BONK_IMAGE = "/dev/token-logos/orange.png";
+const BONK = { symbol: BONK_TOKEN.symbol, decimals: checkoutWorth.decimals };
+const BONK_MINT = BONK_TOKEN.mint;
 /** The Buyback Price's worth in BONK, as the checkout's deposit-token read answers it. */
 const WORTH: DepositQuote = {
   mint: BONK_MINT,
   ...BONK,
-  amount: "163412345678",
+  amount: checkoutWorth.amount,
   value: "$31.00",
   verdict: "can-pay",
   reason: "Worth $31.00 at CoinGecko's price.",
@@ -68,7 +68,7 @@ const SALE_FOR_BONK = {
 
 const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   canDecide: true,
-  tokenSale: { token: { symbol: "BONK", image: BONK_IMAGE }, ...SALE_FOR_BONK.about },
+  tokenSale: { token: { symbol: "BONK", image: BONK_TOKEN.image }, ...SALE_FOR_BONK.about },
   forToken: true,
   noTokenSale: false,
   keepOffered: true,
@@ -100,12 +100,6 @@ export function CardCheckoutFixture({
     sale: 31_000_000n,
     saleSignature: SIGNATURE,
     paid: { amount: 25_000_000n, signature: SIGNATURE },
-  };
-  const BONK_TOKEN = {
-    mint: BONK_MINT,
-    symbol: BONK.symbol,
-    name: "Bonk",
-    image: "/dev/token-logos/orange.png",
   };
   const BONK_ORIGIN = {
     token: BONK_TOKEN,

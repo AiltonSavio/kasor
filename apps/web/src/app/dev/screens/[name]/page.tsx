@@ -117,6 +117,7 @@ import { HERON, PUNCH, SOLD_FOX, TOKEN_NOW, TOKENS, TWELVE } from "../../../../.
 import { Connected, EntryFixture, PagesFixture, studioDesign } from "../../creator-fixtures";
 import { YoursLoad } from "../../YoursLoad";
 import { CARD_CHECKOUT_FIXTURES, CardCheckoutFixture } from "./card-checkout-fixtures";
+import { fixtureCardAddress, screenFixtureAnswer } from "./fixtureReads";
 import { PACK_OR_PUMP_FIXTURES, PackOrPumpFixture } from "./pack-or-pump-fixtures";
 import { isRibbonFixture, RibbonFixture } from "./ribbon-fixtures";
 import { isSplitFixture, SplitFixture } from "./split-fixtures";
@@ -126,7 +127,7 @@ const reveal: Reveal = {
   buyback: 51_000_000n,
   buybackEndsAt: new Date(Date.now() + 3 * 86_400_000),
   card: {
-    address: "HUVJkViaA5Ak6QGW34GJ4utvawfhYf54vcYBBkNM8C9V",
+    address: fixtureCardAddress,
     name: "2023 #080 Slowbro PSA 10 Japanese Sv2a-Pokemon Card 151",
     imageUrl: "/slab-glimmer-otter.webp",
     insuredValue: 60,
@@ -188,10 +189,7 @@ if (typeof window !== "undefined" && !(window as { __fixturePackFetch?: boolean 
       const contents = location.pathname === "/dev/screens/pack-page" ? PACK_PAGE_CONTENTS : {};
       return homeFixtureAnswer(url, { packs: [], contents, markets: { state: "none" } });
     }
-    if (location.pathname === "/dev/screens/pack-page" && url === "/api/attest/capabilities") {
-      return { json: { borrowing: true } };
-    }
-    return undefined;
+    return screenFixtureAnswer(location.pathname, url);
   });
 }
 
