@@ -30,7 +30,7 @@ let wallet: typeof ben | undefined;
 let balance: bigint;
 let balanceRead: Promise<void>;
 /** Why a sale is not swapped into the token, when its creator can still mint or freeze it. */
-let noSwap: string | undefined;
+let creatorCan: string | undefined;
 /** What the server says about swaps: devnet has none, so a short wallet gets no token sheet. */
 const net = vi.hoisted(() => ({ swapsLive: true }));
 /** How many times the token's Pack report was read. */
@@ -128,7 +128,7 @@ beforeEach(() => {
   wallet = ben;
   balance = 40_000_000n;
   balanceRead = Promise.resolve();
-  noSwap = undefined;
+  creatorCan = undefined;
   net.swapsLive = true;
   reportReads = 0;
   stored = undefined;
@@ -153,7 +153,7 @@ beforeEach(() => {
         token: { mint, symbol: "BONK", name: "Bonk" },
         checkedAt: Date.now(),
         swapsLive: net.swapsLive,
-        ...(noSwap ? { noSwap } : {}),
+        ...(creatorCan ? { creatorCan } : {}),
         packs: [{ ...pack, franchise: pack.category.label }],
       });
     }
@@ -406,8 +406,8 @@ it("waits for the USDC balance before choosing between the token sheet and payin
 });
 
 it("reads nothing about the token for a Rip and says nothing of swaps, routes or prices under it", async () => {
-  // Even a token a sale is never swapped into: that is the Card screen's matter.
-  noSwap = "BONK's creator can still mint more of it, so Kasor does not swap a sale into it.";
+  // What a token's creator can do is said beside the sale, on the Card's screen.
+  creatorCan = "BONK's creator can still mint more of it.";
   await mount();
   await click("Rip · $");
   await wait(() => opens.length === 1);

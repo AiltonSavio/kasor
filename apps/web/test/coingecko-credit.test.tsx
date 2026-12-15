@@ -38,3 +38,12 @@ it("draws the credit only on the screens that are about a token's market data", 
     "components/tokens/TokenPacksView.tsx",
   ]);
 });
+
+it("writes the plain credit once, in the site footer", () => {
+  const writing = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
+    (file) =>
+      /\.tsx?$/.test(file) &&
+      /\bFOOTER_CREDIT\b|prices by CoinGecko/.test(readFileSync(`src/${file}`, "utf8")),
+  );
+  expect(writing.sort()).toEqual(["components/SiteFooter.tsx", "lib/coingeckoCredit.ts"]);
+});

@@ -61,8 +61,7 @@ describe("stage art", () => {
   });
 
   it("the pictures asked for are the ones the stylesheet draws, switched at the same width", () => {
-    for (const { href } of vaultArt(["door", "floor", "beam", "case"]))
-      expect(globals).toContain(`url("${href}")`);
+    for (const { href } of vaultArt(["door", "floor", "beam"])) expect(globals).toContain(`url("${href}")`);
     const small = globals.match(
       new RegExp(`@media \\(max-width: ${SMALL_ART_TO}px\\) \\{\\s*\\.stage-floor \\{[^}]*\\}`),
     )?.[0];

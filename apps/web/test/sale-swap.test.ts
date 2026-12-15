@@ -69,6 +69,7 @@ async function world(over: Partial<SaleSwapDeps> = {}) {
   const asked: (number | undefined)[] = [];
   const deps: SaleSwapDeps = {
     network: "mainnet",
+    swapNetwork: "mainnet",
     now: () => NOW,
     saleQuote: async () => QUOTE,
     quoteBuy: async ({ usdc, maxAccounts }) => {
