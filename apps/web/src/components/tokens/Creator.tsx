@@ -1,6 +1,6 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { appearanceRead } from "@/lib/data/appearance";
 import {
@@ -11,7 +11,7 @@ import {
   localDrafts,
   type SavedPage,
   type signedAction,
-  usePageList,
+  useCreatorLists,
 } from "@/lib/data/community";
 
 import { packListRead } from "@/lib/data/packs";
@@ -61,19 +61,20 @@ export function MyPages({
   open,
   fixture = false,
 }: {
+  children?: ReactNode;
   fixture?: boolean;
   open: (page: Owned, access: Access) => void;
 }) {
   const { busy, run, wallet, message, setMessage, current } = useCreator();
   const client = useQueryClient();
   const [checking, setChecking] = useState(false);
-  const [arrival] = useState(Date.now);
-  const remote = usePageList(wallet?.address, arrival);
+  const list = useCreatorLists(wallet, fixture);
+  const loading = !list.held && !list.failed;
   const origin = fixture || typeof window === "undefined" ? "https://kasor.app" : window.location.origin;
   const host = new URL(origin).host;
-  const local = wallet ? localDrafts(wallet.address) : [];
+  const local = list.held && wallet ? localDrafts(wallet.address) : [];
   const pages: SavedPage[] = [
-    ...(remote ?? []),
+    ...list.pages,
     ...local.map((p) => ({ owned: p, id: p.id, mint: p.draft.mint, title: p.draft.title, live: false })),
   ];
   const [retry, setRetry] = useState<SavedPage>();
@@ -119,26 +120,22 @@ export function MyPages({
     <section className="my-pages">
       <div className="tokens-title">
         <h1>Your tokens</h1>
-        {(!remote || pages.length > 0) && (
+        {(!list.held || pages.length > 0) && (
           <Button className="page-options" size="compact" href="/token-pack/preview">
             <span aria-hidden="true">+</span> Set up a token
           </Button>
         )}
       </div>
-      {!remote && (
-        <div className="page-load">
-          <Button
-            variant="primary"
-            size="compact"
-            pending={busy}
-            disabled={checking}
-            onClick={() => run({ action: "list", includeDrafts: true })}
-          >
-            Load my tokens
+      {list.publicError && <p role="status">Couldn't load published tokens.</p>}
+      {list.failed && (
+        <p className="draft-signin">
+          Sign in your wallet to see drafts.{" "}
+          <Button variant="quiet" size="text" onClick={() => void list.retry()}>
+            Try again
           </Button>
-        </div>
+        </p>
       )}
-      {pages.length > 0 && (
+      {(pages.length > 0 || loading) && (
         <ul>
           {pages.map((page) => (
             <TokenCard
@@ -151,9 +148,14 @@ export function MyPages({
               act={act}
             />
           ))}
+          {loading && (
+            <li className="token-card draft-skeleton">
+              <span className="visually-hidden">Loading drafts…</span>
+            </li>
+          )}
         </ul>
       )}
-      {remote && !pages.length && (
+      {list.held && !pages.length && (
         <div className="tokens-empty">
           <p className="visually-hidden">No tokens set up with this wallet yet.</p>
           <div className="empty-vault" aria-hidden="true">
@@ -193,7 +195,7 @@ function TokenCard({
   const href = mintPath(mint);
   const { data } = useQuery(appearanceRead(mint));
   const label = data?.name || data?.symbol || shortAddress(mint);
-  const draft = owned?.draft;
+  const draft = page.published?.draft ?? owned?.draft;
   const { data: packs } = useQuery({ ...packListRead(), enabled: !!draft && !fixture });
   const pack = packs?.find((p) => draft?.packs.includes(p.code));
   const seal = tokenSeal(data?.image, data?.symbol, draft);
@@ -237,7 +239,7 @@ function TokenCard({
       </div>
       <div className="page-actions">
         {live && <CopyButton text={origin + href} label="Copy link" />}
-        <Button size="compact" disabled={busy} onClick={() => act(page, false)}>
+        <Button size="compact" disabled={busy || !owned} onClick={() => act(page, false)}>
           Edit
         </Button>
         {!live && (
@@ -265,6 +267,7 @@ function Share({ mint }: { mint: string }) {
 }
 
 export function Creator({
+  children,
   saved,
   onSaved,
   draft,
@@ -279,6 +282,7 @@ export function Creator({
   approved: boolean;
   invalid: boolean;
   canPublish: boolean;
+  children?: ReactNode;
   fixture?: boolean;
 }) {
   const { busy, run, wallet, message, setMessage } = useCreator();
@@ -305,26 +309,31 @@ export function Creator({
     );
   }
   return (
-    <div className="creator-tools">
-      <Button
-        variant="primary"
-        pending={busy}
-        disabled={!approved || !!reason}
-        onClick={() => save("publish")}
-      >
-        {saved?.live ? "Publish changes" : "Publish"}
-      </Button>
-      <small>{reason ?? "Sign each change with your wallet."}</small>
-      {message && <p role="status">{message}</p>}
-      {saved?.live && (
-        <>
-          <Share mint={draft.mint} />
-          <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
-            Unpublish · reset to automatic
-          </Button>
-        </>
-      )}
-    </div>
+    <>
+      <div id="studio-inputs">
+        {children}
+        {saved?.live && (
+          <>
+            <Share mint={draft.mint} />
+            <Button size="small" disabled={busy || !approved} onClick={() => save("unpublish")}>
+              Unpublish · reset to automatic
+            </Button>
+          </>
+        )}
+      </div>
+      <div className="creator-tools">
+        <Button
+          variant="primary"
+          pending={busy}
+          disabled={!approved || !!reason}
+          onClick={() => save("publish")}
+        >
+          {saved?.live ? "Publish changes" : "Publish"}
+        </Button>
+        {reason && <small>{reason}</small>}
+        {message && <p role="status">{message}</p>}
+      </div>
+    </>
   );
 }
 export function CreatorConnect() {

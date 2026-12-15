@@ -19,7 +19,7 @@ try {
       deviceScaleFactor: 1,
     });
     for (const [state, label] of Object.entries({
-      "creator-no-wallet": "Connect wallet",
+      "creator-no-wallet": "Connect the wallet that created your token.",
       "creator-tokens": "Moonfrog",
       "creator-loading": "Loading tokens",
       "creator-empty": "This wallet hasn't created a token",
@@ -45,9 +45,13 @@ try {
       if (state === "creator-no-wallet") {
         assert(
           await tab.js(
-            '!document.querySelector(".creator-entry,.studio-grid")&&!!document.querySelector(".creator-connect")',
+            '!!document.querySelector(".site-header") && !!document.querySelector(".site-foot") && !!document.querySelector(".creator-stage .pack-face") && !document.querySelector(".mint-line,.studio-grid,dialog[open]")',
           ),
         );
+        await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+        await tab.tap('document.querySelector(".creator-side button.primary")');
+        await tab.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+        assert(await tab.waitFor('!!document.querySelector("dialog[open]")', 5000), "wallet dialog on tap");
         continue;
       }
       assert(
@@ -98,9 +102,9 @@ try {
         }
       }
     }
-    for (const state of ["your-pages", "your-pages-one", "your-pages-empty"]) {
+    for (const state of ["your-pages", "your-pages-one", "your-pages-empty", "your-pages-declined"]) {
       await tab.send("Page.navigate", { url: base + "/dev/screens/" + state });
-      const count = state === "your-pages" ? 2 : state === "your-pages-one" ? 1 : 0;
+      const count = state === "your-pages" ? 2 : state === "your-pages-empty" ? 0 : 1;
       assert(
         await tab.waitFor(
           `location.pathname.endsWith("/${state}")&&!!document.querySelector(".my-pages")&&document.querySelectorAll(".my-pages li").length===${count}`,
@@ -116,6 +120,11 @@ try {
           'document.querySelector(".my-pages h1").textContent==="Your tokens"&&document.querySelector(".my-pages a[href*=preview]").textContent.endsWith("Set up a token")&&!/Load my tokens|\\bpages?\\b/i.test(document.querySelector(".my-pages").innerText)',
         ),
       );
+      if (state === "your-pages-declined") {
+        assert(await tab.js(`document.querySelector(".draft-signin")?.innerText.includes("Sign in your wallet to see drafts.") &&
+          document.querySelector(".draft-signin button.text")?.textContent==="Try again" &&
+          !document.querySelector(".my-pages button.primary,.draft-note,.draft-skeleton")`));
+      }
       if (count) {
         assert.deepEqual(await tab.js('[...document.querySelectorAll(".page-stats dd")].map(n=>n.textContent)'),["128","9","14","$350.00"]);
         assert(await tab.js('document.querySelector(".tokens-title .page-options").textContent.startsWith("+")&&!document.body.innerText.includes("Old title")'));

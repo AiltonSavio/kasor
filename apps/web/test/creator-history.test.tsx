@@ -49,6 +49,7 @@ afterEach(() => {
 });
 it("checks local draft ownership so an approved creator can publish", async () => {
   const root = createRoot(host);
+  root.client.setQueryData(pageListKey("ben"), { pages: [] });
   save("Before");
   vi.mocked(checkAccess).mockResolvedValueOnce("approved");
   await act(async () => root.render(<Pages />));
@@ -59,6 +60,7 @@ it("checks local draft ownership so an approved creator can publish", async () =
 });
 it("reads the latest saved draft on forward navigation", async () => {
   const root = createRoot(host);
+  root.client.setQueryData(pageListKey("ben"), { pages: [] });
   save("Before");
   vi.mocked(checkAccess).mockResolvedValueOnce("approved");
   await act(async () => root.render(<Pages />));
@@ -108,6 +110,7 @@ it("publishes the stored design directly with one signed action", async () => {
 
 it("does not navigate after leaving while the wallet is checking access", async () => {
   const root = createRoot(host);
+  root.client.setQueryData(pageListKey("ben"), { pages: [] });
   save("Before");
   const pending = Promise.withResolvers<"approved">();
   vi.mocked(checkAccess).mockReturnValueOnce(pending.promise);

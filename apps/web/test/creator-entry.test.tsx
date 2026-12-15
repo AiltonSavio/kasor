@@ -211,8 +211,11 @@ it("covers the three-token entry, a denied paste, loaded page stats and open she
     "creator-tokens": ".creator-list button:nth-child(3)",
     "creator-denied": ".mint-line button[type=submit]:disabled",
     "your-pages": ".token-card:nth-child(2) .pack-face",
+    "your-pages-declined": ".draft-signin button",
     "your-pages-one": ".token-card:only-child .pack-face",
     "your-pages-empty": ".tokens-empty .btn",
+    "creator-no-wallet": ".creator-entry .creator-side button.primary",
+    "studio-catalogue": '.studio-drawer[data-expanded="true"] .studio-packs input:disabled',
     "studio-sheet":
       '.studio-drawer[data-expanded="true"] + .studio-display .studio-device[data-ready] iframe',
   })) {
@@ -232,6 +235,16 @@ it("uses fixture token identities and real-shaped totals", async () => {
   expect(one.match(/class="token-card"/g)).toHaveLength(1);
   expect(one).toContain("pokemon-50.webp");
   expect(one).not.toContain("Moonfrog");
+  const declined = renderToStaticMarkup(<PagesFixture declined empty={false} />);
+  expect(declined).toContain("Sign in your wallet to see drafts.");
+  expect(declined).toContain("Try again");
+  expect(declined).toContain("Published");
+  expect(declined).not.toMatch(/Load my tokens|Moonfrog|Not published yet/);
+  const disconnected = renderToStaticMarkup(<EntryFixture name="creator-no-wallet" />);
+  expect(disconnected).toContain("site-header");
+  expect(disconnected).toContain("Connect the wallet that created your token.");
+  expect(disconnected).toContain("creator-stage");
+  expect(disconnected).not.toContain("creator-holdings");
   const entry = renderToStaticMarkup(<EntryFixture name="creator-tokens" />);
   expect(
     entry
@@ -242,4 +255,10 @@ it("uses fixture token identities and real-shaped totals", async () => {
   const denied = renderToStaticMarkup(<EntryFixture name="creator-denied" />);
   expect(denied).toContain("doesn&#x27;t own");
   expect(denied).not.toContain("Preview only");
+});
+it("captures the full studio catalogue at both target sizes without expanding every baseline", async () => {
+  const catalogue = await import("./fixtures/studio/ui-baseline.json");
+  const { screens } = await import("../ui-baseline.json");
+  expect(catalogue.viewports).toEqual(["1440x900", "390x844"]);
+  expect(catalogue.screens).toEqual(screens.filter((s) => s.name === "studio-catalogue"));
 });

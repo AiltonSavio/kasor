@@ -23,6 +23,11 @@
       "path": "/dev/screens/your-pages-one",
       "waitFor": ".token-card:only-child .pack-face"
     },
+    {
+      "name": "your-pages-declined",
+      "path": "/dev/screens/your-pages-declined",
+      "waitFor": ".draft-signin button"
+    },
     { "name": "your-pages-empty", "path": "/dev/screens/your-pages-empty", "waitFor": ".tokens-empty .btn" },
 
     {
@@ -37,9 +42,18 @@
     },
     { "name": "creator-loading", "path": "/dev/screens/creator-loading", "waitFor": ".creator-holdings" },
     { "name": "creator-empty", "path": "/dev/screens/creator-empty", "waitFor": ".creator-holdings" },
-    { "name": "creator-no-wallet", "path": "/dev/screens/creator-no-wallet", "waitFor": ".creator-connect" },
+    {
+      "name": "creator-no-wallet",
+      "path": "/dev/screens/creator-no-wallet",
+      "waitFor": ".creator-entry .creator-side button.primary"
+    },
     { "name": "creator-failed", "path": "/dev/screens/creator-failed", "waitFor": ".creator-holdings" },
 
+    {
+      "name": "studio-catalogue",
+      "path": "/dev/screens/studio-catalogue",
+      "waitFor": ".studio-drawer[data-expanded=\"true\"] .studio-packs input:disabled"
+    },
     {
       "name": "studio-phone",
       "path": "/dev/screens/studio-phone",

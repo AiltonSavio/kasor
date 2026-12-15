@@ -66,11 +66,44 @@ export function openCommunity(deps: Deps) {
       if (page) return page;
     }
   }
+  const totals = (row: Page) =>
+    report(deps.store, row.id, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
+      Number(
+        db.prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?").get(row.id, source)
+          ?.count ?? 0,
+      ),
+    )[0];
+  const rowsFor = (owner: string) =>
+    db
+      .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
+      .all(network, owner) as Page[];
   const limits = createLimiter({ max: 40, windowMs: 60000, now });
   const challenges = new Map<string, { expires: number }>();
   async function handle(req: Request) {
     const url = new URL(req.url);
     if (req.method === "GET") {
+      const publisher = url.searchParams.get("publishedBy");
+      if (publisher !== null) {
+        if (!isAddress(publisher) || url.searchParams.size !== 1) return invalid();
+        if (!limits.hit(visitorAddress(req)).ok) return reply({ error: "Try again in a minute." }, 429);
+        const pages = rowsFor(publisher).flatMap((row) => {
+          const page = livePage(row);
+          if (!page || disabled(row)) return [];
+          if (page.draft.actions) page.draft.actions = actionsOff;
+          const { visits, buyers, packs, volume } = totals(row);
+          return [
+            {
+              id: page.id,
+              mint: page.draft.mint,
+              title: page.draft.title,
+              live: true,
+              published: page,
+              stats: { visits, buyers, packs, volume },
+            },
+          ];
+        });
+        return reply({ pages });
+      }
       const viewer = url.searchParams.get("wallet");
       if (viewer !== null) {
         const mint = url.searchParams.get("mint");
@@ -198,11 +231,7 @@ export function openCommunity(deps: Deps) {
         return { id: row.id, revision: row.revision, draft, live: !!published(row.id) };
       };
       const list = () =>
-        (
-          db
-            .prepare("SELECT * FROM pages WHERE network=? AND owner=? ORDER BY rowid DESC")
-            .all(network, wallet) as Page[]
-        ).map((row) => ({
+        rowsFor(wallet).map((row) => ({
           id: row.id,
           title: (JSON.parse(row.draft) as Draft).title,
           mint: row.mint,
@@ -210,13 +239,7 @@ export function openCommunity(deps: Deps) {
           ...(input.includeDrafts === true &&
             !disabled(row) && {
               owned: documentFor(row),
-              stats: report(deps.store, row.id, 0, Number.MAX_SAFE_INTEGER, deps.delivered, (source) =>
-                Number(
-                  db
-                    .prepare("SELECT sum(n) AS count FROM visits WHERE page=? AND source=?")
-                    .get(row.id, source)?.count ?? 0,
-                ),
-              )[0],
+              stats: totals(row),
             }),
         }));
       if (action === "list") return reply({ pages: list() });
@@ -267,7 +290,8 @@ export function openCommunity(deps: Deps) {
       const old = id ? find(id) : undefined;
       if (id && (!old || disabled(old) || (old.owner !== wallet && (!manages || !published(old.id)))))
         return denied();
-      const owned = (row: Page) => reply(documentFor(row));
+      const owned = (row: Page) =>
+        reply({ ...documentFor(row), ...(input.includeDrafts === true && manages && { pages: list() }) });
       if (action === "read") return old ? owned(old) : denied();
       if (action === "report" && old) {
         const { from, to } = input;

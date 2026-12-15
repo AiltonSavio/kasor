@@ -11,9 +11,7 @@ import { useWallet } from "./WalletContext";
 export function SiteChrome() {
   const { wallet } = useWallet();
   const path = usePathname();
-  const creator =
-    path === CREATOR_PAGES || path === "/token-pack/preview" || path === "/dev/screens/creator-no-wallet";
-  if (!useShowsSiteChrome() || (creator && !wallet)) return null;
+  if (!useShowsSiteChrome() || (path === CREATOR_PAGES && !wallet)) return null;
   return (
     <>
       <SiteFooter />

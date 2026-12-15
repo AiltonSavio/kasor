@@ -34,10 +34,19 @@
   font-size: 1.3em;
   line-height: 1;
 }
-.page-load {
-  display: grid;
-  justify-items: center;
-  padding: 32px 0;
+.draft-signin {
+  color: var(--muted);
+  margin: 0 0 22px;
+}
+.token-card.draft-skeleton {
+  border-color: var(--line);
+  background:
+    radial-gradient(circle at 13% 18%, var(--line) 0 6%, transparent 6.3%),
+    linear-gradient(var(--line), var(--line)) 35% 16% / 30% 5% no-repeat,
+    linear-gradient(var(--line), var(--line)) 31% 23% / 20% 3% no-repeat,
+    linear-gradient(var(--line), var(--line)) 8% 85% / 84% 10% no-repeat,
+    var(--glass);
+  opacity: 0.5;
 }
 .my-pages ul {
   display: grid;

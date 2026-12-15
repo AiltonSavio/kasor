@@ -4,9 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { SiteHeader } from "@/components/SiteHeader";
-import { CreatorConnect } from "@/components/tokens/Creator";
 
-import { CreatorEntryView, type MintLookup, mintLookup } from "@/components/tokens/CreatorEntryView";
+import {
+  CreatorEntryView,
+  DisconnectedEntry,
+  type MintLookup,
+  mintLookup,
+} from "@/components/tokens/CreatorEntryView";
 import { useWallet } from "@/components/WalletContext";
 
 import { appearanceRead } from "@/lib/data/appearance";
@@ -20,7 +24,7 @@ import "./preview.css";
 
 export default function Preview() {
   const { wallet } = useWallet();
-  return wallet ? <Connected key={wallet.address} wallet={wallet} /> : <CreatorConnect />;
+  return wallet ? <Connected key={wallet.address} wallet={wallet} /> : <DisconnectedEntry />;
 }
 function Connected({ wallet }: { wallet: AppWallet }) {
   const client = useQueryClient();
