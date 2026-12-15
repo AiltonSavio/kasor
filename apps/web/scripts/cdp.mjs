@@ -13,6 +13,14 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const STORIES_SEEN = `for (const k of ["kasor:guide-seen", "kasor:guide-seen:predictions", "kasor:guide-seen:split", "kasor:guide-seen:rip", "kasor:guide-seen:rip-again", "kasor:guide-seen:token"]) localStorage.setItem(k, "1");`;
 
 /**
+ * Words that find a Card's USDC sale in a button's text: the gold row "Sell for $31", or the line under Sell for the
+ * token, "or sell for $31 USDC".
+ */
+export const USDC_SALE_WORDS = "ell for $";
+/** An expression for the gold Sell for the token, enabled: its label names an amount of the token, never dollars. */
+export const TOKEN_SALE = `[...document.querySelectorAll(".owned-sale .sale-row.primary")].find((b) => !b.disabled && /^Sell for [\\d,.]+/.test(b.querySelector(".btn-label")?.textContent ?? ""))`;
+
+/**
  * The words that find a Card's Borrow button in its `textContent` (title and line run together, "BorrowUp to $45.90 to
  * trade, bet or rip again"). One place, so a change to the button's words is one change here.
  */

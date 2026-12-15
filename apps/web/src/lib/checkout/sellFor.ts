@@ -1,4 +1,3 @@
-import { tokenAmount } from "../tokenAmount";
 import type { PackEligibility } from "../tokenPack/token";
 import type { JourneyScreen } from "./tokenJourney";
 
@@ -8,7 +7,8 @@ export type SellFor = "usdc" | "token";
 /** A token amount in its base units. */
 export type TokenUnits = { amount: bigint; decimals: number };
 
-export type TokenSaleOffer = { symbol: string; about: TokenUnits };
+/** `about`: the sale's worth in the token, which the gold button names. */
+export type TokenSaleOffer = { symbol: string; image?: string; about: TokenUnits };
 
 /** Whether a token Purchase offers Sell for the token, and what it shows. */
 export function tokenSaleOffer({
@@ -16,6 +16,7 @@ export function tokenSaleOffer({
   swapsHere,
   routeLive,
   symbol,
+  image,
   worth,
 }: {
   /** The token the Purchase came from; null for a USDC Purchase. */
@@ -25,6 +26,7 @@ export function tokenSaleOffer({
   /** A swap route into the token is live right now. */
   routeLive: boolean;
   symbol: string | undefined;
+  image?: string;
   /** The sale's worth in the token at CoinGecko's price, as the server read it. */
   worth: { mint: string; decimals: number; amount: string } | undefined;
 }): TokenSaleOffer | undefined {
@@ -33,7 +35,7 @@ export function tokenSaleOffer({
   const priced = worth?.mint === destination && worth.amount !== "0" ? worth : undefined;
   if (!priced) return undefined;
   const about = { amount: BigInt(priced.amount), decimals: priced.decimals };
-  return !swapsHere || routeLive ? { symbol, about } : undefined;
+  return !swapsHere || routeLive ? { symbol, image, about } : undefined;
 }
 
 /**
@@ -53,18 +55,21 @@ export function swapRouteLive(
   );
 }
 
+export const TWO_APPROVALS =
+  "Two approvals: the sale, then the swap. If the swap fails you hold the USDC and can swap again.";
+
+/**
+ * What stands under a token Purchase's choices. A sale that is one approval needs no words: it sells and swaps, or
+ * nothing happened. Only a sale that takes two says so.
+ */
 export function saleNote(
   destination: string | null | undefined,
   sale: TokenSaleOffer | undefined,
+  twoApprovals: boolean,
 ): string | undefined {
   if (destination == null) return undefined;
-  if (sale) return "Approve in your wallet. If the swap fails, you keep the USDC.";
+  if (sale) return twoApprovals ? TWO_APPROVALS : undefined;
   return "No swap into this token is available right now. You keep the USDC.";
-}
-
-/** The amount under the gold Sell for the token: "about 1,634,000 BONK", the same on every network. */
-export function saleAbout(sale: TokenSaleOffer): string {
-  return `about ${tokenAmount(sale.about.amount, sale.about.decimals, sale.symbol)}`;
 }
 
 /** A swap quote as the chain of one tap sees it: `id` tells one quote from the next. */

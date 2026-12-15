@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SoldCard } from "@/components/SoldCard";
 import type { CheckoutBar } from "@/components/tokens/CardCheckout";
 import { QUOTE_EXPIRED, SWAP_NOT_LANDED } from "@/components/tokens/useCheckoutChoices";
-import { type SellFor, saleAbout, saleNote } from "@/lib/checkout/sellFor";
+import { type SellFor, saleNote } from "@/lib/checkout/sellFor";
 import type { DepositQuote } from "@/lib/checkout/session";
 import { soldSale } from "@/lib/checkout/soldSale";
 import type { JourneyScreen } from "@/lib/checkout/tokenJourney";
@@ -38,6 +38,7 @@ const SWAP = "2pXmc1q9VAMw6y4Qd2KXwDkQ5xMGypa2cEfZ1LBDWqtiZkStq6jhDLxD8NoGpPsRfA
 const noop = () => {};
 const BONK = { symbol: "BONK", decimals: 5 };
 const BONK_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const BONK_IMAGE = "/dev/token-logos/orange.png";
 /** The Buyback Price's worth in BONK, as the checkout's deposit-token read answers it. */
 const WORTH: DepositQuote = {
   mint: BONK_MINT,
@@ -65,11 +66,11 @@ const SALE_FOR_BONK = {
 
 const bar = (extra: Partial<CheckoutBar> = {}): CheckoutBar => ({
   canDecide: true,
-  tokenSale: { symbol: "BONK", about: saleAbout(SALE_FOR_BONK) },
+  tokenSale: { token: { symbol: "BONK", image: BONK_IMAGE }, ...SALE_FOR_BONK.about },
   forToken: true,
   noTokenSale: false,
   keepOffered: true,
-  note: saleNote(BONK_MINT, SALE_FOR_BONK),
+  note: saleNote(BONK_MINT, SALE_FOR_BONK, false),
   onKeep: noop,
   onSell: noop,
   onSellForToken: noop,
@@ -123,7 +124,7 @@ export function CardCheckoutFixture({
         card={card.address}
         name={card.name}
         imageUrl={reveal.card.imageUrl}
-        token={{ mint: BONK_MINT, symbol: BONK.symbol, image: "/dev/token-logos/orange.png" }}
+        token={{ mint: BONK_MINT, symbol: BONK.symbol, image: BONK_IMAGE }}
         sale={soldSale({
           journey,
           chosen,
@@ -144,10 +145,17 @@ export function CardCheckoutFixture({
     case "card-checkout-choose-devnet":
     case "card-checkout-choose":
       return owned(bar());
+    case "card-checkout-choose-two-approvals":
+      return owned(bar({ note: saleNote(BONK_MINT, SALE_FOR_BONK, true) }));
     case "card-checkout-choose-usdc":
-      return owned(bar({ tokenSale: undefined, forToken: false, note: saleNote(null, undefined) }), null);
+      return owned(
+        bar({ tokenSale: undefined, forToken: false, note: saleNote(null, undefined, false) }),
+        null,
+      );
     case "card-checkout-choose-no-route":
-      return owned(bar({ tokenSale: undefined, noTokenSale: true, note: saleNote(BONK_MINT, undefined) }));
+      return owned(
+        bar({ tokenSale: undefined, noTokenSale: true, note: saleNote(BONK_MINT, undefined, false) }),
+      );
     case "card-checkout-selling":
       return owned(bar({ canDecide: false, busy: "selling", intent: "token" }));
     case "card-checkout-sold-quote":

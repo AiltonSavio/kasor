@@ -3,7 +3,7 @@
 // and reloads: the sale is recovered by its signature, and the chain agrees with what the checkout recorded.
 import { checkSoldReceipt } from "./check-sold-receipt.mjs";
 import assert from "node:assert/strict";
-import { attachTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+import { attachTab, STORIES_SEEN, sleep, startChromium, TOKEN_SALE, USDC_SALE_WORDS } from "./cdp.mjs";
 
 const origin = new URL(process.env.BASE_URL).origin;
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -56,9 +56,9 @@ try {
   }
   const id = await tab.js("new URLSearchParams(location.search).get('session')");
   const read = async () => (await (await fetch(`${origin}/api/checkout/sessions/${id}`)).json()).session;
-  await wait(`${tab.button("Skip")} || ${tab.button("Sell for $")}`, 150000);
+  await wait(`${tab.button("Skip")} || ${tab.button(USDC_SALE_WORDS)}`, 150000);
   await tab.js(`(${tab.button("Skip")})?.click()`);
-  await wait(tab.button("Sell for $"), 90000);
+  await wait(tab.button(USDC_SALE_WORDS), 90000);
   const revealed = await read();
   assert.equal(revealed.state, "revealed");
   console.log("Revealed", revealed.card.address, "payment", revealed.pack.signature);
@@ -74,7 +74,11 @@ try {
       return response;
     };
   }`);
-  await press(mint === USDC ? "Sell for $" : `Sell for ${report.token.symbol}`);
+  if (mint === USDC) await press(USDC_SALE_WORDS);
+  else {
+    await wait(TOKEN_SALE);
+    await tab.js(`(${TOKEN_SALE}).click()`);
+  }
   await wait("window.saleSent");
   console.log("Sale sent, its answer lost; reloading");
   await tab.send("Page.reload", { ignoreCache: true });

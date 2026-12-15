@@ -4,7 +4,7 @@
 // a full-screen wait or the sold screen. A frame with none of them is the fault of ticket 255 (the button gone for a
 // second before the sold screen), and fails the check.
 import assert from "node:assert/strict";
-import { attachTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+import { attachTab, STORIES_SEEN, sleep, startChromium, TOKEN_SALE, USDC_SALE_WORDS } from "./cdp.mjs";
 
 const origin = new URL(process.env.BASE_URL).origin;
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -57,14 +57,14 @@ try {
   }
   const id = await tab.js("new URLSearchParams(location.search).get('session')");
   const read = async () => (await (await fetch(`${origin}/api/checkout/sessions/${id}`)).json()).session;
-  await wait(`${tab.button("Skip")} || ${tab.button("Sell for $")}`, 150000);
+  await wait(`${tab.button("Skip")} || ${tab.button(USDC_SALE_WORDS)}`, 150000);
   await tab.js(`(${tab.button("Skip")})?.click()`);
-  await wait(tab.button("Sell for $"), 90000);
+  await wait(tab.button(USDC_SALE_WORDS), 90000);
   const revealed = await read();
   assert.equal(revealed.state, "revealed");
   console.log("Revealed", revealed.card.address, "payment", revealed.pack.signature);
-  const label = mint === USDC ? "Sell for $" : `Sell for ${report.token.symbol}`;
-  await wait(`(${tab.button(label)}) && !(${tab.button(label)}).disabled`, 90000);
+  const sell = mint === USDC ? tab.button(USDC_SALE_WORDS) : TOKEN_SALE;
+  await wait(`(${sell}) && !(${sell}).disabled`, 90000);
   // The tap and the first look run in one task, so no frame between them is missed.
   await tab.js(`{
     window.sellFrames = [];
@@ -81,7 +81,7 @@ try {
       });
       if (!sold) requestAnimationFrame(look);
     };
-    (${tab.button(label)}).click();
+    (${sell}).click();
     requestAnimationFrame(look);
   }`);
   await wait(`window.sellFrames.at(-1)?.shows === "sold"`, 180000);

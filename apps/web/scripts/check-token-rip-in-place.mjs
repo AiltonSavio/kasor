@@ -10,7 +10,7 @@
 // until they come through.
 import { checkSoldReceipt } from "./check-sold-receipt.mjs";
 import assert from "node:assert/strict";
-import { openTab, STORIES_SEEN, sleep, startChromium } from "./cdp.mjs";
+import { openTab, STORIES_SEEN, sleep, startChromium, TOKEN_SALE, USDC_SALE_WORDS } from "./cdp.mjs";
 
 const { origin, hostname } = new URL(process.env.BASE_URL);
 // It spends devnet funds: never the judges' site.
@@ -139,7 +139,7 @@ try {
     await wait(`${tab.button("Skip")} || ${keep}`, 150000);
     await tab.js(`(${tab.button("Skip")})?.click()`);
     await wait(keep);
-    await wait(tab.button("Sell for $"));
+    await wait(tab.button(USDC_SALE_WORDS));
     const revealed = await read(id);
     assert.equal(await tab.js("location.pathname"), `/cards/${revealed.card.address}`);
     assert.equal(revealed.state, "revealed");
@@ -158,13 +158,13 @@ try {
 
   const gold = `document.querySelector(".owned-sale .sale-row.primary")`;
   const saleButton = (label) =>
-    `[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim().startsWith(${JSON.stringify(label)}) && !b.disabled)`;
+    `[...document.querySelectorAll(".owned-sale .btn")].find((b) => b.innerText.trim().includes(${JSON.stringify(label)}) && !b.disabled)`;
   const keepButton = saleButton("Keep");
-  /** The gold Sell for the token, enabled, with its amount and no word for devnet's stand-in. */
+  /** The gold Sell for the token, enabled, naming its amount with the dollars beside it and no word for devnet's stand-in. */
   const goldTokenSale = async () => {
-    await wait(`${gold}?.innerText.startsWith("Sell for ") && !${gold}.innerText.includes("$") && !${gold}.disabled`, 60000);
+    await wait(TOKEN_SALE, 60000);
     const label = (await tab.js(`${gold}.innerText`)).replace(/\s+/g, " ");
-    assert.match(label, /^Sell for \S+ about [\d,.]+ /, label);
+    assert.match(label, /^Sell for [\d,.]+( \S+)? ?about \$[\d,.]+$/, label);
     assert.doesNotMatch(label, /simulated/i, label);
     return label;
   };
@@ -198,7 +198,7 @@ try {
   await tab.send("Page.navigate", { url: `${origin}${cardPath}` });
   await wait(`location.pathname === "${cardPath}" && location.search === ""`);
   await wait(keepButton, 60000);
-  await wait(saleButton("Sell for $"));
+  await wait(saleButton(USDC_SALE_WORDS));
   if (mint !== USDC) console.log("Gold action from the shelf:", await goldTokenSale());
   else assert.equal(await tab.js(`${gold}?.innerText.startsWith("Sell for $")`), true);
   assert.equal(await tab.js(`document.querySelector(".owned-worth")`), null, "a worth stands in for the token sale");
@@ -214,9 +214,9 @@ try {
 
   // The kept Card, typed and reloaded: its Sell stays, Keep is gone.
   await tab.send("Page.navigate", { url: origin + cardPath });
-  await wait(saleButton("Sell for $"), 60000);
+  await wait(saleButton(USDC_SALE_WORDS), 60000);
   await tab.send("Page.reload");
-  await wait(saleButton("Sell for $"), 60000);
+  await wait(saleButton(USDC_SALE_WORDS), 60000);
   assert.equal(await tab.js(`Boolean(${keepButton})`), false, "Keep offered on a kept Card");
   let keptSale;
   if (mint !== USDC) {
@@ -233,7 +233,7 @@ try {
   await tab.js(`sessionStorage.removeItem("submitted")`);
   const second = await ripFromShelf();
   assert.notEqual(second.id, first.id);
-  if (mint === USDC) await press("Sell for $");
+  if (mint === USDC) await press(USDC_SALE_WORDS);
   else {
     const label = await goldTokenSale();
     console.log("Gold action:", label);
