@@ -161,6 +161,7 @@ function checkoutPurchase(store: PurchaseStore | undefined, id: string): Checkou
     price: p.price === null ? null : BigInt(p.price),
     payment: p.payment,
     delivered: p.card === "delivered" && !p.resolution,
+    createdAt: p.createdAt,
     hold: effectiveHold(p, Date.now()),
     signature: p.signature,
     card,
@@ -213,7 +214,9 @@ export function checkoutRoutes(
       customized: (mint) => !!community?.current(mint),
       published: (id) => {
         const page = community?.published(id);
-        if (page) return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs };
+        const owner = community?.ownerOf(id);
+        if (page && owner)
+          return { revision: page.revision, mint: page.draft.mint, packs: page.draft.packs, owner };
       },
       network: NETWORK,
       apps: env.CHECKOUT_APPS_FILE ? appsFrom(env.CHECKOUT_APPS_FILE) : () => [],
@@ -248,7 +251,11 @@ export function checkoutRoutes(
 export async function handleCheckoutRecord(request: Request): Promise<Response> {
   const running = checkoutRoutes();
   if ("off" in running) return Response.json({ error: "Not found." }, { status: 404 });
-  return recordReply(request, { key: process.env.CHECKOUT_RECORD_KEY, record: running.routes.record });
+  return recordReply(request, {
+    key: process.env.CHECKOUT_RECORD_KEY,
+    record: running.routes.record,
+    ownerRecord: running.routes.ownerRecord,
+  });
 }
 
 const DEMO_ROOT = "/api/checkout/demo/";

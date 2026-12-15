@@ -56,7 +56,7 @@ export type SavedPage = {
   title: string;
   mint: string;
   live: boolean;
-  stats?: Pick<Totals, "visits" | "packs" | "buyers" | "volume">;
+  stats?: Pick<Totals, "visits" | "packs" | "buyers" | "volume" | "earned">;
   owned?: Owned;
   published?: Published;
 };

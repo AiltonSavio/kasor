@@ -34,7 +34,7 @@ const SAVED: SavedPage[] = [
     title: "Old title",
     mint: BONK,
     live: true,
-    stats: { visits: 128, buyers: 9, packs: 14, volume: "350000000" },
+    stats: { visits: 128, buyers: 9, packs: 14, volume: "350000000", earned: "3500000" },
   },
   { id: "f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3", title: "Moonfrog", mint: FROG, live: false },
 ];

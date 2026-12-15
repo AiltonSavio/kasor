@@ -28,7 +28,7 @@ it("shows the published link, edit for both and publish only for a draft", () =>
         mint: "mint",
         title: "Old title",
         live: true,
-        stats: { visits: 15, buyers: 7, packs: 12, volume: "25000000" },
+        stats: { visits: 15, buyers: 7, packs: 12, volume: "25000000", earned: "250000" },
       },
       { id: "b", mint: "frog", title: "Moonfrog", live: false },
     ],
@@ -36,7 +36,7 @@ it("shows the published link, edit for both and publish only for a draft", () =>
   const html = show();
   expect(html).toContain("Your tokens");
   expect(html).not.toContain("Old title");
-  expect(html).toMatch(/Visits.*15<.*Buyers.*7<.*Packs sold.*12<.*Volume.*\$25.00</);
+  expect(html).toMatch(/Visits.*15<.*Buyers.*7<.*Packs sold.*12<.*Volume.*\$25.00<.*Earned.*\$0.25</);
   expect(html.match(/class="page-stats"/g)).toHaveLength(1);
   expect(html).toContain("Not published yet");
   expect(html.indexOf("Set up a token")).toBeLessThan(html.indexOf("Published"));
