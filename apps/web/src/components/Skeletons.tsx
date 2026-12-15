@@ -90,13 +90,15 @@ export function CardScreenSkeleton({
       <div className="card-page-grid">
         <div className="owned-side">
           <CardStage>
-            <div className="glow-slab has-ring">
-              {known?.imageUrl ? (
-                // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
-                <img className="sk-slab known-slab" src={known.imageUrl} alt="" />
-              ) : (
-                <Skeleton className="sk-slab" />
-              )}
+            <div className="card-zoom inspect-slab">
+              <div className="glow-slab has-ring">
+                {known?.imageUrl ? (
+                  // biome-ignore lint/performance/noImgElement: Collector Crypt's own card image
+                  <img className="sk-slab known-slab" src={known.imageUrl} alt="" />
+                ) : (
+                  <Skeleton className="sk-slab" />
+                )}
+              </div>
             </div>
           </CardStage>
           <div className="owned-head">
