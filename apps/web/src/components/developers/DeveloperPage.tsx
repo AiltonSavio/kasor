@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { CSSProperties } from "react";
 import { CoinGeckoLink } from "@/components/tokens/CoinGeckoLink";
 import { agentPrompt, GUIDE, pageCode, serverCode } from "@/lib/developers/checkoutGuide";
@@ -24,33 +25,6 @@ function CheckoutShown() {
       aria-label={`Kasor's checkout window over ${DEMO_APP.name}, at a ${SAMPLE_CARD.name} that sells for ${formatUsdc(EXAMPLE_SALE)}.`}
     >
       <div className="dev-show-stage" inert aria-hidden="true">
-        <div
-          className="dev-app"
-          style={
-            {
-              "--app-accent": DEMO_APP.theme.accent,
-              "--app-bg": DEMO_APP.theme.background,
-              "--app-text": DEMO_APP.theme.text,
-            } as CSSProperties
-          }
-        >
-          <p className="dev-app-bar">
-            <span className="dev-app-dots" />
-            {DEMO_APP.name}
-          </p>
-          <div className="dev-app-body">
-            <p className="dev-app-name">{DEMO_APP.name}</p>
-            <div className="dev-app-card">
-              <p className="dev-app-label">Account balance</p>
-              <p className="dev-app-balance">$1,000</p>
-            </div>
-            <div className="dev-app-card">
-              <p className="dev-app-title">Deposit</p>
-              <p className="dev-app-label">Open a trading card pack, sell the Card and deposit the USDC.</p>
-              <span className="dev-app-button">Deposit with a pack</span>
-            </div>
-          </div>
-        </div>
         <div className="dev-window">
           <CheckoutView
             asPicture
@@ -63,6 +37,21 @@ function CheckoutShown() {
               alwaysSell: false,
             }}
           />
+        </div>
+        <div
+          className="dev-app"
+          style={
+            {
+              "--app-bg": DEMO_APP.theme.background,
+              "--app-text": DEMO_APP.theme.text,
+            } as CSSProperties
+          }
+        >
+          <p className="dev-app-bar">
+            <span className="dev-app-dots" />
+            {DEMO_APP.name}
+          </p>
+          <Image src="/developers/demo-perps.webp" width={1440} height={900} alt="" unoptimized />
         </div>
       </div>
     </figure>
