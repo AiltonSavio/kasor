@@ -1527,7 +1527,7 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
         <SiteHeader />
         <main className="cards-screen">
           <div className="cards-head">
-            <h1 className="terms-title">Your Cards</h1>
+            <h1 className="screen-title">Your Cards</h1>
             <SoldHistoryChip sold={sold} />
           </div>
           <EmptyCards invite={emptyCardsInvite({ heldBefore: sold.length, origins: [], tokens: {} })} />
