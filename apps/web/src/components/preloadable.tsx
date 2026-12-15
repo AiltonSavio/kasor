@@ -25,8 +25,8 @@ export function preloadable<P extends object>(loader: () => Promise<ComponentTyp
   function Preloadable(props: P) {
     // Chosen once per mount: a component that began lazy stays lazy, so loading never remounts it.
     const [Ready] = useState(() => loaded);
-    const Drawn = (Ready ?? Lazy) as ComponentType<P>;
-    return <Drawn {...props} />;
+    const Shown = (Ready ?? Lazy) as ComponentType<P>;
+    return <Shown {...props} />;
   }
   return Object.assign(Preloadable, { load });
 }
