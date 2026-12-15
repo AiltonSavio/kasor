@@ -191,7 +191,7 @@ export function OwnedScreen({
               <>
                 <SaleRow
                   gold={!token && !lending.borrow}
-                  label={selling ? "Selling your Card" : `Sell for ${price}`}
+                  label={`Sell for ${price}`}
                   detail="USDC"
                   disabled={disabled}
                   pending={selling}
@@ -322,9 +322,16 @@ function SaleRow({
 }) {
   const look = gold ? ({ variant: "primary", sweep: true } as const) : ({ variant: "secondary" } as const);
   return (
-    <Button {...look} className="sale-row" disabled={disabled} pending={pending} onClick={onClick}>
-      <span className="sale-row-label">{label}</span>
-      {detail ? <span className="sale-row-detail">{detail}</span> : null}
+    <Button
+      {...look}
+      className="sale-row"
+      detail={detail}
+      disabled={disabled}
+      pending={pending}
+      pendingLabel="Selling your Card"
+      onClick={onClick}
+    >
+      {label}
     </Button>
   );
 }
@@ -351,6 +358,8 @@ function CheckoutChoices({
   const { busy, intent, tokenSale, forToken } = checkout;
   const off = !checkout.canDecide || busy !== undefined;
   const selling = busy === "selling";
+  // Her sale for the token keeps its gold row until the sold screen draws, also once its amount is no longer read.
+  const sellingForToken = selling && intent === "token";
   return (
     <>
       {checkout.notice ? (
@@ -363,22 +372,22 @@ function CheckoutChoices({
           Resume with wallet
         </Button>
       ) : null}
-      {tokenSale ? (
+      {tokenSale || sellingForToken ? (
         <SaleRow
           gold
-          label={selling && intent === "token" ? "Selling your Card" : `Sell for ${tokenSale.symbol}`}
-          detail={tokenSale.about}
+          label={`Sell for ${tokenSale?.symbol ?? "the token"}`}
+          detail={tokenSale?.about}
           disabled={off || expired}
-          pending={selling && intent === "token"}
+          pending={sellingForToken}
           onClick={checkout.onSellForToken}
         />
       ) : null}
       <SaleRow
         gold={!forToken && !borrowShown}
-        label={selling && intent !== "token" ? "Selling your Card" : `Sell for ${price}`}
+        label={`Sell for ${price}`}
         detail="USDC"
         disabled={off || expired}
-        pending={selling && intent !== "token"}
+        pending={selling && !sellingForToken}
         onClick={checkout.onSell}
       />
       {checkout.noTokenSale && about ? <p className="owned-worth">Worth {about}</p> : null}
@@ -388,9 +397,10 @@ function CheckoutChoices({
           className="owned-keep"
           disabled={off}
           pending={busy === "keeping"}
+          pendingLabel={"Keeping\u2026"}
           onClick={checkout.onKeep}
         >
-          {busy === "keeping" ? "Keeping\u2026" : "Keep"}
+          Keep
         </Button>
       ) : null}
       {checkout.note ? <p className="owned-checkout-note">{checkout.note}</p> : null}

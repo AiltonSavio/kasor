@@ -37,7 +37,14 @@ export function fixtureStandsFor(path: string): string | undefined {
   if (name.startsWith("market")) return marketPath("fixture");
   if (name.startsWith("positions")) return POSITIONS;
   if (name.startsWith("yours") || name.startsWith("owned-empty")) return CARDS;
-  if (name === "pouches" || name === "rarity" || name === "skeletons" || name === "sweep") return undefined;
+  if (
+    name === "pouches" ||
+    name === "rarity" ||
+    name === "skeletons" ||
+    name === "sweep" ||
+    name === "busy-buttons"
+  )
+    return undefined;
   return cardPath("fixture");
 }
 

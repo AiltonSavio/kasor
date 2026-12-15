@@ -124,8 +124,8 @@ export function CardScreenSkeleton({
             >
               {"\u00a0"}
             </span>
-            <span className={buttonClass({ className: "sale-row sk-btn" })} aria-hidden="true">
-              <span className="sale-row-label">
+            <span className={buttonClass({ className: "sale-row split sk-btn" })} aria-hidden="true">
+              <span className="btn-label">
                 {known?.price !== undefined ? `Sell for ${formatUsdc(known.price)}` : "\u00a0"}
               </span>
             </span>
