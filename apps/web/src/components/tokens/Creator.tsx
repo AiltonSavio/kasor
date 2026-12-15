@@ -1,5 +1,6 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { shortAddress } from "@/lib/accountMenu";
 import { appearanceRead } from "@/lib/data/appearance";
@@ -13,10 +14,10 @@ import {
   type signedAction,
   useCreatorLists,
 } from "@/lib/data/community";
-
 import { packListRead } from "@/lib/data/packs";
 import { formatCents } from "@/lib/money";
 import { accentFor } from "@/lib/packs";
+import { CREATOR_PAGES } from "@/lib/routes";
 import { tokenSeal } from "@/lib/tokenMedallion";
 import type { Draft, Owned } from "@/lib/tokenPack/community";
 import { mintPath } from "@/lib/tokenPack/mintPath";
@@ -119,9 +120,9 @@ export function MyPages({
   return (
     <section className="my-pages">
       <div className="tokens-title">
-        <h1>Your tokens</h1>
+        <h1 className="screen-title">Your tokens</h1>
         {(!list.held || pages.length > 0) && (
-          <Button className="page-options" size="compact" href="/token-pack/preview">
+          <Button className="page-options" size="small" href="/token-pack/preview">
             <span aria-hidden="true">+</span> Set up a token
           </Button>
         )}
@@ -286,15 +287,14 @@ export function Creator({
   fixture?: boolean;
 }) {
   const { busy, run, wallet, message, setMessage } = useCreator();
+  const router = useRouter();
   const reason = busy
     ? "Waiting for your wallet…"
-    : invalid
-      ? "Check the links."
-      : fixture
-        ? "Publishing is off in this preview."
-        : !canPublish
-          ? "Choose an available Pack to publish."
-          : undefined;
+    : !canPublish
+      ? "Choose a Pack to publish."
+      : invalid
+        ? "Check the links."
+        : undefined;
   const local = saved?.id.startsWith("local-");
   function save(action: string) {
     if (!wallet) return;
@@ -303,8 +303,12 @@ export function Creator({
       { action, id: local ? undefined : saved?.id, revision: local ? undefined : saved?.revision, draft },
       (page) => {
         if (local && saved) clearPublishedDraft(wallet.address, saved);
+        if (action === "publish") {
+          router.replace(CREATOR_PAGES);
+          return;
+        }
         onSaved(page);
-        setMessage(action === "publish" ? "Published" : "Unpublished");
+        setMessage("Unpublished");
       },
     );
   }
@@ -325,8 +329,15 @@ export function Creator({
         <Button
           variant="primary"
           pending={busy}
-          disabled={!approved || !!reason}
-          onClick={() => save("publish")}
+          disabled={!approved || !canPublish}
+          onClick={() => {
+            if (invalid) {
+              document.querySelector("#studio-inputs [role=alert]")?.scrollIntoView({ block: "nearest" });
+              return;
+            }
+            if (fixture) router.replace("/dev/screens/your-pages-one");
+            else save("publish");
+          }}
         >
           {saved?.live ? "Publish changes" : "Publish"}
         </Button>

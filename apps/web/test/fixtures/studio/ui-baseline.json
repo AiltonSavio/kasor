@@ -9,7 +9,7 @@
     {
       "name": "studio-catalogue",
       "path": "/dev/screens/studio-catalogue",
-      "waitFor": ".studio-drawer[data-expanded=\"true\"] .studio-packs input:disabled"
+      "waitFor": ".studio-drawer[data-expanded=\"true\"] .studio-packs fieldset:nth-of-type(7) input:enabled"
     }
   ]
 }

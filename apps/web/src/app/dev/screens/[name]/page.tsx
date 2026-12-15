@@ -688,8 +688,8 @@ export default function Page({ params }: { params: Promise<{ name: string }> }) 
   if (name.startsWith("creator-")) return <EntryFixture name={name} />;
   if (["studio-phone", "studio-laptop", "studio-sheet", "studio-catalogue"].includes(name))
     return (
-      <Connected listed catalogue={name === "studio-catalogue"}>
-        <main className="token-studio">
+      <Connected listed>
+        <main className="page token-studio">
           <SiteHeader />
           <Editor
             initial={name === "studio-phone" ? undefined : studioDesign}
